@@ -1,6 +1,7 @@
 // Procedural desert height, S0-spike version: wind-aligned dunes plus low undulation.
 // The real biome blending (PLAN 5.1) replaces `heightAt` but keeps this signature.
 import { fbm } from './noise.ts'
+import { TUNING } from './tuning.ts'
 
 export const MAX_HEIGHT = 12
 
@@ -9,14 +10,15 @@ export function heightAt(seed: number, x: number, z: number, windAngle = 0.5): n
   const c = Math.cos(windAngle), s = Math.sin(windAngle)
   const u = x * c + z * s
   const v = -x * s + z * c
+  const T = TUNING.terrain
   const warp = fbm(seed, u / 220, v / 220, 2)
   // Sawtooth-ish profile: gentle windward side, steeper lee.
-  const phase = v / 110 + 0.35 * warp
+  const phase = v / T.duneWavelength + 0.35 * warp
   const f = phase - Math.floor(phase)
-  const saw = f < 0.7 ? f / 0.7 : (1 - f) / 0.3
-  const dunes = Math.pow(saw, 1.4) * 4.5
-  const undulation = fbm(seed + 7, x / 90, z / 90, 3) * 5
-  return dunes + undulation
+  const saw = f < T.windwardShare ? f / T.windwardShare : (1 - f) / (1 - T.windwardShare)
+  const dunes = Math.pow(saw, T.duneSharpness) * T.duneHeight
+  const undulation = fbm(seed + 7, x / T.undulationScale, z / T.undulationScale, 3) * T.undulationHeight
+  return Math.min(MAX_HEIGHT, dunes + undulation)
 }
 
 /** A height grid of `n`×`n` samples over a square starting at (x0, z0), `step` metres apart. Row 0 is the lowest z. */

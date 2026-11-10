@@ -14,6 +14,7 @@ Sail a sand ship across a living desert and find the village that moves. A [Game
 | Zoom | D-pad up / down | `=` / `-`, mouse wheel |
 | Show / hide the controls panel (on by default) | Options | C |
 | Debug info | Share | I |
+| Live tuning panel (`npm run dev` only) | - | T |
 | Test rumble (short / long / stop) | Cross / Triangle / Circle | H / R / X |
 
 ## Develop

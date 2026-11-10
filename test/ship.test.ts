@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newShip, sailPolar, speedOf, stepShip, groundAt, gradientAt, forward } from '../src/sim/shipPhysics.ts'
+import { atGear, effectiveGear, newShip, sailPolar, shiftProgress, speedOf, stepShip, groundAt, gradientAt, forward } from '../src/sim/shipPhysics.ts'
 import { windAt } from '../src/sim/wind.ts'
 import { heightAt } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -7,7 +7,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 const flatWind = (dx: number, dz: number, speed = 10) => ({ dx, dz, speed })
 const run = (gear: number, ticks: number, wind = windAt(1, 0, 0, 0), steer = 0) => {
   const s = newShip(0, 0, 0)
-  s.gear = gear
+  s.gear = s.fromGear = gear
   for (let i = 0; i < ticks; i++) stepShip(s, { steer, gearDelta: 0, brake: 0 }, wind, 1, 1 / 60)
   return s
 }
@@ -37,16 +37,53 @@ describe('ship physics', () => {
     expect(speedOf(run(3, 1200, flatWind(0, 1)))).toBeLessThan(1)
     expect(speedOf(run(3, 1200, flatWind(1, 0)))).toBeGreaterThan(5)
   })
-  it('higher gear is faster on a reach', () => {
-    const w = flatWind(1, 0)
-    expect(speedOf(run(4, 1800, w))).toBeGreaterThan(speedOf(run(1, 1800, w)))
+  it('a higher gear reaches a higher speed on a reach', () => {
+    // On flat ground, so dunes do not decide the result.
+    const T = TUNING.terrain, saved = { ...T }
+    T.duneHeight = 0
+    T.undulationHeight = 0
+    try {
+      const peak = (g: number) => {
+        const s = newShip(0, 0, 0); s.gear = s.fromGear = g
+        let m = 0
+        for (let i = 0; i < 3600; i++) { stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60); m = Math.max(m, speedOf(s)) }
+        return m
+      }
+      expect(peak(4)).toBeGreaterThan(peak(1))
+    } finally {
+      Object.assign(T, saved)
+    }
   })
-  it('gear changes clamp to 0..4', () => {
+  it('gear changes are one at a time, clamp to 0..4, and take shiftTime', () => {
     const s = newShip()
-    for (let i = 0; i < 10; i++) stepShip(s, { steer: 0, gearDelta: 1, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    const tick = (gearDelta: number) => stepShip(s, { steer: 0, gearDelta, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    const settle = () => { for (let i = 0; i < TUNING.ship.shiftTime * 60 + 5; i++) tick(0) }
+    tick(1)
+    expect(s.gear).toBe(2)
+    expect(s.shiftT).toBeGreaterThan(0)
+    tick(1) // ignored: still shifting
+    expect(s.gear).toBe(2)
+    settle()
+    expect(s.shiftT).toBe(0)
+    for (let i = 0; i < 6; i++) { tick(1); settle() }
     expect(s.gear).toBe(4)
-    for (let i = 0; i < 10; i++) stepShip(s, { steer: 0, gearDelta: -1, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    for (let i = 0; i < 6; i++) { tick(-1); settle() }
     expect(s.gear).toBe(0)
+  })
+  it('a request beyond the end gears does not start a shift', () => {
+    const s = newShip(); s.gear = s.fromGear = 4
+    stepShip(s, { steer: 0, gearDelta: 1, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    expect(s.shiftT).toBe(0)
+  })
+  it('drive dips during a shift and the effective gear glides between the two', () => {
+    const s = newShip(); s.gear = s.fromGear = 1
+    stepShip(s, { steer: 0, gearDelta: 1, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    expect(effectiveGear(s)).toBeCloseTo(1, 1)
+    for (let i = 0; i < TUNING.ship.shiftTime * 30; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    expect(effectiveGear(s)).toBeGreaterThan(1.3)
+    expect(effectiveGear(s)).toBeLessThan(1.7)
+    expect(shiftProgress(s)).toBeGreaterThan(0.4)
+    expect(shiftProgress(s)).toBeLessThan(0.6)
   })
   it('turns slowly at rest, faster when moving', () => {
     const rest = run(0, 60, flatWind(1, 0), 1)
@@ -133,5 +170,42 @@ describe('slope, brake, shifting, tilt', () => {
       prev = p
     }
     for (let a = 0; a <= Math.PI; a += 0.05) expect(sailPolar(a)).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('shift details', () => {
+  it('the drive dips in the middle of a shift (vs no dip)', () => {
+    const run = (dip: number) => {
+      const saved = TUNING.ship.shiftDip
+      TUNING.ship.shiftDip = dip
+      try {
+        const s = newShip(); s.gear = s.fromGear = 2
+        stepShip(s, { steer: 0, gearDelta: 1, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+        const v0 = speedOf(s)
+        for (let i = 0; i < TUNING.ship.shiftTime * 30; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+        return speedOf(s) - v0
+      } finally {
+        TUNING.ship.shiftDip = saved
+      }
+    }
+    expect(run(0.9)).toBeLessThan(run(0))
+  })
+  it('a downshift glides the effective gear downward', () => {
+    const s = newShip(); s.gear = s.fromGear = 3
+    stepShip(s, { steer: 0, gearDelta: -1, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    expect(s.gear).toBe(2)
+    expect(s.fromGear).toBe(3)
+    for (let i = 0; i < TUNING.ship.shiftTime * 30; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    expect(effectiveGear(s)).toBeLessThan(3)
+    expect(effectiveGear(s)).toBeGreaterThan(2)
+  })
+  it('atGear reads a table at fractional gears and clamps at the ends', () => {
+    const t = [10, 20, 40]
+    expect(atGear(t, 0)).toBe(10)
+    expect(atGear(t, 0.5)).toBe(15)
+    expect(atGear(t, 1.5)).toBe(30)
+    expect(atGear(t, 2)).toBe(40)
+    expect(atGear(t, 9)).toBe(40)
+    expect(atGear(t, -1)).toBe(10)
   })
 })

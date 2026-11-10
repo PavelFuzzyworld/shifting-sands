@@ -1,0 +1,57 @@
+// Which TUNING values appear in the live tuning panel, and their slider ranges. Pure (no engine, no DOM) so a test can
+// check that every entry points at a real number inside its own range. Array fields (per-gear values) get one entry
+// per element, written `ship.gearPower[2]`.
+import { TUNING } from '../sim/tuning.ts'
+
+export interface TuneSpec {
+  group: string
+  /** `group.field` or `group.field[i]`, resolved against TUNING. */
+  key: string
+  min?: number
+  max?: number
+  step?: number
+}
+
+const one = (group: string, field: string, min: number, max: number, step?: number): TuneSpec => ({ group, key: `${group}.${field}`, min, max, step })
+const perGear = (group: string, field: string, min: number, max: number, from = 0): TuneSpec[] =>
+  [0, 1, 2, 3, 4].filter((i) => i >= from).map((i) => ({ group, key: `${group}.${field}[${i}]`, min, max }))
+
+/**
+ * Only values with a visible effect on the feel are listed (checked 2026-11-09 by varying each by +-30% in the sim; `accel` and `maxDecel` were added back when gear shifts were made slow and heavy):
+ * left out on purpose because they changed nothing visible: per-gear `vMax` (the sail never reaches it), `drag`, `runningEfficiency`, `turnAtRest`,
+ * `turnFullSpeed`, `tiltSmoothing`, `latGrip` of gears 0-2, and camera values nobody tunes (zoom limits, dead zone).
+ * They stay in TUNING; add them back here if a change makes them matter.
+ */
+export const TUNE_SPECS: readonly TuneSpec[] = [
+  one('ship', 'shiftTime', 0.2, 6), one('ship', 'shiftDip', 0, 1),
+  ...perGear('ship', 'accel', 0.2, 6, 1),
+  one('ship', 'maxDecel', 0.2, 8),
+  ...perGear('ship', 'gearPower', 0, 2.5, 1),
+  ...perGear('ship', 'latGrip', 0.2, 10, 3),
+  one('ship', 'turnRate', 0.3, 3), one('ship', 'turnGearPenalty', 0, 0.6),
+  one('ship', 'brakeDrag', 0, 4), one('ship', 'slopeK', 0, 1.5),
+  one('ship', 'irons', 0.2, 1.2), one('ship', 'peak', 1.2, 2.6),
+  one('terrain', 'duneWavelength', 20, 160), one('terrain', 'duneHeight', 1, 10), one('terrain', 'windwardShare', 0.3, 0.8),
+  one('terrain', 'duneSharpness', 0.6, 2), one('terrain', 'undulationHeight', 0, 5), one('terrain', 'undulationScale', 30, 200),
+  { group: 'camera', key: 'camera.invertY' },
+  one('camera', 'stickSpeed', 0.5, 6), one('camera', 'zoomSpeed', 0.2, 4),
+  one('camera', 'swingDelay', 0, 6), one('camera', 'swingSmoothing', 0.1, 3),
+  one('camera', 'fovMin', 40, 90), one('camera', 'fovMax', 40, 110),
+]
+
+/** The field name the panel's Copy line uses for a key: `ship.gearPower[1]` -> `ship_gearPower_1` (Copy writes `name: value,`). */
+export const facadeName = (key: string): string => key.replace(/\[(\d+)\]/, '_$1').replace('.', '_')
+
+/** Read and write the TUNING value a key points at. */
+export function accessor(key: string, tuning: Record<string, unknown> = TUNING as unknown as Record<string, unknown>): { get: () => unknown; set: (v: unknown) => void } {
+  const m = /^(\w+)\.(\w+)(?:\[(\d+)\])?$/.exec(key)
+  if (!m) throw new Error(`bad tuning key ${key}`)
+  const group = tuning[m[1]!] as Record<string, unknown> | undefined
+  if (!group || !(m[2]! in group)) throw new Error(`no tuning value ${key}`)
+  const field = m[2]!
+  if (m[3] === undefined) return { get: () => group[field], set: (v) => { group[field] = v } }
+  const i = Number(m[3])
+  // The per-gear arrays are `readonly` in type only; they are plain arrays, so tuning one element is fine.
+  const arr = (): number[] => group[field] as number[]
+  return { get: () => arr()[i], set: (v) => { arr()[i] = v as number } }
+}

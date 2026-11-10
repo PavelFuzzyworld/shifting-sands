@@ -6,9 +6,10 @@ import {
   loadGLTF, setGamepadDirectionEmulateStick, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
-import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
+import { effectiveGear, gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windAt } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
+import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
 import type { PadSlot } from './input/bindings.ts'
@@ -86,6 +87,11 @@ async function gameInit(): Promise<void> {
   cam.swingSmoothing = TUNING.camera.swingSmoothing
   cam.manualControl = false // we turn it ourselves so vertical look can be inverted (TUNING.camera.invertY)
   updateChunks()
+  registerTweakables(() => {
+    for (const hm of chunks.values()) hm.destroy()
+    chunks.clear()
+    updateChunks()
+  })
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
     fps: () => averageFPS,
@@ -119,8 +125,11 @@ function gameUpdate(): void {
   const brake = Math.max(r2, keyIsDown('Space') ? 1 : 0)
   lastIn = { sx: stick.x, brake, pad: gamepadConnected() }
   const before = sim.gear
+  const wasShifting = sim.shiftT > 0
+  if (gearDelta !== 0 && wasShifting) haptics.pulse(0.15, 0.3, 40) // still shifting: the request is ignored; a light tick says so
   stepShip(sim, { steer: stick.x, gearDelta, brake }, windAt(SEED, sim.x, sim.z, simTime), SEED, 1 / 60)
   simTime += 1 / 60
+  if (wasShifting && sim.shiftT === 0) haptics.pulse(0.4, 0.1, 90) // the shift is done
   if (sim.gear !== before) {
     gearFlash = 1
     haptics.pulse(0.7, 0.2, 70)
@@ -147,6 +156,9 @@ function gameUpdate(): void {
   if (gamepadWasPressed(3) || keyWasPressed('KeyR')) haptics.pulse(0.6, 0.6, 5000)
   if (gamepadWasPressed(1) || keyWasPressed('KeyX')) stopRumble()
   haptics.update()
+  updateTweakables()
+  cam.swingDelay = TUNING.camera.swingDelay // live-tunable
+  cam.swingSmoothing = TUNING.camera.swingSmoothing
   updateChunks()
 }
 
@@ -203,6 +215,8 @@ function drawGearStack(x: number, y: number): void {
     const c = lit ? new Color(1, 0.85 - 0.3 * gearFlash, 0.3 + 0.7 * gearFlash) : new Color(1, 1, 1, 0.3)
     drawTextScreen(String(g), vec2(x, y - g * 32), lit ? 34 + 10 * gearFlash : 22, c, 3, BLACK, 'center')
   }
+  // A needle glides from the old gear to the new one while the ship shifts.
+  drawCircle(vec2(x - 30, y - effectiveGear(sim) * 32), 9, sim.shiftT > 0 ? new Color(1, 0.7, 0.2, 0.95) : new Color(1, 1, 1, 0.5), 2, BLACK, false, true)
   drawTextScreen('gear', vec2(x, y - 4 * 32 - 30), 18, new Color(1, 1, 1, 0.8), 3, BLACK, 'center')
 }
 
@@ -212,7 +226,7 @@ function gameRenderPost(): void {
   drawWindCompass(110, H - 120)
   drawGearStack(W - 80, H - 90)
   if (!showDebug) {
-    drawTextScreen(gamepadConnected() ? `Options: ${showControls ? 'hide' : 'show'} controls   Share: info` : `C: ${showControls ? 'hide' : 'show'} controls   I: info`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
+    drawTextScreen(gamepadConnected() ? `Options: ${showControls ? 'hide' : 'show'} controls   Share: info${tuningEnabled ? '   T: tune' : ''}` : `C: ${showControls ? 'hide' : 'show'} controls   I: info${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
     return
   }
   const w = windAt(SEED, sim.x, sim.z, simTime)

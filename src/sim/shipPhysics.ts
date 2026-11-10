@@ -12,8 +12,12 @@ export interface ShipState {
   /** Horizontal velocity in the world frame (m/s). */
   vx: number
   vz: number
-  /** Gear 0..4. */
+  /** Gear 0..4 the ship is shifting to (or in). The HUD shows this one. */
   gear: number
+  /** The gear it was in before the current shift. */
+  fromGear: number
+  /** Seconds left in the current gear shift (0 = not shifting). Shifting is slow: see TUNING.ship.shiftTime. */
+  shiftT: number
   /** Smoothed pitch (nose up positive) and roll (right side down positive), radians, for the view. */
   pitch: number
   roll: number
@@ -29,7 +33,7 @@ export interface ShipInput {
 }
 
 export function newShip(x = 0, z = 0, heading = 0): ShipState {
-  return { x, z, heading, vx: 0, vz: 0, gear: 1, pitch: 0, roll: 0 }
+  return { x, z, heading, vx: 0, vz: 0, gear: 1, fromGear: 1, shiftT: 0, pitch: 0, roll: 0 }
 }
 
 export const forward = (h: number): [number, number] => [-Math.sin(h), -Math.cos(h)]
@@ -42,6 +46,25 @@ export function sailPolar(off: number): number {
   const smooth = (t: number) => t * t * (3 - 2 * t)
   if (off <= peak) return smooth((off - irons) / (peak - irons))
   return 1 - (1 - TUNING.ship.runningEfficiency) * smooth((off - peak) / (Math.PI - peak))
+}
+
+const smooth = (t: number) => t * t * (3 - 2 * t)
+
+/** How far through the current gear shift the ship is, 0..1 (1 when not shifting). */
+export function shiftProgress(s: ShipState): number {
+  return s.shiftT <= 0 ? 1 : Math.max(0, Math.min(1, 1 - s.shiftT / TUNING.ship.shiftTime))
+}
+
+/** The gear the ship is effectively in, as a fraction: it slides from the old gear to the new one over the shift. */
+export function effectiveGear(s: ShipState): number {
+  return s.fromGear + (s.gear - s.fromGear) * smooth(shiftProgress(s))
+}
+
+/** A per-gear table read at a fractional gear (linear between the two neighbours). */
+export function atGear(table: readonly number[], g0: number): number {
+  const g = Math.max(0, Math.min(table.length - 1, g0))
+  const i = Math.max(0, Math.min(table.length - 1, Math.floor(g))), j = Math.min(table.length - 1, i + 1)
+  return table[i]! + (table[j]! - table[i]!) * (g - i)
 }
 
 /** Ground slope gradient (dh/dx, dh/dz) by central differences. */
@@ -60,16 +83,28 @@ export function speedOf(s: ShipState): number {
 /** Advance one fixed tick of `dt` seconds. Mutates and returns `s`. */
 export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: number, dt: number): ShipState {
   const T = TUNING.ship
-  s.gear = Math.max(0, Math.min(T.gearPower.length - 1, s.gear + input.gearDelta))
+  // A gear change is a slow job: one at a time, taking T.shiftTime seconds, and the sails lose drive while it happens.
+  if (s.shiftT <= 0 && input.gearDelta !== 0) {
+    const next = Math.max(0, Math.min(T.gearPower.length - 1, s.gear + Math.sign(input.gearDelta)))
+    if (next !== s.gear) {
+      s.fromGear = s.gear
+      s.gear = next
+      s.shiftT = T.shiftTime
+    }
+  }
+  const eg = effectiveGear(s)
+  const p = shiftProgress(s)
+  // Drive: blends between the two gears' power, dipping in the middle of a shift (sails being reset).
+  const power = atGear(T.gearPower, eg) * (s.shiftT > 0 ? 1 - T.shiftDip * Math.sin(Math.PI * p) : 1)
   const [fx, fz] = forward(s.heading)
   const [rx, rz] = right(s.heading)
 
   // Sail: target speed along the heading from the wind angle and the gear.
   const off = Math.acos(Math.max(-1, Math.min(1, -(wind.dx * fx + wind.dz * fz)))) // 0 = wind from dead ahead
-  const target = sailPolar(off) * wind.speed * T.gearPower[s.gear]!
+  const target = sailPolar(off) * wind.speed * power
   let vf = s.vx * fx + s.vz * fz
   let vl = s.vx * rx + s.vz * rz
-  const accel = T.accel[s.gear]!
+  const accel = atGear(T.accel, eg)
   vf += Math.max(-T.maxDecel * dt, Math.min(accel * dt, target - vf))
 
   // Slope: uphill drains, downhill adds.
@@ -78,7 +113,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   vl -= T.slopeK * 9.81 * (gx * rx + gz * rz) * dt
 
   // Sideways grip: high gears slide more (sand-yacht drift).
-  const grip = T.latGrip[s.gear]!
+  const grip = atGear(T.latGrip, eg)
   vl *= Math.exp(-grip * dt)
 
   // Brake and rolling drag.
@@ -87,7 +122,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   vl *= Math.exp(-drag * dt)
   vf = Math.max(-2, vf)
   // Over the gear's top speed (after a downshift, or sliding): shed the excess at maxDecel instead of snapping to it.
-  const top = T.vMax[s.gear]!
+  const top = atGear(T.vMax, eg)
   const total = Math.hypot(vf, vl)
   if (total > top) {
     const k = Math.max(top / total, 1 - (T.maxDecel * dt) / total)
@@ -100,11 +135,12 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   // Steering is weak at rest (so a ship in irons can still be pointed away) and loses authority in high gears.
   const speed = Math.hypot(vf, vl)
-  const turn = T.turnRate * (1 / (1 + T.turnGearPenalty * s.gear)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed))
+  const turn = T.turnRate * (1 / (1 + T.turnGearPenalty * eg)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed))
   s.heading -= input.steer * turn * dt
 
   s.x += s.vx * dt
   s.z += s.vz * dt
+  if (s.shiftT > 0) s.shiftT = Math.max(0, s.shiftT - dt)
 
   // Pitch and roll follow the terrain normal, smoothed.
   const [nx, nz] = gradientAt(seed, s.x, s.z)
