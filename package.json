@@ -12,8 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "assets": "node tools/copy-assets.mjs",
-    "deploy": "fw deploy --ref $(git describe --tags --abbrev=0)",
-    "deploy:next": "fw deploy --as shifting-sands-next"
+    "deploy": "fw deploy"
   },
   "license": "MIT",
   "dependencies": {
