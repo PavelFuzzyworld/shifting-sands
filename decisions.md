@@ -12,3 +12,12 @@
 | 6 | DualSense stick + rumble | Code in place (`gamepadStick`, `gamepadVibrate`); **needs Pavel's DualSense**. |
 Also: production bundle is ~224 kB (82 kB gzip) with the 3D plugin; `build:itch` gives a relative-base `dist-itch/`.
 Pending: S1, the itch iframe test.
+
+## 2026-11-09 — M1 first slice (sailing)
+- Gear 4 (the kite gear) is available from the start for now; the upgrade gate comes with shops (M6).
+- Wind ignores position for now (`windAt(seed, x, z, t)` takes it for later gust fronts); it is a slowly rotating direction, 6-14 m/s with gusts.
+- A downshift keeps momentum: speed above the new gear's top is shed at `maxDecel`, not cut instantly.
+- Debug text is hidden by default (I / Share). Share is TEMPORARY: PLAN gives it to the quick map later; move the toggle then.
+- Test rumble moved from Space to H because Space is the brake.
+- The Kenney ship faces +Z, so the view negates the sim's nose-up pitch (positive X rotation tips the bow down).
+

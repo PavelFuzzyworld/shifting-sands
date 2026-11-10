@@ -2,7 +2,18 @@
 
 Sail a sand ship across a living desert and find the village that moves. A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**). Controller-first (PS5 DualSense, with rumble), keyboard second.
 
-**Status: M0 (setup + spikes).** See `decisions.md` for what has been decided and measured.
+**Status: M1 in progress (sailing).** See `decisions.md` for what has been decided and measured.
+
+## Controls (current build)
+| | DualSense | Keyboard |
+|---|---|---|
+| Steer | left stick | arrows |
+| Gear up / down | R1 / L1 | Right / Left Shift |
+| Brake | R2 (analog) | Space |
+| Camera | right stick | - |
+| Zoom | D-pad up / down | `=` / `-`, mouse wheel |
+| Debug info | Share | I |
+| Test rumble (short / long / stop) | Cross / Triangle / Circle | H / R / X |
 
 ## Develop
 ```sh
