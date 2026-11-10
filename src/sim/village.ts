@@ -1,0 +1,124 @@
+// A walled home village (M2 slice 1), laid out deterministically from a seed. Pure: no engine, no DOM. It returns what to
+// draw (model placements) and what is solid (circle colliders); the view only places models, the physics only reads colliders.
+//
+// Local frame: `b` runs outward through the gate toward the harbor, `a` runs across (a = right of the harbor direction).
+// Square wall 28 m across (Kenney wall pieces are 2 m wide, 2.8 m thick, 4.4 m tall), a tower at each corner, a tall
+// tower in the middle, 4-6 houses with roofs. The gate (castle-gate, 4 m wide) is narrower than the 4.8 m ship, so the
+// ship never goes in: the dock, flag and barrels are outside the walls, on the harbor side.
+import type { Collider } from './collision.ts'
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { stream } from './rng.ts'
+import { TUNING } from './tuning.ts'
+
+export interface Placed {
+  model: string
+  x: number
+  y: number
+  z: number
+  /** Rotation about +Y (rad): the model's +X axis points to world (cos yaw, -sin yaw). */
+  yaw: number
+}
+
+export interface Village {
+  /** Centre of the village and of its flat pad. */
+  cx: number
+  cz: number
+  /** Unit vector from the village out through the gate toward the harbor. */
+  harbor: readonly [number, number]
+  placements: Placed[]
+  colliders: Collider[]
+  /** Where the ship ties up: position and sim heading (facing out to sea). */
+  dock: { x: number; z: number; heading: number }
+  /** Centre of the gate on the outside of the wall. */
+  gate: { x: number; z: number }
+}
+
+/** The home village sits here. The harbor faces south-south-east (the way the ship comes from), exactly at right angles to the
+ *  opening wind (windAt blows toward angle 0.5 rad at t = 0), so a ship leaving the dock faces out to sea with the wind on the beam. */
+export const HOME = { cx: 0, cz: 300, harbor: [Math.sin(0.5), -Math.cos(0.5)] as const }
+
+const HALF = 14 // half the wall square (m)
+const height = (model: string): number => MODEL_FOOTPRINTS[model]!.size[1]
+
+/** Yaw that turns a model's +X axis to point along (dx, dz). */
+const yawFor = (dx: number, dz: number): number => Math.atan2(-dz, dx)
+
+export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: readonly [number, number] = HOME.harbor): Village {
+  const rng = stream(seed, 'village')
+  const [hx, hz] = harbor
+  const rx = -hz, rz = hx // across axis
+  const y0 = TUNING.village.baseHeight
+  const at = (a: number, b: number): [number, number] => [cx + a * rx + b * hx, cz + a * rz + b * hz]
+  const placements: Placed[] = []
+  const colliders: Collider[] = []
+  const put = (model: string, a: number, b: number, yaw: number, y = y0): number => {
+    const [x, z] = at(a, b)
+    placements.push({ model, x, y, z, yaw })
+    return y + height(model)
+  }
+  const solid = (a: number, b: number, r: number, kind: Collider['kind']): void => {
+    const [x, z] = at(a, b)
+    colliders.push({ x, z, r, kind })
+  }
+
+  // Walls: pieces every 2 m between the corner towers; the harbor wall has the gate in the middle instead.
+  const alongA = yawFor(rx, rz), alongB = yawFor(hx, hz)
+  for (let k = -13; k <= 13; k += 2) {
+    put('castle-wall', k, -HALF, alongA); solid(k, -HALF, 1.4, 'wall')
+    put('castle-wall', -HALF, k, alongB); solid(-HALF, k, 1.4, 'wall')
+    put('castle-wall', HALF, k, alongB); solid(HALF, k, 1.4, 'wall')
+    if (Math.abs(k) >= 3) { put('castle-wall', k, HALF, alongA); solid(k, HALF, 1.4, 'wall') }
+  }
+  put('castle-gate', 0, HALF, alongA)
+  for (const a of [-1.7, 1.7]) solid(a, HALF, 1.3, 'wall') // the gate's two sides: the opening is too narrow for the hull anyway
+
+  // Corner towers, three pieces stacked, and the tall central tower.
+  for (const [a, b] of [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]] as const) {
+    const yaw = Math.floor(rng() * 4) * Math.PI / 2
+    let y = put('tower-base', a, b, yaw)
+    y = put('tower-middle', a, b, yaw, y)
+    put('tower-roof', a, b, yaw, y)
+    solid(a, b, 1.7, 'tower')
+  }
+  put('tower-complete-large', 0, 0, 0)
+  solid(0, 0, 1.85, 'tower')
+
+  // Houses (structure + roof) in 4-6 of eight slots round the centre, jittered and turned a quarter turn at a time.
+  const slots: [number, number][] = [[-8, -8], [8, -8], [-8, 8], [8, 8], [-8, 0], [8, 0], [0, -8], [-4.5, 5]]
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [slots[i], slots[j]] = [slots[j]!, slots[i]!]
+  }
+  const houses = 4 + Math.floor(rng() * 3)
+  for (const [sa, sb] of slots.slice(0, houses)) {
+    const a = sa + (rng() - 0.5) * 2, b = sb + (rng() - 0.5) * 2
+    const yaw = Math.floor(rng() * 4) * Math.PI / 2
+    const top = put('structure', a, b, yaw)
+    put('structure-roof', a, b, yaw, top)
+    solid(a, b, 1.6, 'house')
+  }
+
+  // Outside the gate, on the harbor side: a pier running out to sea with a flag at its end, and some cargo.
+  const PIER_A = 7
+  let pierTop = y0
+  for (let i = 0; i < 4; i++) {
+    const b = 18.5 + i * 2.5
+    pierTop = put('structure-platform-dock', PIER_A, b, alongA)
+    solid(PIER_A, b, 1.25, 'dock')
+  }
+  put('structure-platform-dock-small', PIER_A, 28.4, alongA); solid(PIER_A, 28.4, 1.0, 'dock')
+  put('flag-high', PIER_A, 28.4, alongB, pierTop)
+  for (const [m, a, b, r] of [['barrel', 10.5, 19, 0.7], ['barrel', 10.5, 21.4, 0.7], ['crate', -7.5, 19, 0.85], ['barrel', -9.5, 18.5, 0.7], ['chest', -6, 21, 0.7]] as const) {
+    put(m, a, b, Math.floor(rng() * 4) * Math.PI / 2)
+    solid(a, b, r, 'prop')
+  }
+
+  const [dxw, dzw] = at(2, 24)
+  const [gx, gz] = at(0, HALF + 1.8)
+  // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
+  const heading = Math.atan2(-hx, -hz)
+  return { cx, cz, harbor, placements, colliders, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz } }
+}
+
+/** The home village for a seed. */
+export const homeVillage = (seed: number): Village => layoutVillage(seed)

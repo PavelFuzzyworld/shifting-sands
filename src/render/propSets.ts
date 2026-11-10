@@ -1,0 +1,35 @@
+// Instanced prop sets: all the copies of one model (every wall piece of a village, say) drawn as one call.
+// Instances sit in world space; the set is culled by one sphere around the world origin, so its radius is set from the
+// farthest instance (the engine would work it out too, this just skips that work).
+import type { InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
+import { InstancedMesh3D, vec3 } from 'littlejsengine'
+import type { Placed } from '../sim/village.ts'
+import type { Catalog } from './modelCatalog.ts'
+
+export interface PropSets {
+  readonly sets: readonly InstancedMesh3DType[]
+  destroy(): void
+}
+
+/** One InstancedMesh3D per distinct model in `placements`. */
+export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): PropSets {
+  const byModel = new Map<string, Placed[]>()
+  for (const p of placements) {
+    const list = byModel.get(p.model)
+    if (list) list.push(p)
+    else byModel.set(p.model, [p])
+  }
+  const sets: InstancedMesh3DType[] = []
+  for (const [name, list] of byModel) {
+    const entry = catalog.get(name)
+    const set = new InstancedMesh3D(entry.mesh, list.length, catalog.texture)
+    let reach = 0
+    list.forEach((p, i) => {
+      set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0))
+      reach = Math.max(reach, Math.hypot(p.x, p.y, p.z))
+    })
+    set.radius = reach + entry.mesh.computeRadius()
+    sets.push(set)
+  }
+  return { sets, destroy: () => sets.forEach((s) => s.destroy()) }
+}

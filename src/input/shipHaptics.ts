@@ -26,3 +26,15 @@ export function shipFeel(s: ShipState, brake: number, seed: number): ShipFeel {
     brake: { strong: clamp01(brake * Math.min(1, speed / 6) * H.brake * 0.7), weak: clamp01(brake * Math.min(1, speed / 6) * H.brake) },
   }
 }
+
+export interface HitPulse { strong: number; weak: number; ms: number }
+
+/** Hit rumble (ship runs into something): a pulse in proportion to the impact speed, or null when the hit is only a scrape, comes
+ *  within 0.25 s of the last one, or the player has rumble switched off. `state.lastT` is the scene time of the last pulse. */
+export function hitPulse(impact: number, now: number, state: { lastT: number }, muted: boolean): HitPulse | null {
+  const C = TUNING.collision
+  if (muted || impact < C.rumbleMin || now - state.lastT <= 0.25) return null
+  state.lastT = now
+  const k = Math.min(1, impact / C.fullImpact)
+  return { strong: 0.3 + 0.7 * k, weak: 0.4 + 0.4 * k, ms: 100 + 120 * k }
+}

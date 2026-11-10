@@ -1,7 +1,9 @@
 // Arcade sand-ship physics (PLAN 5.4). Pure and deterministic; the feel lives in TUNING.ship.
 // Axes: Y up, forward for heading psi is (-sin psi, -cos psi), right is (cos psi, -sin psi).
 import { TUNING } from './tuning.ts'
+import { forward, right } from './axes.ts'
 import { heightAt } from './terrain.ts'
+import { resolveShip, type ColliderHash } from './collision.ts'
 import type { Wind } from './wind.ts'
 
 export interface ShipState {
@@ -21,6 +23,8 @@ export interface ShipState {
   /** Smoothed pitch (nose up positive) and roll (right side down positive), radians, for the view. */
   pitch: number
   roll: number
+  /** How hard the hull hit something this tick (m/s into the obstacle; 0 = no hit). For rumble and sound. */
+  impact: number
 }
 
 export interface ShipInput {
@@ -33,11 +37,10 @@ export interface ShipInput {
 }
 
 export function newShip(x = 0, z = 0, heading = 0): ShipState {
-  return { x, z, heading, vx: 0, vz: 0, gear: 1, fromGear: 1, shiftT: 0, pitch: 0, roll: 0 }
+  return { x, z, heading, vx: 0, vz: 0, gear: 1, fromGear: 1, shiftT: 0, pitch: 0, roll: 0, impact: 0 }
 }
 
-export const forward = (h: number): [number, number] => [-Math.sin(h), -Math.cos(h)]
-export const right = (h: number): [number, number] => [Math.cos(h), -Math.sin(h)]
+export { forward, right }
 
 /** Sail efficiency 0..1. `off` = angle (rad, 0..PI) between the bow and the direction the wind comes FROM. */
 export function sailPolar(off: number): number {
@@ -80,8 +83,8 @@ export function speedOf(s: ShipState): number {
   return Math.hypot(s.vx, s.vz)
 }
 
-/** Advance one fixed tick of `dt` seconds. Mutates and returns `s`. */
-export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: number, dt: number): ShipState {
+/** Advance one fixed tick of `dt` seconds. Mutates and returns `s`. With a collider `hash` the hull is pushed out of whatever it hits. */
+export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: number, dt: number, hash?: ColliderHash): ShipState {
   const T = TUNING.ship
   // A gear change is a slow job: one at a time, taking T.shiftTime seconds, and the sails lose drive while it happens.
   if (s.shiftT <= 0 && input.gearDelta !== 0) {
@@ -101,7 +104,9 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   // Sail: target speed along the heading from the wind angle and the gear.
   const off = Math.acos(Math.max(-1, Math.min(1, -(wind.dx * fx + wind.dz * fz)))) // 0 = wind from dead ahead
-  const target = sailPolar(off) * wind.speed * power
+  // Powered mode (windEnabled false): the engine pushes toward the gear's motor speed whatever the wind; shifting dips the drive.
+  const dip = s.shiftT > 0 ? 1 - T.shiftDip * Math.sin(Math.PI * p) : 1
+  const target = T.windEnabled ? sailPolar(off) * wind.speed * power : atGear(T.motorSpeed, eg) * dip * (1 - Math.max(0, Math.min(1, input.brake))) // the brake cuts the engine too
   let vf = s.vx * fx + s.vz * fz
   let vl = s.vx * rx + s.vz * rz
   const accel = atGear(T.accel, eg)
@@ -117,9 +122,11 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   vl *= Math.exp(-grip * dt)
 
   // Brake and rolling drag.
-  const drag = T.drag + T.brakeDrag * Math.max(0, Math.min(1, input.brake))
-  vf *= Math.exp(-drag * dt)
-  vl *= Math.exp(-drag * dt)
+  // Powered: the engine overcomes rolling drag while it is pushing (below its target); drag only acts when coasting.
+  const engineOn = !T.windEnabled && target > vf
+  const brakeDrag = T.brakeDrag * Math.max(0, Math.min(1, input.brake))
+  vf *= Math.exp(-((engineOn ? 0 : T.drag) + brakeDrag) * dt)
+  vl *= Math.exp(-(T.drag + brakeDrag) * dt)
   vf = Math.max(-2, vf)
   // Over the gear's top speed (after a downshift, or sliding): shed the excess at maxDecel instead of snapping to it.
   const top = atGear(T.vMax, eg)
@@ -140,6 +147,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   s.x += s.vx * dt
   s.z += s.vz * dt
+  s.impact = hash ? resolveShip(hash, s) : 0
   if (s.shiftT > 0) s.shiftT = Math.max(0, s.shiftT - dt)
 
   // Pitch and roll follow the terrain normal, smoothed.

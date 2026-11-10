@@ -4,6 +4,9 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { forward, gradientAt, speedOf } from '../src/sim/shipPhysics.ts'
 import { heightAt } from '../src/sim/terrain.ts'
 
+// These tests cover the wind-driven model; the game itself runs powered for now (TUNING.ship.windEnabled false), see the powered tests in ship.test.ts.
+TUNING.ship.windEnabled = true
+
 const scene = (name: string) => sceneByName(name)!
 
 describe('test scenes', () => {
@@ -22,6 +25,23 @@ describe('test scenes', () => {
     } finally {
       TUNING.terrain.duneHeight = 7.5
     }
+  })
+  it('the existing scenes are unchanged by the village work (same ground, same runs, no village pad leaks out)', () => {
+    // Pinned before M2 slice 1: [final x, final z, final heading, max speed, progress].
+    const pinned: Record<string, number[]> = {
+      'drive-flat': [0, -201.7713, 0, 7.5345, 201.7713],
+      'drive-dunes': [-0.4679, -368.1808, 0, 10.0559, 368.1808],
+      'gear-hill-low': [29.775, -17.7895, -0.4782, 3.7859, 65.0089],
+      'gear-hill-high': [23.3119, -5.4641, -0.4782, 8.6919, 51.0919],
+      'drift': [13.2736, -31.2899, -5.037, 10.8194, 31.2899],
+    }
+    for (const [name, want] of Object.entries(pinned)) {
+      const r = runScene(scene(name))
+      const got = [r.final.x, r.final.z, r.final.heading, r.maxSpeed, r.progress].map((v) => Number(v.toFixed(4)))
+      expect(got, name).toEqual(want)
+    }
+    const h = [[1, 0, 0], [1, 40, 40], [1, 123, -77], [1, 300, 300], [2, 10, 500]].map(([a, b, c]) => Number(heightAt(a!, b!, c!).toFixed(4)))
+    expect(h).toEqual([2.2977, 7.1539, 2.8621, 4.3664, 2.2437])
   })
   it('drive-flat: builds speed without sliding', () => {
     const r = runScene(scene('drive-flat'))

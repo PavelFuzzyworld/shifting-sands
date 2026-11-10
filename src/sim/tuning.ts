@@ -31,6 +31,25 @@ export const TUNING = {
     undulationHeight: 3,
     undulationScale: 70,
   },
+  village: {
+    /** Height (m) of the flat pad a village stands on, how far the pad reaches (m) and how far beyond that it blends into the dunes (m). */
+    baseHeight: 4,
+    padRadius: 36,
+    padBlend: 30,
+  },
+  collision: {
+    /** Share of the ship's speed lost on a full-strength hit (impact speed >= fullImpact); weaker hits lose proportionally less. */
+    speedLossOnHit: 0.5,
+    /** How much of the speed into an obstacle comes back as a bounce (0 dead stop .. 1 perfect bounce). */
+    bounce: 0.25,
+    /** Impact speed (m/s) that counts as a full-strength hit. */
+    fullImpact: 8,
+    /** The hull is three circles along the ship: this radius, and the spacing from the middle to the bow and stern circles (m). Ship-medium is 4.8 m wide and 10.6 m long. */
+    hullRadius: 2.2,
+    hullSpacing: 3,
+    /** Impacts slower than this (m/s) are scrapes: no rumble. */
+    rumbleMin: 0.8,
+  },
   haptics: {
     /** Master rumble strength 0..1 (0 = off; later a menu setting). */
     master: 1,
@@ -63,7 +82,17 @@ export const TUNING = {
     /** Log-distance change per mouse-wheel notch (one notch = +-1). */
     wheelZoom: 0.12,
   },
+  render: {
+    /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */
+    shadowRange: 240,
+    /** Shadow map size in pixels; raised with the range so shadow edges stay about as sharp (240 / 4096 = 5.9 cm per pixel vs 70 / 2048 = 3.4 cm). */
+    shadowMapSize: 4096,
+  },
   ship: {
+    /** Wind drives the ship (sail polar). OFF for now (Pavel, 2026-11-10): the ship is a powered boat and the gear sets its speed. Wind code and tests stay for later. */
+    windEnabled: false,
+    /** Powered mode: target speed (m/s) per gear 0..4 (gear 0 = engine idle: the ship slows to a stop at maxDecel). Kept just under vMax. */
+    motorSpeed: [0, 8.5, 14, 20, 28] as readonly number[],
     /** Seconds a gear change takes, one at a time (further requests are ignored until it is done). */
     shiftTime: 2,
     /** How much drive the sails lose in the middle of a shift (0 none .. 1 all). */

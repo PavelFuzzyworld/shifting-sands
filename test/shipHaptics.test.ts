@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shipFeel } from '../src/input/shipHaptics.ts'
+import { hitPulse, shipFeel } from '../src/input/shipHaptics.ts'
 import { forward, newShip, right } from '../src/sim/shipPhysics.ts'
 
 const ship = (speed: number, slip = 0) => {
@@ -37,5 +37,19 @@ describe('ship feel', () => {
         expect(l.strong).toBeGreaterThanOrEqual(0); expect(l.strong).toBeLessThanOrEqual(1)
         expect(l.weak).toBeGreaterThanOrEqual(0); expect(l.weak).toBeLessThanOrEqual(1)
       }
+  })
+})
+
+describe('hit rumble', () => {
+  it('is proportional to the impact, ignores scrapes, is rate limited, and is silent while rumble is off', () => {
+    const st = { lastT: -1 }
+    expect(hitPulse(0.3, 1, st, false)).toBeNull() // a scrape
+    const soft = hitPulse(3, 1, st, false)!
+    expect(soft).not.toBeNull()
+    expect(hitPulse(12, 1.1, st, false)).toBeNull() // within 0.25 s of the last pulse
+    const hard = hitPulse(12, 1.5, st, false)!
+    expect(hard.strong).toBeGreaterThan(soft.strong)
+    expect(hard.ms).toBeGreaterThan(soft.ms)
+    expect(hitPulse(12, 3, { lastT: -1 }, true)).toBeNull() // muted
   })
 })

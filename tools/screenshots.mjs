@@ -13,6 +13,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 mkdirSync('screenshots/scenes', { recursive: true })
 // Every scene in src/sim/testScenes.ts, unless names are given on the command line.
 const all = [...readFileSync('src/sim/testScenes.ts', 'utf8').matchAll(/^\s*\{ name: '([\w-]+)'/gm)].map((m) => m[1])
+// Scenes whose default view (behind the ship) shows nothing of interest: [yaw round from behind the ship (rad), pitch, distance (m)].
+const VIEWS = { 'village-home': [Math.PI, 0.5, 70] }
+// Scenes that should not run on before the picture (seconds of script to fast-forward; default 6).
+const SECONDS = { 'village-home': 0 }
 const list = names.length ? names : all
 for (const name of list) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
@@ -21,7 +25,8 @@ for (const name of list) {
   await page.addInitScript(() => { navigator.getGamepads = () => [] }) // the headless browser reports a phantom pad
   await page.goto(`${base}?scene=${name}&auto`)
   await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
-  await page.evaluate(() => window.__spike.advance(6))
+  await page.evaluate((s) => window.__spike.advance(s), SECONDS[name] ?? 6)
+  if (VIEWS[name]) await page.evaluate((v) => window.__spike.view(...v), VIEWS[name])
   await page.waitForTimeout(2500)
   await page.screenshot({ path: `screenshots/scenes/${name}.png` })
   console.log(name, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')

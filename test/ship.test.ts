@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { atGear, effectiveGear, newShip, sailPolar, shiftProgress, speedOf, stepShip, groundAt, gradientAt, forward } from '../src/sim/shipPhysics.ts'
 import { windAt } from '../src/sim/wind.ts'
 import { heightAt } from '../src/sim/terrain.ts'
+import { setTerrainOverride } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+
+// These tests cover the wind-driven model; the game itself runs powered for now (TUNING.ship.windEnabled false), see the powered tests in ship.test.ts.
+TUNING.ship.windEnabled = true
 
 const flatWind = (dx: number, dz: number, speed = 10) => ({ dx, dz, speed })
 const run = (gear: number, ticks: number, wind = windAt(1, 0, 0, 0), steer = 0) => {
@@ -207,5 +211,53 @@ describe('shift details', () => {
     expect(atGear(t, 2)).toBe(40)
     expect(atGear(t, 9)).toBe(40)
     expect(atGear(t, -1)).toBe(10)
+  })
+})
+
+
+describe('powered mode (wind off)', () => {
+  const powered = (gear: number, wind: { dx: number; dz: number; speed: number }) => {
+    TUNING.ship.windEnabled = false
+    setTerrainOverride({ duneHeight: 0, undulationHeight: 0 }) // flat ground so only the engine matters
+    try {
+      const s = newShip(0, 0, 0)
+      s.gear = gear; s.fromGear = gear
+      for (let i = 0; i < 3600; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, wind, 1, 1 / 60)
+      return speedOf(s)
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
+  }
+  it('each gear is faster than the one below, and gear 0 is idle', () => {
+    const v = [0, 1, 2, 3, 4].map((g) => powered(g, flatWind(1, 0)))
+    expect(v[0]).toBeLessThan(0.5)
+    for (let g = 1; g < 5; g++) expect(v[g]!).toBeGreaterThan(v[g - 1]!)
+  })
+  it('the wind does not matter: head-on, calm and astern give the same speed', () => {
+    const a = powered(3, flatWind(0, 1)), b = powered(3, flatWind(0, 0, 0)), c = powered(3, flatWind(0, -1))
+    expect(Math.abs(a - b)).toBeLessThan(0.5)
+    expect(Math.abs(c - b)).toBeLessThan(0.5)
+  })
+  it('the brake stops the ship in any gear (it cuts the engine as well as adding drag)', () => {
+    TUNING.ship.windEnabled = false
+    setTerrainOverride({ duneHeight: 0, undulationHeight: 0 })
+    try {
+      for (const g of [1, 4]) {
+        const s = newShip(0, 0, 0)
+        s.gear = g; s.fromGear = g
+        for (let i = 0; i < 1800; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+        for (let i = 0; i < 1800; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 1 }, flatWind(1, 0), 1, 1 / 60)
+        expect(speedOf(s)).toBeLessThan(0.2)
+      }
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
+  })
+  it('gear 0 coming down from speed slows the ship to a stop', () => {
+    TUNING.ship.windEnabled = false
+    setTerrainOverride({ duneHeight: 0, undulationHeight: 0 })
+    try {
+      const s = newShip(0, 0, 0)
+      s.gear = 0; s.fromGear = 0
+      s.vz = -10
+      for (let i = 0; i < 1800; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+      expect(speedOf(s)).toBeLessThan(0.2)
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
   })
 })

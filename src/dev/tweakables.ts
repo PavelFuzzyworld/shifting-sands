@@ -9,7 +9,7 @@ export const tuningEnabled = import.meta.env.DEV
 let shown = false
 
 /** Registers every spec with the panel. Call once, at the end of gameInit. */
-export function registerTweakables(scenes: { name: string; go: () => void }[], rebuildTerrain: () => void): void {
+export function registerTweakables(scenes: { name: string; go: () => void }[], rebuildTerrain: () => void /* terrain and village values both need the world rebuilt */): void {
   if (!tuningEnabled) return
   tweakDivider('scenes (also D-pad left / right)')
   for (const sc of scenes) tweakButton(`Scene: ${sc.name}`, sc.go)
@@ -19,7 +19,7 @@ export function registerTweakables(scenes: { name: string; go: () => void }[], r
       group = s.group
       tweakDivider(group)
       // The terrain is built in chunks when they come into view, so a changed terrain value needs them rebuilt.
-      if (group === 'terrain') tweakButton('Rebuild terrain', rebuildTerrain)
+      if (group === 'terrain' || group === 'village') tweakButton(group === 'terrain' ? 'Rebuild terrain' : 'Rebuild village and pad', rebuildTerrain)
     }
     const a = accessor(s.key)
     // The plugin changes a field of an object by name; a tiny facade per value lets it reach array elements too.

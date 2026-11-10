@@ -2,11 +2,14 @@
 // the terrain shape, the wind, where the ship starts, how fast and in which gear, and an optional scripted input.
 // In the game: `?scene=<name>` stages it (you drive from there); add `&auto` to run the script. In tests and
 // `tools/screenshots.mjs`: `runScene` drives the script with the real physics. Pure: no engine, no DOM.
-import { setTerrainOverride, type TerrainTuning } from './terrain.ts'
+import { setPads, setTerrainOverride, type TerrainTuning } from './terrain.ts'
+import { buildHash } from './collision.ts'
+import { homeVillage } from './village.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
 
-export type SceneStart = 'origin' | 'uphill'
+/** `home-dock`: at the home village's dock, facing out to sea. */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock'
 
 export interface Scene {
   name: string
@@ -17,6 +20,8 @@ export interface Scene {
   /** Fixed wind (the real one rotates and gusts); a function of the start heading for scenes whose wind is relative to the ship. */
   wind: Wind | ((heading: number) => Wind)
   start: SceneStart
+  /** The home village stands in this scene (its flat pad and its colliders; see village.ts). */
+  village?: boolean
   /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
   heading?: number
   gear: number
@@ -47,6 +52,8 @@ export const SCENES: readonly Scene[] = [
   { name: 'drift', description: 'Flat ground, gear 4 at speed, then a hard turn: the ship should slide sideways.',
     seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 4, speed: 10,
     script: (t) => (t > 2 ? { steer: 1, gearDelta: 0, brake: 0 } : none), seconds: 12 },
+  { name: 'village-home', description: 'The home village: walls, towers, houses, and a dock outside the gate where the ship starts. Sail into the walls to feel the hit; the gate is narrower than the ship.',
+    seed: 1, village: true, wind: BEAM, start: 'home-dock', gear: 1, speed: 0, script: () => none, seconds: 20 },
 ]
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
@@ -63,7 +70,9 @@ export function findSlope(seed: number, minGrad = 0.3): { x: number; z: number; 
 
 /** Where the ship starts in a scene. Call after the scene's terrain overrides are applied. */
 export function sceneStart(scene: Scene): ShipState {
-  const s = scene.start === 'uphill' ? (() => { const p = findSlope(scene.seed); return newShip(p.x, p.z, p.heading) })() : newShip(0, 0, scene.heading ?? 0)
+  const s = scene.start === 'uphill' ? (() => { const p = findSlope(scene.seed); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'home-dock' ? (() => { const d = homeVillage(scene.seed).dock; return newShip(d.x, d.z, d.heading) })()
+    : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
   const [fx, fz] = forward(s.heading)
   s.vx = fx * scene.speed
@@ -72,7 +81,8 @@ export function sceneStart(scene: Scene): ShipState {
 }
 
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
-export const sceneStartHeading = (scene: Scene): number => (scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.heading ?? 0)
+export const sceneStartHeading = (scene: Scene): number =>
+  scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)
@@ -89,14 +99,17 @@ export interface SceneTrace {
 /** Runs a scene's script with the real physics (terrain override applied for the run, then cleared). */
 export function runScene(scene: Scene, seconds = scene.seconds, dt = 1 / 60): SceneTrace {
   setTerrainOverride(scene.terrain)
+  const village = scene.village ? homeVillage(scene.seed) : undefined
+  setPads(village ? [{ x: village.cx, z: village.cz }] : [])
   try {
+    const hash = village ? buildHash(village.colliders) : undefined
     const wind = sceneWind(scene)
     const s = sceneStart(scene)
     const x0 = s.x, z0 = s.z
     const [fx0, fz0] = forward(s.heading)
     let maxSpeed = 0, maxSlip = 0
     for (let i = 0; i * dt < seconds; i++) {
-      stepShip(s, scene.script(i * dt), wind, scene.seed, dt)
+      stepShip(s, scene.script(i * dt), wind, scene.seed, dt, hash)
       const [rx, rz] = right(s.heading)
       maxSpeed = Math.max(maxSpeed, speedOf(s))
       maxSlip = Math.max(maxSlip, Math.abs(s.vx * rx + s.vz * rz))
@@ -104,5 +117,6 @@ export function runScene(scene: Scene, seconds = scene.seconds, dt = 1 / 60): Sc
     return { final: s, maxSpeed, maxSlip, progress: (s.x - x0) * fx0 + (s.z - z0) * fz0 }
   } finally {
     setTerrainOverride(undefined)
+    setPads([])
   }
 }
