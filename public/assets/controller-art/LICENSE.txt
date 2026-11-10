@@ -1,0 +1,15 @@
+Controller line drawings used by the controls panel (src/ui/controlsOverlay.ts, src/input/padLayouts.ts).
+
+Source (OpenGameArt.org):
+  padart-xbox.png         Controller style 1  https://opengameart.org/content/controller-style-1
+  padart-nintendo.png     Controller style 3  https://opengameart.org/content/controller-style-3
+  padart-playstation.png  Controller style 5  https://opengameart.org/content/controller-style-5
+
+Author: xUMR (https://opengameart.org/users/xumr)
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+         https://creativecommons.org/licenses/by/4.0/
+
+Changes made: scaled down to 1200 px wide, trimmed to the drawing plus a small margin and saved as
+grey + alpha PNG, (in the Explodorama project, by its tools/make-pad-layouts.py). The drawings are otherwise unchanged.
+The PNG files here are byte-for-byte copies of the ones in Explodorama's assets/controller-art/ (copied 2026-11-09 from the
+same owner's project); no further changes were made.

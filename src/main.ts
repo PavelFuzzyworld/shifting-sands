@@ -2,14 +2,21 @@
 // bloom, DualSense stick + rumble. Replaced piece by piece by the real renderer in M1.
 import {
   Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
-  gamepadConnected, gamepadIsDown, gamepadStick, gamepadVibrate, gamepadVibrateStop, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseWheel,
+  gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseWheel,
   loadGLTF, setGamepadDirectionEmulateStick, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windAt } from './sim/wind.ts'
+import { drawControlsPanel } from './ui/controlsOverlay.ts'
+import { createHaptics, type Actuator } from './input/haptics.ts'
+import { padFamilyOf } from './input/padLayouts.ts'
+import type { PadSlot } from './input/bindings.ts'
+import { glyphUrls } from './ui/glyphs.ts'
 import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
 
+/** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
+const FORCE_PAD = new URLSearchParams(location.search).get('pad')
 const SEED = Number(new URLSearchParams(location.search).get('seed') ?? 1)
 const CHUNK = 96 // metres
 const N = 49 // samples per side (2 m)
@@ -23,7 +30,6 @@ let simTime = 0
 let gearFlash = 0
 let lastIn = { sx: 0, brake: 0, pad: false }
 let rumbleLog = 0
-let stopLog = 0
 
 function chunkColors(x0: number, z0: number): Color[][] {
   const rows: Color[][] = []
@@ -76,6 +82,8 @@ async function gameInit(): Promise<void> {
   const model = await loadGLTF(`${import.meta.env.BASE_URL}assets/models/ship-medium.glb`)
   ship = model.createObject(vec3(0, heightAt(SEED, 0, 0) + 0.2, 0)) as unknown as EngineObject3D
   cam = new ThirdPersonCamera3D(ship, TUNING.camera.distance, 0.4)
+  cam.swingDelay = TUNING.camera.swingDelay
+  cam.swingSmoothing = TUNING.camera.swingSmoothing
   cam.manualControl = false // we turn it ourselves so vertical look can be inverted (TUNING.camera.invertY)
   updateChunks()
   ;(window as unknown as { __spike: unknown }).__spike = {
@@ -83,30 +91,26 @@ async function gameInit(): Promise<void> {
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
     rumbleLog: () => rumbleLog,
+    setControls: (v: boolean) => { showControls = v },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
   }
 }
 
-/** Stops rumble on every pad. reset() alone does not stop a running effect in some Chrome/DualSense setups,
- *  so also replace the effect with a silent one (a new playEffect supersedes the running one). */
-function stopRumble(): void {
-  stopLog++
-  gamepadVibrateStop(0)
-  for (const pad of navigator.getGamepads()) {
-    const act = pad?.vibrationActuator as (GamepadHapticActuator & { reset?: () => Promise<unknown> }) | undefined
-    if (!act) continue
-    void act.playEffect?.('dual-rumble', { duration: 1, strongMagnitude: 0, weakMagnitude: 0 })?.catch?.(() => {})
-    void act.reset?.()?.catch?.(() => {})
-  }
-}
-
 // Rumble must never outlive the page being in view (PLAN §4 haptics).
+const haptics = createHaptics({
+  actuators: () => (navigator.getGamepads?.() ?? []).flatMap((p) => (p?.vibrationActuator ? [p.vibrationActuator as unknown as Actuator] : [])),
+  now: () => performance.now(),
+})
+let stopLog = 0
+const stopRumble = (): void => { stopLog++; haptics.stopAll() }
 window.addEventListener('blur', stopRumble)
+window.addEventListener('gamepadconnected', stopRumble)
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopRumble() })
 
 function gameUpdate(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   if (keyWasPressed('KeyI') || gamepadWasPressed(8)) showDebug = !showDebug // Share; temporary, see decisions.md
+  if (keyWasPressed('KeyC') || gamepadWasPressed(9)) showControls = !showControls // Options
   const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
   const up = gamepadWasPressed(5) || keyWasPressed('ShiftRight')
   const down = gamepadWasPressed(4) || keyWasPressed('ShiftLeft')
@@ -119,7 +123,7 @@ function gameUpdate(): void {
   simTime += 1 / 60
   if (sim.gear !== before) {
     gearFlash = 1
-    gamepadVibrate(gamepadPrimary, 70, 0.7, 0.2)
+    haptics.pulse(0.7, 0.2, 70)
   }
   gearFlash = Math.max(0, gearFlash - 1 / 30)
   // The Kenney model faces +Z (hence the +PI yaw), so a positive X rotation tips the bow DOWN: negate the sim's nose-up pitch.
@@ -127,22 +131,42 @@ function gameUpdate(): void {
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) + 0.2, sim.z)
   const look = gamepadStick(1)
   const k = TUNING.camera.stickSpeed / 60
-  cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
+  // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
+  if (Math.hypot(look.x, look.y) > TUNING.camera.lookDeadzone) cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
+  const c = TUNING.camera
+  render3D.camera.fov = (c.fovMin + (c.fovMax - c.fovMin) * Math.min(1, speedOf(sim) / TUNING.ship.vMax[4]!)) * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
   const zoomOut = (gamepadIsDown(13) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(12) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom)
   cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
   if (gamepadWasPressed(0) || keyWasPressed('KeyH')) {
-    gamepadVibrate(gamepadPrimary, 300, 0.8, 0.3)
+    haptics.pulse(0.8, 0.3, 300)
     rumbleLog++
   }
   // Long rumble (Triangle / R) so there is something to stop; Circle / X stops all rumble.
-  if (gamepadWasPressed(3) || keyWasPressed('KeyR')) gamepadVibrate(gamepadPrimary, 5000, 0.6, 0.6)
+  if (gamepadWasPressed(3) || keyWasPressed('KeyR')) haptics.pulse(0.6, 0.6, 5000)
   if (gamepadWasPressed(1) || keyWasPressed('KeyX')) stopRumble()
+  haptics.update()
   updateChunks()
 }
 
 let showDebug = false
+
+/** Which d-pad arm that does something is held (up wins over down), or null. Left/right are not lit: nothing uses them yet. */
+function dpadDirection(): 'up' | 'down' | 'left' | 'right' | null {
+  return gamepadIsDown(12) ? 'up' : gamepadIsDown(13) ? 'down' : null // only up/down do something (zoom) so far
+}
+
+/** Is this pad control being used right now (for the controls panel)? */
+const FACE: Partial<Record<PadSlot, number>> = { south: 0, east: 1, west: 2, north: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9 }
+function padPressed(slot: PadSlot): boolean {
+  const b = FACE[slot]
+  if (b !== undefined) return gamepadIsDown(b) || (navigator.getGamepads()[gamepadPrimary]?.buttons[b]?.value ?? 0) > 0.3
+  if (slot === 'dpad') return [12, 13, 14, 15].some((i) => gamepadIsDown(i))
+  const st = gamepadStick(slot === 'lstick' ? 0 : 1)
+  return Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone
+}
+let showControls = true // always on at the bottom; C / Options hides it
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 
@@ -184,10 +208,11 @@ function drawGearStack(x: number, y: number): void {
 
 function gameRenderPost(): void {
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
+  if (showControls) drawControlsPanel(FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null, padPressed, dpadDirection)
   drawWindCompass(110, H - 120)
   drawGearStack(W - 80, H - 90)
   if (!showDebug) {
-    drawTextScreen(gamepadConnected() ? 'Share: info' : 'I: info', vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
+    drawTextScreen(gamepadConnected() ? `Options: ${showControls ? 'hide' : 'show'} controls   Share: info` : `C: ${showControls ? 'hide' : 'show'} controls   I: info`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
     return
   }
   const w = windAt(SEED, sim.x, sim.z, simTime)
@@ -196,11 +221,12 @@ function gameRenderPost(): void {
   const lines = [
     `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m`,
     `speed ${speedOf(sim).toFixed(1)} m/s   gear ${sim.gear}   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}`,
+    `rumble ${haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom | Cross short rumble, Triangle long rumble, Circle STOP' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom | H short rumble, R long rumble, X stop | I info',
+    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom | Cross short rumble, Triangle long rumble, Circle STOP | Options controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom | H short rumble, R long rumble, X stop | I info, C controls',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, 28 + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }
 
 setShowSplashScreen(false)
-void engineInit(gameInit, gameUpdate, () => {}, () => {}, gameRenderPost, [])
+void engineInit(gameInit, gameUpdate, () => {}, () => {}, gameRenderPost, glyphUrls(import.meta.env.BASE_URL))

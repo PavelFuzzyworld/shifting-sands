@@ -77,4 +77,73 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (70), in `public/asse
 - bottle.glb
 - bottle-large.glb
 
+## Kenney Input Prompts 1.5 (CC0 1.0)
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (62), in `public/assets/ui/`:
+
+- playstation_trigger_l1.png
+- playstation_trigger_l2.png
+- playstation_trigger_r1.png
+- playstation_trigger_r2.png
+- playstation_stick_l_horizontal.png
+- playstation_stick_r.png
+- playstation_dpad.png
+- playstation_button_color_cross.png
+- playstation_button_color_circle.png
+- playstation_button_color_square.png
+- playstation_button_color_triangle.png
+- playstation5_button_create.png
+- playstation5_button_options.png
+- xbox_lb.png
+- xbox_lt.png
+- xbox_rb.png
+- xbox_rt.png
+- xbox_stick_l_horizontal.png
+- xbox_stick_r.png
+- xbox_dpad.png
+- xbox_button_color_a.png
+- xbox_button_color_b.png
+- xbox_button_color_x.png
+- xbox_button_color_y.png
+- xbox_button_view.png
+- xbox_button_menu.png
+- switch_button_l.png
+- switch_button_zl.png
+- switch_button_r.png
+- switch_button_zr.png
+- switch_stick_l_horizontal.png
+- switch_stick_r.png
+- switch_dpad.png
+- switch_button_b.png
+- switch_button_a.png
+- switch_button_y.png
+- switch_button_x.png
+- switch_button_minus.png
+- switch_button_plus.png
+- keyboard_arrows_horizontal.png
+- keyboard_shift.png
+- keyboard_space.png
+- keyboard_minus.png
+- keyboard_equals.png
+- mouse_scroll_vertical.png
+- keyboard_i.png
+- keyboard_c.png
+- keyboard_h.png
+- keyboard_r.png
+- keyboard_x.png
+- playstation_dpad_up.png
+- playstation_dpad_down.png
+- playstation_dpad_left.png
+- playstation_dpad_right.png
+- xbox_dpad_up.png
+- xbox_dpad_down.png
+- xbox_dpad_left.png
+- xbox_dpad_right.png
+- switch_dpad_up.png
+- switch_dpad_down.png
+- switch_dpad_left.png
+- switch_dpad_right.png
+
+## Controller line drawings (CC BY 4.0, NOT CC0: attribution required)
+`public/assets/controller-art/padart-{playstation,xbox,nintendo}.png`: "Controller style 5 / 1 / 3" by xUMR (https://opengameart.org/users/xumr), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Copied from the Explodorama project, where they were scaled to 1200 px wide and trimmed (otherwise unchanged); the button positions in `src/input/padLayouts.ts` were measured by eye. Full note: `public/assets/controller-art/LICENSE.txt`. Credit them wherever the game is published (README, itch page).
+
 Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).

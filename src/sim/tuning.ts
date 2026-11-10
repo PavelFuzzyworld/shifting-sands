@@ -29,6 +29,14 @@ export const TUNING = {
     distanceMax: 140,
     /** Zoom while a key/button is held: the distance is multiplied by e^(zoomSpeed per second) (a share of the current distance, not fixed metres). */
     zoomSpeed: 1.2,
+    /** Seconds without right-stick input before the camera swings back behind the ship, and how long the swing takes to close most of the gap. */
+    swingDelay: 2,
+    swingSmoothing: 0.8,
+    /** Right-stick dead zone (below it counts as no input, so the auto swing can run). */
+    lookDeadzone: 0.15,
+    /** Vertical field of view in degrees: at rest, and at the top speed of gear 4. */
+    fovMin: 60,
+    fovMax: 74,
     /** Log-distance change per mouse-wheel notch (one notch = +-1). */
     wheelZoom: 0.12,
   },
