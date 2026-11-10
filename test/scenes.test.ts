@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SCENES, findSlope, runScene, sceneByName, sceneWind } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { forward, gradientAt, speedOf } from '../src/sim/shipPhysics.ts'
-import { heightAt } from '../src/sim/terrain.ts'
+import { heightAt, setTerrainOverride } from '../src/sim/terrain.ts'
 
 // These tests cover the wind-driven model; the game itself runs powered for now (TUNING.ship.windEnabled false), see the powered tests in ship.test.ts.
 TUNING.ship.windEnabled = true
@@ -40,8 +40,14 @@ describe('test scenes', () => {
       const got = [r.final.x, r.final.z, r.final.heading, r.maxSpeed, r.progress].map((v) => Number(v.toFixed(4)))
       expect(got, name).toEqual(want)
     }
-    const h = [[1, 0, 0], [1, 40, 40], [1, 123, -77], [1, 300, 300], [2, 10, 500]].map(([a, b, c]) => Number(heightAt(a!, b!, c!).toFixed(4)))
-    expect(h).toEqual([2.2977, 7.1539, 2.8621, 4.3664, 2.2437])
+    // The plain dunes (`biome: 'dunes'`, what the scenes run on) are the pre-biome ground bit for bit.
+    setTerrainOverride({ biome: 'dunes' })
+    try {
+      const h = [[1, 0, 0], [1, 40, 40], [1, 123, -77], [1, 300, 300], [2, 10, 500]].map(([a, b, c]) => Number(heightAt(a!, b!, c!).toFixed(4)))
+      expect(h).toEqual([2.2977, 7.1539, 2.8621, 4.3664, 2.2437])
+    } finally {
+      setTerrainOverride(undefined)
+    }
   })
   it('drive-flat: builds speed without sliding', () => {
     const r = runScene(scene('drive-flat'))

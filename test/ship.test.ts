@@ -218,7 +218,7 @@ describe('shift details', () => {
 describe('powered mode (wind off)', () => {
   const powered = (gear: number, wind: { dx: number; dz: number; speed: number }) => {
     TUNING.ship.windEnabled = false
-    setTerrainOverride({ duneHeight: 0, undulationHeight: 0 }) // flat ground so only the engine matters
+    setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 }) // flat ground so only the engine matters
     try {
       const s = newShip(0, 0, 0)
       s.gear = gear; s.fromGear = gear
@@ -238,7 +238,7 @@ describe('powered mode (wind off)', () => {
   })
   it('the brake stops the ship in any gear (it cuts the engine as well as adding drag)', () => {
     TUNING.ship.windEnabled = false
-    setTerrainOverride({ duneHeight: 0, undulationHeight: 0 })
+    setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })
     try {
       for (const g of [1, 4]) {
         const s = newShip(0, 0, 0)
@@ -251,7 +251,7 @@ describe('powered mode (wind off)', () => {
   })
   it('gear 0 coming down from speed slows the ship to a stop', () => {
     TUNING.ship.windEnabled = false
-    setTerrainOverride({ duneHeight: 0, undulationHeight: 0 })
+    setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })
     try {
       const s = newShip(0, 0, 0)
       s.gear = 0; s.fromGear = 0

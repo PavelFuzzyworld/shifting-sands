@@ -2,26 +2,31 @@
 // the terrain shape, the wind, where the ship starts, how fast and in which gear, and an optional scripted input.
 // In the game: `?scene=<name>` stages it (you drive from there); add `&auto` to run the script. In tests and
 // `tools/screenshots.mjs`: `runScene` drives the script with the real physics. Pure: no engine, no DOM.
-import { setPads, setTerrainOverride, type TerrainTuning } from './terrain.ts'
-import { buildHash } from './collision.ts'
+import { setPads, setTerrainOverride, type TerrainOverride } from './terrain.ts'
+import type { Biome } from './biomes.ts'
+import { biomeSpot, getWorld, homeWorld, rimSpot, type World } from './world.ts'
 import { homeVillage } from './village.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
 
-/** `home-dock`: at the home village's dock, facing out to sea. */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock'
+/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim'
 
 export interface Scene {
   name: string
   description: string
   seed: number
   /** Overrides of TUNING.terrain for this scene (e.g. flat ground). */
-  terrain?: Partial<TerrainTuning>
+  terrain?: TerrainOverride
   /** Fixed wind (the real one rotates and gusts); a function of the start heading for scenes whose wind is relative to the ship. */
   wind: Wind | ((heading: number) => Wind)
   start: SceneStart
   /** The home village stands in this scene (its flat pad and its colliders; see village.ts). */
   village?: boolean
+  /** The scene runs in the real biome world: every village (pads, colliders), the rim, and no `biome: 'dunes'` override. */
+  world?: boolean
+  /** For `biome` starts: which biome. */
+  biome?: Biome
   /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
   heading?: number
   gear: number
@@ -38,22 +43,34 @@ const none: ShipInput = { steer: 0, gearDelta: 0, brake: 0 }
 const BEAM: Wind = { dx: 1, dz: 0, speed: 12 }
 /** Wind blowing along the ship's heading, i.e. dead astern whatever way the start faces. */
 const ASTERN = (heading: number): Wind => { const [dx, dz] = forward(heading); return { dx, dz, speed: 12 } }
-const FLAT = { duneHeight: 0, undulationHeight: 0 }
+/** `biome: 'dunes'` keeps the scenes near the origin on the plain dunes they were built on (no biomes, no rim terrain, no rim push). */
+const DUNES: TerrainOverride = { biome: 'dunes' }
+const FLAT: TerrainOverride = { biome: 'dunes', duneHeight: 0, undulationHeight: 0 }
 
 export const SCENES: readonly Scene[] = [
   { name: 'drive-flat', description: 'Flat ground, wind on the beam, gear 2, straight ahead: the baseline for how the ship accelerates.',
     seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 2, speed: 0, script: () => none, seconds: 30 },
   { name: 'drive-dunes', description: 'The real dunes, wind on the beam, gear 3, straight ahead: crossing crests.',
-    seed: 1, wind: BEAM, start: 'origin', heading: 0, gear: 3, speed: 4, script: () => none, seconds: 40 },
+    seed: 1, terrain: DUNES, wind: BEAM, start: 'origin', heading: 0, gear: 3, speed: 4, script: () => none, seconds: 40 },
   { name: 'gear-hill-low', description: 'Standing start at the foot of a steep dune face, wind dead astern, gear 1: gets going quickly and climbs steadily, but tops out low.',
-    seed: 1, wind: ASTERN, start: 'uphill', gear: 1, speed: 0, script: () => none, seconds: 20 },
+    seed: 1, terrain: DUNES, wind: ASTERN, start: 'uphill', gear: 1, speed: 0, script: () => none, seconds: 20 },
   { name: 'gear-hill-high', description: 'The same hill from a standing start in gear 4: slow to get going on the slope, but it ends up much faster. Compare with gear-hill-low.',
-    seed: 1, wind: ASTERN, start: 'uphill', gear: 4, speed: 0, script: () => none, seconds: 20 },
+    seed: 1, terrain: DUNES, wind: ASTERN, start: 'uphill', gear: 4, speed: 0, script: () => none, seconds: 20 },
   { name: 'drift', description: 'Flat ground, gear 4 at speed, then a hard turn: the ship should slide sideways.',
     seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 4, speed: 10,
     script: (t) => (t > 2 ? { steer: 1, gearDelta: 0, brake: 0 } : none), seconds: 12 },
   { name: 'village-home', description: 'The home village: walls, towers, houses, and a dock outside the gate where the ship starts. Sail into the walls to feel the hit; the gate is narrower than the ship.',
-    seed: 1, village: true, wind: BEAM, start: 'home-dock', gear: 1, speed: 0, script: () => none, seconds: 20 },
+    seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 1, speed: 0, script: () => none, seconds: 20 },
+  { name: 'biome-dunes', description: 'Free sailing in the dunes biome (the big wind-lined dunes), gear 2 straight ahead toward the world centre.',
+    seed: 1, world: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
+  { name: 'biome-flats', description: 'The flats: low, pale, gently rolling ground. Gear 2 straight ahead; the dunes fade back in at the edge of the biome.',
+    seed: 1, world: true, biome: 'flats', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
+  { name: 'biome-badlands', description: 'The badlands: red-brown terraced mesas with flat tops. Gear 2 straight ahead; the risers are steep, mind the slope.',
+    seed: 1, world: true, biome: 'badlands', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
+  { name: 'biome-green', description: 'The green lands: soft olive hills. Gear 2 straight ahead toward the world centre.',
+    seed: 1, world: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
+  { name: 'rim', description: 'The edge of the world: 240 m from the rim, gear 3, heading straight at it. The ground rises into the rim, then the ship is pushed back with a rumble pulse and loses speed; it never leaves the world.',
+    seed: 1, world: true, wind: BEAM, start: 'rim', gear: 3, speed: 15, script: () => none, seconds: 30 },
 ]
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
@@ -72,6 +89,8 @@ export function findSlope(seed: number, minGrad = 0.3): { x: number; z: number; 
 export function sceneStart(scene: Scene): ShipState {
   const s = scene.start === 'uphill' ? (() => { const p = findSlope(scene.seed); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'home-dock' ? (() => { const d = homeVillage(scene.seed).dock; return newShip(d.x, d.z, d.heading) })()
+    : scene.start === 'biome' ? (() => { const p = biomeSpot(getWorld(scene.seed), scene.biome!); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'rim' ? (() => { const p = rimSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
   const [fx, fz] = forward(s.heading)
@@ -82,10 +101,14 @@ export function sceneStart(scene: Scene): ShipState {
 
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
-  scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading : scene.heading ?? 0
+  scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)
+
+/** The villages a scene has: the whole world, only the home village, or none. */
+export const sceneWorld = (scene: Scene): World | undefined => (scene.world ? getWorld(scene.seed) : scene.village ? homeWorld(scene.seed) : undefined)
 
 export interface SceneTrace {
   final: ShipState
@@ -99,10 +122,10 @@ export interface SceneTrace {
 /** Runs a scene's script with the real physics (terrain override applied for the run, then cleared). */
 export function runScene(scene: Scene, seconds = scene.seconds, dt = 1 / 60): SceneTrace {
   setTerrainOverride(scene.terrain)
-  const village = scene.village ? homeVillage(scene.seed) : undefined
-  setPads(village ? [{ x: village.cx, z: village.cz }] : [])
+  const world = sceneWorld(scene)
+  setPads(world ? world.pads : [])
   try {
-    const hash = village ? buildHash(village.colliders) : undefined
+    const hash = world?.hash
     const wind = sceneWind(scene)
     const s = sceneStart(scene)
     const x0 = s.x, z0 = s.z

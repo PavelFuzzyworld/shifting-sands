@@ -8,10 +8,13 @@ import {
 import { TUNING } from './sim/tuning.ts'
 import { effectiveGear, gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windAt } from './sim/wind.ts'
-import { SCENES, sceneByName, sceneStart, sceneWind, type Scene } from './sim/testScenes.ts'
+import { SCENES, sceneByName, sceneStart, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { buildHash, type ColliderHash } from './sim/collision.ts'
-import { homeVillage, type Village } from './sim/village.ts'
+import type { ColliderHash } from './sim/collision.ts'
+import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
+import { rimRise } from './sim/rim.ts'
+import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
+import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
 import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
@@ -35,26 +38,39 @@ const BASE_SEED = Number(PARAMS.get('seed') ?? 1)
 if (SCENE) setTerrainOverride(SCENE.terrain) // laid over TUNING.terrain (the tuning panel's values stay untouched); before any terrain is built
 let SEED = SCENE ? SCENE.seed : BASE_SEED
 
-/** The home village stands in free sailing and in scenes that ask for it; the rest (near the origin) have no village and no pad. */
-let village: Village | undefined
+/** The villages: free sailing has the whole bounded world, `village-home` only the home village, the scenes near the origin none.
+ *  The villages' collision hash and pads are built for all of them at once; their models (instanced sets) only while the ship is near. */
+let world: World | undefined
 let colliders: ColliderHash | undefined
-let villageSets: PropSets | undefined
 let catalog: Catalog | undefined
-const villageWanted = (sc: Scene | undefined): boolean => !sc || !!sc.village
-function setVillage(sc: Scene | undefined): void {
-  villageSets?.destroy()
-  villageSets = undefined
-  village = villageWanted(sc) ? homeVillage(sc ? sc.seed : BASE_SEED) : undefined
-  colliders = village ? buildHash(village.colliders) : undefined
-  setPads(village ? [{ x: village.cx, z: village.cz }] : [])
-  if (village && catalog) villageSets = buildPropSets(catalog, village.placements)
+const villageSets = new Map<number, PropSets>()
+let aliveVillages: Set<number> = new Set()
+let discovery: Discovery = newDiscovery()
+function setVillage(sc: Scene | undefined, buildSets = true): void {
+  for (const ps of villageSets.values()) ps.destroy()
+  villageSets.clear()
+  aliveVillages = new Set()
+  resetWorldCache() // TUNING.village (the panel) changes the layout heights
+  world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
+  colliders = world?.hash
+  setPads(world ? world.pads : [])
+  // Discovery resets on every scene switch and terrain rebuild, by design for now (slice 4's map will own saving and restoring it).
+  discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
+  if (buildSets) updateVillageSets()
+}
+/** Builds the models of the villages within loadRange of the ship and releases those beyond releaseRange (decisions.md: six villages of meshes are not kept alive). */
+function updateVillageSets(): void {
+  if (!world || !catalog) return
+  aliveVillages = activeVillages(aliveVillages, sim.x, sim.z, world.villages.map((v) => v.village))
+  for (const [i, ps] of villageSets) if (!aliveVillages.has(i)) { ps.destroy(); villageSets.delete(i) }
+  for (const i of aliveVillages) if (!villageSets.has(i)) villageSets.set(i, buildPropSets(catalog, world.villages[i]!.village.placements))
 }
 /** Free sailing starts at the home village's dock, facing out to sea. */
 function freeStart(): ShipState {
-  const d = homeVillage(BASE_SEED).dock
+  const d = getWorld(BASE_SEED).villages[0]!.village.dock
   return newShip(d.x, d.z, d.heading)
 }
-setVillage(SCENE) // the pad before any terrain (and before a scene's start, which may probe the slope); the models come once loaded
+setVillage(SCENE) // the pads before any terrain (and before a scene's start, which may probe the slope); the models come once loaded and as the ship nears a village
 const CHUNK = 96 // metres
 const N = 49 // samples per side (2 m)
 const VIEW = 3 // chunk radius loaded (7x7); unloaded beyond VIEW+1, so up to 81 are live
@@ -73,6 +89,9 @@ const hitState = { lastT: -1 }
 let lastIn = { sx: 0, brake: 0, pad: false }
 let rumbleLog = 0
 
+const WB = [0, 0, 0, 0]
+const ROCK = hsl(0.08, 0.25, 0.3)
+/** Ground colour per vertex: each biome's own colour (dunes sand-orange, flats paler, badlands red-brown in bands by height, green olive), mixed by the biome weights, darker toward the rim. */
 function chunkColors(x0: number, z0: number): Color[][] {
   const rows: Color[][] = []
   for (let r = 0; r < N; r++) {
@@ -81,13 +100,29 @@ function chunkColors(x0: number, z0: number): Color[][] {
       const x = x0 + c * 2, z = z0 + r * 2
       const h = heightAt(SEED, x, z)
       const slope = Math.abs(heightAt(SEED, x + 2, z) - h) + Math.abs(heightAt(SEED, x, z + 2) - h)
-      const shade = 0.55 + 0.35 * (h / MAX_HEIGHT) - Math.min(0.2, slope * 0.15)
-      row.push(hsl(0.095, 0.55, shade))
+      const pen = Math.min(0.2, slope * 0.15)
+      const dunesOnly = TERRAIN_DUNES()
+      if (dunesOnly) { row.push(hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)); continue }
+      biomeWeightsAt(SEED, x, z, WB)
+      let cr = 0, cg = 0, cb = 0
+      for (let k = 0; k < WB.length; k++) {
+        const w = WB[k]!
+        if (w < 0.001) continue
+        const col = k === 0 ? hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)
+          : k === 1 ? hsl(0.115, 0.38, 0.7 + 0.06 * Math.min(1, h / 3) - pen * 0.6)
+          : k === 2 ? (() => { const band = Math.floor(h / 1.6); return hsl(0.025 + 0.012 * (band % 3), 0.6, 0.34 + 0.05 * (band % 2) + 0.1 * Math.min(1, h / 16) - pen) })()
+          : hsl(0.22 + 0.03 * Math.min(1, h / 8), 0.42, 0.34 + 0.12 * Math.min(1, h / 8) - pen)
+        cr += w * col.r; cg += w * col.g; cb += w * col.b
+      }
+      const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
+      row.push(new Color(cr + (ROCK.r - cr) * rim, cg + (ROCK.g - cg) * rim, cb + (ROCK.b - cb) * rim))
     }
     rows.push(row)
   }
   return rows
 }
+/** The scene's plain-dunes override is on (no biomes, no rim): the original sand colour. */
+const TERRAIN_DUNES = (): boolean => SCENE?.terrain?.biome === 'dunes'
 
 function makeChunk(cx: number, cz: number): HeightMap {
   const x0 = cx * CHUNK, z0 = cz * CHUNK
@@ -100,6 +135,9 @@ function updateChunks(): void {
   for (let dz = -VIEW; dz <= VIEW; dz++)
     for (let dx = -VIEW; dx <= VIEW; dx++) {
       const key = `${ccx + dx},${ccz + dz}`
+      // Chunks well outside the bounded world are not built (the rim hides them).
+      const outside = (c: number): boolean => c * CHUNK > TUNING.world.size / 2 + CHUNK || (c + 1) * CHUNK < -TUNING.world.size / 2 - CHUNK
+      if (outside(ccx + dx) || outside(ccz + dz)) continue
       if (!chunks.has(key)) chunks.set(key, makeChunk(ccx + dx, ccz + dz))
     }
   for (const [key, hm] of chunks) {
@@ -120,15 +158,16 @@ function loadScene(next: Scene | undefined): void {
   setTerrainOverride(next?.terrain)
   sceneWindFixed = next ? sceneWind(next) : undefined
   SEED = next ? next.seed : BASE_SEED
-  setVillage(next)
+  setVillage(next, false) // pads first: a scene's start may probe the ground
   Object.assign(sim, next ? sceneStart(next) : freeStart())
+  updateVillageSets() // the models are built once, at the new start
   simTime = 0
   hitState.lastT = -1
   for (const hm of chunks.values()) hm.destroy()
   chunks.clear()
   updateChunks()
   // The camera snaps to the ship object, which is otherwise only moved in gameUpdate: put it at the new start first.
-  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) + 0.2, sim.z)
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   ship.rotation3D = vec3(0, sim.heading + Math.PI, 0)
   cam.yaw = sim.heading
   cam.snap()
@@ -160,20 +199,33 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set(homeVillage(BASE_SEED).placements.map((p) => p.model))])
-  setVillage(SCENE) // builds the prop sets now that the models are there
-  const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) + 0.2, 0))
+  catalog = await loadCatalog(base, [...new Set(buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)))])
+  setVillage(SCENE) // builds the first village's prop sets now that the models are there
+  const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
   ship = shipObj as unknown as EngineObject3D
   rig = makeShipRig(shipObj)
-  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) + 0.2, sim.z)
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   ship.rotation3D = vec3(0, sim.heading + Math.PI, 0)
   cam = new ThirdPersonCamera3D(ship, TUNING.camera.distance, 0.4)
+  cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)
+  // Keep the camera above the ground under it: a dune crest between it and the ship would otherwise bury it.
+  const place = cam.placeCamera.bind(cam)
+  cam.placeCamera = () => {
+    place()
+    const p = render3D.camera.pos
+    const min = heightAt(SEED, p.x, p.z) + TUNING.camera.groundClearance
+    if (p.y < min) {
+      p.y = min
+      render3D.camera.lookAt(cam.pivot) // lifted: keep looking at the ship instead of staying level
+      cam.pos3D = p.copy()
+    }
+  }
   cam.swingDelay = TUNING.camera.swingDelay
   cam.swingSmoothing = TUNING.camera.swingSmoothing
   cam.manualControl = false // we turn it ourselves so vertical look can be inverted (TUNING.camera.invertY)
   updateChunks()
   const rebuildWorld = (): void => {
-    setVillage(SCENE) // the village's height follows TUNING.village.baseHeight
+    setVillage(SCENE) // the villages' height follows TUNING.village.baseHeight, and the world (biomes, villages, rim) follows the tuning values
     for (const hm of chunks.values()) hm.destroy()
     chunks.clear()
     updateChunks()
@@ -182,6 +234,7 @@ async function gameInit(): Promise<void> {
   rebuildWorld() // saved panel values (terrain, village pad) were applied at registration: rebuild so the world matches them
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
+    villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
     rumbleLog: () => rumbleLog,
@@ -240,7 +293,7 @@ function gameUpdate(): void {
   gearFlash = Math.max(0, gearFlash - 1 / 30)
   // The Kenney model faces +Z (hence the +PI yaw), so a positive X rotation tips the bow DOWN: negate the sim's nose-up pitch.
   ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
-  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) + 0.2, sim.z)
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   {
     // Sails and flags follow the wind as seen from the ship.
     const w = windNow(), [fx, fz] = forward(sim.heading)
@@ -276,8 +329,14 @@ function gameUpdate(): void {
   haptics.update()
   updateTweakables()
   cam.swingDelay = TUNING.camera.swingDelay // live-tunable
+  cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)
   cam.swingSmoothing = TUNING.camera.swingSmoothing
   updateChunks()
+  updateVillageSets()
+  if (world) {
+    const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
+    if (fresh.length) { toast = `Arrived at ${world.villages[fresh[0]!]!.name}`; toastT = 3.5 }
+  }
 }
 
 let showDebug = false
@@ -353,7 +412,7 @@ function gameRenderPost(): void {
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
-    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m`,
+    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}`,
     `speed ${speedOf(sim).toFixed(1)} m/s   gear ${sim.gear}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,

@@ -35,7 +35,7 @@ export interface Village {
 
 /** The home village sits here. The harbor faces south-south-east (the way the ship comes from), exactly at right angles to the
  *  opening wind (windAt blows toward angle 0.5 rad at t = 0), so a ship leaving the dock faces out to sea with the wind on the beam. */
-export const HOME = { cx: 0, cz: 300, harbor: [Math.sin(0.5), -Math.cos(0.5)] as const }
+export const HOME = { cx: TUNING.world.homeX, cz: TUNING.world.homeZ, harbor: [Math.sin(0.5), -Math.cos(0.5)] as const }
 
 const HALF = 14 // half the wall square (m)
 const height = (model: string): number => MODEL_FOOTPRINTS[model]!.size[1]

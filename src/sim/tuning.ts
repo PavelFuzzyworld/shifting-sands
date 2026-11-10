@@ -13,10 +13,45 @@ export const TUNING = {
     maxDays: 6,
   },
   world: {
-    /** Square world side in metres. */
+    /** Square world side in metres, centred on the origin: x and z run from -size/2 to size/2. Bounded: a rim ends it (decisions.md, M2 slice 2). */
     size: 1536,
     /** Heightfield sample spacing in metres. */
     sample: 2,
+    /** The rim ramp starts this many metres inside the edge and rises rimHeight metres by the edge (it stays that high beyond). */
+    rimWidth: 90,
+    rimHeight: 22,
+    /** The rim push starts this many metres inside the edge and grows to rimPush (m/s^2, inward) at the edge; outward speed there also decays at rimDrag (1/s) times the push share. */
+    rimPushZone: 50,
+    rimPush: 35,
+    rimDrag: 1.5,
+    /** The ship's centre never gets closer to the edge than this (m): the hard stop behind the soft push. */
+    rimClearance: 8,
+    /** The home village (x, z): free sailing starts at its dock. */
+    homeX: 0,
+    homeZ: 300,
+    /** Villages: spacing between any two (m), keep-out from the edge (m), and how many there are (home included). */
+    villageSpacing: 350,
+    villageMargin: 150,
+    villageCountMin: 5,
+    villageCountMax: 6,
+    /** A village's models are built when the ship is within loadRange metres and released again beyond releaseRange (m). */
+    loadRange: 600,
+    releaseRange: 700,
+    /** The ship is at a village (arrival toast, discovered on the map) within this many metres of its centre. */
+    discoverRadius: 90,
+  },
+  biome: {
+    /** Half-width (m) of the fade from one biome into the next (two box blurs on a 192 x 192 grid; the whole fade is about twice this wide). */
+    blur: 72,
+    /** Flats: base height (m) and the size of the gentle undulation (m). */
+    flatsBase: 1.2,
+    flatsRelief: 2.4,
+    /** Badlands: height of one terrace (m); there are mesaCount terraces and risers take riserShare of each step. */
+    mesaStep: 4,
+    mesaCount: 4,
+    riserShare: 0.75,
+    /** Green: height of the rolling hills (m). */
+    hillHeight: 8,
   },
   terrain: {
     /** Distance between dune crests (m). Smaller = narrower, more frequent waves. */
@@ -81,6 +116,11 @@ export const TUNING = {
     fovMax: 74,
     /** Log-distance change per mouse-wheel notch (one notch = +-1). */
     wheelZoom: 0.12,
+    /** Lowest and highest camera pitch above level (rad): never below the ship's height. */
+    pitchMin: 0.1,
+    pitchMax: 1.3,
+    /** The camera stays at least this many metres above the ground under it (a dune between it and the ship cannot bury it). */
+    groundClearance: 1.5,
   },
   render: {
     /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */
@@ -89,6 +129,8 @@ export const TUNING = {
     shadowMapSize: 4096,
   },
   ship: {
+    /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */
+    sink: 0.8,
     /** Wind drives the ship (sail polar). OFF for now (Pavel, 2026-11-10): the ship is a powered boat and the gear sets its speed. Wind code and tests stay for later. */
     windEnabled: false,
     /** Powered mode: target speed (m/s) per gear 0..4 (gear 0 = engine idle: the ship slows to a stop at maxDecel). Kept just under vMax. */

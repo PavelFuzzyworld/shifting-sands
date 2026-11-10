@@ -2,8 +2,9 @@
 // Axes: Y up, forward for heading psi is (-sin psi, -cos psi), right is (cos psi, -sin psi).
 import { TUNING } from './tuning.ts'
 import { forward, right } from './axes.ts'
-import { heightAt } from './terrain.ts'
+import { heightAt, plainDunes } from './terrain.ts'
 import { resolveShip, type ColliderHash } from './collision.ts'
+import { applyRim } from './rim.ts'
 import type { Wind } from './wind.ts'
 
 export interface ShipState {
@@ -148,6 +149,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   s.x += s.vx * dt
   s.z += s.vz * dt
   s.impact = hash ? resolveShip(hash, s) : 0
+  if (!plainDunes()) s.impact = Math.max(s.impact, applyRim(s, dt)) // the world's edge: a soft push back, then a hard stop (a plain-dunes scene has no rim terrain, so no push)
   if (s.shiftT > 0) s.shiftT = Math.max(0, s.shiftT - dt)
 
   // Pitch and roll follow the terrain normal, smoothed.

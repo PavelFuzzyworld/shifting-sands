@@ -40,9 +40,9 @@ describe('tuning panel spec', () => {
     for (const n of names) expect(n).toMatch(/^[A-Za-z_$][\w$]*$/)
   })
   it('the terrain stays finite and inside 0..MAX_HEIGHT with every terrain slider at either end', () => {
-    const saved = { ...TUNING.terrain }
+    const saved = { ...TUNING.terrain }, savedBiome = { ...TUNING.biome }
     try {
-      const specs = TUNE_SPECS.filter((s) => s.group === 'terrain')
+      const specs = TUNE_SPECS.filter((s) => s.group === 'terrain' || (s.group === 'biome' && s.key !== 'biome.blur')) // the blur only moves biome edges (each change rebuilds the weight grid: too slow for 2^n combinations)
       for (let mask = 0; mask < 1 << specs.length; mask++) {
         specs.forEach((s, i) => accessor(s.key).set(mask & (1 << i) ? s.max : s.min))
         for (let i = 0; i < 40; i++) {
@@ -54,6 +54,7 @@ describe('tuning panel spec', () => {
       }
     } finally {
       Object.assign(TUNING.terrain, saved)
+      Object.assign(TUNING.biome, savedBiome)
     }
   })
 })
