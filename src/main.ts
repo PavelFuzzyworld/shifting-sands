@@ -14,6 +14,7 @@ import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
 import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
+import { shipFeel } from './input/shipHaptics.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
 import type { PadSlot } from './input/bindings.ts'
@@ -219,9 +220,19 @@ function gameUpdate(): void {
     haptics.pulse(0.8, 0.3, 300)
     rumbleLog++
   }
-  // Long rumble (Triangle / R) so there is something to stop; Circle / X stops all rumble.
+  // Long rumble (Triangle / R) is a test effect; Circle / X switches rumble off and on.
   if (gamepadWasPressed(3) || keyWasPressed('KeyR')) haptics.pulse(0.6, 0.6, 5000)
-  if (gamepadWasPressed(1) || keyWasPressed('KeyX')) stopRumble()
+  // Circle / X: rumble off (stops everything now and keeps the sailing rumble off), pressed again: back on.
+  if (gamepadWasPressed(1) || keyWasPressed('KeyX')) {
+    haptics.muted = !haptics.muted
+    if (haptics.muted) stopRumble()
+    toast = haptics.muted ? 'Rumble off' : 'Rumble on'
+    toastT = 2
+  }
+  // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, test rumbles) take priority inside haptics.
+  haptics.scale = document.hasFocus() && !document.hidden ? TUNING.haptics.master : 0 // no rumble while the window is not in front
+  const feel = shipFeel(sim, input.brake, SEED)
+  for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong, lv.weak)
   haptics.update()
   updateTweakables()
   cam.swingDelay = TUNING.camera.swingDelay // live-tunable
@@ -304,9 +315,9 @@ function gameRenderPost(): void {
   const lines = [
     `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m`,
     `speed ${speedOf(sim).toFixed(1)} m/s   gear ${sim.gear}   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}`,
-    `rumble ${haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
+    `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom, left/right scene | Cross short rumble, Triangle long rumble, Circle STOP | Options controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom, [ ] scene | H short rumble, R long rumble, X stop | I info, C controls',
+    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom, left/right scene | Cross short rumble, Triangle long rumble, Circle rumble off/on | Options controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom, [ ] scene | H short rumble, R long rumble, X rumble off/on | I info, C controls',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }

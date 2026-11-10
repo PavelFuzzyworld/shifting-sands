@@ -31,6 +31,16 @@ export const TUNING = {
     undulationHeight: 3,
     undulationScale: 70,
   },
+  haptics: {
+    /** Master rumble strength 0..1 (0 = off; later a menu setting). */
+    master: 1,
+    /** Sand hiss strength (the level at 16 m/s is 0.6 x this on flat ground, 1.2 x on a steep face), sliding rumble strength, brake scrape strength. */
+    sand: 0.35,
+    slide: 0.8,
+    brake: 0.6,
+    /** Sideways speed (m/s) above which the slide rumble starts. */
+    slideStart: 1.5,
+  },
   camera: {
     /** Right stick up tilts the camera pole up (pitch increases): inverted vertical look. Pavel's preference (2026-11-09). */
     invertY: true,

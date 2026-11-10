@@ -33,6 +33,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   one('ship', 'irons', 0.2, 1.2), one('ship', 'peak', 1.2, 2.6),
   one('terrain', 'duneWavelength', 20, 160), one('terrain', 'duneHeight', 1, 10), one('terrain', 'windwardShare', 0.3, 0.8),
   one('terrain', 'duneSharpness', 0.6, 2), one('terrain', 'undulationHeight', 0, 5), one('terrain', 'undulationScale', 30, 200),
+  one('haptics', 'master', 0, 1), one('haptics', 'sand', 0, 1), one('haptics', 'slide', 0, 1), one('haptics', 'brake', 0, 1), one('haptics', 'slideStart', 0.2, 6),
   { group: 'camera', key: 'camera.invertY' },
   one('camera', 'stickSpeed', 0.5, 6), one('camera', 'zoomSpeed', 0.2, 4),
   one('camera', 'swingDelay', 0, 6), one('camera', 'swingSmoothing', 0.1, 3),

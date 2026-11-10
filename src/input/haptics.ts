@@ -24,7 +24,18 @@ export const MIN_GAP_MS = 60
 /** A browser rumble can last at most 5 s. */
 export const MAX_MS = 5000
 
+/** A continuous rumble is sent as short effects, re-sent this often while it lasts, so if the game stops updating it dies by itself. */
+export const CONT_MS = 140
+export const CONT_INTERVAL_MS = 100
+/** A change this big in a continuous level is sent at once rather than waiting for the interval. */
+export const CONT_STEP = 0.12
+
 export interface Haptics {
+  /**
+   * A named continuous channel (sand hiss, sliding, braking...): its levels hold until set again. The strongest level per
+   * motor across channels is played whenever no transient `pulse` is running (pulses win: a gear thunk is not drowned out).
+   */
+  setContinuous(name: string, strong: number, weak: number): void
   /** One rumble effect on every pad (strong = low-frequency motor, weak = high-frequency), `ms` long. Returns false if dropped. */
   pulse(strong: number, weak: number, ms: number): boolean
   /** Silence every pad now. */
@@ -37,14 +48,22 @@ export interface Haptics {
   readonly watchdogStops: number
   /** Master strength 0..1 (the rumble setting); 0 = off. */
   scale: number
+  /** True while the player has switched sailing rumble off (continuous channels play nothing; test pulses still work). */
+  muted: boolean
 }
 
 export function createHaptics(env: HapticsEnv): Haptics {
   let busyUntil = 0
+  /** When the last transient pulse ends (continuous channels wait for it). */
+  let pulseUntil = 0
   let lastPulse = -Infinity
   let lastStrength = 0
   let lastStop = -Infinity
   let watchdogStops = 0
+  const channels = new Map<string, { strong: number; weak: number }>()
+  let lastCont = -Infinity
+  let lastContStrong = 0
+  let lastContWeak = 0
 
   const silence = (): void => {
     for (const a of env.actuators()) {
@@ -55,6 +74,7 @@ export function createHaptics(env: HapticsEnv): Haptics {
 
   const h: Haptics = {
     scale: 1,
+    muted: false,
     get watchdogStops() { return watchdogStops },
     pulse(strong, weak, ms) {
       const now = env.now()
@@ -68,15 +88,38 @@ export function createHaptics(env: HapticsEnv): Haptics {
       lastPulse = now
       lastStrength = strength
       busyUntil = now + duration // a new effect replaces the running one, so this is the new end
+      pulseUntil = busyUntil
       return true
+    },
+    setContinuous(name, strong, weak) {
+      const level = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0)
+      channels.set(name, { strong: level(strong), weak: level(weak) })
     },
     stopAll() {
       silence()
+      channels.clear()
       busyUntil = 0
+      pulseUntil = 0
       lastStop = env.now()
     },
     update() {
       const now = env.now()
+      // Continuous channels: only while no transient pulse is running, as short repeating effects.
+      if (now >= pulseUntil && !h.muted) {
+        let strong = 0, weak = 0
+        for (const c of channels.values()) { strong = Math.max(strong, c.strong); weak = Math.max(weak, c.weak) }
+        strong = Math.min(1, strong * h.scale)
+        weak = Math.min(1, weak * h.scale)
+        if ((strong > 0.01 || weak > 0.01) && (now - lastCont >= CONT_INTERVAL_MS || (now - lastCont >= MIN_GAP_MS && Math.abs(strong - lastContStrong) + Math.abs(weak - lastContWeak) >= CONT_STEP))) {
+          for (const a of env.actuators())
+            void a.playEffect?.('dual-rumble', { duration: CONT_MS, strongMagnitude: strong, weakMagnitude: weak, startDelay: 0 })?.catch?.(() => {})
+          lastCont = now
+          lastContStrong = strong
+          lastContWeak = weak
+          busyUntil = now + CONT_MS
+          return
+        }
+      }
       if (now < busyUntil + END_MARGIN_MS) return
       if (now - lastStop < WATCHDOG_MS) return
       silence()

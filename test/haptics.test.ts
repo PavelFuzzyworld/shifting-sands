@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createHaptics, END_MARGIN_MS, MAX_MS, MIN_GAP_MS, WATCHDOG_MS } from '../src/input/haptics.ts'
+import { CONT_INTERVAL_MS, CONT_MS, createHaptics, END_MARGIN_MS, MAX_MS, MIN_GAP_MS, WATCHDOG_MS } from '../src/input/haptics.ts'
 
 function rig() {
   let t = 10_000
@@ -91,5 +91,102 @@ describe('haptics', () => {
     h.pulse(1, 1, 100)
     advance(100 + END_MARGIN_MS + 10)
     expect(h.active()).toBe(false)
+  })
+  it('a continuous channel plays as short repeating effects, and stops by itself when it is cleared', () => {
+    const { h, calls, advance } = rig()
+    h.setContinuous('sand', 0, 0.4)
+    h.update()
+    expect(calls.length).toBe(1)
+    expect(calls[0]!.params).toMatchObject({ duration: CONT_MS, strongMagnitude: 0, weakMagnitude: 0.4 })
+    advance(CONT_INTERVAL_MS - 20)
+    h.update()
+    expect(calls.length).toBe(1) // not yet
+    advance(30)
+    h.update()
+    expect(calls.length).toBe(2) // re-sent after the interval
+    h.setContinuous('sand', 0, 0)
+    advance(CONT_INTERVAL_MS + 10)
+    h.update()
+    expect(calls.filter((c) => (c.params.weakMagnitude ?? 0) > 0).length).toBe(2) // nothing new played
+  })
+  it('channels merge by the strongest level per motor, and a big change is sent at once', () => {
+    const { h, calls, advance } = rig()
+    h.setContinuous('sand', 0, 0.3)
+    h.setContinuous('slide', 0.6, 0.1)
+    h.update()
+    expect(calls[0]!.params).toMatchObject({ strongMagnitude: 0.6, weakMagnitude: 0.3 })
+    advance(MIN_GAP_MS)
+    h.setContinuous('slide', 1, 0.1)
+    h.update()
+    expect(calls.length).toBe(2)
+    expect(calls[1]!.params.strongMagnitude).toBe(1)
+  })
+  it('a transient pulse wins over continuous channels while it runs', () => {
+    const { h, calls, advance } = rig()
+    h.setContinuous('sand', 0, 0.3)
+    h.pulse(1, 1, 400)
+    const n = calls.length
+    for (let i = 0; i < 5; i++) { advance(50); h.update() }
+    expect(calls.length).toBe(n)
+    advance(300)
+    h.update()
+    expect(calls.length).toBe(n + 1) // continuous resumes after the pulse
+  })
+  it('the master scale and stopAll apply to continuous channels', () => {
+    const { h, calls } = rig()
+    h.scale = 0.5
+    h.setContinuous('sand', 0, 0.8)
+    h.update()
+    expect(calls[0]!.params.weakMagnitude).toBeCloseTo(0.4)
+    h.stopAll()
+    h.update()
+    expect(calls.filter((c) => (c.params.weakMagnitude ?? 0) > 0).length).toBe(1)
+  })
+  it('a stream of big level changes is rate-limited, never one effect per frame', () => {
+    const { h, calls, advance } = rig()
+    for (let i = 0; i < 30; i++) { h.setContinuous('brake', i % 2, (i + 1) % 2); advance(16); h.update() }
+    expect(calls.length).toBeLessThanOrEqual(Math.ceil((30 * 16) / MIN_GAP_MS) + 1)
+  })
+  it('the watchdog silences the pads shortly after continuous rumble ends', () => {
+    const { h, calls, advance } = rig()
+    h.setContinuous('sand', 0, 0.4)
+    h.update()
+    h.setContinuous('sand', 0, 0)
+    advance(CONT_MS + END_MARGIN_MS + WATCHDOG_MS)
+    h.update()
+    expect(calls.filter(silent).length).toBe(1)
+  })
+  it('plays no rumble when the master scale is 0, nor while muted (until unmuted)', () => {
+    const { h, calls, advance } = rig()
+    const rumbles = () => calls.filter((c) => !silent(c)).length
+    h.scale = 0
+    h.setContinuous('sand', 0, 0.5)
+    h.update()
+    expect(rumbles()).toBe(0)
+    h.scale = 1
+    h.muted = true
+    advance(200)
+    h.update()
+    expect(rumbles()).toBe(0)
+    h.muted = false
+    advance(200)
+    h.update()
+    expect(rumbles()).toBe(1)
+  })
+  it('a muted game stays quiet even though the channels are set every frame (the stop button)', () => {
+    const { h, calls, advance } = rig()
+    h.muted = true
+    h.stopAll()
+    const silentOnly = calls.length
+    for (let i = 0; i < 20; i++) { h.setContinuous('sand', 0, 0.5); advance(16); h.update() }
+    expect(calls.filter((c) => (c.params.weakMagnitude ?? 0) > 0).length).toBe(0)
+    expect(calls.length).toBe(silentOnly)
+  })
+  it('ignores NaN levels instead of poisoning the other channels', () => {
+    const { h, calls } = rig()
+    h.setContinuous('a', NaN, NaN)
+    h.setContinuous('b', 0.5, 0.2)
+    h.update()
+    expect(calls[0]!.params).toMatchObject({ strongMagnitude: 0.5, weakMagnitude: 0.2 })
   })
 })
