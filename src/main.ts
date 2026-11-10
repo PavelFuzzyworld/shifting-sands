@@ -2,8 +2,8 @@
 // bloom, DualSense stick + rumble. Replaced piece by piece by the real renderer in M1.
 import {
   Color, EngineObject3D, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
-  gamepadConnected, gamepadStick, gamepadVibrate, gamepadWasPressed, hsl, keyDirection, keyWasPressed,
-  loadGLTF, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
+  gamepadConnected, gamepadIsDown, gamepadStick, gamepadVibrate, gamepadVibrateStop, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseWheel,
+  loadGLTF, setGamepadDirectionEmulateStick, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
@@ -19,6 +19,7 @@ let cam: ThirdPersonCamera3D
 let heading = 0
 let speed = 0
 let rumbleLog = 0
+let stopLog = 0
 
 function chunkColors(x0: number, z0: number): Color[][] {
   const rows: Color[][] = []
@@ -59,6 +60,7 @@ function updateChunks(): void {
 }
 
 async function gameInit(): Promise<void> {
+  setGamepadDirectionEmulateStick(false) // the D-pad zooms; it must not replace the left stick
   new Render3DPlugin()
   render3D.setSky(hsl(0.58, 0.5, 0.65), hsl(0.1, 0.6, 0.85), hsl(0.1, 0.4, 0.6), 0.45)
   render3D.setFog(150, 420, hsl(0.1, 0.5, 0.82))
@@ -69,7 +71,7 @@ async function gameInit(): Promise<void> {
 
   const model = await loadGLTF(`${import.meta.env.BASE_URL}assets/models/ship-medium.glb`)
   ship = model.createObject(vec3(0, heightAt(SEED, 0, 0) + 1, 0)) as unknown as EngineObject3D
-  cam = new ThirdPersonCamera3D(ship, 24, 0.4)
+  cam = new ThirdPersonCamera3D(ship, TUNING.camera.distance, 0.4)
   cam.manualControl = false // we turn it ourselves so vertical look can be inverted (TUNING.camera.invertY)
   updateChunks()
   ;(window as unknown as { __spike: unknown }).__spike = {
@@ -79,6 +81,23 @@ async function gameInit(): Promise<void> {
     rumbleLog: () => rumbleLog,
   }
 }
+
+/** Stops rumble on every pad. reset() alone does not stop a running effect in some Chrome/DualSense setups,
+ *  so also replace the effect with a silent one (a new playEffect supersedes the running one). */
+function stopRumble(): void {
+  stopLog++
+  gamepadVibrateStop(0)
+  for (const pad of navigator.getGamepads()) {
+    const act = pad?.vibrationActuator as (GamepadHapticActuator & { reset?: () => Promise<unknown> }) | undefined
+    if (!act) continue
+    void act.playEffect?.('dual-rumble', { duration: 1, strongMagnitude: 0, weakMagnitude: 0 })?.catch?.(() => {})
+    void act.reset?.()?.catch?.(() => {})
+  }
+}
+
+// Rumble must never outlive the page being in view (PLAN §4 haptics).
+window.addEventListener('blur', stopRumble)
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopRumble() })
 
 function gameUpdate(): void {
   const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
@@ -91,17 +110,25 @@ function gameUpdate(): void {
   const look = gamepadStick(1)
   const k = TUNING.camera.stickSpeed / 60
   cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
+  // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
+  const zoomOut = (gamepadIsDown(13) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(12) || keyIsDown('Equal') ? 1 : 0)
+  const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom)
+  cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
   if (gamepadWasPressed(0) || keyWasPressed('Space')) {
-    gamepadVibrate(0, 300, 0.8, 0.3)
+    gamepadVibrate(gamepadPrimary, 300, 0.8, 0.3)
     rumbleLog++
   }
+  // Long rumble (Triangle / R) so there is something to stop; Circle / X stops all rumble.
+  if (gamepadWasPressed(3) || keyWasPressed('KeyR')) gamepadVibrate(gamepadPrimary, 5000, 0.6, 0.6)
+  if (gamepadWasPressed(1) || keyWasPressed('KeyX')) stopRumble()
   updateChunks()
 }
 
 function gameRenderPost(): void {
   const lines = [
     `Shifting Sands S0 spike   fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}`,
-    `pad ${gamepadConnected() ? 'connected: Cross = rumble, left stick = steer' : 'none (arrows steer, Space = rumble log)'}   rumbles ${rumbleLog}`,
+    `pad ${gamepadConnected() ? 'connected' : 'none'}   rumbles ${rumbleLog}   stops ${stopLog}   camera ${cam.distance.toFixed(0)} m`,
+    gamepadConnected() ? 'Cross rumble | Triangle long rumble | Circle STOP | L stick steer | R stick camera | D-pad up/down zoom' : 'arrows steer | Space rumble | R long rumble | X stop | -/= or wheel zoom',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, 28 + i * 26), 20, new Color(1, 1, 1), 3, new Color(0, 0, 0), 'left'))
 }

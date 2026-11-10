@@ -23,6 +23,14 @@ export const TUNING = {
     invertY: true,
     /** Radians per second at full stick. */
     stickSpeed: 3,
+    /** Pole length in metres: start, and the zoom limits. */
+    distance: 40,
+    distanceMin: 10,
+    distanceMax: 140,
+    /** Zoom while a key/button is held: the distance is multiplied by e^(zoomSpeed per second) (a share of the current distance, not fixed metres). */
+    zoomSpeed: 1.2,
+    /** Log-distance change per mouse-wheel notch (one notch = +-1). */
+    wheelZoom: 0.12,
   },
   ship: {
     /** Speed at gear 0..4 per m/s of wind (see PLAN 5.4). */
