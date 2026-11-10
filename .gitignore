@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-itch/
+.DS_Store
+*.local
+.vitest/
+.playwright-mcp/
+# Private: conversations, hand-offs, progress views, the brief (Pavel decides what is public)
+STATUS.md
+shift-v1.md
+shift-v2.md
+# Private for now: planning notes with personal paths (Pavel decides before the GitHub push)
+PLAN.md
