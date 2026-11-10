@@ -12,6 +12,7 @@ Sail a sand ship across a living desert and find the village that moves. A [Game
 | Brake | R2 (analog) | Space |
 | Camera (swings back behind the ship after 2 s; the view widens with speed) | right stick | - |
 | Zoom | D-pad up / down | `=` / `-`, mouse wheel |
+| Previous / next test scene (free sailing is first) | D-pad left / right | `[` / `]` |
 | Show / hide the controls panel (on by default) | Options | C |
 | Debug info | Share | I |
 | Live tuning panel (`npm run dev` only) | - | T |
@@ -25,9 +26,13 @@ npm run dev         # http://localhost:5173
 npm test            # vitest (sim is pure TypeScript; see test/architecture.test.ts)
 npm run build       # fuzzyworld build (base /shifting-sands/)
 npm run build:itch  # dist-itch/: relative base, zip this for itch.io
+node tools/screenshots.mjs  # a PNG per test scene in screenshots/scenes/ (needs CHROME_PATH, see below)
 node tools/spike.mjs  # S0 probe: headless Chromium, prints fps/chunks, writes screenshots/s0-spike.png
 ```
 Headless Chromium needs `CHROME_PATH=<chrome-headless-shell>` if Playwright's own browser is not installed.
+
+## Test scenes
+Open `http://localhost:5173/?scene=<name>` to start in a fixed situation and drive from there: `drive-flat`, `drive-dunes`, `gear-hill-low`, `gear-hill-high`, `drift`. Add `&auto` to let the scene's scripted input drive. In the game, **D-pad left / right** (or `[` / `]`) step through free sailing and the scenes without reloading; under `npm run dev` the tuning panel (T) also has a button for each.
 
 ## Layout
 `src/sim` is pure (no engine, no DOM, tested). LittleJS appears only in `src/main.ts` and, as they are added, `src/render`, `src/input`, `src/ui`, `src/audio`, `src/dev`.

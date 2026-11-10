@@ -9,8 +9,10 @@ export const tuningEnabled = import.meta.env.DEV
 let shown = false
 
 /** Registers every spec with the panel. Call once, at the end of gameInit. */
-export function registerTweakables(rebuildTerrain: () => void): void {
+export function registerTweakables(scenes: { name: string; go: () => void }[], rebuildTerrain: () => void): void {
   if (!tuningEnabled) return
+  tweakDivider('scenes (also D-pad left / right)')
+  for (const sc of scenes) tweakButton(`Scene: ${sc.name}`, sc.go)
   let group = ''
   for (const s of TUNE_SPECS) {
     if (s.group !== group) {

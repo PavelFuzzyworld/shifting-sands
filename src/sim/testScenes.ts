@@ -1,0 +1,108 @@
+// Test scenes (PLAN §9): named, fixed situations for driving the ship and for automated checks. A scene fixes the seed,
+// the terrain shape, the wind, where the ship starts, how fast and in which gear, and an optional scripted input.
+// In the game: `?scene=<name>` stages it (you drive from there); add `&auto` to run the script. In tests and
+// `tools/screenshots.mjs`: `runScene` drives the script with the real physics. Pure: no engine, no DOM.
+import { setTerrainOverride, type TerrainTuning } from './terrain.ts'
+import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
+import type { Wind } from './wind.ts'
+
+export type SceneStart = 'origin' | 'uphill'
+
+export interface Scene {
+  name: string
+  description: string
+  seed: number
+  /** Overrides of TUNING.terrain for this scene (e.g. flat ground). */
+  terrain?: Partial<TerrainTuning>
+  /** Fixed wind (the real one rotates and gusts); a function of the start heading for scenes whose wind is relative to the ship. */
+  wind: Wind | ((heading: number) => Wind)
+  start: SceneStart
+  /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
+  heading?: number
+  gear: number
+  /** Starting speed along the heading (m/s). */
+  speed: number
+  /** Scripted input by scene time, used with `&auto` and by the tests. */
+  script: (t: number) => ShipInput
+  /** How long the script is meant to run (s). */
+  seconds: number
+}
+
+const none: ShipInput = { steer: 0, gearDelta: 0, brake: 0 }
+/** Wind blowing toward +x: with heading -PI/2 (facing +x) it is dead astern, with heading 0 (facing -z) it is on the beam. */
+const BEAM: Wind = { dx: 1, dz: 0, speed: 12 }
+/** Wind blowing along the ship's heading, i.e. dead astern whatever way the start faces. */
+const ASTERN = (heading: number): Wind => { const [dx, dz] = forward(heading); return { dx, dz, speed: 12 } }
+const FLAT = { duneHeight: 0, undulationHeight: 0 }
+
+export const SCENES: readonly Scene[] = [
+  { name: 'drive-flat', description: 'Flat ground, wind on the beam, gear 2, straight ahead: the baseline for how the ship accelerates.',
+    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 2, speed: 0, script: () => none, seconds: 30 },
+  { name: 'drive-dunes', description: 'The real dunes, wind on the beam, gear 3, straight ahead: crossing crests.',
+    seed: 1, wind: BEAM, start: 'origin', heading: 0, gear: 3, speed: 4, script: () => none, seconds: 40 },
+  { name: 'gear-hill-low', description: 'Standing start at the foot of a steep dune face, wind dead astern, gear 1: gets going quickly and climbs steadily, but tops out low.',
+    seed: 1, wind: ASTERN, start: 'uphill', gear: 1, speed: 0, script: () => none, seconds: 20 },
+  { name: 'gear-hill-high', description: 'The same hill from a standing start in gear 4: slow to get going on the slope, but it ends up much faster. Compare with gear-hill-low.',
+    seed: 1, wind: ASTERN, start: 'uphill', gear: 4, speed: 0, script: () => none, seconds: 20 },
+  { name: 'drift', description: 'Flat ground, gear 4 at speed, then a hard turn: the ship should slide sideways.',
+    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 4, speed: 10,
+    script: (t) => (t > 2 ? { steer: 1, gearDelta: 0, brake: 0 } : none), seconds: 12 },
+]
+
+export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
+
+/** A deterministic spot with a steep slope, and the heading that faces straight up it. */
+export function findSlope(seed: number, minGrad = 0.3): { x: number; z: number; heading: number } {
+  for (let i = 0; i < 4000; i++) {
+    const x = (i * 13) % 600, z = 40 + ((i * 7) % 600)
+    const [gx, gz] = gradientAt(seed, x, z)
+    if (Math.hypot(gx, gz) >= minGrad) return { x, z, heading: Math.atan2(-gx, -gz) }
+  }
+  throw new Error(`no slope of ${minGrad} found for seed ${seed}`)
+}
+
+/** Where the ship starts in a scene. Call after the scene's terrain overrides are applied. */
+export function sceneStart(scene: Scene): ShipState {
+  const s = scene.start === 'uphill' ? (() => { const p = findSlope(scene.seed); return newShip(p.x, p.z, p.heading) })() : newShip(0, 0, scene.heading ?? 0)
+  s.gear = s.fromGear = scene.gear
+  const [fx, fz] = forward(s.heading)
+  s.vx = fx * scene.speed
+  s.vz = fz * scene.speed
+  return s
+}
+
+/** The heading the ship starts with (terrain override must be applied for `uphill`). */
+export const sceneStartHeading = (scene: Scene): number => (scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.heading ?? 0)
+
+/** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
+export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)
+
+export interface SceneTrace {
+  final: ShipState
+  maxSpeed: number
+  /** Largest sideways speed (m/s) seen. */
+  maxSlip: number
+  /** Distance travelled along the starting heading (m, negative = slid back). */
+  progress: number
+}
+
+/** Runs a scene's script with the real physics (terrain override applied for the run, then cleared). */
+export function runScene(scene: Scene, seconds = scene.seconds, dt = 1 / 60): SceneTrace {
+  setTerrainOverride(scene.terrain)
+  try {
+    const wind = sceneWind(scene)
+    const s = sceneStart(scene)
+    const x0 = s.x, z0 = s.z
+    const [fx0, fz0] = forward(s.heading)
+    let maxSpeed = 0, maxSlip = 0
+    for (let i = 0; i * dt < seconds; i++) {
+      stepShip(s, scene.script(i * dt), wind, scene.seed, dt)
+      const [rx, rz] = right(s.heading)
+      maxSpeed = Math.max(maxSpeed, speedOf(s))
+      maxSlip = Math.max(maxSlip, Math.abs(s.vx * rx + s.vz * rz))
+    }
+    return { final: s, maxSpeed, maxSlip, progress: (s.x - x0) * fx0 + (s.z - z0) * fz0 }
+  } finally {
+    setTerrainOverride(undefined)
+  }
+}

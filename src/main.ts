@@ -8,8 +8,12 @@ import {
 import { TUNING } from './sim/tuning.ts'
 import { effectiveGear, gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windAt } from './sim/wind.ts'
+import { SCENES, sceneByName, sceneStart, sceneWind, type Scene } from './sim/testScenes.ts'
+import { setTerrainOverride } from './sim/terrain.ts'
+import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
 import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
+import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
 import type { PadSlot } from './input/bindings.ts'
@@ -18,15 +22,25 @@ import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
 
 /** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
 const FORCE_PAD = new URLSearchParams(location.search).get('pad')
-const SEED = Number(new URLSearchParams(location.search).get('seed') ?? 1)
+const PARAMS = new URLSearchParams(location.search)
+/** ?scene=<name> stages a test scene (src/sim/testScenes.ts); &auto runs its scripted input. */
+let SCENE: Scene | undefined = sceneByName(PARAMS.get('scene') ?? '')
+const AUTO = PARAMS.has('auto')
+const BASE_SEED = Number(PARAMS.get('seed') ?? 1)
+if (SCENE) setTerrainOverride(SCENE.terrain) // laid over TUNING.terrain (the tuning panel's values stay untouched); before any terrain is built
+let SEED = SCENE ? SCENE.seed : BASE_SEED
 const CHUNK = 96 // metres
 const N = 49 // samples per side (2 m)
 const VIEW = 3 // chunk radius loaded (7x7); unloaded beyond VIEW+1, so up to 81 are live
 
 const chunks = new Map<string, HeightMap>()
 let ship: EngineObject3D
+let rig: ShipRig
 let cam: ThirdPersonCamera3D
-const sim: ShipState = newShip(0, 0, -0.5) // heading -0.5: the opening wind is on the beam
+const sim: ShipState = SCENE ? sceneStart(SCENE) : newShip(0, 0, -0.5) // heading -0.5: the opening wind is on the beam
+/** A scene's wind is fixed; evaluated once per scene against its start heading. */
+let sceneWindFixed: Wind | undefined = SCENE ? sceneWind(SCENE) : undefined
+const windNow = (): Wind => sceneWindFixed ?? windAt(SEED, sim.x, sim.z, simTime)
 let simTime = 0
 let gearFlash = 0
 let lastIn = { sx: 0, brake: 0, pad: false }
@@ -70,6 +84,40 @@ function updateChunks(): void {
   }
 }
 
+let toast = ''
+let toastT = 0
+
+/** Switches to a test scene (or back to free sailing with undefined) without reloading the page. */
+function loadScene(next: Scene | undefined): void {
+  SCENE = next
+  setTerrainOverride(next?.terrain)
+  sceneWindFixed = next ? sceneWind(next) : undefined
+  SEED = next ? next.seed : BASE_SEED
+  Object.assign(sim, next ? sceneStart(next) : newShip(0, 0, -0.5))
+  simTime = 0
+  for (const hm of chunks.values()) hm.destroy()
+  chunks.clear()
+  updateChunks()
+  // The camera snaps to the ship object, which is otherwise only moved in gameUpdate: put it at the new start first.
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) + 0.2, sim.z)
+  ship.rotation3D = vec3(0, sim.heading + Math.PI, 0)
+  cam.yaw = sim.heading
+  cam.snap()
+  const url = new URLSearchParams(location.search)
+  if (next) url.set('scene', next.name)
+  else url.delete('scene')
+  history.replaceState(null, '', `${location.pathname}${url.size ? `?${url}` : ''}`)
+  toast = next ? `Scene: ${next.name}` : 'Free sailing'
+  toastT = 2.5
+}
+
+/** D-pad left / right (or [ and ]) step through free sailing and the test scenes. */
+function stepScene(dir: number): void {
+  const cycle: (Scene | undefined)[] = [undefined, ...SCENES]
+  const i = cycle.indexOf(SCENE)
+  loadScene(cycle[(i + dir + cycle.length) % cycle.length])
+}
+
 async function gameInit(): Promise<void> {
   setGamepadDirectionEmulateStick(false) // the D-pad zooms; it must not replace the left stick
   new Render3DPlugin()
@@ -81,13 +129,17 @@ async function gameInit(): Promise<void> {
   postProcessBloom(0.8, 0.25)
 
   const model = await loadGLTF(`${import.meta.env.BASE_URL}assets/models/ship-medium.glb`)
-  ship = model.createObject(vec3(0, heightAt(SEED, 0, 0) + 0.2, 0)) as unknown as EngineObject3D
+  const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) + 0.2, 0))
+  ship = shipObj as unknown as EngineObject3D
+  rig = makeShipRig(shipObj)
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) + 0.2, sim.z)
+  ship.rotation3D = vec3(0, sim.heading + Math.PI, 0)
   cam = new ThirdPersonCamera3D(ship, TUNING.camera.distance, 0.4)
   cam.swingDelay = TUNING.camera.swingDelay
   cam.swingSmoothing = TUNING.camera.swingSmoothing
   cam.manualControl = false // we turn it ourselves so vertical look can be inverted (TUNING.camera.invertY)
   updateChunks()
-  registerTweakables(() => {
+  registerTweakables([{ name: 'none (free sailing)', go: () => loadScene(undefined) }, ...SCENES.map((sc) => ({ name: sc.name, go: () => loadScene(sc) }))], () => {
     for (const hm of chunks.values()) hm.destroy()
     chunks.clear()
     updateChunks()
@@ -98,7 +150,11 @@ async function gameInit(): Promise<void> {
     shipPos: () => ship.pos3D,
     rumbleLog: () => rumbleLog,
     setControls: (v: boolean) => { showControls = v },
+    /** For screenshots: look straight down on the ship. */
+    topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
+    /** Steps the scene's script without rendering (for screenshots at a given scene time). */
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60); simTime += 1 / 60 } },
   }
 }
 
@@ -115,6 +171,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopR
 
 function gameUpdate(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
+  if (gamepadWasPressed(14) || keyWasPressed('BracketLeft')) stepScene(-1)
+  if (gamepadWasPressed(15) || keyWasPressed('BracketRight')) stepScene(1)
+  toastT = Math.max(0, toastT - 1 / 60)
   if (keyWasPressed('KeyI') || gamepadWasPressed(8)) showDebug = !showDebug // Share; temporary, see decisions.md
   if (keyWasPressed('KeyC') || gamepadWasPressed(9)) showControls = !showControls // Options
   const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
@@ -126,8 +185,11 @@ function gameUpdate(): void {
   lastIn = { sx: stick.x, brake, pad: gamepadConnected() }
   const before = sim.gear
   const wasShifting = sim.shiftT > 0
-  if (gearDelta !== 0 && wasShifting) haptics.pulse(0.15, 0.3, 40) // still shifting: the request is ignored; a light tick says so
-  stepShip(sim, { steer: stick.x, gearDelta, brake }, windAt(SEED, sim.x, sim.z, simTime), SEED, 1 / 60)
+  // &auto: the scene's script drives until its time is up, then the player has the ship.
+  const scripted = AUTO && SCENE !== undefined && simTime < SCENE.seconds
+  if (!scripted && gearDelta !== 0 && wasShifting) haptics.pulse(0.15, 0.3, 40) // still shifting: the request is ignored; a light tick says so
+  const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta, brake }
+  stepShip(sim, input, windNow(), SEED, 1 / 60)
   simTime += 1 / 60
   if (wasShifting && sim.shiftT === 0) haptics.pulse(0.4, 0.1, 90) // the shift is done
   if (sim.gear !== before) {
@@ -138,6 +200,11 @@ function gameUpdate(): void {
   // The Kenney model faces +Z (hence the +PI yaw), so a positive X rotation tips the bow DOWN: negate the sim's nose-up pitch.
   ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) + 0.2, sim.z)
+  {
+    // Sails and flags follow the wind as seen from the ship.
+    const w = windNow(), [fx, fz] = forward(sim.heading)
+    rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime)
+  }
   const look = gamepadStick(1)
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
@@ -164,9 +231,9 @@ function gameUpdate(): void {
 
 let showDebug = false
 
-/** Which d-pad arm that does something is held (up wins over down), or null. Left/right are not lit: nothing uses them yet. */
+/** Which d-pad arm is held (up wins over down, left over right), or null. Up/down zoom, left/right change scene. */
 function dpadDirection(): 'up' | 'down' | 'left' | 'right' | null {
-  return gamepadIsDown(12) ? 'up' : gamepadIsDown(13) ? 'down' : null // only up/down do something (zoom) so far
+  return gamepadIsDown(12) ? 'up' : gamepadIsDown(13) ? 'down' : gamepadIsDown(14) ? 'left' : gamepadIsDown(15) ? 'right' : null
 }
 
 /** Is this pad control being used right now (for the controls panel)? */
@@ -184,7 +251,7 @@ const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 
 /** Wind compass (bottom-left): bow is up, the blue arrow is the way the wind blows relative to the ship, length = strength. */
 function drawWindCompass(cx: number, cy: number): void {
-  const w = windAt(SEED, sim.x, sim.z, simTime)
+  const w = windNow()
   const [fx, fz] = forward(sim.heading)
   const ahead = w.dx * fx + w.dz * fz // + = blowing toward the bow
   const side = w.dx * -fz + w.dz * fx // + = blowing toward the right side
@@ -225,11 +292,13 @@ function gameRenderPost(): void {
   if (showControls) drawControlsPanel(FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null, padPressed, dpadDirection)
   drawWindCompass(110, H - 120)
   drawGearStack(W - 80, H - 90)
+  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
+  if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
   if (!showDebug) {
     drawTextScreen(gamepadConnected() ? `Options: ${showControls ? 'hide' : 'show'} controls   Share: info${tuningEnabled ? '   T: tune' : ''}` : `C: ${showControls ? 'hide' : 'show'} controls   I: info${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
     return
   }
-  const w = windAt(SEED, sim.x, sim.z, simTime)
+  const w = windNow()
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
@@ -237,9 +306,9 @@ function gameRenderPost(): void {
     `speed ${speedOf(sim).toFixed(1)} m/s   gear ${sim.gear}   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}`,
     `rumble ${haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom | Cross short rumble, Triangle long rumble, Circle STOP | Options controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom | H short rumble, R long rumble, X stop | I info, C controls',
+    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom, left/right scene | Cross short rumble, Triangle long rumble, Circle STOP | Options controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom, [ ] scene | H short rumble, R long rumble, X stop | I info, C controls',
   ]
-  lines.forEach((t, i) => drawTextScreen(t, vec2(20, 28 + i * 24), 18, WHITE, 3, BLACK, 'left'))
+  lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }
 
 setShowSplashScreen(false)
