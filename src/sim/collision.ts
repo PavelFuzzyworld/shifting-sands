@@ -6,7 +6,7 @@ import { TUNING } from './tuning.ts'
 import { forward } from './axes.ts'
 import type { ShipState } from './shipPhysics.ts'
 
-export type ColliderKind = 'wall' | 'tower' | 'house' | 'dock' | 'prop'
+export type ColliderKind = 'wall' | 'tower' | 'house' | 'dock' | 'prop' | 'rock' | 'palm'
 
 export interface Collider {
   x: number
@@ -18,15 +18,26 @@ export interface Collider {
 export interface ColliderHash {
   readonly cell: number
   readonly cells: Map<number, Collider[]>
-  readonly all: readonly Collider[]
+  /** Every collider in the hash (kept current by addColliders / removeColliders). */
+  readonly all: Collider[]
+  /** A second hash searched with this one: the streamed props' hash layered over the villages' (see `layered`). */
+  readonly extra?: ColliderHash
 }
 
 const key = (ix: number, iz: number): number => (ix + 32768) * 65536 + (iz + 32768)
 
 /** Hashes colliders into square cells of `cell` metres; a collider is listed in every cell its box touches. */
 export function buildHash(colliders: readonly Collider[], cell = 8): ColliderHash {
-  const cells = new Map<number, Collider[]>()
+  const h: ColliderHash = { cell, cells: new Map<number, Collider[]>(), all: [] }
+  addColliders(h, colliders)
+  return h
+}
+
+/** Adds colliders to a hash (streamed props come and go with their tiles). */
+export function addColliders(h: ColliderHash, colliders: readonly Collider[]): void {
+  const { cell, cells } = h
   for (const c of colliders) {
+    h.all.push(c)
     const x0 = Math.floor((c.x - c.r) / cell), x1 = Math.floor((c.x + c.r) / cell)
     const z0 = Math.floor((c.z - c.r) / cell), z1 = Math.floor((c.z + c.r) / cell)
     for (let ix = x0; ix <= x1; ix++)
@@ -37,8 +48,32 @@ export function buildHash(colliders: readonly Collider[], cell = 8): ColliderHas
         else cells.set(k, [c])
       }
   }
-  return { cell, cells, all: colliders }
 }
+
+/** Removes colliders (the same objects that were added) from a hash; empty cells are dropped. */
+export function removeColliders(h: ColliderHash, colliders: readonly Collider[]): void {
+  const gone = new Set(colliders)
+  const { cell, cells } = h
+  for (const c of colliders) {
+    const x0 = Math.floor((c.x - c.r) / cell), x1 = Math.floor((c.x + c.r) / cell)
+    const z0 = Math.floor((c.z - c.r) / cell), z1 = Math.floor((c.z + c.r) / cell)
+    for (let ix = x0; ix <= x1; ix++)
+      for (let iz = z0; iz <= z1; iz++) {
+        const k = key(ix, iz)
+        const list = cells.get(k)
+        if (!list) continue
+        const rest = list.filter((o) => !gone.has(o))
+        if (rest.length) cells.set(k, rest)
+        else cells.delete(k)
+      }
+  }
+  let w = 0
+  for (const c of h.all) if (!gone.has(c)) h.all[w++] = c
+  h.all.length = w
+}
+
+/** `base` with `extra` searched too (neither is changed): the villages' hash plus the streaming props' hash. */
+export const layered = (base: ColliderHash | undefined, extra: ColliderHash): ColliderHash => (base ? { ...base, extra } : extra)
 
 /** Colliders whose cells touch the circle (x, z, r): candidates, each once; the caller tests the exact overlap. */
 export function nearby(h: ColliderHash, x: number, z: number, r: number): Collider[] {
@@ -47,6 +82,7 @@ export function nearby(h: ColliderHash, x: number, z: number, r: number): Collid
   const z0 = Math.floor((z - r) / h.cell), z1 = Math.floor((z + r) / h.cell)
   for (let ix = x0; ix <= x1; ix++)
     for (let iz = z0; iz <= z1; iz++) for (const c of h.cells.get(key(ix, iz)) ?? []) out.add(c)
+  if (h.extra) for (const c of nearby(h.extra, x, z, r)) out.add(c)
   return [...out]
 }
 

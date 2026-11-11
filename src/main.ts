@@ -1,7 +1,7 @@
 // S0 spike (PLAN §2): chunked LittleJS 3D terrain, a Kenney ship, third-person camera,
 // bloom, DualSense stick + rumble. Replaced piece by piece by the real renderer in M1.
 import {
-  Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
+  Color, EngineObject3D, drawCircle, drawLine, drawRect, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
   gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseWheel,
   setGamepadDirectionEmulateStick, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
 } from 'littlejsengine'
@@ -10,7 +10,8 @@ import { effectiveGear, gradientAt, newShip, speedOf, stepShip, forward, type Sh
 import { windAt } from './sim/wind.ts'
 import { SCENES, sceneByName, sceneStart, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import type { ColliderHash } from './sim/collision.ts'
+import { layered, type ColliderHash } from './sim/collision.ts'
+import { PROP_MODELS, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
@@ -21,6 +22,7 @@ import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweak
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
+import { fovForSpeed } from './sim/fov.ts'
 import { hitPulse, shipFeel } from './input/shipHaptics.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
@@ -45,18 +47,31 @@ let colliders: ColliderHash | undefined
 let catalog: Catalog | undefined
 const villageSets = new Map<number, PropSets>()
 let aliveVillages: Set<number> = new Set()
+/** Biome props (rocks, palms, grass): free sailing and the scenes that opt in. Laid out and streamed per tile (src/sim/props.ts); one instanced set per model per tile while the tile is alive. */
+let propStream: PropStream | undefined
+const propSets = new Map<string, PropSets>()
 let discovery: Discovery = newDiscovery()
 function setVillage(sc: Scene | undefined, buildSets = true): void {
   for (const ps of villageSets.values()) ps.destroy()
   villageSets.clear()
   aliveVillages = new Set()
+  for (const ps of propSets.values()) ps.destroy()
+  propSets.clear()
   resetWorldCache() // TUNING.village (the panel) changes the layout heights
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
-  colliders = world?.hash
+  propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
+  colliders = propStream ? layered(world?.hash, propStream.hash) : world?.hash
   setPads(world ? world.pads : [])
   // Discovery resets on every scene switch and terrain rebuild, by design for now (slice 4's map will own saving and restoring it).
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
-  if (buildSets) updateVillageSets()
+  if (buildSets) { updateVillageSets(); updatePropSets(Infinity) }
+}
+/** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
+function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
+  if (!propStream || !catalog) return
+  const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget)
+  for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
+  for (const t of built) if (t.props.length) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, t.props)) }
 }
 /** Builds the models of the villages within loadRange of the ship and releases those beyond releaseRange (decisions.md: six villages of meshes are not kept alive). */
 function updateVillageSets(): void {
@@ -87,7 +102,6 @@ let simTime = 0
 let gearFlash = 0
 const hitState = { lastT: -1 }
 let lastIn = { sx: 0, brake: 0, pad: false }
-let rumbleLog = 0
 
 const WB = [0, 0, 0, 0]
 const ROCK = hsl(0.08, 0.25, 0.3)
@@ -153,6 +167,7 @@ let toast = ''
 let toastT = 0
 
 /** Switches to a test scene (or back to free sailing with undefined) without reloading the page. */
+let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
 function loadScene(next: Scene | undefined): void {
   SCENE = next
   setTerrainOverride(next?.terrain)
@@ -160,7 +175,9 @@ function loadScene(next: Scene | undefined): void {
   SEED = next ? next.seed : BASE_SEED
   setVillage(next, false) // pads first: a scene's start may probe the ground
   Object.assign(sim, next ? sceneStart(next) : freeStart())
+  lift = 0
   updateVillageSets() // the models are built once, at the new start
+  updatePropSets(Infinity)
   simTime = 0
   hitState.lastT = -1
   for (const hm of chunks.values()) hm.destroy()
@@ -199,7 +216,7 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set(buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)))])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS])])
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
   const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
   ship = shipObj as unknown as EngineObject3D
@@ -210,12 +227,16 @@ async function gameInit(): Promise<void> {
   cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)
   // Keep the camera above the ground under it: a dune crest between it and the ship would otherwise bury it.
   const place = cam.placeCamera.bind(cam)
+  // The engine's own wall check would pull the pole in at every dune crest and ease it back out (the camera "flips in and out" when crossing rows):
+  // off. The ground is handled here instead: the camera is lifted above it, and the lift is released slowly so it never snaps back.
+  cam.collideWalls = false
   cam.placeCamera = () => {
     place()
     const p = render3D.camera.pos
-    const min = heightAt(SEED, p.x, p.z) + TUNING.camera.groundClearance
-    if (p.y < min) {
-      p.y = min
+    const need = Math.max(0, heightAt(SEED, p.x, p.z) + TUNING.camera.groundClearance - p.y)
+    lift = need >= lift ? need : lift + (need - lift) * (1 - Math.exp(-1 / 60 / TUNING.camera.liftRelease)) // up at once (never inside the ground), down slowly
+    if (lift > 0.001) {
+      p.y += lift
       render3D.camera.lookAt(cam.pivot) // lifted: keep looking at the ship instead of staying level
       cam.pos3D = p.copy()
     }
@@ -235,17 +256,18 @@ async function gameInit(): Promise<void> {
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
     villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
+    props: () => ({ tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
-    rumbleLog: () => rumbleLog,
+    camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
     setControls: (v: boolean) => { showControls = v },
     /** For screenshots: look straight down on the ship. */
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60 } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60 } },
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
-    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; cam.snap() },
+    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; cam.snap() },
   }
 }
 
@@ -258,7 +280,8 @@ let stopLog = 0
 const stopRumble = (): void => { stopLog++; haptics.stopAll() }
 window.addEventListener('blur', stopRumble)
 window.addEventListener('gamepadconnected', stopRumble)
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopRumble() })
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopRumble(); paused = true } }) // a hidden tab pauses the game
+let paused = false
 
 function gameUpdate(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
@@ -266,7 +289,20 @@ function gameUpdate(): void {
   if (gamepadWasPressed(15) || keyWasPressed('BracketRight')) stepScene(1)
   toastT = Math.max(0, toastT - 1 / 60)
   if (keyWasPressed('KeyI') || gamepadWasPressed(8)) showDebug = !showDebug // Share; temporary, see decisions.md
-  if (keyWasPressed('KeyC') || gamepadWasPressed(9)) showControls = !showControls // Options
+  if (keyWasPressed('KeyC') || gamepadWasPressed(11)) showControls = !showControls // C / right-stick click
+  // Pause: Options / P (not Esc: the LittleJS debug overlay owns it in dev builds). Nothing moves, no rumble; the controls panel is shown while paused.
+  if (keyWasPressed('KeyP') || gamepadWasPressed(9)) {
+    paused = !paused
+    if (paused) stopRumble()
+  }
+  // Circle / X: rumble off (stops everything now and keeps the sailing rumble off), pressed again: back on.
+  if (gamepadWasPressed(1) || keyWasPressed('KeyX')) {
+    haptics.muted = !haptics.muted
+    if (haptics.muted) stopRumble()
+    toast = haptics.muted ? 'Rumble off' : 'Rumble on'
+    toastT = 2
+  }
+  if (paused) return
   const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
   const up = gamepadWasPressed(5) || keyWasPressed('ShiftRight')
   const down = gamepadWasPressed(4) || keyWasPressed('ShiftLeft')
@@ -279,7 +315,8 @@ function gameUpdate(): void {
   // &auto: the scene's script drives until its time is up, then the player has the ship.
   const scripted = AUTO && SCENE !== undefined && simTime < SCENE.seconds
   if (!scripted && gearDelta !== 0 && wasShifting && !haptics.muted) haptics.pulse(0.15, 0.3, 40) // still shifting: the request is ignored; a light tick says so
-  const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta, brake }
+  const boost = gamepadIsDown(3) || keyIsDown('KeyL') ? 2 : gamepadIsDown(0) || keyIsDown('KeyB') ? 1 : 0 // held: Triangle / L = ludicrous speed, Cross / B = afterburner
+  const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta, brake, boost }
   stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
   simTime += 1 / 60
   // A hit: rumble in proportion to how hard (scrapes along a wall are quiet), at most one every quarter second.
@@ -303,28 +340,14 @@ function gameUpdate(): void {
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
   if (Math.hypot(look.x, look.y) > TUNING.camera.lookDeadzone) cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
-  const c = TUNING.camera
-  render3D.camera.fov = (c.fovMin + (c.fovMax - c.fovMin) * Math.min(1, speedOf(sim) / TUNING.ship.vMax[4]!)) * Math.PI / 180
+  render3D.camera.fov = fovForSpeed(speedOf(sim)) * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
   const zoomOut = (gamepadIsDown(13) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(12) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom)
   cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
-  if (gamepadWasPressed(0) || keyWasPressed('KeyH')) {
-    haptics.pulse(0.8, 0.3, 300)
-    rumbleLog++
-  }
-  // Long rumble (Triangle / R) is a test effect; Circle / X switches rumble off and on.
-  if (gamepadWasPressed(3) || keyWasPressed('KeyR')) haptics.pulse(0.6, 0.6, 5000)
-  // Circle / X: rumble off (stops everything now and keeps the sailing rumble off), pressed again: back on.
-  if (gamepadWasPressed(1) || keyWasPressed('KeyX')) {
-    haptics.muted = !haptics.muted
-    if (haptics.muted) stopRumble()
-    toast = haptics.muted ? 'Rumble off' : 'Rumble on'
-    toastT = 2
-  }
-  // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, test rumbles) take priority inside haptics.
+  // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
   haptics.scale = document.hasFocus() && !document.hidden ? TUNING.haptics.master : 0 // no rumble while the window is not in front
-  const feel = shipFeel(sim, input.brake, SEED)
+  const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong, lv.weak)
   haptics.update()
   updateTweakables()
@@ -333,6 +356,7 @@ function gameUpdate(): void {
   cam.swingSmoothing = TUNING.camera.swingSmoothing
   updateChunks()
   updateVillageSets()
+  updatePropSets()
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
     if (fresh.length) { toast = `Arrived at ${world.villages[fresh[0]!]!.name}`; toastT = 3.5 }
@@ -355,7 +379,7 @@ function padPressed(slot: PadSlot): boolean {
   const st = gamepadStick(slot === 'lstick' ? 0 : 1)
   return Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone
 }
-let showControls = true // always on at the bottom; C / Options hides it
+let showControls = true // always on at the bottom; C / R3 hides it
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 
@@ -399,24 +423,29 @@ function drawGearStack(x: number, y: number): void {
 
 function gameRenderPost(): void {
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
-  if (showControls) drawControlsPanel(FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null, padPressed, dpadDirection)
+  if (paused) {
+    drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, 0.45), 0, false, true)
+    drawTextScreen('PAUSED', vec2(W / 2, H * 0.3), 64, WHITE, 5, BLACK, 'center')
+    drawTextScreen(gamepadConnected() ? 'Options: resume' : 'P: resume', vec2(W / 2, H * 0.3 + 50), 24, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
+  }
+  if (showControls || paused) drawControlsPanel(FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null, padPressed, dpadDirection)
   if (TUNING.ship.windEnabled) drawWindCompass(110, H - 120)
   drawGearStack(W - 80, H - 90)
   if (toastT > 0) drawTextScreen(toast, vec2(W / 2, 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
   if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
   if (!showDebug) {
-    drawTextScreen(gamepadConnected() ? `Options: ${showControls ? 'hide' : 'show'} controls   Share: info${tuningEnabled ? '   T: tune' : ''}` : `C: ${showControls ? 'hide' : 'show'} controls   I: info${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
+    drawTextScreen(gamepadConnected() ? `Options: pause   R3: ${showControls ? 'hide' : 'show'} controls   Share: info${tuningEnabled ? '   T: tune' : ''}` : `P: pause   C: ${showControls ? 'hide' : 'show'} controls   I: info${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
     return
   }
   const w = windNow()
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
-    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}`,
+    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   prop tiles ${propStream?.tiles.size ?? 0}`,
     `speed ${speedOf(sim).toFixed(1)} m/s   gear ${sim.gear}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom, left/right scene | Cross short rumble, Triangle long rumble, Circle rumble off/on | Options controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom, [ ] scene | H short rumble, R long rumble, X rumble off/on | I info, C controls',
+    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom, left/right scene | Cross afterburner, Triangle ludicrous speed (hold), Circle rumble off/on | Options pause, R3 controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom, [ ] scene | B afterburner, L ludicrous speed (hold), X rumble off/on | P pause, I info, C controls',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }

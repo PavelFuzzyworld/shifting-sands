@@ -6,6 +6,8 @@ import { setPads, setTerrainOverride, type TerrainOverride } from './terrain.ts'
 import type { Biome } from './biomes.ts'
 import { biomeSpot, getWorld, homeWorld, rimSpot, type World } from './world.ts'
 import { homeVillage } from './village.ts'
+import { layered, type ColliderHash } from './collision.ts'
+import { newPropStream, updatePropStream, type PropStream } from './props.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
 
@@ -25,6 +27,8 @@ export interface Scene {
   village?: boolean
   /** The scene runs in the real biome world: every village (pads, colliders), the rim, and no `biome: 'dunes'` override. */
   world?: boolean
+  /** Biome props (rocks, palms, grass) are laid out and streamed in this scene (needs `world`). Off in the older scenes so they stay as they were built. */
+  props?: boolean
   /** For `biome` starts: which biome. */
   biome?: Biome
   /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
@@ -71,6 +75,10 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
   { name: 'rim', description: 'The edge of the world: 240 m from the rim, gear 3, heading straight at it. The ground rises into the rim, then the ship is pushed back with a rumble pulse and loses speed; it never leaves the world.',
     seed: 1, world: true, wind: BEAM, start: 'rim', gear: 3, speed: 15, script: () => none, seconds: 30 },
+  { name: 'rocks', description: 'The badlands with their rocks: gear 2 straight ahead through the mesas. The rocks are solid: hit one to feel the pulse and lose speed; steer round them.',
+    seed: 1, world: true, props: true, biome: 'badlands', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
+  { name: 'green-props', description: 'The green lands with palms, tufts of grass and green patches. Gear 2 straight ahead; palm trunks are solid, grass is not.',
+    seed: 1, world: true, props: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
 ]
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
@@ -107,6 +115,10 @@ export const sceneStartHeading = (scene: Scene): number =>
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)
 
+/** A prop stream for a scene that has props (empty, to be filled by `updatePropStream`), else undefined. */
+export const scenePropStream = (scene: Scene): PropStream | undefined =>
+  scene.props ? newPropStream(scene.seed, getWorld(scene.seed).villages.map((v) => v.village)) : undefined
+
 /** The villages a scene has: the whole world, only the home village, or none. */
 export const sceneWorld = (scene: Scene): World | undefined => (scene.world ? getWorld(scene.seed) : scene.village ? homeWorld(scene.seed) : undefined)
 
@@ -125,13 +137,16 @@ export function runScene(scene: Scene, seconds = scene.seconds, dt = 1 / 60): Sc
   const world = sceneWorld(scene)
   setPads(world ? world.pads : [])
   try {
-    const hash = world?.hash
+    const props = scenePropStream(scene)
+    let hash: ColliderHash | undefined = world?.hash
+    if (props) hash = layered(hash, props.hash)
     const wind = sceneWind(scene)
     const s = sceneStart(scene)
     const x0 = s.x, z0 = s.z
     const [fx0, fz0] = forward(s.heading)
     let maxSpeed = 0, maxSlip = 0
     for (let i = 0; i * dt < seconds; i++) {
+      if (props && i % 10 === 0) updatePropStream(props, s.x, s.z, Infinity)
       stepShip(s, scene.script(i * dt), wind, scene.seed, dt, hash)
       const [rx, rz] = right(s.heading)
       maxSpeed = Math.max(maxSpeed, speedOf(s))

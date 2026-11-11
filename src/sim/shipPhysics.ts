@@ -26,6 +26,8 @@ export interface ShipState {
   roll: number
   /** How hard the hull hit something this tick (m/s into the obstacle; 0 = no hit). For rumble and sound. */
   impact: number
+  /** True from the first tick of a boost until the speed is back down to gear 4's top speed: only then the excess is shed fast (boostDecel). */
+  boosted?: boolean
 }
 
 export interface ShipInput {
@@ -35,6 +37,8 @@ export interface ShipInput {
   gearDelta: number
   /** 0..1 brake amount. */
   brake: number
+  /** Held boost: 0 none, 1 afterburner, 2 ludicrous speed (a missing value means 0). */
+  boost?: number
 }
 
 export function newShip(x = 0, z = 0, heading = 0): ShipState {
@@ -107,10 +111,12 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   const off = Math.acos(Math.max(-1, Math.min(1, -(wind.dx * fx + wind.dz * fz)))) // 0 = wind from dead ahead
   // Powered mode (windEnabled false): the engine pushes toward the gear's motor speed whatever the wind; shifting dips the drive.
   const dip = s.shiftT > 0 ? 1 - T.shiftDip * Math.sin(Math.PI * p) : 1
-  const target = T.windEnabled ? sailPolar(off) * wind.speed * power : atGear(T.motorSpeed, eg) * dip * (1 - Math.max(0, Math.min(1, input.brake))) // the brake cuts the engine too
+  const boost = !T.windEnabled && input.boost === 2 ? T.ludicrous : !T.windEnabled && input.boost === 1 ? T.afterburner : undefined
+  const open = 1 - Math.max(0, Math.min(1, input.brake)) // the brake cuts the engine too
+  const target = T.windEnabled ? sailPolar(off) * wind.speed * power : Math.max(atGear(T.motorSpeed, eg) * dip, boost ? boost.speed : 0) * open
   let vf = s.vx * fx + s.vz * fz
   let vl = s.vx * rx + s.vz * rz
-  const accel = atGear(T.accel, eg)
+  const accel = Math.max(atGear(T.accel, eg), boost ? boost.accel : 0)
   vf += Math.max(-T.maxDecel * dt, Math.min(accel * dt, target - vf))
 
   // Slope: uphill drains, downhill adds.
@@ -130,14 +136,17 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   vl *= Math.exp(-(T.drag + brakeDrag) * dt)
   vf = Math.max(-2, vf)
   // Over the gear's top speed (after a downshift, or sliding): shed the excess at maxDecel instead of snapping to it.
-  const top = atGear(T.vMax, eg)
+  if (boost) s.boosted = true
+  const top = Math.max(atGear(T.vMax, eg), boost ? boost.speed : 0)
   const total = Math.hypot(vf, vl)
   if (total > top) {
-    const k = Math.max(top / total, 1 - (T.maxDecel * dt) / total)
+    const decel = s.boosted ? Math.max(T.maxDecel, T.boostDecel) : T.maxDecel // after a boost the excess goes quickly
+    const k = Math.max(top / total, 1 - (decel * dt) / total)
     vf *= k
     vl *= k
   }
 
+  if (s.boosted && Math.hypot(vf, vl) <= T.vMax[T.vMax.length - 1]!) s.boosted = false
   s.vx = fx * vf + rx * vl
   s.vz = fz * vf + rz * vl
 

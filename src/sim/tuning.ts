@@ -53,6 +53,18 @@ export const TUNING = {
     /** Green: height of the rolling hills (m). */
     hillHeight: 8,
   },
+  props: {
+    /** Props (M2 slice 3) are laid out per square tile of this many metres, built when the ship is within loadRange of a tile and released beyond releaseRange (m). tilesPerFrame caps how many tiles are built per update (the first update after a scene change builds all). */
+    tile: 192,
+    loadRange: 400,
+    releaseRange: 500,
+    tilesPerFrame: 2,
+    /** How many of each kind there are per tile (192 x 192 m) where the biome is fully that one (they fade with the biome weights). Order of kinds: rocksSand, rocks, palm, grass, patchSand, patchGrass (see PROP_KINDS in src/sim/props.ts). Where the space runs out (props never overlap) there are fewer. */
+    densityDunes: [4, 0, 0.6, 0, 0, 0] as readonly number[],
+    densityFlats: [2, 0, 0, 0, 10, 0] as readonly number[],
+    densityBadlands: [0, 45, 0, 0, 0, 0] as readonly number[],
+    densityGreen: [0, 0, 10, 110, 0, 12] as readonly number[],
+  },
   terrain: {
     /** Distance between dune crests (m). Smaller = narrower, more frequent waves. */
     duneWavelength: 56,
@@ -94,6 +106,8 @@ export const TUNING = {
     brake: 0.6,
     /** Sideways speed (m/s) above which the slide rumble starts. */
     slideStart: 1.5,
+    /** Engine roar while Cross / Triangle is held: strength (the afterburner is 0.55 x this, ludicrous 1 x), ramping up with speed. */
+    boost: 0.9,
   },
   camera: {
     /** Right stick up tilts the camera pole up (pitch increases): inverted vertical look. Pavel's preference (2026-11-09). */
@@ -114,6 +128,10 @@ export const TUNING = {
     /** Vertical field of view in degrees: at rest, and at the top speed of gear 4. */
     fovMin: 60,
     fovMax: 74,
+    /** Field of view (deg) at the ludicrous-speed top speed; widens from fovMax as the speed rises above gear 4's top speed (afterburner, ludicrous). */
+    fovBoost: 105,
+    /** Seconds the camera takes to settle back down after the ground has pushed it up (crossing dune crests): longer = smoother, but the camera hangs high for longer. */
+    liftRelease: 0.6,
     /** Log-distance change per mouse-wheel notch (one notch = +-1). */
     wheelZoom: 0.12,
     /** Lowest and highest camera pitch above level (rad): never below the ship's height. */
@@ -135,10 +153,14 @@ export const TUNING = {
     windEnabled: false,
     /** Powered mode: target speed (m/s) per gear 0..4 (gear 0 = engine idle: the ship slows to a stop at maxDecel). Kept just under vMax. */
     motorSpeed: [0, 8.5, 14, 20, 28] as readonly number[],
+    /** Hold-to-boost (Pavel, 2026-11-10): Cross / B = afterburner, Triangle / L = ludicrous speed. Each overrides the gear's target speed, top speed and acceleration while held (any gear; the brake still cuts the engine). `boostDecel`: how fast the ship sheds speed above the normal top speed (vMax gear 4) after letting go. */
+    afterburner: { speed: 42, accel: 6 },
+    ludicrous: { speed: 90, accel: 14 },
+    boostDecel: 10,
     /** Seconds a gear change takes, one at a time (further requests are ignored until it is done). */
     shiftTime: 2,
     /** How much drive the sails lose in the middle of a shift (0 none .. 1 all). */
-    shiftDip: 0.6,
+    shiftDip: 0.05,
     /** Speed at gear 0..4 per m/s of wind (see PLAN 5.4). */
     gearPower: [0, 0.45, 0.75, 1.0, 1.35] as readonly number[],
     /** Angle off the bow (rad) within which the wind gives no thrust ("in irons"), and where thrust peaks (a broad reach). */

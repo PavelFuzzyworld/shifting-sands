@@ -25,12 +25,12 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'lstick', label: 'Steer', works: true },
   { slot: 'r2', label: 'Brake', works: true },
   { slot: 'r1', label: 'Gear up', works: true },
-  { slot: 'options', label: 'Show / hide controls', works: true },
-  { slot: 'north', label: 'Long rumble (test)', works: true },
+  { slot: 'options', label: 'Pause / resume', works: true },
+  { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'east', label: 'Rumble off / on', works: true },
   { slot: 'west', label: 'Horn / flare', works: false },
-  { slot: 'south', label: 'Short rumble (test)', works: true },
-  { slot: 'rstick', label: 'Look around', works: true },
+  { slot: 'south', label: 'Afterburner (hold)', works: true },
+  { slot: 'rstick', label: 'Look around (click: show / hide controls)', works: true },
 ]
 
 export const KEY_CONTROLS: readonly KeyControl[] = [
@@ -40,8 +40,11 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
   { glyphs: ['key_bracket_open', 'key_bracket_close'], label: 'Previous / next test scene', works: true },
   { glyphs: ['key_i'], label: 'Debug info', works: true },
+  { glyphs: ['key_p'], label: 'Pause / resume', works: true },
   { glyphs: ['key_c'], label: 'Show / hide controls', works: true },
-  { glyphs: ['key_h', 'key_r', 'key_x'], label: 'Short / long rumble (test), X rumble off / on', works: true },
+  { glyphs: ['key_b'], label: 'Afterburner (hold)', works: true },
+  { glyphs: ['key_l'], label: 'Ludicrous speed (hold)', works: true },
+  { glyphs: ['key_x'], label: 'Rumble off / on', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]

@@ -1,4 +1,4 @@
-// Controls panel, always on screen at the bottom (C / Options hides it): the controller's line drawing with each
+// Controls panel, always on screen at the bottom (C / R3 hides it): the controller's line drawing with each
 // button's Kenney glyph on it and a short label per control. Controls that do not work yet are dimmed and marked
 // "soon"; a control that is being pressed lights up. Keyboard play gets a compact key list instead.
 // Drawing: CC BY 4.0 by xUMR (see padLayouts.ts); glyphs: Kenney Input Prompts (CC0).

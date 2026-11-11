@@ -16,7 +16,7 @@ const all = [...readFileSync('src/sim/testScenes.ts', 'utf8').matchAll(/^\s*\{ n
 // Scenes whose default view (behind the ship) shows nothing of interest: [yaw round from behind the ship (rad), pitch, distance (m)].
 const VIEWS = { 'village-home': [Math.PI, 0.5, 70] }
 // Scenes that should not run on before the picture (seconds of script to fast-forward; default 6).
-const SECONDS = { 'village-home': 0, rim: 14 }
+const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4 }
 const list = names.length ? names : all
 for (const name of list) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })

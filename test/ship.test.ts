@@ -260,4 +260,84 @@ describe('powered mode (wind off)', () => {
       expect(speedOf(s)).toBeLessThan(0.2)
     } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
   })
+  it('an upshift does not make the ship slower (Pavel, 2026-11-10: shifting increases the speed)', () => {
+    TUNING.ship.windEnabled = false
+    setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })
+    try {
+      for (const g of [1, 2, 3]) {
+        const s = newShip(0, 0, 0)
+        s.gear = g; s.fromGear = g
+        for (let i = 0; i < 3600; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+        const start = speedOf(s)
+        let low = start
+        stepShip(s, { steer: 0, gearDelta: 1, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+        for (let i = 0; i < 600; i++) { stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60); low = Math.min(low, speedOf(s)) }
+        expect(low).toBeGreaterThan(start - 0.7)
+        expect(speedOf(s)).toBeGreaterThan(start + 1)
+      }
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
+  })
+})
+
+describe('afterburner and ludicrous speed (held boost, powered mode)', () => {
+  const flat = () => setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })
+  const drive = (gear: number, boostFor: number, boost: number, after = 0) => {
+    const s = newShip(0, 0, 0)
+    s.gear = s.fromGear = gear
+    for (let i = 0; i < boostFor; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0, boost }, flatWind(1, 0), 1, 1 / 60)
+    const atRelease = speedOf(s)
+    for (let i = 0; i < after; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+    return { s, atRelease }
+  }
+  it('afterburner passes gear 4 top speed and ludicrous passes the afterburner', () => {
+    TUNING.ship.windEnabled = false
+    flat()
+    try {
+      const normal = drive(4, 1200, 0).atRelease, ab = drive(4, 1200, 1).atRelease, lu = drive(4, 1200, 2).atRelease
+      expect(normal).toBeLessThan(TUNING.ship.motorSpeed[4]! + 0.5)
+      expect(ab).toBeGreaterThan(TUNING.ship.motorSpeed[4]! + 5)
+      expect(ab).toBeLessThanOrEqual(TUNING.ship.afterburner.speed + 0.1)
+      expect(lu).toBeGreaterThan(ab + 20)
+      expect(lu).toBeLessThanOrEqual(TUNING.ship.ludicrous.speed + 0.1)
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
+  })
+  it('works from any gear, and the brake still cuts it', () => {
+    TUNING.ship.windEnabled = false
+    flat()
+    try {
+      expect(drive(1, 1200, 2).atRelease).toBeGreaterThan(60)
+      const s = newShip(0, 0, 0)
+      for (let i = 0; i < 600; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 1, boost: 2 }, flatWind(1, 0), 1, 1 / 60)
+      expect(speedOf(s)).toBeLessThan(1)
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
+  })
+  it('after letting go the ship falls back to its gear speed within a few seconds', () => {
+    TUNING.ship.windEnabled = false
+    flat()
+    try {
+      const { s } = drive(3, 1200, 2, 600)
+      expect(speedOf(s)).toBeLessThan(TUNING.ship.motorSpeed[3]! + 1)
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
+  })
+  it('overspeed without a boost (gear 4 on a downhill) is not shed fast, and the boost is ignored with wind on', () => {
+    TUNING.ship.windEnabled = false
+    flat()
+    try {
+      const over = (boosted: boolean) => {
+        const s = newShip(0, 0, 0)
+        s.gear = s.fromGear = 4
+        s.boosted = boosted
+        const [fx, fz] = forward(0)
+        s.vx = fx * 40; s.vz = fz * 40
+        for (let i = 0; i < 30; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
+        return speedOf(s)
+      }
+      expect(over(false)).toBeGreaterThan(over(true) + 3) // the fast shedding is only for a ship that was boosted
+      TUNING.ship.windEnabled = true
+      const w = newShip(0, 0, 0)
+      w.gear = w.fromGear = 3
+      for (let i = 0; i < 600; i++) stepShip(w, { steer: 0, gearDelta: 0, brake: 0, boost: 2 }, flatWind(0, 1), 1, 1 / 60)
+      expect(speedOf(w)).toBeLessThan(TUNING.ship.vMax[3]! + 0.1)
+    } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
+  })
 })
