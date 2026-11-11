@@ -6,9 +6,11 @@ import { TUNING } from './tuning.ts'
 export interface Lamp { x: number; y: number; z: number }
 export interface LampVillage { cx: number; cz: number; lanterns: readonly Lamp[] }
 
-/** The engine allows 8 real Light3D in all (RENDER3D_MAX_LIGHTS). Villages use one each, for the nearest LIGHT_SLOTS_VILLAGE villages; the rest (ENGINE_LIGHT_SLOTS - LIGHT_SLOTS_VILLAGE = 6) are for the ship's lights, torches and pirates: reserve from there. */
+/** The engine allows 8 real Light3D in all (RENDER3D_MAX_LIGHTS). Villages use one each, for the nearest LIGHT_SLOTS_VILLAGE villages; the ship's three lanterns take LIGHT_SLOTS_SHIP (3, below); the other 3 are reserved for torches and pirates. */
 export const ENGINE_LIGHT_SLOTS = 8
 export const LIGHT_SLOTS_VILLAGE = 2
+/** The ship's three lanterns (Q216: bow, middle, stern, on the centre line): 3 more slots. Village 2 + ship 3 = 5 used, 3 stay free for torches and pirates. */
+export const LIGHT_SLOTS_SHIP = 3
 
 /** Where a village's one real light hangs: over its centre (x, z), at the mean lantern height plus `lift` metres. */
 export function villageLightPos(v: LampVillage, lift = 6): Lamp {

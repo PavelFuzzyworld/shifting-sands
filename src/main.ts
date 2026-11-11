@@ -13,7 +13,9 @@ import { clockColor, daylightAt, formatClock, wrapDay, type Daylight } from './s
 import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
-import { LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
+import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
+import { nextLanternMode } from './sim/shipLanterns.ts'
+import { LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
 import { layered, type ColliderHash } from './sim/collision.ts'
 import { PROP_MODELS, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
@@ -228,6 +230,7 @@ function loadScene(next: Scene | undefined): void {
   setVillage(next, false) // pads first: a scene's start may probe the ground
   Object.assign(sim, next ? sceneStart(next) : freeStart())
   lift = 0
+  resetShipLanterns()
   updateVillageSets() // the models are built once, at the new start
   updatePropSets(Infinity)
   simTime = 0
@@ -262,7 +265,7 @@ async function gameInit(): Promise<void> {
   setGamepadDirectionEmulateStick(false) // the D-pad zooms; it must not replace the left stick
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime) }
+  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns() }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowMapSize = TUNING.render.shadowMapSize
@@ -318,11 +321,13 @@ async function gameInit(): Promise<void> {
     shipPos: () => ship.pos3D,
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
     setControls: (v: boolean) => { showControls = v },
+    /** For screenshots and checks: the ship's lanterns mode (auto / on / off) and a settle so the fade has finished. */
+    setLanterns: (m: 'auto' | 'on' | 'off') => { setSettings({ ...settings, shipLanterns: m }); for (let i = 0; i < 300; i++) updateShipLanternsNow(1 / 60) },
     /** For screenshots: look straight down on the ship. */
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
-    time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), lanterns: lanternPoints.length, t: simTime }),
+    time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true) },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
     advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60 } },
@@ -391,6 +396,11 @@ function readControls(): Frame {
 }
 let showControlsDebug = false // the controls panel shows the debug rows while debug mode is held
 
+/** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
+function updateShipLanternsNow(dt: number): void {
+  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, daylight.night, dt)
+}
+
 function gameUpdate(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   const act = decide(readControls())
@@ -428,7 +438,12 @@ function gameUpdate(): void {
     toast = haptics.muted ? 'Rumble off' : 'Rumble on'
     toastT = 2
   }
-  if (pause.paused) { haptics.update(); return } // the watchdog keeps running (a menu test pulse may be playing)
+  if (act.cycleLanterns) { // D-pad left / N (play mode only): auto -> on -> off
+    setSettings({ ...settings, shipLanterns: nextLanternMode(settings.shipLanterns) })
+    toast = `Lanterns: ${settings.shipLanterns}`
+    toastT = 2
+  }
+  if (pause.paused) { updateShipLanternsNow(0); haptics.update(); return } // the watchdog keeps running (a menu test pulse may be playing)
   if (!SCENE) dayTime += 1 / 60 // the day runs in free sailing
   const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
   const brake = act.brake
@@ -444,6 +459,7 @@ function gameUpdate(): void {
   // The Kenney model faces +Z (hence the +PI yaw), so a positive X rotation tips the bow DOWN: negate the sim's nose-up pitch.
   ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
+  updateShipLanternsNow(1 / 60)
   {
     // Sails and flags follow the wind as seen from the ship.
     const w = windNow(), [fx, fz] = forward(sim.heading)
@@ -566,7 +582,7 @@ function gameRenderPost(): void {
   if (TUNING.ship.windEnabled && !pause.map) drawWindCompass(110, H - 120)
   if (!pause.map) drawSpeed(W - 80, H - 70)
   if (!pause.map) drawClock(W, H)
-  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, pause.paused && !pause.map ? 388 * Math.min(1, Math.max(0.5, Math.min(W / 1280, H / 720))) : 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
+  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, pause.paused && !pause.map ? 420 * Math.max(0.5, Math.min(W / 1280, H / 720)) : 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
   if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
   if (!showDebug) {
     if (pause.map) return
@@ -578,10 +594,10 @@ function gameRenderPost(): void {
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
     `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   prop tiles ${propStream?.tiles.size ?? 0}`,
-    `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE}   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
+    `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R1 reset | D-pad up/down zoom | Circle rumble off/on | Triangle controls | Options pause | touchpad map (Circle / touchpad close)  ||  hold L1 (debug): Cross afterburner, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | X rumble off/on | C controls | P pause | M map (M / Backspace close)  ||  hold ` (debug): B afterburner, L ludicrous speed, [ ] scene, , . time back/forward, I info',
+    gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R1 reset | D-pad up/down zoom | D-pad left ship lanterns | Circle rumble off/on | Triangle controls | Options pause | touchpad map (Circle / touchpad close)  ||  hold L1 (debug): Cross afterburner, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | N ship lanterns | X rumble off/on | C controls | P pause | M map (M / Backspace close)  ||  hold ` (debug): B afterburner, L ludicrous speed, [ ] scene, , . time back/forward, I info',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }

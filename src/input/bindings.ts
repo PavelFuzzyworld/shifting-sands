@@ -22,7 +22,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: 'Debug mode (hold)', works: true },
   { slot: 'share', label: 'Debug info (with L1)', works: true },
-  { slot: 'dpad', label: 'Zoom (up / down); pause menu: move', works: true },
+  { slot: 'dpad', label: 'Zoom (up / down), ship lanterns (left); pause menu: move', works: true },
   { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Reset camera behind the ship', works: true },
@@ -89,6 +89,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_m'], label: 'World map (M or Backspace closes it)', works: true },
   { glyphs: ['key_c'], label: 'Show / hide this panel', works: true },
   { glyphs: ['key_x'], label: 'Rumble off / on', works: true },
+  { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]

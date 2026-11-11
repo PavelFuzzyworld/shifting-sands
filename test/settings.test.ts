@@ -8,10 +8,10 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble on at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto' })
   })
   it('round-trips', () => {
-    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false }
+    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('garbage, wrong types and out-of-range values fall back or clamp', () => {
@@ -22,6 +22,22 @@ describe('settings', () => {
     expect(decodeSettings('{"rumbleStrength":-5}').rumbleStrength).toBe(0)
     expect(decodeSettings('{"rumbleStrength":"x"}').rumbleStrength).toBe(100)
     expect(decodeSettings('{"invertY":false}')).toEqual({ ...DEFAULT_SETTINGS, invertY: false })
+  })
+  it('ship lanterns: old saved data without the field loads as auto; unknown words fall back; valid words load', () => {
+    expect(decodeSettings('{"rumbleOn":false,"rumbleStrength":40,"invertY":false,"showControls":false}').shipLanterns).toBe('auto')
+    expect(decodeSettings('{"shipLanterns":"maybe"}').shipLanterns).toBe('auto')
+    expect(decodeSettings('{"shipLanterns":3}').shipLanterns).toBe('auto')
+    expect(decodeSettings('{"shipLanterns":"off"}').shipLanterns).toBe('off')
+    expect(decodeSettings('{"shipLanterns":"on"}').shipLanterns).toBe('on')
+  })
+  it('the pause menu row changes the ship lanterns with left / right (wrapping) and Cross', () => {
+    const m = newMenu()
+    m.sel = MENU_ITEMS.indexOf('lanterns')
+    const inp = (o: Partial<MenuInput>): MenuInput => ({ move: 0, adjust: 0, select: false, back: false, ...o })
+    expect(stepMenu(m, inp({ adjust: 1 }), DEFAULT_SETTINGS).settings.shipLanterns).toBe('on')
+    expect(stepMenu(m, inp({ adjust: -1 }), DEFAULT_SETTINGS).settings.shipLanterns).toBe('off')
+    expect(stepMenu(m, inp({ select: true }), { ...DEFAULT_SETTINGS, shipLanterns: 'off' }).settings.shipLanterns).toBe('auto')
+    expect(menuValue('lanterns', DEFAULT_SETTINGS, undefined, false)).toBe('Auto')
   })
   it('strength snaps to steps of 10', () => {
     expect(clampStrength(44)).toBe(40)
@@ -42,7 +58,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false }
+    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -120,6 +136,6 @@ describe('pause menu', () => {
     expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
     expect(menuValue('scene', S, 'rim', false)).toBe('rim')
     expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
-    expect(menuValue('controls', { ...S, showControls: false }, undefined, false)).toBe('Hidden')
+    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const }, undefined, false)).toBe('Hidden')
   })
 })

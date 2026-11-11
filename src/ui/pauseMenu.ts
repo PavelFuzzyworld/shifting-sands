@@ -21,7 +21,7 @@ export interface MenuView {
   h: number
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', controls: 'Controls panel', scene: 'Scene', reset: 'Reset map' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', controls: 'Controls panel', scene: 'Scene', reset: 'Reset map' }
 
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
 export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean): string {
@@ -30,6 +30,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'rumble': return s.rumbleOn ? 'On' : 'Off'
     case 'strength': return `${s.rumbleStrength}%`
     case 'invert': return s.invertY ? 'On' : 'Off'
+    case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
     case 'controls': return s.showControls ? 'Shown' : 'Hidden'
     case 'scene': return scene ?? 'free sailing'
     case 'reset': return confirming ? 'Press again to confirm' : ''

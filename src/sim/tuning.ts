@@ -62,6 +62,15 @@ export const TUNING = {
     /** A lantern is lit when the night factor (0 day .. 1 night, daylight.ts) is above this, and fully lit at lit + 0.2. */
     litAt: 0.15,
   },
+  shipLantern: {
+    /** The ship's three lanterns (src/sim/shipLanterns.ts), all on the centre line, each a real Light3D (LIGHT_SLOTS_SHIP = 3 slots) with this radius (m) and brightness, and a glow billboard of glowSize m. `mounts`: bow = metres ahead of the model origin (negative = aft), deck = the height (m above the keel) of the deck the post stands on; from the ship-medium model: the bowsprit deck at z 4.4 is 3.0 m up, the main deck 2.1-2.3 m (z -1.6 is clear of both masts at z -4.0 and 0.67), the stern castle floor 3.5 m at z -5.0 (the hull runs z -5.3 .. 5.3). The flame is `post` m above the deck. fadeTime (s) is how long a switch or dusk takes to fade. */
+    lightRadius: 32,
+    lightIntensity: 1.2,
+    glowSize: 2.6,
+    mounts: [{ bow: 4.4, deck: 3.0 }, { bow: -1.6, deck: 2.3 }, { bow: -5.0, deck: 3.5 }],
+    post: 1.1,
+    fadeTime: 0.5,
+  },
   gust: {
     /** Gusts (src/sim/wind.ts, no visual since 2026-11-10): fronts of stronger wind that sweep across the world. The extra speed (m/s) at the heart of a gust, the distance between fronts (m) along the wind, how fast they travel (m/s) and how wide a front is across the wind (m). windAt's own 6-14 m/s is the base. */
     strength: 6,

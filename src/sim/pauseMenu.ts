@@ -1,9 +1,10 @@
 // The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of Reset map. Pure: the game applies the
 // returned events (src/main.ts) and draws it (src/ui/pauseMenu.ts). Controls come from `decide` (src/input/controlMode.ts, mode 'menu').
 import { STRENGTH_STEP, clampStrength, type Settings } from '../settings.ts'
+import { stepLanternMode } from './shipLanterns.ts'
 
-export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'controls' | 'scene' | 'reset'
-export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'controls', 'scene', 'reset']
+export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'controls' | 'scene' | 'reset'
+export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'controls', 'scene', 'reset']
 
 export interface MenuState {
   sel: number
@@ -57,6 +58,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings): MenuResult {
     case 'rumble': r.settings.rumbleOn = !s.rumbleOn; break
     case 'strength': if (i.adjust !== 0) r.settings.rumbleStrength = clampStrength(s.rumbleStrength + i.adjust * STRENGTH_STEP); break
     case 'invert': r.settings.invertY = !s.invertY; break
+    case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, i.select ? 1 : i.adjust); break
     case 'controls': r.settings.showControls = !s.showControls; break
     case 'scene': r.scene = i.select ? 1 : i.adjust; break
   }

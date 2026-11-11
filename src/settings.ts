@@ -1,6 +1,7 @@
-// Player settings (M2 slice 6, the pause menu): rumble on / off and strength, inverted vertical look, the controls panel shown or hidden.
+// Player settings (M2 slice 6, the pause menu): rumble on / off and strength, inverted vertical look, the controls panel shown or hidden, the ship's lanterns (auto / on / off).
 // Saved in localStorage as one JSON entry; every storage call is wrapped like src/mapStore.ts (private windows, blocked storage and
 // full quotas just mean the defaults are used and nothing is saved). encode / decode are pure and tested (test/settings.test.ts).
+import { DEFAULT_LANTERN_MODE, parseLanternMode, type LanternMode } from './sim/shipLanterns.ts'
 
 export interface Settings {
   /** Sailing rumble on (false = muted). */
@@ -11,11 +12,13 @@ export interface Settings {
   invertY: boolean
   /** The controls panel is shown while sailing (it always shows while paused). */
   showControls: boolean
+  /** The ship's lanterns: auto (lit at night), on, off. Added later than the rest: old saved data has none and gets 'auto'. */
+  shipLanterns: LanternMode
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -37,6 +40,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if ('rumbleStrength' in r) out.rumbleStrength = clampStrength(r.rumbleStrength)
   if (typeof r.invertY === 'boolean') out.invertY = r.invertY
   if (typeof r.showControls === 'boolean') out.showControls = r.showControls
+  if ('shipLanterns' in r) out.shipLanterns = parseLanternMode(r.shipLanterns)
   return out
 }
 
