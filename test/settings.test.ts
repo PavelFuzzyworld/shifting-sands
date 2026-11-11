@@ -1,0 +1,125 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearProgress } from '../src/mapStore.ts'
+import { progressKey } from '../src/sim/explored.ts'
+import { DEFAULT_SETTINGS, clampStrength, decodeSettings, encodeSettings, loadSettings, saveSettings } from '../src/settings.ts'
+import { MENU_ITEMS, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
+import { menuValue } from '../src/ui/pauseMenu.ts'
+
+describe('settings', () => {
+  it('defaults: rumble on at 100 %, invert look on, controls panel shown', () => {
+    expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true })
+  })
+  it('round-trips', () => {
+    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false }
+    expect(decodeSettings(encodeSettings(s))).toEqual(s)
+  })
+  it('garbage, wrong types and out-of-range values fall back or clamp', () => {
+    expect(decodeSettings('not json')).toEqual(DEFAULT_SETTINGS)
+    expect(decodeSettings('123')).toEqual(DEFAULT_SETTINGS)
+    expect(decodeSettings('{"rumbleOn":"yes","invertY":1}')).toEqual(DEFAULT_SETTINGS)
+    expect(decodeSettings('{"rumbleStrength":250}').rumbleStrength).toBe(100)
+    expect(decodeSettings('{"rumbleStrength":-5}').rumbleStrength).toBe(0)
+    expect(decodeSettings('{"rumbleStrength":"x"}').rumbleStrength).toBe(100)
+    expect(decodeSettings('{"invertY":false}')).toEqual({ ...DEFAULT_SETTINGS, invertY: false })
+  })
+  it('strength snaps to steps of 10', () => {
+    expect(clampStrength(44)).toBe(40)
+    expect(clampStrength(45)).toBe(50)
+    expect(clampStrength(Number.NaN)).toBe(100)
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+  it('storage that is missing does not break loading or saving', () => {
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS) // no localStorage in node
+    expect(saveSettings(DEFAULT_SETTINGS)).toBe(false)
+  })
+  it('a stubbed storage: setItem throwing gives false, garbage or a throwing getItem gives the defaults, good data loads, clearProgress removes the key', () => {
+    vi.stubGlobal('localStorage', { getItem: () => '{{{', setItem: () => { throw new Error('quota') }, removeItem: () => { throw new Error('blocked') } })
+    expect(saveSettings(DEFAULT_SETTINGS)).toBe(false)
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(clearProgress(1)).toBe(false)
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied') } })
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
+    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false }
+    expect(saveSettings(s)).toBe(true)
+    expect(loadSettings()).toEqual(s)
+    store.set(progressKey(7), 'x')
+    expect(clearProgress(7)).toBe(true)
+    expect(store.has(progressKey(7))).toBe(false)
+  })
+})
+
+describe('pause menu', () => {
+  const none: MenuInput = { move: 0, adjust: 0, select: false, back: false, circle: false }
+  const at = (item: (typeof MENU_ITEMS)[number]): MenuState => ({ sel: MENU_ITEMS.indexOf(item), confirming: false })
+  const S = DEFAULT_SETTINGS
+  it('starts on Resume; up / down move with wrap; Cross on Resume resumes', () => {
+    const m = newMenu()
+    expect(MENU_ITEMS[m.sel]).toBe('resume')
+    stepMenu(m, { ...none, move: -1 }, S)
+    expect(MENU_ITEMS[m.sel]).toBe('reset')
+    stepMenu(m, { ...none, move: 1 }, S)
+    expect(m.sel).toBe(0)
+    expect(stepMenu(m, { ...none, select: true }, S).resume).toBe(true)
+    expect(stepMenu(m, { ...none, adjust: 1 }, S).resume).toBe(false)
+  })
+  it('Circle / Options (back) resumes', () => {
+    expect(stepMenu(newMenu(), { ...none, back: true }, S).resume).toBe(true)
+    expect(stepMenu(newMenu(), { ...none, back: true, circle: true }, S).resume).toBe(true)
+  })
+  it('rumble: left / right / Cross toggle it', () => {
+    expect(stepMenu(at('rumble'), { ...none, adjust: 1 }, S).settings.rumbleOn).toBe(false)
+    expect(stepMenu(at('rumble'), { ...none, select: true }, S).settings.rumbleOn).toBe(false)
+    expect(stepMenu(at('rumble'), { ...none, adjust: -1 }, { ...S, rumbleOn: false }).settings.rumbleOn).toBe(true)
+  })
+  it('strength steps by 10 within 0..100, only with left / right', () => {
+    expect(stepMenu(at('strength'), { ...none, adjust: -1 }, S).settings.rumbleStrength).toBe(90)
+    expect(stepMenu(at('strength'), { ...none, adjust: 1 }, S).settings.rumbleStrength).toBe(100)
+    expect(stepMenu(at('strength'), { ...none, adjust: -1 }, { ...S, rumbleStrength: 0 }).settings.rumbleStrength).toBe(0)
+    expect(stepMenu(at('strength'), { ...none, select: true }, S).settings.rumbleStrength).toBe(100)
+  })
+  it('invert look and controls panel toggle', () => {
+    expect(stepMenu(at('invert'), { ...none, select: true }, S).settings.invertY).toBe(false)
+    expect(stepMenu(at('controls'), { ...none, adjust: 1 }, S).settings.showControls).toBe(false)
+  })
+  it('scene: left = previous, right or Cross = next', () => {
+    expect(stepMenu(at('scene'), { ...none, adjust: -1 }, S).scene).toBe(-1)
+    expect(stepMenu(at('scene'), { ...none, adjust: 1 }, S).scene).toBe(1)
+    expect(stepMenu(at('scene'), { ...none, select: true }, S).scene).toBe(1)
+  })
+  it('reset map needs a second press; moving, adjusting or Circle cancels the first; Circle cancelling does not resume, Options / P do', () => {
+    const m = at('reset')
+    expect(stepMenu(m, { ...none, select: true }, S).resetMap).toBe(false)
+    expect(m.confirming).toBe(true)
+    const back = stepMenu(m, { ...none, back: true, circle: true }, S)
+    expect(back).toMatchObject({ resume: false, resetMap: false })
+    expect(m.confirming).toBe(false)
+    stepMenu(m, { ...none, select: true }, S)
+    stepMenu(m, { ...none, adjust: 1 }, S)
+    expect(m.confirming).toBe(false) // changing a value on the Reset row cancels too
+    stepMenu(m, { ...none, select: true }, S)
+    const opt = stepMenu(m, { ...none, back: true }, S) // Options / P: always resumes
+    expect(opt).toMatchObject({ resume: true, resetMap: false })
+    stepMenu(m, { ...none, move: -1 }, S)
+    expect(m.confirming).toBe(false)
+    const m2 = at('reset')
+    stepMenu(m2, { ...none, select: true }, S)
+    expect(stepMenu(m2, { ...none, select: true }, S)).toMatchObject({ resetMap: true, resume: false })
+    expect(m2.confirming).toBe(false)
+  })
+  it('never changes the settings it was given', () => {
+    const s = { ...S }
+    stepMenu(at('rumble'), { ...none, select: true }, s)
+    expect(s).toEqual(S)
+  })
+  it('row values read clearly', () => {
+    expect(menuValue('rumble', S, undefined, false)).toBe('On')
+    expect(menuValue('strength', { ...S, rumbleStrength: 30 }, undefined, false)).toBe('30%')
+    expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
+    expect(menuValue('scene', S, 'rim', false)).toBe('rim')
+    expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
+    expect(menuValue('controls', { ...S, showControls: false }, undefined, false)).toBe('Hidden')
+  })
+})

@@ -1,0 +1,58 @@
+// Player settings (M2 slice 6, the pause menu): rumble on / off and strength, inverted vertical look, the controls panel shown or hidden.
+// Saved in localStorage as one JSON entry; every storage call is wrapped like src/mapStore.ts (private windows, blocked storage and
+// full quotas just mean the defaults are used and nothing is saved). encode / decode are pure and tested (test/settings.test.ts).
+
+export interface Settings {
+  /** Sailing rumble on (false = muted). */
+  rumbleOn: boolean
+  /** Rumble strength in percent, 0..100 in steps of 10; scales the master haptics gain. */
+  rumbleStrength: number
+  /** Vertical look inverted (TUNING.camera.invertY). */
+  invertY: boolean
+  /** The controls panel is shown while sailing (it always shows while paused). */
+  showControls: boolean
+}
+
+export const SETTINGS_KEY = 'shift.settings.v1'
+export const STRENGTH_STEP = 10
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true }
+
+/** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
+export function clampStrength(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_SETTINGS.rumbleStrength
+  return Math.max(0, Math.min(100, Math.round(v / STRENGTH_STEP) * STRENGTH_STEP))
+}
+
+export const encodeSettings = (s: Settings): string => JSON.stringify(s)
+
+/** Parses saved settings; anything missing or of the wrong type falls back to its default; garbage or null gives all defaults. */
+export function decodeSettings(raw: string | null | undefined): Settings {
+  const out: Settings = { ...DEFAULT_SETTINGS }
+  if (!raw) return out
+  let o: unknown
+  try { o = JSON.parse(raw) } catch { return out }
+  if (typeof o !== 'object' || o === null) return out
+  const r = o as Record<string, unknown>
+  if (typeof r.rumbleOn === 'boolean') out.rumbleOn = r.rumbleOn
+  if ('rumbleStrength' in r) out.rumbleStrength = clampStrength(r.rumbleStrength)
+  if (typeof r.invertY === 'boolean') out.invertY = r.invertY
+  if (typeof r.showControls === 'boolean') out.showControls = r.showControls
+  return out
+}
+
+export function loadSettings(): Settings {
+  try {
+    return decodeSettings(localStorage.getItem(SETTINGS_KEY))
+  } catch {
+    return { ...DEFAULT_SETTINGS }
+  }
+}
+
+export function saveSettings(s: Settings): boolean {
+  try {
+    localStorage.setItem(SETTINGS_KEY, encodeSettings(s))
+    return true
+  } catch {
+    return false
+  }
+}

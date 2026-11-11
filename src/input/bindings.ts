@@ -22,17 +22,26 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: 'Debug mode (hold)', works: true },
   { slot: 'share', label: 'Debug info (with L1)', works: true },
-  { slot: 'dpad', label: 'Zoom (up / down)', works: true },
+  { slot: 'dpad', label: 'Zoom (up / down); pause menu: move', works: true },
   { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Reset camera behind the ship', works: true },
-  { slot: 'options', label: 'Pause / resume', works: true },
+  { slot: 'options', label: 'Pause menu (D-pad, Cross; Circle resumes)', works: true },
   { slot: 'north', label: 'Show / hide this panel', works: true },
   { slot: 'east', label: 'Rumble off / on', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
   { slot: 'south', label: 'Interact / dock / dig (planned)', works: false },
   { slot: 'rstick', label: 'Look around (click: show / hide this panel)', works: true },
 ]
+
+/** While the pause menu is open these slots mean something else (the controls panel shows this list then). */
+const PAUSED_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  dpad: { slot: 'dpad', label: 'Pause menu: select (up / down), change (left / right)', works: true },
+  south: { slot: 'south', label: 'Pause menu: activate', works: true },
+  east: { slot: 'east', label: 'Pause menu: resume (cancels Reset map)', works: true },
+  options: { slot: 'options', label: 'Pause menu: resume', works: true },
+}
+export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => PAUSED_ROWS[c.slot] ?? c)
 
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
@@ -44,6 +53,15 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'dpad', label: 'Previous / next scene (left / right)', works: true },
   { slot: 'share', label: 'Debug info', works: true },
 ]
+
+/** The pause menu's footer on the keyboard (a pad shows glyphs instead, src/ui/pauseMenu.ts). */
+export const KEY_MENU_CONTROLS: readonly MapControl[] = [
+  { keys: 'Up / Down (W / S)', label: 'select' },
+  { keys: 'Left / Right (A / D)', label: 'change' },
+  { keys: 'Enter / Space', label: 'activate' },
+  { keys: 'P', label: 'resume' },
+]
+export const menuFooter = (): string => KEY_MENU_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
 /** The map screen, as footer hints: `keys` then `label` (generic names, the same for every pad family). */
 export interface MapControl { keys: string; label: string }
@@ -67,7 +85,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
   { glyphs: ['key_tilde'], label: 'Debug mode (hold: the keys change, see Debug)', works: true },
-  { glyphs: ['key_p'], label: 'Pause / resume', works: true },
+  { glyphs: ['key_p'], label: 'Pause menu (arrows / W S A D, Enter; P resumes)', works: true },
   { glyphs: ['key_m'], label: 'World map (M or Backspace closes it)', works: true },
   { glyphs: ['key_c'], label: 'Show / hide this panel', works: true },
   { glyphs: ['key_x'], label: 'Rumble off / on', works: true },

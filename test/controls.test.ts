@@ -56,6 +56,44 @@ describe('control modes', () => {
   })
 })
 
+describe('pause menu controls', () => {
+  it('paused without L1 is the menu mode: D-pad / arrows move and change, Cross / Enter activates, Circle and Options go back', () => {
+    expect(decide(frame({ paused: true })).mode).toBe('menu')
+    expect(decide(frame({ paused: true, pressed: ['menuDown'] })).menu).toMatchObject({ move: 1, adjust: 0, select: false, back: false })
+    expect(decide(frame({ paused: true, pressed: ['menuUp'] })).menu.move).toBe(-1)
+    expect(decide(frame({ paused: true, pressed: ['menuLeft'] })).menu.adjust).toBe(-1)
+    expect(decide(frame({ paused: true, pressed: ['menuRight'] })).menu.adjust).toBe(1)
+    expect(decide(frame({ paused: true, pressed: ['menuUp', 'menuDown'] })).menu.move).toBe(0)
+    expect(decide(frame({ paused: true, pressed: ['menuSelect'] })).menu.select).toBe(true)
+    expect(decide(frame({ paused: true, pressed: ['circle'] })).menu.back).toBe(true)
+    expect(decide(frame({ paused: true, pressed: ['pause'] })).menu.back).toBe(true)
+    expect(decide(frame({ paused: true, pressed: ['circle'] })).toggleRumble).toBe(false)
+    expect(decide(frame({ paused: true, pressed: ['circle'] })).menu.circle).toBe(true)
+    expect(decide(frame({ paused: true, pressed: ['pause'] })).menu.circle).toBe(false)
+  })
+  it('the X key toggles rumble in the menu mode', () => {
+    expect(decide(frame({ paused: true, pressed: ['rumble'] }))).toMatchObject({ mode: 'menu', toggleRumble: true })
+  })
+  it('menu keys do nothing outside the menu; the map is never a menu; L1 keeps the debug chords while paused', () => {
+    for (const f of [frame({ pressed: ['menuDown', 'menuSelect'] }), frame({ map: true, paused: true, pressed: ['menuDown', 'menuSelect'] })]) {
+      const a = decide(f)
+      expect(a.mode).not.toBe('menu')
+      expect(a.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false })
+    }
+    const d = decide(frame({ paused: true, held: ['debug'], pressed: ['sceneFwd', 'menuRight', 'menuSelect'] }))
+    expect(d).toMatchObject({ mode: 'debug', stepScene: 1 })
+    expect(d.menu.select).toBe(false)
+  })
+  it('maps the physical controls: D-pad + arrows / WASD, Cross + Enter / Space', () => {
+    const P = PHYSICAL.pressed
+    expect(P.menuUp).toEqual({ pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] })
+    expect(P.menuDown).toEqual({ pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] })
+    expect(P.menuLeft).toEqual({ pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] })
+    expect(P.menuRight).toEqual({ pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] })
+    expect(P.menuSelect).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
+  })
+})
+
 describe('throttle and brake (the gears are removed for now)', () => {
   beforeAll(() => setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })) // flat ground: slopes would add their own push
   afterAll(() => setTerrainOverride(undefined))

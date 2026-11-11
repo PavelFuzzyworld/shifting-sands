@@ -1,7 +1,7 @@
 // S0 spike (PLAN §2): chunked LittleJS 3D terrain, a Kenney ship, third-person camera,
 // bloom, DualSense stick + rumble. Replaced piece by piece by the real renderer in M1.
 import {
-  Color, EngineObject3D, drawCircle, drawLine, drawRect, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
+  Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
   gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseWheel,
   setGamepadDirectionEmulateStick, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
 } from 'littlejsengine'
@@ -24,7 +24,10 @@ import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
 import { newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
-import { loadProgress, saveProgress } from './mapStore.ts'
+import { clearProgress, loadProgress, saveProgress } from './mapStore.ts'
+import { loadSettings, saveSettings, type Settings } from './settings.ts'
+import { newMenu, stepMenu } from './sim/pauseMenu.ts'
+import { drawPauseMenu } from './ui/pauseMenu.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
 import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
@@ -304,6 +307,7 @@ async function gameInit(): Promise<void> {
   }
   registerTweakables([{ name: 'none (free sailing)', go: () => loadScene(undefined) }, ...SCENES.map((sc) => ({ name: sc.name, go: () => loadScene(sc) }))], rebuildWorld)
   closeMap()
+  applySettings() // after the tuning panel's saved values: the pause menu's settings win (invert look, rumble, controls panel)
   rebuildWorld() // saved panel values (terrain, village pad) were applied at registration: rebuild so the world matches them
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
@@ -333,6 +337,33 @@ const haptics = createHaptics({
   now: () => performance.now(),
 })
 let stopLog = 0
+/** Player settings (src/settings.ts): rumble on / off and strength, invert look, controls panel. Changed by the pause menu, Circle / X (rumble) and Triangle / R3 / C (panel). */
+let settings: Settings = loadSettings()
+const menu = newMenu()
+/** Rumble strength (percent) times the tuning master gain, while the window is in front. */
+const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
+/** Makes `next` the current settings: applies them to the game and saves them when they changed. */
+function setSettings(next: Settings): void {
+  const prev = settings
+  settings = next
+  haptics.muted = !next.rumbleOn
+  if (prev.rumbleOn && !next.rumbleOn) stopRumble()
+  TUNING.camera.invertY = next.invertY
+  showControls = next.showControls
+  haptics.scale = hapticsScale()
+  if (next.rumbleOn && next.rumbleStrength !== prev.rumbleStrength) haptics.pulse(0.6, 0.6, 180) // lets the player feel the new strength (also while paused)
+  if (JSON.stringify(prev) !== JSON.stringify(next)) saveSettings(next)
+}
+const applySettings = (): void => setSettings({ ...settings })
+/** Pause menu: Reset map. Forgets the saved progress of the current seed (free sailing only; a test scene never saved) and the in-memory map and discoveries. */
+function resetMap(): void {
+  const cleared = persistent && world ? clearProgress(world.seed) : true
+  discovery = newDiscovery(world ? [0] : [])
+  explored = newExplored()
+  progressDirty = false
+  toast = cleared ? 'Map reset' : 'Map reset for now, but the saved copy could not be removed'
+  toastT = 2.5
+}
 const stopRumble = (): void => { stopLog++; haptics.stopAll() }
 window.addEventListener('blur', stopRumble)
 window.addEventListener('gamepadconnected', stopRumble)
@@ -371,9 +402,17 @@ function gameUpdate(): void {
   updateLanterns(lanternPoints, lanternVillages, sim.x, sim.z, daylight.night)
   toastT = Math.max(0, toastT - 1 / 60)
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
-  if (act.toggleControls) showControls = !showControls // Triangle / R3 / C
+  if (act.toggleControls) setSettings({ ...settings, showControls: !showControls }) // Triangle / R3 / C
   // Pause: Options / P (not Esc: the LittleJS debug overlay owns it in dev builds). Nothing moves, no rumble; the controls panel is shown while paused.
-  if (act.togglePause) {
+  if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
+  if (act.mode === 'menu') {
+    // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
+    const r = stepMenu(menu, act.menu, settings)
+    if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
+    if (r.scene !== 0) stepScene(r.scene)
+    if (r.resetMap) resetMap()
+    if (r.resume) togglePause(pause)
+  } else if (act.togglePause) {
     togglePause(pause) // with the map open this closes the map and resumes
     if (pause.paused) stopRumble()
   }
@@ -385,12 +424,11 @@ function gameUpdate(): void {
   if (pause.map) updateMapView()
   // Circle / X: rumble off (stops everything now and keeps the sailing rumble off), pressed again: back on. Not on the map screen (Circle closes the map) nor the pause screen (Circle resumes); X toggles it while paused.
   if (act.toggleRumble) {
-    haptics.muted = !haptics.muted
-    if (haptics.muted) stopRumble()
+    setSettings({ ...settings, rumbleOn: haptics.muted }) // muted now = switch on
     toast = haptics.muted ? 'Rumble off' : 'Rumble on'
     toastT = 2
   }
-  if (pause.paused) return
+  if (pause.paused) { haptics.update(); return } // the watchdog keeps running (a menu test pulse may be playing)
   if (!SCENE) dayTime += 1 / 60 // the day runs in free sailing
   const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
   const brake = act.brake
@@ -422,7 +460,7 @@ function gameUpdate(): void {
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom)
   cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
-  haptics.scale = document.hasFocus() && !document.hidden ? TUNING.haptics.master : 0 // no rumble while the window is not in front
+  haptics.scale = hapticsScale() // no rumble while the window is not in front
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong, lv.weak)
   haptics.update()
@@ -471,7 +509,7 @@ function padPressed(slot: PadSlot): boolean {
   const st = gamepadStick(slot === 'lstick' ? 0 : 1)
   return Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone
 }
-let showControls = true // always on at the bottom; C / R3 hides it
+let showControls = settings.showControls // always on at the bottom unless hidden (C / R3 / Triangle, or the pause menu); saved in the settings
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 
@@ -516,22 +554,19 @@ function drawSpeed(x: number, y: number): void {
 
 function gameRenderPost(): void {
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
+  const family = FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null
   if (pause.map) {
     drawWorldMap({
       w: W, h: H, view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored,
       villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [],
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
     })
-  } else if (pause.paused) {
-    drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, 0.45), 0, false, true)
-    drawTextScreen('PAUSED', vec2(W / 2, H * 0.3), 64, WHITE, 5, BLACK, 'center')
-    drawTextScreen(gamepadConnected() ? 'Options / Circle: resume' : 'P: resume', vec2(W / 2, H * 0.3 + 50), 24, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
-  }
-  if (!pause.map && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null, padPressed, dpadDirection, showControlsDebug)
+  } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H })
+  if (!pause.map && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused)
   if (TUNING.ship.windEnabled && !pause.map) drawWindCompass(110, H - 120)
   if (!pause.map) drawSpeed(W - 80, H - 70)
   if (!pause.map) drawClock(W, H)
-  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
+  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, pause.paused && !pause.map ? 388 * Math.min(1, Math.max(0.5, Math.min(W / 1280, H / 720))) : 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
   if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
   if (!showDebug) {
     if (pause.map) return

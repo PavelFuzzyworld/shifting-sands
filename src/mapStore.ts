@@ -18,3 +18,13 @@ export function saveProgress(seed: number, p: Progress): boolean {
     return false // no storage: the game goes on without saving
   }
 }
+
+/** Forgets the saved progress of a world seed (the pause menu's Reset map). Returns false when storage is unavailable. */
+export function clearProgress(seed: number): boolean {
+  try {
+    localStorage.removeItem(progressKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}

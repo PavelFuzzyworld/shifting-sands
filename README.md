@@ -16,9 +16,11 @@ Sail a sand ship across a living desert and find the village that moves. A [Game
 | World map (full screen, pauses the game; fog of war, discovered villages, your ship; closing resumes. Saved in the browser per world seed) | Touchpad press | M |
 | Map screen: close (back to play) | Circle or touchpad | Backspace or M |
 | Map screen: pan / zoom | Right stick / D-pad up, down | Arrows / `=`, `-` |
-| Pause / resume (nothing moves, rumble stops, the controls panel shows; a hidden tab also pauses) | Options | P |
+| Pause menu: open / resume (nothing moves, rumble stops, the controls panel shows; a hidden tab also pauses) | Options (Circle also resumes) | P |
+| Pause menu: select a row / change its value (rumble on / off and strength 0-100 %, invert vertical look, controls panel shown / hidden, previous / next test scene) | D-pad up, down / left, right | Up, Down (W, S) / Left, Right (A, D) |
+| Pause menu: activate (Resume; toggle a value; next scene; Reset map: press twice to confirm, Circle cancels the confirm; Options / P resume) | Cross | Enter / Space |
 | Show / hide the controls panel (on by default) | Triangle or right-stick click (R3) | C |
-| Rumble off / on (not on the map or pause screens, where Circle closes / resumes; X still toggles it while paused) | Circle | X |
+| Rumble off / on (not on the map or pause screens, where Circle closes / resumes; X still toggles it while paused; the pause menu has the same switch). Rumble, its strength, invert look and the panel setting are saved in the browser | Circle | X |
 | Live tuning panel (`npm run dev` only) | - | T |
 | Rumble while sailing | automatic: sand hiss, sliding, braking, and a thump when the hull hits something | - |
 | **Debug mode: hold** (the buttons below only work while it is held; the panel shows them) | L1 | `` ` `` (backquote) |

@@ -4,7 +4,9 @@
 //   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, R1 reset camera, Circle rumble off / on,
 //           Triangle (or R3) show / hide the controls panel, touchpad map, Options pause. Cross and Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = afterburner, Triangle = ludicrous speed, D-pad left / right = previous / next scene,
-//           Square / Circle = time of day back / forward, Share = debug info. Nothing in this list works without L1.
+//           Square / Circle = time of day back / forward, Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
+//   menu  : the pause menu (Options / P, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
+//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset map confirm; Options / P always resume). X (key) still toggles rumble; L1 held = debug chords as in play.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. Nothing from play or debug works there (Options pauses / resumes).
 
 export type Ctl =
@@ -21,6 +23,8 @@ export type Ctl =
   | 'circle'       // pressed: Circle (rumble off / on in play mode)
   | 'rumble'       // pressed: X (rumble off / on, any mode)
   | 'resetCamera'  // pressed: R1, R
+  | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
+  | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
 
 export interface Frame {
   mapOpen: boolean
@@ -34,7 +38,7 @@ export interface Frame {
 }
 
 export interface Actions {
-  mode: 'play' | 'debug' | 'map'
+  mode: 'play' | 'debug' | 'map' | 'menu'
   toggleRumble: boolean
   openMap: boolean
   closeMap: boolean
@@ -50,6 +54,8 @@ export interface Actions {
   boost: 0 | 1 | 2
   throttle: number
   brake: number
+  /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P; `circle` = Circle alone. */
+  menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean }
 }
 
 /** 0..1; NaN (a pad that reports nothing) counts as 0. */
@@ -85,14 +91,23 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     circle: { pad: 'circle', keys: [] },
     rumble: { keys: ['KeyX'] },
     resetCamera: { pad: 'r1', keys: ['KeyR'] },
+    menuUp: { pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] },
+    menuDown: { pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] },
+    menuLeft: { pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] },
+    menuRight: { pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] },
+    menuSelect: { pad: 'cross', keys: ['Enter', 'Space'] },
   },
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleRumble: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, toggleInfo: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0 }
+  const off: Actions = { mode: 'play', toggleRumble: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, toggleInfo: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') } // the map's own controls: nothing else
   const debug = f.held.has('debug')
-  if (f.paused && !debug) return { ...off, mode: 'play', toggleRumble: f.pressed.has('rumble'), togglePause: f.pressed.has('pause') || f.pressed.has('circle'), toggleControls: false } // the pause screen (the controls panel is always shown while paused): Circle cancels out of it
+  if (f.paused && !debug) { // the pause menu: Circle cancels out of it
+    const p = (c: Ctl): number => (f.pressed.has(c) ? 1 : 0)
+    const back = f.pressed.has('pause') || f.pressed.has('circle')
+    return { ...off, mode: 'menu', toggleRumble: f.pressed.has('rumble'), togglePause: back, toggleControls: false, menu: { move: (p('menuDown') - p('menuUp')) as -1 | 0 | 1, adjust: (p('menuRight') - p('menuLeft')) as -1 | 0 | 1, select: f.pressed.has('menuSelect'), back, circle: f.pressed.has('circle') } }
+  }
   const h = (c: Ctl): boolean => f.held.has(c), p = (c: Ctl): boolean => f.pressed.has(c)
   return {
     mode: debug ? 'debug' : 'play',
@@ -108,5 +123,6 @@ export function decide(f: Frame): Actions {
     boost: debug ? (h('boost2') ? 2 : h('boost1') ? 1 : 0) : 0,
     throttle: clamp01(f.throttle),
     brake: clamp01(f.brake),
+    menu: off.menu,
   }
 }
