@@ -6,6 +6,7 @@ import { Color, drawLine, drawPoly, drawRect, drawTextScreen, vec2 } from 'littl
 import { cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
+import { mapFooter } from '../input/bindings.ts'
 
 export interface MapVillage { name: string; cx: number; cz: number; known: boolean }
 export interface MapShip { x: number; z: number; heading: number }
@@ -83,5 +84,5 @@ export function drawWorldMap(a: MapArgs): void {
   drawTextScreen('WORLD MAP', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
   drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
   drawTextScreen(`villages found ${a.villages.filter((v) => v.known).length} / ${a.villages.length}`, vec2(24, 146), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
-  drawTextScreen(a.padConnected ? 'Touchpad / L3: close   right stick: pan   D-pad up/down: zoom' : 'M: close   arrows: pan   - / =: zoom', vec2(w / 2, h - 28), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
+  drawTextScreen(mapFooter(a.padConnected), vec2(w / 2, h - 28), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
 }

@@ -4,8 +4,7 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, sc
 import { getWorld } from '../src/sim/world.ts'
 import { discover, newDiscovery } from '../src/sim/discovery.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { KEY_CONTROLS, PAD_CONTROLS } from '../src/input/bindings.ts'
-import { sceneByName, sceneWorld } from '../src/sim/testScenes.ts'
+import { KEY_CONTROLS, PAD_CONTROLS, mapFooter } from '../src/input/bindings.ts'
 
 describe('explored grid', () => {
   it('reveals the cells whose centre is within the radius, and nothing else', () => {
@@ -145,22 +144,11 @@ describe('villages on the map', () => {
   })
 })
 
-describe('map scene and controls', () => {
-  it('map-open starts with the map open, a trail explored, and Saltwick found but not the far villages', () => {
-    const sc = sceneByName('map-open')!
-    expect(sc.mapOpen).toBe(true)
-    const w = sceneWorld(sc)!
-    const e = newExplored()
-    revealAlong(e, sc.trail!)
-    expect(exploredCount(e)).toBeGreaterThan(100)
-    expect(exploredCount(e)).toBeLessThan(e.n * e.n / 3)
-    const d = newDiscovery([0])
-    for (const [x, z] of sc.trail!) discover(d, w.villages.map((v) => v.village), x, z)
-    expect(d.found).toContain(1) // Saltwick, at (-40, -192) for seed 1
-    expect(d.found.length).toBeLessThan(w.villages.length)
-  })
-  it('lists the map on a pad row (touchpad and L3) and a key row (M)', () => {
+describe('map controls', () => {
+  it('lists the map on a pad row (touchpad) and a key row (M), and the map screen has its own table (Circle closes it)', () => {
     expect(PAD_CONTROLS.some((c) => c.works && /touchpad/i.test(c.label) && /map/i.test(c.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.works && k.glyphs.includes('key_m') && /map/i.test(k.label))).toBe(true)
+    expect(mapFooter(true)).toBe('Circle / touchpad: close   right stick: pan   D-pad up / down: zoom')
+    expect(mapFooter(false)).toContain('M / Backspace: close')
   })
 })

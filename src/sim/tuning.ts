@@ -18,14 +18,57 @@ export const TUNING = {
     saveInterval: 5,
   },
   day: {
-    /** Real seconds per in-game day. */
-    length: 360,
-    /** Dawn ends at this second of the day. */
-    dawnEnd: 40,
-    duskStart: 230,
-    nightStart: 280,
+    /** Real seconds per in-game day (Pavel's brief for slice 5: about 8 real minutes). */
+    length: 480,
+    /** Seconds into the day (the day starts at the first light of dawn) where dawn ends, dusk starts and night starts. Sunrise is the middle of the dawn (dawnEnd / 2), sunset the middle of the dusk, noon halfway between them (src/sim/daylight.ts). Scaled from the old 360 s day (40 / 230 / 280). */
+    dawnEnd: 53,
+    duskStart: 307,
+    nightStart: 373,
     /** The run ends when this many days have passed. */
     maxDays: 6,
+    /** Free sailing starts this many seconds into the day (80 = a bright morning). Test scenes start at their own time (default noon) and keep it. */
+    startTime: 80,
+    /** Dev time scrub (debug mode only: L1 + Square / Circle, or ` + `,` / `.`): in-game seconds per real second (60 = a whole day in 8 s). */
+    scrubSpeed: 60,
+  },
+  daylight: {
+    /** Sun height at noon (degrees above the horizon) and the compass direction of the sun at noon as the angle of its (x, z) pull: atan2(0.3, -0.4) = 143 degrees reproduces the fixed sun the game had before slice 5 (-0.4, 0.8, 0.3). The sun's compass angle turns once round per day (+-117.6 degrees from there at sunrise and sunset with the stock numbers), and the moon is exactly opposite the sun. */
+    sunNoonAltitude: 58,
+    sunNoonAzimuth: 143,
+    /** The light never comes in lower than this share of its length straight up (0.15 = about 9 degrees), so shadows at sunrise and sunset stay a sane length. */
+    minLightHeight: 0.15,
+    /** Stars: how many, how big (m, drawn on a sphere of skyRadius metres round the camera) and the greatest brightness (alpha). They fade in as the sun sinks below the horizon. */
+    stars: 260,
+    starSize: 1.1,
+    starAlpha: 0.9,
+    /** Sun and moon discs (m across, on the sky sphere), and the sphere's radius: it must stay inside the fog start, or the fog would wash the sun and stars out. */
+    sunSize: 13,
+    moonSize: 9,
+    skyRadius: 120,
+    /** Fog distances (m) start and end by day, and at night (a little thinner at night so lanterns carry; the night start stays outside skyRadius). */
+    fogStartDay: 150,
+    fogEndDay: 420,
+    fogStartNight: 130,
+    fogEndNight: 380,
+  },
+  lantern: {
+    /** Village lanterns: how many real Light3D lights at most (the engine's cap is 8 in all; the sun and moon are not Light3D), their radius (m), brightness, and the size (m) of every lantern's glow billboard. */
+    maxLights: 4,
+    lightRadius: 34,
+    lightIntensity: 2.2,
+    glowSize: 7,
+    /** The real lights of a village are a fixed set of its lanterns; their brightness is full while the ship is within lightFull metres of the village centre and fades smoothly to nothing at lightFar (two neighbouring villages cross-fade: at most 2 x maxLights = 8 Light3D). */
+    lightFull: 60,
+    lightFar: 200,
+    /** A lantern is lit when the night factor (0 day .. 1 night, daylight.ts) is above this, and fully lit at lit + 0.2. */
+    litAt: 0.15,
+  },
+  gust: {
+    /** Gusts (src/sim/wind.ts, no visual since 2026-11-10): fronts of stronger wind that sweep across the world. The extra speed (m/s) at the heart of a gust, the distance between fronts (m) along the wind, how fast they travel (m/s) and how wide a front is across the wind (m). windAt's own 6-14 m/s is the base. */
+    strength: 6,
+    spacing: 260,
+    speed: 14,
+    width: 150,
   },
   world: {
     /** Square world side in metres, centred on the origin: x and z run from -size/2 to size/2. Bounded: a rim ends it (decisions.md, M2 slice 2). */
@@ -121,7 +164,7 @@ export const TUNING = {
     brake: 0.6,
     /** Sideways speed (m/s) above which the slide rumble starts. */
     slideStart: 1.5,
-    /** Engine roar while Cross / Triangle is held: strength (the afterburner is 0.55 x this, ludicrous 1 x), ramping up with speed. */
+    /** Engine roar while a boost is held (debug mode: L1 + Cross / Triangle, or ` + B / L): strength (the afterburner is 0.55 x this, ludicrous 1 x), ramping up with speed. */
     boost: 0.9,
   },
   camera: {
@@ -168,10 +211,13 @@ export const TUNING = {
     windEnabled: false,
     /** Powered mode: target speed (m/s) per gear 0..4 (gear 0 = engine idle: the ship slows to a stop at maxDecel). Kept just under vMax. */
     motorSpeed: [0, 8.5, 14, 20, 28] as readonly number[],
-    /** Hold-to-boost (Pavel, 2026-11-10): Cross / B = afterburner, Triangle / L = ludicrous speed. Each overrides the gear's target speed, top speed and acceleration while held (any gear; the brake still cuts the engine). `boostDecel`: how fast the ship sheds speed above the normal top speed (vMax gear 4) after letting go. */
+    /** Hold-to-boost (Pavel, 2026-11-10): Cross / B = afterburner, Triangle / L = ludicrous speed, only while debug mode is held (L1 or `; rebound in the controls rework). Each overrides the gear's target speed, top speed and acceleration while held (any gear; the brake still cuts the engine). `boostDecel`: how fast the ship sheds speed above the normal top speed (vMax gear 4) after letting go. */
     afterburner: { speed: 42, accel: 6 },
     ludicrous: { speed: 90, accel: 14 },
     boostDecel: 10,
+    /** Throttle (R2 / Up arrow; the gears are removed for now, 2026-11-10): the engine's acceleration toward the throttle's speed (m/s^2), and how fast the ship slows when the throttle is eased off (m/s^2, on top of the rolling drag; the brake, L2, is much stronger: `brakeDrag`). The throttle's top speed is the old gear 4 motor speed (`motorSpeed[4]`, 28 m/s). */
+    throttleAccel: 3,
+    throttleCoastDecel: 2.5,
     /** Seconds a gear change takes, one at a time (further requests are ignored until it is done). */
     shiftTime: 2,
     /** How much drive the sails lose in the middle of a shift (0 none .. 1 all). */

@@ -27,6 +27,8 @@ export interface Village {
   harbor: readonly [number, number]
   placements: Placed[]
   colliders: Collider[]
+  /** Lantern positions (world x, y, z): the corner towers and the central tower, both sides of the gate, the pier. Lit at dusk and night (src/render/lanterns.ts). */
+  lanterns: { x: number; y: number; z: number }[]
   /** Where the ship ties up: position and sim heading (facing out to sea). */
   dock: { x: number; z: number; heading: number }
   /** Centre of the gate on the outside of the wall. */
@@ -56,6 +58,8 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     placements.push({ model, x, y, z, yaw })
     return y + height(model)
   }
+  const lanterns: { x: number; y: number; z: number }[] = []
+  const lamp = (a: number, b: number, y: number): void => { const [x, z] = at(a, b); lanterns.push({ x, y, z }) }
   const solid = (a: number, b: number, r: number, kind: Collider['kind']): void => {
     const [x, z] = at(a, b)
     colliders.push({ x, z, r, kind })
@@ -77,10 +81,11 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     const yaw = Math.floor(rng() * 4) * Math.PI / 2
     let y = put('tower-base', a, b, yaw)
     y = put('tower-middle', a, b, yaw, y)
-    put('tower-roof', a, b, yaw, y)
+    lamp(a, b, put('tower-roof', a, b, yaw, y) + 0.5)
     solid(a, b, 1.7, 'tower')
   }
-  put('tower-complete-large', 0, 0, 0)
+  lamp(0, 0, put('tower-complete-large', 0, 0, 0) + 0.5)
+  for (const a of [-3.2, 3.2]) lamp(a, HALF + 1.6, y0 + 3.6)
   solid(0, 0, 1.85, 'tower')
 
   // Houses (structure + roof) in 4-6 of eight slots round the centre, jittered and turned a quarter turn at a time.
@@ -108,6 +113,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   }
   put('structure-platform-dock-small', PIER_A, 28.4, alongA); solid(PIER_A, 28.4, 1.0, 'dock')
   put('flag-high', PIER_A, 28.4, alongB, pierTop)
+  for (const b of [20.5, 25.5]) lamp(PIER_A + 1.1, b, pierTop + 1.8)
   for (const [m, a, b, r] of [['barrel', 10.5, 19, 0.7], ['barrel', 10.5, 21.4, 0.7], ['crate', -7.5, 19, 0.85], ['barrel', -9.5, 18.5, 0.7], ['chest', -6, 21, 0.7]] as const) {
     put(m, a, b, Math.floor(rng() * 4) * Math.PI / 2)
     solid(a, b, r, 'prop')
@@ -117,7 +123,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   const [gx, gz] = at(0, HALF + 1.8)
   // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
   const heading = Math.atan2(-hx, -hz)
-  return { cx, cz, harbor, placements, colliders, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz } }
+  return { cx, cz, harbor, placements, colliders, lanterns, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz } }
 }
 
 /** The home village for a seed. */

@@ -39,6 +39,8 @@ export interface ShipInput {
   brake: number
   /** Held boost: 0 none, 1 afterburner, 2 ludicrous speed (a missing value means 0). */
   boost?: number
+  /** 0..1 throttle (R2 / Up arrow). When present (powered mode) it replaces the gears: the target speed is throttle x the old gear 4 motor speed, and handling follows the speed (a "virtual gear", see `gearForSpeed`). Absent = the gears drive, as the scenes' scripts and the older tests do. */
+  throttle?: number
 }
 
 export function newShip(x = 0, z = 0, heading = 0): ShipState {
@@ -84,6 +86,13 @@ export function gradientAt(seed: number, x: number, z: number): [number, number]
   ]
 }
 
+/** The gear a speed corresponds to, as a fraction (the inverse of TUNING.ship.motorSpeed): with the gears removed (throttle input), grip, turning and the speed limit follow the speed this way, so the ship feels as it did in the gear that speed belongs to. */
+export function gearForSpeed(speed: number): number {
+  const m = TUNING.ship.motorSpeed
+  for (let g = 0; g < m.length - 1; g++) if (speed <= m[g + 1]!) return g + Math.max(0, (speed - m[g]!) / (m[g + 1]! - m[g]!))
+  return m.length - 1
+}
+
 export function speedOf(s: ShipState): number {
   return Math.hypot(s.vx, s.vz)
 }
@@ -100,7 +109,9 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
       s.shiftT = T.shiftTime
     }
   }
-  const eg = effectiveGear(s)
+  // Throttle input (powered mode): no gears; the handling gear follows the speed.
+  const thr = !T.windEnabled && input.throttle !== undefined ? Math.max(0, Math.min(1, input.throttle)) : undefined
+  const eg = thr !== undefined ? gearForSpeed(speedOf(s)) : effectiveGear(s)
   const p = shiftProgress(s)
   // Drive: blends between the two gears' power, dipping in the middle of a shift (sails being reset).
   const power = atGear(T.gearPower, eg) * (s.shiftT > 0 ? 1 - T.shiftDip * Math.sin(Math.PI * p) : 1)
@@ -113,11 +124,13 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   const dip = s.shiftT > 0 ? 1 - T.shiftDip * Math.sin(Math.PI * p) : 1
   const boost = !T.windEnabled && input.boost === 2 ? T.ludicrous : !T.windEnabled && input.boost === 1 ? T.afterburner : undefined
   const open = 1 - Math.max(0, Math.min(1, input.brake)) // the brake cuts the engine too
-  const target = T.windEnabled ? sailPolar(off) * wind.speed * power : Math.max(atGear(T.motorSpeed, eg) * dip, boost ? boost.speed : 0) * open
+  const target = T.windEnabled ? sailPolar(off) * wind.speed * power
+    : thr !== undefined ? Math.max(thr * T.motorSpeed[T.motorSpeed.length - 1]!, boost ? boost.speed : 0) * open
+    : Math.max(atGear(T.motorSpeed, eg) * dip, boost ? boost.speed : 0) * open
   let vf = s.vx * fx + s.vz * fz
   let vl = s.vx * rx + s.vz * rz
-  const accel = Math.max(atGear(T.accel, eg), boost ? boost.accel : 0)
-  vf += Math.max(-T.maxDecel * dt, Math.min(accel * dt, target - vf))
+  const accel = Math.max(thr !== undefined ? T.throttleAccel : atGear(T.accel, eg), boost ? boost.accel : 0)
+  vf += Math.max(-(thr !== undefined ? T.throttleCoastDecel : T.maxDecel) * dt, Math.min(accel * dt, target - vf))
 
   // Slope: uphill drains, downhill adds.
   const [gx, gz] = gradientAt(seed, s.x, s.z)

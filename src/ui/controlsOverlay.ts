@@ -3,7 +3,7 @@
 // "soon"; a control that is being pressed lights up. Keyboard play gets a compact key list instead.
 // Drawing: CC BY 4.0 by xUMR (see padLayouts.ts); glyphs: Kenney Input Prompts (CC0).
 import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, mainCanvasSize, textureInfos, tile, vec2 } from 'littlejsengine'
-import { KEY_CONTROLS, PAD_CONTROLS, type PadSlot } from '../input/bindings.ts'
+import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, type PadSlot } from '../input/bindings.ts'
 import { PAD_LAYOUTS, type PadFamily, type PadLayout } from '../input/padLayouts.ts'
 import { dpadGlyphId, glyphTexture, padGlyphId, type DpadDir } from './glyphs.ts'
 
@@ -35,9 +35,9 @@ function place(l: PadLayout, slot: PadSlot): { x: number; y: number; size: numbe
   }
 }
 
-function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number): void {
+function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean): void {
   const l = PAD_LAYOUTS[family]
-  const margin = 190 // keeps clear of the wind compass (left) and the gear stack (right)
+  const margin = 190 // keeps clear of the wind compass (left) and the speed readout (right)
   const u = Math.max(0.22, Math.min((0.4 * H) / (l.height + 60), (W - 2 * margin - 2 * 200) / 1000))
   const artW = 1000 * u, artH = l.height * u
   const left = W / 2 - artW / 2, top = H - 16 - artH
@@ -46,11 +46,12 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
   const art = glyphTexture(`art:${family}`)
   if (art >= 0) drawTile(vec2(left + artW / 2, top + artH / 2), vec2(artW, artH), tile(0, textureInfos[art]!.size, art), new Color(1, 1, 1, 0.95), 0, false, undefined, false, true)
   const px = (x: number) => left + x * u, py = (y: number) => top + y * u
-  const rows = PAD_CONTROLS.map((c) => {
+  const rows = (debug ? PAD_DEBUG_CONTROLS : PAD_CONTROLS).map((c) => {
     const p = place(l, c.slot)
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
   const fs = Math.max(14, Math.min(20, 52 * u))
+  if (debug) drawTextScreen('DEBUG (L1 held)', vec2(W / 2, top - 4), fs + 2, new Color(1, 0.8, 0.3), 3, BLACK, 'center')
   for (const side of [true, false]) {
     const list = rows.filter((r) => r.left === side).sort((a, b) => a.y - b.y || (side ? a.x - b.x : b.x - a.x))
     const span = artH + 30 * u, step = Math.min(fs * 1.7, span / Math.max(1, list.length - 1)), first = top + artH / 2 - ((list.length - 1) * step) / 2
@@ -74,12 +75,14 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
   }
 }
 
-function drawKeys(W: number, H: number): void {
-  const cols = 2, per = Math.ceil(KEY_CONTROLS.length / cols)
+function drawKeys(W: number, H: number, debug: boolean): void {
+  const list = debug ? KEY_DEBUG_CONTROLS : KEY_CONTROLS
+  const cols = 2, per = Math.ceil(list.length / cols)
   const s = Math.max(0.7, Math.min(1, H / 800))
   const step = 40 * s, colW = 440 * s, top = H - 24 - per * step
   drawRect(vec2(W / 2, top - 6 * s + (per * step + 12 * s) / 2), vec2(colW * cols + 30 * s, per * step + 16 * s), new Color(0.03, 0.04, 0.07, 0.45), 0, false, true)
-  KEY_CONTROLS.forEach((k, i) => {
+  if (debug) drawTextScreen('DEBUG (` held)', vec2(W / 2, top - 22 * s), 20 * s, new Color(1, 0.8, 0.3), 3, BLACK, 'center')
+  list.forEach((k, i) => {
     const col = Math.floor(i / per), row = i % per
     const a = k.works ? 1 : 0.4, y = top + row * step + step / 2, gx = W / 2 - colW + col * colW + 24 * s
     k.glyphs.forEach((g, j) => glyph(g, gx + j * 36 * s, y, 32 * s, a))
@@ -87,9 +90,9 @@ function drawKeys(W: number, H: number): void {
   })
 }
 
-/** `family` null = keyboard. `pressed` says whether a pad control is being used right now. */
-export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null): void {
+/** `family` null = keyboard. `pressed` says whether a pad control is being used right now. `debug`: show the debug-mode controls (L1 / ` held) instead of the play ones. */
+export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false): void {
   const W = mainCanvasSize.x, H = mainCanvasSize.y
-  if (family) drawPad(family, pressed, dpadDir, W, H)
-  else drawKeys(W, H)
+  if (family) drawPad(family, pressed, dpadDir, W, H, debug)
+  else drawKeys(W, H, debug)
 }

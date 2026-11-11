@@ -10,6 +10,7 @@ import { layered, type ColliderHash } from './collision.ts'
 import { newPropStream, updatePropStream, type PropStream } from './props.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
+import { dayMoments } from './daylight.ts'
 
 /** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. */
 export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim'
@@ -29,10 +30,8 @@ export interface Scene {
   world?: boolean
   /** Biome props (rocks, palms, grass) are laid out and streamed in this scene (needs `world`). Off in the older scenes so they stay as they were built. */
   props?: boolean
-  /** The world map is open when the scene starts (zoom `mapZoom`, default TUNING.map.zoomOpen), with the cells along `trail` explored and the villages near it discovered. Not saved. */
-  mapOpen?: boolean
-  mapZoom?: number
-  trail?: readonly (readonly [number, number])[]
+  /** Time of day the scene shows: a moment of the day (see dayMoments) plus seconds, resolved when asked so the tuning panel's day numbers apply (default noon, which is the lighting the game had before slice 5). Frozen for the scene: it only changes if the player scrubs it (debug mode only: L1 + Square / Circle, or ` + `,` / `.`). */
+  time?: { at: 'sunrise' | 'noon' | 'sunset' | 'midnight'; plus?: number }
   /** For `biome` starts: which biome. */
   biome?: Biome
   /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
@@ -69,24 +68,32 @@ export const SCENES: readonly Scene[] = [
     script: (t) => (t > 2 ? { steer: 1, gearDelta: 0, brake: 0 } : none), seconds: 12 },
   { name: 'village-home', description: 'The home village: walls, towers, houses, and a dock outside the gate where the ship starts. Sail into the walls to feel the hit; the gate is narrower than the ship.',
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 1, speed: 0, script: () => none, seconds: 20 },
-  { name: 'biome-dunes', description: 'Free sailing in the dunes biome (the big wind-lined dunes), gear 2 straight ahead toward the world centre.',
+  { name: 'biome-dunes', description: 'Free sailing in the dunes biome (the big wind-lined dunes), with &auto the script holds gear 2 straight ahead toward the world centre.',
     seed: 1, world: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
-  { name: 'biome-flats', description: 'The flats: low, pale, gently rolling ground. Gear 2 straight ahead; the dunes fade back in at the edge of the biome.',
+  { name: 'biome-flats', description: 'The flats: low, pale, gently rolling ground. With &auto the script holds gear 2 straight ahead; the dunes fade back in at the edge of the biome.',
     seed: 1, world: true, biome: 'flats', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
-  { name: 'biome-badlands', description: 'The badlands: red-brown terraced mesas with flat tops. Gear 2 straight ahead; the risers are steep, mind the slope.',
+  { name: 'biome-badlands', description: 'The badlands: red-brown terraced mesas with flat tops. With &auto the script holds gear 2 straight ahead; the risers are steep, mind the slope.',
     seed: 1, world: true, biome: 'badlands', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
-  { name: 'biome-green', description: 'The green lands: soft olive hills. Gear 2 straight ahead toward the world centre.',
+  { name: 'biome-green', description: 'The green lands: soft olive hills. With &auto the script holds gear 2 straight ahead toward the world centre.',
     seed: 1, world: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
   { name: 'rim', description: 'The edge of the world: 240 m from the rim, gear 3, heading straight at it. The ground rises into the rim, then the ship is pushed back with a rumble pulse and loses speed; it never leaves the world.',
     seed: 1, world: true, wind: BEAM, start: 'rim', gear: 3, speed: 15, script: () => none, seconds: 30 },
-  { name: 'rocks', description: 'The badlands with their rocks: gear 2 straight ahead through the mesas. The rocks are solid: hit one to feel the pulse and lose speed; steer round them.',
+  { name: 'rocks', description: 'The badlands with their rocks: with &auto the script holds gear 2 straight ahead through the mesas. The rocks are solid: hit one to feel the pulse and lose speed; steer round them.',
     seed: 1, world: true, props: true, biome: 'badlands', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
-  { name: 'green-props', description: 'The green lands with palms, tufts of grass and green patches. Gear 2 straight ahead; palm trunks are solid, grass is not.',
+  { name: 'green-props', description: 'The green lands with palms, tufts of grass and green patches. With &auto the script holds gear 2 straight ahead; palm trunks are solid, grass is not.',
     seed: 1, world: true, props: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
-  { name: 'map-open', description: 'The world map, open from the start: a free-world start at the home dock with a deterministic trail north to Saltwick explored (the other villages stay hidden in the fog). Touchpad / L3 / M closes it; the game is paused while it is open.',
-    seed: 1, world: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, mapOpen: true, mapZoom: 1,
-    trail: [[0, 300], [-8, 210], [-30, 110], [-52, 10], [-46, -100], [-40, -192], [-140, -236], [-250, -215]], script: () => none, seconds: 10 },
+  { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
+  { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, script: () => none, seconds: 30 },
+  { name: 'dusk', description: 'Sunset: a red-orange sun low over the dunes, a purple sky, the first lanterns would be lit. With &auto the script holds gear 2 straight ahead.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunset', plus: -14 }, script: () => none, seconds: 30 },
+  { name: 'night-village', description: 'The home village at night under stars and a moon: glowing lanterns on the towers, the gate and the pier, and the four nearest also light the walls. The ship is at the dock.',
+    seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 20 },
 ]
+
+/** The time of day (seconds into the day) a scene starts at: its own, or noon. */
+export const sceneTime = (scene: Scene): number => { const t = scene.time ?? { at: 'noon' as const }; return dayMoments()[t.at] + (t.plus ?? 0) }
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
 

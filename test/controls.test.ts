@@ -1,0 +1,134 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { PAD_BUTTON, PHYSICAL, clamp01, decide, triggerValue, type Ctl, type Frame } from '../src/input/controlMode.ts'
+import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+import { setTerrainOverride } from '../src/sim/terrain.ts'
+
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number } = {}): Frame =>
+  ({ mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
+
+describe('control modes', () => {
+  it('pause screen: Circle resumes (does not toggle rumble), X still toggles rumble, Options resumes', () => {
+    const a = decide(frame({ paused: true, pressed: ['circle'] }))
+    expect(a).toMatchObject({ togglePause: true, toggleRumble: false })
+    expect(decide(frame({ paused: true, pressed: ['rumble'] })).toggleRumble).toBe(true)
+    expect(decide(frame({ paused: true, pressed: ['pause'] })).togglePause).toBe(true)
+    expect(decide(frame({ paused: false, pressed: ['circle'] }))).toMatchObject({ togglePause: false, toggleRumble: true })
+  })
+  it('play: Circle toggles rumble, Triangle / R3 the panel, R1 resets the camera, the touchpad opens the map; the debug buttons do nothing', () => {
+    expect(decide(frame({ pressed: ['circle'] })).toggleRumble).toBe(true)
+    expect(decide(frame({ pressed: ['triangle'] })).toggleControls).toBe(true)
+    expect(decide(frame({ pressed: ['controls'] })).toggleControls).toBe(true)
+    expect(decide(frame({ pressed: ['resetCamera'] })).resetCamera).toBe(true)
+    expect(decide(frame({ pressed: ['map'] })).openMap).toBe(true)
+    const a = decide(frame({ held: ['boost1', 'boost2', 'scrubBack', 'scrubFwd'], pressed: ['sceneBack', 'sceneFwd', 'info'] }))
+    expect(a).toMatchObject({ mode: 'play', boost: 0, scrub: 0, stepScene: 0, toggleInfo: false })
+  })
+  it('debug (L1 held): afterburner, ludicrous speed, scene stepping, time scrub and info work; Circle, Triangle and R1 lose their play meaning', () => {
+    const d = (o: Parameters<typeof frame>[0]) => decide(frame({ ...o, held: ['debug', ...(o?.held ?? [])] }))
+    expect(d({ held: ['boost1'] })).toMatchObject({ mode: 'debug', boost: 1 })
+    expect(d({ held: ['boost2'] }).boost).toBe(2)
+    expect(d({ held: ['boost1', 'boost2'] }).boost).toBe(2)
+    expect(d({ pressed: ['sceneFwd'] }).stepScene).toBe(1)
+    expect(d({ pressed: ['sceneBack'] }).stepScene).toBe(-1)
+    expect(d({ held: ['scrubFwd'] }).scrub).toBe(1)
+    expect(d({ held: ['scrubBack'] }).scrub).toBe(-1)
+    expect(d({ held: ['scrubBack', 'scrubFwd'] }).scrub).toBe(0)
+    expect(d({ pressed: ['info'] }).toggleInfo).toBe(true)
+    expect(d({ pressed: ['circle'] }).toggleRumble).toBe(false)
+    expect(d({ pressed: ['triangle'] }).toggleControls).toBe(false)
+    expect(d({ pressed: ['controls'] }).toggleControls).toBe(true) // R3 / C still work
+    expect(d({ pressed: ['resetCamera'] }).resetCamera).toBe(false)
+    expect(d({ pressed: ['rumble'] }).toggleRumble).toBe(true) // the X key
+  })
+  it('map: Circle / Backspace / M / touchpad close it; Circle does NOT toggle rumble; play and debug buttons are inert; Options still pauses', () => {
+    expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true, toggleRumble: false })
+    expect(decide(frame({ map: true, pressed: ['map'] })).closeMap).toBe(true)
+    expect(decide(frame({ map: true, pressed: ['circle', 'mapClose'] })).toggleRumble).toBe(false)
+    expect(decide(frame({ map: true, pressed: ['rumble'] })).toggleRumble).toBe(false)
+    const a = decide(frame({ map: true, held: ['debug', 'boost1', 'boost2', 'scrubFwd'], pressed: ['triangle', 'controls', 'resetCamera', 'sceneFwd', 'info'], throttle: 1, brake: 1 }))
+    expect(a).toMatchObject({ openMap: false, toggleControls: false, resetCamera: false, stepScene: 0, scrub: 0, boost: 0, toggleInfo: false, throttle: 0, brake: 0 })
+    expect(decide(frame({ map: true, pressed: ['pause'] })).togglePause).toBe(true)
+  })
+  it('passes the analog throttle and brake through, clamped, and the D-pad alone never changes scene', () => {
+    expect(decide(frame({ throttle: 0.4, brake: 2 }))).toMatchObject({ throttle: 0.4, brake: 1 })
+    expect(decide(frame({ pressed: ['sceneFwd', 'sceneBack'] })).stepScene).toBe(0)
+  })
+})
+
+describe('throttle and brake (the gears are removed for now)', () => {
+  beforeAll(() => setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })) // flat ground: slopes would add their own push
+  afterAll(() => setTerrainOverride(undefined))
+  const run = (thr: number, seconds: number, brake = 0, boost = 0, s = newShip(0, 0, 0)) => {
+    s.gear = s.fromGear = 1
+    for (let i = 0; i < seconds * 60; i++) stepShip(s, { steer: 0, gearDelta: 0, brake, boost, throttle: thr }, { dx: 0, dz: 0, speed: 0 }, 1, 1 / 60)
+    return s
+  }
+  it('maps the throttle to a target speed: full = the old gear 4 motor speed, half = half of it, none = coast to a stop', () => {
+    const top = TUNING.ship.motorSpeed[4]!
+    expect(speedOf(run(1, 60))).toBeGreaterThan(top - 3)
+    expect(speedOf(run(1, 60))).toBeLessThanOrEqual(TUNING.ship.vMax[4]! + 0.01)
+    expect(speedOf(run(0.5, 60))).toBeGreaterThan(top / 2 - 4)
+    expect(speedOf(run(0.5, 60))).toBeLessThan(top / 2 + 4)
+    expect(speedOf(run(0, 5))).toBe(0)
+  })
+  it('releasing the throttle coasts down (slowly, not instantly); L2 brakes much harder', () => {
+    const fast = run(1, 40)
+    const v0 = speedOf(fast)
+    const coast = run(0, 2, 0, 0, structuredClone(fast))
+    expect(speedOf(coast)).toBeLessThan(v0 - 3) // decelerates
+    expect(speedOf(coast)).toBeGreaterThan(v0 * 0.7) // but gently
+    const braked = run(0, 2, 1, 0, structuredClone(fast))
+    expect(speedOf(braked)).toBeLessThan(speedOf(coast) / 2)
+    const half = run(0, 1, 0.5, 0, structuredClone(fast))
+    expect(speedOf(half)).toBeLessThan(speedOf(run(0, 1, 0, 0, structuredClone(fast))))
+    expect(speedOf(half)).toBeGreaterThan(speedOf(run(0, 1, 1, 0, structuredClone(fast))))
+  })
+  it('a boost overrides the throttle and the brake still cuts it; the throttle never goes backwards', () => {
+    expect(speedOf(run(0, 10, 0, 1))).toBeGreaterThan(30) // afterburner with no throttle
+    expect(speedOf(run(0, 10, 1, 1))).toBeLessThan(1)
+    const s = run(0, 3, 0, 0, Object.assign(newShip(0, 0, 0), { vx: 0, vz: -6 })) // heading 0 faces -z: forward speed is -vz
+    expect(-s.vz).toBeGreaterThanOrEqual(-0.01)
+    expect(-run(0, 20, 1, 0, Object.assign(newShip(0, 0, 0), { vx: 0, vz: -6 })).vz).toBeGreaterThanOrEqual(-0.01)
+  })
+  it('handling follows the speed (virtual gear), never above gear 4', () => {
+    expect(gearForSpeed(0)).toBe(0)
+    expect(gearForSpeed(TUNING.ship.motorSpeed[2]!)).toBeCloseTo(2, 6)
+    expect(gearForSpeed(100)).toBe(4)
+  })
+})
+
+describe('analog triggers and the physical button table', () => {
+  it('has a dead zone (a resting 0.04 reads 0), rescaled so a full pull is still 1, and NaN is 0', () => {
+    expect(triggerValue(0.04)).toBe(0)
+    expect(triggerValue(0.05)).toBe(0)
+    expect(triggerValue(1)).toBe(1)
+    expect(triggerValue(0.525)).toBeCloseTo(0.5, 6)
+    expect(triggerValue(0.3)).toBeGreaterThan(0)
+    expect(triggerValue(Number.NaN)).toBe(0)
+    expect(triggerValue(-1)).toBe(0)
+    expect(triggerValue(2)).toBe(1)
+    expect(clamp01(Number.NaN)).toBe(0)
+    expect(decide(frame({ throttle: Number.NaN, brake: Number.NaN }))).toMatchObject({ throttle: 0, brake: 0 })
+  })
+  it('pins the Standard Gamepad indices', () => {
+    expect(PAD_BUTTON).toEqual({ cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, l3: 10, r3: 11, dpadUp: 12, dpadDown: 13, dpadLeft: 14, dpadRight: 15, touchpad: 17 })
+  })
+  it('maps the physical controls to the logical ones as designed (and L3 to nothing)', () => {
+    const P = PHYSICAL
+    expect(P.held.debug).toEqual({ pad: 'l1', keys: ['Backquote'] })
+    expect(P.held.boost1?.pad).toBe('cross')
+    expect(P.held.boost2?.pad).toBe('triangle')
+    expect(P.held.scrubBack?.pad).toBe('square')
+    expect(P.held.scrubFwd?.pad).toBe('circle')
+    expect(P.pressed.sceneBack?.pad).toBe('dpadLeft')
+    expect(P.pressed.sceneFwd?.pad).toBe('dpadRight')
+    expect(P.pressed.info?.pad).toBe('share')
+    expect(P.pressed.map?.pad).toBe('touchpad')
+    expect(P.pressed.mapClose?.pad).toBe('circle')
+    expect(P.pressed.pause?.pad).toBe('options')
+    expect(P.pressed.controls?.pad).toBe('r3')
+    expect(P.pressed.resetCamera?.pad).toBe('r1')
+    for (const e of [...Object.values(P.held), ...Object.values(P.pressed)]) expect(e!.pad).not.toBe('l3')
+  })
+})

@@ -17,10 +17,10 @@ describe('clock', () => {
   it('walks through the phases of a day', () => {
     expect(phaseOf(0)).toBe('dawn')
     expect(phaseOf(100)).toBe('day')
-    expect(phaseOf(250)).toBe('dusk')
-    expect(phaseOf(300)).toBe('night')
-    expect(dayOf(360)).toBe(2)
-    expect(timeOfDay(400)).toBe(40)
+    expect(phaseOf(330)).toBe('dusk')
+    expect(phaseOf(400)).toBe('night')
+    expect(dayOf(480)).toBe(2)
+    expect(timeOfDay(533)).toBe(53)
   })
 })
 
