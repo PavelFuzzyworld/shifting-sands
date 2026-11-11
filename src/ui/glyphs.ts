@@ -31,7 +31,7 @@ const KEYS: Record<string, string> = {
   key_arrows_horizontal: 'keyboard_arrows_horizontal.png', key_shift: 'keyboard_shift.png', key_space: 'keyboard_space.png',
   key_minus: 'keyboard_minus.png', key_equals: 'keyboard_equals.png', mouse_scroll: 'mouse_scroll_vertical.png',
   key_bracket_open: 'keyboard_bracket_open.png', key_bracket_close: 'keyboard_bracket_close.png',
-  key_i: 'keyboard_i.png', key_c: 'keyboard_c.png', key_b: 'keyboard_b.png', key_l: 'keyboard_l.png', key_x: 'keyboard_x.png', key_p: 'keyboard_p.png',
+  key_i: 'keyboard_i.png', key_c: 'keyboard_c.png', key_b: 'keyboard_b.png', key_l: 'keyboard_l.png', key_x: 'keyboard_x.png', key_m: 'keyboard_m.png', key_p: 'keyboard_p.png',
 }
 
 /** The controller drawings, in public/assets/controller-art/. */

@@ -1,5 +1,5 @@
 // Discovery (M2 slice 2): a village counts as found once the ship has been within TUNING.world.discoverRadius of its centre.
-// Plain data so the world map (slice 4) can read it; nothing is saved yet. Pure.
+// Plain data the world map reads; free sailing saves it with the explored cells (src/sim/explored.ts, src/mapStore.ts). Pure.
 import { TUNING } from './tuning.ts'
 
 export interface Discovery {

@@ -2,6 +2,21 @@
 // Later: registered with LittleJS tweak() (src/dev/tweakables.ts, planned) so they can be tuned live.
 
 export const TUNING = {
+  map: {
+    /** The world map (M2 slice 4): fog-of-war cell size (m; the world is size/cell cells square) and how far round the ship cells are revealed (m). */
+    cellSize: 24,
+    revealRadius: 100,
+    /** Zoom is a multiple of "whole world fits the screen": limits, and the zoom the map opens at. */
+    zoomMin: 1,
+    zoomMax: 6,
+    zoomOpen: 1.8,
+    /** Zoom speed (e-folds per second, D-pad up/down or -/=) and pan speed (screen pixels per second at full stick, right stick or arrows). */
+    zoomSpeed: 1.5,
+    panSpeed: 520,
+    /** Village icon size (px) and the seconds between saves of a changed map (it is also saved when the map opens and when the tab is hidden). */
+    iconSize: 11,
+    saveInterval: 5,
+  },
   day: {
     /** Real seconds per in-game day. */
     length: 360,

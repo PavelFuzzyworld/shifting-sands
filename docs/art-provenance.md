@@ -78,7 +78,7 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (70), in `public/asse
 - bottle-large.glb
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
-License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (64), in `public/assets/ui/`:
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (66), in `public/assets/ui/`:
 
 - playstation_trigger_l1.png
 - playstation_trigger_l2.png
@@ -129,9 +129,11 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 - keyboard_bracket_close.png
 - keyboard_i.png
 - keyboard_c.png
-- keyboard_h.png
-- keyboard_r.png
+- keyboard_b.png
+- keyboard_l.png
 - keyboard_x.png
+- keyboard_m.png
+- keyboard_p.png
 - playstation_dpad_up.png
 - playstation_dpad_down.png
 - playstation_dpad_left.png

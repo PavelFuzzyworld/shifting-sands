@@ -16,6 +16,10 @@ import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
+import { exploredCount, newExplored, reveal, revealAlong, type Explored } from './sim/explored.ts'
+import { newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
+import { drawWorldMap } from './ui/map.ts'
+import { loadProgress, saveProgress } from './mapStore.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
 import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
@@ -51,7 +55,16 @@ let aliveVillages: Set<number> = new Set()
 let propStream: PropStream | undefined
 const propSets = new Map<string, PropSets>()
 let discovery: Discovery = newDiscovery()
+/** Fog of war for the world map. Free sailing saves and restores it (with `discovery`) in localStorage per world seed (src/mapStore.ts); test scenes start fresh and never save. */
+let explored: Explored = newExplored()
+let persistent = false
+let progressDirty = false
+let saveT = 0
+function saveMap(): void {
+  if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false; saveT = 0 } // a failed save keeps the data dirty
+}
 function setVillage(sc: Scene | undefined, buildSets = true): void {
+  saveMap() // the world being left (a rebuild or a scene switch)
   for (const ps of villageSets.values()) ps.destroy()
   villageSets.clear()
   aliveVillages = new Set()
@@ -62,8 +75,18 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
   colliders = propStream ? layered(world?.hash, propStream.hash) : world?.hash
   setPads(world ? world.pads : [])
-  // Discovery resets on every scene switch and terrain rebuild, by design for now (slice 4's map will own saving and restoring it).
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
+  explored = newExplored()
+  persistent = !sc && world !== undefined // only free sailing keeps its map
+  progressDirty = false
+  if (persistent && world) {
+    const saved = loadProgress(world.seed, world.villages.length)
+    if (saved) { discovery = newDiscovery([...new Set([0, ...saved.found])]); explored = saved.explored }
+  }
+  if (sc?.trail) { // a scene's pre-explored trail (deterministic, not saved)
+    revealAlong(explored, sc.trail)
+    if (world) for (const [x, z] of sc.trail) discover(discovery, world.villages.map((v) => v.village), x, z)
+  }
   if (buildSets) { updateVillageSets(); updatePropSets(Infinity) }
 }
 /** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
@@ -165,6 +188,22 @@ function updateChunks(): void {
 
 let toast = ''
 let toastT = 0
+/** Pause and world-map state (pure, src/sim/mapView.ts): the map implies pause. */
+const pause = newPauseState()
+let mapView: MapView = { cx: 0, cz: 0, zoom: 1 }
+const openMap = (zoom?: number): void => {
+  if (pause.map) return
+  toggleMap(pause)
+  stopRumble()
+  saveMap()
+  mapView = openView(sim.x, sim.z, mainCanvasSize.x, mainCanvasSize.y, zoom)
+}
+const closeMap = (): void => { if (pause.map) toggleMap(pause) }
+/** A scene decides whether the map is open when it is staged. */
+function applySceneMap(sc: Scene | undefined): void {
+  if (sc?.mapOpen) { closeMap(); openMap(sc.mapZoom) }
+  else closeMap()
+}
 
 /** Switches to a test scene (or back to free sailing with undefined) without reloading the page. */
 let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
@@ -192,6 +231,7 @@ function loadScene(next: Scene | undefined): void {
   if (next) url.set('scene', next.name)
   else url.delete('scene')
   history.replaceState(null, '', `${location.pathname}${url.size ? `?${url}` : ''}`)
+  applySceneMap(next)
   toast = next ? `Scene: ${next.name}` : 'Free sailing'
   toastT = 2.5
 }
@@ -252,10 +292,12 @@ async function gameInit(): Promise<void> {
     updateChunks()
   }
   registerTweakables([{ name: 'none (free sailing)', go: () => loadScene(undefined) }, ...SCENES.map((sc) => ({ name: sc.name, go: () => loadScene(sc) }))], rebuildWorld)
+  applySceneMap(SCENE)
   rebuildWorld() // saved panel values (terrain, village pad) were applied at registration: rebuild so the world matches them
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
     villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
+    map: () => ({ open: pause.map, paused: pause.paused, explored: exploredCount(explored), found: discovery.found, persistent }),
     props: () => ({ tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
@@ -280,21 +322,30 @@ let stopLog = 0
 const stopRumble = (): void => { stopLog++; haptics.stopAll() }
 window.addEventListener('blur', stopRumble)
 window.addEventListener('gamepadconnected', stopRumble)
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stopRumble(); paused = true } }) // a hidden tab pauses the game
-let paused = false
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopRumble(); pause.paused = true; saveMap() } }) // a hidden tab pauses the game (and saves the map)
+window.addEventListener('pagehide', saveMap)
 
 function gameUpdate(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
-  if (gamepadWasPressed(14) || keyWasPressed('BracketLeft')) stepScene(-1)
-  if (gamepadWasPressed(15) || keyWasPressed('BracketRight')) stepScene(1)
+  if (!pause.map) { // D-pad up/down zooms the map: a sloppy diagonal must not switch scenes
+    if (gamepadWasPressed(14) || keyWasPressed('BracketLeft')) stepScene(-1)
+    if (gamepadWasPressed(15) || keyWasPressed('BracketRight')) stepScene(1)
+  }
   toastT = Math.max(0, toastT - 1 / 60)
   if (keyWasPressed('KeyI') || gamepadWasPressed(8)) showDebug = !showDebug // Share; temporary, see decisions.md
   if (keyWasPressed('KeyC') || gamepadWasPressed(11)) showControls = !showControls // C / right-stick click
   // Pause: Options / P (not Esc: the LittleJS debug overlay owns it in dev builds). Nothing moves, no rumble; the controls panel is shown while paused.
   if (keyWasPressed('KeyP') || gamepadWasPressed(9)) {
-    paused = !paused
-    if (paused) stopRumble()
+    togglePause(pause) // with the map open this closes the map and resumes
+    if (pause.paused) stopRumble()
   }
+  // World map: touchpad press (Standard Gamepad button 17; not verified to reach Chrome on Mac) or L3 (button 10, always there) or M.
+  if (gamepadWasPressed(17) || gamepadWasPressed(10) || keyWasPressed('KeyM')) {
+    if (pause.map) closeMap()
+    else openMap()
+    if (pause.paused) stopRumble()
+  }
+  if (pause.map) updateMapView()
   // Circle / X: rumble off (stops everything now and keeps the sailing rumble off), pressed again: back on.
   if (gamepadWasPressed(1) || keyWasPressed('KeyX')) {
     haptics.muted = !haptics.muted
@@ -302,7 +353,7 @@ function gameUpdate(): void {
     toast = haptics.muted ? 'Rumble off' : 'Rumble on'
     toastT = 2
   }
-  if (paused) return
+  if (pause.paused) return
   const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
   const up = gamepadWasPressed(5) || keyWasPressed('ShiftRight')
   const down = gamepadWasPressed(4) || keyWasPressed('ShiftLeft')
@@ -357,10 +408,26 @@ function gameUpdate(): void {
   updateChunks()
   updateVillageSets()
   updatePropSets()
+  if (reveal(explored, sim.x, sim.z) > 0) progressDirty = true
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
-    if (fresh.length) { toast = `Arrived at ${world.villages[fresh[0]!]!.name}`; toastT = 3.5 }
+    if (fresh.length) { toast = `Arrived at ${world.villages[fresh[0]!]!.name}`; toastT = 3.5; progressDirty = true }
   }
+  saveT += 1 / 60
+  if (saveT >= TUNING.map.saveInterval) saveMap()
+}
+
+/** Map open: right stick / arrows pan, D-pad up/down or -/= zoom (the sim is paused, so nothing else uses these). */
+function updateMapView(): void {
+  const W = mainCanvasSize.x, H = mainCanvasSize.y
+  const pad = gamepadConnected()
+  const st = pad ? gamepadStick(1) : { x: 0, y: 0 }
+  const kd = keyDirection() // arrows; y is up-positive
+  const sx = Math.abs(st.x) > TUNING.camera.lookDeadzone ? st.x : 0, sy = Math.abs(st.y) > TUNING.camera.lookDeadzone ? st.y : 0
+  const px = TUNING.map.panSpeed / 60
+  panView(mapView, W, H, (sx + kd.x) * px, -(sy + kd.y) * px)
+  const out = (gamepadIsDown(13) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(12) || keyIsDown('Equal') ? 1 : 0)
+  if (out !== 0 || mouseWheel !== 0) zoomView(mapView, W, H, Math.exp(-out * TUNING.map.zoomSpeed / 60 - mouseWheel * TUNING.camera.wheelZoom))
 }
 
 let showDebug = false
@@ -423,18 +490,25 @@ function drawGearStack(x: number, y: number): void {
 
 function gameRenderPost(): void {
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
-  if (paused) {
+  if (pause.map) {
+    drawWorldMap({
+      w: W, h: H, view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored,
+      villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [],
+      ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
+    })
+  } else if (pause.paused) {
     drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, 0.45), 0, false, true)
     drawTextScreen('PAUSED', vec2(W / 2, H * 0.3), 64, WHITE, 5, BLACK, 'center')
     drawTextScreen(gamepadConnected() ? 'Options: resume' : 'P: resume', vec2(W / 2, H * 0.3 + 50), 24, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
   }
-  if (showControls || paused) drawControlsPanel(FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null, padPressed, dpadDirection)
-  if (TUNING.ship.windEnabled) drawWindCompass(110, H - 120)
-  drawGearStack(W - 80, H - 90)
+  if (!pause.map && (showControls || pause.paused)) drawControlsPanel(FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null, padPressed, dpadDirection)
+  if (TUNING.ship.windEnabled && !pause.map) drawWindCompass(110, H - 120)
+  if (!pause.map) drawGearStack(W - 80, H - 90)
   if (toastT > 0) drawTextScreen(toast, vec2(W / 2, 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
   if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
   if (!showDebug) {
-    drawTextScreen(gamepadConnected() ? `Options: pause   R3: ${showControls ? 'hide' : 'show'} controls   Share: info${tuningEnabled ? '   T: tune' : ''}` : `P: pause   C: ${showControls ? 'hide' : 'show'} controls   I: info${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
+    if (pause.map) return
+    drawTextScreen(gamepadConnected() ? `Options: pause   L3 / touchpad: map   R3: ${showControls ? 'hide' : 'show'} controls   Share: info${tuningEnabled ? '   T: tune' : ''}` : `P: pause   M: map   C: ${showControls ? 'hide' : 'show'} controls   I: info${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
     return
   }
   const w = windNow()
@@ -445,7 +519,7 @@ function gameRenderPost(): void {
     `speed ${speedOf(sim).toFixed(1)} m/s   gear ${sim.gear}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom, left/right scene | Cross afterburner, Triangle ludicrous speed (hold), Circle rumble off/on | Options pause, R3 controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom, [ ] scene | B afterburner, L ludicrous speed (hold), X rumble off/on | P pause, I info, C controls',
+    gamepadConnected() ? 'L stick steer | L1/R1 gear | R2 brake | R stick camera | D-pad up/down zoom, left/right scene | Cross afterburner, Triangle ludicrous speed (hold), Circle rumble off/on | Options pause, L3 / touchpad world map (right stick pan, D-pad zoom), R3 controls' : 'arrows steer | Left/Right Shift gear | Space brake | -/= or wheel zoom, [ ] scene | B afterburner, L ludicrous speed (hold), X rumble off/on | P pause, M world map (arrows pan, -/= zoom), I info, C controls',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }

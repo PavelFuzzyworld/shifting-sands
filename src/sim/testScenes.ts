@@ -29,6 +29,10 @@ export interface Scene {
   world?: boolean
   /** Biome props (rocks, palms, grass) are laid out and streamed in this scene (needs `world`). Off in the older scenes so they stay as they were built. */
   props?: boolean
+  /** The world map is open when the scene starts (zoom `mapZoom`, default TUNING.map.zoomOpen), with the cells along `trail` explored and the villages near it discovered. Not saved. */
+  mapOpen?: boolean
+  mapZoom?: number
+  trail?: readonly (readonly [number, number])[]
   /** For `biome` starts: which biome. */
   biome?: Biome
   /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
@@ -79,6 +83,9 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, biome: 'badlands', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
   { name: 'green-props', description: 'The green lands with palms, tufts of grass and green patches. Gear 2 straight ahead; palm trunks are solid, grass is not.',
     seed: 1, world: true, props: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
+  { name: 'map-open', description: 'The world map, open from the start: a free-world start at the home dock with a deterministic trail north to Saltwick explored (the other villages stay hidden in the fog). Touchpad / L3 / M closes it; the game is paused while it is open.',
+    seed: 1, world: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, mapOpen: true, mapZoom: 1,
+    trail: [[0, 300], [-8, 210], [-30, 110], [-52, 10], [-46, -100], [-40, -192], [-140, -236], [-250, -215]], script: () => none, seconds: 10 },
 ]
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)

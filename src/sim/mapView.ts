@@ -1,0 +1,110 @@
+// World map view maths (M2 slice 4): the map's pan / zoom state, the world <-> screen transforms, the open / pause state,
+// and the per-cell ground colours (built once, cached). Pure: the drawing is src/ui/map.ts.
+// Orientation: north (up on screen) is -z, east is +x; a ship heading psi faces (-sin psi, -cos psi), so its arrow needs no flip.
+import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
+import { rimRise } from './rim.ts'
+import { TUNING } from './tuning.ts'
+
+export interface MapView {
+  /** World point (m) in the middle of the screen. */
+  cx: number
+  cz: number
+  /** Multiple of the fit scale (1 = the whole world just fits). */
+  zoom: number
+}
+
+/** Share of the shorter screen side the whole world takes at zoom 1. */
+const FIT = 0.9
+/** Pixels per metre at zoom 1 for a w x h screen. */
+export const fitScale = (w: number, h: number): number => Math.min(w, h) * FIT / TUNING.world.size
+export const scaleOf = (v: MapView, w: number, h: number): number => fitScale(w, h) * v.zoom
+
+export const worldToMap = (v: MapView, w: number, h: number, x: number, z: number): [number, number] => {
+  const s = scaleOf(v, w, h)
+  return [w / 2 + (x - v.cx) * s, h / 2 + (z - v.cz) * s]
+}
+export const mapToWorld = (v: MapView, w: number, h: number, sx: number, sy: number): [number, number] => {
+  const s = scaleOf(v, w, h)
+  return [v.cx + (sx - w / 2) / s, v.cz + (sy - h / 2) / s]
+}
+
+/** Keeps the zoom inside its limits and the world on screen: an axis that shows more than the world is pinned to the world's middle, else the centre stays within the world's edges. */
+export function clampView(v: MapView, w: number, h: number): MapView {
+  v.zoom = Math.min(TUNING.map.zoomMax, Math.max(TUNING.map.zoomMin, v.zoom))
+  const s = scaleOf(v, w, h), half = TUNING.world.size / 2
+  const fit = (c: number, screen: number): number => {
+    const room = half - screen / 2 / s
+    return room <= 0 ? 0 : Math.min(room, Math.max(-room, c))
+  }
+  v.cx = fit(v.cx, w)
+  v.cz = fit(v.cz, h)
+  return v
+}
+
+/** The view the map opens with: centred on the ship (as far as the world's edges allow). */
+export const openView = (x: number, z: number, w: number, h: number, zoom = TUNING.map.zoomOpen): MapView => clampView({ cx: x, cz: z, zoom }, w, h)
+/** Pans by a screen-pixel amount (the map follows the finger: positive dx moves the view east). */
+export const panView = (v: MapView, w: number, h: number, dxPx: number, dyPx: number): MapView => {
+  const s = scaleOf(v, w, h)
+  v.cx += dxPx / s
+  v.cz += dyPx / s
+  return clampView(v, w, h)
+}
+/** Zooms about the middle of the screen by a factor (> 1 = closer). */
+export const zoomView = (v: MapView, w: number, h: number, factor: number): MapView => { v.zoom *= factor; return clampView(v, w, h) }
+
+/** Pause and map state. The map implies pause (the sim, camera and rumble stop). Options toggles pause as before; opening the map remembers whether the game was already paused and closing it returns to that. */
+export interface PauseState {
+  paused: boolean
+  map: boolean
+  pausedBeforeMap: boolean
+}
+export const newPauseState = (): PauseState => ({ paused: false, map: false, pausedBeforeMap: false })
+export function toggleMap(s: PauseState): void {
+  if (!s.map) { s.pausedBeforeMap = s.paused; s.map = true; s.paused = true } else { s.map = false; s.paused = s.pausedBeforeMap }
+}
+/** Options / P. With the map open it closes the map and resumes the game (the map is a pause of its own); else it toggles the pause. */
+export function togglePause(s: PauseState): void {
+  if (s.map) { s.map = false; s.paused = false } else s.paused = !s.paused
+}
+
+type Rgb = readonly [number, number, number]
+/** Flat map colours of the four biomes (order of BIOMES): dunes sand-orange, flats pale sand, badlands red-brown, green olive; the rim is mixed toward rock. */
+const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66, 0.29, 0.17], [0.42, 0.55, 0.24]]
+const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
+
+export interface CellColors {
+  seed: number
+  n: number
+  size: number
+  cell: number
+  blur: number
+  dunesOnly: boolean
+  /** r, g, b per cell, row-major. */
+  rgb: Float32Array
+}
+let cached: CellColors | undefined
+/** The ground colour of every cell (the biome weights at its centre, rim darkened), built on first use and reused until the seed, sizes or biome blur change. `dunesOnly`: the scene override with plain dunes and no rim. */
+export function cellColors(seed: number, dunesOnly = false, size = TUNING.world.size, cell = TUNING.map.cellSize): CellColors {
+  const n = Math.ceil(size / cell), blur = TUNING.biome.blur
+  const c = cached
+  if (c && c.seed === seed && c.n === n && c.size === size && c.cell === cell && c.blur === blur && c.dunesOnly === dunesOnly) return c
+  const rgb = new Float32Array(n * n * 3)
+  const w = new Array<number>(BIOME_COUNT).fill(0)
+  for (let iz = 0; iz < n; iz++)
+    for (let ix = 0; ix < n; ix++) {
+      const x = (ix + 0.5) * cell - size / 2, z = (iz + 0.5) * cell - size / 2
+      let r = 0, g = 0, b = 0
+      if (dunesOnly) [r, g, b] = BIOME_RGB[0]!
+      else {
+        biomeWeightsAt(seed, x, z, w)
+        for (let k = 0; k < BIOMES.length; k++) { r += w[k]! * BIOME_RGB[k]![0]; g += w[k]! * BIOME_RGB[k]![1]; b += w[k]! * BIOME_RGB[k]![2] }
+        const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
+        r += (ROCK_RGB[0] - r) * rim; g += (ROCK_RGB[1] - g) * rim; b += (ROCK_RGB[2] - b) * rim
+      }
+      const o = (iz * n + ix) * 3
+      rgb[o] = r; rgb[o + 1] = g; rgb[o + 2] = b
+    }
+  cached = { seed, n, size, cell, blur, dunesOnly, rgb }
+  return cached
+}

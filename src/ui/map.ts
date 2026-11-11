@@ -1,0 +1,87 @@
+// The full-screen world map (M2 slice 4): biome colours per cell, fog of war (unexplored cells are dark), the rim, discovered
+// villages with their names (the home village is known from the start), the ship as an arrow along its heading, north, a scale
+// bar. Screen-space LittleJS draw calls; the colours come from the cached cell grid (src/sim/mapView.ts), so a frame is a few
+// thousand rect fills at most (only the visible explored cells are drawn). The state and maths live in src/sim.
+import { Color, drawLine, drawPoly, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
+import { exploredCount, type Explored } from '../sim/explored.ts'
+import { TUNING } from '../sim/tuning.ts'
+
+export interface MapVillage { name: string; cx: number; cz: number; known: boolean }
+export interface MapShip { x: number; z: number; heading: number }
+
+const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
+const FOG = new Color(0.07, 0.08, 0.1)
+// drawPoly's local y is flipped relative to the screen-space position (y down), as in the wind compass: `P` mirrors y.
+const P = (x: number, y: number) => vec2(x, -y)
+
+export interface MapArgs {
+  w: number
+  h: number
+  view: MapView
+  seed: number
+  dunesOnly: boolean
+  explored: Explored
+  villages: readonly MapVillage[]
+  ship: MapShip
+  padConnected: boolean
+}
+
+export function drawWorldMap(a: MapArgs): void {
+  const { w, h, view, explored: ex } = a
+  const s = scaleOf(view, w, h), half = TUNING.world.size / 2
+  drawRect(vec2(w / 2, h / 2), vec2(w, h), new Color(0.02, 0.025, 0.035), 0, false, true)
+  // The world: dark (unexplored), then the explored cells in their ground colours, only those that are on screen.
+  const [x0, y0] = worldToMap(view, w, h, -half, -half)
+  drawRect(vec2(x0 + half * s, y0 + half * s), vec2(2 * half * s, 2 * half * s), FOG, 0, false, true)
+  const cc = cellColors(a.seed, a.dunesOnly, ex.size, ex.cell)
+  const px = ex.cell * s
+  const i0 = Math.max(0, Math.floor((-x0) / px)), i1 = Math.min(ex.n - 1, Math.floor((w - x0) / px))
+  const j0 = Math.max(0, Math.floor((-y0) / px)), j1 = Math.min(ex.n - 1, Math.floor((h - y0) / px))
+  const c = new Color()
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      const k = j * ex.n + i
+      if (!ex.bits[k]) continue
+      c.set(cc.rgb[k * 3]!, cc.rgb[k * 3 + 1]!, cc.rgb[k * 3 + 2]!, 1)
+      drawRect(vec2(x0 + (i + 0.5) * px, y0 + (j + 0.5) * px), vec2(px + 0.8, px + 0.8), c, 0, false, true)
+    }
+  // The world's edge.
+  const edge = new Color(1, 1, 1, 0.55)
+  const corners = [[-half, -half], [half, -half], [half, half], [-half, half]] as const
+  corners.forEach(([x, z], k) => {
+    const [bx, bz] = corners[(k + 1) % 4]!
+    const [ax, ay] = worldToMap(view, w, h, x, z), [bxs, bys] = worldToMap(view, w, h, bx, bz)
+    drawLine(vec2(ax, ay), vec2(bxs, bys), 3, edge, vec2(), 0, false, true)
+  })
+  // Discovered villages: a little house and the name. Undiscovered ones are not drawn at all.
+  const icon = TUNING.map.iconSize
+  for (const v of a.villages) {
+    if (!v.known) continue
+    const [sx, sy] = worldToMap(view, w, h, v.cx, v.cz)
+    if (sx < -100 || sy < -40 || sx > w + 100 || sy > h + 40) continue
+    drawRect(vec2(sx, sy), vec2(icon + 4, icon + 4), BLACK, 0, false, true)
+    drawRect(vec2(sx, sy + 1), vec2(icon, icon * 0.7), WHITE, 0, false, true)
+    drawPoly([P(-icon * 0.65, -icon * 0.35), P(icon * 0.65, -icon * 0.35), P(0, -icon * 0.95)], new Color(0.9, 0.25, 0.2), 1, BLACK, vec2(sx, sy), 0, false, true)
+    drawTextScreen(v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
+  }
+  // The ship: an arrow along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too).
+  const [shx, shy] = worldToMap(view, w, h, a.ship.x, a.ship.z)
+  if (shx > -40 && shy > -40 && shx < w + 40 && shy < h + 40) {
+    const dx = -Math.sin(a.ship.heading), dy = -Math.cos(a.ship.heading), nx = -dy, ny = dx
+    const pt = (f: number, side: number) => P(dx * f + nx * side, dy * f + ny * side)
+    drawPoly([pt(15, 0), pt(-10, 9), pt(-5, 0), pt(-10, -9)], new Color(1, 0.9, 0.25), 2, BLACK, vec2(shx, shy), 0, false, true)
+  }
+  // North: an arrow and N at the top right; and a scale bar bottom left.
+  const nxp = w - 70, nyp = 110
+  drawPoly([P(0, -18), P(10, 14), P(0, 6), P(-10, 14)], WHITE, 2, BLACK, vec2(nxp, nyp), 0, false, true)
+  drawTextScreen('N', vec2(nxp, nyp - 38), 30, WHITE, 3, BLACK, 'center')
+  const bar = 200 * s
+  drawLine(vec2(40, h - 90), vec2(40 + bar, h - 90), 5, WHITE, vec2(), 0, false, true)
+  drawTextScreen('200 m', vec2(40 + bar / 2, h - 66), 18, WHITE, 3, BLACK, 'center')
+  const pct = Math.round(100 * exploredCount(ex) / (ex.n * ex.n))
+  drawTextScreen('WORLD MAP', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
+  drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
+  drawTextScreen(`villages found ${a.villages.filter((v) => v.known).length} / ${a.villages.length}`, vec2(24, 146), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
+  drawTextScreen(a.padConnected ? 'Touchpad / L3: close   right stick: pan   D-pad up/down: zoom' : 'M: close   arrows: pan   - / =: zoom', vec2(w / 2, h - 28), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
+}

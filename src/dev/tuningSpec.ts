@@ -44,6 +44,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   ...perKind('props', 'densityDunes', 20), ...perKind('props', 'densityFlats', 20), ...perKind('props', 'densityBadlands', 120), ...perKind('props', 'densityGreen', 250),
   one('world', 'rimHeight', 5, 24), one('world', 'rimPushZone', 20, 100), one('world', 'rimPush', 5, 80), one('world', 'rimDrag', 0, 5),
   one('world', 'discoverRadius', 30, 200),
+  one('map', 'revealRadius', 30, 300), one('map', 'zoomOpen', 1, 6), one('map', 'zoomSpeed', 0.5, 4), one('map', 'panSpeed', 100, 1200), one('map', 'iconSize', 6, 24),
   one('village', 'baseHeight', 0, 10), one('village', 'padRadius', 20, 60), one('village', 'padBlend', 5, 60),
   one('collision', 'speedLossOnHit', 0, 1), one('collision', 'bounce', 0, 1), one('collision', 'fullImpact', 2, 20), one('collision', 'rumbleMin', 0.1, 4),
   one('haptics', 'master', 0, 1), one('haptics', 'sand', 0, 1), one('haptics', 'slide', 0, 1), one('haptics', 'brake', 0, 1), one('haptics', 'boost', 0, 1), one('haptics', 'slideStart', 0.2, 6),
