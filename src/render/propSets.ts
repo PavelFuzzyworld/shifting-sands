@@ -8,6 +8,8 @@ import type { Catalog } from './modelCatalog.ts'
 
 export interface PropSets {
   readonly sets: readonly InstancedMesh3DType[]
+  /** Hides a placement's instance (a felled palm) by scaling it to nothing. */
+  hide(p: Placed): void
   destroy(): void
 }
 
@@ -20,16 +22,25 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     else byModel.set(p.model, [p])
   }
   const sets: InstancedMesh3DType[] = []
+  const where = new Map<Placed, { set: InstancedMesh3DType; index: number }>()
   for (const [name, list] of byModel) {
     const entry = catalog.get(name)
     const set = new InstancedMesh3D(entry.mesh, list.length, catalog.texture)
     let reach = 0
     list.forEach((p, i) => {
       set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0))
+      where.set(p, { set, index: i })
       reach = Math.max(reach, Math.hypot(p.x, p.y, p.z))
     })
     set.radius = reach + entry.mesh.computeRadius()
     sets.push(set)
   }
-  return { sets, destroy: () => sets.forEach((s) => s.destroy()) }
+  return {
+    sets,
+    hide(p) {
+      const w = where.get(p)
+      if (w) w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), vec3(0, 0, 0))
+    },
+    destroy: () => sets.forEach((s) => s.destroy()),
+  }
 }

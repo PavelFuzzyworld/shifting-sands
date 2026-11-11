@@ -42,3 +42,10 @@ export function hitPulse(impact: number, now: number, state: { lastT: number }, 
   const k = Math.min(1, impact / C.fullImpact)
   return { strong: 0.3 + 0.7 * k, weak: 0.4 + 0.4 * k, ms: 100 + 120 * k }
 }
+
+/** A palm torn down (Q222): a short crunch, mostly on the high-frequency motor, with its own cooldown (`state.lastT`) apart from hitPulse so a hit and a felled palm can both be felt. Null while rumble is muted. */
+export function crunchPulse(now: number, state: { lastT: number }, muted: boolean): HitPulse | null {
+  if (muted || now - state.lastT <= 0.15) return null
+  state.lastT = now
+  return { strong: 0.2, weak: 0.7, ms: 70 }
+}

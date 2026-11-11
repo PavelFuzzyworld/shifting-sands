@@ -95,12 +95,17 @@ export function hullCentres(s: ShipState): [number, number][] {
 
 /**
  * Pushes the ship out of everything it overlaps and applies the hit to its velocity. Returns the impact speed (m/s into the
- * obstacle, 0 when nothing was hit or the ship was already moving away).
+ * obstacle, 0 when nothing was hit or the ship was already moving away). A palm hit at TUNING.trees.breakSpeed or more is not an
+ * obstacle: it is listed in `s.broken` (reset every call) for the caller to fell, and adds a share of the speed to `s.shed`.
  */
 export function resolveShip(h: ColliderHash, s: ShipState): number {
   const C = TUNING.collision
   let impact = 0
   const [fx, fz] = forward(s.heading)
+  const broken: Collider[] = []
+  s.broken = broken
+  const speed0 = Math.hypot(s.vx, s.vz)
+  const breaks = speed0 + (s.shed ?? 0) >= TUNING.trees.breakSpeed // decided once per tick; the speed still pending to be shed counts, so a palm in a burst never turns solid halfway
   for (let pass = 0; pass < 3; pass++) {
     let moved = false
     for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
@@ -109,6 +114,13 @@ export function resolveShip(h: ColliderHash, s: ShipState): number {
         const dx = cx - o.x, dz = cz - o.z
         const d = Math.hypot(dx, dz), reach = C.hullRadius + o.r
         if (d >= reach) continue
+        if (o.kind === 'palm' && breaks) { // a fast ship tears the palm down: no push-out, a little speed lost, once per palm
+          if (!broken.includes(o)) {
+            broken.push(o)
+            s.shed = (s.shed ?? 0) + TUNING.trees.slowdown * speed0 // shed over the next fractions of a second (stepShip), not now
+          }
+          continue
+        }
         const nx = d > 1e-6 ? dx / d : -fx, nz = d > 1e-6 ? dz / d : -fz
         const pen = reach - d
         s.x += nx * pen

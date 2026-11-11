@@ -163,6 +163,18 @@ export const TUNING = {
     /** Impacts slower than this (m/s) are scrapes: no rumble. */
     rumbleMin: 0.8,
   },
+  trees: {
+    /** Palms (Q222) are torn down (debris, no fall animation), not bounced off, by a ship going at least this fast (m/s; Pavel confirmed 3); slower, they block like rocks. Rocks always block. */
+    breakSpeed: 3,
+    /** Share of the speed lost felling one palm (0..1). */
+    slowdown: 0.12,
+    /** The loss is spread over this many seconds (an exponential decay), not taken in one tick: an instant drop jerked the camera. */
+    slowdownTime: 0.3,
+    /** Sim seconds until a felled palm grows back (480 = one in-game day). It counts down only while playing, and the palm only returns when the ship is farther than regrowDistance from its spot. */
+    regrowTime: 480,
+    /** The ship must be farther than this (m) from a palm's spot for it to grow back. */
+    regrowDistance: 40,
+  },
   haptics: {
     /** Master rumble strength 0..1 (0 = off; later a menu setting). */
     master: 1,
@@ -196,6 +208,8 @@ export const TUNING = {
     fovMax: 74,
     /** Field of view (deg) at the ludicrous-speed top speed; widens from fovMax as the speed rises above gear 4's top speed (afterburner, ludicrous). */
     fovBoost: 105,
+    /** Time constant (s) of the low-pass on the speed-derived field of view, so a sudden speed change (a felled palm, a hit) never jerks it. */
+    fovSmoothing: 0.3,
     /** Seconds the camera takes to settle back down after the ground has pushed it up (crossing dune crests): longer = smoother, but the camera hangs high for longer. */
     liftRelease: 0.6,
     /** Log-distance change per mouse-wheel notch (one notch = +-1). */

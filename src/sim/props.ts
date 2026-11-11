@@ -11,6 +11,7 @@
 import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { applyFelled } from './trees.ts'
 import { stream } from './rng.ts'
 import { heightAt } from './terrain.ts'
 import { TUNING } from './tuning.ts'
@@ -44,6 +45,8 @@ export interface PropTile {
   tz: number
   props: PropPlacement[]
   colliders: Collider[]
+  /** The prop each collider belongs to (same order and length as `colliders`). */
+  solidProps: PropPlacement[]
 }
 
 /** Radius (m) of the circle a prop keeps to itself: no two props' circles overlap. Half the larger side of the model's box. */
@@ -89,6 +92,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const d = densities()
   const props: PropPlacement[] = []
   const colliders: Collider[] = []
+  const solidProps: PropPlacement[] = []
   const taken: { x: number; z: number; r: number }[] = []
   const w = [0, 0, 0, 0]
   for (const kind of ORDER) {
@@ -116,14 +120,16 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       const y = kind === 'rocks' || kind === 'rocksSand'
         ? Math.min(heightAt(seed, x, z), heightAt(seed, x + r * 0.6, z), heightAt(seed, x - r * 0.6, z), heightAt(seed, x, z + r * 0.6), heightAt(seed, x, z - r * 0.6)) - 0.15
         : heightAt(seed, x, z) + (kind === 'patchSand' || kind === 'patchGrass' ? 0.04 : 0)
-      props.push({ model, x, y, z, yaw, kind })
+      const placed: PropPlacement = { model, x, y, z, yaw, kind }
+      props.push(placed)
       if (solid) {
+        solidProps.push(placed)
         // Model +X points to world (cos yaw, -sin yaw).
         colliders.push({ x: x + solid.ox * Math.cos(yaw), z: z - solid.ox * Math.sin(yaw), r: solid.r, kind: kind === 'palm' ? 'palm' : 'rock' })
       }
     }
   }
-  return { key: tileKey(tx, tz), tx, tz, props, colliders }
+  return { key: tileKey(tx, tz), tx, tz, props, colliders, solidProps }
 }
 
 /** The tiles alive around the ship and the colliders of their solid props. */
@@ -153,9 +159,9 @@ function tileInWorld(tx: number, tz: number): boolean {
 /**
  * Brings the stream up to date for a ship at (x, z): releases the tiles beyond releaseRange, builds the missing tiles within
  * loadRange nearest first, at most `budget` of them (default tilesPerFrame; pass Infinity to build them all at once, e.g. at a
- * scene start). Returns what changed so the view can build or destroy its instances.
+ * scene start). Palms in `felled` (trees.ts) are left out of a built tile (no prop, no collider). Returns what changed so the view can build or destroy its instances.
  */
-export function updatePropStream(st: PropStream, x: number, z: number, budget = TUNING.props.tilesPerFrame): { built: PropTile[]; released: PropTile[] } {
+export function updatePropStream(st: PropStream, x: number, z: number, budget = TUNING.props.tilesPerFrame, felled?: ReadonlyMap<string, number>): { built: PropTile[]; released: PropTile[] } {
   const P = TUNING.props, T = P.tile
   const released: PropTile[] = []
   for (const [k, t] of st.tiles)
@@ -175,6 +181,7 @@ export function updatePropStream(st: PropStream, x: number, z: number, budget = 
   const built: PropTile[] = []
   for (const w of want.slice(0, budget)) {
     const t = layoutTile(st.seed, w.tx, w.tz, st.centres)
+    if (felled?.size) applyFelled(t, felled)
     st.tiles.set(t.key, t)
     addColliders(st.hash, t.colliders)
     built.push(t)

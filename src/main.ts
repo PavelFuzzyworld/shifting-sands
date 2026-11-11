@@ -18,7 +18,9 @@ import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
 import { layered, type ColliderHash } from './sim/collision.ts'
-import { PROP_MODELS, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
+import { PROP_MODELS, clearPropStream, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
+import { fell, regrow, type Felled } from './sim/trees.ts'
+import { palmDebris } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
@@ -26,7 +28,7 @@ import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
 import { newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
-import { clearProgress, loadProgress, saveProgress } from './mapStore.ts'
+import { clearFelled, clearProgress, loadFelled, loadProgress, saveFelled, saveProgress } from './mapStore.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { newMenu, stepMenu } from './sim/pauseMenu.ts'
 import { drawPauseMenu } from './ui/pauseMenu.ts'
@@ -36,8 +38,8 @@ import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweak
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
-import { fovForSpeed } from './sim/fov.ts'
-import { hitPulse, shipFeel } from './input/shipHaptics.ts'
+import { fovForSpeed, smoothFov } from './sim/fov.ts'
+import { crunchPulse, hitPulse, shipFeel } from './input/shipHaptics.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
 import type { PadSlot } from './input/bindings.ts'
@@ -68,14 +70,24 @@ let lanternVillages: LampVillage[] = []
 /** Biome props (rocks, palms, grass): free sailing and the scenes that opt in. Laid out and streamed per tile (src/sim/props.ts); one instanced set per model per tile while the tile is alive. */
 let propStream: PropStream | undefined
 const propSets = new Map<string, PropSets>()
+/** Palms the ship has torn down (Q222): key -> seconds until it grows back (sim/trees.ts), saved per seed in free sailing (separate from the map). */
+let felled: Felled = new Map()
+let felledDirty = false
+let felledSaveT = 0
+let felledClockT = 0
 let discovery: Discovery = newDiscovery()
 /** Fog of war for the world map. Free sailing saves and restores it (with `discovery`) in localStorage per world seed (src/mapStore.ts); test scenes start fresh and never save. */
 let explored: Explored = newExplored()
 let persistent = false
 let progressDirty = false
 let saveT = 0
-function saveMap(): void {
-  if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false; saveT = 0 } // a failed save keeps the data dirty
+/** Saves the map progress, and the felled palms when `withFelled` (the periodic call leaves those to saveFelledNow's own debounce, so a hit never writes storage on its frame). */
+function saveMap(withFelled = true): void {
+  if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false } // a failed save keeps the data dirty
+  if (withFelled) saveFelledNow()
+}
+function saveFelledNow(): void {
+  if (persistent && world && felledDirty) { if (saveFelled(world.seed, felled)) felledDirty = false; felledSaveT = 0 }
 }
 function setVillage(sc: Scene | undefined, buildSets = true): void {
   saveMap() // the world being left (a rebuild or a scene switch)
@@ -95,6 +107,10 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   explored = newExplored()
   persistent = !sc && world !== undefined // only free sailing keeps its map
   progressDirty = false
+  felled = persistent && world ? loadFelled(world.seed) : new Map() // test scenes start with every palm standing
+  felledDirty = false
+  felledSaveT = 0
+  felledClockT = 0
   if (persistent && world) {
     const saved = loadProgress(world.seed, world.villages.length)
     if (saved) { discovery = newDiscovery([...new Set([0, ...saved.found])]); explored = saved.explored }
@@ -104,9 +120,38 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
 /** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
 function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   if (!propStream || !catalog) return
-  const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget)
+  const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled)
   for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
   for (const t of built) if (t.props.length) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, t.props)) }
+}
+/** Fells the palms the hull tore down this tick: the colliders and instances go, a burst of debris, the player feels a crunch, and the save is due. */
+function fellBroken(): void {
+  if (!propStream || !sim.broken?.length) return
+  const fallen = fell(propStream, felled, sim.broken)
+  for (const f of fallen) {
+    propSets.get(f.tileKey)?.hide(f.prop)
+    palmDebris(f.x, f.prop.y, f.z)
+  }
+  if (fallen.length) {
+    felledDirty = true
+    const c = crunchPulse(simTime, crunchState, haptics.muted)
+    if (c) haptics.pulse(c.strong, c.weak, c.ms)
+  }
+}
+/** Counts the regrow clocks (playing only); tiles holding a regrown palm are released and laid out again by updatePropSets. */
+function tickRegrow(dt: number): void {
+  if (!propStream) return
+  if (felled.size) {
+    const before = felled.size
+    for (const t of regrow(propStream, felled, dt, sim.x, sim.z)) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
+    if (felled.size !== before) felledDirty = true // a palm grew back (the last one too: the cleared state is saved)
+    felledClockT += dt
+    if (felledClockT >= TUNING.map.saveInterval) { felledClockT = 0; felledDirty = true } // the running clocks are saved now and then
+  }
+  if (felledDirty) { // debounced: at most one small write every 2 s, never on the hit frame itself
+    felledSaveT += dt
+    if (felledSaveT >= 2) saveFelledNow()
+  }
 }
 /** Builds the models of the villages within loadRange of the ship and releases those beyond releaseRange (decisions.md: six villages of meshes are not kept alive). */
 function updateVillageSets(): void {
@@ -144,6 +189,7 @@ let dayTime = SCENE ? sceneTime(SCENE) : TUNING.day.startTime
 let daylight: Daylight = daylightAt(dayTime)
 let simTime = 0
 const hitState = { lastT: -1 }
+const crunchState = { lastT: -1 }
 let lastIn = { sx: 0, brake: 0, thr: 0, pad: false }
 
 const WB = [0, 0, 0, 0]
@@ -221,6 +267,7 @@ const openMap = (zoom?: number): void => {
 const closeMap = (): void => { if (pause.map) toggleMap(pause) }
 
 /** Switches to a test scene (or back to free sailing with undefined) without reloading the page. */
+let fovNow: number | undefined // the smoothed field of view (deg); undefined = take the next target at once (scene change, camera snap)
 let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
 function loadScene(next: Scene | undefined): void {
   SCENE = next
@@ -230,6 +277,7 @@ function loadScene(next: Scene | undefined): void {
   setVillage(next, false) // pads first: a scene's start may probe the ground
   Object.assign(sim, next ? sceneStart(next) : freeStart())
   lift = 0
+  fovNow = undefined
   resetShipLanterns()
   updateVillageSets() // the models are built once, at the new start
   updatePropSets(Infinity)
@@ -237,6 +285,7 @@ function loadScene(next: Scene | undefined): void {
   dayTime = next ? sceneTime(next) : TUNING.day.startTime
   daylight = applyDaylight(dayTime, true)
   hitState.lastT = -1
+  crunchState.lastT = -1
   for (const hm of chunks.values()) hm.destroy()
   chunks.clear()
   updateChunks()
@@ -275,6 +324,7 @@ async function gameInit(): Promise<void> {
   const model = await loadShipModel(base)
   catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS])])
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
+  palmDebris(sim.x, heightAt(SEED, sim.x, sim.z), sim.z, true) // warm-up: the first real burst must not pay the first-use cost (class set-up, shader) mid-game
   const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
   ship = shipObj as unknown as EngineObject3D
   rig = makeShipRig(shipObj)
@@ -316,7 +366,7 @@ async function gameInit(): Promise<void> {
     chunks: () => chunks.size,
     villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
     map: () => ({ open: pause.map, paused: pause.paused, explored: exploredCount(explored), found: discovery.found, persistent }),
-    props: () => ({ tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
+    props: () => ({ felled: felled.size, tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
@@ -330,7 +380,7 @@ async function gameInit(): Promise<void> {
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true) },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60 } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
     view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; cam.snap() },
   }
@@ -362,7 +412,18 @@ function setSettings(next: Settings): void {
 const applySettings = (): void => setSettings({ ...settings })
 /** Pause menu: Reset map. Forgets the saved progress of the current seed (free sailing only; a test scene never saved) and the in-memory map and discoveries. */
 function resetMap(): void {
-  const cleared = persistent && world ? clearProgress(world.seed) : true
+  const clearedMap = persistent && world ? clearProgress(world.seed) : true
+  const clearedPalms = persistent && world ? clearFelled(world.seed) : true // both run, whatever the first returns
+  const cleared = clearedMap && clearedPalms
+  // The palms all grow back at once, even any within regrowDistance of the ship (simplest: a slow ship is pushed out of one, a fast one fells it again).
+  felled = new Map()
+  felledDirty = false
+  if (propStream) {
+    for (const ps of propSets.values()) ps.destroy()
+    propSets.clear()
+    clearPropStream(propStream)
+    updatePropSets(Infinity)
+  }
   discovery = newDiscovery(world ? [0] : [])
   explored = newExplored()
   progressDirty = false
@@ -373,7 +434,7 @@ const stopRumble = (): void => { stopLog++; haptics.stopAll() }
 window.addEventListener('blur', stopRumble)
 window.addEventListener('gamepadconnected', stopRumble)
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopRumble(); pause.paused = true; saveMap() } }) // a hidden tab pauses the game (and saves the map)
-window.addEventListener('pagehide', saveMap)
+window.addEventListener('pagehide', () => saveMap())
 
 /** What the pad and keys are doing, as the logical controls of src/input/controlMode.ts (the physical-to-logical table lives here, the rules there). */
 const held = new Set<Ctl>(), pressed = new Set<Ctl>()
@@ -453,6 +514,8 @@ function gameUpdate(): void {
   const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
   stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
   simTime += 1 / 60
+  fellBroken()
+  tickRegrow(1 / 60)
   // A hit: rumble in proportion to how hard (scrapes along a wall are quiet), at most one every quarter second.
   const hit = hitPulse(sim.impact, simTime, hitState, haptics.muted)
   if (hit) haptics.pulse(hit.strong, hit.weak, hit.ms)
@@ -470,7 +533,8 @@ function gameUpdate(): void {
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
   if (Math.hypot(look.x, look.y) > TUNING.camera.lookDeadzone) cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
-  render3D.camera.fov = fovForSpeed(speedOf(sim)) * Math.PI / 180
+  fovNow = fovNow === undefined ? fovForSpeed(speedOf(sim)) : smoothFov(fovNow, fovForSpeed(speedOf(sim)), 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
+  render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
   const zoomOut = (gamepadIsDown(PAD_BUTTON.dpadDown) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(PAD_BUTTON.dpadUp) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom)
@@ -493,7 +557,7 @@ function gameUpdate(): void {
     if (fresh.length) { toast = `Arrived at ${world.villages[fresh[0]!]!.name}`; toastT = 3.5; progressDirty = true }
   }
   saveT += 1 / 60
-  if (saveT >= TUNING.map.saveInterval) saveMap()
+  if (saveT >= TUNING.map.saveInterval) { saveT = 0; saveMap(false) }
 }
 
 /** Map open: right stick / arrows pan, D-pad up/down or -/= zoom (the sim is paused, so nothing else uses these). */
@@ -593,7 +657,7 @@ function gameRenderPost(): void {
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
-    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   prop tiles ${propStream?.tiles.size ?? 0}`,
+    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,

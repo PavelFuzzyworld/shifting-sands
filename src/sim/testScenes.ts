@@ -8,6 +8,7 @@ import { biomeSpot, getWorld, homeWorld, rimSpot, type World } from './world.ts'
 import { homeVillage } from './village.ts'
 import { layered, type ColliderHash } from './collision.ts'
 import { newPropStream, updatePropStream, type PropStream } from './props.ts'
+import { fell, regrow, type Felled } from './trees.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
 import { dayMoments } from './daylight.ts'
@@ -82,6 +83,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, biome: 'badlands', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
   { name: 'green-props', description: 'The green lands with palms, tufts of grass and green patches. With &auto the script holds gear 2 straight ahead; palm trunks are solid, grass is not.',
     seed: 1, world: true, props: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
+  { name: 'palm-grove', description: 'A run through palms (seed 32, two in the way); with &auto, gear 2 straight ahead. At 3 m/s or more a palm is torn down (debris; it grows back after 480 s); slower, or a rock, still stops the ship.',
+    seed: 32, world: true, props: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
@@ -143,6 +146,8 @@ export interface SceneTrace {
   maxSlip: number
   /** Distance travelled along the starting heading (m, negative = slid back). */
   progress: number
+  /** Palms torn down on the run (Q222). */
+  felled: number
 }
 
 /** Runs a scene's script with the real physics (terrain override applied for the run, then cleared). */
@@ -157,16 +162,19 @@ export function runScene(scene: Scene, seconds = scene.seconds, dt = 1 / 60): Sc
     const wind = sceneWind(scene)
     const s = sceneStart(scene)
     const x0 = s.x, z0 = s.z
+    const felled: Felled = new Map() // palms torn down on the run (Q222)
     const [fx0, fz0] = forward(s.heading)
-    let maxSpeed = 0, maxSlip = 0
+    let maxSpeed = 0, maxSlip = 0, felledCount = 0
     for (let i = 0; i * dt < seconds; i++) {
-      if (props && i % 10 === 0) updatePropStream(props, s.x, s.z, Infinity)
+      if (props && i % 10 === 0) updatePropStream(props, s.x, s.z, Infinity, felled)
       stepShip(s, scene.script(i * dt), wind, scene.seed, dt, hash)
+      if (props) regrow(props, felled, dt, s.x, s.z)
+      if (props && s.broken?.length) { fell(props, felled, s.broken); felledCount += s.broken.length }
       const [rx, rz] = right(s.heading)
       maxSpeed = Math.max(maxSpeed, speedOf(s))
       maxSlip = Math.max(maxSlip, Math.abs(s.vx * rx + s.vz * rz))
     }
-    return { final: s, maxSpeed, maxSlip, progress: (s.x - x0) * fx0 + (s.z - z0) * fz0 }
+    return { final: s, maxSpeed, maxSlip, progress: (s.x - x0) * fx0 + (s.z - z0) * fz0, felled: felledCount }
   } finally {
     setTerrainOverride(undefined)
     setPads([])

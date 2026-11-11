@@ -3,7 +3,7 @@
 import { TUNING } from './tuning.ts'
 import { forward, right } from './axes.ts'
 import { heightAt, plainDunes } from './terrain.ts'
-import { resolveShip, type ColliderHash } from './collision.ts'
+import { resolveShip, type Collider, type ColliderHash } from './collision.ts'
 import { applyRim } from './rim.ts'
 import type { Wind } from './wind.ts'
 
@@ -28,6 +28,10 @@ export interface ShipState {
   impact: number
   /** True from the first tick of a boost until the speed is back down to gear 4's top speed: only then the excess is shed fast (boostDecel). */
   boosted?: boolean
+  /** Palms torn down by the hull this tick (collision.ts resolveShip resets it every tick); the caller fells them. */
+  broken?: Collider[]
+  /** Speed (m/s) still to be shed after felling palms: stepShip takes it off with a decay of TUNING.trees.slowdownTime, so the speed never drops in one tick. */
+  shed?: number
 }
 
 export interface ShipInput {
@@ -162,6 +166,12 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   if (s.boosted && Math.hypot(vf, vl) <= T.vMax[T.vMax.length - 1]!) s.boosted = false
   s.vx = fx * vf + rx * vl
   s.vz = fz * vf + rz * vl
+  if (s.shed) { // palms felled: the speed loss is spread over TUNING.trees.slowdownTime
+    const sp = Math.hypot(s.vx, s.vz)
+    const d = Math.min(s.shed, sp, s.shed * (1 - Math.exp(-dt / Math.max(0.01, TUNING.trees.slowdownTime))))
+    if (sp > 1e-6) { s.vx *= 1 - d / sp; s.vz *= 1 - d / sp }
+    s.shed = s.shed - d < 1e-3 ? 0 : s.shed - d
+  }
 
   // Steering is weak at rest (so a ship in irons can still be pointed away) and loses authority in high gears.
   const speed = Math.hypot(vf, vl)
@@ -171,6 +181,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   s.x += s.vx * dt
   s.z += s.vz * dt
   s.impact = hash ? resolveShip(hash, s) : 0
+  if (!hash) s.broken = undefined
   if (!plainDunes()) s.impact = Math.max(s.impact, applyRim(s, dt)) // the world's edge: a soft push back, then a hard stop (a plain-dunes scene has no rim terrain, so no push)
   if (s.shiftT > 0) s.shiftT = Math.max(0, s.shiftT - dt)
 
