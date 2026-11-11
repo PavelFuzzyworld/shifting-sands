@@ -88,7 +88,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, script: () => none, seconds: 30 },
   { name: 'dusk', description: 'Sunset: a red-orange sun low over the dunes, a purple sky, the first lanterns would be lit. With &auto the script holds gear 2 straight ahead.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunset', plus: -14 }, script: () => none, seconds: 30 },
-  { name: 'night-village', description: 'The home village at night under stars and a moon: glowing lanterns on the towers, the gate and the pier, and the four nearest also light the walls. The ship is at the dock.',
+  { name: 'night-village', description: 'The home village at night under stars and a moon: glowing lanterns on the towers, the gate and the pier, and one real light over the village lights the walls. The ship is at the dock.',
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 20 },
 ]
 

@@ -52,12 +52,11 @@ export const TUNING = {
     fogEndNight: 380,
   },
   lantern: {
-    /** Village lanterns: how many real Light3D lights at most (the engine's cap is 8 in all; the sun and moon are not Light3D), their radius (m), brightness, and the size (m) of every lantern's glow billboard. */
-    maxLights: 4,
-    lightRadius: 34,
+    /** Village lanterns: each village has one real Light3D over its centre (the engine's cap is 8 in all, LIGHT_SLOTS_VILLAGE = 2 are used by villages; the sun and moon are not Light3D): its radius (m), brightness, and the size (m) of every lantern's glow billboard. */
+    lightRadius: 80,
     lightIntensity: 2.2,
     glowSize: 7,
-    /** The real lights of a village are a fixed set of its lanterns; their brightness is full while the ship is within lightFull metres of the village centre and fades smoothly to nothing at lightFar (two neighbouring villages cross-fade: at most 2 x maxLights = 8 Light3D). */
+    /** A village's real light is full while the ship is within lightFull metres of the village centre and fades smoothly to nothing at lightFar (two neighbouring villages cross-fade: 2 Light3D). */
     lightFull: 60,
     lightFar: 200,
     /** A lantern is lit when the night factor (0 day .. 1 night, daylight.ts) is above this, and fully lit at lit + 0.2. */

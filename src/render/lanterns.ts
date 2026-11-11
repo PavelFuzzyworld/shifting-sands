@@ -1,9 +1,9 @@
 // Village lanterns (M2 slice 5): every lantern of the villages near the ship is a glow billboard, lit at dusk and night and off by day;
-// a fixed set of up to TUNING.lantern.maxLights (4) of each village's lanterns are also real point lights that light the walls and the sand, faded smoothly with the ship's distance (never swapped as the ship moves). Lantern positions come from the villages' layouts (src/sim/village.ts).
+// each village also has ONE real point light over its centre (wide radius, warm) that lights the walls and the sand, faded smoothly with the ship's distance; only the nearest LIGHT_SLOTS_VILLAGE (2) villages get one, so the other engine light slots stay free for the ship, torches and pirates. Lantern positions come from the villages' layouts (src/sim/village.ts).
 import { Color, Light3D, hsl, render3D, vec2, vec3 } from 'littlejsengine'
 import { TUNING } from '../sim/tuning.ts'
 import { lanternLevel } from '../sim/daylight.ts'
-import { lightSet, litVillages, type Lamp, type LampVillage } from '../sim/lanternLights.ts'
+import { LIGHT_SLOTS_VILLAGE, litVillages, villageLightPos, type LampVillage } from '../sim/lanternLights.ts'
 import { glowTexture } from './sky.ts'
 
 export interface LanternPoint { x: number; y: number; z: number }
@@ -14,24 +14,18 @@ let all_: readonly LanternPoint[] = []
 let level = 0
 const posTmp = vec3(), colTmp = new Color(1, 0.62, 0.28, 1) // scratch, reused every frame
 
-const chosen = new WeakMap<LampVillage, Lamp[]>()
-/** The fixed real-light set of a village (chosen once, from its layout alone). */
-const setOf = (v: LampVillage): Lamp[] => { let c = chosen.get(v); if (!c) { c = lightSet(v.lanterns, v.cx, v.cz); chosen.set(v, c) } return c }
-
-/** Call every frame with the alive villages, the ship's position and the night factor. The real lights are each village's fixed set, faded with the ship's distance to the village (src/sim/lanternLights.ts); the two nearest villages share the pool, so 2 x maxLights <= 8 Light3D. */
+/** Call every frame with the alive villages, the ship's position and the night factor. Each of the two nearest villages has one real light over its centre, faded with the ship's distance (src/sim/lanternLights.ts); LIGHT_SLOTS_VILLAGE Light3D in all. */
 export function updateLanterns(all: readonly LanternPoint[], villages: readonly LampVillage[], x: number, z: number, night: number): void {
   const L = TUNING.lantern
   level = lanternLevel(night)
-  while (lights.length < 2 * L.maxLights) lights.push(new Light3D(vec3(0, 0, 0), L.lightRadius, WARM, 0))
+  while (lights.length < LIGHT_SLOTS_VILLAGE) lights.push(new Light3D(vec3(0, 0, 0), L.lightRadius, WARM, 0))
   let slot = 0
   if (level > 0) {
     for (const { village, level: near } of litVillages(villages, x, z)) {
-      for (const p of setOf(village)) {
-        const light = lights[slot++]!
-        light.pos3D = vec3(p.x, p.y + 0.5, p.z)
-        light.radius = L.lightRadius
-        light.intensity = L.lightIntensity * level * near
-      }
+      const p = villageLightPos(village), light = lights[slot++]!
+      light.pos3D = vec3(p.x, p.y, p.z)
+      light.radius = L.lightRadius
+      light.intensity = L.lightIntensity * level * near
     }
   }
   for (; slot < lights.length; slot++) lights[slot]!.intensity = 0

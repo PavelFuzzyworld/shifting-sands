@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { clockColor, clockHours, dayMoments, daylightAt, formatClock, lanternLevel, noonTime, sunHeight, wrapDay, type RGB } from '../src/sim/daylight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { gustAt, windAt, windField } from '../src/sim/wind.ts'
-import { distanceLevel, lightSet, litVillages } from '../src/sim/lanternLights.ts'
+import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_VILLAGE, distanceLevel, litVillages, villageLightPos } from '../src/sim/lanternLights.ts'
 import { homeVillage } from '../src/sim/village.ts'
 import { SCENES, sceneByName, sceneTime } from '../src/sim/testScenes.ts'
 
@@ -147,19 +147,15 @@ describe('lanterns and scenes', () => {
       expect(Math.hypot(l.x - v.cx, l.z - v.cz)).toBeLessThan(40)
     }
   })
-  it('the real lights of a village are a fixed set (at most maxLights, spread out) that does not depend on where the ship is', () => {
+  it('a village has one real light over its centre, and the village pool leaves most engine slots free', () => {
     const v = homeVillage(1)
-    expect(TUNING.lantern.maxLights).toBeLessThanOrEqual(4)
-    expect(2 * TUNING.lantern.maxLights).toBeLessThanOrEqual(8) // two villages cross-fading stay within the engine's 8 Light3D
-    const set = lightSet(v.lanterns, v.cx, v.cz)
-    expect(set.length).toBe(TUNING.lantern.maxLights)
-    expect(new Set(set).size).toBe(set.length)
-    for (const l of set) expect(v.lanterns).toContain(l)
-    // Same set however often it is asked (it takes no ship position at all), and when called on a copy of the layout.
-    for (let i = 0; i < 20; i++) expect(lightSet(v.lanterns, v.cx, v.cz)).toEqual(set)
-    expect(lightSet([...v.lanterns].map((l) => ({ ...l })), v.cx, v.cz)).toEqual(set)
-    // Spread: every pair of the chosen lanterns is well apart (the corner towers are 28 m apart).
-    for (let i = 0; i < set.length; i++) for (let j = i + 1; j < set.length; j++) expect(Math.hypot(set[i]!.x - set[j]!.x, set[i]!.z - set[j]!.z)).toBeGreaterThan(10)
+    const p = villageLightPos(v)
+    expect(p.x).toBe(v.cx)
+    expect(p.z).toBe(v.cz)
+    expect(p.y).toBeCloseTo(v.lanterns.reduce((s, l) => s + l.y, 0) / v.lanterns.length + 6, 9)
+    expect(villageLightPos(v)).toEqual(p) // fixed: no ship position involved
+    expect(LIGHT_SLOTS_VILLAGE).toBe(2) // changing the village budget is a decision: update decisions.md too
+    expect(ENGINE_LIGHT_SLOTS - LIGHT_SLOTS_VILLAGE).toBeGreaterThanOrEqual(6) // room for the ship's lights, torches, pirates
   })
   it('the light level falls monotonically with the ship\'s distance: full near, nothing far, never a jump; neighbouring villages cross-fade', () => {
     expect(distanceLevel(0)).toBe(1)
@@ -178,7 +174,12 @@ describe('lanterns and scenes', () => {
       for (const v of [A, B]) expect(Math.abs((now.get(v) ?? 0) - (last.get(v) ?? now.get(v) ?? 0))).toBeLessThan(0.06)
       last = now
     }
-    expect(litVillages([A, B], 175, 0).length).toBe(2) // both lit between them
+    expect(litVillages([A, B], 175, 0).length).toBe(Math.min(2, LIGHT_SLOTS_VILLAGE)) // both lit between them
+    const C = { cx: 175, cz: 100, lanterns: [] }, D = { cx: 175, cz: -100, lanterns: [] }
+    const four = litVillages([A, B, C, D], 175, 0) // all four within 200 m: only the LIGHT_SLOTS_VILLAGE strongest are kept, strongest first
+    expect(four.length).toBe(LIGHT_SLOTS_VILLAGE)
+    expect(four.every((e) => e.level > 0)).toBe(true)
+    expect(four[0]!.level).toBeGreaterThanOrEqual(four[1]!.level)
   })
   it('the old scenes start at noon; the new ones have their own times, and every time is inside the day', () => {
     for (const s of SCENES) {

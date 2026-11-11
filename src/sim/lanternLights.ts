@@ -1,28 +1,19 @@
-// Which lanterns are real point lights (Pavel, 2026-11-10: "the lights in a village keep changing as I sail around it"). The real lights
-// of a village are a FIXED set chosen once from its layout, whatever the ship does; only their brightness changes, smoothly with the
-// distance from the ship to the village. Pure: no engine, no DOM.
+// The real point light of a village (Pavel, 2026-11-10: "the lights in a village keep changing as I sail around it"; Q218: one light per
+// village, not four, to leave engine light slots free). One Light3D hangs over the village centre, never moves, and only its brightness changes, smoothly with the
+// distance from the ship to the village; the lantern glow billboards sell the rest. Pure: no engine, no DOM.
 import { TUNING } from './tuning.ts'
 
 export interface Lamp { x: number; y: number; z: number }
 export interface LampVillage { cx: number; cz: number; lanterns: readonly Lamp[] }
 
-/** The `n` lanterns of a village that are real lights: spread out as far as they go (farthest-point sampling, starting from the lantern farthest from the centre; ties go to the lower index). Depends on the village alone, never on the ship. */
-export function lightSet<T extends Lamp>(lanterns: readonly T[], cx: number, cz: number, n = TUNING.lantern.maxLights): T[] {
-  if (lanterns.length <= n) return [...lanterns]
-  const d2 = (a: Lamp, b: Lamp): number => (a.x - b.x) ** 2 + (a.z - b.z) ** 2
-  let first = 0
-  for (let i = 1; i < lanterns.length; i++) if (d2(lanterns[i]!, { x: cx, y: 0, z: cz }) > d2(lanterns[first]!, { x: cx, y: 0, z: cz }) + 1e-9) first = i
-  const out = [lanterns[first]!]
-  while (out.length < n) {
-    let best = -1, bestD = -1
-    for (let i = 0; i < lanterns.length; i++) {
-      if (out.includes(lanterns[i]!)) continue
-      const d = Math.min(...out.map((o) => d2(lanterns[i]!, o)))
-      if (d > bestD + 1e-9) { bestD = d; best = i }
-    }
-    out.push(lanterns[best]!)
-  }
-  return out
+/** The engine allows 8 real Light3D in all (RENDER3D_MAX_LIGHTS). Villages use one each, for the nearest LIGHT_SLOTS_VILLAGE villages; the rest (ENGINE_LIGHT_SLOTS - LIGHT_SLOTS_VILLAGE = 6) are for the ship's lights, torches and pirates: reserve from there. */
+export const ENGINE_LIGHT_SLOTS = 8
+export const LIGHT_SLOTS_VILLAGE = 2
+
+/** Where a village's one real light hangs: over its centre (x, z), at the mean lantern height plus `lift` metres. */
+export function villageLightPos(v: LampVillage, lift = 6): Lamp {
+  const y = v.lanterns.length ? v.lanterns.reduce((s, l) => s + l.y, 0) / v.lanterns.length : 0
+  return { x: v.cx, y: y + lift, z: v.cz }
 }
 
 /** How much of a village's light shows at `dist` metres from its centre: 1 inside `lightFull`, 0 beyond `lightFar`, a smooth fall in between (monotone). */
@@ -32,8 +23,8 @@ export function distanceLevel(dist: number): number {
   return t * t * (3 - 2 * t)
 }
 
-/** The villages that have light now, nearest first, each with its distance level (> 0). At most `max` (2 by default: two villages cross-fading use 2 x maxLights <= 8 Light3D in all). */
-export function litVillages<T extends LampVillage>(villages: readonly T[], x: number, z: number, max = 2): { village: T; level: number }[] {
+/** The villages that have light now, nearest first, each with its distance level (> 0). At most `max` (LIGHT_SLOTS_VILLAGE = 2: two villages cross-fading use 2 Light3D). */
+export function litVillages<T extends LampVillage>(villages: readonly T[], x: number, z: number, max = LIGHT_SLOTS_VILLAGE): { village: T; level: number }[] {
   const out: { village: T; level: number }[] = []
   for (const v of villages) {
     const level = distanceLevel(Math.hypot(v.cx - x, v.cz - z))
