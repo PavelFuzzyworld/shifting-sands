@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 const KENNEY = process.env.KENNEY_DIR ?? join(homedir(), 'code/kenney')
 const PIRATE = join(KENNEY, 'kenney_pirate-kit')
+const NATURE = join(KENNEY, 'kenney_nature-kit')
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -24,6 +25,17 @@ const MODELS = [
   'mast', 'mast-ropes', 'tool-shovel', 'tool-paddle', 'bottle', 'bottle-large',
 ]
 
+// Nature Kit models (Q241): copied as nature-<name>.glb (several names clash with the pirate kit's, e.g. grass). They have NO texture
+// (colours come from the glTF materials), unlike the pirate kit's shared colormap. Used for the islands' vegetation and boulders.
+const NATURE_MODELS = [
+  'tree_default', 'tree_oak', 'tree_detailed', 'tree_fat', 'tree_tall',
+  'tree_pineRoundA', 'tree_pineRoundB', 'tree_pineRoundC', 'tree_pineTallA', 'tree_pineTallB',
+  'tree_palmTall', 'tree_palmDetailedTall', 'tree_palmBend',
+  'plant_bush', 'plant_bushDetailed', 'plant_bushLarge', 'plant_bushSmall',
+  'flower_purpleA', 'flower_redA', 'flower_yellowA', 'grass_large',
+  'rock_largeA', 'rock_largeB', 'rock_largeC', 'rock_tallA', 'rock_tallB', 'rock_tallC',
+]
+
 mkdirSync('public/assets/models', { recursive: true })
 mkdirSync('public/assets/licenses', { recursive: true })
 for (const m of MODELS) {
@@ -31,6 +43,12 @@ for (const m of MODELS) {
   if (!existsSync(from)) throw new Error(`missing ${from}`)
   copyFileSync(from, `public/assets/models/${m}.glb`)
 }
+for (const m of NATURE_MODELS) {
+  const from = join(NATURE, 'Models/GLTF format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/nature-${m}.glb`)
+}
+copyFileSync(join(NATURE, 'License.txt'), 'public/assets/licenses/kenney-nature-kit.txt')
 mkdirSync('public/assets/models/Textures', { recursive: true })
 // The .glb files reference Textures/colormap.png beside them.
 copyFileSync(join(PIRATE, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/Textures/colormap.png')
@@ -59,6 +77,12 @@ Source: \`kenney_pirate-kit/Models/GLB format/\`. Files used (${MODELS.length}),
 
 ${MODELS.map((m) => `- ${m}.glb`).join('\n')}
 
+## Kenney Nature Kit (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-nature-kit.txt\`.
+Source: \`kenney_nature-kit/Models/GLTF format/\`, each copied as \`nature-<name>.glb\` (no texture: colours come from the glTF materials). Files used (${NATURE_MODELS.length}), in \`public/assets/models/\`:
+
+${NATURE_MODELS.map((m) => `- nature-${m}.glb`).join('\n')}
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:
 
@@ -69,4 +93,4 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 
 Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).
 `)
-console.log(`copied ${MODELS.length} models, ${GLYPHS.length} glyphs`)
+console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} models, ${GLYPHS.length} glyphs`)

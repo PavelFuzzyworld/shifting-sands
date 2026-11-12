@@ -332,6 +332,7 @@ async function gameInit(): Promise<void> {
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowMapSize = TUNING.render.shadowMapSize
   render3D.shadowBias = TUNING.render.shadowBias
+  render3D.shadowSoftness = TUNING.render.shadowSoftness
   postProcessBloom(0.8, 0.25)
 
   const base = import.meta.env.BASE_URL
@@ -567,6 +568,8 @@ function gameUpdate(): void {
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong, lv.weak)
   haptics.update()
   updateTweakables()
+  render3D.shadowSoftness = TUNING.render.shadowSoftness // live from the T panel
+  render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = shadowBiasFor(TUNING.render.shadowBias, TUNING.render.shadowBiasLowSun, daylight.lightDir) // the engine's bias is constant: a bit more with a low sun (long, grazing shadows speckle), the T-panel value at noon
   cam.swingDelay = TUNING.camera.swingDelay // live-tunable
   cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)

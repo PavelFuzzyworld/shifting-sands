@@ -54,7 +54,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   one('village', 'baseHeight', 0, 10), one('village', 'padRadius', 20, 60), one('village', 'padBlend', 5, 60),
   one('collision', 'speedLossOnHit', 0, 1), one('collision', 'bounce', 0, 1), one('collision', 'fullImpact', 2, 20), one('collision', 'rumbleMin', 0.1, 4),
   one('collision', 'slideBelow', 0.5, 6), one('collision', 'molassesRange', 0, 20), one('collision', 'molassesNormal', 0, 20), one('collision', 'molassesTangent', 0, 3),
-  one('render', 'shadowBias', 0, 0.004, 0.00002), one('render', 'shadowBiasLowSun', 0, 4, 0.1),
+  one('render', 'shadowBias', 0, 0.004, 0.00002), one('render', 'shadowBiasLowSun', 0, 10, 0.1), one('render', 'shadowSoftness', 0, 6, 0.1), one('render', 'shadowRange', 100, 500, 10),
   one('trees', 'breakSpeed', 0, 15), one('trees', 'slowdown', 0, 0.6), one('trees', 'slowdownTime', 0.05, 1.5), one('trees', 'regrowTime', 10, 1200), one('trees', 'regrowDistance', 10, 150),
   one('haptics', 'master', 0, 1), one('haptics', 'sand', 0, 1), one('haptics', 'slide', 0, 1), one('haptics', 'brake', 0, 1), one('haptics', 'boost', 0, 1), one('haptics', 'slideStart', 0.2, 6),
   { group: 'camera', key: 'camera.invertY' },

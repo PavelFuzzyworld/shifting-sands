@@ -1,13 +1,14 @@
+import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, freeFraction, layered } from '../src/sim/collision.ts'
-import { getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
+import { KIT_TREE_MODELS, getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
 import { MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
-import { clearPropStream, layoutTile, newPropStream, spacingRadius, updatePropStream } from '../src/sim/props.ts'
+import { PROP_MODELS, clearPropStream, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream } from '../src/sim/props.ts'
 import { cellColors } from '../src/sim/mapView.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { gradientAt, newShip, stepShip } from '../src/sim/shipPhysics.ts'
-import { fell } from '../src/sim/trees.ts'
+import { applyFelled, fell } from '../src/sim/trees.ts'
 import { runScene, sceneByName } from '../src/sim/testScenes.ts'
 import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { getWorld, islandSpot, placeVillages } from '../src/sim/world.ts'
@@ -267,6 +268,112 @@ describe('islands: props', () => {
   })
 })
 
+describe('islands: Nature Kit vegetation on the green islands (Q241 stage 1)', () => {
+  const greens = (seed: number) => getIslands(seed).filter((o) => o.kind === 'green')
+  const KIT_TREES = new Set<string>(KIT_TREE_MODELS)
+  const kitTreeProps = (seed: number) => greens(seed).flatMap((i) => islandProps(i).filter((p) => KIT_TREES.has(p.model)))
+  it('kit trees are scaled `palm` props with a thin solid trunk, inside their own tile, and about 40 % of the trees are the pirate palms', () => {
+    let kit = 0, pirate = 0
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const centres = getWorld(seed).villages.map((v) => v.village)
+      for (const i of greens(seed)) {
+        for (const p of islandProps(i)) {
+          if (p.kind !== 'palm') continue
+          if (!KIT_TREES.has(p.model)) { pirate++; expect(p.scale).toBeUndefined(); continue }
+          kit++
+          expect(p.scale!).toBeGreaterThanOrEqual(TUNING.islands.kitScale * (1 - TUNING.islands.kitScaleJitter) - 1e-9)
+          expect(p.scale!).toBeLessThanOrEqual(TUNING.islands.kitScale * (1 + TUNING.islands.kitScaleJitter) + 1e-9)
+          const r = spacingRadius(p.model) * p.scale!
+          const tx = Math.floor(p.x / T), tz = Math.floor(p.z / T)
+          expect(p.x - r).toBeGreaterThanOrEqual(tx * T - 1e-9); expect(p.x + r).toBeLessThanOrEqual((tx + 1) * T + 1e-9)
+          expect(p.z - r).toBeGreaterThanOrEqual(tz * T - 1e-9); expect(p.z + r).toBeLessThanOrEqual((tz + 1) * T + 1e-9)
+          const t = layoutTile(seed, tx, tz, centres)
+          const k = t.solidProps.findIndex((q) => q.model === p.model && q.x === p.x && q.z === p.z)
+          expect(k, `${p.model} has a collider`).toBeGreaterThanOrEqual(0)
+          const c = t.colliders[k]!
+          expect(c.kind).toBe('palm')
+          expect(c.r).toBeCloseTo(TUNING.islands.kitTreeSolid * p.scale!, 9)
+          expect(c.top).toBeUndefined()
+        }
+      }
+    }
+    expect(kit).toBeGreaterThan(20)
+    expect(pirate / (pirate + kit)).toBeGreaterThan(0.25); expect(pirate / (pirate + kit)).toBeLessThan(0.55)
+  })
+  it('a kit tree breaks like a palm: fell() takes its collider and prop away, the felled map keeps it down when the tile is laid out again, and it grows back', () => {
+    const i = greens(1)[0]!
+    const st = newPropStream(1, getWorld(1).villages.map((v) => v.village))
+    updatePropStream(st, i.x, i.z, Infinity)
+    const kitProp = [...st.tiles.values()].flatMap((t) => t.solidProps).find((p) => KIT_TREES.has(p.model))!
+    expect(kitProp).toBeDefined()
+    const tile = [...st.tiles.values()].find((t) => t.solidProps.includes(kitProp))!
+    const c = tile.colliders[tile.solidProps.indexOf(kitProp)]!
+    const felled = new Map<string, number>()
+    expect(fell(st, felled, [c])).toHaveLength(1)
+    expect(felled.size).toBe(1)
+    expect(st.hash.all.includes(c)).toBe(false)
+    expect(tile.props.includes(kitProp)).toBe(false)
+    const again = layoutTile(1, tile.tx, tile.tz, getWorld(1).villages.map((v) => v.village)) // a reload lays the tile out with the felled map applied by the stream
+    const t2 = { ...again, props: [...again.props] }
+    applyFelled(again, felled)
+    expect(again.props.some((p) => p.model === kitProp.model && p.x === kitProp.x && p.z === kitProp.z)).toBe(false)
+    expect(t2.props.some((p) => p.model === kitProp.model && p.x === kitProp.x && p.z === kitProp.z)).toBe(true) // and without the map it is back (regrow)
+    clearPropStream(st)
+  })
+  it('2-5 kit boulders per green island (3 or more on average) (orange rock_large / rock_tall, 4-6x): ONE solid circle each with a top, and no mound', () => {
+    const K = TUNING.islands
+    let total = 0, islands = 0
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const centres = getWorld(seed).villages.map((v) => v.village)
+      for (const i of greens(seed)) {
+        const rocks = islandProps(i).filter((p) => p.kind === 'kitRock')
+        expect(rocks.length, `seed ${seed} island ${i.index}`).toBeGreaterThanOrEqual(2); expect(rocks.length).toBeLessThanOrEqual(K.boulderMax)
+        total += rocks.length; islands++
+        for (const p of rocks) {
+          expect(p.model).toMatch(/^nature-rock_(large|tall)[ABC]$/)
+          expect(p.scale!).toBeGreaterThanOrEqual(K.boulderScaleMin - 1e-9); expect(p.scale!).toBeLessThanOrEqual(K.boulderScaleMax + 1e-9)
+          const t = layoutTile(seed, Math.floor(p.x / T), Math.floor(p.z / T), centres)
+          const placed = t.props.find((q) => q.model === p.model && q.x === p.x && q.z === p.z)!
+          expect(placed.moundLayers).toBeUndefined(); expect(placed.moundTop).toBeUndefined()
+          const mine = t.colliders.filter((_, k) => t.solidProps[k] === placed)
+          expect(mine).toHaveLength(1)
+          const f = MODEL_FOOTPRINTS[p.model]!
+          expect(mine[0]!.kind).toBe('rock')
+          expect(mine[0]!.r).toBeCloseTo(K.kitRockSolid * (f.size[0] + f.size[2]) / 2 * p.scale!, 9)
+          expect(mine[0]!.top!).toBeCloseTo(placed.y + f.size[1] * p.scale!, 9)
+          expect(t.mounds.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < 1)).toBe(false) // no sand patches under it
+        }
+      }
+    }
+    expect(total / islands).toBeGreaterThanOrEqual(3)
+  })
+  it('kit bushes and flowers have no collider; the kit models are all in the shipped files and the footprint table', () => {
+    let decor = 0
+    for (const i of greens(1)) for (const p of islandProps(i)) if (p.kind === 'kitDecor') { decor++; expect(solidPart(p.model, p.scale)).toBeUndefined(); expect(p.scale!).toBeGreaterThan(1) }
+    expect(decor).toBeGreaterThan(5)
+    const shipped = new Set(readdirSync('public/assets/models').filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)))
+    for (const m of PROP_MODELS) { expect(shipped.has(m), `${m} shipped`).toBe(true); expect(MODEL_FOOTPRINTS[m], m).toBeDefined() }
+    for (const m of KIT_TREE_MODELS) expect(PROP_MODELS).toContain(m)
+  })
+  it('is deterministic (same props, same layout) and never puts a kit prop in the random scatter', () => {
+    for (const i of greens(1)) expect(islandProps(i)).toEqual(islandProps(i))
+    const centres = getWorld(1).villages.map((v) => v.village)
+    const i = greens(1)[0]!
+    const a = layoutTile(1, Math.floor(i.x / T), Math.floor(i.z / T), centres), b = layoutTile(1, Math.floor(i.x / T), Math.floor(i.z / T), centres)
+    expect(a).toEqual(b)
+    const keys = new Set(getIslands(1).flatMap((o) => islandProps(o).map((p) => `${p.model},${p.x},${p.z}`)))
+    for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++)
+      for (const p of layoutTile(1, tx, tz, centres).props) if (p.model.startsWith('nature-')) expect(keys.has(`${p.model},${p.x},${p.z}`), `${p.model} is an island prop`).toBe(true)
+  })
+  it('kit trees and boulders of one island hold no two on top of each other (scaled spacing circles), and kitTreeProps is non-empty', () => {
+    expect(kitTreeProps(1).length).toBeGreaterThan(0)
+    for (const seed of [1, 2, 3]) for (const i of greens(seed)) {
+      const ps = islandProps(i).filter((p) => p.scale && p.kind !== 'rocksSand')
+      for (const a of ps) for (const b of ps) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(spacingRadius(a.model) * a.scale! + spacingRadius(b.model) * b.scale! - 1e-9)
+    }
+  })
+})
+
 describe('islands: sailing (scenes island-green and island-rock)', () => {
   it('the ship sails up the green island and stays on the plateau at speed', () => {
     const r = runScene(sceneByName('island-green')!, 12)
@@ -348,7 +455,7 @@ describe('camera occlusion (freeFraction)', () => {
       for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++) {
         const t = layoutTile(seed, tx, tz, centres)
         t.solidProps.forEach((p, k) => {
-          if (!p.scale) return
+          if (!p.scale || (p.kind !== 'rocks' && p.kind !== 'rocksSand')) return // Q241: kit trees / boulders are scaled too, but have no mound (their own tests below)
           const c = t.colliders[k]!
           expect(Math.hypot(c.x - p.x, c.z - p.z) + c.r).toBeLessThanOrEqual(rockFootRadius(p.model, p.scale) + 1e-9) // each circle lies inside the rock's foot disc
           expect(rockFootRadius(p.model, p.scale)).toBeGreaterThanOrEqual(rockSolidRadius(p.model, p.scale))

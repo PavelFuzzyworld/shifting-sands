@@ -212,6 +212,24 @@ export const TUNING = {
     wallScaleMax: 10,
     wallOverlap: 0.85,
     wallJitter: 0.04,
+    /** Nature Kit vegetation on the green islands (Q241 stage 1). The kit's models are about 1.2 m tall at their own size: they are drawn kitScale (+- kitScaleJitter) times bigger (trees 4-11 m (footprint 1.1-1.9 x scale 4-6), the pirate palm is 4 m). Not in the T panel (the layout is cached per seed). */
+    kitScale: 5,
+    kitScaleJitter: 0.2,
+    /** Share of a green island's trees that are the pirate kit's palms; the rest are kit round trees, pines and kit palms. A green island gets about radius / treeSpacing trees. */
+    pirateShare: 0.4,
+    treeSpacing: 3.5,
+    /** Every kit model has a 0.05 m base plate below y = 0: it is buried by this x the model's scale. */
+    kitBury: 0.05,
+    /** A kit tree's solid trunk: this x its scale is the collider's radius (m); it breaks like a palm (trees.breakSpeed) and regrows. */
+    kitTreeSolid: 0.12,
+    /** Bushes / flowers / grass tufts per green island: about radius x this (no collider). */
+    kitDecorDensity: 0.5,
+    /** Kit boulders (rock_large / rock_tall, orange) on a green island: count range, scale range, and the solid circle's radius as a share of the mean footprint side x scale. Bare on the plateau: no mound. */
+    boulderMin: 3,
+    boulderMax: 5,
+    boulderScaleMin: 4,
+    boulderScaleMax: 6,
+    kitRockSolid: 0.4,
     heightMin: 3,
     heightMax: 6,
     /** The edge blend is blendBase + blendPerMetre x height wide (m): its steepest slope stays near 0.2-0.3. */
@@ -282,13 +300,15 @@ export const TUNING = {
   },
   render: {
     /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */
-    shadowRange: 400,
-    /** Shadow map size in pixels; raised with the range so shadow edges stay about as sharp (400 / 4096 = 9.8 cm per pixel since Q244, 240 m was 5.9 cm, 70 / 2048 was 3.4 cm). */
+    shadowRange: 300, // 400 m cured the pop-in at ~240 m but made the bias trade-off worse (detached shadows / dawn stripes); 300 is the compromise Pavel judged much improved (2026-11-12)
+    /** Shadow map size in pixels; raised with the range so shadow edges stay about as sharp (300 / 4096 = 7.3 cm per pixel since the Q244 follow-up; 400 m gave 9.8 cm, 240 m was 5.9 cm, 70 / 2048 was 3.4 cm). */
     shadowMapSize: 4096,
-    /** The engine's shadowBias: a share of the shadow map's depth (2 x shadowRange = 800 m), so the engine default .003 held every shadow 1.4 m back from its caster along the light (palm shadows detached from their trunks: Pavel 2026-11-11). .0006 = 48 cm of 800 m (Q244: with the 400 m range a shadow texel is 9.8 cm, so the old 29 cm gave acne stripes at dusk; raise it if stripes show). Raise it if the ground speckles (shadow acne). T panel. */
-    shadowBias: 0.0006,
+    /** The engine's shadowBias: a share of the shadow map's depth (2 x shadowRange = 600 m now; a live change of shadowRange changes what a given bias means in metres), so the engine default .003 held every shadow 1.4 m back from its caster along the light (palm shadows detached from their trunks: Pavel 2026-11-11). .00036 = 21.6 cm of 600 m (raise it if stripes show, lower it if shadows detach). Raise it if the ground speckles (shadow acne). T panel. */
+    shadowBias: 0.00036,
     /** Extra bias with the light near the horizon (dawn, dusk, moonrise): the bias is x (1 + this) at the lowest light and x1 at noon (`shadowBiasFor` in daylight.ts). */
-    shadowBiasLowSun: 2.5,
+    shadowBiasLowSun: 3,
+    /** The engine's shadowSoftness (how much the shadow edges are blurred; engine default 1). Pavel saw edges flip between two positions as the sun moved (one shadow texel, 7.3 cm at 300 m): more softness hides the flip (Q247). T panel. */
+    shadowSoftness: 2,
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */

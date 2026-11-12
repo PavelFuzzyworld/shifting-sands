@@ -1,5 +1,5 @@
 // Islands in the desert (Q215): raised plateaus, fixed by the seed (always there), on the dunes and flats. A GREEN island is
-// grassy with palms (breakable, like all palms) and has a gentle ramp the ship can sail up; a ROCK island is a bare plateau with
+// grassy and wooded: pirate palms and Nature Kit trees (Q241; all breakable, like all palms), kit bushes and flowers, a few bare kit boulders and has a gentle ramp the ship can sail up; a ROCK island is a bare plateau with
 // a cluster of giant rocks in the middle, inside a rocky wall of big rocks with one or two gaps wide enough for the hull. Pure: no engine, no DOM.
 //
 // Ground: inside an island's reach the ground's own relief is damped (TUNING.islands.damp) and the plateau height is added,
@@ -42,9 +42,9 @@ export interface IslandProp {
   x: number
   z: number
   yaw: number
-  /** The scale of a big rock (the wall and the giants of a rock island); absent for everything else. */
+  /** The scale of a big rock (the wall and the giants of a rock island) or of a Nature Kit model (Q241: trees, bushes, boulders); absent for the pirate kit's palms, grass and patches. */
   scale?: number
-  role?: 'wall' | 'giant'
+  role?: 'wall' | 'giant' | 'boulder'
 }
 
 /** The ground sample of an island at a point: weight 0..1 (1 on the plateau), lift = the plateau height x weight. */
@@ -84,6 +84,13 @@ const fitScale = (model: string, scale: number, maxR: number): number => { let s
 export const ROCK_MODELS = ['rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c'] as const
 const PALM_MODELS = ['palm-straight', 'palm-bend', 'palm-detailed-straight', 'palm-detailed-bend'] as const
 const GRASS_MODELS = ['grass', 'grass-plant', 'grass-patch'] as const
+// Nature Kit (Q241 stage 1; no texture, see render/modelCatalog.ts). Round trees, pines and kit palms are 'palm' colliders (they break and regrow like the pirate palms); bushes and flowers have no collider; boulders are orange.
+export const KIT_ROUND_MODELS = ['nature-tree_default', 'nature-tree_oak', 'nature-tree_detailed', 'nature-tree_fat', 'nature-tree_tall'] as const
+export const KIT_PINE_MODELS = ['nature-tree_pineRoundA', 'nature-tree_pineRoundB', 'nature-tree_pineRoundC', 'nature-tree_pineTallA', 'nature-tree_pineTallB'] as const
+export const KIT_PALM_MODELS = ['nature-tree_palmTall', 'nature-tree_palmDetailedTall', 'nature-tree_palmBend'] as const
+export const KIT_TREE_MODELS = [...KIT_ROUND_MODELS, ...KIT_PINE_MODELS, ...KIT_PALM_MODELS] as const
+export const KIT_DECOR_MODELS = ['nature-plant_bush', 'nature-plant_bushDetailed', 'nature-plant_bushLarge', 'nature-plant_bushSmall', 'nature-flower_purpleA', 'nature-flower_redA', 'nature-flower_yellowA', 'nature-grass_large'] as const
+export const KIT_ROCK_MODELS = ['nature-rock_largeA', 'nature-rock_largeB', 'nature-rock_largeC', 'nature-rock_tallA', 'nature-rock_tallB', 'nature-rock_tallC'] as const
 
 /** How far from an island's centre the random scatter must keep out (m, before the scattered prop's own radius): the plateau plus a margin, and for a rock island the whole wall (its rocks reach past the plateau). */
 export const islandKeepOut = (i: Island): number =>
@@ -133,24 +140,24 @@ export function islandProps(isl: Island): IslandProp[] {
   const out: IslandProp[] = []
   const taken: { x: number; z: number; r: number }[] = []
   /** Clamps (x, z) so the prop's circle lies inside one tile; false when it overlaps an earlier prop. */
-  const put = (model: string, kind: PropKind, x: number, z: number, yaw: number): boolean => {
-    const r = spacing(model)
+  const put = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, role?: IslandProp['role']): boolean => {
+    const r = spacing(model) * (scale ?? 1)
     if (r * 2 >= T) return false
     const cl = (v: number): number => { const t = Math.floor(v / T); return Math.min((t + 1) * T - r, Math.max(t * T + r, v)) }
     x = cl(x); z = cl(z)
     if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) return false
     taken.push({ x, z, r })
-    out.push({ model, kind, x, z, yaw })
+    out.push(scale ? (role ? { model, kind, x, z, yaw, scale, role } : { model, kind, x, z, yaw, scale }) : { model, kind, x, z, yaw })
     return true
   }
   const pick = <A extends readonly string[]>(list: A): A[number] => list[Math.floor(rng() * list.length)]!
   /** Random points in the annulus minD..rad round the centre. */
-  const scatter = (n: number, rad: number, make: () => { model: string; kind: PropKind }, minD = 0): void => {
+  const scatter = (n: number, rad: number, make: () => { model: string; kind: PropKind; scale?: number; role?: IslandProp['role'] }, minD = 0): void => {
     for (let i = 0; i < n; i++) {
       const a = rng() * Math.PI * 2, d = minD + Math.sqrt(rng()) * (rad - minD), yaw = rng() * Math.PI * 2
       const m = make()
       if (isl.gaps.some((g) => Math.abs(angDiff(a, g.a)) < 0.45)) continue // keep the way in from each gap to the middle open
-      put(m.model, m.kind, isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d, yaw)
+      put(m.model, m.kind, isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d, yaw, m.scale, m.role)
     }
   }
   if (isl.kind === 'rock') {
@@ -225,7 +232,19 @@ export function islandProps(isl: Island): IslandProp[] {
     const patchTo = room + 1
     if (patchTo > patchFrom + 4) scatter(Math.round(isl.radius / 8), patchTo, () => ({ model: rng() < 0.5 ? 'patch-sand' : 'patch-sand-foliage', kind: 'patchSand' }), patchFrom)
   } else {
-    scatter(Math.round(isl.radius / 5), isl.radius * 0.8, () => ({ model: pick(PALM_MODELS), kind: 'palm' }))
+    const K = TUNING.islands
+    const kitScale = (): number => K.kitScale * (1 + (rng() - 0.5) * 2 * K.kitScaleJitter)
+    // Big things first (they claim their room): 3-5 bare kit boulders (orange rock_large / rock_tall, 4-6x, solid, no mound) ...
+    const boulders = K.boulderMin + Math.floor(rng() * (K.boulderMax - K.boulderMin + 1))
+    scatter(boulders, isl.radius * 0.7, () => ({ model: pick(KIT_ROCK_MODELS), kind: 'kitRock', scale: K.boulderScaleMin + rng() * (K.boulderScaleMax - K.boulderScaleMin), role: 'boulder' }), isl.radius * 0.15)
+    // ... then the trees: 40 % the pirate kit's palms, the rest kit round trees, pines and kit palms (all breakable 'palm' colliders) ...
+    scatter(Math.round(isl.radius / K.treeSpacing), isl.radius * 0.8, () => {
+      if (rng() < K.pirateShare) return { model: pick(PALM_MODELS), kind: 'palm' }
+      const group = rng(), list = group < 1 / 3 ? KIT_ROUND_MODELS : group < 2 / 3 ? KIT_PINE_MODELS : KIT_PALM_MODELS
+      return { model: pick(list), kind: 'palm', scale: kitScale() }
+    })
+    // ... then bushes, flowers and kit grass (no collider).
+    scatter(Math.round(isl.radius * K.kitDecorDensity), isl.radius * 0.85, () => ({ model: pick(KIT_DECOR_MODELS), kind: 'kitDecor', scale: kitScale() }))
     scatter(Math.round(isl.radius / 5), isl.radius * 0.85, () => ({ model: rng() < 0.5 ? 'patch-grass' : 'patch-grass-foliage', kind: 'patchGrass' }))
     scatter(Math.round(isl.radius * 1.2), isl.radius * 0.9, () => ({ model: pick(GRASS_MODELS), kind: 'grass' }))
   }

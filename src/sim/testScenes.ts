@@ -87,7 +87,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
   { name: 'palm-grove', description: 'A run through palms (seed 32, two in the way); with &auto, gear 2 straight ahead. At 3 m/s or more a palm is torn down (debris; it grows back after 480 s); slower, or a rock, still stops the ship.',
     seed: 32, world: true, props: true, biome: 'green', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
-  { name: 'island-green', description: 'A green island in the desert: palms, grass and a gentle ramp you can sail up. With &auto the script holds gear 2 straight ahead onto the island; its palms are breakable like any other.',
+  { name: 'island-green', description: 'A green island in the desert: palms and kit trees, bushes, flowers, orange boulders and a gentle ramp you can sail up. With &auto the script holds gear 2 straight ahead onto the island; its palms are breakable like any other.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'green', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'island-rock', description: 'A rock island in the desert: a cluster of giant rocks (the rock models scaled 10x) inside a rocky wall of big rocks with one or two gaps. You start in line with a gap; with &auto the script holds gear 2 straight ahead through it into the walled area, where the giant rocks stop it. Hit the wall elsewhere, or the giant rocks, and you stop.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'rock', gear: 2, speed: 8, script: () => none, seconds: 25 },

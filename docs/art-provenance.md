@@ -77,6 +77,38 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (70), in `public/asse
 - bottle.glb
 - bottle-large.glb
 
+## Kenney Nature Kit (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-nature-kit.txt`.
+Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (27), in `public/assets/models/`:
+
+- nature-tree_default.glb
+- nature-tree_oak.glb
+- nature-tree_detailed.glb
+- nature-tree_fat.glb
+- nature-tree_tall.glb
+- nature-tree_pineRoundA.glb
+- nature-tree_pineRoundB.glb
+- nature-tree_pineRoundC.glb
+- nature-tree_pineTallA.glb
+- nature-tree_pineTallB.glb
+- nature-tree_palmTall.glb
+- nature-tree_palmDetailedTall.glb
+- nature-tree_palmBend.glb
+- nature-plant_bush.glb
+- nature-plant_bushDetailed.glb
+- nature-plant_bushLarge.glb
+- nature-plant_bushSmall.glb
+- nature-flower_purpleA.glb
+- nature-flower_redA.glb
+- nature-flower_yellowA.glb
+- nature-grass_large.glb
+- nature-rock_largeA.glb
+- nature-rock_largeB.glb
+- nature-rock_largeC.glb
+- nature-rock_tallA.glb
+- nature-rock_tallB.glb
+- nature-rock_tallC.glb
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (73), in `public/assets/ui/`:
 

@@ -25,7 +25,7 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
   const where = new Map<Placed, { set: InstancedMesh3DType; index: number }>()
   for (const [name, list] of byModel) {
     const entry = catalog.get(name)
-    const set = new InstancedMesh3D(entry.mesh, list.length, catalog.texture)
+    const set = new InstancedMesh3D(entry.mesh, list.length, entry.texture)
     let reach = 0
     const meshRadius = entry.mesh.computeRadius()
     list.forEach((p, i) => {

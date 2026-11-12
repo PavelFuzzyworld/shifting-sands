@@ -59,6 +59,7 @@ describe('props: layout', () => {
     for (const seed of [1, 2]) {
       const c = getWorld(seed).villages.map((v) => v.village)
       const tiles = TILES.flatMap((tx) => TILES.map((tz) => layoutTile(seed, tx, tz, c)))
+      const ik = islandKeys(seed) // built once per seed (it was rebuilt for every pair: too slow once the green islands got their kit props)
       const byKey = new Map(tiles.map((t) => [t.key, t]))
       for (const t of tiles)
         for (let dx = -1; dx <= 1; dx++)
@@ -67,7 +68,7 @@ describe('props: layout', () => {
             if (!o) continue
             for (const p of t.props) for (const q of o.props) {
               if (p === q || sameIsland(seed, p, q)) continue // both are props of one island: its ring rocks overlap their neighbours by up to 28 % (islands.test.ts)
-              if (islandKeys(seed).has(`${p.model},${p.x},${p.z}`) && islandKeys(seed).has(`${q.model},${q.x},${q.z}`)) continue // both are island props: an island's big rocks overlap on purpose (wall, boulders) and may straddle tiles
+              if (ik.has(`${p.model},${p.x},${p.z}`) && ik.has(`${q.model},${q.x},${q.z}`)) continue // both are island props: an island's big rocks overlap on purpose (wall, boulders) and may straddle tiles
               expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.model} vs ${q.model}`).toBeGreaterThanOrEqual(spacingRadius(p.model) * (p.scale ?? 1) + spacingRadius(q.model) * (q.scale ?? 1) - 1e-9)
             }
           }
@@ -94,7 +95,7 @@ describe('props: layout', () => {
       if (t.kind === 'rocks' || t.kind === 'rocksSand') expect(t.y).toBeLessThanOrEqual(h - 0.1 + 1e-9)
       else {
         expect(t.y).toBeLessThanOrEqual(h + 0.05) // palms, grass and patches sink a little into the lowest ground of their foot / footprint
-        expect(t.y).toBeGreaterThanOrEqual(h - (t.kind === 'palm' ? 0.6 : 0.5 * MODEL_FOOTPRINTS[t.model]!.size[1]) - 1e-9)
+        expect(t.y).toBeGreaterThanOrEqual(h - (t.kind === 'palm' ? 0.6 : 0.5 * MODEL_FOOTPRINTS[t.model]!.size[1] * (t.scale ?? 1)) - 1e-9)
       }
     }
   })
@@ -130,8 +131,8 @@ describe('props: layout', () => {
   it('only rocks and palm trunks are solid: one collider each, none for grass and patches', () => {
     for (const t of allTiles()) {
       const solid = t.props.filter((p) => solidPart(p.model))
-      expect(t.colliders).toHaveLength(solid.reduce((n, p) => n + (p.scale ? MOUND_CIRCLES : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228)
-      for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-'))
+      expect(t.colliders).toHaveLength(solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? MOUND_CIRCLES : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228)
+      for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_'))
     }
     expect(solidPart('grass')).toBeUndefined()
     expect(solidPart('patch-sand')).toBeUndefined()
