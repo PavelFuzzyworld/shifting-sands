@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, freeFraction, layered } from '../src/sim/collision.ts'
-import { getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockSolidRadius } from '../src/sim/islands.ts'
+import { getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
+import { MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
 import { clearPropStream, layoutTile, newPropStream, spacingRadius, updatePropStream } from '../src/sim/props.ts'
 import { cellColors } from '../src/sim/mapView.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
@@ -36,7 +37,7 @@ describe('islands: placement', () => {
         for (const v of villages) expect(Math.hypot(v.cx - i.x, v.cz - i.z)).toBeGreaterThanOrEqual(150)
         for (const o of islands) if (o !== i) expect(Math.hypot(o.x - i.x, o.z - i.z)).toBeGreaterThanOrEqual(200)
         expect(Math.max(Math.abs(i.x), Math.abs(i.z)) + islandReach(i)).toBeLessThanOrEqual(HALF - TUNING.world.rimWidth)
-        expect(i.radius).toBeGreaterThanOrEqual(i.kind === 'rock' ? 72 : 18); expect(i.radius).toBeLessThanOrEqual(i.kind === 'rock' ? 86 : 40)
+        expect(i.radius).toBeGreaterThanOrEqual(i.kind === 'rock' ? 96 : 18); expect(i.radius).toBeLessThanOrEqual(i.kind === 'rock' ? 108 : 40)
         expect(i.height).toBeGreaterThanOrEqual(3); expect(i.height).toBeLessThanOrEqual(6)
         expect(i.gaps.length).toBe(i.kind === 'rock' ? (i.gaps.length === 2 ? 2 : 1) : 0)
       }
@@ -127,34 +128,75 @@ describe('islands: ground', () => {
 })
 
 describe('islands: props', () => {
-  it('every rock island (seeds 1-60) has a continuous wall of big sand rocks: each declared gap is open (>= 6 m between colliders), no other hole the hull could slip through (< 4.4 m), the rocks overlap and vary', () => {
+  it('every rock island (seeds 1-60) has a continuous wall of big sand rocks: each declared gap is open (a hull circle of 2.2 m passes through exactly the declared gaps, along a line out from the middle, and the free width is about the declared one), the rocks vary', () => {
     let checked = 0
     for (let seed = 1; seed <= 60; seed++)
       for (const i of placeIslands(seed).filter((o) => o.kind === 'rock')) {
         const R = i.radius * 0.9
         const wall = islandProps(i).filter((p) => p.role === 'wall')
-          .map((p) => ({ a: Math.atan2(p.z - i.z, p.x - i.x), r: rockSolidRadius(p.model, p.scale!), x: p.x, z: p.z, scale: p.scale!, d: Math.hypot(p.x - i.x, p.z - i.z), model: p.model }))
-          .sort((p, q) => p.a - q.a)
         expect(wall.length, `seed ${seed} island ${i.index}`).toBeGreaterThan(5)
         for (const w of wall) {
-          expect(w.scale).toBeGreaterThanOrEqual(TUNING.islands.wallScaleMin); expect(w.scale).toBeLessThanOrEqual(TUNING.islands.wallScaleMax)
-          expect(Math.abs(w.d - R)).toBeLessThanOrEqual(R * TUNING.islands.wallJitter + 1e-6)
+          const d = Math.hypot(w.x - i.x, w.z - i.z)
+          expect(w.scale!).toBeGreaterThanOrEqual(TUNING.islands.wallScaleMin); expect(w.scale!).toBeLessThanOrEqual(TUNING.islands.wallScaleMax)
+          expect(Math.abs(d - R)).toBeLessThanOrEqual(R * TUNING.islands.wallJitter + 1e-6)
           expect(w.model).toMatch(/^rocks-sand-/)
         }
-        expect(new Set(wall.map((w) => Math.round(w.d))).size, 'the radius is jittered').toBeGreaterThan(3)
-        const holes = wall.map((p, k) => { const q = wall[(k + 1) % wall.length]!; return Math.hypot(q.x - p.x, q.z - p.z) - p.r - q.r })
-        const open = holes.filter((h) => h >= 6)
-        expect(open.length, `seed ${seed} island ${i.index}: openings ${holes.map((h) => h.toFixed(1))}`).toBe(i.gaps.length)
-        for (const [k, h] of holes.entries()) if (h >= 6) expect(h, `seed ${seed} island ${i.index}: opening ${k} is wider than declared`).toBeLessThanOrEqual(Math.max(...i.gaps.map((g) => g.w)) + 8)
-        for (const h of holes) if (h < 6) expect(h, `seed ${seed} island ${i.index} hull-sized hole`).toBeLessThan(4.4)
-        expect(holes.filter((h) => h < 0).length, 'neighbours overlap heavily').toBeGreaterThan(wall.length / 2)
-        for (const g of i.gaps) { // no rock's collider reaches into a declared gap
-          for (const w of wall) expect(Math.abs(Math.atan2(Math.sin(w.a - g.a), Math.cos(w.a - g.a))) * R, `seed ${seed} island ${i.index}: a rock in a gap`).toBeGreaterThanOrEqual(g.w / 2 + w.r - 1)
+        expect(new Set(wall.map((w) => Math.round(Math.hypot(w.x - i.x, w.z - i.z)))).size, 'the radius is jittered').toBeGreaterThan(3)
+        // the colliders of the wall: the circles of every rock (they hug the mounds' outlines)
+        const circles = wall.flatMap((w) => moundOf(w.model, w.scale!).circles.map((c) => ({ x: w.x + c.x, z: w.z + c.z, r: c.r })))
+        // scan lines out from the middle across the wall: a line is clear when a 2.2 m hull circle fits along all of it
+        const clear: number[] = []
+        const step = 0.5 / R
+        for (let a = 0; a < 2 * Math.PI; a += step) {
+          const ux = Math.cos(a), uz = Math.sin(a)
+          let ok = true
+          for (let rad = R - 70; rad <= R + 70 && ok; rad += 1.5) { const x = i.x + ux * rad, z = i.z + uz * rad; ok = circles.every((c) => Math.hypot(x - c.x, z - c.z) >= c.r + 2.2) }
+          clear.push(ok ? a : -1)
+        }
+        // group the clear lines into openings (start the scan at a blocked line so none wraps round)
+        const b0 = clear.findIndex((a) => a < 0)
+        const rot = [...clear.slice(b0), ...clear.slice(0, b0)].map((a) => (a < 0 ? -1 : 1))
+        const openings: { from: number; to: number }[] = []
+        rot.forEach((a, k) => { if (a >= 0) { if (k === 0 || rot[k - 1]! < 0) openings.push({ from: k, to: k }); else openings[openings.length - 1]!.to = k } })
+        for (const o of openings) { o.from *= step; o.to *= step }
+        expect(openings.length, `seed ${seed} island ${i.index}: hull-sized openings`).toBe(i.gaps.length)
+        for (const o of openings) {
+          const width = (o.to - o.from) * R + 4.4 // the free width of the opening between the circles, about
+          expect(width, `seed ${seed} island ${i.index}: an opening is much wider than declared`).toBeLessThanOrEqual(Math.max(...i.gaps.map((g) => g.w)) + 9)
+          expect(width, `seed ${seed} island ${i.index}: an opening is too narrow`).toBeGreaterThanOrEqual(Math.min(...i.gaps.map((g) => g.w)) - 6)
+        }
+        for (const g of i.gaps) { // the middle of a declared gap is at least half its width from every circle
+          const gx = i.x + Math.cos(g.a) * R, gz = i.z + Math.sin(g.a) * R
+          for (const c of circles) expect(Math.hypot(gx - c.x, gz - c.z) - c.r, `seed ${seed} island ${i.index}: a rock in a gap`).toBeGreaterThanOrEqual(g.w / 2 - 2.5)
         }
         checked++
       }
-    expect(checked).toBeGreaterThan(80)
-  })
+    expect(checked).toBeGreaterThan(60) // bigger rock islands leave room for fewer islands: about 75 over seeds 1-60
+  }, 120000)
+  it('every rock island of seeds 1-300 has the free width across each declared gap at least 6 m at every depth of the wall (layout only; the circles of the wall rocks, lines parallel to the gap\'s tangent from 60 m inside to 60 m outside)', () => {
+    let gaps = 0, narrowest = Infinity
+    for (let seed = 1; seed <= 300; seed++)
+      for (const i of placeIslands(seed).filter((o) => o.kind === 'rock')) {
+        const R = i.radius * 0.9
+        const circles = islandProps(i).filter((p) => p.role === 'wall').flatMap((w) => moundOf(w.model, w.scale!).circles.map((c) => ({ x: w.x + c.x, z: w.z + c.z, r: c.r })))
+        for (const g of i.gaps) {
+          const ux = Math.cos(g.a), uz = Math.sin(g.a), tx = -uz, tz = ux
+          const gcx = i.x + ux * R, gcz = i.z + uz * R, near = circles.filter((c) => Math.hypot(c.x - gcx, c.z - gcz) < c.r + 110) // only the circles that can matter
+          for (let depth = -60; depth <= 60; depth += 3) { // a line parallel to the tangent, `depth` m outside the wall's circle: the free stretch round the gap's middle
+            const cx = i.x + ux * (R + depth), cz = i.z + uz * (R + depth)
+            let lo = 0, hi = 0
+            const blocked = (d: number): boolean => near.some((c) => Math.hypot(cx + tx * d - c.x, cz + tz * d - c.z) < c.r)
+            for (let d = 0; d > -40 && !blocked(d); d -= 0.5) lo = -d
+            for (let d = 0; d < 40 && !blocked(d); d += 0.5) hi = d
+            narrowest = Math.min(narrowest, lo + hi)
+            if (lo + hi < 6 - 1e-9) expect(lo + hi, `seed ${seed} island ${i.index}: free width across a gap at depth ${depth}`).toBeGreaterThanOrEqual(6)
+          }
+          gaps++
+        }
+      }
+    expect(gaps).toBeGreaterThan(300)
+    expect(narrowest).toBeGreaterThanOrEqual(6)
+  }, 120000)
   it('each prop sits inside its own props tile, small props do not overlap, and the scatter stays out of the islands', () => {
     for (const seed of [1, 2, 3]) {
       const centres = getWorld(seed).villages.map((v) => v.village)
@@ -184,12 +226,12 @@ describe('islands: props', () => {
         const big = islandProps(i).filter((p) => p.role === 'giant')
         expect(big.length, `seed ${seed} island ${i.index}`).toBeGreaterThanOrEqual(2); expect(big.length).toBeLessThanOrEqual(3)
         const main = big[0]!
-        expect(main.scale!).toBeGreaterThanOrEqual(9); expect(main.scale!).toBeLessThanOrEqual(TUNING.islands.giantScaleMax)
+        expect(main.scale!).toBeGreaterThanOrEqual(TUNING.islands.giantScaleMin); expect(main.scale!).toBeLessThanOrEqual(TUNING.islands.giantScaleMax)
         expect([main.x, main.z]).toEqual([i.x, i.z])
         const t = layoutTile(seed, Math.floor(i.x / T), Math.floor(i.z / T), centres)
-        const solid = t.colliders.filter((c) => Math.hypot(c.x - i.x, c.z - i.z) < 1 && c.kind === 'rock')
-        expect(solid.length).toBe(1)
-        expect(solid[0]!.r).toBeGreaterThan(12) // a footprint, not a small rock's 1.7 m
+        const solid = t.colliders.filter((c, k) => t.solidProps[k] === t.props.find((q) => q.scale === main.scale) && c.kind === 'rock')
+        expect(solid.length).toBe(MOUND_CIRCLES) // the circles that hug its mound's outline
+        expect(Math.max(...solid.map((c) => c.r))).toBeGreaterThan(12) // a footprint, not a small rock's 1.7 m
         expect(t.props.find((p) => p.scale === main.scale)).toBeDefined()
         expect(main.model).toMatch(/^rocks-sand-/)
       }
@@ -201,7 +243,7 @@ describe('islands: props', () => {
         const ps = islandProps(i)
         const giants = ps.filter((p) => p.role === 'giant'), wall = ps.filter((p) => p.role === 'wall')
         for (const b of giants) for (const r of wall)
-          expect(Math.hypot(b.x - r.x, b.z - r.z) - rockSolidRadius(b.model, b.scale!) - rockSolidRadius(r.model, r.scale!), `seed ${seed} island ${i.index}: giant to wall`).toBeGreaterThanOrEqual(4.4)
+          expect(Math.hypot(b.x - r.x, b.z - r.z) - rockFootRadius(b.model, b.scale!) - rockFootRadius(r.model, r.scale!), `seed ${seed} island ${i.index}: giant to wall`).toBeGreaterThanOrEqual(4.4)
         for (const pt of ps.filter((p) => p.kind === 'patchSand')) for (const b of giants)
           expect(Math.hypot(pt.x - b.x, pt.z - b.z), `seed ${seed} island ${i.index}: patch on a boulder`).toBeGreaterThan(spacingRadius(b.model) * b.scale!)
       }
@@ -299,7 +341,7 @@ describe('camera occlusion (freeFraction)', () => {
     expect(freeFraction(h, 0, 0, 0, 0, 5, 60, 5, 2) * 60).toBeCloseTo(18, 5)
     expect(freeFraction(h, 0, 0, 30, 0, 5, 90, 5, 2)).toBe(0)
   })
-  it('every big rock (scattered, wall, giants) that layoutTile makes is a collider the camera test sees: radius = rockSolidRadius, with a top', () => {
+  it('every big rock (scattered, wall, giants) that layoutTile makes is a collider the camera test sees: radius = rockFootRadius (rock + mound), with a top that includes the mound', () => {
     let seen = 0
     for (const seed of [1, 2]) {
       const centres = getWorld(seed).villages.map((v) => v.village)
@@ -308,7 +350,8 @@ describe('camera occlusion (freeFraction)', () => {
         t.solidProps.forEach((p, k) => {
           if (!p.scale) return
           const c = t.colliders[k]!
-          expect(c.r).toBeCloseTo(rockSolidRadius(p.model, p.scale), 9)
+          expect(Math.hypot(c.x - p.x, c.z - p.z) + c.r).toBeLessThanOrEqual(rockFootRadius(p.model, p.scale) + 1e-9) // each circle lies inside the rock's foot disc
+          expect(rockFootRadius(p.model, p.scale)).toBeGreaterThanOrEqual(rockSolidRadius(p.model, p.scale))
           expect(c.top!).toBeCloseTo(p.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale, 9)
           const hash = buildHash([c])
           if (c.r >= TUNING.camera.occlusionMinRadius) { expect(freeFraction(hash, c.x - c.r - 30, c.top! - 1, c.z, c.x, c.top! - 1, c.z, TUNING.camera.occlusionMinRadius, 2)).toBeLessThan(1); seen++ }
@@ -349,8 +392,9 @@ describe('scattered rocks (Pavel 2026-11-11: only large, sand-coloured)', () => 
           const r = spacingRadius(p.model) * p.scale!
           expect(p.x - r).toBeGreaterThanOrEqual(tx * T - 1e-9); expect(p.x + r).toBeLessThanOrEqual((tx + 1) * T + 1e-9)
           expect(p.z - r).toBeGreaterThanOrEqual(tz * T - 1e-9); expect(p.z + r).toBeLessThanOrEqual((tz + 1) * T + 1e-9)
-          const k = t.solidProps.indexOf(p)
-          expect(t.colliders[k]!.r).toBeCloseTo(rockSolidRadius(p.model, p.scale!), 9)
+          const mine = t.colliders.filter((_, k) => t.solidProps[k] === p)
+          expect(mine).toHaveLength(MOUND_CIRCLES)
+          for (const c of mine) expect(Math.hypot(c.x - p.x, c.z - p.z) + c.r).toBeLessThanOrEqual(rockFootRadius(p.model, p.scale!) + 1e-9)
           n++
         }
       }

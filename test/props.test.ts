@@ -3,6 +3,7 @@ import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, hullCentres, layered, nearby, removeColliders } from '../src/sim/collision.ts'
 import { PROP_KINDS, PROP_MODELS, densityAt, isClear, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream, clearPropStream, type PropKind, type PropTile } from '../src/sim/props.ts'
 import { getIslands, islandProps } from '../src/sim/islands.ts'
+import { MOUND_CIRCLES } from '../src/sim/mounds.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { forward, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { SCENES, runScene, sceneByName } from '../src/sim/testScenes.ts'
@@ -129,7 +130,7 @@ describe('props: layout', () => {
   it('only rocks and palm trunks are solid: one collider each, none for grass and patches', () => {
     for (const t of allTiles()) {
       const solid = t.props.filter((p) => solidPart(p.model))
-      expect(t.colliders).toHaveLength(solid.length)
+      expect(t.colliders).toHaveLength(solid.reduce((n, p) => n + (p.scale ? MOUND_CIRCLES : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228)
       for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-'))
     }
     expect(solidPart('grass')).toBeUndefined()
@@ -153,7 +154,7 @@ describe('props: density per biome', () => {
   }
   it('badlands are rocky, green has palms, grass and green patches, flats have sand patches, dunes are sparse', () => {
     const c = counts()
-    expect(c.badlands.rocks).toBeGreaterThan(8) // sparse, large rocks (4-10x)
+    expect(c.badlands.rocks).toBeGreaterThan(5) // sparse, large rocks (4-10x), each claiming its mound's disc (Q228: was > 8 before the mounds)
     expect(TUNING.props.densityBadlands[1]).toBeGreaterThan(TUNING.props.densityDunes[0]!) // the badlands are the rockiest (counts depend on how much pure ground each biome has)
     expect(c.green.palm).toBeGreaterThan(10)
     expect(c.green.grass).toBeGreaterThan(100)

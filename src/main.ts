@@ -17,7 +17,9 @@ import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns }
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { freeFraction, layered, type ColliderHash } from './sim/collision.ts'
+import { layered, type ColliderHash } from './sim/collision.ts'
+import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
+import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { PROP_MODELS, clearPropStream, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
 import { fell, regrow, type Felled } from './sim/trees.ts'
@@ -123,7 +125,7 @@ function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   if (!propStream || !catalog) return
   const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled)
   for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
-  for (const t of built) if (t.props.length) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, t.props)) }
+  for (const t of built) if (t.props.length) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, [...t.props, ...t.mounds])) }
 }
 /** Fells the palms the hull tore down this tick: the colliders and instances go, a burst of debris, the player feels a crunch, and the save is due. */
 function fellBroken(): void {
@@ -276,7 +278,7 @@ const closeMap = (): void => { if (pause.map) toggleMap(pause) }
 
 /** Switches to a test scene (or back to free sailing with undefined) without reloading the page. */
 let fovNow: number | undefined // the smoothed field of view (deg); undefined = take the next target at once (scene change, camera snap)
-let occl = 1 // share of the camera pole left after the occlusion pull-in (1 = none); reset with the lift
+const occlusion = newOcclusion() // share of the camera pole left after the occlusion pull-in (src/sim/cameraOcclusion.ts); reset with the lift
 let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
 function loadScene(next: Scene | undefined): void {
   SCENE = next
@@ -286,7 +288,7 @@ function loadScene(next: Scene | undefined): void {
   setVillage(next, false) // pads first: a scene's start may probe the ground
   Object.assign(sim, next ? sceneStart(next) : freeStart())
   lift = 0
-  occl = 1
+  occlusion.occl = 1
   fovNow = undefined
   resetShipLanterns()
   updateVillageSets() // the models are built once, at the new start
@@ -324,7 +326,7 @@ async function gameInit(): Promise<void> {
   setGamepadDirectionEmulateStick(false) // the D-pad zooms; it must not replace the left stick
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns() }
+  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowMapSize = TUNING.render.shadowMapSize
@@ -352,13 +354,7 @@ async function gameInit(): Promise<void> {
     place()
     const p = render3D.camera.pos
     // Giant rocks between the ship and the camera: pull the camera in to just before them (fast), release slowly; the lift below then keeps it above the ground.
-    if (colliders) {
-      const pv = cam.pivot, K = TUNING.camera
-      const len = Math.hypot(p.x - pv.x, p.z - pv.z)
-      const free = len > 1e-3 ? Math.max(K.occlusionMinDistance / Math.hypot(p.x - pv.x, p.y - pv.y, p.z - pv.z), freeFraction(colliders, pv.x, pv.y, pv.z, p.x, p.y, p.z, K.occlusionMinRadius, K.occlusionMargin)) : 1
-      occl = free < occl ? occl + (free - occl) * (1 - Math.exp(-1 / 60 / K.occlusionPull)) : occl + (Math.min(1, free) - occl) * (1 - Math.exp(-1 / 60 / K.occlusionRelease))
-      if (occl < 0.999) { p.x = pv.x + (p.x - pv.x) * occl; p.y = pv.y + (p.y - pv.y) * occl; p.z = pv.z + (p.z - pv.z) * occl }
-    }
+    if (occludeCamera(colliders, occlusion, cam.pivot, p)) render3D.camera.lookAt(cam.pivot) // the pull-in changes the angle: keep looking at the ship
     const need = Math.max(0, heightAt(SEED, p.x, p.z) + TUNING.camera.groundClearance - p.y)
     lift = need >= lift ? need : lift + (need - lift) * (1 - Math.exp(-1 / 60 / TUNING.camera.liftRelease)) // up at once (never inside the ground), down slowly
     if (lift > 0.001) {
@@ -396,6 +392,8 @@ async function gameInit(): Promise<void> {
     /** For checks: the drawn chunk mesh's height at (x, z) against the exact `heightAt` there, and the prop tiles' palm foot heights near it. */
     groundCheck: (x: number, z: number) => ({ mesh: chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`)?.getHeight(x, z), exact: heightAt(SEED, x, z) }),
     propsNear: (x: number, z: number, r: number) => [...(propStream?.tiles.values() ?? [])].flatMap((t) => t.props).filter((p) => Math.hypot(p.x - x, p.z - z) < r).map((p) => ({ model: p.model, x: p.x, y: p.y, z: p.z })),
+    debugView: (on: boolean) => { forceDebugView = on },
+    /** For checks: where the ship is stopped relative to the circles. */
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
@@ -404,7 +402,7 @@ async function gameInit(): Promise<void> {
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
     advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
-    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occl = 1; cam.snap() },
+    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
   }
 }
 
@@ -477,6 +475,7 @@ function readControls(): Frame {
     brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), // L2 / Down, S, Space
   }
 }
+let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let showControlsDebug = false // the controls panel shows the debug rows while debug mode is held
 
 /** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
@@ -487,7 +486,7 @@ function updateShipLanternsNow(dt: number): void {
 function gameUpdate(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   const act = decide(readControls())
-  showControlsDebug = act.mode === 'debug'
+  showControlsDebug = act.mode === 'debug' || forceDebugView
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`), info (Share / I).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
@@ -550,7 +549,7 @@ function gameUpdate(): void {
     const w = windNow(), [fx, fz] = forward(sim.heading)
     rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime)
   }
-  if (act.resetCamera) { cam.yaw = sim.heading; lift = 0; occl = 1; cam.snap() } // R1 / R: back behind the ship
+  if (act.resetCamera) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R1 / R: back behind the ship
   const look = gamepadStick(1)
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
@@ -682,6 +681,7 @@ function gameRenderPost(): void {
   const lines = [
     `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
+    `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
     gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R1 reset | D-pad up/down zoom | D-pad left ship lanterns | Circle rumble off/on | Triangle controls | Options pause | touchpad map (Circle / touchpad close)  ||  hold L1 (debug): Cross afterburner, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | N ship lanterns | X rumble off/on | C controls | P pause | M map (M / Backspace close)  ||  hold ` (debug): B afterburner, L ludicrous speed, [ ] scene, , . time back/forward, I info',

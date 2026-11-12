@@ -10,6 +10,7 @@
 // the big rocks (wall and giants, `scale` set) are exempt: they belong to the tile of their centre and may straddle its border.
 import { biomeWeightsAt } from './biomes.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { moundExtent, moundOf, moundSupport } from './mounds.ts'
 import type { PropKind } from './props.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
@@ -68,6 +69,17 @@ const spacing = (model: string): number => { const f = MODEL_FOOTPRINTS[model]!;
 /** The solid circle of a big (scaled) rock: giantSolid x the mean footprint side x scale (a small rock's is 0.36, see `solidPart` in props.ts). */
 export const rockSolidRadius = (model: string, scale: number): number => { const f = MODEL_FOOTPRINTS[model]!; return TUNING.islands.giantSolid * (f.size[0] + f.size[2]) / 2 * scale }
 
+/** The disc that holds all the solid circles of a big rock WITH its mound (Q228; the circles hug the mound's visible outline, see mounds.ts): what the tile clamp, the giants' room and the keep-out use. */
+export const rockFootRadius = (model: string, scale: number): number => moundOf(model, scale).bound
+
+/** How far a big rock's circles reach from its centre in direction `ang` (rad): the wall is spaced by it. */
+export const rockExtent = moundExtent
+/** How far a big rock's circles reach along direction `ang` as a plane (the farthest circle point's projection): the wall's gap edges are placed by it, so they hold whatever the rocks' radial jitter. */
+export const rockSupport = moundSupport
+
+/** The largest scale not above `scale` whose foot radius (rock + mound) is at most `maxR`. */
+const fitScale = (model: string, scale: number, maxR: number): number => { let s = scale; while (rockFootRadius(model, s) > maxR && s > 0.5) s *= 0.97; return s }
+
 /** Rocks are only ever drawn large and sand-coloured (Pavel 2026-11-11: the grey models look wrong in the desert; the rock models are mountains). */
 export const ROCK_MODELS = ['rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c'] as const
 const PALM_MODELS = ['palm-straight', 'palm-bend', 'palm-detailed-straight', 'palm-detailed-bend'] as const
@@ -75,7 +87,7 @@ const GRASS_MODELS = ['grass', 'grass-plant', 'grass-patch'] as const
 
 /** How far from an island's centre the random scatter must keep out (m, before the scattered prop's own radius): the plateau plus a margin, and for a rock island the whole wall (its rocks reach past the plateau). */
 export const islandKeepOut = (i: Island): number =>
-  i.kind === 'rock' ? i.radius * 0.9 * (1 + TUNING.islands.wallJitter) + TUNING.islands.wallScaleMax * 2.5 + 6 : i.radius + 6
+  i.kind === 'rock' ? i.radius * 0.9 * (1 + TUNING.islands.wallJitter) + Math.max(...ROCK_MODELS.map((m) => rockFootRadius(m, TUNING.islands.wallScaleMax))) + 6 : i.radius + 6
 
 /** Placement: 8-12 islands, on dunes / flats only, clear of the villages, apart from each other and inside the rim. The first is green and the second rock (every seed has both). Deterministic from the seed; run after the villages so they are unchanged. */
 export function placeIslands(seed: number, villages: readonly { cx: number; cz: number }[] = placeVillages(seed)): Island[] {
@@ -145,48 +157,72 @@ export function islandProps(isl: Island): IslandProp[] {
     const R = isl.radius * 0.9
     const g0 = isl.gaps[0]!
     const K = TUNING.islands
-    const meanSide = (m: string): number => (MODEL_FOOTPRINTS[m]!.size[0] + MODEL_FOOTPRINTS[m]!.size[2]) / 2
     // THE WALL (Pavel 2026-11-11, replacing the ring of small rocks): big sand rocks (scale wallScaleMin..Max) side by side round the plateau,
     // their colliders overlapping, jittered in radius and yaw, so it is a continuous irregular wall; the declared gaps stay open.
-    const draw = (): { model: string; scale: number; r: number } => {
+    // Each rock draws its radial jitter first (j), so its gap-edge position can be solved with it.
+    type WallRock = { model: string; scale: number; j: number }
+    const draw = (): WallRock => {
       const model = pick(ROCK_MODELS), scale = K.wallScaleMin + rng() * (K.wallScaleMax - K.wallScaleMin)
-      return { model, scale, r: rockSolidRadius(model, scale) }
+      return { model, scale, j: rng() }
     }
+    const radOf = (c: WallRock): number => R * (1 + (c.j - 0.5) * 2 * K.wallJitter)
+    // A wall rock at angle th (rad round the island) reaches ahead (toward larger angles) and behind by its circles' extent along the tangent (the spacing of neighbours).
+    const ahead = (c: WallRock, th: number): number => rockExtent(c.model, c.scale, th + Math.PI / 2)
+    const behind = (c: WallRock, th: number): number => rockExtent(c.model, c.scale, th - Math.PI / 2)
+    // A gap's edges: the rock before a gap is placed so that the plane touching its circles (perpendicular to the gap's tangent) is half the gap's width short of the gap's middle,
+    // the rock after it likewise on the other side. The plane, not the ray from the centre, and the rock's own radius: the opening holds whatever the radial jitter.
+    const sinOff = (v: number, c: WallRock): number => Math.asin(Math.max(-1, Math.min(1, v / radOf(c))))
+    const nearEdge = (c: WallRock, g: { a: number; w: number }): number => g.a + sinOff(-g.w / 2 - rockSupport(c.model, c.scale, g.a + Math.PI / 2), c)
+    const farEdge = (c: WallRock, g: { a: number; w: number }): number => g.a + sinOff(g.w / 2 + rockSupport(c.model, c.scale, g.a - Math.PI / 2), c)
     let cur = draw()
-    const limit = g0.a + TAU - g0.w / 2 / R // where the wall must stop: the start of the first gap
-    let theta = g0.a + (g0.w / 2 + cur.r) / R
+    let theta = farEdge(cur, g0)
+    const emit = (c: WallRock, th: number): void => {
+      const rad = radOf(c)
+      out.push({ model: c.model, kind: 'rocksSand', x: isl.x + Math.cos(th) * rad, z: isl.z + Math.sin(th) * rad, yaw: rng() * Math.PI * 2, scale: c.scale, role: 'wall' })
+    }
     for (let guard = 0; guard < 400; guard++) {
-      // A rock whose collider would reach into the other gap is placed exactly at the gap's near edge (if it is before the gap) or at its far edge (if it is past the middle), so each opening is its declared width.
+      // The other gaps stay open: a rock that would reach into one is placed exactly at the gap's near edge (when it falls before the gap's middle),
+      // or, when it falls past the middle, it closes the wall at the near edge and the next rock starts exactly at the far edge.
+      let jumped = false
       for (const g of isl.gaps.slice(1)) {
-        const lo = g.a - (g.w / 2 + cur.r) / R, hi = g.a + (g.w / 2 + cur.r) / R
-        if (theta > lo && theta < hi) theta = theta < g.a ? lo : hi
+        const lo = nearEdge(cur, g), hi = farEdge(cur, g)
+        if (theta > lo && theta < hi) {
+          if (theta < g.a) theta = lo
+          else { emit(cur, lo); cur = draw(); theta = farEdge(cur, g); jumped = true }
+        }
       }
-      const last = theta + cur.r / R >= limit
-      if (last) theta = limit - cur.r / R // the last rock touches the first gap's start edge
-      const rad = R * (1 + (rng() - 0.5) * 2 * K.wallJitter)
-      out.push({ model: cur.model, kind: 'rocksSand', x: isl.x + Math.cos(theta) * rad, z: isl.z + Math.sin(theta) * rad, yaw: rng() * Math.PI * 2, scale: cur.scale, role: 'wall' })
+      if (jumped) continue
+      const stop = nearEdge(cur, g0) + TAU // where this rock would touch the first gap's start edge
+      const last = theta >= stop
+      if (last) theta = stop
+      emit(cur, theta)
       if (last) break
       const next = draw()
-      theta += (cur.r + next.r) * K.wallOverlap / R
+      theta += (ahead(cur, theta) + behind(next, theta)) * K.wallOverlap / R
       cur = next
     }
     // The centrepiece: a giant rock on the plateau's middle (Pavel 2026-11-11: the rock models are mountains), and 1-2 smaller boulders leaning against it
     // (Kenney's sample shows clusters of 2-4). Their colliders end at least 4.4 m (a hull circle) short of the wall's.
-    const room = R * (1 - K.wallJitter) - Math.max(...ROCK_MODELS.map((m) => rockSolidRadius(m, K.wallScaleMax))) - 4.4 - 0.5
+    // The room inside the wall: how far in from the middle the wall's own circles reach at the nearest (each rock's extent toward the middle, its real position).
+    let wallIn = Infinity
+    for (const w of out) if (w.role === 'wall') wallIn = Math.min(wallIn, Math.hypot(w.x - isl.x, w.z - isl.z) - rockExtent(w.model, w.scale!, Math.atan2(isl.z - w.z, isl.x - w.x)))
+    const room = wallIn - 4.4 - 0.5
     const gm = pick(ROCK_MODELS)
-    const gScale = Math.min(K.giantScaleMin + rng() * (K.giantScaleMax - K.giantScaleMin), K.giantRingShare * R / spacing(gm), room / (K.giantSolid * meanSide(gm)))
+    const want = Math.min(K.giantScaleMin + rng() * (K.giantScaleMax - K.giantScaleMin), K.giantRingShare * R / spacing(gm))
+    // leave the patch band free, but never shrink the giant below its minimum scale if that still fits the room
+    const gScale = Math.max(fitScale(gm, want, room - K.patchBand), Math.min(fitScale(gm, want, room), K.giantScaleMin))
     out.push({ model: gm, kind: 'rocksSand', x: isl.x, z: isl.z, yaw: rng() * Math.PI * 2, scale: gScale, role: 'giant' })
-    let patchFrom = gScale * spacing(gm) + 3
+    let patchFrom = rockFootRadius(gm, gScale) + 1.5 // the sand patches stand between the giants' mounds and the wall's (they may touch them: both are sand)
     for (let c = 1 + Math.floor(rng() * 2), tries = 0; c > 0 && tries < 8; tries++) {
       const cm = pick(ROCK_MODELS), a = rng() * Math.PI * 2, yaw = rng() * Math.PI * 2
       const d = gScale * spacing(gm) * 0.66
-      const cs = Math.min(gScale * (0.5 + rng() * 0.17), (room - d) / (K.giantSolid * meanSide(cm)))
+      const cs = fitScale(cm, gScale * (0.5 + rng() * 0.17), room - d)
       if (cs < gScale * 0.35 || isl.gaps.some((g) => Math.abs(angDiff(a, g.a)) < 0.7)) continue
       out.push({ model: cm, kind: 'rocksSand', x: isl.x + Math.cos(a) * d, z: isl.z + Math.sin(a) * d, yaw, scale: cs, role: 'giant' })
-      patchFrom = Math.max(patchFrom, d + spacing(cm) * cs + 3) // the sand patches keep clear of every boulder
+      patchFrom = Math.max(patchFrom, d + rockFootRadius(cm, cs) + 1.5) // ... and of every boulder
       c--
     }
-    const patchTo = room - 2
+    const patchTo = room + 1
     if (patchTo > patchFrom + 4) scatter(Math.round(isl.radius / 8), patchTo, () => ({ model: rng() < 0.5 ? 'patch-sand' : 'patch-sand-foliage', kind: 'patchSand' }), patchFrom)
   } else {
     scatter(Math.round(isl.radius / 5), isl.radius * 0.8, () => ({ model: pick(PALM_MODELS), kind: 'palm' }))

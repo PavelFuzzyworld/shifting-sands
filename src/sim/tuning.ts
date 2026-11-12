@@ -128,6 +128,13 @@ export const TUNING = {
     /** Scattered rocks are only ever LARGE (Pavel 2026-11-11: small rocks look odd; the rock models are mountains): each is scaled by a random factor in this range, so they are sparse landmarks (see the densities below). */
     rockScaleMin: 4,
     rockScaleMax: 10,
+    /** Rock mounds (Q228, src/sim/mounds.ts): every big rock stands on 1..moundMaxLayers sand patches (one more layer per moundScalePerLayer of rock scale above rockScaleMin). The bottom patch's farthest outline point is moundBase x the rock's spacing radius from its middle; each layer above is moundTaper smaller and offset by up to moundOffset of the base radius; the bottom one is buried moundBury of its height in the lowest ground of its footprint; the rock's collider hugs the mound's outline (8 circles). */
+    moundMaxLayers: 4,
+    moundScalePerLayer: 2.5,
+    moundBase: 1.4,
+    moundTaper: 0.12,
+    moundOffset: 0.06,
+    moundBury: 0.25,
     /** How many of each kind there are per tile (192 x 192 m) where the biome is fully that one (they fade with the biome weights). Order of kinds: rocksSand, rocks, palm, grass, patchSand, patchGrass (see PROP_KINDS in src/sim/props.ts). Where the space runs out (props never overlap) there are fewer. */
     densityDunes: [0.8, 0, 0.6, 0, 0, 0] as readonly number[],
     densityFlats: [0.5, 0, 0, 0, 10, 0] as readonly number[],
@@ -185,14 +192,16 @@ export const TUNING = {
     radiusMin: 18,
     radiusMax: 40,
     /** A rock island is bigger: plateau radius range (m). Its centrepiece is a GIANT rock (the rock models are really mountains: Pavel 2026-11-11), scaled giantScaleMin..giantScaleMax times (less if it would not fit: its footprint stays within giantRingShare of the wall's radius), surrounded by the wall. */
-    rockRadiusMin: 72,
-    rockRadiusMax: 86,
+    rockRadiusMin: 96,
+    rockRadiusMax: 108,
     giantScaleMin: 10,
     giantScaleMax: 14,
     giantRingShare: 0.55,
     /** The solid circle of a giant rock is this share of its mean footprint side x scale (small rocks use 0.36). */
     giantSolid: 0.4,
-    /** The wall of a rock island (replaces the ring of small rocks, Pavel 2026-11-11): big rocks scaled wallScaleMin..wallScaleMax, side by side with their colliders overlapping (wallOverlap = centre distance as a share of the two collider radii), the radius jittered by +-wallJitter of the wall's radius. */
+    /** A band (m) of the plateau between the giants' colliders and the wall's is kept for sand patches: a giant that would leave less is scaled down (only on the smaller plateaus). */
+    patchBand: 6,
+    /** The wall of a rock island (replaces the ring of small rocks, Pavel 2026-11-11): big rocks scaled wallScaleMin..wallScaleMax, side by side with their colliders overlapping (wallOverlap = centre distance as a share of the two rocks' circle extents along the wall), the radius jittered by +-wallJitter of the wall's radius. */
     wallScaleMin: 5,
     wallScaleMax: 10,
     wallOverlap: 0.85,
@@ -259,8 +268,11 @@ export const TUNING = {
     occlusionMinRadius: 5,
     occlusionMargin: 2,
     occlusionMinDistance: 8,
-    occlusionPull: 0.08,
+    occlusionPull: 0.05,
     occlusionRelease: 1,
+    /** While pulled in by a rock the camera is at least this many metres above the ship's pivot (fading in with the pull; never applied to the normal camera), and while pulled in by a rock it keeps up to this much height (Q228: it used to dive level with the hull when pulled in to 8 m at the lowest pitch). */
+    occlusionMinHeight: 6,
+    minHeightAboveShip: 3,
   },
   render: {
     /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */

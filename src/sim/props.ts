@@ -10,10 +10,11 @@
 // alone, in any order, from the seed and its tile coordinates only.
 import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
-import { getIslands, islandKeepOut, islandPropsInTile, rockSolidRadius, type Island } from './islands.ts'
+import { getIslands, islandKeepOut, islandPropsInTile, rockFootRadius, type Island } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { applyFelled } from './trees.ts'
-import { stream } from './rng.ts'
+import { hashString, stream } from './rng.ts'
 import { heightAt, plainDunes } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
@@ -39,6 +40,11 @@ export const PROP_MODELS: readonly string[] = [...new Set(PROP_KINDS.flatMap((k)
 
 export interface PropPlacement extends Placed {
   kind: PropKind
+  /** A big rock (Q228): how many tiers of sand patches it stands on, and the world height of the top of its mound (the rock's own y is a little below it). */
+  moundLayers?: number
+  /** How many patch instances that mound has in `PropTile.mounds` (the bottom tier is three patches). */
+  moundPatches?: number
+  moundTop?: number
 }
 
 export interface PropTile {
@@ -46,6 +52,8 @@ export interface PropTile {
   tx: number
   tz: number
   props: PropPlacement[]
+  /** The sand patches of the big rocks' mounds (Q228), bottom layer first per rock: decoration only (the rock's collider covers them), drawn with `props`. */
+  mounds: PropPlacement[]
   colliders: Collider[]
   /** The prop each collider belongs to (same order and length as `colliders`). */
   solidProps: PropPlacement[]
@@ -75,6 +83,15 @@ export function densityAt(seed: number, x: number, z: number, kind: PropKind): n
   return sum
 }
 
+/** The lowest ground under a mound whose bottom patch reaches `F` metres from (x, z): the middle, 8 points at 0.5 F, 12 at 0.75 F and 16 at 0.97 F (the outline is irregular, between 0.6 F and F; probing past a short side only buries the patch more). */
+export function moundGround(seed: number, x: number, z: number, F: number): number {
+  let g = heightAt(seed, x, z)
+  for (let a = 0; a < 8; a++) g = Math.min(g, heightAt(seed, x + Math.cos(a * Math.PI / 4) * 0.5 * F, z + Math.sin(a * Math.PI / 4) * 0.5 * F))
+  for (let a = 0; a < 12; a++) g = Math.min(g, heightAt(seed, x + Math.cos(a * Math.PI / 6) * 0.75 * F, z + Math.sin(a * Math.PI / 6) * 0.75 * F))
+  for (let a = 0; a < 16; a++) g = Math.min(g, heightAt(seed, x + Math.cos(a * Math.PI / 8) * 0.97 * F, z + Math.sin(a * Math.PI / 8) * 0.97 * F))
+  return g
+}
+
 const tileKey = (tx: number, tz: number): string => `${tx},${tz}`
 
 /** Is (x, z) with radius `r` free of villages (their flat pad and its blend) and of the rim ramp? */
@@ -98,6 +115,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const rng = stream(seed, `props:${tx},${tz}`)
   const d = densities()
   const props: PropPlacement[] = []
+  const mounds: PropPlacement[] = []
   const colliders: Collider[] = []
   const solidProps: PropPlacement[] = []
   const taken: { x: number; z: number; r: number }[] = []
@@ -118,10 +136,25 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       : kind === 'palm' ? low(fx, fz, 0.5) - 0.09
       : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), heightAt(seed, x, z) - 0.4 * tall)
     const placed: PropPlacement = scale ? { model, x, y, z, yaw, kind, scale } : { model, x, y, z, yaw, kind }
+    if (scale && (kind === 'rocks' || kind === 'rocksSand')) { // Q228: the rock stands on a mound of sand patches
+      const m = moundOf(model, scale), P = TUNING.props, s0 = m.layers[0]!.scale
+      // The bottom patch sits on the lowest ground of its whole footprint (`moundGround`: the middle and rings of 8, 12 and 16 directions out to its outline's radius, no cap) and is buried a little, so no air shows under its rim.
+      const yb = moundGround(seed, x, z, moundBigRadius(s0)) - P.moundBury * PATCH_HEIGHT * s0
+      for (const l of m.layers) mounds.push({ model: l.model, x: x + l.dx, y: yb + l.dy, z: z + l.dz, yaw: l.yaw, kind: 'patchSand', scale: l.scale })
+      placed.moundLayers = m.tiers
+      placed.moundPatches = m.layers.length
+      placed.moundTop = yb + m.height
+      placed.y = Math.max(y, placed.moundTop - 0.5 * m.lastStep) // on the top platform, a little sunk in it (never lower than on bare ground)
+    }
     props.push(placed)
     if (solid) {
-      solidProps.push(placed)
-      colliders.push({ x: fx, z: fz, r: scale ? rockSolidRadius(model, scale) : solid.r, kind: kind === 'palm' ? 'palm' : 'rock', ...(scale ? { top: y + tall } : {}) })
+      const group = hashString(`${model},${x},${z}`)
+      if (scale) // a big rock: the circles that hug its mound's outline (mounds.ts), all as high as the rock's top
+        for (const c of moundOf(model, scale).circles) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
+      else {
+        solidProps.push(placed)
+        colliders.push({ x: fx, z: fz, r: solid.r, kind: kind === 'palm' ? 'palm' : 'rock' })
+      }
     }
   }
   for (const kind of ORDER) {
@@ -135,7 +168,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       const model = models[Math.floor(rng() * models.length)]!
       const u = rng(), v = rng(), pick = rng(), yaw = rng() * Math.PI * 2, big = TUNING.props.rockScaleMin + rng() * (TUNING.props.rockScaleMax - TUNING.props.rockScaleMin)
       const scale = kind === 'rocks' || kind === 'rocksSand' ? big : undefined // rocks are only ever large
-      const r = spacingRadius(model) * (scale ?? 1)
+      const r = scale ? rockFootRadius(model, scale) : spacingRadius(model) // a big rock claims its collider, which covers its mound: the whole mound stays inside the tile and clear of its neighbours (Q228)
       if (r * 2 >= T) continue
       const x = x0 + r + u * (T - 2 * r), z = z0 + r + v * (T - 2 * r)
       biomeWeightsAt(seed, x, z, w)
@@ -150,7 +183,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
   if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale)
-  return { key: tileKey(tx, tz), tx, tz, props, colliders, solidProps }
+  return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps }
 }
 
 /** The tiles alive around the ship and the colliders of their solid props. */

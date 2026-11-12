@@ -45,7 +45,7 @@ export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
-  { slot: 'l1', label: 'Debug mode (you are holding it)', works: true },
+  { slot: 'l1', label: 'Debug mode (you are holding it): collision circles shown', works: true },
   { slot: 'south', label: 'Afterburner (hold)', works: true },
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },

@@ -15,6 +15,8 @@ export interface Collider {
   kind: ColliderKind
   /** World height of the top of a big rock (its ground y + its model height x scale): the camera is not pulled in by it when the pole passes above (`freeFraction`). Unset = always counts. */
   top?: number
+  /** The circles of one big rock share a group: the ship's hit uses the blend of their normals, so sliding along the rock is smooth across the seams between circles (Q228). */
+  group?: number
 }
 
 export interface ColliderHash {
@@ -112,7 +114,8 @@ export function resolveShip(h: ColliderHash, s: ShipState): number {
     let moved = false
     for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
       const cx = s.x + fx * off, cz = s.z + fz * off
-      for (const o of nearby(h, cx, cz, C.hullRadius)) {
+      const near = nearby(h, cx, cz, C.hullRadius)
+      for (const o of near) {
         const dx = cx - o.x, dz = cz - o.z
         const d = Math.hypot(dx, dz), reach = C.hullRadius + o.r
         if (d >= reach) continue
@@ -123,8 +126,20 @@ export function resolveShip(h: ColliderHash, s: ShipState): number {
           }
           continue
         }
-        const nx = d > 1e-6 ? dx / d : -fx, nz = d > 1e-6 ? dz / d : -fz
-        const pen = reach - d
+        let nx = d > 1e-6 ? dx / d : -fx, nz = d > 1e-6 ? dz / d : -fz
+        let pen = reach - d
+        if (o.group !== undefined) { // one rock's circles: the normal is the penetration-weighted blend of every circle of the group the hull overlaps, the push-out the deepest
+          let bx = 0, bz = 0, deep = 0
+          for (const q of near) {
+            if (q.group !== o.group) continue
+            const qx = cx - q.x, qz = cz - q.z, qd = Math.hypot(qx, qz), qp = C.hullRadius + q.r - qd
+            if (qp <= 0 || qd < 1e-6) continue
+            bx += qx / qd * qp; bz += qz / qd * qp
+            deep = Math.max(deep, qp)
+          }
+          const bl = Math.hypot(bx, bz)
+          if (bl > 1e-9) { nx = bx / bl; nz = bz / bl; pen = deep }
+        }
         s.x += nx * pen
         s.z += nz * pen
         moved = true

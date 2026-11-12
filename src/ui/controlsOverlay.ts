@@ -56,7 +56,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
   const fs = Math.max(14, Math.min(20, 52 * u))
-  if (debug) drawTextScreen('DEBUG (L1 held)', vec2(W / 2, top - 4), fs + 2, new Color(1, 0.8, 0.3), 3, BLACK, 'center')
+  if (debug) drawTextScreen('DEBUG (L1 held): collision circles shown', vec2(W / 2, top - 4), fs + 2, new Color(1, 0.8, 0.3), 3, BLACK, 'center')
   for (const side of [true, false]) {
     const list = rows.filter((r) => r.left === side).sort((a, b) => a.y - b.y || (side ? a.x - b.x : b.x - a.x))
     const span = artH + 30 * u, step = Math.min(fs * 1.7, span / Math.max(1, list.length - 1)), first = top + artH / 2 - ((list.length - 1) * step) / 2
@@ -86,7 +86,7 @@ function drawKeys(W: number, H: number, debug: boolean): void {
   const s = Math.max(0.7, Math.min(1, H / 800))
   const step = 40 * s, colW = 440 * s, top = H - 24 - per * step
   drawRect(vec2(W / 2, top - 6 * s + (per * step + 12 * s) / 2), vec2(colW * cols + 30 * s, per * step + 16 * s), new Color(0.03, 0.04, 0.07, 0.45), 0, false, true)
-  if (debug) drawTextScreen('DEBUG (` held)', vec2(W / 2, top - 22 * s), 20 * s, new Color(1, 0.8, 0.3), 3, BLACK, 'center')
+  if (debug) drawTextScreen('DEBUG (` held): collision circles shown', vec2(W / 2, top - 22 * s), 20 * s, new Color(1, 0.8, 0.3), 3, BLACK, 'center')
   list.forEach((k, i) => {
     const col = Math.floor(i / per), row = i % per
     const a = k.works ? 1 : 0.4, y = top + row * step + step / 2, gx = W / 2 - colW + col * colW + 24 * s
