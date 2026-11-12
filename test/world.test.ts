@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BIOMES, BIOME_COUNT, GRID, biomeSeeds, biomeWeightsAt, dominantBiome } from '../src/sim/biomes.ts'
 import { buildWorld, getWorld, homeWorld, activeVillages, placeVillages, villageNames, biomeSpot, rimSpot } from '../src/sim/world.ts'
+import { islandAt } from '../src/sim/islands.ts'
 import { HOME, homeVillage } from '../src/sim/village.ts'
 import { discover, newDiscovery } from '../src/sim/discovery.ts'
 import { MAX_HEIGHT, heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
@@ -62,7 +63,7 @@ describe('biomes', () => {
     const stats = (b: string) => {
       const hs: number[] = []
       const w = [0, 0, 0, 0]
-      for (let x = -600; x <= 600; x += 8) for (let z = -600; z <= 600; z += 8) { biomeWeightsAt(1, x, z, w); if (w[BIOMES.indexOf(b as never)]! > 0.97) hs.push(heightAt(1, x, z)) }
+      for (let x = -600; x <= 600; x += 8) for (let z = -600; z <= 600; z += 8) { biomeWeightsAt(1, x, z, w); if (w[BIOMES.indexOf(b as never)]! > 0.97 && !islandAt(1, x, z)) hs.push(heightAt(1, x, z)) }
       hs.sort((p, q) => p - q)
       return { n: hs.length, min: hs[0]!, max: hs[hs.length - 1]! }
     }

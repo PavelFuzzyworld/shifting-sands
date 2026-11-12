@@ -125,10 +125,13 @@ export const TUNING = {
     loadRange: 400,
     releaseRange: 500,
     tilesPerFrame: 2,
+    /** Scattered rocks are only ever LARGE (Pavel 2026-11-11: small rocks look odd; the rock models are mountains): each is scaled by a random factor in this range, so they are sparse landmarks (see the densities below). */
+    rockScaleMin: 4,
+    rockScaleMax: 10,
     /** How many of each kind there are per tile (192 x 192 m) where the biome is fully that one (they fade with the biome weights). Order of kinds: rocksSand, rocks, palm, grass, patchSand, patchGrass (see PROP_KINDS in src/sim/props.ts). Where the space runs out (props never overlap) there are fewer. */
-    densityDunes: [4, 0, 0.6, 0, 0, 0] as readonly number[],
-    densityFlats: [2, 0, 0, 0, 10, 0] as readonly number[],
-    densityBadlands: [0, 45, 0, 0, 0, 0] as readonly number[],
+    densityDunes: [0.8, 0, 0.6, 0, 0, 0] as readonly number[],
+    densityFlats: [0.5, 0, 0, 0, 10, 0] as readonly number[],
+    densityBadlands: [0, 5, 0, 0, 0, 0] as readonly number[],
     densityGreen: [0, 0, 10, 110, 0, 12] as readonly number[],
   },
   terrain: {
@@ -175,6 +178,39 @@ export const TUNING = {
     /** The ship must be farther than this (m) from a palm's spot for it to grow back. */
     regrowDistance: 40,
   },
+  islands: {
+    /** Islands in the desert (Q215): fixed by the seed, always there. How many (inclusive range), plateau radius (m) and height (m). Not in the T panel (placement is deterministic from the seed). */
+    countMin: 8,
+    countMax: 12,
+    radiusMin: 18,
+    radiusMax: 40,
+    /** A rock island is bigger: plateau radius range (m). Its centrepiece is a GIANT rock (the rock models are really mountains: Pavel 2026-11-11), scaled giantScaleMin..giantScaleMax times (less if it would not fit: its footprint stays within giantRingShare of the wall's radius), surrounded by the wall. */
+    rockRadiusMin: 72,
+    rockRadiusMax: 86,
+    giantScaleMin: 10,
+    giantScaleMax: 14,
+    giantRingShare: 0.55,
+    /** The solid circle of a giant rock is this share of its mean footprint side x scale (small rocks use 0.36). */
+    giantSolid: 0.4,
+    /** The wall of a rock island (replaces the ring of small rocks, Pavel 2026-11-11): big rocks scaled wallScaleMin..wallScaleMax, side by side with their colliders overlapping (wallOverlap = centre distance as a share of the two collider radii), the radius jittered by +-wallJitter of the wall's radius. */
+    wallScaleMin: 5,
+    wallScaleMax: 10,
+    wallOverlap: 0.85,
+    wallJitter: 0.04,
+    heightMin: 3,
+    heightMax: 6,
+    /** The edge blend is blendBase + blendPerMetre x height wide (m): its steepest slope stays near 0.2-0.3. */
+    blendBase: 30,
+    blendPerMetre: 6,
+    /** The ground's own relief is damped by this share on the plateau (1 = flat), so dunes do not bury the island. */
+    damp: 0.75,
+    /** Centres are at least this far from any village (m, plus the village pad and the island's reach), and from each other (or the two reaches, if larger). */
+    villageClear: 150,
+    spacing: 200,
+    /** A rock island's wall has 1-2 gaps, each this wide (m, min / max; the opening between the wall's colliders): the hull is 4.4 m across (three circles of 2.2 m). */
+    gapMin: 10,
+    gapMax: 14,
+  },
   haptics: {
     /** Master rumble strength 0..1 (0 = off; later a menu setting). */
     master: 1,
@@ -219,12 +255,22 @@ export const TUNING = {
     pitchMax: 1.3,
     /** The camera stays at least this many metres above the ground under it (a dune between it and the ship cannot bury it). */
     groundClearance: 1.5,
+    /** Camera occlusion (Q215): solid colliders of at least this radius (m: the big rocks, scattered ones included; not village walls, towers or palms) between the ship and the camera pull the camera in to just before them (occlusionMargin m clear), never closer than occlusionMinDistance m, unless the pole passes above the rock's top; the pull eases in over occlusionPull s and releases over occlusionRelease s (also the guard against pumping). */
+    occlusionMinRadius: 5,
+    occlusionMargin: 2,
+    occlusionMinDistance: 8,
+    occlusionPull: 0.08,
+    occlusionRelease: 1,
   },
   render: {
     /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */
     shadowRange: 240,
     /** Shadow map size in pixels; raised with the range so shadow edges stay about as sharp (240 / 4096 = 5.9 cm per pixel vs 70 / 2048 = 3.4 cm). */
     shadowMapSize: 4096,
+    /** The engine's shadowBias: a share of the shadow map's depth (2 x shadowRange = 480 m), so the engine default .003 held every shadow 1.4 m back from its caster along the light (palm shadows detached from their trunks: Pavel 2026-11-11). .0006 = 29 cm. Raise it if the ground speckles (shadow acne). T panel. */
+    shadowBias: 0.0006,
+    /** Extra bias with the light near the horizon (dawn, dusk, moonrise): the bias is x (1 + this) at the lowest light and x1 at noon (`shadowBiasFor` in daylight.ts). */
+    shadowBiasLowSun: 1,
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */

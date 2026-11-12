@@ -53,6 +53,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   one('gust', 'strength', 0, 12), one('gust', 'spacing', 100, 600), one('gust', 'speed', 2, 30), one('gust', 'width', 50, 400),
   one('village', 'baseHeight', 0, 10), one('village', 'padRadius', 20, 60), one('village', 'padBlend', 5, 60),
   one('collision', 'speedLossOnHit', 0, 1), one('collision', 'bounce', 0, 1), one('collision', 'fullImpact', 2, 20), one('collision', 'rumbleMin', 0.1, 4),
+  one('render', 'shadowBias', 0, 0.004, 0.0001), one('render', 'shadowBiasLowSun', 0, 4, 0.1),
   one('trees', 'breakSpeed', 0, 15), one('trees', 'slowdown', 0, 0.6), one('trees', 'slowdownTime', 0.05, 1.5), one('trees', 'regrowTime', 10, 1200), one('trees', 'regrowDistance', 10, 150),
   one('haptics', 'master', 0, 1), one('haptics', 'sand', 0, 1), one('haptics', 'slide', 0, 1), one('haptics', 'brake', 0, 1), one('haptics', 'boost', 0, 1), one('haptics', 'slideStart', 0.2, 6),
   { group: 'camera', key: 'camera.invertY' },

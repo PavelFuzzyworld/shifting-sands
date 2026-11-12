@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockColor, clockHours, dayMoments, daylightAt, formatClock, lanternLevel, noonTime, sunHeight, wrapDay, type RGB } from '../src/sim/daylight.ts'
+import { clockColor, clockHours, dayMoments, daylightAt, formatClock, lanternLevel, noonTime, shadowBiasFor, sunHeight, wrapDay, type RGB } from '../src/sim/daylight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { gustAt, windAt, windField } from '../src/sim/wind.ts'
 import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_VILLAGE, distanceLevel, litVillages, villageLightPos } from '../src/sim/lanternLights.ts'
@@ -214,5 +214,15 @@ describe('lanterns and scenes', () => {
     expect(start).toBeLessThan(4.5)
     expect(end).toBeLessThan(start + 1e-6 + 0.2) // the day ends where the next one begins: about 04:00
     expect(end).toBeGreaterThan(3.5)
+  })
+})
+
+describe('shadowBiasFor (shadow bias by light height)', () => {
+  it('is the base at a high sun, grows toward the horizon up to base x (1 + lowSun), and never shrinks', () => {
+    expect(shadowBiasFor(0.0006, 1, [0, 0.85, 0.527])).toBeCloseTo(0.0006, 5) // noon (58 degrees)
+    expect(shadowBiasFor(0.0006, 1, [0, 1, 0])).toBeCloseTo(0.0006, 5) // straight up
+    expect(shadowBiasFor(0.0006, 1, [1, 0.15, 0])).toBeGreaterThan(0.0011) // near the horizon
+    expect(shadowBiasFor(0.0006, 1, [1, 0, 0])).toBeCloseTo(0.0012, 5)
+    expect(shadowBiasFor(0.0006, 0, [1, 0.05, 0])).toBeCloseTo(0.0006, 5) // lowSun 0 turns it off
   })
 })

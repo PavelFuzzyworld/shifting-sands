@@ -180,3 +180,10 @@ export function clockColor(timeOfDay: number): RGB {
   const warm = smooth((0.35 - s) / 0.3), cool = smooth((0 - s) / 0.2)
   return mix3(mix3([1, 1, 1], [1, 0.72, 0.32], warm), [0.55, 0.7, 1], cool)
 }
+
+/** The engine's shadow bias for the light's direction (toward the light): `base` at a high sun (noon: lightDir y about 0.85 of its length), up to base x (1 + lowSun) when the light is near the horizon (sunrise, sunset, the moon's lowest): grazing light makes the ground shadow itself, so it needs a bigger bias. */
+export function shadowBiasFor(base: number, lowSun: number, lightDir: Vec3): number {
+  const len = Math.hypot(lightDir[0], lightDir[1], lightDir[2]) || 1
+  const low = Math.max(0, Math.min(1, (0.85 - lightDir[1] / len) / 0.7))
+  return base * (1 + lowSun * low)
+}

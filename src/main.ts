@@ -9,7 +9,7 @@ import { TUNING } from './sim/tuning.ts'
 import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windField } from './sim/wind.ts'
 import { SCENES, sceneByName, sceneStart, sceneTime, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
-import { clockColor, daylightAt, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
+import { clockColor, daylightAt, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
@@ -17,7 +17,8 @@ import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns }
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { layered, type ColliderHash } from './sim/collision.ts'
+import { freeFraction, layered, type ColliderHash } from './sim/collision.ts'
+import { islandAt } from './sim/islands.ts'
 import { PROP_MODELS, clearPropStream, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
 import { fell, regrow, type Felled } from './sim/trees.ts'
 import { palmDebris } from './render/debris.ts'
@@ -217,6 +218,13 @@ function chunkColors(x0: number, z0: number): Color[][] {
           : hsl(0.22 + 0.03 * Math.min(1, h / 8), 0.42, 0.34 + 0.12 * Math.min(1, h / 8) - pen)
         cr += w * col.r; cg += w * col.g; cb += w * col.b
       }
+      // Islands (Q215): a green island is grassy, a rock island bare rock; the ground fades into them with the plateau weight.
+      const isl = islandAt(SEED, x, z)
+      if (isl) {
+        const tint = isl.weight ** 3 // the plateau and a short fade (the ramp is about 50 m wide; the props stop at the plateau)
+        const col = isl.kind === 'green' ? hsl(0.24, 0.45, 0.4 + 0.05 * Math.min(1, h / 6) - pen) : hsl(0.07, 0.12, 0.42 + 0.06 * Math.min(1, h / 6) - pen)
+        cr += (col.r - cr) * tint; cg += (col.g - cg) * tint; cb += (col.b - cb) * tint
+      }
       const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
       row.push(new Color(cr + (ROCK.r - cr) * rim, cg + (ROCK.g - cg) * rim, cb + (ROCK.b - cb) * rim))
     }
@@ -268,6 +276,7 @@ const closeMap = (): void => { if (pause.map) toggleMap(pause) }
 
 /** Switches to a test scene (or back to free sailing with undefined) without reloading the page. */
 let fovNow: number | undefined // the smoothed field of view (deg); undefined = take the next target at once (scene change, camera snap)
+let occl = 1 // share of the camera pole left after the occlusion pull-in (1 = none); reset with the lift
 let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
 function loadScene(next: Scene | undefined): void {
   SCENE = next
@@ -277,6 +286,7 @@ function loadScene(next: Scene | undefined): void {
   setVillage(next, false) // pads first: a scene's start may probe the ground
   Object.assign(sim, next ? sceneStart(next) : freeStart())
   lift = 0
+  occl = 1
   fovNow = undefined
   resetShipLanterns()
   updateVillageSets() // the models are built once, at the new start
@@ -318,6 +328,7 @@ async function gameInit(): Promise<void> {
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowMapSize = TUNING.render.shadowMapSize
+  render3D.shadowBias = TUNING.render.shadowBias
   postProcessBloom(0.8, 0.25)
 
   const base = import.meta.env.BASE_URL
@@ -340,6 +351,14 @@ async function gameInit(): Promise<void> {
   cam.placeCamera = () => {
     place()
     const p = render3D.camera.pos
+    // Giant rocks between the ship and the camera: pull the camera in to just before them (fast), release slowly; the lift below then keeps it above the ground.
+    if (colliders) {
+      const pv = cam.pivot, K = TUNING.camera
+      const len = Math.hypot(p.x - pv.x, p.z - pv.z)
+      const free = len > 1e-3 ? Math.max(K.occlusionMinDistance / Math.hypot(p.x - pv.x, p.y - pv.y, p.z - pv.z), freeFraction(colliders, pv.x, pv.y, pv.z, p.x, p.y, p.z, K.occlusionMinRadius, K.occlusionMargin)) : 1
+      occl = free < occl ? occl + (free - occl) * (1 - Math.exp(-1 / 60 / K.occlusionPull)) : occl + (Math.min(1, free) - occl) * (1 - Math.exp(-1 / 60 / K.occlusionRelease))
+      if (occl < 0.999) { p.x = pv.x + (p.x - pv.x) * occl; p.y = pv.y + (p.y - pv.y) * occl; p.z = pv.z + (p.z - pv.z) * occl }
+    }
     const need = Math.max(0, heightAt(SEED, p.x, p.z) + TUNING.camera.groundClearance - p.y)
     lift = need >= lift ? need : lift + (need - lift) * (1 - Math.exp(-1 / 60 / TUNING.camera.liftRelease)) // up at once (never inside the ground), down slowly
     if (lift > 0.001) {
@@ -374,6 +393,9 @@ async function gameInit(): Promise<void> {
     /** For screenshots and checks: the ship's lanterns mode (auto / on / off) and a settle so the fade has finished. */
     setLanterns: (m: 'auto' | 'on' | 'off') => { setSettings({ ...settings, shipLanterns: m }); for (let i = 0; i < 300; i++) updateShipLanternsNow(1 / 60) },
     /** For screenshots: look straight down on the ship. */
+    /** For checks: the drawn chunk mesh's height at (x, z) against the exact `heightAt` there, and the prop tiles' palm foot heights near it. */
+    groundCheck: (x: number, z: number) => ({ mesh: chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`)?.getHeight(x, z), exact: heightAt(SEED, x, z) }),
+    propsNear: (x: number, z: number, r: number) => [...(propStream?.tiles.values() ?? [])].flatMap((t) => t.props).filter((p) => Math.hypot(p.x - x, p.z - z) < r).map((p) => ({ model: p.model, x: p.x, y: p.y, z: p.z })),
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
@@ -382,7 +404,7 @@ async function gameInit(): Promise<void> {
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
     advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
-    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; cam.snap() },
+    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occl = 1; cam.snap() },
   }
 }
 
@@ -528,7 +550,7 @@ function gameUpdate(): void {
     const w = windNow(), [fx, fz] = forward(sim.heading)
     rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime)
   }
-  if (act.resetCamera) { cam.yaw = sim.heading; lift = 0; cam.snap() } // R1 / R: back behind the ship
+  if (act.resetCamera) { cam.yaw = sim.heading; lift = 0; occl = 1; cam.snap() } // R1 / R: back behind the ship
   const look = gamepadStick(1)
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
@@ -545,6 +567,7 @@ function gameUpdate(): void {
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong, lv.weak)
   haptics.update()
   updateTweakables()
+  render3D.shadowBias = shadowBiasFor(TUNING.render.shadowBias, TUNING.render.shadowBiasLowSun, daylight.lightDir) // the engine's bias is constant: a bit more with a low sun (long, grazing shadows speckle), the T-panel value at noon
   cam.swingDelay = TUNING.camera.swingDelay // live-tunable
   cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)
   cam.swingSmoothing = TUNING.camera.swingSmoothing
@@ -657,7 +680,7 @@ function gameRenderPost(): void {
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
-    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
+    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,

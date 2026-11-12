@@ -27,12 +27,13 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     const entry = catalog.get(name)
     const set = new InstancedMesh3D(entry.mesh, list.length, catalog.texture)
     let reach = 0
+    const meshRadius = entry.mesh.computeRadius()
     list.forEach((p, i) => {
-      set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0))
+      set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
       where.set(p, { set, index: i })
-      reach = Math.max(reach, Math.hypot(p.x, p.y, p.z))
+      reach = Math.max(reach, Math.hypot(p.x, p.y, p.z) + (p.scale ?? 1) * meshRadius) // the set is culled by one sphere round the origin: a scaled instance reaches `scale` times further
     })
-    set.radius = reach + entry.mesh.computeRadius()
+    set.radius = reach
     sets.push(set)
   }
   return {

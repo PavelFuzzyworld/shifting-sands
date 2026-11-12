@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, hullCentres, layered, nearby, removeColliders } from '../src/sim/collision.ts'
 import { PROP_KINDS, PROP_MODELS, densityAt, isClear, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream, clearPropStream, type PropKind, type PropTile } from '../src/sim/props.ts'
+import { getIslands, islandProps } from '../src/sim/islands.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { forward, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { SCENES, runScene, sceneByName } from '../src/sim/testScenes.ts'
@@ -17,6 +18,15 @@ const world = getWorld(1)
 const centres = world.villages.map((v) => v.village)
 const HALF = TUNING.world.size / 2
 const TILES = [-4, -3, -2, -1, 0, 1, 2, 3]
+const keyCache = new Map<number, Set<string>[]>()
+/** Per island of a seed, the keys (model, x, z) of its props. */
+const islandKeySets = (seed: number): Set<string>[] => {
+  if (!keyCache.has(seed)) keyCache.set(seed, getIslands(seed).map((i) => new Set(islandProps(i).map((p) => `${p.model},${p.x},${p.z}`))))
+  return keyCache.get(seed)!
+}
+const islandKeys = (seed: number): Set<string> => new Set(islandKeySets(seed).flatMap((k) => [...k]))
+const sameIsland = (seed: number, p: { model: string; x: number; z: number }, q: { model: string; x: number; z: number }): boolean =>
+  islandKeySets(seed).some((k) => k.has(`${p.model},${p.x},${p.z}`) && k.has(`${q.model},${q.x},${q.z}`))
 const allTiles = (seed = 1): PropTile[] => TILES.flatMap((tx) => TILES.map((tz) => layoutTile(seed, tx, tz, centres)))
 
 describe('props: layout', () => {
@@ -34,8 +44,10 @@ describe('props: layout', () => {
   })
   it('only uses models that have a footprint, and every prop sits inside its own tile', () => {
     for (const m of PROP_MODELS) expect(MODEL_FOOTPRINTS[m], m).toBeDefined()
+    const ik = islandKeys(1)
     for (const t of allTiles()) for (const p of t.props) {
-      const r = spacingRadius(p.model)
+      if (p.scale && ik.has(`${p.model},${p.x},${p.z}`)) continue // an island's big rocks belong to the tile of their centre and may straddle its border
+      const r = spacingRadius(p.model) * (p.scale ?? 1)
       expect(p.x - r).toBeGreaterThanOrEqual(t.tx * T - 1e-9)
       expect(p.x + r).toBeLessThanOrEqual((t.tx + 1) * T + 1e-9)
       expect(p.z - r).toBeGreaterThanOrEqual(t.tz * T - 1e-9)
@@ -53,8 +65,9 @@ describe('props: layout', () => {
             const o = byKey.get(`${t.tx + dx},${t.tz + dz}`)
             if (!o) continue
             for (const p of t.props) for (const q of o.props) {
-              if (p === q) continue
-              expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.model} vs ${q.model}`).toBeGreaterThanOrEqual(spacingRadius(p.model) + spacingRadius(q.model) - 1e-9)
+              if (p === q || sameIsland(seed, p, q)) continue // both are props of one island: its ring rocks overlap their neighbours by up to 28 % (islands.test.ts)
+              if (islandKeys(seed).has(`${p.model},${p.x},${p.z}`) && islandKeys(seed).has(`${q.model},${q.x},${q.z}`)) continue // both are island props: an island's big rocks overlap on purpose (wall, boulders) and may straddle tiles
+              expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.model} vs ${q.model}`).toBeGreaterThanOrEqual(spacingRadius(p.model) * (p.scale ?? 1) + spacingRadius(q.model) * (q.scale ?? 1) - 1e-9)
             }
           }
     }
@@ -78,8 +91,40 @@ describe('props: layout', () => {
     for (const t of layoutTile(1, 1, 0, centres).props.concat(layoutTile(1, -2, -2, centres).props)) {
       const h = heightAt(1, t.x, t.z)
       if (t.kind === 'rocks' || t.kind === 'rocksSand') expect(t.y).toBeLessThanOrEqual(h - 0.1 + 1e-9)
-      else expect(Math.abs(t.y - h)).toBeLessThanOrEqual(0.05 + 1e-9)
+      else {
+        expect(t.y).toBeLessThanOrEqual(h + 0.05) // palms, grass and patches sink a little into the lowest ground of their foot / footprint
+        expect(t.y).toBeGreaterThanOrEqual(h - (t.kind === 'palm' ? 0.6 : 0.5 * MODEL_FOOTPRINTS[t.model]!.size[1]) - 1e-9)
+      }
     }
+  })
+  it('palms and grass sit on the DRAWN ground: within 0.1 m above and 0.5 m below both heightAt and the chunk mesh (2 m grid, interpolated) at the trunk foot, island and scatter alike (seeds 1-6)', () => {
+    const mesh = (seed: number, x: number, z: number): number => { // main.ts: chunks of 96 m, 49 samples (2 m), triangles split (i, j+1)-(i+1, j)
+      const i = Math.floor(x / 2), j = Math.floor(z / 2), fu = x / 2 - i, fv = z / 2 - j
+      const h = (a: number, b: number): number => heightAt(seed, a * 2, b * 2)
+      const a = h(i, j), b = h(i, j + 1), c = h(i + 1, j + 1), d = h(i + 1, j)
+      return fu + fv <= 1 ? a + fu * (d - a) + fv * (b - a) : c + (1 - fu) * (b - c) + (1 - fv) * (d - c)
+    }
+    let palms = 0, onIslands = 0, grass = 0
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const w = getWorld(seed), cs = w.villages.map((v) => v.village)
+      setPads(w.pads)
+      const keys = islandKeys(seed)
+      for (const t of TILES.flatMap((tx) => TILES.map((tz) => layoutTile(seed, tx, tz, cs))))
+        for (const p of t.props) {
+          if (p.kind === 'grass' || p.kind === 'patchGrass' || p.kind === 'patchSand') expect(p.y, `${p.kind} buried (seed ${seed})`).toBeGreaterThanOrEqual(heightAt(seed, p.x, p.z) - 0.5 * MODEL_FOOTPRINTS[p.model]!.size[1] - 1e-9) // never sunk by more than half its height
+          if (p.kind !== 'palm' && p.kind !== 'grass') continue
+          const solid = solidPart(p.model)
+          const fx = solid ? p.x + solid.ox * Math.cos(p.yaw) : p.x, fz = solid ? p.z - solid.ox * Math.sin(p.yaw) : p.z
+          for (const ground of [heightAt(seed, fx, fz), mesh(seed, fx, fz)]) {
+            expect(p.y - ground, `${p.kind} seed ${seed}`).toBeLessThanOrEqual(0.1)
+            expect(p.y - ground, `${p.kind} seed ${seed}`).toBeGreaterThanOrEqual(-0.5)
+          }
+          if (p.kind === 'palm') { palms++; if (keys.has(`${p.model},${p.x},${p.z}`)) onIslands++ } else grass++
+        }
+    }
+    expect(palms).toBeGreaterThan(50)
+    expect(onIslands).toBeGreaterThan(10)
+    expect(grass).toBeGreaterThan(100)
   })
   it('only rocks and palm trunks are solid: one collider each, none for grass and patches', () => {
     for (const t of allTiles()) {
@@ -97,7 +142,9 @@ describe('props: density per biome', () => {
   const counts = (): Record<(typeof BIOMES)[number], Record<PropKind, number>> => {
     const out = Object.fromEntries(BIOMES.map((b) => [b, Object.fromEntries(PROP_KINDS.map((k) => [k, 0]))])) as Record<(typeof BIOMES)[number], Record<PropKind, number>>
     const w = [0, 0, 0, 0]
+    const ik = islandKeys(1)
     for (const t of allTiles()) for (const p of t.props) {
+      if (ik.has(`${p.model},${p.x},${p.z}`)) continue // the islands' own props (Q215) are not the biome's scatter
       biomeWeightsAt(1, p.x, p.z, w)
       const b = w.findIndex((v) => v > 0.999)
       if (b >= 0) out[BIOMES[b]!][p.kind]++
@@ -106,8 +153,8 @@ describe('props: density per biome', () => {
   }
   it('badlands are rocky, green has palms, grass and green patches, flats have sand patches, dunes are sparse', () => {
     const c = counts()
-    expect(c.badlands.rocks).toBeGreaterThan(50)
-    expect(c.badlands.rocks).toBeGreaterThan(c.dunes.rocksSand) // although the dunes cover more ground
+    expect(c.badlands.rocks).toBeGreaterThan(8) // sparse, large rocks (4-10x)
+    expect(TUNING.props.densityBadlands[1]).toBeGreaterThan(TUNING.props.densityDunes[0]!) // the badlands are the rockiest (counts depend on how much pure ground each biome has)
     expect(c.green.palm).toBeGreaterThan(10)
     expect(c.green.grass).toBeGreaterThan(100)
     expect(c.green.patchGrass).toBeGreaterThan(10)
@@ -127,10 +174,10 @@ describe('props: density per biome', () => {
     const saved = [...TUNING.props.densityBadlands]
     try {
       const base = rocks()
-      expect(base).toBeGreaterThan(5)
+      expect(base).toBeGreaterThan(2)
       ;(TUNING.props.densityBadlands as number[])[1] = 0
       expect(rocks()).toBe(0)
-      ;(TUNING.props.densityBadlands as number[])[1] = 90
+      ;(TUNING.props.densityBadlands as number[])[1] = 30
       expect(rocks()).toBeGreaterThan(base)
     } finally {
       ;(TUNING.props.densityBadlands as number[]).splice(0, 6, ...saved)
@@ -138,7 +185,7 @@ describe('props: density per biome', () => {
   })
   it('densityAt blends the biomes by weight', () => {
     const spot = biomeSpot(world, 'badlands')
-    expect(densityAt(1, spot.x, spot.z, 'rocks')).toBeGreaterThan(30)
+    expect(densityAt(1, spot.x, spot.z, 'rocks')).toBeGreaterThan(3)
     expect(densityAt(1, spot.x, spot.z, 'palm')).toBe(0)
     const g = biomeSpot(world, 'green')
     expect(densityAt(1, g.x, g.z, 'grass')).toBeGreaterThan(80)
@@ -247,7 +294,7 @@ describe('props: streaming', () => {
 
 describe('props: scenes', () => {
   it('only the new scenes have props; the older scenes are untouched', () => {
-    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'dawn', 'noon', 'dusk'])
+    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'dawn', 'noon', 'dusk'])
     for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
   })
   it('the rocks scene runs deterministically', () => {

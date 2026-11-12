@@ -2,11 +2,15 @@
 // them, and which villages' models are alive near the ship. Pure: no engine, no DOM. The home village stays at TUNING.world.home
 // (south of the centre, as in slice 1); the others are placed by seed.
 import { BIOMES, BIOME_COUNT, biomeWeightsAt, dominantBiome, type Biome } from './biomes.ts'
+import { getIslands, resetIslandCache, type Island, type IslandKind } from './islands.ts'
+import { placeVillages } from './villagePlacement.ts'
 import { buildHash, type Collider, type ColliderHash } from './collision.ts'
 import { stream } from './rng.ts'
 import type { Pad } from './terrain.ts'
 import { TUNING } from './tuning.ts'
-import { HOME, layoutVillage, type Village } from './village.ts'
+import { layoutVillage, type Village } from './village.ts'
+
+export { placeVillages }
 
 export interface WorldVillage {
   index: number
@@ -22,6 +26,8 @@ export interface World {
   colliders: Collider[]
   hash: ColliderHash
   pads: Pad[]
+  /** The islands in the desert (Q215). Empty in the home-only world (`homeWorld`), which only the `village-home` / `night-village` scenes use: they force plain dunes, and under that override neither the ground (`heightAt`) nor the props have islands. */
+  islands: readonly Island[]
 }
 
 const NAMES = [
@@ -40,36 +46,7 @@ export function villageNames(seed: number, count: number): string[] {
   return pool.slice(0, count)
 }
 
-/** Badlands terraces (up to 17 m) would leave a village's flat 4 m pad in a pit or on a cliff: no village where badlands weigh in anywhere within the pad and its blend plus the biome fade. */
-function nearBadlands(seed: number, cx: number, cz: number): boolean {
-  const reach = TUNING.village.padRadius + TUNING.village.padBlend + TUNING.biome.blur
-  const k = BIOMES.indexOf('badlands')
-  const w = new Array<number>(BIOME_COUNT).fill(0)
-  for (const r of [0, reach / 2, reach])
-    for (let a = 0; a < (r === 0 ? 1 : 12); a++)
-      if (biomeWeightsAt(seed, cx + Math.cos(a * Math.PI / 6) * r, cz + Math.sin(a * Math.PI / 6) * r, w)[k]! > 0.02) return true
-  return false
-}
-
-/** Village centres and harbor directions: home first (fixed), then 4-5 more at least villageSpacing apart, villageMargin inside the edge and clear of the badlands. Harbors face the world centre (open ground, away from the rim), turned a little by the seed. */
-export function placeVillages(seed: number): { cx: number; cz: number; harbor: readonly [number, number] }[] {
-  const W = TUNING.world
-  const rng = stream(seed, 'villages')
-  const lim = W.size / 2 - W.villageMargin
-  const want = W.villageCountMin + Math.floor(rng() * (W.villageCountMax - W.villageCountMin + 1))
-  const pts: { cx: number; cz: number; harbor: readonly [number, number] }[] = [{ cx: HOME.cx, cz: HOME.cz, harbor: HOME.harbor }]
-  for (let attempt = 0; attempt < 5000 && pts.length < want; attempt++) {
-    const cx = (rng() * 2 - 1) * lim, cz = (rng() * 2 - 1) * lim
-    if (pts.some((p) => Math.hypot(p.cx - cx, p.cz - cz) < W.villageSpacing)) continue
-    if (nearBadlands(seed, cx, cz)) continue
-    const d = Math.hypot(cx, cz)
-    const a = d > 60 ? Math.atan2(-cz, -cx) + (rng() - 0.5) : rng() * Math.PI * 2
-    pts.push({ cx, cz, harbor: [Math.cos(a), Math.sin(a)] })
-  }
-  return pts
-}
-
-function assemble(seed: number, places: ReturnType<typeof placeVillages>): World {
+function assemble(seed: number, places: ReturnType<typeof placeVillages>, islands: readonly Island[] = []): World {
   const names = villageNames(seed, places.length)
   const villages = places.map((p, i): WorldVillage => ({
     index: i,
@@ -79,11 +56,11 @@ function assemble(seed: number, places: ReturnType<typeof placeVillages>): World
     biome: dominantBiome(seed, p.cx, p.cz),
   }))
   const colliders = villages.flatMap((v) => v.village.colliders)
-  return { seed, villages, colliders, hash: buildHash(colliders), pads: villages.map((v) => ({ x: v.village.cx, z: v.village.cz })) }
+  return { seed, villages, colliders, hash: buildHash(colliders), pads: villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), islands }
 }
 
 /** The whole world's villages, collision hash and pads. */
-export const buildWorld = (seed: number): World => assemble(seed, placeVillages(seed))
+export const buildWorld = (seed: number): World => assemble(seed, placeVillages(seed), getIslands(seed))
 
 /** Only the home village (the `village-home` scene keeps the slice-1 situation). */
 export const homeWorld = (seed: number): World => assemble(seed, placeVillages(seed).slice(0, 1))
@@ -94,7 +71,7 @@ export function getWorld(seed: number): World {
   if (!cached || cached.seed !== seed) cached = buildWorld(seed)
   return cached
 }
-export const resetWorldCache = (): void => { cached = undefined }
+export const resetWorldCache = (): void => { cached = undefined; resetIslandCache() }
 
 /** Which villages should have their models alive: those within `load` metres of the ship, plus those already alive until they are beyond `release` metres. */
 export function activeVillages(prev: ReadonlySet<number>, x: number, z: number, centres: readonly { cx: number; cz: number }[], load = TUNING.world.loadRange, release = TUNING.world.releaseRange): Set<number> {
@@ -135,4 +112,15 @@ export function rimSpot(world: World): { x: number; z: number; heading: number }
     if (d > bestD) { bestD = d; bestX = x }
   }
   return { x: bestX, z, heading: Math.PI } // facing +z
+}
+
+/** A start for the island scenes: up to 70 m beyond the edge of the first island of `kind`, on its approach side (the middle of a rock island's first gap, so the ship sails in through it), facing the island's centre. If that point would lie in the rim ramp the start is pulled in toward the island until it is inside it. */
+export function islandSpot(world: World, kind: IslandKind): { x: number; z: number; heading: number } {
+  const isl = world.islands.find((i) => i.kind === kind)
+  if (!isl) throw new Error(`no ${kind} island`)
+  const dx = Math.cos(isl.approach), dz = Math.sin(isl.approach)
+  const lim = TUNING.world.size / 2 - TUNING.world.rimWidth
+  let d = isl.radius + 70
+  while (d > isl.radius + 5 && Math.max(Math.abs(isl.x + dx * d), Math.abs(isl.z + dz * d)) > lim) d -= 2
+  return { x: isl.x + dx * d, z: isl.z + dz * d, heading: Math.atan2(dx, dz) } // forward(psi) = (-sin psi, -cos psi) must point at (-dx, -dz)
 }

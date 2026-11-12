@@ -10,10 +10,11 @@
 // alone, in any order, from the seed and its tile coordinates only.
 import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
+import { getIslands, islandKeepOut, islandPropsInTile, rockSolidRadius, type Island } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { applyFelled } from './trees.ts'
 import { stream } from './rng.ts'
-import { heightAt } from './terrain.ts'
+import { heightAt, plainDunes } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 
@@ -22,8 +23,9 @@ export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', '
 export type PropKind = (typeof PROP_KINDS)[number]
 
 const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
+  // Both rock kinds draw the desert-coloured models (the grey ones look wrong in the desert, Pavel 2026-11-11); `rocks` is the badlands' kind.
   rocksSand: ['rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c'],
-  rocks: ['rocks-a', 'rocks-b', 'rocks-c'],
+  rocks: ['rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c'],
   palm: ['palm-straight', 'palm-bend', 'palm-detailed-straight', 'palm-detailed-bend'],
   grass: ['grass', 'grass-plant', 'grass-patch'],
   patchSand: ['patch-sand', 'patch-sand-foliage'],
@@ -76,11 +78,16 @@ export function densityAt(seed: number, x: number, z: number, kind: PropKind): n
 const tileKey = (tx: number, tz: number): string => `${tx},${tz}`
 
 /** Is (x, z) with radius `r` free of villages (their flat pad and its blend) and of the rim ramp? */
-export function isClear(x: number, z: number, r: number, centres: readonly { cx: number; cz: number }[]): boolean {
+export function isClear(x: number, z: number, r: number, centres: readonly { cx: number; cz: number }[], islands: readonly Island[] = []): boolean {
   const W = TUNING.world, V = TUNING.village
   if (Math.max(Math.abs(x), Math.abs(z)) + r > W.size / 2 - W.rimWidth) return false
   const keep = V.padRadius + V.padBlend + r
   for (const c of centres) if (Math.hypot(c.cx - x, c.cz - z) < keep) return false
+  for (const i of islands) {
+    if (Math.hypot(i.x - x, i.z - z) < islandKeepOut(i) + r) return false // the islands lay out their own props
+    // the island scenes start 70 m off the plateau on the approach side (islandSpot in world.ts): keep a big rock from standing on it
+    if (Math.hypot(i.x + Math.cos(i.approach) * (i.radius + 70) - x, i.z + Math.sin(i.approach) * (i.radius + 70) - z) < 25 + r) return false
+  }
   return true
 }
 
@@ -95,6 +102,28 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const solidProps: PropPlacement[] = []
   const taken: { x: number; z: number; r: number }[] = []
   const w = [0, 0, 0, 0]
+  const islands = plainDunes() ? [] : getIslands(seed) // a scene's plain-dunes override has no islands (heightAt skips them too)
+  /** Puts a prop on the ground and, if it is solid, its collider (shared by the scatter and the islands' own props). */
+  const commit = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number): void => {
+    const k = scale ?? 1, r = spacingRadius(model) * k
+    const solid = solidPart(model)
+    // Model +X points to world (cos yaw, -sin yaw); a palm's trunk foot is at `ox` along it.
+    const fx = solid ? x + solid.ox * Math.cos(yaw) * k : x, fz = solid ? z - solid.ox * Math.sin(yaw) * k : z
+    const low = (cx: number, cz: number, q: number): number => Math.min(heightAt(seed, cx, cz), heightAt(seed, cx + q, cz), heightAt(seed, cx - q, cz), heightAt(seed, cx, cz + q), heightAt(seed, cx, cz - q))
+    // On the ground (the drawn mesh is the exact height sampled every 2 m and interpolated, so on a crest it lies a little below heightAt):
+    // rocks sink into the lowest point of their footprint, a palm's foot into the lowest point within half a metre of the trunk (-9 cm), grass
+    // and patches into the lowest point within their own footprint (at most a metre) but never more than 40 % of their height below the ground under their middle (a sunk-in tuft would vanish; a patch on a slope hangs over its downhill side instead).
+    const tall = MODEL_FOOTPRINTS[model]!.size[1] * k
+    const y = kind === 'rocks' || kind === 'rocksSand' ? Math.max(low(x, z, Math.min(r * 0.6, 6)) - 0.15 * k, heightAt(seed, x, z) - 0.3 * tall) // big rocks: a bounded probe, and never sunk more than 30 % of their height
+      : kind === 'palm' ? low(fx, fz, 0.5) - 0.09
+      : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), heightAt(seed, x, z) - 0.4 * tall)
+    const placed: PropPlacement = scale ? { model, x, y, z, yaw, kind, scale } : { model, x, y, z, yaw, kind }
+    props.push(placed)
+    if (solid) {
+      solidProps.push(placed)
+      colliders.push({ x: fx, z: fz, r: scale ? rockSolidRadius(model, scale) : solid.r, kind: kind === 'palm' ? 'palm' : 'rock', ...(scale ? { top: y + tall } : {}) })
+    }
+  }
   for (const kind of ORDER) {
     const ki = PROP_KINDS.indexOf(kind)
     const dmax = Math.max(...d.map((row) => row[ki] ?? 0))
@@ -104,31 +133,23 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     for (let i = 0; i < n; i++) {
       // Every random number is drawn whether or not the point is kept, so one rejection never shifts the rest.
       const model = models[Math.floor(rng() * models.length)]!
-      const u = rng(), v = rng(), pick = rng(), yaw = rng() * Math.PI * 2
-      const r = spacingRadius(model)
+      const u = rng(), v = rng(), pick = rng(), yaw = rng() * Math.PI * 2, big = TUNING.props.rockScaleMin + rng() * (TUNING.props.rockScaleMax - TUNING.props.rockScaleMin)
+      const scale = kind === 'rocks' || kind === 'rocksSand' ? big : undefined // rocks are only ever large
+      const r = spacingRadius(model) * (scale ?? 1)
       if (r * 2 >= T) continue
       const x = x0 + r + u * (T - 2 * r), z = z0 + r + v * (T - 2 * r)
       biomeWeightsAt(seed, x, z, w)
       let dens = 0
       for (let b = 0; b < BIOMES.length; b++) dens += w[b]! * (d[b]![ki] ?? 0)
       if (pick * dmax >= dens) continue
-      if (!isClear(x, z, r, centres)) continue
+      if (!isClear(x, z, r, centres, islands)) continue
       if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue
       taken.push({ x, z, r })
-      // On the ground: rocks sink a little into the lowest point of their footprint; palms, grass and patches sit on the ground under their middle.
-      const solid = solidPart(model)
-      const y = kind === 'rocks' || kind === 'rocksSand'
-        ? Math.min(heightAt(seed, x, z), heightAt(seed, x + r * 0.6, z), heightAt(seed, x - r * 0.6, z), heightAt(seed, x, z + r * 0.6), heightAt(seed, x, z - r * 0.6)) - 0.15
-        : heightAt(seed, x, z) + (kind === 'patchSand' || kind === 'patchGrass' ? 0.04 : 0)
-      const placed: PropPlacement = { model, x, y, z, yaw, kind }
-      props.push(placed)
-      if (solid) {
-        solidProps.push(placed)
-        // Model +X points to world (cos yaw, -sin yaw).
-        colliders.push({ x: x + solid.ox * Math.cos(yaw), z: z - solid.ox * Math.sin(yaw), r: solid.r, kind: kind === 'palm' ? 'palm' : 'rock' })
-      }
+      commit(model, kind, x, z, yaw, scale)
     }
   }
+  // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
+  if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale)
   return { key: tileKey(tx, tz), tx, tz, props, colliders, solidProps }
 }
 

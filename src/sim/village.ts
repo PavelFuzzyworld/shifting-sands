@@ -17,6 +17,8 @@ export interface Placed {
   z: number
   /** Rotation about +Y (rad): the model's +X axis points to world (cos yaw, -sin yaw). */
   yaw: number
+  /** Uniform scale of the model (default 1): the giant rocks of the rock islands (Q215). */
+  scale?: number
 }
 
 export interface Village {

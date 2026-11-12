@@ -13,6 +13,8 @@ export interface Collider {
   z: number
   r: number
   kind: ColliderKind
+  /** World height of the top of a big rock (its ground y + its model height x scale): the camera is not pulled in by it when the pole passes above (`freeFraction`). Unset = always counts. */
+  top?: number
 }
 
 export interface ColliderHash {
@@ -141,4 +143,30 @@ export function resolveShip(h: ColliderHash, s: ShipState): number {
     if (!moved) break
   }
   return impact
+}
+
+/**
+ * Camera occlusion: how much of the way from the ship (sx, sy, sz) to the wanted camera position (cx, cy, cz) is free of big solids,
+ * as a fraction 0..1 (1 = all of it). Only colliders of radius `minRadius` or more count (the big rocks: scattered ones, the wall and
+ * the giants of the rock islands; village walls, towers and palms are small or low enough to look over), each grown by `margin`, and a
+ * rock only counts when the pole is BELOW its top (`Collider.top`) where it enters the circle (a camera above a low rock is not pulled in). A ship inside a circle gives 0.
+ */
+export function freeFraction(h: ColliderHash, sx: number, sy: number, sz: number, cx: number, cy: number, cz: number, minRadius: number, margin: number): number {
+  const dx = cx - sx, dz = cz - sz, a = dx * dx + dz * dz
+  if (a < 1e-9) return 1
+  let best = 1
+  for (let layer: ColliderHash | undefined = h; layer; layer = layer.extra)
+    for (const o of layer.all) {
+      if (o.r < minRadius || o.kind === 'palm') continue
+      const fx = sx - o.x, fz = sz - o.z, R = o.r + margin
+      const b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R
+      const disc = b * b - 4 * a * c
+      if (disc < 0) continue
+      const sq = Math.sqrt(disc), t0 = (-b - sq) / (2 * a), t1 = (-b + sq) / (2 * a)
+      if (t1 < 0 || t0 > 1) continue // behind the ship or beyond the camera
+      const t = Math.max(0, t0)
+      if (o.top !== undefined && sy + (cy - sy) * t > o.top) continue // the pole passes over it
+      best = Math.min(best, t)
+    }
+  return best
 }

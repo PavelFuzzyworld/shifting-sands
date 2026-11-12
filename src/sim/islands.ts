@@ -1,0 +1,274 @@
+// Islands in the desert (Q215): raised plateaus, fixed by the seed (always there), on the dunes and flats. A GREEN island is
+// grassy with palms (breakable, like all palms) and has a gentle ramp the ship can sail up; a ROCK island is a bare plateau with
+// a cluster of giant rocks in the middle, inside a rocky wall of big rocks with one or two gaps wide enough for the hull. Pure: no engine, no DOM.
+//
+// Ground: inside an island's reach the ground's own relief is damped (TUNING.islands.damp) and the plateau height is added,
+// both by a smoothstep weight (1 on the plateau, 0 at radius + blend). `heightAt` calls `applyIslands`; islands are binned per
+// props tile (192 m) so a call looks at 0 or 1 islands (placement keeps reaches apart, so never more than one in practice).
+// Props: `islandProps` lays out the wall / giants / palms / grass; `layoutTile` adds the ones of its tile (so they stream, collide
+// and break through the tile machinery, with no new code in the view or the physics). Small props are clamped into their own tile;
+// the big rocks (wall and giants, `scale` set) are exempt: they belong to the tile of their centre and may straddle its border.
+import { biomeWeightsAt } from './biomes.ts'
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import type { PropKind } from './props.ts'
+import { stream } from './rng.ts'
+import { TUNING } from './tuning.ts'
+import { placeVillages } from './villagePlacement.ts'
+
+export type IslandKind = 'rock' | 'green'
+
+export interface Island {
+  index: number
+  x: number
+  z: number
+  /** Plateau radius (m). */
+  radius: number
+  /** Plateau height added to the ground (m). */
+  height: number
+  /** Width (m) of the ramp from the plateau down to the ground. */
+  blend: number
+  kind: IslandKind
+  /** Direction (rad, from the centre, atan2(dz, dx)) a visitor should approach from: the middle of a rock island's first gap. */
+  approach: number
+  /** The gaps of a rock island's wall (centre angle and width in metres); none for a green island. */
+  gaps: { a: number; w: number }[]
+  propSeed: number
+}
+
+export interface IslandProp {
+  model: string
+  kind: PropKind
+  x: number
+  z: number
+  yaw: number
+  /** The scale of a big rock (the wall and the giants of a rock island); absent for everything else. */
+  scale?: number
+  role?: 'wall' | 'giant'
+}
+
+/** The ground sample of an island at a point: weight 0..1 (1 on the plateau), lift = the plateau height x weight. */
+export interface IslandSample { lift: number; weight: number; kind: IslandKind; island: Island }
+
+const TAU = Math.PI * 2
+const angDiff = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b))
+const smoothstep = (t: number): number => t * t * (3 - 2 * t)
+/** How far an island's influence reaches from its centre. */
+export const islandReach = (i: Island): number => i.radius + i.blend
+
+/** 1 on the plateau, falling to 0 at radius + blend. */
+function weightOf(i: Island, x: number, z: number): number {
+  const dx = x - i.x, dz = z - i.z, d2 = dx * dx + dz * dz, reach = i.radius + i.blend
+  if (d2 <= i.radius * i.radius) return 1
+  if (d2 >= reach * reach) return 0
+  return 1 - smoothstep((Math.sqrt(d2) - i.radius) / i.blend)
+}
+
+const spacing = (model: string): number => { const f = MODEL_FOOTPRINTS[model]!; return Math.max(f.size[0], f.size[2]) / 2 }
+
+/** The solid circle of a big (scaled) rock: giantSolid x the mean footprint side x scale (a small rock's is 0.36, see `solidPart` in props.ts). */
+export const rockSolidRadius = (model: string, scale: number): number => { const f = MODEL_FOOTPRINTS[model]!; return TUNING.islands.giantSolid * (f.size[0] + f.size[2]) / 2 * scale }
+
+/** Rocks are only ever drawn large and sand-coloured (Pavel 2026-11-11: the grey models look wrong in the desert; the rock models are mountains). */
+export const ROCK_MODELS = ['rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c'] as const
+const PALM_MODELS = ['palm-straight', 'palm-bend', 'palm-detailed-straight', 'palm-detailed-bend'] as const
+const GRASS_MODELS = ['grass', 'grass-plant', 'grass-patch'] as const
+
+/** How far from an island's centre the random scatter must keep out (m, before the scattered prop's own radius): the plateau plus a margin, and for a rock island the whole wall (its rocks reach past the plateau). */
+export const islandKeepOut = (i: Island): number =>
+  i.kind === 'rock' ? i.radius * 0.9 * (1 + TUNING.islands.wallJitter) + TUNING.islands.wallScaleMax * 2.5 + 6 : i.radius + 6
+
+/** Placement: 8-12 islands, on dunes / flats only, clear of the villages, apart from each other and inside the rim. The first is green and the second rock (every seed has both). Deterministic from the seed; run after the villages so they are unchanged. */
+export function placeIslands(seed: number, villages: readonly { cx: number; cz: number }[] = placeVillages(seed)): Island[] {
+  const C = TUNING.islands, W = TUNING.world, V = TUNING.village
+  const rng = stream(seed, 'islands')
+  const want = C.countMin + Math.floor(rng() * (C.countMax - C.countMin + 1))
+  const out: Island[] = []
+  const w = [0, 0, 0, 0]
+  let sandMin = 0.9, apart = 1 // relaxed in later passes if a seed cannot place countMin islands (seed 115 managed 7)
+  const sandy = (x: number, z: number): boolean => { biomeWeightsAt(seed, x, z, w); return w[0]! + w[1]! >= sandMin }
+  for (let pass = 0; pass < 3 && (pass === 0 || out.length < C.countMin); pass++) {
+    if (pass > 0) { sandMin -= 0.1; apart -= 0.1 }
+  for (let attempt = 0; attempt < 40000 && out.length < want; attempt++) {
+    // Every number is drawn whether or not the attempt is kept.
+    const ux = rng(), uz = rng(), radiusPick = rng(), height = C.heightMin + rng() * (C.heightMax - C.heightMin)
+    const kindPick = rng(), a0 = rng() * Math.PI * 2, gapCount = 1 + Math.floor(rng() * 2), gapW1 = rng(), gapW2 = rng(), a2Off = (rng() - 0.5) * 1.2, propSeed = Math.floor(rng() * 4294967296)
+    const kind: IslandKind = out.length === 0 ? 'green' : out.length === 1 ? 'rock' : kindPick < 0.5 ? 'green' : 'rock'
+    const radius = kind === 'rock' ? C.rockRadiusMin + radiusPick * (C.rockRadiusMax - C.rockRadiusMin) : C.radiusMin + radiusPick * (C.radiusMax - C.radiusMin)
+    const blend = C.blendBase + C.blendPerMetre * height
+    const reach = radius + blend
+    const lim = W.size / 2 - W.rimWidth - reach
+    if (lim <= 0) continue
+    const x = (ux * 2 - 1) * lim, z = (uz * 2 - 1) * lim
+    if (villages.some((v) => Math.hypot(v.cx - x, v.cz - z) < Math.max(C.villageClear, V.padRadius + V.padBlend + reach))) continue
+    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < Math.max(C.spacing, (islandReach(o) + reach) * apart))) continue
+    if (!sandy(x, z)) continue
+    let ok = true
+    for (const f of [0.5, 1]) for (let k = 0; k < 8 && ok; k++) ok = sandy(x + Math.cos(k * Math.PI / 4) * reach * f, z + Math.sin(k * Math.PI / 4) * reach * f)
+    if (!ok) continue
+    const gaps = kind === 'rock'
+      ? [{ a: a0, w: C.gapMin + gapW1 * (C.gapMax - C.gapMin) }, ...(gapCount === 2 ? [{ a: a0 + Math.PI + a2Off, w: C.gapMin + gapW2 * (C.gapMax - C.gapMin) }] : [])]
+      : []
+    out.push({ index: out.length, x, z, radius, height, blend, kind, approach: a0, gaps, propSeed })
+  }
+  }
+  return out
+}
+
+/** Props of one island (the wall and giants, or palms and grass). Small props are clamped into their own props tile and clear of each other; the big rocks are not. Deterministic from the island alone. */
+export function islandProps(isl: Island): IslandProp[] {
+  const T = TUNING.props.tile
+  const rng = stream(isl.propSeed, 'island-props')
+  const out: IslandProp[] = []
+  const taken: { x: number; z: number; r: number }[] = []
+  /** Clamps (x, z) so the prop's circle lies inside one tile; false when it overlaps an earlier prop. */
+  const put = (model: string, kind: PropKind, x: number, z: number, yaw: number): boolean => {
+    const r = spacing(model)
+    if (r * 2 >= T) return false
+    const cl = (v: number): number => { const t = Math.floor(v / T); return Math.min((t + 1) * T - r, Math.max(t * T + r, v)) }
+    x = cl(x); z = cl(z)
+    if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) return false
+    taken.push({ x, z, r })
+    out.push({ model, kind, x, z, yaw })
+    return true
+  }
+  const pick = <A extends readonly string[]>(list: A): A[number] => list[Math.floor(rng() * list.length)]!
+  /** Random points in the annulus minD..rad round the centre. */
+  const scatter = (n: number, rad: number, make: () => { model: string; kind: PropKind }, minD = 0): void => {
+    for (let i = 0; i < n; i++) {
+      const a = rng() * Math.PI * 2, d = minD + Math.sqrt(rng()) * (rad - minD), yaw = rng() * Math.PI * 2
+      const m = make()
+      if (isl.gaps.some((g) => Math.abs(angDiff(a, g.a)) < 0.45)) continue // keep the way in from each gap to the middle open
+      put(m.model, m.kind, isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d, yaw)
+    }
+  }
+  if (isl.kind === 'rock') {
+    const R = isl.radius * 0.9
+    const g0 = isl.gaps[0]!
+    const K = TUNING.islands
+    const meanSide = (m: string): number => (MODEL_FOOTPRINTS[m]!.size[0] + MODEL_FOOTPRINTS[m]!.size[2]) / 2
+    // THE WALL (Pavel 2026-11-11, replacing the ring of small rocks): big sand rocks (scale wallScaleMin..Max) side by side round the plateau,
+    // their colliders overlapping, jittered in radius and yaw, so it is a continuous irregular wall; the declared gaps stay open.
+    const draw = (): { model: string; scale: number; r: number } => {
+      const model = pick(ROCK_MODELS), scale = K.wallScaleMin + rng() * (K.wallScaleMax - K.wallScaleMin)
+      return { model, scale, r: rockSolidRadius(model, scale) }
+    }
+    let cur = draw()
+    const limit = g0.a + TAU - g0.w / 2 / R // where the wall must stop: the start of the first gap
+    let theta = g0.a + (g0.w / 2 + cur.r) / R
+    for (let guard = 0; guard < 400; guard++) {
+      // A rock whose collider would reach into the other gap is placed exactly at the gap's near edge (if it is before the gap) or at its far edge (if it is past the middle), so each opening is its declared width.
+      for (const g of isl.gaps.slice(1)) {
+        const lo = g.a - (g.w / 2 + cur.r) / R, hi = g.a + (g.w / 2 + cur.r) / R
+        if (theta > lo && theta < hi) theta = theta < g.a ? lo : hi
+      }
+      const last = theta + cur.r / R >= limit
+      if (last) theta = limit - cur.r / R // the last rock touches the first gap's start edge
+      const rad = R * (1 + (rng() - 0.5) * 2 * K.wallJitter)
+      out.push({ model: cur.model, kind: 'rocksSand', x: isl.x + Math.cos(theta) * rad, z: isl.z + Math.sin(theta) * rad, yaw: rng() * Math.PI * 2, scale: cur.scale, role: 'wall' })
+      if (last) break
+      const next = draw()
+      theta += (cur.r + next.r) * K.wallOverlap / R
+      cur = next
+    }
+    // The centrepiece: a giant rock on the plateau's middle (Pavel 2026-11-11: the rock models are mountains), and 1-2 smaller boulders leaning against it
+    // (Kenney's sample shows clusters of 2-4). Their colliders end at least 4.4 m (a hull circle) short of the wall's.
+    const room = R * (1 - K.wallJitter) - Math.max(...ROCK_MODELS.map((m) => rockSolidRadius(m, K.wallScaleMax))) - 4.4 - 0.5
+    const gm = pick(ROCK_MODELS)
+    const gScale = Math.min(K.giantScaleMin + rng() * (K.giantScaleMax - K.giantScaleMin), K.giantRingShare * R / spacing(gm), room / (K.giantSolid * meanSide(gm)))
+    out.push({ model: gm, kind: 'rocksSand', x: isl.x, z: isl.z, yaw: rng() * Math.PI * 2, scale: gScale, role: 'giant' })
+    let patchFrom = gScale * spacing(gm) + 3
+    for (let c = 1 + Math.floor(rng() * 2), tries = 0; c > 0 && tries < 8; tries++) {
+      const cm = pick(ROCK_MODELS), a = rng() * Math.PI * 2, yaw = rng() * Math.PI * 2
+      const d = gScale * spacing(gm) * 0.66
+      const cs = Math.min(gScale * (0.5 + rng() * 0.17), (room - d) / (K.giantSolid * meanSide(cm)))
+      if (cs < gScale * 0.35 || isl.gaps.some((g) => Math.abs(angDiff(a, g.a)) < 0.7)) continue
+      out.push({ model: cm, kind: 'rocksSand', x: isl.x + Math.cos(a) * d, z: isl.z + Math.sin(a) * d, yaw, scale: cs, role: 'giant' })
+      patchFrom = Math.max(patchFrom, d + spacing(cm) * cs + 3) // the sand patches keep clear of every boulder
+      c--
+    }
+    const patchTo = room - 2
+    if (patchTo > patchFrom + 4) scatter(Math.round(isl.radius / 8), patchTo, () => ({ model: rng() < 0.5 ? 'patch-sand' : 'patch-sand-foliage', kind: 'patchSand' }), patchFrom)
+  } else {
+    scatter(Math.round(isl.radius / 5), isl.radius * 0.8, () => ({ model: pick(PALM_MODELS), kind: 'palm' }))
+    scatter(Math.round(isl.radius / 5), isl.radius * 0.85, () => ({ model: rng() < 0.5 ? 'patch-grass' : 'patch-grass-foliage', kind: 'patchGrass' }))
+    scatter(Math.round(isl.radius * 1.2), isl.radius * 0.9, () => ({ model: pick(GRASS_MODELS), kind: 'grass' }))
+  }
+  return out
+}
+
+interface IslandSet {
+  seed: number
+  size: number
+  tile: number
+  list: Island[]
+  /** Islands whose reach touches each tile (index tz * n + tx after shifting by the half world). */
+  bins: (Island[] | undefined)[]
+  n: number
+  /** Island props by tile key "tx,tz". */
+  tileProps: Map<string, IslandProp[]>
+}
+
+let cache: IslandSet | undefined
+function build(seed: number): IslandSet {
+  const size = TUNING.world.size, tile = TUNING.props.tile
+  const list = placeIslands(seed)
+  const n = Math.ceil(size / tile) + 1, half = size / 2
+  const bins: (Island[] | undefined)[] = new Array(n * n).fill(undefined)
+  const tileProps = new Map<string, IslandProp[]>()
+  for (const i of list) {
+    const reach = islandReach(i)
+    const x0 = Math.max(0, Math.floor((i.x - reach + half) / tile)), x1 = Math.min(n - 1, Math.floor((i.x + reach + half) / tile))
+    const z0 = Math.max(0, Math.floor((i.z - reach + half) / tile)), z1 = Math.min(n - 1, Math.floor((i.z + reach + half) / tile))
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) (bins[tz * n + tx] ??= []).push(i)
+    for (const p of islandProps(i)) {
+      const k = `${Math.floor(p.x / tile)},${Math.floor(p.z / tile)}`
+      const l = tileProps.get(k)
+      if (l) l.push(p)
+      else tileProps.set(k, [p])
+    }
+  }
+  return { seed, size, tile, list, bins, n, tileProps }
+}
+function setFor(seed: number): IslandSet {
+  if (!cache || cache.seed !== seed || cache.size !== TUNING.world.size || cache.tile !== TUNING.props.tile) cache = build(seed)
+  return cache
+}
+/** Forget the placement (after changing TUNING values it depends on). */
+export const resetIslandCache = (): void => { cache = undefined }
+
+/** The seed's islands (built once). */
+export const getIslands = (seed: number): readonly Island[] => setFor(seed).list
+
+/** The island props whose tile is (tx, tz). */
+export const islandPropsInTile = (seed: number, tx: number, tz: number): readonly IslandProp[] => setFor(seed).tileProps.get(`${tx},${tz}`) ?? []
+
+function binFor(s: IslandSet, x: number, z: number): Island[] | undefined {
+  const half = s.size / 2
+  const tx = Math.floor((x + half) / s.tile), tz = Math.floor((z + half) / s.tile)
+  if (tx < 0 || tz < 0 || tx >= s.n || tz >= s.n) return undefined
+  return s.bins[tz * s.n + tx]
+}
+
+/** The island ground under (x, z) (the one with the largest weight), or undefined away from every island. */
+export function islandAt(seed: number, x: number, z: number): IslandSample | undefined {
+  const bin = binFor(setFor(seed), x, z)
+  if (!bin) return undefined
+  let best: IslandSample | undefined
+  for (const i of bin) {
+    const w = weightOf(i, x, z)
+    if (w > 0 && (!best || w > best.weight)) best = { lift: i.height * w, weight: w, kind: i.kind, island: i }
+  }
+  return best
+}
+
+/** The ground height `h` at (x, z) with any island applied: relief damped, plateau added (called by `heightAt`; no allocation). */
+export function applyIslands(seed: number, x: number, z: number, h: number): number {
+  const bin = binFor(setFor(seed), x, z)
+  if (!bin) return h
+  const damp = TUNING.islands.damp
+  for (const i of bin) {
+    const w = weightOf(i, x, z)
+    if (w > 0) h = h * (1 - damp * w) + i.height * w
+  }
+  return h
+}

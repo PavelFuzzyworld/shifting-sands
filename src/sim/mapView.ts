@@ -2,6 +2,7 @@
 // and the per-cell ground colours (built once, cached). Pure: the drawing is src/ui/map.ts.
 // Orientation: north (up on screen) is -z, east is +x; a ship heading psi faces (-sin psi, -cos psi), so its arrow needs no flip.
 import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
+import { islandAt } from './islands.ts'
 import { rimRise } from './rim.ts'
 import { TUNING } from './tuning.ts'
 
@@ -72,6 +73,8 @@ type Rgb = readonly [number, number, number]
 /** Flat map colours of the four biomes (order of BIOMES): dunes sand-orange, flats pale sand, badlands red-brown, green olive; the rim is mixed toward rock. */
 const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66, 0.29, 0.17], [0.42, 0.55, 0.24]]
 const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
+/** Island ground on the map (Q215; no icon, just the colour once explored): green grass, grey rock. */
+const ISLAND_RGB = { green: [0.3, 0.52, 0.2], rock: [0.5, 0.46, 0.42] } as const satisfies Record<string, Rgb>
 
 export interface CellColors {
   seed: number
@@ -99,6 +102,8 @@ export function cellColors(seed: number, dunesOnly = false, size = TUNING.world.
       else {
         biomeWeightsAt(seed, x, z, w)
         for (let k = 0; k < BIOMES.length; k++) { r += w[k]! * BIOME_RGB[k]![0]; g += w[k]! * BIOME_RGB[k]![1]; b += w[k]! * BIOME_RGB[k]![2] }
+        const isl = islandAt(seed, x, z)
+        if (isl) { const tint = isl.weight ** 3, c = ISLAND_RGB[isl.kind]; r += (c[0] - r) * tint; g += (c[1] - g) * tint; b += (c[2] - b) * tint }
         const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
         r += (ROCK_RGB[0] - r) * rim; g += (ROCK_RGB[1] - g) * rim; b += (ROCK_RGB[2] - b) * rim
       }
