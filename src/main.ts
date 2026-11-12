@@ -22,6 +22,7 @@ import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
+import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
 import { PROP_MODELS, clearPropStream, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
 import { fell, regrow, type Felled } from './sim/trees.ts'
 import { palmDebris } from './render/debris.ts'
@@ -134,7 +135,7 @@ function fellBroken(): void {
   const fallen = fell(propStream, felled, sim.broken)
   for (const f of fallen) {
     propSets.get(f.tileKey)?.hide(f.prop)
-    palmDebris(f.x, f.prop.y, f.z)
+    palmDebris(f.x, f.prop.y, f.z, false, MODEL_FOOTPRINTS[f.prop.model]!.size[1] * (f.prop.scale ?? 1)) // Q249: the burst from the felled tree's own canopy height
   }
   if (fallen.length) {
     felledDirty = true
@@ -221,11 +222,15 @@ function chunkColors(x0: number, z0: number): Color[][] {
           : hsl(0.22 + 0.03 * Math.min(1, h / 8), 0.42, 0.34 + 0.12 * Math.min(1, h / 8) - pen)
         cr += w * col.r; cg += w * col.g; cb += w * col.b
       }
-      // Islands (Q215): a green island is grassy, a rock island bare rock; the ground fades into them with the plateau weight.
+      // Islands (Q215): a green island is grassy, a wooded one forest green, a rock island bare rock, a spires island orange sand; the ground fades into them with the plateau weight.
       const isl = islandAt(SEED, x, z)
       if (isl) {
         const tint = isl.weight ** 3 // the plateau and a short fade (the ramp is about 50 m wide; the props stop at the plateau)
-        const col = isl.kind === 'green' ? hsl(0.24, 0.45, 0.4 + 0.05 * Math.min(1, h / 6) - pen) : hsl(0.07, 0.12, 0.42 + 0.06 * Math.min(1, h / 6) - pen)
+        const lift = Math.min(1, h / 6)
+        const col = isl.kind === 'green' ? hsl(0.24, 0.45, 0.4 + 0.05 * lift - pen)
+          : isl.kind === 'wooded' ? hsl(0.3, 0.5, 0.27 + 0.04 * lift - pen) // a darker forest green
+          : isl.kind === 'spires' ? hsl(0.085, 0.5, 0.5 + 0.05 * lift - pen) // sand with an orange tint (the spires are orange)
+          : hsl(0.07, 0.12, 0.42 + 0.06 * lift - pen)
         cr += (col.r - cr) * tint; cg += (col.g - cg) * tint; cb += (col.b - cb) * tint
       }
       const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75

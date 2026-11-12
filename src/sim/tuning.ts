@@ -230,6 +230,28 @@ export const TUNING = {
     boulderScaleMin: 4,
     boulderScaleMax: 6,
     kitRockSolid: 0.4,
+    /** Stage 2 (Q241): the kinds of the islands after the first two (green and rock stay islands 0 and 1). Green-sized islands (radius 18-40 m) are green, WOODED or (small) SPIRES, rock-sized ones (96-108 m) rock or SPIRES, in the ratio of the weights (rock-sized islands are rare after the second); the kind never changes an island's place. */
+    weights: { green: 3, rock: 1, wooded: 2, spires: 1 },
+    /** WOODED island: tree attempts per metre of plateau radius (dense: many overlap and are dropped), share of them pines, the tree-free clearing round the camp (m), bare boulders (count range), bushes / mushrooms / grass per metre of radius. */
+    woodedTreeDensity: 2.4,
+    woodedPineShare: 0.6,
+    campClear: 11.5,
+    woodedBoulderMin: 1,
+    woodedBoulderMax: 2,
+    woodedDecorDensity: 1.2,
+    /** The solid circle of the camp's tent and log stack: this x the mean footprint side x scale (a circle cannot cover a tent's box; breakable trees use kitTreeSolid). */
+    kitCampSolid: 0.5,
+    /** SPIRES island: clusters (count range) of spireMembersMin..Max rocks within spireClusterRadius (m) of the main one, scales spireScaleMin..Max (the main one the tallest), at least hull (4.4 m) + spireClearance m of free water between any two circles, bushes / grass and cacti per metre of radius at the edges. */
+    spireClustersMin: 4,
+    spireClustersMax: 6,
+    spireMembersMin: 3,
+    spireMembersMax: 5,
+    spireClusterRadius: 26,
+    spireScaleMin: 8,
+    spireScaleMax: 16,
+    spireClearance: 4,
+    spireDecorDensity: 0.1,
+    spireCactusDensity: 0.05,
     heightMin: 3,
     heightMax: 6,
     /** The edge blend is blendBase + blendPerMetre x height wide (m): its steepest slope stays near 0.2-0.3. */

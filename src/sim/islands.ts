@@ -16,7 +16,8 @@ import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 
-export type IslandKind = 'rock' | 'green'
+/** green / rock: Q215; wooded / spires: Q241 stage 2. */
+export type IslandKind = 'rock' | 'green' | 'wooded' | 'spires'
 
 export interface Island {
   index: number
@@ -31,7 +32,7 @@ export interface Island {
   kind: IslandKind
   /** Direction (rad, from the centre, atan2(dz, dx)) a visitor should approach from: the middle of a rock island's first gap. */
   approach: number
-  /** The gaps of a rock island's wall (centre angle and width in metres); none for a green island. */
+  /** The gaps of a rock island's wall (centre angle and width in metres); none for the other kinds. */
   gaps: { a: number; w: number }[]
   propSeed: number
 }
@@ -44,7 +45,7 @@ export interface IslandProp {
   yaw: number
   /** The scale of a big rock (the wall and the giants of a rock island) or of a Nature Kit model (Q241: trees, bushes, boulders); absent for the pirate kit's palms, grass and patches. */
   scale?: number
-  role?: 'wall' | 'giant' | 'boulder'
+  role?: 'wall' | 'giant' | 'boulder' | 'camp' | 'spire'
 }
 
 /** The ground sample of an island at a point: weight 0..1 (1 on the plateau), lift = the plateau height x weight. */
@@ -91,12 +92,32 @@ export const KIT_PALM_MODELS = ['nature-tree_palmTall', 'nature-tree_palmDetaile
 export const KIT_TREE_MODELS = [...KIT_ROUND_MODELS, ...KIT_PINE_MODELS, ...KIT_PALM_MODELS] as const
 export const KIT_DECOR_MODELS = ['nature-plant_bush', 'nature-plant_bushDetailed', 'nature-plant_bushLarge', 'nature-plant_bushSmall', 'nature-flower_purpleA', 'nature-flower_redA', 'nature-flower_yellowA', 'nature-grass_large'] as const
 export const KIT_ROCK_MODELS = ['nature-rock_largeA', 'nature-rock_largeB', 'nature-rock_largeC', 'nature-rock_tallA', 'nature-rock_tallB', 'nature-rock_tallC'] as const
+// Stage 2 (Q241). A WOODED island uses 12 models in all (4 trees, 3 decor, 4 camp pieces, 1 boulder); a SPIRES island 11 (the 6 kit rocks and 5 decor): few per tile, few draw calls.
+export const WOODED_PINE_MODELS = ['nature-tree_pineRoundA', 'nature-tree_pineTallB'] as const
+export const WOODED_ROUND_MODELS = ['nature-tree_default', 'nature-tree_oak'] as const
+export const WOODED_DECOR_MODELS = ['nature-plant_bush', 'nature-mushroom_redGroup', 'nature-grass_large'] as const
+export const WOODED_ROCK_MODELS = ['nature-rock_largeB'] as const
+export const CAMP_MODELS = { tent: 'nature-tent_detailedOpen', fire: 'nature-campfire_stones', logs: 'nature-log_stack', fence: 'nature-fence_simple' } as const
+export const SPIRE_DECOR_MODELS = ['nature-plant_bush', 'nature-plant_bushLarge', 'nature-grass_large'] as const
+export const SPIRE_CACTUS_MODELS = ['nature-cactus_short', 'nature-cactus_tall'] as const
+/** The width of the hull (m): the spires are kept hull + TUNING.islands.spireClearance apart. */
+export const HULL_WIDTH = 4.4
 
 /** How far from an island's centre the random scatter must keep out (m, before the scattered prop's own radius): the plateau plus a margin, and for a rock island the whole wall (its rocks reach past the plateau). */
 export const islandKeepOut = (i: Island): number =>
   i.kind === 'rock' ? i.radius * 0.9 * (1 + TUNING.islands.wallJitter) + Math.max(...ROCK_MODELS.map((m) => rockFootRadius(m, TUNING.islands.wallScaleMax))) + 6 : i.radius + 6
 
-/** Placement: 8-12 islands, on dunes / flats only, clear of the villages, apart from each other and inside the rim. The first is green and the second rock (every seed has both). Deterministic from the seed; run after the villages so they are unchanged. */
+/** The kind of an accepted island: islands 0 and 1 are green and rock; later ones pick by TUNING.islands.weights, from their own seed: a green-sized island is green, wooded or (small) spires, a rock-sized one rock or (big) spires (a rock island needs its big plateau for the wall). */
+function islandKindOf(cls: 'green' | 'rock', index: number, propSeed: number): IslandKind {
+  if (index < 2) return cls
+  const W = TUNING.islands.weights
+  const kinds: IslandKind[] = cls === 'green' ? ['green', 'wooded', 'spires'] : ['rock', 'spires']
+  let u = stream(propSeed, 'island-kind')() * kinds.reduce((n, k) => n + W[k], 0)
+  for (const k of kinds) { if (u < W[k]) return k; u -= W[k] }
+  return kinds[0]!
+}
+
+/** Placement: 8-12 islands, on dunes / flats only, clear of the villages, apart from each other and inside the rim. The first is green and the second rock (every seed has both); the others are any of the four kinds (the kind never moves an island). Deterministic from the seed; run after the villages so they are unchanged. */
 export function placeIslands(seed: number, villages: readonly { cx: number; cz: number }[] = placeVillages(seed)): Island[] {
   const C = TUNING.islands, W = TUNING.world, V = TUNING.village
   const rng = stream(seed, 'islands')
@@ -111,8 +132,10 @@ export function placeIslands(seed: number, villages: readonly { cx: number; cz: 
     // Every number is drawn whether or not the attempt is kept.
     const ux = rng(), uz = rng(), radiusPick = rng(), height = C.heightMin + rng() * (C.heightMax - C.heightMin)
     const kindPick = rng(), a0 = rng() * Math.PI * 2, gapCount = 1 + Math.floor(rng() * 2), gapW1 = rng(), gapW2 = rng(), a2Off = (rng() - 0.5) * 1.2, propSeed = Math.floor(rng() * 4294967296)
-    const kind: IslandKind = out.length === 0 ? 'green' : out.length === 1 ? 'rock' : kindPick < 0.5 ? 'green' : 'rock'
-    const radius = kind === 'rock' ? C.rockRadiusMin + radiusPick * (C.rockRadiusMax - C.rockRadiusMin) : C.radiusMin + radiusPick * (C.radiusMax - C.radiusMin)
+    // The placement class (green-sized or rock-sized) is drawn exactly as before stage 2, so every island keeps its place; the kind it finally gets (wooded is a green-sized
+    // island, spires a rock-sized one) is chosen from its own propSeed once it is accepted.
+    const cls: 'green' | 'rock' = out.length === 0 ? 'green' : out.length === 1 ? 'rock' : kindPick < 0.5 ? 'green' : 'rock'
+    const radius = cls === 'rock' ? C.rockRadiusMin + radiusPick * (C.rockRadiusMax - C.rockRadiusMin) : C.radiusMin + radiusPick * (C.radiusMax - C.radiusMin)
     const blend = C.blendBase + C.blendPerMetre * height
     const reach = radius + blend
     const lim = W.size / 2 - W.rimWidth - reach
@@ -124,6 +147,7 @@ export function placeIslands(seed: number, villages: readonly { cx: number; cz: 
     let ok = true
     for (const f of [0.5, 1]) for (let k = 0; k < 8 && ok; k++) ok = sandy(x + Math.cos(k * Math.PI / 4) * reach * f, z + Math.sin(k * Math.PI / 4) * reach * f)
     if (!ok) continue
+    const kind = islandKindOf(cls, out.length, propSeed)
     const gaps = kind === 'rock'
       ? [{ a: a0, w: C.gapMin + gapW1 * (C.gapMax - C.gapMin) }, ...(gapCount === 2 ? [{ a: a0 + Math.PI + a2Off, w: C.gapMin + gapW2 * (C.gapMax - C.gapMin) }] : [])]
       : []
@@ -138,26 +162,26 @@ export function islandProps(isl: Island): IslandProp[] {
   const T = TUNING.props.tile
   const rng = stream(isl.propSeed, 'island-props')
   const out: IslandProp[] = []
-  const taken: { x: number; z: number; r: number }[] = []
-  /** Clamps (x, z) so the prop's circle lies inside one tile; false when it overlaps an earlier prop. */
-  const put = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, role?: IslandProp['role']): boolean => {
+  const taken: { x: number; z: number; r: number; m: number }[] = []
+  /** Clamps (x, z) so the prop's circle lies inside one tile; false when it overlaps an earlier prop (or, with `margin`, comes closer than `margin` m to an earlier prop that has one too: the spires). */
+  const put = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, role?: IslandProp['role'], margin = 0): boolean => {
     const r = spacing(model) * (scale ?? 1)
     if (r * 2 >= T) return false
     const cl = (v: number): number => { const t = Math.floor(v / T); return Math.min((t + 1) * T - r, Math.max(t * T + r, v)) }
     x = cl(x); z = cl(z)
-    if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) return false
-    taken.push({ x, z, r })
+    if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + Math.min(o.m, margin))) return false
+    taken.push({ x, z, r, m: margin })
     out.push(scale ? (role ? { model, kind, x, z, yaw, scale, role } : { model, kind, x, z, yaw, scale }) : { model, kind, x, z, yaw })
     return true
   }
   const pick = <A extends readonly string[]>(list: A): A[number] => list[Math.floor(rng() * list.length)]!
   /** Random points in the annulus minD..rad round the centre. */
-  const scatter = (n: number, rad: number, make: () => { model: string; kind: PropKind; scale?: number; role?: IslandProp['role'] }, minD = 0): void => {
+  const scatter = (n: number, rad: number, make: () => { model: string; kind: PropKind; scale?: number; role?: IslandProp['role'] }, minD = 0, margin = 0): void => {
     for (let i = 0; i < n; i++) {
       const a = rng() * Math.PI * 2, d = minD + Math.sqrt(rng()) * (rad - minD), yaw = rng() * Math.PI * 2
       const m = make()
       if (isl.gaps.some((g) => Math.abs(angDiff(a, g.a)) < 0.45)) continue // keep the way in from each gap to the middle open
-      put(m.model, m.kind, isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d, yaw, m.scale, m.role)
+      put(m.model, m.kind, isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d, yaw, m.scale, m.role, margin)
     }
   }
   if (isl.kind === 'rock') {
@@ -231,6 +255,49 @@ export function islandProps(isl: Island): IslandProp[] {
     }
     const patchTo = room + 1
     if (patchTo > patchFrom + 4) scatter(Math.round(isl.radius / 8), patchTo, () => ({ model: rng() < 0.5 ? 'patch-sand' : 'patch-sand-foliage', kind: 'patchSand' }), patchFrom)
+  } else if (isl.kind === 'wooded') {
+    const K = TUNING.islands
+    const kitScale = (): number => K.kitScale * (1 + (rng() - 0.5) * 2 * K.kitScaleJitter)
+    // The camp at the middle: a tent (solid), a campfire, a stack of logs (solid) and a few fence pieces on an arc (decoration only); everything else keeps K.campClear m from the middle.
+    const a0 = rng() * Math.PI * 2, tentYaw = rng() * Math.PI * 2
+    put(CAMP_MODELS.tent, 'kitSolid', isl.x, isl.z, tentYaw, K.kitScale, 'camp')
+    put(CAMP_MODELS.fire, 'kitDecor', isl.x + Math.cos(a0) * 4.6, isl.z + Math.sin(a0) * 4.6, rng() * Math.PI * 2, K.kitScale, 'camp')
+    const aLogs = a0 + 2.2 + rng() * 1.2
+    put(CAMP_MODELS.logs, 'kitSolid', isl.x + Math.cos(aLogs) * 4.6, isl.z + Math.sin(aLogs) * 4.6, rng() * Math.PI * 2, K.kitScale, 'camp')
+    const aFence = rng() * Math.PI * 2
+    for (let k = -1; k <= 1; k++) {
+      const th = aFence + k * 0.64, tx = -Math.sin(th), tz = Math.cos(th) // the fence's long side runs along the arc: model +X is world (cos yaw, -sin yaw)
+      put(CAMP_MODELS.fence, 'kitDecor', isl.x + Math.cos(th) * 8.6, isl.z + Math.sin(th) * 8.6, Math.atan2(-tz, tx), K.kitScale, 'camp')
+    }
+    // 1-2 bare orange boulders, then dense woods of pines and round trees (all breakable 'palm' colliders), then bushes, mushrooms and grass.
+    scatter(K.woodedBoulderMin + Math.floor(rng() * (K.woodedBoulderMax - K.woodedBoulderMin + 1)), isl.radius * 0.8, () => ({ model: pick(WOODED_ROCK_MODELS), kind: 'kitRock', scale: K.boulderScaleMin + rng() * (K.boulderScaleMax - K.boulderScaleMin), role: 'boulder' }), K.campClear)
+    scatter(Math.round(isl.radius * K.woodedTreeDensity), isl.radius * 0.88, () => ({ model: pick(rng() < K.woodedPineShare ? WOODED_PINE_MODELS : WOODED_ROUND_MODELS), kind: 'palm', scale: kitScale() }), K.campClear)
+    scatter(Math.round(isl.radius * K.woodedDecorDensity), isl.radius * 0.9, () => ({ model: pick(WOODED_DECOR_MODELS), kind: 'kitDecor', scale: kitScale() }), 3)
+  } else if (isl.kind === 'spires') {
+    const K = TUNING.islands
+    const kitScale = (): number => K.kitScale * (1 + (rng() - 0.5) * 2 * K.kitScaleJitter)
+    const margin = HULL_WIDTH + K.spireClearance // the free water between any two spires' circles (the ship sails between them)
+    const zone = isl.radius * 0.88, area = (isl.radius / 100) ** 2 // the clusters are laid for a 100 m plateau and thinned for a small one
+    const clusterR = Math.min(K.spireClusterRadius, zone * 0.6)
+    // Clusters (the first at the middle): a tall main spire and smaller ones about it, all bare orange kit rocks at 8-16x with ONE solid circle (and a top) each.
+    const clusters = Math.max(1, Math.round((K.spireClustersMin + Math.floor(rng() * (K.spireClustersMax - K.spireClustersMin + 1))) * area))
+    for (let c = 0; c < clusters; c++) {
+      const ca = rng() * Math.PI * 2, cd = c === 0 ? 0 : Math.sqrt(rng()) * (zone - clusterR * 0.5) // the first cluster is at the middle (the scenes sail at it)
+      const cx = isl.x + Math.cos(ca) * cd, cz = isl.z + Math.sin(ca) * cd
+      const members = K.spireMembersMin + Math.floor(rng() * (K.spireMembersMax - K.spireMembersMin + 1))
+      for (let m = 0; m < members; m++) {
+        const a = rng() * Math.PI * 2, d = m === 0 ? 0 : (0.25 + 0.75 * Math.sqrt(rng())) * clusterR, yaw = rng() * Math.PI * 2
+        const model = pick(KIT_ROCK_MODELS)
+        const want = m === 0 ? K.spireScaleMax - rng() * (K.spireScaleMax - K.spireScaleMin) * 0.35 : K.spireScaleMin + rng() * (K.spireScaleMax - K.spireScaleMin) * 0.55
+        const scale = Math.min(want, 0.45 * zone / spacing(model)) // on a small plateau a spire stays well inside it
+        const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d
+        if (Math.hypot(x - isl.x, z - isl.z) > zone) continue
+        put(model, 'kitRock', x, z, yaw, scale, 'spire', margin)
+      }
+    }
+    // A few bushes, grass tufts and cacti toward the edge (no collider).
+    scatter(Math.max(8, Math.round(isl.radius * K.spireDecorDensity)), isl.radius * 0.92, () => ({ model: pick(SPIRE_DECOR_MODELS), kind: 'kitDecor', scale: kitScale() }), isl.radius * 0.45)
+    scatter(Math.max(3, Math.round(isl.radius * K.spireCactusDensity)), isl.radius * 0.92, () => ({ model: pick(SPIRE_CACTUS_MODELS), kind: 'kitDecor', scale: kitScale() }), isl.radius * 0.45)
   } else {
     const K = TUNING.islands
     const kitScale = (): number => K.kitScale * (1 + (rng() - 0.5) * 2 * K.kitScaleJitter)

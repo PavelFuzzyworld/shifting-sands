@@ -26,7 +26,7 @@ const MODELS = [
 ]
 
 // Nature Kit models (Q241): copied as nature-<name>.glb (several names clash with the pirate kit's, e.g. grass). They have NO texture
-// (colours come from the glTF materials), unlike the pirate kit's shared colormap. Used for the islands' vegetation and boulders.
+// (colours come from the glTF materials), unlike the pirate kit's shared colormap. Used for the islands' vegetation, boulders, camp and spires.
 const NATURE_MODELS = [
   'tree_default', 'tree_oak', 'tree_detailed', 'tree_fat', 'tree_tall',
   'tree_pineRoundA', 'tree_pineRoundB', 'tree_pineRoundC', 'tree_pineTallA', 'tree_pineTallB',
@@ -34,6 +34,8 @@ const NATURE_MODELS = [
   'plant_bush', 'plant_bushDetailed', 'plant_bushLarge', 'plant_bushSmall',
   'flower_purpleA', 'flower_redA', 'flower_yellowA', 'grass_large',
   'rock_largeA', 'rock_largeB', 'rock_largeC', 'rock_tallA', 'rock_tallB', 'rock_tallC',
+  // Stage 2 (Q241): the wooded island's camp and mushrooms, the spires island's cactus
+  'mushroom_redGroup', 'tent_detailedOpen', 'campfire_stones', 'log_stack', 'fence_simple', 'cactus_short', 'cactus_tall',
 ]
 
 mkdirSync('public/assets/models', { recursive: true })

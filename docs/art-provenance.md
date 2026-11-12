@@ -79,7 +79,7 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (70), in `public/asse
 
 ## Kenney Nature Kit (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-nature-kit.txt`.
-Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (27), in `public/assets/models/`:
+Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (34), in `public/assets/models/`:
 
 - nature-tree_default.glb
 - nature-tree_oak.glb
@@ -108,6 +108,13 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 - nature-rock_tallA.glb
 - nature-rock_tallB.glb
 - nature-rock_tallC.glb
+- nature-mushroom_redGroup.glb
+- nature-tent_detailedOpen.glb
+- nature-campfire_stones.glb
+- nature-log_stack.glb
+- nature-fence_simple.glb
+- nature-cactus_short.glb
+- nature-cactus_tall.glb
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (73), in `public/assets/ui/`:

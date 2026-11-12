@@ -132,7 +132,7 @@ describe('props: layout', () => {
     for (const t of allTiles()) {
       const solid = t.props.filter((p) => solidPart(p.model))
       expect(t.colliders).toHaveLength(solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? MOUND_CIRCLES : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228)
-      for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_'))
+      for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_') || p.model.startsWith('nature-tent_') || p.model.startsWith('nature-log_')) // Q241 stage 2: the camp's tent and log stack are solid too
     }
     expect(solidPart('grass')).toBeUndefined()
     expect(solidPart('patch-sand')).toBeUndefined()
@@ -296,7 +296,7 @@ describe('props: streaming', () => {
 
 describe('props: scenes', () => {
   it('only the new scenes have props; the older scenes are untouched', () => {
-    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'dawn', 'noon', 'dusk'])
+    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'dawn', 'noon', 'dusk'])
     for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
   })
   it('the rocks scene runs deterministically', () => {

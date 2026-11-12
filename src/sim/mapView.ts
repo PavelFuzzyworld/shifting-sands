@@ -73,8 +73,8 @@ type Rgb = readonly [number, number, number]
 /** Flat map colours of the four biomes (order of BIOMES): dunes sand-orange, flats pale sand, badlands red-brown, green olive; the rim is mixed toward rock. */
 const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66, 0.29, 0.17], [0.42, 0.55, 0.24]]
 const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
-/** Island ground on the map (Q215; no icon, just the colour once explored): green grass, grey rock. */
-const ISLAND_RGB = { green: [0.3, 0.52, 0.2], rock: [0.5, 0.46, 0.42] } as const satisfies Record<string, Rgb>
+/** Island ground on the map (Q215; no icon, just the colour once explored): green grass, dark forest green (wooded), grey rock, orange sand (spires). */
+const ISLAND_RGB = { green: [0.3, 0.52, 0.2], wooded: [0.14, 0.33, 0.15], rock: [0.5, 0.46, 0.42], spires: [0.78, 0.5, 0.28] } as const satisfies Record<string, Rgb>
 
 export interface CellColors {
   seed: number

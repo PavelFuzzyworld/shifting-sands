@@ -34,7 +34,7 @@ export interface Scene {
   /** Time of day the scene shows: a moment of the day (see dayMoments) plus seconds, resolved when asked so the tuning panel's day numbers apply (default noon, which is the lighting the game had before slice 5). Frozen for the scene: it only changes if the player scrubs it (debug mode only: L1 + Square / Circle, or ` + `,` / `.`). */
   time?: { at: 'sunrise' | 'noon' | 'sunset' | 'midnight'; plus?: number }
   /** For `island` starts: which kind of island. */
-  island?: 'green' | 'rock'
+  island?: 'green' | 'rock' | 'wooded' | 'spires'
   /** For `biome` starts: which biome. */
   biome?: Biome
   /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
@@ -91,6 +91,10 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'green', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'island-rock', description: 'A rock island in the desert: a cluster of giant rocks (the rock models scaled 10x) inside a rocky wall of big rocks with one or two gaps. You start in line with a gap; with &auto the script holds gear 2 straight ahead through it into the walled area, where the giant rocks stop it. Hit the wall elsewhere, or the giant rocks, and you stop.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'rock', gear: 2, speed: 8, script: () => none, seconds: 25 },
+  { name: 'island-wooded', description: 'A wooded island in the desert: dense pines and round trees (all breakable like palms: 3 m/s or more tears one down, it grows back), bushes, mushrooms, a few orange boulders and a small camp at the middle (a tent and a log stack are solid; the campfire and the fence are not). With &auto the script holds gear 2 straight ahead onto the island.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'wooded', gear: 2, speed: 8, script: () => none, seconds: 25 },
+  { name: 'island-spires', description: 'A spires island in the desert: tall orange rocks (8-16x; small islands carry one or two, rock-sized ones 7-12 in clusters), each solid with one circle, with a few bushes, grass and cacti at the edges and room to sail between the spires (at least 8.4 m of free water). With &auto the script holds gear 2 straight ahead onto the island; a spire slows and stops you.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'spires', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',

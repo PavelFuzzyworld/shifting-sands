@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, freeFraction, layered } from '../src/sim/collision.ts'
-import { KIT_TREE_MODELS, getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
+import { CAMP_MODELS, HULL_WIDTH, KIT_TREE_MODELS, getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
 import { MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
 import { PROP_MODELS, clearPropStream, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream } from '../src/sim/props.ts'
 import { cellColors } from '../src/sim/mapView.ts'
@@ -25,7 +25,7 @@ describe('islands: placement', () => {
     expect(placeIslands(1)).toEqual(placeIslands(1))
     expect(placeIslands(1)).not.toEqual(placeIslands(2))
   })
-  it('keeps the rules for seeds 1-60: 8-12 islands, dunes / flats only, 150 m from villages, 200 m apart, inside the rim, both kinds', () => {
+  it('keeps the rules for seeds 1-60: 8-12 islands, dunes / flats only, 150 m from villages, 200 m apart, inside the rim, both first kinds', () => {
     const w = [0, 0, 0, 0]
     for (let seed = 1; seed <= 60; seed++) {
       const islands = placeIslands(seed), villages = placeVillages(seed)
@@ -38,7 +38,11 @@ describe('islands: placement', () => {
         for (const v of villages) expect(Math.hypot(v.cx - i.x, v.cz - i.z)).toBeGreaterThanOrEqual(150)
         for (const o of islands) if (o !== i) expect(Math.hypot(o.x - i.x, o.z - i.z)).toBeGreaterThanOrEqual(200)
         expect(Math.max(Math.abs(i.x), Math.abs(i.z)) + islandReach(i)).toBeLessThanOrEqual(HALF - TUNING.world.rimWidth)
-        expect(i.radius).toBeGreaterThanOrEqual(i.kind === 'rock' ? 96 : 18); expect(i.radius).toBeLessThanOrEqual(i.kind === 'rock' ? 108 : 40)
+        // green and wooded islands are green-sized (18-40 m), rock islands rock-sized (96-108 m), spires either (Q241 stage 2)
+        const big = i.radius >= 96
+        expect(i.kind === 'rock' ? big : i.kind === 'spires' ? true : !big, `seed ${seed} island ${i.index} ${i.kind} radius ${i.radius}`).toBe(true)
+        expect(i.radius).toBeGreaterThanOrEqual(18); expect(i.radius).toBeLessThanOrEqual(108)
+        if (big) { expect(i.radius).toBeGreaterThanOrEqual(96) } else expect(i.radius).toBeLessThanOrEqual(40)
         expect(i.height).toBeGreaterThanOrEqual(3); expect(i.height).toBeLessThanOrEqual(6)
         expect(i.gaps.length).toBe(i.kind === 'rock' ? (i.gaps.length === 2 ? 2 : 1) : 0)
       }
@@ -371,6 +375,175 @@ describe('islands: Nature Kit vegetation on the green islands (Q241 stage 1)', (
       const ps = islandProps(i).filter((p) => p.scale && p.kind !== 'rocksSand')
       for (const a of ps) for (const b of ps) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(spacingRadius(a.model) * a.scale! + spacingRadius(b.model) * b.scale! - 1e-9)
     }
+  })
+})
+
+describe('islands: wooded and spires kinds (Q241 stage 2)', () => {
+  const ofKind = (seed: number, kind: string) => getIslands(seed).filter((o) => o.kind === kind)
+  const KIT_TREES = new Set<string>(KIT_TREE_MODELS)
+  const tileOf = (seed: number, x: number, z: number) => layoutTile(seed, Math.floor(x / T), Math.floor(z / T), getWorld(seed).villages.map((v) => v.village))
+  it('keeps every island where it was: the seed-1 list (kind, x, z, radius) is pinned', () => {
+    // Stage 1 (green / rock only) had the same places and radii; only the kinds of islands 2+ changed: the green-sized islands 2, 3, 5, 6, 7, 8, 9, 10 and 11 are now green, wooded or spires (updated knowingly).
+    expect(placeIslands(1).map((i) => [i.kind, Math.round(i.x), Math.round(i.z), Math.round(i.radius)])).toEqual([
+      ['green', 225, 159, 38], ['rock', -361, 92, 104], ['spires', 463, 130, 35], ['wooded', -127, 161, 25], ['rock', 157, -94, 98], ['spires', -313, -149, 18],
+      ['wooded', -161, 595, 25], ['green', -243, 346, 24], ['spires', 555, 559, 35], ['spires', 259, 368, 18], ['spires', -591, -10, 28], ['wooded', -591, 205, 23]])
+  })
+  it('islands 0 and 1 are green and rock for every seed 1-300; the kind never depends on anything but the island (deterministic)', () => {
+    for (let seed = 1; seed <= 300; seed++) { const l = placeIslands(seed); expect(l[0]!.kind).toBe('green'); expect(l[1]!.kind).toBe('rock'); expect(placeIslands(seed)).toEqual(l) }
+  }, 60000)
+  it('every island kind appears in seeds 1-60 (wooded and spires too), and (separately) islands 8-12 per seed in 1-300 (the count test above)', () => {
+    const seen = new Map<string, number>()
+    for (let seed = 1; seed <= 60; seed++) for (const i of placeIslands(seed)) seen.set(i.kind, (seen.get(i.kind) ?? 0) + 1)
+    for (const k of ['green', 'rock', 'wooded', 'spires']) expect(seen.get(k) ?? 0, k).toBeGreaterThanOrEqual(3)
+  })
+  it('the ground of the new kinds is the plateau of the green / rock islands: climbable, whole-ground slope <= 0.41 (seeds 1-30), and the map has colours for them', () => {
+    let wooded = 0, spires = 0
+    for (let seed = 1; seed <= 30; seed++)
+      for (const i of getIslands(seed).filter((o) => o.kind === 'wooded' || o.kind === 'spires')) {
+        if (i.kind === 'wooded') wooded++; else spires++
+        expect(islandAt(seed, i.x, i.z)!.lift).toBeCloseTo(i.height)
+        for (let a = 0; a < 360; a += 15)
+          for (let d = 0; d < islandReach(i); d += 3) {
+            const x = i.x + Math.cos(a * Math.PI / 180) * d, z = i.z + Math.sin(a * Math.PI / 180) * d
+            expect(Math.hypot(...gradientAt(seed, x, z)), `seed ${seed} island ${i.index} ${i.kind}`).toBeLessThanOrEqual(0.41)
+          }
+      }
+    expect(wooded).toBeGreaterThan(5); expect(spires).toBeGreaterThan(2)
+    const cc = cellColors(1), HALF2 = TUNING.world.size / 2
+    const px = (i: { x: number; z: number }): number[] => { const o = (Math.floor((i.z + HALF2) / TUNING.map.cellSize) * cc.n + Math.floor((i.x + HALF2) / TUNING.map.cellSize)) * 3; return [cc.rgb[o]!, cc.rgb[o + 1]!, cc.rgb[o + 2]!] }
+    const w = px(ofKind(1, 'wooded')[0]!), g = px(ofKind(1, 'green')[0]!), sp = px(ofKind(1, 'spires')[0]!)
+    expect(w[1]!).toBeGreaterThan(w[0]!); expect(w[1]!).toBeLessThan(g[1]!) // darker than a green island
+    expect(sp[0]!).toBeGreaterThan(sp[2]!) // orange sand
+  })
+  it('a wooded island is dense with breakable kit trees only (pines and round trees as `palm` colliders in their own tile, thin trunk, no pirate palms), fellable, a clearing round the camp, at most 12 models', () => {
+    let trees = 0
+    for (const seed of [1, 2, 3, 4, 5, 6]) for (const i of ofKind(seed, 'wooded')) {
+      const ps = islandProps(i)
+      expect(new Set(ps.map((p) => p.model)).size).toBeLessThanOrEqual(12)
+      const treeProps = ps.filter((p) => p.kind === 'palm')
+      expect(treeProps.length, `seed ${seed} island ${i.index}`).toBeGreaterThanOrEqual(Math.round(i.radius * 0.5))
+      for (const p of treeProps) {
+        trees++
+        expect(KIT_TREES.has(p.model), p.model).toBe(true)
+        expect(p.model).toMatch(/^nature-tree_(pine|default|oak)/)
+        expect(Math.hypot(p.x - i.x, p.z - i.z)).toBeGreaterThanOrEqual(TUNING.islands.campClear - 1) // clamped into the tile at most a tree radius off
+        const t = tileOf(seed, p.x, p.z)
+        const k = t.solidProps.findIndex((q) => q.model === p.model && q.x === p.x && q.z === p.z)
+        expect(k, `${p.model} has a collider`).toBeGreaterThanOrEqual(0)
+        expect(t.colliders[k]!.kind).toBe('palm'); expect(t.colliders[k]!.r).toBeCloseTo(TUNING.islands.kitTreeSolid * p.scale!, 9); expect(t.colliders[k]!.top).toBeUndefined()
+      }
+      // bare boulders: orange rock_large, one circle with a top
+      expect(ps.filter((p) => p.kind === 'kitRock').length).toBeGreaterThanOrEqual(1)
+      for (const p of ps.filter((q) => q.kind === 'kitRock')) expect(p.model).toBe('nature-rock_largeB')
+    }
+    expect(trees).toBeGreaterThan(80)
+    // fell one: the felled map, the tile and the stream
+    const i = ofKind(1, 'wooded')[0]!
+    const st = newPropStream(1, getWorld(1).villages.map((v) => v.village))
+    updatePropStream(st, i.x, i.z, Infinity)
+    const palm = st.hash.all.find((c) => c.kind === 'palm' && Math.hypot(c.x - i.x, c.z - i.z) < i.radius)!
+    const felled = new Map<string, number>()
+    const f = fell(st, felled, [palm])
+    expect(f).toHaveLength(1); expect(KIT_TREES.has(f[0]!.prop.model)).toBe(true); expect(felled.size).toBe(1)
+    expect(st.hash.all.includes(palm)).toBe(false)
+    clearPropStream(st)
+  })
+  it('the camp at the middle of a wooded island: a solid tent (circle with a top), a solid log stack, a campfire and fence pieces with no collider', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) for (const i of ofKind(seed, 'wooded')) {
+      const camp = islandProps(i).filter((p) => p.role === 'camp')
+      const by = (m: string) => camp.filter((p) => p.model === m)
+      expect(by(CAMP_MODELS.tent), `seed ${seed} island ${i.index}`).toHaveLength(1)
+      expect(by(CAMP_MODELS.fire).length).toBe(1); expect(by(CAMP_MODELS.logs).length).toBe(1); expect(by(CAMP_MODELS.fence).length).toBeGreaterThanOrEqual(2)
+      const tent = by(CAMP_MODELS.tent)[0]!
+      expect(Math.hypot(tent.x - i.x, tent.z - i.z)).toBeLessThan(T / 2) // at the middle (clamped into its tile at most)
+      for (const p of camp) {
+        const t = tileOf(seed, p.x, p.z), placed = t.props.find((q) => q.model === p.model && q.x === p.x && q.z === p.z)!
+        const mine = t.colliders.filter((_, k) => t.solidProps[k] === placed)
+        if (p.model === CAMP_MODELS.tent || p.model === CAMP_MODELS.logs) {
+          expect(mine).toHaveLength(1); expect(mine[0]!.kind).toBe('rock'); expect(mine[0]!.top!).toBeCloseTo(placed.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale!, 9)
+          expect(mine[0]!.r).toBeCloseTo(TUNING.islands.kitCampSolid * (MODEL_FOOTPRINTS[p.model]!.size[0] + MODEL_FOOTPRINTS[p.model]!.size[2]) / 2 * p.scale!, 9)
+        } else expect(mine).toHaveLength(0)
+      }
+    }
+  })
+  it('a spires island: 8-16x orange kit rocks, ONE rock circle each with a top (molasses applies), bare (no mound), clear of each other by hull + 4 m, a few bushes / grass / cacti, at most 12 models; the ship fits between spires', () => {
+    let spires = 0, minGap = Infinity
+    const margin = HULL_WIDTH + TUNING.islands.spireClearance
+    for (let seed = 1; seed <= 60; seed++) for (const i of ofKind(seed, 'spires')) {
+      const ps = islandProps(i)
+      expect(new Set(ps.map((p) => p.model)).size).toBeLessThanOrEqual(12)
+      const rocks = ps.filter((p) => p.role === 'spire')
+      expect(rocks.length, `seed ${seed} island ${i.index}`).toBeGreaterThanOrEqual(1)
+      expect(ps.filter((p) => p.kind === 'palm')).toHaveLength(0)
+      expect(ps.filter((p) => p.kind === 'kitDecor').length).toBeGreaterThanOrEqual(1)
+      const circles: { x: number; z: number; r: number }[] = []
+      for (const p of rocks) {
+        spires++
+        expect(p.model).toMatch(/^nature-rock_(large|tall)[ABC]$/)
+        expect(p.scale!).toBeLessThanOrEqual(TUNING.islands.spireScaleMax + 1e-9); expect(p.scale!).toBeGreaterThanOrEqual(Math.min(TUNING.islands.spireScaleMin, 4))
+        if (i.radius > 90) expect(p.scale!).toBeGreaterThanOrEqual(TUNING.islands.spireScaleMin - 1e-9)
+        const t = tileOf(seed, p.x, p.z), placed = t.props.find((q) => q.model === p.model && q.x === p.x && q.z === p.z)!
+        const mine = t.colliders.filter((_, k) => t.solidProps[k] === placed)
+        expect(mine).toHaveLength(1); expect(mine[0]!.kind).toBe('rock')
+        expect(mine[0]!.top!).toBeCloseTo(placed.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale!, 9)
+        expect(placed.moundLayers).toBeUndefined()
+        circles.push(mine[0]!)
+      }
+      for (let a = 0; a < circles.length; a++) for (let b = a + 1; b < circles.length; b++) {
+        const gap = Math.hypot(circles[a]!.x - circles[b]!.x, circles[a]!.z - circles[b]!.z) - circles[a]!.r - circles[b]!.r
+        minGap = Math.min(minGap, gap)
+        expect(gap, `seed ${seed} island ${i.index}: spires too close`).toBeGreaterThanOrEqual(margin - 1e-6)
+      }
+      // decor has no collider
+      for (const p of ps.filter((q) => q.kind === 'kitDecor')) expect(solidPart(p.model, p.scale)).toBeUndefined()
+    }
+    expect(spires).toBeGreaterThan(15)
+    expect(minGap).toBeGreaterThanOrEqual(8.4 - 1e-6)
+  })
+  it('no two props of a wooded or spires island overlap (scaled spacing circles) and every one lies inside its own tile (seeds 1-60), and layouts are deterministic', () => {
+    for (let seed = 1; seed <= 60; seed++) for (const i of getIslands(seed).filter((o) => o.kind === 'wooded' || o.kind === 'spires')) {
+      const ps = islandProps(i)
+      expect(islandProps(i)).toEqual(ps)
+      ps.forEach((a, k) => {
+        const ra = spacingRadius(a.model) * (a.scale ?? 1)
+        expect(Math.floor((a.x - ra) / T)).toBe(Math.floor((a.x + ra - 1e-9) / T)); expect(Math.floor((a.z - ra) / T)).toBe(Math.floor((a.z + ra - 1e-9) / T))
+        for (let b = k + 1; b < ps.length; b++) expect(Math.hypot(a.x - ps[b]!.x, a.z - ps[b]!.z), `seed ${seed} island ${i.index} ${a.model} / ${ps[b]!.model}`).toBeGreaterThanOrEqual(ra + spacingRadius(ps[b]!.model) * (ps[b]!.scale ?? 1) - 1e-9)
+      })
+    }
+  }, 60000)
+  it('a spire of a spires island blocks a camera pole (freeFraction) when the circle is big enough', () => {
+    let seen = 0
+    for (let seed = 1; seed <= 30; seed++) for (const i of ofKind(seed, 'spires')) {
+      const centres = getWorld(seed).villages.map((v) => v.village)
+      for (const p of islandProps(i).filter((q) => q.role === 'spire')) {
+        const t = layoutTile(seed, Math.floor(p.x / T), Math.floor(p.z / T), centres)
+        const k = t.solidProps.findIndex((q) => q.model === p.model && q.x === p.x && q.z === p.z), c = t.colliders[k]!
+        if (c.r < TUNING.camera.occlusionMinRadius) continue
+        const hash = buildHash([c])
+        expect(freeFraction(hash, c.x - c.r - 30, c.top! - 1, c.z, c.x, c.top! - 1, c.z, TUNING.camera.occlusionMinRadius, 2)).toBeLessThan(1)
+        expect(freeFraction(hash, c.x - c.r - 30, c.top! + 5, c.z, c.x, c.top! + 5, c.z, TUNING.camera.occlusionMinRadius, 2)).toBe(1) // a pole above the spire is free
+        seen++
+      }
+    }
+    expect(seen).toBeGreaterThan(10)
+  })
+  it('the scenes island-wooded and island-spires start on an island of their kind, off the plateau and inside the play area (seeds 1-30), and run deterministically; the ship tears down trees on the wooded island and sails up to the spires', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const w = getWorld(seed)
+      for (const kind of ['wooded', 'spires'] as const) {
+        const isl = w.islands.find((o) => o.kind === kind)
+        if (!isl) continue // not every seed has one of each
+        const sp = islandSpot(w, kind)
+        expect(Math.max(Math.abs(sp.x), Math.abs(sp.z)), `seed ${seed} ${kind}`).toBeLessThanOrEqual(HALF - TUNING.world.rimWidth)
+        expect(Math.hypot(sp.x - isl.x, sp.z - isl.z)).toBeGreaterThan(isl.radius)
+      }
+    }
+    for (const n of ['island-wooded', 'island-spires']) expect(runScene(sceneByName(n)!, 8)).toEqual(runScene(sceneByName(n)!, 8))
+    const wooded = runScene(sceneByName('island-wooded')!, 25)
+    expect(wooded.felled).toBeGreaterThan(0)
+    const sp = runScene(sceneByName('island-spires')!, 12) // up the ramp to the spire at the middle: it stops the ship on the plateau
+    expect(islandAt(1, sp.final.x, sp.final.z)?.kind ?? 'none').toBe('spires')
+    expect(Math.hypot(sp.final.vx, sp.final.vz)).toBeLessThan(5)
   })
 })
 
