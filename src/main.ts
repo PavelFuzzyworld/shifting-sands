@@ -19,6 +19,7 @@ import { LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/l
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
 import { layered, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
+import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { PROP_MODELS, clearPropStream, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
@@ -656,6 +657,8 @@ function drawSpeed(x: number, y: number): void {
 
 function gameRenderPost(): void {
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
+  sampleFrame(performance.now())
+  if ((showDebug || showControlsDebug) && !pause.map) drawFpsGraph(20, H - 24)
   const family = FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null
   if (pause.map) {
     drawWorldMap({
@@ -679,7 +682,7 @@ function gameRenderPost(): void {
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
-    `fps ${averageFPS.toFixed(0)}   chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
+    `chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,

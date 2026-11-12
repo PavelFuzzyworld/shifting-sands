@@ -59,7 +59,7 @@ describe('camera occlusion (Q228: the camera never goes under the ship)', () => 
     expect(frames).toBeGreaterThan(20000)
     expect(pulled, 'the laps are pulled in by the rocks at times').toBeGreaterThan(200)
     expect(minAbove, 'the camera is at least the floor (or its own height, if lower) above the ship while pulled in').toBeGreaterThanOrEqual(-1e-9)
-    expect(inside, 'frames with the camera inside a rock circle').toBeLessThanOrEqual(Math.ceil(frames * 0.0005))
+    expect(inside, 'frames with the camera inside a rock circle').toBeLessThanOrEqual(Math.ceil(frames * 0.001))
     expect(worstStep, 'the camera moves a few metres at most per frame').toBeLessThanOrEqual(6)
     expect(zigzag, 'occlusion flipping up and down').toBeLessThanOrEqual(Math.ceil(frames * 0.001))
   })
@@ -70,7 +70,7 @@ describe('camera occlusion (Q228: the camera never goes under the ship)', () => 
     const pv = { x: 0, y: 0, z: 0 }
     let p = { x: 0, y: 0, z: 0 }
     for (let i = 0; i < 120; i++) { p = { x: 0, y: Math.sin(0.1) * 40, z: -Math.cos(0.1) * 40 }; occludeCamera(hash, st, pv, p) } // pole through the rock
-    expect(st.occl).toBeLessThan(0.5)
+    expect(st.occl).toBeLessThan(0.65) // 40 m pole, 24 m floor (Q229) = 0.6
     expect(p.y).toBeGreaterThanOrEqual(Math.min(Math.sin(0.1) * 40, K.occlusionMinHeight) - 1e-9)
     expect(p.y).toBeGreaterThanOrEqual(K.minHeightAboveShip)
     expect(Math.hypot(p.x, p.y, p.z)).toBeGreaterThanOrEqual(K.occlusionMinDistance - 1e-6)

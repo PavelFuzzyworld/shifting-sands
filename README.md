@@ -24,7 +24,7 @@ Sail a sand ship across a living desert and find the village that moves. A [Game
 | Rumble off / on (not on the map or pause screens, where Circle closes / resumes; X still toggles it while paused; the pause menu has the same switch). Rumble, its strength, invert look and the panel setting are saved in the browser | Circle | X |
 | Live tuning panel (`npm run dev` only) | - | T |
 | Rumble while sailing | automatic: sand hiss, sliding, braking, and a thump when the hull hits something | - |
-| **Debug mode: hold** (the buttons below only work while it is held; the panel shows them) | L1 | `` ` `` (backquote) |
+| **Debug mode: hold** (the buttons below only work while it is held; the panel shows them; it draws the collision circles on the ground and a frame-time graph bottom left) | L1 | `` ` `` (backquote) |
 | Debug: afterburner (hold): 42 m/s whatever the throttle | L1 + Cross | `` ` `` + `B` |
 | Debug: ludicrous speed (hold): 90 m/s | L1 + Triangle | `` ` `` + `L` |
 | Debug: previous / next test scene (free sailing is first) | L1 + D-pad left / right | `` ` `` + `[` / `]` |

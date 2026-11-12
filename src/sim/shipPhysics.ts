@@ -180,7 +180,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   s.x += s.vx * dt
   s.z += s.vz * dt
-  s.impact = hash ? resolveShip(hash, s) : 0
+  s.impact = hash ? resolveShip(hash, s, dt) : 0
   if (!hash) s.broken = undefined
   if (!plainDunes()) s.impact = Math.max(s.impact, applyRim(s, dt)) // the world's edge: a soft push back, then a hard stop (a plain-dunes scene has no rim terrain, so no push)
   if (s.shiftT > 0) s.shiftT = Math.max(0, s.shiftT - dt)

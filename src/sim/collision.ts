@@ -102,7 +102,7 @@ export function hullCentres(s: ShipState): [number, number][] {
  * obstacle, 0 when nothing was hit or the ship was already moving away). A palm hit at TUNING.trees.breakSpeed or more is not an
  * obstacle: it is listed in `s.broken` (reset every call) for the caller to fell, and adds a share of the speed to `s.shed`.
  */
-export function resolveShip(h: ColliderHash, s: ShipState): number {
+export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60): number {
   const C = TUNING.collision
   let impact = 0
   const [fx, fz] = forward(s.heading)
@@ -146,9 +146,12 @@ export function resolveShip(h: ColliderHash, s: ShipState): number {
         const vn = s.vx * nx + s.vz * nz
         if (vn < 0) {
           impact = Math.max(impact, -vn)
-          s.vx -= (1 + C.bounce) * vn * nx
-          s.vz -= (1 + C.bounce) * vn * nz
-          const keep = 1 - C.speedLossOnHit * Math.min(1, -vn / C.fullImpact)
+          // Sliding (Q229): only the speed INTO the rock is removed. A scrape (impact under slideBelow) is a pure slide: no bounce, nothing lost along the
+          // rock; the bounce and the share shed fade in up to full at twice slideBelow, then follow the impact as before.
+          const hard = Math.min(1, Math.max(0, (-vn - C.slideBelow) / C.slideBelow))
+          s.vx -= (1 + C.bounce * hard) * vn * nx
+          s.vz -= (1 + C.bounce * hard) * vn * nz
+          const keep = 1 - C.speedLossOnHit * Math.min(1, -vn / C.fullImpact) * hard
           s.vx *= keep
           s.vz *= keep
         }
@@ -157,7 +160,31 @@ export function resolveShip(h: ColliderHash, s: ShipState): number {
     }
     if (!moved) break
   }
+  if (C.molassesRange > 0) molasses(h, s, dt)
   return impact
+}
+
+/** Q243: the soft zone round rocks. Per hull circle the rock circle with the smallest gap inside `molassesRange` eases the speed into it away (the deeper, the stronger). */
+function molasses(h: ColliderHash, s: ShipState, dt: number): void {
+  const C = TUNING.collision
+  const [fx, fz] = forward(s.heading)
+  let tBest = 0, nx = 0, nz = 0
+  for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
+    const cx = s.x + fx * off, cz = s.z + fz * off
+    for (const o of nearby(h, cx, cz, C.hullRadius + C.molassesRange)) {
+      if (o.kind !== 'rock') continue
+      const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz)
+      const gap = d - C.hullRadius - o.r
+      if (gap >= C.molassesRange || d < 1e-6) continue
+      const t = 1 - Math.max(0, gap) / C.molassesRange
+      if (t > tBest) { tBest = t; nx = dx / d; nz = dz / d }
+    }
+  }
+  if (tBest <= 0) return
+  const vn = s.vx * nx + s.vz * nz
+  const k = tBest * tBest
+  if (vn < 0) { const eat = 1 - Math.exp(-C.molassesNormal * k * dt); s.vx -= vn * nx * eat; s.vz -= vn * nz * eat }
+  if (vn < 0) { const drag = Math.exp(-C.molassesTangent * k * dt); s.vx *= drag; s.vz *= drag } // only while closing in: sailing along or away from a rock is not slowed (Q229 slide)
 }
 
 /**

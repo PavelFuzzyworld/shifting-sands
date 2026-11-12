@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildHash, freeFraction } from '../src/sim/collision.ts'
+import { buildHash, freeFraction, resolveShip } from '../src/sim/collision.ts'
 import { getIslands, islandProps, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { MOUND_CIRCLES, MOUND_MODELS, PATCH_HEIGHT, PATCH_OUTLINE, PATCH_RMAX, moundBigRadius, moundExtent, moundLayers, moundOf } from '../src/sim/mounds.ts'
@@ -275,5 +275,57 @@ describe('rock mounds (Q228): sliding along a rock', () => {
       expect(hits, `${m} ${dirn}: separate hits over 1 m/s`).toBeLessThanOrEqual(8)
       expect(minSp, `${m} ${dirn}: slowest speed while sliding`).toBeGreaterThanOrEqual(3.5)
     }
+  })
+})
+
+describe('sliding contact (Q229)', () => {
+  it.each([[20, 0.7], [45, 0.35]])('keeps most of its along-the-rock speed in a %i degree graze (molasses off, so it really touches)', (deg, share) => {
+    const old = TUNING.collision.molassesRange
+    TUNING.collision.molassesRange = 0
+    try {
+      // a wall of circles along the x axis at z = 0; the ship comes from z > 0 heading at `deg` to the wall
+      const wall = Array.from({ length: 40 }, (_, i) => ({ x: -100 + i * 5, z: 0, r: 5, kind: 'rock' as const, group: 1 }))
+      const h = buildHash(wall as never)
+      const s = newShip(-60, 14, 0)
+      const a = deg * Math.PI / 180, v0 = 10
+      s.vx = Math.cos(a) * v0; s.vz = -Math.sin(a) * v0
+      const t0 = v0 * Math.cos(a)
+      let hit = false
+      for (let i = 0; i < 120; i++) { s.x += s.vx / 60; s.z += s.vz / 60; if (resolveShip(h, s) > 0) hit = true }
+      expect(hit, 'the ship touched the wall').toBe(true)
+      expect(s.vx).toBeGreaterThan(t0 * share)
+    } finally { TUNING.collision.molassesRange = old }
+  })
+})
+
+describe('molasses (Q243)', () => {
+  /** Speed of a coasting ship, 10 m/s straight at a rock, when the bow circle is 2 m from the rock (0 if it never gets that close). */
+  const speedAtGap = (range: number): number => {
+    const old = TUNING.collision.molassesRange
+    TUNING.collision.molassesRange = range
+    try {
+      const h = buildHash([{ x: 0, z: 0, r: 20, kind: 'rock', group: 1 }] as never)
+      const s = newShip(0, 60, 0) // heading 0 faces -z: straight at the rock
+      s.vz = -10
+      for (let i = 0; i < 60 * 30; i++) {
+        s.x += s.vx / 60; s.z += s.vz / 60
+        resolveShip(h, s)
+        if (s.z - 3 - TUNING.collision.hullRadius - 20 <= 2) return Math.hypot(s.vx, s.vz)
+      }
+      return 0
+    } finally { TUNING.collision.molassesRange = old }
+  }
+  it('a ship sailing at a rock arrives slowly with molasses, at full speed without', () => {
+    expect(speedAtGap(0)).toBeGreaterThan(9)
+    expect(speedAtGap(7)).toBeLessThan(5)
+  })
+  it('does not slow a ship sailing along a rock', () => {
+    const h = buildHash([{ x: 0, z: 0, r: 20, kind: 'rock', group: 1 }] as never)
+    const s = newShip(-40, 0, 0)
+    s.x = 0; s.z = 20 + 2.2 + 3 // beside the rock
+    s.heading = Math.PI / 2; s.vx = 10; s.vz = 0 // moving along +x past it, not toward it
+    const v = Math.hypot(s.vx, s.vz)
+    resolveShip(h, s)
+    expect(Math.hypot(s.vx, s.vz)).toBeGreaterThan(v * 0.99)
   })
 })

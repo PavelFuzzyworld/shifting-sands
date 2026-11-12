@@ -167,6 +167,12 @@ export const TUNING = {
     bounce: 0.25,
     /** Impact speed (m/s) that counts as a full-strength hit. */
     fullImpact: 8,
+    /** Impact speed (m/s) under which a contact is a pure slide: no bounce, no speed lost along the obstacle (Q229). */
+    slideBelow: 2,
+    /** Molasses (Q243, Pavel 2026-11-12: "more like molasses than a wall"): within this many metres of a rock's edge (hull edge to rock circle) the speed INTO the rock is eaten progressively, `molassesNormal` per second at the edge of contact (1/s, rising with the square of the depth into the zone), and the speed along it by `molassesTangent`, so the ship eases up to a rock instead of meeting it at full speed. Rocks only (kind rock), 0 range = off. */
+    molassesRange: 7,
+    molassesNormal: 7,
+    molassesTangent: 0,
     /** The hull is three circles along the ship: this radius, and the spacing from the middle to the bow and stern circles (m). Ship-medium is 4.8 m wide and 10.6 m long. */
     hullRadius: 2.2,
     hullSpacing: 3,
@@ -267,7 +273,7 @@ export const TUNING = {
     /** Camera occlusion (Q215): solid colliders of at least this radius (m: the big rocks, scattered ones included; not village walls, towers or palms) between the ship and the camera pull the camera in to just before them (occlusionMargin m clear), never closer than occlusionMinDistance m, unless the pole passes above the rock's top; the pull eases in over occlusionPull s and releases over occlusionRelease s (also the guard against pumping). */
     occlusionMinRadius: 5,
     occlusionMargin: 2,
-    occlusionMinDistance: 8,
+    occlusionMinDistance: 24,
     occlusionPull: 0.05,
     occlusionRelease: 1,
     /** While pulled in by a rock the camera is at least this many metres above the ship's pivot (fading in with the pull; never applied to the normal camera), and while pulled in by a rock it keeps up to this much height (Q228: it used to dive level with the hull when pulled in to 8 m at the lowest pitch). */
@@ -276,13 +282,13 @@ export const TUNING = {
   },
   render: {
     /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */
-    shadowRange: 240,
-    /** Shadow map size in pixels; raised with the range so shadow edges stay about as sharp (240 / 4096 = 5.9 cm per pixel vs 70 / 2048 = 3.4 cm). */
+    shadowRange: 400,
+    /** Shadow map size in pixels; raised with the range so shadow edges stay about as sharp (400 / 4096 = 9.8 cm per pixel since Q244, 240 m was 5.9 cm, 70 / 2048 was 3.4 cm). */
     shadowMapSize: 4096,
-    /** The engine's shadowBias: a share of the shadow map's depth (2 x shadowRange = 480 m), so the engine default .003 held every shadow 1.4 m back from its caster along the light (palm shadows detached from their trunks: Pavel 2026-11-11). .0006 = 29 cm. Raise it if the ground speckles (shadow acne). T panel. */
+    /** The engine's shadowBias: a share of the shadow map's depth (2 x shadowRange = 800 m), so the engine default .003 held every shadow 1.4 m back from its caster along the light (palm shadows detached from their trunks: Pavel 2026-11-11). .0006 = 48 cm of 800 m (Q244: with the 400 m range a shadow texel is 9.8 cm, so the old 29 cm gave acne stripes at dusk; raise it if stripes show). Raise it if the ground speckles (shadow acne). T panel. */
     shadowBias: 0.0006,
     /** Extra bias with the light near the horizon (dawn, dusk, moonrise): the bias is x (1 + this) at the lowest light and x1 at noon (`shadowBiasFor` in daylight.ts). */
-    shadowBiasLowSun: 1,
+    shadowBiasLowSun: 2.5,
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */
