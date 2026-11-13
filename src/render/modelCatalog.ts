@@ -34,7 +34,7 @@ export async function loadCatalog(base: string, names: readonly string[]): Promi
   const folderTexture = new Map<string, TextureInfo>() // the first texture found in each folder (`water/x` is in `water`, `ship-medium` in ``)
   unique.forEach((name, i) => {
     const fp = MODEL_FOOTPRINTS[name]
-    if (!fp) throw new Error(`no footprint for model ${name}: run node tools/measure-models.mjs`)
+    if (!fp) throw new Error(`no footprint for model ${name}: run node --experimental-strip-types --no-warnings tools/measure-models.mjs`)
     const model = models[i]!
     model.transform(vec3(-(fp.min[0] + fp.max[0]) / 2, -fp.min[1], -(fp.min[2] + fp.max[2]) / 2))
     // The textured models of one folder (the pirate kit at the top, the Watercraft Pack in water/) share ONE colormap: use the first instance of the folder so they draw exactly as before; an untextured model (nature-*) gets none.

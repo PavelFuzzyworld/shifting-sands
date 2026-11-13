@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { TOUCH, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
-import { MENU_ITEMS, menuItems, menuBounds, menuLayout, menuPick, menuRow, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
+import { MENU_ITEMS, keepSelection, menuItems, menuBounds, menuLayout, menuPick, menuRow, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
 import { vibrationMs } from '../src/input/vibrate.ts'
+import { SCENES } from '../src/sim/testScenes.ts'
 import { touchCallouts } from '../src/input/touchCallouts.ts'
 import { TOUCH_CONTROLS, TOUCH_GESTURES } from '../src/input/bindings.ts'
 import { TOP_ROW } from '../src/input/touch.ts'
@@ -517,5 +518,62 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: items.indexOf('fullscreen') }, set, items).fullscreen).toBe(true)
     expect(menuValue('tilt', set, undefined, false)).toBe('Off')
     expect(menuValue('fullscreen', set, undefined, false, true)).toBe('On')
+  })
+})
+
+describe('Q255: callouts do not overlap', () => {
+  /** The callout's text box: LittleJS draws bold sans text, about 0.58 of the size per character wide (a bit generous), centred on y. */
+  const box = (c: ReturnType<typeof touchCallouts>[number]): Rect => {
+    const w = c.text.length * c.size * 0.58, h = c.size * 1.1
+    return { x: c.align === 'left' ? c.x : c.align === 'right' ? c.x - w : c.x - w / 2, y: c.y - h / 2, w, h }
+  }
+  for (const [w, h] of [[800, 330], [844, 390], [932, 430]] as [number, number][]) for (const minimapOn of [true, false]) {
+    it(`no two callouts overlap, nor a widget, at ${w}x${h} (minimap ${minimapOn})`, () => {
+      const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l, minimapOn)
+      for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) expect(overlap(box(cs[i]!), box(cs[j]!)), `${cs[i]!.text} / ${cs[j]!.text}`).toBe(false)
+      const hud = touchHud(l)
+      const widgets: [string, Rect][] = [...Object.entries(l.buttons), ['lever', l.lever], ['clock', hud.clock], ['speed', hud.speed], ...(minimapOn ? [['minimap', l.minimap] as [string, Rect]] : [])]
+      for (const c of cs) for (const [n, r] of widgets) if (n !== c.target) expect(overlap(box(c), r), `${c.text} on ${n}`).toBe(false)
+    })
+  }
+})
+
+describe('Q255c: the pause menu keeps the selected item when the list changes', () => {
+  const desk = menuItems(false), touchList = menuItems(true)
+  it('every shared item stays selected both ways', () => {
+    for (const item of desk) {
+      expect(touchList[keepSelection(desk.indexOf(item), desk, touchList)], item).toBe(item)
+      expect(desk[keepSelection(touchList.indexOf(item), touchList, desk)], item).toBe(item)
+    }
+  })
+  it('Tilt and Fullscreen (touch only) move to the next shared row, Scene', () => {
+    expect(desk[keepSelection(touchList.indexOf('tilt'), touchList, desk)]).toBe('scene')
+    expect(desk[keepSelection(touchList.indexOf('fullscreen'), touchList, desk)]).toBe('scene')
+  })
+})
+
+describe('Q255d: every touch menu row fits its column, selected (with the < > arrows) too', () => {
+  const LABELS: Record<string, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', reset: 'Reset map' }
+  const sets = [{ ...DEFAULTS, tiltSteering: true, minimap: 'near' as const, minimapNorthUp: false, ambientOcclusion: 'auto' as const, shipLanterns: 'auto' as const }, { ...DEFAULTS, minimap: 'far' as const, minimapNorthUp: true, rumbleStrength: 100, ambientOcclusion: 'off' as const }]
+  for (const [w, h] of [[800, 330], [844, 390]] as [number, number][]) it(`at ${w}x${h}`, () => {
+    const l = menuLayout(w, h, true, 1), fs = 22 * l.s, em = 0.56 // an average character of bold sans is about 0.56 em wide
+    for (const item of menuItems(true)) for (const st of sets) {
+      const val = menuValue(item, st, [...SCENES].map((sc) => sc.name).sort((a, b) => b.length - a.length)[0], true, true) // the longest scene name
+      const label = item === 'reset' ? 'Reset map' : LABELS[item]!
+      const need = (label.length + (val ? (item === 'reset' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
+      expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW)
+    }
+  })
+})
+
+describe('Q255g: fullscreen without the Fullscreen API (iPhone Safari)', () => {
+  it('isFullscreen is false and toggling does nothing, when document has no fullscreen support', async () => {
+    const { isFullscreen, toggleFullscreen, goFullscreen } = await import('../src/input/tiltDom.ts')
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', { value: { documentElement: {} }, configurable: true })
+    try {
+      expect(isFullscreen()).toBe(false)
+      expect(() => { toggleFullscreen(); goFullscreen() }).not.toThrow()
+    } finally { if (had) Object.defineProperty(globalThis, 'document', had); else delete (globalThis as { document?: unknown }).document }
   })
 })

@@ -38,13 +38,13 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'invert': return s.invertY ? 'On' : 'Off'
     case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
     case 'minimap': return s.minimap === 'off' ? 'Off' : s.minimap === 'near' ? 'Near (150 m)' : s.minimap === 'mid' ? 'Mid (300 m)' : 'Far (600 m)'
-    case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off (heading up)'
+    case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
     case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
     case 'controls': return s.showControls ? 'Shown' : 'Hidden'
-    case 'tilt': return s.tiltSteering ? 'On (recentres)' : 'Off'
+    case 'tilt': return s.tiltSteering ? 'On' : 'Off'
     case 'fullscreen': return fullscreen ? 'On' : 'Off'
     case 'scene': return scene ?? 'free sailing'
-    case 'reset': return confirming ? 'Press again to confirm' : ''
+    case 'reset': return confirming ? 'Press again' : ''
   }
 }
 

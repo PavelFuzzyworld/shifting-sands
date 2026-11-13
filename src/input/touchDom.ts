@@ -14,6 +14,8 @@ export interface TouchDomOptions {
   forced: boolean
   /** Called on a pointerdown before it is used: false = swallow it (the widgets were hidden, this tap only brings them back). */
   onTouch: () => boolean
+  /** Called inside the pointerup of a touch (canvas px): the one place a browser still counts as a user gesture (iOS asks for the motion permission here). */
+  onGesture?: (x: number, y: number) => void
   /** Called when the page loses focus or hides (rumble and so on follow in main). */
   onLost: () => void
 }
@@ -65,6 +67,7 @@ export function installTouchDom(o: TouchDomOptions): TouchDom {
     if (!mine(e)) return
     const [x, y] = toCanvas(e)
     pointerUp(o.state, e.pointerId, x, y, layout())
+    o.onGesture?.(x, y)
   })
   window.addEventListener('pointercancel', (e) => { if (mine(e)) pointerCancel(o.state, e.pointerId) })
   const lost = (): void => { releaseAll(o.state); o.onLost() }

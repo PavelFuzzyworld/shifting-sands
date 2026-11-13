@@ -9,11 +9,10 @@ export function touchCallouts(l: TouchLayout, minimapOn = true): Callout[] {
   const k = l.scale, out: Callout[] = []
   const shorts = (t: TouchTarget): string[] => [...TOUCH_CONTROLS, ...TOUCH_GESTURES].filter((c) => 'target' in c && c.target === t && c.short).map((c) => c.short)
   const z = l.steerZone
-  // Gesture areas: the steer zone, then the free area between it and the lever.
-  const freeX = (z.x + z.w + l.lever.x) / 2
+  // Gesture areas: the steer zone, then the free area between it and the lever. The free area's labels start at the steer zone's edge, low down, clear of the lever's labels (right of centre, higher up) and of the speed readout (Q255: 'Brake' and 'Drag anywhere else: camera' overlapped at 800x330).
   out.push({ text: shorts('steer')[0]!, x: z.x + z.w / 2, y: z.y + z.h * 0.5, align: 'center', target: 'steer', size: 14 * k })
-  out.push({ text: shorts('look')[0]!, x: freeX, y: z.y + z.h * 0.42, align: 'center', target: 'look', size: 13 * k })
-  out.push({ text: shorts('pinch')[0]!, x: freeX, y: z.y + z.h * 0.42 + 20 * k, align: 'center', target: 'pinch', size: 13 * k })
+  out.push({ text: shorts('look')[0]!, x: z.x + z.w + 14 * k, y: z.y + z.h * 0.7, align: 'left', target: 'look', size: 13 * k })
+  out.push({ text: shorts('pinch')[0]!, x: z.x + z.w + 14 * k, y: z.y + z.h * 0.7 + 20 * k, align: 'left', target: 'pinch', size: 13 * k })
   // The lever: throttle and brake, to its left (above the speed readout).
   shorts('lever').forEach((t, i) => out.push({ text: t, x: l.lever.x - 8 * k, y: l.lever.y + l.lever.h * 0.28 + i * 18 * k, align: 'right', target: 'lever', size: 13 * k }))
   // Buttons: under each one (only when the row is a single line: a wrapped row has no room).

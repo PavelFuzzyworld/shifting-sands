@@ -166,6 +166,13 @@ export const TUNING = {
     padBlend: 30,
     /** Colour multiplier (r, g, b) on the village floor's path_wood tiles, so their top reads as wood like the dock's planks instead of a clipped pale pink. */
     floorTint: [0.7, 0.52, 0.44] as readonly [number, number, number],
+    /** Floor variants (Q266), multipliers on floorTint: the walkway (gate to tower and houses) is clean and light, the rest weathered, the corners and wall edges dusty sand. floorDustWall / floorDustCorner: how far (m) the dust reaches in from a wall / corner; floorPatch: chance of a short-plank patch on a weathered tile. */
+    floorPathTint: [1.4, 1.55, 1.6] as readonly [number, number, number],
+    floorWeatherTint: [0.8, 0.76, 0.78] as readonly [number, number, number],
+    floorDustTint: [1.2, 1.5, 1.75] as readonly [number, number, number],
+    floorDustWall: 2.5,
+    floorDustCorner: 7,
+    floorPatch: 0.12,
   },
   traffic: {
     /** Traffic (Q213 stage 1, src/sim/routes.ts / traffic.ts): the model drawn, its scale (the model is 10.55 m long, so 15.8 m at 1.5) and how far from the player it is drawn (m; beyond that its instance is scaled to nothing). */
@@ -186,6 +193,29 @@ export const TUNING = {
     hullRadius: 2.8,
     hullOffset: 5.2,
     collideRange: 40,
+    /** Steering (Q259, src/sim/traffic.ts). Ships per route (they sit at different points of the route at the start). */
+    shipsPerRoute: 2,
+    /** Pure pursuit: the guide point is lookBase + lookSpeed x speed metres ahead on the route; the turn rate is capped at maxYawRate (rad/s, reached at 2 m/s or more) and changes by at most yawAccel (rad/s^2). */
+    lookBase: 6,
+    lookSpeed: 1.5,
+    maxYawRate: 0.6,
+    yawAccel: 1,
+    /** Speed: braking (m/s^2) when something is ahead, backing-up speed (m/s) while recovering, and how far out (m) from a taken berth an arriving ship holds. */
+    brake: 3,
+    reverseSpeed: 2,
+    holdRange: 80,
+    /** Avoidance looks 4 s ahead on 9 headings 16 degrees apart (up to 64 degrees off the guide point) and decides every decideTicks ticks; clearance (m) is kept round rocks and props away from the berths. */
+    decideTicks: 6,
+    clearance: 1.2,
+    /** Stuck: less than stuckGain metres of progress in stuckTime seconds starts a recovery (reversing for recoverTime s); after recoverTries failures a ship farther than viewRange from the player jumps teleport m along its leg. */
+    stuckGain: 3,
+    stuckTime: 10,
+    recoverTime: 4,
+    recoverTries: 3,
+    teleport: 60,
+    /** Ships beyond fullRange (m; a little more than viewRange, so every drawn ship moves smoothly) step once every coarseTicks ticks with the route only (no props, no avoidance, just room behind the ship ahead). */
+    fullRange: 750,
+    coarseTicks: 30,
   },
   collision: {
     /** Share of the ship's speed lost on a full-strength hit (impact speed >= fullImpact); weaker hits lose proportionally less. */
@@ -416,6 +446,39 @@ export const TUNING = {
     aoStrength: 0.8,
     aoReach: 1.5,
     aoFar: 400,
+  },
+  /** Ship effects (Q231 dust and debris, Q233 wake, src/render/shipFx.ts): all scale with the ship's speed and stop when it stops. Particle counts are capped (a few hundred at most). */
+  fx: {
+    /** Master switch (also the panel's way to compare with and without). */
+    enabled: true,
+    /** Dust kicked up where the hull meets the sand: spawned along the hull's contact line at up to `dustRate` particles/s (reached at `dustFull` m/s, none under `dustMin`), living `dustLife` s, growing from `dustSize` to `dustSizeEnd` m; `dustLift` m/s upward kick, `dustSide` m/s outward, `dustCarry` the share of the ship's own velocity they keep (0 = left standing in the air, 1 = flying along), `dustWind` the share of the wind they drift with, `dustAlpha` opacity at the start, `dustMax` the live cap. */
+    dustRate: 300,
+    dustMin: 1.5,
+    dustFull: 26,
+    dustLife: 1.3,
+    dustSize: 1.0,
+    dustSizeEnd: 3.4,
+    dustLift: 2.2,
+    dustSide: 1.8,
+    dustCarry: 0.12,
+    dustWind: 0.5,
+    dustAlpha: 0.55,
+    dustMax: 300,
+    /** Debris (pebbles and clods) flung up now and then: up to `debrisRate` per second at `dustFull` m/s (none under `debrisMin`), living `debrisLife` s, `debrisSize` m, thrown up at `debrisKick` m/s, with `debrisMax` alive at most. */
+    debrisRate: 16,
+    debrisMin: 5,
+    debrisLife: 1.6,
+    debrisSize: 0.16,
+    debrisKick: 5,
+    debrisMax: 60,
+    /** The wake (one Trail3D ribbon laid on the sand from the stern's centre): `wakeWidth` m, `wakeLife` s to fade out, `wakeAlpha` opacity at full speed (fading in between `wakeMin` and `wakeFull` m/s, none when slower), `wakeSpread` m from the centreline, `wakeBack` m behind the middle of the hull. */
+    wakeWidth: 2.8,
+    wakeLife: 2.4,
+    wakeAlpha: 0.3,
+    wakeMin: 2,
+    wakeFull: 16,
+    wakeSpread: 1.7,
+    wakeBack: 3.6,
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */

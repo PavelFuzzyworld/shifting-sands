@@ -8,7 +8,7 @@ import {
 import { TUNING } from './sim/tuning.ts'
 import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windField } from './sim/wind.ts'
-import { SCENES, sceneByName, sceneStart, sceneTime, sceneTrafficBase, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
+import { SCENES, sceneByName, sceneStart, sceneTime, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
 import { clockColor, dateLabel, daylightAt, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
@@ -37,9 +37,9 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, to
 import { drawWorldMap } from './ui/map.ts'
 import { drawMinimap, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { clearFelled, clearProgress, loadFelled, loadProgress, saveFelled, saveProgress } from './mapStore.ts'
+import { clearFelled, clearProgress, loadFelled, loadProgress, loadTraffic, saveFelled, saveProgress, saveTraffic } from './mapStore.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
-import { menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
+import { keepSelection, menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
 import { drawPauseMenu } from './ui/pauseMenu.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
@@ -48,7 +48,8 @@ import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
 import { buildTrafficView, type TrafficView } from './render/traffic.ts'
-import { hullColliders, placementAt, type ShipPlacement } from './sim/traffic.ts'
+import { makeShipFx, type ShipFx, type ShipFxState } from './render/shipFx.ts'
+import { encodeTraffic, hullColliders, placementAt, spawnAt, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { legDashes } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel } from './input/shipHaptics.ts'
@@ -85,9 +86,11 @@ let colliders: ColliderHash | undefined
 let catalog: Catalog | undefined
 const villageSets = new Map<number, PropSets>()
 let aliveVillages: Set<number> = new Set()
-/** The trade ships (Q213, src/sim/traffic.ts): poses are a pure function of the traffic clock; one instanced set draws them; the hull circles of those within TUNING.traffic.collideRange of the player sit in `npcHash`, searched with the world's and the props' hashes. */
+/** The trade ships (Q213, Q259, src/sim/traffic.ts): each steers itself (`stepTraffic`, once per tick before the player's step, not while paused); one instanced set draws them; the hull circles of those within TUNING.traffic.collideRange of the player sit in `npcHash`, searched with the world's and the props' hashes. */
 let trafficView: TrafficView | undefined
 const npcHash: ColliderHash = buildHash([])
+let traffic: Traffic = { ships: [], tick: 0 }
+let staticColliders: ColliderHash | undefined // the villages' and the props' hashes without the ships: what the ships steer round
 let npcPlacements: (ShipPlacement | undefined)[] = []
 /** The dotted routes of the world map (computed when first wanted). */
 let mapRoutes: { from: number; to: number; dashes: [number, number, number, number][] }[] | undefined
@@ -112,6 +115,7 @@ let fogVersion = 0
 let saveT = 0
 /** Saves the map progress, and the felled palms when `withFelled` (the periodic call leaves those to saveFelledNow's own debounce, so a hit never writes storage on its frame). */
 function saveMap(withFelled = true): void {
+  if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKey(world.seed, world.routes)))
   if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false } // a failed save keeps the data dirty
   if (withFelled) saveFelledNow()
 }
@@ -135,12 +139,14 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   void world?.routes // plan the trade routes now (about 40 ms), not on the first tile of props
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
   colliders = chained(world?.hash, propStream?.hash, npcHash)
+  staticColliders = chained(world?.hash, propStream?.hash)
   npcHash.cells.clear(); npcHash.all.length = 0 // no ships near a new world's start
   setPads(world ? world.pads : [])
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
   explored = newExplored()
   persistent = !sc && world !== undefined // only free sailing keeps its map
   progressDirty = false
+  traffic = newTraffic(sc)
   felled = persistent && world ? loadFelled(world.seed) : new Map() // test scenes start with every palm standing
   felledDirty = false
   felledSaveT = 0
@@ -160,17 +166,21 @@ function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
   for (const t of built) if (t.props.length) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, [...t.props, ...t.mounds])) }
 }
-/** The traffic clock (seconds): the day clock in free sailing (scrubbing the time moves the ships), a scene's own start plus its running time in a scene. */
-const trafficClock = (): number => (SCENE ? sceneTrafficBase(SCENE) + simTime : dayTime)
-/** Places the trade ships for the current clock and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
-function updateTraffic(): void {
+/** The ships of a new world: a scene's own one, else those saved in free sailing (the same world, routes and count), else a fresh spawn from the seed. */
+function newTraffic(sc: Scene | undefined): Traffic {
   const routes = world?.routes ?? []
+  if (!world || !routes.length) return { ships: [], tick: 0 }
+  if (sc?.traffic) return spawnAt(routes, sc.traffic.spawn)
+  return (persistent ? loadTraffic(world.seed, trafficKey(world.seed, routes), routes) : undefined) ?? spawnTraffic(world.seed, routes)
+}
+/** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
+function updateTraffic(): void {
   const T = TUNING.traffic
-  if (!trafficView && catalog && routes.length) trafficView = buildTrafficView(catalog, routes.length)
-  const clock = trafficClock()
+  if (!trafficView && catalog && traffic.ships.length) trafficView = buildTrafficView(catalog, traffic.ships.length)
+  stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders }, 1 / 60)
   const near: Collider[] = []
-  npcPlacements = routes.map((r) => {
-    const p = placementAt(SEED, r, clock)
+  npcPlacements = traffic.ships.map((t) => {
+    const p = placementAt(SEED, t)
     if (Math.hypot(p.x - sim.x, p.z - sim.z) < T.collideRange) near.push(...hullColliders(p))
     return p
   })
@@ -186,10 +196,22 @@ const minimapData = (): { villages: { cx: number; cz: number }[]; routes: NonNul
 })
 /** The trade ships whose route is known (both its villages found), for the minimap's arrows (one reused array). */
 const traderPoints: MiniPoint[] = []
+/** Every vessel that gets dust, debris and a wake: the player and the traders within 250 m (a trader's hull from its model size and scale). */
+function fxVessels(): ShipFxState[] {
+  const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz }]
+  const K = TUNING.traffic, fp = MODEL_FOOTPRINTS[K.model]!.size, hl = fp[2] / 2 * K.scale, hw = fp[0] / 2 * K.scale
+  for (const t of traffic.ships) {
+    if (Math.hypot(t.x - sim.x, t.z - sim.z) > 250) continue
+    const [fx, fz] = forward(t.heading)
+    out.push({ id: t.id, x: t.x, z: t.z, heading: t.heading, vx: fx * t.speed, vz: fz * t.speed, halfLength: hl, halfWidth: hw })
+  }
+  return out
+}
+
 function minimapTraders(): readonly MiniPoint[] {
   traderPoints.length = 0
   const routes = world?.routes
-  if (routes) npcPlacements.forEach((p, i) => { const r = routes[i]; if (p && r && discovery.found.includes(r.from) && discovery.found.includes(r.to)) traderPoints.push(p) })
+  if (routes) npcPlacements.forEach((p, i) => { const r = routes[traffic.ships[i]?.route ?? -1]; if (p && r && discovery.found.includes(r.from) && discovery.found.includes(r.to)) traderPoints.push(p) })
   return traderPoints
 }
 /** Fells the palms the hull tore down this tick: the colliders and instances go, a burst of debris, the player feels a crunch, and the save is due. */
@@ -247,6 +269,7 @@ const VIEW = 3 // chunk radius loaded (7x7); unloaded beyond VIEW+1, so up to 81
 const chunks = new Map<string, HeightMap>()
 let ship: EngineObject3D
 let rig: ShipRig
+let shipFx: ShipFx | undefined // dust, debris and the wake (Q231, Q233)
 let cam: ThirdPersonCamera3D
 const sim: ShipState = SCENE ? sceneStart(SCENE) : freeStart()
 /** A scene's wind is fixed; evaluated once per scene against its start heading. */
@@ -267,42 +290,43 @@ function chunkColors(x0: number, z0: number): Color[][] {
   const rows: Color[][] = []
   for (let r = 0; r < N; r++) {
     const row: Color[] = []
-    for (let c = 0; c < N; c++) {
-      const x = x0 + c * 2, z = z0 + r * 2
-      const h = heightAt(SEED, x, z)
-      const slope = Math.abs(heightAt(SEED, x + 2, z) - h) + Math.abs(heightAt(SEED, x, z + 2) - h)
-      const pen = Math.min(0.2, slope * 0.15)
-      const dunesOnly = TERRAIN_DUNES()
-      if (dunesOnly) { row.push(hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)); continue }
-      biomeWeightsAt(SEED, x, z, WB)
-      let cr = 0, cg = 0, cb = 0
-      for (let k = 0; k < WB.length; k++) {
-        const w = WB[k]!
-        if (w < 0.001) continue
-        const col = k === 0 ? hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)
-          : k === 1 ? hsl(0.115, 0.38, 0.7 + 0.06 * Math.min(1, h / 3) - pen * 0.6)
-          : k === 2 ? (() => { const band = Math.floor(h / 1.6); return hsl(0.025 + 0.012 * (band % 3), 0.6, 0.34 + 0.05 * (band % 2) + 0.1 * Math.min(1, h / 16) - pen) })()
-          : hsl(0.22 + 0.03 * Math.min(1, h / 8), 0.42, 0.34 + 0.12 * Math.min(1, h / 8) - pen)
-        cr += w * col.r; cg += w * col.g; cb += w * col.b
-      }
-      // Islands (Q215): a green island is grassy, a wooded one forest green, a rock island bare rock, a spires island orange sand, a mesa kit green; the ground fades into them with the plateau weight.
-      const isl = islandAt(SEED, x, z)
-      if (isl) {
-        const tint = isl.weight ** 3 // the plateau and a short fade (the ramp is about 50 m wide; the props stop at the plateau)
-        const lift = Math.min(1, h / 6)
-        const col = isl.kind === 'green' ? hsl(0.24, 0.45, 0.4 + 0.05 * lift - pen)
-          : isl.kind === 'wooded' ? hsl(0.3, 0.5, 0.27 + 0.04 * lift - pen) // a darker forest green
-          : isl.kind === 'mesa' ? hsl(0.44, 0.5, 0.5 + 0.04 * lift - pen) // the Nature Kit's bright green top (the cliffs' orange-brown comes from the models)
-          : isl.kind === 'spires' ? hsl(0.085, 0.5, 0.5 + 0.05 * lift - pen) // sand with an orange tint (the spires are orange)
-          : hsl(0.07, 0.12, 0.42 + 0.06 * lift - pen)
-        cr += (col.r - cr) * tint; cg += (col.g - cg) * tint; cb += (col.b - cb) * tint
-      }
-      const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
-      row.push(new Color(cr + (ROCK.r - cr) * rim, cg + (ROCK.g - cg) * rim, cb + (ROCK.b - cb) * rim))
-    }
+    for (let c = 0; c < N; c++) row.push(groundColorAt(x0 + c * 2, z0 + r * 2))
     rows.push(row)
   }
   return rows
+}
+/** The ground colour at one point (the terrain's per-vertex colour; also the ship's dust and wake colour, Q231). */
+function groundColorAt(x: number, z: number): Color {
+  const h = heightAt(SEED, x, z)
+  const slope = Math.abs(heightAt(SEED, x + 2, z) - h) + Math.abs(heightAt(SEED, x, z + 2) - h)
+  const pen = Math.min(0.2, slope * 0.15)
+  const dunesOnly = TERRAIN_DUNES()
+  if (dunesOnly) return hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)
+  biomeWeightsAt(SEED, x, z, WB)
+  let cr = 0, cg = 0, cb = 0
+  for (let k = 0; k < WB.length; k++) {
+    const w = WB[k]!
+    if (w < 0.001) continue
+    const col = k === 0 ? hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)
+      : k === 1 ? hsl(0.115, 0.38, 0.7 + 0.06 * Math.min(1, h / 3) - pen * 0.6)
+      : k === 2 ? (() => { const band = Math.floor(h / 1.6); return hsl(0.025 + 0.012 * (band % 3), 0.6, 0.34 + 0.05 * (band % 2) + 0.1 * Math.min(1, h / 16) - pen) })()
+      : hsl(0.22 + 0.03 * Math.min(1, h / 8), 0.42, 0.34 + 0.12 * Math.min(1, h / 8) - pen)
+    cr += w * col.r; cg += w * col.g; cb += w * col.b
+  }
+  // Islands (Q215): a green island is grassy, a wooded one forest green, a rock island bare rock, a spires island orange sand, a mesa kit green; the ground fades into them with the plateau weight.
+  const isl = islandAt(SEED, x, z)
+  if (isl) {
+    const tint = isl.weight ** 3 // the plateau and a short fade (the ramp is about 50 m wide; the props stop at the plateau)
+    const lift = Math.min(1, h / 6)
+    const col = isl.kind === 'green' ? hsl(0.24, 0.45, 0.4 + 0.05 * lift - pen)
+      : isl.kind === 'wooded' ? hsl(0.3, 0.5, 0.27 + 0.04 * lift - pen) // a darker forest green
+      : isl.kind === 'mesa' ? hsl(0.44, 0.5, 0.5 + 0.04 * lift - pen) // the Nature Kit's bright green top (the cliffs' orange-brown comes from the models)
+      : isl.kind === 'spires' ? hsl(0.085, 0.5, 0.5 + 0.05 * lift - pen) // sand with an orange tint (the spires are orange)
+      : hsl(0.07, 0.12, 0.42 + 0.06 * lift - pen)
+    cr += (col.r - cr) * tint; cg += (col.g - cg) * tint; cb += (col.b - cb) * tint
+  }
+  const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
+  return new Color(cr + (ROCK.r - cr) * rim, cg + (ROCK.g - cg) * rim, cb + (ROCK.b - cb) * rim)
 }
 /** The scene's plain-dunes override is on (no biomes, no rim): the original sand colour. */
 const TERRAIN_DUNES = (): boolean => SCENE?.terrain?.biome === 'dunes'
@@ -362,6 +386,7 @@ function loadScene(next: Scene | undefined): void {
   occlusion.occl = 1
   fovNow = undefined
   resetShipLanterns()
+  shipFx?.reset() // no dust or ribbon from the old world
   updateVillageSets() // the models are built once, at the new start
   updatePropSets(Infinity)
   simTime = 0
@@ -397,15 +422,15 @@ async function gameInit(): Promise<void> {
   setGamepadDirectionEmulateStick(false) // the D-pad zooms; it must not replace the left stick
   setTouchInputEnable(false) // LittleJS would turn touches into mouse input and pinch into the wheel: src/input/touch.ts does the touch controls
   tiltDom = installTilt(tilt, () => TUNING.touch.tiltMinPlane)
-  if (settings.tiltSteering) void enableTilt() // saved as on: listen from the start (iOS needs a tap, so the pause menu row does it there)
+  if (settings.tiltSteering && !tiltDom.needsGesture()) void enableTilt() // saved as on: listen from the start; iOS asks only inside a tap (onGesture below), not on every load
   if (!FORCE_TOUCH) { // the first real tap asks for fullscreen and a landscape lock (each may be refused: Firefox Android allows both, iOS Safari neither)
     let asked = false
     window.addEventListener('pointerup', (e) => { if (!asked && e.pointerType === 'touch') { asked = true; goFullscreen() } })
   }
-  touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble() })
+  touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble(), onGesture: tiltGesture })
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim) }
+  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowMapSize = TUNING.render.shadowMapSize
@@ -415,12 +440,13 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, TUNING.traffic.model])])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', TUNING.traffic.model])])
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
   palmDebris(sim.x, heightAt(SEED, sim.x, sim.z), sim.z, true) // warm-up: the first real burst must not pay the first-use cost (class set-up, shader) mid-game
   const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
   ship = shipObj as unknown as EngineObject3D
   rig = makeShipRig(shipObj)
+  shipFx = makeShipFx({ groundAt: (x, z) => heightAt(SEED, x, z), colorAt: groundColorAt })
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   ship.rotation3D = vec3(0, sim.heading + Math.PI, 0)
   cam = new ThirdPersonCamera3D(ship, TUNING.camera.distance, 0.4)
@@ -476,11 +502,13 @@ async function gameInit(): Promise<void> {
     groundCheck: (x: number, z: number) => ({ mesh: chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`)?.getHeight(x, z), exact: heightAt(SEED, x, z) }),
     propsNear: (x: number, z: number, r: number) => [...(propStream?.tiles.values() ?? [])].flatMap((t) => t.props).filter((p) => Math.hypot(p.x - x, p.z - z) < r).map((p) => ({ model: p.model, x: p.x, y: p.y, z: p.z })),
     debugView: (on: boolean) => { forceDebugView = on },
+    /** For screenshots: give the ship this speed (m/s) along its heading. */
+    setSpeed: (v: number) => { const [fx, fz] = forward(sim.heading); sim.vx = fx * v; sim.vz = fz * v },
     /** For checks: where the ship is stopped relative to the circles. */
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
-    /** The trade ships' placements (x, y, z, heading, state) at the current clock. */
-    traffic: () => ({ clock: trafficClock(), ships: npcPlacements, npcColliders: npcHash.all.length }),
+    /** The trade ships' placements and states right now (they are simulated, not clock-driven). */
+    traffic: () => ({ tick: traffic.tick, ships: npcPlacements, states: traffic.ships.map((t) => ({ id: t.id, route: t.route, leg: t.leg, along: t.along, behaviour: t.behaviour, speed: t.speed })), npcColliders: npcHash.all.length }),
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true) },
@@ -500,6 +528,7 @@ let stopLog = 0
 /** Player settings (src/settings.ts): rumble on / off and strength, invert look, controls panel. Changed by the pause menu, Circle / X (rumble) and Triangle / R3 / C (panel). */
 let settings: Settings = loadSettings()
 const menu = newMenu()
+let menuListPrev = menuItems(false) // the row list the selection index refers to
 /** Rumble strength (percent) times the tuning master gain, while the window is in front. */
 const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
 /** Makes `next` the current settings: applies them to the game and saves them when they changed. */
@@ -519,6 +548,12 @@ const applySettings = (): void => setSettings({ ...settings })
 /** Tilt steering (src/input/tilt.ts): the neutral pose is wherever the phone is when it is switched on and each time the game resumes. */
 const tilt = newTilt()
 let tiltDom: ReturnType<typeof installTilt> | undefined
+/** A finger lifted (a user gesture): where iOS may be asked for the motion permission, when tilt is saved as on or this tap hits the pause menu's Tilt row (the row's own toggle runs a frame later, outside the gesture). */
+function tiltGesture(x: number, y: number): void {
+  if (!tiltDom?.needsGesture() || !touchDom) return
+  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLayout(mainCanvasSize.x, mainCanvasSize.y, true, touchDom.layout().scale), mainCanvasSize.x, x, y); return t.kind === 'row' && menuItems(true)[t.row] === 'tilt' })()
+  if (settings.tiltSteering || onRow) void enableTilt()
+}
 async function enableTilt(): Promise<void> {
   const st = (await tiltDom?.enable()) ?? 'unsupported'
   if (st !== 'ok') { toast = st === 'denied' ? 'Tilt: permission denied' : 'Tilt: no sensor in this browser'; toastT = 3; return }
@@ -612,6 +647,7 @@ function gameUpdate(): void {
   // Pause: Options / P (not Esc: the LittleJS debug overlay owns it in dev builds). Nothing moves, no rumble; the controls panel is shown while paused.
   if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; toast = 'Turn the phone sideways'; toastT = 4 } // once
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
+  { const items = menuItems(touchWidgets()); if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c)
   if (act.mode === 'menu') {
     // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
     const tap = touchOut.menuTap && touchDom ? menuPick(menuLayout(mainCanvasSize.x, mainCanvasSize.y, true, touchDom.layout().scale), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y) : undefined
@@ -669,6 +705,7 @@ function gameUpdate(): void {
   ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   updateShipLanternsNow(1 / 60)
+  shipFx?.update(fxVessels(), 1 / 60, windNow())
   {
     // Sails and flags follow the wind as seen from the ship.
     const w = windNow(), [fx, fz] = forward(sim.heading)
@@ -829,7 +866,10 @@ function gameRenderPost(): void {
   }
   if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, rumbleOn: settings.rumbleOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off' }, showControls && touch.mode === 'play')
   if (toastT > 0) drawTextScreen(toast, vec2(W / 2, toastY(W, H)), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
-  if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(touchWidgets() && touchDom ? touchDom.layout().minimap.x + touchDom.layout().minimap.w + 12 : 20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
+  if (SCENE) { // touch: below the clock (the top middle), right of the minimap; Q255e: at the clock's height it printed over it
+    const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, tx = tl ? tl.minimap.x + tl.minimap.w + 12 : 20
+    drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(tx, tl ? touchHud(tl).clock.y + touchHud(tl).clock.h + 34 * tl.scale : 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, tl ? tl.lever.x - tx - 12 : W - 360)
+  }
   if (!showDebug) {
     if (pause.map || touchWidgets()) return
     drawTextScreen(gamepadConnected() ? `L1: debug   Options: pause   touchpad: map   Triangle: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}` : `\`: debug (hold)   P: pause   M: map   C: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')

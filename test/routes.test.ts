@@ -79,7 +79,7 @@ describe('routes (Q213 stage 1)', () => {
         for (let s = 0; s <= leg.length; s += 2) {
           const [x, z] = pointAt(leg, s), [x2, z2] = pointAt(leg, Math.min(leg.length, s + 1))
           const heading = Math.atan2(-(x2 - x), -(z2 - z)) // (the end of a leg is a straight run along the berth line)
-          const pose = { x, z, heading: s >= leg.length - 1e-9 ? Math.atan2(-(x - pointAt(leg, s - 1)[0]), -(z - pointAt(leg, s - 1)[1])) : heading, vx: 0, vz: 0, state: 'waiting' as const, where: 'to' as const, along: s }
+          const pose = { x, z, heading: s >= leg.length - 1e-9 ? Math.atan2(-(x - pointAt(leg, s - 1)[0]), -(z - pointAt(leg, s - 1)[1])) : heading, vx: 0, vz: 0 }
           for (const c of hullColliders(pose)) for (const o of colliders) gap = Math.min(gap, Math.hypot(c.x - o.x, c.z - o.z) - c.r - o.r)
         }
       expect(gap, `seed ${seed}`).toBeGreaterThanOrEqual(0.5)

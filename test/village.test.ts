@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
-import { HOME, homeVillage, layoutVillage } from '../src/sim/village.ts'
+import { HOME, floorOf, homeVillage, layoutVillage } from '../src/sim/village.ts'
 import { setPads, heightAt } from '../src/sim/terrain.ts'
 import { buildHash, hullCentres, nearby } from '../src/sim/collision.ts'
 import { forward, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
@@ -38,14 +38,15 @@ describe('home village layout', () => {
     expect(layoutVillage(1)).toEqual(layoutVillage(1))
     expect(layoutVillage(1)).not.toEqual(layoutVillage(2))
   })
-  it('the floor inside the walls is a flat grid of 435 path_wood tiles (Q246), none outside the walls plus a tile, resting just above the pad', () => {
+  it('the floor inside the walls is a nearly flat grid of 435 path_wood tiles (Q246, Q266), none outside the walls plus a tile, resting just above the pad', () => {
     for (const seed of [1, 2, 3]) {
       const v = layoutVillage(seed), floor = v.placements.filter((p) => p.model === 'nature-path_wood')
       expect(floor.length).toBe(15 * 29)
       for (const p of floor) {
         expect(Math.hypot(p.x - v.cx, p.z - v.cz)).toBeLessThan(21)
-        expect(p.scale).toBe(2)
-        expect(p.y).toBeCloseTo(TUNING.village.baseHeight + 0.02, 9)
+        expect(p.scale).toBeCloseTo(2, 1)
+        expect(p.y - TUNING.village.baseHeight).toBeGreaterThan(0.01) // dusty tiles sit a little lower, all stay above the pad
+        expect(p.y - TUNING.village.baseHeight).toBeLessThan(0.03)
       }
     }
   })
@@ -96,6 +97,69 @@ describe('home village layout', () => {
   it('stands inside its flat pad', () => {
     const v = homeVillage(1)
     for (const p of v.placements) expect(Math.hypot(p.x - v.cx, p.z - v.cz)).toBeLessThan(TUNING.village.padRadius)
+  })
+})
+
+describe('village floor (Q266)', () => {
+  const isFloor = (p: { model: string }): boolean => p.model.startsWith('nature-path_wood')
+  const local = (v: ReturnType<typeof layoutVillage>, p: { x: number; z: number }): [number, number] => {
+    const [hx, hz] = v.harbor
+    const dx = p.x - v.cx, dz = p.z - v.cz
+    return [dx * -hz + dz * hx, dx * hx + dz * hz] // [a, b]
+  }
+  const base = (v: ReturnType<typeof layoutVillage>) => v.placements.filter((p) => p.model === 'nature-path_wood')
+
+  it('is deterministic, a reasonable size, and does not move anything else in the layout', () => {
+    for (const seed of [1, 2, 7]) {
+      const v = layoutVillage(seed)
+      expect(layoutVillage(seed).placements).toEqual(v.placements)
+      expect(v.placements.filter(isFloor).length).toBeLessThanOrEqual(900)
+      // the rest of the layout comes from the 'village' stream only: placing the floor drew nothing from it
+      const rest = v.placements.filter((p) => !isFloor(p))
+      expect(rest.length).toBe(v.placements.length - v.placements.filter(isFloor).length)
+      expect(rest.filter((p) => p.model.startsWith('tower') || p.model === 'structure').length).toBeGreaterThanOrEqual(10)
+    }
+    // snapshot for seed 1 (taken from the layout before the floor change: towers' yaws and the houses' places)
+    const snap = layoutVillage(1).placements.filter((p) => p.model === 'structure' || p.model === 'tower-roof').map((p) => [p.model, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2)])
+    expect(snap).toEqual([['tower-roof', -19, 305.57, 4.71], ['tower-roof', 5.57, 319, 1.57], ['tower-roof', -5.57, 281, 3.14], ['tower-roof', 19, 294.43, 0], ['structure', 10.46, 295.86, 1.57], ['structure', -2.47, 289.09, 3.14], ['structure', 6.92, 303.66, 0], ['structure', -10.83, 302.89, 3.14], ['structure', 3.67, 311.56, 1.57], ['structure', -3.6, 307.39, 4.71]])
+  })
+  it('keeps every tile inside the walls (plus a tile) and uses several models, yaws and tints', () => {
+    const v = homeVillage(1)
+    const fl = v.placements.filter(isFloor)
+    for (const p of fl) { const [a, b] = local(v, p); expect(Math.abs(a)).toBeLessThanOrEqual(14 + 1.2); expect(Math.abs(b)).toBeLessThanOrEqual(14 + 1.2) }
+    expect(new Set(fl.map((p) => p.model)).size).toBeGreaterThan(1)
+    expect(new Set(base(v).map((p) => Math.round(((p.yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) * 4))).size).toBeGreaterThan(1)
+    expect(new Set(fl.map((p) => p.tint!.join())).size).toBeGreaterThan(20)
+    for (const p of fl) expect(p.tint).toBeDefined()
+  })
+  it('has a walkway of light tiles from the gate to the tower, and dusty tiles by the corners', () => {
+    const v = homeVillage(1)
+    const tiles = base(v)
+    const lum = (p: { tint?: readonly [number, number, number] }): number => (p.tint![0] + p.tint![1] + p.tint![2]) / 3
+    const cell = (p: { x: number; z: number }): [number, number] => { const [a, b] = local(v, p); return [Math.round(a / 2), Math.round(b / 1.028)] }
+    const mid = (lum({ tint: TUNING.village.floorPathTint }) + lum({ tint: TUNING.village.floorWeatherTint })) / 2
+    const path = new Set(tiles.filter((p) => lum(p) > mid).map((p) => cell(p).join()))
+    expect(path.size).toBeGreaterThan(15)
+    // connected from the gate cell (0, 14) to the tower cell (0, 0) through path cells only
+    const seen = new Set<string>(), todo: [number, number][] = [[0, 14]]
+    while (todo.length) {
+      const [i, j] = todo.pop()!, k = `${i},${j}`
+      if (seen.has(k) || !path.has(k)) continue
+      seen.add(k)
+      todo.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1])
+    }
+    expect(seen.has('0,14')).toBe(true)
+    expect(seen.has('0,0')).toBe(true)
+    // dusty = the dust tint's red-to-blue ratio is the lowest; they exist and sit near a wall or corner
+    const dusty = tiles.filter((p) => p.tint![0] / p.tint![2] < (TUNING.village.floorDustTint[0] / TUNING.village.floorDustTint[2] + TUNING.village.floorWeatherTint[0] / TUNING.village.floorWeatherTint[2]) / 2 && lum(p) > 0)
+    expect(dusty.length).toBeGreaterThan(10)
+    for (const p of dusty) { const [a, b] = local(v, p); expect(14 - Math.max(Math.abs(a), Math.abs(b)) < 3 || Math.hypot(14 - Math.abs(a), 14 - Math.abs(b)) < 7.5).toBe(true) }
+    expect(dusty.filter((p) => { const [a, b] = local(v, p); return Math.hypot(14 - Math.abs(a), 14 - Math.abs(b)) < 5 }).length).toBeGreaterThan(5)
+  })
+  it('floorOf is its own random stream (same seed, same floor, however the layout went)', () => {
+    const at = (a: number, b: number): [number, number] => [a, b]
+    expect(floorOf(3, at, 0, 0, [[4, 4]])).toEqual(floorOf(3, at, 0, 0, [[4, 4]]))
+    expect(floorOf(3, at, 0, 0, [[4, 4]])).not.toEqual(floorOf(4, at, 0, 0, [[4, 4]]))
   })
 })
 

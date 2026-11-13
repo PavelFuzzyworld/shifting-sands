@@ -19,6 +19,8 @@ export interface Placed {
   yaw: number
   /** Uniform scale of the model (default 1): the giant rocks of the rock islands (Q215). */
   scale?: number
+  /** Per-instance colour multiplier (r, g, b) on top of the model's base tint, read by src/render/propSets.ts: the village floor's paths and dust (Q266). */
+  tint?: readonly [number, number, number]
 }
 
 export interface Village {
@@ -71,8 +73,51 @@ const height = (model: string): number => MODEL_FOOTPRINTS[model]!.size[1]
 /** Yaw that turns a model's +X axis to point along (dx, dz). */
 const yawFor = (dx: number, dz: number): number => Math.atan2(-dz, dx)
 
+/** Floor grid cell size (m): path_wood at scale FLOOR_SCALE (a hair over 2, so jitter leaves no gap). */
+const FLOOR_SCALE = 2.03
+const CELL_A = 2, CELL_B = 1.028 // the cell pitch is the tile at scale 2 (the tile is 1.0 x 0.514 m)
+
+/**
+ * The wooden floor inside the walls (Q246, Q266): one path_wood tile per grid cell, looking hand-built. Each tile is turned half a turn (never mirrored: a mirrored instance lights differently), jittered a little, and tinted: a main walkway from the gate to the central tower (plus a branch to every house) of clean light planks, weathered planks elsewhere, dusty sand-coloured planks in the corners and along the walls; a few short planks (path_woodEnd / path_woodCorner) are laid over the weathered cells as patches. Its random numbers come from their own stream, so nothing else in the village depends on them. Exported for the tests.
+ */
+export function floorOf(seed: number, at: (a: number, b: number) => [number, number], y0: number, yaw: number, houses: readonly [number, number][]): Placed[] {
+  const rng = stream(seed, 'village:floor')
+  const F = TUNING.village
+  const out: Placed[] = []
+  // Walkway cells (i across, j along the harbor direction): the gate (j = 14) to the tower (0), and from it a row to each house.
+  const path = new Set<string>()
+  const key = (i: number, j: number): string => `${i},${j}`
+  for (let j = 0; j <= 14; j++) path.add(key(0, j))
+  for (const [ha, hb] of houses) {
+    const hi = Math.round(ha / CELL_A), hj = Math.round(hb / CELL_B)
+    for (let i = Math.min(0, hi); i <= Math.max(0, hi); i++) path.add(key(i, hj))
+    for (let j = Math.min(0, hj); j <= Math.max(0, hj); j++) path.add(key(0, j))
+  }
+  const mul = (c: readonly [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k]
+  const ramp = (d: number, reach: number): number => Math.max(0, 1 - d / reach)
+  for (let i = -7; i <= 7; i++) for (let j = -14; j <= 14; j++) {
+    const a = i * CELL_A, b = j * CELL_B
+    const onPath = path.has(key(i, j))
+    const wall = HALF - Math.max(Math.abs(a), Math.abs(b)), corner = Math.hypot(HALF - Math.abs(a), HALF - Math.abs(b))
+    const dusty = !onPath && rng() < Math.max(ramp(wall, F.floorDustWall) * 0.6, ramp(corner, F.floorDustCorner))
+    const base: readonly [number, number, number] = onPath ? F.floorPathTint : dusty ? F.floorDustTint : F.floorWeatherTint
+    const tint = mul(base, 1 + (rng() - 0.5) * 0.1) // every plank slightly its own shade
+    const half = rng() < 0.5 ? Math.PI : 0
+    const [x, z] = at(a + (rng() - 0.5) * 0.03, b + (rng() - 0.5) * 0.03)
+    out.push({ model: 'nature-path_wood', x, y: y0 + (dusty ? 0.012 : 0.02) + rng() * 0.004, z, yaw: yaw + half + (rng() - 0.5) * 0.05, scale: FLOOR_SCALE, tint })
+    if (!onPath && !dusty && Math.abs(i) < 7 && Math.abs(j) < 14 && rng() < F.floorPatch) {
+      // A patch of short planks laid over the row, a different way up and a bit darker.
+      const model = rng() < 0.5 ? 'nature-path_woodEnd' : 'nature-path_woodCorner'
+      const [px, pz] = at(a + (rng() - 0.5) * 0.8, b + (rng() - 0.5) * 0.4)
+      out.push({ model, x: px, y: y0 + 0.03, z: pz, yaw: Math.floor(rng() * 4) * Math.PI / 2 + (rng() - 0.5) * 0.1, scale: 2, tint: mul(F.floorWeatherTint, 0.85 + rng() * 0.15) })
+    }
+  }
+  return out
+}
+
 export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: readonly [number, number] = HOME.harbor): Village {
   const rng = stream(seed, 'village')
+  const housePos: [number, number][] = []
   const [hx, hz] = harbor
   const rx = -hz, rz = hx // across axis
   const y0 = TUNING.village.baseHeight
@@ -93,11 +138,6 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
 
   // Walls: pieces every 2 m between the corner towers; the harbor wall has the gate in the middle instead.
   const alongA = yawFor(rx, rz), alongB = yawFor(hx, hz)
-  // The floor inside the walls is built, wooden planks (Q246; Pavel: use the Nature Kit's path_wood tile): a grid of path_wood tiles at scale 2 (2.0 x 1.03 m), flat on the pad (one layer: the point is that the village ground is built, not that no sand shows).
-  {
-    const sc = 2, w = MODEL_FOOTPRINTS['nature-path_wood']!.size, sx = w[0] * sc, sz = w[2] * sc
-    for (let i = -7; i <= 7; i++) for (let j = -14; j <= 14; j++) { const [x, z] = at(i * sx, j * sz); placements.push({ model: 'nature-path_wood', x, y: y0 + 0.02, z, yaw: alongA, scale: sc }) }
-  }
   for (let k = -13; k <= 13; k += 2) {
     put('castle-wall', k, -HALF, alongA); solid(k, -HALF, 1.4, 'wall')
     put('castle-wall', -HALF, k, alongB); solid(-HALF, k, 1.4, 'wall')
@@ -133,7 +173,9 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     const top = put('structure', a, b, yaw)
     put('structure-roof', a, b, yaw, top)
     solid(a, b, 1.6, 'house')
+    housePos.push([a, b])
   }
+  placements.unshift(...floorOf(seed, at, y0, alongA, housePos)) // first, as it always was
 
   // Outside the gate, on the harbor side: a pier running out to sea with a flag at its end, and some cargo.
   const PIER_A = 7

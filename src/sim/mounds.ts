@@ -12,7 +12,12 @@
 // Collision hugs the visible footprint: the outline of every patch (`PATCH_OUTLINE`, the model's measured radius every 5 degrees) is put through the
 // layer's yaw, scale and offset, and the union is covered by `MOUND_CIRCLES` (12) circles, one per 30 degree sector, each reaching just past the farthest
 // outline point of its sector (never less than the rock's own solid radius). The ship therefore comes to within about 1-2 m of the visible mound.
-import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+// Q265: that ring overshot a lot where the outline is irregular (the patch's radius varies by 1.7x, one circle per sector reached the farthest point of its whole sector, so circles
+// stood in open ground beside the sand). The colliders (`circles`) are now FITTED to the union of the patches: the outlines are rasterised, `fitCircles` (circleFit.ts) picks
+// MOUND_CIRCLES free circles that cover the cells and put little area outside, and every outline vertex is forced inside a circle. The ring is kept as `ring`: the islands
+// space their walls by it (moundExtent / moundSupport), so the layout of the rocks does not move; `bound` (the foot disc, from the ring) still holds every fitted circle.
+import { fitCircles } from './circleFit.ts'
+import { MODEL_FOOTPRINTS, MODEL_HULLS, PATCH_RADII } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 
@@ -65,8 +70,12 @@ export interface Mound {
   /** Height (m) of the top platform above the bottom patches' base, and the last step (the top tier's own). */
   height: number
   lastStep: number
-  /** The solid circles (relative to the rock's centre) and the radius of the disc that holds them all. */
-  circles: MoundCircle[]
+  /** The solid circles (relative to the rock's centre), fitted to the patches' union and the rock's own footprint at yaw 0 (Q265; computed on first use), and the radius of the disc that holds them all. */
+  readonly circles: MoundCircle[]
+  /** The same for a rock turned by `yaw` (rad; a rock's corner can overhang its mound, and where depends on its yaw). Fitted per call (about 10 ms). */
+  circlesFor(yaw: number): MoundCircle[]
+  /** The old ring of one circle per sector: wide, cheap, and what the islands' layout is spaced by. */
+  ring: MoundCircle[]
   bound: number
 }
 
@@ -117,16 +126,64 @@ export function moundOf(model: string, scale: number): Mound {
     bound = Math.max(bound, (0.5 + rFactor) * rho)
   }
   if (cache.size > 4000) cache.clear()
-  const out: Mound = { layers, tiers, height: dy, lastStep, circles, bound }
+  let fitted: MoundCircle[] | undefined
+  const byYaw = new Map<number, MoundCircle[]>() // a tile that streams out and in again lays the same rock (same yaw) out again: no refit
+  const circlesFor = (yaw: number): MoundCircle[] => {
+    let c = byYaw.get(yaw)
+    if (!c) { c = fitMound(layers, bound, solid, MODEL_HULLS[model], yaw, scale); if (byYaw.size >= 4) byYaw.clear(); byYaw.set(yaw, c) }
+    return c
+  }
+  const out: Mound = { layers, tiers, height: dy, lastStep, ring: circles, bound, circlesFor, get circles() { return (fitted ??= circlesFor(0)) } }
   cache.set(key, out)
   return out
+}
+
+/** Grid cells per side when a mound is rasterised for the fit (coarse on purpose: the fit runs per rock; every outline vertex is still forced inside a circle). */
+/** A point of the outline may stay this share of the foot radius outside every circle: a thin tip of a sand lobe is not worth swelling a circle for (0.6 m on an 8x rock). */
+/** Allowed miss = the tolerance plus the grid's own slop (half a cell). */
+export const FIT_SLACK = 0.02 + 0.5 / 32
+export const FIT_TOLERANCE = 0.02
+const FIT_GRID = 32
+/** The patch's radius (m at scale 1) at a model angle (rad), from the measured table `PATCH_RADII` (the farthest point of the mesh in the angle's 2.5 degree bin: constant over the bin, so a spike anywhere in it is inside; tighter than PATCH_OUTLINE, which the old ring uses). */
+function outlineAt(a: number): number {
+  const N = PATCH_RADII.length
+  return PATCH_RADII[Math.floor((((a / (2 * Math.PI)) % 1) + 1) % 1 * N) % N]!
+}
+
+/** MOUND_CIRCLES circles fitted to the union of the layers' outlines, the rock's own solid disc and (when `hull` is known) the rock's footprint turned by `yaw` at `scale`, all inside the foot disc `bound`. */
+function fitMound(layers: readonly MoundLayer[], bound: number, solid: number, hull: readonly (readonly [number, number])[] | undefined, yaw: number, scale: number): MoundCircle[] {
+  const n = FIT_GRID, cell = 2 * bound / n, mask = new Uint8Array(n * n)
+  const ls = layers.map((l) => ({ l, c: Math.cos(l.yaw), s: Math.sin(l.yaw) }))
+  const cy = Math.cos(yaw), sy = Math.sin(yaw) // model (x, z) of the rock -> world: (x cos + z sin, -x sin + z cos) x scale, the same turn as everywhere else
+  const hv = (hull ?? []).map(([x, z]) => ({ x: (x * cy + z * sy) * scale, z: (-x * sy + z * cy) * scale })) // a rotation: still counter-clockwise, so a point is inside when it is left of every edge
+  for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
+    const x = (ix + 0.5 - n / 2) * cell, z = (iz + 0.5 - n / 2) * cell
+    let hit = x * x + z * z <= solid * solid
+    if (!hit && hv.length) { hit = true; for (let k = 0; k < hv.length && hit; k++) { const a = hv[k]!, b = hv[(k + 1) % hv.length]!; if ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x) < 0) hit = false } }
+    for (let k = 0; k < ls.length && !hit; k++) {
+      const { l } = ls[k]!, px = x - l.dx, pz = z - l.dz
+      hit = px * px + pz * pz <= (outlineAt(Math.atan2(pz, px) + l.yaw) * l.scale) ** 2
+    }
+    if (hit) mask[iz * n + ix] = 1
+  }
+  const points: { x: number; z: number }[] = []
+  for (const l of layers) for (let i = 0; i < PATCH_RADII.length; i++) for (const e of [0.02, 0.5, 0.98]) { // the bin's two edges and middle at its farthest radius: a spike anywhere in the bin
+    const phi = (i + e) * 2 * Math.PI / PATCH_RADII.length - l.yaw, r = PATCH_RADII[i]! * l.scale
+    const x = l.dx + Math.cos(phi) * r, z = l.dz + Math.sin(phi) * r
+    // a point inside another patch's outline is no boundary point (the bottom tier's three patches hide most of each other's): left out, it only slows the fit
+    if (!ls.some((o) => o.l !== l && (x - o.l.dx) ** 2 + (z - o.l.dz) ** 2 < (0.99 * outlineAt(Math.atan2(z - o.l.dz, x - o.l.dx) + o.l.yaw) * o.l.scale) ** 2)) points.push({ x, z })
+  }
+  for (const v of hv) points.push(v) // the rock's corners stay inside a circle
+  const circles = fitCircles(mask, n, cell, { k: MOUND_CIRCLES, lambda: 3, radii: 8, maxRadius: 0.62 * bound, step: 3, points, pad: 0.5 * cell, reach: bound, tol: FIT_TOLERANCE * bound, limit: (x, z) => bound - Math.hypot(x, z) })
+  for (const c of circles) c.r = Math.min(c.r, bound - Math.hypot(c.x, c.z)) // a point at the very edge of the foot disc never needs more than that
+  return circles
 }
 
 /** How far the rock's collider (the circles) reaches from the rock's centre along the direction `ang` (rad, world x / z). */
 export function moundExtent(model: string, scale: number, ang: number): number {
   const ux = Math.cos(ang), uz = Math.sin(ang)
   let best = 0
-  for (const c of moundOf(model, scale).circles) {
+  for (const c of moundOf(model, scale).ring) {
     const t = c.x * ux + c.z * uz, h = c.r * c.r - (c.x * c.x + c.z * c.z - t * t)
     if (h > 0) best = Math.max(best, t + Math.sqrt(h))
   }
@@ -137,6 +194,6 @@ export function moundExtent(model: string, scale: number, ang: number): number {
 export function moundSupport(model: string, scale: number, ang: number): number {
   const ux = Math.cos(ang), uz = Math.sin(ang)
   let best = 0
-  for (const c of moundOf(model, scale).circles) best = Math.max(best, c.x * ux + c.z * uz + c.r)
+  for (const c of moundOf(model, scale).ring) best = Math.max(best, c.x * ux + c.z * uz + c.r)
   return best
 }

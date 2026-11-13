@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildHash, freeFraction, resolveShip } from '../src/sim/collision.ts'
 import { getIslands, islandProps, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
-import { MOUND_CIRCLES, MOUND_MODELS, PATCH_HEIGHT, PATCH_OUTLINE, PATCH_RMAX, moundBigRadius, moundExtent, moundLayers, moundOf } from '../src/sim/mounds.ts'
+import { PATCH_RADII } from '../src/sim/modelFootprints.ts'
+import { FIT_SLACK, MOUND_CIRCLES, MOUND_MODELS, PATCH_HEIGHT, PATCH_OUTLINE, PATCH_RMAX, moundBigRadius, moundExtent, moundLayers, moundOf } from '../src/sim/mounds.ts'
 import { PROP_MODELS, layoutTile, moundGround } from '../src/sim/props.ts'
 import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
@@ -52,12 +53,12 @@ describe('rock mounds (Q228): the layout of one mound', () => {
       const mound = moundOf(m, s)
       expect(mound.circles).toHaveLength(MOUND_CIRCLES)
       let worstMargin = Infinity
-      for (const l of mound.layers) for (let i = 0; i < PATCH_OUTLINE.length; i++) {
-        const phi = i * 2 * Math.PI / PATCH_OUTLINE.length - l.yaw, r = PATCH_OUTLINE[i]! * l.scale
+      for (const l of mound.layers) for (let i = 0; i < PATCH_RADII.length; i++) for (const e of [0.02, 0.5, 0.98]) { // Q265: the fitted circles cover the measured patch silhouette (PATCH_RADII: the farthest point per 2.5 degree bin)
+        const phi = (i + e) * 2 * Math.PI / PATCH_RADII.length - l.yaw, r = PATCH_RADII[i]! * l.scale
         const px = l.dx + Math.cos(phi) * r, pz = l.dz + Math.sin(phi) * r
         const inside = Math.max(...mound.circles.map((c) => c.r - Math.hypot(px - c.x, pz - c.z)))
         worstMargin = Math.min(worstMargin, inside)
-        expect(inside, `${m} ${s}: an outline point is outside every circle`).toBeGreaterThanOrEqual(-1e-6)
+        expect(inside, `${m} ${s}: an outline point is outside every circle`).toBeGreaterThanOrEqual(-FIT_SLACK * mound.bound - 1e-6) // a thin tip may stay out by FIT_TOLERANCE of the foot radius
       }
       for (const c of mound.circles) expect(Math.hypot(c.x, c.z) + c.r).toBeLessThanOrEqual(mound.bound + 1e-9)
       expect(mound.bound).toBeGreaterThanOrEqual(rockSolidRadius(m, s))
@@ -193,16 +194,16 @@ describe('rock mounds (Q228): in the tiles', () => {
       for (const i of placeIslands(seed).filter((o) => o.kind === 'rock')) {
         const wall = islandProps(i).filter((p) => p.role === 'wall')
         for (const p of wall) {
-          const m = moundOf(p.model, p.scale!)
-          for (const l of m.layers) for (let k = 0; k < PATCH_OUTLINE.length; k++) {
-            const phi = k * 2 * Math.PI / PATCH_OUTLINE.length - l.yaw, r = PATCH_OUTLINE[k]! * l.scale
+          const m = moundOf(p.model, p.scale!), fit = m.circlesFor(p.yaw)
+          for (const l of m.layers) for (let k = 0; k < PATCH_RADII.length; k++) {
+            const phi = (k + 0.5) * 2 * Math.PI / PATCH_RADII.length - l.yaw, r = PATCH_RADII[k]! * l.scale
             const px = l.dx + Math.cos(phi) * r, pz = l.dz + Math.sin(phi) * r
-            expect(Math.max(...m.circles.map((c) => c.r - Math.hypot(px - c.x, pz - c.z)))).toBeGreaterThanOrEqual(-1e-6)
+            expect(Math.max(...fit.map((c) => c.r - Math.hypot(px - c.x, pz - c.z)))).toBeGreaterThanOrEqual(-FIT_SLACK * m.bound - 1e-6)
           }
         }
         for (const g of i.gaps) { // across the gap on the wall's circle: the free width between the circles (so also between the visible mounds) is at least a hull's width
           const R = i.radius * 0.9, cx = i.x + Math.cos(g.a) * R, cz = i.z + Math.sin(g.a) * R, tx = -Math.sin(g.a), tz = Math.cos(g.a)
-          const cs = wall.flatMap((p) => moundOf(p.model, p.scale!).circles.map((c) => ({ x: p.x + c.x, z: p.z + c.z, r: c.r })))
+          const cs = wall.flatMap((p) => moundOf(p.model, p.scale!).circlesFor(p.yaw).map((c) => ({ x: p.x + c.x, z: p.z + c.z, r: c.r })))
           let lo = 0, hi = 0
           for (let d = 0; d > -60; d -= 0.25) { if (cs.some((c) => Math.hypot(cx + tx * d - c.x, cz + tz * d - c.z) < c.r)) break; lo = -d }
           for (let d = 0; d < 60; d += 0.25) { if (cs.some((c) => Math.hypot(cx + tx * d - c.x, cz + tz * d - c.z) < c.r)) break; hi = d }

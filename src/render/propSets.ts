@@ -15,7 +15,7 @@ export interface PropSets {
 }
 
 /** Models drawn darker than the kit's own colours (a multiplier per instance): the mesa's cores (their grass tops are the plateau) and the village floor planks: the Nature Kit's bright materials clip to near white in the noon sun. */
-const tintOf = (model: string): Color | undefined => (model === 'nature-cliff_block_rock' ? new Color(...TUNING.islands.mesaGrassTint) : model === 'nature-path_wood' ? new Color(...TUNING.village.floorTint) : undefined)
+const tintOf = (model: string): Color | undefined => (model === 'nature-cliff_block_rock' ? new Color(...TUNING.islands.mesaGrassTint) : model.startsWith('nature-path_wood') ? new Color(...TUNING.village.floorTint) : undefined)
 
 /** One InstancedMesh3D per distinct model in `placements`. */
 export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): PropSets {
@@ -38,7 +38,7 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
       reach = Math.max(reach, Math.hypot(p.x, p.y, p.z) + (p.scale ?? 1) * meshRadius) // the set is culled by one sphere round the origin: a scaled instance reaches `scale` times further
     })
     const tint = tintOf(name)
-    if (tint) for (let i = 0; i < list.length; i++) set.setColorAt(i, tint)
+    if (tint) list.forEach((p, i) => set.setColorAt(i, p.tint ? new Color(Math.min(1, tint.r * p.tint[0]), Math.min(1, tint.g * p.tint[1]), Math.min(1, tint.b * p.tint[2])) : tint))
     set.radius = reach
     sets.push(set)
   }

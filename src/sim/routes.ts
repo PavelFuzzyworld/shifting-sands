@@ -77,6 +77,28 @@ function clearAt(o: Obstacles, a: number, b: number, x: number, z: number, slack
   return badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
 }
 
+let openCache: { seed: number; key: string; o: Obstacles } | undefined
+let openChecks = 0
+/**
+ * Is (x, z) open water for a ship on a route between villages `a` and `b`? The same blocked grid the planner searched (islands + margin, the rim, other villages' pad, badlands), cached per seed; the two villages' own area is open (the berths are there). `slack` metres more room
+ * (negative: less, for a ship that cuts a corner of the lane). The steering (traffic.ts) asks this of points it is about to sail through.
+ */
+export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack = 0): boolean {
+  if (!openCache || openCache.seed !== seed || (++openChecks & 255) === 0) { // the tuning-panel key check is a JSON.stringify: once in a while is enough (the panel is dev only)
+    const key = inputsKey(seed)
+    if (!openCache || openCache.key !== key || openCache.seed !== seed) openCache = { seed, key, o: obstaclesFor(seed, placeVillages(seed)) }
+  }
+  const o = openCache!.o, T = TUNING.traffic, W = TUNING.world, V = TUNING.village
+  if (Math.max(Math.abs(x), Math.abs(z)) > W.size / 2 - W.rimWidth - 2 * T.islandMargin - slack) return false
+  for (const i of o.islands) if (Math.hypot(i.x - x, i.z - z) < i.r + T.islandMargin + slack) return false
+  for (let k = 0; k < o.villages.length; k++) {
+    if (k === a || k === b) continue
+    const v = o.villages[k]!
+    if (Math.hypot(v.x - x, v.z - z) < V.padRadius + V.padBlend + T.islandMargin + slack) return false
+  }
+  return badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
+}
+
 const buildLeg = (xs: number[], zs: number[]): Leg => {
   const s = [0]
   for (let i = 1; i < xs.length; i++) s.push(s[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!))

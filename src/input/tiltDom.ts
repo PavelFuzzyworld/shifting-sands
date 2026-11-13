@@ -3,22 +3,30 @@ import { tiltCalibrate, tiltFeed, type Tilt } from './tilt.ts'
 
 export type TiltStatus = 'ok' | 'denied' | 'unsupported'
 
-/** Starts listening to deviceorientation (once) and feeds `tilt`; iOS asks for permission first (must run inside a tap: Firefox Android needs none). */
-export function installTilt(tilt: Tilt, minPlane: () => number): { enable: () => Promise<TiltStatus>; got: () => boolean } {
+/** Starts listening to deviceorientation (once) and feeds `tilt`. iOS asks for permission first, and only inside a user gesture (`needsGesture`: ask from a tap handler, not at load); Firefox Android needs none. The permission is asked once: later calls get the same answer (and recentre). */
+export function installTilt(tilt: Tilt, minPlane: () => number): { enable: () => Promise<TiltStatus>; got: () => boolean; needsGesture: () => boolean } {
   let listening = false, got = false
+  let asked: Promise<TiltStatus> | undefined
   const screenAngle = (): number => screen.orientation?.angle ?? (window.orientation as number | undefined) ?? 0
   const onEvent = (e: DeviceOrientationEvent): void => { got = got || e.beta !== null; tiltFeed(tilt, e.beta, e.gamma, screenAngle(), minPlane()) }
-  async function enable(): Promise<TiltStatus> {
+  const permissionFn = (): (() => Promise<string>) | undefined => {
+    const req = typeof DeviceOrientationEvent === 'undefined' ? undefined : (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission
+    return typeof req === 'function' ? () => req.call(DeviceOrientationEvent) : undefined
+  }
+  async function request(): Promise<TiltStatus> {
     if (typeof DeviceOrientationEvent === 'undefined') return 'unsupported'
-    const req = (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission
-    if (typeof req === 'function') {
-      try { if ((await req.call(DeviceOrientationEvent)) !== 'granted') return 'denied' } catch { return 'denied' }
-    }
+    const req = permissionFn()
+    if (req) { try { if ((await req()) !== 'granted') return 'denied' } catch { return 'denied' } }
     if (!listening) { listening = true; window.addEventListener('deviceorientation', onEvent) }
-    tiltCalibrate(tilt) // neutral = the pose now (or the first sample)
     return 'ok'
   }
-  return { enable, got: () => got }
+  async function enable(): Promise<TiltStatus> {
+    asked ??= request() // the call that gets here first must be inside a tap on iOS
+    const st = await asked
+    if (st === 'ok') tiltCalibrate(tilt) // neutral = the pose now (or the first sample)
+    return st
+  }
+  return { enable, got: () => got, needsGesture: () => permissionFn() !== undefined && asked === undefined }
 }
 
 /** Fullscreen and a landscape lock, each tried and any failure ignored (Firefox Android allows both from a tap; iOS Safari neither). */

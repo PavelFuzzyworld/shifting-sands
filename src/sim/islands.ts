@@ -9,7 +9,7 @@
 // and break through the tile machinery, with no new code in the view or the physics). Small props are clamped into their own tile;
 // the big rocks (wall and giants, `scale` set) are exempt: they belong to the tile of their centre and may straddle its border.
 import { biomeWeightsAt } from './biomes.ts'
-import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { moundExtent, moundOf, moundSupport } from './mounds.ts'
 import type { PropKind } from './props.ts'
 import { hashString, stream } from './rng.ts'
@@ -73,7 +73,11 @@ function weightOf(i: Island, x: number, z: number): number {
   return 1 - smoothstep((Math.sqrt(d2) - i.radius) / i.blend)
 }
 
-const spacing = (model: string): number => { const f = MODEL_FOOTPRINTS[model]!; return Math.max(f.size[0], f.size[2]) / 2 }
+/** Half the larger side of the model's box, or (a kit boulder or spire) how far its fitted circles reach from its origin when that is more: no two props' discs overlap, the spires keep their 8.4 m between circles and every circle stays inside the prop's tile. (The camp's tent and logs keep the box: the fire and fences stand 4.6 m from them.) */
+export const spacing = (model: string): number => {
+  const f = MODEL_FOOTPRINTS[model]!, cs = model.startsWith('nature-rock_') ? MODEL_CIRCLES[model] : undefined
+  return Math.max(Math.max(f.size[0], f.size[2]) / 2, ...(cs ?? []).map(([x, z, r]) => Math.hypot(x, z) + r))
+}
 
 /** The solid circle of a big (scaled) rock: giantSolid x the mean footprint side x scale (a small rock's is 0.36, see `solidPart` in props.ts). */
 export const rockSolidRadius = (model: string, scale: number): number => { const f = MODEL_FOOTPRINTS[model]!; return TUNING.islands.giantSolid * (f.size[0] + f.size[2]) / 2 * scale }
@@ -317,19 +321,33 @@ export function islandProps(isl: Island): IslandProp[] {
     const zone = isl.radius * 0.88, area = (isl.radius / 100) ** 2 // the clusters are laid for a 100 m plateau and thinned for a small one
     const clusterR = Math.min(K.spireClusterRadius, zone * 0.6)
     // Clusters (the first at the middle): a tall main spire and smaller ones about it, all bare orange kit rocks at 8-16x with ONE solid circle (and a top) each.
+    const small = clusterR < K.spireClusterRadius // Q250 (see below)
     const clusters = Math.max(1, Math.round((K.spireClustersMin + Math.floor(rng() * (K.spireClustersMax - K.spireClustersMin + 1))) * area))
     for (let c = 0; c < clusters; c++) {
       const ca = rng() * Math.PI * 2, cd = c === 0 ? 0 : Math.sqrt(rng()) * (zone - clusterR * 0.5) // the first cluster is at the middle (the scenes sail at it)
       const cx = isl.x + Math.cos(ca) * cd, cz = isl.z + Math.sin(ca) * cd
       const members = K.spireMembersMin + Math.floor(rng() * (K.spireMembersMax - K.spireMembersMin + 1))
+      let mainR = 0 // the main spire's spacing radius (m): the others stand at least mainR + their own + margin from it
       for (let m = 0; m < members; m++) {
-        const a = rng() * Math.PI * 2, d = m === 0 ? 0 : (0.25 + 0.75 * Math.sqrt(rng())) * clusterR, yaw = rng() * Math.PI * 2
+        const a = rng() * Math.PI * 2, d0 = m === 0 ? 0 : (0.25 + 0.75 * Math.sqrt(rng())) * clusterR, yaw = rng() * Math.PI * 2
         const model = pick(KIT_ROCK_MODELS)
         const want = m === 0 ? K.spireScaleMax - rng() * (K.spireScaleMax - K.spireScaleMin) * 0.35 : K.spireScaleMin + rng() * (K.spireScaleMax - K.spireScaleMin) * 0.55
-        const scale = Math.min(want, 0.45 * zone / spacing(model)) // on a small plateau a spire stays well inside it
-        const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d
-        if (Math.hypot(x - isl.x, z - isl.z) > zone) continue
-        put(model, 'kitRock', x, z, yaw, scale, 'spire', margin)
+        let scale = Math.min(want, 0.45 * zone / spacing(model)) // on a small plateau a spire stays well inside it
+        let d = d0, tries = 1
+        if (small) {
+          // Q250: a small plateau's cluster (radius zone x 0.6 < 26 m) used to hold ONE spire (the rest fell inside the main one's margin and were dropped). The ring the others stand on now
+          // starts at the margin: the main spire shrinks until at least one smallest spire fits between it and the edge of the zone, a member shrinks (down to 4x) to fit, stands at least
+          // mainR + its own radius + margin (+ half a metre) from the main, and tries up to 7 evenly spaced angles from its drawn one (no extra random numbers) before it is dropped.
+          if (m === 0) scale = Math.min(scale, (zone - margin - 0.5 - 4 * Math.max(...KIT_ROCK_MODELS.map(spacing))) / spacing(model))
+          else scale = Math.min(scale, (zone - mainR - margin - 0.5) / spacing(model))
+          if (m > 0 && scale < 4) continue
+          if (m > 0) { d = Math.max(d0, mainR + spacing(model) * scale + margin + 0.5); tries = 7 }
+        }
+        for (let j = 0; j < tries; j++) {
+          const aj = a + j * (Math.PI * 2 / 7), x = cx + Math.cos(aj) * d, z = cz + Math.sin(aj) * d
+          if (Math.hypot(x - isl.x, z - isl.z) > zone) continue
+          if (put(model, 'kitRock', x, z, yaw, scale, 'spire', margin)) { if (m === 0) mainR = spacing(model) * scale; break }
+        }
       }
     }
     // A few bushes, grass tufts and cacti toward the edge (no collider).

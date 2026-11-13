@@ -10,8 +10,8 @@
 // alone, in any order, from the seed and its tile coordinates only.
 import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
-import { CAMP_MODELS, getIslands, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
-import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { CAMP_MODELS, getIslands, spacing as modelSpacing, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
+import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { applyFelled } from './trees.ts'
@@ -64,10 +64,17 @@ export interface PropTile {
   solidProps: PropPlacement[]
 }
 
-/** Radius (m) of the circle a prop keeps to itself: no two props' circles overlap. Half the larger side of the model's box. */
+/** Radius (m) of the circle a prop keeps to itself: no two props' circles overlap. Half the larger side of the model's box (a kit boulder's or tent's fitted circles may reach a little further: see `spacing` in islands.ts). */
 export function spacingRadius(model: string): number {
-  const f = MODEL_FOOTPRINTS[model]!
-  return Math.max(f.size[0], f.size[2]) / 2
+  return modelSpacing(model)
+}
+
+/** The circles of a solid kit model's footprint (Q265) for a prop at (x, z) with this yaw and scale: fitted to the mesh's ground silhouette offline (MODEL_CIRCLES in modelFootprints.ts), not one circle round the box's middle. Undefined for a model without a fitted set. */
+export function footprintCircles(model: string, x: number, z: number, yaw: number, scale = 1): { x: number; z: number; r: number }[] | undefined {
+  const cs = MODEL_CIRCLES[model]
+  if (!cs) return undefined
+  const c = Math.cos(yaw), s = Math.sin(yaw) // model +X is world (cos yaw, -sin yaw), +Z is (sin yaw, cos yaw)
+  return cs.map(([mx, mz, r]) => ({ x: x + (mx * c + mz * s) * scale, z: z + (-mx * s + mz * c) * scale, r: r * scale }))
 }
 
 /** The solid part of a model as a circle: radius and offset along the model's X axis (a bent palm's trunk is not at the middle of its box), or undefined for what the ship sails over (grass, patches). */
@@ -167,10 +174,9 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     } else if (solid) {
       const group = hashString(`${model},${x},${z}`)
       if (scale && sandRock) // a big rock: the circles that hug its mound's outline (mounds.ts), all as high as the rock's top
-        for (const c of moundOf(model, scale).circles) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
-      else if (kind === 'kitRock' || kind === 'kitSolid') { // a bare kit boulder / spire or the camp's tent: one circle, as high as its top
-        solidProps.push(placed)
-        colliders.push({ x: fx, z: fz, r: solid.r, kind: 'rock', top: placed.y + tall, group })
+        for (const c of moundOf(model, scale).circlesFor(yaw)) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
+      else if (kind === 'kitRock' || kind === 'kitSolid') { // a bare kit boulder / spire or the camp's tent: the circles fitted to its mesh (Q265), all as high as its top, one group
+        for (const c of footprintCircles(model, x, z, yaw, k) ?? [{ x: fx, z: fz, r: solid.r }]) { solidProps.push(placed); colliders.push({ x: c.x, z: c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
       } else {
         solidProps.push(placed)
         colliders.push({ x: fx, z: fz, r: solid.r, kind: kind === 'palm' ? 'palm' : 'rock' })

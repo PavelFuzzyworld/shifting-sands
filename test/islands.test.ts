@@ -6,7 +6,7 @@ import { CAMP_MODELS, HULL_WIDTH, KIT_TREE_MODELS, MESA_MODELS, getIslands, isla
 import { MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
 import { PROP_MODELS, clearPropStream, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream } from '../src/sim/props.ts'
 import { cellColors } from '../src/sim/mapView.ts'
-import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
+import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { gradientAt, newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { applyFelled, fell } from '../src/sim/trees.ts'
 import { runScene, sceneByName } from '../src/sim/testScenes.ts'
@@ -150,7 +150,7 @@ describe('islands: props', () => {
         }
         expect(new Set(wall.map((w) => Math.round(Math.hypot(w.x - i.x, w.z - i.z)))).size, 'the radius is jittered').toBeGreaterThan(3)
         // the colliders of the wall: the circles of every rock (they hug the mounds' outlines)
-        const circles = wall.flatMap((w) => moundOf(w.model, w.scale!).circles.map((c) => ({ x: w.x + c.x, z: w.z + c.z, r: c.r })))
+        const circles = wall.flatMap((w) => moundOf(w.model, w.scale!).circlesFor(w.yaw).map((c) => ({ x: w.x + c.x, z: w.z + c.z, r: c.r })))
         // scan lines out from the middle across the wall: a line is clear when a 2.2 m hull circle fits along all of it
         const clear: number[] = []
         const step = 0.5 / R
@@ -185,7 +185,7 @@ describe('islands: props', () => {
     for (let seed = 1; seed <= 300; seed++)
       for (const i of placeIslands(seed).filter((o) => o.kind === 'rock')) {
         const R = i.radius * 0.9
-        const circles = islandProps(i).filter((p) => p.role === 'wall').flatMap((w) => moundOf(w.model, w.scale!).circles.map((c) => ({ x: w.x + c.x, z: w.z + c.z, r: c.r })))
+        const circles = islandProps(i).filter((p) => p.role === 'wall').flatMap((w) => moundOf(w.model, w.scale!).circlesFor(w.yaw).map((c) => ({ x: w.x + c.x, z: w.z + c.z, r: c.r })))
         for (const g of i.gaps) {
           const ux = Math.cos(g.a), uz = Math.sin(g.a), tx = -uz, tz = ux
           const gcx = i.x + ux * R, gcz = i.z + uz * R, near = circles.filter((c) => Math.hypot(c.x - gcx, c.z - gcz) < c.r + 110) // only the circles that can matter
@@ -342,11 +342,9 @@ describe('islands: Nature Kit vegetation on the green islands (Q241 stage 1)', (
           const placed = t.props.find((q) => q.model === p.model && q.x === p.x && q.z === p.z)!
           expect(placed.moundLayers).toBeUndefined(); expect(placed.moundTop).toBeUndefined()
           const mine = t.colliders.filter((_, k) => t.solidProps[k] === placed)
-          expect(mine).toHaveLength(1)
           const f = MODEL_FOOTPRINTS[p.model]!
-          expect(mine[0]!.kind).toBe('rock')
-          expect(mine[0]!.r).toBeCloseTo(K.kitRockSolid * (f.size[0] + f.size[2]) / 2 * p.scale!, 9)
-          expect(mine[0]!.top!).toBeCloseTo(placed.y + f.size[1] * p.scale!, 9)
+          expect(mine).toHaveLength(MODEL_CIRCLES[p.model]!.length) // Q265: the circles fitted to the mesh's footprint (modelFootprints.ts), one group
+          for (const c of mine) { expect(c.kind).toBe('rock'); expect(c.top!).toBeCloseTo(placed.y + f.size[1] * p.scale!, 9); expect(c.group).toBe(mine[0]!.group) }
           expect(t.mounds.some((m) => Math.hypot(m.x - p.x, m.z - p.z) < 1)).toBe(false) // no sand patches under it
         }
       }
@@ -463,8 +461,8 @@ describe('islands: wooded and spires kinds (Q241 stage 2)', () => {
         const t = tileOf(seed, p.x, p.z), placed = t.props.find((q) => q.model === p.model && q.x === p.x && q.z === p.z)!
         const mine = t.colliders.filter((_, k) => t.solidProps[k] === placed)
         if (p.model === CAMP_MODELS.tent || p.model === CAMP_MODELS.logs) {
-          expect(mine).toHaveLength(1); expect(mine[0]!.kind).toBe('rock'); expect(mine[0]!.top!).toBeCloseTo(placed.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale!, 9)
-          expect(mine[0]!.r).toBeCloseTo(TUNING.islands.kitCampSolid * (MODEL_FOOTPRINTS[p.model]!.size[0] + MODEL_FOOTPRINTS[p.model]!.size[2]) / 2 * p.scale!, 9)
+          expect(mine).toHaveLength(MODEL_CIRCLES[p.model]!.length) // Q265: fitted circles
+          for (const c of mine) { expect(c.kind).toBe('rock'); expect(c.top!).toBeCloseTo(placed.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale!, 9) }
         } else expect(mine).toHaveLength(0)
       }
     }
@@ -479,7 +477,7 @@ describe('islands: wooded and spires kinds (Q241 stage 2)', () => {
       expect(rocks.length, `seed ${seed} island ${i.index}`).toBeGreaterThanOrEqual(1)
       expect(ps.filter((p) => p.kind === 'palm')).toHaveLength(0)
       expect(ps.filter((p) => p.kind === 'kitDecor').length).toBeGreaterThanOrEqual(1)
-      const circles: { x: number; z: number; r: number }[] = []
+      const circles: { x: number; z: number; r: number; prop: number }[] = []
       for (const p of rocks) {
         spires++
         expect(p.model).toMatch(/^nature-rock_(large|tall)[ABC]$/)
@@ -487,12 +485,13 @@ describe('islands: wooded and spires kinds (Q241 stage 2)', () => {
         if (i.radius > 90) expect(p.scale!).toBeGreaterThanOrEqual(TUNING.islands.spireScaleMin - 1e-9)
         const t = tileOf(seed, p.x, p.z), placed = t.props.find((q) => q.model === p.model && q.x === p.x && q.z === p.z)!
         const mine = t.colliders.filter((_, k) => t.solidProps[k] === placed)
-        expect(mine).toHaveLength(1); expect(mine[0]!.kind).toBe('rock')
+        expect(mine).toHaveLength(MODEL_CIRCLES[p.model]!.length); expect(mine[0]!.kind).toBe('rock') // Q265: the circles fitted to the spire's footprint
         expect(mine[0]!.top!).toBeCloseTo(placed.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale!, 9)
         expect(placed.moundLayers).toBeUndefined()
-        circles.push(mine[0]!)
+        circles.push(...mine.map((c) => ({ x: c.x, z: c.z, r: c.r, prop: rocks.indexOf(p) })))
       }
       for (let a = 0; a < circles.length; a++) for (let b = a + 1; b < circles.length; b++) {
+        if (circles[a]!.prop === circles[b]!.prop) continue // the circles of one spire overlap on purpose
         const gap = Math.hypot(circles[a]!.x - circles[b]!.x, circles[a]!.z - circles[b]!.z) - circles[a]!.r - circles[b]!.r
         minGap = Math.min(minGap, gap)
         expect(gap, `seed ${seed} island ${i.index}: spires too close`).toBeGreaterThanOrEqual(margin - 1e-6)
@@ -502,6 +501,19 @@ describe('islands: wooded and spires kinds (Q241 stage 2)', () => {
     }
     expect(spires).toBeGreaterThan(15)
     expect(minGap).toBeGreaterThanOrEqual(8.4 - 1e-6)
+  })
+  it('Q250: small spires islands hold real clusters (130 of 148 in seeds 1-100 had a single spire): at least 2 spires on each island that has room, 3 or more on most, and 8.4 m of free water between them', () => {
+    let small = 0, single = 0, threePlus = 0
+    for (let seed = 1; seed <= 100; seed++) for (const i of ofKind(seed, 'spires')) {
+      if (i.radius > 40) continue
+      small++
+      const n = islandProps(i).filter((p) => p.role === 'spire').length
+      if (n === 1) single++
+      if (n >= 3) threePlus++
+    }
+    expect(small).toBeGreaterThan(20)
+    expect(single / small, 'a small spires island with one spire').toBeLessThanOrEqual(0.1)
+    expect(threePlus / small, 'a small spires island with 3+ spires').toBeGreaterThanOrEqual(0.5)
   })
   it('no two props of a wooded or spires island overlap (scaled spacing circles) and every one lies inside its own tile (seeds 1-60), and layouts are deterministic', () => {
     for (let seed = 1; seed <= 60; seed++) for (const i of getIslands(seed).filter((o) => o.kind === 'wooded' || o.kind === 'spires')) {
@@ -888,5 +900,36 @@ describe('islands: the mesa (Q241 stage 3)', () => {
     const r = runScene(sceneByName('island-mesa')!, 25), rect = rectOf(isl)
     expect(r.final.x > rect.x0 && r.final.x < rect.x1 && r.final.z > rect.z0 && r.final.z < rect.z1).toBe(false)
     expect(islandAt(1, r.final.x, r.final.z)?.kind).toBe('mesa')
+  })
+})
+
+describe('islands: the mesa steps, caves and the gap in tier 2 (Q255g)', () => {
+  const S = TUNING.islands.cliffScale
+  it('each mesa has ONE staircase (tier 1, rising to tier 2\'s floor) and two caves on tier 1 (one earth, one stone, full cell size)', () => {
+    for (let seed = 1; seed <= 40; seed++) for (const i of getIslands(seed).filter((o) => o.kind === 'mesa')) {
+      const ps = islandProps(i)
+      const steps = ps.filter((p) => p.model === MESA_MODELS.steps)
+      expect(steps.length, `seed ${seed}`).toBe(1)
+      expect(steps[0]!.tier).toBe(1); expect(steps[0]!.scale).toBe(S); expect(steps[0]!.y).toBe(i.height + S) // it stands on tier 1's floor... that is, the terrace of tier 1 and climbs the 6 m to tier 2
+      const caves = ps.filter((p) => p.model === MESA_MODELS.cave || p.model === MESA_MODELS.caveStone)
+      expect(caves.length, `seed ${seed}`).toBe(2)
+      for (const c of caves) { expect(c.tier).toBe(1); expect(c.scale).toBe(S); expect(c.y).toBe(i.height) }
+    }
+  })
+  it('tier 2 has no wall where the stairs come up, and has walls on its other outer faces', () => {
+    const n = TUNING.islands.mesaWallSplit
+    for (let seed = 1; seed <= 40; seed++) for (const i of getIslands(seed).filter((o) => o.kind === 'mesa')) {
+      const ps = islandProps(i)
+      const step = ps.find((p) => p.model === MESA_MODELS.steps)!
+      const cubes = ps.filter((p) => p.role === 'cliff' && p.tier === 2)
+      const walls = ps.filter((p) => p.role === 'wall' && p.tier === 2 && p.scale === S / n)
+      const dist = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
+      const gap = cubes.reduce((a, b) => (dist(a, step) <= dist(b, step) ? a : b)) // the tier-2 cube next to the stairs
+      const facing = (w: (typeof walls)[number], c: { x: number; z: number }): number => { const o = [-Math.sin(w.yaw), -Math.cos(w.yaw)]; const d = Math.hypot(step.x - c.x, step.z - c.z) || 1; return o[0]! * (step.x - c.x) / d + o[1]! * (step.z - c.z) / d }
+      const ofGap = walls.filter((w) => dist(w, gap) < S * 0.75 && facing(w, gap) > 0.9) // pieces on the gap cube's face toward the stairs (facing: the piece looks the way the stairs lie from that cube)
+      expect(ofGap.length, `seed ${seed}: pieces where the stairs arrive`).toBe(0)
+      expect(walls.filter((w) => facing(w, gap) > 0.9).length, `seed ${seed}: the rest of that side is walled`).toBeGreaterThan(0) // so the zero above is the gap, not a wrong test
+      expect(walls.length, `seed ${seed}`).toBeGreaterThan(0)
+    }
   })
 })

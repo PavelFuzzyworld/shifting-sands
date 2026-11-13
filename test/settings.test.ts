@@ -52,7 +52,7 @@ describe('settings', () => {
     m.sel = MENU_ITEMS.indexOf('minimapNorth')
     expect(stepMenu(m, inp({ select: true }), DEFAULT_SETTINGS).settings.minimapNorthUp).toBe(true)
     expect(menuValue('minimap', DEFAULT_SETTINGS, undefined, false)).toBe('Mid (300 m)')
-    expect(menuValue('minimapNorth', DEFAULT_SETTINGS, undefined, false)).toBe('Off (heading up)')
+    expect(menuValue('minimapNorth', DEFAULT_SETTINGS, undefined, false)).toBe('Off')
   })
   it('the pause menu row changes the ship lanterns with left / right (wrapping) and Cross', () => {
     const m = newMenu()

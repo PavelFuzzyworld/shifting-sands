@@ -1,5 +1,7 @@
 // Saves and loads the map progress (discovered villages + explored cells) in localStorage, one entry per world seed.
 // Every storage call is wrapped: private windows, blocked storage and full quotas just mean nothing is saved or loaded.
+import { decodeTraffic, trafficStorageKey, type Traffic } from './sim/traffic.ts'
+import type { Route } from './sim/routes.ts'
 import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
 
@@ -51,6 +53,24 @@ export function saveFelled(seed: number, felled: ReadonlyMap<string, number>): b
 export function clearFelled(seed: number): boolean {
   try {
     localStorage.removeItem(felledKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The trade ships' positions in a world seed (Q259, free sailing only). Undefined when nothing usable is saved: nothing, unreadable, another version, another world (the key) or another number of ships. */
+export function loadTraffic(seed: number, key: string, routes: readonly Route[]): Traffic | undefined {
+  try {
+    return decodeTraffic(localStorage.getItem(trafficStorageKey(seed)), key, routes)
+  } catch {
+    return undefined
+  }
+}
+
+export function saveTraffic(seed: number, text: string): boolean {
+  try {
+    localStorage.setItem(trafficStorageKey(seed), text)
     return true
   } catch {
     return false

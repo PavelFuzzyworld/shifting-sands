@@ -11,6 +11,12 @@ export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 
 export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
 export const menuItems = (touch: boolean): readonly MenuItem[] => (touch ? TOUCH_MENU_ITEMS : MENU_ITEMS)
 
+/** The selected row's index in `to` when the list changes from `from` (the device switched while paused: the touch list has Tilt and Fullscreen rows the desktop list lacks): the same ITEM stays selected; a row that has no twin (Tilt, Fullscreen) moves to the next row that does. */
+export function keepSelection(sel: number, from: readonly MenuItem[], to: readonly MenuItem[]): number {
+  for (let i = sel; i < from.length; i++) { const j = to.indexOf(from[i]!); if (j >= 0) return j }
+  return Math.max(0, to.length - 1)
+}
+
 export interface MenuState {
   sel: number
   /** Reset map was activated once and waits for a second press. */

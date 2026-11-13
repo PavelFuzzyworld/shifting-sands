@@ -12,10 +12,10 @@ import { fell, regrow, type Felled } from './trees.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
 import { dayMoments } from './daylight.ts'
-import { arrivalAtFrom } from './traffic.ts'
+import { directionAt, pointAt } from './routes.ts'
 
-/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island'
+/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane'
 
 export interface Scene {
   name: string
@@ -34,8 +34,8 @@ export interface Scene {
   props?: boolean
   /** Time of day the scene shows: a moment of the day (see dayMoments) plus seconds, resolved when asked so the tuning panel's day numbers apply (default noon, which is the lighting the game had before slice 5). Frozen for the scene: it only changes if the player scrubs it (debug mode only: L1 + Square / Circle, or ` + `,` / `.`). */
   time?: { at: 'sunrise' | 'noon' | 'sunset' | 'midnight'; plus?: number }
-  /** The trade ship (Q213) of the scene's world reaches the home village's berth this many seconds after the scene starts: the traffic clock starts there (the time of day is unaffected). Without it the traffic clock starts at the scene's time of day. */
-  traffic?: { arriveIn: number }
+  /** The scene's trade ship (Q213, Q259) instead of the world's usual ones: ONE ship on `leg` of route `route`, `fromEnd` metres before the leg's end, sailing (it then steers itself). `player` = where a `lane` start parks the player, the same way. */
+  traffic?: { spawn: { route: number; leg: 'out' | 'back'; fromEnd: number }; player?: { leg: 'out' | 'back'; fromEnd: number } }
   /** For `island` starts: which kind of island. */
   island?: 'green' | 'rock' | 'wooded' | 'spires' | 'mesa'
   /** For `biome` starts: which biome. */
@@ -96,12 +96,14 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'rock', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'island-wooded', description: 'A wooded island in the desert: dense pines and round trees (all breakable like palms: 3 m/s or more tears one down, it grows back), bushes, mushrooms, a few orange boulders and a small camp at the middle (a tent and a log stack are solid; the campfire and the fence are not). With &auto the script holds gear 2 straight ahead onto the island.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'wooded', gear: 2, speed: 8, script: () => none, seconds: 25 },
-  { name: 'island-spires', description: 'A spires island in the desert: tall orange rocks (8-16x; small islands carry one or two, rock-sized ones 7-12 in clusters), each solid with one circle, with a few bushes, grass and cacti at the edges and room to sail between the spires (at least 8.4 m of free water). With &auto the script holds gear 2 straight ahead onto the island; a spire slows and stops you.',
+  { name: 'island-spires', description: 'A spires island in the desert: tall orange rocks (8-16x, scaled down to fit on a small plateau; every island has clusters of 3-5 spires, small ones one cluster), each solid with a few circles fitted to its shape, with a few bushes, grass and cacti at the edges and room to sail between the spires (at least 8.4 m of free water). With &auto the script holds gear 2 straight ahead onto the island; a spire slows and stops you.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'spires', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'island-mesa', description: 'A mesa island in the desert (Nature Kit): a flat plateau with a stepped cliff 2-3 tiers high (6 m each) of lined wall pieces (orange earth and pale grey stone, grass-topped, with caves, a staircase between terraces and random boulders sticking out of the walls and the ground), a three-panel waterfall down the front fed by a river on top, a river across the plateau to a pool, corn and pines on the terraces, round trees and an obelisk on the plateau. The cliffs are solid walls the ship slides along (nothing to drive up onto). With &auto the script holds gear 2 straight ahead onto the plateau toward the cliff.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'mesa', gear: 2, speed: 8, script: () => none, seconds: 25 },
-  { name: 'trade-ship', description: 'The home village at noon, you at the dock facing out to sea. The trade ship from the next village comes in along the village front (about 15 m ahead of you) to its berth and slows to a stop in 14 s, then waits 20-40 s and sails off the other way. Your engine idles: give it throttle and drive into the ship to feel the bump and the rumble; it never gives way. The route is cleared of rocks and palms.',
-    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, traffic: { arriveIn: 14 }, script: () => none, seconds: 40 },
+  { name: 'trade-ship', description: 'The home village at noon, you at the dock facing out to sea. The trade ship from the next village comes in along the village front (about 15 m ahead of you) to its berth and slows to a stop in 14 s, then waits 20-40 s and sails off the other way. Your engine idles: give it throttle and drive into the ship to feel the bump and the rumble; it slows and steers round you if it has room (park on its lane with trade-ship-blocked to watch). The route is cleared of rocks and palms.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 90 } }, script: () => none, seconds: 40 },
+  { name: 'trade-ship-blocked', description: 'You are parked in the trade ship\'s lane (engine idle, facing along it) 150 m from the home berth; the ship comes along the lane behind you, slows and steers round you (it gives you a few metres) and carries on to its berth. Drive into it to feel the bump and the rumble; if you stay in its way for long it backs out and tries again. L1 (debug mode) draws its guide point and the heading it chose.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'lane', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 300 }, player: { leg: 'back', fromEnd: 150 } }, script: () => none, seconds: 40 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
@@ -115,10 +117,12 @@ export const SCENES: readonly Scene[] = [
 /** The time of day (seconds into the day) a scene starts at: its own, or noon. */
 export const sceneTime = (scene: Scene): number => { const t = scene.time ?? { at: 'noon' as const }; return dayMoments()[t.at] + (t.plus ?? 0) }
 
-/** The traffic clock a scene starts at (seconds): its own `traffic` start, else its time of day; the game adds the time since the scene began. */
-export function sceneTrafficBase(scene: Scene): number {
-  const r = scene.traffic ? getWorld(scene.seed).routes[0] : undefined
-  return scene.traffic && r ? arrivalAtFrom(r) - scene.traffic.arriveIn : sceneTime(scene)
+/** Where a `lane` start parks the player: on the leg `traffic.player.fromEnd` m before its end, facing along it. */
+function laneSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const p = scene.traffic?.player, r = getWorld(scene.seed).routes[0]
+  if (!p || !r) return { x: 0, z: 0, heading: 0 }
+  const leg = p.leg === 'out' ? r.out : r.back, s = Math.max(0, leg.length - p.fromEnd), [x, z] = pointAt(leg, s), [dx, dz] = directionAt(leg, s)
+  return { x, z, heading: Math.atan2(-dx, -dz) }
 }
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
@@ -140,6 +144,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'biome' ? (() => { const p = biomeSpot(getWorld(scene.seed), scene.biome!); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rim' ? (() => { const p = rimSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'island' ? (() => { const p = islandSpot(getWorld(scene.seed), scene.island!); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'lane' ? (() => { const p = laneSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
   const [fx, fz] = forward(s.heading)
@@ -151,7 +156,7 @@ export function sceneStart(scene: Scene): ShipState {
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)
