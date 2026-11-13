@@ -12,12 +12,12 @@ import { biomeWeightsAt } from './biomes.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { moundExtent, moundOf, moundSupport } from './mounds.ts'
 import type { PropKind } from './props.ts'
-import { stream } from './rng.ts'
+import { hashString, stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 
-/** green / rock: Q215; wooded / spires: Q241 stage 2. */
-export type IslandKind = 'rock' | 'green' | 'wooded' | 'spires'
+/** green / rock: Q215; wooded / spires: Q241 stage 2; mesa: Q241 stage 3. */
+export type IslandKind = 'rock' | 'green' | 'wooded' | 'spires' | 'mesa'
 
 export interface Island {
   index: number
@@ -45,7 +45,15 @@ export interface IslandProp {
   yaw: number
   /** The scale of a big rock (the wall and the giants of a rock island) or of a Nature Kit model (Q241: trees, bushes, boulders); absent for the pirate kit's palms, grass and patches. */
   scale?: number
-  role?: 'wall' | 'giant' | 'boulder' | 'camp' | 'spire'
+  role?: 'wall' | 'giant' | 'boulder' | 'camp' | 'spire' | 'cliff' | 'wall' | 'fall' | 'river' | 'tier' | 'monument' | 'rock'
+  /** Mesa pieces (Q241 stage 3) with an exact height: the world y of the model's bottom (a cube's bottom is its tier's floor; what stands on a tier is not solid and not clamped into its tile). */
+  y?: number
+  /** The mesa tier (1 = the bottom one) a cube, a panel or a tier prop belongs to. */
+  tier?: number
+  /** Ready-made solid circles (world x, z, radius), as high as `top`, all of one `group`: the mesa's bottom-tier cubes carry the circles along their outer faces. */
+  circles?: { x: number; z: number; r: number }[]
+  top?: number
+  group?: number
 }
 
 /** The ground sample of an island at a point: weight 0..1 (1 on the plateau), lift = the plateau height x weight. */
@@ -100,6 +108,8 @@ export const WOODED_ROCK_MODELS = ['nature-rock_largeB'] as const
 export const CAMP_MODELS = { tent: 'nature-tent_detailedOpen', fire: 'nature-campfire_stones', logs: 'nature-log_stack', fence: 'nature-fence_simple' } as const
 export const SPIRE_DECOR_MODELS = ['nature-plant_bush', 'nature-plant_bushLarge', 'nature-grass_large'] as const
 export const SPIRE_CACTUS_MODELS = ['nature-cactus_short', 'nature-cactus_tall'] as const
+/** Stage 3 (Q241): the mesa island uses exactly these 16 models: a cube core per cell (only its grass top shows), grass-topped wall pieces (orange earth, grey stone), the waterfall (grey stone), a cave, the terrace steps, the river tile and pool, three boulders (an orange spire rock, two grey stones), corn, a pine, a round tree and the obelisk. */
+export const MESA_MODELS = { block: 'nature-cliff_block_rock', wall: 'nature-cliff_top_rock', wallStone: 'nature-cliff_top_stone', fall: 'nature-cliff_waterfall_stone', fallTop: 'nature-cliff_waterfallTop_stone', cave: 'nature-cliff_cave_rock', steps: 'nature-cliff_steps_rock', river: 'nature-ground_riverStraight', pool: 'nature-ground_riverEnd', rock: 'nature-rock_tallA', stoneA: 'nature-stone_largeB', stoneB: 'nature-stone_tallC', crops: 'nature-crops_cornStageC', pine: 'nature-tree_pineTallB', tree: 'nature-tree_oak', statue: 'nature-statue_obelisk' } as const
 /** The width of the hull (m): the spires are kept hull + TUNING.islands.spireClearance apart. */
 export const HULL_WIDTH = 4.4
 
@@ -107,11 +117,11 @@ export const HULL_WIDTH = 4.4
 export const islandKeepOut = (i: Island): number =>
   i.kind === 'rock' ? i.radius * 0.9 * (1 + TUNING.islands.wallJitter) + Math.max(...ROCK_MODELS.map((m) => rockFootRadius(m, TUNING.islands.wallScaleMax))) + 6 : i.radius + 6
 
-/** The kind of an accepted island: islands 0 and 1 are green and rock; later ones pick by TUNING.islands.weights, from their own seed: a green-sized island is green, wooded or (small) spires, a rock-sized one rock or (big) spires (a rock island needs its big plateau for the wall). */
+/** The kind of an accepted island: islands 0 and 1 are green and rock; later ones pick by TUNING.islands.weights, from their own seed: a green-sized island is green, wooded or (small) spires, a rock-sized one rock, (big) spires or mesa (a rock island needs its big plateau for the wall; a mesa is rock-sized when placed and then given a smaller plateau). */
 function islandKindOf(cls: 'green' | 'rock', index: number, propSeed: number): IslandKind {
   if (index < 2) return cls
   const W = TUNING.islands.weights
-  const kinds: IslandKind[] = cls === 'green' ? ['green', 'wooded', 'spires'] : ['rock', 'spires']
+  const kinds: IslandKind[] = cls === 'green' ? ['green', 'wooded', 'spires'] : ['rock', 'spires', 'mesa']
   let u = stream(propSeed, 'island-kind')() * kinds.reduce((n, k) => n + W[k], 0)
   for (const k of kinds) { if (u < W[k]) return k; u -= W[k] }
   return kinds[0]!
@@ -125,7 +135,7 @@ export function placeIslands(seed: number, villages: readonly { cx: number; cz: 
   const out: Island[] = []
   const w = [0, 0, 0, 0]
   let sandMin = 0.9, apart = 1 // relaxed in later passes if a seed cannot place countMin islands (seed 115 managed 7)
-  const sandy = (x: number, z: number): boolean => { biomeWeightsAt(seed, x, z, w); return w[0]! + w[1]! >= sandMin }
+  const sandy = (x: number, z: number, min = sandMin): boolean => { biomeWeightsAt(seed, x, z, w); return w[0]! + w[1]! >= min }
   for (let pass = 0; pass < 3 && (pass === 0 || out.length < C.countMin); pass++) {
     if (pass > 0) { sandMin -= 0.1; apart -= 0.1 }
   for (let attempt = 0; attempt < 40000 && out.length < want; attempt++) {
@@ -154,6 +164,29 @@ export function placeIslands(seed: number, villages: readonly { cx: number; cz: 
     out.push({ index: out.length, x, z, radius, height, blend, kind, approach: a0, gaps, propSeed })
   }
   }
+  // THE MESA (Q241 stage 3). A mesa is guaranteed only for seeds 1-300 (checked in test/islands.test.ts); another seed whose islands all fail the checks would have none. Rock-sized islands are rare (42 seeds in 300 have one after the first two), so every seed gets one by promotion: when none was drawn,
+  // the first rock-sized island after the first two becomes a mesa; failing that the island that can take a mesa plateau (radius 55-70 m, down to mesaRadiusFloor for a tight spot; a smaller plateau gets a smaller cliff) with
+  // the same rules as the placement (inside the rim, clear of the villages, apart from the other islands, on sand). No island moves: only the plateau of the mesa changes.
+  const radiusOf = (i: Island): number => C.mesaRadiusMin + stream(i.propSeed, 'mesa-radius')() * (C.mesaRadiusMax - C.mesaRadiusMin)
+  const fits = (c: Island, radius: number): boolean => {
+    const reach = radius + c.blend, lim = W.size / 2 - W.rimWidth - reach
+    if (Math.abs(c.x) > lim || Math.abs(c.z) > lim) return false
+    if (villages.some((v) => Math.hypot(v.cx - c.x, v.cz - c.z) < Math.max(C.villageClear, V.padRadius + V.padBlend + reach))) return false
+    if (out.some((o) => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < Math.max(C.spacing, (islandReach(o) + reach) * apart))) return false
+    for (const f of [0.5, 1]) for (let k = 0; k < 8; k++) if (!sandy(c.x + Math.cos(k * Math.PI / 4) * reach * f, c.z + Math.sin(k * Math.PI / 4) * reach * f, f === 1 ? 0.35 : sandMin)) return false // (the foot of the ramp may touch another biome a little)
+    return true
+  }
+  if (!out.some((i) => i.kind === 'mesa')) {
+    const later = out.filter((i) => i.index >= 2)
+    const big = later.find((i) => i.radius >= C.rockRadiusMin)
+    if (big) { big.kind = 'mesa'; big.gaps = [] }
+    else for (const c of [...later].sort((a, b) => b.radius - a.radius || a.index - b.index)) {
+      const ok = [radiusOf(c), C.mesaRadiusMin, (C.mesaRadiusMin + C.mesaRadiusFloor) / 2, C.mesaRadiusFloor].find((x) => fits(c, x))
+      if (ok !== undefined) { c.kind = 'mesa'; c.radius = ok; c.gaps = []; break }
+    }
+  }
+  // A mesa drawn rock-sized was placed with that plateau (so the placement, which looked at that size, is as it was) and now gets its own, smaller one.
+  for (const i of out) if (i.kind === 'mesa' && i.radius > C.mesaRadiusMax) i.radius = radiusOf(i)
   return out
 }
 
@@ -164,14 +197,18 @@ export function islandProps(isl: Island): IslandProp[] {
   const out: IslandProp[] = []
   const taken: { x: number; z: number; r: number; m: number }[] = []
   /** Clamps (x, z) so the prop's circle lies inside one tile; false when it overlaps an earlier prop (or, with `margin`, comes closer than `margin` m to an earlier prop that has one too: the spires). */
-  const put = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, role?: IslandProp['role'], margin = 0): boolean => {
+  const put = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, role?: IslandProp['role'], margin = 0, y?: number, tier?: number): boolean => {
     const r = spacing(model) * (scale ?? 1)
     if (r * 2 >= T) return false
     const cl = (v: number): number => { const t = Math.floor(v / T); return Math.min((t + 1) * T - r, Math.max(t * T + r, v)) }
-    x = cl(x); z = cl(z)
+    if (y === undefined) { x = cl(x); z = cl(z) } // what stands on a mesa tier (y given) keeps its place: it belongs to the tile of its middle, like the big rocks
     if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + Math.min(o.m, margin))) return false
     taken.push({ x, z, r, m: margin })
-    out.push(scale ? (role ? { model, kind, x, z, yaw, scale, role } : { model, kind, x, z, yaw, scale }) : { model, kind, x, z, yaw })
+    const p: IslandProp = { model, kind, x, z, yaw }
+    if (scale) p.scale = scale
+    if (scale && role) p.role = role
+    if (y !== undefined) { p.y = y; p.tier = tier }
+    out.push(p)
     return true
   }
   const pick = <A extends readonly string[]>(list: A): A[number] => list[Math.floor(rng() * list.length)]!
@@ -298,6 +335,123 @@ export function islandProps(isl: Island): IslandProp[] {
     // A few bushes, grass tufts and cacti toward the edge (no collider).
     scatter(Math.max(8, Math.round(isl.radius * K.spireDecorDensity)), isl.radius * 0.92, () => ({ model: pick(SPIRE_DECOR_MODELS), kind: 'kitDecor', scale: kitScale() }), isl.radius * 0.45)
     scatter(Math.max(3, Math.round(isl.radius * K.spireCactusDensity)), isl.radius * 0.92, () => ({ model: pick(SPIRE_CACTUS_MODELS), kind: 'kitDecor', scale: kitScale() }), isl.radius * 0.45)
+  } else if (isl.kind === 'mesa') {
+    const K = TUNING.islands, s = K.cliffScale, plateau = isl.height // the plateau is flat, exactly isl.height (applyIslands)
+    const kitScale = (): number => K.kitScale * (1 + (rng() - 0.5) * 2 * K.kitScaleJitter)
+    // The frame: f = the axis (of the four) nearest the approach, pointing out to the visitor, r to its right; (u, v) = metres along r and f from the island's middle. The cliff's front face (and its waterfall) is the plane v = 0.
+    const axis = ((Math.round(isl.approach / (Math.PI / 2)) % 4) + 4) % 4
+    const fx = [1, 0, -1, 0][axis]!, fz = [0, 1, 0, -1][axis]!, rx = -fz, rz = fx
+    const at = (u: number, v: number): { x: number; z: number } => ({ x: isl.x + rx * u + fx * v, z: isl.z + rz * u + fz * v })
+    const fYaw = Math.atan2(fx, fz) // model +Z points to f
+    // The bottom tier's size (cells): a width and a depth whose back corners stay 6 m inside the plateau (always so on a 55 m one; a tight spot's smaller plateau gets a smaller cliff), and 2-3 tiers (3 needs 7 cells).
+    const sizes: [number, number][] = []
+    for (const ws of [K.mesaWidths, K.mesaSmallWidths]) {
+      for (const w of ws) for (let d = K.mesaDepthMin; d <= K.mesaDepthMax; d++) if (Math.hypot(w * s / 2, d * s) + 6 <= isl.radius) sizes.push([w, d])
+      if (sizes.length) break
+    }
+    const [W1, D1] = sizes[Math.floor(rng() * sizes.length)] ?? [K.mesaSmallWidths[0]!, K.mesaDepthMin]
+    const N = Math.min(K.mesaTierMin + Math.floor(rng() * (K.mesaTierMax - K.mesaTierMin + 1)), (W1 - 1) / 2)
+    const Wt = (t: number): number => W1 - 2 * (t - 1), Dt = (t: number): number => D1 - (t - 1) // each tier: one cell less on each side and at the back, flush at the front
+    const top = (t: number): number => plateau + s * t
+    const cu = (j: number, t: number): number => (j - (Wt(t) - 1) / 2) * s, cv = (i: number): number => -(i + 0.5) * s
+    const group = hashString(`mesa,${isl.index},${isl.x},${isl.z}`)
+    const midOf = (t: number): number => (Wt(t) - 1) / 2 // the waterfall's column (the middle one) in every tier: W is odd and shrinks by 2
+    // THE CLIFF. Per tier, per cell: a cube CORE (only its grass top shows) with its circles on the bottom tier (each cube's y is the bottom of the model, its tier's floor), and over every exposed face a WALL
+    // piece (cliff_top: lined earth or grey stone wall with a grass lip, standing proud of the core by mesaPanelOffset x cube so it never z-fights; two walls overlap at a corner). The waterfall panels
+    // are the wall pieces of the front's middle three columns (all tiers, pale stone round them); caves replace a wall piece or two; one staircase (cliff_steps, rising 6 m) climbs from tier 1's left terrace to tier 2's top.
+    const wallAt = (model: string, c: { x: number; z: number }, nx: number, nz: number, floor: number, t: number, role: IslandProp['role'], extra = 0): void => {
+      const off = s / 2 - MODEL_FOOTPRINTS[model]!.size[2] * s / 2 + (K.mesaPanelOffset + extra) * s // the view centres the model's box: its outer side lands a little proud of the cube's face
+      out.push({ model, kind: 'kitCliff', x: c.x + nx * off, z: c.z + nz * off, yaw: Math.atan2(nx, nz), scale: s, role, y: floor, tier: t })
+    }
+    const faces: { c: { x: number; z: number }; nx: number; nz: number; t: number }[] = [] // every exposed wall face (the boulders stick out of these)
+    for (let t = 1; t <= N; t++)
+      for (let i = 0; i < Dt(t); i++)
+        for (let j = 0; j < Wt(t); j++) {
+          const c = at(cu(j, t), cv(i)), floor = plateau + s * (t - 1)
+          const p: IslandProp = { model: MESA_MODELS.block, kind: 'kitCliff', x: c.x, z: c.z, yaw: fYaw, scale: s, role: 'cliff', y: floor, tier: t }
+          const sides: [boolean, number, number][] = [[i === 0, fx, fz], [i === Dt(t) - 1, -fx, -fz], [j === 0, -rx, -rz], [j === Wt(t) - 1, rx, rz]]
+          if (t === 1) {
+            // The circles along the OUTER faces of the bottom tier: radius half a cube, one every half a cube, centre mesaCircleInset x cube inside the face.
+            const circles: { x: number; z: number; r: number }[] = []
+            for (const [exposed, nx, nz] of sides) if (exposed)
+              for (const k of [-1, 1]) circles.push({ x: c.x + nx * (s / 2 - K.mesaCircleInset * s) - nz * k * s / 4, z: c.z + nz * (s / 2 - K.mesaCircleInset * s) + nx * k * s / 4, r: s / 2 })
+            if (circles.length) { p.circles = circles; p.top = top(N); p.group = group }
+          }
+          out.push(p)
+          for (const [exposed, nx, nz] of sides) {
+            if (!exposed || (t === 2 && j === 0 && i === 1 && nx === -rx && nz === -rz)) continue // (tier 2's left wall has a gap where the steps come up)
+            const front = nx === fx && nz === fz, dj = j - midOf(t)
+            faces.push({ c, nx, nz, t })
+            // draw every random number whatever is chosen
+            const stoneRoll = rng(), depthRoll = rng() * 0.05
+            if (front && Math.abs(dj) <= 1) wallAt(t === N ? MESA_MODELS.fallTop : MESA_MODELS.fall, c, nx, nz, floor, t, 'fall')
+            else if (t === 1 && ((front && dj === 2) || (nx === -rx && nz === -rz && i === 1))) wallAt(MESA_MODELS.cave, c, nx, nz, floor, t, 'wall', depthRoll)
+            else wallAt(front && Math.abs(dj) <= 2 || stoneRoll < 0.3 ? MESA_MODELS.wallStone : MESA_MODELS.wall, c, nx, nz, floor, t, 'wall', depthRoll)
+          }
+        }
+    // THE RIVER: on the top tier from the back (a spring: the end tile) to the waterfall's edge; from the foot across the plateau to a pool (the end tile, turned toward the cliff).
+    const tileY = (floor: number, model: string): number => floor + 0.03 - MODEL_FOOTPRINTS[model]!.size[1] * s // the tile's top 3 cm above the floor
+    for (let i = 0; i < Dt(N); i++) {
+      const c = at(0, cv(i)), model = i === Dt(N) - 1 ? MESA_MODELS.pool : MESA_MODELS.river
+      out.push({ model, kind: 'kitCliff', x: c.x, z: c.z, yaw: fYaw, scale: s, role: 'river', y: tileY(top(N), model), tier: N })
+    }
+    const riverN = Math.min(K.mesaRiverMin + Math.floor(rng() * (K.mesaRiverMax - K.mesaRiverMin + 1)), Math.max(2, Math.floor((isl.radius - 8) / s))) // the pool stays inside the plateau
+    for (let m = 0; m < riverN; m++) {
+      const c = at(0, (m + 0.5) * s), pool = m === riverN - 1, model = pool ? MESA_MODELS.pool : MESA_MODELS.river
+      out.push({ model, kind: 'kitCliff', x: c.x, z: c.z, yaw: pool ? Math.atan2(-fx, -fz) : fYaw, scale: s, role: 'river', y: tileY(plateau, model) })
+    }
+    // ON THE TIERS (no colliders: the ship cannot get up there): corn on tier 1's left terrace, pines. Models stand on the tier's floor, their base plate buried.
+    const onTier = (model: string, kind: PropKind, t: number, u: number, v: number, yaw: number, scale: number): void => {
+      const c = at(u, v)
+      put(model, kind, c.x, c.z, yaw, scale, 'tier', 0, top(t) - K.kitBury * scale, t)
+    }
+    const onStep = (): void => { const c = at(cu(0, 1), cv(1)); out.push({ model: MESA_MODELS.steps, kind: 'kitCliff', x: c.x, z: c.z, yaw: Math.atan2(rx, rz), scale: s, role: 'wall', y: top(1), tier: 1 }) } // the stairs rise toward model +Z: here toward tier 2
+    const jit = (): number => (rng() - 0.5) * 2
+    const pines = (t: number, cols: number[], count: number): void => {
+      for (let n = 0; n < count; n++) { const j = cols[Math.floor(rng() * cols.length)]!, i = Math.floor(rng() * Dt(t)); onTier(MESA_MODELS.pine, 'kitDecor', t, cu(j, t) + jit() * 1.2, cv(i) + jit() * 1.2, rng() * Math.PI * 2, kitScale()) }
+    }
+    const range = (a: number, b: number): number[] => { const r: number[] = []; for (let k = a; k <= b; k++) r.push(k); return r }
+    onStep()
+    for (let i = 0; i < Dt(1); i++) if (i !== 1) for (const du of [-1.5, 0.5, 2]) for (const dv of [-2, 0, 2]) onTier(MESA_MODELS.crops, 'kitDecor', 1, cu(0, 1) + du, cv(i) + dv, fYaw, K.mesaCropScale)
+    pines(1, [Wt(1) - 1], 3)
+    if (N === 3) pines(2, [Wt(2) - 1, 0], 3)
+    pines(N, range(0, midOf(N) - 1).concat(range(midOf(N) + 1, Wt(N) - 1)), 4)
+    // BOULDERS: random rocks and grey stones stick out of the walls (any tier, partly in the wall) and out of the ground at the foot (partly buried); no colliders (they lean against the wall, inside the ship's stopping distance).
+    const boulders = [MESA_MODELS.rock, MESA_MODELS.stoneA, MESA_MODELS.stoneB]
+    const wallRocks = K.mesaWallRocksMin + Math.floor(rng() * (K.mesaWallRocksMax - K.mesaWallRocksMin + 1))
+    for (let n = 0; n < wallRocks; n++) {
+      const f = faces[Math.floor(rng() * faces.length)]!, model = boulders[Math.floor(rng() * boulders.length)]!, sc = (3 + rng() * 3) * (model === MESA_MODELS.rock ? 0.6 : 1), along = (rng() - 0.5) * s * 0.8, out0 = 0.1 + rng() * 0.5, lift = 0.5 + rng() * (s - 1.5), yaw = rng() * Math.PI * 2
+      const x = f.c.x + f.nx * (s / 2 + out0) - f.nz * along, z = f.c.z + f.nz * (s / 2 + out0) + f.nx * along
+      put(model, 'kitCliff', x, z, yaw, sc, 'rock', 0, plateau + s * (f.t - 1) + lift, f.t)
+    }
+    const footRocks = K.mesaFootRocksMin + Math.floor(rng() * (K.mesaFootRocksMax - K.mesaFootRocksMin + 1))
+    const base = faces.filter((f) => f.t === 1)
+    for (let n = 0; n < footRocks; n++) {
+      const f = base[Math.floor(rng() * base.length)]!, model = boulders[Math.floor(rng() * boulders.length)]!, sc = (3 + rng() * 3) * (model === MESA_MODELS.rock ? 0.6 : 1), along = (rng() - 0.5) * s * 0.9, out0 = 0.5 + rng() * 1.2, yaw = rng() * Math.PI * 2
+      const x = f.c.x + f.nx * (s / 2 + out0) - f.nz * along, z = f.c.z + f.nz * (s / 2 + out0) + f.nx * along
+      const u = (x - isl.x) * rx + (z - isl.z) * rz, v = (x - isl.x) * fx + (z - isl.z) * fz
+      if (v > -1 && Math.abs(u) < 7) continue // the river and the waterfall's foot
+      put(model, 'kitCliff', x, z, yaw, sc, 'rock', 0, plateau - 0.3 * MODEL_FOOTPRINTS[model]!.size[1] * sc, 1)
+    }
+    // ON THE PLATEAU: the obelisk near the approach (solid), round trees (breakable), all clear of the cliff, the river and the obelisk.
+    const statueU = 13, statueV = 17
+    const sp = at(statueU, statueV)
+    put(MESA_MODELS.statue, 'kitSolid', sp.x, sp.z, rng() * Math.PI * 2, K.mesaStatueScale, 'monument')
+    const riverEndV = riverN * s + 5
+    const free = (x: number, z: number): boolean => {
+      const u = (x - isl.x) * rx + (z - isl.z) * rz, v = (x - isl.x) * fx + (z - isl.z) * fz
+      if (Math.abs(u) < W1 * s / 2 + K.mesaFootClear && v > -D1 * s - K.mesaFootClear && v < K.mesaFootClear) return false // the cliff and its foot
+      if (Math.abs(u) < 8 && v >= 0 && v < riverEndV) return false // the river
+      return Math.hypot(u - statueU, v - statueV) >= 9
+    }
+    const scatterFree = (n: number, make: () => { model: string; kind: PropKind; scale: number }): void => {
+      for (let n0 = 0; n0 < n; n0++) {
+        const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * isl.radius * 0.85, yaw = rng() * Math.PI * 2, m = make()
+        const x = isl.x + Math.cos(a) * d, z = isl.z + Math.sin(a) * d
+        if (free(x, z)) put(m.model, m.kind, x, z, yaw, m.scale)
+      }
+    }
+    scatterFree(Math.round(isl.radius * K.mesaTreeDensity * 2), () => ({ model: MESA_MODELS.tree, kind: 'palm', scale: kitScale() })) // about half are rejected
   } else {
     const K = TUNING.islands
     const kitScale = (): number => K.kitScale * (1 + (rng() - 0.5) * 2 * K.kitScaleJitter)
@@ -390,7 +544,7 @@ export function applyIslands(seed: number, x: number, z: number, h: number): num
   const damp = TUNING.islands.damp
   for (const i of bin) {
     const w = weightOf(i, x, z)
-    if (w > 0) h = h * (1 - damp * w) + i.height * w
+    if (w > 0) h = h * (1 - (i.kind === 'mesa' ? 1 : damp) * w) + i.height * w // a mesa's top is flat: exactly its height
   }
   return h
 }

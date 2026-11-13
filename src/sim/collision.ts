@@ -16,6 +16,8 @@ export interface Collider {
   /** World height of the top of a big rock (its ground y + its model height x scale): the camera is not pulled in by it when the pole passes above (`freeFraction`). Unset = always counts. */
   top?: number
   /** The circles of one big rock share a group: the ship's hit uses the blend of their normals, so sliding along the rock is smooth across the seams between circles (Q228). */
+  /** Pulls the camera in (`freeFraction`) whatever its radius: the mesa's 3 m face circles. Everything else occludes only by radius (`minRadius`): tents, log stacks, the obelisk and small boulders do not. */
+  occludes?: boolean
   group?: number
 }
 
@@ -189,7 +191,7 @@ function molasses(h: ColliderHash, s: ShipState, dt: number): void {
 
 /**
  * Camera occlusion: how much of the way from the ship (sx, sy, sz) to the wanted camera position (cx, cy, cz) is free of big solids,
- * as a fraction 0..1 (1 = all of it). Only colliders of radius `minRadius` or more count (the big rocks: scattered ones, the wall and
+ * as a fraction 0..1 (1 = all of it). Only colliders of radius `minRadius` or more, or flagged `occludes` (the mesa's 3 m cube circles), count (the big rocks: scattered ones, the wall and
  * the giants of the rock islands; village walls, towers and palms are small or low enough to look over), each grown by `margin`, and a
  * rock only counts when the pole is BELOW its top (`Collider.top`) where it enters the circle (a camera above a low rock is not pulled in). A ship inside a circle gives 0.
  */
@@ -199,7 +201,7 @@ export function freeFraction(h: ColliderHash, sx: number, sy: number, sz: number
   let best = 1
   for (let layer: ColliderHash | undefined = h; layer; layer = layer.extra)
     for (const o of layer.all) {
-      if (o.r < minRadius || o.kind === 'palm') continue
+      if ((o.r < minRadius && !o.occludes) || o.kind === 'palm') continue // Q241 stage 3: the mesa's cube circles are 3 m but flagged `occludes`
       const fx = sx - o.x, fz = sz - o.z, R = o.r + margin
       const b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R
       const disc = b * b - 4 * a * c

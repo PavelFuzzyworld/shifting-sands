@@ -1,0 +1,25 @@
+// Where the touch help (the "?" button, TUNING / settings showControls) writes its labels, in canvas pixels: next to each widget and gesture area, from TOUCH_CONTROLS / TOUCH_GESTURES (src/input/bindings.ts).
+// Pure: src/ui/touchOverlay.ts draws the result, a test checks every target has a label and every label is on screen.
+import { TOUCH_CONTROLS, TOUCH_GESTURES, type TouchTarget } from './bindings.ts'
+import type { TouchLayout } from './touch.ts'
+
+export interface Callout { text: string; x: number; y: number; align: 'left' | 'center' | 'right'; target: TouchTarget; size: number }
+
+export function touchCallouts(l: TouchLayout): Callout[] {
+  const k = l.scale, out: Callout[] = []
+  const shorts = (t: TouchTarget): string[] => [...TOUCH_CONTROLS, ...TOUCH_GESTURES].filter((c) => 'target' in c && c.target === t && c.short).map((c) => c.short)
+  const z = l.steerZone
+  // Gesture areas: the steer zone, then the free area between it and the lever.
+  const freeX = (z.x + z.w + l.lever.x) / 2
+  out.push({ text: shorts('steer')[0]!, x: z.x + z.w / 2, y: z.y + z.h * 0.5, align: 'center', target: 'steer', size: 14 * k })
+  out.push({ text: shorts('look')[0]!, x: freeX, y: z.y + z.h * 0.42, align: 'center', target: 'look', size: 13 * k })
+  out.push({ text: shorts('pinch')[0]!, x: freeX, y: z.y + z.h * 0.42 + 20 * k, align: 'center', target: 'pinch', size: 13 * k })
+  // The lever: throttle and brake, to its left (above the speed readout).
+  shorts('lever').forEach((t, i) => out.push({ text: t, x: l.lever.x - 8 * k, y: l.lever.y + l.lever.h * 0.28 + i * 18 * k, align: 'right', target: 'lever', size: 13 * k }))
+  // Buttons: under each one (only when the row is a single line: a wrapped row has no room).
+  if (l.rows === 1) for (const t of ['pause', 'map', 'resetCamera', 'lanterns', 'rumble', 'help'] as const) {
+    const r = l.buttons[t]
+    out.push({ text: shorts(t)[0]!, x: r.x + r.w / 2, y: r.y + r.h + 10 * k, align: 'center', target: t, size: 11 * k })
+  }
+  return out
+}

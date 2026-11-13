@@ -1,0 +1,60 @@
+// The touch widgets (Q251 stage 1), drawn in LittleJS screen space over the game: Pause, Map (or the X on the map screen), the steer stick while a finger
+// is on it, and the throttle / brake lever. Geometry from src/input/touch.ts (the same rects the finger hit-tests use). Drawn only while the last input was a touch.
+import { Color, drawCircle, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import type { ButtonId, Rect, TouchLayout, TouchMode, TouchView } from '../input/touch.ts'
+import { TOUCH } from '../input/touch.ts'
+import { touchCallouts } from '../input/touchCallouts.ts'
+import type { LanternMode } from '../sim/shipLanterns.ts'
+
+const BLACK = new Color(0, 0, 0)
+const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
+
+/** What the button faces show (the lantern mode and rumble). */
+export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean }
+
+function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
+  const [cx, cy] = ctr(r)
+  const on = id === 'rumble' ? st.rumbleOn : id === 'lanterns' ? st.lanterns !== 'off' : true
+  drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, down ? 0.75 : 0.5), 3 * scale, new Color(1, 1, 1, down ? 0.95 : on ? 0.6 : 0.3), false, true)
+  const ink = new Color(1, 1, 1, down ? 1 : on ? 0.85 : 0.45)
+  const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
+  if (id === 'pause') {
+    for (const dx of [-0.11, 0.11]) drawRect(vec2(cx + dx * r.w, cy), vec2(0.1 * r.w, 0.34 * r.h), ink, 0, false, true)
+  } else if (id === 'map') label('MAP', 0.26)
+  else if (id === 'mapClose') label('X', 0.46)
+  else if (id === 'resetCamera') label('CAM', 0.26)
+  else if (id === 'lanterns') { label('LAMP', 0.24, -0.1 * r.h); label(st.lanterns.toUpperCase(), 0.2, 0.2 * r.h) }
+  else if (id === 'rumble') { label('VIB', 0.26, -0.1 * r.h); label(st.rumbleOn ? 'ON' : 'OFF', 0.2, 0.2 * r.h) }
+  else if (id === 'help') label('?', 0.5)
+}
+
+export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, throttle: number, brake: number, st: TouchState2, help: boolean): void {
+  const k = l.scale
+  if (mode === 'menu') return // the pause menu is tapped directly
+  if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); return }
+  for (const id of ['pause', 'map', 'resetCamera', 'lanterns', 'rumble', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
+  // Lever: a track, the notch (throttle above, brake below), the thumb where the level is.
+  const L = l.lever, notch = l.notchY
+  drawRect(vec2(L.x + L.w / 2, L.y + L.h / 2), vec2(L.w, L.h), new Color(0.04, 0.05, 0.09, v.leverActive ? 0.55 : 0.38), 0, false, true)
+  drawRect(vec2(L.x + L.w / 2, (L.y + notch) / 2), vec2(L.w * 0.2, notch - L.y), new Color(1, 1, 1, 0.18), 0, false, true)
+  drawRect(vec2(L.x + L.w / 2, notch), vec2(L.w, 3 * k), new Color(1, 1, 1, 0.7), 0, false, true)
+  drawRect(vec2(L.x + L.w / 2, (notch + L.y + L.h) / 2), vec2(L.w * 0.2, L.y + L.h - notch), new Color(1, 0.4, 0.3, 0.22), 0, false, true)
+  drawTextScreen('GO', vec2(L.x + L.w / 2, L.y + 14 * k), 15 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
+  drawTextScreen('BRAKE', vec2(L.x + L.w / 2, L.y + L.h - 12 * k), 12 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
+  const ty = brake > 0 ? notch + brake * (L.y + L.h - notch) : notch - throttle * (notch - L.y)
+  const thumb = brake > 0 ? new Color(1, 0.45, 0.35, 0.95) : new Color(1, 0.85, 0.3, 0.95)
+  drawRect(vec2(L.x + L.w / 2, ty), vec2(L.w * 0.92, 16 * k), thumb, 0, false, true)
+  // Steer stick: only while a finger is on it (floating: it appears where the finger landed).
+  if (v.steerOrigin && v.steerKnob) {
+    const R = TOUCH.steerRadius * k
+    drawCircle(vec2(v.steerOrigin.x, v.steerOrigin.y), R * 2, new Color(0.04, 0.05, 0.09, 0.3), 3 * k, new Color(1, 1, 1, 0.5), false, true)
+    const dx = Math.max(-R, Math.min(R, v.steerKnob.x - v.steerOrigin.x))
+    drawCircle(vec2(v.steerOrigin.x + dx, v.steerOrigin.y), R * 0.8, new Color(1, 1, 1, 0.55), 0, BLACK, false, true)
+  }
+  if (st.tilt) drawTextScreen('TILT', vec2(l.steerZone.x + 30 * k, l.safe.y + l.safe.h - 14 * k), 12 * k, new Color(1, 0.85, 0.3, 0.8), 2 * k, BLACK, 'left') // reminder that the phone steers too
+  if (help) { // the "?" help: the steer area outlined, a label next to every widget and gesture
+    const z = l.steerZone
+    drawRect(vec2(z.x + z.w / 2, z.y + z.h / 2), vec2(z.w, z.h), new Color(1, 1, 1, 0.06), 0, false, true)
+    for (const c of touchCallouts(l)) drawTextScreen(c.text, vec2(c.x, c.y), c.size, new Color(1, 1, 1, 0.95), 3 * k, BLACK, c.align)
+  }
+}

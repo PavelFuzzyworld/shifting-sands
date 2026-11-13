@@ -34,7 +34,7 @@ export interface Scene {
   /** Time of day the scene shows: a moment of the day (see dayMoments) plus seconds, resolved when asked so the tuning panel's day numbers apply (default noon, which is the lighting the game had before slice 5). Frozen for the scene: it only changes if the player scrubs it (debug mode only: L1 + Square / Circle, or ` + `,` / `.`). */
   time?: { at: 'sunrise' | 'noon' | 'sunset' | 'midnight'; plus?: number }
   /** For `island` starts: which kind of island. */
-  island?: 'green' | 'rock' | 'wooded' | 'spires'
+  island?: 'green' | 'rock' | 'wooded' | 'spires' | 'mesa'
   /** For `biome` starts: which biome. */
   biome?: Biome
   /** Heading for `origin` starts; `uphill` starts face straight up the slope. */
@@ -95,6 +95,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'wooded', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'island-spires', description: 'A spires island in the desert: tall orange rocks (8-16x; small islands carry one or two, rock-sized ones 7-12 in clusters), each solid with one circle, with a few bushes, grass and cacti at the edges and room to sail between the spires (at least 8.4 m of free water). With &auto the script holds gear 2 straight ahead onto the island; a spire slows and stops you.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'spires', gear: 2, speed: 8, script: () => none, seconds: 25 },
+  { name: 'island-mesa', description: 'A mesa island in the desert (Nature Kit): a flat plateau with a stepped cliff 2-3 tiers high (6 m each) of lined wall pieces (orange earth and pale grey stone, grass-topped, with caves, a staircase between terraces and random boulders sticking out of the walls and the ground), a three-panel waterfall down the front fed by a river on top, a river across the plateau to a pool, corn and pines on the terraces, round trees and an obelisk on the plateau. The cliffs are solid walls the ship slides along (nothing to drive up onto). With &auto the script holds gear 2 straight ahead onto the plateau toward the cliff.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'mesa', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',

@@ -36,6 +36,8 @@ const NATURE_MODELS = [
   'rock_largeA', 'rock_largeB', 'rock_largeC', 'rock_tallA', 'rock_tallB', 'rock_tallC',
   // Stage 2 (Q241): the wooded island's camp and mushrooms, the spires island's cactus
   'mushroom_redGroup', 'tent_detailedOpen', 'campfire_stones', 'log_stack', 'fence_simple', 'cactus_short', 'cactus_tall',
+  // Stage 3 (Q241): the mesa island (grass-topped wall pieces over cube cores, waterfall, cave, steps, river tiles, crops, statue, grey stones)
+  'cliff_block_rock', 'cliff_top_rock', 'cliff_top_stone', 'cliff_waterfall_stone', 'cliff_waterfallTop_stone', 'cliff_cave_rock', 'cliff_steps_rock', 'ground_riverStraight', 'ground_riverEnd', 'crops_cornStageC', 'statue_obelisk', 'stone_largeB', 'stone_tallC',
 ]
 
 mkdirSync('public/assets/models', { recursive: true })

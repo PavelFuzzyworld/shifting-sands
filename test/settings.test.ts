@@ -8,10 +8,10 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble on at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false })
   })
   it('round-trips', () => {
-    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const }
+    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('garbage, wrong types and out-of-range values fall back or clamp', () => {
@@ -58,7 +58,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const }
+    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -136,6 +136,6 @@ describe('pause menu', () => {
     expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
     expect(menuValue('scene', S, 'rim', false)).toBe('rim')
     expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
-    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const }, undefined, false)).toBe('Hidden')
+    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true }, undefined, false)).toBe('Hidden')
   })
 })

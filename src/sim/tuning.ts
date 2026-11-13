@@ -230,8 +230,8 @@ export const TUNING = {
     boulderScaleMin: 4,
     boulderScaleMax: 6,
     kitRockSolid: 0.4,
-    /** Stage 2 (Q241): the kinds of the islands after the first two (green and rock stay islands 0 and 1). Green-sized islands (radius 18-40 m) are green, WOODED or (small) SPIRES, rock-sized ones (96-108 m) rock or SPIRES, in the ratio of the weights (rock-sized islands are rare after the second); the kind never changes an island's place. */
-    weights: { green: 3, rock: 1, wooded: 2, spires: 1 },
+    /** Stage 2 (Q241): the kinds of the islands after the first two (green and rock stay islands 0 and 1). Green-sized islands (radius 18-40 m) are green, WOODED or (small) SPIRES, rock-sized ones (96-108 m) rock, SPIRES or MESA (stage 3), in the ratio of the weights (rock-sized islands are rare after the second); the kind never changes an island's place, but a mesa promoted from a green-sized island (when no rock-sized one exists) gets a plateau of 40-70 m instead of 18-40. */
+    weights: { green: 3, rock: 1, wooded: 2, spires: 1, mesa: 1 },
     /** WOODED island: tree attempts per metre of plateau radius (dense: many overlap and are dropped), share of them pines, the tree-free clearing round the camp (m), bare boulders (count range), bushes / mushrooms / grass per metre of radius. */
     woodedTreeDensity: 2.4,
     woodedPineShare: 0.6,
@@ -252,6 +252,36 @@ export const TUNING = {
     spireClearance: 4,
     spireDecorDensity: 0.1,
     spireCactusDensity: 0.05,
+    /** Stage 3 (Q241): the MESA island (scenery only: the ship cannot drive onto the terraces). A rock-sized island drawn as a mesa (weights) is shrunk to a plateau of mesaRadiusMin..Max m; every seed gets one: when none was drawn, the first rock-sized island after the first two is made one, or (rock-sized islands are rare) the island that can take a plateau of 55-70 m, or down to mesaRadiusFloor m, under the placement rules (rim, villages, other islands, sand). Nothing moves. The top is FLAT (the ground's relief is damped by 1, so it is exactly the island's height). */
+    mesaRadiusMin: 55,
+    mesaRadiusMax: 70,
+    /** Kit cliff cubes are drawn cliffScale x their own size (one cube = 6 m = one tier). The bottom tier is mesaWidths cells wide (one is picked) and mesaDepthMin..Max deep; each tier above is one cell smaller on both sides and at the back and flush at the front (where the waterfall is), mesaTierMin..Max tiers. */
+    cliffScale: 6,
+    mesaWidths: [7, 9],
+    /** A mesa on a tight spot (promoted from a smaller island, plateau down to mesaRadiusFloor m) takes these widths when none of the above fits. */
+    mesaSmallWidths: [5, 7],
+    mesaRadiusFloor: 40,
+    mesaDepthMin: 4,
+    mesaDepthMax: 5,
+    mesaTierMin: 2, // (the tiers are at most (width - 1) / 2: each one is two cells narrower)
+    mesaTierMax: 3,
+    /** Waterfall panels stand this x the cliff scale outward of the cube face (no z-fighting). */
+    mesaPanelOffset: 0.02,
+    /** The solid circles along the bottom tier's outer faces: radius half a cube, one every half a cube, the centre this x the cube size inside the face (so a circle sticks out 0.067 cube at most and two neighbours leave no hole). */
+    mesaCircleInset: 0.433,
+    /** River tiles from the foot of the waterfall to the pool (count range, the last one is the pool); the obelisk's scale; round trees on the base plateau per metre of radius; how far (m) trees keep from the cliff foot. */
+    mesaRiverMin: 4,
+    mesaRiverMax: 5,
+    mesaStatueScale: 7,
+    /** Corn plants on tier 1's left terrace (3 x 3 a cell). */
+    mesaCropScale: 3,
+    mesaTreeDensity: 0.12,
+    /** Boulders (kit rock and grey stones, no colliders): count ranges of those sticking out of the walls and of those standing in the ground at the cliff's foot. */
+    mesaWallRocksMin: 12,
+    mesaWallRocksMax: 18,
+    mesaFootRocksMin: 10,
+    mesaFootRocksMax: 14,
+    mesaFootClear: 7,
     heightMin: 3,
     heightMax: 6,
     /** The edge blend is blendBase + blendPerMetre x height wide (m): its steepest slope stays near 0.2-0.3. */
@@ -277,6 +307,18 @@ export const TUNING = {
     slideStart: 1.5,
     /** Engine roar while a boost is held (debug mode: L1 + Cross / Triangle, or ` + B / L): strength (the afterburner is 0.55 x this, ludicrous 1 x), ramping up with speed. */
     boost: 0.9,
+  },
+  /** Touch controls (Q251). */
+  touch: {
+    /** Camera turn per CSS pixel of finger drag (rad). */
+    look: 0.006,
+    /** Tilt steering: the phone's wheel angle (deg) from its neutral pose that is ignored, and that gives full steer. */
+    tiltDead: 3,
+    tiltMax: 22,
+    /** +1 or -1: flips the direction if tilting right steers left on your phone. */
+    tiltSign: 1,
+    /** Below this share of gravity lying in the screen plane (phone nearly flat) the tilt angle is meaningless and ignored. */
+    tiltMinPlane: 0.3,
   },
   camera: {
     /** Right stick up tilts the camera pole up (pitch increases): inverted vertical look. Pavel's preference (2026-11-09). */
@@ -310,7 +352,7 @@ export const TUNING = {
     pitchMax: 1.3,
     /** The camera stays at least this many metres above the ground under it (a dune between it and the ship cannot bury it). */
     groundClearance: 1.5,
-    /** Camera occlusion (Q215): solid colliders of at least this radius (m: the big rocks, scattered ones included; not village walls, towers or palms) between the ship and the camera pull the camera in to just before them (occlusionMargin m clear), never closer than occlusionMinDistance m, unless the pole passes above the rock's top; the pull eases in over occlusionPull s and releases over occlusionRelease s (also the guard against pumping). */
+    /** Camera occlusion (Q215): solid colliders of at least this radius (m: the big rocks, scattered ones included; not village walls, towers or palms) between the ship and the camera pull the camera in to just before them (occlusionMargin m clear), never closer than occlusionMinDistance m, unless the pole passes above the rock's top; the pull eases in over occlusionPull s and releases over occlusionRelease s (also the guard against pumping). Colliders flagged `occludes` (the mesa's 3 m face circles) count whatever their radius; tents, log stacks, the obelisk and small boulders never pull the camera in. */
     occlusionMinRadius: 5,
     occlusionMargin: 2,
     occlusionMinDistance: 24,

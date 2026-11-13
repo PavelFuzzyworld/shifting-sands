@@ -3,8 +3,11 @@
 import { STRENGTH_STEP, clampStrength, type Settings } from '../settings.ts'
 import { stepLanternMode } from './shipLanterns.ts'
 
-export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'controls' | 'scene' | 'reset'
+export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'reset'
 export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'controls', 'scene', 'reset']
+/** The touch menu adds Tilt steering and Fullscreen (they mean nothing with a pad or keys; the desktop menu is unchanged). */
+export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
+export const menuItems = (touch: boolean): readonly MenuItem[] => (touch ? TOUCH_MENU_ITEMS : MENU_ITEMS)
 
 export interface MenuState {
   sel: number
@@ -24,6 +27,10 @@ export interface MenuInput {
   back: boolean
   /** Circle was among the back presses: with a Reset map confirm pending it only cancels that. Options / P always resume. */
   circle?: boolean
+  /** A tap (touch): the row index it hit, -1 = the backdrop (resumes). Handled before everything else. */
+  pick?: number
+  /** With `pick`: which half of the row was tapped (-1 left, +1 right); only value rows (strength, lanterns, scene) use it, the others toggle / activate. */
+  pickSide?: -1 | 1
 }
 export interface MenuResult {
   settings: Settings
@@ -32,19 +39,29 @@ export interface MenuResult {
   /** Reset the saved map for the current seed (confirmed). */
   resetMap: boolean
   resume: boolean
+  /** Toggle fullscreen (the Fullscreen row; the game does it, the browser decides). */
+  fullscreen: boolean
 }
 
 /** One menu frame. Moving, adjusting or backing out cancels a pending confirm; Circle with a confirm pending only cancels it; Options / P always resume. */
-export function stepMenu(m: MenuState, i: MenuInput, s: Settings): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false }
-  const n = MENU_ITEMS.length
+export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
+  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false }
+  const n = items.length
+  if (i.pick !== undefined) { // a tap: outside resumes; a row is selected and activated (value rows: the left half lowers, the right half raises)
+    if (i.pick === -1) { r.resume = true; return r }
+    if (i.pick < 0 || i.pick >= n) return r
+    if (i.pick !== m.sel) m.confirming = false
+    m.sel = i.pick
+    const row = items[m.sel]!
+    return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide ?? 1, select: false, back: false } : { move: 0, adjust: 0, select: true, back: false }, s, items)
+  }
   if (i.back) {
     if (m.confirming && i.circle) m.confirming = false
     else r.resume = true
     return r
   }
   if (i.move !== 0) { m.sel = (m.sel + i.move + n) % n; m.confirming = false }
-  const item = MENU_ITEMS[m.sel]!
+  const item = items[m.sel]!
   const act = i.select ? 1 : i.adjust // Cross acts like "right" on a value row
   if (item === 'reset') {
     if (i.adjust !== 0) m.confirming = false
@@ -60,7 +77,57 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings): MenuResult {
     case 'invert': r.settings.invertY = !s.invertY; break
     case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, i.select ? 1 : i.adjust); break
     case 'controls': r.settings.showControls = !s.showControls; break
+    case 'tilt': r.settings.tiltSteering = !s.tiltSteering; break
+    case 'fullscreen': r.fullscreen = true; break
     case 'scene': r.scene = i.select ? 1 : i.adjust; break
   }
   return r
+}
+
+/** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['strength', 'lanterns', 'scene'])
+
+export interface MenuLayout {
+  /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
+  s: number
+  /** Width of one column of rows. */
+  colW: number
+  rowH: number
+  /** y of the first row's text; row i of a column is at top + i * rowH, its highlight centred 4 s above that. */
+  top: number
+  /** Columns (touch on a wide, short screen: two, so every row stays at least 44 CSS px tall) and the gap between them. */
+  cols: number
+  gap: number
+  /** Number of rows. */
+  count: number
+}
+export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.cols)
+/** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px).
+ *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (5 rows each, column-major, 10 rows), else one column. No title or footer. */
+export function menuLayout(w: number, h: number, touch = false, scale = 1): MenuLayout {
+  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: 34 * s, top: 92 * s, cols: 1, gap: 0, count: MENU_ITEMS.length } }
+  const count = TOUCH_MENU_ITEMS.length, cols = w >= 1.2 * h ? 2 : 1, per = Math.ceil(count / cols), s = 0.9 * scale
+  const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / per))
+  const gap = 16 * scale, colW = cols === 2 ? Math.min(0.46 * w, 400 * scale) : Math.min(0.9 * w, 560 * scale)
+  return { s, colW, rowH, top: h / 2 - (per * rowH) / 2 + rowH / 2 + 4 * s, cols, gap, count }
+}
+/** Centre of row `i` and its width and height. */
+export function menuRow(l: MenuLayout, w: number, i: number): { cx: number; cy: number; w: number; h: number } {
+  const per = menuRowsPerCol(l), col = Math.floor(i / per)
+  return { cx: w / 2 + (col - (l.cols - 1) / 2) * (l.colW + l.gap), cy: l.top + (i % per) * l.rowH - 4 * l.s, w: l.colW, h: l.rowH }
+}
+/** Vertical extent of the rows (for the backdrop and for placing the toast). */
+export function menuBounds(l: MenuLayout): { top: number; bottom: number } {
+  const first = l.top - 4 * l.s - l.rowH / 2
+  return { top: first, bottom: first + menuRowsPerCol(l) * l.rowH }
+}
+/** What a tap at (x, y) means: a row (+ which half), `resume` = on the dimmed backdrop above or below the rows in the middle half of the screen (a resting thumb at the edges never resumes), or `none`. */
+export type MenuTap = { kind: 'row'; row: number; side: -1 | 1 } | { kind: 'resume' } | { kind: 'none' }
+export function menuPick(l: MenuLayout, w: number, x: number, y: number): MenuTap {
+  for (let i = 0; i < l.count; i++) {
+    const r = menuRow(l, w, i)
+    if (Math.abs(x - r.cx) <= r.w / 2 && Math.abs(y - r.cy) <= r.h / 2) return { kind: 'row', row: i, side: x < r.cx ? -1 : 1 }
+  }
+  const b = menuBounds(l)
+  return Math.abs(x - w / 2) <= w / 4 && (y < b.top || y > b.bottom) ? { kind: 'resume' } : { kind: 'none' }
 }

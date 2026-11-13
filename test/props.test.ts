@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, hullCentres, layered, nearby, removeColliders } from '../src/sim/collision.ts'
-import { PROP_KINDS, PROP_MODELS, densityAt, isClear, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream, clearPropStream, type PropKind, type PropTile } from '../src/sim/props.ts'
+import { PROP_KINDS, PROP_MODELS, densityAt, isClear, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream, clearPropStream, type PropKind, type PropPlacement, type PropTile } from '../src/sim/props.ts'
 import { getIslands, islandProps } from '../src/sim/islands.ts'
 import { MOUND_CIRCLES } from '../src/sim/mounds.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
@@ -130,9 +130,12 @@ describe('props: layout', () => {
   })
   it('only rocks and palm trunks are solid: one collider each, none for grass and patches', () => {
     for (const t of allTiles()) {
-      const solid = t.props.filter((p) => solidPart(p.model))
-      expect(t.colliders).toHaveLength(solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? MOUND_CIRCLES : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228)
-      for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_') || p.model.startsWith('nature-tent_') || p.model.startsWith('nature-log_')) // Q241 stage 2: the camp's tent and log stack are solid too
+      // Q241 stage 3: a mesa's cubes carry their own face circles (the bottom tier's outer ones: the colliders whose solid prop is a cube), and what stands on a mesa tier (a tent, a pine) has no collider.
+      const onTier = (p: PropPlacement): boolean => p.kind === 'kitCliff' || p.kind !== 'rocks' && p.kind !== 'rocksSand' && p.y - heightAt(1, p.x, p.z) > 3 // (a big rock stands on its mound, higher than the ground)
+      const solid = t.props.filter((p) => solidPart(p.model) && !onTier(p))
+      const cubeCircles = t.solidProps.filter((p) => p.model === 'nature-cliff_block_rock').length
+      expect(t.colliders).toHaveLength(cubeCircles + solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? MOUND_CIRCLES : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228)
+      for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_') || p.model.startsWith('nature-tent_') || p.model.startsWith('nature-log_') || p.model.startsWith('nature-statue_')) // Q241 stage 2: the camp's tent and log stack are solid too
     }
     expect(solidPart('grass')).toBeUndefined()
     expect(solidPart('patch-sand')).toBeUndefined()
@@ -296,7 +299,7 @@ describe('props: streaming', () => {
 
 describe('props: scenes', () => {
   it('only the new scenes have props; the older scenes are untouched', () => {
-    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'dawn', 'noon', 'dusk'])
+    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'dawn', 'noon', 'dusk'])
     for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
   })
   it('the rocks scene runs deterministically', () => {

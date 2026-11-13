@@ -14,11 +14,13 @@ export interface Settings {
   showControls: boolean
   /** The ship's lanterns: auto (lit at night), on, off. Added later than the rest: old saved data has none and gets 'auto'. */
   shipLanterns: LanternMode
+  /** Touch: steer by tilting the phone (Q251 stage 2); off by default. */
+  tiltSteering: boolean
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -40,6 +42,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if ('rumbleStrength' in r) out.rumbleStrength = clampStrength(r.rumbleStrength)
   if (typeof r.invertY === 'boolean') out.invertY = r.invertY
   if (typeof r.showControls === 'boolean') out.showControls = r.showControls
+  if (typeof r.tiltSteering === 'boolean') out.tiltSteering = r.tiltSteering
   if ('shipLanterns' in r) out.shipLanterns = parseLanternMode(r.shipLanterns)
   return out
 }

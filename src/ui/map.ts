@@ -6,7 +6,7 @@ import { Color, drawLine, drawPoly, drawRect, drawTextScreen, vec2 } from 'littl
 import { cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
-import { mapFooter } from '../input/bindings.ts'
+import { TOUCH_MAP_FOOTER, mapFooter } from '../input/bindings.ts'
 
 export interface MapVillage { name: string; cx: number; cz: number; known: boolean }
 export interface MapShip { x: number; z: number; heading: number }
@@ -26,6 +26,8 @@ export interface MapArgs {
   villages: readonly MapVillage[]
   ship: MapShip
   padConnected: boolean
+  /** Touch mode: the X button's rect (the north arrow moves below it and the footer names the gestures). */
+  closeRect?: { x: number; y: number; w: number; h: number }
 }
 
 export function drawWorldMap(a: MapArgs): void {
@@ -74,7 +76,7 @@ export function drawWorldMap(a: MapArgs): void {
     drawPoly([pt(15, 0), pt(-10, 9), pt(-5, 0), pt(-10, -9)], new Color(1, 0.9, 0.25), 2, BLACK, vec2(shx, shy), 0, false, true)
   }
   // North: an arrow and N at the top right; and a scale bar bottom left.
-  const nxp = w - 70, nyp = 110
+  const nxp = w - 70, nyp = a.closeRect ? Math.max(110, a.closeRect.y + a.closeRect.h + 72) : 110
   drawPoly([P(0, -18), P(10, 14), P(0, 6), P(-10, 14)], WHITE, 2, BLACK, vec2(nxp, nyp), 0, false, true)
   drawTextScreen('N', vec2(nxp, nyp - 38), 30, WHITE, 3, BLACK, 'center')
   const bar = 200 * s
@@ -84,5 +86,5 @@ export function drawWorldMap(a: MapArgs): void {
   drawTextScreen('WORLD MAP', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
   drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
   drawTextScreen(`villages found ${a.villages.filter((v) => v.known).length} / ${a.villages.length}`, vec2(24, 146), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
-  drawTextScreen(mapFooter(a.padConnected), vec2(w / 2, h - 28), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
+  drawTextScreen(a.closeRect ? TOUCH_MAP_FOOTER : mapFooter(a.padConnected), vec2(w / 2, h - 28), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
 }

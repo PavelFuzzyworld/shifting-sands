@@ -1,0 +1,245 @@
+// Touch controls (Q251 stage 1): the layout of the on-screen widgets and the finger bookkeeping. PURE: no DOM, no engine (src/input/touchDom.ts feeds it
+// pointer events, src/ui/touchOverlay.ts draws it, src/main.ts merges `consumeTouch` into the controls without changing `decide`).
+// All coordinates are canvas pixels; `scale` = canvas pixels per CSS pixel (the sizes below are CSS pixels, so a finger target is the same size on every phone).
+//
+//   steer    : floating stick: a finger landing in the left 40 % of the screen (below the top 25 %) sets the centre; x only, radius 60, dead zone 0.08.
+//   throttle : a vertical lever on the right edge. Above the notch = throttle 0..1 and STICKY (stays where you left it); below the notch = brake 0..1, springs back to 0.
+//   camera   : a finger on any free area drags the camera; two free fingers pinch-zoom (fingers owned by the stick or lever do not count).
+//   buttons  : Pause (top left), Map (top right; on the map screen the same place is the X that closes it).
+// Every finger gets ONE role at pointerdown (hit-test order: button, lever, steer zone, look) until it lifts or is cancelled.
+import type { Ctl } from './controlMode.ts'
+
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Insets { top: number; right: number; bottom: number; left: number }
+export type TouchMode = 'play' | 'map' | 'menu'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'resetCamera' | 'lanterns' | 'rumble' | 'help'
+/** The top-right buttons, rightmost first. */
+export const TOP_ROW: readonly ButtonId[] = ['map', 'resetCamera', 'lanterns', 'rumble', 'help']
+
+/** Sizes in CSS pixels. */
+export const TOUCH = { tapSlop: 14, button: 56, margin: 12, leverW: 70, leverH: 220, notch: 0.78, steerRadius: 60, steerDead: 0.08, steerZone: 0.4, steerTop: 0.25, minTarget: 44 } as const
+
+export interface TouchLayout {
+  w: number
+  h: number
+  scale: number
+  safe: Rect
+  steerZone: Rect
+  lever: Rect
+  /** y of the notch on the lever: above it throttle, below it brake. */
+  notchY: number
+  pause: Rect
+  map: Rect
+  mapClose: Rect
+  /** Pause, and the top-right row (map, resetCamera, lanterns, rumble, help; mapClose = map's place). */
+  buttons: Record<Exclude<ButtonId, 'mapClose'>, Rect>
+  /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
+  rows: number
+  buttonSize: number
+}
+
+/** Places the top-right row right to left: one row on the right of the clock if it fits (button 56, else 50, else 44 CSS px), otherwise it wraps below, full width. */
+function placeRow(safe: Rect, w: number, k: number, M: number): { rects: Rect[]; rows: number; size: number } {
+  const clockRight = w / 2 + 65 * k + 8 * k, right = safe.x + safe.w - M
+  let best: { rects: Rect[]; rows: number; size: number } | undefined
+  for (const size of [56, 50, 44]) {
+    const B = size * k, gap = (size === 56 ? 8 : 6) * k, rects: Rect[] = []
+    let x = right, row = 0
+    for (let i = 0; i < TOP_ROW.length; i++) {
+      const limit = row === 0 ? clockRight : safe.x + M
+      if (x - B < limit) { row++; x = right }
+      rects.push({ x: x - B, y: safe.y + M + row * (B + gap), w: B, h: B })
+      x -= B + gap
+    }
+    const res = { rects, rows: row + 1, size }
+    best ??= res // the first (largest) size is the fallback when nothing fits on one row
+    if (row === 0) return res
+  }
+  return best!
+}
+
+export function touchLayout(w: number, h: number, insets: Insets, scale = 1): TouchLayout {
+  const M = TOUCH.margin * scale
+  const safe: Rect = { x: insets.left, y: insets.top, w: w - insets.left - insets.right, h: h - insets.top - insets.bottom }
+  const right = safe.x + safe.w, bottom = safe.y + safe.h
+  const { rects, rows, size } = placeRow(safe, w, scale, M)
+  const B = size * scale
+  const lowest = Math.max(safe.y + M + B, ...rects.map((r) => r.y + r.h))
+  const leverH = Math.min(TOUCH.leverH * scale, bottom - M - (lowest + M))
+  const lever: Rect = { x: right - M * 0.67 - TOUCH.leverW * scale, y: bottom - M - leverH, w: TOUCH.leverW * scale, h: leverH }
+  const btn = {} as TouchLayout['buttons']
+  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose') btn[id] = rects[i]! })
+  btn.pause = { x: safe.x + M, y: safe.y + M, w: B, h: B }
+  return {
+    w, h, scale, safe,
+    steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
+    lever, notchY: lever.y + lever.h * TOUCH.notch,
+    pause: btn.pause, map: btn.map, mapClose: btn.map, buttons: btn, rows, buttonSize: size,
+  }
+}
+
+/** Where the clock (top middle) and the speed readout (left of the lever) go in touch mode, so they never sit on a widget (a test checks 800x330 and the phone sizes). */
+export function touchHud(l: TouchLayout): { clock: Rect; speed: Rect; speedCx: number; speedY: number } {
+  const k = l.scale, bottom = l.safe.y + l.safe.h, cx = l.lever.x - 70 * k
+  return {
+    clock: { x: l.w / 2 - 65 * k, y: l.safe.y + 6 * k, w: 130 * k, h: 64 * k },
+    speed: { x: cx - 60 * k, y: bottom - 90 * k, w: 120 * k, h: 70 * k },
+    speedCx: cx, speedY: bottom - 70 * k,
+  }
+}
+
+export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+
+type Role = 'steer' | 'lever' | 'look' | 'button' | 'menu'
+interface Finger { role: Role; x: number; y: number; ox: number; oy: number; button?: ButtonId }
+
+export interface TouchState {
+  mode: TouchMode
+  fingers: Map<number, Finger>
+  steer: number
+  throttle: number
+  brake: number
+  lookDx: number
+  lookDy: number
+  zoom: number
+  mapPanDx: number
+  mapPanDy: number
+  mapZoom: number
+  /** Midpoint of the pinch (canvas px) at its last move. */
+  mapZoomX: number
+  mapZoomY: number
+  pressed: Ctl[]
+  menuTap: { x: number; y: number } | null
+}
+
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null })
+
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', resetCamera: 'resetCamera', lanterns: 'lanterns', rumble: 'rumble', help: 'controls' }
+const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => (s.mode === 'map' ? [['mapClose', l.mapClose]] : (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose'>]] as [ButtonId, Rect]))
+
+/** The game screen changed (play, map, pause menu): fingers are released, the sticky throttle stays. */
+export function setTouchMode(s: TouchState, mode: TouchMode): void {
+  if (s.mode === mode) return
+  s.mode = mode
+  s.fingers.clear()
+  s.steer = 0
+  s.brake = 0
+}
+
+/** Blur, hidden page, pad or keys taking over: every finger off and the lever back to 0. */
+export function releaseAll(s: TouchState): void {
+  s.fingers.clear()
+  s.steer = 0
+  s.throttle = 0
+  s.brake = 0
+}
+
+function setLever(s: TouchState, l: TouchLayout, y: number): void {
+  if (y <= l.notchY) { s.throttle = clamp01((l.notchY - y) / (l.notchY - l.lever.y)); s.brake = 0 }
+  else { s.throttle = 0; s.brake = clamp01((y - l.notchY) / (l.lever.y + l.lever.h - l.notchY)) }
+}
+
+export function pointerDown(s: TouchState, id: number, x: number, y: number, l: TouchLayout): void {
+  if (s.fingers.has(id)) return
+  if (s.mode === 'menu') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // a tap counts when the finger lifts, near where it landed
+  const hit = buttonsFor(s, l).find(([, r]) => inside(r, x, y))
+  if (hit) { s.fingers.set(id, { role: 'button', x, y, ox: x, oy: y, button: hit[0] }); return }
+  const has = (role: Role): boolean => [...s.fingers.values()].some((f) => f.role === role)
+  if (s.mode === 'play' && !has('lever') && inside(l.lever, x, y)) { s.fingers.set(id, { role: 'lever', x, y, ox: x, oy: y }); setLever(s, l, y); return }
+  if (s.mode === 'play' && !has('steer') && inside(l.steerZone, x, y)) { s.fingers.set(id, { role: 'steer', x, y, ox: x, oy: y }); s.steer = 0; return } // only the first finger owns the stick; later ones in its zone turn the camera
+  s.fingers.set(id, { role: 'look', x, y, ox: x, oy: y })
+}
+
+export function pointerMove(s: TouchState, id: number, x: number, y: number, l: TouchLayout): void {
+  const f = s.fingers.get(id)
+  if (!f) return
+  const dx = x - f.x, dy = y - f.y
+  if (f.role === 'steer') {
+    const n = Math.max(-1, Math.min(1, (x - f.ox) / (TOUCH.steerRadius * l.scale))), v = Math.abs(n)
+    s.steer = v < TOUCH.steerDead ? 0 : Math.sign(n) * (v - TOUCH.steerDead) / (1 - TOUCH.steerDead)
+  } else if (f.role === 'lever') setLever(s, l, y)
+  else if (f.role === 'look') {
+    const free = [...s.fingers.values()].filter((g) => g.role === 'look')
+    if (free.length >= 2) { // pinch: the first two free fingers; the ratio of their distance before and after this move
+      const [a, b] = free as [Finger, Finger]
+      const d0 = Math.hypot(a.x - b.x, a.y - b.y)
+      f.x = x; f.y = y
+      const d1 = Math.hypot(a.x - b.x, a.y - b.y)
+      if (d0 > 1 && (f === a || f === b)) { if (s.mode === 'map') { s.mapZoom *= d1 / d0; s.mapZoomX = (a.x + b.x) / 2; s.mapZoomY = (a.y + b.y) / 2 } else s.zoom *= d1 / d0 }
+    } else if (s.mode === 'map') { s.mapPanDx -= dx; s.mapPanDy -= dy } // the map follows the finger (panView's positive dx moves the view east)
+    else { s.lookDx += dx / l.scale; s.lookDy += dy / l.scale } // CSS pixels
+  }
+  f.x = x; f.y = y
+}
+
+export function pointerUp(s: TouchState, id: number, x: number, y: number, l: TouchLayout): void {
+  const f = s.fingers.get(id)
+  if (!f) return
+  s.fingers.delete(id)
+  if (f.role === 'lever') s.brake = 0 // the throttle is sticky, the brake springs back
+  if (f.role === 'steer') s.steer = 0
+  if (f.role === 'menu' && Math.hypot(x - f.ox, y - f.oy) <= TOUCH.tapSlop * l.scale) s.menuTap = { x: f.ox, y: f.oy }
+  if (f.role === 'button' && f.button) {
+    const r = buttonsFor(s, l).find(([b]) => b === f.button)?.[1]
+    if (r && inside(r, x, y)) s.pressed.push(BUTTON_CTL[f.button])
+  }
+}
+
+export function pointerCancel(s: TouchState, id: number): void {
+  const f = s.fingers.get(id)
+  if (!f) return
+  s.fingers.delete(id)
+  if (f.role === 'lever') s.brake = 0
+  if (f.role === 'steer') s.steer = 0
+}
+
+export interface TouchOut {
+  steer: number
+  throttle: number
+  brake: number
+  /** Camera drag since the last read, CSS pixels (screen y down). */
+  lookDx: number
+  lookDy: number
+  /** Pinch factor since the last read (> 1 = fingers apart). */
+  zoom: number
+  held: Ctl[]
+  /** Buttons tapped since the last read (each once). */
+  pressed: Ctl[]
+  /** Map: pan in canvas pixels for panView (already signed for it) and a zoomView factor. */
+  mapPanDx: number
+  mapPanDy: number
+  mapZoom: number
+  /** Where the pinch is centred (canvas px): the map zooms about it. */
+  mapZoomX: number
+  mapZoomY: number
+  /** Pause menu: a tap since the last read (canvas pixels). */
+  menuTap: { x: number; y: number } | null
+}
+
+/** What the fingers did since the last call; clears the taps and the deltas (the continuous values stay). */
+export function consumeTouch(s: TouchState): TouchOut {
+  const o: TouchOut = { steer: s.steer, throttle: s.throttle, brake: s.brake, lookDx: s.lookDx, lookDy: s.lookDy, zoom: s.zoom, held: [], pressed: s.pressed, mapPanDx: s.mapPanDx, mapPanDy: s.mapPanDy, mapZoom: s.mapZoom, mapZoomX: s.mapZoomX, mapZoomY: s.mapZoomY, menuTap: s.menuTap }
+  s.lookDx = s.lookDy = s.mapPanDx = s.mapPanDy = 0
+  s.zoom = s.mapZoom = 1
+  s.pressed = []
+  s.menuTap = null
+  return o
+}
+
+export interface TouchView {
+  steerOrigin: { x: number; y: number } | null
+  steerKnob: { x: number; y: number } | null
+  leverActive: boolean
+  down: Set<ButtonId>
+}
+/** What the overlay draws (read only). */
+export function touchView(s: TouchState): TouchView {
+  const v: TouchView = { steerOrigin: null, steerKnob: null, leverActive: false, down: new Set() }
+  for (const f of s.fingers.values()) {
+    if (f.role === 'steer') { v.steerOrigin = { x: f.ox, y: f.oy }; v.steerKnob = { x: f.x, y: f.y } }
+    else if (f.role === 'lever') v.leverActive = true
+    else if (f.role === 'button' && f.button) v.down.add(f.button)
+  }
+  return v
+}

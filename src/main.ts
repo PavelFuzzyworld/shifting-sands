@@ -3,7 +3,7 @@
 import {
   Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
   gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseWheel,
-  setGamepadDirectionEmulateStick, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
+  setGamepadDirectionEmulateStick, setTouchInputEnable, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
@@ -31,11 +31,11 @@ import { rimRise } from './sim/rim.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
-import { newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
+import { clampView, mapToWorld, newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
 import { clearFelled, clearProgress, loadFelled, loadProgress, saveFelled, saveProgress } from './mapStore.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
-import { newMenu, stepMenu } from './sim/pauseMenu.ts'
+import { menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
 import { drawPauseMenu } from './ui/pauseMenu.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel } from './ui/controlsOverlay.ts'
@@ -50,11 +50,20 @@ import { padFamilyOf } from './input/padLayouts.ts'
 import type { PadSlot } from './input/bindings.ts'
 import { PAD_BUTTON, PHYSICAL, decide, triggerValue, type Ctl, type Frame } from './input/controlMode.ts'
 import { glyphUrls } from './ui/glyphs.ts'
+import { consumeTouch, newTouch, setTouchMode, touchHud, touchView, type TouchOut } from './input/touch.ts'
+import { newTilt, tiltCalibrate, tiltSteer } from './input/tilt.ts'
+import { goFullscreen, installTilt, isFullscreen, toggleFullscreen } from './input/tiltDom.ts'
+import { vibrationMs } from './input/vibrate.ts'
+import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown, touchShown, useDevice } from './input/devices.ts'
+import { installTouchDom, type TouchDom } from './input/touchDom.ts'
+import { drawTouchOverlay } from './ui/touchOverlay.ts'
 import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
 
 /** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
 const FORCE_PAD = new URLSearchParams(location.search).get('pad')
 const PARAMS = new URLSearchParams(location.search)
+/** ?touch forces touch mode on a desktop (the mouse acts as one finger; for previews and screenshots), like ?pad= for the controller picture. */
+const FORCE_TOUCH = PARAMS.has('touch')
 /** ?scene=<name> stages a test scene (src/sim/testScenes.ts); &auto runs its scripted input. */
 let SCENE: Scene | undefined = sceneByName(PARAMS.get('scene') ?? '')
 const AUTO = PARAMS.has('auto')
@@ -140,7 +149,7 @@ function fellBroken(): void {
   if (fallen.length) {
     felledDirty = true
     const c = crunchPulse(simTime, crunchState, haptics.muted)
-    if (c) haptics.pulse(c.strong, c.weak, c.ms)
+    if (c) rumblePulse(c.strong, c.weak, c.ms)
   }
 }
 /** Counts the regrow clocks (playing only); tiles holding a regrown palm are released and laid out again by updatePropSets. */
@@ -222,13 +231,14 @@ function chunkColors(x0: number, z0: number): Color[][] {
           : hsl(0.22 + 0.03 * Math.min(1, h / 8), 0.42, 0.34 + 0.12 * Math.min(1, h / 8) - pen)
         cr += w * col.r; cg += w * col.g; cb += w * col.b
       }
-      // Islands (Q215): a green island is grassy, a wooded one forest green, a rock island bare rock, a spires island orange sand; the ground fades into them with the plateau weight.
+      // Islands (Q215): a green island is grassy, a wooded one forest green, a rock island bare rock, a spires island orange sand, a mesa kit green; the ground fades into them with the plateau weight.
       const isl = islandAt(SEED, x, z)
       if (isl) {
         const tint = isl.weight ** 3 // the plateau and a short fade (the ramp is about 50 m wide; the props stop at the plateau)
         const lift = Math.min(1, h / 6)
         const col = isl.kind === 'green' ? hsl(0.24, 0.45, 0.4 + 0.05 * lift - pen)
           : isl.kind === 'wooded' ? hsl(0.3, 0.5, 0.27 + 0.04 * lift - pen) // a darker forest green
+          : isl.kind === 'mesa' ? hsl(0.44, 0.5, 0.5 + 0.04 * lift - pen) // the Nature Kit's bright green top (the cliffs' orange-brown comes from the models)
           : isl.kind === 'spires' ? hsl(0.085, 0.5, 0.5 + 0.05 * lift - pen) // sand with an orange tint (the spires are orange)
           : hsl(0.07, 0.12, 0.42 + 0.06 * lift - pen)
         cr += (col.r - cr) * tint; cg += (col.g - cg) * tint; cb += (col.b - cb) * tint
@@ -269,6 +279,7 @@ function updateChunks(): void {
 }
 
 let toast = ''
+let portraitToasted = false
 let toastT = 0
 /** Pause and world-map state (pure, src/sim/mapView.ts): the map implies pause. */
 const pause = newPauseState()
@@ -330,6 +341,14 @@ function stepScene(dir: number): void {
 
 async function gameInit(): Promise<void> {
   setGamepadDirectionEmulateStick(false) // the D-pad zooms; it must not replace the left stick
+  setTouchInputEnable(false) // LittleJS would turn touches into mouse input and pinch into the wheel: src/input/touch.ts does the touch controls
+  tiltDom = installTilt(tilt, () => TUNING.touch.tiltMinPlane)
+  if (settings.tiltSteering) void enableTilt() // saved as on: listen from the start (iOS needs a tap, so the pause menu row does it there)
+  if (!FORCE_TOUCH) { // the first real tap asks for fullscreen and a landscape lock (each may be refused: Firefox Android allows both, iOS Safari neither)
+    let asked = false
+    window.addEventListener('pointerup', (e) => { if (!asked && e.pointerType === 'touch') { asked = true; goFullscreen() } })
+  }
+  touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble() })
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
   render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim) }
@@ -433,10 +452,19 @@ function setSettings(next: Settings): void {
   TUNING.camera.invertY = next.invertY
   showControls = next.showControls
   haptics.scale = hapticsScale()
-  if (next.rumbleOn && next.rumbleStrength !== prev.rumbleStrength) haptics.pulse(0.6, 0.6, 180) // lets the player feel the new strength (also while paused)
+  if (next.rumbleOn && next.rumbleStrength !== prev.rumbleStrength) rumblePulse(0.6, 0.6, 180) // lets the player feel the new strength (also while paused)
+  if (!prev.tiltSteering && next.tiltSteering) void enableTilt()
   if (JSON.stringify(prev) !== JSON.stringify(next)) saveSettings(next)
 }
 const applySettings = (): void => setSettings({ ...settings })
+/** Tilt steering (src/input/tilt.ts): the neutral pose is wherever the phone is when it is switched on and each time the game resumes. */
+const tilt = newTilt()
+let tiltDom: ReturnType<typeof installTilt> | undefined
+async function enableTilt(): Promise<void> {
+  const st = (await tiltDom?.enable()) ?? 'unsupported'
+  if (st !== 'ok') { toast = st === 'denied' ? 'Tilt: permission denied' : 'Tilt: no sensor in this browser'; toastT = 3; return }
+  setTimeout(() => { if (settings.tiltSteering && !tiltDom?.got()) { toast = 'Tilt: the phone sends no motion data'; toastT = 3 } }, 1500)
+}
 /** Pause menu: Reset map. Forgets the saved progress of the current seed (free sailing only; a test scene never saved) and the in-memory map and discoveries. */
 function resetMap(): void {
   const clearedMap = persistent && world ? clearProgress(world.seed) : true
@@ -457,11 +485,27 @@ function resetMap(): void {
   toast = cleared ? 'Map reset' : 'Map reset for now, but the saved copy could not be removed'
   toastT = 2.5
 }
-const stopRumble = (): void => { stopLog++; haptics.stopAll() }
+const stopRumble = (): void => { stopLog++; haptics.stopAll(); try { if (touchShown(devices)) navigator.vibrate?.(0) } catch { /* no vibration */ } }
+/** A haptic pulse for the pad (haptics) and, while the touch widgets are the active device, the phone's vibration (Firefox Android has navigator.vibrate): min(ms, 80 x strong x strength), nothing when muted. */
+function rumblePulse(strong: number, weak: number, ms: number): void {
+  haptics.pulse(strong, weak, ms)
+  if (!touchShown(devices) || !('vibrate' in navigator) || !document.hasFocus()) return
+  const v = vibrationMs(strong, ms, haptics.muted, settings.rumbleStrength / 100)
+  if (v > 0) try { navigator.vibrate(v) } catch { /* ignore */ }
+}
 window.addEventListener('blur', stopRumble)
 window.addEventListener('gamepadconnected', stopRumble)
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopRumble(); pause.paused = true; saveMap() } }) // a hidden tab pauses the game (and saves the map)
 window.addEventListener('pagehide', () => saveMap())
+
+/** Touch controls (Q251 stage 1, src/input/touch.ts): the widgets show only while the last input was a touch; pad or keys hide them, a touch brings them back. */
+const touch = newTouch()
+let touchDom: TouchDom | undefined
+const devices = newDevices(navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys', FORCE_TOUCH)
+const padWatch = newPadWatch()
+let touchOut: TouchOut = consumeTouch(touch)
+window.addEventListener('keydown', (e) => { if (isGameKey(e.code)) useDevice(devices, 'keys', touch) }) // not volume / media / modifier keys
+const touchWidgets = (): boolean => touchShown(devices)
 
 /** What the pad and keys are doing, as the logical controls of src/input/controlMode.ts (the physical-to-logical table lives here, the rules there). */
 const held = new Set<Ctl>(), pressed = new Set<Ctl>()
@@ -474,13 +518,14 @@ function readControls(): Frame {
     if ((src.pad !== undefined && gamepadIsDown(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyIsDown(k))) held.add(name)
   for (const [name, src] of Object.entries(PHYSICAL.pressed) as [Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }][])
     if ((src.pad !== undefined && gamepadWasPressed(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyWasPressed(k))) pressed.add(name)
+  if (padActive(padWatch, pad && gp ? gp.id : null, gp?.axes ?? [], gp?.buttons.map((b) => b.pressed) ?? [])) useDevice(devices, 'pad', touch)
+  setTouchMode(touch, pause.map ? 'map' : pause.paused ? 'menu' : 'play')
+  touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
+  for (const c of touchOut.pressed) pressed.add(c)
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
-  return {
-    mapOpen: pause.map, paused: pause.paused, held, pressed,
-    throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), // R2 / Up, W
-    brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), // L2 / Down, S, Space
-  }
+  const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
+  return { mapOpen: pause.map, paused: pause.paused, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let showControlsDebug = false // the controls panel shows the debug rows while debug mode is held
@@ -503,14 +548,17 @@ function gameUpdate(): void {
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
   if (act.toggleControls) setSettings({ ...settings, showControls: !showControls }) // Triangle / R3 / C
   // Pause: Options / P (not Esc: the LittleJS debug overlay owns it in dev builds). Nothing moves, no rumble; the controls panel is shown while paused.
+  if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; toast = 'Turn the phone sideways'; toastT = 4 } // once
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
   if (act.mode === 'menu') {
     // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
-    const r = stepMenu(menu, act.menu, settings)
+    const tap = touchOut.menuTap && touchDom ? menuPick(menuLayout(mainCanvasSize.x, mainCanvasSize.y, true, touchDom.layout().scale), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y) : undefined
+    const r = stepMenu(menu, tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? tap.side : 1 } : act.menu, settings, menuItems(touchWidgets()))
+    if (r.fullscreen) toggleFullscreen()
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
     if (r.resetMap) resetMap()
-    if (r.resume) togglePause(pause)
+    if (r.resume) { togglePause(pause); tiltCalibrate(tilt) }
   } else if (act.togglePause) {
     togglePause(pause) // with the map open this closes the map and resumes
     if (pause.paused) stopRumble()
@@ -519,7 +567,7 @@ function gameUpdate(): void {
   if (act.openMap) {
     openMap()
     if (pause.paused) stopRumble()
-  } else if (act.closeMap) closeMap()
+  } else if (act.closeMap) { closeMap(); tiltCalibrate(tilt) }
   if (pause.map) updateMapView()
   // Circle / X: rumble off (stops everything now and keeps the sailing rumble off), pressed again: back on. Not on the map screen (Circle closes the map) nor the pause screen (Circle resumes); X toggles it while paused.
   if (act.toggleRumble) {
@@ -534,7 +582,8 @@ function gameUpdate(): void {
   }
   if (pause.paused) { updateShipLanternsNow(0); haptics.update(); return } // the watchdog keeps running (a menu test pulse may be playing)
   if (!SCENE) dayTime += 1 / 60 // the day runs in free sailing
-  const stick = gamepadConnected() ? gamepadStick(0) : keyDirection()
+  const padStick = gamepadConnected() ? gamepadStick(0) : keyDirection()
+  const stick = { x: mergeControls({ throttle: 0, brake: 0, steerX: padStick.x }, { throttle: 0, brake: 0, steer: touchOut.steer + (settings.tiltSteering && touchWidgets() ? tiltSteer(tilt, TUNING.touch.tiltDead, TUNING.touch.tiltMax, TUNING.touch.tiltSign) : 0) }).steerX, y: padStick.y } // + the touch stick
   const brake = act.brake
   lastIn = { sx: stick.x, brake, thr: act.throttle, pad: gamepadConnected() }
   // &auto: the scene's script drives until its time is up, then the player has the ship.
@@ -546,7 +595,7 @@ function gameUpdate(): void {
   tickRegrow(1 / 60)
   // A hit: rumble in proportion to how hard (scrapes along a wall are quiet), at most one every quarter second.
   const hit = hitPulse(sim.impact, simTime, hitState, haptics.muted)
-  if (hit) haptics.pulse(hit.strong, hit.weak, hit.ms)
+  if (hit) rumblePulse(hit.strong, hit.weak, hit.ms)
   // The Kenney model faces +Z (hence the +PI yaw), so a positive X rotation tips the bow DOWN: negate the sim's nose-up pitch.
   ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
@@ -561,11 +610,13 @@ function gameUpdate(): void {
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
   if (Math.hypot(look.x, look.y) > TUNING.camera.lookDeadzone) cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
+  // A finger dragged over a free area acts like the right stick (the same directions, so invert look applies); CSS px x radians per px.
+  if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) cam.turn(-touchOut.lookDx * TUNING.touch.look, (TUNING.camera.invertY ? 1 : -1) * -touchOut.lookDy * TUNING.touch.look)
   fovNow = fovNow === undefined ? fovForSpeed(speedOf(sim)) : smoothFov(fovNow, fovForSpeed(speedOf(sim)), 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
   render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
   const zoomOut = (gamepadIsDown(PAD_BUTTON.dpadDown) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(PAD_BUTTON.dpadUp) || keyIsDown('Equal') ? 1 : 0)
-  const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom)
+  const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer
   cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
   haptics.scale = hapticsScale() // no rumble while the window is not in front
@@ -599,7 +650,14 @@ function updateMapView(): void {
   const kd = keyDirection() // arrows; y is up-positive
   const sx = Math.abs(st.x) > TUNING.camera.lookDeadzone ? st.x : 0, sy = Math.abs(st.y) > TUNING.camera.lookDeadzone ? st.y : 0
   const px = TUNING.map.panSpeed / 60
-  panView(mapView, W, H, (sx + kd.x) * px, -(sy + kd.y) * px)
+  panView(mapView, W, H, (sx + kd.x) * px + touchOut.mapPanDx, -(sy + kd.y) * px + touchOut.mapPanDy)
+  if (touchOut.mapZoom !== 1) { // pinch: zoom about the midpoint of the fingers (the world point under it stays put)
+    const [wx, wz] = mapToWorld(mapView, W, H, touchOut.mapZoomX, touchOut.mapZoomY)
+    zoomView(mapView, W, H, touchOut.mapZoom)
+    const [wx2, wz2] = mapToWorld(mapView, W, H, touchOut.mapZoomX, touchOut.mapZoomY)
+    mapView.cx += wx - wx2; mapView.cz += wz - wz2
+    clampView(mapView, W, H)
+  }
   const out = (gamepadIsDown(PAD_BUTTON.dpadDown) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(PAD_BUTTON.dpadUp) || keyIsDown('Equal') ? 1 : 0)
   if (out !== 0 || mouseWheel !== 0) zoomView(mapView, W, H, Math.exp(-out * TUNING.map.zoomSpeed / 60 - mouseWheel * TUNING.camera.wheelZoom))
 }
@@ -652,15 +710,25 @@ function drawWindCompass(cx: number, cy: number): void {
 /** Time of day (top-right, under the hint line): white by day, gold at dawn and dusk, blue at night; the phase and, in free sailing, the day number. */
 function drawClock(W: number, H: number): void {
   const c = clockColor(dayTime), tod = wrapDay(dayTime)
-  const y = showDebug ? H - 150 : 62 // with the debug text on, the clock moves to the bottom right (above the speed) so it never sits on the text
-  drawTextScreen(formatClock(dayTime), vec2(W - 16, y), 36, new Color(c[0], c[1], c[2]), 3, BLACK, 'right')
-  drawTextScreen(`${SCENE ? '' : `day ${dayOf(dayTime)}  `}${phaseOf(tod)}`, vec2(W - 16, y + 30), 18, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, 'right')
+  const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined
+  const y = showDebug ? H - 150 : tl ? touchHud(tl).clock.y + 22 * tl.scale : 62 // touch: top middle, clear of the buttons and the lever
+  // with the debug text on, the clock moves to the bottom right (above the speed) so it never sits on the text
+  const x = tl && !showDebug ? W / 2 : W - 16, align = tl && !showDebug ? 'center' : 'right'
+  drawTextScreen(formatClock(dayTime), vec2(x, y), 36, new Color(c[0], c[1], c[2]), 3, BLACK, align)
+  drawTextScreen(`${SCENE ? '' : `day ${dayOf(dayTime)}  `}${phaseOf(tod)}`, vec2(x, y + 30), 18, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, align)
 }
 
 /** Speed and throttle (bottom-right). The gears are removed for now: R2 is the throttle. */
 function drawSpeed(x: number, y: number): void {
   drawTextScreen(`${(speedOf(sim) * 3.6).toFixed(0)} km/h`, vec2(x, y), 30, WHITE, 3, BLACK, 'center')
   drawTextScreen(`${(speedOf(sim)).toFixed(0)} m/s`, vec2(x, y + 28), 18, new Color(1, 1, 1, 0.75), 3, BLACK, 'center')
+}
+
+/** Where a toast goes: normally near the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). */
+function toastY(W: number, H: number): number {
+  if (!pause.paused || pause.map) return 90
+  if (touchWidgets() && touchDom) return Math.min(H - 20, (menuBounds(menuLayout(W, H, true, touchDom.layout().scale)).bottom + H) / 2)
+  return 420 * Math.max(0.5, Math.min(W / 1280, H / 720))
 }
 
 function gameRenderPost(): void {
@@ -673,16 +741,18 @@ function gameRenderPost(): void {
       w: W, h: H, view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored,
       villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [],
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
+      closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
     })
-  } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H })
-  if (!pause.map && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused)
+  } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen() })
+  if (!pause.map && !touchWidgets() && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused) // touch: no key / pad panel (the touch callouts come in stage 2)
   if (TUNING.ship.windEnabled && !pause.map) drawWindCompass(110, H - 120)
-  if (!pause.map) drawSpeed(W - 80, H - 70)
+  if (!pause.map) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }
   if (!pause.map) drawClock(W, H)
-  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, pause.paused && !pause.map ? 420 * Math.max(0.5, Math.min(W / 1280, H / 720)) : 90), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
-  if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, rumbleOn: settings.rumbleOn, tilt: settings.tiltSteering }, showControls && touch.mode === 'play')
+  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, toastY(W, H)), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
+  if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(touchWidgets() ? 80 : 20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
   if (!showDebug) {
-    if (pause.map) return
+    if (pause.map || touchWidgets()) return
     drawTextScreen(gamepadConnected() ? `L1: debug   Options: pause   touchpad: map   Triangle: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}` : `\`: debug (hold)   P: pause   M: map   C: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
     return
   }

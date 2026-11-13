@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS } from '../src/input/bindings.ts'
+import { decide } from '../src/input/controlMode.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { PAD_LAYOUTS, padFamilyOf } from '../src/input/padLayouts.ts'
@@ -70,5 +71,17 @@ describe('controls table', () => {
     for (const url of glyphUrls('/')) expect(existsSync(`public${url}`), url).toBe(true)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const)
       for (const d of ['up', 'down', 'left', 'right'] as const) expect(GLYPH_IDS).toContain(dpadGlyphId(f, d))
+  })
+})
+
+describe('touch controls table', () => {
+  it('has a touch route for every Actions field, once each, planned ones marked', () => {
+    const actions = Object.keys(decide({ mapOpen: false, held: new Set(), pressed: new Set(), throttle: 0, brake: 0 }))
+    const rows = TOUCH_CONTROLS.map((c) => c.action as string).filter((a) => a !== 'tilt' && a !== 'fullscreen')
+    expect(new Set(rows).size).toBe(rows.length)
+    for (const a of actions) expect(rows, a).toContain(a)
+    for (const r of rows) expect(actions, r).toContain(r)
+    for (const c of TOUCH_CONTROLS) if (!c.works) expect(c.gesture, c.action).toMatch(/planned: stage 3/) // stage 2 is built: only the debug rows are still planned
+    expect(TOUCH_CONTROLS.map((c) => c.action)).toEqual(expect.arrayContaining(['tilt', 'fullscreen']))
   })
 })

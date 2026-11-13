@@ -2,6 +2,8 @@
 // Face buttons are named by position (south = Cross / A / B, east = Circle / B / A, west = Square / X / Y, north = Triangle / Y / X),
 // so the same table serves every pad family. Pure data: no engine, no DOM. `works: false` means planned (shown dimmed, "soon"). Three sets: play (the default), debug (L1 held: what the buttons do then) and the map screen. The logic that decides which applies is src/input/controlMode.ts.
 
+import type { Actions } from './controlMode.ts'
+
 export type PadSlot = 'l1' | 'l2' | 'r1' | 'r2' | 'lstick' | 'rstick' | 'dpad' | 'south' | 'east' | 'west' | 'north' | 'share' | 'options'
 
 export interface PadControl {
@@ -75,6 +77,8 @@ export const KEY_MAP_CONTROLS: readonly MapControl[] = [
   { keys: 'arrows', label: 'pan' },
   { keys: '- / =', label: 'zoom' },
 ]
+/** The map screen's footer in touch mode (no key or pad names). */
+export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close'
 /** The footer line of the map screen. */
 export const mapFooter = (pad: boolean): string => (pad ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS).map((c) => `${c.keys}: ${c.label}`).join('   ')
 
@@ -101,4 +105,34 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_bracket_open', 'key_bracket_close'], label: 'Previous / next test scene', works: true },
   { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold)', works: true },
   { glyphs: ['key_i'], label: 'Debug info', works: true },
+]
+
+/** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
+export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'resetCamera' | 'lanterns' | 'rumble' | 'help'
+/** The touch route of every game action (Q251; every `Actions` field has a row, a test pins that) plus the touch-only settings (tilt, fullscreen). `short` = the callout text. */
+export interface TouchControl { action: keyof Actions | 'tilt' | 'fullscreen'; gesture: string; label: string; short: string; target?: TouchTarget; works: boolean }
+export const TOUCH_CONTROLS: readonly TouchControl[] = [
+  { action: 'mode', gesture: 'automatic', label: 'Play, debug, map and pause screens follow what is open (debug mode: planned, stage 3)', short: '', works: true },
+  { action: 'throttle', gesture: 'lever, right edge, above the notch', label: 'Throttle: slide the lever up; it STAYS where you leave it (slide down to the notch for 0)', short: 'Throttle: slide up, it stays', target: 'lever', works: true },
+  { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
+  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu (tap a row; left / right half of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
+  { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom)', short: 'Map', target: 'map', works: true },
+  { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
+  { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
+  { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
+  { action: 'toggleRumble', gesture: 'Rumble button, top right row', label: 'Rumble and phone vibration off / on', short: 'Vibrate', target: 'rumble', works: true },
+  { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
+  { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },
+  { action: 'stepScene', gesture: 'debug toggle (planned: stage 3; the pause menu Scene row works now)', label: 'Previous / next test scene', short: '', works: false },
+  { action: 'scrub', gesture: 'debug toggle (planned: stage 3)', label: 'Time of day back / forward', short: '', works: false },
+  { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Afterburner / ludicrous speed', short: '', works: false },
+  { action: 'menu', gesture: 'tap', label: 'Pause menu: tap = select + activate', short: '', works: true },
+  { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },
+  { action: 'fullscreen', gesture: 'pause menu row Fullscreen (the first tap also asks for it)', label: 'Fullscreen, landscape', short: '', works: true },
+]
+/** Touch gestures that are not game actions (camera and steering are read directly, like the pad's sticks). */
+export const TOUCH_GESTURES: readonly { gesture: string; label: string; short: string; target: TouchTarget }[] = [
+  { gesture: 'left 40 % of the screen: drag', label: 'Steer (a floating stick appears where your finger lands; left / right)', short: 'Drag here to steer', target: 'steer' },
+  { gesture: 'free area: drag', label: 'Turn the camera', short: 'Drag anywhere else: camera', target: 'look' },
+  { gesture: 'two fingers on free areas: pinch', label: 'Zoom the camera', short: 'Two fingers: zoom', target: 'pinch' },
 ]

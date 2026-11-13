@@ -46,6 +46,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   one('world', 'rimHeight', 5, 24), one('world', 'rimPushZone', 20, 100), one('world', 'rimPush', 5, 80), one('world', 'rimDrag', 0, 5),
   one('world', 'discoverRadius', 30, 200),
   one('map', 'revealRadius', 30, 300), one('map', 'zoomOpen', 1, 6), one('map', 'zoomSpeed', 0.5, 4), one('map', 'panSpeed', 100, 1200), one('map', 'iconSize', 6, 24),
+  one('touch', 'look', 0.002, 0.02), one('touch', 'tiltDead', 0, 15), one('touch', 'tiltMax', 8, 60), one('touch', 'tiltSign', -1, 1, 2), one('touch', 'tiltMinPlane', 0.1, 0.8),
   one('day', 'startTime', 0, 480), one('day', 'scrubSpeed', 5, 300),
   one('daylight', 'sunNoonAltitude', 30, 85), one('daylight', 'minLightHeight', 0.05, 0.5),
   one('daylight', 'stars', 0, 400, 1), one('daylight', 'starSize', 0.2, 3), one('daylight', 'sunSize', 4, 40), one('daylight', 'moonSize', 3, 30),

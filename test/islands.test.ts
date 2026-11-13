@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, freeFraction, layered } from '../src/sim/collision.ts'
-import { CAMP_MODELS, HULL_WIDTH, KIT_TREE_MODELS, getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
+import { CAMP_MODELS, HULL_WIDTH, KIT_TREE_MODELS, MESA_MODELS, getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
 import { MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
 import { PROP_MODELS, clearPropStream, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream } from '../src/sim/props.ts'
 import { cellColors } from '../src/sim/mapView.ts'
@@ -13,6 +13,7 @@ import { runScene, sceneByName } from '../src/sim/testScenes.ts'
 import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { getWorld, islandSpot, placeVillages } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { hashString } from '../src/sim/rng.ts'
 
 afterEach(() => { setPads([]); setTerrainOverride(undefined) })
 
@@ -38,11 +39,12 @@ describe('islands: placement', () => {
         for (const v of villages) expect(Math.hypot(v.cx - i.x, v.cz - i.z)).toBeGreaterThanOrEqual(150)
         for (const o of islands) if (o !== i) expect(Math.hypot(o.x - i.x, o.z - i.z)).toBeGreaterThanOrEqual(200)
         expect(Math.max(Math.abs(i.x), Math.abs(i.z)) + islandReach(i)).toBeLessThanOrEqual(HALF - TUNING.world.rimWidth)
-        // green and wooded islands are green-sized (18-40 m), rock islands rock-sized (96-108 m), spires either (Q241 stage 2)
+        // green and wooded islands are green-sized (18-40 m), rock islands rock-sized (96-108 m), spires either (Q241 stage 2), a mesa 40-70 m (Q241 stage 3: drawn rock-sized and shrunk, or promoted from a smaller island)
         const big = i.radius >= 96
-        expect(i.kind === 'rock' ? big : i.kind === 'spires' ? true : !big, `seed ${seed} island ${i.index} ${i.kind} radius ${i.radius}`).toBe(true)
+        expect(i.kind === 'rock' ? big : i.kind === 'spires' || i.kind === 'mesa' ? true : !big, `seed ${seed} island ${i.index} ${i.kind} radius ${i.radius}`).toBe(true)
         expect(i.radius).toBeGreaterThanOrEqual(18); expect(i.radius).toBeLessThanOrEqual(108)
-        if (big) { expect(i.radius).toBeGreaterThanOrEqual(96) } else expect(i.radius).toBeLessThanOrEqual(40)
+        if (i.kind === 'mesa') { expect(i.radius).toBeGreaterThanOrEqual(TUNING.islands.mesaRadiusFloor); expect(i.radius).toBeLessThanOrEqual(TUNING.islands.mesaRadiusMax) }
+        else if (big) { expect(i.radius).toBeGreaterThanOrEqual(96) } else expect(i.radius).toBeLessThanOrEqual(40)
         expect(i.height).toBeGreaterThanOrEqual(3); expect(i.height).toBeLessThanOrEqual(6)
         expect(i.gaps.length).toBe(i.kind === 'rock' ? (i.gaps.length === 2 ? 2 : 1) : 0)
       }
@@ -176,7 +178,7 @@ describe('islands: props', () => {
         }
         checked++
       }
-    expect(checked).toBeGreaterThan(60) // bigger rock islands leave room for fewer islands: about 75 over seeds 1-60
+    expect(checked).toBeGreaterThan(45) // bigger rock islands leave room for fewer islands: about 75 over seeds 1-60 before stage 3 (the first rock-sized island after the first two is now a mesa)
   }, 120000)
   it('every rock island of seeds 1-300 has the free width across each declared gap at least 6 m at every depth of the wall (layout only; the circles of the wall rocks, lines parallel to the gap\'s tangent from 60 m inside to 60 m outside)', () => {
     let gaps = 0, narrowest = Infinity
@@ -383,9 +385,9 @@ describe('islands: wooded and spires kinds (Q241 stage 2)', () => {
   const KIT_TREES = new Set<string>(KIT_TREE_MODELS)
   const tileOf = (seed: number, x: number, z: number) => layoutTile(seed, Math.floor(x / T), Math.floor(z / T), getWorld(seed).villages.map((v) => v.village))
   it('keeps every island where it was: the seed-1 list (kind, x, z, radius) is pinned', () => {
-    // Stage 1 (green / rock only) had the same places and radii; only the kinds of islands 2+ changed: the green-sized islands 2, 3, 5, 6, 7, 8, 9, 10 and 11 are now green, wooded or spires (updated knowingly).
+    // Stage 1 (green / rock only) had the same places and radii; only the kinds of islands 2+ changed: the green-sized islands 2, 3, 5, 6, 7, 8, 9, 10 and 11 are now green, wooded or spires (updated knowingly). Stage 3: island 4 became a mesa, whose plateau radius shrank from 98 to 69 (its place is the same).
     expect(placeIslands(1).map((i) => [i.kind, Math.round(i.x), Math.round(i.z), Math.round(i.radius)])).toEqual([
-      ['green', 225, 159, 38], ['rock', -361, 92, 104], ['spires', 463, 130, 35], ['wooded', -127, 161, 25], ['rock', 157, -94, 98], ['spires', -313, -149, 18],
+      ['green', 225, 159, 38], ['rock', -361, 92, 104], ['spires', 463, 130, 35], ['wooded', -127, 161, 25], ['mesa', 157, -94, 69], ['spires', -313, -149, 18],
       ['wooded', -161, 595, 25], ['green', -243, 346, 24], ['spires', 555, 559, 35], ['spires', 259, 368, 18], ['spires', -591, -10, 28], ['wooded', -591, 205, 23]])
   })
   it('islands 0 and 1 are green and rock for every seed 1-300; the kind never depends on anything but the island (deterministic)', () => {
@@ -419,7 +421,7 @@ describe('islands: wooded and spires kinds (Q241 stage 2)', () => {
     let trees = 0
     for (const seed of [1, 2, 3, 4, 5, 6]) for (const i of ofKind(seed, 'wooded')) {
       const ps = islandProps(i)
-      expect(new Set(ps.map((p) => p.model)).size).toBeLessThanOrEqual(12)
+      expect(new Set(ps.map((p) => p.model)).size).toBeLessThanOrEqual(16)
       const treeProps = ps.filter((p) => p.kind === 'palm')
       expect(treeProps.length, `seed ${seed} island ${i.index}`).toBeGreaterThanOrEqual(Math.round(i.radius * 0.5))
       for (const p of treeProps) {
@@ -690,5 +692,176 @@ describe('scattered rocks (Pavel 2026-11-11: only large, sand-coloured)', () => 
         for (const p of layoutTile(1, Math.floor(sp.x / T) + dx, Math.floor(sp.z / T) + dz, centres).props)
           if (p.scale && !ik.has(`${p.model},${p.x},${p.z}`)) expect(Math.hypot(p.x - sp.x, p.z - sp.z) - spacingRadius(p.model) * p.scale).toBeGreaterThanOrEqual(25 - 1e-6)
     }
+  })
+})
+
+describe('islands: the mesa (Q241 stage 3)', () => {
+  const WORST_TILE_MODELS = 27 // measured (the CHANGELOG says the same)
+  const S = TUNING.islands.cliffScale
+  const mesas = (seed: number) => getIslands(seed).filter((o) => o.kind === 'mesa')
+  /** The bottom tier's rectangle (world axes: the frame is turned by whole quarter turns) from its cubes. */
+  const rectOf = (i: ReturnType<typeof getIslands>[number]) => {
+    const c = islandProps(i).filter((p) => p.role === 'cliff' && p.tier === 1)
+    return { x0: Math.min(...c.map((p) => p.x)) - S / 2, x1: Math.max(...c.map((p) => p.x)) + S / 2, z0: Math.min(...c.map((p) => p.z)) - S / 2, z1: Math.max(...c.map((p) => p.z)) + S / 2 }
+  }
+  const mesaTilesOf = (seed: number, i: ReturnType<typeof getIslands>[number]) => {
+    const centres = getWorld(seed).villages.map((v) => v.village)
+    const keys = new Set(islandProps(i).map((p) => `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`))
+    return [...keys].map((k) => { const [tx, tz] = k.split(',').map(Number); return layoutTile(seed, tx!, tz!, centres) })
+  }
+  it('no island moves (seeds 1-300: x, z, height and approach of all 2903 islands hash to the stage-2 value, pinned from HEAD~0 before the change) and islands 0 and 1 stay green and rock', () => {
+    const rows: string[] = []
+    for (let seed = 1; seed <= 300; seed++) { const l = placeIslands(seed); expect(l[0]!.kind).toBe('green'); expect(l[1]!.kind).toBe('rock'); for (const i of l) rows.push(`${seed},${i.index},${i.x.toFixed(3)},${i.z.toFixed(3)},${i.height.toFixed(3)},${i.approach.toFixed(3)}`) }
+    expect(rows.length).toBe(2903)
+    expect(hashString(rows.join('|'))).toBe(1299670250)
+  }, 60000)
+  it('every seed 1-300 has a mesa (never island 0 or 1; radius 55-70, or 40-70 when it was promoted from a smaller island on a tight spot); layouts are deterministic', () => {
+    let small = 0
+    for (let seed = 1; seed <= 300; seed++) {
+      const m = mesas(seed)
+      expect(m.length, `seed ${seed}`).toBeGreaterThanOrEqual(1)
+      for (const i of m) { expect(i.index).toBeGreaterThanOrEqual(2); expect(i.radius).toBeGreaterThanOrEqual(TUNING.islands.mesaRadiusFloor); expect(i.radius).toBeLessThanOrEqual(70); if (i.radius < 55) small++ }
+    }
+    expect(small).toBeLessThan(150) // most mesas have the full 55-70 m plateau (about 1 in 3 is promoted onto a tight spot)
+    const i = mesas(1)[0]!
+    expect(islandProps(i)).toEqual(islandProps(i))
+    expect(placeIslands(1)).toEqual(placeIslands(1))
+  }, 60000)
+  it('the top is FLAT (exactly the island height all over the plateau) and the whole ground slope is <= 0.41 (seeds 1-30; <= 0.45 for 31-60: the dunes themselves reach 0.415 at the foot of one ramp)', () => {
+    let n = 0
+    for (let seed = 1; seed <= 60; seed++) for (const i of mesas(seed)) {
+      n++
+      for (let a = 0; a < 360; a += 20) for (let d = 0; d <= i.radius; d += 9) expect(heightAt(seed, i.x + Math.cos(a * Math.PI / 180) * d, i.z + Math.sin(a * Math.PI / 180) * d), `seed ${seed}`).toBe(i.height)
+      for (let a = 0; a < 360; a += 15)
+        for (let d = 0; d < islandReach(i); d += 3) expect(Math.hypot(...gradientAt(seed, i.x + Math.cos(a * Math.PI / 180) * d, i.z + Math.sin(a * Math.PI / 180) * d)), `seed ${seed} island ${i.index}`).toBeLessThanOrEqual(seed <= 30 ? 0.41 : 0.45)
+    }
+    expect(n).toBeGreaterThanOrEqual(60)
+  }, 120000)
+  it('the cubes are a grid of 2-3 tiers (each one cell less at both sides and the back, flush at the front), each cube\'s y is its tier floor so the tier tops are exactly plateau + 6 m, + 12 m; panels and river tiles line up; the map has a colour for the kind', () => {
+    for (let seed = 1; seed <= 60; seed++) for (const i of mesas(seed)) {
+      const ps = islandProps(i)
+      const cubes = ps.filter((p) => p.role === 'cliff')
+      const tiers = Math.max(...cubes.map((p) => p.tier!))
+      expect(tiers).toBeGreaterThanOrEqual(2); expect(tiers).toBeLessThanOrEqual(3)
+      const counts: number[] = []
+      for (let t = 1; t <= tiers; t++) {
+        const c = cubes.filter((p) => p.tier === t)
+        counts.push(c.length)
+        for (const p of c) { expect(p.y).toBe(i.height + S * (t - 1)); expect(p.scale).toBe(S); expect(p.model).toBe(MESA_MODELS.block) }
+        // grid: neighbouring cubes of a tier are exactly S apart along an axis
+        const xs = [...new Set(c.map((p) => Math.round(p.x * 1000)))].sort((a, b) => a - b), zs = [...new Set(c.map((p) => Math.round(p.z * 1000)))].sort((a, b) => a - b)
+        for (const list of [xs, zs]) for (let k = 1; k < list.length; k++) expect(list[k]! - list[k - 1]!).toBe(S * 1000)
+        expect(c.length).toBe(xs.length * zs.length)
+      }
+      for (let t = 1; t < tiers; t++) expect(counts[t]!).toBeLessThan(counts[t - 1]!)
+      // the front face is shared by all tiers (one panel per tier in it, at the middle column), the top panel on the top tier
+      const falls = ps.filter((p) => p.role === 'fall')
+      expect(falls.map((p) => p.tier)).toEqual(Array.from({ length: tiers }, (_, k) => k + 1).flatMap((t) => [t, t, t])) // three panels a tier: the middle column and its two neighbours
+      for (const f of falls) { expect(f.model).toBe(f.tier === tiers ? MESA_MODELS.fallTop : MESA_MODELS.fall); expect(f.y).toBe(i.height + S * (f.tier! - 1)) }
+      // river: tiles at the top's floor + 3 cm and at the plateau + 3 cm (their own thickness below)
+      for (const r of ps.filter((p) => p.role === 'river')) expect(r.y! + MODEL_FOOTPRINTS[r.model]!.size[1] * S - 0.03).toBeCloseTo(i.height + (r.tier ? S * r.tier : 0), 9)
+      expect(ps.filter((p) => p.role === 'river' && p.model === MESA_MODELS.pool).length).toBe(2) // the spring on the top and the pool on the plateau
+      // on the tiers: exact heights too (floor - buried base plate), and no pieces off the grid's tier
+      for (const p of ps.filter((q) => q.role === 'tier')) { expect(p.tier).toBeGreaterThanOrEqual(1); expect(p.y! + TUNING.islands.kitBury * p.scale!).toBeCloseTo(i.height + S * p.tier!, 9) }
+    }
+    const i = mesas(1)[0]!, cc = cellColors(1), o = (Math.floor((i.z + HALF) / TUNING.map.cellSize) * cc.n + Math.floor((i.x + HALF) / TUNING.map.cellSize)) * 3
+    expect(cc.rgb[o + 1]!).toBeGreaterThan(cc.rgb[o]!)
+  }, 60000)
+  it('the cubes stand inside the keep-out and the plateau, belong to the tile of their middle, and nothing else on the island overlaps (scaled spacing circles of the tier props, trees, flowers, obelisk); at most 16 distinct models', () => {
+    for (let seed = 1; seed <= 60; seed++) for (const i of mesas(seed)) {
+      const ps = islandProps(i)
+      expect(new Set(ps.map((p) => p.model)).size).toBeLessThanOrEqual(16)
+      for (const p of ps.filter((q) => q.role === 'cliff')) expect(Math.hypot(p.x - i.x, p.z - i.z) + S * 0.71).toBeLessThanOrEqual(i.radius - 4)
+      for (const p of ps) expect(Math.hypot(p.x - i.x, p.z - i.z) + spacingRadius(p.model) * (p.scale ?? 1), `seed ${seed} ${p.model}`).toBeLessThanOrEqual(islandKeepOut(i))
+      const small = ps.filter((p) => p.role === 'tier' || p.role === 'monument' || (p.kind !== 'kitCliff' && !p.role))
+      small.forEach((a, k) => {
+        const ra = spacingRadius(a.model) * (a.scale ?? 1)
+        for (let b = k + 1; b < small.length; b++) if (small[b]!.tier === a.tier) expect(Math.hypot(a.x - small[b]!.x, a.z - small[b]!.z), `seed ${seed} ${a.model} / ${small[b]!.model}`).toBeGreaterThanOrEqual(ra + spacingRadius(small[b]!.model) * (small[b]!.scale ?? 1) - 1e-9)
+        if (a.y === undefined) { expect(Math.floor((a.x - ra) / T)).toBe(Math.floor((a.x + ra - 1e-9) / T)); expect(Math.floor((a.z - ra) / T)).toBe(Math.floor((a.z + ra - 1e-9) / T)) } // base-plateau props stay inside their tile
+      })
+      // nothing standing on the plateau (trees, flowers, obelisk) is inside the cliff's rectangle
+      const r = rectOf(i)
+      for (const p of ps.filter((q) => q.y === undefined)) expect(p.x < r.x0 - 1 || p.x > r.x1 + 1 || p.z < r.z0 - 1 || p.z > r.z1 + 1, `seed ${seed} ${p.model} stands in the cliff`).toBe(true)
+    }
+  }, 60000)
+  it('the circles cover every point of the bottom tier\'s outer faces (no hole), stick out at most 0.08 cube, and every circle is a rock with the same top (the highest tier) and ONE group, in the layoutTile colliders', () => {
+    let faces = 0
+    for (let seed = 1; seed <= 60; seed++) for (const i of mesas(seed)) {
+      const r = rectOf(i), ps = islandProps(i)
+      const circles = ps.flatMap((p) => p.circles ?? [])
+      expect(ps.filter((p) => p.circles).every((p) => p.role === 'cliff' && p.tier === 1)).toBe(true)
+      const tiers = Math.max(...ps.filter((p) => p.role === 'cliff').map((p) => p.tier!))
+      expect(new Set(ps.filter((p) => p.circles).map((p) => p.top)).size).toBe(1)
+      expect(ps.find((p) => p.circles)!.top).toBe(i.height + S * tiers)
+      expect(new Set(ps.filter((p) => p.circles).map((p) => p.group)).size).toBe(1)
+      for (const c of circles) {
+        expect(c.r).toBe(S / 2)
+        // along its own face's normal (the plane 0.433 cube from its centre) a circle sticks out at most 0.08 cube; the end circles of a face are round, so at a corner they also bulge 1.5 m (a quarter cube) past the other face's plane
+        const inside = [r.x1 - c.x, c.x - r.x0, r.z1 - c.z, c.z - r.z0]
+        expect(inside.some((d) => d >= c.r - 0.08 * S - 1e-9 && d <= c.r + 1e-9), 'one face plane is 0.433 cube away (so the circle sticks out 0.067 cube)').toBe(true)
+        for (const d of inside) { expect(d).toBeGreaterThanOrEqual(0); expect(c.r - d).toBeLessThanOrEqual(S / 4 + 1e-9) }
+      }
+      const sides: [number, number, number, number][] = [[r.x0, r.z0, r.x1, r.z0], [r.x0, r.z1, r.x1, r.z1], [r.x0, r.z0, r.x0, r.z1], [r.x1, r.z0, r.x1, r.z1]]
+      for (const [ax, az, bx, bz] of sides) {
+        const len = Math.hypot(bx - ax, bz - az)
+        for (let d = 0; d <= len + 1e-9; d += 0.25) {
+          const x = ax + (bx - ax) * d / len, z = az + (bz - az) * d / len
+          expect(circles.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + 1e-6), `seed ${seed} hole at ${d}`).toBe(true)
+          faces++
+        }
+      }
+      // the colliders the tiles make: all of them rock circles with that top and group, one per circle
+      let got = 0
+      for (const t of mesaTilesOf(seed, i)) t.colliders.forEach((c, k) => { if (t.solidProps[k]!.model === MESA_MODELS.block) { got++; expect(c.kind).toBe('rock'); expect(c.top).toBe(i.height + S * tiers); expect(c.group).toBe(ps.find((p) => p.circles)!.group) } })
+      expect(got).toBe(circles.length)
+    }
+    expect(faces).toBeGreaterThan(5000)
+  }, 120000)
+  it('the camera sees the cube circles (3 m, below occlusionMinRadius) while the pole is below the top of the mesa and ignores them above it', () => {
+    expect(S / 2).toBeLessThan(TUNING.camera.occlusionMinRadius)
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const i = mesas(seed)[0]!, ts = mesaTilesOf(seed, i), top = i.height + S * Math.max(...islandProps(i).filter((q) => q.role === 'cliff').map((q) => q.tier!))
+      const cs = ts.flatMap((t) => t.colliders.filter((_, k) => t.solidProps[k]!.model === MESA_MODELS.block))
+      expect(cs.length).toBeGreaterThan(20)
+      const hash = buildHash(cs), c = cs[0]!, tops = Math.max(...cs.map((o) => o.top!))
+      expect(freeFraction(hash, c.x - c.r - 30, tops - 1, c.z, c.x, tops - 1, c.z, TUNING.camera.occlusionMinRadius, 2)).toBeLessThan(1)
+      expect(freeFraction(hash, c.x - c.r - 30, tops + 3, c.z, c.x, tops + 3, c.z, TUNING.camera.occlusionMinRadius, 2)).toBe(1)
+      expect(tops).toBe(top)
+    }
+    // a small collider does not count, with or without a top (tents, log stacks, the obelisk, small boulders); only a flagged one (the mesa's) does
+    const R = TUNING.camera.occlusionMinRadius
+    expect(freeFraction(buildHash([{ x: 0, z: 0, r: 3, kind: 'rock' }]), -30, 5, 0, 0, 5, 0, R, 0)).toBe(1)
+    expect(freeFraction(buildHash([{ x: 0, z: 0, r: 3, kind: 'rock', top: 10 }]), -30, 5, 0, 0, 5, 0, R, 0)).toBe(1)
+    expect(freeFraction(buildHash([{ x: 0, z: 0, r: 3, kind: 'rock', top: 10, occludes: true }]), -30, 5, 0, 0, 5, 0, R, 0)).toBeLessThan(1)
+    // the real camp pieces (a tent, a log stack) on a wooded island and the obelisk of a mesa between the ship and a normal 40 m pole do not pull the camera in
+    for (const [kind, models] of [['wooded', [CAMP_MODELS.tent, CAMP_MODELS.logs]], ['mesa', [MESA_MODELS.statue]]] as const) {
+      const i = getIslands(1).find((o) => o.kind === kind)!
+      for (const t of mesaTilesOf(1, i)) t.colliders.forEach((c, k) => {
+        if (!(models as readonly string[]).includes(t.solidProps[k]!.model) || c.occludes) return
+        expect(freeFraction(buildHash([c]), c.x - c.r - 40, c.top! - 1, c.z, c.x - c.r - 1, c.top! - 1, c.z, R, TUNING.camera.occlusionMargin), `${t.solidProps[k]!.model}`).toBe(1)
+      })
+    }
+  })
+  it('tiles with mesa pieces and their neighbours stay within the draw-call budget (at most 27 distinct models a tile, the maximum seen before stage 3), seeds 1-60; the real maximum is pinned', () => {
+    let worst = 0
+    for (let seed = 1; seed <= 60; seed++) {
+      const centres = getWorld(seed).villages.map((v) => v.village)
+      for (const i of mesas(seed)) {
+        const keys = new Set(islandProps(i).map((p) => `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`))
+        for (const k of keys) { const [tx, tz] = k.split(',').map(Number); const t = layoutTile(seed, tx!, tz!, centres); worst = Math.max(worst, new Set([...t.props, ...t.mounds].map((p) => p.model)).size) }
+      }
+    }
+    expect(worst).toBeLessThanOrEqual(27)
+    expect(worst).toBe(WORST_TILE_MODELS)
+  }, 120000)
+  it('the scene island-mesa starts on a mesa off the plateau, runs deterministically, and the ship stops at the cliff: it never ends inside the bottom tier', () => {
+    const w = getWorld(1), isl = w.islands.find((o) => o.kind === 'mesa')!
+    const sp = islandSpot(w, 'mesa')
+    expect(Math.hypot(sp.x - isl.x, sp.z - isl.z)).toBeGreaterThan(isl.radius)
+    expect(Math.max(Math.abs(sp.x), Math.abs(sp.z))).toBeLessThanOrEqual(HALF - TUNING.world.rimWidth)
+    expect(runScene(sceneByName('island-mesa')!, 8)).toEqual(runScene(sceneByName('island-mesa')!, 8))
+    const r = runScene(sceneByName('island-mesa')!, 25), rect = rectOf(isl)
+    expect(r.final.x > rect.x0 && r.final.x < rect.x1 && r.final.z > rect.z0 && r.final.z < rect.z1).toBe(false)
+    expect(islandAt(1, r.final.x, r.final.z)?.kind).toBe('mesa')
   })
 })

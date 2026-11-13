@@ -10,7 +10,7 @@
 // alone, in any order, from the seed and its tile coordinates only.
 import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
-import { CAMP_MODELS, getIslands, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island } from './islands.ts'
+import { CAMP_MODELS, getIslands, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { applyFelled } from './trees.ts'
@@ -19,8 +19,8 @@ import { heightAt, plainDunes } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 
-/** Order matters: it is the order of every `TUNING.props.density*` array and the order kinds claim space in (big things first, grass fills in last). The last three (Q241, Nature Kit: bare boulders and spires, decoration, the camp's solid tent and logs) are island-only: no density, never scattered (not in `ORDER`); a kit TREE is a `palm` (breakable, regrows) with a scale, see `solidPart`. */
-export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid'] as const
+/** Order matters: it is the order of every `TUNING.props.density*` array and the order kinds claim space in (big things first, grass fills in last). The last four (Q241, Nature Kit: bare boulders and spires, decoration, the camp's solid tent and logs, the mesa's cliff cubes, waterfall panels and river tiles) are island-only: no density, never scattered (not in `ORDER`); a kit TREE is a `palm` (breakable, regrows) with a scale, see `solidPart`. */
+export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid', 'kitCliff'] as const
 export type PropKind = (typeof PROP_KINDS)[number]
 
 const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
@@ -32,8 +32,9 @@ const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
   patchSand: ['patch-sand', 'patch-sand-foliage'],
   patchGrass: ['patch-grass', 'patch-grass-foliage'],
   kitRock: KIT_ROCK_MODELS,
-  kitDecor: [...KIT_DECOR_MODELS, ...WOODED_DECOR_MODELS, CAMP_MODELS.fire, CAMP_MODELS.fence, ...SPIRE_CACTUS_MODELS].filter((m, i, a) => a.indexOf(m) === i),
-  kitSolid: [CAMP_MODELS.tent, CAMP_MODELS.logs],
+  kitDecor: [...KIT_DECOR_MODELS, ...WOODED_DECOR_MODELS, CAMP_MODELS.fire, CAMP_MODELS.fence, ...SPIRE_CACTUS_MODELS, MESA_MODELS.crops].filter((m, i, a) => a.indexOf(m) === i),
+  kitSolid: [CAMP_MODELS.tent, CAMP_MODELS.logs, MESA_MODELS.statue],
+  kitCliff: [MESA_MODELS.block, MESA_MODELS.wall, MESA_MODELS.wallStone, MESA_MODELS.fall, MESA_MODELS.fallTop, MESA_MODELS.cave, MESA_MODELS.steps, MESA_MODELS.river, MESA_MODELS.pool, MESA_MODELS.rock, MESA_MODELS.stoneA, MESA_MODELS.stoneB],
 }
 /** Placement order: large first. */
 const ORDER: readonly PropKind[] = ['rocks', 'rocksSand', 'palm', 'patchSand', 'patchGrass', 'grass']
@@ -73,7 +74,7 @@ export function solidPart(model: string, scale = 1): { r: number; ox: number } |
   const f = MODEL_FOOTPRINTS[model]!
   if (model.startsWith('nature-tree_')) return { r: TUNING.islands.kitTreeSolid * scale, ox: -(f.min[0] + f.max[0]) / 2 } // Q241: a thin trunk (radius x scale), at the model's origin like the pirate palms
   if (model.startsWith('nature-rock_')) return { r: TUNING.islands.kitRockSolid * (f.size[0] + f.size[2]) / 2 * scale, ox: 0 } // Q241: a bare boulder: one circle of the mean side x kitRockSolid x scale
-  if (model.startsWith('nature-tent_') || model.startsWith('nature-log_')) return { r: TUNING.islands.kitCampSolid * (f.size[0] + f.size[2]) / 2 * scale, ox: 0 } // Q241 stage 2: the camp's tent and log stack, one circle
+  if (model.startsWith('nature-tent_') || model.startsWith('nature-log_') || model.startsWith('nature-statue_')) return { r: TUNING.islands.kitCampSolid * (f.size[0] + f.size[2]) / 2 * scale, ox: 0 } // Q241 stage 2: the camp's tent and log stack and the mesa's obelisk, one circle
   if (model.startsWith('rocks-')) return { r: 0.36 * (f.size[0] + f.size[2]) / 2, ox: 0 }
   if (model.startsWith('palm-')) return { r: 0.55, ox: -(f.min[0] + f.max[0]) / 2 } // the model's own origin is the trunk's foot; the catalog centres the box
   return undefined
@@ -128,9 +129,10 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const w = [0, 0, 0, 0]
   const islands = plainDunes() ? [] : getIslands(seed) // a scene's plain-dunes override has no islands (heightAt skips them too)
   /** Puts a prop on the ground and, if it is solid, its collider (shared by the scatter and the islands' own props). */
-  const commit = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number): void => {
+  /** `ip` (an island's own prop) may carry a `y` (the model's bottom, exact: the mesa's cubes and what stands on its tiers; no collider of its own then) and ready-made `circles` with their `top` and `group`. */
+  const commit = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, ip?: IslandProp): void => {
     const k = scale ?? 1, r = spacingRadius(model) * k
-    const solid = solidPart(model, k)
+    const solid = ip?.y !== undefined ? undefined : solidPart(model, k)
     const bury = model.startsWith('nature-') ? TUNING.islands.kitBury * k : 0 // every kit model has a 0.05 base plate below y = 0
     // Model +X points to world (cos yaw, -sin yaw); a palm's trunk foot is at `ox` along it.
     const fx = solid ? x + solid.ox * Math.cos(yaw) * k : x, fz = solid ? z - solid.ox * Math.sin(yaw) * k : z
@@ -139,11 +141,11 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     // rocks sink into the lowest point of their footprint, a palm's foot into the lowest point within half a metre of the trunk (-9 cm), grass
     // and patches into the lowest point within their own footprint (at most a metre) but never more than 40 % of their height below the ground under their middle (a sunk-in tuft would vanish; a patch on a slope hangs over its downhill side instead).
     const tall = MODEL_FOOTPRINTS[model]!.size[1] * k
-    const y = kind === 'rocks' || kind === 'rocksSand' ? Math.max(low(x, z, Math.min(r * 0.6, 6)) - 0.15 * k, heightAt(seed, x, z) - 0.3 * tall) // big rocks: a bounded probe, and never sunk more than 30 % of their height
+    const y = ip?.y ?? (kind === 'rocks' || kind === 'rocksSand' ? Math.max(low(x, z, Math.min(r * 0.6, 6)) - 0.15 * k, heightAt(seed, x, z) - 0.3 * tall) // big rocks: a bounded probe, and never sunk more than 30 % of their height
       : kind === 'kitRock' || kind === 'kitSolid' ? Math.max(low(x, z, Math.min(r * 0.6, 6)) - bury, heightAt(seed, x, z) - 0.3 * tall) // a kit boulder stands bare on the plateau (no mound), its base plate buried
       : kind === 'kitDecor' ? Math.max(low(x, z, Math.min(1, r * 0.5)) - 0.02 - bury, heightAt(seed, x, z) - 0.4 * tall)
       : kind === 'palm' ? low(fx, fz, 0.5) - Math.max(0.09, bury) // a kit tree's buried base plate (0.05 x scale) already sinks it more than the crest guard
-      : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), heightAt(seed, x, z) - 0.4 * tall)
+      : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), heightAt(seed, x, z) - 0.4 * tall))
     const placed: PropPlacement = scale ? { model, x, y, z, yaw, kind, scale } : { model, x, y, z, yaw, kind }
     const sandRock = kind === 'rocks' || kind === 'rocksSand'
     if (scale && sandRock) { // Q228 (only the sand rocks get a mound; kit boulders stand bare): the rock stands on a mound of sand patches
@@ -157,7 +159,9 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       placed.y = Math.max(y, placed.moundTop - 0.5 * m.lastStep) // on the top platform, a little sunk in it (never lower than on bare ground)
     }
     props.push(placed)
-    if (solid) {
+    if (ip?.circles) { // the mesa's face circles (islands.ts): ready-made, all as high as the mesa's top, one group
+      for (const c of ip.circles) { solidProps.push(placed); colliders.push({ x: c.x, z: c.z, r: c.r, kind: 'rock', top: ip.top, group: ip.group, occludes: true }) }
+    } else if (solid) {
       const group = hashString(`${model},${x},${z}`)
       if (scale && sandRock) // a big rock: the circles that hug its mound's outline (mounds.ts), all as high as the rock's top
         for (const c of moundOf(model, scale).circles) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
@@ -195,7 +199,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     }
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
-  if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale)
+  if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
   return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps }
 }
 

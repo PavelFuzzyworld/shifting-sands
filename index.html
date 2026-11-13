@@ -2,9 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#1b1308" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Shifting Sands</title>
-  <style>html,body{margin:0;height:100%;background:#1b1308;overflow:hidden}</style>
+  <style>
+    html,body{margin:0;height:100%;background:#1b1308;overflow:hidden}
+    /* Touch play (Q251): the page never scrolls, zooms or pulls to refresh, nothing is selected or long-pressed. */
+    html,body{position:fixed;inset:0;width:100%;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+    canvas{touch-action:none}
+  </style>
 </head>
 <body>
   <script type="module" src="/src/main.ts"></script>
