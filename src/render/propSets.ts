@@ -2,7 +2,8 @@
 // Instances sit in world space; the set is culled by one sphere around the world origin, so its radius is set from the
 // farthest instance (the engine would work it out too, this just skips that work).
 import type { InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
-import { InstancedMesh3D, vec3 } from 'littlejsengine'
+import { Color, InstancedMesh3D, vec3 } from 'littlejsengine'
+import { TUNING } from '../sim/tuning.ts'
 import type { Placed } from '../sim/village.ts'
 import type { Catalog } from './modelCatalog.ts'
 
@@ -12,6 +13,9 @@ export interface PropSets {
   hide(p: Placed): void
   destroy(): void
 }
+
+/** Models drawn darker than the kit's own colours (a multiplier per instance): the mesa's cores (their grass tops are the plateau) and the village floor planks: the Nature Kit's bright materials clip to near white in the noon sun. */
+const tintOf = (model: string): Color | undefined => (model === 'nature-cliff_block_rock' ? new Color(...TUNING.islands.mesaGrassTint) : model === 'nature-path_wood' ? new Color(...TUNING.village.floorTint) : undefined)
 
 /** One InstancedMesh3D per distinct model in `placements`. */
 export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): PropSets {
@@ -33,6 +37,8 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
       where.set(p, { set, index: i })
       reach = Math.max(reach, Math.hypot(p.x, p.y, p.z) + (p.scale ?? 1) * meshRadius) // the set is culled by one sphere round the origin: a scaled instance reaches `scale` times further
     })
+    const tint = tintOf(name)
+    if (tint) for (let i = 0; i < list.length; i++) set.setColorAt(i, tint)
     set.radius = reach
     sets.push(set)
   }

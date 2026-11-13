@@ -93,6 +93,11 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
 
   // Walls: pieces every 2 m between the corner towers; the harbor wall has the gate in the middle instead.
   const alongA = yawFor(rx, rz), alongB = yawFor(hx, hz)
+  // The floor inside the walls is built, wooden planks (Q246; Pavel: use the Nature Kit's path_wood tile): a grid of path_wood tiles at scale 2 (2.0 x 1.03 m), flat on the pad (one layer: the point is that the village ground is built, not that no sand shows).
+  {
+    const sc = 2, w = MODEL_FOOTPRINTS['nature-path_wood']!.size, sx = w[0] * sc, sz = w[2] * sc
+    for (let i = -7; i <= 7; i++) for (let j = -14; j <= 14; j++) { const [x, z] = at(i * sx, j * sz); placements.push({ model: 'nature-path_wood', x, y: y0 + 0.02, z, yaw: alongA, scale: sc }) }
+  }
   for (let k = -13; k <= 13; k += 2) {
     put('castle-wall', k, -HALF, alongA); solid(k, -HALF, 1.4, 'wall')
     put('castle-wall', -HALF, k, alongB); solid(-HALF, k, 1.4, 'wall')

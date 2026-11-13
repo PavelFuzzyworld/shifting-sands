@@ -159,6 +159,8 @@ export const TUNING = {
     baseHeight: 4,
     padRadius: 36,
     padBlend: 30,
+    /** Colour multiplier (r, g, b) on the village floor's path_wood tiles, so their top reads as wood like the dock's planks instead of a clipped pale pink. */
+    floorTint: [0.7, 0.52, 0.44] as readonly [number, number, number],
   },
   traffic: {
     /** Traffic (Q213 stage 1, src/sim/routes.ts / traffic.ts): the model drawn, its scale (the model is 10.55 m long, so 15.8 m at 1.5) and how far from the player it is drawn (m; beyond that its instance is scaled to nothing). */
@@ -291,6 +293,8 @@ export const TUNING = {
     mesaTierMax: 3,
     /** Every wall piece's flat back is buried this x the cube size inside the core's face (no gap at the seams). */
     mesaPanelOffset: 0.02,
+    /** Colour multiplier (r, g, b) on the mesa's cube cores (the whole model, but only their grass tops show) whose tops are the plateau: the kit's grass clipped to near white-cyan (122, 255, 255) in the noon sun; this brings it to about (99, 230, 212), the colour of the grass lips (Q257, Pavel 2026-11-13). */
+    mesaGrassTint: [0.8, 0.85, 0.8] as readonly [number, number, number],
     /** The solid circles along the bottom tier's outer faces: radius half a cube, one every half a cube, the centre this x the cube size inside the face (so a circle sticks out 0.067 cube at most and two neighbours leave no hole). */
     mesaCircleInset: 0.433,
     /** River tiles from the foot of the waterfall to the pool (count range, the last one is the pool); the obelisk's scale; round trees on the base plateau per metre of radius; how far (m) trees keep from the cliff foot. */

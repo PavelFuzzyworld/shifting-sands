@@ -38,6 +38,17 @@ describe('home village layout', () => {
     expect(layoutVillage(1)).toEqual(layoutVillage(1))
     expect(layoutVillage(1)).not.toEqual(layoutVillage(2))
   })
+  it('the floor inside the walls is a flat grid of 435 path_wood tiles (Q246), none outside the walls plus a tile, resting just above the pad', () => {
+    for (const seed of [1, 2, 3]) {
+      const v = layoutVillage(seed), floor = v.placements.filter((p) => p.model === 'nature-path_wood')
+      expect(floor.length).toBe(15 * 29)
+      for (const p of floor) {
+        expect(Math.hypot(p.x - v.cx, p.z - v.cz)).toBeLessThan(21)
+        expect(p.scale).toBe(2)
+        expect(p.y).toBeCloseTo(TUNING.village.baseHeight + 0.02, 9)
+      }
+    }
+  })
   it('has walls, a gate, 4 corner towers, a central tower and 4-6 houses with roofs', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const v = layoutVillage(seed)

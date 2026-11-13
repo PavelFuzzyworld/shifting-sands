@@ -17,7 +17,7 @@ const MODELS = [
   'tower-complete-large', 'tower-complete-small',
   'structure', 'structure-roof', 'structure-fence', 'structure-fence-sides',
   'structure-platform', 'structure-platform-small', 'structure-platform-dock', 'structure-platform-dock-small',
-  'platform', 'platform-planks', 'boat-row-large', 'boat-row-small',
+  'platform', 'boat-row-large', 'boat-row-small',
   'patch-sand', 'patch-sand-foliage', 'patch-grass', 'patch-grass-foliage',
   'rocks-a', 'rocks-b', 'rocks-c', 'rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c',
   'grass', 'grass-patch', 'grass-plant', 'palm-bend', 'palm-straight', 'palm-detailed-bend', 'palm-detailed-straight', 'hole',
@@ -39,6 +39,8 @@ const NATURE_MODELS = [
   'mushroom_redGroup', 'tent_detailedOpen', 'campfire_stones', 'log_stack', 'fence_simple', 'cactus_short', 'cactus_tall',
   // Stage 3 (Q241): the mesa island (grass-topped wall pieces over cube cores, waterfall, cave, steps, river tiles, crops, statue, grey stones)
   'cliff_block_rock', 'cliff_rock', 'cliff_stone', 'cliff_top_rock', 'cliff_top_stone', 'cliff_waterfall_rock', 'cliff_waterfallTop_rock', 'cliff_cave_stone', 'cliff_cave_rock', 'cliff_steps_rock', 'ground_riverStraight', 'ground_riverEnd', 'crops_cornStageC', 'statue_obelisk', 'stone_largeB',
+  // Q246: the village floor
+  'path_wood',
 ]
 
 // Watercraft Pack models (Q213 traffic): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).
