@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from '../src/sim/islands.ts'
 import { layoutTile } from '../src/sim/props.ts'
-import { getRoutes, inLane, laneSegments, legDashes, planRoutes, pointAt, resetRouteCache, type Route } from '../src/sim/routes.ts'
+import { getRoutes, inLane, laneSegments, legDashes, MAX_ROUTES, planRoutes, pointAt, resetRouteCache, type Route } from '../src/sim/routes.ts'
 import { hullColliders } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { berthOf } from '../src/sim/village.ts'
@@ -17,17 +17,27 @@ const NO_ROUTE = [29]
 const SEEDS = ALL.filter((s) => !NO_ROUTE.includes(s))
 
 /** The route's own two villages and the points of a leg within this many metres of one are the berth stretch (checked against the village colliders instead). */
-const NEAR_OWN = 70
+const NEAR_OWN = 74 // (the planner's own-area radius: OWN_RADIUS 44 + 30)
 
 describe('routes (Q213 stage 1)', () => {
-  it('every seed 1-60 has one route from the home village to a neighbour, except the boxed-in ones (none: no traffic, nothing breaks)', () => {
-    for (const seed of NO_ROUTE) { expect(planRoutes(seed), `seed ${seed}`).toEqual([]); expect(getWorld(seed).routes).toEqual([]); expect(() => layoutTile(seed, 0, 0, [])).not.toThrow() }
-    for (const seed of SEEDS) {
+  it('every seed 1-60 has routes: route 0 starts at the home village (except the boxed-in seeds, whose home has none), at most MAX_ROUTES, no pair twice', () => {
+    for (const seed of ALL) {
       const r = planRoutes(seed)
-      expect(r, `seed ${seed}`).toHaveLength(1)
-      expect(r[0]!.from).toBe(0)
-      expect(r[0]!.to).toBeGreaterThan(0)
+      expect(r.length, `seed ${seed}`).toBeGreaterThanOrEqual(1)
+      expect(r.length, `seed ${seed}`).toBeLessThanOrEqual(MAX_ROUTES)
+      r.forEach((x, i) => { expect(x.index).toBe(i); expect(x.from).toBeLessThan(x.to) })
+      expect(new Set(r.map((x) => `${x.from}-${x.to}`)).size, `seed ${seed}`).toBe(r.length)
+      if (NO_ROUTE.includes(seed)) expect(r.some((x) => x.from === 0), `seed ${seed}`).toBe(false)
+      else expect(r[0]!.from, `seed ${seed}`).toBe(0)
     }
+  })
+  it('almost every village has a route: a village without one (its lead-in boxed in) is uncommon (about 7% of villages over seeds 1-60)', () => {
+    let total = 0, without = 0
+    for (const seed of ALL) {
+      const linked = new Set(planRoutes(seed).flatMap((x) => [x.from, x.to])), n = placeVillages(seed).length
+      total += n; without += n - linked.size
+    }
+    expect(without / total).toBeLessThan(0.1)
   })
   it('is deterministic, also after the caches are reset (seeds 1-60)', () => {
     for (const seed of ALL) {
@@ -55,24 +65,27 @@ describe('routes (Q213 stage 1)', () => {
     }
   })
   it('the route stays clear: sampled every 4 m, no point is within margin of an island, past the rim limit, in another village\'s flat pad and blend (plus margin), or in the badlands (seeds 1-60)', () => {
-    for (const seed of SEEDS) {
-      const r = planRoutes(seed)[0]!, places = placeVillages(seed), islands = getIslands(seed), w = [0, 0, 0, 0]
+    for (const seed of ALL) for (const r of planRoutes(seed)) {
+      const places = placeVillages(seed), islands = getIslands(seed), w = [0, 0, 0, 0]
       const own = [places[r.from]!, places[r.to]!]
       for (const leg of [r.out, r.back])
         for (let s = 0; s <= leg.length; s += 4) {
           const [x, z] = pointAt(leg, s)
-          const tag = `seed ${seed} s ${s.toFixed(0)}`
+          const tag = `seed ${seed} route ${r.index} s ${s.toFixed(0)}`
           expect(Math.max(Math.abs(x), Math.abs(z)), tag).toBeLessThanOrEqual(W.size / 2 - W.rimWidth - 2 * T.islandMargin + 1e-6)
+          if (own.some((p) => Math.hypot(p.cx - x, p.cz - z) < NEAR_OWN)) { // the berth stretch: the planner relaxes the margin there (an island may lie near a village), but never lets the lane touch the island
+            for (const i of islands) expect(Math.hypot(i.x - x, i.z - z), `${tag} island ${i.index}`).toBeGreaterThanOrEqual(Math.max(islandReach(i), islandKeepOut(i)) + 4)
+            continue
+          }
           for (const i of islands) expect(Math.hypot(i.x - x, i.z - z), `${tag} island ${i.index}`).toBeGreaterThanOrEqual(Math.max(islandReach(i), islandKeepOut(i)) + T.islandMargin - 1e-6)
-          if (own.some((p) => Math.hypot(p.cx - x, p.cz - z) < NEAR_OWN)) continue // the berth stretch
           for (const p of places) if (!own.includes(p)) expect(Math.hypot(p.cx - x, p.cz - z), `${tag} village`).toBeGreaterThanOrEqual(V.padRadius + V.padBlend + T.islandMargin - 1e-6)
           expect(biomeWeightsAt(seed, x, z, w)[BAD]!, `${tag} badlands`).toBeLessThanOrEqual(0.5)
         }
     }
   })
   it('a ship on the route keeps its hull circles 0.5 m or more off every village collider, at the berths and along the way', () => {
-    for (const seed of SEEDS) {
-      const world = getWorld(seed), r = world.routes[0]!
+    for (const seed of ALL) for (const r of getWorld(seed).routes) {
+      const world = getWorld(seed)
       const colliders = world.villages.flatMap((v) => v.village.colliders)
       let gap = Infinity
       for (const leg of [r.out, r.back])
@@ -82,20 +95,20 @@ describe('routes (Q213 stage 1)', () => {
           const pose = { x, z, heading: s >= leg.length - 1e-9 ? Math.atan2(-(x - pointAt(leg, s - 1)[0]), -(z - pointAt(leg, s - 1)[1])) : heading, vx: 0, vz: 0 }
           for (const c of hullColliders(pose)) for (const o of colliders) gap = Math.min(gap, Math.hypot(c.x - o.x, c.z - o.z) - c.r - o.r)
         }
-      expect(gap, `seed ${seed}`).toBeGreaterThanOrEqual(0.5)
+      expect(gap, `seed ${seed} route ${r.index}`).toBeGreaterThanOrEqual(0.5)
     }
   })
-  it('builds a route in under 100 ms per seed (a cold world, after one warm-up)', () => {
+  it('builds a route in under 250 ms per seed (a cold world, after one warm-up)', () => {
     planRoutes(1)
     for (const seed of [1, 2, 3, 4, 5]) {
       resetWorldCache()
       const t0 = performance.now()
       getRoutes(seed)
-      expect(performance.now() - t0, `seed ${seed}`).toBeLessThan(100)
+      expect(performance.now() - t0, `seed ${seed}`).toBeLessThan(250)
     }
   })
-  it('the world exposes its routes (none in the home-only world) and the cache clears', () => {
-    expect(getWorld(1).routes).toHaveLength(1)
+  it('the world exposes its routes and the cache clears', () => {
+    expect(getWorld(1).routes.length).toBeGreaterThan(1)
     resetRouteCache()
     expect(getWorld(1).routes[0]).toEqual(planRoutes(1)[0])
   })
@@ -123,8 +136,8 @@ describe('lanes', () => {
     return best
   }
   it('no solid prop (rock circle, palm trunk) stands in a lane on the tiles a route crosses (seeds 1-12)', () => {
-    for (const seed of SEEDS.slice(0, 12)) {
-      const world = getWorld(seed), r = world.routes[0]!, centres = world.villages.map((v) => v.village)
+    for (const seed of SEEDS.slice(0, 12)) for (const r of getWorld(seed).routes) {
+      const world = getWorld(seed), centres = world.villages.map((v) => v.village)
       for (const key of tilesOf(r)) {
         const [tx, tz] = key.split(',').map(Number) as [number, number]
         for (const c of layoutTile(seed, tx, tz, centres).colliders)

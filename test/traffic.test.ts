@@ -13,6 +13,7 @@ import { getWorld, resetWorldCache } from '../src/sim/world.ts'
 
 const T = TUNING.traffic
 const SEEDS = [1, 2, 3, 5, 7, 12]
+const legOf = (r: Route, leg: 'out' | 'back') => (leg === 'out' ? r.out : r.back)
 const route = (seed: number): Route => getRoutes(seed)[0]!
 const FRAME = 1 / 60
 const pose = (x: number, z: number, heading: number, vx = 0, vz = 0) => ({ x, z, heading, vx, vz })
@@ -145,6 +146,7 @@ describe('giving way and berths', () => {
     for (const seed of [1, 2, 3]) {
       const { w, r } = home(seed)
       const tr = spawnTraffic(seed, w.routes), [a, b] = tr.ships as [Trader, Trader]
+      tr.ships.length = 2 // just these two
       Object.assign(a, spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 300 }).ships[0]!, { id: 0 })
       Object.assign(b, spawnAt(w.routes, { route: 0, leg: 'back', fromEnd: r.back.length - 300 }).ships[0]!, { id: 1 })
       let closest = Infinity
@@ -156,6 +158,7 @@ describe('giving way and berths', () => {
   it('a ship arriving at a taken berth holds ~80 m out until the berth is free, then goes in: two ships are never in one berth', () => {
     const { w, r } = home()
     const tr = spawnTraffic(1, w.routes), [a, b] = tr.ships as [Trader, Trader]
+    tr.ships.length = 2 // just these two: the world's other ships (other routes) would also want the home berth
     Object.assign(a, spawnAt(w.routes, { route: 0, leg: 'back', fromEnd: 0 }).ships[0]!, { id: 0 }) // A sits in the home berth...
     a.behaviour = 'berthed'; a.leg = 'out'; a.along = a.stuckAlong = 0; a.timer = 60; a.speed = 0; a.vx = a.vz = 0
     Object.assign(b, spawnAt(w.routes, { route: 0, leg: 'back', fromEnd: 300 }).ships[0]!, { id: 1 }) // ...B comes in from 300 m
@@ -171,9 +174,41 @@ describe('giving way and berths', () => {
     expect(minGap).toBeGreaterThan(2 * T.hullRadius)
     expect(berthed).toBe(true) // after A left (60 s), B went in
   })
+  it('the spawn never puts two ships within 25 m, nor a sailing ship within 60 m of a leg end (seeds 1-100)', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const w = getWorld(seed), tr = spawnTraffic(seed, w.routes)
+      for (let i = 0; i < tr.ships.length; i++) {
+        const a = tr.ships[i]!, l = legOf(w.routes[a.route]!, a.leg)
+        if (a.behaviour !== 'berthed') { expect(a.along, `seed ${seed} ship ${i}`).toBeGreaterThanOrEqual(Math.min(60, l.length / 3) - 1e-6); expect(l.length - a.along, `seed ${seed} ship ${i}`).toBeGreaterThanOrEqual(Math.min(60, l.length / 3) - 1e-6) }
+        for (let j = i + 1; j < tr.ships.length; j++) expect(Math.hypot(a.x - tr.ships[j]!.x, a.z - tr.ships[j]!.z), `seed ${seed} ships ${i},${j}`).toBeGreaterThanOrEqual(25)
+      }
+    }
+  }, 120000)
+  it('a whole multi-route world (seeds 1, 2, 7, 12) for 10 minutes: never two ships berthed at one village, no two hulls overlap, every ship makes progress', () => {
+    for (const seed of [1, 2, 7, 12]) {
+      const w = getWorld(seed), tr = spawnTraffic(seed, w.routes)
+      expect(w.routes.length, `seed ${seed}`).toBeGreaterThan(1)
+      const berthedAt = (): number[] => tr.ships.filter((t) => t.behaviour === 'berthed').map((t) => { const r = w.routes[t.route]!; return t.leg === 'out' ? r.from : r.to })
+      const start = berthedAt()
+      expect(new Set(start).size, `seed ${seed} spawn`).toBe(start.length)
+      let closest = Infinity
+      const trips = tr.ships.map(() => 0), was = tr.ships.map((t) => t.behaviour === 'berthed')
+      run(tr, { seed, routes: w.routes, hash: w.hash }, 600, () => {
+        const at = berthedAt()
+        if (new Set(at).size !== at.length) throw new Error(`seed ${seed}: two ships berthed at one village`)
+        for (let i = 0; i < tr.ships.length; i++) {
+          const b = tr.ships[i]!.behaviour === 'berthed'; if (b && !was[i]) trips[i]!++; was[i] = b
+          for (let j = i + 1; j < tr.ships.length; j++) closest = Math.min(closest, Math.hypot(tr.ships[i]!.x - tr.ships[j]!.x, tr.ships[i]!.z - tr.ships[j]!.z))
+        }
+      })
+      expect(closest, `seed ${seed}`).toBeGreaterThan(2 * T.hullRadius)
+      expect(Math.min(...trips), `seed ${seed} arrivals`).toBeGreaterThanOrEqual(1)
+    }
+  }, 120000)
   it('hull circles of two ships that overlap are pushed apart silently (none is pushed into the other, a berthed one stays)', () => {
     const { w, r } = home()
     const tr = spawnTraffic(1, w.routes), [a, b] = tr.ships as [Trader, Trader]
+    tr.ships.length = 2
     Object.assign(a, spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 400 }).ships[0]!, { id: 0 })
     Object.assign(b, a, { id: 1, x: a.x + 3, z: a.z + 2 })
     stepTraffic(tr, { seed: 1, routes: w.routes }, FRAME)

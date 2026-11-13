@@ -1,4 +1,4 @@
-// Trade routes (Q213 stage 1): where a ship sails between two villages. Pure and deterministic from the seed; built once per seed and cached.
+// Trade routes (Q213 stage 1, a network since Q259 slice 4): where a ship sails between two villages. Pure and deterministic from the seed; built once per seed and cached.
 //
 // A route is two legs (out: village A -> B, back: B -> A), each a smooth polyline of points from one berth to the other: the ship leaves its berth
 // along the across axis (the way it faces), sails 50 m on to its exit point, follows a planned path to the other village's entry point, and 50 m on
@@ -309,27 +309,63 @@ export function pointAt(leg: Leg, s: number): [number, number] {
   return [leg.x[lo]! + (leg.x[hi]! - leg.x[lo]!) * t, leg.z[lo]! + (leg.z[hi]! - leg.z[lo]!) * t]
 }
 
-/** Routes of a seed's world: stage 1 has one, from the home village to the village nearest by path. */
+/** The most routes a world gets (Q259 slice 4). */
+export const MAX_ROUTES = 8
+/** Extra links (beyond the spanning tree) that make loops: the cheapest few. */
+const EXTRA_LINKS = 2
+/** Candidate pairs: each village with its nearest few by straight distance. */
+const NEAREST = 3
+
+/**
+ * Routes of a seed's world (Q259 slice 4): candidate pairs are each village's NEAREST nearest neighbours; every pair is planned both ways (a pair with no clear path in
+ * either direction is dropped); a minimum spanning tree over the planned pairs by path cost joins the villages those pairs connect (a world can still fall into separate groups), then up to EXTRA_LINKS of the cheapest
+ * other pairs make loops; at most MAX_ROUTES. Route 0 is the cheapest one that starts at the home village (village 0), as in stage 1, unless the home village has no route (seed 29: route 0 is then 1-4); the rest follow in the order they were chosen.
+ * A route runs from the lower village index to the higher. A village that no pair could reach has no route (seed 29's home village is boxed in).
+ */
 export function planRoutes(seed: number): Route[] {
   const places = placeVillages(seed)
   if (places.length < 2) return []
   const berths = places.map((p) => berthOf(p.cx, p.cz, p.harbor))
   const o = obstaclesFor(seed, places), g = gridFor(seed, places)
-  // The village nearest by path first; if no way back can be planned (the two berths' lead-ins can lie in a pinch between an island and a village), the next nearest.
-  const outs: { to: number; out: Planned }[] = []
-  for (let v = 1; v < places.length; v++) {
-    const out = planLeg(g, o, 0, v, berths[0]!, berths[v]!)
-    if (out) outs.push({ to: v, out })
+  const pairs = new Set<number>()
+  for (let v = 0; v < places.length; v++) {
+    const near = places.map((p, k) => ({ k, d: Math.hypot(p.cx - places[v]!.cx, p.cz - places[v]!.cz) })).filter((e) => e.k !== v).sort((p, q) => p.d - q.d || p.k - q.k).slice(0, NEAREST)
+    for (const e of near) pairs.add(Math.min(v, e.k) * 1000 + Math.max(v, e.k))
   }
-  outs.sort((p, q) => p.out.cost - q.out.cost || p.to - q.to)
-  let best: { to: number; out: Planned } | undefined, back: Planned | undefined
-  for (const c of outs) {
-    back = planLeg(g, o, c.to, 0, berths[c.to]!, berths[0]!)
-    if (back) { best = c; break }
+  const planned: { a: number; b: number; out: Planned; back: Planned }[] = []
+  for (const key of [...pairs].sort((p, q) => p - q)) {
+    const a = Math.floor(key / 1000), b = key % 1000
+    const out = planLeg(g, o, a, b, berths[a]!, berths[b]!)
+    const back = out && planLeg(g, o, b, a, berths[b]!, berths[a]!)
+    if (out && back) planned.push({ a, b, out, back })
   }
-  if (!best || !back) return []
-  const rng = stream(seed, 'route:0')
-  return [{ index: 0, from: 0, to: best.to, out: best.out.leg, back: back.leg, wait: [rng(), rng()], berthFrom: berths[0]!, berthTo: berths[best.to]! }]
+  planned.sort((p, q) => p.out.cost - q.out.cost || p.a - q.a || p.b - q.b)
+  const group = places.map((_, i) => i)
+  const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i]!)))
+  const chosen: typeof planned = [], extra: typeof planned = []
+  for (const c of planned) {
+    const ga = find(c.a), gb = find(c.b)
+    if (ga !== gb) { group[ga] = gb; chosen.push(c) } else extra.push(c)
+  }
+  const extras = extra.slice(0, EXTRA_LINKS)
+  // A village none of whose nearest pairs could be planned is tried against every other village, nearest first, until one works.
+  const tried = new Set(pairs) // (pairs that failed are not planned again)
+  for (let v = 0; v < places.length; v++) {
+    if (chosen.some((c) => c.a === v || c.b === v)) continue
+    const others = places.map((p, k) => ({ k, d: Math.hypot(p.cx - places[v]!.cx, p.cz - places[v]!.cz) })).filter((e) => e.k !== v && !tried.has(Math.min(v, e.k) * 1000 + Math.max(v, e.k))).sort((p, q) => p.d - q.d || p.k - q.k)
+    for (const e of others) {
+      const a = Math.min(v, e.k), b = Math.max(v, e.k)
+      const out = planLeg(g, o, a, b, berths[a]!, berths[b]!), back = out && planLeg(g, o, b, a, berths[b]!, berths[a]!)
+      if (out && back) { chosen.push({ a, b, out, back }); break }
+    }
+  }
+  chosen.push(...extras) // (after the fallback routes, so the cap drops a loop before it drops a village's only route)
+  const home = chosen.findIndex((c) => c.a === 0)
+  if (home > 0) chosen.unshift(...chosen.splice(home, 1))
+  return chosen.slice(0, MAX_ROUTES).map((c, index) => {
+    const rng = stream(seed, `route:${index}`)
+    return { index, from: c.a, to: c.b, out: c.out.leg, back: c.back.leg, wait: [rng(), rng()] as [number, number], berthFrom: berths[c.a]!, berthTo: berths[c.b]! }
+  })
 }
 
 /** Everything the plan reads: a change in any of it means a new plan. */

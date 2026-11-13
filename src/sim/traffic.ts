@@ -113,6 +113,7 @@ function setBerthed(t: Trader, r: Route, wait: number): void {
 export function spawnTraffic(seed: number, routes: readonly Route[]): Traffic {
   const n = Math.max(1, Math.round(TUNING.traffic.shipsPerRoute)), ships: Trader[] = []
   let id = 0
+  const taken = new Set<number>() // villages whose berth already holds a waiting ship at the start: a second one there goes on its leg instead (a berth holds one)
   for (const r of routes)
     for (let j = 0; j < n; j++, id++) {
       const rng = stream(seed, `ship:${id}`)
@@ -122,6 +123,23 @@ export function spawnTraffic(seed: number, routes: readonly Route[]): Traffic {
       else if (u < 0.5) { t = make(id, r.index, 'out', (u - 0.08) / 0.42 * r.out.length, r); setSailing(t, r) }
       else if (u < 0.58) { t = make(id, r.index, 'back', 0, r); setBerthed(t, r, waitAt(r, r.to) * (1 - (u - 0.5) / 0.08)) }
       else { t = make(id, r.index, 'back', (u - 0.58) / 0.42 * r.back.length, r); setSailing(t, r) }
+      if (t.behaviour === 'berthed') {
+        const v = originOf(r, t.leg)
+        if (taken.has(v)) { t = make(id, r.index, t.leg, 0.35 * legOf(r, t.leg).length, r); setSailing(t, r) } else taken.add(v)
+      }
+      // No two ships start within 25 m of each other (routes share lead-ins near a village), and a sailing ship starts at least 60 m from either end of its leg (not on a berth): slide it along its leg until clear.
+      if (t.behaviour !== 'berthed') {
+        const l = legOf(r, t.leg), lo = Math.min(60, l.length / 3), hi = Math.max(lo, l.length - 60)
+        for (let k = 0; k < 40; k++) {
+          const a = lo + ((t.along - lo + 30 * k) % Math.max(1, hi - lo))
+          const c = make(id, r.index, t.leg, Math.min(hi, Math.max(lo, k === 0 ? t.along : a)), r)
+          setSailing(c, r)
+          t = c
+          if (!ships.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 25)) break
+        }
+      } else if (ships.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 25)) {
+        const l = legOf(r, t.leg); t = make(id, r.index, t.leg, 0.35 * l.length, r); setSailing(t, r)
+      }
       ships.push(t)
     }
   return { ships, tick: 0 }

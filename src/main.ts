@@ -136,7 +136,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   mapRoutes = undefined
   resetWorldCache() // TUNING.village (the panel) changes the layout heights
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
-  void world?.routes // plan the trade routes now (about 40 ms), not on the first tile of props
+  void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
   colliders = chained(world?.hash, propStream?.hash, npcHash)
   staticColliders = chained(world?.hash, propStream?.hash)
