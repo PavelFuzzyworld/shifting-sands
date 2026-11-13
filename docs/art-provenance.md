@@ -79,7 +79,7 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (70), in `public/asse
 
 ## Kenney Nature Kit (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-nature-kit.txt`.
-Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (47), in `public/assets/models/`:
+Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (49), in `public/assets/models/`:
 
 - nature-tree_default.glb
 - nature-tree_oak.glb
@@ -116,10 +116,13 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 - nature-cactus_short.glb
 - nature-cactus_tall.glb
 - nature-cliff_block_rock.glb
+- nature-cliff_rock.glb
+- nature-cliff_stone.glb
 - nature-cliff_top_rock.glb
 - nature-cliff_top_stone.glb
-- nature-cliff_waterfall_stone.glb
-- nature-cliff_waterfallTop_stone.glb
+- nature-cliff_waterfall_rock.glb
+- nature-cliff_waterfallTop_rock.glb
+- nature-cliff_cave_stone.glb
 - nature-cliff_cave_rock.glb
 - nature-cliff_steps_rock.glb
 - nature-ground_riverStraight.glb
@@ -127,10 +130,15 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 - nature-crops_cornStageC.glb
 - nature-statue_obelisk.glb
 - nature-stone_largeB.glb
-- nature-stone_tallC.glb
+
+## Kenney Watercraft Pack 2.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-watercraft-pack.txt`.
+Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name>.glb` beside its own `water/Textures/colormap.png` (a different colormap from the pirate kit's). Files used (1), in `public/assets/models/water/`:
+
+- water/ship-cargo-a.glb
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
-License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (73), in `public/assets/ui/`:
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (74), in `public/assets/ui/`:
 
 - playstation_trigger_l1.png
 - playstation_trigger_l2.png
@@ -186,6 +194,7 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 - keyboard_x.png
 - keyboard_n.png
 - keyboard_m.png
+- keyboard_v.png
 - keyboard_comma.png
 - keyboard_arrows_up.png
 - keyboard_arrows_down.png

@@ -2,11 +2,12 @@
 // returned events (src/main.ts) and draws it (src/ui/pauseMenu.ts). Controls come from `decide` (src/input/controlMode.ts, mode 'menu').
 import { STRENGTH_STEP, clampStrength, type Settings } from '../settings.ts'
 import { stepLanternMode } from './shipLanterns.ts'
+import { stepMinimapMode } from './minimapView.ts'
 
-export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'reset'
-export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'controls', 'scene', 'reset']
+export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'reset'
+export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'controls', 'scene', 'reset']
 /** The touch menu adds Tilt steering and Fullscreen (they mean nothing with a pad or keys; the desktop menu is unchanged). */
-export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
+export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
 export const menuItems = (touch: boolean): readonly MenuItem[] => (touch ? TOUCH_MENU_ITEMS : MENU_ITEMS)
 
 export interface MenuState {
@@ -76,6 +77,8 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'strength': if (i.adjust !== 0) r.settings.rumbleStrength = clampStrength(s.rumbleStrength + i.adjust * STRENGTH_STEP); break
     case 'invert': r.settings.invertY = !s.invertY; break
     case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, i.select ? 1 : i.adjust); break
+    case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, i.select ? 1 : i.adjust); break
+    case 'minimapNorth': r.settings.minimapNorthUp = !s.minimapNorthUp; break
     case 'controls': r.settings.showControls = !s.showControls; break
     case 'tilt': r.settings.tiltSteering = !s.tiltSteering; break
     case 'fullscreen': r.fullscreen = true; break
@@ -85,7 +88,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['strength', 'lanterns', 'scene'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['strength', 'lanterns', 'minimap', 'scene'])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
@@ -103,9 +106,9 @@ export interface MenuLayout {
 }
 export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.cols)
 /** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px).
- *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (5 rows each, column-major, 10 rows), else one column. No title or footer. */
+ *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (6 rows each, column-major, 12 rows), else one column. No title or footer. */
 export function menuLayout(w: number, h: number, touch = false, scale = 1): MenuLayout {
-  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: 34 * s, top: 92 * s, cols: 1, gap: 0, count: MENU_ITEMS.length } }
+  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: 30 * s, top: 92 * s, cols: 1, gap: 0, count: MENU_ITEMS.length } }
   const count = TOUCH_MENU_ITEMS.length, cols = w >= 1.2 * h ? 2 : 1, per = Math.ceil(count / cols), s = 0.9 * scale
   const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / per))
   const gap = 16 * scale, colW = cols === 2 ? Math.min(0.46 * w, 400 * scale) : Math.min(0.9 * w, 560 * scale)

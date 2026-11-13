@@ -1,0 +1,359 @@
+// Trade routes (Q213 stage 1): where a ship sails between two villages. Pure and deterministic from the seed; built once per seed and cached.
+//
+// A route is two legs (out: village A -> B, back: B -> A), each a smooth polyline of points from one berth to the other: the ship leaves its berth
+// along the across axis (the way it faces), sails 50 m on to its exit point, follows a planned path to the other village's entry point, and 50 m on
+// into the berth (village.ts `berthOf`: it never reverses). The path in between: a search over a grid of TUNING.traffic.cell metres (blocked: every island and
+// its margin, the rim, the other villages' flat pad and blend, the badlands; a plain Dijkstra search, cost = length x (1 + 4 badlands + 3 slope)), string-pulled (the longest straight stretches that stay clear) and then
+// rounded with two passes of Chaikin corner cutting. If the rounded path would touch an obstacle, the planner retries with more room.
+// Lanes are CLEARED, not routed round: `layoutTile` leaves rocks and palms out of a lane (`inLane`).
+import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
+import { getIslands, islandKeepOut, islandReach } from './islands.ts'
+import { heightAt } from './terrain.ts'
+import { stream } from './rng.ts'
+import { TUNING } from './tuning.ts'
+import { berthOf, type Berth } from './village.ts'
+import { placeVillages } from './villagePlacement.ts'
+
+/** A polyline with cumulative lengths: point i is (x[i], z[i]), s[i] metres from the first. */
+export interface Leg {
+  x: number[]
+  z: number[]
+  s: number[]
+  length: number
+}
+
+export interface Route {
+  index: number
+  /** Village indices (into `World.villages`): the route starts at `from`. */
+  from: number
+  to: number
+  out: Leg
+  back: Leg
+  /** The wait at `from` and at `to` as a share (0..1) of TUNING.traffic.waitMin..waitMax: fixed by the seed, scaled by the tuning at use (traffic.ts). */
+  wait: [number, number]
+  berthFrom: Berth
+  berthTo: Berth
+}
+
+interface Obstacles {
+  /** Circles to keep clear of (an island's reach, or its rock wall if wider), before the margin. */
+  islands: { x: number; z: number; r: number }[]
+  villages: { x: number; z: number }[]
+  /** Badlands weight on a BAD_CELL grid (nearest sample). */
+  bad: Float32Array
+  badN: number
+}
+
+const BAD_CELL = 12
+const OWN_RADIUS = 44 // round the two villages of a route: walls, towers, pier and the berth line all lie within this
+const BAD_LIMIT = 0.5
+
+function obstaclesFor(seed: number, places: readonly { cx: number; cz: number }[]): Obstacles {
+  const half = TUNING.world.size / 2
+  const badN = Math.ceil(TUNING.world.size / BAD_CELL)
+  const bad = new Float32Array(badN * badN)
+  const w = new Array<number>(BIOME_COUNT).fill(0)
+  const k = BIOMES.indexOf('badlands')
+  for (let j = 0; j < badN; j++)
+    for (let i = 0; i < badN; i++) bad[j * badN + i] = biomeWeightsAt(seed, -half + (i + 0.5) * BAD_CELL, -half + (j + 0.5) * BAD_CELL, w)[k]!
+  return { islands: getIslands(seed).map((i) => ({ x: i.x, z: i.z, r: Math.max(islandReach(i), islandKeepOut(i)) })), villages: places.map((p) => ({ x: p.cx, z: p.cz })), bad, badN }
+}
+
+const badAt = (o: Obstacles, x: number, z: number): number => {
+  const half = TUNING.world.size / 2
+  const i = Math.min(o.badN - 1, Math.max(0, Math.floor((x + half) / BAD_CELL))), j = Math.min(o.badN - 1, Math.max(0, Math.floor((z + half) / BAD_CELL)))
+  return o.bad[j * o.badN + i]!
+}
+
+/** Is (x, z) open water for a route between villages `a` and `b`, with `slack` metres more room than the real limits (the real limits: islands + islandMargin, the rim + 2 x islandMargin, other villages' pad + blend + islandMargin, badlands weight 0.5)? */
+function clearAt(o: Obstacles, a: number, b: number, x: number, z: number, slack: number): boolean {
+  const T = TUNING.traffic, W = TUNING.world, V = TUNING.village
+  if (Math.max(Math.abs(x), Math.abs(z)) > W.size / 2 - W.rimWidth - 2 * T.islandMargin - slack) return false
+  for (const i of o.islands) if (Math.hypot(i.x - x, i.z - z) < i.r + T.islandMargin + slack) return false
+  for (let k = 0; k < o.villages.length; k++) {
+    const v = o.villages[k]!, own = k === a || k === b
+    if (Math.hypot(v.x - x, v.z - z) < (own ? OWN_RADIUS + Math.min(slack, 10) : V.padRadius + V.padBlend + T.islandMargin + slack)) return false
+  }
+  return badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
+}
+
+const buildLeg = (xs: number[], zs: number[]): Leg => {
+  const s = [0]
+  for (let i = 1; i < xs.length; i++) s.push(s[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!))
+  return { x: xs, z: zs, s, length: s[s.length - 1]! }
+}
+
+/** Chaikin corner cutting that keeps the end points. */
+function chaikin(p: [number, number][]): [number, number][] {
+  const out: [number, number][] = [p[0]!]
+  for (let i = 0; i + 1 < p.length; i++) {
+    const [ax, az] = p[i]!, [bx, bz] = p[i + 1]!
+    out.push([0.75 * ax + 0.25 * bx, 0.75 * az + 0.25 * bz], [0.25 * ax + 0.75 * bx, 0.25 * az + 0.75 * bz])
+  }
+  out.push(p[p.length - 1]!)
+  return out
+}
+
+/** A binary min-heap of (priority, cell). */
+class Heap {
+  private f: number[] = []
+  private c: number[] = []
+  get size(): number { return this.c.length }
+  push(f: number, c: number): void {
+    let i = this.c.length
+    this.f.push(f); this.c.push(c)
+    while (i > 0) {
+      const p = (i - 1) >> 1
+      if (this.f[p]! < this.f[i]! || (this.f[p] === this.f[i] && this.c[p]! <= this.c[i]!)) break
+      this.swap(i, p); i = p
+    }
+  }
+  pop(): number {
+    const top = this.c[0]!, lf = this.f.pop()!, lc = this.c.pop()!
+    if (this.c.length) {
+      this.f[0] = lf; this.c[0] = lc
+      let i = 0
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1
+        let m = i
+        if (l < this.c.length && (this.f[l]! < this.f[m]! || (this.f[l] === this.f[m] && this.c[l]! < this.c[m]!))) m = l
+        if (r < this.c.length && (this.f[r]! < this.f[m]! || (this.f[r] === this.f[m] && this.c[r]! < this.c[m]!))) m = r
+        if (m === i) break
+        this.swap(i, m); i = m
+      }
+    }
+    return top
+  }
+  private swap(i: number, j: number): void {
+    ;[this.f[i], this.f[j]] = [this.f[j]!, this.f[i]!]
+    ;[this.c[i], this.c[j]] = [this.c[j]!, this.c[i]!]
+  }
+}
+
+interface Grid { n: number; cell: number; half: number; slope: Float32Array }
+
+/** Grid of the sailing cost's terrain part: steepness at each cell centre (none near a village: its pad is flat by construction, and the pads must not matter here). */
+function gridFor(seed: number, places: readonly { cx: number; cz: number }[]): Grid {
+  const cell = TUNING.traffic.cell, half = TUNING.world.size / 2, n = Math.ceil(TUNING.world.size / cell)
+  const slope = new Float32Array(n * n)
+  const near = TUNING.village.padRadius + TUNING.village.padBlend + 2 * cell
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = -half + (i + 0.5) * cell, z = -half + (j + 0.5) * cell
+      if (places.some((p) => Math.hypot(p.cx - x, p.cz - z) < near)) continue
+      const d = 6
+      slope[j * n + i] = Math.min(1, Math.hypot(heightAt(seed, x + d, z) - heightAt(seed, x - d, z), heightAt(seed, x, z + d) - heightAt(seed, x, z - d)) / (2 * d))
+    }
+  return { n, cell, half, slope }
+}
+
+const NEIGHBOURS: readonly [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+
+/** The path of cell centres from the free cells near `from` to those near `to` (Dijkstra over 8 directions, no corner cutting; the grid is only 64 x 64), and its cost, or undefined. */
+function search(g: Grid, o: Obstacles, a: number, b: number, slack: number, from: Berth, to: Berth): { pts: [number, number][]; cost: number } | undefined {
+  const { n, cell, half } = g
+  const cx = (i: number): number => -half + (i + 0.5) * cell
+  const free = new Uint8Array(n * n)
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) free[j * n + i] = clearAt(o, a, b, cx(i), cx(j), slack) ? 1 : 0
+  // The cells that can start / finish the path: free cells 30 m to 96 m from the lead-in point and within about 70 degrees of the berth line's direction (away from the berth at an exit, back along the line at an entry), at the cost of the walk to them: the ship leaves the line and joins it again in a gentle turn. A single nearest cell might lie in a pocket, and a cell right at the point would mean a hairpin. If none qualifies the cone opens up.
+  const ring = (p: { x: number; z: number }, dirx: number, dirz: number, cosMin: number, dMin: number): Map<number, number> => {
+    const out = new Map<number, number>(), ci = Math.floor((p.x + half) / cell), cj = Math.floor((p.z + half) / cell)
+    for (let dj = -4; dj <= 4; dj++) for (let di = -4; di <= 4; di++) {
+      const i = ci + di, j = cj + dj
+      if (i < 0 || j < 0 || i >= n || j >= n || !free[j * n + i]) continue
+      const ex = cx(i) - p.x, ez = cx(j) - p.z, d = Math.hypot(ex, ez)
+      if (d <= 4 * cell && d >= dMin && ex * dirx + ez * dirz >= cosMin * d) out.set(j * n + i, d)
+    }
+    return out
+  }
+  const lx = from.exit.x - from.x, lz = from.exit.z - from.z, ll = Math.hypot(lx, lz) // the berth line at the start: away from the berth
+  const tx = to.x - to.entry.x, tz = to.z - to.entry.z, tl = Math.hypot(tx, tz) // at the end: into the berth, so the entry's cone is the opposite way
+  let starts = new Map<number, number>(), goals = new Map<number, number>()
+  for (const [cosMin, dMin] of [[0.34, 30], [0, 0], [-1, 0]] as const) {
+    starts = ring(from.exit, lx / ll, lz / ll, cosMin, dMin)
+    if (starts.size) break
+  }
+  for (const [cosMin, dMin] of [[0.34, 30], [0, 0], [-1, 0]] as const) {
+    goals = ring(to.entry, -tx / tl, -tz / tl, cosMin, dMin)
+    if (goals.size) break
+  }
+  if (!starts.size || !goals.size) return undefined
+  const cost = new Float64Array(n * n).fill(Infinity), parent = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n)
+  const heap = new Heap()
+  for (const [c, d] of starts) { cost[c] = d; heap.push(d, c) }
+  let goal = -1, best = Infinity
+  while (heap.size) {
+    const c = heap.pop()
+    if (done[c]) continue
+    if (cost[c]! >= best) break // nothing left can beat the best finish so far
+    done[c] = 1
+    const gd = goals.get(c)
+    if (gd !== undefined && cost[c]! + gd < best) { best = cost[c]! + gd; goal = c }
+    const ci = c % n, cj = Math.floor(c / n)
+    for (const [di, dj] of NEIGHBOURS) {
+      const i = ci + di, j = cj + dj
+      if (i < 0 || j < 0 || i >= n || j >= n || !free[j * n + i]) continue
+      if (di !== 0 && dj !== 0 && (!free[cj * n + ci + di] || !free[(cj + dj) * n + ci])) continue // a diagonal step never cuts a blocked corner
+      const k = j * n + i
+      if (done[k]) continue
+      const nc = cost[c]! + Math.hypot(di, dj) * cell * (1 + 4 * badAt(o, cx(i), cx(j)) + 3 * g.slope[k]!)
+      if (nc < cost[k]!) { cost[k] = nc; parent[k] = c; heap.push(nc, k) }
+    }
+  }
+  if (goal < 0) return undefined
+  const pts: [number, number][] = []
+  for (let c = goal; c >= 0; c = parent[c]!) pts.push([cx(c % n), cx(Math.floor(c / n))])
+  pts.reverse()
+  return { pts, cost: best }
+}
+
+/** Is the straight line p -> q clear, sampled every 6 m? */
+function lineClear(o: Obstacles, a: number, b: number, p: [number, number], q: [number, number], slack: number): boolean {
+  const d = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(d / 6))
+  for (let i = 1; i < n; i++) if (!clearAt(o, a, b, p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n, slack)) return false
+  return true
+}
+
+/** Keeps only the vertices the path needs: from each kept vertex the farthest one that can be reached in a straight, clear line. */
+function stringPull(o: Obstacles, a: number, b: number, pts: [number, number][], slack: number): [number, number][] {
+  const out: [number, number][] = [pts[0]!]
+  let i = 0
+  while (i < pts.length - 1) {
+    let j = pts.length - 1
+    while (j > i + 1 && !lineClear(o, a, b, pts[i]!, pts[j]!, slack)) j--
+    out.push(pts[j]!)
+    i = j
+  }
+  return out
+}
+
+interface Planned { leg: Leg; cost: number }
+
+/** One leg: berth -> exit point -> planned path -> entry point -> berth, smooth, kept clear (tested every 4 m with no slack); undefined if no path exists. The planner asks for extra room (`slack`) in the search and in the string-pulling and tries again with more if the rounded path would still touch something. */
+function planLeg(g: Grid, o: Obstacles, a: number, b: number, from: Berth, to: Berth): Planned | undefined {
+  for (const room of [4, 8, 12, 18, 26, 34]) {
+    const found = search(g, o, a, b, room, from, to)
+    if (!found) continue
+    for (const pull of [room - 4, room, room + 8, room + 16]) {
+      const mid = stringPull(o, a, b, [[from.exit.x, from.exit.z], ...found.pts, [to.entry.x, to.entry.z]], pull)
+      let pts: [number, number][] = [[from.x, from.z], ...mid, [to.x, to.z]]
+      for (let pass = 0; pass < 2; pass++) pts = chaikin(pts)
+      const leg = buildLeg(pts.map((p) => p[0]), pts.map((p) => p[1]))
+      if (legClear(o, a, b, leg) && sharpestTurn(leg) <= MAX_TURN) return { leg, cost: found.cost }
+    }
+  }
+  return undefined
+}
+
+/** Every point of the leg that is not in a village's own area is clear (real limits, no slack), checked every 4 m. */
+function legClear(o: Obstacles, a: number, b: number, leg: Leg): boolean {
+  for (let s = 0; s <= leg.length; s += 4) {
+    const [x, z] = pointAt(leg, s)
+    // the first and last stretches lie in the villages' own area (the berths): only the real obstacles count there
+    if (Math.hypot(o.villages[a]!.x - x, o.villages[a]!.z - z) < OWN_RADIUS + 30 || Math.hypot(o.villages[b]!.x - x, o.villages[b]!.z - z) < OWN_RADIUS + 30) continue
+    if (!clearAt(o, a, b, x, z, 0)) return false
+  }
+  return true
+}
+
+/** The direction of the leg at `s` metres: the chord from 6 m before to 6 m after (clamped to the ends). */
+export function directionAt(leg: Leg, s: number): [number, number] {
+  const [ax, az] = pointAt(leg, Math.max(0, s - 6)), [bx, bz] = pointAt(leg, Math.min(leg.length, s + 6))
+  const d = Math.hypot(bx - ax, bz - az)
+  return d > 1e-9 ? [(bx - ax) / d, (bz - az) / d] : [0, 0]
+}
+
+/** The sharpest turn of the leg in radians per metre (the direction of `directionAt` sampled every metre). */
+export function sharpestTurn(leg: Leg): number {
+  let worst = 0, [px, pz] = directionAt(leg, 0)
+  for (let s = 1; s <= leg.length; s += 1) {
+    const [dx, dz] = directionAt(leg, s)
+    worst = Math.max(worst, Math.abs(Math.atan2(px * dz - pz * dx, px * dx + pz * dz)))
+    px = dx; pz = dz
+  }
+  return worst
+}
+
+/** The tightest turn a leg may have (rad/m): at cruise speed 8 m/s that is 1.6 rad/s. */
+export const MAX_TURN = 0.2
+
+/** The point `s` metres along a leg (clamped). */
+export function pointAt(leg: Leg, s: number): [number, number] {
+  if (s <= 0) return [leg.x[0]!, leg.z[0]!]
+  if (s >= leg.length) return [leg.x[leg.x.length - 1]!, leg.z[leg.z.length - 1]!]
+  let lo = 0, hi = leg.s.length - 1
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (leg.s[m]! <= s) lo = m; else hi = m }
+  const span = leg.s[hi]! - leg.s[lo]!, t = span > 1e-9 ? (s - leg.s[lo]!) / span : 0
+  return [leg.x[lo]! + (leg.x[hi]! - leg.x[lo]!) * t, leg.z[lo]! + (leg.z[hi]! - leg.z[lo]!) * t]
+}
+
+/** Routes of a seed's world: stage 1 has one, from the home village to the village nearest by path. */
+export function planRoutes(seed: number): Route[] {
+  const places = placeVillages(seed)
+  if (places.length < 2) return []
+  const berths = places.map((p) => berthOf(p.cx, p.cz, p.harbor))
+  const o = obstaclesFor(seed, places), g = gridFor(seed, places)
+  // The village nearest by path first; if no way back can be planned (the two berths' lead-ins can lie in a pinch between an island and a village), the next nearest.
+  const outs: { to: number; out: Planned }[] = []
+  for (let v = 1; v < places.length; v++) {
+    const out = planLeg(g, o, 0, v, berths[0]!, berths[v]!)
+    if (out) outs.push({ to: v, out })
+  }
+  outs.sort((p, q) => p.out.cost - q.out.cost || p.to - q.to)
+  let best: { to: number; out: Planned } | undefined, back: Planned | undefined
+  for (const c of outs) {
+    back = planLeg(g, o, c.to, 0, berths[c.to]!, berths[0]!)
+    if (back) { best = c; break }
+  }
+  if (!best || !back) return []
+  const rng = stream(seed, 'route:0')
+  return [{ index: 0, from: 0, to: best.to, out: best.out.leg, back: back.leg, wait: [rng(), rng()], berthFrom: berths[0]!, berthTo: berths[best.to]! }]
+}
+
+/** Everything the plan reads: a change in any of it means a new plan. */
+const inputsKey = (seed: number): string => JSON.stringify([seed, TUNING.world, TUNING.village, TUNING.islands, TUNING.biome, TUNING.terrain, TUNING.traffic.cell, TUNING.traffic.islandMargin])
+let cache: { seed: number; size: number; key: string; routes: Route[] } | undefined
+/** How many times routes have been planned (for tests). */
+export let planCount = 0
+/** The seed's routes, built once (see `resetRouteCache`). */
+export function getRoutes(seed: number): readonly Route[] {
+  if (!cache || cache.seed !== seed || cache.size !== TUNING.world.size) { planCount++; cache = { seed, size: TUNING.world.size, key: inputsKey(seed), routes: planRoutes(seed) } }
+  return cache.routes
+}
+/** Forget the routes if what they were planned from has changed (the seed, the world, villages, islands, biomes, terrain or grid tuning); an unchanged world keeps its plan, so a rebuild with the same inputs does not replan. */
+export const resetRouteCache = (): void => { if (cache && cache.key !== inputsKey(cache.seed)) cache = undefined }
+
+/** Segments (flat ax, az, bx, bz) of every route leg that come within `pad` metres of the box x0..x1, z0..z1: the coarse lookup `layoutTile` uses for lane clearing. */
+export function laneSegments(routes: readonly Route[], x0: number, z0: number, x1: number, z1: number, pad: number): number[] {
+  const out: number[] = []
+  for (const r of routes)
+    for (const leg of [r.out, r.back])
+      for (let i = 0; i + 1 < leg.x.length; i++) {
+        const ax = leg.x[i]!, az = leg.z[i]!, bx = leg.x[i + 1]!, bz = leg.z[i + 1]!
+        if (Math.max(ax, bx) < x0 - pad || Math.min(ax, bx) > x1 + pad || Math.max(az, bz) < z0 - pad || Math.min(az, bz) > z1 + pad) continue
+        out.push(ax, az, bx, bz)
+      }
+  return out
+}
+
+/** Is a prop of radius `r` at (x, z) within laneHalf + r of one of the segments (from `laneSegments`)? */
+export function inLane(segs: readonly number[], x: number, z: number, r: number): boolean {
+  const reach = TUNING.traffic.laneHalf + r
+  for (let i = 0; i < segs.length; i += 4) {
+    const ax = segs[i]!, az = segs[i + 1]!, dx = segs[i + 2]! - ax, dz = segs[i + 3]! - az
+    const l2 = dx * dx + dz * dz
+    const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0
+    if (Math.hypot(ax + dx * t - x, az + dz * t - z) < reach) return true
+  }
+  return false
+}
+
+/** Dashes along a leg for the world map and later the minimap: [ax, az, bx, bz] every `dash` metres, alternating drawn and not. */
+export function legDashes(leg: Leg, dash = 12): [number, number, number, number][] {
+  const out: [number, number, number, number][] = []
+  for (let s = 0; s < leg.length; s += 2 * dash) {
+    const [ax, az] = pointAt(leg, s), [bx, bz] = pointAt(leg, Math.min(leg.length, s + dash))
+    out.push([ax, az, bx, bz])
+  }
+  return out
+}

@@ -1,0 +1,167 @@
+// The minimap (Q212): a round disc with the player's ship at the centre, heading up (or north up). Drawn with plain canvas 2D on LittleJS's mainContext.
+// CHEAP on purpose (it runs on phones): no ground-height calls. The ground comes from the world map's cached cell colours (src/sim/mapView.ts cellColors) and the fog from the
+// explored bits, each turned into a small canvas (one pixel per cell) only when it changes. A north-up SNAPSHOT canvas (ground + fog smoothed up to the disc's scale, the world's edge, the
+// dotted trade routes) is redrawn at most TUNING.minimap.refreshHz times a second and only when something changed (needsSnapshot, src/sim/minimapView.ts).
+// Every frame is then: clip to the disc, rotate, ONE drawImage offset by how far the ship moved since the snapshot, then the rim, the upright village houses, N, the arrows and the label.
+import { Color, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
+import { cellColors } from '../sim/mapView.ts'
+import type { Explored } from '../sim/explored.ts'
+import { needsSnapshot, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
+import { TUNING } from '../sim/tuning.ts'
+import type { MapRoute } from './map.ts'
+
+export interface MiniPoint { x: number; z: number; heading: number }
+/** The parts that only change when a village is found (asked for only when a snapshot is redrawn). */
+export interface MiniData { villages: readonly { cx: number; cz: number }[]; routes: readonly MapRoute[] }
+export interface MinimapArgs {
+  rect: MinimapRect
+  /** Never 'off' (the caller skips the call). */
+  mode: Exclude<MinimapMode, 'off'>
+  northUp: boolean
+  seed: number
+  dunesOnly: boolean
+  explored: Explored
+  /** Bumped by the game whenever new cells were revealed. */
+  fogVersion: number
+  /** Number of villages found (a change redraws the snapshot). */
+  found: number
+  ship: MiniPoint
+  /** Seconds (any clock that runs in real time). */
+  now: number
+  data: () => MiniData
+  /** Trade ships whose route is known (both villages found). */
+  traders: readonly MiniPoint[]
+  /** The world wind (m/s vector) when wind is on, else undefined. */
+  wind?: { dx: number; dz: number }
+}
+
+const FOG_RGB = [18, 20, 26] as const
+const canvas = (): HTMLCanvasElement => document.createElement('canvas')
+let groundCv: HTMLCanvasElement | undefined, groundFor: unknown
+let fogCv: HTMLCanvasElement | undefined, fogFor: Explored | undefined, fogBuilt = -1
+let snapCv: HTMLCanvasElement | undefined, snapKey: SnapshotKey | undefined, snapR = 0, snapPr = 0
+
+/** One pixel per cell, the cell's ground colour (rebuilt only when cellColors made a new grid). */
+function groundCanvas(cc: ReturnType<typeof cellColors>): HTMLCanvasElement {
+  if (groundCv && groundFor === cc) return groundCv
+  groundCv ??= canvas()
+  groundCv.width = groundCv.height = cc.n
+  const ctx = groundCv.getContext('2d')!, img = ctx.createImageData(cc.n, cc.n)
+  for (let i = 0; i < cc.n * cc.n; i++) {
+    img.data[i * 4] = cc.rgb[i * 3]! * 255; img.data[i * 4 + 1] = cc.rgb[i * 3 + 1]! * 255; img.data[i * 4 + 2] = cc.rgb[i * 3 + 2]! * 255; img.data[i * 4 + 3] = 255
+  }
+  ctx.putImageData(img, 0, 0)
+  groundFor = cc
+  return groundCv
+}
+/** One pixel per cell: opaque fog where unexplored, clear where explored (rebuilt when the game's fog version changes). */
+function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
+  if (fogCv && fogFor === ex && fogBuilt === version) return fogCv
+  fogCv ??= canvas()
+  fogCv.width = fogCv.height = ex.n
+  const ctx = fogCv.getContext('2d')!, img = ctx.createImageData(ex.n, ex.n)
+  for (let i = 0; i < ex.n * ex.n; i++) {
+    img.data[i * 4] = FOG_RGB[0]; img.data[i * 4 + 1] = FOG_RGB[1]; img.data[i * 4 + 2] = FOG_RGB[2]; img.data[i * 4 + 3] = ex.bits[i] ? 0 : 255
+  }
+  ctx.putImageData(img, 0, 0)
+  fogFor = ex; fogBuilt = version
+  return fogCv
+}
+
+const arrow = (ctx: CanvasRenderingContext2D, x: number, y: number, dirX: number, dirY: number, len: number, fill: string): void => {
+  const nx = -dirY, ny = dirX
+  ctx.beginPath()
+  ctx.moveTo(x + dirX * len, y + dirY * len)
+  ctx.lineTo(x - dirX * len * 0.7 + nx * len * 0.6, y - dirY * len * 0.7 + ny * len * 0.6)
+  ctx.lineTo(x - dirX * len * 0.3, y - dirY * len * 0.3)
+  ctx.lineTo(x - dirX * len * 0.7 - nx * len * 0.6, y - dirY * len * 0.7 - ny * len * 0.6)
+  ctx.closePath()
+  ctx.fillStyle = fill; ctx.fill()
+  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.stroke()
+}
+
+let villages: readonly { cx: number; cz: number }[] = [] // from the last snapshot (a found village redraws it)
+
+/** A little house (white walls, red roof, no name) centred at (x, y) screen px: always upright, whatever way the map is turned (Pavel, 2026-11-13). */
+const house = (ctx: CanvasRenderingContext2D, x: number, y: number): void => {
+  ctx.save()
+  ctx.translate(x, y + 2)
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5
+  ctx.fillRect(-4.5, -2, 9, 7); ctx.strokeRect(-4.5, -2, 9, 7)
+  ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(0, -8); ctx.lineTo(6, -2); ctx.closePath()
+  ctx.fillStyle = '#e63c32'; ctx.fill(); ctx.stroke()
+  ctx.restore()
+}
+
+/** Redraws the north-up snapshot centred on the ship: `side` css px square, `pr` backing pixels per css px, `s` px per metre. */
+function drawSnapshot(a: MinimapArgs, side: number, pr: number, range: number): void {
+  snapCv ??= canvas()
+  const px = Math.round(side * pr)
+  if (snapCv.width !== px || snapCv.height !== px) { snapCv.width = px; snapCv.height = px }
+  const ctx = snapCv.getContext('2d')!, s = a.rect.r / range, ex = a.explored, half = ex.size / 2
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.fillStyle = `rgb(${FOG_RGB[0]},${FOG_RGB[1]},${FOG_RGB[2]})`
+  ctx.fillRect(0, 0, snapCv.width, snapCv.height)
+  ctx.setTransform(pr * s, 0, 0, pr * s, pr * (side / 2 - a.ship.x * s), pr * (side / 2 - a.ship.z * s)) // world metres -> snapshot pixels
+  ctx.imageSmoothingEnabled = true
+  const ext = ex.n * ex.cell
+  ctx.drawImage(groundCanvas(cellColors(a.seed, a.dunesOnly, ex.size, ex.cell)), -half, -half, ext, ext)
+  ctx.drawImage(fogCanvas(ex, a.fogVersion), -half, -half, ext, ext) // the fog's soft edge comes from the smoothing
+  ctx.lineWidth = 2 / s; ctx.strokeStyle = 'rgba(255,255,255,0.55)'
+  ctx.strokeRect(-half, -half, ex.size, ex.size)
+  const reach = range * 1.6, near = (x: number, z: number): boolean => Math.abs(x - a.ship.x) < reach && Math.abs(z - a.ship.z) < reach
+  const d = a.data()
+  ctx.lineWidth = 1.6 / s; ctx.strokeStyle = 'rgba(255,255,255,0.75)'
+  ctx.beginPath()
+  for (const r of d.routes) for (const [ax, az, bx, bz] of r.dashes) if (near(ax, az) || near(bx, bz)) { ctx.moveTo(ax, az); ctx.lineTo(bx, bz) }
+  ctx.stroke()
+  villages = d.villages // the houses are drawn every frame, upright (house())
+}
+
+export function drawMinimap(a: MinimapArgs): void {
+  const { cx, cy, r } = a.rect, range = rangeOf(a.mode)
+  const side = Math.ceil(2 * r * 1.6), pr = Math.min(2, window.devicePixelRatio || 1), s = r / range
+  const cur: SnapshotKey = { range, fog: a.fogVersion, found: a.found, x: a.ship.x, z: a.ship.z, t: a.now }
+  if (!snapKey || snapR !== r || snapPr !== pr || needsSnapshot(snapKey, cur)) {
+    drawSnapshot(a, side, pr, range)
+    snapKey = cur; snapR = r; snapPr = pr
+  }
+  const theta = rotationOf(a.ship.heading, a.northUp), ctx = mainContext
+  ctx.save()
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip()
+  ctx.globalAlpha = TUNING.minimap.opacity
+  ctx.translate(cx, cy); ctx.rotate(theta)
+  ctx.drawImage(snapCv!, -side / 2 + (snapKey.x - a.ship.x) * s, -side / 2 + (snapKey.z - a.ship.z) * s, side, side)
+  ctx.restore()
+  // Rim: a dark outline and the white ring.
+  ctx.save()
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke()
+  ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke()
+  for (const v of villages) { // upright houses on the turned map (not shown beyond the disc)
+    const [mx, my] = worldToMini(v.cx, v.cz, a.ship.x, a.ship.z, theta, r, range)
+    if (Math.hypot(mx, my) < r - 8) house(ctx, cx + mx, cy + my)
+  }
+  // Trade ships (known routes) in range, then the player's arrow fixed at the centre.
+  for (const t of a.traders) {
+    const [mx, my] = worldToMini(t.x, t.z, a.ship.x, a.ship.z, theta, r, range)
+    if (Math.hypot(mx, my) > r - 5) continue
+    arrow(ctx, cx + mx, cy + my, Math.sin(theta - t.heading), -Math.cos(theta - t.heading), 5.5, '#ffb347')
+  }
+  arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, '#ffe640')
+  // Wind (only when it is on): a small blue arrow inside the rim at the bottom left, pointing the way the wind blows.
+  if (a.wind) {
+    const m = Math.hypot(a.wind.dx, a.wind.dz)
+    if (m > 0.01) {
+      const wx = a.wind.dx / m, wz = a.wind.dz / m, c = Math.cos(theta), n = Math.sin(theta)
+      arrow(ctx, cx - r * 0.62, cy + r * 0.62, wx * c - wz * n, wx * n + wz * c, 6, '#59a6ff')
+    }
+  }
+  // N on the rim.
+  const [nx, ny] = rimPoint(cx, cy, r, theta)
+  ctx.beginPath(); ctx.arc(nx, ny, 9, 0, Math.PI * 2)
+  ctx.fillStyle = 'rgba(10,12,18,0.8)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.stroke()
+  ctx.restore()
+  drawTextScreen('N', vec2(nx, ny), 13, new Color(1, 1, 1), 0, new Color(0, 0, 0), 'center')
+  drawTextScreen(`${range} m`, vec2(cx, cy + r - 13), 13, new Color(1, 1, 1, 0.9), 3, new Color(0, 0, 0), 'center')
+}

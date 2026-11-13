@@ -160,6 +160,26 @@ export const TUNING = {
     padRadius: 36,
     padBlend: 30,
   },
+  traffic: {
+    /** Traffic (Q213 stage 1, src/sim/routes.ts / traffic.ts): the model drawn, its scale (the model is 10.55 m long, so 15.8 m at 1.5) and how far from the player it is drawn (m; beyond that its instance is scaled to nothing). */
+    model: 'water/ship-cargo-a',
+    scale: 1.5,
+    viewRange: 700,
+    /** Cruise speed (m/s; the player's top is 28) and the length (m) at each end of a leg over which the ship eases from rest / to rest (constant acceleration). */
+    speed: 8,
+    ease: 40,
+    /** Seconds a ship waits at a berth: a random value in [waitMin, waitMax] per route end, fixed by the seed. */
+    waitMin: 20,
+    waitMax: 40,
+    /** Route planning (needs a world rebuild): grid cell (m), the clear water kept from islands, the rim and other villages (m), and the half-width of the lane (m) in which rocks and palms are not scattered (plus the prop's own radius). */
+    cell: 24,
+    islandMargin: 12,
+    laneHalf: 12,
+    /** The hull is three circles of this radius (m) at 0 and +- hullOffset m along the ship; they are in the collision hash only while the ship is within collideRange m of the player. */
+    hullRadius: 2.8,
+    hullOffset: 5.2,
+    collideRange: 40,
+  },
   collision: {
     /** Share of the ship's speed lost on a full-strength hit (impact speed >= fullImpact); weaker hits lose proportionally less. */
     speedLossOnHit: 0.5,
@@ -176,6 +196,8 @@ export const TUNING = {
     /** The hull is three circles along the ship: this radius, and the spacing from the middle to the bow and stern circles (m). Ship-medium is 4.8 m wide and 10.6 m long. */
     hullRadius: 2.2,
     hullSpacing: 3,
+    /** A hit by a trade ship counts once per contact: it counts again only after the ship has been clear of the hull for this many seconds (stops constant rumble while pinned). */
+    shipHitGap: 0.4,
     /** Impacts slower than this (m/s) are scrapes: no rumble. */
     rumbleMin: 0.8,
   },
@@ -257,6 +279,8 @@ export const TUNING = {
     mesaRadiusMax: 70,
     /** Kit cliff cubes are drawn cliffScale x their own size (one cube = 6 m = one tier). The bottom tier is mesaWidths cells wide (one is picked) and mesaDepthMin..Max deep; each tier above is one cell smaller on both sides and at the back and flush at the front (where the waterfall is), mesaTierMin..Max tiers. */
     cliffScale: 6,
+    /** A cell face of the mesa wall is this many x this many flush pieces (the top row is the grass-lipped cap): 3 = 2 m pieces. */
+    mesaWallSplit: 3,
     mesaWidths: [7, 9],
     /** A mesa on a tight spot (promoted from a smaller island, plateau down to mesaRadiusFloor m) takes these widths when none of the above fits. */
     mesaSmallWidths: [5, 7],
@@ -265,7 +289,7 @@ export const TUNING = {
     mesaDepthMax: 5,
     mesaTierMin: 2, // (the tiers are at most (width - 1) / 2: each one is two cells narrower)
     mesaTierMax: 3,
-    /** Waterfall panels stand this x the cliff scale outward of the cube face (no z-fighting). */
+    /** Every wall piece's flat back is buried this x the cube size inside the core's face (no gap at the seams). */
     mesaPanelOffset: 0.02,
     /** The solid circles along the bottom tier's outer faces: radius half a cube, one every half a cube, the centre this x the cube size inside the face (so a circle sticks out 0.067 cube at most and two neighbours leave no hole). */
     mesaCircleInset: 0.433,
@@ -307,6 +331,12 @@ export const TUNING = {
     slideStart: 1.5,
     /** Engine roar while a boost is held (debug mode: L1 + Cross / Triangle, or ` + B / L): strength (the afterburner is 0.55 x this, ludicrous 1 x), ramping up with speed. */
     boost: 0.9,
+  },
+  /** The minimap (Q212): a round disc with the player's ship at its centre. Ranges (m from the centre to the rim) for the near / mid / far settings, snapshot redraws per second at most, backdrop and ground opacity. */
+  minimap: {
+    ranges: { near: 150, mid: 300, far: 600 },
+    refreshHz: 8,
+    opacity: 0.85,
   },
   /** Touch controls (Q251). */
   touch: {

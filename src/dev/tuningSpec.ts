@@ -52,6 +52,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   one('daylight', 'stars', 0, 400, 1), one('daylight', 'starSize', 0.2, 3), one('daylight', 'sunSize', 4, 40), one('daylight', 'moonSize', 3, 30),
   one('lantern', 'lightRadius', 10, 160), one('lantern', 'lightIntensity', 0, 6), one('lantern', 'glowSize', 2, 20), one('lantern', 'litAt', 0, 0.8),
   one('gust', 'strength', 0, 12), one('gust', 'spacing', 100, 600), one('gust', 'speed', 2, 30), one('gust', 'width', 50, 400),
+  one('traffic', 'speed', 2, 20), one('traffic', 'laneHalf', 0, 30), one('traffic', 'viewRange', 100, 1500), // (the lane needs a world rebuild; a new speed moves the ship along the clock)
   one('village', 'baseHeight', 0, 10), one('village', 'padRadius', 20, 60), one('village', 'padBlend', 5, 60),
   one('collision', 'speedLossOnHit', 0, 1), one('collision', 'bounce', 0, 1), one('collision', 'fullImpact', 2, 20), one('collision', 'rumbleMin', 0.1, 4),
   one('collision', 'slideBelow', 0.5, 6), one('collision', 'molassesRange', 0, 20), one('collision', 'molassesNormal', 0, 20), one('collision', 'molassesTangent', 0, 3),

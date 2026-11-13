@@ -10,7 +10,7 @@ export interface CatalogEntry {
   /** All the model's parts as one mesh, tinted with the material colours, normalised. */
   mesh: Mesh
   footprint: ModelFootprint
-  /** The texture to draw this model's mesh with: the shared colormap for the pirate kit's models, undefined for the Nature Kit's (no texture, flat material colours). Drawing an untextured mesh WITH the colormap bound would tint it by whatever the colormap holds at its (meaningless) uvs. */
+  /** The texture to draw this model's mesh with: the shared colormap of its own folder (the pirate kit's models share one, the Watercraft Pack's `water/` models another: the two colormaps differ), undefined for the Nature Kit's (no texture, flat material colours). Drawing an untextured mesh WITH a colormap bound would tint it by whatever the colormap holds at its (meaningless) uvs. */
   texture: TextureInfo | undefined
 }
 
@@ -31,14 +31,17 @@ export async function loadCatalog(base: string, names: readonly string[]): Promi
   const models = await Promise.all(unique.map((n) => loadGLTF(modelUrl(base, n))))
   const entries = new Map<string, CatalogEntry>()
   let texture: TextureInfo | undefined
+  const folderTexture = new Map<string, TextureInfo>() // the first texture found in each folder (`water/x` is in `water`, `ship-medium` in ``)
   unique.forEach((name, i) => {
     const fp = MODEL_FOOTPRINTS[name]
     if (!fp) throw new Error(`no footprint for model ${name}: run node tools/measure-models.mjs`)
     const model = models[i]!
     model.transform(vec3(-(fp.min[0] + fp.max[0]) / 2, -fp.min[1], -(fp.min[2] + fp.max[2]) / 2))
-    // Textured models (the pirate kit) all share ONE colormap: use the first instance so they draw exactly as before; an untextured model (nature-*) gets none.
-    if (model.textureInfo) texture ??= model.textureInfo
-    entries.set(name, { name, mesh: model.mesh, footprint: fp, texture: model.textureInfo ? texture : undefined })
+    // The textured models of one folder (the pirate kit at the top, the Watercraft Pack in water/) share ONE colormap: use the first instance of the folder so they draw exactly as before; an untextured model (nature-*) gets none.
+    const folder = name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : ''
+    if (model.textureInfo && !folderTexture.has(folder)) folderTexture.set(folder, model.textureInfo)
+    if (model.textureInfo && folder === '') texture ??= model.textureInfo
+    entries.set(name, { name, mesh: model.mesh, footprint: fp, texture: model.textureInfo ? folderTexture.get(folder) : undefined })
   })
   return {
     texture,

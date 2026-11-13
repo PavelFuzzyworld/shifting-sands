@@ -35,6 +35,30 @@ export interface Village {
   dock: { x: number; z: number; heading: number }
   /** Centre of the gate on the outside of the wall. */
   gate: { x: number; z: number }
+  /** Where a trade ship moors (Q213): see `berthOf`. */
+  berth: Berth
+}
+
+/** The trade ship's mooring: its centre, the sim heading it lies at (along the across axis, facing +a, the way it leaves), and the points 50 m before and after it on that line (it arrives from `entry`, leaves toward `exit`, and never reverses). */
+export interface Berth {
+  x: number
+  z: number
+  heading: number
+  entry: { x: number; z: number }
+  exit: { x: number; z: number }
+}
+
+/** How far (m) the berth's entry and exit points lie from the berth along the ship. */
+export const BERTH_LEAD = 50
+/** The berth is this far out on the harbor side: 7.6 m beyond the end of the player's pier (b = 28.4), about 12 m from the dock spot (b = 24), still on the flat pad. */
+const BERTH_B = 36
+
+/** Pure geometry from the village's place and harbor direction (no random numbers: nothing else in the village moves when it changes). */
+export function berthOf(cx: number, cz: number, harbor: readonly [number, number]): Berth {
+  const [hx, hz] = harbor
+  const rx = -hz, rz = hx // across axis
+  const x = cx + BERTH_B * hx, z = cz + BERTH_B * hz
+  return { x, z, heading: Math.atan2(-rx, -rz), entry: { x: x - rx * BERTH_LEAD, z: z - rz * BERTH_LEAD }, exit: { x: x + rx * BERTH_LEAD, z: z + rz * BERTH_LEAD } }
 }
 
 /** The home village sits here. The harbor faces south-south-east (the way the ship comes from), exactly at right angles to the
@@ -125,7 +149,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   const [gx, gz] = at(0, HALF + 1.8)
   // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
   const heading = Math.atan2(-hx, -hz)
-  return { cx, cz, harbor, placements, colliders, lanterns, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz } }
+  return { cx, cz, harbor, placements, colliders, lanterns, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor) }
 }
 
 /** The home village for a seed. */

@@ -1,6 +1,7 @@
 // Player settings (M2 slice 6, the pause menu): rumble on / off and strength, inverted vertical look, the controls panel shown or hidden, the ship's lanterns (auto / on / off).
 // Saved in localStorage as one JSON entry; every storage call is wrapped like src/mapStore.ts (private windows, blocked storage and
 // full quotas just mean the defaults are used and nothing is saved). encode / decode are pure and tested (test/settings.test.ts).
+import { DEFAULT_MINIMAP_MODE, parseMinimapMode, type MinimapMode } from './sim/minimapView.ts'
 import { DEFAULT_LANTERN_MODE, parseLanternMode, type LanternMode } from './sim/shipLanterns.ts'
 
 export interface Settings {
@@ -16,11 +17,15 @@ export interface Settings {
   shipLanterns: LanternMode
   /** Touch: steer by tilting the phone (Q251 stage 2); off by default. */
   tiltSteering: boolean
+  /** The minimap (Q212): off, or its range near / mid / far (150 / 300 / 600 m). Old saved data has none and gets 'mid'. */
+  minimap: MinimapMode
+  /** The minimap keeps north up instead of turning with the ship's heading. */
+  minimapNorthUp: boolean
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -43,6 +48,8 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if (typeof r.invertY === 'boolean') out.invertY = r.invertY
   if (typeof r.showControls === 'boolean') out.showControls = r.showControls
   if (typeof r.tiltSteering === 'boolean') out.tiltSteering = r.tiltSteering
+  if (typeof r.minimapNorthUp === 'boolean') out.minimapNorthUp = r.minimapNorthUp
+  if ('minimap' in r) out.minimap = parseMinimapMode(r.minimap)
   if ('shipLanterns' in r) out.shipLanterns = parseLanternMode(r.shipLanterns)
   return out
 }

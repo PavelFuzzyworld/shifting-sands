@@ -6,7 +6,7 @@ import { TUNING } from './tuning.ts'
 import { forward } from './axes.ts'
 import type { ShipState } from './shipPhysics.ts'
 
-export type ColliderKind = 'wall' | 'tower' | 'house' | 'dock' | 'prop' | 'rock' | 'palm'
+export type ColliderKind = 'wall' | 'tower' | 'house' | 'dock' | 'prop' | 'rock' | 'palm' | 'ship'
 
 export interface Collider {
   x: number
@@ -19,6 +19,9 @@ export interface Collider {
   /** Pulls the camera in (`freeFraction`) whatever its radius: the mesa's 3 m face circles. Everything else occludes only by radius (`minRadius`): tents, log stacks, the obelisk and small boulders do not. */
   occludes?: boolean
   group?: number
+  /** A moving collider (a trade ship's hull circle, Q213): its velocity (m/s). The ship's hit uses its velocity RELATIVE to this one, so a ship ramming a stopped player still pushes it out and counts as a hit. Unset = at rest. */
+  vx?: number
+  vz?: number
 }
 
 export interface ColliderHash {
@@ -81,6 +84,13 @@ export function removeColliders(h: ColliderHash, colliders: readonly Collider[])
 /** `base` with `extra` searched too (neither is changed): the villages' hash plus the streaming props' hash. */
 export const layered = (base: ColliderHash | undefined, extra: ColliderHash): ColliderHash => (base ? { ...base, extra } : extra)
 
+/** Several hashes searched as one, first to last (e.g. villages, streamed props, the trade ships near the player); missing ones are skipped. Undefined if there are none. */
+export function chained(...hashes: (ColliderHash | undefined)[]): ColliderHash | undefined {
+  let out: ColliderHash | undefined
+  for (let i = hashes.length - 1; i >= 0; i--) { const h = hashes[i]; if (h) out = out ? layered(h, out) : h }
+  return out
+}
+
 /** Colliders whose cells touch the circle (x, z, r): candidates, each once; the caller tests the exact overlap. */
 export function nearby(h: ColliderHash, x: number, z: number, r: number): Collider[] {
   const out = new Set<Collider>()
@@ -111,12 +121,16 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60): number 
   const broken: Collider[] = []
   s.broken = broken
   const speed0 = Math.hypot(s.vx, s.vz)
+  if (s.shipCool) s.shipCool = Math.max(0, s.shipCool - dt)
+  let shipImpact = 0, shipContact = false
   const breaks = speed0 + (s.shed ?? 0) >= TUNING.trees.breakSpeed // decided once per tick; the speed still pending to be shed counts, so a palm in a burst never turns solid halfway
-  for (let pass = 0; pass < 3; pass++) {
+  let passes = 3
+  for (let pass = 0; pass < passes; pass++) {
     let moved = false
     for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
       const cx = s.x + fx * off, cz = s.z + fz * off
       const near = nearby(h, cx, cz, C.hullRadius)
+      if (near.some((o) => o.kind === 'ship')) { passes = 8; near.sort((p, q) => +(p.kind === 'ship') - +(q.kind === 'ship')) } // pinned between a ship and something static: more passes, and the ship is resolved last so it wins cleanly (the static one is only overlapped by what does not fit)
       for (const o of near) {
         const dx = cx - o.x, dz = cz - o.z
         const d = Math.hypot(dx, dz), reach = C.hullRadius + o.r
@@ -145,23 +159,43 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60): number 
         s.x += nx * pen
         s.z += nz * pen
         moved = true
-        const vn = s.vx * nx + s.vz * nz
+        const ovx = o.vx ?? 0, ovz = o.vz ?? 0 // a moving collider (a trade ship): the hit is by the velocity relative to it
+        const vn = (s.vx - ovx) * nx + (s.vz - ovz) * nz
+        if (o.kind === 'ship') { shipContact = true; if (vn < 0) shipImpact = Math.max(shipImpact, -vn) }
         if (vn < 0) {
-          impact = Math.max(impact, -vn)
+          if (o.kind !== 'ship') impact = Math.max(impact, -vn)
           // Sliding (Q229): only the speed INTO the rock is removed. A scrape (impact under slideBelow) is a pure slide: no bounce, nothing lost along the
           // rock; the bounce and the share shed fade in up to full at twice slideBelow, then follow the impact as before.
           const hard = Math.min(1, Math.max(0, (-vn - C.slideBelow) / C.slideBelow))
           s.vx -= (1 + C.bounce * hard) * vn * nx
           s.vz -= (1 + C.bounce * hard) * vn * nz
           const keep = 1 - C.speedLossOnHit * Math.min(1, -vn / C.fullImpact) * hard
-          s.vx *= keep
-          s.vz *= keep
+          s.vx = ovx + (s.vx - ovx) * keep
+          s.vz = ovz + (s.vz - ovz) * keep
         }
         break // the circle moved: re-test it against the rest on the next pass
       }
     }
     if (!moved) break
   }
+  if (shipContact) { // pinned between a ship and something static: the ship has the last word, so the hull is never left inside it (the static obstacle is overlapped by what does not fit)
+    for (let k = 0; k < 4; k++)
+      for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
+        const cx = s.x + fx * off, cz = s.z + fz * off
+        for (const o of nearby(h, cx, cz, C.hullRadius)) {
+          if (o.kind !== 'ship') continue
+          const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz), reach = C.hullRadius + o.r
+          if (d >= reach) continue
+          const nx = d > 1e-6 ? dx / d : -fx, nz = d > 1e-6 ? dz / d : -fz
+          s.x += nx * (reach - d); s.z += nz * (reach - d)
+        }
+      }
+  }
+  // A ship hit is reported once per contact, and the bounces off a wall or rock that follow it (pinned) are part of the same contact: nothing more is reported until shipHitGap seconds after the last contact.
+  if (shipContact) {
+    impact = s.shipCool ? 0 : Math.max(impact, shipImpact)
+    s.shipCool = Math.max(s.shipCool ?? 0, C.shipHitGap)
+  } else if (s.shipCool) impact = 0
   if (C.molassesRange > 0) molasses(h, s, dt)
   return impact
 }
@@ -201,7 +235,7 @@ export function freeFraction(h: ColliderHash, sx: number, sy: number, sz: number
   let best = 1
   for (let layer: ColliderHash | undefined = h; layer; layer = layer.extra)
     for (const o of layer.all) {
-      if ((o.r < minRadius && !o.occludes) || o.kind === 'palm') continue // Q241 stage 3: the mesa's cube circles are 3 m but flagged `occludes`
+      if ((o.r < minRadius && !o.occludes) || o.kind === 'palm' || o.kind === 'ship') continue // Q241 stage 3: the mesa's cube circles are 3 m but flagged `occludes`
       const fx = sx - o.x, fz = sz - o.z, R = o.r + margin
       const b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R
       const disc = b * b - 4 * a * c

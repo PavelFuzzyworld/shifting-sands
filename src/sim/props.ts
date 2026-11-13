@@ -13,6 +13,7 @@ import { addColliders, buildHash, removeColliders, type Collider, type ColliderH
 import { CAMP_MODELS, getIslands, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
+import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { applyFelled } from './trees.ts'
 import { hashString, stream } from './rng.ts'
 import { heightAt, plainDunes } from './terrain.ts'
@@ -34,7 +35,7 @@ const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
   kitRock: KIT_ROCK_MODELS,
   kitDecor: [...KIT_DECOR_MODELS, ...WOODED_DECOR_MODELS, CAMP_MODELS.fire, CAMP_MODELS.fence, ...SPIRE_CACTUS_MODELS, MESA_MODELS.crops].filter((m, i, a) => a.indexOf(m) === i),
   kitSolid: [CAMP_MODELS.tent, CAMP_MODELS.logs, MESA_MODELS.statue],
-  kitCliff: [MESA_MODELS.block, MESA_MODELS.wall, MESA_MODELS.wallStone, MESA_MODELS.fall, MESA_MODELS.fallTop, MESA_MODELS.cave, MESA_MODELS.steps, MESA_MODELS.river, MESA_MODELS.pool, MESA_MODELS.rock, MESA_MODELS.stoneA, MESA_MODELS.stoneB],
+  kitCliff: [MESA_MODELS.block, MESA_MODELS.face, MESA_MODELS.faceStone, MESA_MODELS.wall, MESA_MODELS.wallStone, MESA_MODELS.fall, MESA_MODELS.fallTop, MESA_MODELS.cave, MESA_MODELS.caveStone, MESA_MODELS.steps, MESA_MODELS.river, MESA_MODELS.pool, MESA_MODELS.rock, MESA_MODELS.stoneA],
 }
 /** Placement order: large first. */
 const ORDER: readonly PropKind[] = ['rocks', 'rocksSand', 'palm', 'patchSand', 'patchGrass', 'grass']
@@ -128,6 +129,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const taken: { x: number; z: number; r: number }[] = []
   const w = [0, 0, 0, 0]
   const islands = plainDunes() ? [] : getIslands(seed) // a scene's plain-dunes override has no islands (heightAt skips them too)
+  // Trade-ship lanes (Q213): no rocks or palms scattered within laneHalf + their own radius of a route (islands are kept clear of by the route itself; the village berths lie on flat, prop-free pads).
+  const lanes = plainDunes() ? [] : laneSegments(getRoutes(seed), x0, z0, x0 + T, z0 + T, TUNING.traffic.laneHalf + 100)
   /** Puts a prop on the ground and, if it is solid, its collider (shared by the scatter and the islands' own props). */
   /** `ip` (an island's own prop) may carry a `y` (the model's bottom, exact: the mesa's cubes and what stands on its tiers; no collider of its own then) and ready-made `circles` with their `top` and `group`. */
   const commit = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, ip?: IslandProp): void => {
@@ -193,6 +196,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       for (let b = 0; b < BIOMES.length; b++) dens += w[b]! * (d[b]![ki] ?? 0)
       if (pick * dmax >= dens) continue
       if (!isClear(x, z, r, centres, islands)) continue
+      if (lanes.length && kind !== 'grass' && !kind.startsWith('patch') && inLane(lanes, x, z, r)) continue // a lane stays open for the ships (grass and patches are not solid: they stay)
       if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue
       taken.push({ x, z, r })
       commit(model, kind, x, z, yaw, scale)

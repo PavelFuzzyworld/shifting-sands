@@ -19,7 +19,7 @@ export function registerTweakables(scenes: { name: string; go: () => void }[], r
       group = s.group
       tweakDivider(group)
       // The terrain is built in chunks when they come into view, so a changed terrain value needs them rebuilt (and the world: villages, pads).
-      if (group === 'terrain' || group === 'biome' || group === 'world' || group === 'village' || group === 'props') tweakButton(`Rebuild terrain and world (${group})`, rebuildTerrain)
+      if (group === 'terrain' || group === 'biome' || group === 'world' || group === 'village' || group === 'props' || group === 'traffic') tweakButton(`Rebuild terrain and world (${group})`, rebuildTerrain)
     }
     const a = accessor(s.key)
     // The plugin changes a field of an object by name; a tiny facade per value lets it reach array elements too.

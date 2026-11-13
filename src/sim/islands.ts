@@ -108,8 +108,8 @@ export const WOODED_ROCK_MODELS = ['nature-rock_largeB'] as const
 export const CAMP_MODELS = { tent: 'nature-tent_detailedOpen', fire: 'nature-campfire_stones', logs: 'nature-log_stack', fence: 'nature-fence_simple' } as const
 export const SPIRE_DECOR_MODELS = ['nature-plant_bush', 'nature-plant_bushLarge', 'nature-grass_large'] as const
 export const SPIRE_CACTUS_MODELS = ['nature-cactus_short', 'nature-cactus_tall'] as const
-/** Stage 3 (Q241): the mesa island uses exactly these 16 models: a cube core per cell (only its grass top shows), grass-topped wall pieces (orange earth, grey stone), the waterfall (grey stone), a cave, the terrace steps, the river tile and pool, three boulders (an orange spire rock, two grey stones), corn, a pine, a round tree and the obelisk. */
-export const MESA_MODELS = { block: 'nature-cliff_block_rock', wall: 'nature-cliff_top_rock', wallStone: 'nature-cliff_top_stone', fall: 'nature-cliff_waterfall_stone', fallTop: 'nature-cliff_waterfallTop_stone', cave: 'nature-cliff_cave_rock', steps: 'nature-cliff_steps_rock', river: 'nature-ground_riverStraight', pool: 'nature-ground_riverEnd', rock: 'nature-rock_tallA', stoneA: 'nature-stone_largeB', stoneB: 'nature-stone_tallC', crops: 'nature-crops_cornStageC', pine: 'nature-tree_pineTallB', tree: 'nature-tree_oak', statue: 'nature-statue_obelisk' } as const
+/** Stage 3 (Q241): the mesa island uses exactly these 18 models: a cube core per cell (only its grass top shows), mesaWallSplit x mesaWallSplit flush wall pieces per cell face (lined face below, the same with a grass lip on the top row where open air is above; orange earth or grey stone: 4 models), the waterfall (sand walls, blue water; plain and top-tier variant), a cave (earth and stone variant), the terrace steps, the river tile and pool, two boulders (an orange spire rock, a grey stone), corn, a pine, a round tree and the obelisk. */
+export const MESA_MODELS = { block: 'nature-cliff_block_rock', wall: 'nature-cliff_top_rock', wallStone: 'nature-cliff_top_stone', face: 'nature-cliff_rock', faceStone: 'nature-cliff_stone', fall: 'nature-cliff_waterfall_rock', fallTop: 'nature-cliff_waterfallTop_rock', cave: 'nature-cliff_cave_rock', caveStone: 'nature-cliff_cave_stone', steps: 'nature-cliff_steps_rock', river: 'nature-ground_riverStraight', pool: 'nature-ground_riverEnd', rock: 'nature-rock_tallA', stoneA: 'nature-stone_largeB', crops: 'nature-crops_cornStageC', pine: 'nature-tree_pineTallB', tree: 'nature-tree_oak', statue: 'nature-statue_obelisk' } as const
 /** The width of the hull (m): the spires are kept hull + TUNING.islands.spireClearance apart. */
 export const HULL_WIDTH = 4.4
 
@@ -357,12 +357,21 @@ export function islandProps(isl: Island): IslandProp[] {
     const group = hashString(`mesa,${isl.index},${isl.x},${isl.z}`)
     const midOf = (t: number): number => (Wt(t) - 1) / 2 // the waterfall's column (the middle one) in every tier: W is odd and shrinks by 2
     // THE CLIFF. Per tier, per cell: a cube CORE (only its grass top shows) with its circles on the bottom tier (each cube's y is the bottom of the model, its tier's floor), and over every exposed face a WALL
-    // piece (cliff_top: lined earth or grey stone wall with a grass lip, standing proud of the core by mesaPanelOffset x cube so it never z-fights; two walls overlap at a corner). The waterfall panels
-    // are the wall pieces of the front's middle three columns (all tiers, pale stone round them); caves replace a wall piece or two; one staircase (cliff_steps, rising 6 m) climbs from tier 1's left terrace to tier 2's top.
-    const wallAt = (model: string, c: { x: number; z: number }, nx: number, nz: number, floor: number, t: number, role: IslandProp['role'], extra = 0): void => {
-      const off = s / 2 - MODEL_FOOTPRINTS[model]!.size[2] * s / 2 + (K.mesaPanelOffset + extra) * s // the view centres the model's box: its outer side lands a little proud of the cube's face
-      out.push({ model, kind: 'kitCliff', x: c.x + nx * off, z: c.z + nz * off, yaw: Math.atan2(nx, nz), scale: s, role, y: floor, tier: t })
+    // pieces (see wallCell: flush, flat back against the core's face buried mesaPanelOffset x cube, carved side out; at an outer corner each wall stops at the core's edge, leaving a notch of a few decimetres). The waterfall is ONE panel a tier in the front's
+    // middle (river) column; caves replace a wall piece or two (same material as the cells round them); one staircase (cliff_steps, rising 6 m) climbs from tier 1's left terrace to tier 2's top.
+    const wallAt = (model: string, c: { x: number; z: number }, nx: number, nz: number, floor: number, t: number, role: IslandProp['role'], scale = s, along = 0): void => {
+      const off = s / 2 + MODEL_FOOTPRINTS[model]!.size[2] * scale / 2 - K.mesaPanelOffset * s // the view centres the model's box: its flat back sits against the core's face (buried mesaPanelOffset x cube so no gap shows at the seams) and its carved face stands out
+      out.push({ model, kind: 'kitCliff', x: c.x + nx * off - nz * along, z: c.z + nz * off + nx * along, yaw: Math.atan2(nx, nz) + Math.PI, scale, role, y: floor, tier: t }) // + PI: the kit's slab is flat on its +Z side and carved on its -Z side, so the carved face looks outward (Pavel, 2026-11-13)
     }
+    // A wall cell (one face of one cube) is mesaWallSplit x mesaWallSplit small pieces, all flush (Q257; the kit's pieces are made to match): the lower rows are cliff_rock / cliff_stone (lined face); the top row is cliff_top (the same face with a grass lip) ONLY
+    // where open air is above it; where a higher tier stands on this cell the top row is the plain face too, so no grass lip shows in the middle of a cliff.
+    const wallCell = (stone: boolean, lip: boolean, c: { x: number; z: number }, nx: number, nz: number, floor: number, t: number): void => {
+      const face = stone ? MESA_MODELS.faceStone : MESA_MODELS.face, cap = lip ? (stone ? MESA_MODELS.wallStone : MESA_MODELS.wall) : face
+      const n = K.mesaWallSplit, sub = s / n // n x n pieces a cell face: columns across, rows up (the top row is the cap)
+      for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) wallAt(row === n - 1 ? cap : face, c, nx, nz, floor + row * sub, t, 'wall', sub, (col - (n - 1) / 2) * sub)
+    }
+    // Is cell (i, j) of tier t carrying a cell of tier t + 1? (each tier: one cell less at both sides and at the back, flush at the front, so (i, j) sits under (i, j - 1))
+    const covered = (t: number, i: number, j: number): boolean => t < N && i < Dt(t + 1) && j >= 1 && j - 1 < Wt(t + 1)
     const faces: { c: { x: number; z: number }; nx: number; nz: number; t: number }[] = [] // every exposed wall face (the boulders stick out of these)
     for (let t = 1; t <= N; t++)
       for (let i = 0; i < Dt(t); i++)
@@ -382,11 +391,12 @@ export function islandProps(isl: Island): IslandProp[] {
             if (!exposed || (t === 2 && j === 0 && i === 1 && nx === -rx && nz === -rz)) continue // (tier 2's left wall has a gap where the steps come up)
             const front = nx === fx && nz === fz, dj = j - midOf(t)
             faces.push({ c, nx, nz, t })
-            // draw every random number whatever is chosen
-            const stoneRoll = rng(), depthRoll = rng() * 0.05
-            if (front && Math.abs(dj) <= 1) wallAt(t === N ? MESA_MODELS.fallTop : MESA_MODELS.fall, c, nx, nz, floor, t, 'fall')
-            else if (t === 1 && ((front && dj === 2) || (nx === -rx && nz === -rz && i === 1))) wallAt(MESA_MODELS.cave, c, nx, nz, floor, t, 'wall', depthRoll)
-            else wallAt(front && Math.abs(dj) <= 2 || stoneRoll < 0.3 ? MESA_MODELS.wallStone : MESA_MODELS.wall, c, nx, nz, floor, t, 'wall', depthRoll)
+            const stone = front && Math.abs(dj) <= 2 || rng() < 0.3 // pale grey round the waterfall, 30 % elsewhere
+            const lip = !covered(t, i, j)
+            // THE WATERFALL: ONE cell wide, the river's column (dj = 0), one full-size panel per tier (water between two walls); the grass-lipped one only on the top tier, where the river arrives.
+            if (front && dj === 0) wallAt(lip ? MESA_MODELS.fallTop : MESA_MODELS.fall, c, nx, nz, floor, t, 'fall')
+            else if (t === 1 && ((front && dj === 2) || (nx === -rx && nz === -rz && i === 1))) wallAt(stone ? MESA_MODELS.caveStone : MESA_MODELS.cave, c, nx, nz, floor, t, 'wall') // a cave of the same material as the cells round it
+            else wallCell(stone, lip, c, nx, nz, floor, t)
           }
         }
     // THE RIVER: on the top tier from the back (a spring: the end tile) to the waterfall's edge; from the foot across the plateau to a pool (the end tile, turned toward the cliff).
@@ -417,7 +427,7 @@ export function islandProps(isl: Island): IslandProp[] {
     if (N === 3) pines(2, [Wt(2) - 1, 0], 3)
     pines(N, range(0, midOf(N) - 1).concat(range(midOf(N) + 1, Wt(N) - 1)), 4)
     // BOULDERS: random rocks and grey stones stick out of the walls (any tier, partly in the wall) and out of the ground at the foot (partly buried); no colliders (they lean against the wall, inside the ship's stopping distance).
-    const boulders = [MESA_MODELS.rock, MESA_MODELS.stoneA, MESA_MODELS.stoneB]
+    const boulders = [MESA_MODELS.rock, MESA_MODELS.stoneA]
     const wallRocks = K.mesaWallRocksMin + Math.floor(rng() * (K.mesaWallRocksMax - K.mesaWallRocksMin + 1))
     for (let n = 0; n < wallRocks; n++) {
       const f = faces[Math.floor(rng() * faces.length)]!, model = boulders[Math.floor(rng() * boulders.length)]!, sc = (3 + rng() * 3) * (model === MESA_MODELS.rock ? 0.6 : 1), along = (rng() - 0.5) * s * 0.8, out0 = 0.1 + rng() * 0.5, lift = 0.5 + rng() * (s - 1.5), yaw = rng() * Math.PI * 2

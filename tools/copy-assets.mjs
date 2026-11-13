@@ -7,6 +7,7 @@ import { join } from 'node:path'
 const KENNEY = process.env.KENNEY_DIR ?? join(homedir(), 'code/kenney')
 const PIRATE = join(KENNEY, 'kenney_pirate-kit')
 const NATURE = join(KENNEY, 'kenney_nature-kit')
+const WATER = join(KENNEY, 'kenney_watercraft-pack')
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -37,8 +38,11 @@ const NATURE_MODELS = [
   // Stage 2 (Q241): the wooded island's camp and mushrooms, the spires island's cactus
   'mushroom_redGroup', 'tent_detailedOpen', 'campfire_stones', 'log_stack', 'fence_simple', 'cactus_short', 'cactus_tall',
   // Stage 3 (Q241): the mesa island (grass-topped wall pieces over cube cores, waterfall, cave, steps, river tiles, crops, statue, grey stones)
-  'cliff_block_rock', 'cliff_top_rock', 'cliff_top_stone', 'cliff_waterfall_stone', 'cliff_waterfallTop_stone', 'cliff_cave_rock', 'cliff_steps_rock', 'ground_riverStraight', 'ground_riverEnd', 'crops_cornStageC', 'statue_obelisk', 'stone_largeB', 'stone_tallC',
+  'cliff_block_rock', 'cliff_rock', 'cliff_stone', 'cliff_top_rock', 'cliff_top_stone', 'cliff_waterfall_rock', 'cliff_waterfallTop_rock', 'cliff_cave_stone', 'cliff_cave_rock', 'cliff_steps_rock', 'ground_riverStraight', 'ground_riverEnd', 'crops_cornStageC', 'statue_obelisk', 'stone_largeB',
 ]
+
+// Watercraft Pack models (Q213 traffic): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).
+const WATER_MODELS = ['ship-cargo-a']
 
 mkdirSync('public/assets/models', { recursive: true })
 mkdirSync('public/assets/licenses', { recursive: true })
@@ -53,6 +57,14 @@ for (const m of NATURE_MODELS) {
   copyFileSync(from, `public/assets/models/nature-${m}.glb`)
 }
 copyFileSync(join(NATURE, 'License.txt'), 'public/assets/licenses/kenney-nature-kit.txt')
+mkdirSync('public/assets/models/water/Textures', { recursive: true })
+for (const m of WATER_MODELS) {
+  const from = join(WATER, 'Models/GLB format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/water/${m}.glb`)
+}
+copyFileSync(join(WATER, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/water/Textures/colormap.png')
+copyFileSync(join(WATER, 'License.txt'), 'public/assets/licenses/kenney-watercraft-pack.txt')
 mkdirSync('public/assets/models/Textures', { recursive: true })
 // The .glb files reference Textures/colormap.png beside them.
 copyFileSync(join(PIRATE, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/Textures/colormap.png')
@@ -87,6 +99,12 @@ Source: \`kenney_nature-kit/Models/GLTF format/\`, each copied as \`nature-<name
 
 ${NATURE_MODELS.map((m) => `- nature-${m}.glb`).join('\n')}
 
+## Kenney Watercraft Pack 2.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-watercraft-pack.txt\`.
+Source: \`kenney_watercraft-pack/Models/GLB format/\`, each copied as \`water/<name>.glb\` beside its own \`water/Textures/colormap.png\` (a different colormap from the pirate kit's). Files used (${WATER_MODELS.length}), in \`public/assets/models/water/\`:
+
+${WATER_MODELS.map((m) => `- water/${m}.glb`).join('\n')}
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:
 
@@ -97,4 +115,4 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 
 Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).
 `)
-console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} models, ${GLYPHS.length} glyphs`)
+console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} models, ${GLYPHS.length} glyphs`)

@@ -1,0 +1,53 @@
+// The minimap's maths (Q212): the range modes and how they cycle, the world <-> disc transforms, the rotation (heading up by default, north up as a setting),
+// the rim point of "N", where the disc goes on a desktop screen, and the rule for when the cached snapshot must be redrawn. Pure: the drawing is src/ui/minimap.ts,
+// the touch placement is src/input/touch.ts (touchMinimapRect).
+// Orientation as in the world map: north is -z (up on a north-up disc), east is +x; a ship with heading psi faces (-sin psi, -cos psi).
+import { TUNING } from './tuning.ts'
+
+export type MinimapMode = 'off' | 'near' | 'mid' | 'far'
+export const MINIMAP_MODES: readonly MinimapMode[] = ['off', 'near', 'mid', 'far']
+export const DEFAULT_MINIMAP_MODE: MinimapMode = 'mid'
+
+/** Pad D-pad right / keyboard V: near -> mid -> far -> off -> near. */
+export const nextMinimapMode = (m: MinimapMode): MinimapMode => (m === 'near' ? 'mid' : m === 'mid' ? 'far' : m === 'far' ? 'off' : 'near')
+/** Touch tap on the disc: near -> mid -> far -> near (never off; the pause menu switches it off). */
+export const nextTapMode = (m: MinimapMode): MinimapMode => (m === 'near' ? 'mid' : m === 'mid' ? 'far' : 'near')
+/** Pause menu value row: off, near, mid, far, wrapping; `dir` -1 or +1. */
+export const stepMinimapMode = (m: MinimapMode, dir: number): MinimapMode => MINIMAP_MODES[(MINIMAP_MODES.indexOf(m) + Math.sign(dir) + MINIMAP_MODES.length) % MINIMAP_MODES.length]!
+/** Anything that is not one of the four words (old saves, garbage) gives the default. */
+export const parseMinimapMode = (v: unknown): MinimapMode => (MINIMAP_MODES.includes(v as MinimapMode) ? (v as MinimapMode) : DEFAULT_MINIMAP_MODE)
+
+/** Metres from the centre to the rim (0 = off). */
+export const rangeOf = (m: MinimapMode): number => (m === 'off' ? 0 : TUNING.minimap.ranges[m])
+
+/** The angle (rad) the north-up world is turned clockwise on screen: the heading puts the bow straight up (canvas rotate(a): (x, y) -> (x cos a - y sin a, x sin a + y cos a); the forward vector (-sin h, -cos h) lands on (0, -1) when a = h). North up: 0. */
+export const rotationOf = (heading: number, northUp: boolean): number => (northUp ? 0 : heading)
+
+/** World point -> offset (px) from the disc's centre, for a disc showing `range` m out to its radius `R` px, centred on the player (px, pz), turned by `theta`. */
+export function worldToMini(x: number, z: number, px: number, pz: number, theta: number, R: number, range: number): [number, number] {
+  const s = R / range, dx = (x - px) * s, dz = (z - pz) * s, c = Math.cos(theta), n = Math.sin(theta)
+  return [dx * c - dz * n, dx * n + dz * c]
+}
+/** The inverse of worldToMini. */
+export function miniToWorld(mx: number, my: number, px: number, pz: number, theta: number, R: number, range: number): [number, number] {
+  const s = range / R, c = Math.cos(theta), n = Math.sin(theta)
+  return [px + (mx * c + my * n) * s, pz + (-mx * n + my * c) * s]
+}
+/** Where north is on the rim: the centre (cx, cy) plus the rim direction of world (0, -1) after the rotation `theta`. */
+export const rimPoint = (cx: number, cy: number, R: number, theta: number): [number, number] => [cx + Math.sin(theta) * R, cy - Math.cos(theta) * R]
+
+export interface MinimapRect { cx: number; cy: number; r: number }
+/** Desktop: the disc under the clock at the top right; radius 0.13 H clamped to 70..110 px. */
+export function desktopMinimapRect(W: number, H: number): MinimapRect {
+  const r = Math.max(70, Math.min(110, 0.13 * H))
+  return { cx: W - 16 - r, cy: 124 + r, r }
+}
+
+/** What the cached snapshot was drawn for. */
+export interface SnapshotKey { range: number; fog: number; found: number; x: number; z: number; t: number }
+/** True when the snapshot (a north-up picture centred on the ship at the time it was drawn) must be redrawn: none yet; the range or the found villages changed (at once); or the refresh interval has passed AND the explored cells changed or the ship moved more than 0.15 R px since (the live frame offsets the picture by the ship's movement, so it only needs to catch up). */
+export function needsSnapshot(prev: SnapshotKey | undefined, cur: SnapshotKey): boolean {
+  if (!prev || prev.range !== cur.range || prev.found !== cur.found) return true
+  if (cur.t - prev.t < 1 / TUNING.minimap.refreshHz) return false
+  return prev.fog !== cur.fog || Math.hypot(cur.x - prev.x, cur.z - prev.z) > 0.15 * cur.range
+}

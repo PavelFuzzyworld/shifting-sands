@@ -101,6 +101,16 @@ describe('ship lanterns', () => {
     for (let t = 0; t < 20; t += 0.1) { const f = lanternFlicker(t, 0); expect(f).toBeGreaterThan(0.8); expect(f).toBeLessThanOrEqual(1) }
     expect(lanternFlicker(1, 0)).not.toBe(lanternFlicker(1, 2.1))
   })
+  it('minimap control: D-pad right / V cycle it in play mode, not with L1 held (D-pad right steps the scene there), nor on the map or paused', () => {
+    expect(PHYSICAL.pressed.minimap).toEqual({ pad: 'dpadRight', keys: ['KeyV'] })
+    expect(decide(frame(['minimap'])).cycleMinimap).toBe(true)
+    expect(decide(frame([])).cycleMinimap).toBe(false)
+    const dbg = decide(frame(['minimap', 'sceneFwd'], ['debug']))
+    expect(dbg.cycleMinimap).toBe(false)
+    expect(dbg.stepScene).toBe(1)
+    expect(decide(frame(['minimap'], [], { mapOpen: true })).cycleMinimap).toBe(false)
+    expect(decide(frame(['minimap'], [], { paused: true })).cycleMinimap).toBe(false) // the menu uses left / right for values
+  })
   it('controls: D-pad left / N cycle them in play mode, not with L1 held (D-pad left steps the scene there), nor on the map', () => {
     expect(PHYSICAL.pressed.lanterns).toEqual({ pad: 'dpadLeft', keys: ['KeyN'] })
     expect(decide(frame(['lanterns'])).cycleLanterns).toBe(true)

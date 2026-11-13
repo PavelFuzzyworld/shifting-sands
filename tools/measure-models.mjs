@@ -69,7 +69,7 @@ function measure(name) {
   }
 }
 
-const names = readdirSync(DIR).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort()
+const names = [...readdirSync(DIR).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)), ...readdirSync(`${DIR}/water`).filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`)].sort() // water/ = the Watercraft Pack (own colormap)
 const out = {}
 for (const n of names) out[n] = measure(n)
 

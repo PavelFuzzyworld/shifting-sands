@@ -1,7 +1,7 @@
 // What the controls mean right now (Pavel, 2026-11-10: "the controls on the map screen and outside of it should be entirely different";
 // L1 held = debug mode). Pure: the game turns the physical pad and keys into the logical controls below, `decide` says what they do.
 //
-//   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, R1 reset camera, Circle rumble off / on,
+//   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, D-pad right (V) minimap near / mid / far / off, R1 reset camera, Circle rumble off / on,
 //           Triangle (or R3) show / hide the controls panel, touchpad map, Options pause. Cross and Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = afterburner, Triangle = ludicrous speed, D-pad left / right = previous / next scene,
 //           Square / Circle = time of day back / forward, Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
@@ -23,6 +23,7 @@ export type Ctl =
   | 'circle'       // pressed: Circle (rumble off / on in play mode)
   | 'rumble'       // pressed: X (rumble off / on, any mode)
   | 'lanterns'     // pressed: D-pad left, N (the ship's lanterns auto -> on -> off; play mode only: with L1 held D-pad left steps the scene)
+  | 'minimap'      // pressed: D-pad right, V (the minimap's range near -> mid -> far -> off; play mode only: with L1 held D-pad right steps the scene)
   | 'resetCamera'  // pressed: R1, R
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
@@ -43,6 +44,8 @@ export interface Actions {
   toggleRumble: boolean
   /** Cycle the ship's lanterns auto -> on -> off (D-pad left / N; play mode only). */
   cycleLanterns: boolean
+  /** Cycle the minimap near -> mid -> far -> off (D-pad right / V; play mode only; the touch tap on the minimap steps near -> mid -> far). */
+  cycleMinimap: boolean
   openMap: boolean
   closeMap: boolean
   togglePause: boolean
@@ -94,6 +97,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     circle: { pad: 'circle', keys: [] },
     rumble: { keys: ['KeyX'] },
     lanterns: { pad: 'dpadLeft', keys: ['KeyN'] },
+    minimap: { pad: 'dpadRight', keys: ['KeyV'] },
     resetCamera: { pad: 'r1', keys: ['KeyR'] },
     menuUp: { pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] },
     menuDown: { pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] },
@@ -104,7 +108,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, toggleInfo: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
+  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, toggleInfo: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') } // the map's own controls: nothing else
   const debug = f.held.has('debug')
   if (f.paused && !debug) { // the pause menu: Circle cancels out of it
@@ -117,6 +121,7 @@ export function decide(f: Frame): Actions {
     mode: debug ? 'debug' : 'play',
     toggleRumble: p('rumble') || (!debug && p('circle')),
     cycleLanterns: !debug && p('lanterns'),
+    cycleMinimap: !debug && p('minimap'),
     openMap: p('map'),
     closeMap: false,
     togglePause: p('pause'),

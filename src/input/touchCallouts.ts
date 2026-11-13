@@ -5,7 +5,7 @@ import type { TouchLayout } from './touch.ts'
 
 export interface Callout { text: string; x: number; y: number; align: 'left' | 'center' | 'right'; target: TouchTarget; size: number }
 
-export function touchCallouts(l: TouchLayout): Callout[] {
+export function touchCallouts(l: TouchLayout, minimapOn = true): Callout[] {
   const k = l.scale, out: Callout[] = []
   const shorts = (t: TouchTarget): string[] => [...TOUCH_CONTROLS, ...TOUCH_GESTURES].filter((c) => 'target' in c && c.target === t && c.short).map((c) => c.short)
   const z = l.steerZone
@@ -21,5 +21,6 @@ export function touchCallouts(l: TouchLayout): Callout[] {
     const r = l.buttons[t]
     out.push({ text: shorts(t)[0]!, x: r.x + r.w / 2, y: r.y + r.h + 10 * k, align: 'center', target: t, size: 11 * k })
   }
+  if (minimapOn) out.push({ text: shorts('minimap')[0]!, x: l.minimap.x + l.minimap.w / 2, y: l.minimap.y + l.minimap.h + 10 * k, align: 'center', target: 'minimap', size: 11 * k })
   return out
 }

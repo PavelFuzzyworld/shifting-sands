@@ -10,7 +10,7 @@ import { TUNING } from '../sim/tuning.ts'
 const RANGE = 120
 const MAX_CIRCLES = 260
 const COLORS: Record<string, Color> = {
-  rock: new Color(1, 0.25, 0.2), palm: new Color(0.3, 1, 0.3), wall: new Color(1, 0.85, 0.2), tower: new Color(1, 0.85, 0.2), house: new Color(1, 0.6, 0.2), dock: new Color(0.9, 0.5, 1), prop: new Color(0.8, 0.8, 0.8),
+  rock: new Color(1, 0.25, 0.2), palm: new Color(0.3, 1, 0.3), wall: new Color(1, 0.85, 0.2), tower: new Color(1, 0.85, 0.2), house: new Color(1, 0.6, 0.2), dock: new Color(0.9, 0.5, 1), prop: new Color(0.8, 0.8, 0.8), ship: new Color(0.3, 0.55, 1),
 }
 const HULL = new Color(0.2, 0.9, 1)
 const posTmp = vec3(), sizeTmp = vec3(), rotTmp = vec3()

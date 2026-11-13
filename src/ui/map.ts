@@ -9,6 +9,8 @@ import { TUNING } from '../sim/tuning.ts'
 import { TOUCH_MAP_FOOTER, mapFooter } from '../input/bindings.ts'
 
 export interface MapVillage { name: string; cx: number; cz: number; known: boolean }
+/** A trade route to dot on the map (only given once both its villages are found): dashes in world metres, [ax, az, bx, bz]. */
+export interface MapRoute { dashes: readonly (readonly [number, number, number, number])[] }
 export interface MapShip { x: number; z: number; heading: number }
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
@@ -24,6 +26,8 @@ export interface MapArgs {
   dunesOnly: boolean
   explored: Explored
   villages: readonly MapVillage[]
+  /** Trade routes between villages that are both found (dotted white lines). */
+  routes?: readonly MapRoute[]
   ship: MapShip
   padConnected: boolean
   /** Touch mode: the X button's rect (the north arrow moves below it and the footer names the gestures). */
@@ -57,6 +61,14 @@ export function drawWorldMap(a: MapArgs): void {
     const [ax, ay] = worldToMap(view, w, h, x, z), [bxs, bys] = worldToMap(view, w, h, bx, bz)
     drawLine(vec2(ax, ay), vec2(bxs, bys), 3, edge, vec2(), 0, false, true)
   })
+  // Trade routes between two found villages: dashes 12 m long, 12 m apart (src/sim/routes.ts legDashes).
+  const dash = new Color(1, 1, 1, 0.7)
+  for (const r of a.routes ?? [])
+    for (const [ax, az, bx, bz] of r.dashes) {
+      const [sx0, sy0] = worldToMap(view, w, h, ax, az), [sx1, sy1] = worldToMap(view, w, h, bx, bz)
+      if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > w || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue
+      drawLine(vec2(sx0, sy0), vec2(sx1, sy1), 2, dash, vec2(), 0, false, true)
+    }
   // Discovered villages: a little house and the name. Undiscovered ones are not drawn at all.
   const icon = TUNING.map.iconSize
   for (const v of a.villages) {

@@ -10,7 +10,7 @@ const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode and rumble). */
-export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean }
+export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean; minimapOn: boolean }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -55,6 +55,6 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (help) { // the "?" help: the steer area outlined, a label next to every widget and gesture
     const z = l.steerZone
     drawRect(vec2(z.x + z.w / 2, z.y + z.h / 2), vec2(z.w, z.h), new Color(1, 1, 1, 0.06), 0, false, true)
-    for (const c of touchCallouts(l)) drawTextScreen(c.text, vec2(c.x, c.y), c.size, new Color(1, 1, 1, 0.95), 3 * k, BLACK, c.align)
+    for (const c of touchCallouts(l, st.minimapOn)) drawTextScreen(c.text, vec2(c.x, c.y), c.size, new Color(1, 1, 1, 0.95), 3 * k, BLACK, c.align)
   }
 }

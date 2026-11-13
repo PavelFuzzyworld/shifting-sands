@@ -37,6 +37,12 @@ describe('touch layout', () => {
         for (const [wn, w] of list) expect(overlap(r, w), `${n} / ${wn}`).toBe(false)
       }
       expect(overlap(hud.clock, hud.speed)).toBe(false)
+      const mm = l.minimap // the minimap's square: inside the safe area, a finger target, clear of every button, the lever, the clock and the speed (it MAY sit over the steer zone: a tap on it is a tap)
+      expect(within(mm, l.safe), 'minimap in safe area').toBe(true)
+      expect(mm.w, 'square').toBeCloseTo(mm.h, 9)
+      expect(mm.w / dpr, 'minimap size').toBeGreaterThanOrEqual(TOUCH.minTarget)
+      for (const [n, r] of [...list, ['clock', hud.clock], ['speed', hud.speed]] as [string, Rect][]) expect(overlap(mm, r), `minimap / ${n}`).toBe(false)
+      if (w >= 800) { expect(mm.x, 'beside Pause').toBeGreaterThanOrEqual(l.pause.x + l.pause.w); expect(mm.y).toBeCloseTo(l.safe.y + 12 * dpr, 9) }
       expect(Object.keys(l.buttons).length).toBe(TOP_ROW.length + 1)
       if (w >= 800) expect(l.rows, 'one row on a wide screen').toBe(1)
       expect(l.lever.h / dpr, 'lever stays usable').toBeGreaterThanOrEqual(120)
@@ -50,6 +56,51 @@ const L = touchLayout(844, 390, NONE, 1)
 const lx = L.lever.x + L.lever.w / 2
 const steerPt = { x: L.steerZone.x + 100, y: L.steerZone.y + 100 }
 const freePt = { x: 400, y: 200 } // between the steer zone (left 40 % = 338) and the lever
+
+describe('touch minimap', () => {
+  it('at 800x330 it is about x 80-199, y 12-131 (beside Pause, left of the clock)', () => {
+    const l = touchLayout(800, 330, NONE, 1)
+    expect(l.minimap.x).toBeCloseTo(80, 6); expect(l.minimap.y).toBeCloseTo(12, 6); expect(l.minimap.w).toBeCloseTo(118.8, 6)
+  })
+  it('a finger landing on it is a tap (a minimap press when it lifts there), never the steer stick or the camera', () => {
+    const L = touchLayout(800, 330, NONE, 1), s = newTouch(), m = L.minimap, x = m.x + m.w / 2, y = m.y + m.h - 5
+    expect(inside(L.steerZone, x, y)).toBe(true) // its lower part sits over the steer zone at 800x330: the button wins
+    pointerDown(s, 1, x, y, L)
+    expect(s.fingers.get(1)!.role).toBe('button')
+    expect(s.steer).toBe(0)
+    pointerUp(s, 1, x, y, L)
+    expect(consumeTouch(s).pressed).toEqual(['minimap'])
+    pointerDown(s, 2, x, y, L) // slid off the disc before lifting: not a tap
+    pointerUp(s, 2, 600, 300, L)
+    expect(consumeTouch(s).pressed).toEqual([])
+  })
+  it('switched off it takes no taps: the finger steers again; and it is no button on the map screen', () => {
+    const L = touchLayout(800, 330, NONE, 1), s = newTouch(), m = L.minimap, x = m.x + m.w / 2, y = m.y + m.h - 5
+    s.minimapOn = false
+    pointerDown(s, 1, x, y, L)
+    expect(s.fingers.get(1)!.role).toBe('steer')
+    const t = newTouch()
+    setTouchMode(t, 'map')
+    pointerDown(t, 1, x, y, L)
+    expect(t.fingers.get(1)!.role).toBe('look')
+  })
+  it('has a callout under it that is on screen, and none when it is off', () => {
+    const c = touchCallouts(L).find((o) => o.target === 'minimap')!
+    expect(c.text).toMatch(/minimap/i)
+    expect(touchCallouts(L, false).some((o) => o.target === 'minimap')).toBe(false)
+  })
+  it('the pause menu has Minimap and Minimap north up rows: 12 touch rows in two columns of 6, rows >= 44 CSS px at 800x330', () => {
+    expect(menuItems(true).length).toBe(12)
+    const ml = menuLayout(800, 330, true, 1)
+    expect(ml.cols).toBe(2); expect(ml.count).toBe(12); expect(ml.rowH).toBeGreaterThanOrEqual(44)
+    expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330)
+    expect(menuItems(true)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
+    expect(menuItems(false)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
+    const i = menuItems(true).indexOf('minimap'), m = newMenu()
+    const left = stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: i, pickSide: -1 }, { ...DEFAULTS, minimap: 'mid' }, menuItems(true))
+    expect(left.settings.minimap).toBe('near') // the left half lowers
+  })
+})
 
 describe('touch roles', () => {
   it('assigns one role per finger at pointerdown (button, lever, steer zone, look)', () => {
@@ -290,8 +341,8 @@ describe('pause menu taps', () => {
     expect(menuPick(ml, W, W - 20, 5)).toEqual({ kind: 'none' }) // far right: the lever
     expect(menuPick(ml, W, W / 2, (b.top + b.bottom) / 2 + 0.01).kind).not.toBe('resume') // the rows themselves
   })
-  it('the desktop layout is unchanged (560 x 34 x s, top 92 x s)', () => {
-    expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 34, top: 92, cols: 1, gap: 0, count: 8 })
+  it('the desktop layout: 10 rows of 30 x s (the footer stays above the controls panel), 560 wide, top 92 x s', () => {
+    expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 30, top: 92, cols: 1, gap: 0, count: 10 })
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {

@@ -6,18 +6,19 @@
 //   throttle : a vertical lever on the right edge. Above the notch = throttle 0..1 and STICKY (stays where you left it); below the notch = brake 0..1, springs back to 0.
 //   camera   : a finger on any free area drags the camera; two free fingers pinch-zoom (fingers owned by the stick or lever do not count).
 //   buttons  : Pause (top left), Map (top right; on the map screen the same place is the X that closes it).
+//   minimap  : a round disc beside Pause (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
 // Every finger gets ONE role at pointerdown (hit-test order: button, lever, steer zone, look) until it lifts or is cancelled.
 import type { Ctl } from './controlMode.ts'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export type TouchMode = 'play' | 'map' | 'menu'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'resetCamera' | 'lanterns' | 'rumble' | 'help'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'resetCamera' | 'lanterns' | 'rumble' | 'help' | 'minimap'
 /** The top-right buttons, rightmost first. */
 export const TOP_ROW: readonly ButtonId[] = ['map', 'resetCamera', 'lanterns', 'rumble', 'help']
 
 /** Sizes in CSS pixels. */
-export const TOUCH = { tapSlop: 14, button: 56, margin: 12, leverW: 70, leverH: 220, notch: 0.78, steerRadius: 60, steerDead: 0.08, steerZone: 0.4, steerTop: 0.25, minTarget: 44 } as const
+export const TOUCH = { tapSlop: 14, button: 56, margin: 12, leverW: 70, leverH: 220, notch: 0.78, steerRadius: 60, steerDead: 0.08, steerZone: 0.4, steerTop: 0.25, minTarget: 44, minimap: 140 } as const
 
 export interface TouchLayout {
   w: number
@@ -31,8 +32,10 @@ export interface TouchLayout {
   pause: Rect
   map: Rect
   mapClose: Rect
+  /** The minimap's square (the disc is inscribed); a tap on it is a button press while the minimap is on. Not in `buttons` (it can be switched off). */
+  minimap: Rect
   /** Pause, and the top-right row (map, resetCamera, lanterns, rumble, help; mapClose = map's place). */
-  buttons: Record<Exclude<ButtonId, 'mapClose'>, Rect>
+  buttons: Record<Exclude<ButtonId, 'mapClose' | 'minimap'>, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
   buttonSize: number
@@ -68,13 +71,17 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const leverH = Math.min(TOUCH.leverH * scale, bottom - M - (lowest + M))
   const lever: Rect = { x: right - M * 0.67 - TOUCH.leverW * scale, y: bottom - M - leverH, w: TOUCH.leverW * scale, h: leverH }
   const btn = {} as TouchLayout['buttons']
-  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose') btn[id] = rects[i]! })
+  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'minimap') btn[id] = rects[i]! })
   btn.pause = { x: safe.x + M, y: safe.y + M, w: B, h: B }
+  // The minimap: beside Pause, left of the clock (side 140, at most 36 % of the safe height); if that leaves under 88 CSS px (a narrow screen) it goes below the top rows instead.
+  const clockX = w / 2 - 65 * scale
+  let mx = btn.pause.x + B + M, my = safe.y + M, D = Math.min(TOUCH.minimap * scale, 0.36 * safe.h, clockX - M - mx)
+  if (D < 88 * scale) { mx = safe.x + M; my = lowest + M; D = Math.min(120 * scale, 0.3 * safe.h) }
   return {
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
     lever, notchY: lever.y + lever.h * TOUCH.notch,
-    pause: btn.pause, map: btn.map, mapClose: btn.map, buttons: btn, rows, buttonSize: size,
+    pause: btn.pause, map: btn.map, mapClose: btn.map, minimap: { x: mx, y: my, w: D, h: D }, buttons: btn, rows, buttonSize: size,
   }
 }
 
@@ -110,13 +117,20 @@ export interface TouchState {
   mapZoomY: number
   pressed: Ctl[]
   menuTap: { x: number; y: number } | null
+  /** The minimap is shown (the game sets it every frame): only then does it take taps. */
+  minimapOn: boolean
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, minimapOn: true })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', resetCamera: 'resetCamera', lanterns: 'lanterns', rumble: 'rumble', help: 'controls' }
-const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => (s.mode === 'map' ? [['mapClose', l.mapClose]] : (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose'>]] as [ButtonId, Rect]))
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', resetCamera: 'resetCamera', lanterns: 'lanterns', rumble: 'rumble', help: 'controls', minimap: 'minimap' }
+const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
+  if (s.mode === 'map') return [['mapClose', l.mapClose]]
+  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'minimap'>]] as [ButtonId, Rect])
+  if (s.minimapOn) out.push(['minimap', l.minimap])
+  return out
+}
 
 /** The game screen changed (play, map, pause menu): fingers are released, the sticky throttle stays. */
 export function setTouchMode(s: TouchState, mode: TouchMode): void {

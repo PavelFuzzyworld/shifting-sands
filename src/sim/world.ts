@@ -4,6 +4,7 @@
 import { BIOMES, BIOME_COUNT, biomeWeightsAt, dominantBiome, type Biome } from './biomes.ts'
 import { getIslands, resetIslandCache, type Island, type IslandKind } from './islands.ts'
 import { placeVillages } from './villagePlacement.ts'
+import { getRoutes, resetRouteCache, type Route } from './routes.ts'
 import { buildHash, type Collider, type ColliderHash } from './collision.ts'
 import { stream } from './rng.ts'
 import type { Pad } from './terrain.ts'
@@ -28,6 +29,8 @@ export interface World {
   pads: Pad[]
   /** The islands in the desert (Q215). Empty in the home-only world (`homeWorld`), which only the `village-home` / `night-village` scenes use: they force plain dunes, and under that override neither the ground (`heightAt`) nor the props have islands. */
   islands: readonly Island[]
+  /** The trade routes (Q213; built on first use, then cached per seed: src/sim/routes.ts). Empty in the home-only world. */
+  readonly routes: readonly Route[]
 }
 
 const NAMES = [
@@ -56,7 +59,10 @@ function assemble(seed: number, places: ReturnType<typeof placeVillages>, island
     biome: dominantBiome(seed, p.cx, p.cz),
   }))
   const colliders = villages.flatMap((v) => v.village.colliders)
-  return { seed, villages, colliders, hash: buildHash(colliders), pads: villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), islands }
+  return {
+    seed, villages, colliders, hash: buildHash(colliders), pads: villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), islands,
+    get routes() { return places.length > 1 ? getRoutes(seed) : [] }, // the home-only world has no neighbours
+  }
 }
 
 /** The whole world's villages, collision hash and pads. */
@@ -71,7 +77,7 @@ export function getWorld(seed: number): World {
   if (!cached || cached.seed !== seed) cached = buildWorld(seed)
   return cached
 }
-export const resetWorldCache = (): void => { cached = undefined; resetIslandCache() }
+export const resetWorldCache = (): void => { cached = undefined; resetIslandCache(); resetRouteCache() }
 
 /** Which villages should have their models alive: those within `load` metres of the ship, plus those already alive until they are beyond `release` metres. */
 export function activeVillages(prev: ReadonlySet<number>, x: number, z: number, centres: readonly { cx: number; cz: number }[], load = TUNING.world.loadRange, release = TUNING.world.releaseRange): Set<number> {

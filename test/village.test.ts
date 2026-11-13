@@ -16,7 +16,8 @@ afterEach(() => setPads([]))
 
 describe('model footprints', () => {
   it('cover every shipped model, and every model the village uses', () => {
-    const shipped = readdirSync('public/assets/models').filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort()
+    const glbs = (dir: string, prefix = ''): string[] => readdirSync(dir).filter((f) => f.endsWith('.glb')).map((f) => prefix + f.slice(0, -4))
+    const shipped = [...glbs('public/assets/models'), ...glbs('public/assets/models/water', 'water/')].sort() // water/ = the Watercraft Pack (its own colormap)
     expect(Object.keys(MODEL_FOOTPRINTS).sort()).toEqual(shipped)
     for (const p of homeVillage(1).placements) expect(MODEL_FOOTPRINTS[p.model], p.model).toBeDefined()
   })

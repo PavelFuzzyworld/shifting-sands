@@ -8,7 +8,7 @@ import {
 import { TUNING } from './sim/tuning.ts'
 import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windField } from './sim/wind.ts'
-import { SCENES, sceneByName, sceneStart, sceneTime, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
+import { SCENES, sceneByName, sceneStart, sceneTime, sceneTrafficBase, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
 import { clockColor, daylightAt, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
@@ -17,7 +17,7 @@ import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns }
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { layered, type ColliderHash } from './sim/collision.ts'
+import { addColliders, buildHash, chained, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
@@ -31,8 +31,10 @@ import { rimRise } from './sim/rim.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
-import { clampView, mapToWorld, newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
+import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
+import { drawMinimap, type MiniPoint } from './ui/minimap.ts'
+import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
 import { clearFelled, clearProgress, loadFelled, loadProgress, saveFelled, saveProgress } from './mapStore.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
@@ -43,6 +45,9 @@ import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweak
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
+import { buildTrafficView, type TrafficView } from './render/traffic.ts'
+import { hullColliders, placementAt, type ShipPlacement } from './sim/traffic.ts'
+import { legDashes } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel } from './input/shipHaptics.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
@@ -78,6 +83,12 @@ let colliders: ColliderHash | undefined
 let catalog: Catalog | undefined
 const villageSets = new Map<number, PropSets>()
 let aliveVillages: Set<number> = new Set()
+/** The trade ships (Q213, src/sim/traffic.ts): poses are a pure function of the traffic clock; one instanced set draws them; the hull circles of those within TUNING.traffic.collideRange of the player sit in `npcHash`, searched with the world's and the props' hashes. */
+let trafficView: TrafficView | undefined
+const npcHash: ColliderHash = buildHash([])
+let npcPlacements: (ShipPlacement | undefined)[] = []
+/** The dotted routes of the world map (computed when first wanted). */
+let mapRoutes: { from: number; to: number; dashes: [number, number, number, number][] }[] | undefined
 /** The lanterns of the villages whose models are alive (lit at dusk and night). */
 let lanternPoints: LanternPoint[] = []
 let lanternVillages: LampVillage[] = []
@@ -94,6 +105,8 @@ let discovery: Discovery = newDiscovery()
 let explored: Explored = newExplored()
 let persistent = false
 let progressDirty = false
+/** Bumped whenever cells were revealed or the world / its map was replaced: the minimap rebuilds its fog picture and snapshot on a change (src/ui/minimap.ts). */
+let fogVersion = 0
 let saveT = 0
 /** Saves the map progress, and the felled palms when `withFelled` (the periodic call leaves those to saveFelledNow's own debounce, so a hit never writes storage on its frame). */
 function saveMap(withFelled = true): void {
@@ -112,10 +125,15 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   lanternVillages = []
   for (const ps of propSets.values()) ps.destroy()
   propSets.clear()
+  trafficView?.destroy()
+  trafficView = undefined
+  mapRoutes = undefined
   resetWorldCache() // TUNING.village (the panel) changes the layout heights
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
+  void world?.routes // plan the trade routes now (about 40 ms), not on the first tile of props
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
-  colliders = propStream ? layered(world?.hash, propStream.hash) : world?.hash
+  colliders = chained(world?.hash, propStream?.hash, npcHash)
+  npcHash.cells.clear(); npcHash.all.length = 0 // no ships near a new world's start
   setPads(world ? world.pads : [])
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
   explored = newExplored()
@@ -129,6 +147,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
     const saved = loadProgress(world.seed, world.villages.length)
     if (saved) { discovery = newDiscovery([...new Set([0, ...saved.found])]); explored = saved.explored }
   }
+  fogVersion++
+  cellColors(sc ? sc.seed : BASE_SEED, sc?.terrain?.biome === 'dunes', explored.size, explored.cell) // the minimap's ground (and the world map's) is cached from here on, not built on the first frame
   if (buildSets) { updateVillageSets(); updatePropSets(Infinity) }
 }
 /** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
@@ -137,6 +157,38 @@ function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled)
   for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
   for (const t of built) if (t.props.length) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, [...t.props, ...t.mounds])) }
+}
+/** The traffic clock (seconds): the day clock in free sailing (scrubbing the time moves the ships), a scene's own start plus its running time in a scene. */
+const trafficClock = (): number => (SCENE ? sceneTrafficBase(SCENE) + simTime : dayTime)
+/** Places the trade ships for the current clock and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
+function updateTraffic(): void {
+  const routes = world?.routes ?? []
+  const T = TUNING.traffic
+  if (!trafficView && catalog && routes.length) trafficView = buildTrafficView(catalog, routes.length)
+  const clock = trafficClock()
+  const near: Collider[] = []
+  npcPlacements = routes.map((r) => {
+    const p = placementAt(SEED, r, clock)
+    if (Math.hypot(p.x - sim.x, p.z - sim.z) < T.collideRange) near.push(...hullColliders(p))
+    return p
+  })
+  if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
+  trafficView?.update(npcPlacements, sim.x, sim.z)
+}
+/** The dotted route lines for the world map: the out leg of every route. */
+const routeLines = (): NonNullable<typeof mapRoutes> => (mapRoutes ??= (world?.routes ?? []).map((r) => ({ from: r.from, to: r.to, dashes: legDashes(r.out) })))
+/** The minimap's found villages and the routes between two found villages (called only when its snapshot is redrawn). */
+const minimapData = (): { villages: { cx: number; cz: number }[]; routes: NonNullable<typeof mapRoutes> } => ({
+  villages: world ? world.villages.filter((_, i) => discovery.found.includes(i)).map((v) => v.village) : [],
+  routes: routeLines().filter((r) => discovery.found.includes(r.from) && discovery.found.includes(r.to)),
+})
+/** The trade ships whose route is known (both its villages found), for the minimap's arrows (one reused array). */
+const traderPoints: MiniPoint[] = []
+function minimapTraders(): readonly MiniPoint[] {
+  traderPoints.length = 0
+  const routes = world?.routes
+  if (routes) npcPlacements.forEach((p, i) => { const r = routes[i]; if (p && r && discovery.found.includes(r.from) && discovery.found.includes(r.to)) traderPoints.push(p) })
+  return traderPoints
 }
 /** Fells the palms the hull tore down this tick: the colliders and instances go, a burst of debris, the player feels a crunch, and the save is due. */
 function fellBroken(): void {
@@ -361,7 +413,7 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS])])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, TUNING.traffic.model])])
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
   palmDebris(sim.x, heightAt(SEED, sim.x, sim.z), sim.z, true) // warm-up: the first real burst must not pay the first-use cost (class set-up, shader) mid-game
   const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
@@ -412,6 +464,9 @@ async function gameInit(): Promise<void> {
     shipPos: () => ship.pos3D,
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
     setControls: (v: boolean) => { showControls = v },
+    /** For screenshots: the minimap's mode and north-up setting, and a wider explored area with every village found (so the routes and the traders show). */
+    setMinimap: (mode: 'off' | 'near' | 'mid' | 'far', northUp = false) => setSettings({ ...settings, minimap: mode, minimapNorthUp: northUp }),
+    exploreAll: (r: number) => { reveal(explored, sim.x, sim.z, r); fogVersion++; world?.villages.forEach((_, i) => { if (!discovery.found.includes(i)) discovery.found.push(i) }) },
     /** For screenshots and checks: the ship's lanterns mode (auto / on / off) and a settle so the fade has finished. */
     setLanterns: (m: 'auto' | 'on' | 'off') => { setSettings({ ...settings, shipLanterns: m }); for (let i = 0; i < 300; i++) updateShipLanternsNow(1 / 60) },
     /** For screenshots: look straight down on the ship. */
@@ -422,11 +477,13 @@ async function gameInit(): Promise<void> {
     /** For checks: where the ship is stopped relative to the circles. */
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
+    /** The trade ships' placements (x, y, z, heading, state) at the current clock. */
+    traffic: () => ({ clock: trafficClock(), ships: npcPlacements, npcColliders: npcHash.all.length }),
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true) },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
     view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
   }
@@ -481,6 +538,7 @@ function resetMap(): void {
   }
   discovery = newDiscovery(world ? [0] : [])
   explored = newExplored()
+  fogVersion++
   progressDirty = false
   toast = cleared ? 'Map reset' : 'Map reset for now, but the saved copy could not be removed'
   toastT = 2.5
@@ -519,6 +577,7 @@ function readControls(): Frame {
   for (const [name, src] of Object.entries(PHYSICAL.pressed) as [Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }][])
     if ((src.pad !== undefined && gamepadWasPressed(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyWasPressed(k))) pressed.add(name)
   if (padActive(padWatch, pad && gp ? gp.id : null, gp?.axes ?? [], gp?.buttons.map((b) => b.pressed) ?? [])) useDevice(devices, 'pad', touch)
+  touch.minimapOn = settings.minimap !== 'off'
   setTouchMode(touch, pause.map ? 'map' : pause.paused ? 'menu' : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
@@ -580,6 +639,12 @@ function gameUpdate(): void {
     toast = `Lanterns: ${settings.shipLanterns}`
     toastT = 2
   }
+  if (act.cycleMinimap) { // D-pad right / V: near -> mid -> far -> off; a tap on the minimap (touch): near -> mid -> far (never off)
+    const tapped = touchOut.pressed.includes('minimap')
+    setSettings({ ...settings, minimap: tapped ? nextTapMode(settings.minimap) : nextMinimapMode(settings.minimap) })
+    toast = `Minimap: ${settings.minimap}`
+    toastT = 2
+  }
   if (pause.paused) { updateShipLanternsNow(0); haptics.update(); return } // the watchdog keeps running (a menu test pulse may be playing)
   if (!SCENE) dayTime += 1 / 60 // the day runs in free sailing
   const padStick = gamepadConnected() ? gamepadStick(0) : keyDirection()
@@ -589,6 +654,7 @@ function gameUpdate(): void {
   // &auto: the scene's script drives until its time is up, then the player has the ship.
   const scripted = AUTO && SCENE !== undefined && simTime < SCENE.seconds
   const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
+  updateTraffic()
   stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
   simTime += 1 / 60
   fellBroken()
@@ -633,7 +699,7 @@ function gameUpdate(): void {
   updateChunks()
   updateVillageSets()
   updatePropSets()
-  if (reveal(explored, sim.x, sim.z) > 0) progressDirty = true
+  if (reveal(explored, sim.x, sim.z) > 0) { progressDirty = true; fogVersion++ }
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
     if (fresh.length) { toast = `Arrived at ${world.villages[fresh[0]!]!.name}`; toastT = 3.5; progressDirty = true }
@@ -740,17 +806,27 @@ function gameRenderPost(): void {
     drawWorldMap({
       w: W, h: H, view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored,
       villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [],
+      routes: routeLines().filter((r) => discovery.found.includes(r.from) && discovery.found.includes(r.to)),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
       closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
     })
   } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen() })
   if (!pause.map && !touchWidgets() && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused) // touch: no key / pad panel (the touch callouts come in stage 2)
   if (TUNING.ship.windEnabled && !pause.map) drawWindCompass(110, H - 120)
-  if (!pause.map) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }
-  if (!pause.map) drawClock(W, H)
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, rumbleOn: settings.rumbleOn, tilt: settings.tiltSteering }, showControls && touch.mode === 'play')
+  const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
+  if (!pause.map && !touchPaused) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }
+  if (!pause.map && !touchPaused) drawClock(W, H)
+  if (!pause.map && !pause.paused && settings.minimap !== 'off') {
+    const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap
+    drawMinimap({
+      rect: m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), mode: settings.minimap, northUp: settings.minimapNorthUp,
+      seed: SEED, dunesOnly: TERRAIN_DUNES(), explored, fogVersion, found: discovery.found.length, ship: sim, now: performance.now() / 1000,
+      data: minimapData, traders: minimapTraders(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+    })
+  }
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, rumbleOn: settings.rumbleOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off' }, showControls && touch.mode === 'play')
   if (toastT > 0) drawTextScreen(toast, vec2(W / 2, toastY(W, H)), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
-  if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(touchWidgets() ? 80 : 20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
+  if (SCENE) drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(touchWidgets() && touchDom ? touchDom.layout().minimap.x + touchDom.layout().minimap.w + 12 : 20, 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, W - 360)
   if (!showDebug) {
     if (pause.map || touchWidgets()) return
     drawTextScreen(gamepadConnected() ? `L1: debug   Options: pause   touchpad: map   Triangle: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}` : `\`: debug (hold)   P: pause   M: map   C: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')

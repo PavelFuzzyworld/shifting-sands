@@ -12,6 +12,7 @@ import { fell, regrow, type Felled } from './trees.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
 import { dayMoments } from './daylight.ts'
+import { arrivalAtFrom } from './traffic.ts'
 
 /** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
 export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island'
@@ -33,6 +34,8 @@ export interface Scene {
   props?: boolean
   /** Time of day the scene shows: a moment of the day (see dayMoments) plus seconds, resolved when asked so the tuning panel's day numbers apply (default noon, which is the lighting the game had before slice 5). Frozen for the scene: it only changes if the player scrubs it (debug mode only: L1 + Square / Circle, or ` + `,` / `.`). */
   time?: { at: 'sunrise' | 'noon' | 'sunset' | 'midnight'; plus?: number }
+  /** The trade ship (Q213) of the scene's world reaches the home village's berth this many seconds after the scene starts: the traffic clock starts there (the time of day is unaffected). Without it the traffic clock starts at the scene's time of day. */
+  traffic?: { arriveIn: number }
   /** For `island` starts: which kind of island. */
   island?: 'green' | 'rock' | 'wooded' | 'spires' | 'mesa'
   /** For `biome` starts: which biome. */
@@ -97,6 +100,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'spires', gear: 2, speed: 8, script: () => none, seconds: 25 },
   { name: 'island-mesa', description: 'A mesa island in the desert (Nature Kit): a flat plateau with a stepped cliff 2-3 tiers high (6 m each) of lined wall pieces (orange earth and pale grey stone, grass-topped, with caves, a staircase between terraces and random boulders sticking out of the walls and the ground), a three-panel waterfall down the front fed by a river on top, a river across the plateau to a pool, corn and pines on the terraces, round trees and an obelisk on the plateau. The cliffs are solid walls the ship slides along (nothing to drive up onto). With &auto the script holds gear 2 straight ahead onto the plateau toward the cliff.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'island', island: 'mesa', gear: 2, speed: 8, script: () => none, seconds: 25 },
+  { name: 'trade-ship', description: 'The home village at noon, you at the dock facing out to sea. The trade ship from the next village comes in along the village front (about 15 m ahead of you) to its berth and slows to a stop in 14 s, then waits 20-40 s and sails off the other way. Your engine idles: give it throttle and drive into the ship to feel the bump and the rumble; it never gives way. The route is cleared of rocks and palms.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, traffic: { arriveIn: 14 }, script: () => none, seconds: 40 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
@@ -109,6 +114,12 @@ export const SCENES: readonly Scene[] = [
 
 /** The time of day (seconds into the day) a scene starts at: its own, or noon. */
 export const sceneTime = (scene: Scene): number => { const t = scene.time ?? { at: 'noon' as const }; return dayMoments()[t.at] + (t.plus ?? 0) }
+
+/** The traffic clock a scene starts at (seconds): its own `traffic` start, else its time of day; the game adds the time since the scene began. */
+export function sceneTrafficBase(scene: Scene): number {
+  const r = scene.traffic ? getWorld(scene.seed).routes[0] : undefined
+  return scene.traffic && r ? arrivalAtFrom(r) - scene.traffic.arriveIn : sceneTime(scene)
+}
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
 

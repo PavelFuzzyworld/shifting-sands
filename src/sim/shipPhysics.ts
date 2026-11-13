@@ -32,6 +32,8 @@ export interface ShipState {
   broken?: Collider[]
   /** Speed (m/s) still to be shed after felling palms: stepShip takes it off with a decay of TUNING.trees.slowdownTime, so the speed never drops in one tick. */
   shed?: number
+  /** Seconds before another hit by a trade ship counts (collision.ts): one report per contact, not one per tick while pinned. */
+  shipCool?: number
 }
 
 export interface ShipInput {
