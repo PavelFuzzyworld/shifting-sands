@@ -89,10 +89,10 @@ describe('touch minimap', () => {
     expect(c.text).toMatch(/minimap/i)
     expect(touchCallouts(L, false).some((o) => o.target === 'minimap')).toBe(false)
   })
-  it('the pause menu has Minimap and Minimap north up rows: 12 touch rows in two columns of 6, rows >= 44 CSS px at 800x330', () => {
-    expect(menuItems(true).length).toBe(12)
+  it('the pause menu has Minimap and Minimap north up rows: 13 touch rows in two columns of 7 (the Ambient occlusion row joined), rows >= 44 CSS px at 800x330', () => {
+    expect(menuItems(true).length).toBe(13)
     const ml = menuLayout(800, 330, true, 1)
-    expect(ml.cols).toBe(2); expect(ml.count).toBe(12); expect(ml.rowH).toBeGreaterThanOrEqual(44)
+    expect(ml.cols).toBe(2); expect(ml.count).toBe(13); expect(ml.rowH).toBeGreaterThanOrEqual(44)
     expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330)
     expect(menuItems(true)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
     expect(menuItems(false)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
@@ -341,8 +341,17 @@ describe('pause menu taps', () => {
     expect(menuPick(ml, W, W - 20, 5)).toEqual({ kind: 'none' }) // far right: the lever
     expect(menuPick(ml, W, W / 2, (b.top + b.bottom) / 2 + 0.01).kind).not.toBe('resume') // the rows themselves
   })
-  it('the desktop layout: 10 rows of 30 x s (the footer stays above the controls panel), 560 wide, top 92 x s', () => {
-    expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 30, top: 92, cols: 1, gap: 0, count: 10 })
+  it('the Ambient occlusion row steps auto -> on -> off with right / Cross, left goes back; its value text is short', () => {
+    const s = { ...DEFAULTS }, m = newMenu(), items = menuItems(false), i = items.indexOf('ao')
+    m.sel = i
+    const r1 = stepMenu(m, { move: 0, adjust: 1, select: false, back: false }, s, items)
+    expect(r1.settings.ambientOcclusion).toBe('on')
+    expect(stepMenu(m, { move: 0, adjust: 0, select: true, back: false }, r1.settings, items).settings.ambientOcclusion).toBe('off')
+    expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, s, items).settings.ambientOcclusion).toBe('off')
+    expect(menuValue('ao', s, undefined, false)).toBe('Auto')
+  })
+  it('the desktop layout: 11 rows of 28 x s (the footer stays above the controls panel), 560 wide, top 92 x s', () => {
+    expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 28, top: 92, cols: 1, gap: 0, count: 11 })
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {

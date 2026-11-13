@@ -3,15 +3,17 @@
 import {
   Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
   gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseWheel,
-  setGamepadDirectionEmulateStick, setTouchInputEnable, gamepadPrimary, postProcessBloom, render3D, vec2, vec3, setShowSplashScreen,
+  setGamepadDirectionEmulateStick, setTouchInputEnable, gamepadPrimary, render3D, vec2, vec3, setShowSplashScreen,
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windField } from './sim/wind.ts'
 import { SCENES, sceneByName, sceneStart, sceneTime, sceneTrafficBase, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
-import { clockColor, daylightAt, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
+import { clockColor, dateLabel, daylightAt, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
+import { setupPostFx, updatePostFx } from './render/postFx.ts'
+import { aoActive } from './sim/ambientOcclusion.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
 import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
@@ -409,7 +411,7 @@ async function gameInit(): Promise<void> {
   render3D.shadowMapSize = TUNING.render.shadowMapSize
   render3D.shadowBias = TUNING.render.shadowBias
   render3D.shadowSoftness = TUNING.render.shadowSoftness
-  postProcessBloom(0.8, 0.25)
+  setupPostFx() // ambient occlusion + the bloom (one post pass)
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
@@ -602,6 +604,7 @@ function gameUpdate(): void {
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false)
+  updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)))
   updateLanterns(lanternPoints, lanternVillages, sim.x, sim.z, daylight.night)
   toastT = Math.max(0, toastT - 1 / 60)
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
@@ -781,7 +784,7 @@ function drawClock(W: number, H: number): void {
   // with the debug text on, the clock moves to the bottom right (above the speed) so it never sits on the text
   const x = tl && !showDebug ? W / 2 : W - 16, align = tl && !showDebug ? 'center' : 'right'
   drawTextScreen(formatClock(dayTime), vec2(x, y), 36, new Color(c[0], c[1], c[2]), 3, BLACK, align)
-  drawTextScreen(`${SCENE ? '' : `day ${dayOf(dayTime)}  `}${phaseOf(tod)}`, vec2(x, y + 30), 18, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, align)
+  drawTextScreen(`${SCENE ? '' : `day ${dayOf(dayTime)} (${dateLabel(dayOf(dayTime) - 1)})  `}${phaseOf(tod)}`, vec2(x, y + 30), 18, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, align)
 }
 
 /** Speed and throttle (bottom-right). The gears are removed for now: R2 is the throttle. */

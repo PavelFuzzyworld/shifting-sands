@@ -32,8 +32,13 @@ export const TUNING = {
     scrubSpeed: 60,
   },
   daylight: {
-    /** Sun height at noon (degrees above the horizon) and the compass direction of the sun at noon as the angle of its (x, z) pull: atan2(0.3, -0.4) = 143 degrees reproduces the fixed sun the game had before slice 5 (-0.4, 0.8, 0.3). The sun's compass angle turns once round per day (+-117.6 degrees from there at sunrise and sunset with the stock numbers), and the moon is exactly opposite the sun. */
+    /** Sun height at noon (degrees above the horizon) and the compass direction of the sun at noon as the angle of its (x, z) pull: atan2(0.3, -0.4) = 143 degrees reproduces the fixed sun the game had before slice 5 (-0.4, 0.8, 0.3). The sun's compass angle turns once round per day (the width of its arc by day depends on the date, see sunPath). */
     sunNoonAltitude: 58,
+    /** The sun's path changes every day (Q264, Pavel 2026-11-13): day 1 is Feb 12 (day of the year 43) and each next day is this many days later in the year (106: day 2 = May 29), so the sun's noon height and the width of its arc differ from day to day (src/sim/daylight.ts `sunPath`). The observer's latitude (degrees north; 32 gives the old noon height of 58 at an equinox) and the tilt of the axis. The old fixed noon height (sunNoonAltitude) is no longer read: the noon height comes from the date. */
+    firstDayOfYear: 43,
+    daysPerGameDay: 106,
+    latitude: 32,
+    axisTilt: 23.44,
     sunNoonAzimuth: 143,
     /** The light never comes in lower than this share of its length straight up (0.15 = about 9 degrees), so shadows at sunrise and sunset stay a sane length. */
     minLightHeight: 0.15,
@@ -407,6 +412,10 @@ export const TUNING = {
     shadowBiasLowSun: 3,
     /** The engine's shadowSoftness (how much the shadow edges are blurred; engine default 1). Pavel saw edges flip between two positions as the sun moved (one shadow texel, 7.3 cm at 300 m): more softness hides the flip (Q247). T panel. */
     shadowSoftness: 2,
+    /** Ambient occlusion (Q232, src/render/postFx.ts): how dark creases get (0..1), how far from a crease the dark spreads (m; the engine example uses .35 for 1 m boxes, our ship is 10 m long and a cliff cube 6 m), and the distance (m) it fades out by. */
+    aoStrength: 0.8,
+    aoReach: 1.5,
+    aoFar: 400,
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */

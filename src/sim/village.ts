@@ -107,15 +107,16 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   put('castle-gate', 0, HALF, alongA)
   for (const a of [-1.7, 1.7]) solid(a, HALF, 1.3, 'wall') // the gate's two sides: the opening is too narrow for the hull anyway
 
-  // Corner towers, three pieces stacked, and the tall central tower.
+  // Corner towers, four pieces stacked (base, middle, windows, roof: 9.4 m, the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), and the tall central tower (12.2 m: a base level under the 10.2 m complete tower, Q263).
   for (const [a, b] of [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]] as const) {
     const yaw = Math.floor(rng() * 4) * Math.PI / 2
     let y = put('tower-base', a, b, yaw)
     y = put('tower-middle', a, b, yaw, y)
+    y = put('tower-middle-windows', a, b, yaw, y)
     lamp(a, b, put('tower-roof', a, b, yaw, y) + 0.5)
     solid(a, b, 1.7, 'tower')
   }
-  lamp(0, 0, put('tower-complete-large', 0, 0, 0) + 0.5)
+  lamp(0, 0, put('tower-complete-large', 0, 0, 0, put('tower-base', 0, 0, 0)) + 0.5) // one level (a 2 m tower-base) under the complete tower: 12.2 m, taller than the corner towers (9.4 m)
   for (const a of [-3.2, 3.2]) lamp(a, HALF + 1.6, y0 + 3.6)
   solid(0, 0, 1.85, 'tower')
 

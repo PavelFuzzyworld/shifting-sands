@@ -49,13 +49,20 @@ describe('home village layout', () => {
       }
     }
   })
+  it('the central tower is a level taller than the corner towers, and its lantern sits on top (Q263)', () => {
+    const v = layoutVillage(1), top = (m: string) => Math.max(...v.placements.filter((p) => p.model === m).map((p) => p.y + MODEL_FOOTPRINTS[m]!.size[1]))
+    expect(top('tower-complete-large')).toBeGreaterThan(top('tower-roof') + 2)
+    const lamps = v.lanterns.map((l) => l.y)
+    expect(Math.max(...lamps)).toBeCloseTo(top('tower-complete-large') + 0.5, 6)
+  })
   it('has walls, a gate, 4 corner towers, a central tower and 4-6 houses with roofs', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const v = layoutVillage(seed)
       const count = (m: string) => v.placements.filter((p) => p.model === m).length
       expect(count('castle-gate')).toBe(1)
       expect(count('castle-wall')).toBeGreaterThan(40)
-      expect(count('tower-base')).toBe(4)
+      expect(count('tower-base')).toBe(5) // 4 corners + the central tower's extra level
+      expect(count('tower-middle-windows')).toBe(4)
       expect(count('tower-roof')).toBe(4)
       expect(count('tower-complete-large')).toBe(1)
       expect(count('structure')).toBeGreaterThanOrEqual(4)

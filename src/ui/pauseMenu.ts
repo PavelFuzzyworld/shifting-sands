@@ -27,7 +27,7 @@ export interface MenuView {
   fullscreen?: boolean
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', reset: 'Reset map' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', reset: 'Reset map' }
 
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
 export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false): string {
@@ -39,6 +39,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
     case 'minimap': return s.minimap === 'off' ? 'Off' : s.minimap === 'near' ? 'Near (150 m)' : s.minimap === 'mid' ? 'Mid (300 m)' : 'Far (600 m)'
     case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off (heading up)'
+    case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
     case 'controls': return s.showControls ? 'Shown' : 'Hidden'
     case 'tilt': return s.tiltSteering ? 'On (recentres)' : 'Off'
     case 'fullscreen': return fullscreen ? 'On' : 'Off'

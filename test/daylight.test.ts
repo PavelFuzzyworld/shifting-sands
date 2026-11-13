@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockColor, clockHours, dayMoments, daylightAt, formatClock, lanternLevel, noonTime, shadowBiasFor, sunHeight, wrapDay, type RGB } from '../src/sim/daylight.ts'
+import { clockColor, clockHours, dateLabel, dayOfYear, declinationOf, sunAzimuthOffset, sunPath, dayMoments, daylightAt, formatClock, lanternLevel, noonTime, shadowBiasFor, sunHeight, wrapDay, type RGB } from '../src/sim/daylight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { gustAt, windAt, windField } from '../src/sim/wind.ts'
 import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_VILLAGE, distanceLevel, litVillages, villageLightPos } from '../src/sim/lanternLights.ts'
@@ -20,8 +20,11 @@ describe('daylight', () => {
     expect(m.noon).toBeLessThan(m.sunset)
     expect(m.sunset).toBeLessThan(m.midnight)
   })
-  it('noon reproduces the fixed lighting the game had before the day cycle', () => {
-    const d = daylightAt(noonTime())
+  it('noon reproduces the fixed lighting the game had before the day cycle (at an equinox: no axis tilt, so the path of day 1 is the old one)', () => {
+    const tilt = TUNING.daylight.axisTilt
+    TUNING.daylight.axisTilt = 0
+    let d: ReturnType<typeof daylightAt>
+    try { d = daylightAt(noonTime()) } finally { TUNING.daylight.axisTilt = tilt }
     const toSun = [-0.4, 0.8, 0.3], n = Math.hypot(...toSun)
     for (let i = 0; i < 3; i++) expect(d.lightDir[i]!).toBeCloseTo(toSun[i]! / n, 2)
     expect(d.lightColor).toEqual([1, 1, 1])
@@ -226,3 +229,50 @@ describe('shadowBiasFor (shadow bias by light height)', () => {
     expect(shadowBiasFor(0.0006, 0, [1, 0.05, 0])).toBeCloseTo(0.0006, 5) // lowSun 0 turns it off
   })
 })
+
+describe('the sun takes a different path every day (Q264)', () => {
+  it('day 1 is Feb 12 and day 2 is May 29 (Pavel), and the dates go on 106 days at a time', () => {
+    expect(dayOfYear(0)).toBe(43); expect(dateLabel(0)).toBe('Feb 12')
+    expect(dayOfYear(1)).toBe(149); expect(dateLabel(1)).toBe('May 29')
+    expect(dateLabel(2)).toBe('Sep 12')
+    for (let d = 0; d < 30; d++) { expect(dayOfYear(d)).toBeGreaterThanOrEqual(1); expect(dayOfYear(d)).toBeLessThanOrEqual(365) }
+  })
+  it('the declination follows the seasons: about -23 degrees on Dec 21, +23 on Jun 21, near 0 at the equinoxes', () => {
+    expect(declinationOf(355) * 180 / Math.PI).toBeCloseTo(-23.44, 0)
+    expect(declinationOf(172) * 180 / Math.PI).toBeCloseTo(23.44, 0)
+    expect(Math.abs(declinationOf(80)) * 180 / Math.PI).toBeLessThan(2)
+  })
+  it('the noon sun is lower and its arc narrower on Feb 12 than on May 29', () => {
+    const feb = sunPath(0), may = sunPath(1)
+    expect(feb.noonAltitude * 180 / Math.PI).toBeCloseTo(43.7, 0)
+    expect(may.noonAltitude * 180 / Math.PI).toBeCloseTo(79.6, 0)
+    expect(feb.sweepHalf).toBeLessThan(Math.PI / 2); expect(may.sweepHalf).toBeGreaterThan(Math.PI / 2)
+    expect(daylightAt(noonTime()).sunDir[1]).toBeLessThan(daylightAt(noonTime() + L).sunDir[1])
+  })
+  it('the six days of a run are all different', () => {
+    const alts = [0, 1, 2, 3, 4, 5].map((d) => Math.round(sunPath(d).noonAltitude * 1000))
+    expect(new Set(alts).size).toBe(6)
+  })
+  it('the sun is up between sunrise and sunset and down outside them, every day', () => {
+    const m = dayMoments()
+    for (let d = 0; d < 6; d++) {
+      expect(daylightAt(d * L + m.noon).sunDir[1]).toBeGreaterThan(0.5)
+      expect(daylightAt(d * L + m.sunrise + 5).sunDir[1]).toBeGreaterThan(0)
+      expect(daylightAt(d * L + m.sunset - 5).sunDir[1]).toBeGreaterThan(0)
+      expect(daylightAt(d * L + m.midnight).sunDir[1]).toBeLessThan(0)
+    }
+  })
+  it('the compass angle only ever increases through a day and goes once round, with no jump at the day change', () => {
+    for (const d of [0, 1, 4]) {
+      const sw = sunPath(d).sweepHalf
+      let prev = sunAzimuthOffset(0, sw), total = 0
+      for (let t = 1; t <= L; t++) { const o = sunAzimuthOffset(t % L, sw) + (t === L ? 2 * Math.PI : 0); expect(o).toBeGreaterThanOrEqual(prev - 1e-9); total += o - prev; prev = o }
+      expect(total).toBeCloseTo(2 * Math.PI, 5)
+    }
+    for (let d = 0; d < 5; d++) {
+      const a = daylightAt((d + 1) * L - 0.01).sunDir, b = daylightAt((d + 1) * L + 0.01).sunDir
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(0.01)
+    }
+  })
+})
+

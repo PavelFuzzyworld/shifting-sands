@@ -59,7 +59,7 @@ export const noonTime = (): number => dayMoments().noon
 /** Wraps a time into 0..length. */
 export const wrapDay = (tod: number): number => ((tod % TUNING.day.length) + TUNING.day.length) % TUNING.day.length
 
-/** The sine-like height of the sun: 1 at noon, 0 at sunrise and sunset, about -0.367 at midnight with the stock numbers. The sun's altitude is this times TUNING.daylight.sunNoonAltitude. */
+/** The sine-like height of the sun: 1 at noon, 0 at sunrise and sunset, about -0.367 at midnight with the stock numbers. The sun's altitude is this times the day's noon altitude (sunPath). */
 export function sunHeight(tod: number): number {
   const m = dayMoments(), L = TUNING.day.length
   const halfDay = (m.sunset - m.sunrise) / 2 / L
@@ -126,12 +126,60 @@ function blend(tod: number): Key {
   }
 }
 
+const DEG = Math.PI / 180
+const MONTHS: readonly [string, number][] = [['Jan', 31], ['Feb', 28], ['Mar', 31], ['Apr', 30], ['May', 31], ['Jun', 30], ['Jul', 31], ['Aug', 31], ['Sep', 30], ['Oct', 31], ['Nov', 30], ['Dec', 31]]
+
+/** Which game day (0 = the first) a time is in: the clock keeps counting up through the run (it is not wrapped). */
+export const dayIndexOf = (timeOfDay: number): number => Math.floor(timeOfDay / TUNING.day.length)
+
+/** Day of the year (1..365) of game day `day`: day 0 is TUNING.daylight.firstDayOfYear, each next one daysPerGameDay later (Q264). */
+export function dayOfYear(day: number): number {
+  const D = TUNING.daylight
+  return ((((D.firstDayOfYear - 1 + D.daysPerGameDay * day) % 365) + 365) % 365) + 1
+}
+
+/** "Feb 12" for game day `day` (day 0 = the first day, shown as day 1 on the HUD). */
+export function dateLabel(day: number): string {
+  let d = dayOfYear(day)
+  for (const [name, len] of MONTHS) { if (d <= len) return `${name} ${d}`; d -= len }
+  return 'Dec 31'
+}
+
+/** The sun's declination (radians) on day of the year `doy`: the tilt of the axis times the cosine of the year (about -23.4 degrees at the winter solstice, Dec 21). */
+export const declinationOf = (doy: number): number => -TUNING.daylight.axisTilt * DEG * Math.cos(TAU * (doy + 10) / 365)
+
+/**
+ * The sun's path on game day `day`, for the observer at TUNING.daylight.latitude: `noonAltitude` (radians) and `sweepHalf` (radians), half the compass angle the sun covers between sunrise and sunset
+ * (90 degrees at an equinox, more in summer, less in winter). Rise and set stay at the fixed times of the day (the colours are keyed to them); only the height and the width of the arc change.
+ */
+export function sunPath(day: number): { noonAltitude: number; sweepHalf: number; declination: number } {
+  const lat = TUNING.daylight.latitude * DEG, dec = declinationOf(dayOfYear(day))
+  const noonAltitude = Math.PI / 2 - Math.abs(lat - dec)
+  const cosRise = Math.max(-1, Math.min(1, Math.sin(dec) / Math.cos(lat))) // the rise azimuth from north
+  return { noonAltitude, sweepHalf: Math.PI - Math.acos(cosRise), declination: dec }
+}
+
+/** The path at `tod` of game day `day`: today's, blending over the night after sunset into tomorrow's so nothing jumps when the day number changes at first light (the sun is far below the horizon then). */
+export function sunPathAt(day: number, tod: number): { noonAltitude: number; sweepHalf: number } {
+  const m = dayMoments(), a = sunPath(day)
+  if (tod <= m.sunset) return a
+  const b = sunPath(day + 1), w = (tod - m.sunset) / (TUNING.day.length - m.sunset)
+  return { noonAltitude: a.noonAltitude + (b.noonAltitude - a.noonAltitude) * w, sweepHalf: a.sweepHalf + (b.sweepHalf - a.sweepHalf) * w }
+}
+
+/** The sun's compass offset (radians) from its noon direction at `tod`: linear over the day by the arc's width, linear over the night by the rest of the turn, so it goes once round per day with no jump. */
+export function sunAzimuthOffset(tod: number, sweepHalf: number): number {
+  const m = dayMoments(), L = TUNING.day.length, night = L - (m.sunset - m.sunrise), rest = TAU - 2 * sweepHalf
+  if (tod >= m.sunrise && tod <= m.sunset) return sweepHalf * (tod - m.noon) / ((m.sunset - m.sunrise) / 2)
+  return tod > m.sunset ? sweepHalf + rest * (tod - m.sunset) / night : -sweepHalf - rest * (m.sunrise - tod) / night
+}
+
 /** Everything the renderer needs at a time of day. */
 export function daylightAt(timeOfDay: number): Daylight {
-  const tod = wrapDay(timeOfDay), D = TUNING.daylight, L = TUNING.day.length
-  const s = sunHeight(tod)
-  const altitude = s * D.sunNoonAltitude * Math.PI / 180
-  const az = D.sunNoonAzimuth * Math.PI / 180 + TAU * (tod - dayMoments().noon) / L
+  const tod = wrapDay(timeOfDay), D = TUNING.daylight
+  const s = sunHeight(tod), path = sunPathAt(dayIndexOf(timeOfDay), tod)
+  const altitude = s * path.noonAltitude
+  const az = D.sunNoonAzimuth * DEG + sunAzimuthOffset(tod, path.sweepHalf)
   const sunDir = dirOf(altitude, az)
   const moonDir = dirOf(-altitude, az + Math.PI)
   const k = blend(tod)
