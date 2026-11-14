@@ -192,8 +192,8 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   const [fx2, fz2] = forward(s.heading)
   const [rx2, rz2] = right(s.heading)
   const k = 1 - Math.exp(-T.tiltSmoothing * dt)
-  s.pitch += (Math.atan(nx * fx2 + nz * fz2) - s.pitch) * k
-  s.roll += (Math.atan(-(nx * rx2 + nz * rz2)) - s.roll) * k
+  s.pitch += (Math.atan(nx * fx2 + nz * fz2) * T.tiltScale - s.pitch) * k // Q278: the player's ship follows only a share of the slope
+  s.roll += (Math.atan(-(nx * rx2 + nz * rz2)) * T.tiltScale - s.roll) * k
   return s
 }
 

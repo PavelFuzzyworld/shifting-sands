@@ -17,7 +17,7 @@ afterEach(() => setPads([]))
 describe('model footprints', () => {
   it('cover every shipped model, and every model the village uses', () => {
     const glbs = (dir: string, prefix = ''): string[] => readdirSync(dir).filter((f) => f.endsWith('.glb')).map((f) => prefix + f.slice(0, -4))
-    const shipped = [...glbs('public/assets/models'), ...glbs('public/assets/models/water', 'water/')].sort() // water/ = the Watercraft Pack (its own colormap)
+    const shipped = [...glbs('public/assets/models'), ...glbs('public/assets/models/water', 'water/'), ...glbs('public/assets/models/shop', 'shop/')].sort() // water/ = the Watercraft Pack, shop/ = the Mini Shop kit (own colormaps)
     expect(Object.keys(MODEL_FOOTPRINTS).sort()).toEqual(shipped)
     for (const p of homeVillage(1).placements) expect(MODEL_FOOTPRINTS[p.model], p.model).toBeDefined()
   })
@@ -38,10 +38,10 @@ describe('home village layout', () => {
     expect(layoutVillage(1)).toEqual(layoutVillage(1))
     expect(layoutVillage(1)).not.toEqual(layoutVillage(2))
   })
-  it('the floor inside the walls is a nearly flat grid of 435 path_wood tiles (Q246, Q266), none outside the walls plus a tile, resting just above the pad', () => {
+  it('the floor is path_wood tiles only on the walkways and under the buildings (Q246, Q266, Q279), none outside the walls plus a tile, resting just above the pad', () => {
     for (const seed of [1, 2, 3]) {
       const v = layoutVillage(seed), floor = v.placements.filter((p) => p.model === 'nature-path_wood')
-      expect(floor.length).toBe(15 * 29)
+      expect(floor.length).toBeGreaterThan(60); expect(floor.length).toBeLessThan(0.5 * 15 * 29) // far fewer than the old full grid of 435
       for (const p of floor) {
         expect(Math.hypot(p.x - v.cx, p.z - v.cz)).toBeLessThan(21)
         expect(p.scale).toBeCloseTo(2, 1)
@@ -75,7 +75,7 @@ describe('home village layout', () => {
     const v = homeVillage(1)
     const [hx, hz] = v.harbor
     const b = (x: number, z: number) => (x - v.cx) * hx + (z - v.cz) * hz // distance out along the harbor direction
-    for (const p of v.placements.filter((q) => /dock|flag|barrel|crate|chest/.test(q.model))) expect(b(p.x, p.z), p.model).toBeGreaterThan(16)
+    for (const p of v.placements.filter((q) => /dock|flag(?!-pennant)|barrel|crate|chest/.test(q.model))) expect(b(p.x, p.z), p.model).toBeGreaterThan(16)
     expect(b(v.dock.x, v.dock.z)).toBeGreaterThan(20)
     const [fx, fz] = forward(v.dock.heading)
     expect(fx).toBeCloseTo(hx)

@@ -54,6 +54,8 @@ import { buildVesselLights, type VesselLights } from './render/vesselLights.ts'
 import { buildCharacterView, loadCharacterModels, type CharacterRequest, type CharacterView } from './render/characters.ts'
 import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement } from './sim/crew.ts'
 import { ghostAt } from './sim/ghost.ts'
+import { villagerAt, villagersOf, type Villager } from './sim/villagers.ts'
+import { DRESSING_MODELS } from './sim/villageDressing.ts'
 import { fillSkiffs, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
 import type { Vessel } from './sim/vesselLights.ts'
 import { makeShipFx, type ShipFx, type ShipFxState } from './render/shipFx.ts'
@@ -239,13 +241,27 @@ function updateCharacters(dt: number): void {
   if (sim.impact > C.attackImpact && swingCool <= 0) { swingT = 0.5; swingCool = C.attackCooldown }
   const reqs: CharacterRequest[] = []
   const pose = { x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }
-  for (const m of PLAYER_CREW) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(pose, m), clip: crewAnimation(m, 'player', simTime, swingT > 0), sword: m.sword })
+  for (const m of PLAYER_CREW) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(pose, m), clip: crewAnimation(m, 'player', simTime, swingT > 0), sword: m.sword, keep: true })
   for (const it of fleetItems) {
     if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > C.range + 30) continue
     for (const m of crewOf(it.hull, it.id, SEED)) reqs.push({ key: `${it.id}:${m.index}`, model: m.model, ...crewPlacement(it.p, m), clip: crewAnimation(m, it.id, simTime) })
   }
+  if (world) { // the villagers (Q274 slice 2): only of the villages whose centre is near the camera; the view keeps the nearest 24 of crews and villagers together
+    const tod = ghostClock()
+    for (let vi = 0; vi < world.villages.length; vi++) {
+      const v = world.villages[vi]!.village
+      if (Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > C.range + 60) continue
+      let list = villagerCache.get(v)
+      if (!list) { list = villagersOf(SEED, vi, v); villagerCache.set(v, list) }
+      for (const p of list) {
+        const q = villagerAt(SEED, vi, v, p, tod)
+        if (q.visible) reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip })
+      }
+    }
+  }
   characterView.update(reqs, cam3.x, cam3.z)
 }
+const villagerCache = new WeakMap<object, Villager[]>()
 /** The ghost as placed at the last update (the minimap marks it). */
 let ghostNow: ReturnType<typeof ghostAt>
 /** Places the ghost ship (or hides it): the first call after a world change builds its view. */
@@ -530,7 +546,7 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS])])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, ...DRESSING_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS])])
   vesselLights = buildVesselLights()
   void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
   setVillage(SCENE) // builds the first village's prop sets now that the models are there

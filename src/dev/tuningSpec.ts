@@ -35,7 +35,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   ...perGear('ship', 'latGrip', 0.2, 10, 3),
   one('ship', 'turnRate', 0.3, 3), one('ship', 'turnGearPenalty', 0, 0.6),
   one('ship', 'brakeDrag', 0, 4), one('ship', 'slopeK', 0, 1.5),
-  one('ship', 'sink', 0, 2),
+  one('ship', 'sink', 0, 2), one('ship', 'tiltScale', 0, 1),
   one('ship', 'irons', 0.2, 1.2), one('ship', 'peak', 1.2, 2.6),
   one('terrain', 'duneWavelength', 20, 160), one('terrain', 'duneHeight', 1, 10), one('terrain', 'windwardShare', 0.3, 0.8),
   one('terrain', 'duneSharpness', 0.6, 2), one('terrain', 'undulationHeight', 0, 5), one('terrain', 'undulationScale', 30, 200),
@@ -54,6 +54,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   one('gust', 'strength', 0, 12), one('gust', 'spacing', 100, 600), one('gust', 'speed', 2, 30), one('gust', 'width', 50, 400),
   one('traffic', 'laneHalf', 0, 30), one('traffic', 'viewRange', 100, 1500), // (the lane needs a world rebuild)
   one('village', 'baseHeight', 0, 10), one('village', 'padRadius', 20, 60), one('village', 'padBlend', 5, 60),
+  one('villagers', 'perHouse', 0, 4, 1), one('villagers', 'extra', 0, 6, 1), one('villagers', 'walkSpeed', 0.5, 3), one('villagers', 'clearance', 0, 1), one('villagers', 'jitterHours', 0, 1), one('villagers', 'cell', 0.25, 1), // (the village needs a rebuild for these)
   one('collision', 'speedLossOnHit', 0, 1), one('collision', 'bounce', 0, 1), one('collision', 'fullImpact', 2, 20), one('collision', 'rumbleMin', 0.1, 4),
   one('collision', 'slideBelow', 0.5, 6), one('collision', 'molassesRange', 0, 20), one('collision', 'molassesNormal', 0, 20), one('collision', 'molassesTangent', 0, 3),
   one('render', 'shadowBias', 0, 0.004, 0.00002), one('render', 'shadowBiasLowSun', 0, 10, 0.1), one('render', 'shadowSoftness', 0, 6, 0.1), one('render', 'shadowRange', 100, 500, 10), one('render', 'aoStrength', 0, 1, 0.05), one('render', 'aoReach', 0.2, 6, 0.1), one('render', 'aoFar', 100, 800, 25), one('render', 'aoRange', 0.1, 1.5, 0.05),

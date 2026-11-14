@@ -20,6 +20,14 @@ describe('selectNearest', () => {
   it('is measured from the camera, not the origin', () => {
     expect(selectNearest([req('a', 1000), req('b', 0)], 1000, 0, 5, 10).map((x) => x.key)).toEqual(['a'])
   })
+  it('places requests marked keep (the player\'s crew) before every nearer request, even when the cap is full', () => {
+    const others = Array.from({ length: 30 }, (_, i) => ({ ...req(`n${i}`, 1 + i) }))
+    const mine = [{ ...req('p0', 90), keep: true }, { ...req('p1', 95), keep: true }]
+    const out = selectNearest([...others, ...mine], 0, 0, 24, 160)
+    expect(out.length).toBe(24)
+    expect(out.slice(0, 2).map((x) => x.key)).toEqual(['p0', 'p1'])
+    expect(out[2]!.key).toBe('n0')
+  })
   it('the tuning numbers are sane', () => {
     expect(TUNING.characters.maxAlive).toBeGreaterThan(0)
     expect(TUNING.characters.range).toBeGreaterThan(0)

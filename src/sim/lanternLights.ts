@@ -4,7 +4,7 @@
 import { TUNING } from './tuning.ts'
 
 export interface Lamp { x: number; y: number; z: number }
-export interface LampVillage { cx: number; cz: number; lanterns: readonly Lamp[] }
+export interface LampVillage { cx: number; cz: number; lanterns: readonly Lamp[]; /** The height the light hangs from (a village's structural lanterns); the mean of `lanterns` when absent. */ lightY?: number }
 
 /** The engine allows 8 real Light3D in all (RENDER3D_MAX_LIGHTS). Villages use one each, for the nearest LIGHT_SLOTS_VILLAGE villages; the ship's three lanterns take LIGHT_SLOTS_SHIP (3, below), the nearest NPC vessel LIGHT_SLOTS_NPC (1); the other 2 are reserved for torches and pirates. */
 export const ENGINE_LIGHT_SLOTS = 8
@@ -14,9 +14,9 @@ export const LIGHT_SLOTS_SHIP = 3
 /** The nearest NPC vessel's one real light (Q267, src/render/vesselLights.ts). Village 2 + ship 3 + NPC 1 = 6 used, 2 stay free for torches and pirates. */
 export const LIGHT_SLOTS_NPC = 1
 
-/** Where a village's one real light hangs: over its centre (x, z), at the mean lantern height plus `lift` metres. */
+/** Where a village's one real light hangs: over its centre (x, z), at the mean height of its structural lanterns (`lightY`, else of all lanterns) plus `lift` metres. */
 export function villageLightPos(v: LampVillage, lift = 6): Lamp {
-  const y = v.lanterns.length ? v.lanterns.reduce((s, l) => s + l.y, 0) / v.lanterns.length : 0
+  const y = v.lightY ?? (v.lanterns.length ? v.lanterns.reduce((s, l) => s + l.y, 0) / v.lanterns.length : 0)
   return { x: v.cx, y: y + lift, z: v.cz }
 }
 

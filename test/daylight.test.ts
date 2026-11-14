@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockColor, clockHours, dateLabel, dayOfYear, declinationOf, sunAzimuthOffset, sunPath, dayMoments, daylightAt, formatClock, lanternLevel, noonTime, shadowBiasFor, sunHeight, wrapDay, type RGB } from '../src/sim/daylight.ts'
+import { todOfHour, clockColor, clockHours, dateLabel, dayOfYear, declinationOf, sunAzimuthOffset, sunPath, dayMoments, daylightAt, formatClock, lanternLevel, noonTime, shadowBiasFor, sunHeight, wrapDay, type RGB } from '../src/sim/daylight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { gustAt, windAt, windField } from '../src/sim/wind.ts'
 import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_VILLAGE, distanceLevel, litVillages, villageLightPos } from '../src/sim/lanternLights.ts'
@@ -155,7 +155,10 @@ describe('lanterns and scenes', () => {
     const p = villageLightPos(v)
     expect(p.x).toBe(v.cx)
     expect(p.z).toBe(v.cz)
-    expect(p.y).toBeCloseTo(v.lanterns.reduce((s, l) => s + l.y, 0) / v.lanterns.length + 6, 9)
+    const base = v.lanterns.slice(0, 9) // towers, gate, pier: the dressing's low glows come after and must not lower the light (Q277)
+    expect(v.lightY).toBeCloseTo(base.reduce((s, l) => s + l.y, 0) / base.length, 9)
+    expect(p.y).toBeCloseTo(v.lightY + 6, 9)
+    expect(v.lanterns.length).toBeGreaterThan(9)
     expect(villageLightPos(v)).toEqual(p) // fixed: no ship position involved
     expect(LIGHT_SLOTS_VILLAGE).toBe(2) // changing the village budget is a decision: update decisions.md too
     expect(ENGINE_LIGHT_SLOTS - LIGHT_SLOTS_VILLAGE).toBeGreaterThanOrEqual(6) // room for the ship's lights, torches, pirates
@@ -276,3 +279,11 @@ describe('the sun takes a different path every day (Q264)', () => {
   })
 })
 
+
+describe('todOfHour', () => {
+  it('is the inverse of clockHours, on any day, including the hours after midnight', () => {
+    for (const day of [0, 1, 5]) for (let h = 0; h <= 24; h += 0.5) expect(((clockHours(todOfHour(day, h)) - h) % 24 + 24) % 24 < 1e-6 || ((clockHours(todOfHour(day, h)) - h) % 24 + 24) % 24 > 24 - 1e-6).toBe(true)
+    expect(todOfHour(2, 12)).toBeCloseTo(2 * L + noonTime(), 6)
+    expect(todOfHour(2, 0)).toBeLessThan(todOfHour(2, 24))
+  })
+})

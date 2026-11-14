@@ -427,7 +427,7 @@ export function placementAt(seed: number, p: ShipPose, hull: HullKind): ShipPlac
   const hb = heightAt(seed, p.x + fx * half, p.z + fz * half), hs = heightAt(seed, p.x - fx * half, p.z - fz * half)
   const hr = heightAt(seed, p.x + rx * side, p.z + rz * side), hl = heightAt(seed, p.x - rx * side, p.z - rz * side)
   const c = (v: number): number => Math.max(-0.35, Math.min(0.35, v))
-  return { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, y: (hb + hs + hr + hl) / 4 - (h.sink ?? TUNING.ship.sink), pitch: c(Math.atan2(hb - hs, 2 * half)), roll: c(Math.atan2(hl - hr, 2 * side)) }
+  return { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, y: (hb + hs + hr + hl) / 4 - (h.sink ?? TUNING.ship.sink), pitch: c(Math.atan2(hb - hs, 2 * half)) * (h.tilt ?? 1), roll: c(Math.atan2(hl - hr, 2 * side)) * (h.tilt ?? 1) }
 }
 
 /** The hull's circles as colliders (kind 'ship', carrying the ship's velocity), for the collision hash while it is near the player. */

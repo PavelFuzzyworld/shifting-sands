@@ -21,6 +21,8 @@ export interface CharacterRequest {
   clip: CrewClip
   /** Holds the sword (hung on the right arm). */
   sword?: boolean
+  /** Always gets a place (the player's own crew): placed before every other request. */
+  keep?: boolean
 }
 
 export interface CharacterView {

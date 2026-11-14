@@ -166,7 +166,7 @@ function hullOf(name) {
   return [...half(pts), ...half([...pts].reverse())].map(([x, z]) => [r3(x), r3(z)])
 }
 
-const names = [...readdirSync(DIR).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)), ...readdirSync(`${DIR}/water`).filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`)].sort() // water/ = the Watercraft Pack (own colormap)
+const names = [...readdirSync(DIR).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)), ...readdirSync(`${DIR}/water`).filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`), ...readdirSync(`${DIR}/shop`).filter((f) => f.endsWith('.glb')).map((f) => `shop/${f.slice(0, -4)}`)].sort() // water/ = the Watercraft Pack, shop/ = the Mini Shop kit (own colormaps)
 const out = {}
 for (const n of names) out[n] = measure(n)
 const circlesOut = {}

@@ -1,7 +1,7 @@
 // Screenshots of every test scene (PLAN §9) into screenshots/scenes/<name>.png: the scene is staged with ?scene=<name>&auto,
 // its script is fast-forwarded (no rendering) to a few seconds in, and the frame is captured. Needs CHROME_PATH like tools/spike.mjs.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/screenshots.mjs [scene-name ...]
-// Env for a close-up of one scene: SHOT_ADV=<seconds of script>, SHOT_VIEW=<yaw,pitch,dist>, SHOT_OUT=<file>, SHOT_SCALE=2 (device scale), SHOT_COLLISION=1 (draw the collision circles) (otherwise screenshots/scenes/<name>.png is written).
+// Env for a close-up of one scene: SHOT_ADV=<seconds of script>, SHOT_VIEW=<yaw,pitch,dist>, SHOT_OUT=<file>, SHOT_SCALE=2 (device scale), SHOT_FOCUS=x,y,z (orbit a world point), SHOT_COLLISION=1 (draw the collision circles), SHOT_TOD=<seconds into the day>, SHOT_CLEAN=1 (hide the controls panel) (otherwise screenshots/scenes/<name>.png is written).
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
@@ -113,12 +113,15 @@ for (const name of list) {
   await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
   await page.evaluate((s) => window.__spike.advance(s), process.env.SHOT_ADV ? Number(process.env.SHOT_ADV) : SECONDS[name] ?? 6)
   const view = process.env.SHOT_VIEW ? process.env.SHOT_VIEW.split(',').map(Number) : VIEWS[name] // SHOT_VIEW=yaw,pitch,dist overrides the default view (with SHOT_OUT=<file>: save there instead)
-  if (CLEAN.has(name)) await page.evaluate(() => window.__spike.setControls(false)) // the controls panel would cover the fleet
+  if (CLEAN.has(name) || process.env.SHOT_CLEAN) await page.evaluate(() => window.__spike.setControls(false)) // the controls panel would cover the fleet
+  if (process.env.SHOT_FOCUS) await page.evaluate((f) => window.__spike.focus(...f), process.env.SHOT_FOCUS.split(',').map(Number)) // SHOT_FOCUS=x,y,z: the camera orbits that world point (get closer than the 30 m of the ship)
+  if (process.env.SHOT_TOD) await page.evaluate((t) => window.__spike.setTime(t), Number(process.env.SHOT_TOD)) // SHOT_TOD=<seconds into the day>: set the clock (after the script ran)
   if (view) await page.evaluate((v) => window.__spike.view(...v), view)
   if (process.env.SHOT_COLLISION) await page.evaluate(() => window.__spike.debugView(true)) // SHOT_COLLISION=1: draw the collision circles (the L1 debug view)
   await page.waitForTimeout(2500)
   await page.screenshot({ path: process.env.SHOT_OUT ?? `screenshots/scenes/${name}.png` })
-  console.log(name, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+  const chars = await page.evaluate(() => window.__spike.characters())
+  console.log(name, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok', `characters drawn: ${chars}`)
   await page.close()
 }
 await browser.close()

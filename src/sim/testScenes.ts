@@ -11,7 +11,7 @@ import { newPropStream, updatePropStream, type PropStream } from './props.ts'
 import { fell, regrow, type Felled } from './trees.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
-import { dayMoments } from './daylight.ts'
+import { dayMoments, todOfHour } from './daylight.ts'
 import { directionAt, pointAt, type Route } from './routes.ts'
 import { ghostPlan, nightKeyAt, slotAt, slotStart } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
@@ -125,6 +125,8 @@ export const SCENES: readonly Scene[] = [
     traffic: { spawn: { route: 0, leg: 'out', fromEnd: 100000, hull: 'tow' } },
     lineup: [{ hull: 'row', ahead: 22, side: 8, turn: Math.PI / 2 }, { hull: 'speed', ahead: 22, side: -8, turn: Math.PI / 2 }, { hull: 'fishing', ahead: 34, side: 9, turn: Math.PI / 2 }, { hull: 'sail', ahead: 34, side: -9, turn: Math.PI / 2 }, { hull: 'tug', ahead: 48, side: 9, turn: Math.PI / 2 }, { hull: 'tow', ahead: 48, side: -10, turn: Math.PI / 2 }, { hull: 'cargoA', ahead: 66, side: 0, turn: Math.PI / 2 }, { hull: 'cargoB', ahead: 90, side: 12, turn: Math.PI / 2 }, { hull: 'liner', ahead: 120, side: -6, turn: Math.PI / 2 }, { hull: 'linerSmall', ahead: 150, side: 8, turn: Math.PI / 2 }],
     script: () => none, seconds: 40 },
+  { name: 'village-life', description: 'The home village at 10:00 on a market morning (Q274 slice 2, Q277): the villagers walk between their doors, stalls, benches, the plaza, the pier and the shore on their daily schedule (scrub the clock with debug mode to see noon, dusk or the sleepers vanish indoors at night); the stalls, camp fire, logs, boats and cart dress the village. The camera starts at the dock; orbit in to the gate.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'noon', plus: Math.round(todOfHour(0, 10) - dayMoments().noon) }, script: () => none, seconds: 40 },
   { name: 'ghost-ship', description: 'Midnight. A pale, see-through ghost ship drifts across open water; you start 300 m ahead of it, facing it, gear 1. It is faintest up close and clearer from a distance; come within 90 m and it vanishes for the rest of its 45 s haunt (it is back elsewhere with the next one).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'ghost', ghost: { ahead: 300 }, gear: 1, speed: 6, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 40 },
   { name: 'night-fleet', description: 'Night at the home village: an ocean liner at anchor 70 m off the berth with lit windows and lamps, a tow boat, and the skiffs of the bubble, each with its glow; the nearest vessel casts one real light.',

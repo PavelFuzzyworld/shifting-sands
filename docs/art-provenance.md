@@ -78,7 +78,7 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (69), in `public/asse
 
 ## Kenney Nature Kit (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-nature-kit.txt`.
-Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (53), in `public/assets/models/`:
+Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (56), in `public/assets/models/`:
 
 - nature-tree_default.glb
 - nature-tree_oak.glb
@@ -133,6 +133,9 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 - nature-path_woodCorner.glb
 - nature-path_woodEnd.glb
 - nature-stump_round.glb
+- nature-pot_large.glb
+- nature-log.glb
+- nature-canoe.glb
 
 ## Kenney Watercraft Pack 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-watercraft-pack.txt`.
@@ -151,6 +154,14 @@ Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name
 - water/boat-sail-a.glb
 - water/cargo-container-a.glb
 - water/cargo-pile-a.glb
+
+## Kenney Mini Shop 2.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-shop.txt`.
+Source: `kenney_mini-shop_2.1/Models/GLB format/`, each copied as `shop/<name>.glb` beside its own `shop/Textures/colormap.png`. Files used (3), in `public/assets/models/shop/`:
+
+- shop/display-fruit.glb
+- shop/display-bread.glb
+- shop/hand-truck.glb
 
 ## Kenney Mini Characters (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-characters.txt`.

@@ -3,11 +3,11 @@
 // slot of another model is replaced). Slots that are not used are reported so the view can hide them. Generic over what a slot is.
 export interface PoolRequest { key: string; model: string; x: number; z: number }
 
-/** The requests within `range` m of (cx, cz), nearest first, at most `max` (ties keep their order). */
-export function selectNearest<T extends { x: number; z: number }>(reqs: readonly T[], cx: number, cz: number, max: number, range: number): T[] {
+/** The requests within `range` m of (cx, cz), nearest first, at most `max` (ties keep their order). A request with `keep` (the player's own crew) is placed before all others, wherever it is, and takes a place even when `max` others are nearer. */
+export function selectNearest<T extends { x: number; z: number; keep?: boolean }>(reqs: readonly T[], cx: number, cz: number, max: number, range: number): T[] {
   const keyed: { r: T; d: number; i: number }[] = []
-  reqs.forEach((r, i) => { const d = Math.hypot(r.x - cx, r.z - cz); if (d <= range) keyed.push({ r, d, i }) })
-  keyed.sort((a, b) => a.d - b.d || a.i - b.i)
+  reqs.forEach((r, i) => { const d = Math.hypot(r.x - cx, r.z - cz); if (r.keep || d <= range) keyed.push({ r, d, i }) })
+  keyed.sort((a, b) => Number(!!b.r.keep) - Number(!!a.r.keep) || a.d - b.d || a.i - b.i)
   return keyed.slice(0, Math.max(0, max)).map((k) => k.r)
 }
 

@@ -173,7 +173,11 @@ export const TUNING = {
     floorDustWall: 2.5,
     floorDustCorner: 7,
     floorPatch: 0.12,
+    /** Q279: planks lie only on the walkways and under buildings: a cell is under a building when its middle is within this many metres (along both axes) of a house, tower or market stall; everything else is sand. */
+    floorBaseReach: 2.2,
   },
+  /** Villagers (Q274, src/sim/villagers.ts): people per house and extra people (a village has houses * perHouse + extra), walking speed (m/s), the clearance (m) a path keeps from colliders, how much (h) each schedule boundary is jittered per person, and the path-finding grid cell (m). */
+  villagers: { perHouse: 2, extra: 2, walkSpeed: 1.4, clearance: 0.35, jitterHours: 0.4, cell: 0.5 },
   traffic: {
     /** Traffic (Q213 stage 1, src/sim/routes.ts / traffic.ts; what each vessel is lives in the hull table, src/sim/hulls.ts): how far from the player it is drawn (m; beyond that it is skipped). */
     viewRange: 700,
@@ -539,5 +543,7 @@ export const TUNING = {
     turnAtRest: 0.3,
     /** How fast the visual pitch/roll follows the terrain (1/s). */
     tiltSmoothing: 6,
+    /** Q278 (Pavel: a ship tilted that much on a dune looks wrong): the share of the ground's pitch and roll the player's ship follows (1 = fully, 0 = stays level). Trade ships and skiffs use their hull's own `tilt` (hulls.ts). */
+    tiltScale: 0.5,
   },
 }

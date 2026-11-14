@@ -8,6 +8,7 @@ const KENNEY = process.env.KENNEY_DIR ?? join(homedir(), 'code/kenney')
 const PIRATE = join(KENNEY, 'kenney_pirate-kit')
 const NATURE = join(KENNEY, 'kenney_nature-kit')
 const WATER = join(KENNEY, 'kenney_watercraft-pack')
+const SHOP = join(KENNEY, 'kenney_mini-shop_2.1')
 const CHARS_PACK = join(KENNEY, 'kenney_mini-characters')
 
 const MODELS = [
@@ -44,12 +45,17 @@ const NATURE_MODELS = [
   'path_wood', 'path_woodCorner', 'path_woodEnd',
   // Q272: the stump a felled tree leaves
   'stump_round',
+  // Q277: the village dressing (spare pot, bench logs, shore canoe)
+  'pot_large', 'log', 'canoe',
 ]
 
 // Watercraft Pack models (Q213 traffic): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).
 const WATER_MODELS = ['ship-cargo-a', 'ship-cargo-b', 'boat-tow-a', 'boat-tug-a', 'ship-ocean-liner', 'ship-ocean-liner-small', 'ship-small-ghost', 'boat-row-small', 'boat-speed-a', 'boat-fishing-small', 'boat-sail-a', 'cargo-container-a', 'cargo-pile-a']
 
 // Mini Characters pack (Q274): copied as chars/<name>.glb with their OWN chars/Textures/colormap.png (rigged, 32 animations each). The crew on the vessels (src/sim/crew.ts) and the player's crew; weapon-sword is held, shield-round is carried.
+// Mini Shop kit (Q277): copied as shop/<name>.glb with its OWN shop/Textures/colormap.png. The village stalls' displays and the dockers' hand truck.
+const SHOP_MODELS = ['display-fruit', 'display-bread', 'hand-truck']
+
 const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'shield-round']
 
 mkdirSync('public/assets/models', { recursive: true })
@@ -73,6 +79,14 @@ for (const m of WATER_MODELS) {
 }
 copyFileSync(join(WATER, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/water/Textures/colormap.png')
 copyFileSync(join(WATER, 'License.txt'), 'public/assets/licenses/kenney-watercraft-pack.txt')
+mkdirSync('public/assets/models/shop/Textures', { recursive: true })
+for (const m of SHOP_MODELS) {
+  const from = join(SHOP, 'Models/GLB format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/shop/${m}.glb`)
+}
+copyFileSync(join(SHOP, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/shop/Textures/colormap.png')
+copyFileSync(join(SHOP, 'License.txt'), 'public/assets/licenses/kenney-mini-shop.txt')
 mkdirSync('public/assets/models/chars/Textures', { recursive: true })
 for (const m of CHARS) {
   const from = join(CHARS_PACK, 'Models/GLB format', `${m}.glb`)
@@ -121,6 +135,12 @@ Source: \`kenney_watercraft-pack/Models/GLB format/\`, each copied as \`water/<n
 
 ${WATER_MODELS.map((m) => `- water/${m}.glb`).join('\n')}
 
+## Kenney Mini Shop 2.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-mini-shop.txt\`.
+Source: \`kenney_mini-shop_2.1/Models/GLB format/\`, each copied as \`shop/<name>.glb\` beside its own \`shop/Textures/colormap.png\`. Files used (${SHOP_MODELS.length}), in \`public/assets/models/shop/\`:
+
+${SHOP_MODELS.map((m) => `- shop/${m}.glb`).join('\n')}
+
 ## Kenney Mini Characters (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-mini-characters.txt\`.
 Source: \`kenney_mini-characters/Models/GLB format/\`, each copied as \`chars/<name>.glb\` beside its own \`chars/Textures/colormap.png\` (rigged, 32 animations). Files used (${CHARS.length}), in \`public/assets/models/chars/\`:
@@ -137,4 +157,4 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 
 Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).
 `)
-console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} models, ${GLYPHS.length} glyphs`)
+console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} models, ${GLYPHS.length} glyphs`)

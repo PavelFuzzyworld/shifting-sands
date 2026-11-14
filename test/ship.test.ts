@@ -166,6 +166,25 @@ describe('slope, brake, shifting, tilt', () => {
     const rx = Math.cos(s.heading), rz = -Math.sin(s.heading)
     expect(Math.sign(s.roll)).toBe(-Math.sign(gx * rx + gz * rz))
   })
+  it('pitch and roll on a slope scale with TUNING.ship.tiltScale (Q278)', () => {
+    const { x, z, up: h } = findSlope()
+    const run = (scale: number) => {
+      const old = TUNING.ship.tiltScale
+      TUNING.ship.tiltScale = scale
+      try {
+        const s = newShip(x, z, h + 0.7) // turned across the slope, so the roll is not zero too
+        for (let i = 0; i < 600; i++) { s.x = x; s.z = z; s.heading = h + 0.7; stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(0, 0, 0), 1, 1 / 60) } // held on the spot until the tilt settles
+        return { pitch: s.pitch, roll: s.roll }
+      } finally { TUNING.ship.tiltScale = old }
+    }
+    const full = run(1), half = run(0.5), flat = run(0)
+    expect(Math.abs(full.pitch)).toBeGreaterThan(0.02)
+    expect(Math.abs(full.roll)).toBeGreaterThan(0.02)
+    expect(half.pitch).toBeCloseTo(full.pitch * 0.5, 3)
+    expect(half.roll).toBeCloseTo(full.roll * 0.5, 3)
+    expect(flat.pitch).toBeCloseTo(0, 6)
+    expect(flat.roll).toBeCloseTo(0, 6)
+  })
   it('sailPolar stays within 0..1 and rises from irons to the peak', () => {
     let prev = 0
     for (let a = 0; a <= TUNING.ship.peak; a += 0.05) {

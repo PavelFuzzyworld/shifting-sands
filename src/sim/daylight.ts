@@ -216,6 +216,18 @@ export function clockHours(timeOfDay: number): number {
   return 24
 }
 
+/** The inverse of `clockHours`: the time (seconds, absolute) of clock hour `h` (0..24) of clock day `day`. Clock day k runs from midnight (hour 0, which falls late in game day k-1) to the next midnight (hour 24), so hours before the first light (about 04:00) lie at the end of game day k-1 and `clockHours(todOfHour(k, h))` is h. */
+export function todOfHour(day: number, h: number): number {
+  const m = dayMoments(), L = TUNING.day.length
+  const pts: [number, number][] = [[m.midnight - L, 0], [m.sunrise, 6], [m.noon, 12], [m.sunset, 18], [m.midnight, 24]]
+  const hh = Math.min(24, Math.max(0, h))
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [t0, h0] = pts[i]!, [t1, h1] = pts[i + 1]!
+    if (hh <= h1) return day * L + t0 + (hh - h0) / (h1 - h0) * (t1 - t0)
+  }
+  return day * L + m.midnight
+}
+
 /** "HH:MM". */
 export function formatClock(timeOfDay: number): string {
   const mins = Math.floor(clockHours(timeOfDay) * 60) % 1440

@@ -135,6 +135,15 @@ describe('a trade ship steers itself along its route', () => {
       }
     }
   })
+  it('Q278: a big hull tilts less than a small one on the same ground (its tilt share), never more than 0.35 rad', () => {
+    const r = route(SEEDS[0]!)
+    for (let s = 0; s < r.out.length; s += 11) {
+      const [x, z] = pointAt(r.out, s), a = placementAt(SEEDS[0]!, pose(x, z, 0.3 * s), 'liner')
+      expect(Math.abs(a.pitch)).toBeLessThanOrEqual(0.35 * HULLS.liner.tilt! + 1e-9)
+      expect(Math.abs(a.roll)).toBeLessThanOrEqual(0.35 * HULLS.liner.tilt! + 1e-9)
+    }
+    expect(HULLS.liner.tilt!).toBeLessThan(HULLS.row.tilt ?? 1)
+  })
   it('isOpen is the planner\'s grid: every point of a planned lane is open (with a little slack), a point inside an island is not', () => {
     for (const seed of SEEDS) {
       const r = route(seed)

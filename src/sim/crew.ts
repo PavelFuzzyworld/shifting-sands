@@ -76,13 +76,15 @@ export function crewAnimation(m: CrewMember, id: number | string, t: number, swi
     case 'sit': return { name: 'sit', loop: true }
     case 'drive': return { name: 'drive', loop: true }
     case 'idle': return { name: m.sword ? 'holding-right' : 'idle', loop: true }
-    default: {
-      const key = `anim:${id}:${m.index}`
-      const phase = (((t + unit(key) * CYCLE) % CYCLE) + CYCLE) % CYCLE
-      for (const a of ACTIONS[m.pose]) if (phase >= a.from && phase < a.from + a.len) return { name: a.clip, loop: true }
-      return { name: 'idle', loop: true }
-    }
+    default: return actionClip(m.pose, `anim:${id}:${m.index}`, t)
   }
+}
+
+/** The clip of a worker, fisher or chatter at time `t`: the cycle of standing idle and doing the action, offset per `key` so people are out of step. Pure. */
+export function actionClip(kind: 'work' | 'fish' | 'chat', key: string, t: number): CrewClip {
+  const phase = (((t + unit(key) * CYCLE) % CYCLE) + CYCLE) % CYCLE
+  for (const a of ACTIONS[kind]) if (phase >= a.from && phase < a.from + a.len) return { name: a.clip, loop: true }
+  return { name: 'idle', loop: true }
 }
 
 export interface CrewPlacement { x: number; y: number; z: number; rotX: number; rotY: number; rotZ: number }

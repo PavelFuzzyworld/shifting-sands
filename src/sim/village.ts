@@ -9,6 +9,8 @@ import type { Collider } from './collision.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
+import { dressingOf } from './villageDressing.ts'
+import { faceOf, type Spot, type SpotKind } from './villageSpots.ts'
 
 export interface Placed {
   model: string
@@ -37,12 +39,16 @@ export interface Village {
   colliders: Collider[]
   /** Lantern positions (world x, y, z): the corner towers and the central tower, both sides of the gate, the pier. Lit at dusk and night (src/render/lanterns.ts). */
   lanterns: { x: number; y: number; z: number }[]
+  /** Mean height of the structural lanterns (towers, gate, pier), before the dressing's low stall and camp-fire glows: where the village's one real light hangs (`villageLightPos`); it must not drop when the dressing adds lamps. */
+  lightY: number
   /** Where the ship ties up: position and sim heading (facing out to sea). */
   dock: { x: number; z: number; heading: number }
   /** Centre of the gate on the outside of the wall. */
   gate: { x: number; z: number }
   /** Where a trade ship moors (Q213): see `berthOf`. */
   berth: Berth
+  /** Where villagers go (Q274): doors, plaza, gate, pier ends, cargo, plus the dressing's stalls, benches and shore spots. `Spot.id` is the index in this array. */
+  spots: Spot[]
 }
 
 /** The trade ship's mooring: its centre, the sim heading it lies at (along the across axis, facing +a, the way it leaves), and the points 50 m before and after it on that line (it arrives from `entry`, leaves toward `exit`, and never reverses). */
@@ -92,7 +98,7 @@ const CELL_A = 2, CELL_B = 1.028 // the cell pitch is the tile at scale 2 (the t
 /**
  * The wooden floor inside the walls (Q246, Q266): one path_wood tile per grid cell, looking hand-built. Each tile is turned half a turn (never mirrored: a mirrored instance lights differently), jittered a little, and tinted: a main walkway from the gate to the central tower (plus a branch to every house) of clean light planks, weathered planks elsewhere, dusty sand-coloured planks in the corners and along the walls; a few short planks (path_woodEnd / path_woodCorner) are laid over the weathered cells as patches. Its random numbers come from their own stream, so nothing else in the village depends on them. Exported for the tests.
  */
-export function floorOf(seed: number, at: (a: number, b: number) => [number, number], y0: number, yaw: number, houses: readonly [number, number][]): Placed[] {
+export function floorOf(seed: number, at: (a: number, b: number) => [number, number], y0: number, yaw: number, houses: readonly [number, number][], stalls: readonly [number, number][] = []): Placed[] {
   const rng = stream(seed, 'village:floor')
   const F = TUNING.village
   const out: Placed[] = []
@@ -107,9 +113,12 @@ export function floorOf(seed: number, at: (a: number, b: number) => [number, num
   }
   const mul = (c: readonly [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k]
   const ramp = (d: number, reach: number): number => Math.max(0, 1 - d / reach)
+  // Q279 (Pavel: planks over every inch is overkill): planks only on the walkways and as the base of the buildings (houses, towers, market stalls); the rest of the pad stays sand.
+  const bases: readonly [number, number][] = [...houses, ...stalls, [-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF], [0, 0]]
   for (let i = -7; i <= 7; i++) for (let j = -14; j <= 14; j++) {
     const a = i * CELL_A, b = j * CELL_B
     const onPath = path.has(key(i, j))
+    if (!onPath && !bases.some(([ba, bb]) => Math.abs(a - ba) <= F.floorBaseReach && Math.abs(b - bb) <= F.floorBaseReach)) continue
     const wall = HALF - Math.max(Math.abs(a), Math.abs(b)), corner = Math.hypot(HALF - Math.abs(a), HALF - Math.abs(b))
     const dusty = !onPath && rng() < Math.max(ramp(wall, F.floorDustWall) * 0.6, ramp(corner, F.floorDustCorner))
     const base: readonly [number, number, number] = onPath ? F.floorPathTint : dusty ? F.floorDustTint : F.floorWeatherTint
@@ -197,7 +206,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     solid(a, b, 1.6, 'house')
     housePos.push([a, b])
   }
-  placements.unshift(...floorOf(seed, at, y0, alongA, housePos)) // first, as it always was
+  placements.unshift(...floorOf(seed, at, y0, alongA, housePos, slots.slice(houses))) // first, as it always was
 
   // Outside the gate, on the harbor side: a pier running out to sea with a flag at its end, and some cargo.
   const PIER_A = 7
@@ -215,11 +224,34 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     solid(a, b, r, 'prop')
   }
 
+  // Villager spots (no random numbers). Ids are the array index: doors 0..houses-1 (house order), then plaza, gate, 2 pierEnd, 2 cargo, then the dressing's.
+  const spots: Spot[] = []
+  const spot = (kind: SpotKind, a: number, b: number, y: number, fa: number, fb: number, house?: number): void => {
+    const [x, z] = at(a, b), [x2, z2] = at(a + fa, b + fb)
+    const s: Spot = { id: spots.length, kind, x, z, y, face: faceOf(x2 - x, z2 - z) }
+    if (house !== undefined) s.house = house
+    spots.push(s)
+  }
+  housePos.forEach(([a, b], i) => { // 1.9 m from the house centre toward the walkway column (a = 0), or along b when the house sits on it; faces the walkway
+    const sa = Math.abs(a) > 0.5 ? -Math.sign(a) : 0, sb = sa === 0 ? -Math.sign(b || 1) : 0
+    spot('door', a + sa * 1.9, b + sb * 1.9, y0, sa, sb, i)
+  })
+  spot('plaza', 0, 4, y0, 0, -1)
+  spot('gate', 0, HALF + 1.8, y0, 0, 1)
+  for (const da of [-0.6, 0.6]) spot('pierEnd', PIER_A + da, 28, pierTop, 0, 1)
+  for (const a of [10.5, -7.5]) spot('cargo', a, 20.2, y0, 0, -1)
+  const lightY = lanterns.reduce((sum, l) => sum + l.y, 0) / lanterns.length
+  const dressing = dressingOf({ seed, at, y0, pierTop, alongA, alongB, housePos, freeSlots: slots.slice(houses), colliders })
+  placements.push(...dressing.placements)
+  colliders.push(...dressing.colliders)
+  lanterns.push(...dressing.lanterns)
+  for (const d of dressing.spots) spots.push({ ...d, id: spots.length })
+
   const [dxw, dzw] = at(2, 24)
   const [gx, gz] = at(0, HALF + 1.8)
   // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
   const heading = Math.atan2(-hx, -hz)
-  return { cx, cz, harbor, houses, placements, colliders, lanterns, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor) }
+  return { cx, cz, harbor, houses, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor), spots }
 }
 
 /** The home village for a seed. */

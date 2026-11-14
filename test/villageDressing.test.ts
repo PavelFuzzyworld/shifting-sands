@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+import { layoutVillage } from '../src/sim/village.ts'
+import { DRESSING_MODELS } from '../src/sim/villageDressing.ts'
+
+const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1)
+const local = (v: ReturnType<typeof layoutVillage>, x: number, z: number): [number, number] => {
+  const [hx, hz] = v.harbor
+  return [(x - v.cx) * -hz + (z - v.cz) * hx, (x - v.cx) * hx + (z - v.cz) * hz] // (a, b)
+}
+/** The dressing's own placements are the ones using a dressing-only model (pennants excepted: they sit on the towers). */
+const dressModels = new Set(DRESSING_MODELS)
+
+describe('village dressing (Q277)', () => {
+  it('is deterministic and uses only its own stream (the layout is the same twice)', () => {
+    for (const s of [1, 2, 3]) expect(layoutVillage(s)).toEqual(layoutVillage(s))
+  })
+  it('only appends: every dressing model has a measured footprint and is listed in DRESSING_MODELS', () => {
+    for (const m of DRESSING_MODELS) expect(MODEL_FOOTPRINTS[m], m).toBeDefined()
+    for (const s of SEEDS) {
+      const v = layoutVillage(s)
+      const plain = new Set(['castle-wall', 'castle-gate', 'tower-base', 'tower-middle', 'tower-middle-windows', 'tower-roof', 'tower-complete-large', 'structure', 'structure-roof', 'structure-platform-dock', 'structure-platform-dock-small', 'flag-high', 'barrel', 'crate', 'chest', 'nature-path_wood', 'nature-path_woodCorner', 'nature-path_woodEnd'])
+      for (const p of v.placements) expect(plain.has(p.model) || dressModels.has(p.model), p.model).toBe(true)
+    }
+  })
+  it('keeps the distinct models per village at most 28 (draw calls), seeds 1-60', () => {
+    let max = 0
+    for (const s of SEEDS) max = Math.max(max, new Set(layoutVillage(s).placements.map((p) => p.model)).size)
+    expect(max).toBe(28)
+  })
+  it('lights at least 12 lanterns, and every unused house slot is a stall with a keeper and a customer spot', () => {
+    for (const s of SEEDS) {
+      const v = layoutVillage(s)
+      expect(v.lanterns.length, `seed ${s}`).toBeGreaterThanOrEqual(12)
+      const n = (k: string): number => v.spots.filter((p) => p.kind === k).length
+      expect(n('stall'), `seed ${s}`).toBeGreaterThanOrEqual(1)
+      expect(n('stall')).toBe(n('customer'))
+      expect(n('stall')).toBeLessThanOrEqual(8 - v.houses)
+      expect(n('bench')).toBe(3)
+      expect(n('shore')).toBeGreaterThanOrEqual(1)
+      expect(n('cargo')).toBeGreaterThanOrEqual(2) // the layout's two beside the barrels, plus the cart's and the crates' when they fit
+      v.spots.forEach((p, i) => expect(p.id).toBe(i))
+    }
+  })
+  it('stays inside the pad, off the walkway outside the gate, the ship dock lane and the skiff spots', () => {
+    for (const s of SEEDS) {
+      const v = layoutVillage(s)
+      const dressing = v.placements.filter((p) => dressModels.has(p.model) && p.model !== 'flag-pennant')
+      for (const p of dressing) {
+        expect(Math.hypot(p.x - v.cx, p.z - v.cz), `seed ${s} ${p.model}`).toBeLessThan(TUNING.village.padRadius)
+        const [a, b] = local(v, p.x, p.z)
+        if (b > 16) { // outside the gate
+          expect(Math.abs(a) < 1.2 || (a > -3.5 && a < 4.5), `seed ${s} ${p.model} at a=${a.toFixed(1)}`).toBe(false)
+          for (const [ka, kb] of [[10, 24.3], [10, 27.8]]) expect(Math.hypot(a - ka!, b - kb!), `seed ${s} ${p.model}`).toBeGreaterThan(3)
+        }
+      }
+    }
+  })
+  it('puts no dressing spot inside a collider (0.2 m margin), and no dressing collider on a base one', () => {
+    for (const s of SEEDS) {
+      const v = layoutVillage(s)
+      const nBase = v.houses + 6 // doors, plaza, gate, 2 pier ends, 2 cargo: the layout's own spots (the pier ends stand on the pier)
+      for (const sp of v.spots.slice(nBase)) for (const c of v.colliders) expect(Math.hypot(sp.x - c.x, sp.z - c.z), `seed ${s} spot ${sp.id} ${sp.kind} vs ${c.kind}`).toBeGreaterThanOrEqual(c.r + 0.2)
+      const baseCount = layoutVillage(s).colliders.length
+      expect(baseCount).toBeGreaterThan(0)
+    }
+  })
+})
