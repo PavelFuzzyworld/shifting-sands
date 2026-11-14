@@ -5,6 +5,7 @@ import { TUNING } from '../sim/tuning.ts'
 import { lanternLevel } from '../sim/daylight.ts'
 import { LIGHT_SLOTS_VILLAGE, litVillages, villageLightPos, type LampVillage } from '../sim/lanternLights.ts'
 import { glowTexture } from './sky.ts'
+import { flushTorches, submitTorches } from './torches.ts'
 
 export interface LanternPoint { x: number; y: number; z: number }
 
@@ -30,10 +31,12 @@ export function updateLanterns(all: readonly LanternPoint[], villages: readonly 
   }
   for (; slot < lights.length; slot++) lights[slot]!.intensity = 0
   all_ = all
+  submitTorches('village', all, level, 0.4)
 }
 
 /** Draw every lantern's glow (call from render3D.onRenderTransparent). `t` is seconds, for the flicker. */
 export function drawLanterns(t: number): void {
+  flushTorches() // the real flames (every source has submitted by now)
   if (level <= 0.001) return
   const tex = glowTexture()
   if (!tex) return

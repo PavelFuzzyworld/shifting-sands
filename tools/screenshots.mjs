@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'trade-ship-blocked': 17 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink') : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue') : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -101,6 +101,39 @@ if (names.includes('sink')) { // the skiffs scene's boats seen from the side, on
     await page.screenshot({ path: `screenshots/chars-sink-${f.hull}.png` })
   }
   console.log('sink', [...seen].join(','), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+  await page.close()
+}
+if (names.includes('rescue')) { // the stranded traveller (Q274 slice 3): the HUD hint, the camp, the boarding (press E), the rescued on the deck from several sides, the minimap and the world map: screenshots/rescue-*.png
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  await page.goto(`${base}?scene=stranded&auto`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => window.__spike.advance(8))
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'screenshots/rescue-hint.png' }) // desktop: the Take aboard hint over the controls panel
+  const st = await page.evaluate(() => window.__spike.stranded())
+  const site = st.sites[0]
+  await page.evaluate((s) => { window.__spike.setControls(false); window.__spike.focus(s.x, s.y + 1, s.z); window.__spike.view(0.6, 0.2, 7) }, site)
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: 'screenshots/rescue-camp.png' })
+  await page.evaluate(() => { window.__spike.focus(); window.__spike.view(0, 0.5, 30); window.__spike.exploreAll(1500) })
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'screenshots/rescue-minimap.png' })
+  await page.keyboard.press('KeyE')
+  await page.waitForTimeout(3000)
+  console.log('rescue state', JSON.stringify(await page.evaluate(() => window.__spike.stranded())))
+  await page.waitForTimeout(3000)
+  for (const [label, v] of [['deck-rear', [0.5, 0.55, 8]], ['deck-front', [2.7, 0.5, 8]], ['deck-high', [1.6, 1.1, 9]], ['deck-side', [-1.5, 0.3, 7]]]) { // orbit the deck (the sails hide it from straight behind)
+    await page.evaluate((a) => { const p = window.__spike.shipPos(); window.__spike.focus(p.x, p.y + 2.8, p.z); window.__spike.view(...a) }, v)
+    await page.waitForTimeout(2000)
+    await page.screenshot({ path: `screenshots/rescue-${label}.png` })
+  }
+  await page.keyboard.press('KeyM')
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'screenshots/rescue-map.png' })
+  console.log('rescue', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
 }
 for (const name of list) {

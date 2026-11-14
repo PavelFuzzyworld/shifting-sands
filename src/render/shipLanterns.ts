@@ -5,6 +5,7 @@ import { TUNING } from '../sim/tuning.ts'
 import { LIGHT_SLOTS_SHIP } from '../sim/lanternLights.ts'
 import { lanternFlicker, shipPoint, shipLanternPositions, stepLanternLevel, targetLanternLevel, type LanternMode, type LanternMount, type ShipPose } from '../sim/shipLanterns.ts'
 import { glowTexture } from './sky.ts'
+import { submitTorches } from './torches.ts'
 
 const WARM = hsl(0.09, 0.9, 0.6)
 const WOOD = hsl(0.07, 0.4, 0.22)
@@ -35,6 +36,7 @@ export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: num
     posts[i]!.pos3D = vec3(c.x, c.y, c.z)
     posts[i]!.rotation3D = vec3(-pose.pitch, pose.heading + Math.PI, pose.roll)
   })
+  submitTorches('ship', flames, level, 0.1)
   simClock += dt
 }
 

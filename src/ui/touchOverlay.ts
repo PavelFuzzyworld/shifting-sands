@@ -10,7 +10,7 @@ const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode and rumble). */
-export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean; minimapOn: boolean }
+export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -26,6 +26,7 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'lanterns') { label('LAMP', 0.24, -0.1 * r.h); label(st.lanterns.toUpperCase(), 0.2, 0.2 * r.h) }
   else if (id === 'rumble') { label('VIB', 0.26, -0.1 * r.h); label(st.rumbleOn ? 'ON' : 'OFF', 0.2, 0.2 * r.h) }
   else if (id === 'help') label('?', 0.5)
+  else if (id === 'interact') label('ABOARD', 0.2)
 }
 
 export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, throttle: number, brake: number, st: TouchState2, help: boolean): void {
@@ -33,6 +34,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (mode === 'menu') return // the pause menu is tapped directly
   if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); return }
   for (const id of ['pause', 'map', 'resetCamera', 'lanterns', 'rumble', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
+  if (st.interactOn) button(l.interact, 'interact', v.down.has('interact'), k, st)
   // Lever: a track, the notch (throttle above, brake below), the thumb where the level is.
   const L = l.lever, notch = l.notchY
   drawRect(vec2(L.x + L.w / 2, L.y + L.h / 2), vec2(L.w, L.h), new Color(0.04, 0.05, 0.09, v.leverActive ? 0.55 : 0.38), 0, false, true)

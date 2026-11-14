@@ -8,6 +8,7 @@ import { LIGHT_SLOTS_NPC } from '../sim/lanternLights.ts'
 import { lampPoints, nearestLitVessels, type Vessel } from '../sim/vesselLights.ts'
 import type { Catalog } from './modelCatalog.ts'
 import { glowTexture } from './sky.ts'
+import { submitTorches } from './torches.ts'
 
 /** Glows are drawn for lamps this near the camera (m), fading over the last GLOW_FADE m. */
 const GLOW_RANGE = 500, GLOW_FADE = 100
@@ -36,6 +37,7 @@ export function buildVesselLights(): VesselLights {
       lamps = []
       if (level <= 0) { for (const l of lights) l.intensity = 0; return }
       for (const v of vessels) if (Math.hypot(v.pose.x - px, v.pose.z - pz) <= GLOW_RANGE + GLOW_FADE) lamps.push(...lampPoints(v.pose, v.hull))
+      submitTorches('vessel', lamps, level, 0.2)
       // ONE overhead light for the whole cluster (a light that hopped from ship to ship felt wrong): it hangs `lightHeight` m above the centroid of the lit vessels, weighted by how lit
       // each is (so it glides as ships come and go, never jumps), its radius reaches the farthest of them, and its strength follows the total weight. Every vessel also has its own glow billboards.
       const lit = nearestLitVessels(vessels, px, pz, 64)

@@ -17,7 +17,7 @@ describe('controls table', () => {
     expect(new Set(dslots).size).toBe(dslots.length)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_DEBUG_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
   })
-  it('pins the play rows: R2 throttle, L2 brake, R1 reset camera, L1 debug mode, Triangle panel, Circle rumble, Cross / Square planned (no gears, no boost placeholders)', () => {
+  it('pins the play rows: R2 throttle, L2 brake, R1 reset camera, L1 debug mode, Triangle panel, Circle rumble, Cross interact, Square planned (no gears, no boost placeholders)', () => {
     const row = (slot: string) => PAD_CONTROLS.find((c) => c.slot === slot)!
     expect(row('r2').label).toMatch(/throttle/i)
     expect(row('l2').label).toMatch(/brake/i)
@@ -25,7 +25,7 @@ describe('controls table', () => {
     expect(row('l1').label).toMatch(/debug mode/i)
     expect(row('north').label).toMatch(/panel/i)
     expect(row('east').label).toMatch(/rumble/i)
-    expect(row('south').works).toBe(false)
+    expect(row('south').works).toBe(true)
     expect(row('south').label).toMatch(/interact/i)
     expect(row('west').works).toBe(false)
     expect(row('west').label).toMatch(/horn/i)

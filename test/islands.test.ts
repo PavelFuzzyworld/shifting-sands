@@ -1,3 +1,4 @@
+import { strandedSites } from '../src/sim/stranded.ts'
 import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
@@ -368,6 +369,7 @@ describe('islands: Nature Kit vegetation on the green islands (Q241 stage 1)', (
     const a = layoutTile(1, Math.floor(i.x / T), Math.floor(i.z / T), centres), b = layoutTile(1, Math.floor(i.x / T), Math.floor(i.z / T), centres)
     expect(a).toEqual(b)
     const keys = new Set(getIslands(1).flatMap((o) => islandProps(o).map((p) => `${p.model},${p.x},${p.z}`)))
+    for (const c of strandedSites(1)) for (const q of c.camp) keys.add(`${q.model},${q.x},${q.z}`) // the stranded camps' fire stones are not an island's
     for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++)
       for (const p of layoutTile(1, tx, tz, centres).props) if (p.model.startsWith('nature-')) expect(keys.has(`${p.model},${p.x},${p.z}`), `${p.model} is an island prop`).toBe(true)
   })

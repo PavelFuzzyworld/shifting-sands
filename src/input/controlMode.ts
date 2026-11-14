@@ -2,7 +2,7 @@
 // L1 held = debug mode). Pure: the game turns the physical pad and keys into the logical controls below, `decide` says what they do.
 //
 //   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, D-pad right (V) minimap near / mid / far / off, R1 reset camera, Circle rumble off / on,
-//           Triangle (or R3) show / hide the controls panel, touchpad map, Options pause. Cross and Square: planned, no function.
+//           Triangle (or R3) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = afterburner, Triangle = ludicrous speed, D-pad left / right = previous / next scene,
 //           Square / Circle = time of day back / forward, Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   menu  : the pause menu (Options / P, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
@@ -27,6 +27,7 @@ export type Ctl =
   | 'resetCamera'  // pressed: R1, R
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
+  | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD button (play mode only; in debug Cross is the afterburner)
 
 export interface Frame {
   mapOpen: boolean
@@ -51,6 +52,8 @@ export interface Actions {
   togglePause: boolean
   toggleControls: boolean
   resetCamera: boolean
+  /** Take a stranded traveller aboard (Cross / E / Enter / the touch ABOARD button; play mode only; the game decides whether anyone is in reach). */
+  interact: boolean
   toggleInfo: boolean
   /** -1 previous scene, +1 next scene, 0 none. */
   stepScene: -1 | 0 | 1
@@ -99,6 +102,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     lanterns: { pad: 'dpadLeft', keys: ['KeyN'] },
     minimap: { pad: 'dpadRight', keys: ['KeyV'] },
     resetCamera: { pad: 'r1', keys: ['KeyR'] },
+    interact: { pad: 'cross', keys: ['KeyE', 'Enter'] },
     menuUp: { pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] },
     menuDown: { pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] },
     menuLeft: { pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] },
@@ -108,7 +112,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, toggleInfo: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
+  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, toggleInfo: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') } // the map's own controls: nothing else
   const debug = f.held.has('debug')
   if (f.paused && !debug) { // the pause menu: Circle cancels out of it
@@ -127,6 +131,7 @@ export function decide(f: Frame): Actions {
     togglePause: p('pause'),
     toggleControls: p('controls') || (!debug && p('triangle')),
     resetCamera: !debug && p('resetCamera'),
+    interact: !debug && p('interact'),
     toggleInfo: debug && p('info'),
     stepScene: debug ? ((p('sceneFwd') ? 1 : 0) - (p('sceneBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
     scrub: debug ? ((h('scrubFwd') ? 1 : 0) - (h('scrubBack') ? 1 : 0)) as -1 | 0 | 1 : 0,

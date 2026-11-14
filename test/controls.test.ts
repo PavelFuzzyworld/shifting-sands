@@ -50,6 +50,14 @@ describe('control modes', () => {
     expect(a).toMatchObject({ openMap: false, toggleControls: false, resetCamera: false, stepScene: 0, scrub: 0, boost: 0, toggleInfo: false, throttle: 0, brake: 0 })
     expect(decide(frame({ map: true, pressed: ['pause'] })).togglePause).toBe(true)
   })
+  it('interact (Cross / E / Enter): works in play; in debug Cross is the afterburner, and it is inert in the menu and on the map', () => {
+    expect(decide(frame({ pressed: ['interact'] })).interact).toBe(true)
+    expect(decide(frame({ held: ['debug'], pressed: ['interact'] })).interact).toBe(false)
+    expect(decide(frame({ paused: true, pressed: ['interact'] })).interact).toBe(false)
+    expect(decide(frame({ map: true, pressed: ['interact'] })).interact).toBe(false)
+    expect(decide(frame()).interact).toBe(false)
+    expect(PHYSICAL.pressed.interact).toEqual({ pad: 'cross', keys: ['KeyE', 'Enter'] })
+  })
   it('passes the analog throttle and brake through, clamped, and the D-pad alone never changes scene', () => {
     expect(decide(frame({ throttle: 0.4, brake: 2 }))).toMatchObject({ throttle: 0.4, brake: 1 })
     expect(decide(frame({ pressed: ['sceneFwd', 'sceneBack'] })).stepScene).toBe(0)

@@ -56,7 +56,7 @@ export const PLAYER_CREW: readonly CrewMember[] = [
   { index: 2, model: KNIGHT, bow: -4.7, side: -1.05, up: 3.5, yaw: 0, pose: 'idle', sword: true },
 ]
 
-/** The clips a member can play (all exist in every character glb). */
+/** The clips a vessel's crew can play (all exist in every character glb). Villagers also use 'walk', and stranded travellers (src/sim/stranded.ts) use 'jump' and 'walk'; both exist in every glb too but are not part of this validated list. */
 export const CREW_CLIPS: readonly string[] = ['idle', 'sit', 'drive', 'interact-right', 'pick-up', 'emote-yes', 'holding-right', 'attack-melee-right']
 
 export interface CrewClip { name: string; loop: boolean }

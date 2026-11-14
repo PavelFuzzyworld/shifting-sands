@@ -23,7 +23,7 @@ describe('touch layout', () => {
     const sc = (v: number): number => v * dpr
     const l = touchLayout(w * dpr, h * dpr, { top: sc(ins.top), right: sc(ins.right), bottom: sc(ins.bottom), left: sc(ins.left) }, dpr)
     it(`keeps widgets inside the safe area, at least 44 CSS px, without overlaps (${name})`, () => {
-      const widgets = { ...l.buttons, lever: l.lever } as Record<string, Rect>
+      const widgets = { ...l.buttons, lever: l.lever, interact: l.interact } as Record<string, Rect>
       for (const [n, r] of Object.entries(widgets)) {
         expect(within(r, l.safe), n).toBe(true)
         expect(Math.min(r.w, r.h) / dpr, n).toBeGreaterThanOrEqual(TOUCH.minTarget)
@@ -57,6 +57,39 @@ const L = touchLayout(844, 390, NONE, 1)
 const lx = L.lever.x + L.lever.w / 2
 const steerPt = { x: L.steerZone.x + 100, y: L.steerZone.y + 100 }
 const freePt = { x: 400, y: 200 } // between the steer zone (left 40 % = 338) and the lever
+
+describe('touch ABOARD button (Q274 slice 3)', () => {
+  it('sits directly above the lever, right-aligned and fully outside it, one button size', () => {
+    for (const [w, h] of SIZES) {
+      const l = touchLayout(w, h, NONE, 1)
+      expect(overlap(l.interact, l.lever), `${w}x${h}`).toBe(false)
+      expect(l.interact.x + l.interact.w).toBeCloseTo(l.lever.x + l.lever.w, 9)
+      expect(l.interact.y + l.interact.h).toBeLessThan(l.lever.y)
+      expect(l.interact.w).toBeCloseTo(l.buttonSize, 9)
+    }
+  })
+  it('takes taps only while interactOn; off, the finger is a lever finger (or look) as before', () => {
+    const l = touchLayout(800, 330, NONE, 1), r = l.interact, x = r.x + r.w / 2, y = r.y + r.h / 2, s = newTouch()
+    expect(s.interactOn).toBe(false)
+    pointerDown(s, 1, x, y, l)
+    expect(s.fingers.get(1)!.role).not.toBe('button')
+    pointerUp(s, 1, x, y, l)
+    expect(consumeTouch(s).pressed).toEqual([])
+    s.interactOn = true
+    pointerDown(s, 2, x, y, l)
+    expect(s.fingers.get(2)!.role).toBe('button')
+    pointerUp(s, 2, x, y, l)
+    expect(consumeTouch(s).pressed).toEqual(['interact'])
+  })
+  it('is no button on the map or pause screens, and has a help callout', () => {
+    const l = touchLayout(800, 330, NONE, 1), r = l.interact, s = newTouch()
+    s.interactOn = true
+    setTouchMode(s, 'map')
+    pointerDown(s, 1, r.x + 3, r.y + 3, l)
+    expect(s.fingers.get(1)!.role).toBe('look')
+    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/aboard/i)
+  })
+})
 
 describe('touch minimap', () => {
   it('at 800x330 it is about x 80-199, y 12-131 (beside Pause, left of the clock)', () => {
@@ -532,7 +565,7 @@ describe('Q255: callouts do not overlap', () => {
       const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l, minimapOn)
       for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) expect(overlap(box(cs[i]!), box(cs[j]!)), `${cs[i]!.text} / ${cs[j]!.text}`).toBe(false)
       const hud = touchHud(l)
-      const widgets: [string, Rect][] = [...Object.entries(l.buttons), ['lever', l.lever], ['clock', hud.clock], ['speed', hud.speed], ...(minimapOn ? [['minimap', l.minimap] as [string, Rect]] : [])]
+      const widgets: [string, Rect][] = [...Object.entries(l.buttons), ['lever', l.lever], ['interact', l.interact], ['clock', hud.clock], ['speed', hud.speed], ...(minimapOn ? [['minimap', l.minimap] as [string, Rect]] : [])]
       for (const c of cs) for (const [n, r] of widgets) if (n !== c.target) expect(overlap(box(c), r), `${c.text} on ${n}`).toBe(false)
     })
   }

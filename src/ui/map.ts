@@ -2,7 +2,7 @@
 // villages with their names (the home village is known from the start), the ship as an arrow along its heading, north, a scale
 // bar. Screen-space LittleJS draw calls; the colours come from the cached cell grid (src/sim/mapView.ts), so a frame is a few
 // thousand rect fills at most (only the visible explored cells are drawn). The state and maths live in src/sim.
-import { Color, drawLine, drawPoly, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { Color, drawEllipse, drawLine, drawPoly, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
 import { cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
@@ -28,6 +28,8 @@ export interface MapArgs {
   villages: readonly MapVillage[]
   /** Trade routes between villages that are both found (dotted white lines). */
   routes?: readonly MapRoute[]
+  /** Stranded sailors waiting to be picked up (orange dots with a white outline). */
+  stranded?: readonly { x: number; z: number }[]
   ship: MapShip
   padConnected: boolean
   /** Touch mode: the X button's rect (the north arrow moves below it and the footer names the gestures). */
@@ -79,6 +81,13 @@ export function drawWorldMap(a: MapArgs): void {
     drawRect(vec2(sx, sy + 1), vec2(icon, icon * 0.7), WHITE, 0, false, true)
     drawPoly([P(-icon * 0.65, -icon * 0.35), P(icon * 0.65, -icon * 0.35), P(0, -icon * 0.95)], new Color(0.9, 0.25, 0.2), 1, BLACK, vec2(sx, sy), 0, false, true)
     drawTextScreen(v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
+  }
+  // Stranded sailors: an orange dot with a white outline.
+  for (const p of a.stranded ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
+    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    drawEllipse(vec2(sx, sy), vec2(20, 20), WHITE, 0, 0, undefined, false, true)
+    drawEllipse(vec2(sx, sy), vec2(13, 13), new Color(1, 0.48, 0.1), 0, 0, undefined, false, true)
   }
   // The ship: an arrow along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too).
   const [shx, shy] = worldToMap(view, w, h, a.ship.x, a.ship.z)

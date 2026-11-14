@@ -76,6 +76,13 @@ export const TUNING = {
     post: 1.1,
     fadeTime: 0.5,
   },
+  torch: {
+    /** Real flames on lanterns (Q230, src/render/torches.ts): LittleJS's built-in 'torch' particle effect on the nearest `max` lit lanterns within `range` m of the camera (fading over the last 30 %); `scale` sizes the flame (1 = a one metre emitter, a lantern flame is about 0.5), `rate` is the particles per second at full light (the cost knob; the built-in torch uses 60). */
+    max: 24,
+    range: 70,
+    scale: 0.5,
+    rate: 40,
+  },
   gust: {
     /** Gusts (src/sim/wind.ts, no visual since 2026-11-10): fronts of stronger wind that sweep across the world. The extra speed (m/s) at the heart of a gust, the distance between fronts (m) along the wind, how fast they travel (m/s) and how wide a front is across the wind (m). windAt's own 6-14 m/s is the base. */
     strength: 6,
@@ -223,6 +230,8 @@ export const TUNING = {
   ghost: { hauntSeconds: 45, speed: 3, nightMin: 0.6, vanishNear: 90, fadeFar: 170, alpha: 0.6, villageClear: 250 },
   /** Vessel lights at night (Q237 follow-up, src/sim/vesselLights.ts, render/vesselLights.ts): glow billboard size (m), the one real light's radius (m) and intensity, and the distances (m) at which a vessel's lamps are fully lit / fade out. */
   vesselLights: { glowSize: 5, lightRadius: 18, lightIntensity: 1, lightFull: 40, lightFar: 140, lightHeight: 14, lightMaxRadius: 70 },
+  /** Stranded travellers (Q274 slice 3, src/sim/stranded.ts; not in the tuning panel): up to `count` small camps in the open desert (not within villageClear m of a village or homeClear m of the home dock, spacing m apart, laneClear m outside the trade lanes); `clearing` m round a camp has no scattered rock or palm; the ship takes a traveller aboard when its centre is within pickupRange m of them at no more than pickupSpeed m/s (boardSeconds: the walk to the hull); a ship within greetRange m gets waved at. */
+  stranded: { count: 8, villageClear: 220, homeClear: 300, spacing: 180, laneClear: 25, clearing: 8, pickupRange: 12, pickupSpeed: 3, greetRange: 70, boardSeconds: 1.2 },
   /** Ocean liners (Q240): the anchorage lies anchorOut m further out than the berth; a liner waits waitMin..waitMax s there. */
   liners: { anchorOut: 70, waitMin: 60, waitMax: 120 },
   collision: {

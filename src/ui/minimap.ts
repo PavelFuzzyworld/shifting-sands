@@ -6,7 +6,7 @@
 import { Color, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
 import { cellColors } from '../sim/mapView.ts'
 import type { Explored } from '../sim/explored.ts'
-import { needsSnapshot, positionLines, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
+import { insideDisc, needsSnapshot, positionLines, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { MapRoute } from './map.ts'
 
@@ -35,6 +35,8 @@ export interface MinimapArgs {
   wind?: { dx: number; dz: number }
   /** The ghost ship (Q267) while it haunts the night: an eerie green glow, and at the rim a pointer when it is beyond the range (so it can be found). */
   ghost?: { x: number; z: number }
+  /** Stranded sailors waiting to be picked up: an orange dot with a white outline, only inside the disc (no rim pointer). */
+  stranded?: readonly { x: number; z: number }[]
 }
 
 const FOG_RGB = [18, 20, 26] as const
@@ -150,6 +152,10 @@ export function drawMinimap(a: MinimapArgs): void {
     if (Math.hypot(mx, my) > r - 5) continue
     arrow(ctx, cx + mx, cy + my, Math.sin(theta - t.heading), -Math.cos(theta - t.heading), 5.5, '#ffb347')
   }
+  for (const p of a.stranded ?? []) {
+    const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) strandedDot(ctx, cx + mx, cy + my)
+  }
   if (a.ghost) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now)
   arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, '#ffe640')
   // Wind (only when it is on): a small blue arrow inside the rim at the bottom left, pointing the way the wind blows.
@@ -188,4 +194,10 @@ function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: num
   ctx.fillStyle = g
   ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill()
   ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fillStyle = `rgba(235,255,245,${a})`; ctx.fill()
+}
+
+/** A stranded sailor: an orange dot with a white outline (distinct from the orange trade arrows). */
+export function strandedDot(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2)
+  ctx.fillStyle = '#ff7a1a'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke()
 }

@@ -14,6 +14,7 @@ import { CAMP_MODELS, getIslands, spacing as modelSpacing, islandKeepOut, island
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
+import { strandedSites } from './stranded.ts'
 import { applyFelled } from './trees.ts'
 import { hashString, stream } from './rng.ts'
 import { heightAt, plainDunes } from './terrain.ts'
@@ -43,7 +44,9 @@ const ORDER: readonly PropKind[] = ['rocks', 'rocksSand', 'palm', 'patchSand', '
 /** Every model a prop can be (the view loads these). */
 /** The stump every tree carries hidden beneath it and shows once the tree is felled (Q272). */
 export const STUMP_MODEL = 'nature-stump_round'
-export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS, STUMP_MODEL])]
+/** The stranded travellers' camp props (Q274 slice 3, stranded.ts campOf): the view must load them. */
+const CAMP_PROP_MODELS = ['nature-campfire_stones', 'flag-pennant', 'boat-row-small'] as const
+export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS, STUMP_MODEL, ...CAMP_PROP_MODELS])]
 
 export interface PropPlacement extends Placed {
   kind: PropKind
@@ -140,6 +143,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const stumps = new Map<PropPlacement, PropPlacement>()
   const taken: { x: number; z: number; r: number }[] = []
   const w = [0, 0, 0, 0]
+  const camps = plainDunes() ? [] : strandedSites(seed) // Q274: a camp's clearing has no scattered rock or palm; its props are laid out below
   const islands = plainDunes() ? [] : getIslands(seed) // a scene's plain-dunes override has no islands (heightAt skips them too)
   // Trade-ship lanes (Q213): no rocks or palms scattered within laneHalf + their own radius of a route (islands are kept clear of by the route itself; the village berths lie on flat, prop-free pads).
   const lanes = plainDunes() ? [] : laneSegments(getRoutes(seed), x0, z0, x0 + T, z0 + T, TUNING.traffic.laneHalf + 100)
@@ -212,6 +216,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       if (pick * dmax >= dens) continue
       if (!isClear(x, z, r, centres, islands)) continue
       if (lanes.length && kind !== 'grass' && !kind.startsWith('patch') && inLane(lanes, x, z, r)) continue // a lane stays open for the ships (grass and patches are not solid: they stay)
+      if (camps.length && kind !== 'grass' && !kind.startsWith('patch') && camps.some((c) => Math.hypot(c.x - x, c.z - z) < TUNING.stranded.clearing + r)) continue // a stranded traveller's camp (grass and patches are not solid: they stay)
       if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue
       taken.push({ x, z, r })
       commit(model, kind, x, z, yaw, scale)
@@ -219,6 +224,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
   if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
+  // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.
+  for (const c of camps) for (const p of c.camp) if (Math.floor(p.x / T) === tx && Math.floor(p.z / T) === tz) commit(p.model, 'kitDecor', p.x, p.z, p.yaw, p.scale)
   return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps }
 }
 

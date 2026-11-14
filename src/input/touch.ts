@@ -6,6 +6,7 @@
 //   throttle : a vertical lever on the right edge. Above the notch = throttle 0..1 and STICKY (stays where you left it); below the notch = brake 0..1, springs back to 0.
 //   camera   : a finger on any free area drags the camera; two free fingers pinch-zoom (fingers owned by the stick or lever do not count).
 //   buttons  : Pause (top left), Map (top right; on the map screen the same place is the X that closes it).
+//   interact : the ABOARD button, one button size directly above the lever, right-aligned with it; only while someone is in reach (TouchState.interactOn). A tap = Ctl 'interact'.
 //   minimap  : a round disc beside Pause (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
 // Every finger gets ONE role at pointerdown (hit-test order: button, lever, steer zone, look) until it lifts or is cancelled.
 import type { Ctl } from './controlMode.ts'
@@ -13,7 +14,7 @@ import type { Ctl } from './controlMode.ts'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export type TouchMode = 'play' | 'map' | 'menu'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'resetCamera' | 'lanterns' | 'rumble' | 'help' | 'minimap'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'resetCamera' | 'lanterns' | 'rumble' | 'help' | 'minimap' | 'interact'
 /** The top-right buttons, rightmost first. */
 export const TOP_ROW: readonly ButtonId[] = ['map', 'resetCamera', 'lanterns', 'rumble', 'help']
 
@@ -34,8 +35,10 @@ export interface TouchLayout {
   mapClose: Rect
   /** The minimap's square (the disc is inscribed); a tap on it is a button press while the minimap is on. Not in `buttons` (it can be switched off). */
   minimap: Rect
+  /** The ABOARD button (Ctl 'interact'): directly above the lever, right-aligned, outside it. Not in `buttons` (it only exists while someone is in reach). */
+  interact: Rect
   /** Pause, and the top-right row (map, resetCamera, lanterns, rumble, help; mapClose = map's place). */
-  buttons: Record<Exclude<ButtonId, 'mapClose' | 'minimap'>, Rect>
+  buttons: Record<Exclude<ButtonId, 'mapClose' | 'minimap' | 'interact'>, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
   buttonSize: number
@@ -68,10 +71,11 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const { rects, rows, size } = placeRow(safe, w, scale, M)
   const B = size * scale
   const lowest = Math.max(safe.y + M + B, ...rects.map((r) => r.y + r.h))
-  const leverH = Math.min(TOUCH.leverH * scale, bottom - M - (lowest + M))
+  const leverH = Math.min(TOUCH.leverH * scale, bottom - M - (lowest + 20 * scale) - (B + 6 * scale)) // the ABOARD button sits above the lever, so the lever leaves it room (20 below the top row for its labels, 6 above the lever)
   const lever: Rect = { x: right - M * 0.67 - TOUCH.leverW * scale, y: bottom - M - leverH, w: TOUCH.leverW * scale, h: leverH }
+  const interact: Rect = { x: lever.x + lever.w - B, y: lever.y - 6 * scale - B, w: B, h: B }
   const btn = {} as TouchLayout['buttons']
-  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'minimap') btn[id] = rects[i]! })
+  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'minimap' && id !== 'interact') btn[id] = rects[i]! })
   btn.pause = { x: safe.x + M, y: safe.y + M, w: B, h: B }
   // The minimap: beside Pause, left of the clock (side 140, at most 36 % of the safe height); if that leaves under 88 CSS px (a narrow screen) it goes below the top rows instead.
   const clockX = w / 2 - 65 * scale
@@ -81,7 +85,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
     lever, notchY: lever.y + lever.h * TOUCH.notch,
-    pause: btn.pause, map: btn.map, mapClose: btn.map, minimap: { x: mx, y: my, w: D, h: D }, buttons: btn, rows, buttonSize: size,
+    pause: btn.pause, map: btn.map, mapClose: btn.map, minimap: { x: mx, y: my, w: D, h: D }, interact, buttons: btn, rows, buttonSize: size,
   }
 }
 
@@ -119,16 +123,19 @@ export interface TouchState {
   menuTap: { x: number; y: number } | null
   /** The minimap is shown (the game sets it every frame): only then does it take taps. */
   minimapOn: boolean
+  /** Someone is in reach to take aboard (the game sets it every frame): only then is the ABOARD button drawn and does it take taps. */
+  interactOn: boolean
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, minimapOn: true })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, minimapOn: true, interactOn: false })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', resetCamera: 'resetCamera', lanterns: 'lanterns', rumble: 'rumble', help: 'controls', minimap: 'minimap' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', resetCamera: 'resetCamera', lanterns: 'lanterns', rumble: 'rumble', help: 'controls', minimap: 'minimap', interact: 'interact' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'map') return [['mapClose', l.mapClose]]
-  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'minimap'>]] as [ButtonId, Rect])
+  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'minimap' | 'interact'>]] as [ButtonId, Rect])
   if (s.minimapOn) out.push(['minimap', l.minimap])
+  if (s.interactOn) out.push(['interact', l.interact])
   return out
 }
 

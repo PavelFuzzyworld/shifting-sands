@@ -17,9 +17,10 @@ import { ghostPlan, nightKeyAt, slotAt, slotStart } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
 import { TUNING } from './tuning.ts'
+import { strandedSites } from './stranded.ts'
 
-/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost'
+/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded'
 
 export interface Scene {
   name: string
@@ -132,6 +133,8 @@ export const SCENES: readonly Scene[] = [
   { name: 'night-fleet', description: 'Night at the home village: an ocean liner at anchor 70 m off the berth with lit windows and lamps, a tow boat, and the skiffs of the bubble, each with its glow; the nearest vessel casts one real light.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 },
     traffic: { spawn: { kind: 'liner', leg: 'back', fromEnd: 130 }, extra: [{ route: 0, leg: 'back', fromEnd: 70, hull: 'tow' }, { route: 0, leg: 'out', fromEnd: 100000, hull: 'tug' }], skiffs: true }, script: () => none, seconds: 40 },
+  { name: 'stranded', description: 'Noon in the open desert, 35 m from a stranded traveller\'s camp (a fire, a pennant, a little boat), facing it, gear 1. The traveller waves and jumps for you. With &auto the script rolls in and brakes within pickup range; then press Interact (Cross / E / Enter, the ABOARD button on touch) to take them aboard: they walk to the hull and stand on your deck.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'stranded', gear: 1, speed: 5, script: (t) => (t > 3.2 ? { steer: 0, gearDelta: 0, brake: 1 } : none), seconds: 12 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
@@ -174,6 +177,15 @@ function ghostSpot(scene: Scene): { x: number; z: number; heading: number } {
   return { x: plan.x0 + plan.dx * s, z: plan.z0 + plan.dz * s, heading: Math.atan2(plan.dx, plan.dz) }
 }
 
+/** The spot of a `stranded` start: 35 m from the first stranded camp, facing it (the origin if the seed has none). */
+function strandedSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const s = strandedSites(scene.seed)[0]
+  if (!s) return { x: 0, z: 0, heading: 0 }
+  const heading = s.face // forward = (-sin, -cos): the ship sits on the side the traveller looks toward (their fire is there) and faces back at them
+  const [fx, fz] = forward(heading)
+  return { x: s.x - fx * 35, z: s.z - fz * 35, heading }
+}
+
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
 
 /** A deterministic spot with a steep slope, and the heading that faces straight up it. */
@@ -195,6 +207,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'island' ? (() => { const p = islandSpot(getWorld(scene.seed), scene.island!); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'lane' ? (() => { const p = laneSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'ghost' ? (() => { const p = ghostSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'stranded' ? (() => { const p = strandedSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
   const [fx, fz] = forward(s.heading)
@@ -206,7 +219,7 @@ export function sceneStart(scene: Scene): ShipState {
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)

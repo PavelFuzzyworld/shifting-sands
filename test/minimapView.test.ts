@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MINIMAP_MODE, desktopMinimapRect, miniToWorld, needsSnapshot, nextMinimapMode, nextTapMode, parseMinimapMode, positionLines, rangeOf, rimPoint, rotationOf, stepMinimapMode, worldToMini, type SnapshotKey } from '../src/sim/minimapView.ts'
+import { DEFAULT_MINIMAP_MODE, insideDisc, desktopMinimapRect, miniToWorld, needsSnapshot, nextMinimapMode, nextTapMode, parseMinimapMode, positionLines, rangeOf, rimPoint, rotationOf, stepMinimapMode, worldToMini, type SnapshotKey } from '../src/sim/minimapView.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 describe('minimap maths', () => {
@@ -84,5 +84,15 @@ describe('position readout (Q275)', () => {
   it('rounds to whole metres, x east and z south, and names the seed', () => {
     expect(positionLines(-194.7, 163.6, 32)).toEqual(['x -195  z 164', 'seed 32'])
     expect(positionLines(0.2, -0.4, 1)).toEqual(['x 0  z 0', 'seed 1'])
+  })
+})
+
+describe('insideDisc (stranded marks)', () => {
+  it('keeps points inside the disc and drops those near or beyond the rim', () => {
+    expect(insideDisc(0, 0, 60)).toBe(true)
+    expect(insideDisc(30, 40, 60)).toBe(true)
+    expect(insideDisc(51, 0, 60)).toBe(true)
+    expect(insideDisc(52, 0, 60)).toBe(false)
+    expect(insideDisc(100, 100, 60)).toBe(false)
   })
 })

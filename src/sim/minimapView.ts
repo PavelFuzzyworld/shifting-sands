@@ -54,3 +54,8 @@ export function needsSnapshot(prev: SnapshotKey | undefined, cur: SnapshotKey): 
   if (cur.t - prev.t < 1 / TUNING.minimap.refreshHz) return false
   return prev.fog !== cur.fog || Math.hypot(cur.x - prev.x, cur.z - prev.z) > 0.15 * cur.range
 }
+
+/** Q-stranded: whether a minimap point (px from the disc centre, from worldToMini) lies inside the disc, `margin` px short of the rim (stranded sailors are not pointed at on the rim). */
+export function insideDisc(mx: number, my: number, r: number, margin = 8): boolean {
+  return Math.hypot(mx, my) < r - margin
+}

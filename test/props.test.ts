@@ -11,6 +11,7 @@ import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { biomeSpot, getWorld } from '../src/sim/world.ts'
 import { hitPulse } from '../src/input/shipHaptics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { strandedSites } from '../src/sim/stranded.ts'
 
 afterEach(() => { setPads([]); setTerrainOverride(undefined) })
 
@@ -59,6 +60,7 @@ describe('props: layout', () => {
     for (const seed of [1, 2]) {
       const c = getWorld(seed).villages.map((v) => v.village)
       const tiles = TILES.flatMap((tx) => TILES.map((tz) => layoutTile(seed, tx, tz, c)))
+      const camps = new Set(strandedSites(seed).flatMap((c) => c.camp.map((q) => `${q.model},${q.x},${q.z}`))) // a camp's props sit close on purpose (fire, pennant, boat), non-solid
       const ik = islandKeys(seed) // built once per seed (it was rebuilt for every pair: too slow once the green islands got their kit props)
       const byKey = new Map(tiles.map((t) => [t.key, t]))
       for (const t of tiles)
@@ -67,6 +69,7 @@ describe('props: layout', () => {
             const o = byKey.get(`${t.tx + dx},${t.tz + dz}`)
             if (!o) continue
             for (const p of t.props) for (const q of o.props) {
+              if (camps.has(`${p.model},${p.x},${p.z}`) || camps.has(`${q.model},${q.x},${q.z}`)) continue
               if (p === q || sameIsland(seed, p, q)) continue // both are props of one island: its ring rocks overlap their neighbours by up to 28 % (islands.test.ts)
               if (ik.has(`${p.model},${p.x},${p.z}`) && ik.has(`${q.model},${q.x},${q.z}`)) continue // both are island props: an island's big rocks overlap on purpose (wall, boulders) and may straddle tiles
               expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.model} vs ${q.model}`).toBeGreaterThanOrEqual(spacingRadius(p.model) * (p.scale ?? 1) + spacingRadius(q.model) * (q.scale ?? 1) - 1e-9)
@@ -299,7 +302,7 @@ describe('props: streaming', () => {
 
 describe('props: scenes', () => {
   it('only the new scenes have props; the older scenes are untouched', () => {
-    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'ghost-ship', 'night-fleet', 'dawn', 'noon', 'dusk'])
+    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'ghost-ship', 'night-fleet', 'stranded', 'dawn', 'noon', 'dusk'])
     for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
   })
   it('the rocks scene runs deterministically', () => {
@@ -315,5 +318,40 @@ describe('props: scenes', () => {
   })
   it('forward() matches the heading convention used above', () => {
     expect(forward(0)[1]).toBeLessThan(0)
+  })
+})
+
+describe('props: stranded camps (Q274)', () => {
+  const T = TUNING.props.tile
+  const tilesAround = (x: number, z: number, n: number): PropTile[] => {
+    const out: PropTile[] = []
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) out.push(layoutTile(1, Math.floor(x / T) + i, Math.floor(z / T) + j, getWorld(1).villages.map((v) => v.village)))
+    return out
+  }
+  it('no rock or palm stands within the clearing of any site (seeds 1-5)', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const centres = getWorld(seed).villages.map((v) => v.village)
+      for (const s of strandedSites(seed)) {
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          const t = layoutTile(seed, Math.floor(s.x / T) + i, Math.floor(s.z / T) + j, centres)
+          for (const p of t.props) if (p.kind === 'rocks' || p.kind === 'rocksSand' || p.kind === 'palm') expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeGreaterThanOrEqual(TUNING.stranded.clearing)
+        }
+      }
+    }
+  })
+  it('each camp prop is in the tile that holds it, and the camp adds no collider', () => {
+    const centres = getWorld(1).villages.map((v) => v.village)
+    for (const s of strandedSites(1)) for (const c of s.camp) {
+      const t = layoutTile(1, Math.floor(c.x / T), Math.floor(c.z / T), centres)
+      const p = t.props.find((q) => q.model === c.model && q.x === c.x && q.z === c.z)
+      expect(p, c.model).toBeDefined()
+      expect(t.solidProps.includes(p!)).toBe(false)
+    }
+    expect(tilesAround(strandedSites(1)[0]!.x, strandedSites(1)[0]!.z, 0)).toHaveLength(1)
+  })
+  it('the layout stays deterministic', () => {
+    const s = strandedSites(1)[0]!, centres = getWorld(1).villages.map((v) => v.village)
+    const a = layoutTile(1, Math.floor(s.x / T), Math.floor(s.z / T), centres), b = layoutTile(1, Math.floor(s.x / T), Math.floor(s.z / T), centres)
+    expect(JSON.stringify(a.props)).toBe(JSON.stringify(b.props))
   })
 })

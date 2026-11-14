@@ -5,6 +5,7 @@ import type { Route } from './sim/routes.ts'
 import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.ts'
 import { decodeRun, encodeRun, runKey, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
+import { decodeRescued, encodeRescued, rescuedKey } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
 
 export function loadProgress(seed: number, villageCount: number): Progress | undefined {
@@ -110,6 +111,33 @@ export function clearRun(seed: number): boolean {
 export function clearTraffic(seed: number): boolean {
   try {
     localStorage.removeItem(trafficStorageKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The stranded travellers the ship has taken aboard in a world seed (Q274 slice 3): site ids in the order they joined. Empty when nothing is saved or storage is unavailable. */
+export function loadRescued(seed: number, count: number): number[] {
+  try {
+    return decodeRescued(localStorage.getItem(rescuedKey(seed)), count)
+  } catch {
+    return []
+  }
+}
+
+export function saveRescued(seed: number, list: readonly number[]): boolean {
+  try {
+    localStorage.setItem(rescuedKey(seed), encodeRescued(list))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function clearRescued(seed: number): boolean {
+  try {
+    localStorage.removeItem(rescuedKey(seed))
     return true
   } catch {
     return false

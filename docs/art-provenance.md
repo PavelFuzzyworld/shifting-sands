@@ -183,7 +183,7 @@ Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name
 - chars/shield-round.glb
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
-License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (74), in `public/assets/ui/`:
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (75), in `public/assets/ui/`:
 
 - playstation_trigger_l1.png
 - playstation_trigger_l2.png
@@ -247,6 +247,7 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 - keyboard_r.png
 - keyboard_period.png
 - keyboard_p.png
+- keyboard_e.png
 - playstation_dpad_up.png
 - playstation_dpad_down.png
 - playstation_dpad_left.png

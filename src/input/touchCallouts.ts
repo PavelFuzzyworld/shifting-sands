@@ -20,6 +20,8 @@ export function touchCallouts(l: TouchLayout, minimapOn = true): Callout[] {
     const r = l.buttons[t]
     out.push({ text: shorts(t)[0]!, x: r.x + r.w / 2, y: r.y + r.h + 10 * k, align: 'center', target: t, size: 11 * k })
   }
+  // The ABOARD button: its label to the left, level with it (the help shows it even while nobody is in reach, so the button is known before it appears).
+  out.push({ text: shorts('interact')[0]!, x: l.interact.x - 8 * k, y: l.interact.y + l.interact.h / 2, align: 'right', target: 'interact', size: 13 * k })
   if (minimapOn) out.push({ text: shorts('minimap')[0]!, x: l.minimap.x + l.minimap.w / 2, y: l.minimap.y + l.minimap.h + 10 * k, align: 'center', target: 'minimap', size: 11 * k })
   return out
 }
