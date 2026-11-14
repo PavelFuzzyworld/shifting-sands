@@ -42,6 +42,8 @@ const NATURE_MODELS = [
   'cliff_block_rock', 'cliff_rock', 'cliff_stone', 'cliff_top_rock', 'cliff_top_stone', 'cliff_waterfall_rock', 'cliff_waterfallTop_rock', 'cliff_cave_stone', 'cliff_cave_rock', 'cliff_steps_rock', 'ground_riverStraight', 'ground_riverEnd', 'crops_cornStageC', 'statue_obelisk', 'stone_largeB',
   // Q246: the village floor
   'path_wood', 'path_woodCorner', 'path_woodEnd',
+  // Q272: the stump a felled tree leaves
+  'stump_round',
 ]
 
 // Watercraft Pack models (Q213 traffic): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).

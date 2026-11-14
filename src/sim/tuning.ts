@@ -247,6 +247,11 @@ export const TUNING = {
   trees: {
     /** Palms (Q222) are torn down (debris, no fall animation), not bounced off, by a ship going at least this fast (m/s; Pavel confirmed 3); slower, they block like rocks. Rocks always block. */
     breakSpeed: 3,
+    /** Q272: the stump a felled tree leaves (Nature Kit stump_round, 0.32 m wide at scale 1): its scale on a pirate-kit palm, and its multiple of a kit tree's own scale. */
+    stumpScalePalm: 2.2,
+    stumpScale: 1.2,
+    /** The stump's colour multiplier (r, g, b): the kit's pale wood clips to near white in the noon sun, so it is drawn browner and darker. */
+    stumpTint: [0.7, 0.55, 0.42] as readonly [number, number, number],
     /** Share of the speed lost felling one palm (0..1). */
     slowdown: 0.12,
     /** The loss is spread over this many seconds (an exponential decay), not taken in one tick: an instant drop jerked the camera. */

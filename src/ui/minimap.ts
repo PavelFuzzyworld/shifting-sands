@@ -6,7 +6,7 @@
 import { Color, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
 import { cellColors } from '../sim/mapView.ts'
 import type { Explored } from '../sim/explored.ts'
-import { needsSnapshot, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
+import { needsSnapshot, positionLines, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { MapRoute } from './map.ts'
 
@@ -166,7 +166,15 @@ export function drawMinimap(a: MinimapArgs): void {
   ctx.fillStyle = 'rgba(10,12,18,0.8)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.stroke()
   ctx.restore()
   drawTextScreen('N', vec2(nx, ny), 13, new Color(1, 1, 1), 0, new Color(0, 0, 0), 'center')
-  drawTextScreen(`${range} m`, vec2(cx, cy + r - 13), 13, new Color(1, 1, 1, 0.9), 3, new Color(0, 0, 0), 'center')
+  drawTextScreen(`${range} m   seed ${a.seed}`, vec2(cx, cy + r - 13), 13, new Color(1, 1, 1, 0.9), 3, new Color(0, 0, 0), 'center')
+  drawPosition(a.rect, a.ship.x, a.ship.z, a.seed, true)
+}
+
+/** Q275: where the ship is, at the bottom edge of the disc, above the range label (which carries the seed). With the minimap off (`withDisc` false) the same two lines sit at the same place without the disc, so a screenshot always carries the location. */
+export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, seed: number, withDisc: boolean): void {
+  const [pos, sd] = positionLines(x, z, seed), white = new Color(1, 1, 1, 0.95), black = new Color(0, 0, 0)
+  drawTextScreen(pos, vec2(cx, cy + r - 29), 13, white, 3, black, 'center')
+  if (!withDisc) drawTextScreen(sd, vec2(cx, cy + r - 13), 13, white, 3, black, 'center')
 }
 
 /** The ghost ship's mark: a pulsing green glow with a pale core; beyond the disc the same mark sits on the rim in the ghost's direction (dimmer and smaller), so you can steer toward it. */

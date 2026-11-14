@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildHash, resolveShip, type Collider } from '../src/sim/collision.ts'
-import { layoutTile, newPropStream, updatePropStream } from '../src/sim/props.ts'
+import { layoutTile, newPropStream, STUMP_MODEL, updatePropStream } from '../src/sim/props.ts'
 import { forward, newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { layered } from '../src/sim/collision.ts'
 import { smoothFov, fovForSpeed } from '../src/sim/fov.ts'
@@ -130,6 +130,28 @@ describe('breakable palms: felling and regrowing', () => {
     const st3 = newPropStream(1, centres)
     updatePropStream(st3, x, z, Infinity)
     expect(st3.tiles.get(`${tx},${tz}`)!.props).toHaveLength(props)
+  })
+  it('Q272: every tree has a hidden stump at its foot; felling reveals it, a rebuilt tile keeps it, regrowing hides it again', () => {
+    const { st, tile, c, x, z, tx, tz, centres } = built()
+    const tree = tile.solidProps[tile.colliders.indexOf(c)]!
+    const stump = tile.stumps.get(tree)!
+    expect(stump.model).toBe(STUMP_MODEL)
+    expect(stump.hidden).toBe(true)
+    expect(tile.props).not.toContain(stump)
+    expect(Math.hypot(stump.x - c.x, stump.z - c.z)).toBeLessThan(1e-9)
+    tile.colliders.forEach((k, i) => { if (k.kind === 'palm') expect(tile.stumps.has(tile.solidProps[i]!)).toBe(true) }) // every tree has one
+    expect(tile.stumps.size).toBe(tile.colliders.filter((k) => k.kind === 'palm').length)
+    const felled: Felled = new Map()
+    const out = fell(st, felled, [c])
+    expect(out[0]!.stump).toBe(stump)
+    expect(stump.hidden).toBe(false)
+    const st2 = newPropStream(1, centres)
+    updatePropStream(st2, x, z, Infinity, felled)
+    const shown = [...st2.tiles.get(`${tx},${tz}`)!.stumps.values()].filter((p) => !p.hidden)
+    expect(shown.map((p) => treeKey(p))).toEqual([treeKey(c)])
+    const st3 = newPropStream(1, centres)
+    updatePropStream(st3, x, z, Infinity)
+    expect([...st3.tiles.get(`${tx},${tz}`)!.stumps.values()].some((p) => !p.hidden)).toBe(false)
   })
   it('only palms are felled', () => {
     const st = newPropStream(1, [])

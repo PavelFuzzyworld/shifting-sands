@@ -35,7 +35,7 @@ import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
 import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
-import { drawMinimap, type MiniPoint } from './ui/minimap.ts'
+import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
 import { clearFelled, clearProgress, loadFelled, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic } from './mapStore.ts'
 import { shipFromRun } from './sim/runState.ts'
@@ -201,7 +201,7 @@ function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   if (!propStream || !catalog) return
   const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled)
   for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
-  for (const t of built) if (t.props.length) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, [...t.props, ...t.mounds])) }
+  for (const t of built) if (t.props.length || t.stumps.size) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, [...t.props, ...t.mounds, ...t.stumps.values()])) }
 }
 /** The ships of a new world: a scene's own one, else those saved in free sailing (the same world, routes and count), else a fresh spawn from the seed. */
 function newTraffic(sc: Scene | undefined): Traffic {
@@ -307,6 +307,7 @@ function fellBroken(): void {
   const fallen = fell(propStream, felled, sim.broken)
   for (const f of fallen) {
     propSets.get(f.tileKey)?.hide(f.prop)
+    if (f.stump) propSets.get(f.tileKey)?.show(f.stump)
     palmDebris(f.x, f.prop.y, f.z, false, MODEL_FOOTPRINTS[f.prop.model]!.size[1] * (f.prop.scale ?? 1)) // Q249: the burst from the felled tree's own canopy height
   }
   if (fallen.length) {
@@ -578,7 +579,7 @@ async function gameInit(): Promise<void> {
     chunks: () => chunks.size,
     villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
     map: () => ({ open: pause.map, paused: pause.paused, explored: exploredCount(explored), found: discovery.found, persistent }),
-    props: () => ({ felled: felled.size, tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
+    props: () => ({ felled: felled.size, felledKeys: [...felled.keys()], tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
@@ -970,6 +971,7 @@ function gameRenderPost(): void {
       data: minimapData, traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
+  if (!pause.map && !pause.paused && settings.minimap === 'off') { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap; drawPosition(m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), sim.x, sim.z, SEED, false) } // Q275: the position stays when the minimap is off
   if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, rumbleOn: settings.rumbleOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off' }, showControls && touch.mode === 'play')
   if (toastT > 0) drawTextScreen(toast, vec2(W / 2, toastY(W, H)), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
   if (SCENE) { // touch: below the clock (the top middle), right of the minimap; Q255e: at the clock's height it printed over it

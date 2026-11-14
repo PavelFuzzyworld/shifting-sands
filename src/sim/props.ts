@@ -41,7 +41,9 @@ const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
 const ORDER: readonly PropKind[] = ['rocks', 'rocksSand', 'palm', 'patchSand', 'patchGrass', 'grass']
 
 /** Every model a prop can be (the view loads these). */
-export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS])]
+/** The stump every tree carries hidden beneath it and shows once the tree is felled (Q272). */
+export const STUMP_MODEL = 'nature-stump_round'
+export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS, STUMP_MODEL])]
 
 export interface PropPlacement extends Placed {
   kind: PropKind
@@ -62,6 +64,8 @@ export interface PropTile {
   colliders: Collider[]
   /** The prop each collider belongs to (same order and length as `colliders`). */
   solidProps: PropPlacement[]
+  /** Q272: each tree's stump (tree prop -> stump prop). Not in `props` (so nothing counts it as a prop); drawn with them, built `hidden`; `fell` / `applyFelled` (trees.ts) reveal it. */
+  stumps: Map<PropPlacement, PropPlacement>
 }
 
 /** Radius (m) of the circle a prop keeps to itself: no two props' circles overlap. Half the larger side of the model's box (a kit boulder's or tent's fitted circles may reach a little further: see `spacing` in islands.ts). */
@@ -133,6 +137,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const mounds: PropPlacement[] = []
   const colliders: Collider[] = []
   const solidProps: PropPlacement[] = []
+  const stumps = new Map<PropPlacement, PropPlacement>()
   const taken: { x: number; z: number; r: number }[] = []
   const w = [0, 0, 0, 0]
   const islands = plainDunes() ? [] : getIslands(seed) // a scene's plain-dunes override has no islands (heightAt skips them too)
@@ -180,6 +185,10 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       } else {
         solidProps.push(placed)
         colliders.push({ x: fx, z: fz, r: solid.r, kind: kind === 'palm' ? 'palm' : 'rock' })
+        if (kind === 'palm') { // Q272: the stump the tree leaves when it is felled: at its foot, hidden while the tree stands
+          const stump: PropPlacement = { model: STUMP_MODEL, x: fx, y: placed.y, z: fz, yaw, kind: 'kitDecor', scale: scale ? k * TUNING.trees.stumpScale : TUNING.trees.stumpScalePalm, hidden: true }
+          stumps.set(placed, stump)
+        }
       }
     }
   }
@@ -210,7 +219,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
   if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
-  return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps }
+  return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps }
 }
 
 /** The tiles alive around the ship and the colliders of their solid props. */

@@ -78,7 +78,7 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (69), in `public/asse
 
 ## Kenney Nature Kit (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-nature-kit.txt`.
-Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (52), in `public/assets/models/`:
+Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (53), in `public/assets/models/`:
 
 - nature-tree_default.glb
 - nature-tree_oak.glb
@@ -132,6 +132,7 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 - nature-path_wood.glb
 - nature-path_woodCorner.glb
 - nature-path_woodEnd.glb
+- nature-stump_round.glb
 
 ## Kenney Watercraft Pack 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-watercraft-pack.txt`.

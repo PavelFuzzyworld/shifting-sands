@@ -43,6 +43,9 @@ export function desktopMinimapRect(W: number, H: number): MinimapRect {
   return { cx: W - 16 - r, cy: 124 + r, r }
 }
 
+/** Q275: the position readout's two lines: where the ship is (whole metres, x east and z south as in the world map) and the seed, e.g. `x -194  z 164` and `seed 32`. */
+export const positionLines = (x: number, z: number, seed: number): [string, string] => [`x ${Math.round(x)}  z ${Math.round(z)}`, `seed ${seed}`]
+
 /** What the cached snapshot was drawn for. */
 export interface SnapshotKey { range: number; fog: number; found: number; x: number; z: number; t: number }
 /** True when the snapshot (a north-up picture centred on the ship at the time it was drawn) must be redrawn: none yet; the range or the found villages changed (at once); or the refresh interval has passed AND the explored cells changed or the ship moved more than 0.15 R px since (the live frame offsets the picture by the ship's movement, so it only needs to catch up). */

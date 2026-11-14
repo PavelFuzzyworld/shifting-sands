@@ -21,6 +21,8 @@ export interface Placed {
   scale?: number
   /** Per-instance colour multiplier (r, g, b) on top of the model's base tint, read by src/render/propSets.ts: the village floor's paths and dust (Q266). */
   tint?: readonly [number, number, number]
+  /** Built invisible (scaled to nothing) until `PropSets.show` reveals it: the stump under a standing tree (Q272). */
+  hidden?: boolean
 }
 
 export interface Village {

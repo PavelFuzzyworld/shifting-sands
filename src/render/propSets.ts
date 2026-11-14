@@ -11,11 +11,13 @@ export interface PropSets {
   readonly sets: readonly InstancedMesh3DType[]
   /** Hides a placement's instance (a felled palm) by scaling it to nothing. */
   hide(p: Placed): void
+  /** Reveals a placement built `hidden` (the stump of a felled tree). */
+  show(p: Placed): void
   destroy(): void
 }
 
 /** Models drawn darker than the kit's own colours (a multiplier per instance): the mesa's cores (their grass tops are the plateau) and the village floor planks: the Nature Kit's bright materials clip to near white in the noon sun. */
-const tintOf = (model: string): Color | undefined => (model === 'nature-cliff_block_rock' ? new Color(...TUNING.islands.mesaGrassTint) : model.startsWith('nature-path_wood') ? new Color(...TUNING.village.floorTint) : undefined)
+const tintOf = (model: string): Color | undefined => (model === 'nature-cliff_block_rock' ? new Color(...TUNING.islands.mesaGrassTint) : model.startsWith('nature-path_wood') ? new Color(...TUNING.village.floorTint) : model === 'nature-stump_round' ? new Color(...TUNING.trees.stumpTint) : undefined)
 
 /** One InstancedMesh3D per distinct model in `placements`. */
 export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): PropSets {
@@ -33,7 +35,7 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     let reach = 0
     const meshRadius = entry.mesh.computeRadius()
     list.forEach((p, i) => {
-      set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
+      set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), p.hidden ? vec3(0, 0, 0) : p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
       where.set(p, { set, index: i })
       reach = Math.max(reach, Math.hypot(p.x, p.y, p.z) + (p.scale ?? 1) * meshRadius) // the set is culled by one sphere round the origin: a scaled instance reaches `scale` times further
     })
@@ -47,6 +49,10 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     hide(p) {
       const w = where.get(p)
       if (w) w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), vec3(0, 0, 0))
+    },
+    show(p) {
+      const w = where.get(p)
+      if (w) w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
     },
     destroy: () => sets.forEach((s) => s.destroy()),
   }

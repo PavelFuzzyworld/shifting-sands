@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MINIMAP_MODE, desktopMinimapRect, miniToWorld, needsSnapshot, nextMinimapMode, nextTapMode, parseMinimapMode, rangeOf, rimPoint, rotationOf, stepMinimapMode, worldToMini, type SnapshotKey } from '../src/sim/minimapView.ts'
+import { DEFAULT_MINIMAP_MODE, desktopMinimapRect, miniToWorld, needsSnapshot, nextMinimapMode, nextTapMode, parseMinimapMode, positionLines, rangeOf, rimPoint, rotationOf, stepMinimapMode, worldToMini, type SnapshotKey } from '../src/sim/minimapView.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 describe('minimap maths', () => {
@@ -77,5 +77,12 @@ describe('minimap snapshot rule', () => {
     expect(needsSnapshot(k(), k({ x: 0.15 * 300 - 1, t: dt * 1.1 }))).toBe(false)
     expect(needsSnapshot(k(), k({ t: 5 }))).toBe(false)
     expect(needsSnapshot(k({ range: 150 }), k({ range: 150, x: 0.15 * 150 + 1, t: dt * 1.1 }))).toBe(true) // the distance scales with the range
+  })
+})
+
+describe('position readout (Q275)', () => {
+  it('rounds to whole metres, x east and z south, and names the seed', () => {
+    expect(positionLines(-194.7, 163.6, 32)).toEqual(['x -195  z 164', 'seed 32'])
+    expect(positionLines(0.2, -0.4, 1)).toEqual(['x 0  z 0', 'seed 1'])
   })
 })

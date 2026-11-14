@@ -27,6 +27,8 @@ export interface FallenProp {
   /** The trunk's position. */
   x: number
   z: number
+  /** The stump that now shows where the tree stood (the view reveals it). */
+  stump?: PropPlacement
 }
 
 /**
@@ -48,7 +50,9 @@ export function fell(st: PropStream, felled: Felled, colliders: readonly Collide
       t.colliders.splice(i, 1)
       t.solidProps.splice(i, 1)
       t.props.splice(t.props.indexOf(prop), 1)
-      out.push({ prop, tileKey: t.key, x: c.x, z: c.z })
+      const stump = t.stumps.get(prop)
+      if (stump) stump.hidden = false
+      out.push({ prop, tileKey: t.key, x: c.x, z: c.z, stump })
       gone.push(c)
       break
     }
@@ -66,6 +70,8 @@ export function applyFelled(t: PropTile, felled: ReadonlyMap<string, number>): v
     t.props.splice(t.props.indexOf(prop), 1)
     t.colliders.splice(i, 1)
     t.solidProps.splice(i, 1)
+    const stump = t.stumps.get(prop)
+    if (stump) stump.hidden = false // the stump of a tree that is still down
   }
 }
 

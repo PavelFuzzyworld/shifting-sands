@@ -710,7 +710,7 @@ describe('scattered rocks (Pavel 2026-11-11: only large, sand-coloured)', () => 
 })
 
 describe('islands: the mesa (Q241 stage 3)', () => {
-  const WORST_TILE_MODELS = 26 // measured (29 before Q271 dropped the grey stone pieces)
+  const WORST_TILE_MODELS = 27 // measured, counting the tree stump model (Q272; 26 without it, 29 before Q271 dropped the grey stone pieces)
   const S = TUNING.islands.cliffScale
   const mesas = (seed: number) => getIslands(seed).filter((o) => o.kind === 'mesa')
   /** The bottom tier's rectangle (world axes: the frame is turned by whole quarter turns) from its cubes. */
@@ -886,7 +886,7 @@ describe('islands: the mesa (Q241 stage 3)', () => {
       const centres = getWorld(seed).villages.map((v) => v.village)
       for (const i of mesas(seed)) {
         const keys = new Set(islandProps(i).map((p) => `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`))
-        for (const k of keys) { const [tx, tz] = k.split(',').map(Number); const t = layoutTile(seed, tx!, tz!, centres); worst = Math.max(worst, new Set([...t.props, ...t.mounds].map((p) => p.model)).size) }
+        for (const k of keys) { const [tx, tz] = k.split(',').map(Number); const t = layoutTile(seed, tx!, tz!, centres); worst = Math.max(worst, new Set([...t.props, ...t.mounds, ...t.stumps.values()].map((p) => p.model)).size) }
       }
     }
     expect(worst).toBeLessThanOrEqual(29)
