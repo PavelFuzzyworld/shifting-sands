@@ -37,8 +37,12 @@ export interface MinimapArgs {
   ghost?: { x: number; z: number; alpha: number }
   /** Stranded sailors waiting to be picked up: an orange dot with a white outline, only inside the disc (no rim pointer). */
   stranded?: readonly { x: number; z: number }[]
+  /** The found villages one of whose lost travellers is aboard the player's ship (Q280): a small person mark beside the house. */
+  homeBound?: readonly { cx: number; cz: number }[]
   /** The explored rock villages (Q286 slice C): a small terracotta stepped mark, only inside the disc. */
   outcrops?: readonly { x: number; z: number }[]
+  /** The explored lighthouses (Q268): a small pale tower with a yellow lamp and rays, only inside the disc. */
+  lighthouses?: readonly { x: number; z: number }[]
   /** The explored forest posts (Q289 slice C): a small green flag, only inside the disc. */
   forestPosts?: readonly { x: number; z: number }[]
 }
@@ -150,6 +154,10 @@ export function drawMinimap(a: MinimapArgs): void {
     const [mx, my] = worldToMini(v.cx, v.cz, a.ship.x, a.ship.z, theta, r, range)
     if (Math.hypot(mx, my) < r - 8) house(ctx, cx + mx, cy + my)
   }
+  for (const v of a.homeBound ?? []) { // a traveller of theirs is aboard (Q280)
+    const [mx, my] = worldToMini(v.cx, v.cz, a.ship.x, a.ship.z, theta, r, range)
+    if (Math.hypot(mx, my) < r - 8) strandedDot(ctx, cx + mx + 9, cy + my - 5)
+  }
   // Trade ships (known routes) in range, then the player's arrow fixed at the centre.
   for (const t of a.traders) {
     const [mx, my] = worldToMini(t.x, t.z, a.ship.x, a.ship.z, theta, r, range)
@@ -163,6 +171,10 @@ export function drawMinimap(a: MinimapArgs): void {
   for (const p of a.outcrops ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) outcropMark(ctx, cx + mx, cy + my)
+  }
+  for (const p of a.lighthouses ?? []) {
+    const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) lighthouseMark(ctx, cx + mx, cy + my)
   }
   for (const p of a.forestPosts ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
@@ -215,6 +227,16 @@ export function outcropMark(ctx: CanvasRenderingContext2D, x: number, y: number)
   ctx.beginPath(); ctx.rect(x - 6, y - 2, 12, 6); ctx.fill(); ctx.stroke()
   ctx.fillStyle = '#efb394'
   ctx.beginPath(); ctx.rect(x - 3.5, y - 6, 7, 4); ctx.fill(); ctx.stroke()
+}
+
+/** A lighthouse (Q268): a little pale tapering tower with a dark outline, a yellow lamp on top and two short rays. */
+export function lighthouseMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a2418'; ctx.fillStyle = '#f2ead6'
+  ctx.beginPath(); ctx.moveTo(x - 4, y + 6); ctx.lineTo(x - 2.2, y - 3); ctx.lineTo(x + 2.2, y - 3); ctx.lineTo(x + 4, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = '#ffd34a'
+  ctx.beginPath(); ctx.arc(x, y - 5.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+  ctx.strokeStyle = '#ffd34a'; ctx.lineWidth = 1.5
+  ctx.beginPath(); ctx.moveTo(x - 5, y - 5.5); ctx.lineTo(x - 8, y - 5.5); ctx.moveTo(x + 5, y - 5.5); ctx.lineTo(x + 8, y - 5.5); ctx.stroke()
 }
 
 /** A forest post (Q289 slice C): a little pennant on a pole, light green with a dark outline. */

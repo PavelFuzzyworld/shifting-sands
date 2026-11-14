@@ -10,7 +10,7 @@ describe('quality ladder', () => {
       dprMax: Infinity, ao: true, torchMax: Infinity, torchRate: Infinity,
       shadowMapSize: Infinity, shadowRange: Infinity, shadows: true,
       charMax: Infinity, charRange: Infinity, particleScale: 1,
-      propLoadRange: Infinity, trafficViewRange: Infinity, chunkView: 3, forestInteriorKeep: 1,
+      propLoadRange: Infinity, trafficViewRange: Infinity, chunkView: 3, forestInteriorKeep: 1, lighthouseLight: true,
     })
     expect(CAPS).toEqual(capsFor(0))
     // a T-panel value raised above its default still takes effect at level 0 (the effective value is TUNING's own)
@@ -24,7 +24,7 @@ describe('quality ladder', () => {
   })
   it('each level is no more expensive than the previous one, and every step changes something', () => {
     // "cost" of a caps object: every field is oriented so that a bigger number is more expensive
-    const cost = (c: QualityCaps): number[] => [c.dprMax, +c.ao, c.torchMax, c.torchRate, c.shadowMapSize, c.shadowRange, +c.shadows, c.charMax, c.charRange, c.particleScale, c.propLoadRange, c.trafficViewRange, c.chunkView, -c.forestInteriorKeep]
+    const cost = (c: QualityCaps): number[] => [c.dprMax, +c.ao, c.torchMax, c.torchRate, c.shadowMapSize, c.shadowRange, +c.shadows, c.charMax, c.charRange, c.particleScale, c.propLoadRange, c.trafficViewRange, c.chunkView, -c.forestInteriorKeep, +c.lighthouseLight]
     for (let l = 1; l <= LADDER.length; l++) {
       const a = cost(capsFor(l - 1)), b = cost(capsFor(l))
       b.forEach((v, i) => expect(v, `level ${l} field ${i}`).toBeLessThanOrEqual(a[i]!))
@@ -43,6 +43,12 @@ describe('quality ladder', () => {
     expect(top.shadows).toBe(false); expect(top.ao).toBe(false); expect(top.dprMax).toBe(1); expect(top.forestInteriorKeep).toBe(2)
     expect(capsFor(PRESET_LEVEL.medium).charMax).toBe(12)
     expect(capsFor(PRESET_LEVEL.medium).propLoadRange).toBe(Infinity) // (props are capped only from step 9)
+  })
+  it('the lighthouse lamp light (Q268) is on through step 2 and off from step 3 (the torches step), at every level above', () => {
+    expect(capsFor(0).lighthouseLight).toBe(true); expect(capsFor(2).lighthouseLight).toBe(true)
+    expect(capsFor(3).lighthouseLight).toBe(false); expect(capsFor(LADDER.length).lighthouseLight).toBe(false)
+    expect(LADDER[2]!.name).toBe('torches 8 / 20 per s, lighthouse lamp off')
+    expect(effectiveCaps(capsFor(3), 1).lighthouseLight).toBe(false)
   })
   it('never raises a value that is already tuned lower than the step\'s target', () => {
     const old = TUNING.torch.max

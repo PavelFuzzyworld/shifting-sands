@@ -15,6 +15,7 @@
 import { CIVILIANS, KNIGHT, actionClip, type CrewClip } from './crew.ts'
 import { cellIndex, type Explored } from './explored.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { lighthouseOnOutcrop, towerHalf } from './lighthouses.ts'
 import { getOutcrops, outcropGround, outcropProps, type Outcrop } from './outcrops.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
@@ -86,6 +87,8 @@ function blockersOf(o: Outcrop): Box[] {
     const ox = (f.min[0] + f.max[0]) / 2 * k, oz = (f.min[2] + f.max[2]) / 2 * k
     out.push({ x: p.x + ox * c + oz * s, z: p.z - ox * s + oz * c, c, s, hx: f.size[0] / 2 * k + CLEAR, hz: f.size[2] / 2 * k + CLEAR })
   }
+  const lh = lighthouseOnOutcrop(o.seed, o.index) // Q268: the tower on the plateau's middle (the pieces carry no arena model name)
+  if (lh) out.push({ x: lh.x, z: lh.z, c: Math.cos(lh.yaw), s: Math.sin(lh.yaw), hx: towerHalf() + CLEAR, hz: towerHalf() + CLEAR })
   return out
 }
 

@@ -71,7 +71,7 @@ describe('props: layout', () => {
             if (!o) continue
             for (const p of t.props) for (const q of o.props) {
               if (camps.has(`${p.model},${p.x},${p.z}`) || camps.has(`${q.model},${q.x},${q.z}`)) continue
-              if (p.kind === 'arena' || q.kind === 'arena' || p.kind === 'forest' || q.kind === 'forest') continue // a rock village's blocks, stairs and dressing sit close on purpose (Q286; outcrops.test.ts)
+              if (p.kind === 'arena' || q.kind === 'arena' || p.kind === 'forest' || q.kind === 'forest' || p.kind === 'lighthouse' || q.kind === 'lighthouse') continue // a rock village's blocks, stairs and dressing sit close on purpose (Q286; outcrops.test.ts); a lighthouse's tower stands on a spire or a plateau on purpose (Q268; lighthouses.test.ts)
               if (p === q || sameIsland(seed, p, q)) continue // both are props of one island: its ring rocks overlap their neighbours by up to 28 % (islands.test.ts)
               if (ik.has(`${p.model},${p.x},${p.z}`) && ik.has(`${q.model},${q.x},${q.z}`)) continue // both are island props: an island's big rocks overlap on purpose (wall, boulders) and may straddle tiles
               expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.model} vs ${q.model}`).toBeGreaterThanOrEqual(spacingRadius(p.model) * (p.scale ?? 1) + spacingRadius(q.model) * (q.scale ?? 1) - 1e-9)
@@ -306,7 +306,7 @@ describe('props: streaming', () => {
 
 describe('props: scenes', () => {
   it('only the new scenes have props; the older scenes are untouched', () => {
-    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'village-night', 'garden', 'ghost-ship', 'night-fleet', 'stranded', 'rift', 'outcrop', 'outcrop-life', 'forest', 'forest-life', 'dawn', 'noon', 'dusk'])
+    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'village-night', 'garden', 'ghost-ship', 'night-fleet', 'stranded', 'rift', 'outcrop', 'outcrop-life', 'forest', 'forest-life', 'lighthouse', 'lighthouse-far', 'homecoming', 'homecoming-whole', 'dawn', 'noon', 'dusk'])
     for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
   })
   it('the rocks scene runs deterministically', () => {

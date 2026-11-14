@@ -308,7 +308,8 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     floor: (target) => floorOf(seed, at, y0, alongA, housePos, [...walkBase, target]),
   })
   const lightY = lanterns.reduce((sum, l) => sum + l.y, 0) / lanterns.length
-  const dressing = dressingOf({ seed, at, y0, pierTop, alongA, alongB, housePos, mats: Math.max(0, houses * TUNING.villagers.perHouse + TUNING.villagers.extra - beds.length), freeSlots: slots.slice(houses).filter(([a, b]) => !garden || at(a, b).every((v, k) => Math.abs(v - (k === 0 ? garden.x : garden.z)) > 0.5)), colliders: garden ? [...colliders, ...garden.colliders] : colliders, decks })
+  const dressing = dressingOf({ seed, at, y0, pierTop, alongA, alongB, housePos, mats: Math.max(0, houses * TUNING.villagers.perHouse + TUNING.villagers.extra - beds.length) + TUNING.rescue.matsReserve, // (Q280: the last matsReserve are kept for the people who come home; this stays pure and never reads the stranded sites)
+     freeSlots: slots.slice(houses).filter(([a, b]) => !garden || at(a, b).every((v, k) => Math.abs(v - (k === 0 ? garden.x : garden.z)) > 0.5)), colliders: garden ? [...colliders, ...garden.colliders] : colliders, decks })
   placements.push(...dressing.placements)
   colliders.push(...dressing.colliders)
   lanterns.push(...dressing.lanterns)

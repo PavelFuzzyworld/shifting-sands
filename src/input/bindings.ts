@@ -32,7 +32,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Show / hide this panel', works: true },
   { slot: 'east', label: 'Rumble off / on', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: take a stranded traveller aboard (stop close)', works: true },
+  { slot: 'south', label: 'Interact: take aboard / bring home a stranded traveller (stop close)', works: true },
   { slot: 'rstick', label: 'Look around (click: show / hide this panel)', works: true },
 ]
 
@@ -119,7 +119,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_x'], label: 'Rumble off / on', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_e'], label: 'Take a stranded traveller aboard (E or Enter)', works: true },
+  { glyphs: ['key_e'], label: 'Take aboard / bring home a traveller (E or Enter)', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -148,7 +148,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
-  { action: 'interact', gesture: 'ABOARD button above the lever (only while someone is in reach)', label: 'Take a stranded traveller aboard (stop close first)', short: 'Take aboard', target: 'interact', works: true },
+  { action: 'interact', gesture: 'ABOARD / HOME button above the lever (only while someone is in reach)', label: 'Take a stranded traveller aboard, or bring one home at their village pier (stop close first; the button reads HOME there)', short: 'Aboard / home', target: 'interact', works: true },
   { action: 'toggleRumble', gesture: 'Rumble button, top right row', label: 'Rumble and phone vibration off / on', short: 'Vibrate', target: 'rumble', works: true },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },

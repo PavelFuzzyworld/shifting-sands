@@ -10,7 +10,7 @@ const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode and rumble). */
-export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean }
+export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** The button brings a traveller HOME (at their village's pier) instead of taking one ABOARD. Optional, default false. */ interactHome?: boolean }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -26,7 +26,7 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'lanterns') { label('LAMP', 0.24, -0.1 * r.h); label(st.lanterns.toUpperCase(), 0.2, 0.2 * r.h) }
   else if (id === 'rumble') { label('VIB', 0.26, -0.1 * r.h); label(st.rumbleOn ? 'ON' : 'OFF', 0.2, 0.2 * r.h) }
   else if (id === 'help') label('?', 0.5)
-  else if (id === 'interact') label('ABOARD', 0.2)
+  else if (id === 'interact') label(st.interactHome ? 'HOME' : 'ABOARD', 0.2)
 }
 
 export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, throttle: number, brake: number, st: TouchState2, help: boolean): void {

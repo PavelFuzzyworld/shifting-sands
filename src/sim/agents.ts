@@ -9,7 +9,7 @@
 // rewind); a jump forward of up to catchUpMax seconds is stepped through like any other time; a bigger gap (an absence, a long scrub) settles the village afresh (`settleVillage`:
 // deterministic, asleep at home if it is dark, else everybody doing a goal at a place). Frozen time (the same `now`) runs no ticks.
 //
-// Saved with the ghost's state (`WorldAgents`, mapStore.ts), encoded as JSON (the rock villages' inhabitants, Q286 slice C, are an optional part of it: src/sim/inhabitants.ts); a different layout (the list of people per village) or version is dropped and the villages settle again.
+// Saved with the ghost's state (`WorldAgents`, mapStore.ts), encoded as JSON (the rock villages' inhabitants, Q286 slice C, are an optional part of it: src/sim/inhabitants.ts); a different layout (the number of base people per village; those who came home, Q280, do not count) or version is dropped and the villages settle again.
 // Beds (Q291) and gardens (Q292) add goals and spots (the goal order in the save is append-only: see GOALS). The garden (src/sim/gardens.ts) is part of the village's simulation state: its crops grow with the sunlit clock,
 // the villagers tend them (tend), pick the ripe ones (harvest), carry them to the cargo spot (carry), and when a trade ship lies at the berth the docker loads them (load: cargo spot -> pier end, shipped + 1).
 // Pure: no engine, no DOM.
@@ -65,8 +65,8 @@ export interface VillageSim {
 export interface WorldAgents { v: 2; villages: (VillageSim | undefined)[]; ghost: GhostState; outcrops?: (OutcropSim | undefined)[]; forests?: (ForestSim | undefined)[] }
 export const newWorldAgents = (villageCount: number): WorldAgents => ({ v: 2, villages: new Array<VillageSim | undefined>(villageCount).fill(undefined), ghost: newGhostState() })
 
-/** What the agents need of the world at a step. `night(t)` is the darkness (daylight.night) at clock time t; `alarm`: everybody goes to the gate (no UI trigger yet: the hook for Q281); `berthed`: a trade ship lies at the village's berth (the docker then loads the garden's goods onto it). */
-export interface AgentCtx { seed: number; v: Village; people: Villager[]; night: (t: number) => number; alarm: boolean; berthed: boolean }
+/** What the agents need of the world at a step. `night(t)` is the darkness (daylight.night) at clock time t; `alarm`: everybody goes to the gate (no UI trigger yet: the hook for Q281); `berthed`: a trade ship lies at the village's berth (the docker then loads the garden's goods onto it, but only while `trading`: the village has all its lost people home again, Q280; absent means true). */
+export interface AgentCtx { seed: number; v: Village; people: Villager[]; night: (t: number) => number; alarm: boolean; berthed: boolean; trading?: boolean }
 export const nightOf = (t: number): number => daylightAt(t).night
 
 /** What a role does when it has nothing else to do: a weighted pick of goal, the kind of spot it happens at, and how long (s, [min, max]). Replaces the old clock schedules. */
@@ -145,7 +145,8 @@ const cellOfStand = (v: Village, id: number): number => standById(v, id)?.plot ?
 /** Sends agent `i` to stand at garden cell `cell` for `goal`, lasting `dur` s from arrival. */
 function goCell(agents: Agent[], i: number, v: Village, goal: Goal, cell: number, dur: number): void {
   const a = agents[i]!, taken = takenBy(agents, i), spot = v.spots[v.garden!.cells[cell]!.spot]!, st = standsOf(v, spot)
-  a.goal = goal; a.to = (st.find(s => !taken.has(s.id)) ?? st[0]!).id; a.along = 0; a.t = 0; a.dur = dur
+  const apart = (s: Spot): boolean => { for (const id of taken) { const o = standById(v, id); if (o && Math.hypot(o.x - s.x, o.z - s.z) < 0.4) return false } return true } // (two cells' places can lie close: keep people 0.4 m apart)
+  a.goal = goal; a.to = (st.find(s => !taken.has(s.id) && apart(s)) ?? st.find(s => !taken.has(s.id)) ?? st[0]!).id; a.along = 0; a.t = 0; a.dur = dur
 }
 
 /** Sends agent `i` to `kind`'s place for `goal`, lasting `dur` s from arrival. Only called when the agent stands (from === to). */
@@ -161,13 +162,14 @@ function goSleep(agents: Agent[], i: number, people: Villager[], v: Village): vo
 }
 
 /** The weighted pick of the agent's next goal from its role's list (plus the garden's: tend only when there is a garden; harvest when a ripe cell is free; load for the docker while a trade ship lies at the berth and goods wait). */
-function pickNext(agents: Agent[], i: number, people: Villager[], v: Village, gs?: GardenState, berthed = false): void {
+function pickNext(agents: Agent[], i: number, people: Villager[], v: Village, gs?: GardenState, berthed = false, trading = true): void {
   const a = agents[i]!, p = people[i]!, gd = gs ? v.garden : undefined
   let list: readonly GoalChoice[] = ROLE_GOALS[p.role].filter(c => c.goal !== 'tend' || gd)
   const taken = gd ? cellsTaken(agents, i, v) : undefined
-  const ripe = gd && gs ? gs.growth.findIndex((gr, c) => gr >= 4 - 1e-9 && !taken!.has(c)) : -1
+  const store = gs ? gs.goods + agents.filter((o, k) => k !== i && (o.goal === 'harvest' || o.goal === 'carry')).length : 0 // the cargo spot's goods and the crops on their way to it: a full store means nobody picks more
+  const ripe = gd && gs && store < TUNING.gardens.goodsMax ? gs.growth.findIndex((gr, c) => gr >= 4 - 1e-9 && !taken!.has(c)) : -1
   if (ripe >= 0 && (p.role === 'resident' || p.role === 'fisher')) list = [...list, HARVEST_CHOICE]
-  if (gd && gs && gs.goods > 0 && berthed && p.role === 'docker') list = [...list, LOAD_CHOICE]
+  if (gd && gs && gs.goods > 0 && berthed && trading && p.role === 'docker') list = [...list, LOAD_CHOICE]
   let r = next(a) * list.reduce((n, c) => n + c.w, 0)
   let c = list[list.length - 1]!
   for (const ch of list) { if (r < ch.w) { c = ch; break } r -= ch.w }
@@ -219,7 +221,7 @@ function tickAgent(agents: Agent[], i: number, ctx: AgentCtx, dt: number, night:
   }
   if (ctx.alarm) { if (!alarmed) { delete a.carry; go(agents, i, ctx.people, v, 'wait', 'gate', ALARM_DUR) }; return }
   if (alarmed) a.dur = 0 // the alarm is over: on to the next goal
-  if (asleep) { a.t = Math.min(a.t + dt, 1e4); if (a.tired < A.wakeAt && night < A.nightWake) { a.tired = next(a) * A.wakeAt; pickNext(agents, i, ctx.people, v, gs, ctx.berthed) } return } // (each wakes a little differently rested, so the next bedtimes spread out)
+  if (asleep) { a.t = Math.min(a.t + dt, 1e4); if (a.tired < A.wakeAt && night < A.nightWake) { a.tired = next(a) * A.wakeAt; pickNext(agents, i, ctx.people, v, gs, ctx.berthed, ctx.trading ?? true) } return } // (each wakes a little differently rested, so the next bedtimes spread out)
   a.t += dt
   if (a.goal === 'tend' && gs) { const c = cellOfStand(v, a.to); if (c >= 0) gs.tended[c] = Math.min(1, (gs.tended[c] ?? 0) + dt / TUNING.gardens.tendSeconds) } // her hands are in the soil
   if (!a.carry && ((a.tired > A.sleepAt && night > A.nightSleep) || a.tired >= 1)) goSleep(agents, i, ctx.people, v)
@@ -244,7 +246,17 @@ function finishGoal(agents: Agent[], i: number, ctx: AgentCtx, gs?: GardenState)
     if (a.carry) { gs.shipped++; delete a.carry } // the crate is at the pier end: aboard
     else if (ctx.berthed && gs.goods > 0) { gs.goods--; a.carry = 'crate'; go(agents, i, ctx.people, v, 'load', 'pierEnd', G.dropSeconds); return }
   }
-  pickNext(agents, i, ctx.people, v, gs, ctx.berthed)
+  pickNext(agents, i, ctx.people, v, gs, ctx.berthed, ctx.trading ?? true)
+}
+
+/** Q280: people who came home are appended to the roster (villagers.ts `villagersOf`: after the base people, in the order they arrived). Each newcomer stands at the pier's end (where the ship put them ashore) with a short idle goal, then goes about their day like anyone; the agents already there are not touched. Their random state comes from their own key. */
+function joinAgents(s: VillageSim, ctx: AgentCtx): void {
+  const pier = ofKind(ctx.v, 'pierEnd')[0], stand = pier ? standsOf(ctx.v, pier)[0] : undefined
+  for (let i = s.agents.length; i < ctx.people.length; i++) {
+    const p = ctx.people[i]!, st = stand ?? doorStand(ctx.v, p, new Set(s.agents.map(o => o.to)))
+    const a: Agent = { goal: 'idle', from: st.id, to: st.id, along: 0, t: 0, dur: 4, tired: 0.1, rng: hashString(`${ctx.seed}:${p.key}:agent`) || 1 }
+    s.agents.push(a)
+  }
 }
 
 /**
@@ -253,6 +265,7 @@ function finishGoal(agents: Agent[], i: number, ctx: AgentCtx, gs?: GardenState)
  */
 export function stepVillage(s: VillageSim, ctx: AgentCtx, now: number): VillageSim {
   const A = TUNING.agents
+  if (s.agents.length > 0 && s.agents.length < ctx.people.length && now - s.lastT <= A.catchUpMax) joinAgents(s, ctx) // people came home (Q280): the others carry on
   if (s.agents.length !== ctx.people.length || now - s.lastT > A.catchUpMax) {
     const fresh = settleVillage(ctx.seed, s.vi, ctx.v, ctx.people, now, ctx.night)
     if (s.garden && fresh.garden && s.garden.growth.length === fresh.garden.growth.length) { // the garden has a history: it kept growing while nobody watched (in coarse steps)
@@ -335,8 +348,10 @@ const bedTop = (bed: Bed): number => (MODEL_FOOTPRINTS[bed.model]?.size[1] ?? 0)
 
 // ---- saving ----
 
-/** The key of the saved agents: the world seed and the number of people of every village; another layout means another save. */
-export const agentsLayoutKey = (seed: number, people: readonly (readonly Villager[])[]): string => `${seed}|${people.map(l => l.length).join(',')}`
+/** The key of the saved agents: the world seed, the number of people of every village and (when `villages` is given) a short hash of every village's spot kinds in order (a saved agent holds spot ids, so a changed layout, such as the two reserved mats of Q280, must drop the save); another key means another save: the villages settle afresh. */
+/** Only the BASE roster counts (Q280: the people who came home have keys `v<vi>:r<site>`), so a homecoming never invalidates the save. */
+export const agentsLayoutKey = (seed: number, people: readonly (readonly Villager[])[], villages?: readonly Village[]): string =>
+  `${seed}|${people.map(l => l.filter(p => !p.key.includes(':r')).length).join(',')}${villages ? '|' + villages.map(v => hashString(v.spots.map(sp => sp.kind).join(',')).toString(36)).join(',') : ''}`
 /** Format 1 (before the gardens) is dropped: its key is only cleared (mapStore.ts), the villages settle afresh. */
 export const agentsStorageKeyV1 = (seed: number): string => `shifting-sands:agents:v1:seed${seed}`
 export const agentsStorageKey = (seed: number): string => `shifting-sands:agents:v2:seed${seed}`

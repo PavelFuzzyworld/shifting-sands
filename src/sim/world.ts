@@ -2,10 +2,11 @@
 // them, and which villages' models are alive near the ship. Pure: no engine, no DOM. The home village stays at TUNING.world.home
 // (south of the centre, as in slice 1); the others are placed by seed.
 import { BIOMES, BIOME_COUNT, biomeWeightsAt, dominantBiome, type Biome } from './biomes.ts'
-import { getIslands, resetIslandCache, type Island, type IslandKind } from './islands.ts'
+import { getIslands, islandKeepOut, resetIslandCache, type Island, type IslandKind } from './islands.ts'
 import { placeVillages } from './villagePlacement.ts'
 import { getRifts, resetRiftCache, riftColliders, riftNear } from './rifts.ts'
-import { getOutcrops, resetOutcropCache } from './outcrops.ts'
+import { getOutcrops, outcropNear, resetOutcropCache } from './outcrops.ts'
+import { getLighthouses, resetLighthouseCache } from './lighthouses.ts'
 import { edgeRadius, forestNear, getForests, resetForestCache } from './forests.ts'
 import { getRoutes, resetRouteCache, type Route } from './routes.ts'
 import { buildHash, type Collider, type ColliderHash } from './collision.ts'
@@ -80,7 +81,7 @@ export function getWorld(seed: number): World {
   if (!cached || cached.seed !== seed) cached = buildWorld(seed)
   return cached
 }
-export const resetWorldCache = (): void => { cached = undefined; resetIslandCache(); resetRiftCache(); resetOutcropCache(); resetForestCache(); resetRouteCache() }
+export const resetWorldCache = (): void => { cached = undefined; resetIslandCache(); resetRiftCache(); resetOutcropCache(); resetLighthouseCache(); resetForestCache(); resetRouteCache() }
 
 /** Which villages should have their models alive: those within `load` metres of the ship, plus those already alive until they are beyond `release` metres. */
 export function activeVillages(prev: ReadonlySet<number>, x: number, z: number, centres: readonly { cx: number; cz: number }[], load = TUNING.world.loadRange, release = TUNING.world.releaseRange): Set<number> {
@@ -180,4 +181,23 @@ export function forestSpot(world: World, standoff = 55): { x: number; z: number;
     return { x, z, heading: Math.atan2(dx, dz) } // forward(psi) = (-sin psi, -cos psi) must point at (-dx, -dz): psi = atan2(dx, dz)
   }
   throw new Error('no clear approach to the forest')
+}
+
+/** A start for the lighthouse scenes (Q268): `standoff` m (140 for `lighthouse`, 900 for `lighthouse-far`) from the first lighthouse, facing it, on the side of the island's approach (a spires island) or the stairs' foot (an outcrop); never on the island's own plateau or ramp, and turned aside in steps if the way is not clear. */
+export function lighthouseSpot(world: World, standoff = 140): { x: number; z: number; heading: number } {
+  const l = getLighthouses(world.seed)[0]
+  if (!l) throw new Error('no lighthouse')
+  const isl = l.source === 'spire' ? getIslands(world.seed)[l.ref]! : undefined
+  const o = l.source === 'outcrop' ? getOutcrops(world.seed)[l.ref]! : undefined
+  const lim = TUNING.world.size / 2 - TUNING.world.rimWidth
+  const r = Math.max(standoff, isl ? isl.radius + isl.blend + 40 : 0)
+  const dv: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+  const a0 = isl ? isl.approach : o ? (() => { const [lu, lv] = dv[o.stairs[0]!.dir]!, c = Math.cos(o.yaw), sn = Math.sin(o.yaw); return Math.atan2(-(lu * sn + lv * c), -(lu * c - lv * sn)) })() : 0 // the side the stairs start on
+  for (const da of [0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5, 2, -2, 3]) {
+    const a = a0 + da, dx = Math.cos(a), dz = Math.sin(a), x = l.x + dx * r, z = l.z + dz * r
+    if (Math.max(Math.abs(x), Math.abs(z)) > lim - 10 || riftNear(world.seed, x, z, 30) || outcropNear(world.seed, x, z, 20) || forestNear(world.seed, x, z, 30)) continue
+    if (getIslands(world.seed).some((i) => Math.hypot(i.x - x, i.z - z) < islandKeepOut(i) + 20)) continue
+    return { x, z, heading: Math.atan2(dx, dz) } // forward(psi) = (-sin psi, -cos psi) must point at (-dx, -dz): psi = atan2(dx, dz)
+  }
+  throw new Error('no clear approach to the lighthouse')
 }

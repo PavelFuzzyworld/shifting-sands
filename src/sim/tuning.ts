@@ -189,8 +189,8 @@ export const TUNING = {
   agents: { simRange: 400, tick: 0.25, catchUpMax: 480, awakeRate: 0.002, nightBoost: 1, sleepRate: 0.006, sleepAt: 0.7, wakeAt: 0.15, nightSleep: 0.5, nightWake: 0.3 },
   /** Beds (Q291, src/sim/agents.ts `agentPose`): a sleeper walks from the door into the house over `enterSeconds` and lies on the bed with the `die` clip held on its last frame; the body's resting place is moved by (`lieDx`, `lieDy`) m (across and along the bed, in the bed's frame) and turned by `lieRot` rad from the bed's long axis (measured from the clip's last frame, tools/screenshots.mjs `beds`). */
   beds: { enterSeconds: 2.5, lieDx: 0, lieDy: 0, lieRot: 0 },
-  /** Gardens (Q292, src/sim/gardens.ts; not in the tuning panel): a crop grows one stage (of four, ripe at the fourth) per `stageSeconds` of sunlit time at the base rate (0.5 + how well it is tended, 0..1: so tended it grows up to three times as fast as untended); tending wears off over `tendedDecay` s; a person tending a cell fills it in `tendSeconds` s; picking takes `harvestSeconds`; a delivery at the cargo spot takes `dropSeconds`. */
-  gardens: { stageSeconds: 300, tendedDecay: 480, tendSeconds: 20, harvestSeconds: 4, dropSeconds: 2 },
+  /** Gardens (Q292, src/sim/gardens.ts; not in the tuning panel): a crop grows one stage (of four, ripe at the fourth) per `stageSeconds` of sunlit time at the base rate (0.5 + how well it is tended, 0..1: so tended it grows up to three times as fast as untended); tending wears off over `tendedDecay` s; a person tending a cell fills it in `tendSeconds` s; picking takes `harvestSeconds`; a delivery at the cargo spot takes `dropSeconds`; the cargo spot holds `goodsMax` crops (goods + those on their way): with it full nobody picks more until a ship takes some away. */
+  gardens: { stageSeconds: 300, tendedDecay: 480, tendSeconds: 20, harvestSeconds: 4, dropSeconds: 2, goodsMax: 12 },
   /** The inhabitants of the rock villages (Q286 slice C, src/sim/inhabitants.ts; not in the tuning panel: the roster is cached per outcrop): how many people live on each outcrop (min / max; the first is the knight on guard). They are stepped like the villagers (TUNING.agents tick, catchUpMax, simRange) and walk at TUNING.villagers.walkSpeed. */
   inhabitants: { countMin: 4, countMax: 6 },
   traffic: {
@@ -240,6 +240,8 @@ export const TUNING = {
   vesselLights: { glowSize: 5, lightRadius: 18, lightIntensity: 1, lightFull: 40, lightFar: 140, lightHeight: 14, lightMaxRadius: 70 },
   /** Stranded travellers (Q274 slice 3, src/sim/stranded.ts; not in the tuning panel): up to `count` small camps in the open desert (not within villageClear m of a village or homeClear m of the home dock, spacing m apart, laneClear m outside the trade lanes); `clearing` m round a camp has no scattered rock or palm; the ship takes a traveller aboard when its centre is within pickupRange m of them at no more than pickupSpeed m/s (boardSeconds: the walk to the hull); a ship within greetRange m gets waved at. */
   stranded: { count: 8, villageClear: 220, homeClear: 300, spacing: 180, laneClear: 25, clearing: 8, pickupRange: 12, pickupSpeed: 3, greetRange: 70, boardSeconds: 1.2 },
+  /** Homecoming (Q280, src/sim/stranded.ts; not in the tuning panel): a traveller is put ashore at their village's dock when the ship is within deliverRange m of it (at no more than the stranded pickupSpeed); the walk from the deck to the pier takes landSeconds; matsReserve floor mats are laid in every village for the people who come home (src/sim/village.ts). */
+  rescue: { deliverRange: 25, landSeconds: 1.5, matsReserve: 2 },
   /** Ocean liners (Q240): the anchorage lies anchorOut m further out than the berth; a liner waits waitMin..waitMax s there. */
   liners: { anchorOut: 70, waitMin: 60, waitMax: 120 },
   collision: {
@@ -434,6 +436,20 @@ export const TUNING = {
     riftClear: 40,
     laneClear: 40,
     spacing: 150,
+  },
+  lighthouses: {
+    /** Lighthouses (Q268, src/sim/lighthouses.ts, src/render/lighthouses.ts): a pirate-kit tower on the top of the main spire of a spires island or on an outcrop's plateau. How many in the world; the least distance between two (m); the beam's turns a second (it turns with the day clock, a machine: Q268); beam length and width (m); the ONE real light's distance along the beam (m) and radius (m); night factor above which the lamp is lit; the far beacon's glow size (m at the sky radius, scaled by how squarely the beam points at the camera); the tower's piece scale and how deep (fraction of the tower's height) it sinks into a spire top. Not in the T panel (the placement is cached per seed). */
+    count: 2,
+    minApart: 500,
+    revPerSec: 0.15,
+    beamLen: 260,
+    beamWidth: 14,
+    poolDist: 45,
+    poolRadius: 30,
+    nightOn: 0.35,
+    farGlow: 2.4,
+    scale: 2,
+    sink: 0.15,
   },
   forests: {
     /** Forest regions (Q289, src/sim/forests.ts): irregular wooded patches of Kenney Mini Forest trees, boulders and undergrowth, fixed by the seed. How many; the mean radius range (m; the outline is that times 1 +- up to 33 %); the biomes it may stand in (the mean weight over the footprint must reach biomeShare: first the `green` ones, a second pass fills any missing forests from `biomesFallback`) and the most the ground may differ (m) under the footprint. Not in the T panel (the layout is cached per seed). */

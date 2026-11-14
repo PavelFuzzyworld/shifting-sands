@@ -54,6 +54,8 @@ export interface IslandProp {
   circles?: { x: number; z: number; r: number }[]
   top?: number
   group?: number
+  /** The first spire placed in a cluster on a spires island (the cluster's main one, drawn before its smaller companions; every cluster has one if it fits). Q268: the lighthouse stands on the FIRST such spire in placement order (the first cluster's at the island's middle, or the next cluster's if that one could not be placed); it is not necessarily the island's tallest. */
+  main?: boolean
 }
 
 /** The ground sample of an island at a point: weight 0..1 (1 on the plateau), lift = the plateau height x weight. */
@@ -346,7 +348,7 @@ export function islandProps(isl: Island): IslandProp[] {
         for (let j = 0; j < tries; j++) {
           const aj = a + j * (Math.PI * 2 / 7), x = cx + Math.cos(aj) * d, z = cz + Math.sin(aj) * d
           if (Math.hypot(x - isl.x, z - isl.z) > zone) continue
-          if (put(model, 'kitRock', x, z, yaw, scale, 'spire', margin)) { if (m === 0) mainR = spacing(model) * scale; break }
+          if (put(model, 'kitRock', x, z, yaw, scale, 'spire', margin)) { if (m === 0) { mainR = spacing(model) * scale; out[out.length - 1]!.main = true }; break }
         }
       }
     }

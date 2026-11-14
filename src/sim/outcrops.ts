@@ -46,6 +46,8 @@ export interface Outcrop {
   stairs: { i: number; j: number; dir: 0 | 1 | 2 | 3 }[]
   spots: OutcropSpot[]
   propSeed: number
+  /** The world seed it belongs to (Q268: the walk graph asks whether a lighthouse stands on it). */
+  seed: number
 }
 
 const smoothstep = (t: number): number => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c) }
@@ -123,7 +125,7 @@ export function placeOutcrops(seed: number): Outcrop[] {
       const im = Math.floor(w / 2), jm = Math.floor(d / 2)
       const stairs: Outcrop['stairs'] = []
       for (let k = 0; k < tiers; k++) stairs.push(dir === 0 ? { i: k, j: jm, dir } : dir === 2 ? { i: w - 1 - k, j: jm, dir } : dir === 1 ? { i: im, j: k, dir } : { i: im, j: d - 1 - k, dir })
-      const o: Outcrop = { index: out.length, x, z, yaw, w, d, cell: K.cell, tiers, level, baseY: sum / n, stairs, spots: [], propSeed: hashString(`outcrop,${seed},${out.length}`) }
+      const o: Outcrop = { index: out.length, x, z, yaw, w, d, cell: K.cell, tiers, level, baseY: sum / n, stairs, spots: [], propSeed: hashString(`outcrop,${seed},${out.length}`), seed }
       o.spots = spotsOf(o)
       out.push(o)
     }

@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'trade-ship-blocked': 17 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'beds' && n !== 'garden') : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'beds' && n !== 'garden') : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -135,6 +135,60 @@ if (names.includes('rescue')) { // the stranded traveller (Q274 slice 3): the HU
   await page.screenshot({ path: 'screenshots/rescue-map.png' })
   console.log('rescue', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
+}
+if (names.includes('homecoming') || names.includes('homecoming-whole')) { // homecoming (Q280): the "Bring home" hint, the landing walk (press E), the village with the newcomer, the maps with the 1/2 label and the person mark, and the touch HOME button: screenshots/homecoming-*.png
+  const errors = []
+  const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  if (names.includes('homecoming')) {
+    const page = await open('homecoming')
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.waitForTimeout(1500)
+    console.log('homecoming start', JSON.stringify(await page.evaluate(() => window.__spike.homecoming())))
+    await page.screenshot({ path: 'screenshots/homecoming-hint.png' })
+    await page.evaluate(() => { window.__spike.exploreAll(900) })
+    await page.keyboard.press('KeyM') // the map while the traveller is still aboard: the person mark by the house
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: 'screenshots/homecoming-map.png' })
+    await page.keyboard.press('KeyM')
+    await page.evaluate(() => { window.__spike.setControls(false); const h = window.__spike.homecoming(), p = window.__spike.shipPos(), q = h.piers[1]; window.__spike.focus((p.x + q.x) / 2, p.y + 2.5, (p.z + q.z) / 2); window.__spike.view(0.5, 0.3, 24) }) // from behind the ship: the deck, the pier and the village beyond
+    await page.waitForTimeout(800)
+    await page.keyboard.press('KeyE')
+    await page.waitForTimeout(450)
+    console.log('homecoming landing', JSON.stringify(await page.evaluate(() => window.__spike.homecoming().landing)))
+    await page.screenshot({ path: 'screenshots/homecoming-walk.png' })
+    await page.waitForFunction(() => window.__spike.homecoming().home.length > 0, null, { timeout: 90000 }) // (headless rendering is slow: the 1.5 s walk takes a while)
+    await page.waitForTimeout(1500)
+    const h = await page.evaluate(() => window.__spike.homecoming())
+    console.log('homecoming after', JSON.stringify(h))
+    await page.evaluate(() => { const q = window.__spike.homecoming().piers[1]; window.__spike.focus(q.x, q.y + 1.2, q.z); window.__spike.view(0.8, 0.25, 10) })
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: 'screenshots/homecoming-village.png' })
+    await page.keyboard.press('KeyM')
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: 'screenshots/homecoming-map-home.png' })
+    await page.close()
+    const touch = await open('homecoming', { width: 667, height: 375 }, '&touch')
+    await touch.evaluate(() => window.__spike.advance(1))
+    await touch.waitForTimeout(2000)
+    await touch.screenshot({ path: 'screenshots/homecoming-touch.png' })
+    await touch.close()
+  }
+  if (names.includes('homecoming-whole')) {
+    const page = await open('homecoming-whole')
+    await page.evaluate(() => { window.__spike.setControls(false); window.__spike.advance(30) })
+    await page.waitForTimeout(1500)
+    console.log('homecoming-whole', JSON.stringify(await page.evaluate(() => window.__spike.homecoming())))
+    await page.screenshot({ path: 'screenshots/homecoming-whole.png' })
+    await page.close()
+  }
+  console.log('homecoming', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('rift')) { // a rift (Q258): the lip at noon from the start, the bounce, along the canyon from a side, a close lip at 2x, the minimap and the world map: screenshots/rift-*.png
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
@@ -317,6 +371,71 @@ if (names.includes('forest-life')) { // the people on a forest's posts (Q289 sli
   console.log('forest-life away', JSON.stringify((await page.evaluate(() => window.__spike.forestLife()))[0].people.map((q) => `${q.goal} ${q.clip} rotY=${q.rotY.toFixed(2)}`)))
   console.log('forest-life', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
+}
+if (names.includes('lighthouse') || names.includes('lighthouse-far')) { // a lighthouse (Q268) at midnight: the tower and beam from 140 m, the light pool on the ground, the far beacon from 900 m (flaring and between flashes), the minimap and the world map: screenshots/lighthouse-*.png
+  const open = async (scene) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.setControls(false))
+    return page
+  }
+  const errors = []
+  // time (s of advance) until the beam points at the ship (or away from it)
+  const align = async (page, toward) => {
+    for (let i = 0; i < 80; i++) {
+      const r = await page.evaluate(() => { const l = window.__spike.lighthouses()[0], p = window.__spike.shipPos(); return { c: Math.cos(l.angle - Math.atan2(p.z - l.z, p.x - l.x)) } })
+      if (toward ? r.c > 0.97 : r.c < -0.5) return r.c
+      await page.evaluate(() => window.__spike.advance(0.1))
+    }
+  }
+  if (names.includes('lighthouse')) {
+    const page = await open('lighthouse')
+    await page.evaluate(() => window.__spike.view(0, 0.12, 22))
+    await page.waitForTimeout(2500)
+    const l = (await page.evaluate(() => window.__spike.lighthouses()))[0]
+    console.log('lighthouse', JSON.stringify({ source: l.source, x: Math.round(l.x), z: Math.round(l.z), baseY: l.baseY, lamp: l.lamp }), JSON.stringify(await page.evaluate(() => window.__spike.time())))
+    await page.screenshot({ path: 'screenshots/lighthouse-near.png' })
+    // beam turned to cross the view sideways
+    await align(page, false)
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: 'screenshots/lighthouse-beam.png' })
+    // the fit of the tower on its spire (or plateau), by day: two sides at 40 m
+    await page.evaluate(() => window.__spike.setTime(200))
+    for (const [label, yaw] of [['fit', 0.8], ['fit2', 3.9]]) {
+      await page.evaluate((a) => { window.__spike.focus(a.x, a.y, a.z); window.__spike.view(a.yaw, 0.12, 42) }, { x: l.x, y: l.baseY + 6, z: l.z, yaw })
+      await page.waitForTimeout(2500)
+      await page.screenshot({ path: `screenshots/lighthouse-${label}.png` })
+    }
+    await page.evaluate(() => window.__spike.setTime(426))
+    // the pool: camera high looking down at the ground under the beam, 45 m from the tower
+    await page.evaluate((a) => { window.__spike.focus(a.x, a.y, a.z); window.__spike.view(0.6, 0.9, 90) }, { x: l.x, y: l.baseY * 0.3, z: l.z })
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: 'screenshots/lighthouse-pool.png' })
+    await page.evaluate(() => { window.__spike.focus(); window.__spike.exploreAll(900) })
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: 'screenshots/lighthouse-minimap.png' })
+    await page.keyboard.press('KeyM')
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: 'screenshots/lighthouse-map.png' })
+    console.log('lighthouse', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+  if (names.includes('lighthouse-far')) {
+    const page = await open('lighthouse-far')
+    await page.evaluate(() => window.__spike.view(-0.3, 0.1, 26))
+    await page.waitForTimeout(2500)
+    console.log('lighthouse-far align away', await align(page, false))
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: 'screenshots/lighthouse-far-between.png' })
+    console.log('lighthouse-far align toward', await align(page, true))
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: 'screenshots/lighthouse-far.png' })
+    console.log('lighthouse-far', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
 }
 if (names.includes('trails')) { // long-lasting sand trails (Q285): drive-dunes for 12 s, camera high behind the ship looking down the track (the dark furrow must line up with the stern wake ribbon), then a forward time scrub of half a day: screenshots/trails-{fresh,held,half,gone}.png
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })

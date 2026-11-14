@@ -1,0 +1,192 @@
+// Lighthouses (Q268): a pirate-kit tower (base, windowed middle, lamp room, roof) on the top of the main spire of a spires island, or on the plateau of a rock village (outcrop; `outcropTowerSite`: the middle of the plateau's flat part, kept clear of the stairs),
+// fixed by the seed. From dusk to dawn the lamp sends a beam that turns (src/render/lighthouses.ts); it is a MACHINE, so its angle is a plain function of the day clock (the one
+// exception to "the world is not clock-driven": Pavel's people and ships are agents, a lamp is not). Pure: no engine, no DOM.
+//
+// Placement (`placeLighthouses`): candidates are the main spire of every `spires` island (spires first, in island order), then every outcrop whose plateau is big enough; up to
+// TUNING.lighthouses.count are kept, each at least `minApart` metres from the ones already kept. Every candidate draws its phase whether or not it is kept (so one rejection never
+// shifts the rest). The props (`lighthouseProps`) carry their exact y and stream through `layoutTile` next to the outcrops' (`lighthousePropsInTile`).
+import { cellIndex, type Explored } from './explored.ts'
+import { getIslands, islandProps, spacing, type IslandProp } from './islands.ts'
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { getOutcrops, outcropGround, type Outcrop } from './outcrops.ts'
+import { stream } from './rng.ts'
+import { heightAt } from './terrain.ts'
+import { TUNING } from './tuning.ts'
+
+export interface Lighthouse {
+  id: number
+  /** Where the tower stands (the spire's top or the plateau's middle). */
+  x: number
+  z: number
+  /** The world height of the tower's bottom (m). */
+  baseY: number
+  /** The tower's turn (the piece yaw): 0 on a spire, the grid's own on a rock village so its square base lines up with the plateau. */
+  yaw: number
+  source: 'spire' | 'outcrop'
+  /** The island's or the outcrop's index. */
+  ref: number
+  /** The beam's angle (rad) at clock time 0. */
+  phase: number
+  /** Whether the lamp is lit (the hook for the Q283 repairs: always true now). */
+  lit: boolean
+}
+
+/** The tower's pieces from the bottom up (the pirate kit's tower models; the lamp room is `tower-top`). */
+export const LIGHTHOUSE_PIECES: readonly string[] = ['tower-base', 'tower-middle-windows', 'tower-top', 'tower-roof']
+/** Index of the lamp room in LIGHTHOUSE_PIECES. */
+const LAMP_PIECE = 2
+
+const pieceHeight = (m: string): number => MODEL_FOOTPRINTS[m]!.size[1] * TUNING.lighthouses.scale
+/** The tower's height (m). */
+export const towerHeight = (): number => LIGHTHOUSE_PIECES.reduce((s, m) => s + pieceHeight(m), 0)
+/** Half the tower's footprint (m): the base's half width at the piece scale. */
+export const towerHalf = (): number => MODEL_FOOTPRINTS['tower-base']!.size[0] / 2 * TUNING.lighthouses.scale
+
+/** The world height of a kit spire's top (what `layoutTile` makes of it: the bare-boulder branch of `commit` in props.ts, replayed here so this file does not import props.ts; the test compares them). */
+export function spireTop(seed: number, p: IslandProp): number {
+  const k = p.scale ?? 1, f = MODEL_FOOTPRINTS[p.model]!, r = spacing(p.model) * k, q = Math.min(r * 0.6, 6)
+  const low = Math.min(heightAt(seed, p.x, p.z), heightAt(seed, p.x + q, p.z), heightAt(seed, p.x - q, p.z), heightAt(seed, p.x, p.z + q), heightAt(seed, p.x, p.z - q))
+  const y = Math.max(low - TUNING.islands.kitBury * k, heightAt(seed, p.x, p.z) - 0.3 * f.size[1] * k)
+  return y + f.max[1] * k
+}
+
+/** Where a tower can stand on outcrop `o`'s plateau: the middle of the plateau's flat part (the stairs' top cell is a ramp and stays free, and so does a walking band round the tower), or undefined when the plateau is too small
+ *  (at least 12 m across the stairs' axis, 8 m of flat ground along it). Local axes: cell (i, j) is `cell` m, the centre of the grid is (o.x, o.z), +i is (cos yaw, sin yaw) and +j is (-sin yaw, cos yaw). */
+export function outcropTowerSite(o: Outcrop): { x: number; z: number } | undefined {
+  const T = o.tiers, st = o.stairs[0]!, cs = o.cell
+  let i0 = T - 1, i1 = o.w - T, j0 = T - 1, j1 = o.d - T // the plateau's cells
+  if (st.dir === 0) i0++; else if (st.dir === 2) i1--; else if (st.dir === 1) j0++; else j1-- // without the stairs' top cell
+  const alongI = st.dir === 0 || st.dir === 2
+  const along = (alongI ? i1 - i0 + 1 : j1 - j0 + 1) * cs, across = (alongI ? o.d - 2 * T + 2 : o.w - 2 * T + 2) * cs // the stairs' own row counts across the axis
+  if (along < 8 || across < 12) return undefined
+  const u = ((i0 + i1) / 2 + 0.5 - o.w / 2) * cs, v = ((j0 + j1) / 2 + 0.5 - o.d / 2) * cs, c = Math.cos(o.yaw), sn = Math.sin(o.yaw)
+  return { x: o.x + u * c - v * sn, z: o.z + u * sn + v * c }
+}
+
+/** Places the lighthouses (see the header). */
+export function placeLighthouses(seed: number): Lighthouse[] {
+  const K = TUNING.lighthouses
+  const rng = stream(seed, 'lighthouses')
+  const cand: { x: number; z: number; yaw: number; baseY: number; source: Lighthouse['source']; ref: number; phase: number }[] = []
+  for (const isl of getIslands(seed)) {
+    if (isl.kind !== 'spires') continue
+    const main = islandProps(isl).find((p) => p.main)
+    if (main) cand.push({ x: main.x, z: main.z, yaw: 0, baseY: spireTop(seed, main) - K.sink * towerHeight(), source: 'spire', ref: isl.index, phase: rng() * Math.PI * 2 })
+  }
+  for (const o of getOutcrops(seed)) {
+    const site = outcropTowerSite(o), phase = rng() * Math.PI * 2
+    if (site) cand.push({ x: site.x, z: site.z, yaw: -o.yaw, baseY: outcropGround(o, site.x, site.z), source: 'outcrop', ref: o.index, phase })
+  }
+  const out: Lighthouse[] = []
+  for (const c of cand) {
+    if (out.length >= K.count) break
+    if (out.some((l) => Math.hypot(l.x - c.x, l.z - c.z) < K.minApart)) continue
+    out.push({ id: out.length, ...c, lit: true })
+  }
+  return out
+}
+
+type Snap = { k: typeof TUNING.lighthouses; kitBury: number; tile: number }
+let cache: { seed: number; islands: readonly unknown[]; outcrops: readonly unknown[]; snap: Snap; list: Lighthouse[] } | undefined
+/** A copy of the tuning values the placement depends on, and a field-by-field comparison with the live ones (no string is built per call). */
+const snapOf = (): Snap => ({ k: { ...TUNING.lighthouses }, kitBury: TUNING.islands.kitBury, tile: TUNING.props.tile })
+function snapIsCurrent(a: Snap): boolean {
+  const live = TUNING.lighthouses as Record<string, number>, old = a.k as Record<string, number>
+  for (const key in live) if (old[key] !== live[key]) return false
+  return a.kitBury === TUNING.islands.kitBury && a.tile === TUNING.props.tile
+}
+let tileCache: { list: Lighthouse[]; tiles: Map<string, IslandProp[]>; tile: number } | undefined
+/** The seed's lighthouses (built once; rebuilt when the islands, the outcrops or the tuning change). */
+export function getLighthouses(seed: number): readonly Lighthouse[] {
+  const islands = getIslands(seed), outcrops = getOutcrops(seed)
+  if (!cache || cache.seed !== seed || cache.islands !== islands || cache.outcrops !== outcrops || !snapIsCurrent(cache.snap)) cache = { seed, islands, outcrops, snap: snapOf(), list: placeLighthouses(seed) }
+  return cache.list
+}
+/** Forget the placement (after changing TUNING values it depends on). */
+export const resetLighthouseCache = (): void => { cache = undefined; tileCache = undefined; marksCache = undefined }
+
+/** The tower's pieces as props: stacked from `baseY`, kind 'lighthouse', exact y. On an outcrop the first piece carries one solid circle (a spire's own circles cover it). */
+export function lighthouseProps(l: Lighthouse): IslandProp[] {
+  const s = TUNING.lighthouses.scale, out: IslandProp[] = []
+  let y = l.baseY
+  for (const model of LIGHTHOUSE_PIECES) {
+    out.push({ model, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: s, y })
+    y += pieceHeight(model)
+  }
+  if (l.source === 'outcrop') { const p = out[0]!; p.circles = [{ x: l.x, z: l.z, r: towerHalf() - 0.2 }]; p.top = y; p.group = 0x7c1d + l.id }
+  return out
+}
+
+/** The lighthouse props whose tile is (tx, tz), built once per seed and tuning. */
+export function lighthousePropsInTile(seed: number, tx: number, tz: number): readonly IslandProp[] {
+  const list = getLighthouses(seed) as Lighthouse[]
+  const T = TUNING.props.tile
+  if (!tileCache || tileCache.list !== list || tileCache.tile !== T) {
+    const tiles = new Map<string, IslandProp[]>()
+    for (const l of list) for (const p of lighthouseProps(l)) {
+      const k = `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`
+      const a = tiles.get(k)
+      if (a) a.push(p)
+      else tiles.set(k, [p])
+    }
+    tileCache = { list, tiles, tile: T }
+  }
+  return tileCache.tiles.get(`${tx},${tz}`) ?? []
+}
+
+/** The lighthouse standing on outcrop `index`, if any (its walk graph keeps clear of the tower). */
+export const lighthouseOnOutcrop = (seed: number, index: number): Lighthouse | undefined => getLighthouses(seed).find((l) => l.source === 'outcrop' && l.ref === index)
+
+/** The lamp room's middle (where the light and the beam start). */
+export function lampPos(l: Lighthouse): { x: number; y: number; z: number } {
+  let y = l.baseY
+  for (let i = 0; i < LAMP_PIECE; i++) y += pieceHeight(LIGHTHOUSE_PIECES[i]!)
+  return { x: l.x, y: y + pieceHeight(LIGHTHOUSE_PIECES[LAMP_PIECE]!) * 0.55, z: l.z }
+}
+
+let marksCache: { list: readonly Lighthouse[]; ex: Explored; mask: number; marks: { x: number; z: number }[] } | undefined
+/** The lighthouses found: those whose fog cell is explored (the maps mark them). Called every frame: the list is rebuilt only when the set of explored lighthouses (a bitmask) changes. */
+export function exploredLighthouses(seed: number, ex: Explored): { x: number; z: number }[] {
+  const list = getLighthouses(seed)
+  let mask = 0
+  for (let i = 0; i < list.length; i++) if (ex.bits[cellIndex(ex, list[i]!.x, list[i]!.z)] === 1) mask |= 1 << i
+  if (marksCache && marksCache.list === list && marksCache.ex === ex && marksCache.mask === mask) return marksCache.marks
+  const marks = list.filter((_, i) => (mask & (1 << i)) !== 0).map((l) => ({ x: l.x, z: l.z }))
+  marksCache = { list, ex, mask, marks }
+  return marks
+}
+
+/** The beam's compass angle (rad; atan2(dz, dx) of its direction) at clock time `t` (s): turns steadily. */
+export const beamAngle = (l: Lighthouse, t: number): number => l.phase + 2 * Math.PI * TUNING.lighthouses.revPerSec * t
+/** Is the lamp lit at this night factor (0 day .. 1 night, daylight.ts)? */
+export const beamOn = (night: number): boolean => night > TUNING.lighthouses.nightOn
+/** The nearest lit lighthouse within `maxDist` metres of (x, z), or undefined. */
+export function nearestLitLighthouse(list: readonly Lighthouse[], x: number, z: number, maxDist = Infinity): Lighthouse | undefined {
+  let best: Lighthouse | undefined, bd = maxDist
+  for (const l of list) {
+    if (!l.lit) continue
+    const d = Math.hypot(l.x - x, l.z - z)
+    if (d <= bd) { best = l; bd = d }
+  }
+  return best
+}
+/** How squarely the beam points at the camera, 0..1: a cos^8 lobe of the angle between the beam and the direction from the lighthouse to (camX, camZ) (the far beacon's flash). */
+export function facingFlash(l: Lighthouse, angle: number, camX: number, camZ: number): number {
+  const c = Math.cos(angle - Math.atan2(camZ - l.z, camX - l.x))
+  return c <= 0 ? 0 : c ** 8
+}
+
+/** Is (x, z) within `margin` m of the tower's square base (turned by the tower's yaw: model +X is world (cos yaw, -sin yaw), +Z is (sin yaw, cos yaw))? */
+export function nearTower(l: Lighthouse, x: number, z: number, margin = 0): boolean {
+  const dx = x - l.x, dz = z - l.z, c = Math.cos(l.yaw), s = Math.sin(l.yaw), h = towerHalf() + margin
+  return Math.abs(dx * c - dz * s) < h && Math.abs(dx * s + dz * c) < h
+}
+
+/** The towers that stand on an outcrop (fetch once per tile for `underTower`). */
+export const outcropTowers = (seed: number): readonly Lighthouse[] => getLighthouses(seed).filter((l) => l.source === 'outcrop')
+/** Is the outcrop prop `p` (a statue, a column, a floor tile...) under one of `towers` (`outcropTowers(seed)`), so that `layoutTile` leaves it out? The body (blocks, stairs) and anything below the plateau stay. */
+export function underTower(towers: readonly Lighthouse[], p: IslandProp): boolean {
+  if (p.kind !== 'arena' || p.role === 'cliff' || p.role === 'tier') return false
+  for (const l of towers) if (p.y! >= l.baseY - 1e-6 && nearTower(l, p.x, p.z, 1)) return true
+  return false
+}

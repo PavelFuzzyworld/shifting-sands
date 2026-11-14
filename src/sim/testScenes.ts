@@ -4,7 +4,7 @@
 // `tools/screenshots.mjs`: `runScene` drives the script with the real physics. Pure: no engine, no DOM.
 import { setPads, setTerrainOverride, type TerrainOverride } from './terrain.ts'
 import type { Biome } from './biomes.ts'
-import { biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, outcropSpot, riftSpot, rimSpot, type World } from './world.ts'
+import { biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, lighthouseSpot, outcropSpot, riftSpot, rimSpot, type World } from './world.ts'
 import { homeVillage } from './village.ts'
 import { layered, type ColliderHash } from './collision.ts'
 import { newPropStream, updatePropStream, type PropStream } from './props.ts'
@@ -16,10 +16,10 @@ import { directionAt, pointAt, type Route } from './routes.ts'
 import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
-import { strandedSites } from './stranded.ts'
+import { lostOf, strandedSites, type RescueState } from './stranded.ts'
 
-/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near'
+/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming'
 
 export interface Scene {
   name: string
@@ -44,6 +44,8 @@ export interface Scene {
   lineup?: readonly { hull: HullKind; ahead: number; side: number; turn?: number }[]
   /** The ghost ship (Q267) drifts in this scene (it is off in the other scenes; free sailing always has it). The scene's clock runs on with the script for it. `ahead`: for a `ghost` start, metres ahead of the ghost along its drift. */
   ghost?: { ahead: number }
+  /** Q280: the rescue state the scene starts with, held in memory (nothing is saved): 'aboard' = one of village 1's lost travellers is on the deck; 'whole' = all of village 1's lost are home (see `sceneRescue`). */
+  homecoming?: 'aboard' | 'whole'
   /** For `island` starts: which kind of island. */
   island?: 'green' | 'rock' | 'wooded' | 'spires' | 'mesa'
   /** For `biome` starts: which biome. */
@@ -148,6 +150,14 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'forest', gear: 2, speed: 8, script: () => none, seconds: 20 },
   { name: 'forest-life', description: 'Noon, 32 m from a forest (Q289 slice C): the same forest, parked at the edge in front of its first post, gear 0. The people on the posts idle and look about (simulated agents, not a function of the clock); within 60 m they turn to face the ship, and turn back to their own watch when it leaves (steer the camera round with the mouse or the right stick).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'forest-near', gear: 0, speed: 0, script: () => none, seconds: 60 },
+  { name: 'lighthouse', description: 'Midnight, 140 m from a lighthouse (Q268; on a spires island it stands on the main spire, on a rock village on the plateau), facing it, gear 0: a pirate-kit tower (base, windowed middle, lamp room, roof) with a glowing lamp, and a beam that turns about once every 6.7 s (it follows the day clock: a machine). The one real light of the nearest lit lighthouse sits on the beam 45 m out and sweeps a pool of light over the ground (the quality ladder switches it off at step 3). By day the lamp is dark. The lighthouse is marked on the minimap and the world map once its fog cell is explored. Steer the camera round with the mouse or the right stick.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse', gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'lighthouse-far', description: 'Midnight, 900 m from the same lighthouse, facing it, gear 0: the tower and the beam are beyond the fog (it ends at 380 m at night), so a far beacon is drawn like a star on the sky sphere in the lamp\'s direction, small and steady and flaring each time the beam points at the camera. Sail toward it.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse-far', gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'homecoming', description: 'Noon, 20 m off the dock of village 1 (Saltwick in seed 1), facing it, stopped (Q280): one of the travellers the village lost is on your deck. The hint "Bring home (1)" shows (the glyph on pad and keys, the HOME button on touch): press Interact (Cross / E / Enter) and they walk from the deck to the pier; the village counts them (the toast, 1/2 on the maps) and a new person lives there on a floor mat. Give it a few seconds.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'homecoming', gear: 0, speed: 0, homecoming: 'aboard', script: () => none, seconds: 20 },
+  { name: 'homecoming-whole', description: 'The same place and hour, but every traveller village 1 lost is already home (Q280): the village is whole again, so a trade ship lies at its berth and the docker carries the garden\'s goods to it (loading resumes only once a village is restored). Orbit in from the pier.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'homecoming', gear: 0, speed: 0, homecoming: 'whole', traffic: { spawn: { route: 4, leg: 'back', fromEnd: 0, berthed: 1e6 } }, script: () => none, seconds: 20 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
@@ -190,6 +200,22 @@ function ghostSpot(scene: Scene): { x: number; z: number; heading: number } {
 /** The spot ghostSpot gives for a scene, exported for the tests. */
 export const ghostSpotOf = (scene: Scene): { x: number; z: number; heading: number } => ghostSpot(scene)
 
+/** The village the `homecoming` scenes are about (the first one after the player's home). */
+export const HOMECOMING_VILLAGE = 1
+/** The spot of a `homecoming` start: 20 m seaward of village 1's dock, facing it. */
+function homecomingSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const d = getWorld(scene.seed).villages[HOMECOMING_VILLAGE]?.village.dock
+  if (!d) return { x: 0, z: 0, heading: 0 }
+  const [fx, fz] = forward(d.heading)
+  return { x: d.x + fx * 20, z: d.z + fz * 20, heading: d.heading + Math.PI }
+}
+/** The rescue state a scene starts with (Q280), or undefined for the usual empty one. */
+export function sceneRescue(scene: Scene): RescueState | undefined {
+  if (!scene.homecoming) return undefined
+  const lost = lostOf(scene.seed, HOMECOMING_VILLAGE).map((s) => s.id)
+  return scene.homecoming === 'whole' ? { aboard: [], home: lost } : { aboard: lost.slice(0, 1), home: [] }
+}
+
 /** The spot of a `stranded` start: 35 m from the first stranded camp, facing it (the origin if the seed has none). */
 function strandedSpot(scene: Scene): { x: number; z: number; heading: number } {
   const s = strandedSites(scene.seed)[0]
@@ -221,8 +247,10 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'lane' ? (() => { const p = laneSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'ghost' ? (() => { const p = ghostSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'stranded' ? (() => { const p = strandedSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'homecoming' ? (() => { const p = homecomingSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rift' ? (() => { const p = riftSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'outcrop' ? (() => { const p = outcropSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? (() => { const p = lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'forest' || scene.start === 'forest-near' ? (() => { const p = forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
@@ -235,7 +263,7 @@ export function sceneStart(scene: Scene): ShipState {
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)

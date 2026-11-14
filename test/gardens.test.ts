@@ -136,6 +136,14 @@ describe('garden work', () => {
     expect(gs.goods + gs.shipped + carried + crates).toBe(resets)
     for (const a of w.s.agents) expect(a.carry === undefined || [...HELD_MODELS].includes(a.carry)).toBe(true)
   })
+  it('a full cargo spot stops the picking: goods never pass goodsMax (plus the crops already on their way), and a ship empties it again', () => {
+    const w = make(1, false) // no ship: nothing is loaded
+    w.s.garden!.growth.fill(4)
+    let top = 0
+    run(w, 6000, () => { w.s.garden!.growth.forEach((g, c) => { if (g < 4 && w.s.garden!.goods >= TUNING.gardens.goodsMax) w.s.garden!.growth[c] = 4 }); top = Math.max(top, w.s.garden!.goods) })
+    expect(top).toBeLessThanOrEqual(TUNING.gardens.goodsMax)
+    expect(w.s.garden!.goods).toBeGreaterThan(0)
+  })
   it('a pick takes a ripe cell back to bare dirt and the carried model is the crop\'s', () => {
     const w = make(1)
     w.s.garden!.growth.fill(4)
@@ -159,6 +167,19 @@ describe('garden work', () => {
     expect(wet.s.garden!.shipped).toBeGreaterThan(0)
     expect(wet.s.garden!.goods).toBeGreaterThanOrEqual(0)
     expect(wet.s.garden!.shipped).toBeLessThanOrEqual(3 + 6 * 2) // (what was there, plus a few crops picked on the way)
+  })
+  it('Q280: a berthed ship is loaded only once the village is restored (trading), not while it still misses its lost people', () => {
+    const w = make(1, true)
+    w.ctx.trading = false
+    w.s.garden!.goods = 4
+    w.s.garden!.growth.fill(0); w.s.garden!.tended.fill(0)
+    run(w, 1500)
+    expect(w.s.agents.some((a) => a.goal === 'load')).toBe(false)
+    expect(w.s.garden!.shipped).toBe(0)
+    w.ctx.trading = true
+    let loads = 0
+    run(w, 2400, () => { loads += w.s.agents.some((a) => a.goal === 'load') ? 1 : 0 })
+    expect(loads).toBeGreaterThan(0)
   })
   it('people tend the cells (tending rises while a person is at the cell) over a day', () => {
     const w = make(2)

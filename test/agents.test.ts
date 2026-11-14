@@ -170,6 +170,58 @@ describe('agents: saving', () => {
   })
 })
 
+describe('homecoming (Q280)', () => {
+  const home = [{ id: 4, model: 'character-a' }, { id: 5, model: 'character-b' }]
+  it('the layout key counts only the base roster: a homecoming never invalidates the save', () => {
+    const v = layoutVillage(3), base = villagersOf(3, 1, v), more = villagersOf(3, 1, v, home)
+    expect(more.length).toBe(base.length + 2)
+    expect(more.slice(0, base.length)).toEqual(base)
+    expect(agentsLayoutKey(3, [more])).toBe(agentsLayoutKey(3, [base]))
+    expect(more.slice(base.length).map(p => p.key)).toEqual(['v1:r4', 'v1:r5'])
+    expect(agentsLayoutKey(3, [more], [v])).toBe(agentsLayoutKey(3, [base], [v])) // with the spots part too
+  })
+  it('a changed spot layout changes the key, and a save made under the old one is dropped', () => {
+    const v = layoutVillage(3), base = villagersOf(3, 1, v), v2 = { ...v, spots: v.spots.slice(0, -1) }
+    const k1 = agentsLayoutKey(3, [base], [v]), k2 = agentsLayoutKey(3, [base], [v2])
+    expect(k2).not.toBe(k1)
+    const wa = newWorldAgents(2)
+    wa.villages[1] = settleVillage(3, 1, v, base, noon(), nightOf)
+    const text = encodeAgents(wa, k1)
+    expect(decodeAgents(text, k1)).toBeDefined()
+    expect(decodeAgents(text, k2)).toBeUndefined()
+  })
+  it('a newcomer is appended at the pier without disturbing the others, then goes about the day', () => {
+    const v = layoutVillage(3), base = villagersOf(3, 1, v), one = villagersOf(3, 1, v, [home[0]!])
+    const ctx0: AgentCtx = { seed: 3, v, people: base, night: nightOf, alarm: false, berthed: false }
+    const s = settleVillage(3, 1, v, base, noon(), nightOf)
+    stepVillage(s, ctx0, noon() + 20)
+    const before = JSON.stringify(s.agents)
+    const t = s.lastT, ctx1 = { ...ctx0, people: one }
+    stepVillage(s, ctx1, t) // no time passes: only the join
+    expect(s.agents.length).toBe(base.length + 1)
+    expect(JSON.stringify(s.agents.slice(0, base.length))).toBe(before)
+    const a = s.agents[base.length]!, pier = standById(v, a.to)!
+    expect(a.from).toBe(a.to)
+    expect(pier.kind).toBe('pierEnd')
+    expect(a.goal).toBe('idle')
+    run({ ...s } as VillageSim, { seed: 3, v, people: one, ctx: ctx1 }, t + 120, 0.25, undefined, ctx1)
+    expect(s.agents.length).toBe(base.length + 1)
+    expect(s.agents[base.length]!.goal).not.toBe('idle')
+  })
+  it('a save with homecomers round-trips and decodes against the base layout key; a shorter people list settles afresh', () => {
+    const v = layoutVillage(3), base = villagersOf(3, 1, v), two = villagersOf(3, 1, v, home)
+    const s = settleVillage(3, 1, v, two, noon(), nightOf)
+    const key = agentsLayoutKey(3, [two]), wa = newWorldAgents(2)
+    wa.villages[1] = s
+    const text = encodeAgents(wa, key), back = decodeAgents(text, agentsLayoutKey(3, [base]))!
+    expect(back).toBeDefined()
+    expect(back.villages[1]!.agents.length).toBe(base.length + 2)
+    expect(encodeAgents(back, key)).toBe(text)
+    stepVillage(back.villages[1]!, { seed: 3, v, people: base, night: nightOf, alarm: false, berthed: false }, noon() + 5) // rescue save cleared: fewer people
+    expect(back.villages[1]!.agents.length).toBe(base.length)
+  })
+})
+
 describe('agents: no clock', () => {
   it('the sim modules never read the clock\'s hours (Q293: the world is not clock-driven)', () => {
     for (const f of ['agents.ts', 'villagers.ts', 'ghost.ts']) {
@@ -215,7 +267,7 @@ describe('agents: the villager invariants (carried over from the clock-driven vi
   it('keeps people apart: no two standing or sitting villagers closer than 0.4 m', () => {
     sweep((_w, _s, _t, q) => {
       const still = q.filter(p => out(p) && !p.lying && p.clip.name !== 'walk')
-      for (let i = 0; i < still.length; i++) for (let j = i + 1; j < still.length; j++) expect(Math.hypot(still[i]!.x - still[j]!.x, still[i]!.z - still[j]!.z)).toBeGreaterThanOrEqual(0.4)
+      for (let i = 0; i < still.length; i++) for (let j = i + 1; j < still.length; j++) expect(Math.hypot(still[i]!.x - still[j]!.x, still[i]!.z - still[j]!.z), `${_w.seed} ${still[i]!.key} ${still[j]!.key} t${_t}`).toBeGreaterThanOrEqual(0.4)
     })
   })
   it('benches are single-row: a sitter is on a log (within 0.7 m of its middle, raised 0.45 m), at most 3 per log, and nobody sits without a seat', () => {

@@ -6,7 +6,7 @@ import type { Route } from './sim/routes.ts'
 import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.ts'
 import { decodeRun, encodeRun, runKey, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
-import { decodeRescued, encodeRescued, rescuedKey } from './sim/stranded.ts'
+import { decodeRescue, emptyRescue, encodeRescue, rescueKeyV2, rescuedKey, type RescueState } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
 import { decodeTrails, encodeTrails, trailsKey } from './sim/sandTrailSave.ts'
 import type { TrailChunk, Trails } from './sim/sandTrails.ts'
@@ -122,26 +122,30 @@ export function clearTraffic(seed: number): boolean {
   }
 }
 
-/** The stranded travellers the ship has taken aboard in a world seed (Q274 slice 3): site ids in the order they joined. Empty when nothing is saved or storage is unavailable. */
-export function loadRescued(seed: number, count: number): number[] {
+/** The rescue state of a world seed (Q274 slice 3, Q280): the travellers aboard (site ids in the order they joined) and those taken home. A saved v2 state wins; an old v1 list (everyone was aboard) is read as all aboard. Empty lists when nothing is saved or storage is unavailable. */
+export function loadRescue(seed: number, count: number): RescueState {
   try {
-    return decodeRescued(localStorage.getItem(rescuedKey(seed)), count)
+    const v2 = localStorage.getItem(rescueKeyV2(seed))
+    return decodeRescue(v2 ?? localStorage.getItem(rescuedKey(seed)), count)
   } catch {
-    return []
+    return emptyRescue()
   }
 }
 
-export function saveRescued(seed: number, list: readonly number[]): boolean {
+/** Saves the v2 state (the old v1 key is dropped: its list is in the new one). */
+export function saveRescue(seed: number, r: RescueState): boolean {
   try {
-    localStorage.setItem(rescuedKey(seed), encodeRescued(list))
+    localStorage.setItem(rescueKeyV2(seed), encodeRescue(r))
+    try { localStorage.removeItem(rescuedKey(seed)) } catch { /* the new key is what counts */ }
     return true
   } catch {
     return false
   }
 }
 
-export function clearRescued(seed: number): boolean {
+export function clearRescue(seed: number): boolean {
   try {
+    localStorage.removeItem(rescueKeyV2(seed))
     localStorage.removeItem(rescuedKey(seed))
     return true
   } catch {

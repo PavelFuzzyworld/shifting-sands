@@ -12,7 +12,8 @@ import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
 
 export interface CampProp { model: string; x: number; z: number; yaw: number; scale: number }
-export interface StrandedSite { id: number; x: number; y: number; z: number; face: number; model: string; camp: readonly CampProp[] }
+/** `home` (Q280): the village (index >= 1, never the player's home 0) the traveller belongs to and must be taken back to. */
+export interface StrandedSite { id: number; x: number; y: number; z: number; face: number; model: string; camp: readonly CampProp[]; home: number }
 
 /** Camp model scales (the village dressing's, judged by eye): campfire stones, pennant, the small row boat lying on the sand. */
 const S = { fire: 3, pennant: 1.5, boat: 1 } as const
@@ -61,11 +62,33 @@ export function strandedSites(seed: number): readonly StrandedSite[] {
       lo = Math.min(lo, h); hi = Math.max(hi, h)
     }
     if (hi - lo > FLAT_SPREAD) continue
-    sites.push({ id: sites.length, x, y, z, face, model: CIVILIANS[pick % CIVILIANS.length]!, camp: campOf(x, z, face, rng) })
+    sites.push({ id: sites.length, x, y, z, face, model: CIVILIANS[pick % CIVILIANS.length]!, camp: campOf(x, z, face, rng), home: 0 })
   }
+  assignHomes(sites, world.villages.map((v) => v.village))
   cache.set(seed, { key, sites })
   return sites
 }
+
+/** Q280: gives every site a village to belong to, in a pass of its own AFTER placement (so the sites themselves never move): sites in id order, each takes the nearest village other than the player's home (0) that has fewer than min(ceil(count / (villages - 1)), TUNING.rescue.matsReserve) so far (every returned person has a reserved floor mat); only a world too small for that (fewer villages than count / matsReserve) overflows into the least loaded village. A world with only the home village leaves home 0. Mutates `sites`. */
+function assignHomes(sites: StrandedSite[], villages: readonly { cx: number; cz: number }[]): void {
+  const others = villages.length - 1
+  if (others < 1) return
+  const cap = Math.min(Math.ceil(sites.length / others), TUNING.rescue.matsReserve), load = new Array<number>(villages.length).fill(0)
+  for (const s of sites) {
+    let best = -1, bd = Infinity
+    for (let vi = 1; vi < villages.length; vi++) {
+      if (load[vi]! >= cap) continue
+      const d = Math.hypot(villages[vi]!.cx - s.x, villages[vi]!.cz - s.z)
+      if (d < bd) { bd = d; best = vi }
+    }
+    if (best < 0) for (let vi = 1; vi < villages.length; vi++) if (best < 0 || load[vi]! < load[best]!) best = vi // a small world: everybody still belongs somewhere
+    s.home = best
+    load[best]!++
+  }
+}
+
+/** The sites that belong to village `vi` (the people it lost), in id order. */
+export const lostOf = (seed: number, vi: number): StrandedSite[] => strandedSites(seed).filter((s) => s.home === vi)
 
 export type BoardState = 'ok' | 'tooFast' | 'far'
 
@@ -163,19 +186,80 @@ export function joinedCrew(seed: number, rescued: readonly number[]): CrewMember
   return out
 }
 
-export const rescuedKey = (seed: number): string => `shifting-sands:rescued:v1:seed${seed}`
-export const encodeRescued = (list: readonly number[]): string => JSON.stringify({ v: 1, rescued: list })
+/** What is saved of the rescues (Q280): the travellers aboard the player's ship (in the order they came, they take the deck spots) and those already taken home. The two lists never share an id. */
+export interface RescueState { aboard: number[]; home: number[] }
+export const emptyRescue = (): RescueState => ({ aboard: [], home: [] })
 
-/** Reads a saved list: integers in [0, count), no repeats, at most JOIN_SPOTS.length; anything missing or malformed gives []. */
-export function decodeRescued(text: string | null, count: number): number[] {
-  if (!text) return []
+/** The old (v1) key: only the list of everyone aboard. Read for migration and cleared with the v2 one. */
+export const rescuedKey = (seed: number): string => `shifting-sands:rescued:v1:seed${seed}`
+export const rescueKeyV2 = (seed: number): string => `shifting-sands:rescued:v2:seed${seed}`
+export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home })
+
+/** Reads a saved rescue state: v2 {aboard, home}, or v1 {rescued} (the old save: everyone was aboard, so they all are). Ids are integers in [0, count) with no repeats across both lists, at most JOIN_SPOTS.length aboard; anything missing or malformed gives empty lists. */
+export function decodeRescue(text: string | null, count: number): RescueState {
+  if (!text) return emptyRescue()
   try {
-    const o = JSON.parse(text) as { v?: unknown; rescued?: unknown }
-    if (!o || o.v !== 1 || !Array.isArray(o.rescued)) return []
-    const out: number[] = []
-    for (const id of o.rescued) if (Number.isInteger(id) && id >= 0 && id < count && !out.includes(id as number) && out.length < JOIN_SPOTS.length) out.push(id as number)
-    return out
+    const o = JSON.parse(text) as { v?: unknown; rescued?: unknown; aboard?: unknown; home?: unknown }
+    if (!o) return emptyRescue()
+    let aboardIn: unknown, homeIn: unknown = []
+    if (o.v === 1 && Array.isArray(o.rescued)) aboardIn = o.rescued
+    else if (o.v === 2 && Array.isArray(o.aboard) && Array.isArray(o.home)) { aboardIn = o.aboard; homeIn = o.home }
+    else return emptyRescue()
+    const seen = new Set<number>(), aboard: number[] = [], home: number[] = []
+    const ok = (id: unknown): id is number => Number.isInteger(id) && (id as number) >= 0 && (id as number) < count && !seen.has(id as number)
+    for (const id of aboardIn as unknown[]) if (ok(id) && aboard.length < JOIN_SPOTS.length) { seen.add(id); aboard.push(id) }
+    for (const id of homeIn as unknown[]) if (ok(id)) { seen.add(id); home.push(id) }
+    return { aboard, home }
   } catch {
-    return []
+    return emptyRescue()
   }
+}
+
+/** Villages that the rescue touches (Q280): how many of village `vi`'s lost people are home, how many it lost, and whether it is whole again (trading resumes: a village that lost nobody trades from the start). */
+export function villageProgress(seed: number, vi: number, state: Pick<RescueState, 'home'>): { home: number; lost: number; rescue: number; restored: boolean } {
+  const lost = lostOf(seed, vi), home = lost.filter((s) => state.home.includes(s.id)).length
+  return { home, lost: lost.length, rescue: lost.length ? home / lost.length : 1, restored: home >= lost.length }
+}
+
+/** Does village `vi` trade? Yes when the world has no camps at all (scenes without props, dunes: `camps` is empty, nobody is lost, so loading never waits for a rescue that cannot happen) or when it is whole again. */
+export const tradesAt = (camps: readonly unknown[], seed: number, vi: number, state: Pick<RescueState, 'home'>): boolean => camps.length === 0 || villageProgress(seed, vi, state).restored
+
+/** The travellers aboard that belong to village `vi`, in the order they came aboard. */
+export const aboardFor = <S extends Pick<StrandedSite, 'id' | 'home'>>(sites: readonly S[], aboard: readonly number[], vi: number): S[] =>
+  aboard.map((id) => sites.find((s) => s.id === id)).filter((s): s is S => !!s && s.home === vi)
+
+export type DeliverState = 'ok' | 'tooFast' | 'far'
+/** Can the ship put people ashore at this village's dock now? Within TUNING.rescue.deliverRange of the dock, at no more than pickupSpeed. */
+export function deliverState(dock: { x: number; z: number }, ship: { x: number; z: number; vx: number; vz: number }): DeliverState {
+  if (Math.hypot(ship.x - dock.x, ship.z - dock.z) > TUNING.rescue.deliverRange) return 'far'
+  return Math.hypot(ship.vx, ship.vz) > TUNING.stranded.pickupSpeed ? 'tooFast' : 'ok'
+}
+
+/** A landing in progress is cancelled when the ship moves off faster than pickupSpeed * CANCEL_SPEED or farther than deliverRange * CANCEL_RANGE from the dock (the person stays aboard). */
+export interface LandingState { id: number; t: number }
+export interface LandingHint { state: 'ok' | 'tooFast'; count: number }
+/** One tick of a landing at village `vi` (the mirror of stepBoarding): offers `Bring home (count)` while someone aboard belongs here and the ship is in reach; Interact starts landing the first of them (only when state 'ok'); `t` grows by dt, cancelled when the ship leaves, finished at TUNING.rescue.landSeconds (the caller moves the id from aboard to home). */
+export function stepLanding(
+  state: LandingState | undefined, interact: boolean, ship: { x: number; z: number; vx: number; vz: number }, dt: number,
+  aboard: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'home'>[], vi: number, dock: { x: number; z: number },
+): { state: LandingState | undefined; hint: LandingHint | undefined; events: BoardEvent[] } {
+  const R = TUNING.rescue
+  if (state) {
+    if (!aboard.includes(state.id)) return { state: undefined, hint: undefined, events: [] }
+    if (Math.hypot(ship.x - dock.x, ship.z - dock.z) > R.deliverRange * CANCEL_RANGE || Math.hypot(ship.vx, ship.vz) > TUNING.stranded.pickupSpeed * CANCEL_SPEED) return { state: undefined, hint: undefined, events: [{ type: 'cancelled', id: state.id }] }
+    const t = state.t + dt
+    if (t >= R.landSeconds) return { state: undefined, hint: undefined, events: [{ type: 'finished', id: state.id }] }
+    return { state: { id: state.id, t }, hint: undefined, events: [] }
+  }
+  const mine = aboardFor(sites, aboard, vi)
+  const st = deliverState(dock, ship)
+  if (!mine.length || st === 'far') return { state: undefined, hint: undefined, events: [] }
+  if (st === 'ok' && interact) return { state: { id: mine[0]!.id, t: 0 }, hint: undefined, events: [{ type: 'started', id: mine[0]!.id }] }
+  return { state: undefined, hint: { state: st, count: mine.length }, events: [] }
+}
+
+/** The landing walk, `t` seconds in (0..landSeconds): from `from` (beside the hull) to `to` (the pier stand), walking; faces the way it goes. */
+export function landingPose(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }, t: number): { x: number; y: number; z: number; rotY: number; clip: CrewClip } {
+  const u = Math.max(0, Math.min(1, t / TUNING.rescue.landSeconds)), dx = to.x - from.x, dz = to.z - from.z
+  return { x: from.x + dx * u, y: from.y + (to.y - from.y) * u, z: from.z + dz * u, rotY: Math.hypot(dx, dz) > 1e-6 ? Math.atan2(dx, dz) : 0, clip: { name: 'walk', loop: true } }
 }

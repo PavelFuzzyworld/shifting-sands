@@ -193,7 +193,7 @@ export function spawnTraffic(seed: number, routes: readonly Route[]): Traffic {
 }
 
 /** What a test scene asks for: a ship on `leg` of route `route` (or of the first liner route when `kind` is 'liner'), `fromEnd` metres before its end, of hull `hull` (default: cargoA, or the big liner). */
-export interface SpawnSpec { route?: number; leg: 'out' | 'back'; fromEnd: number; hull?: HullKind; kind?: 'trade' | 'liner' }
+export interface SpawnSpec { route?: number; leg: 'out' | 'back'; fromEnd: number; hull?: HullKind; kind?: 'trade' | 'liner'; /** Q280: the ship lies at the berth it leaves from on `leg` (the `from` village for 'out', the `to` village for 'back') with this many seconds of waiting left, instead of sailing (ignored for 'liner': a liner waits at its anchorage, not a berth). */ berthed?: number }
 
 /** One ship for a test scene, sailing at the speed the ease allows there. */
 export function spawnAt(routes: readonly Route[], spec: SpawnSpec): Traffic {
@@ -201,7 +201,8 @@ export function spawnAt(routes: readonly Route[], spec: SpawnSpec): Traffic {
   const r = routes[index]
   if (!r) return { ships: [], tick: 0 }
   const t = make(0, index, spec.leg, Math.max(0, legOf(r, spec.leg).length - spec.fromEnd), r, spec.hull ?? (r.kind === 'liner' ? 'liner' : 'cargoA'))
-  setSailing(t, r)
+  if (spec.berthed && spec.kind !== 'liner') setBerthed(t, r, spec.berthed)
+  else setSailing(t, r)
   return { ships: [t], tick: 0 }
 }
 

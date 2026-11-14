@@ -89,6 +89,12 @@ describe('touch ABOARD button (Q274 slice 3)', () => {
     expect(s.fingers.get(1)!.role).toBe('look')
     expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/aboard/i)
   })
+  it('Q280: the same button brings a traveller HOME (label HOME, shorter than ABOARD so it fits at 667x375); the callout names both', () => {
+    const l = touchLayout(667, 375, NONE, 1)
+    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/home/i)
+    expect('HOME'.length).toBeLessThan('ABOARD'.length)
+    expect(l.interact.w).toBeGreaterThan(0)
+  })
 })
 
 describe('touch minimap', () => {

@@ -223,7 +223,7 @@ describe('islands: props', () => {
         const mine = new Set(islandProps(i))
         for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1])
           for (const p of layoutTile(seed, tx + dx, tz + dz, centres).props)
-            if (!ps.some((q) => q.x === p.x && q.z === p.z && q.model === p.model)) expect(Math.hypot(p.x - i.x, p.z - i.z), `${p.model} scattered on island ${i.index}`).toBeGreaterThan(islandKeepOut(i))
+            if (p.kind !== 'lighthouse' && !ps.some((q) => q.x === p.x && q.z === p.z && q.model === p.model)) expect(Math.hypot(p.x - i.x, p.z - i.z), `${p.model} scattered on island ${i.index}`).toBeGreaterThan(islandKeepOut(i))
         expect(mine.size).toBe(ps.length)
       }
     }

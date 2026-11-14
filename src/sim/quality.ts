@@ -31,6 +31,8 @@ export interface QualityCaps {
   chunkView: number
   /** Forest interior thinning: keep every k-th interior tree (setForestInteriorKeep(k); 1 = all, 2 = half). Integer >= 1, so "keep 1 -> 0.5" is k 1 -> 2. */
   forestInteriorKeep: number
+  /** The lighthouse's one real light (Q268, src/render/lighthouses.ts) is on; ladder step 3 switches it off (the beam and the glows stay). */
+  lighthouseLight: boolean
 }
 
 /** main.ts VIEW today (terrain chunk radius). */
@@ -42,7 +44,7 @@ export interface LadderStep { name: string; apply: (c: QualityCaps) => void }
 export const LADDER: readonly LadderStep[] = [
   { name: 'pixel ratio cap 2', apply: (c) => { c.dprMax = Math.min(c.dprMax, 2) } },
   { name: 'AO off', apply: (c) => { c.ao = false } },
-  { name: 'torches 8 / 20 per s', apply: (c) => { c.torchMax = Math.min(c.torchMax, 8); c.torchRate = Math.min(c.torchRate, 20) } },
+  { name: 'torches 8 / 20 per s, lighthouse lamp off', apply: (c) => { c.torchMax = Math.min(c.torchMax, 8); c.torchRate = Math.min(c.torchRate, 20); c.lighthouseLight = false } },
   { name: 'shadows 2048 / 220 m', apply: (c) => { c.shadowMapSize = Math.min(c.shadowMapSize, 2048); c.shadowRange = Math.min(c.shadowRange, 220) } },
   { name: 'characters 12 / 100 m', apply: (c) => { c.charMax = Math.min(c.charMax, 12); c.charRange = Math.min(c.charRange, 100) } },
   { name: 'half the particles', apply: (c) => { c.particleScale = Math.min(c.particleScale, 0.5) } },
@@ -65,7 +67,7 @@ export function capsFor(level: number): QualityCaps {
     charMax: Infinity, charRange: Infinity,
     particleScale: 1,
     propLoadRange: Infinity, trafficViewRange: Infinity,
-    chunkView: CHUNK_VIEW_TODAY, forestInteriorKeep: 1,
+    chunkView: CHUNK_VIEW_TODAY, forestInteriorKeep: 1, lighthouseLight: true,
   }
   const n = Math.max(0, Math.min(LADDER.length, Math.floor(level) || 0))
   for (let i = 0; i < n; i++) LADDER[i]!.apply(c)
@@ -81,14 +83,14 @@ export function pixelRatioFor(base: number, dprMax: number): number {
 }
 
 /** What the player actually gets under `c`: each cap combined with the TUNING value it limits (the render layer's own Math.min) and the pixel ratio under `base`. */
-export interface EffectiveCaps { pixelRatio: number; ao: boolean; torchMax: number; torchRate: number; shadowMapSize: number; shadowRange: number; shadows: boolean; charMax: number; charRange: number; particleScale: number; propLoadRange: number; trafficViewRange: number; forestInteriorKeep: number }
+export interface EffectiveCaps { pixelRatio: number; ao: boolean; torchMax: number; torchRate: number; shadowMapSize: number; shadowRange: number; shadows: boolean; charMax: number; charRange: number; particleScale: number; propLoadRange: number; trafficViewRange: number; forestInteriorKeep: number; lighthouseLight: boolean }
 export function effectiveCaps(c: QualityCaps, base: number): EffectiveCaps {
   return {
     pixelRatio: pixelRatioFor(base, c.dprMax), ao: c.ao,
     torchMax: Math.min(TUNING.torch.max, c.torchMax), torchRate: Math.min(TUNING.torch.rate, c.torchRate),
     shadowMapSize: Math.min(TUNING.render.shadowMapSize, c.shadowMapSize), shadowRange: Math.min(TUNING.render.shadowRange, c.shadowRange), shadows: c.shadows,
     charMax: Math.min(TUNING.characters.maxAlive, c.charMax), charRange: Math.min(TUNING.characters.range, c.charRange), particleScale: c.particleScale,
-    propLoadRange: Math.min(TUNING.props.loadRange, c.propLoadRange), trafficViewRange: Math.min(TUNING.traffic.viewRange, c.trafficViewRange), forestInteriorKeep: c.forestInteriorKeep,
+    propLoadRange: Math.min(TUNING.props.loadRange, c.propLoadRange), trafficViewRange: Math.min(TUNING.traffic.viewRange, c.trafficViewRange), forestInteriorKeep: c.forestInteriorKeep, lighthouseLight: c.lighthouseLight,
   }
 }
 /** True when `a` and `b` give the player something different (a ladder step that lowers only the pixel ratio while the base ratio is already 1 changes nothing: no toast, no HUD label). */

@@ -8,7 +8,8 @@ import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { TOUCH_MAP_FOOTER, mapFooter } from '../input/bindings.ts'
 
-export interface MapVillage { name: string; cx: number; cz: number; known: boolean }
+/** `rescue` (Q280): how many of the people the village lost are home (`home` of `lost`; the label then reads `Name 1/2`) and whether one of its travellers is aboard the player's ship (`aboard`: a small person mark by the house). */
+export interface MapVillage { name: string; cx: number; cz: number; known: boolean; rescue?: { home: number; lost: number; aboard: boolean } }
 /** A trade route to dot on the map (only given once both its villages are found): dashes in world metres, [ax, az, bx, bz]. */
 export interface MapRoute { dashes: readonly (readonly [number, number, number, number])[] }
 export interface MapShip { x: number; z: number; heading: number }
@@ -32,6 +33,8 @@ export interface MapArgs {
   stranded?: readonly { x: number; z: number }[]
   /** The explored rock villages (Q286 slice C): a stepped terracotta mark. */
   outcrops?: readonly { x: number; z: number }[]
+  /** The explored lighthouses (Q268): a pale tower with a yellow lamp and rays. */
+  lighthouses?: readonly { x: number; z: number }[]
   /** The explored forest posts (Q289 slice C): a green pennant. */
   forestPosts?: readonly { x: number; z: number }[]
   ship: MapShip
@@ -84,7 +87,14 @@ export function drawWorldMap(a: MapArgs): void {
     drawRect(vec2(sx, sy), vec2(icon + 4, icon + 4), BLACK, 0, false, true)
     drawRect(vec2(sx, sy + 1), vec2(icon, icon * 0.7), WHITE, 0, false, true)
     drawPoly([P(-icon * 0.65, -icon * 0.35), P(icon * 0.65, -icon * 0.35), P(0, -icon * 0.95)], new Color(0.9, 0.25, 0.2), 1, BLACK, vec2(sx, sy), 0, false, true)
-    drawTextScreen(v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
+    drawTextScreen(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
+    if (v.rescue?.aboard) { // one of theirs is on your deck: a little person (head and body) beside the house
+      const px = sx + icon + 10, py = sy - 2
+      drawRect(vec2(px, py + 6), vec2(14, 18), WHITE, 0, false, true)
+      drawRect(vec2(px, py + 6), vec2(10, 14), new Color(1, 0.48, 0.1), 0, false, true)
+      drawEllipse(vec2(px, py - 8), vec2(14, 14), WHITE, 0, 0, undefined, false, true)
+      drawEllipse(vec2(px, py - 8), vec2(9, 9), new Color(1, 0.48, 0.1), 0, 0, undefined, false, true)
+    }
   }
   // Stranded sailors: an orange dot with a white outline.
   for (const p of a.stranded ?? []) {
@@ -101,6 +111,17 @@ export function drawWorldMap(a: MapArgs): void {
     drawRect(vec2(sx, sy + 4), vec2(24, 10), new Color(0.85, 0.54, 0.42), 0, false, true)
     drawRect(vec2(sx, sy - 6), vec2(18, 10), BLACK, 0, false, true)
     drawRect(vec2(sx, sy - 6), vec2(14, 6), new Color(0.94, 0.7, 0.58), 0, false, true)
+  }
+  // Lighthouses (explored): a pale tower with a dark outline, a yellow lamp and short rays.
+  for (const p of a.lighthouses ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
+    drawRect(vec2(sx, sy + 4), vec2(16, 26), BLACK, 0, false, true)
+    drawRect(vec2(sx, sy + 4), vec2(11, 22), new Color(0.95, 0.92, 0.84), 0, false, true)
+    drawEllipse(vec2(sx, sy - 12), vec2(18, 18), BLACK, 0, 0, undefined, false, true)
+    drawEllipse(vec2(sx, sy - 12), vec2(12, 12), new Color(1, 0.83, 0.29), 0, 0, undefined, false, true)
+    drawRect(vec2(sx - 16, sy - 12), vec2(8, 3), new Color(1, 0.83, 0.29), 0, false, true)
+    drawRect(vec2(sx + 16, sy - 12), vec2(8, 3), new Color(1, 0.83, 0.29), 0, false, true)
   }
   // Forest posts (explored): a green pennant on a pole with a dark outline.
   for (const p of a.forestPosts ?? []) {

@@ -5,6 +5,7 @@ import { CIVILIANS, WORKER, type CrewClip } from './crew.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { layoutSeed, type Village } from './village.ts'
+import type { StrandedSite } from './stranded.ts'
 import { inShipLane, walkBlockers } from './villagePaths.ts'
 import { type Spot, type SpotKind } from './villageSpots.ts'
 
@@ -53,8 +54,8 @@ export const ofKind = (v: Village, kind: SpotKind): Spot[] => {
   return l
 }
 
-/** The people of village `vi`: houses * perHouse + extra; one keeper per stall, one docker, one fisher, residents for the rest. Deterministic from the seed; callers should cache the list. */
-export function villagersOf(seed: number, vi: number, v: Village): Villager[] {
+/** The people of village `vi`: houses * perHouse + extra (then, from Q280, the `returned` travellers who came home, appended in the order given); one keeper per stall, one docker, one fisher, residents for the rest. Deterministic from the seed; callers should cache the list. */
+export function villagersOf(seed: number, vi: number, v: Village, returned: readonly Pick<StrandedSite, 'id' | 'model'>[] = []): Villager[] {
   const rng = stream(layoutSeed(seed, vi), 'village:people')
   const doors = ofKind(v, 'door'), stalls = ofKind(v, 'stall')
   const count = v.houses * TUNING.villagers.perHouse + TUNING.villagers.extra
@@ -69,6 +70,11 @@ export function villagersOf(seed: number, vi: number, v: Village): Villager[] {
     const home = bed && bed.house >= 0 ? doors[bed.house]?.id ?? 0 : doors[i % Math.max(1, doors.length)]?.id ?? 0
     out.push({ village: vi, index: i, key: `v${vi}:${i}`, model, role, home, stall: role === 'keeper' ? stalls[i]!.id : -1, bed: bed?.id ?? -1 })
   }
+  // Q280: the people who came home join AFTER the base roster (so nobody else changes): residents with the door of the house nearest their turn and one of the reserved floor mats.
+  returned.forEach((site, k) => {
+    const i = count + k, bed = mats[nextMat++] ?? v.beds[i % Math.max(1, v.beds.length)]
+    out.push({ village: vi, index: i, key: `v${vi}:r${site.id}`, model: site.model, role: 'resident', home: doors[i % Math.max(1, doors.length)]?.id ?? 0, stall: -1, bed: bed?.id ?? -1 })
+  })
   return out
 }
 

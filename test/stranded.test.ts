@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { inLane, isOpen, getRoutes, laneSegments } from '../src/sim/routes.ts'
-import { JOIN_SPOTS, boardState, boardingPose, decodeRescued, encodeRescued, joinedCrew, nearestBoardable, stepBoarding, strandedClip, strandedSites } from '../src/sim/stranded.ts'
+import { JOIN_SPOTS, aboardFor, boardState, boardingPose, decodeRescue, deliverState, emptyRescue, encodeRescue, joinedCrew, landingPose, lostOf, nearestBoardable, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress } from '../src/sim/stranded.ts'
+import { berthedAt } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { CIVILIANS, PLAYER_CREW } from '../src/sim/crew.ts'
-import { runScene, sceneByName, sceneStart } from '../src/sim/testScenes.ts'
+import { HOMECOMING_VILLAGE, runScene, sceneByName, sceneRescue, sceneStart, sceneTraffic } from '../src/sim/testScenes.ts'
 
 const T = TUNING.stranded
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -89,11 +90,97 @@ describe('joined crew and saving', () => {
     expect(c[1]).toMatchObject({ bow: JOIN_SPOTS[1]!.bow, side: JOIN_SPOTS[1]!.side, up: JOIN_SPOTS[1]!.up, pose: JOIN_SPOTS[1]!.pose })
     expect(joinedCrew(1, [])).toEqual([])
   })
-  it('decodeRescued round trips and survives junk', () => {
-    expect(decodeRescued(encodeRescued([3, 0, 5]), 8)).toEqual([3, 0, 5])
-    for (const bad of [null, '', 'x', '{', '[]', '{"v":2,"rescued":[1]}', '{"v":1}', '{"v":1,"rescued":"a"}']) expect(decodeRescued(bad, 8)).toEqual([])
-    expect(decodeRescued('{"v":1,"rescued":[1,1,2,-1,8,1.5,"3",null,4]}', 8)).toEqual([1, 2, 4])
-    expect(decodeRescued(encodeRescued([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), 20)).toHaveLength(JOIN_SPOTS.length)
+  it('delivered people free their deck spots: the rest re-pack in order', () => {
+    const c = joinedCrew(1, [2, 1])
+    expect(c.map((m) => m.index)).toEqual([3, 4])
+    expect(c[0]).toMatchObject({ bow: JOIN_SPOTS[0]!.bow, side: JOIN_SPOTS[0]!.side })
+  })
+  it('decodeRescue round trips v2, migrates v1 (all aboard) and survives junk', () => {
+    expect(decodeRescue(encodeRescue({ aboard: [3, 0], home: [5] }), 8)).toEqual({ aboard: [3, 0], home: [5] })
+    expect(decodeRescue('{"v":1,"rescued":[1,2,4]}', 8)).toEqual({ aboard: [1, 2, 4], home: [] })
+    for (const bad of [null, '', 'x', '{', '[]', '{"v":3,"rescued":[1]}', '{"v":1}', '{"v":1,"rescued":"a"}', '{"v":2,"aboard":[1]}']) expect(decodeRescue(bad, 8), String(bad)).toEqual(emptyRescue())
+    expect(decodeRescue('{"v":1,"rescued":[1,1,2,-1,8,1.5,"3",null,4]}', 8).aboard).toEqual([1, 2, 4])
+    expect(decodeRescue('{"v":2,"aboard":[1,2],"home":[2,3,3]}', 8)).toEqual({ aboard: [1, 2], home: [3] }) // disjoint
+    expect(decodeRescue(encodeRescue({ aboard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], home: [] }), 20).aboard).toHaveLength(JOIN_SPOTS.length)
+  })
+})
+
+describe('homes (Q280)', () => {
+  it('every site belongs to a village other than the home, balanced, deterministic', () => {
+    for (const seed of SEEDS) {
+      const sites = strandedSites(seed), world = getWorld(seed), others = world.villages.length - 1
+      expect(JSON.stringify(strandedSites(seed).map((s) => s.home))).toBe(JSON.stringify(sites.map((s) => s.home)))
+      const counts = new Array<number>(world.villages.length).fill(0)
+      for (const s of sites) { expect(s.home).toBeGreaterThanOrEqual(1); expect(s.home).toBeLessThan(world.villages.length); counts[s.home]!++ }
+      expect(Math.max(...counts)).toBeLessThanOrEqual(Math.ceil(sites.length / others))
+      expect(lostOf(seed, 0)).toEqual([])
+      expect(world.villages.slice(1).reduce((n, _v, k) => n + lostOf(seed, k + 1).length, 0)).toBe(sites.length)
+    }
+  })
+  it('assigning homes does not move the sites', () => {
+    const a = strandedSites(3).map((s) => [s.x, s.z]), key = JSON.stringify(a)
+    TUNING.stranded.count = 8
+    expect(JSON.stringify(strandedSites(3).map((s) => [s.x, s.z]))).toBe(key)
+  })
+  it('a world or scene without camps never gates trading (loading berthed traders); with camps only a whole village trades', () => {
+    const lost = lostOf(1, 1)
+    expect(lost.length).toBeGreaterThan(0)
+    expect(tradesAt([], 1, 1, { home: [] })).toBe(true)
+    const camps = strandedSites(1)
+    expect(tradesAt(camps, 1, 1, { home: [] })).toBe(false)
+    expect(tradesAt(camps, 1, 1, { home: lost.map((s) => s.id) })).toBe(true)
+  })
+  it('no village lost more people than it has reserved floor mats (seeds 1-30): returned people never share a bed', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const per = new Map<number, number>()
+      for (const s of strandedSites(seed)) per.set(s.home, (per.get(s.home) ?? 0) + 1)
+      for (const [vi, n] of per) expect(n, `seed ${seed} village ${vi}`).toBeLessThanOrEqual(TUNING.rescue.matsReserve)
+    }
+  })
+  it('villageProgress counts the people home; a village that lost nobody is restored', () => {
+    const lost = lostOf(1, strandedSites(1)[0]!.home), v = strandedSites(1)[0]!.home
+    expect(lost.length).toBeGreaterThan(0)
+    expect(villageProgress(1, v, { home: [] })).toMatchObject({ home: 0, lost: lost.length, rescue: 0, restored: false })
+    expect(villageProgress(1, v, { home: lost.map((s) => s.id) })).toMatchObject({ rescue: 1, restored: true })
+    expect(villageProgress(1, 0, { home: [] })).toMatchObject({ lost: 0, rescue: 1, restored: true })
+  })
+  it('aboardFor lists those aboard that belong to the village, in order', () => {
+    const sites = [{ id: 0, home: 2 }, { id: 1, home: 1 }, { id: 2, home: 2 }]
+    expect(aboardFor(sites, [2, 1, 0], 2).map((s) => s.id)).toEqual([2, 0])
+    expect(aboardFor(sites, [1], 2)).toEqual([])
+  })
+})
+
+describe('stepLanding', () => {
+  const dock = { x: 0, z: 0 }, sites = [{ id: 0, home: 2 }, { id: 1, home: 1 }]
+  const ship = (d: number, vx = 0) => ({ x: d, z: 0, vx, vz: 0 })
+  const R = TUNING.rescue
+  it('deliverState limits', () => {
+    expect(deliverState(dock, ship(R.deliverRange - 0.1))).toBe('ok')
+    expect(deliverState(dock, ship(R.deliverRange + 0.1))).toBe('far')
+    expect(deliverState(dock, ship(5, T.pickupSpeed + 0.1))).toBe('tooFast')
+  })
+  it('offers a hint with the count, starts only on interact when ok, only for people of this village', () => {
+    expect(stepLanding(undefined, false, ship(10), 1 / 60, [0, 1], sites, 2, dock)).toMatchObject({ state: undefined, hint: { state: 'ok', count: 1 }, events: [] })
+    expect(stepLanding(undefined, true, ship(10, 4), 1 / 60, [0, 1], sites, 2, dock)).toMatchObject({ state: undefined, hint: { state: 'tooFast' }, events: [] })
+    expect(stepLanding(undefined, true, ship(100), 1 / 60, [0, 1], sites, 2, dock)).toMatchObject({ hint: undefined, events: [] })
+    expect(stepLanding(undefined, true, ship(10), 1 / 60, [1], sites, 2, dock)).toMatchObject({ hint: undefined, events: [] }) // nobody of village 2 aboard
+    expect(stepLanding(undefined, true, ship(10), 1 / 60, [0, 1], sites, 2, dock)).toMatchObject({ state: { id: 0, t: 0 }, events: [{ type: 'started', id: 0 }] })
+  })
+  it('finishes after landSeconds, cancels when the ship leaves, drops a landing whose person is gone', () => {
+    let st: { id: number; t: number } | undefined = { id: 0, t: 0 }
+    let events: unknown[] = []
+    for (let i = 0; i < 200 && st; i++) { const r = stepLanding(st, false, ship(10), 1 / 60, [0], sites, 2, dock); st = r.state; events = r.events }
+    expect(st).toBeUndefined()
+    expect(events).toEqual([{ type: 'finished', id: 0 }])
+    expect(stepLanding({ id: 0, t: 0.5 }, false, ship(10, T.pickupSpeed * 1.6), 1 / 60, [0], sites, 2, dock).events).toEqual([{ type: 'cancelled', id: 0 }])
+    expect(stepLanding({ id: 0, t: 0.5 }, false, ship(R.deliverRange * 1.7), 1 / 60, [0], sites, 2, dock).events).toEqual([{ type: 'cancelled', id: 0 }])
+    expect(stepLanding({ id: 0, t: 0.5 }, false, ship(10), 1 / 60, [], sites, 2, dock)).toMatchObject({ state: undefined, events: [] })
+  })
+  it('landingPose walks from the hull to the pier', () => {
+    const a = landingPose({ x: 0, y: 1, z: 0 }, { x: 10, y: 2, z: 0 }, 0), b = landingPose({ x: 0, y: 1, z: 0 }, { x: 10, y: 2, z: 0 }, R.landSeconds)
+    expect([a.x, a.y]).toEqual([0, 1]); expect([b.x, b.y]).toEqual([10, 2])
+    expect(a.clip.name).toBe('walk'); expect(a.rotY).toBeCloseTo(Math.PI / 2)
   })
 })
 
@@ -105,6 +192,27 @@ describe('the stranded scene', () => {
     expect(boardState(site, end)).toBe('ok')
     expect(nearestBoardable(strandedSites(sc.seed), new Set(), end)?.site.id).toBe(0)
     expect(nearestBoardable(strandedSites(sc.seed), new Set([0]), end)).toBeUndefined()
+  })
+})
+
+describe('the homecoming scenes (Q280)', () => {
+  it('start 20 m off village 1\'s dock; the rescue state is in the scene, village 1\'s own people', () => {
+    for (const name of ['homecoming', 'homecoming-whole']) {
+      const sc = sceneByName(name)!, s = sceneStart(sc), d = getWorld(sc.seed).villages[HOMECOMING_VILLAGE]!.village.dock
+      expect(Math.hypot(s.x - d.x, s.z - d.z)).toBeCloseTo(20, 1)
+      expect(s.vx === 0 && s.vz === 0).toBe(true)
+    }
+    const lost = lostOf(1, HOMECOMING_VILLAGE).map((x) => x.id)
+    expect(lost.length).toBeGreaterThan(1)
+    expect(sceneRescue(sceneByName('homecoming')!)).toEqual({ aboard: [lost[0]], home: [] })
+    expect(sceneRescue(sceneByName('homecoming-whole')!)).toEqual({ aboard: [], home: lost })
+    expect(sceneRescue(sceneByName('stranded')!)).toBeUndefined()
+  })
+  it('homecoming-whole has a trade ship lying at village 1\'s berth', () => {
+    const sc = sceneByName('homecoming-whole')!, w = getWorld(sc.seed), t = sceneTraffic(w.routes, sc).ships[0]!
+    expect(t.behaviour).toBe('berthed')
+    expect(w.routes[t.route]!.to).toBe(HOMECOMING_VILLAGE)
+    expect(berthedAt(sceneTraffic(w.routes, sc), w.routes, HOMECOMING_VILLAGE)).toBe(true)
   })
 })
 

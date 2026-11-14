@@ -15,6 +15,7 @@ import { riftNear } from './rifts.ts'
 import { ARENA_MODELS, FOREST_MODELS } from './kenneyPacks.ts'
 import { forestNear, forestPropsInTile } from './forests.ts'
 import { outcropNear, outcropPropsInTile } from './outcrops.ts'
+import { LIGHTHOUSE_PIECES, lighthousePropsInTile, outcropTowers, underTower } from './lighthouses.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
@@ -26,7 +27,7 @@ import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 
 /** Order matters: it is the order of every `TUNING.props.density*` array and the order kinds claim space in (big things first, grass fills in last). The last four (Q241, Nature Kit: bare boulders and spires, decoration, the camp's solid tent and logs, the mesa's cliff cubes, waterfall panels and river tiles) are island-only: no density, never scattered (not in `ORDER`); a kit TREE is a `palm` (breakable, regrows) with a scale, see `solidPart`. */
-export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid', 'kitCliff', 'arena', 'forest'] as const
+export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid', 'kitCliff', 'arena', 'forest', 'lighthouse'] as const
 export type PropKind = (typeof PROP_KINDS)[number]
 
 const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
@@ -43,6 +44,8 @@ const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
   // Q286 / Q289: the Mini Arena and Mini Forest packs (own folders arena/ and forest/): outcrop and forest props only (exact y, no density, never scattered)
   arena: ARENA_MODELS,
   forest: FOREST_MODELS,
+  // Q268: a lighthouse's tower pieces (pirate kit, top-level folder): exact y, never scattered
+  lighthouse: LIGHTHOUSE_PIECES,
   kitCliff: [MESA_MODELS.block, MESA_MODELS.face, MESA_MODELS.faceStone, MESA_MODELS.wall, MESA_MODELS.wallStone, MESA_MODELS.fall, MESA_MODELS.fallTop, MESA_MODELS.cave, MESA_MODELS.caveStone, MESA_MODELS.steps, MESA_MODELS.river, MESA_MODELS.pool, MESA_MODELS.rock, MESA_MODELS.stoneA],
 }
 /** Placement order: large first. */
@@ -237,8 +240,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
   if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
-  // The rock villages' (Q286) and the forests' (Q289) own props: exact y, their own circles, like the mesa's.
-  if (!plainDunes()) for (const p of [...outcropPropsInTile(seed, tx, tz), ...forestPropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
+  // The rock villages' (Q286), the forests' (Q289) and the lighthouses' (Q268) own props: exact y, their own circles, like the mesa's.
+  if (!plainDunes()) { const towers = outcropTowers(seed); for (const p of [...outcropPropsInTile(seed, tx, tz).filter((q) => !underTower(towers, q)), ...forestPropsInTile(seed, tx, tz), ...lighthousePropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.
   for (const c of camps) for (const p of c.camp) if (Math.floor(p.x / T) === tx && Math.floor(p.z / T) === tz) commit(p.model, 'kitDecor', p.x, p.z, p.yaw, p.scale)
   return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps }
