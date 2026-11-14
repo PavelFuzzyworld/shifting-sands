@@ -5,6 +5,8 @@ import { BIOMES, BIOME_COUNT, biomeWeightsAt, dominantBiome, type Biome } from '
 import { getIslands, resetIslandCache, type Island, type IslandKind } from './islands.ts'
 import { placeVillages } from './villagePlacement.ts'
 import { getRifts, resetRiftCache, riftColliders, riftNear } from './rifts.ts'
+import { getOutcrops, resetOutcropCache } from './outcrops.ts'
+import { edgeRadius, forestNear, getForests, resetForestCache } from './forests.ts'
 import { getRoutes, resetRouteCache, type Route } from './routes.ts'
 import { buildHash, type Collider, type ColliderHash } from './collision.ts'
 import { stream } from './rng.ts'
@@ -78,7 +80,7 @@ export function getWorld(seed: number): World {
   if (!cached || cached.seed !== seed) cached = buildWorld(seed)
   return cached
 }
-export const resetWorldCache = (): void => { cached = undefined; resetIslandCache(); resetRiftCache(); resetRouteCache() }
+export const resetWorldCache = (): void => { cached = undefined; resetIslandCache(); resetRiftCache(); resetOutcropCache(); resetForestCache(); resetRouteCache() }
 
 /** Which villages should have their models alive: those within `load` metres of the ship, plus those already alive until they are beyond `release` metres. */
 export function activeVillages(prev: ReadonlySet<number>, x: number, z: number, centres: readonly { cx: number; cz: number }[], load = TUNING.world.loadRange, release = TUNING.world.releaseRange): Set<number> {
@@ -147,4 +149,35 @@ export function riftSpot(world: World): { x: number; z: number; heading: number 
     return { x, z, heading: Math.atan2(dx, dz) }
   }
   throw new Error('no clear approach to the rift')
+}
+
+/** A start for the outcrop scene (Q286): 55 m from the foot of the first outcrop's staircase, on the side it climbs from, facing the outcrop; the nearest of the four sides' mid-points that is clear if that one is not. */
+export function outcropSpot(world: World): { x: number; z: number; heading: number } {
+  const o = getOutcrops(world.seed)[0]
+  if (!o) throw new Error('no outcrop')
+  const st = o.stairs[0]!, dirs: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+  const lim = TUNING.world.size / 2 - TUNING.world.rimWidth
+  const order = [st.dir, (st.dir + 1) & 3, (st.dir + 3) & 3, (st.dir + 2) & 3]
+  for (const k of order) {
+    const [lu, lv] = dirs[k]!, c = Math.cos(o.yaw), s = Math.sin(o.yaw)
+    const dx = -(lu * c - lv * s), dz = -(lu * s + lv * c) // away from the outcrop on side k: local direction -(lu, lv) points to the side where that stair axis starts
+    const half = (k & 1 ? o.d : o.w) * o.cell / 2
+    const x = o.x + dx * (half + 55), z = o.z + dz * (half + 55)
+    if (Math.max(Math.abs(x), Math.abs(z)) > lim - 10) continue
+    return { x, z, heading: Math.atan2(dx, dz) } // forward(psi) = (-sin psi, -cos psi) must point at (-dx, -dz): psi = atan2(dx, dz)
+  }
+  throw new Error('no clear approach to the outcrop')
+}
+
+/** A start for the forest scenes (Q289): `standoff` m (55 default, the `forest` scene) outside the first forest's edge, on the side of its first post (so the post is the thing in front of you), facing the forest's middle; the angle is turned aside in steps if the way is not clear. */
+export function forestSpot(world: World, standoff = 55): { x: number; z: number; heading: number } {
+  const f = getForests(world.seed)[0]
+  if (!f) throw new Error('no forest')
+  const lim = TUNING.world.size / 2 - TUNING.world.rimWidth, a0 = Math.atan2(f.posts[0]!.z - f.z, f.posts[0]!.x - f.x)
+  for (const da of [0, 0.15, -0.15, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5, 2, -2, 3]) {
+    const a = a0 + da, r = edgeRadius(f, a) + standoff, dx = Math.cos(a), dz = Math.sin(a), x = f.x + dx * r, z = f.z + dz * r
+    if (Math.max(Math.abs(x), Math.abs(z)) > lim - 10 || forestNear(world.seed, x, z, standoff * 0.6)) continue
+    return { x, z, heading: Math.atan2(dx, dz) } // forward(psi) = (-sin psi, -cos psi) must point at (-dx, -dz): psi = atan2(dx, dz)
+  }
+  throw new Error('no clear approach to the forest')
 }

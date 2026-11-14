@@ -1,5 +1,6 @@
 // Saves and loads the map progress (discovered villages + explored cells) in localStorage, one entry per world seed.
 // Every storage call is wrapped: private windows, blocked storage and full quotas just mean nothing is saved or loaded.
+import { agentsStorageKey, agentsStorageKeyV1, decodeAgents, type WorldAgents } from './sim/agents.ts'
 import { decodeTraffic, trafficStorageKey, type Traffic } from './sim/traffic.ts'
 import type { Route } from './sim/routes.ts'
 import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.ts'
@@ -189,6 +190,34 @@ export function saveTrails(seed: number, t: Trails): boolean {
 export function clearTrails(seed: number): boolean {
   try {
     localStorage.removeItem(trailsKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The villagers' agents and the ghost's haunting of a world seed (Q293, free sailing only). Undefined when nothing usable is saved: nothing, unreadable, another version, or another layout (`layoutKey`: the villages' people changed). */
+export function loadAgents(seed: number, layoutKey: string): WorldAgents | undefined {
+  try {
+    return decodeAgents(localStorage.getItem(agentsStorageKey(seed)), layoutKey)
+  } catch {
+    return undefined
+  }
+}
+
+export function saveAgents(seed: number, text: string): boolean {
+  try {
+    localStorage.setItem(agentsStorageKey(seed), text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function clearAgents(seed: number): boolean {
+  try {
+    localStorage.removeItem(agentsStorageKey(seed))
+    localStorage.removeItem(agentsStorageKeyV1(seed))
     return true
   } catch {
     return false

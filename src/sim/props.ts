@@ -12,6 +12,9 @@ import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
 import { CAMP_MODELS, getIslands, spacing as modelSpacing, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
 import { riftNear } from './rifts.ts'
+import { ARENA_MODELS, FOREST_MODELS } from './kenneyPacks.ts'
+import { forestNear, forestPropsInTile } from './forests.ts'
+import { outcropNear, outcropPropsInTile } from './outcrops.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
@@ -23,7 +26,7 @@ import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 
 /** Order matters: it is the order of every `TUNING.props.density*` array and the order kinds claim space in (big things first, grass fills in last). The last four (Q241, Nature Kit: bare boulders and spires, decoration, the camp's solid tent and logs, the mesa's cliff cubes, waterfall panels and river tiles) are island-only: no density, never scattered (not in `ORDER`); a kit TREE is a `palm` (breakable, regrows) with a scale, see `solidPart`. */
-export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid', 'kitCliff'] as const
+export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid', 'kitCliff', 'arena', 'forest'] as const
 export type PropKind = (typeof PROP_KINDS)[number]
 
 const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
@@ -37,6 +40,9 @@ const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
   kitRock: KIT_ROCK_MODELS,
   kitDecor: [...KIT_DECOR_MODELS, ...WOODED_DECOR_MODELS, CAMP_MODELS.fire, CAMP_MODELS.fence, ...SPIRE_CACTUS_MODELS, MESA_MODELS.crops].filter((m, i, a) => a.indexOf(m) === i),
   kitSolid: [CAMP_MODELS.tent, CAMP_MODELS.logs, MESA_MODELS.statue],
+  // Q286 / Q289: the Mini Arena and Mini Forest packs (own folders arena/ and forest/): outcrop and forest props only (exact y, no density, never scattered)
+  arena: ARENA_MODELS,
+  forest: FOREST_MODELS,
   kitCliff: [MESA_MODELS.block, MESA_MODELS.face, MESA_MODELS.faceStone, MESA_MODELS.wall, MESA_MODELS.wallStone, MESA_MODELS.fall, MESA_MODELS.fallTop, MESA_MODELS.cave, MESA_MODELS.caveStone, MESA_MODELS.steps, MESA_MODELS.river, MESA_MODELS.pool, MESA_MODELS.rock, MESA_MODELS.stoneA],
 }
 /** Placement order: large first. */
@@ -47,7 +53,10 @@ const ORDER: readonly PropKind[] = ['rocks', 'rocksSand', 'palm', 'patchSand', '
 export const STUMP_MODEL = 'nature-stump_round'
 /** The stranded travellers' camp props (Q274 slice 3, stranded.ts campOf): the view must load them. */
 const CAMP_PROP_MODELS = ['nature-campfire_stones', 'flag-pennant', 'boat-row-small'] as const
-export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS, STUMP_MODEL, ...CAMP_PROP_MODELS])]
+export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.filter((k) => k !== 'arena' && k !== 'forest').flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS, STUMP_MODEL, ...CAMP_PROP_MODELS])]
+
+/** The Mini Arena (Q286) and Mini Forest (Q289) models in their own folders: the view loads them too (kept apart from PROP_MODELS, which are the models of the top-level folder, so tests of the shipped files by folder hold). */
+export const PACK_PROP_MODELS: readonly string[] = [...ARENA_MODELS, ...FOREST_MODELS]
 
 export interface PropPlacement extends Placed {
   kind: PropKind
@@ -122,6 +131,8 @@ export function isClear(x: number, z: number, r: number, centres: readonly { cx:
   const W = TUNING.world, V = TUNING.village
   if (Math.max(Math.abs(x), Math.abs(z)) + r > W.size / 2 - W.rimWidth) return false
   if (seed !== undefined && riftNear(seed, x, z, r + 2)) return false // not in a rift (Q258) or on its lip
+  if (seed !== undefined && outcropNear(seed, x, z, r + 2)) return false // not on a rock village (Q286)
+  if (seed !== undefined && forestNear(seed, x, z, r + 2)) return false // not in a forest (Q289)
   const keep = V.padRadius + V.padBlend + r
   for (const c of centres) if (Math.hypot(c.cx - x, c.cz - z) < keep) return false
   for (const i of islands) {
@@ -226,6 +237,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
   if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
+  // The rock villages' (Q286) and the forests' (Q289) own props: exact y, their own circles, like the mesa's.
+  if (!plainDunes()) for (const p of [...outcropPropsInTile(seed, tx, tz), ...forestPropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
   // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.
   for (const c of camps) for (const p of c.camp) if (Math.floor(p.x / T) === tx && Math.floor(p.z / T) === tz) commit(p.model, 'kitDecor', p.x, p.z, p.yaw, p.scale)
   return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps }

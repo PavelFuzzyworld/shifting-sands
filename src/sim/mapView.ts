@@ -4,6 +4,8 @@
 import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { islandAt } from './islands.ts'
 import { riftCarve } from './rifts.ts'
+import { outcropWeight } from './outcrops.ts'
+import { forestWeight } from './forests.ts'
 import { rimRise } from './rim.ts'
 import { TUNING } from './tuning.ts'
 
@@ -76,6 +78,10 @@ const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66
 const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
 /** A rift's floor on the maps (Q258): near-black red-brown. */
 const RIFT_RGB: Rgb = [0.12, 0.07, 0.06]
+/** A rock village's ground on the maps (Q286): terracotta. */
+const OUTCROP_RGB: Rgb = [0.88, 0.66, 0.55]
+/** A forest's floor on the maps (Q289): dark leaf green. */
+const FOREST_RGB: Rgb = [0.1, 0.3, 0.13]
 const RIFT_PROBES: readonly (readonly [number, number])[] = [[8, 0], [-8, 0], [0, 8], [0, -8]]
 /** Island ground on the map (Q215; no icon, just the colour once explored): green grass, dark forest green (wooded), grey rock, orange sand (spires), bright kit green (mesa). */
 const ISLAND_RGB = { green: [0.3, 0.52, 0.2], wooded: [0.14, 0.33, 0.15], rock: [0.5, 0.46, 0.42], spires: [0.78, 0.5, 0.28], mesa: [0.3, 0.62, 0.48] } as const satisfies Record<string, Rgb>
@@ -112,6 +118,10 @@ export function cellColors(seed: number, dunesOnly = false, size = TUNING.world.
         let rs = riftCarve(seed, x, z).share
         for (const [ox, oz] of RIFT_PROBES) rs = Math.max(rs, riftCarve(seed, x + ox, z + oz).share)
         if (rs > 0) { const f = rs * 0.85; r += (RIFT_RGB[0] - r) * f; g += (RIFT_RGB[1] - g) * f; b += (RIFT_RGB[2] - b) * f }
+        const ow = outcropWeight(seed, x, z) // a rock village (Q286): terracotta from the base up
+        if (ow > 0.05) { const f = Math.min(1, ow * 1.4) * 0.9; r += (OUTCROP_RGB[0] - r) * f; g += (OUTCROP_RGB[1] - g) * f; b += (OUTCROP_RGB[2] - b) * f }
+        const fw = forestWeight(seed, x, z) // a forest (Q289): dark leaf green inside the outline
+        if (fw > 0.02) { const f = fw * 0.9; r += (FOREST_RGB[0] - r) * f; g += (FOREST_RGB[1] - g) * f; b += (FOREST_RGB[2] - b) * f }
         const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
         r += (ROCK_RGB[0] - r) * rim; g += (ROCK_RGB[1] - g) * rim; b += (ROCK_RGB[2] - b) * rim
       }

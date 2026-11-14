@@ -10,6 +10,8 @@ const NATURE = join(KENNEY, 'kenney_nature-kit')
 const WATER = join(KENNEY, 'kenney_watercraft-pack')
 const SHOP = join(KENNEY, 'kenney_mini-shop_2.1')
 const CHARS_PACK = join(KENNEY, 'kenney_mini-characters')
+const ARENA = join(KENNEY, 'kenney_mini-arena')
+const FOREST = join(KENNEY, 'kenney_mini-forest_1.0')
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -47,6 +49,10 @@ const NATURE_MODELS = [
   'stump_round',
   // Q277: the village dressing (spare pot, bench logs, shore canoe)
   'pot_large', 'log', 'canoe',
+  // Q291: the beds (a bed in each house, a floor mat round the camp fire)
+  'bed', 'bed_floor',
+  // Q292: the gardens (crop stages, the dirt row they grow in, a fence with a gate, the harvest carried by the villagers)
+  'crops_cornStageA', 'crops_cornStageB', 'crops_cornStageD', 'crops_wheatStageA', 'crops_wheatStageB', 'crops_dirtRow', 'fence_corner', 'fence_gate', 'crop_pumpkin', 'crop_carrot',
 ]
 
 // Watercraft Pack models (Q213 traffic): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).
@@ -55,6 +61,12 @@ const WATER_MODELS = ['ship-cargo-a', 'ship-cargo-b', 'boat-tow-a', 'boat-tug-a'
 // Mini Characters pack (Q274): copied as chars/<name>.glb with their OWN chars/Textures/colormap.png (rigged, 32 animations each). The crew on the vessels (src/sim/crew.ts) and the player's crew; weapon-sword is held, shield-round is carried.
 // Mini Shop kit (Q277): copied as shop/<name>.glb with its OWN shop/Textures/colormap.png. The village stalls' displays and the dockers' hand truck.
 const SHOP_MODELS = ['display-fruit', 'display-bread', 'hand-truck']
+
+// Mini Arena (Q286: the rock villages): copied as arena/<name>.glb with its OWN arena/Textures/colormap.png. Blocks and stairs are the outcrop's terraces; the rest is dressing (trees, columns, walls, banners, a statue).
+const ARENA_MODELS = ['block', 'stairs', 'stairs-corner', 'stairs-corner-inner', 'floor-detail', 'column', 'column-damaged', 'wall', 'wall-corner', 'banner', 'statue', 'tree', 'bricks', 'weapon-rack']
+
+// Mini Forest (Q289: the forest regions, src/sim/forests.ts): copied as forest/<name>.glb with its OWN forest/Textures/colormap.png.
+const FOREST_MODELS = ['tree', 'tree-high', 'rocks-high', 'rocks-low', 'rocks-ramp', 'stones', 'patch-grass', 'plant', 'platform', 'building-platform', 'building-roof', 'ladder', 'bridge', 'flag', 'fence']
 
 const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'shield-round']
 
@@ -95,6 +107,22 @@ for (const m of CHARS) {
 }
 copyFileSync(join(CHARS_PACK, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/chars/Textures/colormap.png')
 copyFileSync(join(CHARS_PACK, 'License.txt'), 'public/assets/licenses/kenney-mini-characters.txt')
+mkdirSync('public/assets/models/arena/Textures', { recursive: true })
+for (const m of ARENA_MODELS) {
+  const from = join(ARENA, 'Models/GLB format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/arena/${m}.glb`)
+}
+copyFileSync(join(ARENA, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/arena/Textures/colormap.png')
+copyFileSync(join(ARENA, 'License.txt'), 'public/assets/licenses/kenney-mini-arena.txt')
+mkdirSync('public/assets/models/forest/Textures', { recursive: true })
+for (const m of FOREST_MODELS) {
+  const from = join(FOREST, 'Models/GLB format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/forest/${m}.glb`)
+}
+copyFileSync(join(FOREST, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/forest/Textures/colormap.png')
+copyFileSync(join(FOREST, 'License.txt'), 'public/assets/licenses/kenney-mini-forest.txt')
 mkdirSync('public/assets/models/Textures', { recursive: true })
 // The .glb files reference Textures/colormap.png beside them.
 copyFileSync(join(PIRATE, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/Textures/colormap.png')
@@ -147,6 +175,18 @@ Source: \`kenney_mini-characters/Models/GLB format/\`, each copied as \`chars/<n
 
 ${CHARS.map((m) => `- chars/${m}.glb`).join('\n')}
 
+## Kenney Mini Arena (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-mini-arena.txt\`.
+Source: \`kenney_mini-arena/Models/GLB format/\`, each copied as \`arena/<name>.glb\` beside its own \`arena/Textures/colormap.png\`. The rock villages' terraces and dressing (Q286). Files used (${ARENA_MODELS.length}), in \`public/assets/models/arena/\`:
+
+${ARENA_MODELS.map((m) => `- arena/${m}.glb`).join('\n')}
+
+## Kenney Mini Forest 1.0 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-mini-forest.txt\`.
+Source: \`kenney_mini-forest_1.0/Models/GLB format/\`, each copied as \`forest/<name>.glb\` beside its own \`forest/Textures/colormap.png\`. For the forest regions (Q289, \`src/sim/forests.ts\`: trees, tree-high, rocks-high, rocks-low, stones, patch-grass, plant, building-platform, building-roof, ladder, bridge, flag are drawn; platform, rocks-ramp and fence are copied but not used yet). Files shipped (${FOREST_MODELS.length}), in \`public/assets/models/forest/\`:
+
+${FOREST_MODELS.map((m) => `- forest/${m}.glb`).join('\n')}
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:
 
@@ -157,4 +197,4 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 
 Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).
 `)
-console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} models, ${GLYPHS.length} glyphs`)
+console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} + ${ARENA_MODELS.length} + ${FOREST_MODELS.length} models, ${GLYPHS.length} glyphs`)

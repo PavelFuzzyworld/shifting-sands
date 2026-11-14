@@ -9,6 +9,7 @@ import type { Collider } from './collision.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
+import { gardenOf, type Garden } from './gardens.ts'
 import { dressingOf } from './villageDressing.ts'
 import { faceOf, HOUSE_SCALE, platformAt, TOWER_SCALE, type Deck, type Spot, type SpotKind } from './villageSpots.ts'
 
@@ -25,6 +26,20 @@ export interface Placed {
   tint?: readonly [number, number, number]
   /** Built invisible (scaled to nothing) until `PropSets.show` reveals it: the stump under a standing tree (Q272). */
   hidden?: boolean
+}
+
+/** A place to sleep (Q291): a bed inside a house or a floor mat out by the camp fire. `x, y, z` is where the bed's model stands (y: the floor or the ground), `face` the engine rotY of a person lying along it, `spot` (mats only) the id of the mat's 'mat' spot, where the sleeper walks to. */
+export interface Bed {
+  /** Index in `Village.beds`. */
+  id: number
+  /** The house's index, or -1 for a mat. */
+  house: number
+  x: number
+  y: number
+  z: number
+  face: number
+  model: string
+  spot?: number
 }
 
 export interface Village {
@@ -49,8 +64,14 @@ export interface Village {
   berth: Berth
   /** Where villagers go (Q274): doors, plaza, gate, pier ends, cargo, plus the dressing's stalls, benches and shore spots. `Spot.id` is the index in this array. */
   spots: Spot[]
+  /** The beds: two in every house (house order, then bed order: ids 0..2*houses-1), then the floor mats round the camp fire (Q291). */
+  beds: Bed[]
+  /** The houses' roofs, index = house (the same `Placed` objects as in `placements`): a roof is hidden while somebody sleeps in its house and the camera is near (src/sim/roofCut.ts). */
+  roofs: Placed[]
   /** The raised platforms the structures stand on (Q290): walkers rise onto a deck at its edge (`groundAt`, villagers.ts). */
   decks: Deck[]
+  /** The fenced vegetable garden (Q292, src/sim/gardens.ts), or undefined when none fits. Its fence and dirt rows are in `placements`, its fence circles in `colliders`, its cells' standing places are the 'plot' spots. */
+  garden?: Garden
 }
 
 /** The trade ship's mooring: its centre, the sim heading it lies at (along the across axis, facing +a, the way it leaves), and the points 50 m before and after it on that line (it arrives from `entry`, leaves toward `exit`, and never reverses). */
@@ -88,6 +109,8 @@ export function anchorOf(cx: number, cz: number, harbor: readonly [number, numbe
 export const HOME = { cx: TUNING.world.homeX, cz: TUNING.world.homeZ, harbor: [Math.sin(0.5), -Math.cos(0.5)] as const }
 
 const HALF = 14 // half the wall square (m)
+/** The beds (Q291): the Nature Kit bed is 0.335 x 0.747 m, drawn at the characters' scale (TUNING.characters.scale = 2, so a sleeper lies about as long as the bed). Two to a house, side by side along the house's own Z axis, `BED_SIDE` m either side of the middle of the house. */
+const BED_SCALE = 2, BED_SIDE = 0.55
 const height = (model: string): number => MODEL_FOOTPRINTS[model]!.size[1]
 
 /** Yaw that turns a model's +X axis to point along (dx, dz). */
@@ -224,6 +247,8 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   }
   const houses = 4 + Math.floor(rng() * 3)
   const houseTop: number[] = [] // each house's deck top: its door stands there
+  const roofs: Placed[] = []
+  const houseYaw: number[] = []
   for (const [sa, sb] of slots.slice(0, houses)) {
     const a = sa + (rng() - 0.5) * 2, b = sb + (rng() - 0.5) * 2
     const yaw = Math.floor(rng() * 4) * Math.PI / 2
@@ -231,10 +256,24 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     const deck = platform(a + da * PORCH, b + db * PORCH, HOUSE_SCALE, yaw)
     const top = put('structure', a, b, yaw, deck.y)
     put('structure-roof', a, b, yaw, top)
+    roofs.push(placements[placements.length - 1]!)
+    houseYaw.push(yaw)
     solid(a, b, 1.6, 'house')
     housePos.push([a, b])
     houseTop.push(deck.y)
   }
+
+  // Beds (Q291): two in each house, long axis along the house's Z, standing on the deck.
+  const beds: Bed[] = []
+  const bedPlacements: Placed[] = [] // appended last, so the other placements keep their order
+  housePos.forEach(([a, b], i) => {
+    const [hx0, hz0] = at(a, b), yaw = houseYaw[i]!, c = Math.cos(yaw), sn = Math.sin(yaw)
+    for (const side of [-1, 1]) {
+      const x = hx0 + side * BED_SIDE * c, z = hz0 - side * BED_SIDE * sn, y = houseTop[i]!
+      beds.push({ id: beds.length, house: i, x, y, z, face: yaw, model: 'nature-bed' })
+      bedPlacements.push({ model: 'nature-bed', x, y: y + 0.05 * BED_SCALE, z, yaw, scale: BED_SCALE })
+    }
+  })
 
   // Outside the gate, on the harbor side: a pier running out to sea with a flag at its end, and some cargo.
   const PIER_A = 7
@@ -268,24 +307,43 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   spot('gate', 0, HALF + 1.8, y0, 0, 1)
   for (const da of [-0.6, 0.6]) spot('pierEnd', PIER_A + da, 28, pierTop, 0, 1)
   for (const a of [10.5, -7.5]) spot('cargo', a, 20.2, y0, 0, -1)
+  // The garden (Q292): in a free house slot (or anywhere inside the walls that fits), clear of everything so far and of the walkway (which gets a branch to its gate). The dressing is laid round it: its fence circles are colliders for it, and the stalls use the other free slots.
+  const walkBase: [number, number][] = [[PIER_A, 18.5]]
+  const garden = gardenOf({
+    at, y0, slots: slots.slice(houses), colliders, decks, keepOut: spots,
+    floor: (target) => floorOf(seed, at, y0, alongA, housePos, [...walkBase, target]),
+  })
   const lightY = lanterns.reduce((sum, l) => sum + l.y, 0) / lanterns.length
-  const dressing = dressingOf({ seed, at, y0, pierTop, alongA, alongB, housePos, freeSlots: slots.slice(houses), colliders, decks })
+  const dressing = dressingOf({ seed, at, y0, pierTop, alongA, alongB, housePos, mats: Math.max(0, houses * TUNING.villagers.perHouse + TUNING.villagers.extra - beds.length), freeSlots: slots.slice(houses).filter(([a, b]) => !garden || at(a, b).every((v, k) => Math.abs(v - (k === 0 ? garden.x : garden.z)) > 0.5)), colliders: garden ? [...colliders, ...garden.colliders] : colliders, decks })
   placements.push(...dressing.placements)
   colliders.push(...dressing.colliders)
   lanterns.push(...dressing.lanterns)
+  const spotBase = spots.length
   for (const d of dressing.spots) spots.push({ ...d, id: spots.length })
+  for (const m of dressing.mats) beds.push({ id: beds.length, house: -1, x: m.x, y: m.y, z: m.z, face: m.yaw, model: 'nature-bed_floor', spot: spotBase + m.spot })
   decks.push(...dressing.decks)
-  placements.push(...platforms)
+  placements.push(...platforms, ...bedPlacements)
 
   // The walkways (Q290) come last, once the stalls and benches exist: from the gate to the central tower, a branch to each house, and an L-shaped branch to each stall, customer and bench, and to the pier's root (7, 18.5).
   const walk: [number, number][] = [...spots.filter((s) => s.kind === 'stall' || s.kind === 'customer' || s.kind === 'bench').map((s): [number, number] => [(s.x - cx) * -hz + (s.z - cz) * hx, (s.x - cx) * hx + (s.z - cz) * hz]), [PIER_A, 18.5]]
+  if (garden) {
+    placements.push(...garden.fence, ...garden.dirt)
+    colliders.push(...garden.colliders)
+    for (const c of garden.cells) {
+      const s: Spot = { id: spots.length, kind: 'plot', x: c.stand.x, z: c.stand.z, y: c.y, face: c.stand.face, plot: garden.cells.indexOf(c) }
+      c.spot = s.id
+      spots.push(s)
+    }
+    walk.push(garden.target)
+    lanterns.push({ x: garden.gate.x + garden.gate.dx * 0.5 + garden.gate.dz * 1.2, y: garden.y + 1.3, z: garden.gate.z + garden.gate.dz * 0.5 - garden.gate.dx * 1.2 }) // a lamp beside the gate
+  }
   placements.unshift(...floorOf(seed, at, y0, alongA, housePos, walk)) // first, as it always was
 
   const [dxw, dzw] = at(2, 24)
   const [gx, gz] = at(0, HALF + 1.8)
   // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
   const heading = Math.atan2(-hx, -hz)
-  return { cx, cz, harbor, houses, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor), spots, decks }
+  return { cx, cz, harbor, houses, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor), spots, beds, roofs, decks, ...(garden ? { garden } : {}) }
 }
 
 /** The home village for a seed. */

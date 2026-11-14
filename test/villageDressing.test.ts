@@ -24,10 +24,10 @@ describe('village dressing (Q277)', () => {
       for (const p of v.placements) expect(plain.has(p.model) || dressModels.has(p.model), p.model).toBe(true)
     }
   })
-  it('keeps the distinct models per village at most 29 (draw calls), seeds 1-60 (Q290: the structure-platform is the one new model)', () => {
+  it('keeps the distinct models per village at most 35 (draw calls), seeds 1-60 (Q290: the structure-platform is one new model; Q291: the bed and the floor mat are two more; Q292: the garden fence, corner, gate and dirt row are four more; its crops are instanced apart from the village)', () => {
     let max = 0
     for (const s of SEEDS) max = Math.max(max, new Set(layoutVillage(s).placements.map((p) => p.model)).size)
-    expect(max).toBe(29)
+    expect(max).toBe(35)
   })
   it('lights at least 12 lanterns, and every unused house slot is a stall with a keeper and a customer spot', () => {
     for (const s of SEEDS) {

@@ -2,7 +2,7 @@
 // time and only names clips that exist in the character files.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CHARACTER_FILES, CIVILIANS, CREW_CLIPS, PLAYER_CREW, SWORD, crewAnimation, crewOf, crewPlacement, unit } from '../src/sim/crew.ts'
+import { CHARACTER_FILES, HELD_MODELS, CIVILIANS, CREW_CLIPS, PLAYER_CREW, SWORD, crewAnimation, crewOf, crewPlacement, unit } from '../src/sim/crew.ts'
 import { HULLS, type HullKind } from '../src/sim/hulls.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { shipPoint } from '../src/sim/shipLanterns.ts'
@@ -114,7 +114,7 @@ describe('crew animation', () => {
   it('only names clips from CREW_CLIPS, and those exist in every character glb (static, idle, sit, drive, interact-right, pick-up, emote-yes, holding-right, attack-melee-right)', () => {
     for (const m of members) for (let t = 0; t < 40; t += 0.37) expect(CREW_CLIPS).toContain(crewAnimation(m, 5, t).name)
     expect(CREW_CLIPS).toContain(crewAnimation(PLAYER_CREW[2]!, 'player', 0, true).name)
-    for (const f of CHARACTER_FILES.filter((n) => n !== SWORD)) {
+    for (const f of CHARACTER_FILES.filter((n) => n !== SWORD && !HELD_MODELS.includes(n))) {
       const names = glbJson(f).animations!.map((a) => a.name)
       for (const clip of CREW_CLIPS) expect(names, `${f} has ${clip}`).toContain(clip)
       expect(glbJson(f).nodes.map((n) => n.name)).toContain('arm-right') // where the sword hangs

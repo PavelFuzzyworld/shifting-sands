@@ -1,7 +1,7 @@
 // The character view (Q274 slice 1): the little people on the vessels, drawn as skinned, animated GLTFObjects (one object per character: a skinned mesh cannot be instanced, so
 // the count is capped: TUNING.characters.maxAlive, nearest to the camera first, only within `range`). Objects are pooled (src/render/characterPool.ts): one pool across the models,
 // a slot keeps its object and animation from frame to frame while the same character stays in range, unused objects are parked far below the world and stop animating.
-// The sword-bearer's sword is one more object that hangs on the right arm joint every frame.
+// Whatever a character holds (the sword-bearer's sword, a villager's harvested crop or crate: `hold`) is one more object that hangs on the right arm joint every frame (a few per model, made when first needed).
 import type { GLTFModel, GLTFObject as GLTFObjectType } from 'littlejsengine'
 import { Matrix4, loadGLTF, vec3 } from 'littlejsengine'
 import { CHARACTER_FILES, SWORD, type CrewClip } from '../sim/crew.ts'
@@ -19,8 +19,12 @@ export interface CharacterRequest {
   rotY: number
   rotZ: number
   clip: CrewClip
+  /** Lying asleep (Q291): the clip is a non-looping fall (`die`) that holds its last frame; a character that is drawn from the start of the view (just came into range) is put at that last frame at once instead of falling again. */
+  lying?: boolean
   /** Holds the sword (hung on the right arm). */
   sword?: boolean
+  /** Holds this model (a name in CHARACTER_FILES, hung on the right arm like the sword): a harvested crop or a crate (Q292). */
+  hold?: string
   /** Always gets a place (the player's own crew): placed before every other request. */
   keep?: boolean
 }
@@ -34,8 +38,14 @@ export interface CharacterView {
 }
 
 const PARKED_Y = -5000
-/** Where the sword sits in the arm-right joint's space (m, unscaled model units). The rigs are in a T-pose with the animations bending them: the right arm lies along -X from the joint, so the fist is at x = -0.14, and every pose the sword-bearer uses turns the arm about Y or Z, so the blade (+Y in the sword model) stands up from the fist. */
-const SWORD_OFFSET = { pos: [-0.14, 0, 0] as const, rot: [0, 0, 0] as const }
+/** Where a held model sits in the arm-right joint's space (m, unscaled model units) and how big it is drawn. The rigs are in a T-pose with the animations bending them: the right arm lies along -X from the joint, so the fist is at x = -0.14, and every pose the sword-bearer uses turns the arm about Y or Z, so the blade (+Y in the sword model) stands up from the fist. The crops and the crate are drawn small, in the hand (measured in tools/screenshots.mjs `garden`). */
+interface Hold { pos: readonly [number, number, number]; rot: readonly [number, number, number]; scale: number }
+const HOLDS: Record<string, Hold> = {
+  [SWORD]: { pos: [-0.14, 0, 0], rot: [0, 0, 0], scale: 1 },
+  'nature-crop_pumpkin': { pos: [-0.14, 0.04, 0.06], rot: [0, 0, 0], scale: 0.15 },
+  'nature-crop_carrot': { pos: [-0.14, 0.04, 0.06], rot: [0, 0, 0], scale: 0.15 },
+  crate: { pos: [-0.14, 0.04, 0.08], rot: [0, 0, 0], scale: 0.15 },
+}
 
 /** Loads the character glbs (the models stay as stored: feet at y = 0). Resolves to a view factory-ready model table. */
 export async function loadCharacterModels(base: string): Promise<Map<string, GLTFModel>> {
@@ -53,19 +63,34 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>): Char
     const slot: Slot = { obj: m.createObject(vec3(0, PARKED_Y, 0)), clip: undefined }
     return slot
   }, (s) => s.obj.destroy(), TUNING.characters.maxAlive)
-  const swordModel = models.get(SWORD)
-  const sword = swordModel ? swordModel.createObject(vec3(0, PARKED_Y, 0)) : undefined
-  const swordHome = (): void => { if (sword) { sword.localMatrix = undefined; sword.pos3D = vec3(0, PARKED_Y, 0) } }
-  swordHome()
+  /** The held objects: a few per model, the first `heldUsed[model]` of them in use this frame. */
+  const held = new Map<string, GLTFObjectType[]>()
+  const heldUsed = new Map<string, number>()
+  const heldHome = (o: GLTFObjectType): void => { o.localMatrix = undefined; o.pos3D = vec3(0, PARKED_Y, 0) }
+  const heldObject = (model: string): GLTFObjectType | undefined => {
+    const m = models.get(model)
+    if (!m) return undefined
+    let list = held.get(model)
+    if (!list) { list = []; held.set(model, list) }
+    const n = heldUsed.get(model) ?? 0
+    heldUsed.set(model, n + 1)
+    if (!list[n]) { list[n] = m.createObject(vec3(0, PARKED_Y, 0)); heldHome(list[n]!) }
+    return list[n]
+  }
+  const offsets = new Map<string, Matrix4>()
+  const offsetOf = (model: string): Matrix4 => {
+    let m = offsets.get(model)
+    if (!m) { const h = HOLDS[model] ?? HOLDS[SWORD]!; m = Matrix4.translation(vec3(...h.pos)).multiply(Matrix4.rotation(vec3(...h.rot))).multiply(Matrix4.scaling(vec3(h.scale, h.scale, h.scale))); offsets.set(model, m) }
+    return m
+  }
   let drawn = 0
-  const offset = Matrix4.translation(vec3(...SWORD_OFFSET.pos)).multiply(Matrix4.rotation(vec3(...SWORD_OFFSET.rot)))
   return {
     update(reqs, cx, cz) {
       const C = TUNING.characters
       const picked = selectNearest(reqs, cx, cz, C.maxAlive, C.range)
       const { used, idle } = pool.assign(picked)
       for (const s of idle) park(s)
-      let swordUsed = false
+      heldUsed.clear()
       for (const { req, slot, fresh } of used) {
         const o = slot.obj
         o.pos3D = vec3(req.x, req.y, req.z)
@@ -75,19 +100,21 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>): Char
           o.animationPlaying = true
           o.play(req.clip.name, req.clip.loop, 1, fresh ? 0 : C.blend)
           slot.clip = req.clip.name
+          if (fresh && req.lying && o.animation) o.setAnimationTime(o.animation.duration) // already down: no fall to watch
         }
-        if (req.sword && sword) {
-          const j = o.getJointMatrix('arm-right')
-          if (j) { sword.localMatrix = j.copy().multiply(offset); swordUsed = true }
+        const model = req.hold ?? (req.sword ? SWORD : undefined)
+        if (model) {
+          const j = o.getJointMatrix('arm-right'), h = heldObject(model)
+          if (j && h) h.localMatrix = j.copy().multiply(offsetOf(model))
         }
       }
-      if (!swordUsed) swordHome()
+      for (const [model, list] of held) for (let n = heldUsed.get(model) ?? 0; n < list.length; n++) heldHome(list[n]!) // (the unused ones go back below the world)
       drawn = used.length
     },
     alive: () => drawn,
     destroy() {
       pool.destroy()
-      sword?.destroy()
+      for (const list of held.values()) for (const o of list) o.destroy()
     },
   }
 }

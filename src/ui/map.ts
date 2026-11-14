@@ -30,6 +30,10 @@ export interface MapArgs {
   routes?: readonly MapRoute[]
   /** Stranded sailors waiting to be picked up (orange dots with a white outline). */
   stranded?: readonly { x: number; z: number }[]
+  /** The explored rock villages (Q286 slice C): a stepped terracotta mark. */
+  outcrops?: readonly { x: number; z: number }[]
+  /** The explored forest posts (Q289 slice C): a green pennant. */
+  forestPosts?: readonly { x: number; z: number }[]
   ship: MapShip
   padConnected: boolean
   /** Touch mode: the X button's rect (the north arrow moves below it and the footer names the gestures). */
@@ -88,6 +92,23 @@ export function drawWorldMap(a: MapArgs): void {
     if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
     drawEllipse(vec2(sx, sy), vec2(20, 20), WHITE, 0, 0, undefined, false, true)
     drawEllipse(vec2(sx, sy), vec2(13, 13), new Color(1, 0.48, 0.1), 0, 0, undefined, false, true)
+  }
+  // Rock villages (explored): two stacked terracotta blocks with a dark outline.
+  for (const p of a.outcrops ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
+    drawRect(vec2(sx, sy + 4), vec2(28, 14), BLACK, 0, false, true)
+    drawRect(vec2(sx, sy + 4), vec2(24, 10), new Color(0.85, 0.54, 0.42), 0, false, true)
+    drawRect(vec2(sx, sy - 6), vec2(18, 10), BLACK, 0, false, true)
+    drawRect(vec2(sx, sy - 6), vec2(14, 6), new Color(0.94, 0.7, 0.58), 0, false, true)
+  }
+  // Forest posts (explored): a green pennant on a pole with a dark outline.
+  for (const p of a.forestPosts ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
+    drawRect(vec2(sx - 1, sy), vec2(6, 30), BLACK, 0, false, true)
+    drawRect(vec2(sx - 1, sy), vec2(2.5, 26), new Color(0.74, 0.55, 0.3), 0, false, true)
+    drawPoly([vec2(0, 13), vec2(18, 6), vec2(0, -1)], new Color(0.5, 0.82, 0.44), 2, BLACK, vec2(sx, sy - 13), 0, false, true)
   }
   // The ship: an arrow along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too).
   const [shx, shy] = worldToMap(view, w, h, a.ship.x, a.ship.z)

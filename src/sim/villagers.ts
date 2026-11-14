@@ -1,38 +1,20 @@
-// Villagers (Q274 slice 2): the people of a village and where each one is at any moment. Everything is a pure function of (world seed, village, person, time of day): nobody has state, so a saved
-// game, a reload and a test all see the same people. Each role has a daily schedule (clock hours, each boundary shifted by a little per person per day); the active slot says what to do and
-// where (a spot of the village, villageSpots.ts); the person walks there from the previous slot's spot along `pathBetween` and then does the slot's activity. Pure: no engine, no DOM.
-import { CIVILIANS, WORKER, actionClip, unit, type CrewClip } from './crew.ts'
-import { clockHours, dayIndexOf, dayMoments, todOfHour, wrapDay } from './daylight.ts'
+// Villagers (Q274 slice 2, Q293): the PEOPLE of a village and the ground they walk on. Who is where and doing what is not computed here: since Q293 each person is a simulated agent
+// (agents.ts: needs, a goal, a walk along `pathBetween`), so nothing in this file knows the clock. What stays: the roster (`villagersOf`: roles, models, homes, from the world seed), the
+// standing places of a spot (`standsOf`, `poolOf`: where a person may stand, clear of every solid circle) and the ground height under a point (`groundAt`). Pure: no engine, no DOM.
+import { CIVILIANS, WORKER, type CrewClip } from './crew.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { layoutSeed, type Village } from './village.ts'
-import { inShipLane, pathBetween, walkBlockers } from './villagePaths.ts'
-import { faceOf, type Spot, type SpotKind } from './villageSpots.ts'
+import { inShipLane, walkBlockers } from './villagePaths.ts'
+import { type Spot, type SpotKind } from './villageSpots.ts'
 
 export type Role = 'keeper' | 'docker' | 'fisher' | 'resident'
-export type ActivityKind = 'sleep' | 'idle' | 'work' | 'trade' | 'sit' | 'wait' | 'fish' | 'stroll'
-
-export interface Activity {
-  /** Clock hour (0..24) the slot starts; a slot lasts until the next one starts (the last wraps to the first of the next day). */
-  from: number
-  kind: ActivityKind
-  spot: SpotKind
-}
-
-const act = (from: number, kind: ActivityKind, spot: SpotKind): Activity => ({ from, kind, spot })
-/** The daily schedules, in order of start hour; the last slot (the night's sleep) carries over midnight into the first of the next day. */
-export const SCHEDULES: Record<Role, readonly Activity[]> = {
-  keeper: [act(6, 'idle', 'door'), act(7, 'work', 'stall'), act(12, 'sit', 'bench'), act(13, 'work', 'stall'), act(19, 'sit', 'bench'), act(21, 'idle', 'door'), act(21.5, 'sleep', 'door')],
-  docker: [act(5.5, 'idle', 'door'), act(6.5, 'work', 'cargo'), act(11, 'wait', 'pierEnd'), act(12, 'work', 'cargo'), act(17, 'idle', 'gate'), act(19, 'sit', 'bench'), act(21, 'sleep', 'door')],
-  fisher: [act(5, 'fish', 'pierEnd'), act(11, 'sit', 'bench'), act(13, 'fish', 'pierEnd'), act(18, 'sit', 'bench'), act(20.5, 'sleep', 'door')],
-  resident: [act(6.5, 'idle', 'door'), act(8, 'stroll', 'plaza'), act(10, 'trade', 'customer'), act(12, 'sit', 'bench'), act(14, 'stroll', 'gate'), act(16, 'trade', 'customer'), act(18, 'sit', 'bench'), act(21, 'idle', 'door'), act(22, 'sleep', 'door')],
-}
 
 export interface Villager {
   /** Which village (index in the world's village list) and which person in it. */
   village: number
   index: number
-  /** `v${village}:${index}`: the character pool key, and the seed of the person's timing. */
+  /** `v${village}:${index}`: the character pool key, and the seed of the person's agent. */
   key: string
   model: string
   role: Role
@@ -40,8 +22,8 @@ export interface Villager {
   home: number
   /** A keeper's own stall (spot id); -1 for everybody else. */
   stall: number
-  /** Per spot kind this person ever uses (or falls back to): [rank among the village's people who use it, how many do]. Gives everybody a different standing place at the same kind of spot. */
-  seats: Partial<Record<SpotKind, [number, number]>>
+  /** Where the person sleeps (Q291): index in `Village.beds`. A bed in a house makes that house's door the person's `home`; the docker and the fisher have a floor mat by the camp fire when the village has one. */
+  bed: number
 }
 
 export interface VillagerPose {
@@ -52,12 +34,18 @@ export interface VillagerPose {
   z: number
   rotY: number
   clip: CrewClip
-  /** False while asleep indoors. */
+  /** False while the person cannot be seen at all (kept for callers; nobody is invisible by the clock any more). */
   visible: boolean
+  /** Lying on a bed or mat (Q291): the `die` clip held on its last frame. */
+  lying?: boolean
+  /** What the person carries in the hand (Q292): a model name (a harvested crop, a crate), drawn on the right arm. */
+  hold?: string
+  /** The index of the house the person is INSIDE (walked past the door, or in bed): the view draws them only while that house's roof is cut away (src/sim/roofCut.ts). */
+  house?: number
 }
 
 const spotsByKind = new WeakMap<Spot[], Map<SpotKind, Spot[]>>()
-const ofKind = (v: Village, kind: SpotKind): Spot[] => {
+export const ofKind = (v: Village, kind: SpotKind): Spot[] => {
   let m = spotsByKind.get(v.spots)
   if (!m) { m = new Map(); spotsByKind.set(v.spots, m) }
   let l = m.get(kind)
@@ -71,22 +59,21 @@ export function villagersOf(seed: number, vi: number, v: Village): Villager[] {
   const doors = ofKind(v, 'door'), stalls = ofKind(v, 'stall')
   const count = v.houses * TUNING.villagers.perHouse + TUNING.villagers.extra
   const out: Villager[] = []
+  const inHouses = v.beds.filter(b => b.house >= 0), mats = v.beds.filter(b => b.house < 0) // docker and fisher take the mats first, everybody else the beds in the houses, then whatever is left over; nobody shares unless there are fewer places than people
+  let nextHouse = 0, nextMat = 0
   for (let i = 0; i < count; i++) {
     const role: Role = i < stalls.length ? 'keeper' : i === stalls.length ? 'docker' : i === stalls.length + 1 ? 'fisher' : 'resident'
     const model = role === 'docker' ? WORKER : CIVILIANS[Math.floor(rng() * CIVILIANS.length)]!
-    out.push({ village: vi, index: i, key: `v${vi}:${i}`, model, role, home: doors[i % Math.max(1, doors.length)]?.id ?? 0, stall: role === 'keeper' ? stalls[i]!.id : -1, seats: {} })
+    const wantMat = role === 'docker' || role === 'fisher'
+    const bed = (wantMat ? mats[nextMat++] ?? inHouses[nextHouse++] : inHouses[nextHouse++] ?? mats[nextMat++]) ?? v.beds[i % Math.max(1, v.beds.length)]
+    const home = bed && bed.house >= 0 ? doors[bed.house]?.id ?? 0 : doors[i % Math.max(1, doors.length)]?.id ?? 0
+    out.push({ village: vi, index: i, key: `v${vi}:${i}`, model, role, home, stall: role === 'keeper' ? stalls[i]!.id : -1, bed: bed?.id ?? -1 })
   }
-  const users = new Map<SpotKind, Villager[]>() // who may stand at each kind of spot (with the fallbacks)
-  for (const p of out) {
-    const kinds = new Set<SpotKind>()
-    for (const a of SCHEDULES[p.role]) for (let k: SpotKind | undefined = a.spot; k; k = FALLBACK[k]) kinds.add(k)
-    for (const k of kinds) { let l = users.get(k); if (!l) users.set(k, l = []); l.push(p) }
-  }
-  for (const [k, l] of users) l.forEach((p, rank) => { p.seats[k] = [rank, l.length] })
   return out
 }
 
-const FALLBACK: Partial<Record<SpotKind, SpotKind>> = { stall: 'plaza', customer: 'plaza', bench: 'door' }
+/** The kind a person falls back to when no place of the wanted kind is free (a bench -> her door). */
+export const FALLBACK: Partial<Record<SpotKind, SpotKind>> = { stall: 'plaza', customer: 'plaza', bench: 'door' }
 
 /** How far (m) a standing place keeps from the edge of every solid circle (the villager test keeps 0.2). */
 const STAND_CLEAR = 0.25
@@ -96,7 +83,7 @@ const GOLDEN = 2.399963
 const LOG_SEAT = 0.45
 const standsCache = new WeakMap<Village, Map<number, Spot[]>>()
 /** The standing places of a spot, each with an id (>= 1000, unique across spots, for the path cache). A bench has only its seats ON its log (three: the middle and 0.7 m either side along the log), never a second row behind it: a bench spot lies 0.75 m outside the log's middle (dressing: it faces the fire), so the seats are at the log's middle, raised by LOG_SEAT. Any other spot has its own point first, then a golden-angle ring around it (0.55 m outward, 0.4 m apart at least). Only places clear of the solid circles and the ship's lane are kept, and on the pier if the spot is. */
-function standsOf(v: Village, s: Spot): Spot[] {
+export function standsOf(v: Village, s: Spot): Spot[] {
   let m = standsCache.get(v)
   if (!m) { m = new Map(); standsCache.set(v, m) }
   const hit = m.get(s.id)
@@ -124,9 +111,9 @@ function standsOf(v: Village, s: Spot): Spot[] {
   m.set(s.id, out)
   return out
 }
-/** All standing places of a kind of spot, ring by ring (every spot's own point first), the order people are dealt them in. */
+/** All standing places of a kind of spot, ring by ring (every spot's own point first), the order people take them in. */
 const poolsCache = new WeakMap<Village, Map<SpotKind, Spot[]>>()
-function poolOf(v: Village, kind: SpotKind): Spot[] {
+export function poolOf(v: Village, kind: SpotKind): Spot[] {
   let m = poolsCache.get(v)
   if (!m) { m = new Map(); poolsCache.set(v, m) }
   let l = m.get(kind)
@@ -138,67 +125,6 @@ function poolOf(v: Village, kind: SpotKind): Spot[] {
   }
   return l
 }
-
-/** The standing place of a kind of spot that villager `p` is dealt on clock day `k`, or undefined when she is not dealt one. People are ranked among the kind's users, the ranks are shifted by a per-day offset and wrapped modulo the number of users, so two people never get the same index; a place is dealt only when its index is below the number of places (a bench has three per log, so a fourth person at a log's bench is not dealt one and falls back). */
-function dealt(seed: number, v: Village, p: Villager, k: number, kind: SpotKind): Spot | undefined {
-  const pool = poolOf(v, kind), [rank, of] = p.seats[kind] ?? [p.index, 1]
-  const rot = Math.floor(unit(`${seed}:${p.village}:${k}:${kind}:rot`) * of)
-  const d = (rank + rot) % of
-  return d < pool.length ? pool[d] : undefined
-}
-
-/** Where villager `p` stands for slot `i` of clock day `k`: a place of the slot's kind of spot that she is dealt (`dealt`), else of the fallback kind (FALLBACK: a bench -> the door). Nobody shares a place; a door's people take its places in turn. */
-function spotFor(seed: number, v: Village, p: Villager, k: number, i: number): Spot {
-  const home = v.spots[p.home]!
-  let kind = SCHEDULES[p.role][i]!.spot
-  const doorStand = (): Spot => { const st = standsOf(v, home); return st[Math.floor(p.index / Math.max(1, ofKind(v, 'door').length)) % st.length]! }
-  if (kind === 'door') return doorStand()
-  if (kind === 'stall' && p.stall >= 0) return standsOf(v, v.spots[p.stall]!)[0]!
-  for (;;) {
-    const place = dealt(seed, v, p, k, kind)
-    if (place) return place
-    const fb: SpotKind | undefined = FALLBACK[kind]
-    if (!fb) return doorStand() // no place of this kind for her, and no fallback kind: her door
-    kind = fb
-    if (kind === 'door') return doorStand()
-  }
-}
-
-/** The jittered start hours of the slots of clock day `k`. A boundary moves by at most a quarter of the shorter of its two neighbouring template gaps (and `jitterHours`), so every slot keeps at least half its template length and long walks still fit. */
-function startsOf(seed: number, p: Villager, k: number): number[] {
-  const j = TUNING.villagers.jitterHours, sched = SCHEDULES[p.role], n = sched.length
-  return sched.map((a, i) => {
-    const before = i === 0 ? sched[0]!.from + 24 - sched[n - 1]!.from : a.from - sched[i - 1]!.from
-    const after = i === n - 1 ? sched[0]!.from + 24 - a.from : sched[i + 1]!.from - a.from
-    const amp = Math.min(j, 0.25 * Math.min(before, after))
-    return a.from + (unit(`${seed}:${p.key}:${k}:${i}:time`) * 2 - 1) * amp
-  })
-}
-
-/** The slots of clock day `k` of person `p` with their jittered times (seconds, absolute): what the schedule is for that day. The last slot ends when the next day's first begins. */
-export function slotsOf(seed: number, p: Villager, k: number): { i: number; activity: Activity; start: number; end: number }[] {
-  const s = startsOf(seed, p, k), next = startsOf(seed, p, k + 1)[0]!
-  return SCHEDULES[p.role].map((activity, i) => ({ i, activity, start: todOfHour(k, s[i]!), end: todOfHour(i + 1 < s.length ? k : k + 1, i + 1 < s.length ? s[i + 1]! : next) }))
-}
-
-/** Which slot is active at time `tod`: the clock day, the slot, and the seconds it began and ends. */
-function slotAt(seed: number, p: Villager, tod: number): { k: number; i: number; start: number; end: number } {
-  const m = dayMoments()
-  const k = dayIndexOf(tod) + (wrapDay(tod) > m.midnight ? 1 : 0) // after midnight it is already the next clock day
-  const h = clockHours(tod)
-  const s = startsOf(seed, p, k)
-  let i = -1
-  for (let n = 0; n < s.length; n++) if (s[n]! <= h) i = n
-  const at = (kk: number, ii: number): { k: number; i: number; start: number; end: number } => {
-    const st = startsOf(seed, p, kk), last = ii + 1 >= st.length
-    return { k: kk, i: ii, start: todOfHour(kk, st[ii]!), end: last ? todOfHour(kk + 1, startsOf(seed, p, kk + 1)[0]!) : todOfHour(kk, st[ii + 1]!) }
-  }
-  return i >= 0 ? at(k, i) : at(k - 1, SCHEDULES[p.role].length - 1) // before the first slot: still the previous night's sleep
-}
-
-/** A walk that would take longer than this share of its slot at walking pace goes faster, up to MAX_BOOST times. */
-const FIT = 0.85
-export const MAX_BOOST = 2
 
 /** Ground height at (x, z) in village `v`: the floor (pad + 0.02), rising to the pier top over the pier's dock circles (a 0.6 m ramp: starts 0.4 m outside a dock circle, full 0.2 m inside it), and onto a structure's deck the same way (Q290: the ramp is measured from the platform's square edge, in its own axes). */
 export function groundAt(v: Village, x: number, z: number): number {
@@ -214,35 +140,4 @@ export function groundAt(v: Village, x: number, z: number): number {
     if (k > 0) y = Math.max(y, pad + k * (d.y - pad))
   }
   return y
-}
-
-/** Where villager `p` (of village `vi`, laid out as `v`) is at absolute time `tod` (seconds), what it is doing and which way it faces. Pure. */
-export function villagerAt(seed: number, _vi: number, v: Village, p: Villager, tod: number): VillagerPose {
-  const slot = slotAt(seed, p, tod)
-  const sched = SCHEDULES[p.role]
-  const spot = spotFor(seed, v, p, slot.k, slot.i)
-  const from = slot.i > 0 ? spotFor(seed, v, p, slot.k, slot.i - 1) : spotFor(seed, v, p, slot.k - 1, sched.length - 1)
-  const activity = sched[slot.i]!
-  if (from.id !== spot.id) {
-    const path = pathBetween(v, from, spot), dur = Math.max(1e-6, slot.end - slot.start), ws = TUNING.villagers.walkSpeed
-    const speed = path.length / ws <= dur * FIT ? ws : Math.min(ws * MAX_BOOST, path.length / (dur * FIT)) // a walk that does not fit its slot hurries
-    const dist = Math.max(0, tod - slot.start) * speed
-    if (dist < path.length) {
-      let left = dist
-      for (let n = 1; n < path.pts.length; n++) {
-        const a = path.pts[n - 1]!, b = path.pts[n]!, len = Math.hypot(b[0] - a[0], b[1] - a[1])
-        if (left <= len && len > 0) {
-          const f = left / len, x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f
-          return { key: p.key, model: p.model, x, z, y: groundAt(v, x, z), rotY: faceOf(b[0] - a[0], b[1] - a[1]), clip: { name: 'walk', loop: true }, visible: true }
-        }
-        left -= len
-      }
-    }
-  }
-  let clip: CrewClip = { name: 'idle', loop: true }
-  if (activity.kind === 'work') clip = actionClip('work', `act:${p.key}`, tod)
-  else if (activity.kind === 'fish') clip = actionClip('fish', `act:${p.key}`, tod)
-  else if (activity.kind === 'trade') clip = actionClip('chat', `act:${p.key}`, tod)
-  else if (activity.kind === 'sit' && spot.kind === 'bench') clip = { name: 'sit', loop: true } // only a person dealt a log seat sits: one who fell back (no seat left) idles
-  return { key: p.key, model: p.model, x: spot.x, y: Math.max(groundAt(v, spot.x, spot.z), spot.y), z: spot.z, rotY: spot.face, clip, visible: activity.kind !== 'sleep' }
 }

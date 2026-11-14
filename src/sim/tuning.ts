@@ -183,8 +183,16 @@ export const TUNING = {
     /** Q290: planks are paths only (walkways between the villagers' spots; buildings stand on platforms). The chance a walkway plank is weathered instead of clean. */
     floorWeathered: 0.3,
   },
-  /** Villagers (Q274, src/sim/villagers.ts): people per house and extra people (a village has houses * perHouse + extra), walking speed (m/s), the clearance (m) a path keeps from colliders, how much (h) each schedule boundary is jittered per person, and the path-finding grid cell (m). */
-  villagers: { perHouse: 2, extra: 2, walkSpeed: 1.4, clearance: 0.35, jitterHours: 0.4, cell: 0.5 },
+  /** Villagers (Q274, src/sim/villagers.ts): people per house and extra people (a village has houses * perHouse + extra), walking speed (m/s), the clearance (m) a path keeps from colliders, and the path-finding grid cell (m). */
+  villagers: { perHouse: 2, extra: 2, walkSpeed: 1.4, clearance: 0.35, cell: 0.5 },
+  /** The simulated agents (Q293, src/sim/agents.ts; not in the tuning panel): villages within `simRange` m of the player are stepped, in fixed ticks of `tick` s; a gap of more than `catchUpMax` s (an absence, a time scrub forward) settles the village afresh instead of stepping through it. Needs (0..1): tiredness rises `awakeRate` per second awake (x (1 + `nightBoost` x night) in the dark) and falls `sleepRate` per second asleep; a person goes to bed when tired > `sleepAt` and the night level > `nightSleep` (or when exhausted: 1), and wakes when tired < `wakeAt` and the night level < `nightWake`. */
+  agents: { simRange: 400, tick: 0.25, catchUpMax: 480, awakeRate: 0.002, nightBoost: 1, sleepRate: 0.006, sleepAt: 0.7, wakeAt: 0.15, nightSleep: 0.5, nightWake: 0.3 },
+  /** Beds (Q291, src/sim/agents.ts `agentPose`, src/sim/roofCut.ts): a sleeper walks from the door into the house over `enterSeconds` and lies on the bed with the `die` clip held on its last frame; the body's resting place is moved by (`lieDx`, `lieDy`) m (across and along the bed, in the bed's frame) and turned by `lieRot` rad from the bed's long axis (measured from the clip's last frame, tools/screenshots.mjs `beds`). A house's roof is cut away (hidden) while someone sleeps in it and the camera is within `roofCutNear` m of the house; it comes back beyond `roofCutFar` m. */
+  beds: { enterSeconds: 2.5, lieDx: 0, lieDy: 0, lieRot: 0, roofCutNear: 25, roofCutFar: 30 },
+  /** Gardens (Q292, src/sim/gardens.ts; not in the tuning panel): a crop grows one stage (of four, ripe at the fourth) per `stageSeconds` of sunlit time at the base rate (0.5 + how well it is tended, 0..1: so tended it grows up to three times as fast as untended); tending wears off over `tendedDecay` s; a person tending a cell fills it in `tendSeconds` s; picking takes `harvestSeconds`; a delivery at the cargo spot takes `dropSeconds`. */
+  gardens: { stageSeconds: 300, tendedDecay: 480, tendSeconds: 20, harvestSeconds: 4, dropSeconds: 2 },
+  /** The inhabitants of the rock villages (Q286 slice C, src/sim/inhabitants.ts; not in the tuning panel: the roster is cached per outcrop): how many people live on each outcrop (min / max; the first is the knight on guard). They are stepped like the villagers (TUNING.agents tick, catchUpMax, simRange) and walk at TUNING.villagers.walkSpeed. */
+  inhabitants: { countMin: 4, countMax: 6 },
   traffic: {
     /** Traffic (Q213 stage 1, src/sim/routes.ts / traffic.ts; what each vessel is lives in the hull table, src/sim/hulls.ts): how far from the player it is drawn (m; beyond that it is skipped). */
     viewRange: 700,
@@ -404,6 +412,65 @@ export const TUNING = {
     homeClear: 250,
     islandClear: 40,
     spacing: 150,
+  },
+  outcrops: {
+    /** Rock villages (Q286, src/sim/outcrops.ts): terraced outcrops of Kenney Mini Arena blocks and stairs, fixed by the seed. How many; the grid (cells along each side, min / max) of `cell`-metre cells (the blocks are drawn at scale `cell`: a block is `cell` m wide and `rise` m tall); how many tiers (min / max; each tier is one cell inset from the one below, so the grid can cap it); the flat apron beyond the footprint and the blend (m) down to the natural ground; the biomes it may stand in (the mean weight over the footprint must reach biomeShare) and the most the ground may differ (m) under the footprint. Not in the T panel (the layout is cached per seed). */
+    count: 3,
+    cell: 4,
+    rise: 2,
+    gridMin: 5,
+    gridMax: 8,
+    tiersMin: 2,
+    tiersMax: 4,
+    apron: 3,
+    blend: 12,
+    biomes: ['flats', 'badlands', 'dunes'] as readonly string[],
+    biomeShare: 0.5,
+    maxRelief: 5,
+    /** Keep-outs (m) from a village pad (beyond pad + blend), the home dock, an island (beyond its keep-out; 280 so no outcrop shares a 192 m props tile with an island's props: the mesa tile budget test pins its models), a rift's edge, a trade lane's edge and another outcrop (centres), each measured beyond the outcrop's own reach. */
+    villageClear: 100,
+    homeClear: 200,
+    islandClear: 280,
+    riftClear: 40,
+    laneClear: 40,
+    spacing: 150,
+  },
+  forests: {
+    /** Forest regions (Q289, src/sim/forests.ts): irregular wooded patches of Kenney Mini Forest trees, boulders and undergrowth, fixed by the seed. How many; the mean radius range (m; the outline is that times 1 +- up to 33 %); the biomes it may stand in (the mean weight over the footprint must reach biomeShare: first the `green` ones, a second pass fills any missing forests from `biomesFallback`) and the most the ground may differ (m) under the footprint. Not in the T panel (the layout is cached per seed). */
+    count: 3,
+    radiusMin: 50,
+    radiusMax: 95,
+    biomes: ['green'] as readonly string[],
+    biomesFallback: ['green', 'flats'] as readonly string[],
+    biomeShare: 0.45,
+    maxRelief: 25,
+    /** Keep-outs (m) from a village pad (beyond pad + blend), the home dock, an island (beyond its keep-out), a rift's edge, a trade lane's edge, a rock village (beyond its reach) and another forest (beyond both outlines), each measured beyond the forest's own widest reach. */
+    villageClear: 60,
+    homeClear: 200,
+    islandClear: 60,
+    riftClear: 40,
+    laneClear: 40,
+    outcropClear: 60,
+    spacing: 80,
+    /** The edge: a tree every `edgeStep` m along the outline (2 m inside it) and a solid circle of radius `circleR` m 3 m inside it for each (so the ring reaches 1 m beyond the outline: the ship slides along it); `canopy` is the circles' height (m: the camera is pulled in below it, not above). Trees inside have no collider. */
+    edgeStep: 4,
+    circleR: 4,
+    canopy: 9,
+    /** The inside: a tree about every `treeSpacing` m (a jittered grid), none within `edgeBand` m of the edge ring nor `clearing` m of a post. `interiorKeep` THINS the interior trees (keeps every k-th; 1 = all): the hook for the quality ladder (Q294), see `setForestInteriorKeep`. Boulders: this share of the edge slots has one beside it, this share of the interior cells is a boulder instead of a tree; `undergrowth` is the share of cells with a plant or grass patch. */
+    treeSpacing: 8,
+    edgeBand: 6,
+    clearing: 8,
+    interiorKeep: 1,
+    edgeBoulders: 0.2,
+    interiorBoulders: 0.03,
+    undergrowth: 0.12,
+    /** The posts (lookout, ledge, treehouse; one person each): how many per forest (min / max) and how far in from the edge (m, min / max) they stand. */
+    postsMin: 2,
+    postsMax: 4,
+    postDepthMin: 8,
+    postDepthMax: 20,
+    /** The people on the posts (src/sim/forestFolk.ts): they turn to face a ship within `watchRange` m (reactive, not clock-driven). */
+    watchRange: 60,
   },
   haptics: {
     /** Master rumble strength 0..1 (0 = off; later a menu setting). */

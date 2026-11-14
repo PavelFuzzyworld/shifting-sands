@@ -3,6 +3,7 @@
 // 'shore', 'cargo'). Its random numbers come from its own stream ('village:dress'), never the layout's, so nothing else moves.
 // Local frame (a across, b toward the harbor); every solid piece is checked against the colliders so far and the earlier dressing.
 import type { Collider } from './collision.ts'
+import { GARDEN_MODELS } from './gardens.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
@@ -12,11 +13,12 @@ import { DECK_TOP, faceOf, platformAt, STALL_SCALE, TOWER_SCALE, type DressCtx, 
 /** Every distinct model the dressing may place (the catalog loader needs them). `nature-pot_large` is copied as a spare, not placed. */
 export const DRESSING_MODELS: readonly string[] = [
   'nature-tent_detailedOpen', 'shop/display-fruit', 'shop/display-bread', 'crate-bottles', 'flag-pennant',
-  'boat-row-small', 'nature-canoe', 'nature-log', 'nature-campfire_stones', 'shop/hand-truck',
+  'boat-row-small', 'nature-canoe', 'nature-log', 'nature-campfire_stones', 'shop/hand-truck', 'nature-bed', 'nature-bed_floor',
+  ...GARDEN_MODELS, // Q292
 ]
 
 /** Model scales, judged by eye (the Mini Shop and Nature Kit models are much smaller than the pirate kit's). */
-const S = { awning: 4, display: 2, log: 3, fire: 3, canoe: 3.5, cart: 2, pennant: 1.5 } as const
+const S = { mat: 2, awning: 4, display: 2, log: 3, fire: 3, canoe: 3.5, cart: 2, pennant: 1.5 } as const
 /** The nature models' base sits 0.05 below their origin (see MODEL_FOOTPRINTS min y): lift them so it rests on the ground. */
 const lift = (model: string, scale: number): number => -(MODEL_FOOTPRINTS[model]?.min[1] ?? 0) * scale
 
@@ -26,7 +28,7 @@ const TOWER_TIP = ['tower-base', 'tower-middle', 'tower-middle-windows', 'tower-
 export function dressingOf(ctx: DressCtx): Dressing {
   const rng = stream(ctx.seed, 'village:dress')
   const { at, y0 } = ctx
-  const out: Dressing = { placements: [], colliders: [], lanterns: [], spots: [], decks: [] }
+  const out: Dressing = { placements: [], colliders: [], lanterns: [], spots: [], decks: [], mats: [] }
   const mine: Collider[] = [] // this dressing's solid circles (also the log benches', which are not real colliders)
   const [ox, oz] = at(0, 0)
   /** Engine rotY of a model whose +Z faces local direction (da, db). */
@@ -133,6 +135,28 @@ export function dressingOf(ctx: DressCtx): Dressing {
       place('nature-log', a, b, yawToward(Math.cos(ang), -Math.sin(ang)), S.log) // lies along the tangent
       solid(a, b, 0.9, false)
       spot('bench', a + Math.sin(ang) * 0.75, b + Math.cos(ang) * 0.75, -Math.sin(ang), -Math.cos(ang)) // sits on the outer side, faces the fire
+    }
+  }
+
+  // Floor mats (Q291) for the people the houses have no bed for (the docker, the fisher, any overflow): round the camp fire (or by the plaza without one), between the log benches, long side along the fire's circle, each clear of every collider, bench seat and deck, and of the walkway column. Own random stream: nothing else moves.
+  if (ctx.mats > 0) {
+    const r = stream(ctx.seed, 'village:dress:mats')
+    const cx = camp?.fa ?? 0, cb = camp?.fb ?? 5.5, start = r() * Math.PI * 2
+    const MAT_HALF = 0.8 // the mat's solid circle (m): 1.5 m long, 0.67 m wide
+    const chosen: [number, number, number][] = [] // a, b, angle round the centre
+    for (const rad of [3.6, 4.2, 4.8, 5.4, 6.0]) for (let k = 0; k < 24 && chosen.length < ctx.mats; k++) {
+      const ang = start + k * Math.PI / 12, a = cx + Math.sin(ang) * rad, b = cb + Math.cos(ang) * rad
+      if (Math.abs(a) < 2.4 || Math.hypot(a, b) > TUNING.village.padRadius - 4 || b > 14 - 2.5 || b < -10) continue
+      if (!free(a, b, MAT_HALF, 0.3) || !clearOfDecks(a, b, MAT_HALF, 0.5) || chosen.some(([oa, ob]) => Math.hypot(a - oa, b - ob) < 2 * MAT_HALF + 0.5)) continue
+      chosen.push([a, b, ang])
+      solid(a, b, MAT_HALF, false)
+    }
+    for (const [a, b, ang] of chosen) {
+      const yaw = yawToward(Math.cos(ang), -Math.sin(ang)) // lies along the tangent
+      place('nature-bed_floor', a, b, yaw, S.mat)
+      const m = out.placements[out.placements.length - 1]!
+      out.mats.push({ x: m.x, y: y0, z: m.z, yaw, spot: out.spots.length })
+      spot('mat', a, b, Math.cos(ang), -Math.sin(ang))
     }
   }
 

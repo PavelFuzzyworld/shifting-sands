@@ -1,5 +1,7 @@
 // The player's run (free sailing only): where the ship is and what time it is, kept across a page reload (a coder's change, a refresh) so the game does not
 // restart at the home dock at the start time. Pure encode / decode; the storage calls live in src/mapStore.ts.
+import { forestNear } from './forests.ts'
+import { outcropNear } from './outcrops.ts'
 import { riftNear } from './rifts.ts'
 import { newShip, type ShipState } from './shipPhysics.ts'
 
@@ -44,9 +46,12 @@ export function shipFromRun(r: RunState): ShipState {
   return s
 }
 
-/** The saved run if the ship may start there: not inside a rift's half-width (an older save, or a run that left off in a crack; the lip itself is fine, the ship bounces off it). */
+/** The saved run if the ship may start there: not inside a rift's half-width (an older save, or a run that left off in a crack; the lip itself is fine, the ship bounces off it), and not within `START_MARGIN` m of a rock village or a forest (an old save from before they existed). */
+const START_MARGIN = 4
 export function usableRun(seed: number, saved: RunState | undefined): RunState | undefined {
-  return saved && !riftNear(seed, saved.x, saved.z, 0) ? saved : undefined
+  if (!saved) return undefined
+  if (riftNear(seed, saved.x, saved.z, 0) || outcropNear(seed, saved.x, saved.z, START_MARGIN) || forestNear(seed, saved.x, saved.z, START_MARGIN)) return undefined
+  return saved
 }
 
 /** Where free sailing (re)starts: the saved run when there is one (a reload, or back from a visit to a test scene, which saves the run it leaves), else the home dock at `startTime`. */

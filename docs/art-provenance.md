@@ -78,7 +78,7 @@ Source: `kenney_pirate-kit/Models/GLB format/`. Files used (69), in `public/asse
 
 ## Kenney Nature Kit (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-nature-kit.txt`.
-Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (56), in `public/assets/models/`:
+Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.glb` (no texture: colours come from the glTF materials). Files used (68), in `public/assets/models/`:
 
 - nature-tree_default.glb
 - nature-tree_oak.glb
@@ -136,6 +136,18 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 - nature-pot_large.glb
 - nature-log.glb
 - nature-canoe.glb
+- nature-bed.glb
+- nature-bed_floor.glb
+- nature-crops_cornStageA.glb
+- nature-crops_cornStageB.glb
+- nature-crops_cornStageD.glb
+- nature-crops_wheatStageA.glb
+- nature-crops_wheatStageB.glb
+- nature-crops_dirtRow.glb
+- nature-fence_corner.glb
+- nature-fence_gate.glb
+- nature-crop_pumpkin.glb
+- nature-crop_carrot.glb
 
 ## Kenney Watercraft Pack 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-watercraft-pack.txt`.
@@ -181,6 +193,45 @@ Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name
 - chars/character-knight.glb
 - chars/weapon-sword.glb
 - chars/shield-round.glb
+
+## Kenney Mini Arena (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-arena.txt`.
+Source: `kenney_mini-arena/Models/GLB format/`, each copied as `arena/<name>.glb` beside its own `arena/Textures/colormap.png`. The rock villages' terraces and dressing (Q286). Files used (14), in `public/assets/models/arena/`:
+
+- arena/block.glb
+- arena/stairs.glb
+- arena/stairs-corner.glb
+- arena/stairs-corner-inner.glb
+- arena/floor-detail.glb
+- arena/column.glb
+- arena/column-damaged.glb
+- arena/wall.glb
+- arena/wall-corner.glb
+- arena/banner.glb
+- arena/statue.glb
+- arena/tree.glb
+- arena/bricks.glb
+- arena/weapon-rack.glb
+
+## Kenney Mini Forest 1.0 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-forest.txt`.
+Source: `kenney_mini-forest_1.0/Models/GLB format/`, each copied as `forest/<name>.glb` beside its own `forest/Textures/colormap.png`. For the forest regions (Q289, `src/sim/forests.ts`: trees, tree-high, rocks-high, rocks-low, stones, patch-grass, plant, building-platform, building-roof, ladder, bridge, flag are drawn; platform, rocks-ramp and fence are copied but not used yet). Files shipped (15), in `public/assets/models/forest/`:
+
+- forest/tree.glb
+- forest/tree-high.glb
+- forest/rocks-high.glb
+- forest/rocks-low.glb
+- forest/rocks-ramp.glb
+- forest/stones.glb
+- forest/patch-grass.glb
+- forest/plant.glb
+- forest/platform.glb
+- forest/building-platform.glb
+- forest/building-roof.glb
+- forest/ladder.glb
+- forest/bridge.glb
+- forest/flag.glb
+- forest/fence.glb
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (76), in `public/assets/ui/`:

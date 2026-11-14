@@ -4,7 +4,7 @@
 // `tools/screenshots.mjs`: `runScene` drives the script with the real physics. Pure: no engine, no DOM.
 import { setPads, setTerrainOverride, type TerrainOverride } from './terrain.ts'
 import type { Biome } from './biomes.ts'
-import { biomeSpot, getWorld, homeWorld, islandSpot, riftSpot, rimSpot, type World } from './world.ts'
+import { biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, outcropSpot, riftSpot, rimSpot, type World } from './world.ts'
 import { homeVillage } from './village.ts'
 import { layered, type ColliderHash } from './collision.ts'
 import { newPropStream, updatePropStream, type PropStream } from './props.ts'
@@ -13,14 +13,13 @@ import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput,
 import type { Wind } from './wind.ts'
 import { dayMoments, todOfHour } from './daylight.ts'
 import { directionAt, pointAt, type Route } from './routes.ts'
-import { ghostNightKeyAt, ghostPlan, slotAt, slotStart } from './ghost.ts'
+import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
-import { TUNING } from './tuning.ts'
 import { strandedSites } from './stranded.ts'
 
-/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift'
+/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near'
 
 export interface Scene {
   name: string
@@ -126,7 +125,11 @@ export const SCENES: readonly Scene[] = [
     traffic: { spawn: { route: 0, leg: 'out', fromEnd: 100000, hull: 'tow' } },
     lineup: [{ hull: 'canoe', ahead: 14, side: -5, turn: Math.PI / 2 }, { hull: 'row', ahead: 22, side: 8, turn: Math.PI / 2 }, { hull: 'speed', ahead: 22, side: -8, turn: Math.PI / 2 }, { hull: 'fishing', ahead: 34, side: 9, turn: Math.PI / 2 }, { hull: 'sail', ahead: 34, side: -9, turn: Math.PI / 2 }, { hull: 'tug', ahead: 48, side: 9, turn: Math.PI / 2 }, { hull: 'tow', ahead: 48, side: -10, turn: Math.PI / 2 }, { hull: 'cargoA', ahead: 66, side: 0, turn: Math.PI / 2 }, { hull: 'cargoB', ahead: 90, side: 12, turn: Math.PI / 2 }, { hull: 'liner', ahead: 120, side: -6, turn: Math.PI / 2 }, { hull: 'linerSmall', ahead: 150, side: 8, turn: Math.PI / 2 }],
     script: () => none, seconds: 40 },
-  { name: 'village-life', description: 'The home village at 10:00 on a market morning (Q274 slice 2, Q277): the villagers walk between their doors, stalls, benches, the plaza, the pier and the shore on their daily schedule (scrub the clock with debug mode to see noon, dusk or the sleepers vanish indoors at night); the stalls, camp fire, logs, boats and cart dress the village. The camera starts at the dock; orbit in to the gate.',
+  { name: 'village-life', description: 'The home village at 10:00 on a market morning (Q274 slice 2, Q277): the villagers are simulated agents (Q293): each picks what to do next for its role and walks between doors, stalls, benches, the plaza, the pier and the gate, gets tired through the day and goes to bed when it is dark (scrub the clock with debug mode to dusk: they head home and go to bed, in the houses and on the mats by the fire: see village-night; back to day, they wake); the stalls, garden (see garden), camp fire, logs, boats and cart dress the village. The camera starts at the dock; orbit in to the gate.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'noon', plus: Math.round(todOfHour(0, 10) - dayMoments().noon) }, script: () => none, seconds: 40 },
+  { name: 'village-night', description: 'The home village at midnight (Q291 beds): everybody is asleep, each in a bed inside a house (two to a house) or on a floor mat by the camp fire (the docker and the fisher), lying with the "die" pose held. A house\'s roof is cut away while somebody sleeps in it and the camera is within 25 m (back on beyond 30 m), so orbit the camera in from the dock to look into the houses; the mats are out in the open by the fire.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight' }, script: () => none, seconds: 40 },
+  { name: 'garden', description: 'The home village garden at 10:00 (Q292): a 4 m fenced plot with two rows of three cells (corn and wheat) in the dirt rows, at their own growth stages, a gate swung open on the side that faces the village centre. Villagers walk in through the gap, tend the rows (crouched, hands in the soil), pick ripe cells (the pumpkin or carrot in their hand), carry them to the cargo spot by the barrels (the village keeps the goods), and while a trade ship lies at the berth the docker carries crates from the cargo spot to the pier end. The garden takes one of the free house slots, so a village has about one market stall fewer. Orbit the camera in from the dock (the garden is inside the walls).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'noon', plus: Math.round(todOfHour(0, 10) - dayMoments().noon) }, script: () => none, seconds: 40 },
   { name: 'ghost-ship', description: 'Midnight. A pale, see-through ghost ship drifts across open water; you start 300 m ahead of it, facing it, gear 1. It is faintest up close and clearer from a distance; come within 90 m and it vanishes for the rest of its 45 s haunt (it is back elsewhere with the next one).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'ghost', ghost: { ahead: 300 }, gear: 1, speed: 6, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 40 },
@@ -137,6 +140,14 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'stranded', gear: 1, speed: 5, script: (t) => (t > 3.2 ? { steer: 0, gearDelta: 0, brake: 1 } : none), seconds: 12 },
   { name: 'rift', description: 'Noon, 45 m from the lip of a rift (Q258): a dark canyon in the badlands, 44-72 m wide and 14 m deep, with a steep wall and a low raised lip. You face its widest point, gear 2. There is no death in the game: the rift is solid like a rock, so with &auto the script drives straight at the lip, bounces off it (rumble) and slides along it. The minimap and the map show the canyon as a dark scar.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'rift', gear: 2, speed: 8, script: () => none, seconds: 20 },
+  { name: 'outcrop', description: 'Noon, 55 m from a rock village (Q286): a terraced outcrop of Kenney Mini Arena blocks, 20-32 m on a side and 4-8 m high, a staircase climbing its middle to a plateau with a statue, columns, banners and low walls, trees on the terraces. You face the foot of the stairs, gear 2. The outcrop is solid like a rock (a ring of circles round its foot): with &auto the ship rolls up to it, bounces off its wall (rumble) and slides along it.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'outcrop', gear: 2, speed: 8, script: () => none, seconds: 20 },
+  { name: 'outcrop-life', description: 'Noon, 55 m from a rock village (Q286 slice C): the same terraced outcrop, now with its 4 to 6 inhabitants (a knight on guard and civilians) walking the stairs and the plateau: they look out from the lookouts, chat on the plaza, stroll down to the foot of the stairs, each a simulated agent (not a function of the clock). The ship idles in front of the stairs, gear 0 (steer the camera round with the mouse or the right stick; they are drawn within 160 m).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'outcrop', gear: 0, speed: 0, script: () => none, seconds: 60 },
+  { name: 'forest', description: 'Noon, 55 m from a forest (Q289): an irregular wooded region about 70-250 m across of Kenney Mini Forest trees (7-14 m tall), boulders and undergrowth on a dark forest floor, with 2 to 4 posts (a lookout, a treehouse, a stone ledge) 8-20 m in from the edge, each with a person on the deck. You face the forest at the side of its first post, gear 2. Only the edge ring is solid (like a rock): with &auto the ship rolls up to it, bounces off (rumble) and slides along it. The minimap and the map show a dark green patch.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'forest', gear: 2, speed: 8, script: () => none, seconds: 20 },
+  { name: 'forest-life', description: 'Noon, 32 m from a forest (Q289 slice C): the same forest, parked at the edge in front of its first post, gear 0. The people on the posts idle and look about (simulated agents, not a function of the clock); within 60 m they turn to face the ship, and turn back to their own watch when it leaves (steer the camera round with the mouse or the right stick).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'forest-near', gear: 0, speed: 0, script: () => none, seconds: 60 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
@@ -171,14 +182,12 @@ export function sceneLineup(scene: Scene): { id: string; hull: HullKind; x: numb
   return scene.lineup.map((l, i) => ({ id: `L${i}`, hull: l.hull, x: s.x + fx * l.ahead + rx * l.side, z: s.z + fz * l.ahead + rz * l.side, heading: s.heading + (l.turn ?? 0) }))
 }
 
-/** The spot of a `ghost` start: `ghost.ahead` m ahead of the ghost's place at the scene's time along its drift, facing it (the drift of the scene's night; falls back to the origin if there is none). The night and the slot are the ones the ghost itself uses at that time (`ghostNightKeyAt`, as `slotAt` does). */
+/** The spot of a `ghost` start: `ghost.ahead` m ahead of the ghost's place at the scene's start along its drift, facing it. The scene starts at night with a fresh haunting state, so main.ts begins haunt 0 at the scene's first tick and the ghost starts at the plan's start (`ghostPlan(seed, 0)`). */
 function ghostSpot(scene: Scene): { x: number; z: number; heading: number } {
-  const t = sceneTime(scene), key = ghostNightKeyAt(t), slot = slotAt(t), plan = ghostPlan(scene.seed, key, slot)
-  if (!plan) return { x: 0, z: 0, heading: 0 }
-  const s = Math.max(0, Math.min(plan.length, TUNING.ghost.speed * (t - slotStart(key, slot)))) + (scene.ghost?.ahead ?? 300)
+  const plan = ghostPlan(scene.seed, 0), s = scene.ghost?.ahead ?? 300
   return { x: plan.x0 + plan.dx * s, z: plan.z0 + plan.dz * s, heading: Math.atan2(plan.dx, plan.dz) }
 }
-/** The spot ghostSpot gives for a scene, exported for the tests (it must agree with the ghost's own night and slot). */
+/** The spot ghostSpot gives for a scene, exported for the tests. */
 export const ghostSpotOf = (scene: Scene): { x: number; z: number; heading: number } => ghostSpot(scene)
 
 /** The spot of a `stranded` start: 35 m from the first stranded camp, facing it (the origin if the seed has none). */
@@ -213,6 +222,8 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'ghost' ? (() => { const p = ghostSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'stranded' ? (() => { const p = strandedSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rift' ? (() => { const p = riftSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'outcrop' ? (() => { const p = outcropSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'forest' || scene.start === 'forest-near' ? (() => { const p = forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
   const [fx, fz] = forward(s.heading)
@@ -224,7 +235,7 @@ export function sceneStart(scene: Scene): ShipState {
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)

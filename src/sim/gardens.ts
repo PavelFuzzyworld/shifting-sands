@@ -1,0 +1,224 @@
+// Gardens (Q292): a fenced vegetable plot inside every village's walls, tended by the villagers (agents.ts goals tend / harvest / carry / load). This file is the PURE part: where the garden
+// is and what it looks like (`gardenOf`, called by the village layout), and how it grows (`GardenState`, `stepGarden`, `cropModel`). Pure: no engine, no DOM.
+//
+// Layout: a 4 m square of nature fence (1 m pieces: four corner pieces, two on each plain side, and on the side that faces the village centre a 2 m gap with the gate swung open outside), solid
+// to the villagers and the ship (chains of small circles, with the gap left open), and inside it two rows of three cells (a dirt row each, 1.1 m long, three or two plants on it). The cells
+// have standing places ('plot' spots, one in front of each) where a person tends or picks. The site is the free house slot the layout reserves for it (the market stalls get the other free slots), else any spot inside the walls that fits: clear of every
+// collider, deck (and its 0.4 m ramp), spot, floor mat, bench log and walkway plank (the walkway then also gets a branch to the gate). No garden fits in a village: none is made (the agents skip the garden goals).
+//
+// Growth: every cell has a growth 0..4 (the crop's stage: 0 bare dirt, 1..3 growing, 4 ripe) and a tended level 0..1 that wears off. While the sun is up, growth rises by dt / stageSeconds x (0.5 + tended).
+import type { Collider } from './collision.ts'
+import { hashString } from './rng.ts'
+import { TUNING } from './tuning.ts'
+import type { Placed } from './village.ts'
+import { faceOf, type AtFn, type Deck } from './villageSpots.ts'
+
+export type Crop = 'corn' | 'wheat'
+
+export interface GardenCell {
+  /** World position of the cell's middle and the ground height there. */
+  x: number
+  z: number
+  y: number
+  /** Which crop grows in it (a row is one crop). */
+  crop: Crop
+  /** The plants of the cell: their world positions. */
+  plants: { x: number; z: number }[]
+  /** Where a person stands to tend or pick it (in front of the row, on the gate side) and the engine rotY facing the row. */
+  stand: { x: number; z: number; face: number }
+  /** The cell's 'plot' spot (index in `Village.spots`); set by the village layout. */
+  spot: number
+}
+
+export interface Garden {
+  /** World centre of the garden and the ground height. */
+  x: number
+  z: number
+  y: number
+  /** Half the side of the fenced square (m). */
+  half: number
+  /** The middle of the gate gap on the fence line, and the unit vector out through it (world). */
+  gate: { x: number; z: number; dx: number; dz: number }
+  cells: GardenCell[]
+  /** The model placements: the fence pieces and the dirt rows (the village appends them to its placements; the crops are placed by the view, `cropPlacements`). */
+  fence: Placed[]
+  dirt: Placed[]
+  /** The fence's solid circles (the village appends them to its colliders). */
+  colliders: Collider[]
+  /** The local (a, b) point outside the gate the walkway runs to. */
+  target: [number, number]
+}
+
+const FENCE_SCALE = 1 // a fence piece is 1 m at scale 1
+const HALF = 2 // half the fenced square (m): four pieces a side
+const FENCE_R = 0.15, FENCE_STEP = 0.5 // the fence's solid circles
+const ROWS_W = [-0.85, 0.45] // the rows' places across the garden (toward the gate)
+const COLS_U = [-1.1, 0, 1.1] // the cells along a row
+const ROW_CROPS: readonly Crop[] = ['corn', 'wheat']
+const DIRT_SCALE = 1.1
+const PLANT_OFFSETS: Record<Crop, readonly number[]> = { corn: [-0.3, 0, 0.3], wheat: [-0.25, 0.25] }
+const STAND_FRONT = 0.7 // a cell's standing place is this far toward the gate from its row
+
+/** What the models of a crop are at growth stage 1..4: the model and its scale. Stage 4 is ripe. */
+export function cropModel(crop: Crop, stage: number): { model: string; scale: number } {
+  const s = Math.max(1, Math.min(4, Math.round(stage)))
+  if (crop === 'corn') return { model: ['nature-crops_cornStageA', 'nature-crops_cornStageB', 'nature-crops_cornStageC', 'nature-crops_cornStageD'][s - 1]!, scale: 0.8 }
+  return { model: s <= 2 ? 'nature-crops_wheatStageA' : 'nature-crops_wheatStageB', scale: [0.7, 1.0, 0.85, 1.0][s - 1]! }
+}
+/** The model a person carries away from a ripe cell of the crop. */
+export const harvestModel = (crop: Crop): string => (crop === 'corn' ? 'nature-crop_pumpkin' : 'nature-crop_carrot')
+/** Every model the gardens place or carry (the catalog loader needs them; the carried ones are also loaded by the character view). */
+export const GARDEN_MODELS: readonly string[] = [
+  'nature-crops_dirtRow', 'nature-fence_simple', 'nature-fence_corner', 'nature-fence_gate',
+  'nature-crops_cornStageA', 'nature-crops_cornStageB', 'nature-crops_cornStageC', 'nature-crops_cornStageD', 'nature-crops_wheatStageA', 'nature-crops_wheatStageB',
+  'nature-crop_pumpkin', 'nature-crop_carrot',
+]
+
+/** The crop instances of a garden, hidden at first: `[cell][stage 1..4 -> index 0..3]` lists the cell's plants at that stage. The view shows the stage the cell is at (`stageOf`). */
+export function cropPlacements(g: Garden): Placed[][][] {
+  return g.cells.map((c) => [1, 2, 3, 4].map((stage) => {
+    const m = cropModel(c.crop, stage)
+    return c.plants.map((p): Placed => ({ model: m.model, x: p.x, y: c.y + 0.03, z: p.z, yaw: hashString(`${p.x.toFixed(2)}:${p.z.toFixed(2)}`) % 628 / 100, scale: m.scale, hidden: true }))
+  }))
+}
+
+/** The growth stage (0 bare, 1..4) of a growth value. */
+export const stageOf = (growth: number): number => Math.max(0, Math.min(4, Math.floor(growth + 1e-9)))
+
+// ---- growth ----
+
+export interface GardenState {
+  /** Per cell: growth 0..4 and how well it is tended 0..1. */
+  growth: number[]
+  tended: number[]
+  /** Harvested crops waiting at the cargo spot, and how many have been loaded onto a berthed ship so far. */
+  goods: number
+  shipped: number
+}
+
+/** A garden's state at the start: each cell at its own stage (from the seed and the cell), half tended: nothing is bare or all ripe at once. Deterministic. */
+export function newGardenState(g: Garden, key: string): GardenState {
+  return {
+    growth: g.cells.map((_, i) => (hashString(`${key}:cell${i}`) % 4000) / 1000),
+    tended: g.cells.map(() => 0.5),
+    goods: 0,
+    shipped: 0,
+  }
+}
+
+/** Advances every cell `dt` seconds: it grows while the sun is up (faster the better it is tended) and the tending wears off. */
+export function stepGarden(st: GardenState, dt: number, sunUp: boolean): void {
+  const G = TUNING.gardens
+  for (let i = 0; i < st.growth.length; i++) {
+    if (sunUp) st.growth[i] = Math.min(4, st.growth[i]! + dt / G.stageSeconds * (0.5 + st.tended[i]!))
+    st.tended[i] = Math.max(0, st.tended[i]! - dt / G.tendedDecay)
+  }
+}
+
+// ---- layout ----
+
+export interface GardenCtx {
+  at: AtFn
+  /** The pad's floor height (m). */
+  y0: number
+  /** The unused house slots (local a, b): the first choice of site. */
+  slots: readonly [number, number][]
+  colliders: readonly Collider[]
+  decks: readonly Deck[]
+  /** World points that must stay clear of the garden (spots, floor mats, bench logs). */
+  keepOut: readonly { x: number; z: number }[]
+  /** The walkway's planks (world x, z of each) with a branch to the local point `target` too. */
+  floor: (target: [number, number]) => { x: number; z: number }[]
+}
+
+/** Is the local point (a, b) inside the square of half size `h` round (ga, gb)? */
+const inSquare = (a: number, b: number, ga: number, gb: number, h: number): boolean => Math.abs(a - ga) < h && Math.abs(b - gb) < h
+
+/**
+ * The village's garden, or undefined when none fits. `at` maps the village's local frame (a across, b toward the harbor) to the world; the garden's sides are along local axes.
+ */
+export function gardenOf(ctx: GardenCtx): Garden | undefined {
+  const { at } = ctx
+  const [ox, oz] = at(0, 0), [x1, z1] = at(1, 0), [x2, z2] = at(0, 1)
+  const ea: [number, number] = [x1 - ox, z1 - oz], eb: [number, number] = [x2 - ox, z2 - oz]
+  const toLocal = (x: number, z: number): [number, number] => [(x - ox) * ea[0] + (z - oz) * ea[1], (x - ox) * eb[0] + (z - oz) * eb[1]]
+
+  const ok = (ga: number, gb: number, gn: readonly [number, number]): boolean => {
+    for (const c of ctx.colliders) { // the fence's circles sit on the square's edge: clear of the whole square by their own radius and 0.3 m
+      const [ca, cb] = toLocal(c.x, c.z)
+      if (Math.hypot(Math.max(Math.abs(ca - ga) - HALF, 0), Math.max(Math.abs(cb - gb) - HALF, 0)) < c.r + FENCE_R + 0.15) return false
+      if (Math.hypot(ca - (ga + gn[0] * (HALF + 1.0)), cb - (gb + gn[1] * (HALF + 1.0))) < c.r + 0.6) return false // the way in from the gate stays open
+    }
+    for (const k of ctx.keepOut) { const [ka, kb] = toLocal(k.x, k.z); if (inSquare(ka, kb, ga, gb, HALF + 0.6)) return false }
+    for (const d of ctx.decks) { // a deck's walking ramp reaches 0.4 m outside it
+      const cs = Math.cos(d.yaw), sn = Math.sin(d.yaw)
+      for (let ia = -6; ia <= 6; ia++) for (let ib = -6; ib <= 6; ib++) {
+        const [x, z] = at(ga + ia * HALF / 6, gb + ib * HALF / 6), dx = x - d.x, dz = z - d.z
+        if (Math.max(Math.abs(dx * cs - dz * sn) - d.hx, Math.abs(dx * sn + dz * cs) - d.hz) < 0.6) return false
+      }
+    }
+    const target: [number, number] = [ga + gn[0] * (HALF + 2.5), gb + gn[1] * (HALF + 2.5)]
+    for (const p of ctx.floor(target)) { // a plank (2.03 x 1.03 m, axis-aligned in the village frame) must not overlap the square (plus a hand) unless it is outside the gate
+      const [pa, pb] = toLocal(p.x, p.z)
+      if (Math.abs(pa - ga) < HALF + 1.0 + 0.2 && Math.abs(pb - gb) < HALF + 0.52 + 0.2) return false
+    }
+    return true
+  }
+  const gateDir = (ga: number, gb: number): [number, number] => (Math.abs(ga) >= Math.abs(gb) ? [-Math.sign(ga || 1), 0] : [0, -Math.sign(gb)])
+
+  const sites: [number, number][] = [...ctx.slots]
+  const scan: [number, number][] = []
+  for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) scan.push([a, b])
+  scan.sort((p, q) => Math.max(Math.abs(q[0]), Math.abs(q[1])) - Math.max(Math.abs(p[0]), Math.abs(p[1])) || Math.abs(p[0]) + Math.abs(p[1]) - Math.abs(q[0]) - Math.abs(q[1]) || p[0] - q[0] || p[1] - q[1])
+  sites.push(...scan)
+  for (const [ga, gb] of sites) {
+    const gn = gateDir(ga, gb)
+    if (ok(ga, gb, gn)) return build(ga, gb, gn)
+  }
+  return undefined
+
+  function build(ga: number, gb: number, gn: readonly [number, number]): Garden {
+    const [cx, cz] = at(ga, gb)
+    const G: [number, number] = [gn[0] * ea[0] + gn[1] * eb[0], gn[0] * ea[1] + gn[1] * eb[1]] // world unit vector out through the gate
+    const T: [number, number] = [-G[1], G[0]] // along the gate side
+    const pt = (u: number, w: number): [number, number] => [cx + u * T[0] + w * G[0], cz + u * T[1] + w * G[1]]
+    const y = ctx.y0 + 0.02
+    const fence: Placed[] = [], colliders: Collider[] = []
+    const yawOfNormal = (nx: number, nz: number): number => Math.atan2(-nx, -nz) // a piece whose fence line is on its -Z side, that side facing outward n
+    const piece = (model: string, u: number, w: number, yaw: number): void => { const [x, z] = pt(u, w); fence.push({ model, x, y, z, yaw, scale: FENCE_SCALE }) }
+    // The four corner pieces: the model has fence on its -Z side and its +X side, so n1 (its -Z side's outward direction) and n2 = (-n1z, n1x) must be the corner's two outward sides.
+    for (const su of [-1, 1]) for (const sw of [-1, 1]) {
+      const nU: [number, number] = [su * T[0], su * T[1]], nW: [number, number] = [sw * G[0], sw * G[1]]
+      const n1 = Math.hypot(-nU[1] - nW[0], nU[0] - nW[1]) < 1e-6 ? nU : nW // (-n1z, n1x) = the other side's normal
+      piece('nature-fence_corner', su * (HALF - FENCE_SCALE / 2), sw * (HALF - FENCE_SCALE / 2), yawOfNormal(n1[0], n1[1]))
+    }
+    // The three plain sides' two middle pieces each.
+    for (const [nu, nw] of [[0, -1], [1, 0], [-1, 0]] as const) {
+      const n: [number, number] = [nu * T[0] + nw * G[0], nu * T[1] + nw * G[1]]
+      for (const t of [-0.5, 0.5]) piece('nature-fence_simple', nu === 0 ? t : nu * (HALF - 0.5), nu === 0 ? nw * (HALF - 0.5) : t, yawOfNormal(n[0], n[1]))
+    }
+    // The gate, swung open outside: hinged on the gap's -u end, its leaf running out along G.
+    const hinge = pt(-1, HALF), yg = Math.atan2(-G[1], G[0]), lx = -0.5 * FENCE_SCALE, lz = -0.5 * FENCE_SCALE
+    fence.push({ model: 'nature-fence_gate', x: hinge[0] - (lx * Math.cos(yg) + lz * Math.sin(yg)), y, z: hinge[1] - (-lx * Math.sin(yg) + lz * Math.cos(yg)), yaw: yg, scale: FENCE_SCALE })
+    // The solid circles: every side along its line, the gate side with the gap (|u| < 1) left open.
+    for (const [nu, nw] of [[0, -1], [1, 0], [-1, 0], [0, 1]] as const) {
+      for (let t = -HALF; t <= HALF + 1e-9; t += FENCE_STEP) {
+        if (nw === 1 && Math.abs(t) < 1 - 1e-9) continue
+        if (nu !== 0 && Math.abs(t) > HALF - 1e-9) continue // (the corners belong to the sides along u)
+        const [x, z] = nu === 0 ? pt(t, nw * HALF) : pt(nu * HALF, t)
+        colliders.push({ x, z, r: FENCE_R, kind: 'prop' })
+      }
+    }
+    // The cells, their dirt rows and the places to stand.
+    const cells: GardenCell[] = [], dirt: Placed[] = []
+    const rowYaw = Math.atan2(-T[1], T[0]) // the dirt row's long axis along T
+    ROWS_W.forEach((w, r) => COLS_U.forEach((u) => {
+      const crop = ROW_CROPS[r]!
+      const [x, z] = pt(u, w), [sx, sz] = pt(u, w + STAND_FRONT)
+      dirt.push({ model: 'nature-crops_dirtRow', x, y, z, yaw: rowYaw, scale: DIRT_SCALE })
+      cells.push({ x, z, y, crop, plants: PLANT_OFFSETS[crop].map((o) => { const [px, pz] = pt(u + o, w); return { x: px, z: pz } }), stand: { x: sx, z: sz, face: faceOf(-G[0], -G[1]) }, spot: -1 })
+    }))
+    const [gx, gz] = pt(0, HALF)
+    return { x: cx, z: cz, y, half: HALF, gate: { x: gx, z: gz, dx: G[0], dz: G[1] }, cells, fence, dirt, colliders, target: [ga + gn[0] * (HALF + 2.5), gb + gn[1] * (HALF + 2.5)] }
+  }
+}

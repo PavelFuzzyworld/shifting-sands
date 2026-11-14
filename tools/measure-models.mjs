@@ -166,11 +166,13 @@ function hullOf(name) {
   return [...half(pts), ...half([...pts].reverse())].map(([x, z]) => [r3(x), r3(z)])
 }
 
-const names = [...readdirSync(DIR).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)), ...readdirSync(`${DIR}/water`).filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`), ...readdirSync(`${DIR}/shop`).filter((f) => f.endsWith('.glb')).map((f) => `shop/${f.slice(0, -4)}`)].sort() // water/ = the Watercraft Pack, shop/ = the Mini Shop kit (own colormaps)
+const names = [...readdirSync(DIR).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)), ...readdirSync(`${DIR}/water`).filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`), ...readdirSync(`${DIR}/shop`).filter((f) => f.endsWith('.glb')).map((f) => `shop/${f.slice(0, -4)}`), ...readdirSync(`${DIR}/arena`).filter((f) => f.endsWith('.glb')).map((f) => `arena/${f.slice(0, -4)}`), ...readdirSync(`${DIR}/forest`).filter((f) => f.endsWith('.glb')).map((f) => `forest/${f.slice(0, -4)}`)].sort() // water/ = the Watercraft Pack, shop/ = the Mini Shop kit, arena/ = the Mini Arena (Q286), forest/ = the Mini Forest (Q289) (own colormaps)
 const out = {}
 for (const n of names) out[n] = measure(n)
 const circlesOut = {}
 for (const n of names) if (SOLID.test(n)) circlesOut[n] = fitModel(n)
+const trisOut = {}
+for (const n of names) trisOut[n] = triangles(n).length
 const radii = patchRadii()
 const hullsOut = {}
 for (const n of names) if (/^rocks-sand-/.test(n)) hullsOut[n] = hullOf(n)
@@ -205,6 +207,11 @@ ${Object.entries(circlesOut).map(([k, v]) => `  '${k}': ${JSON.stringify(v)},`).
 /** Convex hull (counter-clockwise [x, z], model space, scale 1) of the ground projection of each sand rock. */
 export const MODEL_HULLS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
 ${Object.entries(hullsOut).map(([k, v]) => `  '${k}': ${JSON.stringify(v)},`).join('\n')}
+}
+
+/** Triangles per model (every mesh of every node counted once): the budget tests' load estimate (props instances x tris). */
+export const MODEL_TRIS: Readonly<Record<string, number>> = {
+${Object.entries(trisOut).map(([k, v]) => `  '${k}': ${v},`).join('\n')}
 }
 
 export const PATCH_RADII: readonly number[] = ${JSON.stringify(radii)}

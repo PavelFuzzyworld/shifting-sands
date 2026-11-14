@@ -10,6 +10,8 @@ import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from './islands.ts'
 import { heightAt } from './terrain.ts'
 import { riftNear } from './rifts.ts'
+import { outcropNear, withoutOutcrops } from './outcrops.ts'
+import { forestNear } from './forests.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { anchorOf, berthOf, houseCount, layoutSeed, type Berth } from './village.ts'
@@ -96,6 +98,7 @@ export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack
   const o = openCache!.o, T = TUNING.traffic, W = TUNING.world, V = TUNING.village
   if (Math.max(Math.abs(x), Math.abs(z)) > W.size / 2 - W.rimWidth - 2 * T.islandMargin - slack) return false
   for (const i of o.islands) if (Math.hypot(i.x - x, i.z - z) < i.r + T.islandMargin + slack) return false
+  if (outcropNear(o.seed, x, z, T.islandMargin + slack) || forestNear(o.seed, x, z, T.islandMargin + slack)) return false // a rock village (Q286) or a forest (Q289): steering, skiffs, the ghost and the camps keep off (the planned routes never touched them: placed clear of the lanes)
   if (riftNear(o.seed, x, z, T.islandMargin + slack)) return false // a rift (Q258): the routes go round
   for (let k = 0; k < o.villages.length; k++) {
     if (k === a || k === b) continue
@@ -165,6 +168,7 @@ function gridFor(seed: number, places: readonly { cx: number; cz: number }[]): G
   const cell = TUNING.traffic.cell, half = TUNING.world.size / 2, n = Math.ceil(TUNING.world.size / cell)
   const slope = new Float32Array(n * n)
   const near = TUNING.village.padRadius + TUNING.village.padBlend + 2 * cell
+  withoutOutcrops(() => { // the natural ground: an outcrop (Q286) must not move a route, and placing one reads the routes
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const x = -half + (i + 0.5) * cell, z = -half + (j + 0.5) * cell
@@ -172,6 +176,7 @@ function gridFor(seed: number, places: readonly { cx: number; cz: number }[]): G
       const d = 6
       slope[j * n + i] = Math.min(1, Math.hypot(heightAt(seed, x + d, z) - heightAt(seed, x - d, z), heightAt(seed, x, z + d) - heightAt(seed, x, z - d)) / (2 * d))
     }
+  })
   return { n, cell, half, slope }
 }
 

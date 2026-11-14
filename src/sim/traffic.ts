@@ -205,6 +205,10 @@ export function spawnAt(routes: readonly Route[], spec: SpawnSpec): Traffic {
   return { ships: [t], tick: 0 }
 }
 
+/** Does a trade ship lie at village `vi`'s berth now (Q292: the docker then loads the garden's goods onto it)? A liner at its anchorage does not count. */
+export const berthedAt = (tr: Traffic, routes: readonly Route[], vi: number): boolean =>
+  tr.ships.some((t) => t.behaviour === 'berthed' && routes[t.route]?.kind === 'trade' && originOf(routes[t.route]!, t.leg) === vi)
+
 /** Does the ship carry its deck load (a tow boat's container)? On the out leg, and while berthed at the from end before it leaves; the back leg is empty (a berthed ship's `leg` is the leg it will leave on). */
 export function deckLoaded(t: Trader, _routes?: readonly Route[]): boolean {
   return !!hullOf(t).deck && t.leg === 'out'

@@ -37,6 +37,10 @@ export interface MinimapArgs {
   ghost?: { x: number; z: number; alpha: number }
   /** Stranded sailors waiting to be picked up: an orange dot with a white outline, only inside the disc (no rim pointer). */
   stranded?: readonly { x: number; z: number }[]
+  /** The explored rock villages (Q286 slice C): a small terracotta stepped mark, only inside the disc. */
+  outcrops?: readonly { x: number; z: number }[]
+  /** The explored forest posts (Q289 slice C): a small green flag, only inside the disc. */
+  forestPosts?: readonly { x: number; z: number }[]
 }
 
 const FOG_RGB = [18, 20, 26] as const
@@ -156,6 +160,14 @@ export function drawMinimap(a: MinimapArgs): void {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) strandedDot(ctx, cx + mx, cy + my)
   }
+  for (const p of a.outcrops ?? []) {
+    const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) outcropMark(ctx, cx + mx, cy + my)
+  }
+  for (const p of a.forestPosts ?? []) {
+    const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) forestPostMark(ctx, cx + mx, cy + my)
+  }
   const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // the mark fades with the ghost (and is gone while it is invisible)
   if (a.ghost && gk > 0) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now, gk)
   arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, '#ffe640')
@@ -195,6 +207,21 @@ function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: num
   ctx.fillStyle = g
   ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill()
   ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fillStyle = `rgba(235,255,245,${a})`; ctx.fill()
+}
+
+/** A rock village (Q286 slice C): a little two-tier terracotta block with a dark outline. */
+export function outcropMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a1a14'; ctx.fillStyle = '#d98a6a'
+  ctx.beginPath(); ctx.rect(x - 6, y - 2, 12, 6); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = '#efb394'
+  ctx.beginPath(); ctx.rect(x - 3.5, y - 6, 7, 4); ctx.fill(); ctx.stroke()
+}
+
+/** A forest post (Q289 slice C): a little pennant on a pole, light green with a dark outline. */
+export function forestPostMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#0f2a12'; ctx.fillStyle = '#7fd070'
+  ctx.beginPath(); ctx.moveTo(x - 1, y + 6); ctx.lineTo(x - 1, y - 7); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(x - 1, y - 7); ctx.lineTo(x + 7, y - 4); ctx.lineTo(x - 1, y - 1); ctx.closePath(); ctx.fill(); ctx.stroke()
 }
 
 /** A stranded sailor: an orange dot with a white outline (distinct from the orange trade arrows). */

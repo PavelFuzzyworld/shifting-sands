@@ -1,7 +1,7 @@
 // The fleet scenes (Q237/Q214/Q240/Q267): fleet-harbor, liner-anchorage, skiffs, ghost-ship, night-fleet each boot, and show what they are named for.
 import { describe, expect, it } from 'vitest'
 import { daylightAt, lanternLevel } from '../src/sim/daylight.ts'
-import { ghostAt, ghostPlan, nightKeyAt } from '../src/sim/ghost.ts'
+import { ghostPlan, ghostView, newGhostState, stepGhost } from '../src/sim/ghost.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { fillSkiffs, type BigShip, type SkiffCtx } from '../src/sim/skiffs.ts'
 import { setPads, setTerrainOverride } from '../src/sim/terrain.ts'
@@ -50,14 +50,17 @@ describe('the fleet scenes', () => {
     } finally { setTerrainOverride(undefined); setPads([]) }
   })
   it('ghost-ship: it is night, the player starts 300 m from a visible ghost, facing it, and the ghost closes in', () => {
-    const sc = scene('ghost-ship'), t = sceneTime(sc), s = sceneStart(sc), key = nightKeyAt(t)
-    expect(daylightAt(t).night).toBeGreaterThanOrEqual(TUNING.ghost.nightMin)
-    expect(ghostPlan(sc.seed, key), 'the scene\'s night has a drift').toBeDefined()
-    const g = ghostAt(sc.seed, t, s, new Set())!
+    const sc = scene('ghost-ship'), t = sceneTime(sc), s = sceneStart(sc), night = (x: number): number => daylightAt(x).night
+    expect(night(t)).toBeGreaterThanOrEqual(TUNING.ghost.nightMin)
+    expect(ghostPlan(sc.seed, 0), 'the scene\'s first haunt has a drift').toBeDefined()
+    const st = newGhostState()
+    stepGhost(st, sc.seed, t, 0, s) // the first tick of the scene starts haunt 0
+    const g = ghostView(st, sc.seed, night(t), s)!
     expect(g).toBeDefined()
     expect(Math.hypot(g.x - s.x, g.z - s.z)).toBeCloseTo(300, 0)
     expect(g.alpha).toBeGreaterThan(0.3)
-    const later = ghostAt(sc.seed, t + 20, s, new Set())!
+    stepGhost(st, sc.seed, t + 20, 20, s)
+    const later = ghostView(st, sc.seed, night(t + 20), s)!
     expect(Math.hypot(later.x - s.x, later.z - s.z)).toBeLessThan(300 - 30)
     expect(sc.ghost?.ahead).toBe(300)
   })

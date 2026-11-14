@@ -4,7 +4,7 @@
 import type { Collider } from './collision.ts'
 import type { Placed } from './village.ts'
 
-export type SpotKind = 'door' | 'stall' | 'customer' | 'cargo' | 'pierEnd' | 'bench' | 'plaza' | 'gate' | 'shore'
+export type SpotKind = 'door' | 'stall' | 'customer' | 'cargo' | 'pierEnd' | 'bench' | 'plaza' | 'gate' | 'shore' | 'mat' | 'plot'
 
 /** A raised platform's deck (Q290): walkers rise onto it at its edge (`groundAt`, villagers.ts). Its half sizes are along the model's own axes (the platform is turned by `yaw`), `y` is the deck top. */
 export interface Deck {
@@ -47,6 +47,8 @@ export interface Spot {
   face: number
   /** For a 'door': the index of its house. */
   house?: number
+  /** For a 'plot' (Q292): the index of its cell in the village's garden. */
+  plot?: number
 }
 
 /** What the dressing sees of the village so far (all in the village's local frame via `at(a, b)` -> world [x, z]). */
@@ -59,6 +61,8 @@ export interface DressCtx {
   alongB: number
   /** Local (a, b) of each house. */
   housePos: readonly [number, number][]
+  /** How many floor mats the dressing lays (Q291): the people the houses' beds do not take. */
+  mats: number
   /** The unused house slots (local a, b): room for stalls. */
   freeSlots: readonly [number, number][]
   /** Every collider the village has so far. */
@@ -74,6 +78,8 @@ export interface Dressing {
   spots: Spot[]
   /** The market stalls' platforms (Q290). */
   decks: Deck[]
+  /** The floor mats round the camp fire (Q291): where, the yaw of the model (its long axis, model Z, runs along (sin yaw, cos yaw)) and the index in `spots` of the mat's 'mat' spot. */
+  mats: { x: number; y: number; z: number; yaw: number; spot: number }[]
 }
 
 /** Engine rotY of a character facing world direction (dx, dz). */

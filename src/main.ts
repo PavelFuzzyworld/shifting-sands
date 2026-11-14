@@ -26,12 +26,16 @@ import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
-import { PROP_MODELS, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
+import { PACK_PROP_MODELS, PROP_MODELS, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
 import { fell, regrow, type Felled } from './sim/trees.ts'
 import { palmDebris } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { getRifts, riftTint } from './sim/rifts.ts'
+import { getOutcrops, outcropGround, outcropWeight } from './sim/outcrops.ts'
+import { forestTint, getForests } from './sim/forests.ts'
+import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
+import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
@@ -40,7 +44,7 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, to
 import { drawWorldMap } from './ui/map.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { clearFelled, clearProgress, clearRescued, clearTrails, loadFelled, loadRescued, saveRescued, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails } from './mapStore.ts'
+import { clearFelled, clearProgress, clearRescued, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescued, saveRescued, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails } from './mapStore.ts'
 import { freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { keepSelection, menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
@@ -56,8 +60,12 @@ import { buildGhostView, type GhostView } from './render/ghost.ts'
 import { buildVesselLights, type VesselLights } from './render/vesselLights.ts'
 import { buildCharacterView, loadCharacterModels, type CharacterRequest, type CharacterView } from './render/characters.ts'
 import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement } from './sim/crew.ts'
-import { ghostAt } from './sim/ghost.ts'
-import { villagerAt, villagersOf, type Villager } from './sim/villagers.ts'
+import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
+import { agentPose, agentsLayoutKey, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
+import { villagersOf, type Villager, type VillagerPose } from './sim/villagers.ts'
+import { roofsCut, sleepersPerHouse } from './sim/roofCut.ts'
+import { cropPlacements, stageOf } from './sim/gardens.ts'
+import type { Placed, Village } from './sim/village.ts'
 import { DRESSING_MODELS } from './sim/villageDressing.ts'
 import { fillSkiffs, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
 import type { Vessel } from './sim/vesselLights.ts'
@@ -67,7 +75,7 @@ import { freezeToast, newFreeze, toggleFreeze, worldDt } from './sim/timeFreeze.
 import { advanceTrails, newTrails, paintTrails, resetTrails, trailAt } from './sim/sandTrails.ts'
 import { restoreTrails } from './sim/sandTrailSave.ts'
 import { FLEET_MODELS } from './sim/hulls.ts'
-import { deckLoaded, encodeTraffic, hullColliders, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { berthedAt, deckLoaded, encodeTraffic, hullColliders, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { legDashes } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel } from './input/shipHaptics.ts'
@@ -114,10 +122,17 @@ let skiffsOn = false
 let skiffsPending = false
 /** The parked vessels of a scene's `lineup` (src/sim/testScenes.ts), set with the world. */
 let lineup: ReturnType<typeof sceneLineup> = []
-/** The ghost ship (Q267, src/sim/ghost.ts): on in free sailing and in scenes with `ghost`; `banished` = the night keys the player has driven it away on (not saved). */
+/** The ghost ship (Q267, src/sim/ghost.ts): on in free sailing and in scenes with `ghost`. Its haunting state lives in `agents.ghost`. */
 let ghostView: GhostView | undefined
 let ghostOn = false
-const banished = new Set<number>()
+/** The simulated villagers and the ghost (Q293, src/sim/agents.ts): the agents of each village (made when the village first comes within TUNING.agents.simRange of the player, or loaded), the people they belong to and the layout key of the save. Saved in free sailing. */
+let agents: WorldAgents = newWorldAgents(0)
+let agentPeople: Villager[][] = []
+let agentsKey = ''
+/** The people of the rock villages (Q286 slice C, src/sim/inhabitants.ts), one entry per outcrop (empty without props): the roster and the walk graph; their simulation state is `agents.outcrops`. */
+let outcropFolk: InhCtx[] = []
+/** The people on the forests' posts (Q289 slice C, src/sim/forestFolk.ts), one entry per forest (empty without props); their simulation state is `agents.forests`. */
+let forestFolk: FolkCtx[] = []
 /** The crews (Q274, src/sim/crew.ts, src/render/characters.ts): the little people on the vessels near the camera and on the player's ship. Built once the character models have loaded (they load in the background). */
 let characterView: CharacterView | undefined
 let charactersBanned = false
@@ -165,6 +180,7 @@ function saveMap(withFelled = true, forceTrails = withFelled): void {
   if (persistent && world) saveRun(world.seed, sim, dayTime) // where the ship is and what time it is: a reload (or a coder's change) carries on from here
   if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKey(world.seed, world.routes)))
   if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false } // a failed save keeps the data dirty
+  if (persistent && world) saveAgents(world.seed, encodeAgents(agents, agentsKey)) // the villagers' agents and the ghost's haunting
   saveTrailsNow(forceTrails) // the periodic call saves the trails only when a furrow was laid since and TUNING.fx.trailSaveInterval has passed
   if (withFelled) saveFelledNow()
 }
@@ -180,6 +196,8 @@ function saveFelledNow(): void {
 function setVillage(sc: Scene | undefined, buildSets = true): void {
   saveMap(true, false) // the world being left (a rebuild or a scene switch); its trails are saved below only if the next world is another one
   for (const ps of villageSets.values()) ps.destroy()
+  for (const st of cropState.values()) st.ps.destroy()
+  cropState.clear()
   villageSets.clear()
   aliveVillages = new Set()
   lanternPoints = []
@@ -190,7 +208,6 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   trafficView = undefined
   ghostView?.destroy()
   ghostView = undefined
-  banished.clear()
   mapRoutes = undefined
   resetWorldCache() // TUNING.village (the panel) changes the layout heights
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
@@ -207,6 +224,13 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   traffic = newTraffic(sc)
   skiffsOn = !!world && (sc ? !!sc.traffic?.skiffs : true)
   ghostOn = !!world && (sc ? !!sc.ghost : true)
+  agentPeople = world ? world.villages.map((w, vi) => villagersOf(world!.seed, vi, w.village)) : []
+  agentsKey = world ? agentsLayoutKey(world.seed, agentPeople) : ''
+  agents = (persistent && world ? loadAgents(world.seed, agentsKey) : undefined) ?? newWorldAgents(world?.villages.length ?? 0) // free sailing carries on; a scene starts fresh
+  outcropFolk = world && propStream && sc?.terrain?.biome !== 'dunes' ? getOutcrops(world.seed).map(inhCtxOf) : [] // (an outcrop is drawn only with props)
+  if (agents.outcrops) agents.outcrops.length = outcropFolk.length
+  forestFolk = world && propStream && sc?.terrain?.biome !== 'dunes' ? getForests(world.seed).map(folkCtxOf) : [] // (a forest is drawn only with props)
+  if (agents.forests) agents.forests.length = forestFolk.length
   lineup = sc ? sceneLineup(sc) : []
   skiffs = newSkiffs()
   skiffsPending = skiffsOn // filled at the first tick (the ship's start is known then)
@@ -293,6 +317,46 @@ function updateStranded(interact: boolean): void {
 function strandedMarks(): { x: number; z: number }[] {
   return strandedList.filter((s) => !rescuedSet.has(s.id) && explored.bits[cellIndex(explored, s.x, s.z)] === 1)
 }
+/** The rock villages whose fog cell has been explored (Q286 slice C), for the minimap and the world map. */
+const outcropMarks = (): { x: number; z: number }[] => (outcropFolk.length ? exploredOutcrops(SEED, explored) : [])
+/** The posts of the forests whose fog cell has been explored (Q289 slice C), for the minimap and the world map. */
+const forestMarks = (): { x: number; z: number }[] => (forestFolk.length ? exploredForestPosts(SEED, explored) : [])
+/** The roofs cut away at each village (Q291): the set cut now and the prop set it was applied to (a rebuilt set starts with every roof on). */
+const roofState = new Map<number, { ps: PropSets; cut: Set<number> }>()
+/** Cuts the roofs of the houses of village `vi` that have sleepers and the camera near (src/sim/roofCut.ts), shows the others, and returns the set cut. */
+function updateRoofs(vi: number, v: Village, poses: readonly VillagerPose[], cam: { x: number; z: number }): ReadonlySet<number> {
+  const ps = villageSets.get(vi)
+  const st = roofState.get(vi)
+  const prev = st && st.ps === ps ? st.cut : new Set<number>()
+  const sleepers = sleepersPerHouse(v.roofs.length, poses) // (those walking in count too: a pose has `house` once she is through the wall, lying or not)
+  const B = TUNING.beds
+  const cut = roofsCut(prev, v.roofs, sleepers, cam, B.roofCutNear, B.roofCutFar)
+  if (ps) {
+    v.roofs.forEach((r, i) => { const was = prev.has(i), now = cut.has(i); if (was && !now) ps.show(r); else if (!was && now) ps.hide(r) })
+    roofState.set(vi, { ps, cut })
+  }
+  return cut
+}
+/** The crops of each village's garden (Q292): the instanced plants of every cell at every stage (all hidden), and the stage each cell shows now; built while the village's models are alive, destroyed with them. */
+const cropState = new Map<number, { ps: PropSets; placed: Placed[][][]; stage: number[] }>()
+function updateCrops(vi: number, v: Village, gs: { growth: number[] } | undefined): void {
+  const g = v.garden
+  let st = cropState.get(vi)
+  if (!g || !gs || !catalog || !aliveVillages.has(vi)) { if (st) { st.ps.destroy(); cropState.delete(vi) } return }
+  if (!st) { const placed = cropPlacements(g); st = { ps: buildPropSets(catalog, placed.flat(2)), placed, stage: g.cells.map(() => 0) }; cropState.set(vi, st) }
+  g.cells.forEach((_, c) => {
+    const now = stageOf(gs.growth[c] ?? 0), was = st!.stage[c]!
+    if (now === was) return
+    if (was > 0) for (const p of st!.placed[c]![was - 1]!) st!.ps.hide(p)
+    if (now > 0) for (const p of st!.placed[c]![now - 1]!) st!.ps.show(p)
+    st!.stage[c] = now
+  })
+}
+/** The gardens of every village whose models are alive (the same range as the village sets and the fence), independent of the character models. */
+function updateGardens(): void {
+  if (!world) return
+  for (const vi of aliveVillages) updateCrops(vi, world.villages[vi]!.village, agents.villages[vi]?.garden)
+}
 /** The crews of every vessel near the camera and of the player's ship go to the character view (it keeps the nearest few). `dt` = seconds since the last call (0 while nothing runs). */
 function updateCharacters(dt: number): void {
   if (!characterView) return
@@ -316,29 +380,76 @@ function updateCharacters(dt: number): void {
     if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > C.range + 30) continue
     for (const m of crewOf(it.hull, it.id, SEED)) reqs.push({ key: `${it.id}:${m.index}`, model: m.model, ...crewPlacement(it.p, m), clip: crewAnimation(m, it.id, simTime) })
   }
-  if (world) { // the villagers (Q274 slice 2): only of the villages whose centre is near the camera; the view keeps the nearest 24 of crews and villagers together
+  if (world) { // the villagers (Q274 slice 2, agents Q293): only of the villages whose centre is near the camera; the view keeps the nearest 24 of crews and villagers together
     const tod = ghostClock()
     for (let vi = 0; vi < world.villages.length; vi++) {
-      const v = world.villages[vi]!.village
-      if (Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > C.range + 60) continue
-      let list = villagerCache.get(v)
-      if (!list) { list = villagersOf(SEED, vi, v); villagerCache.set(v, list) }
-      for (const p of list) {
-        const q = villagerAt(SEED, vi, v, p, tod)
-        if (q.visible) reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip })
+      const v = world.villages[vi]!.village, sv = agents.villages[vi]
+      if (!sv || Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > C.range + 60) continue
+      const people = agentPeople[vi]!
+      const poses = sv.agents.map((a, i) => agentPose(a, people[i]!, v, tod, sv.acc)) // (acc: the part of a tick not run yet, walked in advance so the view is smooth)
+      const cut = updateRoofs(vi, v, poses, cam3)
+      for (const q of poses) { // somebody inside a house is drawn only while its roof is cut away; people out on a mat always
+        if (!q.visible || (q.house !== undefined && !cut.has(q.house))) continue
+        reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip, lying: q.lying, hold: q.hold })
       }
     }
   }
+  outcropFolk.forEach((ctx, oi) => { // the rock villages' people (Q286 slice C): only the outcrops near the camera; the view keeps the nearest 24 of all together
+    const sv = agents.outcrops?.[oi]
+    if (!sv || Math.hypot(ctx.o.x - cam3.x, ctx.o.z - cam3.z) > C.range + 60) return
+    sv.agents.forEach((a, i) => { const q = inhabitantPose(a, ctx.people[i]!, ctx, ghostClock(), sv.acc); reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip }) })
+  })
+  forestFolk.forEach((ctx, fi) => { // the people on the forests' posts (Q289 slice C): only the forests near the camera; they face a ship within TUNING.forests.watchRange
+    const sv = agents.forests?.[fi]
+    if (!sv || Math.hypot(ctx.f.x - cam3.x, ctx.f.z - cam3.z) > C.range + ctx.f.rMax) return
+    sv.agents.forEach((a, i) => { const q = folkPose(a, ctx.people[i]!, ctx, sim); reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip }) })
+  })
   characterView.update(reqs, cam3.x, cam3.z)
 }
-const villagerCache = new WeakMap<object, Villager[]>()
 /** The ghost as placed at the last update (the minimap marks it). */
-let ghostNow: ReturnType<typeof ghostAt>
-/** Places the ghost ship (or hides it): the first call after a world change builds its view. */
-function updateGhost(): void {
+let ghostNow: Ghost | undefined
+/** Steps the villages near the player to the clock `now` (src/sim/agents.ts: fixed ticks, catch-up after an absence, a village first seen is settled at `now`); the others wait and catch up when the player is back. */
+function stepAgents(now: number): void {
+  if (!world) return
+  for (let vi = 0; vi < world.villages.length; vi++) {
+    const v = world.villages[vi]!.village
+    if (Math.hypot(v.cx - sim.x, v.cz - sim.z) > TUNING.agents.simRange) continue
+    const people = agentPeople[vi]!, sv = agents.villages[vi]
+    if (!sv) agents.villages[vi] = settleVillage(world.seed, vi, v, people, now, nightOf)
+    else stepVillage(sv, { seed: world.seed, v, people, night: nightOf, alarm: false, berthed: world.routes ? berthedAt(traffic, world.routes, vi) : false }, now)
+  }
+  stepOutcropFolk(now)
+  stepForestFolk(now)
+}
+/** Steps the rock villages' people near the player (Q286 slice C: the same fixed ticks and catch-up as the villagers; a rock village first seen settles at `now`). */
+function stepOutcropFolk(now: number): void {
+  if (!outcropFolk.length) return
+  const list = (agents.outcrops ??= [])
+  outcropFolk.forEach((ctx, oi) => {
+    if (Math.hypot(ctx.o.x - sim.x, ctx.o.z - sim.z) > TUNING.agents.simRange) return
+    const sv = list[oi]
+    if (!sv) list[oi] = settleOutcrop(ctx, now)
+    else stepOutcrop(sv, ctx, now)
+  })
+}
+/** Steps the people on the forests' posts near the player (Q289 slice C: the same fixed ticks and catch-up as the villagers; a forest first seen settles at `now`). */
+function stepForestFolk(now: number): void {
+  if (!forestFolk.length) return
+  const list = (agents.forests ??= [])
+  forestFolk.forEach((ctx, fi) => {
+    if (Math.hypot(ctx.f.x - sim.x, ctx.f.z - sim.z) > TUNING.agents.simRange + ctx.f.rMax) return
+    const sv = list[fi]
+    if (!sv) list[fi] = settleForest(ctx, now)
+    else stepForest(sv, ctx, now)
+  })
+}
+/** Steps the ghost's haunting `dt` s (0 while frozen) and places the ghost ship (or hides it): the first call after a world change builds its view. */
+function updateGhost(dt = 1 / 60): void {
   if (!ghostOn || !catalog) return
   ghostView ??= buildGhostView(catalog)
-  ghostNow = ghostAt(SEED, ghostClock(), sim, banished) // (ghostAt banishes the ghost as a side effect: call it once a tick)
+  const now = ghostClock()
+  stepGhost(agents.ghost, SEED, now, dt, sim)
+  ghostNow = ghostRead(agents.ghost, SEED, daylightAt(now).night, sim)
   ghostView.update(ghostNow)
 }
 /** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
@@ -423,7 +534,7 @@ function updateVillageSets(): void {
   const next = activeVillages(aliveVillages, sim.x, sim.z, world.villages.map((v) => v.village))
   const changed = next.size !== aliveVillages.size || [...next].some((i) => !aliveVillages.has(i))
   aliveVillages = next
-  for (const [i, ps] of villageSets) if (!aliveVillages.has(i)) { ps.destroy(); villageSets.delete(i) }
+  for (const [i, ps] of villageSets) if (!aliveVillages.has(i)) { ps.destroy(); villageSets.delete(i); const cs = cropState.get(i); if (cs) { cs.ps.destroy(); cropState.delete(i) } } // (the crops' instanced sets go with the village's)
   for (const i of aliveVillages) if (!villageSets.has(i)) villageSets.set(i, buildPropSets(catalog, world.villages[i]!.village.placements))
   if (changed) { // rebuilt only when the set of alive villages changes
     lanternVillages = [...aliveVillages].map((i) => world!.villages[i]!.village)
@@ -508,7 +619,12 @@ function groundColorAt(x: number, z: number): Color {
   }
   const rc = { r: cr, g: cg, b: cb }
   riftTint(SEED, x, z, rc) // a rift (Q258): its floor and wall go near-black, its lip a little lighter
+  if (!TERRAIN_DUNES()) forestTint(SEED, x, z, rc) // a forest (Q289): the floor goes leaf green
   ;({ r: cr, g: cg, b: cb } = rc)
+  if (!TERRAIN_DUNES()) { // a rock village (Q286): its flat base is warm terracotta sand
+    const ow = outcropWeight(SEED, x, z) ** 1.5 * 0.55
+    if (ow > 0) { cr += (0.74 - cr) * ow; cg += (0.45 - cg) * ow; cb += (0.31 - cb) * ow }
+  }
   const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
   return new Color(cr + (ROCK.r - cr) * rim, cg + (ROCK.g - cg) * rim, cb + (ROCK.b - cb) * rim)
 }
@@ -627,7 +743,7 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, ...DRESSING_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS])])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS])])
   vesselLights = buildVesselLights()
   void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
@@ -679,6 +795,11 @@ async function gameInit(): Promise<void> {
     /** For checks: the sand trails (chunks holding furrows, the furrow strength at a point) and a forward time scrub of `s` play seconds. */
     trails: () => ({ chunks: trails.chunks.size, at: (x: number, z: number) => trailAt(trails, x, z) }),
     scrubTrails: (s: number) => advanceTrails(trails, s),
+    /** For screenshots (tools/screenshots.mjs `beds`): the home village's beds (house index, position) and how many roofs are cut now. */
+    beds: () => world ? { beds: world.villages[0]!.village.beds.map((b) => ({ house: b.house, x: b.x, y: b.y, z: b.z })), cut: [...(roofState.get(0)?.cut ?? [])], lying: (agents.villages[0]?.agents ?? []).filter((q) => q.goal === 'sleep' && q.from === q.to).length } : undefined,
+    /** For screenshots (tools/screenshots.mjs `garden`): the home village's garden (world positions of cells and the gate), its growth state and what the agents there are doing; `gardenSet` sets the growth of every cell (a debug hook). */
+    garden: () => { const g = world?.villages[0]?.village.garden, gs = agents.villages[0]?.garden; return g ? { x: g.x, y: g.y, z: g.z, gate: g.gate, cells: g.cells.map((c) => ({ x: c.x, z: c.z, crop: c.crop })), growth: gs?.growth, tended: gs?.tended, goods: gs?.goods, shipped: gs?.shipped, goals: (agents.villages[0]?.agents ?? []).map((q) => `${q.goal}${q.carry ? '+' + q.carry : ''}`), people: (agents.villages[0]?.agents ?? []).map((q, i) => { const w = agentPose(q, agentPeople[0]![i]!, world!.villages[0]!.village, ghostClock(), 0); return { goal: q.goal, carry: q.carry, clip: w.clip.name, x: w.x, y: w.y, z: w.z } }) } : undefined },
+    gardenSet: (growth: number[]) => { const gs = agents.villages[0]?.garden; if (gs) growth.forEach((x, i) => { gs.growth[i] = x }) },
     villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
     map: () => ({ open: pause.map, paused: pause.paused, explored: exploredCount(explored), found: discovery.found, persistent }),
     props: () => ({ felled: felled.size, felledKeys: [...felled.keys()], tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
@@ -718,12 +839,20 @@ async function gameInit(): Promise<void> {
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true) },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); paintTrails(trails, fxVessels(), 1 / 60); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); paintTrails(trails, fxVessels(), 1 / 60); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
     /** For screenshots: the first n travellers are aboard at once (in memory; nothing saved). */
     setRescued: (n: number) => { rescued = strandedList.slice(0, n).map((t) => t.id); rescuedSet = new Set(rescued); boarding = undefined },
     /** For screenshots and checks: the stranded camps, who is aboard, who is boarding, and what Interact would do now. */
     /** The rifts of this scene's seed (Q258), for the screenshots: the widest point of each. */
     rifts: () => getRifts(SEED).map((r) => { const i = r.hw.indexOf(Math.max(...r.hw)); return { x: r.x[i]!, z: r.z[i]!, hw: r.hw[i]!, index: r.index } }),
+    /** The outcrops (rock villages, Q286) of this scene's seed, for the screenshots: centre, size, top height, the foot of the staircase and the spots. */
+    outcrops: () => getOutcrops(SEED).map((o) => ({ index: o.index, x: o.x, z: o.z, w: o.w, d: o.d, tiers: o.tiers, baseY: o.baseY, top: outcropGround(o, o.x, o.z), stairs: o.stairs, spots: o.spots })),
+    /** For screenshots and checks (tools/screenshots.mjs `outcrop-life`): the rock villages' people now (pose, goal, node ids) and each outcrop's walk graph. */
+    outcropLife: () => outcropFolk.map((ctx, oi) => { const sv = agents.outcrops?.[oi]; return { index: ctx.o.index, nodes: walkGraphOf(ctx.o).nodes, people: (sv?.agents ?? []).map((a, i) => { const q = inhabitantPose(a, ctx.people[i]!, ctx, ghostClock(), 0); return { key: q.key, model: q.model, goal: a.goal, from: a.from, to: a.to, clip: q.clip.name, x: q.x, y: q.y, z: q.z, rotY: q.rotY } }) } }),
+    /** The forests (Q289) of this scene's seed, for the screenshots: centre, widest reach, vertex radii and the posts. */
+    forests: () => getForests(SEED).map((f) => ({ index: f.index, x: f.x, z: f.z, rMax: f.rMax, R: f.R, posts: f.posts })),
+    /** For screenshots and checks (tools/screenshots.mjs `forest-life`): the people on the forests' posts now (goal, clip, turn). */
+    forestLife: () => forestFolk.map((ctx, fi) => { const sv = agents.forests?.[fi]; return { index: ctx.f.index, people: (sv?.agents ?? []).map((a, i) => { const q = folkPose(a, ctx.people[i]!, ctx, sim); return { key: q.key, model: q.model, kind: ctx.people[i]!.kind, goal: a.goal, clip: q.clip.name, x: q.x, y: q.y, z: q.z, rotY: q.rotY } }) } }),
     stranded: () => ({ sites: strandedList.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, face: t.face })), rescued: [...rescued], boarding, hint: boardHint }),
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
     view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; TUNING.camera.distanceMin = Math.min(TUNING.camera.distanceMin, distance); cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
@@ -783,7 +912,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescued(seed), clearTrails(seed)].every(Boolean) // all six run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescued(seed), clearTrails(seed), clearAgents(seed)].every(Boolean) // all seven run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -903,7 +1032,7 @@ function gameUpdate(): void {
     toast = `Minimap: ${settings.minimap}`
     toastT = 2
   }
-  if (pause.paused) { updateShipLanternsNow(0); updateCharacters(0); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused) { updateShipLanternsNow(0); updateGardens(); updateCharacters(0); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
   feelT += 1 / 60
   if (!SCENE) dayTime += wdt // the day runs in free sailing
@@ -915,7 +1044,8 @@ function gameUpdate(): void {
   const scripted = AUTO && SCENE !== undefined && simTime < SCENE.seconds
   const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
   updateTraffic(wdt)
-  updateGhost()
+  stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
+  updateGhost(wdt)
   stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
   simTime += wdt
   fellBroken()
@@ -928,6 +1058,7 @@ function gameUpdate(): void {
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   updateShipLanternsNow(1 / 60)
   updateStranded(act.interact)
+  updateGardens()
   updateCharacters(1 / 60)
   const fv = fxVessels()
   shipFx?.update(fv, 1 / 60, windNow())
@@ -1088,7 +1219,7 @@ function gameRenderPost(): void {
       villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [],
       routes: routeLines().filter((r) => discovery.found.includes(r.from) && discovery.found.includes(r.to)),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
-      stranded: strandedMarks(), closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
+      stranded: strandedMarks(), outcrops: outcropMarks(), forestPosts: forestMarks(), closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
     })
   } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen() })
   if (!pause.map && !touchWidgets() && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused) // touch: no key / pad panel (the touch callouts come in stage 2)
@@ -1101,7 +1232,7 @@ function gameRenderPost(): void {
     drawMinimap({
       rect: m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored, fogVersion, found: discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), outcrops: outcropMarks(), forestPosts: forestMarks(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && settings.minimap === 'off') { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap; drawPosition(m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), sim.x, sim.z, SEED, false) } // Q275: the position stays when the minimap is off

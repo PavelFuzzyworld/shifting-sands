@@ -48,6 +48,7 @@ describe('props: layout', () => {
     for (const m of PROP_MODELS) expect(MODEL_FOOTPRINTS[m], m).toBeDefined()
     const ik = islandKeys(1)
     for (const t of allTiles()) for (const p of t.props) {
+      if (p.kind === 'forest') continue // a forest's props carry their own exact height and may straddle tiles (Q289; forests.test.ts)
       if (p.scale && ik.has(`${p.model},${p.x},${p.z}`)) continue // an island's big rocks belong to the tile of their centre and may straddle its border
       const r = spacingRadius(p.model) * (p.scale ?? 1)
       expect(p.x - r).toBeGreaterThanOrEqual(t.tx * T - 1e-9)
@@ -70,6 +71,7 @@ describe('props: layout', () => {
             if (!o) continue
             for (const p of t.props) for (const q of o.props) {
               if (camps.has(`${p.model},${p.x},${p.z}`) || camps.has(`${q.model},${q.x},${q.z}`)) continue
+              if (p.kind === 'arena' || q.kind === 'arena' || p.kind === 'forest' || q.kind === 'forest') continue // a rock village's blocks, stairs and dressing sit close on purpose (Q286; outcrops.test.ts)
               if (p === q || sameIsland(seed, p, q)) continue // both are props of one island: its ring rocks overlap their neighbours by up to 28 % (islands.test.ts)
               if (ik.has(`${p.model},${p.x},${p.z}`) && ik.has(`${q.model},${q.x},${q.z}`)) continue // both are island props: an island's big rocks overlap on purpose (wall, boulders) and may straddle tiles
               expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.model} vs ${q.model}`).toBeGreaterThanOrEqual(spacingRadius(p.model) * (p.scale ?? 1) + spacingRadius(q.model) * (q.scale ?? 1) - 1e-9)
@@ -94,6 +96,7 @@ describe('props: layout', () => {
   it('puts props on the ground (rocks a little into it)', () => {
     setPads(world.pads)
     for (const t of layoutTile(1, 1, 0, centres).props.concat(layoutTile(1, -2, -2, centres).props)) {
+      if (t.kind === 'forest') continue // (a forest's trees stand on their own exact height, Q289)
       const h = heightAt(1, t.x, t.z)
       if (t.kind === 'rocks' || t.kind === 'rocksSand') expect(t.y).toBeLessThanOrEqual(h - 0.1 + 1e-9)
       else {
@@ -137,7 +140,8 @@ describe('props: layout', () => {
       const onTier = (p: PropPlacement): boolean => p.kind === 'kitCliff' || p.kind !== 'rocks' && p.kind !== 'rocksSand' && p.y - heightAt(1, p.x, p.z) > 3 // (a big rock stands on its mound, higher than the ground)
       const solid = t.props.filter((p) => solidPart(p.model) && !onTier(p))
       const cubeCircles = t.solidProps.filter((p) => p.model === 'nature-cliff_block_rock').length
-      expect(t.colliders).toHaveLength(cubeCircles + solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? MOUND_CIRCLES : (p.kind === 'kitRock' || p.kind === 'kitSolid') && MODEL_CIRCLES[p.model] ? MODEL_CIRCLES[p.model]!.length : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228); a kit boulder / tent the circles fitted to its mesh (Q265)
+      const arenaCircles = t.solidProps.filter((p) => p.kind === 'arena' || p.kind === 'forest').length // Q286 / Q289: the rock villages' and the forests' ring circles
+      expect(t.colliders).toHaveLength(cubeCircles + arenaCircles + solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? MOUND_CIRCLES : (p.kind === 'kitRock' || p.kind === 'kitSolid') && MODEL_CIRCLES[p.model] ? MODEL_CIRCLES[p.model]!.length : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228); a kit boulder / tent the circles fitted to its mesh (Q265)
       for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_') || p.model.startsWith('nature-tent_') || p.model.startsWith('nature-log_') || p.model.startsWith('nature-statue_')) // Q241 stage 2: the camp's tent and log stack are solid too
     }
     expect(solidPart('grass')).toBeUndefined()
@@ -222,7 +226,7 @@ describe('props: colliders and the hit', () => {
     updatePropStream(st, spot.x, spot.z, Infinity)
     setPads(world.pads)
     const hash = layered(world.hash, st.hash)
-    const rock = [...st.tiles.values()].flatMap((t) => t.colliders).filter((c) => c.kind === 'rock' && Math.hypot(c.x - spot.x, c.z - spot.z) < 120).sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z))[0]!
+    const rock = [...st.tiles.values()].flatMap((t) => t.colliders).filter((c) => c.kind === 'rock' && !c.occludes && Math.hypot(c.x - spot.x, c.z - spot.z) < 120).sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z))[0]!
     expect(rock).toBeDefined()
     // Heading 0 faces -z: start 30 m south of the rock (a straight line at it), in gear 2, 8 m/s.
     const s = newShip(rock.x, rock.z + 30, 0)
@@ -302,7 +306,7 @@ describe('props: streaming', () => {
 
 describe('props: scenes', () => {
   it('only the new scenes have props; the older scenes are untouched', () => {
-    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'ghost-ship', 'night-fleet', 'stranded', 'rift', 'dawn', 'noon', 'dusk'])
+    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'village-night', 'garden', 'ghost-ship', 'night-fleet', 'stranded', 'rift', 'outcrop', 'outcrop-life', 'forest', 'forest-life', 'dawn', 'noon', 'dusk'])
     for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
   })
   it('the rocks scene runs deterministically', () => {

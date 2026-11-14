@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { decodeRun, encodeRun, freeSailingStart, shipFromRun, usableRun, type RunState } from '../src/sim/runState.ts'
 import { getRifts, riftNear } from '../src/sim/rifts.ts'
+import { getOutcrops } from '../src/sim/outcrops.ts'
+import { getForests } from '../src/sim/forests.ts'
 import { newShip } from '../src/sim/shipPhysics.ts'
 
 describe('the saved run (position and day clock across a reload)', () => {
@@ -50,6 +52,17 @@ describe('a saved run inside a rift is not resumed (reviewer 2026-11-13)', () =>
       }
     expect(lip, 'a point just outside the rift').toBeDefined()
     expect(usableRun(seed, lip)).toBe(lip)
+  })
+  it('a run inside a rock village or a forest is dropped; one in open water is kept', () => {
+    let tested = 0
+    for (let seed = 1; seed <= 8; seed++) {
+      const o = getOutcrops(seed)[0], f = getForests(seed)[0]
+      if (o) { expect(usableRun(seed, at(o.x, o.z))).toBeUndefined(); tested++ }
+      if (f) { expect(usableRun(seed, at(f.x, f.z))).toBeUndefined(); tested++ }
+    }
+    expect(tested).toBeGreaterThan(0)
+    const home = at(0, 300) // the home village's dock: open
+    expect(usableRun(1, home)).toBe(home)
   })
   it('the same rule on the scene-to-free-sailing path: freeSailingStart gets no run inside a rift and starts at the dock', () => {
     const seed = 1, r = getRifts(seed)[0]!, i = r.hw.indexOf(Math.max(...r.hw))
