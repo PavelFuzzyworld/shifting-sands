@@ -64,4 +64,4 @@ export function drawShipLanterns(): void {
 
 /** For tests / debugging: the ship lights' brightness 0..1 and how many real lights are on. */
 export const shipLanternLevel = (): number => level
-export const shipLightsOn = (): number => lights.filter((l) => l.intensity > 0).length
+export const shipLightsOn = (): number => { let n = 0; for (const l of lights) if (l.intensity > 0) n++; return n }

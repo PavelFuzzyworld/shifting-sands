@@ -4,9 +4,11 @@
 //   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, D-pad right (V) minimap near / mid / far / off, R1 reset camera, Circle rumble off / on,
 //           Triangle (or R3) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
-//           Square / Circle = time of day back / forward, Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
+//           Square / Circle = time of day back / forward, D-pad up (U) = cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (Q294), Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   menu  : the pause menu (Options / P, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
 //           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything confirm; Options / P always resume). X (key) still toggles rumble; L1 held = debug chords as in play.
+//   report: the performance report panel (opened from the pause menu's Send performance report row; src/ui/perfPanel.ts): Cross = Email report (clicks the link; the browser may refuse a pad press, the panel then says to tap or click it), Square = Copy report,
+//           Circle = Close. Keyboard (handled by the panel itself, a key press is a real user gesture): Enter = email, C = copy, Backspace / Escape = close. Nothing else works while it is open; nothing is ever sent without the player's own action.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. Nothing from play or debug works there (Options pauses / resumes).
 
 export type Ctl =
@@ -16,6 +18,7 @@ export type Ctl =
   | 'scrubBack' | 'scrubFwd' // held: Square / `,`, Circle / `.` (debug only)
   | 'sceneBack' | 'sceneFwd' // pressed: D-pad left / right, `[` `]` (debug only)
   | 'info'         // pressed: Share, I (debug only)
+  | 'burn'         // pressed: D-pad up, U (debug only): cycles the performance test burn 0 / 8 / 16 / 32 ms a frame
   | 'map'          // pressed: touchpad, M (opens the map; closes it again)
   | 'mapClose'     // pressed: Circle, Backspace (closes the map; only means something there)
   | 'pause'        // pressed: Options, P
@@ -28,10 +31,13 @@ export type Ctl =
   | 'resetCamera'  // pressed: R1, R
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
+  | 'reportEmail' | 'reportCopy' | 'reportClose' // pressed: Cross, Square, Circle (the performance report panel only; its keys are read by the panel's own keydown handler)
   | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD button (play mode only; in debug Cross freezes time)
 
 export interface Frame {
   mapOpen: boolean
+  /** The performance report panel is open: it owns the controls (mode 'report'). Optional, default false. */
+  report?: boolean
   /** The game is paused (Options / P) and the map is closed: Circle resumes instead of toggling rumble (X still toggles it). Optional, default false. */
   paused?: boolean
   held: ReadonlySet<Ctl>
@@ -42,7 +48,7 @@ export interface Frame {
 }
 
 export interface Actions {
-  mode: 'play' | 'debug' | 'map' | 'menu'
+  mode: 'play' | 'debug' | 'map' | 'menu' | 'report'
   toggleRumble: boolean
   /** Cycle the ship's lanterns auto -> on -> off (D-pad left / N; play mode only). */
   cycleLanterns: boolean
@@ -56,6 +62,8 @@ export interface Actions {
   /** Take a stranded traveller aboard (Cross / E / Enter / the touch ABOARD button; play mode only; the game decides whether anyone is in reach). */
   interact: boolean
   toggleInfo: boolean
+  /** Cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (D-pad up / U, debug mode only; Q294). */
+  cycleBurn: boolean
   /** -1 previous scene, +1 next scene, 0 none. */
   stepScene: -1 | 0 | 1
   /** -1 time back, +1 forward, 0 none (both held = 0). */
@@ -68,6 +76,8 @@ export interface Actions {
   brake: number
   /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P; `circle` = Circle alone. */
   menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean }
+  /** The report panel's input (only filled in 'report' mode): Cross email, Square copy, Circle close. */
+  report: { email: boolean; copy: boolean; close: boolean }
 }
 
 /** 0..1; NaN (a pad that reports nothing) counts as 0. */
@@ -95,6 +105,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     sceneFwd: { pad: 'dpadRight', keys: ['BracketRight'] },
     freeze: { pad: 'cross', keys: ['KeyB'] },
     info: { pad: 'share', keys: ['KeyI'] },
+    burn: { pad: 'dpadUp', keys: ['KeyU'] },
     map: { pad: 'touchpad', keys: ['KeyM'] },
     mapClose: { pad: 'circle', keys: ['Backspace'] }, // Esc belongs to the LittleJS debug overlay in dev builds
     pause: { pad: 'options', keys: ['KeyP'] },
@@ -111,11 +122,15 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     menuLeft: { pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] },
     menuRight: { pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] },
     menuSelect: { pad: 'cross', keys: ['Enter', 'Space'] },
+    reportEmail: { pad: 'cross', keys: [] }, // the keyboard's Enter / C / Backspace are read by the panel itself (a real user gesture)
+    reportCopy: { pad: 'square', keys: [] },
+    reportClose: { pad: 'circle', keys: [] },
   },
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, toggleInfo: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
+  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, toggleInfo: false, cycleBurn: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false }, report: { email: false, copy: false, close: false } }
+  if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') } // the map's own controls: nothing else
   const debug = f.held.has('debug')
   if (f.paused && !debug) { // the pause menu: Circle cancels out of it
@@ -136,6 +151,7 @@ export function decide(f: Frame): Actions {
     resetCamera: !debug && p('resetCamera'),
     interact: !debug && p('interact'),
     toggleInfo: debug && p('info'),
+    cycleBurn: debug && p('burn'),
     toggleFreeze: debug && p('freeze'),
     stepScene: debug ? ((p('sceneFwd') ? 1 : 0) - (p('sceneBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
     scrub: debug ? ((h('scrubFwd') ? 1 : 0) - (h('scrubBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
@@ -143,5 +159,6 @@ export function decide(f: Frame): Actions {
     throttle: clamp01(f.throttle),
     brake: clamp01(f.brake),
     menu: off.menu,
+    report: off.report,
   }
 }

@@ -70,7 +70,7 @@ describe('home village layout', () => {
       expect(count('tower-middle-windows')).toBe(6) // 4 corner towers + the central tower's two (Q290)
       expect(count('tower-roof')).toBe(4)
       expect(count('tower-watch')).toBe(1)
-      expect(count('structure-platform')).toBe(count('structure') + 4 + 1 + count('nature-tent_detailedOpen')) // every house, corner tower, the central tower and stall stands on one
+      expect(count('structure-platform')).toBe(count('structure') + count('nature-tent_detailedOpen')) // every house and each stall stands on one; the walls, corner towers and central tower stand on the sand (Pavel 2026-11-14)
       expect(count('structure')).toBeGreaterThanOrEqual(4)
       expect(count('structure')).toBeLessThanOrEqual(6)
       expect(count('structure-roof')).toBe(count('structure'))

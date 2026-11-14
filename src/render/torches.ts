@@ -6,6 +6,7 @@
 // submitted (a resize frame, a hitch) keeps the last selection; the flames are parked only after EMPTY_FRAMES such frames in a row.
 import { ParticleEmitter3D, particleEffect3D, render3D, vec3 } from 'littlejsengine'
 import { TUNING } from '../sim/tuning.ts'
+import { CAPS } from '../sim/quality.ts'
 import { selectTorches, type TorchCandidate } from '../sim/torches.ts'
 
 export type TorchSource = 'village' | 'ship' | 'vessel'
@@ -29,6 +30,7 @@ export function submitTorches(source: TorchSource, pts: readonly { x: number; y:
 /** Pick the nearest lit lanterns and move the emitters onto them (call once a frame, after the sources' updates). */
 export function flushTorches(): void {
   const T = TUNING.torch
+  const maxTorches = Math.min(T.max, CAPS.torchMax), rate = Math.min(T.rate, CAPS.torchRate) // the quality ladder (Q294) can lower both
   if (subs.size === 0 && ++emptyFrames < EMPTY_FRAMES) return // nothing submitted this tick: keep the flames as they are
   if (subs.size > 0) emptyFrames = 0
   if (T.scale !== lastScale) { lastScale = T.scale; for (const e of pool) e.scale3D = vec3(T.scale) }
@@ -39,7 +41,7 @@ export function flushTorches(): void {
     sub.pts.forEach((p, i) => cands.push({ id: si * STRIDE + i, x: p.x, y: p.y + sub.dy, z: p.z, level: sub.level }))
   })
   const cam = render3D.camera.pos
-  const picks = selectTorches(T.max > 0 ? cands : [], cam.x, cam.y, cam.z, T.max, T.range)
+  const picks = selectTorches(maxTorches > 0 ? cands : [], cam.x, cam.y, cam.z, maxTorches, T.range)
   const keep = new Set(picks.map((p) => p.id))
   for (const [id, e] of owner) if (!keep.has(id)) { e.emitRate = 0; owner.delete(id) } // park
   const used = new Set(owner.values())
@@ -57,7 +59,7 @@ export function flushTorches(): void {
       owner.set(p.id, e)
     }
     e.pos3D = vec3(p.x, p.y, p.z)
-    e.emitRate = T.rate * p.level
+    e.emitRate = rate * p.level
     active++
   }
   subs.clear() // a source that stops submitting (scene gone, day) loses its flames next frame

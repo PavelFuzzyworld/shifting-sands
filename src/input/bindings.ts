@@ -45,6 +45,29 @@ const PAUSED_ROWS: Partial<Record<PadSlot, PadControl>> = {
 }
 export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => PAUSED_ROWS[c.slot] ?? c)
 
+/** While the performance report panel is open (opened from the pause menu): the pad's face buttons act on it. */
+const REPORT_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  dpad: { slot: 'dpad', label: 'Report open: not used', works: true },
+  south: { slot: 'south', label: 'Report: Email report (if the mail app does not open, tap or click the link)', works: true },
+  west: { slot: 'west', label: 'Report: Copy report', works: true },
+  east: { slot: 'east', label: 'Report: Close', works: true },
+  options: { slot: 'options', label: 'Report open: not used (Circle closes it)', works: true },
+}
+export const PAD_REPORT_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => REPORT_ROWS[c.slot] ?? c)
+
+/** The report panel's hint line on the keyboard (a pad shows PAD_REPORT_CONTROLS in the controls panel; touch taps the buttons). */
+export const KEY_REPORT_CONTROLS: readonly MapControl[] = [
+  { keys: 'Enter', label: 'email report' },
+  { keys: 'C', label: 'copy report' },
+  { keys: 'Backspace / Esc', label: 'close' },
+]
+/** The pad's hint line in the report panel: face-button names per family (south = Cross / A / B, west = Square / X / Y, east = Circle / B / A). */
+export function reportPadFooter(family: 'playstation' | 'xbox' | 'nintendo'): string {
+  const n = family === 'playstation' ? ['Cross', 'Square', 'Circle'] : family === 'xbox' ? ['A', 'X', 'B'] : ['B', 'Y', 'A']
+  return `${n[0]}: email report   ${n[1]}: copy report   ${n[2]}: close`
+}
+export const reportFooter = (): string => KEY_REPORT_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
+
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'l1', label: 'Debug mode (you are holding it): collision circles shown', works: true },
@@ -52,7 +75,7 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
   { slot: 'east', label: 'Time of day forward (hold)', works: true },
-  { slot: 'dpad', label: 'Previous / next scene (left / right)', works: true },
+  { slot: 'dpad', label: 'Previous / next scene (left / right); perf test burn 0 / 8 / 16 / 32 ms (up)', works: true },
   { slot: 'share', label: 'Debug info', works: true },
 ]
 
@@ -108,6 +131,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_bracket_open', 'key_bracket_close'], label: 'Previous / next test scene', works: true },
   { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold)', works: true },
   { glyphs: ['key_i'], label: 'Debug info', works: true },
+  { glyphs: [], label: 'U: performance test burn 0 / 8 / 16 / 32 ms a frame (cycles)', works: true },
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
@@ -129,10 +153,12 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },
   { action: 'stepScene', gesture: 'debug toggle (planned: stage 3; the pause menu Scene row works now)', label: 'Previous / next test scene', short: '', works: false },
+  { action: 'cycleBurn', gesture: 'debug toggle (planned: stage 3)', label: 'Performance test burn 0 / 8 / 16 / 32 ms a frame', short: '', works: false },
   { action: 'scrub', gesture: 'debug toggle (planned: stage 3)', label: 'Time of day back / forward', short: '', works: false },
   { action: 'toggleFreeze', gesture: 'debug toggle (planned: stage 3)', label: 'Freeze / unfreeze time', short: '', works: false },
   { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Ludicrous speed', short: '', works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap = select + activate', short: '', works: true },
+  { action: 'report', gesture: 'tap Email report / Copy report / Close in the report panel (pause menu row Send performance report, shown once a report is ready)', label: 'Performance report: read it, then email it (a real mailto: link, nothing is sent by the game) or copy it', short: '', works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },
   { action: 'fullscreen', gesture: 'pause menu row Fullscreen (the first tap also asks for it)', label: 'Fullscreen, landscape', short: '', works: true },
 ]

@@ -7,6 +7,7 @@ import { Color, InstancedMesh3D, vec3 } from 'littlejsengine'
 import { HULLS, type HullKind } from '../sim/hulls.ts'
 import type { ShipPlacement } from '../sim/traffic.ts'
 import { TUNING } from '../sim/tuning.ts'
+import { CAPS } from '../sim/quality.ts'
 import type { Catalog } from './modelCatalog.ts'
 import { buildWindowEmissiveMap } from './vesselLights.ts'
 
@@ -90,7 +91,7 @@ export function buildTrafficView(catalog: Catalog, capacity: number): TrafficVie
         sets.clear()
       }
       for (const s of sets.values()) s.n = 0
-      const range = TUNING.traffic.viewRange
+      const range = Math.min(TUNING.traffic.viewRange, CAPS.trafficViewRange) // the quality ladder (Q294) can shorten it
       for (const it of items) {
         if (!it) continue
         const p = it.p

@@ -314,7 +314,7 @@ export function agentPose(a: Agent, p: Villager, v: Village, clipT: number, lead
   return { key: p.key, model: p.model, x: to.x, y: Math.max(groundAt(v, to.x, to.z), to.y), z: to.z, rotY: to.face, clip, visible: true, ...(a.carry ? { hold: a.carry } : {}) }
 }
 
-/** Past this part of the way in from the door (it stands 0.25 m outside the house's solid circle) a sleeper is inside the house (hidden unless the roof is cut). */
+/** Past this part of the way in from the door (it stands 0.25 m outside the house's solid circle) a sleeper is inside the house (`VillagerPose.house`; still drawn). */
 const INSIDE_AT = 0.02
 /**
  * A sleeper (Q291): she has reached her standing place (a.t = seconds since). With a bed in a house she walks in from the door stand `door` to the bed over TUNING.beds.enterSeconds (through the wall: the house collider is ignored),

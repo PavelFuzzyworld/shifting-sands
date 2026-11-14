@@ -11,6 +11,7 @@ import { decodeProgress, encodeProgress, progressKey, type Progress } from './si
 import { decodeTrails, encodeTrails, trailsKey } from './sim/sandTrailSave.ts'
 import type { TrailChunk, Trails } from './sim/sandTrails.ts'
 import { TUNING } from './sim/tuning.ts'
+import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
 
 export function loadProgress(seed: number, villageCount: number): Progress | undefined {
   try {
@@ -218,6 +219,24 @@ export function clearAgents(seed: number): boolean {
   try {
     localStorage.removeItem(agentsStorageKey(seed))
     localStorage.removeItem(agentsStorageKeyV1(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The performance monitor's saved quality level and history (Q294; shift.perf.v1). Undefined when nothing usable is saved or storage is blocked. */
+export function loadPerfSave(): PerfSave | undefined {
+  try {
+    return decodePerfSave(localStorage.getItem(PERF_STORAGE_KEY))
+  } catch {
+    return undefined
+  }
+}
+
+export function savePerfSave(p: PerfSave): boolean {
+  try {
+    localStorage.setItem(PERF_STORAGE_KEY, encodePerfSave(p))
     return true
   } catch {
     return false

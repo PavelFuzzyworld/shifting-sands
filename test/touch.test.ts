@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { TOUCH, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
-import { MENU_ITEMS, keepSelection, menuItems, menuBounds, menuLayout, menuPick, menuRow, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
+import { MENU_ITEMS, keepSelection, menuItems, menuBounds, menuLayout, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
 import { vibrationMs } from '../src/input/vibrate.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
 import { touchCallouts } from '../src/input/touchCallouts.ts'
 import { TOUCH_CONTROLS, TOUCH_GESTURES } from '../src/input/bindings.ts'
 import { TOP_ROW } from '../src/input/touch.ts'
-import { menuValue } from '../src/ui/pauseMenu.ts'
+import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown, touchShown, useDevice } from '../src/input/devices.ts'
 import { DEFAULT_SETTINGS as DEFAULTS } from '../src/settings.ts'
 
@@ -123,10 +123,10 @@ describe('touch minimap', () => {
     expect(c.text).toMatch(/minimap/i)
     expect(touchCallouts(L, false).some((o) => o.target === 'minimap')).toBe(false)
   })
-  it('the pause menu has Minimap and Minimap north up rows: 13 touch rows in two columns of 7 (the Ambient occlusion row joined), rows >= 44 CSS px at 800x330', () => {
-    expect(menuItems(true).length).toBe(13)
+  it('the pause menu has Minimap and Minimap north up rows: 14 touch rows in two columns of 7 (the Ambient occlusion and Quality rows joined), rows >= 44 CSS px at 800x330', () => {
+    expect(menuItems(true).length).toBe(14)
     const ml = menuLayout(800, 330, true, 1)
-    expect(ml.cols).toBe(2); expect(ml.count).toBe(13); expect(ml.rowH).toBeGreaterThanOrEqual(44)
+    expect(ml.cols).toBe(2); expect(ml.count).toBe(14); expect(ml.rowH).toBeGreaterThanOrEqual(44)
     expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330)
     expect(menuItems(true)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
     expect(menuItems(false)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
@@ -384,8 +384,12 @@ describe('pause menu taps', () => {
     expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, s, items).settings.ambientOcclusion).toBe('off')
     expect(menuValue('ao', s, undefined, false)).toBe('Auto')
   })
-  it('the desktop layout: 11 rows of 28 x s (the footer stays above the controls panel), 560 wide, top 92 x s', () => {
-    expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 28, top: 92, cols: 1, gap: 0, count: 11 })
+  it('the desktop layout: 12 rows of 26 x s (13 with the report row, whose last row still ends above the controls panel at y 410), 560 wide, top 88 x s', () => {
+    expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 26, top: 88, cols: 1, gap: 0, count: 12 })
+    const l13 = menuLayout(1280, 720, false, 1, 13)
+    expect(menuRow(l13, 1280, 12).cy + l13.rowH / 2).toBeLessThanOrEqual(410)
+    expect(menuLayout(1280, 720, false, 1, 13).count).toBe(13)
+    expect(menuItems(false, true)).toHaveLength(13) // the desktop list with the report row: the 13 rows the 410 limit above is for
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
@@ -586,16 +590,28 @@ describe('Q255c: the pause menu keeps the selected item when the list changes', 
 })
 
 describe('Q255d: every touch menu row fits its column, selected (with the < > arrows) too', () => {
-  const LABELS: Record<string, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', reset: 'Reset everything' }
-  const sets = [{ ...DEFAULTS, tiltSteering: true, minimap: 'near' as const, minimapNorthUp: false, ambientOcclusion: 'auto' as const, shipLanterns: 'auto' as const }, { ...DEFAULTS, minimap: 'far' as const, minimapNorthUp: true, rumbleStrength: 100, ambientOcclusion: 'off' as const }]
-  for (const [w, h] of [[800, 330], [844, 390]] as [number, number][]) it(`at ${w}x${h}`, () => {
-    const l = menuLayout(w, h, true, 1), fs = 22 * l.s, em = 0.56 // an average character of bold sans is about 0.56 em wide
-    for (const item of menuItems(true)) for (const st of sets) {
-      const val = menuValue(item, st, [...SCENES].map((sc) => sc.name).sort((a, b) => b.length - a.length)[0], true, true) // the longest scene name
-      const label = item === 'reset' ? 'Reset everything' : LABELS[item]!
+  const sets = [{ ...DEFAULTS, tiltSteering: true, minimap: 'near' as const, minimapNorthUp: false, ambientOcclusion: 'auto' as const, shipLanterns: 'auto' as const, quality: 'auto' as const }, { ...DEFAULTS, minimap: 'far' as const, minimapNorthUp: true, rumbleStrength: 100, ambientOcclusion: 'off' as const, quality: 'medium' as const }]
+  const longest = [...SCENES].map((sc) => sc.name).sort((a, b) => b.length - a.length)[0]
+  for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as [number, number][]) for (const report of [false, true]) it(`at ${w}x${h}${report ? ' with the report row' : ''}`, () => {
+    const items = menuItems(true, report)
+    const l = menuLayout(w, h, true, 1, items.length), fs = 22 * l.s, em = 0.56, compact = l.cols >= 3 // an average character of bold sans is about 0.56 em wide
+    expect(l.rowH).toBeGreaterThanOrEqual(44)
+    expect(menuBounds(l).bottom).toBeLessThanOrEqual(h)
+    for (const item of items) for (const st of sets) for (const lvl of [0, 5, 11]) {
+      const val = menuValue(item, st, longest, true, true, lvl, compact) // the longest scene name
+      const label = menuLabel(item, compact)
       const need = (label.length + (val ? (item === 'reset' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
       expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW)
     }
+  })
+  it('15 rows at 800x330 use three columns of 5 (rows >= 44 CSS px), so does 667x375 (two columns are too narrow for the longest row there); 844x390 stays at two; 14 rows at 800x330 stay at two', () => {
+    const l = menuLayout(800, 330, true, 1, 15)
+    expect(l.cols).toBe(3); expect(menuRowsPerCol(l)).toBe(5); expect(l.rowH).toBeGreaterThanOrEqual(44)
+    expect(menuLayout(800, 330, true, 1, 14).cols).toBe(2)
+    expect(menuLayout(667, 375, true, 1, 15).cols).toBe(3); expect(menuLayout(667, 375, true, 1, 14).cols).toBe(3)
+    expect(menuLayout(844, 390, true, 1, 15).cols).toBe(2)
+    expect(menuLayout(390, 844, true, 1, 15).cols).toBe(1)
+    for (let i = 0; i < 15; i++) { const r = menuRow(l, 800, i); expect(r.cx - r.w / 2).toBeGreaterThanOrEqual(0); expect(r.cx + r.w / 2).toBeLessThanOrEqual(800); expect(menuPick(l, 800, r.cx - 20, r.cy)).toEqual({ kind: 'row', row: i, side: -1 }) }
   })
 })
 

@@ -273,21 +273,23 @@ function tileInWorld(tx: number, tz: number): boolean {
  * loadRange nearest first, at most `budget` of them (default tilesPerFrame; pass Infinity to build them all at once, e.g. at a
  * scene start). Palms in `felled` (trees.ts) are left out of a built tile (no prop, no collider). Returns what changed so the view can build or destroy its instances.
  */
-export function updatePropStream(st: PropStream, x: number, z: number, budget = TUNING.props.tilesPerFrame, felled?: ReadonlyMap<string, number>): { built: PropTile[]; released: PropTile[] } {
+export function updatePropStream(st: PropStream, x: number, z: number, budget = TUNING.props.tilesPerFrame, felled?: ReadonlyMap<string, number>, loadCap = Infinity): { built: PropTile[]; released: PropTile[] } {
   const P = TUNING.props, T = P.tile
+  const load = Math.min(P.loadRange, loadCap) // the quality ladder (Q294) can shorten the range; the release range follows it by the same amount
+  const release = Math.max(P.releaseRange - (P.loadRange - load), load + T)
   const released: PropTile[] = []
   for (const [k, t] of st.tiles)
-    if (tileDistance(t.tx, t.tz, x, z) >= Math.max(P.releaseRange, P.loadRange + P.tile)) {
+    if (tileDistance(t.tx, t.tz, x, z) >= release) {
       st.tiles.delete(k)
       removeColliders(st.hash, t.colliders)
       released.push(t)
     }
   const want: { tx: number; tz: number; d: number }[] = []
-  for (let tx = Math.floor((x - P.loadRange) / T); tx <= Math.floor((x + P.loadRange) / T); tx++)
-    for (let tz = Math.floor((z - P.loadRange) / T); tz <= Math.floor((z + P.loadRange) / T); tz++) {
+  for (let tx = Math.floor((x - load) / T); tx <= Math.floor((x + load) / T); tx++)
+    for (let tz = Math.floor((z - load) / T); tz <= Math.floor((z + load) / T); tz++) {
       if (st.tiles.has(tileKey(tx, tz)) || !tileInWorld(tx, tz)) continue
       const d = tileDistance(tx, tz, x, z)
-      if (d < P.loadRange) want.push({ tx, tz, d })
+      if (d < load) want.push({ tx, tz, d })
     }
   want.sort((a, b) => a.d - b.d)
   const built: PropTile[] = []

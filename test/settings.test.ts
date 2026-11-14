@@ -2,16 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearProgress } from '../src/mapStore.ts'
 import { progressKey } from '../src/sim/explored.ts'
 import { DEFAULT_SETTINGS, clampStrength, decodeSettings, encodeSettings, loadSettings, saveSettings } from '../src/settings.ts'
-import { MENU_ITEMS, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
+import { MENU_ITEMS, menuItems, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
 import { menuValue } from '../src/ui/pauseMenu.ts'
 
 describe('settings', () => {
   it('defaults: rumble on at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'auto' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'auto', quality: 'auto' })
   })
   it('round-trips', () => {
-    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const }
+    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('ambient occlusion: old data and junk give auto; the three words are kept', () => {
@@ -82,7 +82,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const }
+    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -160,6 +160,45 @@ describe('pause menu', () => {
     expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
     expect(menuValue('scene', S, 'rim', false)).toBe('rim')
     expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
-    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const }, undefined, false)).toBe('Hidden')
+    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const }, undefined, false)).toBe('Hidden')
+  })
+})
+
+describe('Q294 slice C: the Quality setting and the report row', () => {
+  const press = (m: MenuState, input: Partial<MenuInput>, st = DEFAULT_SETTINGS, items = MENU_ITEMS) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, ...input }, st, items)
+  it('quality defaults to auto; an old save without it (or with garbage) decodes to auto; the four modes round-trip', () => {
+    expect(DEFAULT_SETTINGS.quality).toBe('auto')
+    expect(decodeSettings('{"rumbleOn":false,"minimap":"far"}').quality).toBe('auto')
+    expect(decodeSettings('{"quality":"ultra"}').quality).toBe('auto')
+    expect(decodeSettings('{"quality":5}').quality).toBe('auto')
+    for (const q of ['auto', 'high', 'medium', 'low'] as const) expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, quality: q })).quality).toBe(q)
+  })
+  it('the Quality row follows Ambient occlusion and steps auto -> high -> medium -> low -> auto (right / Cross), left goes back', () => {
+    for (const touch of [false, true]) { const items = menuItems(touch); expect(items.indexOf('quality')).toBe(items.indexOf('ao') + 1) }
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('quality'), confirming: false }
+    let st = DEFAULT_SETTINGS
+    const seen: string[] = []
+    for (let i = 0; i < 4; i++) { st = press(m, { adjust: 1 }, st).settings; seen.push(st.quality) }
+    expect(seen).toEqual(['high', 'medium', 'low', 'auto'])
+    expect(press(m, { select: true }, st).settings.quality).toBe('high')
+    expect(press(m, { adjust: -1 }, st).settings.quality).toBe('low')
+  })
+  it('the report row exists only when a report is ready, sits before Reset everything, and activating it opens the panel (nothing else changes)', () => {
+    for (const touch of [false, true]) {
+      expect(menuItems(touch)).not.toContain('perfReport')
+      const items = menuItems(touch, true)
+      expect(items.indexOf('perfReport')).toBe(items.indexOf('reset') - 1)
+      expect(menuItems(touch, true)).toBe(menuItems(touch, true)) // a constant list: its identity is how main.ts notices a change
+      const m: MenuState = { sel: items.indexOf('perfReport'), confirming: false }
+      const r = press(m, { select: true }, DEFAULT_SETTINGS, items)
+      expect(r.report).toBe(true); expect(r.settings).toEqual(DEFAULT_SETTINGS); expect(r.resetMap).toBe(false)
+      expect(press(m, { adjust: 1 }, DEFAULT_SETTINGS, items).report).toBe(false)
+    }
+  })
+  it('the Quality row value: Auto (medium) shows the band of the current level; fixed modes show their name', () => {
+    expect(menuValue('quality', DEFAULT_SETTINGS, undefined, false, false, 0)).toBe('Auto (high)')
+    expect(menuValue('quality', DEFAULT_SETTINGS, undefined, false, false, 3)).toBe('Auto (medium)')
+    expect(menuValue('quality', DEFAULT_SETTINGS, undefined, false, false, 9)).toBe('Auto (low)')
+    expect(menuValue('quality', { ...DEFAULT_SETTINGS, quality: 'low' }, undefined, false, false, 0)).toBe('Low')
   })
 })

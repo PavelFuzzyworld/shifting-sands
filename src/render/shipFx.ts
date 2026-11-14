@@ -4,6 +4,7 @@
 // live count is capped by TUNING.fx.dustMax / debrisMax. Colours come from the ground under the ship (the caller's `colorAt`).
 import { Color, ParticleEmitter3D, Trail3D, rand, vec3 } from 'littlejsengine'
 import { TUNING } from '../sim/tuning.ts'
+import { CAPS } from '../sim/quality.ts'
 import { right } from '../sim/axes.ts'
 import { HULL_HALF_WIDTH, debrisPerSecond, dustPerSecond, hullContact, takeCount, wakePoint, wakeStrength } from '../sim/shipFx.ts'
 
@@ -30,6 +31,8 @@ export interface ShipFx {
   update(vessels: readonly ShipFxState[], dt: number, wind: { dx: number; dz: number; speed: number }): void
   /** A scene change or camera/ship teleport: forget every particle and ribbon at once. */
   reset(): void
+  /** Live dust and debris particles (the performance monitor's counter). */
+  particleCount(): number
 }
 
 const CLEAR = new Color(0, 0, 0, 0)
@@ -100,10 +103,10 @@ export function makeShipFx(deps: ShipFxDeps): ShipFx {
     debris.sizeStart = F.debrisSize; debris.sizeEnd = F.debrisSize * 0.8; debris.particleTime = F.debrisLife
     const gc = new Color(ground.r * 0.55, ground.g * 0.5, ground.b * 0.45, 1)
     debris.colorStartA = gc; debris.colorStartB = new Color(gc.r * 0.7, gc.g * 0.7, gc.b * 0.7, 1); debris.colorEndA = new Color(gc.r, gc.g, gc.b, 0); debris.colorEndB = debris.colorEndA
-    const d = takeCount(v.accDust, dustPerSecond(speed), dt, dust.particleCount, F.dustMax)
+    const d = takeCount(v.accDust, dustPerSecond(speed) * CAPS.particleScale, dt, dust.particleCount, F.dustMax * CAPS.particleScale)
     v.accDust = d.acc
     for (let i = 0; i < d.n; i++) spawnDust(s, wind)
-    const b = takeCount(v.accDebris, debrisPerSecond(speed), dt, debris.particleCount, F.debrisMax)
+    const b = takeCount(v.accDebris, debrisPerSecond(speed) * CAPS.particleScale, dt, debris.particleCount, F.debrisMax * CAPS.particleScale)
     v.accDebris = b.acc
     for (let i = 0; i < b.n; i++) spawnDebris(s)
     // the wake: the head at the stern's centre, flat on the sand, as light as the dust; invisible when slow; wider on a wider hull
@@ -125,6 +128,7 @@ export function makeShipFx(deps: ShipFxDeps): ShipFx {
       for (const s of list) { const v = vesselOf(s.id ?? 'player'); v.seen = true; one(s, v, dt, wind) }
       for (const [id, v] of vessels) if (!v.seen) { v.trail.clear(); spare.push(v.trail); vessels.delete(id) } // out of range: its ribbon is retired
     },
+    particleCount: () => dust.particleCount + debris.particleCount,
     reset() {
       dust.particleCount = 0
       debris.particleCount = 0

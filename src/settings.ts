@@ -3,6 +3,7 @@
 // full quotas just mean the defaults are used and nothing is saved). encode / decode are pure and tested (test/settings.test.ts).
 import { DEFAULT_MINIMAP_MODE, parseMinimapMode, type MinimapMode } from './sim/minimapView.ts'
 import { DEFAULT_AO_MODE, parseAoMode, type AoMode } from './sim/ambientOcclusion.ts'
+import { DEFAULT_QUALITY_MODE, parseQualityMode, type QualityMode } from './sim/quality.ts'
 import { DEFAULT_LANTERN_MODE, parseLanternMode, type LanternMode } from './sim/shipLanterns.ts'
 
 export interface Settings {
@@ -24,11 +25,13 @@ export interface Settings {
   minimapNorthUp: boolean
   /** Ambient occlusion (Q232): auto (on unless touch is the active device), on, off. Old saved data has none and gets 'auto'. */
   ambientOcclusion: AoMode
+  /** Quality (Q294): auto (the performance monitor lowers and raises it) or fixed high / medium / low. Old saved data has none and gets 'auto'. */
+  quality: QualityMode
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -54,6 +57,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if (typeof r.minimapNorthUp === 'boolean') out.minimapNorthUp = r.minimapNorthUp
   if ('minimap' in r) out.minimap = parseMinimapMode(r.minimap)
   if ('ambientOcclusion' in r) out.ambientOcclusion = parseAoMode(r.ambientOcclusion)
+  if ('quality' in r) out.quality = parseQualityMode(r.quality)
   if ('shipLanterns' in r) out.shipLanterns = parseLanternMode(r.shipLanterns)
   return out
 }

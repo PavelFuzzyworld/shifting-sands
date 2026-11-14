@@ -66,6 +66,7 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   { group: 'fx', key: 'fx.trailEnabled' }, one('fx', 'trailLife', 60, 3000, 10), one('fx', 'trailDark', 0, 0.6, 0.01),
   one('trees', 'breakSpeed', 0, 15), one('trees', 'slowdown', 0, 0.6), one('trees', 'slowdownTime', 0.05, 1.5), one('trees', 'regrowTime', 10, 1200), one('trees', 'regrowDistance', 10, 150),
   one('haptics', 'master', 0, 1), one('haptics', 'sand', 0, 1), one('haptics', 'slide', 0, 1), one('haptics', 'brake', 0, 1), one('haptics', 'boost', 0, 1), one('haptics', 'slideStart', 0.2, 6),
+  one('perf', 'burnMs', 0, 40, 1), // Q294: busy-wait this many ms a frame to force slow frames (0 = off)
   { group: 'camera', key: 'camera.invertY' },
   one('camera', 'stickSpeed', 0.5, 6), one('camera', 'mouseLook', 0.001, 0.015), one('camera', 'zoomSpeed', 0.2, 4),
   one('camera', 'groundClearance', 0.5, 5), one('camera', 'pitchMin', 0, 0.6), one('camera', 'pitchMax', 0.8, 1.55),

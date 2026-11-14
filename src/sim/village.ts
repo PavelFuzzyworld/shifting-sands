@@ -11,7 +11,7 @@ import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { gardenOf, type Garden } from './gardens.ts'
 import { dressingOf } from './villageDressing.ts'
-import { faceOf, HOUSE_SCALE, platformAt, TOWER_SCALE, type Deck, type Spot, type SpotKind } from './villageSpots.ts'
+import { faceOf, HOUSE_SCALE, platformAt, type Deck, type Spot, type SpotKind } from './villageSpots.ts'
 
 export interface Placed {
   model: string
@@ -66,8 +66,6 @@ export interface Village {
   spots: Spot[]
   /** The beds: two in every house (house order, then bed order: ids 0..2*houses-1), then the floor mats round the camp fire (Q291). */
   beds: Bed[]
-  /** The houses' roofs, index = house (the same `Placed` objects as in `placements`): a roof is hidden while somebody sleeps in its house and the camera is near (src/sim/roofCut.ts). */
-  roofs: Placed[]
   /** The raised platforms the structures stand on (Q290): walkers rise onto a deck at its edge (`groundAt`, villagers.ts). */
   decks: Deck[]
   /** The fenced vegetable garden (Q292, src/sim/gardens.ts), or undefined when none fits. Its fence and dirt rows are in `placements`, its fence circles in `colliders`, its cells' standing places are the 'plot' spots. */
@@ -206,31 +204,29 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   // Walls: pieces every 2 m between the corner towers; the harbor wall has the gate in the middle instead.
   const alongA = yawFor(rx, rz), alongB = yawFor(hx, hz)
   for (let k = -13; k <= 13; k += 2) {
-    // Q290: the piece at k = +-13 would run into a corner tower's platform (the wall stops at its edge); its collider stays.
-    const corner = Math.abs(k) === 13
-    if (!corner) put('castle-wall', k, -HALF, alongA)
+    // Walls and corner towers stand on the sand, with no platform (Pavel 2026-11-14: platforms are for the buildings inside the walls).
+    put('castle-wall', k, -HALF, alongA)
     solid(k, -HALF, 1.4, 'wall')
-    if (!corner) put('castle-wall', -HALF, k, alongB)
+    put('castle-wall', -HALF, k, alongB)
     solid(-HALF, k, 1.4, 'wall')
-    if (!corner) put('castle-wall', HALF, k, alongB)
+    put('castle-wall', HALF, k, alongB)
     solid(HALF, k, 1.4, 'wall')
-    if (Math.abs(k) >= 3) { if (!corner) put('castle-wall', k, HALF, alongA); solid(k, HALF, 1.4, 'wall') }
+    if (Math.abs(k) >= 3) { put('castle-wall', k, HALF, alongA); solid(k, HALF, 1.4, 'wall') }
   }
   put('castle-gate', 0, HALF, alongA)
   for (const a of [-1.7, 1.7]) solid(a, HALF, 1.3, 'wall') // the gate's two sides: the opening is too narrow for the hull anyway
 
-  // Corner towers, four pieces stacked (base, middle, windows, roof: 9.4 m, the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), each on a platform (Q290).
+  // Corner towers, four pieces stacked (base, middle, windows, roof: 9.4 m, the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), on the sand (no platform).
   for (const [a, b] of [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]] as const) {
     const yaw = Math.floor(rng() * 4) * Math.PI / 2
-    let y = platform(a, b, TOWER_SCALE, yaw).y
-    y = put('tower-base', a, b, yaw, y)
+    let y = put('tower-base', a, b, yaw, y0)
     y = put('tower-middle', a, b, yaw, y)
     y = put('tower-middle-windows', a, b, yaw, y)
     lamp(a, b, put('tower-roof', a, b, yaw, y) + 0.5)
-    solid(a, b, 2.2, 'tower') // covers the platform's corners (half size 1.875, corners reach 2.65 m) well enough
+    solid(a, b, 2.2, 'tower')
   }
-  // The central tower (Q290): one base at the bottom only, then middle and windows levels alternating, crowned by a watch (12.8 m on its platform, taller than the corner towers' 9.4 m).
-  let y = platform(0, 0, TOWER_SCALE, 0).y
+  // The central tower (Q290): one base at the bottom only, then middle and windows levels alternating, crowned by a watch (taller than the corner towers' 9.4 m). Like the corner towers it stands on the sand, with no platform (Pavel 2026-11-14).
+  let y = y0
   y = put('tower-base', 0, 0, 0, y)
   for (const m of ['tower-middle', 'tower-middle-windows', 'tower-middle', 'tower-middle-windows'] as const) y = put(m, 0, 0, 0, y)
   lamp(0, 0, put('tower-watch', 0, 0, 0, y) + 0.5)
@@ -247,7 +243,6 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   }
   const houses = 4 + Math.floor(rng() * 3)
   const houseTop: number[] = [] // each house's deck top: its door stands there
-  const roofs: Placed[] = []
   const houseYaw: number[] = []
   for (const [sa, sb] of slots.slice(0, houses)) {
     const a = sa + (rng() - 0.5) * 2, b = sb + (rng() - 0.5) * 2
@@ -256,7 +251,6 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     const deck = platform(a + da * PORCH, b + db * PORCH, HOUSE_SCALE, yaw)
     const top = put('structure', a, b, yaw, deck.y)
     put('structure-roof', a, b, yaw, top)
-    roofs.push(placements[placements.length - 1]!)
     houseYaw.push(yaw)
     solid(a, b, 1.6, 'house')
     housePos.push([a, b])
@@ -343,7 +337,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   const [gx, gz] = at(0, HALF + 1.8)
   // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
   const heading = Math.atan2(-hx, -hz)
-  return { cx, cz, harbor, houses, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor), spots, beds, roofs, decks, ...(garden ? { garden } : {}) }
+  return { cx, cz, harbor, houses, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor), spots, beds, decks, ...(garden ? { garden } : {}) }
 }
 
 /** The home village for a seed. */

@@ -22,7 +22,6 @@ export const DECK_TOP = 0.7
 const PLATFORM_HALF_X = 1.25, PLATFORM_HALF_Z = 1.2565
 /** Scale per structure: the platform's half sizes cover the structure's footprint plus a margin (a house's door spot lies on the deck). */
 export const HOUSE_SCALE = 1.4 // 3.5 m square under a 2.5 m house, set 0.3 m toward its door (a porch): the deck edge is 2.05 m from the house centre on the door side (0.3 + 1.75) and 1.45 m at the back
-export const TOWER_SCALE = 1.5 // 3.75 m square under a 3.16 m tower base
 export const STALL_SCALE = 1.56 // 3.9 m square under the 3.5 m awning (its keeper stands on the deck)
 
 /** Local frame point to world [x, z]. */
@@ -67,7 +66,7 @@ export interface DressCtx {
   freeSlots: readonly [number, number][]
   /** Every collider the village has so far. */
   colliders: readonly Collider[]
-  /** The decks of the houses and towers (the dressing's own stalls come on top). */
+  /** The decks of the houses and stalls (the dressing's own stalls come on top). */
   decks: readonly Deck[]
 }
 

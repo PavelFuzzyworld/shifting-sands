@@ -8,7 +8,7 @@ import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
-import { DECK_TOP, faceOf, platformAt, STALL_SCALE, TOWER_SCALE, type DressCtx, type Dressing, type SpotKind } from './villageSpots.ts'
+import { faceOf, platformAt, STALL_SCALE, type DressCtx, type Dressing, type SpotKind } from './villageSpots.ts'
 
 /** Every distinct model the dressing may place (the catalog loader needs them). `nature-pot_large` is copied as a spare, not placed. */
 export const DRESSING_MODELS: readonly string[] = [
@@ -43,7 +43,7 @@ export function dressingOf(ctx: DressCtx): Dressing {
     const [x, z] = at(a, b)
     return !ctx.colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r + gap) && !mine.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r + gap)
   }
-  /** True when local (a, b) with radius r keeps clear of every deck's square (the house, tower and stall platforms) by `gap`: the walking ramp of a deck reaches 0.4 m outside it, and a bench there would sit on the slope. */
+  /** True when local (a, b) with radius r keeps clear of every deck's square (the house and stall platforms) by `gap`: the walking ramp of a deck reaches 0.4 m outside it, and a bench there would sit on the slope. */
   const clearOfDecks = (a: number, b: number, r: number, gap = 0.7): boolean => {
     const [x, z] = at(a, b)
     return [...ctx.decks, ...out.decks].every((d) => {
@@ -66,8 +66,8 @@ export function dressingOf(ctx: DressCtx): Dressing {
   }
   const lamp = (a: number, b: number, y: number): void => { const [x, z] = at(a, b); out.lanterns.push({ x, y, z }) }
 
-  // Pennants on the four corner tower roofs (the towers stand on their platforms, Q290).
-  const tip = y0 + TOWER_SCALE * DECK_TOP + TOWER_TIP.reduce((h, m) => h + (MODEL_FOOTPRINTS[m]?.size[1] ?? 0), 0)
+  // Pennants on the four corner tower roofs (the towers stand on the sand).
+  const tip = y0 + TOWER_TIP.reduce((h, m) => h + (MODEL_FOOTPRINTS[m]?.size[1] ?? 0), 0)
   // The catalog centres every model's box on x and z, but the pennant's pole is at the model's origin, far from the box's middle (the flag streams out to +x): shift the instance so the POLE stands on the roof's tip.
   const fp = MODEL_FOOTPRINTS['flag-pennant']!, fcx = (fp.min[0]! + fp.max[0]!) / 2 * S.pennant, fcz = (fp.min[2]! + fp.max[2]!) / 2 * S.pennant
   for (const [a, b] of [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]] as const) {

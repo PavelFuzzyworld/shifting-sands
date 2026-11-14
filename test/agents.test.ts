@@ -7,12 +7,11 @@ import { dayMoments } from '../src/sim/daylight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { layoutVillage, type Village } from '../src/sim/village.ts'
 import { inShipLane, walkBlockers } from '../src/sim/villagePaths.ts'
-import { sleepersPerHouse } from '../src/sim/roofCut.ts'
 import { groundAt, villagersOf, type Villager } from '../src/sim/villagers.ts'
 
 const L = TUNING.day.length
 const CLIPS = [...CREW_CLIPS, 'walk', 'die']
-/** A person out in the open (not inside a house, where the roof hides her): what the walking invariants are about. */
+/** A person out in the open (not inside a house, where she lies on a bed and is skipped by the walking checks): what the walking invariants are about. */
 const out = (p: { visible: boolean; house?: number }): boolean => p.visible && p.house === undefined
 const DAY = 3
 const noon = (d = DAY): number => d * L + dayMoments().noon
@@ -271,15 +270,15 @@ describe('agents: the villager invariants (carried over from the clock-driven vi
 
 describe('beds (Q291)', () => {
   const seeds = Array.from({ length: 30 }, (_, i) => i + 1)
-  it('every house has two beds standing inside its footprint at deck height, and every roof belongs to a house', () => {
+  it('every house has two beds standing inside its footprint at deck height, and no roof is ever hidden (every house has its roof placement)', () => {
     for (const seed of seeds) {
       const v = layoutVillage(seed)
-      expect(v.roofs.length, `seed ${seed}`).toBe(v.houses)
-      for (const r of v.roofs) { expect(r.model).toBe('structure-roof'); expect(v.placements).toContain(r) }
+      const roofs = v.placements.filter(p => p.model === 'structure-roof') // house order
+      expect(roofs.length, `seed ${seed}`).toBe(v.houses)
       const inHouse = v.beds.filter(b => b.house >= 0)
       expect(inHouse.length).toBe(2 * v.houses)
       for (const b of inHouse) {
-        const r = v.roofs[b.house]!, dx = b.x - r.x, dz = b.z - r.z, c = Math.cos(r.yaw), s = Math.sin(r.yaw)
+        const r = roofs[b.house]!, dx = b.x - r.x, dz = b.z - r.z, c = Math.cos(r.yaw), s = Math.sin(r.yaw)
         const mx = dx * c - dz * s, mz = dx * s + dz * c // in the house's own axes (+X is (cos, -sin), +Z is (sin, cos))
         expect(Math.abs(mx) + 0.335, `seed ${seed} bed ${b.id}`).toBeLessThanOrEqual(1.25) // the bed is 0.67 m wide, 1.5 m long, the house 2.5 m square
         expect(Math.abs(mz) + 0.75).toBeLessThanOrEqual(1.25)
@@ -348,7 +347,7 @@ describe('beds (Q291)', () => {
     expect([q0.x, q0.z]).toEqual([door.x, door.z])
     expect(q0.house).toBeUndefined() // at the door: still outside
     expect(q1.clip.name).toBe('walk'); expect(q1.house).toBe(b.house)
-    expect(q1.lying).toBeUndefined(); expect(sleepersPerHouse(w.v.roofs.length, [q1])[b.house]).toBe(1) // walking in counts for the roof cut
+    expect(q1.lying).toBeUndefined()
     expect(q2.lying).toBe(true)
     expect(Math.hypot(q1.x - (door.x + b.x) / 2, q1.z - (door.z + b.z) / 2)).toBeLessThan(0.01)
   })

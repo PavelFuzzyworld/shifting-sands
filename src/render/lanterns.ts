@@ -59,6 +59,6 @@ export function drawLanterns(t: number): void {
 }
 
 /** The lights, for tests / debugging: how many are on. */
-export const lightsOn = (): number => lights.filter((l) => l.intensity > 0).length
+export const lightsOn = (): number => { let n = 0; for (const l of lights) if (l.intensity > 0) n++; return n }
 /** Drops the light objects (a scene change keeps them; this is for a full reset). */
 export function resetLanterns(): void { for (const l of lights) l.destroy(); lights = []; all_ = [] }

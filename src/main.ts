@@ -3,7 +3,7 @@
 import {
   Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
   gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseDeltaScreen, mouseIsDown, mouseWheel,
-  setGamepadDirectionEmulateStick, setTouchInputEnable, gamepadPrimary, render3D, vec2, vec3, setShowSplashScreen,
+  setGamepadDirectionEmulateStick, setTouchInputEnable, gamepadPrimary, render3D, vec2, vec3, setShowSplashScreen, setCanvasPixelRatio,
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { mouseLookTurn } from './input/mouseLook.ts'
@@ -15,6 +15,11 @@ import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
 import { setupPostFx, updatePostFx } from './render/postFx.ts'
 import { aoActive } from './sim/ambientOcclusion.ts'
+import { CAPS, LADDER, PRESET_LEVEL, capsDiffer, capsFor, levelReduces, modeSwitch, nextBurn, pixelRatioFor, qualityHud, qualityLabel, qualityToast, savedQuality, type QualityMode } from './sim/quality.ts'
+import { feed, likelyCause, newPerf, noteDiscontinuity, setMode, snapshot, windowStats, type FrameCtx, type FrameSample, type PerfEvent, type PerfState } from './sim/perf.ts'
+import { burn, deviceInfo, hasGpuTimer, installProbeEnd, installProbeStart, lap, lapSkip, probe, probeAfter3D, updateBegin, updateEnd } from './render/perfProbe.ts'
+import { torchesOn } from './render/torches.ts'
+import { setForestInteriorKeep } from './sim/forests.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
 import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
@@ -44,11 +49,13 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, to
 import { drawWorldMap } from './ui/map.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { clearFelled, clearProgress, clearRescued, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescued, saveRescued, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails } from './mapStore.ts'
+import { loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescued, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescued, saveRescued, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails } from './mapStore.ts'
 import { freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { keepSelection, menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
 import { drawPauseMenu } from './ui/pauseMenu.ts'
+import { createPerfPanel, type PerfPanel } from './ui/perfPanel.ts'
+import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
 import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
@@ -62,8 +69,7 @@ import { buildCharacterView, loadCharacterModels, type CharacterRequest, type Ch
 import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement } from './sim/crew.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
-import { villagersOf, type Villager, type VillagerPose } from './sim/villagers.ts'
-import { roofsCut, sleepersPerHouse } from './sim/roofCut.ts'
+import { villagersOf, type Villager } from './sim/villagers.ts'
 import { cropPlacements, stageOf } from './sim/gardens.ts'
 import type { Placed, Village } from './sim/village.ts'
 import { DRESSING_MODELS } from './sim/villageDressing.ts'
@@ -108,6 +114,8 @@ let SEED = SCENE ? SCENE.seed : BASE_SEED
 /** The villages: free sailing has the whole bounded world, `village-home` only the home village, the scenes near the origin none.
  *  The villages' collision hash and pads are built for all of them at once; their models (instanced sets) only while the ship is near. */
 let world: World | undefined
+/** The performance monitor (Q294, src/sim/perf.ts), made below once the devices exist; setVillage (a world change) tells it about the discontinuity. */
+let perf: PerfState | undefined
 let colliders: ColliderHash | undefined
 let catalog: Catalog | undefined
 const villageSets = new Map<number, PropSets>()
@@ -194,6 +202,7 @@ function saveFelledNow(): void {
   if (persistent && world && felledDirty) { if (saveFelled(world.seed, felled)) felledDirty = false; felledSaveT = 0 }
 }
 function setVillage(sc: Scene | undefined, buildSets = true): void {
+  if (perf) noteDiscontinuity(perf, performance.now() / 1000) // a world change builds a lot at once: those frames decide nothing
   saveMap(true, false) // the world being left (a rebuild or a scene switch); its trails are saved below only if the next world is another one
   for (const ps of villageSets.values()) ps.destroy()
   for (const st of cropState.values()) st.ps.destroy()
@@ -264,7 +273,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
 /** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
 function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   if (!propStream || !catalog) return
-  const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled)
+  const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled, CAPS.propLoadRange)
   for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
   for (const t of built) if (t.props.length || t.stumps.size) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, [...t.props, ...t.mounds, ...t.stumps.values()])) }
 }
@@ -321,22 +330,6 @@ function strandedMarks(): { x: number; z: number }[] {
 const outcropMarks = (): { x: number; z: number }[] => (outcropFolk.length ? exploredOutcrops(SEED, explored) : [])
 /** The posts of the forests whose fog cell has been explored (Q289 slice C), for the minimap and the world map. */
 const forestMarks = (): { x: number; z: number }[] => (forestFolk.length ? exploredForestPosts(SEED, explored) : [])
-/** The roofs cut away at each village (Q291): the set cut now and the prop set it was applied to (a rebuilt set starts with every roof on). */
-const roofState = new Map<number, { ps: PropSets; cut: Set<number> }>()
-/** Cuts the roofs of the houses of village `vi` that have sleepers and the camera near (src/sim/roofCut.ts), shows the others, and returns the set cut. */
-function updateRoofs(vi: number, v: Village, poses: readonly VillagerPose[], cam: { x: number; z: number }): ReadonlySet<number> {
-  const ps = villageSets.get(vi)
-  const st = roofState.get(vi)
-  const prev = st && st.ps === ps ? st.cut : new Set<number>()
-  const sleepers = sleepersPerHouse(v.roofs.length, poses) // (those walking in count too: a pose has `house` once she is through the wall, lying or not)
-  const B = TUNING.beds
-  const cut = roofsCut(prev, v.roofs, sleepers, cam, B.roofCutNear, B.roofCutFar)
-  if (ps) {
-    v.roofs.forEach((r, i) => { const was = prev.has(i), now = cut.has(i); if (was && !now) ps.show(r); else if (!was && now) ps.hide(r) })
-    roofState.set(vi, { ps, cut })
-  }
-  return cut
-}
 /** The crops of each village's garden (Q292): the instanced plants of every cell at every stage (all hidden), and the stage each cell shows now; built while the village's models are alive, destroyed with them. */
 const cropState = new Map<number, { ps: PropSets; placed: Placed[][][]; stage: number[] }>()
 function updateCrops(vi: number, v: Village, gs: { growth: number[] } | undefined): void {
@@ -361,6 +354,7 @@ function updateGardens(): void {
 function updateCharacters(dt: number): void {
   if (!characterView) return
   const C = TUNING.characters, cam3 = render3D.camera.pos
+  const range = Math.min(C.range, CAPS.charRange) // the quality ladder (Q294) can shorten it
   swingT = Math.max(0, swingT - dt)
   swingCool = Math.max(0, swingCool - dt)
   if (sim.impact > C.attackImpact && swingCool <= 0) { swingT = 0.5; swingCool = C.attackCooldown }
@@ -372,36 +366,35 @@ function updateCharacters(dt: number): void {
   for (const site of strandedList) { // the travellers still waiting at their camps (and the one walking to the hull)
     if (rescuedSet.has(site.id)) continue
     if (boarding?.id === site.id) { const b = boardingPose(site, { ...pose, vx: sim.vx, vz: sim.vz }, boarding.t); reqs.push({ key: `stranded:${site.id}`, model: site.model, x: b.x, y: b.y, z: b.z, rotX: 0, rotY: b.rotY, rotZ: 0, clip: b.clip }); continue }
-    if (Math.hypot(site.x - cam3.x, site.z - cam3.z) > C.range + 30) continue
+    if (Math.hypot(site.x - cam3.x, site.z - cam3.z) > range + 30) continue
     const a = strandedClip(site, sim, simTime, night)
     reqs.push({ key: `stranded:${site.id}`, model: site.model, x: site.x, y: site.y, z: site.z, rotX: 0, rotY: a.rotY, rotZ: 0, clip: a.clip })
   }
   for (const it of fleetItems) {
-    if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > C.range + 30) continue
+    if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30) continue
     for (const m of crewOf(it.hull, it.id, SEED)) reqs.push({ key: `${it.id}:${m.index}`, model: m.model, ...crewPlacement(it.p, m), clip: crewAnimation(m, it.id, simTime) })
   }
   if (world) { // the villagers (Q274 slice 2, agents Q293): only of the villages whose centre is near the camera; the view keeps the nearest 24 of crews and villagers together
     const tod = ghostClock()
     for (let vi = 0; vi < world.villages.length; vi++) {
       const v = world.villages[vi]!.village, sv = agents.villages[vi]
-      if (!sv || Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > C.range + 60) continue
+      if (!sv || Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > range + 60) continue
       const people = agentPeople[vi]!
       const poses = sv.agents.map((a, i) => agentPose(a, people[i]!, v, tod, sv.acc)) // (acc: the part of a tick not run yet, walked in advance so the view is smooth)
-      const cut = updateRoofs(vi, v, poses, cam3)
-      for (const q of poses) { // somebody inside a house is drawn only while its roof is cut away; people out on a mat always
-        if (!q.visible || (q.house !== undefined && !cut.has(q.house))) continue
+      for (const q of poses) { // sleepers inside a house are drawn like everybody else: the house is an open pavilion under a flat slab (Q291)
+        if (!q.visible) continue
         reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip, lying: q.lying, hold: q.hold })
       }
     }
   }
   outcropFolk.forEach((ctx, oi) => { // the rock villages' people (Q286 slice C): only the outcrops near the camera; the view keeps the nearest 24 of all together
     const sv = agents.outcrops?.[oi]
-    if (!sv || Math.hypot(ctx.o.x - cam3.x, ctx.o.z - cam3.z) > C.range + 60) return
+    if (!sv || Math.hypot(ctx.o.x - cam3.x, ctx.o.z - cam3.z) > range + 60) return
     sv.agents.forEach((a, i) => { const q = inhabitantPose(a, ctx.people[i]!, ctx, ghostClock(), sv.acc); reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip }) })
   })
   forestFolk.forEach((ctx, fi) => { // the people on the forests' posts (Q289 slice C): only the forests near the camera; they face a ship within TUNING.forests.watchRange
     const sv = agents.forests?.[fi]
-    if (!sv || Math.hypot(ctx.f.x - cam3.x, ctx.f.z - cam3.z) > C.range + ctx.f.rMax) return
+    if (!sv || Math.hypot(ctx.f.x - cam3.x, ctx.f.z - cam3.z) > range + ctx.f.rMax) return
     sv.agents.forEach((a, i) => { const q = folkPose(a, ctx.people[i]!, ctx, sim); reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip }) })
   })
   characterView.update(reqs, cam3.x, cam3.z)
@@ -731,15 +724,17 @@ async function gameInit(): Promise<void> {
     window.addEventListener('pointerup', (e) => { if (!asked && e.pointerType === 'touch') { asked = true; goFullscreen() } })
   }
   touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble(), onGesture: tiltGesture })
+  installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
   render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns(); vesselLights?.draw(simTime); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
-  render3D.shadowMapSize = TUNING.render.shadowMapSize
   render3D.shadowBias = TUNING.render.shadowBias
   render3D.shadowSoftness = TUNING.render.shadowSoftness
+  applyRenderCaps() // shadows, map size and range, canvas pixel ratio under the quality caps (at level 0 exactly TUNING's values)
   setupPostFx() // ambient occlusion + the bloom (one post pass)
+  installProbeEnd(perfFrame) // frame end mark: after the post pass plugin
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
@@ -790,13 +785,21 @@ async function gameInit(): Promise<void> {
   closeMap()
   applySettings() // after the tuning panel's saved values: the pause menu's settings win (invert look, rumble, controls panel)
   rebuildWorld() // saved panel values (terrain, village pad) were applied at registration: rebuild so the world matches them
+  const burnMs = Number(PARAMS.get('burn')) // ?burn=N: busy-wait N ms a frame (slow frames on demand, for testing the quality monitor); after the panel's saved values so the URL wins
+  if (burnMs > 0) TUNING.perf.burnMs = Math.min(40, burnMs)
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
+    /** For screenshots (Q294): open the performance report panel / set the monitor's level and mode (as the Quality row does). */
+    openReport,
+    setQualityLevel: (n: number) => { if (perf) { perf.level = n; applyQualityCaps() } },
+    setQuality: (m: QualityMode) => setSettings({ ...settings, quality: m }),
+    perfLevel: () => perf?.level,
+    quality: () => ({ mode: perf?.mode, level: perf?.level, setting: settings.quality }),
     /** For checks: the sand trails (chunks holding furrows, the furrow strength at a point) and a forward time scrub of `s` play seconds. */
     trails: () => ({ chunks: trails.chunks.size, at: (x: number, z: number) => trailAt(trails, x, z) }),
     scrubTrails: (s: number) => advanceTrails(trails, s),
-    /** For screenshots (tools/screenshots.mjs `beds`): the home village's beds (house index, position) and how many roofs are cut now. */
-    beds: () => world ? { beds: world.villages[0]!.village.beds.map((b) => ({ house: b.house, x: b.x, y: b.y, z: b.z })), cut: [...(roofState.get(0)?.cut ?? [])], lying: (agents.villages[0]?.agents ?? []).filter((q) => q.goal === 'sleep' && q.from === q.to).length } : undefined,
+    /** For screenshots (tools/screenshots.mjs `beds`): the home village's beds (house index, position). */
+    beds: () => world ? { beds: world.villages[0]!.village.beds.map((b) => ({ house: b.house, x: b.x, y: b.y, z: b.z })), lying: (agents.villages[0]?.agents ?? []).filter((q) => q.goal === 'sleep' && q.from === q.to).length } : undefined,
     /** For screenshots (tools/screenshots.mjs `garden`): the home village's garden (world positions of cells and the gate), its growth state and what the agents there are doing; `gardenSet` sets the growth of every cell (a debug hook). */
     garden: () => { const g = world?.villages[0]?.village.garden, gs = agents.villages[0]?.garden; return g ? { x: g.x, y: g.y, z: g.z, gate: g.gate, cells: g.cells.map((c) => ({ x: c.x, z: c.z, crop: c.crop })), growth: gs?.growth, tended: gs?.tended, goods: gs?.goods, shipped: gs?.shipped, goals: (agents.villages[0]?.agents ?? []).map((q) => `${q.goal}${q.carry ? '+' + q.carry : ''}`), people: (agents.villages[0]?.agents ?? []).map((q, i) => { const w = agentPose(q, agentPeople[0]![i]!, world!.villages[0]!.village, ghostClock(), 0); return { goal: q.goal, carry: q.carry, clip: w.clip.name, x: w.x, y: w.y, z: w.z } }) } : undefined },
     gardenSet: (growth: number[]) => { const gs = agents.villages[0]?.garden; if (gs) growth.forEach((x, i) => { gs.growth[i] = x }) },
@@ -868,6 +871,8 @@ let stopLog = 0
 /** Player settings (src/settings.ts): rumble on / off and strength, invert look, controls panel. Changed by the pause menu, Circle / X (rumble) and Triangle / R3 / C (panel). */
 let settings: Settings = loadSettings()
 const menu = newMenu()
+/** The menu layout for the rows shown now (the report row comes and goes). */
+const menuLay = (touch = touchWidgets()): ReturnType<typeof menuLayout> => menuLayout(mainCanvasSize.x, mainCanvasSize.y, touch, touchDom?.layout().scale ?? 1, menuItems(touch, reportAvail()).length)
 let menuListPrev = menuItems(false) // the row list the selection index refers to
 /** Rumble strength (percent) times the tuning master gain, while the window is in front. */
 const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
@@ -882,7 +887,9 @@ function setSettings(next: Settings): void {
   haptics.scale = hapticsScale()
   if (next.rumbleOn && next.rumbleStrength !== prev.rumbleStrength) rumblePulse(0.6, 0.6, 180) // lets the player feel the new strength (also while paused)
   if (!prev.tiltSteering && next.tiltSteering) void enableTilt()
-  if (JSON.stringify(prev) !== JSON.stringify(next)) saveSettings(next)
+  qualitySaved = savedQuality(prev.quality, next.quality, qualitySaved)
+  if (next.quality !== prev.quality) applyQualityMode(next.quality) // (a URL ?quality= override stops here: the player has chosen)
+  if (JSON.stringify(prev) !== JSON.stringify(next)) saveSettings({ ...next, quality: qualitySaved }) // (a URL ?quality= override is never written)
 }
 const applySettings = (): void => setSettings({ ...settings })
 /** Tilt steering (src/input/tilt.ts): the neutral pose is wherever the phone is when it is switched on and each time the game resumes. */
@@ -891,7 +898,7 @@ let tiltDom: ReturnType<typeof installTilt> | undefined
 /** A finger lifted (a user gesture): where iOS may be asked for the motion permission, when tilt is saved as on or this tap hits the pause menu's Tilt row (the row's own toggle runs a frame later, outside the gesture). */
 function tiltGesture(x: number, y: number): void {
   if (!tiltDom?.needsGesture() || !touchDom) return
-  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLayout(mainCanvasSize.x, mainCanvasSize.y, true, touchDom.layout().scale), mainCanvasSize.x, x, y); return t.kind === 'row' && menuItems(true)[t.row] === 'tilt' })()
+  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLay(), mainCanvasSize.x, x, y); return t.kind === 'row' && menuItems(true, reportAvail())[t.row] === 'tilt' })()
   if (settings.tiltSteering || onRow) void enableTilt()
 }
 async function enableTilt(): Promise<void> {
@@ -932,7 +939,7 @@ function rumblePulse(strong: number, weak: number, ms: number): void {
 }
 window.addEventListener('blur', stopRumble)
 window.addEventListener('gamepadconnected', stopRumble)
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stopRumble(); pause.paused = true; saveMap() } }) // a hidden tab pauses the game (and saves the map)
+document.addEventListener('visibilitychange', () => { perfSkip = true; if (document.hidden) savePerfNow(); if (perf) noteDiscontinuity(perf, performance.now() / 1000); if (document.hidden) { stopRumble(); pause.paused = true; saveMap() } }) // a hidden tab pauses the game (and saves the map)
 window.addEventListener('pagehide', () => saveMap())
 
 /** Touch controls (Q251 stage 1, src/input/touch.ts): the widgets show only while the last input was a touch; pad or keys hide them, a touch brings them back. */
@@ -944,8 +951,107 @@ let touchOut: TouchOut = consumeTouch(touch)
 window.addEventListener('keydown', (e) => { if (isGameKey(e.code)) useDevice(devices, 'keys', touch) }) // not volume / media / modifier keys
 const touchWidgets = (): boolean => touchShown(devices)
 
+// --- Performance monitor and quality levers (Q294; src/sim/perf.ts decides, src/sim/quality.ts holds the ladder, src/render/perfProbe.ts measures) ---
+/** ?quality=high|medium|low|auto forces a quality mode for testing (a debug override of the Quality setting): it holds from the start and is never saved; the player choosing a mode in the pause menu replaces it. */
+const QUALITY_PARAM = PARAMS.get('quality')
+const urlQuality: QualityMode | undefined = QUALITY_PARAM === 'high' || QUALITY_PARAM === 'medium' || QUALITY_PARAM === 'low' || QUALITY_PARAM === 'auto' ? QUALITY_PARAM : undefined
+let qualitySaved: QualityMode = settings.quality // what is written to localStorage while a URL override is active
+if (urlQuality) settings = { ...settings, quality: urlQuality }
+const qualityMode: QualityMode = settings.quality
+/** The canvas pixel ratio the game draws at with no cap. The engine's own default is 1 (NOT the device ratio), so that is today's look and the ladder's pixel-ratio steps change nothing until this is the device ratio: ?dpr=device tries that (what the steps are for). */
+const DPR_BASE = PARAMS.get('dpr') === 'device' ? window.devicePixelRatio || 1 : 1
+let pixelRatioApplied = 1 // what the engine is set to now (its default)
+let forestKeepApplied = 1
+const perfSaved = loadPerfSave() // (the level a fixed mode leaves in the save is what auto resumes from)
+const perfBudget = (): number => (touchWidgets() ? TUNING.perf.budgetTouch : TUNING.perf.budgetDesktop)
+perf = newPerf({ budgetMs: perfBudget(), mode: qualityMode, level: qualityMode === 'auto' ? perfSaved?.level ?? 0 : PRESET_LEVEL[qualityMode], failed: perfSaved?.failed ?? {}, history: perfSaved?.history })
+let perfAutoLevel = perfSaved?.level ?? 0 // the level auto resumes at after a fixed mode
+Object.assign(CAPS, capsFor(perf.level))
+let qualityReduced = levelReduces(perf.level, DPR_BASE) // some effective cap is really lower than at level 0 (a pixel-ratio step does nothing while the base ratio is 1): the HUD label and the toasts care
+if (CAPS.forestInteriorKeep !== forestKeepApplied) { forestKeepApplied = CAPS.forestInteriorKeep; setForestInteriorKeep(forestKeepApplied) } // (before the first tile is laid out)
+/** The caps that live in the 3D renderer and the canvas: shadows (on, map size, range) and the pixel ratio (only touched when it changes). Level 0 = TUNING's own values. */
+function applyRenderCaps(): void {
+  render3D.shadows = CAPS.shadows
+  render3D.shadowMapSize = Math.min(TUNING.render.shadowMapSize, CAPS.shadowMapSize)
+  render3D.shadowRange = Math.min(TUNING.render.shadowRange, CAPS.shadowRange)
+  const r = pixelRatioFor(DPR_BASE, CAPS.dprMax)
+  if (r !== pixelRatioApplied) { pixelRatioApplied = r; setCanvasPixelRatio(r) }
+}
+/** Copies the current level's caps into CAPS and applies the ones that need an action (forest thinning, shadows, pixel ratio). */
+function applyQualityCaps(): boolean {
+  if (!perf) return false
+  const next = capsFor(perf.level)
+  const changed = capsDiffer(CAPS, next, DPR_BASE) // false for a step that changes nothing the player gets (the pixel ratio step while the base ratio is 1)
+  Object.assign(CAPS, next)
+  qualityReduced = levelReduces(perf.level, DPR_BASE)
+  if (CAPS.forestInteriorKeep !== forestKeepApplied) { forestKeepApplied = CAPS.forestInteriorKeep; setForestInteriorKeep(forestKeepApplied) }
+  applyRenderCaps()
+  return changed
+}
+/** Writes the monitor's memory (the level AUTO is at, never a fixed mode's preset; the barred levels; the history). Also on a timer and when the page is hidden, so a reload keeps the backoff. */
+const savePerfNow = (): void => { if (perf) { const sn = snapshot(perf); savePerfSave({ level: perf.mode === 'auto' ? sn.level : perfAutoLevel, failed: sn.failed, history: sn.history }) } }
+window.addEventListener('pagehide', savePerfNow)
+/** A report is ready (once per session, from the monitor): the pause menu offers 'Send performance report'; a toast says so once. debug mode or ?perfreport offers it at any time (testing). */
+let reportReady = false
+let debugSeen = false // debug mode (L1 / `) was held at some point this session: the report row stays available then (a latch, so the menu rows do not change while L1 is held)
+const reportAvail = (): boolean => reportReady || debugSeen || PARAMS.has('perfreport')
+/** The monitor moved the level: copy the caps, apply the ones that need an action, tell the player, remember it. */
+function onPerfEvent(ev: PerfEvent): void {
+  if (!perf) return
+  if (ev.kind === 'reportReady') { reportReady = true; toast = 'Performance report ready: see the pause menu'; toastT = 4; return }
+  if (applyQualityCaps()) { toast = qualityToast(ev); toastT = 3 } // (a step that changes nothing visible says nothing)
+  if (perf.mode === 'auto') { perfAutoLevel = perf.level; savePerfNow() }
+}
+/** The Quality setting changed (the pause menu row): fixed modes jump to their level and never move; auto resumes at the level it had and the monitor moves it again. */
+function applyQualityMode(mode: QualityMode): void {
+  if (!perf) return
+  const sw = modeSwitch(perf, perfAutoLevel, mode)
+  perfAutoLevel = sw.autoLevel
+  setMode(perf, mode, sw.level, performance.now() / 1000)
+  applyQualityCaps()
+  if (mode === 'auto') savePerfNow()
+  toast = `Quality: ${qualityLabel(mode, perf.level).toLowerCase()}`
+  toastT = 2.5
+}
+/** One reused sample and context (no per-frame allocation): filled by perfFrame at the end of every drawn frame. */
+const perfCtx: FrameCtx = { key: '', chunks: 0, propTiles: 0, chars: 0, lights: 0, torches: 0, particles: 0, ships: 0, draws: 0 }
+const perfSample: FrameSample = { t: 0, dt: 0, cpu: 0, phases: probe.phases, ctx: perfCtx, measured: false }
+let perfFrames = 0
+let perfSkip = true // the first frame after a start or a tab switch is not fed (its dt spans the gap)
+let perfDebug = '' // the debug overlay's quality line, rebuilt twice a second while the debug text is on
+/** The place key for the per-place percentiles: the scene, or biome / day or night (/ village near one). Rebuilt twice a second. */
+const perfKey = (): string => SCENE ? SCENE.name : `${dominantBiome(SEED, sim.x, sim.z)}/${daylight.night > 0.5 ? 'night' : 'day'}${aliveVillages.size ? '/village' : ''}`
+function perfFrame(): void {
+  if (!perf) return
+  perfFrames++
+  if (perfFrames % 1800 === 0) savePerfNow() // about every 30 s: the barred levels survive a reload
+  if ((perfFrames & 31) === 1) { perfCtx.key = perfKey(); perfCtx.lights = lightsOn() + shipLightsOn(); perf.budget = perfBudget() }
+  if (perfSkip) { perfSkip = false; return }
+  const f = perfSample
+  f.t = probe.t; f.dt = probe.dt; f.cpu = probe.cpu
+  f.gpu = Number.isNaN(probe.gpu) ? undefined : probe.gpu
+  f.measured = probe.dt > 0 && !pause.paused && !pause.map && !document.hidden
+  perfCtx.chunks = chunks.size; perfCtx.propTiles = propStream?.tiles.size ?? 0; perfCtx.chars = characterView?.alive() ?? 0
+  perfCtx.torches = torchesOn(); perfCtx.particles = shipFx?.particleCount() ?? 0; perfCtx.ships = fleetItems.length; perfCtx.draws = probe.draws
+  const ev = feed(perf, f)
+  if (ev) onPerfEvent(ev)
+  if ((perfFrames & 31) === 2 && (showDebug || showControlsDebug)) {
+    const w = windowStats(perf), c = likelyCause(perf)
+    perfDebug = `quality ${perf.level}/${LADDER.length} (${perf.mode}${perf.frozen ? ', frozen' : ''})   p95 ${w.p95.toFixed(1)} ms of ${perf.budget.toFixed(1)}   cpu p95 ${w.cpuP95.toFixed(1)}   gpu ${hasGpuTimer() ? probe.gpu.toFixed(1) : 'n/a'}   draws ${probe.draws}   cause ${c ? `${c.text} [${c.confidence}]` : '-'}`
+  }
+}
+
 /** What the pad and keys are doing, as the logical controls of src/input/controlMode.ts (the physical-to-logical table lives here, the rules there). */
 const held = new Set<Ctl>(), pressed = new Set<Ctl>()
+/** The performance report panel (src/ui/perfPanel.ts), built on first use. */
+let perfPanel: PerfPanel | undefined
+const currentPadFamily = (): ReturnType<typeof padFamilyOf> | null => (FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null)
+/** Pause menu row 'Send performance report': shows the whole report text in the panel; the player decides what happens to it (nothing is sent by the game). */
+function openReport(): void {
+  if (!perf) return
+  perfPanel ??= createPerfPanel()
+  perfPanel.open(formatReport(snapshot(perf), deviceInfo(touchWidgets())), currentPadFamily(), touchWidgets())
+}
 function readControls(): Frame {
   held.clear()
   pressed.clear()
@@ -964,7 +1070,7 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { mapOpen: pause.map, paused: pause.paused, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { mapOpen: pause.map, report: perfPanel?.isOpen() ?? false, paused: pause.paused, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let showControlsDebug = false // the controls panel shows the debug rows while debug mode is held
@@ -974,20 +1080,31 @@ function updateShipLanternsNow(dt: number): void {
   updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, daylight.night, dt)
 }
 
-function gameUpdate(): void {
+/** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
+function gameUpdate(): void { updateBegin(); gameUpdateBody(); updateEnd() }
+function gameUpdateBody(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   const act = decide(readControls())
   showControlsDebug = act.mode === 'debug' || forceDebugView
+  if (act.mode === 'debug') debugSeen = true
+  if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); toast = TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off'; toastT = 2 } // D-pad up / U in debug mode (Q294)
+  if (perfPanel?.isOpen()) { // the report panel (Cross = email link, Square = copy, Circle = close; its keys and buttons act on it directly)
+    if (act.report.email) perfPanel.email(true)
+    if (act.report.copy) perfPanel.copy(true)
+    if (act.report.close || perfPanel.takeClose()) perfPanel.hide()
+  }
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`), info (Share / I).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false)
-  updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)))
+  updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
+  lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
   for (const s of strandedList) if (!rescuedSet.has(s.id) && Math.hypot(s.x - sim.x, s.z - sim.z) < 600) { const f = s.camp[0]!; fireGlows.push({ x: f.x, y: s.y + 0.3, z: f.z }) } // an unrescued camp's fire is a night signal; a rescued one stays cold
   updateLanterns(fireGlows.length ? [...lanternPoints, ...fireGlows] : lanternPoints, lanternVillages, sim.x, sim.z, daylight.night)
   setNightLevel(lanternLevel(daylight.night)) // the fleet's lit windows
   vesselLights?.update(lightVessels(), sim.x, sim.z, daylight.night)
+  lap('lights')
   toastT = Math.max(0, toastT - 1 / 60)
   if (act.toggleFreeze) { toast = freezeToast(toggleFreeze(freeze)); toastT = 2 } // Cross / B in debug mode
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
@@ -995,11 +1112,12 @@ function gameUpdate(): void {
   // Pause: Options / P (not Esc: the LittleJS debug overlay owns it in dev builds). Nothing moves, no rumble; the controls panel is shown while paused.
   if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; toast = 'Turn the phone sideways'; toastT = 4 } // once
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
-  { const items = menuItems(touchWidgets()); if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c)
+  { const items = menuItems(touchWidgets(), reportAvail()); if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c)
   if (act.mode === 'menu') {
     // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
-    const tap = touchOut.menuTap && touchDom ? menuPick(menuLayout(mainCanvasSize.x, mainCanvasSize.y, true, touchDom.layout().scale), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y) : undefined
-    const r = stepMenu(menu, tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? tap.side : 1 } : act.menu, settings, menuItems(touchWidgets()))
+    const tap = touchOut.menuTap && touchDom ? menuPick(menuLay(true), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y) : undefined
+    const r = stepMenu(menu, tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? tap.side : 1 } : act.menu, settings, menuItems(touchWidgets(), reportAvail()))
+    if (r.report) openReport()
     if (r.fullscreen) toggleFullscreen()
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
@@ -1043,13 +1161,18 @@ function gameUpdate(): void {
   // &auto: the scene's script drives until its time is up, then the player has the ship.
   const scripted = AUTO && SCENE !== undefined && simTime < SCENE.seconds
   const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
+  lapSkip() // (the toast, menu, settings and map handling above belongs to no phase)
   updateTraffic(wdt)
+  lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
+  lap('agents')
   updateGhost(wdt)
+  lap('traffic')
   stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
   simTime += wdt
   fellBroken()
   tickRegrow(wdt) // 0 while frozen: the palms wait too
+  lap('ship')
   // A hit: rumble in proportion to how hard (scrapes along a wall are quiet), at most one every quarter second.
   const hit = hitPulse(sim.impact, feelT, hitState, haptics.muted)
   if (hit) rumblePulse(hit.strong, hit.weak, hit.ms)
@@ -1060,10 +1183,13 @@ function gameUpdate(): void {
   updateStranded(act.interact)
   updateGardens()
   updateCharacters(1 / 60)
+  lap('chars')
   const fv = fxVessels()
   shipFx?.update(fv, 1 / 60, windNow())
+  lap('fx')
   if (paintTrails(trails, fv, wdt)) trailsDirty = true
   trailView?.update()
+  lap('trails')
   {
     // Sails and flags follow the wind as seen from the ship.
     const w = windNow(), [fx, fz] = forward(sim.heading)
@@ -1091,14 +1217,17 @@ function gameUpdate(): void {
   haptics.update()
   updateTweakables()
   render3D.shadowSoftness = TUNING.render.shadowSoftness // live from the T panel
-  render3D.shadowRange = TUNING.render.shadowRange
+  render3D.shadowRange = Math.min(TUNING.render.shadowRange, CAPS.shadowRange)
   render3D.shadowBias = shadowBiasFor(TUNING.render.shadowBias, TUNING.render.shadowBiasLowSun, daylight.lightDir) // the engine's bias is constant: a bit more with a low sun (long, grazing shadows speckle), the T-panel value at noon
   cam.swingDelay = TUNING.camera.swingDelay // live-tunable
   cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)
   cam.swingSmoothing = TUNING.camera.swingSmoothing
+  lapSkip() // (camera, haptics and panel work above belongs to no phase)
   updateChunks()
+  lap('chunks')
   updateVillageSets()
   updatePropSets()
+  lap('props')
   if (reveal(explored, sim.x, sim.z) > 0) { progressDirty = true; fogVersion++ }
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
@@ -1183,6 +1312,8 @@ function drawClock(W: number, H: number): void {
   const x = tl && !showDebug ? W / 2 : W - 16, align = tl && !showDebug ? 'center' : 'right'
   drawTextScreen(formatClock(dayTime), vec2(x, y), 36, new Color(c[0], c[1], c[2]), 3, BLACK, align)
   drawTextScreen(`${SCENE ? '' : `day ${dayOf(dayTime)} (${dateLabel(dayOf(dayTime) - 1)})  `}${phaseOf(tod)}`, vec2(x, y + 30), 18, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, align)
+  const ql = perf ? qualityHud(perf.mode, perf.level, qualityReduced) : null // Q294: only while the monitor has really lowered something in auto mode
+  if (ql) drawTextScreen(ql, vec2(x, y + (freeze.frozen ? 80 : 54)), 16, new Color(1, 1, 1, 0.55), 3, BLACK, align)
   if (freeze.frozen) drawTextScreen('TIME FROZEN', vec2(x, y + 56), 22, new Color(0.45, 0.85, 1), 3, BLACK, align) // debug time freeze (Cross / B + L1): stays up until toggled
 }
 
@@ -1193,10 +1324,11 @@ function drawSpeed(x: number, y: number): void {
 }
 
 /** Where a toast goes: normally near the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). */
-function toastY(W: number, H: number): number {
+function toastY(_W: number, H: number): number {
   if (!pause.paused || pause.map) return 90
-  if (touchWidgets() && touchDom) return Math.min(H - 20, (menuBounds(menuLayout(W, H, true, touchDom.layout().scale)).bottom + H) / 2)
-  return 420 * Math.max(0.5, Math.min(W / 1280, H / 720))
+  if (touchWidgets() && touchDom) return Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2)
+  const l = menuLay(false)
+  return Math.max(420 * l.s, l.top + l.count * l.rowH + 52 * l.s) // below the footer line
 }
 
 /** The hint while a stranded traveller is in reach: the Interact glyph and 'Take aboard' (pad: the south button, keyboard: E; touch shows the ABOARD button instead), or 'Slow down' when the ship is too fast. */
@@ -1208,11 +1340,13 @@ function drawBoardHint(W: number, H: number, family: ReturnType<typeof padFamily
   drawTextScreen('Take aboard', vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
 }
 
-function gameRenderPost(): void {
+/** The HUD pass, then the performance monitor's burn hook (TUNING.perf.burnMs) and the end of the 'hud' phase. */
+function gameRenderPost(): void { gameRenderPostBody(); if (TUNING.perf.burnMs > 0) burn(TUNING.perf.burnMs); lap('hud') }
+function gameRenderPostBody(): void {
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
   sampleFrame(performance.now())
   if ((showDebug || showControlsDebug) && !pause.map) drawFpsGraph(20, H - 24)
-  const family = FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null
+  const family = currentPadFamily()
   if (pause.map) {
     drawWorldMap({
       w: W, h: H, view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored,
@@ -1221,8 +1355,8 @@ function gameRenderPost(): void {
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
       stranded: strandedMarks(), outcrops: outcropMarks(), forestPosts: forestMarks(), closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
     })
-  } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen() })
-  if (!pause.map && !touchWidgets() && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused) // touch: no key / pad panel (the touch callouts come in stage 2)
+  } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), items: menuItems(touchWidgets(), reportAvail()), qualityLevel: perf?.level ?? 0 })
+  if (!pause.map && !touchWidgets() && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused, perfPanel?.isOpen() ?? false) // touch: no key / pad panel (the touch callouts come in stage 2)
   if (TUNING.ship.windEnabled && !pause.map) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
   if (!pause.map && !touchPaused) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }
@@ -1255,6 +1389,7 @@ function gameRenderPost(): void {
     `chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
+    perfDebug,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
     gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R1 reset | D-pad up/down zoom | D-pad left ship lanterns | Circle rumble off/on | Triangle controls | Options pause | touchpad map (Circle / touchpad close)  ||  hold L1 (debug): Cross freeze / unfreeze time, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | N ship lanterns | X rumble off/on | C controls | P pause | M map (M / Backspace close)  ||  hold ` (debug): B freeze / unfreeze time, L ludicrous speed, [ ] scene, , . time back/forward, I info',
@@ -1263,4 +1398,4 @@ function gameRenderPost(): void {
 }
 
 setShowSplashScreen(false)
-void engineInit(gameInit, gameUpdate, () => {}, () => {}, gameRenderPost, glyphUrls(import.meta.env.BASE_URL))
+void engineInit(gameInit, gameUpdate, () => {}, probeAfter3D, gameRenderPost, glyphUrls(import.meta.env.BASE_URL))

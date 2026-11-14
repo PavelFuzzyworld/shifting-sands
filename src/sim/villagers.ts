@@ -40,7 +40,7 @@ export interface VillagerPose {
   lying?: boolean
   /** What the person carries in the hand (Q292): a model name (a harvested crop, a crate), drawn on the right arm. */
   hold?: string
-  /** The index of the house the person is INSIDE (walked past the door, or in bed): the view draws them only while that house's roof is cut away (src/sim/roofCut.ts). */
+  /** The index of the house the person is INSIDE (walked past the door, or in bed): (drawn like everybody else: the house is an open pavilion, Q291). */
   house?: number
 }
 

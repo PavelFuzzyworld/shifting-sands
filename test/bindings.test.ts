@@ -40,6 +40,8 @@ describe('controls table', () => {
     expect(row('west').label).toMatch(/time.*back/i)
     expect(row('east').label).toMatch(/time.*forward/i)
     expect(row('share').label).toMatch(/info/i)
+    expect(row('dpad').label).toMatch(/burn/i)
+    expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/burn/i)
     expect(row('l1').label).toMatch(/debug/i)
     for (const c of [...PAD_CONTROLS, ...PAD_DEBUG_CONTROLS]) expect(c.label).not.toMatch(/\bL3\b/)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Freeze.*Ludicrous.*scene.*Time of day.*info/i)

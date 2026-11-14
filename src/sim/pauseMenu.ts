@@ -4,14 +4,19 @@ import { STRENGTH_STEP, clampStrength, type Settings } from '../settings.ts'
 import { stepLanternMode } from './shipLanterns.ts'
 import { stepAoMode } from './ambientOcclusion.ts'
 import { stepMinimapMode } from './minimapView.ts'
+import { stepQualityMode } from './quality.ts'
 
-export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'reset'
-export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'controls', 'scene', 'reset']
+export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'reset'
+export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'scene', 'reset']
 /** The touch menu adds Tilt steering and Fullscreen (they mean nothing with a pad or keys; the desktop menu is unchanged). */
-export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
-export const menuItems = (touch: boolean): readonly MenuItem[] => (touch ? TOUCH_MENU_ITEMS : MENU_ITEMS)
+export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
+/** The same lists with 'Send performance report' before Reset everything: shown only once the monitor has a report ready (or ?perfreport). Constants, so a list keeps its identity between frames. */
+const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
+export const MENU_ITEMS_REPORT: readonly MenuItem[] = withReport(MENU_ITEMS)
+export const TOUCH_MENU_ITEMS_REPORT: readonly MenuItem[] = withReport(TOUCH_MENU_ITEMS)
+export const menuItems = (touch: boolean, reportReady = false): readonly MenuItem[] => (touch ? (reportReady ? TOUCH_MENU_ITEMS_REPORT : TOUCH_MENU_ITEMS) : reportReady ? MENU_ITEMS_REPORT : MENU_ITEMS)
 
-/** The selected row's index in `to` when the list changes from `from` (the device switched while paused: the touch list has Tilt and Fullscreen rows the desktop list lacks): the same ITEM stays selected; a row that has no twin (Tilt, Fullscreen) moves to the next row that does. */
+/** The selected row's index in `to` when the list changes from `from` (the device switched while paused: the touch list has Tilt and Fullscreen rows the desktop list lacks, and the report row comes and goes): the same ITEM stays selected; a row that has no twin (Tilt, Fullscreen) moves to the next row that does. */
 export function keepSelection(sel: number, from: readonly MenuItem[], to: readonly MenuItem[]): number {
   for (let i = sel; i < from.length; i++) { const j = to.indexOf(from[i]!); if (j >= 0) return j }
   return Math.max(0, to.length - 1)
@@ -49,11 +54,13 @@ export interface MenuResult {
   resume: boolean
   /** Toggle fullscreen (the Fullscreen row; the game does it, the browser decides). */
   fullscreen: boolean
+  /** Open the performance report panel (the Send performance report row). */
+  report: boolean
 }
 
 /** One menu frame. Moving, adjusting or backing out cancels a pending confirm; Circle with a confirm pending only cancels it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false }
   const n = items.length
   if (i.pick !== undefined) { // a tap: outside resumes; a row is selected and activated (value rows: the left half lowers, the right half raises)
     if (i.pick === -1) { r.resume = true; return r }
@@ -87,16 +94,18 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, i.select ? 1 : i.adjust); break
     case 'minimapNorth': r.settings.minimapNorthUp = !s.minimapNorthUp; break
     case 'ao': r.settings.ambientOcclusion = stepAoMode(s.ambientOcclusion, i.select ? 1 : i.adjust); break
+    case 'quality': r.settings.quality = stepQualityMode(s.quality, i.select ? 1 : i.adjust); break
     case 'controls': r.settings.showControls = !s.showControls; break
     case 'tilt': r.settings.tiltSteering = !s.tiltSteering; break
     case 'fullscreen': r.fullscreen = true; break
+    case 'perfReport': if (i.select) r.report = true; break
     case 'scene': r.scene = i.select ? 1 : i.adjust; break
   }
   return r
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['strength', 'lanterns', 'minimap', 'ao', 'scene'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['strength', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
@@ -106,20 +115,21 @@ export interface MenuLayout {
   rowH: number
   /** y of the first row's text; row i of a column is at top + i * rowH, its highlight centred 4 s above that. */
   top: number
-  /** Columns (touch on a wide, short screen: two, so every row stays at least 44 CSS px tall) and the gap between them. */
+  /** Columns (touch on a wide, short screen: two or three, so every row stays at least 44 CSS px tall) and the gap between them. */
   cols: number
   gap: number
   /** Number of rows. */
   count: number
 }
 export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.cols)
-/** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px).
- *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (7 rows each, column-major, 13 rows), else one column. No title or footer. */
-export function menuLayout(w: number, h: number, touch = false, scale = 1): MenuLayout {
-  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: 28 * s, top: 92 * s, cols: 1, gap: 0, count: MENU_ITEMS.length } }
-  const count = TOUCH_MENU_ITEMS.length, cols = w >= 1.2 * h ? 2 : 1, per = Math.ceil(count / cols), s = 0.9 * scale
+/** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows shown now (the list has 12 to 15 rows: see menuItems).
+ *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (column-major), else one column. When two columns would need more than 95 % of the screen height at the minimum row height (15 rows at 800x330) or are too narrow for the longest row (under 740 CSS px wide, e.g. 667x375), THREE narrower columns with a smaller font and short labels (src/ui/pauseMenu.ts) keep every row 44 CSS px. No title or footer. */
+export function menuLayout(w: number, h: number, touch = false, scale = 1, count = touch ? TOUCH_MENU_ITEMS.length : MENU_ITEMS.length): MenuLayout {
+  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: 26 * s, top: 88 * s, cols: 1, gap: 0, count } }
+  const wide = w >= 1.2 * h
+  const cols = !wide ? 1 : Math.ceil(count / 2) * 44 * scale > 0.95 * h || w < 740 * scale ? 3 : 2, per = Math.ceil(count / cols), s = (cols === 3 ? (w < 740 * scale ? 0.62 : 0.7) : 0.9) * scale
   const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / per))
-  const gap = 16 * scale, colW = cols === 2 ? Math.min(0.46 * w, 400 * scale) : Math.min(0.9 * w, 560 * scale)
+  const gap = (cols === 3 ? 8 : 16) * scale, colW = cols === 3 ? (0.98 * w - 2 * gap) / 3 : cols === 2 ? Math.min(0.46 * w, 400 * scale) : Math.min(0.9 * w, 560 * scale)
   return { s, colW, rowH, top: h / 2 - (per * rowH) / 2 + rowH / 2 + 4 * s, cols, gap, count }
 }
 /** Centre of row `i` and its width and height. */

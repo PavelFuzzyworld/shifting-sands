@@ -342,7 +342,7 @@ if (names.includes('trails')) { // long-lasting sand trails (Q285): drive-dunes 
   console.log('trails', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
 }
-if (names.includes('beds')) { // the beds (Q291) in village-night (midnight): the village from outside (roofs on), a house with its roof cut away from above and from the side, a floor mat by the camp fire, and a close-up of a sleeper: screenshots/beds-*.png. BEDS_VIEW=yaw,pitch,dist overrides the close views (files beds-x.png)
+if (names.includes('beds')) { // the beds (Q291) in village-night (midnight): the village from outside (roofs on), a house from above and from the side (the roof is never hidden, Q291), a floor mat by the camp fire, and a close-up of a sleeper: screenshots/beds-*.png. BEDS_VIEW=yaw,pitch,dist overrides the close views (files beds-x.png)
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -352,14 +352,14 @@ if (names.includes('beds')) { // the beds (Q291) in village-night (midnight): th
   await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
   await page.evaluate(() => { window.__spike.advance(2); window.__spike.setControls(false) })
   const b = await page.evaluate(() => window.__spike.beds())
-  console.log('beds', JSON.stringify({ n: b.beds.length, lying: b.lying, cut: b.cut }))
+  console.log('beds', JSON.stringify({ n: b.beds.length, lying: b.lying }))
   const house = b.beds.find((q) => q.house >= 0), mat = b.beds.find((q) => q.house < 0)
   const shots = [['outside', { x: house.x, y: 0, z: house.z }, [Math.PI, 0.4, 60]], ['house-high', house, [0.3, 1.1, 7]], ['house-side', house, [0.8, 0.5, 5.5]], ...(mat ? [['mat', mat, [0.5, 0.45, 5]]] : [])]
   for (const [label, f, v0] of shots) {
     const v = process.env.BEDS_VIEW && label !== 'outside' ? process.env.BEDS_VIEW.split(',').map(Number) : v0
     await page.evaluate(([f, v]) => { window.__spike.focus(f.x, f.y + 0.6, f.z); window.__spike.view(...v) }, [f, v])
     await page.waitForTimeout(2500)
-    console.log(label, 'cut', JSON.stringify((await page.evaluate(() => window.__spike.beds())).cut), 'characters', await page.evaluate(() => window.__spike.characters()))
+    console.log(label, 'characters', await page.evaluate(() => window.__spike.characters()))
     await page.screenshot({ path: process.env.BEDS_VIEW ? `screenshots/beds-x-${label}.png` : `screenshots/beds-${label}.png` })
   }
   console.log('beds', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')

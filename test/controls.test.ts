@@ -4,8 +4,8 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number } = {}): Frame =>
-  ({ mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number } = {}): Frame =>
+  ({ mapOpen: o.map ?? false, report: o.report, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
   it('pause screen: Circle resumes (does not toggle rumble), X still toggles rumble, Options resumes', () => {
@@ -39,6 +39,14 @@ describe('control modes', () => {
     expect(d({ pressed: ['controls'] }).toggleControls).toBe(true) // R3 / C still work
     expect(d({ pressed: ['resetCamera'] }).resetCamera).toBe(false)
     expect(d({ pressed: ['rumble'] }).toggleRumble).toBe(true) // the X key
+  })
+  it('debug (L1 / `): D-pad up / U cycles the perf test burn; it does nothing in play, on the map, in the menu or in the report panel', () => {
+    expect(decide(frame({ held: ['debug'], pressed: ['burn'] }))).toMatchObject({ mode: 'debug', cycleBurn: true })
+    expect(decide(frame({ pressed: ['burn'] })).cycleBurn).toBe(false)
+    expect(decide(frame({ map: true, held: ['debug'], pressed: ['burn'] })).cycleBurn).toBe(false)
+    expect(decide(frame({ paused: true, pressed: ['burn'] })).cycleBurn).toBe(false)
+    expect(decide(frame({ report: true, held: ['debug'], pressed: ['burn'] })).cycleBurn).toBe(false)
+    expect(PHYSICAL.pressed.burn).toEqual({ pad: 'dpadUp', keys: ['KeyU'] })
   })
   it('map: Circle / Backspace / M / touchpad close it; Circle does NOT toggle rumble; play and debug buttons are inert; Options still pauses', () => {
     expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true, toggleRumble: false })
@@ -175,5 +183,26 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.controls?.pad).toBe('r3')
     expect(P.pressed.resetCamera?.pad).toBe('r1')
     for (const e of [...Object.values(P.held), ...Object.values(P.pressed)]) expect(e!.pad).not.toBe('l3')
+  })
+})
+
+describe('report panel mode (Q294)', () => {
+  it('with the panel open the mode is report: Cross emails, Square copies, Circle closes; the pause menu, rumble and the map do nothing', () => {
+    expect(decide(frame({ paused: true, report: true, pressed: ['reportEmail'] }))).toMatchObject({ mode: 'report', report: { email: true, copy: false, close: false } })
+    expect(decide(frame({ paused: true, report: true, pressed: ['reportCopy'] })).report).toEqual({ email: false, copy: true, close: false })
+    const c = decide(frame({ paused: true, report: true, pressed: ['reportClose', 'circle', 'menuSelect', 'menuDown', 'pause', 'rumble'] }))
+    expect(c.report.close).toBe(true)
+    expect(c).toMatchObject({ togglePause: false, toggleRumble: false, closeMap: false })
+    expect(c.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false })
+  })
+  it('it wins over debug (L1 held) and the map; without it the report buttons mean nothing', () => {
+    expect(decide(frame({ paused: true, report: true, held: ['debug'], pressed: ['reportEmail'] })).mode).toBe('report')
+    expect(decide(frame({ map: true, report: true })).mode).toBe('report')
+    expect(decide(frame({ paused: true, pressed: ['reportEmail', 'reportCopy', 'reportClose'] })).report).toEqual({ email: false, copy: false, close: false })
+  })
+  it('the physical buttons: Cross, Square, Circle (the keyboard keys are read by the panel itself)', () => {
+    expect(PHYSICAL.pressed.reportEmail).toEqual({ pad: 'cross', keys: [] })
+    expect(PHYSICAL.pressed.reportCopy).toEqual({ pad: 'square', keys: [] })
+    expect(PHYSICAL.pressed.reportClose).toEqual({ pad: 'circle', keys: [] })
   })
 })

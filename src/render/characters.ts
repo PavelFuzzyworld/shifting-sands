@@ -6,6 +6,7 @@ import type { GLTFModel, GLTFObject as GLTFObjectType } from 'littlejsengine'
 import { Matrix4, loadGLTF, vec3 } from 'littlejsengine'
 import { CHARACTER_FILES, SWORD, type CrewClip } from '../sim/crew.ts'
 import { TUNING } from '../sim/tuning.ts'
+import { CAPS } from '../sim/quality.ts'
 import { SlotPool, selectNearest } from './characterPool.ts'
 
 /** One character to draw this frame: a stable key (vessel + member), the model, the world pose (engine Euler angles) and the clip to play. */
@@ -87,7 +88,7 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>): Char
   return {
     update(reqs, cx, cz) {
       const C = TUNING.characters
-      const picked = selectNearest(reqs, cx, cz, C.maxAlive, C.range)
+      const picked = selectNearest(reqs, cx, cz, Math.min(C.maxAlive, CAPS.charMax), Math.min(C.range, CAPS.charRange)) // (the pool keeps its size: only fewer are chosen)
       const { used, idle } = pool.assign(picked)
       for (const s of idle) park(s)
       heldUsed.clear()
