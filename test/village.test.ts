@@ -38,10 +38,10 @@ describe('home village layout', () => {
     expect(layoutVillage(1)).toEqual(layoutVillage(1))
     expect(layoutVillage(1)).not.toEqual(layoutVillage(2))
   })
-  it('the floor is path_wood tiles only on the walkways and under the buildings (Q246, Q266, Q279), none outside the walls plus a tile, resting just above the pad', () => {
+  it('the floor is path_wood tiles only on the walkways (Q246, Q266, Q279, Q290), none outside the walls plus the pier branch, resting just above the pad', () => {
     for (const seed of [1, 2, 3]) {
       const v = layoutVillage(seed), floor = v.placements.filter((p) => p.model === 'nature-path_wood')
-      expect(floor.length).toBeGreaterThan(60); expect(floor.length).toBeLessThan(0.5 * 15 * 29) // far fewer than the old full grid of 435
+      expect(floor.length).toBeGreaterThan(40); expect(floor.length).toBeLessThan(0.5 * 15 * 29) // far fewer than the old full grid of 435 (Q290: only the walkways are planked)
       for (const p of floor) {
         expect(Math.hypot(p.x - v.cx, p.z - v.cz)).toBeLessThan(21)
         expect(p.scale).toBeCloseTo(2, 1)
@@ -50,11 +50,15 @@ describe('home village layout', () => {
       }
     }
   })
-  it('the central tower is a level taller than the corner towers, and its lantern sits on top (Q263)', () => {
+  it('the central tower is a level taller than the corner towers, and its lantern sits on top (Q263, Q290: built from stacked pieces, one base at the bottom)', () => {
     const v = layoutVillage(1), top = (m: string) => Math.max(...v.placements.filter((p) => p.model === m).map((p) => p.y + MODEL_FOOTPRINTS[m]!.size[1]))
-    expect(top('tower-complete-large')).toBeGreaterThan(top('tower-roof') + 2)
+    expect(top('tower-watch')).toBeGreaterThan(top('tower-roof') + 2)
+    expect(top('tower-watch')).toBeLessThan(top('tower-roof') + 5)
     const lamps = v.lanterns.map((l) => l.y)
-    expect(Math.max(...lamps)).toBeCloseTo(top('tower-complete-large') + 0.5, 6)
+    expect(Math.max(...lamps)).toBeCloseTo(top('tower-watch') + 0.5, 6)
+    const centre = v.placements.filter((p) => p.model.startsWith('tower-') && Math.abs(p.x - v.cx) < 0.01 && Math.abs(p.z - v.cz) < 0.01)
+    expect(centre.filter((p) => p.model === 'tower-base')).toHaveLength(1) // the base is at the bottom only (Q290)
+    expect(centre.map((p) => p.model)).toEqual(['tower-base', 'tower-middle', 'tower-middle-windows', 'tower-middle', 'tower-middle-windows', 'tower-watch'])
   })
   it('has walls, a gate, 4 corner towers, a central tower and 4-6 houses with roofs', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
@@ -63,9 +67,10 @@ describe('home village layout', () => {
       expect(count('castle-gate')).toBe(1)
       expect(count('castle-wall')).toBeGreaterThan(40)
       expect(count('tower-base')).toBe(5) // 4 corners + the central tower's extra level
-      expect(count('tower-middle-windows')).toBe(4)
+      expect(count('tower-middle-windows')).toBe(6) // 4 corner towers + the central tower's two (Q290)
       expect(count('tower-roof')).toBe(4)
-      expect(count('tower-complete-large')).toBe(1)
+      expect(count('tower-watch')).toBe(1)
+      expect(count('structure-platform')).toBe(count('structure') + 4 + 1 + count('nature-tent_detailedOpen')) // every house, corner tower, the central tower and stall stands on one
       expect(count('structure')).toBeGreaterThanOrEqual(4)
       expect(count('structure')).toBeLessThanOrEqual(6)
       expect(count('structure-roof')).toBe(count('structure'))
@@ -126,19 +131,22 @@ describe('village floor (Q266)', () => {
   it('keeps every tile inside the walls (plus a tile) and uses several models, yaws and tints', () => {
     const v = homeVillage(1)
     const fl = v.placements.filter(isFloor)
-    for (const p of fl) { const [a, b] = local(v, p); expect(Math.abs(a)).toBeLessThanOrEqual(14 + 1.2); expect(Math.abs(b)).toBeLessThanOrEqual(14 + 1.2) }
+    for (const p of fl) {
+      const [a, b] = local(v, p)
+      // Q290: the walkway runs out through the gate, down the column (a = 0) and along b = 18.5 to the pier's root
+      expect(Math.abs(a) <= 14 + 1.2 && Math.abs(b) <= 14 + 1.2 || (Math.abs(a) <= 9 && b > 0 && b <= 19.5)).toBe(true)
+    }
     expect(new Set(fl.map((p) => p.model)).size).toBeGreaterThan(1)
     expect(new Set(base(v).map((p) => Math.round(((p.yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) * 4))).size).toBeGreaterThan(1)
     expect(new Set(fl.map((p) => p.tint!.join())).size).toBeGreaterThan(20)
     for (const p of fl) expect(p.tint).toBeDefined()
   })
-  it('has a walkway of light tiles from the gate to the tower, and dusty tiles by the corners', () => {
+  it('has a walkway of planks from the gate to the tower (every plank is a path now, Q290), and dusty tiles by the corners', () => {
     const v = homeVillage(1)
     const tiles = base(v)
     const lum = (p: { tint?: readonly [number, number, number] }): number => (p.tint![0] + p.tint![1] + p.tint![2]) / 3
     const cell = (p: { x: number; z: number }): [number, number] => { const [a, b] = local(v, p); return [Math.round(a / 2), Math.round(b / 1.028)] }
-    const mid = (lum({ tint: TUNING.village.floorPathTint }) + lum({ tint: TUNING.village.floorWeatherTint })) / 2
-    const path = new Set(tiles.filter((p) => lum(p) > mid).map((p) => cell(p).join()))
+    const path = new Set(tiles.map((p) => cell(p).join()))
     expect(path.size).toBeGreaterThan(15)
     // connected from the gate cell (0, 14) to the tower cell (0, 0) through path cells only
     const seen = new Set<string>(), todo: [number, number][] = [[0, 14]]
@@ -152,9 +160,10 @@ describe('village floor (Q266)', () => {
     expect(seen.has('0,0')).toBe(true)
     // dusty = the dust tint's red-to-blue ratio is the lowest; they exist and sit near a wall or corner
     const dusty = tiles.filter((p) => p.tint![0] / p.tint![2] < (TUNING.village.floorDustTint[0] / TUNING.village.floorDustTint[2] + TUNING.village.floorWeatherTint[0] / TUNING.village.floorWeatherTint[2]) / 2 && lum(p) > 0)
-    expect(dusty.length).toBeGreaterThan(10)
+    // Q290: the walkway's weathered planks (TUNING.village.floorWeathered) are the variants now; dust needs a walkway near a wall or corner, and the house branches never reach one
+    const weathered = tiles.filter((p) => Math.abs(lum(p) - lum({ tint: TUNING.village.floorWeatherTint })) < 0.2)
+    expect(weathered.length).toBeGreaterThan(10)
     for (const p of dusty) { const [a, b] = local(v, p); expect(14 - Math.max(Math.abs(a), Math.abs(b)) < 3 || Math.hypot(14 - Math.abs(a), 14 - Math.abs(b)) < 7.5).toBe(true) }
-    expect(dusty.filter((p) => { const [a, b] = local(v, p); return Math.hypot(14 - Math.abs(a), 14 - Math.abs(b)) < 5 }).length).toBeGreaterThan(5)
   })
   it('floorOf is its own random stream (same seed, same floor, however the layout went)', () => {
     const at = (a: number, b: number): [number, number] => [a, b]

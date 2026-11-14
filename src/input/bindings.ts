@@ -48,7 +48,7 @@ export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'l1', label: 'Debug mode (you are holding it): collision circles shown', works: true },
-  { slot: 'south', label: 'Afterburner (hold)', works: true },
+  { slot: 'south', label: 'Freeze / unfreeze time (press)', works: true },
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
   { slot: 'east', label: 'Time of day forward (hold)', works: true },
@@ -87,6 +87,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_arrow_up'], label: 'Throttle / speed up (Up or W)', works: true },
   { glyphs: ['key_arrow_down', 'key_space'], label: 'Brake / slow down (Down, S or Space)', works: true },
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
+  { glyphs: ['mouse_drag'], label: 'Drag with the mouse: orbit the camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
   { glyphs: ['key_tilde'], label: 'Debug mode (hold: the keys change, see Debug)', works: true },
   { glyphs: ['key_p'], label: 'Pause menu (arrows / W S A D, Enter; P resumes)', works: true },
@@ -102,7 +103,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
 
 /** Debug mode (the ` key held): none of these work without it. */
 export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
-  { glyphs: ['key_b'], label: 'Afterburner (hold)', works: true },
+  { glyphs: ['key_b'], label: 'Freeze / unfreeze time (press)', works: true },
   { glyphs: ['key_l'], label: 'Ludicrous speed (hold)', works: true },
   { glyphs: ['key_bracket_open', 'key_bracket_close'], label: 'Previous / next test scene', works: true },
   { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold)', works: true },
@@ -129,7 +130,8 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },
   { action: 'stepScene', gesture: 'debug toggle (planned: stage 3; the pause menu Scene row works now)', label: 'Previous / next test scene', short: '', works: false },
   { action: 'scrub', gesture: 'debug toggle (planned: stage 3)', label: 'Time of day back / forward', short: '', works: false },
-  { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Afterburner / ludicrous speed', short: '', works: false },
+  { action: 'toggleFreeze', gesture: 'debug toggle (planned: stage 3)', label: 'Freeze / unfreeze time', short: '', works: false },
+  { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Ludicrous speed', short: '', works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap = select + activate', short: '', works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },
   { action: 'fullscreen', gesture: 'pause menu row Fullscreen (the first tap also asks for it)', label: 'Fullscreen, landscape', short: '', works: true },

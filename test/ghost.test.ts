@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { dayMoments, daylightAt, noonTime } from '../src/sim/daylight.ts'
-import { ghostAt, ghostPlan, hauntKey, nightKeyAt, nightStart, slotAt, slotStart } from '../src/sim/ghost.ts'
+import { ghostAt, ghostNightKeyAt, ghostPlan, hauntKey, nightKeyAt, nightStart, slotAt, slotStart } from '../src/sim/ghost.ts'
 import { isOpen } from '../src/sim/routes.ts'
+import { ghostSpotOf, sceneTime, SCENES } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 
@@ -107,6 +108,39 @@ describe('the ghost ship', () => {
         for (const v of villages) expect(Math.hypot(v.cx - plan.x0, v.cz - plan.z0)).toBeGreaterThanOrEqual(G.villageClear)
         for (let s = 0; s <= plan.length; s += 10) expect(isOpen(seed, plan.x0 + plan.dx * s, plan.z0 + plan.dz * s), `${seed}/${day} @${s}`).toBe(true)
       }
+    }
+  })
+  it('shows no stray ghost of the last night in the dusk before sunset: the dusk belongs to the coming night, which starts at its first haunt and the ghost fades in from there', () => {
+    const m = dayMoments()
+    for (let seed = 1; seed <= 10; seed++) for (let day = 1; day < 4; day++) {
+      const sunset = day * L + m.sunset
+      for (let t = sunset - 60; t < sunset; t += 0.5) {
+        const g = ghostAt(seed, t, FAR, new Set())
+        if (!g) continue
+        const plan = ghostPlan(seed, nightKeyAt(sunset), 0)
+        expect(g.nightKey).toBe(hauntKey(nightKeyAt(sunset), 0))
+        expect([g.x, g.z]).toEqual([plan.x0, plan.z0]) // at the start of the coming night's first drift, not at the end of the last one
+      }
+    }
+  })
+})
+
+describe('the ghost scene start uses the ghost\'s own night (reviewer 2026-11-13)', () => {
+  it('ghostSpotOf follows ghostNightKeyAt, also at the times where it differs from nightKeyAt', () => {
+    const scene = SCENES.find((s) => s.start === 'ghost')!
+    const differ: number[] = []
+    for (let t = 0; t < 2 * L && differ.length < 6; t += 30) if (nightKeyAt(t) !== ghostNightKeyAt(t)) differ.push(t)
+    expect(differ.length, 'a dusk where the two keys differ').toBeGreaterThan(0)
+    for (const t of differ) {
+      const sc = { ...scene, time: { at: 'noon' as const, plus: t - dayMoments().noon } }
+      expect(Math.abs(sceneTime(sc) - t), 'the scene starts at t').toBeLessThan(1e-6)
+      const key = ghostNightKeyAt(t), slot = slotAt(t), plan = ghostPlan(scene.seed, key, slot)
+      const got = ghostSpotOf(sc)
+      if (!plan) { expect(got).toEqual({ x: 0, z: 0, heading: 0 }); continue }
+      const s = Math.max(0, Math.min(plan.length, TUNING.ghost.speed * (t - slotStart(key, slot)))) + (scene.ghost?.ahead ?? 300)
+      expect(got.x).toBeCloseTo(plan.x0 + plan.dx * s, 6)
+      expect(got.z).toBeCloseTo(plan.z0 + plan.dz * s, 6)
+      expect(got.heading).toBeCloseTo(Math.atan2(plan.dx, plan.dz), 9)
     }
   })
 })

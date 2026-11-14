@@ -1,5 +1,6 @@
 // The player's run (free sailing only): where the ship is and what time it is, kept across a page reload (a coder's change, a refresh) so the game does not
 // restart at the home dock at the start time. Pure encode / decode; the storage calls live in src/mapStore.ts.
+import { riftNear } from './rifts.ts'
 import { newShip, type ShipState } from './shipPhysics.ts'
 
 export interface RunState {
@@ -41,4 +42,14 @@ export function shipFromRun(r: RunState): ShipState {
   const s = newShip(r.x, r.z, r.heading)
   s.vx = r.vx; s.vz = r.vz; s.gear = r.gear; s.fromGear = r.gear
   return s
+}
+
+/** The saved run if the ship may start there: not inside a rift's half-width (an older save, or a run that left off in a crack; the lip itself is fine, the ship bounces off it). */
+export function usableRun(seed: number, saved: RunState | undefined): RunState | undefined {
+  return saved && !riftNear(seed, saved.x, saved.z, 0) ? saved : undefined
+}
+
+/** Where free sailing (re)starts: the saved run when there is one (a reload, or back from a visit to a test scene, which saves the run it leaves), else the home dock at `startTime`. */
+export function freeSailingStart(saved: RunState | undefined, dock: { x: number; z: number; heading: number }, startTime: number): { ship: ShipState; dayTime: number } {
+  return saved ? { ship: shipFromRun(saved), dayTime: saved.dayTime } : { ship: newShip(dock.x, dock.z, dock.heading), dayTime: startTime }
 }

@@ -298,7 +298,7 @@ describe('powered mode (wind off)', () => {
   })
 })
 
-describe('afterburner and ludicrous speed (held boost, powered mode)', () => {
+describe('ludicrous speed (held boost, powered mode)', () => {
   const flat = () => setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })
   const drive = (gear: number, boostFor: number, boost: number, after = 0) => {
     const s = newShip(0, 0, 0)
@@ -308,15 +308,14 @@ describe('afterburner and ludicrous speed (held boost, powered mode)', () => {
     for (let i = 0; i < after; i++) stepShip(s, { steer: 0, gearDelta: 0, brake: 0 }, flatWind(1, 0), 1, 1 / 60)
     return { s, atRelease }
   }
-  it('afterburner passes gear 4 top speed and ludicrous passes the afterburner', () => {
+  it('ludicrous speed passes gear 4 top speed', () => {
     TUNING.ship.windEnabled = false
     flat()
     try {
-      const normal = drive(4, 1200, 0).atRelease, ab = drive(4, 1200, 1).atRelease, lu = drive(4, 1200, 2).atRelease
+      const normal = drive(4, 1200, 0).atRelease, lu = drive(4, 1200, 2).atRelease
       expect(normal).toBeLessThan(TUNING.ship.motorSpeed[4]! + 0.5)
-      expect(ab).toBeGreaterThan(TUNING.ship.motorSpeed[4]! + 5)
-      expect(ab).toBeLessThanOrEqual(TUNING.ship.afterburner.speed + 0.1)
-      expect(lu).toBeGreaterThan(ab + 20)
+      expect(lu).toBeGreaterThan(TUNING.ship.motorSpeed[4]! + 20)
+      expect(drive(4, 1200, 1).atRelease).toBeLessThan(TUNING.ship.motorSpeed[4]! + 0.5) // boost 1 (the old afterburner) is gone: it does nothing
       expect(lu).toBeLessThanOrEqual(TUNING.ship.ludicrous.speed + 0.1)
     } finally { TUNING.ship.windEnabled = true; setTerrainOverride(undefined) }
   })

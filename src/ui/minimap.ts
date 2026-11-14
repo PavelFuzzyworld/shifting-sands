@@ -6,7 +6,7 @@
 import { Color, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
 import { cellColors } from '../sim/mapView.ts'
 import type { Explored } from '../sim/explored.ts'
-import { insideDisc, needsSnapshot, positionLines, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
+import { ghostMarkStrength, insideDisc, needsSnapshot, positionLines, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { MapRoute } from './map.ts'
 
@@ -34,7 +34,7 @@ export interface MinimapArgs {
   /** The world wind (m/s vector) when wind is on, else undefined. */
   wind?: { dx: number; dz: number }
   /** The ghost ship (Q267) while it haunts the night: an eerie green glow, and at the rim a pointer when it is beyond the range (so it can be found). */
-  ghost?: { x: number; z: number }
+  ghost?: { x: number; z: number; alpha: number }
   /** Stranded sailors waiting to be picked up: an orange dot with a white outline, only inside the disc (no rim pointer). */
   stranded?: readonly { x: number; z: number }[]
 }
@@ -156,7 +156,8 @@ export function drawMinimap(a: MinimapArgs): void {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) strandedDot(ctx, cx + mx, cy + my)
   }
-  if (a.ghost) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now)
+  const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // the mark fades with the ghost (and is gone while it is invisible)
+  if (a.ghost && gk > 0) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now, gk)
   arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, '#ffe640')
   // Wind (only when it is on): a small blue arrow inside the rim at the bottom left, pointing the way the wind blows.
   if (a.wind) {
@@ -184,9 +185,9 @@ export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, s
 }
 
 /** The ghost ship's mark: a pulsing green glow with a pale core; beyond the disc the same mark sits on the rim in the ghost's direction (dimmer and smaller), so you can steer toward it. */
-function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number], now: number): void {
+function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number], now: number, strength: number): void {
   const d = Math.hypot(mx, my), inside = d <= r - 8, k = inside ? 1 : (r - 8) / Math.max(d, 1e-6)
-  const x = cx + mx * k, y = cy + my * k, pulse = 0.75 + 0.25 * Math.sin(now * 3.1), size = (inside ? 19 : 15) * (0.9 + 0.2 * pulse), a = (inside ? 1 : 0.7) * pulse
+  const x = cx + mx * k, y = cy + my * k, pulse = 0.75 + 0.25 * Math.sin(now * 3.1), size = (inside ? 19 : 15) * (0.9 + 0.2 * pulse) * (0.5 + 0.5 * strength), a = (inside ? 1 : 0.7) * pulse * strength
   const g = ctx.createRadialGradient(x, y, 0, x, y, size)
   g.addColorStop(0, `rgba(190,255,225,${0.95 * a})`)
   g.addColorStop(0.3, `rgba(90,255,190,${0.65 * a})`)

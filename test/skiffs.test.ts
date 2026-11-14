@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { forward, right } from '../src/sim/axes.ts'
+import { buildHash, buried, type Collider } from '../src/sim/collision.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { isOpen } from '../src/sim/routes.ts'
 import { alongsideOffset, alongsidePoint, fillSkiffs, PIER_SPOTS, pierSpot, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type Skiffs, type SkiffCtx } from '../src/sim/skiffs.ts'
 import { hullColliders, spawnTraffic } from '../src/sim/traffic.ts'
-import { setPads } from '../src/sim/terrain.ts'
+import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 
@@ -103,7 +104,7 @@ describe('skiffs', () => {
             if (i % 20 !== 0) return
             for (const s of st.skiffs)
               for (const h of hullColliders(s, s.hull))
-                for (const k of w.colliders) worst = Math.min(worst, Math.hypot(h.x - k.x, h.z - k.z) - h.r - k.r)
+                for (const k of w.colliders) if (!buried(k, (x, z) => heightAt(seed, x, z), k.x, k.z)) worst = Math.min(worst, Math.hypot(h.x - k.x, h.z - k.z) - h.r - k.r)
           })
           expect(worst).toBeGreaterThan(-0.3)
         }
@@ -168,5 +169,23 @@ describe('skiffs', () => {
     expect(skiffColliders(st, 1e6, 1e6)).toHaveLength(0)
     const s = st.skiffs[0]
     if (s) { const cols = skiffColliders(st, s.x, s.z); expect(cols.length).toBeGreaterThanOrEqual(HULLS[s.hull].circles.length); expect(cols.every((k) => k.kind === 'ship')).toBe(true) }
+  })
+  it('frozen time: the skiffs\' colliders carry no velocity (a static object), moving time carries it', () => {
+    const seed = 1, c = ctxFor(seed), st = fillSkiffs(seed, c)
+    const moving = st.skiffs.find((s) => s.behaviour === 'travelling')
+    expect(moving, 'a travelling skiff').toBeDefined()
+    const cols = skiffColliders(st, moving!.x, moving!.z), still = skiffColliders(st, moving!.x, moving!.z, false)
+    expect(cols.some((k) => k.vx !== 0 || k.vz !== 0)).toBe(true)
+    expect(still.every((k) => k.vx === 0 && k.vz === 0)).toBe(true)
+    expect(still.length).toBe(cols.length)
+  })
+  it('a spawn that would start mid-trip inside a solid object stays where it starts (rocks everywhere: no skiff is sent off)', () => {
+    const seed = 1, c = ctxFor(seed)
+    expect(fillSkiffs(seed, { ...c, hash: undefined }).skiffs.some((s) => s.behaviour === 'travelling')).toBe(true)
+    const rocks: Collider[] = []
+    for (let x = -1200; x <= 1200; x += 60) for (let z = -1200; z <= 1200; z += 60) rocks.push({ x, z, r: 60, kind: 'rock' }) // no top: never buried
+    const full = fillSkiffs(seed, { ...c, hash: buildHash(rocks) })
+    expect(full.skiffs.length).toBeGreaterThan(0)
+    expect(full.skiffs.some((s) => s.behaviour === 'travelling')).toBe(false)
   })
 })

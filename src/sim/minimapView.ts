@@ -59,3 +59,6 @@ export function needsSnapshot(prev: SnapshotKey | undefined, cur: SnapshotKey): 
 export function insideDisc(mx: number, my: number, r: number, margin = 8): boolean {
   return Math.hypot(mx, my) < r - margin
 }
+
+/** How strongly the ghost's minimap mark shows, 0..1: the ghost's own alpha (0..TUNING.ghost.alpha) as a share of its top alpha; 0 (no mark) where the ship view hides it too (alpha <= 0.002). */
+export const ghostMarkStrength = (alpha: number): number => (alpha <= 0.002 ? 0 : Math.min(1, alpha / TUNING.ghost.alpha))

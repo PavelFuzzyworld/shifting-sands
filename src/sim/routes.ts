@@ -9,6 +9,7 @@
 import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from './islands.ts'
 import { heightAt } from './terrain.ts'
+import { riftNear } from './rifts.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { anchorOf, berthOf, houseCount, layoutSeed, type Berth } from './village.ts'
@@ -38,6 +39,7 @@ export interface Route {
 }
 
 interface Obstacles {
+  seed: number
   /** Circles to keep clear of (an island's reach, or its rock wall if wider), before the margin. */
   islands: { x: number; z: number; r: number }[]
   villages: { x: number; z: number }[]
@@ -58,7 +60,7 @@ function obstaclesFor(seed: number, places: readonly { cx: number; cz: number }[
   const k = BIOMES.indexOf('badlands')
   for (let j = 0; j < badN; j++)
     for (let i = 0; i < badN; i++) bad[j * badN + i] = biomeWeightsAt(seed, -half + (i + 0.5) * BAD_CELL, -half + (j + 0.5) * BAD_CELL, w)[k]!
-  return { islands: getIslands(seed).map((i) => ({ x: i.x, z: i.z, r: Math.max(islandReach(i), islandKeepOut(i)) })), villages: places.map((p) => ({ x: p.cx, z: p.cz })), bad, badN }
+  return { seed, islands: getIslands(seed).map((i) => ({ x: i.x, z: i.z, r: Math.max(islandReach(i), islandKeepOut(i)) })), villages: places.map((p) => ({ x: p.cx, z: p.cz })), bad, badN }
 }
 
 const badAt = (o: Obstacles, x: number, z: number): number => {
@@ -72,6 +74,7 @@ function clearAt(o: Obstacles, a: number, b: number, x: number, z: number, slack
   const T = TUNING.traffic, W = TUNING.world, V = TUNING.village
   if (Math.max(Math.abs(x), Math.abs(z)) > W.size / 2 - W.rimWidth - 2 * T.islandMargin - slack) return false
   for (const i of o.islands) if (Math.hypot(i.x - x, i.z - z) < i.r + T.islandMargin + slack) return false
+  if (riftNear(o.seed, x, z, T.islandMargin + slack)) return false // a rift (Q258): the routes go round
   for (let k = 0; k < o.villages.length; k++) {
     const v = o.villages[k]!, own = k === a || k === b
     if (Math.hypot(v.x - x, v.z - z) < (own ? OWN_RADIUS + Math.min(slack, 10) : V.padRadius + V.padBlend + T.islandMargin + slack)) return false
@@ -93,6 +96,7 @@ export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack
   const o = openCache!.o, T = TUNING.traffic, W = TUNING.world, V = TUNING.village
   if (Math.max(Math.abs(x), Math.abs(z)) > W.size / 2 - W.rimWidth - 2 * T.islandMargin - slack) return false
   for (const i of o.islands) if (Math.hypot(i.x - x, i.z - z) < i.r + T.islandMargin + slack) return false
+  if (riftNear(o.seed, x, z, T.islandMargin + slack)) return false // a rift (Q258): the routes go round
   for (let k = 0; k < o.villages.length; k++) {
     if (k === a || k === b) continue
     const v = o.villages[k]!
@@ -442,7 +446,7 @@ export function planLinerRoute(seed: number, a: number, b: number, index = 0): R
 }
 
 /** Everything the plan reads: a change in any of it means a new plan. */
-const inputsKey = (seed: number): string => JSON.stringify([seed, TUNING.world, TUNING.village, TUNING.islands, TUNING.biome, TUNING.terrain, TUNING.traffic.cell, TUNING.traffic.islandMargin, TUNING.liners.anchorOut])
+const inputsKey = (seed: number): string => JSON.stringify([seed, TUNING.world, TUNING.village, TUNING.islands, TUNING.rifts, TUNING.biome, TUNING.terrain, TUNING.traffic.cell, TUNING.traffic.islandMargin, TUNING.liners.anchorOut])
 let cache: { seed: number; size: number; key: string; routes: Route[] } | undefined
 /** How many times routes have been planned (for tests). */
 export let planCount = 0

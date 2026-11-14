@@ -7,8 +7,9 @@ describe('field of view', () => {
     const top = TUNING.ship.vMax[4]!
     expect(fovForSpeed(0)).toBeCloseTo(TUNING.camera.fovMin)
     expect(fovForSpeed(top)).toBeCloseTo(TUNING.camera.fovMax)
-    expect(fovForSpeed(TUNING.ship.afterburner.speed)).toBeGreaterThan(TUNING.camera.fovMax + 1)
-    expect(fovForSpeed(TUNING.ship.afterburner.speed)).toBeLessThan(TUNING.camera.fovBoost)
+    const mid = (top + TUNING.ship.ludicrous.speed) / 2
+    expect(fovForSpeed(mid)).toBeGreaterThan(TUNING.camera.fovMax + 1)
+    expect(fovForSpeed(mid)).toBeLessThan(TUNING.camera.fovBoost)
     expect(fovForSpeed(TUNING.ship.ludicrous.speed)).toBeCloseTo(TUNING.camera.fovBoost)
     expect(fovForSpeed(500)).toBeCloseTo(TUNING.camera.fovBoost)
   })

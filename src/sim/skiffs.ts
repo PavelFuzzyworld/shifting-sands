@@ -1,4 +1,4 @@
-// Skiffs (Q214): small boats (rowing, speed, fishing and sail boats) that live only in a bubble round the player and are not saved. They moor at village piers,
+// Skiffs (Q214): small boats (rowing, speed, fishing, sail boats and paddled canoes) that live only in a bubble round the player and are not saved. They moor at village piers,
 // visit the big ships that lie at a berth or an anchorage (stopping alongside on the starboard side), and nose up to island shores. Each one is a plain
 // `Skiff` (a ShipPose plus a hull, a behaviour and a target); `stepSkiffs` advances them by a fixed dt and is pure and deterministic: every random number comes from
 // stream(seed, 'skiff:<serial>') (the spawn) or stream(seed, 'skiff:<id>:<n>') (the n-th decision of a skiff), and the only inputs are the world pieces in `SkiffCtx`,
@@ -7,17 +7,18 @@
 // (`isOpen`, routes.ts) holds every 8 m along the straight line from where the skiff is to where it is going. Count: up to TUNING.skiffs.count within `bubble` metres of
 // the player; one that gets beyond `despawn` metres is removed; new ones appear only 200-500 m from the player.
 import { forward, right } from './axes.ts'
-import { nearby, type Collider, type ColliderHash } from './collision.ts'
+import { buried, nearby, type Collider, type ColliderHash } from './collision.ts'
 import { HULLS, type HullKind } from './hulls.ts'
 import { islandKeepOut, islandReach, type Island } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { heightAt } from './terrain.ts'
 import { stream } from './rng.ts'
 import { isOpen } from './routes.ts'
 import { hullColliders, placementAt, type ShipPlacement, type ShipPose } from './traffic.ts'
 import { TUNING } from './tuning.ts'
 import type { Village } from './village.ts'
 
-export type SkiffHull = 'row' | 'speed' | 'fishing' | 'sail'
+export type SkiffHull = 'row' | 'speed' | 'fishing' | 'sail' | 'canoe'
 export type SkiffBehaviour = 'moored' | 'travelling' | 'alongside' | 'recovering'
 /** Where a skiff is moored / going: a spot on a village pier, the side of a big ship, a point off an island shore, or just where it floats ('sea', after a failed trip). */
 export type SkiffTarget =
@@ -80,7 +81,7 @@ export interface SkiffItem { id: number; hull: SkiffHull; loaded: false; p: Ship
 
 export const newSkiffs = (): Skiffs => ({ skiffs: [], serial: 0 })
 
-const SKIFF_HULLS: readonly (readonly [SkiffHull, number])[] = [['row', 3], ['fishing', 3], ['sail', 2], ['speed', 2]]
+const SKIFF_HULLS: readonly (readonly [SkiffHull, number])[] = [['row', 3], ['fishing', 3], ['sail', 2], ['speed', 2], ['canoe', 2]]
 /** Mooring spots on a village pier, in the village's local frame (a across, b toward the harbor): the far side of the pier (the pier is at a = 7, the player's dock at a = 2), a hull circle (1.7 m) clear of every pier tile and barrel, 3.5 m apart. */
 export const PIER_SPOTS: readonly (readonly [number, number])[] = [[10, 24.3], [10, 27.8]]
 /** Trip legs: nearer than MIN_TRIP is not worth sailing, farther than MAX_TRIP (pier to pier: MAX_PIER_TRIP) is not tried. */
@@ -243,7 +244,9 @@ function spawnOne(st: Skiffs, ctx: SkiffCtx, range: SpawnRange): Skiff | undefin
     const trip = pickTrip(st, ctx, s, t.kind, rng)
     if (trip) {
       const f = 0.15 + 0.7 * rng(), x = s.x + (trip.target.x - s.x) * f, z = s.z + (trip.target.z - s.z) * f, d = Math.hypot(x - p.x, z - p.z)
-      if (d >= range.lo && d <= range.hi) {
+      const ground = (gx: number, gz: number): number => heightAt(ctx.seed, gx, gz)
+      const onSolid = ctx.hash !== undefined && nearby(ctx.hash, x, z, reachOf(hull)).some((o) => o.kind !== 'ship' && !buried(o, ground, o.x, o.z) && Math.hypot(o.x - x, o.z - z) < o.r + reachOf(hull)) // (a point part-way along the line may lie inside a house or rock: then it stays at its start)
+      if (d >= range.lo && d <= range.hi && !onSolid) {
         s.x = x; s.z = z; s.target = trip.target; s.va = trip.va; s.vb = trip.vb; s.behaviour = 'travelling'
         s.heading = s.chosen = headingOf(trip.target.x - x, trip.target.z - z)
         s.speed = cruiseOf(hull)
@@ -269,7 +272,7 @@ export function fillSkiffs(seed: number, ctx: SkiffCtx): Skiffs {
 /** Looks 4 s ahead on nine headings round `desired` and keeps the best one: nearest the desired heading that predicts no overlap (the hull's circles against rocks, props, the player, the other skiffs and the big ships, the middle against the open-water grid). Samples beyond the target are ignored (a skiff nosing into a mooring). */
 function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: number, ignoreShip: number): void {
   const own = HULLS[s.hull].circles, v = Math.max(Math.abs(s.speed), 3), R = 20 + v * 4, reach = reachOf(s.hull)
-  s.near = ctx.hash ? nearby(ctx.hash, s.x, s.z, R).filter((c) => c.kind !== 'ship') : []
+  s.near = ctx.hash ? nearby(ctx.hash, s.x, s.z, R).filter((c) => c.kind !== 'ship' && !buried(c, (x, z) => heightAt(ctx.seed, x, z), c.x, c.z)) : []
   const threats: { x: number; z: number; vx: number; vz: number; r: number }[] = []
   const pl = ctx.player
   if (Math.hypot(pl.x - s.x, pl.z - s.z) < R + 5 + reach) threats.push({ x: pl.x, z: pl.z, vx: pl.vx, vz: pl.vz, r: 5 })
@@ -444,10 +447,10 @@ export function stepSkiffs(st: Skiffs, ctx: SkiffCtx, dt: number): void {
   if (ctx.tick % 60 === 0 && st.skiffs.length < T.count) spawnOne(st, ctx, { lo: T.spawnMin, hi: T.bubble + 50, midTrip: false })
 }
 
-/** The skiffs' hull circles as colliders for the collision hash (kind 'ship', with their velocity), only those within TUNING.traffic.collideRange of (px, pz). */
-export function skiffColliders(st: Skiffs, px: number, pz: number): Collider[] {
+/** The skiffs' hull circles as colliders for the collision hash (kind 'ship', with their velocity unless `moving` is false: frozen time), only those within TUNING.traffic.collideRange of (px, pz). */
+export function skiffColliders(st: Skiffs, px: number, pz: number, moving = true): Collider[] {
   const out: Collider[] = []
-  for (const s of st.skiffs) if (Math.hypot(s.x - px, s.z - pz) < TUNING.traffic.collideRange) out.push(...hullColliders(s, s.hull))
+  for (const s of st.skiffs) if (Math.hypot(s.x - px, s.z - pz) < TUNING.traffic.collideRange) out.push(...hullColliders(s, s.hull, moving))
   return out
 }
 

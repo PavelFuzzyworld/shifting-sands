@@ -3,7 +3,7 @@
 //
 //   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, D-pad right (V) minimap near / mid / far / off, R1 reset camera, Circle rumble off / on,
 //           Triangle (or R3) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
-//   debug : L1 (or the ` key) held. Cross = afterburner, Triangle = ludicrous speed, D-pad left / right = previous / next scene,
+//   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
 //           Square / Circle = time of day back / forward, Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   menu  : the pause menu (Options / P, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
 //           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything confirm; Options / P always resume). X (key) still toggles rumble; L1 held = debug chords as in play.
@@ -11,7 +11,8 @@
 
 export type Ctl =
   | 'debug'        // held: L1, `
-  | 'boost1' | 'boost2' // held: Cross / B, Triangle / L (debug only)
+  | 'boost2'        // held: Triangle / L, ludicrous speed (debug only)
+  | 'freeze'        // pressed: Cross / B, toggles the time freeze (debug only)
   | 'scrubBack' | 'scrubFwd' // held: Square / `,`, Circle / `.` (debug only)
   | 'sceneBack' | 'sceneFwd' // pressed: D-pad left / right, `[` `]` (debug only)
   | 'info'         // pressed: Share, I (debug only)
@@ -27,7 +28,7 @@ export type Ctl =
   | 'resetCamera'  // pressed: R1, R
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
-  | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD button (play mode only; in debug Cross is the afterburner)
+  | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD button (play mode only; in debug Cross freezes time)
 
 export interface Frame {
   mapOpen: boolean
@@ -59,8 +60,10 @@ export interface Actions {
   stepScene: -1 | 0 | 1
   /** -1 time back, +1 forward, 0 none (both held = 0). */
   scrub: -1 | 0 | 1
-  /** 0 none, 1 afterburner, 2 ludicrous speed. */
-  boost: 0 | 1 | 2
+  /** Toggle the debug time freeze (Cross / B, debug mode only). */
+  toggleFreeze: boolean
+  /** 0 none, 2 ludicrous speed (1, the old afterburner, is gone). */
+  boost: 0 | 2
   throttle: number
   brake: number
   /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P; `circle` = Circle alone. */
@@ -83,7 +86,6 @@ export const PAD_BUTTON = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, 
 export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }>>; pressed: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }>> } = {
   held: {
     debug: { pad: 'l1', keys: ['Backquote'] },
-    boost1: { pad: 'cross', keys: ['KeyB'] },
     boost2: { pad: 'triangle', keys: ['KeyL'] },
     scrubBack: { pad: 'square', keys: ['Comma'] },
     scrubFwd: { pad: 'circle', keys: ['Period'] },
@@ -91,6 +93,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
   pressed: {
     sceneBack: { pad: 'dpadLeft', keys: ['BracketLeft'] },
     sceneFwd: { pad: 'dpadRight', keys: ['BracketRight'] },
+    freeze: { pad: 'cross', keys: ['KeyB'] },
     info: { pad: 'share', keys: ['KeyI'] },
     map: { pad: 'touchpad', keys: ['KeyM'] },
     mapClose: { pad: 'circle', keys: ['Backspace'] }, // Esc belongs to the LittleJS debug overlay in dev builds
@@ -112,7 +115,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, toggleInfo: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
+  const off: Actions = { mode: 'play', toggleRumble: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, toggleInfo: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false } }
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') } // the map's own controls: nothing else
   const debug = f.held.has('debug')
   if (f.paused && !debug) { // the pause menu: Circle cancels out of it
@@ -133,9 +136,10 @@ export function decide(f: Frame): Actions {
     resetCamera: !debug && p('resetCamera'),
     interact: !debug && p('interact'),
     toggleInfo: debug && p('info'),
+    toggleFreeze: debug && p('freeze'),
     stepScene: debug ? ((p('sceneFwd') ? 1 : 0) - (p('sceneBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
     scrub: debug ? ((h('scrubFwd') ? 1 : 0) - (h('scrubBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
-    boost: debug ? (h('boost2') ? 2 : h('boost1') ? 1 : 0) : 0,
+    boost: debug && h('boost2') ? 2 : 0,
     throttle: clamp01(f.throttle),
     brake: clamp01(f.brake),
     menu: off.menu,

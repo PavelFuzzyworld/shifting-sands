@@ -24,9 +24,9 @@ export function shipFeel(s: ShipState, brake: number, seed: number, boost = 0): 
     slide: { strong: clamp01(((slip - H.slideStart) / 5) * H.slide), weak: clamp01(((slip - H.slideStart) / 8) * H.slide * 0.5) },
     // Braking scrapes: both motors, in proportion to how hard and how fast.
     brake: { strong: clamp01(brake * Math.min(1, speed / 6) * H.brake * 0.7), weak: clamp01(brake * Math.min(1, speed / 6) * H.brake) },
-    // Boost held (1 afterburner, 2 ludicrous): an engine roar on both motors, ramping up with speed; the brake cuts the engine, so it cuts the roar.
+    // Boost held (2 = ludicrous speed): an engine roar on both motors, ramping up with speed; the brake cuts the engine, so it cuts the roar.
     boost: boost > 0 && !TUNING.ship.windEnabled
-      ? { strong: clamp01(H.boost * (boost === 2 ? 1 : 0.55) * (0.4 + 0.6 * Math.min(1, speed / 20)) * (1 - brake)), weak: clamp01(H.boost * (boost === 2 ? 0.8 : 0.4) * (1 - brake)) }
+      ? { strong: clamp01(H.boost * (0.4 + 0.6 * Math.min(1, speed / 20)) * (1 - brake)), weak: clamp01(H.boost * 0.8 * (1 - brake)) }
       : { strong: 0, weak: 0 },
   }
 }

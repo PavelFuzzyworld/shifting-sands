@@ -10,7 +10,7 @@ import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { dressingOf } from './villageDressing.ts'
-import { faceOf, type Spot, type SpotKind } from './villageSpots.ts'
+import { faceOf, HOUSE_SCALE, platformAt, TOWER_SCALE, type Deck, type Spot, type SpotKind } from './villageSpots.ts'
 
 export interface Placed {
   model: string
@@ -49,6 +49,8 @@ export interface Village {
   berth: Berth
   /** Where villagers go (Q274): doors, plaza, gate, pier ends, cargo, plus the dressing's stalls, benches and shore spots. `Spot.id` is the index in this array. */
   spots: Spot[]
+  /** The raised platforms the structures stand on (Q290): walkers rise onto a deck at its edge (`groundAt`, villagers.ts). */
+  decks: Deck[]
 }
 
 /** The trade ship's mooring: its centre, the sim heading it lies at (along the across axis, facing +a, the way it leaves), and the points 50 m before and after it on that line (it arrives from `entry`, leaves toward `exit`, and never reverses). */
@@ -93,41 +95,43 @@ const yawFor = (dx: number, dz: number): number => Math.atan2(-dz, dx)
 
 /** Floor grid cell size (m): path_wood at scale FLOOR_SCALE (a hair over 2, so jitter leaves no gap). */
 const FLOOR_SCALE = 2.03
+/** A house's door spot lies this far (m) from its centre, on the deck of its platform (Q290); the platform is set this far (m) toward the door (a porch), so the deck covers the house and the door spot is 0.2 m inside its edge. */
+const DOOR_OUT = 1.85, PORCH = 0.3
 const CELL_A = 2, CELL_B = 1.028 // the cell pitch is the tile at scale 2 (the tile is 1.0 x 0.514 m)
 
 /**
- * The wooden floor inside the walls (Q246, Q266): one path_wood tile per grid cell, looking hand-built. Each tile is turned half a turn (never mirrored: a mirrored instance lights differently), jittered a little, and tinted: a main walkway from the gate to the central tower (plus a branch to every house) of clean light planks, weathered planks elsewhere, dusty sand-coloured planks in the corners and along the walls; a few short planks (path_woodEnd / path_woodCorner) are laid over the weathered cells as patches. Its random numbers come from their own stream, so nothing else in the village depends on them. Exported for the tests.
+ * The wooden walkways inside the walls (Q246, Q266, Q279, Q290): one path_wood tile per grid cell, looking hand-built. Planks are PATHS only (Q290): the main walkway from the gate to the central tower, a branch to every house, and an L-shaped branch (across, then along the walkway) to each target: the market stalls' keepers and customers, the benches by the campfire, the pier's root. Buildings and stalls stand on their platforms, not on planks. Each tile is turned half a turn (never mirrored: a mirrored instance lights differently), jittered a little, and tinted: most walkway planks clean light wood, some weathered (TUNING.village.floorWeathered), a few dusty sand-coloured near the walls and corners; a few short planks (path_woodEnd / path_woodCorner) are laid over as patches. Its random numbers come from their own stream, so nothing else in the village depends on them. `targets` are local (a, b) points. Exported for the tests.
  */
-export function floorOf(seed: number, at: (a: number, b: number) => [number, number], y0: number, yaw: number, houses: readonly [number, number][], stalls: readonly [number, number][] = []): Placed[] {
+export function floorOf(seed: number, at: (a: number, b: number) => [number, number], y0: number, yaw: number, houses: readonly [number, number][], targets: readonly [number, number][] = []): Placed[] {
   const rng = stream(seed, 'village:floor')
   const F = TUNING.village
   const out: Placed[] = []
   // Walkway cells (i across, j along the harbor direction): the gate (j = 14) to the tower (0), and from it a row to each house.
   const path = new Set<string>()
   const key = (i: number, j: number): string => `${i},${j}`
-  for (let j = 0; j <= 14; j++) path.add(key(0, j))
-  for (const [ha, hb] of houses) {
-    const hi = Math.round(ha / CELL_A), hj = Math.round(hb / CELL_B)
-    for (let i = Math.min(0, hi); i <= Math.max(0, hi); i++) path.add(key(i, hj))
-    for (let j = Math.min(0, hj); j <= Math.max(0, hj); j++) path.add(key(0, j))
+  /** An L-shaped branch from the walkway column (a = 0) to cell (ti, tj): across at row tj, then along the column (it may run past the gate to the pier). */
+  const branch = (ti: number, tj: number): void => {
+    for (let i = Math.min(0, ti); i <= Math.max(0, ti); i++) path.add(key(i, tj))
+    for (let j = Math.min(0, tj); j <= Math.max(0, tj); j++) path.add(key(0, j))
   }
+  branch(0, 14)
+  for (const [ha, hb] of houses) branch(Math.round(ha / CELL_A), Math.round(hb / CELL_B))
+  for (const [ta, tb] of targets) branch(Math.round(ta / CELL_A), Math.round(tb / CELL_B))
   const mul = (c: readonly [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k]
-  const ramp = (d: number, reach: number): number => Math.max(0, 1 - d / reach)
-  // Q279 (Pavel: planks over every inch is overkill): planks only on the walkways and as the base of the buildings (houses, towers, market stalls); the rest of the pad stays sand.
-  const bases: readonly [number, number][] = [...houses, ...stalls, [-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF], [0, 0]]
-  for (let i = -7; i <= 7; i++) for (let j = -14; j <= 14; j++) {
+  const ramp = (d: number, reach: number): number => d < 0 ? 0 : Math.max(0, 1 - d / reach)
+  const cells = [...path].map((k) => k.split(',').map(Number) as [number, number]).sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  for (const [i, j] of cells) {
     const a = i * CELL_A, b = j * CELL_B
-    const onPath = path.has(key(i, j))
-    if (!onPath && !bases.some(([ba, bb]) => Math.abs(a - ba) <= F.floorBaseReach && Math.abs(b - bb) <= F.floorBaseReach)) continue
     const wall = HALF - Math.max(Math.abs(a), Math.abs(b)), corner = Math.hypot(HALF - Math.abs(a), HALF - Math.abs(b))
-    const dusty = !onPath && rng() < Math.max(ramp(wall, F.floorDustWall) * 0.6, ramp(corner, F.floorDustCorner))
-    const base: readonly [number, number, number] = onPath ? F.floorPathTint : dusty ? F.floorDustTint : F.floorWeatherTint
+    const dusty = rng() < Math.max(ramp(wall, F.floorDustWall) * 0.6, ramp(corner, F.floorDustCorner))
+    const weathered = !dusty && rng() < F.floorWeathered
+    const base: readonly [number, number, number] = dusty ? F.floorDustTint : weathered ? F.floorWeatherTint : F.floorPathTint
     const tint = mul(base, 1 + (rng() - 0.5) * 0.1) // every plank slightly its own shade
     const half = rng() < 0.5 ? Math.PI : 0
     const [x, z] = at(a + (rng() - 0.5) * 0.03, b + (rng() - 0.5) * 0.03)
     out.push({ model: 'nature-path_wood', x, y: y0 + (dusty ? 0.012 : 0.02) + rng() * 0.004, z, yaw: yaw + half + (rng() - 0.5) * 0.05, scale: FLOOR_SCALE, tint })
-    if (!onPath && !dusty && Math.abs(i) < 7 && Math.abs(j) < 14 && rng() < F.floorPatch) {
-      // A patch of short planks laid over the row, a different way up and a bit darker.
+    if (!dusty && Math.abs(i) < 7 && Math.abs(j) < 14 && rng() < F.floorPatch) {
+      // A patch of short planks laid over the walkway, a different way up and a bit darker.
       const model = rng() < 0.5 ? 'nature-path_woodEnd' : 'nature-path_woodCorner'
       const [px, pz] = at(a + (rng() - 0.5) * 0.8, b + (rng() - 0.5) * 0.4)
       out.push({ model, x: px, y: y0 + 0.03, z: pz, yaw: Math.floor(rng() * 4) * Math.PI / 2 + (rng() - 0.5) * 0.1, scale: 2, tint: mul(F.floorWeatherTint, 0.85 + rng() * 0.15) })
@@ -160,6 +164,15 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     placements.push({ model, x, y, z, yaw })
     return y + height(model)
   }
+  // Q290: every structure stands on a structure-platform; its deck top is where the building's base goes.
+  const decks: Deck[] = []
+  const platforms: Placed[] = [] // appended last, so the other placements keep their order
+  const platform = (a: number, b: number, scale: number, yaw: number): Deck => {
+    const p = platformAt(at, a, b, scale, yaw, y0)
+    platforms.push(p.placement)
+    decks.push(p.deck)
+    return p.deck
+  }
   const lanterns: { x: number; y: number; z: number }[] = []
   const lamp = (a: number, b: number, y: number): void => { const [x, z] = at(a, b); lanterns.push({ x, y, z }) }
   const solid = (a: number, b: number, r: number, kind: Collider['kind']): void => {
@@ -170,27 +183,39 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   // Walls: pieces every 2 m between the corner towers; the harbor wall has the gate in the middle instead.
   const alongA = yawFor(rx, rz), alongB = yawFor(hx, hz)
   for (let k = -13; k <= 13; k += 2) {
-    put('castle-wall', k, -HALF, alongA); solid(k, -HALF, 1.4, 'wall')
-    put('castle-wall', -HALF, k, alongB); solid(-HALF, k, 1.4, 'wall')
-    put('castle-wall', HALF, k, alongB); solid(HALF, k, 1.4, 'wall')
-    if (Math.abs(k) >= 3) { put('castle-wall', k, HALF, alongA); solid(k, HALF, 1.4, 'wall') }
+    // Q290: the piece at k = +-13 would run into a corner tower's platform (the wall stops at its edge); its collider stays.
+    const corner = Math.abs(k) === 13
+    if (!corner) put('castle-wall', k, -HALF, alongA)
+    solid(k, -HALF, 1.4, 'wall')
+    if (!corner) put('castle-wall', -HALF, k, alongB)
+    solid(-HALF, k, 1.4, 'wall')
+    if (!corner) put('castle-wall', HALF, k, alongB)
+    solid(HALF, k, 1.4, 'wall')
+    if (Math.abs(k) >= 3) { if (!corner) put('castle-wall', k, HALF, alongA); solid(k, HALF, 1.4, 'wall') }
   }
   put('castle-gate', 0, HALF, alongA)
   for (const a of [-1.7, 1.7]) solid(a, HALF, 1.3, 'wall') // the gate's two sides: the opening is too narrow for the hull anyway
 
-  // Corner towers, four pieces stacked (base, middle, windows, roof: 9.4 m, the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), and the tall central tower (12.2 m: a base level under the 10.2 m complete tower, Q263).
+  // Corner towers, four pieces stacked (base, middle, windows, roof: 9.4 m, the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), each on a platform (Q290).
   for (const [a, b] of [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]] as const) {
     const yaw = Math.floor(rng() * 4) * Math.PI / 2
-    let y = put('tower-base', a, b, yaw)
+    let y = platform(a, b, TOWER_SCALE, yaw).y
+    y = put('tower-base', a, b, yaw, y)
     y = put('tower-middle', a, b, yaw, y)
     y = put('tower-middle-windows', a, b, yaw, y)
     lamp(a, b, put('tower-roof', a, b, yaw, y) + 0.5)
-    solid(a, b, 1.7, 'tower')
+    solid(a, b, 2.2, 'tower') // covers the platform's corners (half size 1.875, corners reach 2.65 m) well enough
   }
-  lamp(0, 0, put('tower-complete-large', 0, 0, 0, put('tower-base', 0, 0, 0)) + 0.5) // one level (a 2 m tower-base) under the complete tower: 12.2 m, taller than the corner towers (9.4 m)
+  // The central tower (Q290): one base at the bottom only, then middle and windows levels alternating, crowned by a watch (12.8 m on its platform, taller than the corner towers' 9.4 m).
+  let y = platform(0, 0, TOWER_SCALE, 0).y
+  y = put('tower-base', 0, 0, 0, y)
+  for (const m of ['tower-middle', 'tower-middle-windows', 'tower-middle', 'tower-middle-windows'] as const) y = put(m, 0, 0, 0, y)
+  lamp(0, 0, put('tower-watch', 0, 0, 0, y) + 0.5)
   for (const a of [-3.2, 3.2]) lamp(a, HALF + 1.6, y0 + 3.6)
   solid(0, 0, 1.85, 'tower')
 
+  // The way a house's door faces (a unit step in a or b): toward the walkway column (a = 0), or along b when the house sits on it.
+  const doorDir = (a: number, b: number): [number, number] => { const sa = Math.abs(a) > 0.5 ? -Math.sign(a) : 0; return [sa, sa === 0 ? -Math.sign(b || 1) : 0] }
   // Houses (structure + roof) in 4-6 of eight slots round the centre, jittered and turned a quarter turn at a time.
   const slots: [number, number][] = [[-8, -8], [8, -8], [-8, 8], [8, 8], [-8, 0], [8, 0], [0, -8], [-4.5, 5]]
   for (let i = slots.length - 1; i > 0; i--) {
@@ -198,15 +223,18 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     [slots[i], slots[j]] = [slots[j]!, slots[i]!]
   }
   const houses = 4 + Math.floor(rng() * 3)
+  const houseTop: number[] = [] // each house's deck top: its door stands there
   for (const [sa, sb] of slots.slice(0, houses)) {
     const a = sa + (rng() - 0.5) * 2, b = sb + (rng() - 0.5) * 2
     const yaw = Math.floor(rng() * 4) * Math.PI / 2
-    const top = put('structure', a, b, yaw)
+    const [da, db] = doorDir(a, b)
+    const deck = platform(a + da * PORCH, b + db * PORCH, HOUSE_SCALE, yaw)
+    const top = put('structure', a, b, yaw, deck.y)
     put('structure-roof', a, b, yaw, top)
     solid(a, b, 1.6, 'house')
     housePos.push([a, b])
+    houseTop.push(deck.y)
   }
-  placements.unshift(...floorOf(seed, at, y0, alongA, housePos, slots.slice(houses))) // first, as it always was
 
   // Outside the gate, on the harbor side: a pier running out to sea with a flag at its end, and some cargo.
   const PIER_A = 7
@@ -232,26 +260,32 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     if (house !== undefined) s.house = house
     spots.push(s)
   }
-  housePos.forEach(([a, b], i) => { // 1.9 m from the house centre toward the walkway column (a = 0), or along b when the house sits on it; faces the walkway
-    const sa = Math.abs(a) > 0.5 ? -Math.sign(a) : 0, sb = sa === 0 ? -Math.sign(b || 1) : 0
-    spot('door', a + sa * 1.9, b + sb * 1.9, y0, sa, sb, i)
+  housePos.forEach(([a, b], i) => { // DOOR_OUT m from the house centre toward the walkway column, on the deck (Q290); faces the walkway
+    const [sa, sb] = doorDir(a, b)
+    spot('door', a + sa * DOOR_OUT, b + sb * DOOR_OUT, houseTop[i]!, sa, sb, i)
   })
   spot('plaza', 0, 4, y0, 0, -1)
   spot('gate', 0, HALF + 1.8, y0, 0, 1)
   for (const da of [-0.6, 0.6]) spot('pierEnd', PIER_A + da, 28, pierTop, 0, 1)
   for (const a of [10.5, -7.5]) spot('cargo', a, 20.2, y0, 0, -1)
   const lightY = lanterns.reduce((sum, l) => sum + l.y, 0) / lanterns.length
-  const dressing = dressingOf({ seed, at, y0, pierTop, alongA, alongB, housePos, freeSlots: slots.slice(houses), colliders })
+  const dressing = dressingOf({ seed, at, y0, pierTop, alongA, alongB, housePos, freeSlots: slots.slice(houses), colliders, decks })
   placements.push(...dressing.placements)
   colliders.push(...dressing.colliders)
   lanterns.push(...dressing.lanterns)
   for (const d of dressing.spots) spots.push({ ...d, id: spots.length })
+  decks.push(...dressing.decks)
+  placements.push(...platforms)
+
+  // The walkways (Q290) come last, once the stalls and benches exist: from the gate to the central tower, a branch to each house, and an L-shaped branch to each stall, customer and bench, and to the pier's root (7, 18.5).
+  const walk: [number, number][] = [...spots.filter((s) => s.kind === 'stall' || s.kind === 'customer' || s.kind === 'bench').map((s): [number, number] => [(s.x - cx) * -hz + (s.z - cz) * hx, (s.x - cx) * hx + (s.z - cz) * hz]), [PIER_A, 18.5]]
+  placements.unshift(...floorOf(seed, at, y0, alongA, housePos, walk)) // first, as it always was
 
   const [dxw, dzw] = at(2, 24)
   const [gx, gz] = at(0, HALF + 1.8)
   // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
   const heading = Math.atan2(-hx, -hz)
-  return { cx, cz, harbor, houses, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor), spots }
+  return { cx, cz, harbor, houses, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor), spots, decks }
 }
 
 /** The home village for a seed. */

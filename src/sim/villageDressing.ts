@@ -7,7 +7,7 @@ import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
-import { faceOf, type DressCtx, type Dressing, type SpotKind } from './villageSpots.ts'
+import { DECK_TOP, faceOf, platformAt, STALL_SCALE, TOWER_SCALE, type DressCtx, type Dressing, type SpotKind } from './villageSpots.ts'
 
 /** Every distinct model the dressing may place (the catalog loader needs them). `nature-pot_large` is copied as a spare, not placed. */
 export const DRESSING_MODELS: readonly string[] = [
@@ -26,7 +26,7 @@ const TOWER_TIP = ['tower-base', 'tower-middle', 'tower-middle-windows', 'tower-
 export function dressingOf(ctx: DressCtx): Dressing {
   const rng = stream(ctx.seed, 'village:dress')
   const { at, y0 } = ctx
-  const out: Dressing = { placements: [], colliders: [], lanterns: [], spots: [] }
+  const out: Dressing = { placements: [], colliders: [], lanterns: [], spots: [], decks: [] }
   const mine: Collider[] = [] // this dressing's solid circles (also the log benches', which are not real colliders)
   const [ox, oz] = at(0, 0)
   /** Engine rotY of a model whose +Z faces local direction (da, db). */
@@ -41,20 +41,31 @@ export function dressingOf(ctx: DressCtx): Dressing {
     const [x, z] = at(a, b)
     return !ctx.colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r + gap) && !mine.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r + gap)
   }
+  /** True when local (a, b) with radius r keeps clear of every deck's square (the house, tower and stall platforms) by `gap`: the walking ramp of a deck reaches 0.4 m outside it, and a bench there would sit on the slope. */
+  const clearOfDecks = (a: number, b: number, r: number, gap = 0.7): boolean => {
+    const [x, z] = at(a, b)
+    return [...ctx.decks, ...out.decks].every((d) => {
+      const dx = x - d.x, dz = z - d.z, c = Math.cos(d.yaw), s = Math.sin(d.yaw)
+      return Math.max(Math.abs(dx * c - dz * s) - d.hx, Math.abs(dx * s + dz * c) - d.hz) >= r + gap
+    })
+  }
+  /** The log's seats (its middle, 0.7 m either side, all 0.75 m outside the log's middle toward `ang`) and its middle keep 0.5 m clear of every deck's square. */
+  const benchClear = (a: number, b: number, ang: number): boolean =>
+    clearOfDecks(a, b, 0, 0.5) && [0, 0.7, -0.7].every((t) => clearOfDecks(a + Math.sin(ang) * 0.75 + Math.cos(ang) * t, b + Math.cos(ang) * 0.75 - Math.sin(ang) * t, 0, 0.5))
   const solid = (a: number, b: number, r: number, real = true): void => {
     const [x, z] = at(a, b)
     const c: Collider = { x, z, r, kind: 'prop' }
     mine.push(c)
     if (real) out.colliders.push(c)
   }
-  const spot = (kind: SpotKind, a: number, b: number, fa: number, fb: number): void => {
+  const spot = (kind: SpotKind, a: number, b: number, fa: number, fb: number, y = y0): void => {
     const [x, z] = at(a, b)
-    out.spots.push({ id: 0, kind, x, z, y: y0, face: yawToward(fa, fb) })
+    out.spots.push({ id: 0, kind, x, z, y, face: yawToward(fa, fb) })
   }
   const lamp = (a: number, b: number, y: number): void => { const [x, z] = at(a, b); out.lanterns.push({ x, y, z }) }
 
-  // Pennants on the four corner tower roofs.
-  const tip = y0 + TOWER_TIP.reduce((h, m) => h + (MODEL_FOOTPRINTS[m]?.size[1] ?? 0), 0)
+  // Pennants on the four corner tower roofs (the towers stand on their platforms, Q290).
+  const tip = y0 + TOWER_SCALE * DECK_TOP + TOWER_TIP.reduce((h, m) => h + (MODEL_FOOTPRINTS[m]?.size[1] ?? 0), 0)
   // The catalog centres every model's box on x and z, but the pennant's pole is at the model's origin, far from the box's middle (the flag streams out to +x): shift the instance so the POLE stands on the roof's tip.
   const fp = MODEL_FOOTPRINTS['flag-pennant']!, fcx = (fp.min[0]! + fp.max[0]!) / 2 * S.pennant, fcz = (fp.min[2]! + fp.max[2]!) / 2 * S.pennant
   for (const [a, b] of [[-HALF, -HALF], [HALF, -HALF], [-HALF, HALF], [HALF, HALF]] as const) {
@@ -66,43 +77,63 @@ export function dressingOf(ctx: DressCtx): Dressing {
   }
 
   // Stalls: every unused house slot. The awning opens toward the walkway (a = 0), or toward +b for the slot on it. A keeper stands
-  // under the front edge, the displays (two models, fruit or bread) beside, the customer in front. The solid circle sits at the back so no spot is inside it.
+  // under the front edge, on the stall's platform (Q290), the displays (two models, fruit or bread) beside, the customer in front on the pad. The solid circle sits at the back so no spot is inside it.
   for (const [sa, sb] of ctx.freeSlots) {
     const da = Math.abs(sa) > 0.5 ? -Math.sign(sa) : 0, db = da === 0 ? 1 : 0 // facing direction (local)
     const pa = -db, pb = da // perpendicular (left-right of the stall)
     const c = (f: number, s = 0): [number, number] => [sa + da * f + pa * s, sb + db * f + pb * s] // a point f ahead and s sideways of the slot centre
     const [ca, cb] = c(-0.8)
     if (!free(ca, cb, 1.4)) continue
-    place('nature-tent_detailedOpen', sa, sb, yawToward(da, db), S.awning)
+    const yaw = yawToward(da, db)
+    const deck = platformAt(at, sa, sb, STALL_SCALE, yaw, y0)
+    out.placements.push(deck.placement)
+    out.decks.push(deck.deck)
+    const top = deck.deck.y
+    place('nature-tent_detailedOpen', sa, sb, yaw, S.awning, top)
     solid(ca, cb, 1.4)
     for (const s of [-0.9, 0.9]) {
       const [a, b] = c(1.0, s)
-      place(rng() < 0.5 ? 'shop/display-fruit' : 'shop/display-bread', a, b, yawToward(da, db) + (rng() - 0.5) * 0.3, S.display)
+      place(rng() < 0.5 ? 'shop/display-fruit' : 'shop/display-bread', a, b, yaw + (rng() - 0.5) * 0.3, S.display, top)
     }
-    spot('stall', ...c(1.0), da, db)
+    spot('stall', ...c(1.0), da, db, top)
     spot('customer', ...c(2.7), -da, -db)
-    lamp(sa, sb, y0 + 2.4)
+    lamp(sa, sb, top + 2.4)
   }
 
   // Campfire with log benches beside the plaza (0, 4), off the walkway: try both sides, keep the first that fits.
-  for (const side of rng() < 0.5 ? [1, -1] : [-1, 1]) {
-    const fa = side * 3.6, fb = 3.2
+  // The plain attempts (one per side, the first that fits) draw from the main stream exactly as before, so everything placed after the fire keeps its draws. If the plain pick is not clear of the decks, up to 200 more attempts (both sides, the fire nudged) draw from their own stream.
+  type Camp = { fa: number; fb: number; logs: [number, number, number][]; yaw: number }
+  const campAt = (fa: number, fb: number, r: () => number): Camp | undefined => {
     const logs: [number, number, number][] = [] // a, b, angle round the fire
-    const n = 3, start = rng() * Math.PI * 2
+    const n = 3, start = r() * Math.PI * 2
     for (let i = 0; i < n; i++) {
-      const ang = start + i * 2 * Math.PI / n + (rng() - 0.5) * 0.4
+      const ang = start + i * 2 * Math.PI / n + (r() - 0.5) * 0.4
       logs.push([fa + Math.sin(ang) * 1.5, fb + Math.cos(ang) * 1.5, ang])
     }
-    if (!free(fa, fb, 0.5) || logs.some(([a, b]) => !free(a, b, 0.9, 0.2) || Math.abs(a) < 1.6)) continue
-    place('nature-campfire_stones', fa, fb, rng() * Math.PI * 2, S.fire)
-    solid(fa, fb, 0.5)
-    lamp(fa, fb, y0 + 1.0)
-    for (const [a, b, ang] of logs) {
+    if (!free(fa, fb, 0.5) || logs.some(([a, b]) => !free(a, b, 0.9, 0.2) || Math.abs(a) < 1.6)) return undefined
+    return { fa, fb, logs, yaw: r() * Math.PI * 2 } // (the plain attempt draws its fire's yaw only when it fits, as it always did)
+  }
+  let camp: Camp | undefined
+  const sides = rng() < 0.5 ? [1, -1] : [-1, 1]
+  for (const side of sides) { camp = campAt(side * 3.6, 3.2, rng); if (camp) break }
+  const clearCamp = (c: Camp): boolean => c.logs.every(([a, b, ang]) => benchClear(a, b, ang))
+  if (!camp || !clearCamp(camp)) {
+    const retry = stream(ctx.seed, 'village:dress:fire')
+    camp = undefined
+    for (let k = 0; k < 200 && !camp; k++) {
+      const c = campAt(sides[k % 2]! * 3.6 + (retry() - 0.5) * 1.6, 3.2 + (retry() - 0.5) * 1.2, retry)
+      if (c && clearCamp(c)) camp = c
+    }
+  }
+  if (camp) {
+    place('nature-campfire_stones', camp.fa, camp.fb, camp.yaw, S.fire)
+    solid(camp.fa, camp.fb, 0.5)
+    lamp(camp.fa, camp.fb, y0 + 1.0)
+    for (const [a, b, ang] of camp.logs) {
       place('nature-log', a, b, yawToward(Math.cos(ang), -Math.sin(ang)), S.log) // lies along the tangent
       solid(a, b, 0.9, false)
       spot('bench', a + Math.sin(ang) * 0.75, b + Math.cos(ang) * 0.75, -Math.sin(ang), -Math.cos(ang)) // sits on the outer side, faces the fire
     }
-    break
   }
 
   // Outside the gate, west of the dock lane (a in -13..-5, b in 17..26: further out, the arriving trade ships steer round it and the berth test (test/traffic.test.ts) notices): boats, a cart and crates, with spots beside them. Random tries, each kept clear of everything.

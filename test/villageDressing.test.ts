@@ -20,14 +20,14 @@ describe('village dressing (Q277)', () => {
     for (const m of DRESSING_MODELS) expect(MODEL_FOOTPRINTS[m], m).toBeDefined()
     for (const s of SEEDS) {
       const v = layoutVillage(s)
-      const plain = new Set(['castle-wall', 'castle-gate', 'tower-base', 'tower-middle', 'tower-middle-windows', 'tower-roof', 'tower-complete-large', 'structure', 'structure-roof', 'structure-platform-dock', 'structure-platform-dock-small', 'flag-high', 'barrel', 'crate', 'chest', 'nature-path_wood', 'nature-path_woodCorner', 'nature-path_woodEnd'])
+      const plain = new Set(['castle-wall', 'castle-gate', 'tower-base', 'tower-middle', 'tower-middle-windows', 'tower-roof', 'tower-watch', 'structure', 'structure-roof', 'structure-platform', 'structure-platform-dock', 'structure-platform-dock-small', 'flag-high', 'barrel', 'crate', 'chest', 'nature-path_wood', 'nature-path_woodCorner', 'nature-path_woodEnd'])
       for (const p of v.placements) expect(plain.has(p.model) || dressModels.has(p.model), p.model).toBe(true)
     }
   })
-  it('keeps the distinct models per village at most 28 (draw calls), seeds 1-60', () => {
+  it('keeps the distinct models per village at most 29 (draw calls), seeds 1-60 (Q290: the structure-platform is the one new model)', () => {
     let max = 0
     for (const s of SEEDS) max = Math.max(max, new Set(layoutVillage(s).placements.map((p) => p.model)).size)
-    expect(max).toBe(28)
+    expect(max).toBe(29)
   })
   it('lights at least 12 lanterns, and every unused house slot is a stall with a keeper and a customer spot', () => {
     for (const s of SEEDS) {
@@ -42,6 +42,20 @@ describe('village dressing (Q277)', () => {
       expect(n('cargo')).toBeGreaterThanOrEqual(2) // the layout's two beside the barrels, plus the cart's and the crates' when they fit
       v.spots.forEach((p, i) => expect(p.id).toBe(i))
     }
+  })
+  it('keeps every bench spot (and its log) off every deck and its 0.4 m walking slope, seeds 1-60', () => {
+    let campfires = 0
+    for (const s of SEEDS) {
+      const v = layoutVillage(s)
+      const benches = v.spots.filter((p) => p.kind === 'bench')
+      if (benches.length) campfires++
+      for (const b of benches) for (const d of v.decks) {
+        const dx = b.x - d.x, dz = b.z - d.z, c = Math.cos(d.yaw), sn = Math.sin(d.yaw)
+        const out = Math.max(Math.abs(dx * c - dz * sn) - d.hx, Math.abs(dx * sn + dz * c) - d.hz)
+        expect(out, `seed ${s} bench`).toBeGreaterThanOrEqual(0.5)
+      }
+    }
+    expect(campfires, 'seeds with a campfire').toBe(SEEDS.length)
   })
   it('stays inside the pad, off the walkway outside the gate, the ship dock lane and the skiff spots', () => {
     for (const s of SEEDS) {

@@ -6,7 +6,7 @@ import { TUNING } from './tuning.ts'
 import { forward } from './axes.ts'
 import type { ShipState } from './shipPhysics.ts'
 
-export type ColliderKind = 'wall' | 'tower' | 'house' | 'dock' | 'prop' | 'rock' | 'palm' | 'ship'
+export type ColliderKind = 'wall' | 'tower' | 'house' | 'dock' | 'prop' | 'rock' | 'palm' | 'ship' | 'rift'
 
 export interface Collider {
   x: number
@@ -240,7 +240,7 @@ export function freeFraction(h: ColliderHash, sx: number, sy: number, sz: number
   let best = 1
   for (let layer: ColliderHash | undefined = h; layer; layer = layer.extra)
     for (const o of layer.all) {
-      if ((o.r < minRadius && !o.occludes) || o.kind === 'palm' || o.kind === 'ship') continue // Q241 stage 3: the mesa's cube circles are 3 m but flagged `occludes`
+      if ((o.r < minRadius && !o.occludes) || o.kind === 'palm' || o.kind === 'ship' || o.kind === 'rift') continue // a rift's circles are a hole in the ground, not a wall: they never pull the camera in // Q241 stage 3: the mesa's cube circles are 3 m but flagged `occludes`
       const fx = sx - o.x, fz = sz - o.z, R = o.r + margin
       const b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R
       const disc = b * b - 4 * a * c

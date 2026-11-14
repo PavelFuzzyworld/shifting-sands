@@ -9,7 +9,7 @@ import { chromium } from 'playwright'
 const names = process.argv.slice(2)
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
 await server.listen()
-const base = `http://localhost:5197${server.config.base ?? '/'}`
+const base = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}` // the port vite really got: 5197 is taken by a concurrent run, vite then moves on, and the old fixed URL pointed at the OTHER run's server (which dies when that run ends)
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 mkdirSync('screenshots/scenes', { recursive: true })
 // Every scene in src/sim/testScenes.ts, unless names are given on the command line.
@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'trade-ship-blocked': 17 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue') : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift') : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -134,6 +134,60 @@ if (names.includes('rescue')) { // the stranded traveller (Q274 slice 3): the HU
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'screenshots/rescue-map.png' })
   console.log('rescue', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+  await page.close()
+}
+if (names.includes('rift')) { // a rift (Q258): the lip at noon from the start, the bounce, along the canyon from a side, a close lip at 2x, the minimap and the world map: screenshots/rift-*.png
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  await page.goto(`${base}?scene=rift&auto`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => window.__spike.setControls(false))
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: 'screenshots/rift-lip.png' })
+  const r = (await page.evaluate(() => window.__spike.rifts()))[0]
+  await page.evaluate(() => window.__spike.advance(7))
+  await page.waitForTimeout(1500)
+  console.log('rift ship after 7 s', JSON.stringify(await page.evaluate(() => ({ p: window.__spike.shipPos(), s: window.__spike.sim() }))), 'rift', JSON.stringify(r))
+  await page.screenshot({ path: 'screenshots/rift-bounce.png' })
+  await page.evaluate((a) => { window.__spike.focus(a.x, 0, a.z); window.__spike.view(1.2, 0.45, 150) }, r)
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: 'screenshots/rift-along.png' })
+  await page.evaluate((a) => { const p = window.__spike.shipPos(); const k = -(a.hw + 2) / Math.hypot(p.x - a.x, p.z - a.z); window.__spike.focus(a.x + (p.x - a.x) * k, 4, a.z + (p.z - a.z) * k); window.__spike.view(2.2, 0.3, 16) }, r) // the opposite lip from 16 m: a close look at its edge (the 2 m grid)
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: 'screenshots/rift-close.png' })
+  await page.evaluate((a) => { window.__spike.teleport(a.x + a.hw + 45, a.z, 1.57); window.__spike.focus(); window.__spike.exploreAll(900) }, r)
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: 'screenshots/rift-minimap.png' })
+  await page.keyboard.press('KeyM')
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'screenshots/rift-map.png' })
+  console.log('rift', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+  await page.close()
+}
+if (names.includes('trails')) { // long-lasting sand trails (Q285): drive-dunes for 12 s, camera high behind the ship looking down the track (the dark furrow must line up with the stern wake ribbon), then a forward time scrub of half a day: screenshots/trails-{fresh,held,half,gone}.png
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  await page.goto(`${base}?scene=drive-dunes&auto`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => { window.__spike.advance(12); window.__spike.setMinimap('off'); window.__spike.view(0, 0.9, 40) })
+  await page.keyboard.press('KeyC') // hide the controls panel
+  await page.waitForTimeout(3000)
+  console.log('trails', JSON.stringify(await page.evaluate(() => { const t = window.__spike.trails(); const p = window.__spike.shipPos(); return { chunks: t.chunks, behind: t.at(p.x, p.z - 12), sim: window.__spike.sim().heading } })))
+  await page.screenshot({ path: 'screenshots/trails-fresh.png' })
+  await page.evaluate(() => { const p = window.__spike.shipPos(); window.__spike.focus(p.x, p.y, p.z + 40); window.__spike.view(0, 1.1, 45) }) // hold the camera on a stretch of the furrow behind the ship (the ship drives on)
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: 'screenshots/trails-held.png' })
+  await page.evaluate(() => window.__spike.scrubTrails(720)) // half of trailLife (1440 s)
+  await page.waitForTimeout(10000) // the refresh re-uploads the aged chunk (trailRefresh 8 s)
+  await page.screenshot({ path: 'screenshots/trails-half.png' })
+  await page.evaluate(() => window.__spike.scrubTrails(800))
+  await page.waitForTimeout(10000)
+  await page.screenshot({ path: 'screenshots/trails-gone.png' })
+  console.log('trails', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
 }
 for (const name of list) {

@@ -147,7 +147,7 @@ describe('crew animation', () => {
 describe('crew-harbor scene', () => {
   it('lines up one vessel of every kind with a crew, ahead of the dock and not on top of each other', () => {
     const sc = sceneByName('crew-harbor')!, line = sceneLineup(sc)
-    for (const k of ['row', 'speed', 'fishing', 'sail', 'tug', 'tow', 'cargoA', 'cargoB', 'liner', 'linerSmall'] as const) expect(line.map((l) => l.hull)).toContain(k)
+    for (const k of ['row', 'speed', 'fishing', 'sail', 'canoe', 'tug', 'tow', 'cargoA', 'cargoB', 'liner', 'linerSmall'] as const) expect(line.map((l) => l.hull)).toContain(k)
     for (let i = 0; i < line.length; i++) for (let j = i + 1; j < line.length; j++) expect(Math.hypot(line[i]!.x - line[j]!.x, line[i]!.z - line[j]!.z)).toBeGreaterThan(8)
     expect(sceneLineup(sceneByName('skiffs')!)).toEqual([])
   })

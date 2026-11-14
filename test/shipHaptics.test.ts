@@ -11,12 +11,11 @@ const ship = (speed: number, slip = 0) => {
 }
 
 describe('boost rumble', () => {
-  it('is silent without a boost, a roar when held (ludicrous stronger than afterburner), and the brake cuts it', () => {
+  it('is silent without a boost, a roar when held, and the brake cuts it', () => {
     expect(shipFeel(ship(30), 0, 1, 0).boost).toEqual({ strong: 0, weak: 0 })
-    const ab = shipFeel(ship(30), 0, 1, 1).boost, lu = shipFeel(ship(30), 0, 1, 2).boost
-    expect(ab.strong).toBeGreaterThan(0.2)
-    expect(lu.strong).toBeGreaterThan(ab.strong)
-    expect(lu.weak).toBeGreaterThan(ab.weak)
+    const lu = shipFeel(ship(30), 0, 1, 2).boost
+    expect(lu.strong).toBeGreaterThan(0.2)
+    expect(lu.weak).toBeGreaterThan(0.2)
     expect(shipFeel(ship(30), 1, 1, 2).boost.strong).toBe(0)
     expect(shipFeel(ship(60), 0, 1, 2).boost.strong).toBeGreaterThanOrEqual(shipFeel(ship(5), 0, 1, 2).boost.strong)
   })

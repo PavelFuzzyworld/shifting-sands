@@ -3,6 +3,7 @@
 // Orientation: north (up on screen) is -z, east is +x; a ship heading psi faces (-sin psi, -cos psi), so its arrow needs no flip.
 import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { islandAt } from './islands.ts'
+import { riftCarve } from './rifts.ts'
 import { rimRise } from './rim.ts'
 import { TUNING } from './tuning.ts'
 
@@ -73,6 +74,9 @@ type Rgb = readonly [number, number, number]
 /** Flat map colours of the four biomes (order of BIOMES): dunes sand-orange, flats pale sand, badlands red-brown, green olive; the rim is mixed toward rock. */
 const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66, 0.29, 0.17], [0.42, 0.55, 0.24]]
 const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
+/** A rift's floor on the maps (Q258): near-black red-brown. */
+const RIFT_RGB: Rgb = [0.12, 0.07, 0.06]
+const RIFT_PROBES: readonly (readonly [number, number])[] = [[8, 0], [-8, 0], [0, 8], [0, -8]]
 /** Island ground on the map (Q215; no icon, just the colour once explored): green grass, dark forest green (wooded), grey rock, orange sand (spires), bright kit green (mesa). */
 const ISLAND_RGB = { green: [0.3, 0.52, 0.2], wooded: [0.14, 0.33, 0.15], rock: [0.5, 0.46, 0.42], spires: [0.78, 0.5, 0.28], mesa: [0.3, 0.62, 0.48] } as const satisfies Record<string, Rgb>
 
@@ -104,6 +108,10 @@ export function cellColors(seed: number, dunesOnly = false, size = TUNING.world.
         for (let k = 0; k < BIOMES.length; k++) { r += w[k]! * BIOME_RGB[k]![0]; g += w[k]! * BIOME_RGB[k]![1]; b += w[k]! * BIOME_RGB[k]![2] }
         const isl = islandAt(seed, x, z)
         if (isl) { const tint = isl.weight ** 3, c = ISLAND_RGB[isl.kind]; r += (c[0] - r) * tint; g += (c[1] - g) * tint; b += (c[2] - b) * tint }
+        // A rift (Q258): the largest carve share at the cell's centre and 4 points 8 m round it darkens the cell, so a 20 m cell still shows a thin lip.
+        let rs = riftCarve(seed, x, z).share
+        for (const [ox, oz] of RIFT_PROBES) rs = Math.max(rs, riftCarve(seed, x + ox, z + oz).share)
+        if (rs > 0) { const f = rs * 0.85; r += (RIFT_RGB[0] - r) * f; g += (RIFT_RGB[1] - g) * f; b += (RIFT_RGB[2] - b) * f }
         const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
         r += (ROCK_RGB[0] - r) * rim; g += (ROCK_RGB[1] - g) * rim; b += (ROCK_RGB[2] - b) * rim
       }

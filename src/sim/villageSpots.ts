@@ -1,9 +1,39 @@
-// Villager spots (Q274 slice 0): the named places in a village where people sleep, work, wait, sit or trade. Types only; the
-// village layout builds the spots, the dressing adds more, the villager schedules (src/sim/villagers.ts) pick among them.
+// Villager spots (Q274 slice 0): the named places in a village where people sleep, work, wait, sit or trade. The village
+// layout builds the spots, the dressing adds more, the villager schedules (src/sim/villagers.ts) pick among them. Also the
+// raised platforms every village structure stands on (Q290: `platformAt`).
 import type { Collider } from './collision.ts'
 import type { Placed } from './village.ts'
 
 export type SpotKind = 'door' | 'stall' | 'customer' | 'cargo' | 'pierEnd' | 'bench' | 'plaza' | 'gate' | 'shore'
+
+/** A raised platform's deck (Q290): walkers rise onto it at its edge (`groundAt`, villagers.ts). Its half sizes are along the model's own axes (the platform is turned by `yaw`), `y` is the deck top. */
+export interface Deck {
+  x: number
+  z: number
+  yaw: number
+  hx: number
+  hz: number
+  y: number
+}
+
+/** The Kenney pirate kit's structure-platform: a raised deck on legs (the deck top is at 0.7 m of its 0.928 m box; its rail rises to 0.928). Its footprint at scale 1 is 2.5 x 2.513 m. */
+export const PLATFORM_MODEL = 'structure-platform'
+export const DECK_TOP = 0.7
+const PLATFORM_HALF_X = 1.25, PLATFORM_HALF_Z = 1.2565
+/** Scale per structure: the platform's half sizes cover the structure's footprint plus a margin (a house's door spot lies on the deck). */
+export const HOUSE_SCALE = 1.4 // 3.5 m square under a 2.5 m house, set 0.3 m toward its door (a porch): the deck edge is 2.05 m from the house centre on the door side (0.3 + 1.75) and 1.45 m at the back
+export const TOWER_SCALE = 1.5 // 3.75 m square under a 3.16 m tower base
+export const STALL_SCALE = 1.56 // 3.9 m square under the 3.5 m awning (its keeper stands on the deck)
+
+/** Local frame point to world [x, z]. */
+export type AtFn = (a: number, b: number) => [number, number]
+
+/** The platform under a structure at local (a, b), turned by `yaw` like the structure, its base on the pad at y0: the placement (the village appends it to its placements) and its deck. */
+export function platformAt(at: AtFn, a: number, b: number, scale: number, yaw: number, y0: number): { placement: Placed; deck: Deck } {
+  const [x, z] = at(a, b)
+  const hx = PLATFORM_HALF_X * scale, hz = PLATFORM_HALF_Z * scale
+  return { placement: { model: PLATFORM_MODEL, x, y: y0, z, yaw, scale }, deck: { x, z, yaw, hx, hz, y: y0 + DECK_TOP * scale } }
+}
 
 export interface Spot {
   /** Index in `Village.spots` (unique within a village). */
@@ -33,6 +63,8 @@ export interface DressCtx {
   freeSlots: readonly [number, number][]
   /** Every collider the village has so far. */
   colliders: readonly Collider[]
+  /** The decks of the houses and towers (the dressing's own stalls come on top). */
+  decks: readonly Deck[]
 }
 
 export interface Dressing {
@@ -40,6 +72,8 @@ export interface Dressing {
   colliders: Collider[]
   lanterns: { x: number; y: number; z: number }[]
   spots: Spot[]
+  /** The market stalls' platforms (Q290). */
+  decks: Deck[]
 }
 
 /** Engine rotY of a character facing world direction (dx, dz). */

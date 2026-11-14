@@ -1,6 +1,6 @@
 // The hull table (Q237/Q214/Q240): what kinds of vessel exist and what each one is (model, size, speed, solid circles, lamps, role). Pure data.
 // FROZEN INTERFACE: other modules (traffic.ts, render, skiffs, ghost, lights) depend on these names. The numeric values may be tuned.
-export type HullKind = 'cargoA' | 'cargoB' | 'tow' | 'tug' | 'liner' | 'linerSmall' | 'row' | 'speed' | 'fishing' | 'sail' | 'ghost'
+export type HullKind = 'cargoA' | 'cargoB' | 'tow' | 'tug' | 'liner' | 'linerSmall' | 'row' | 'speed' | 'fishing' | 'sail' | 'ghost' | 'canoe'
 /** How a crew member behaves (src/sim/crew.ts picks the animation): sit / drive = a held seated pose, idle = standing, work = standing with interact / pick-up now and then, fish = idle with an occasional interact, chat = idle with an occasional nod. */
 export type CrewPose = 'sit' | 'drive' | 'idle' | 'work' | 'fish' | 'chat'
 export type HullRole = 'trade' | 'liner' | 'skiff' | 'ghost'
@@ -40,8 +40,10 @@ export const HULLS: Record<HullKind, Hull> = {
   speed: { model: 'water/boat-speed-a', scale: 1.5, speed: 7, ease: 10, maxYawRate: 1.2, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.3, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: -1.6, side: 0, up: 1.3, pose: 'drive' }] },
   fishing: { model: 'water/boat-fishing-small', scale: 1.5, speed: 5, ease: 10, maxYawRate: 1, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.45, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: -1.6, side: 0, up: 0.65, pose: 'fish' }] },
   sail: { model: 'water/boat-sail-a', scale: 1.5, speed: 6, ease: 10, maxYawRate: 0.9, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.4, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: -2.3, side: 0, up: 1.3, pose: 'sit' }] },
+  // Q273: the Nature Kit canoe (untextured, glTF material colours), paddled by one seated person; 4 m long at scale 3.5 (the villages' shore canoe size)
+  canoe: { model: 'nature-canoe', scale: 3.5, speed: 2.5, ease: 8, maxYawRate: 1.1, circles: [{ off: 0.9, r: 0.9 }, { off: -0.9, r: 0.9 }], role: 'skiff', sink: 0.1, lamps: [{ bow: 1.6, side: 0, up: 0.9 }], crew: [{ bow: -0.2, side: 0, up: 0.3, pose: 'sit' }] },
   ghost: { model: 'water/ship-small-ghost', scale: 1.5, speed: 2, ease: 10, maxYawRate: 0.2, circles: [], role: 'ghost', lamps: [], crew: [] },
 }
 
 /** Every model the fleet draws (loaded into the catalog): the hulls and the tow boat's loads. */
-export const FLEET_MODELS: readonly string[] = [...new Set([...Object.values(HULLS).map((h) => h.model), ...Object.values(HULLS).flatMap((h) => (h.deck ? [h.deck.model] : [])), 'water/cargo-pile-a'])]
+export const FLEET_MODELS: readonly string[] = [...new Set([...Object.values(HULLS).map((h) => h.model), ...Object.values(HULLS).flatMap((h) => (h.deck ? [h.deck.model] : []))])]

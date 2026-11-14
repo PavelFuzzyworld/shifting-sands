@@ -11,6 +11,7 @@
 import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
 import { CAMP_MODELS, getIslands, spacing as modelSpacing, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
+import { riftNear } from './rifts.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
@@ -116,10 +117,11 @@ export function moundGround(seed: number, x: number, z: number, F: number): numb
 
 const tileKey = (tx: number, tz: number): string => `${tx},${tz}`
 
-/** Is (x, z) with radius `r` free of villages (their flat pad and its blend) and of the rim ramp? */
-export function isClear(x: number, z: number, r: number, centres: readonly { cx: number; cz: number }[], islands: readonly Island[] = []): boolean {
+/** Is (x, z) with radius `r` free of villages (their flat pad and its blend), of the rim ramp and (given the seed) of the rifts? */
+export function isClear(x: number, z: number, r: number, centres: readonly { cx: number; cz: number }[], islands: readonly Island[] = [], seed?: number): boolean {
   const W = TUNING.world, V = TUNING.village
   if (Math.max(Math.abs(x), Math.abs(z)) + r > W.size / 2 - W.rimWidth) return false
+  if (seed !== undefined && riftNear(seed, x, z, r + 2)) return false // not in a rift (Q258) or on its lip
   const keep = V.padRadius + V.padBlend + r
   for (const c of centres) if (Math.hypot(c.cx - x, c.cz - z) < keep) return false
   for (const i of islands) {
@@ -214,7 +216,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       let dens = 0
       for (let b = 0; b < BIOMES.length; b++) dens += w[b]! * (d[b]![ki] ?? 0)
       if (pick * dmax >= dens) continue
-      if (!isClear(x, z, r, centres, islands)) continue
+      if (!isClear(x, z, r, centres, islands, plainDunes() ? undefined : seed)) continue
       if (lanes.length && kind !== 'grass' && !kind.startsWith('patch') && inLane(lanes, x, z, r)) continue // a lane stays open for the ships (grass and patches are not solid: they stay)
       if (camps.length && kind !== 'grass' && !kind.startsWith('patch') && camps.some((c) => Math.hypot(c.x - x, c.z - z) < TUNING.stranded.clearing + r)) continue // a stranded traveller's camp (grass and patches are not solid: they stay)
       if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue

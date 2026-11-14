@@ -180,8 +180,8 @@ export const TUNING = {
     floorDustWall: 2.5,
     floorDustCorner: 7,
     floorPatch: 0.12,
-    /** Q279: planks lie only on the walkways and under buildings: a cell is under a building when its middle is within this many metres (along both axes) of a house, tower or market stall; everything else is sand. */
-    floorBaseReach: 2.2,
+    /** Q290: planks are paths only (walkways between the villagers' spots; buildings stand on platforms). The chance a walkway plank is weathered instead of clean. */
+    floorWeathered: 0.3,
   },
   /** Villagers (Q274, src/sim/villagers.ts): people per house and extra people (a village has houses * perHouse + extra), walking speed (m/s), the clearance (m) a path keeps from colliders, how much (h) each schedule boundary is jittered per person, and the path-finding grid cell (m). */
   villagers: { perHouse: 2, extra: 2, walkSpeed: 1.4, clearance: 0.35, jitterHours: 0.4, cell: 0.5 },
@@ -383,6 +383,28 @@ export const TUNING = {
     gapMin: 10,
     gapMax: 14,
   },
+  rifts: {
+    /** Rifts (Q258): dark canyons in the badlands and flats, fixed by the seed. No death: the ship slides along the lip and bounces like off a rock. How many; length (m) and HALF-width (m) of a rift (the ends pinch over `taper` m); depth of the floor below the ground (m); the flat floor's share of the half-width; the wall's curve (1 = straight, higher = steeper at the lip); the lip's width (share of the half-width) and its raised height (m). Not in the T panel (the layout is cached per seed). */
+    count: 2,
+    lenMin: 260,
+    lenMax: 460,
+    widthMin: 22,
+    widthMax: 36,
+    depth: 14,
+    floorShare: 0.45,
+    wallPower: 3,
+    lipShare: 0.2,
+    lipHeight: 0.6,
+    taper: 60,
+    /** Only in these biomes (the mean weight along the path must reach biomeShare). */
+    biomes: ['badlands', 'flats'] as readonly string[],
+    biomeShare: 0.6,
+    /** Keep-outs (m) from a village pad (beyond pad + blend), the home dock, an island (beyond its keep-out) and another rift. */
+    villageClear: 120,
+    homeClear: 250,
+    islandClear: 40,
+    spacing: 150,
+  },
   haptics: {
     /** Master rumble strength 0..1 (0 = off; later a menu setting). */
     master: 1,
@@ -392,7 +414,7 @@ export const TUNING = {
     brake: 0.6,
     /** Sideways speed (m/s) above which the slide rumble starts. */
     slideStart: 1.5,
-    /** Engine roar while a boost is held (debug mode: L1 + Cross / Triangle, or ` + B / L): strength (the afterburner is 0.55 x this, ludicrous 1 x), ramping up with speed. */
+    /** Engine roar while a boost is held (debug mode: L1 + Triangle, or ` + L): strength (ludicrous 1 x), ramping up with speed. */
     boost: 0.9,
   },
   /** The minimap (Q212): a round disc with the player's ship at its centre. Ranges (m from the centre to the rim) for the near / mid / far settings, snapshot redraws per second at most, backdrop and ground opacity. */
@@ -418,6 +440,8 @@ export const TUNING = {
     invertY: true,
     /** Radians per second at full stick. */
     stickSpeed: 3,
+    /** Mouse drag (left button, desktop): camera turn per screen pixel dragged (rad). */
+    mouseLook: 0.004,
     /** Pole length in metres: start, and the zoom limits. */
     distance: 40,
     distanceMin: 10,
@@ -432,7 +456,7 @@ export const TUNING = {
     /** Vertical field of view in degrees: at rest, and at the top speed of gear 4. */
     fovMin: 60,
     fovMax: 74,
-    /** Field of view (deg) at the ludicrous-speed top speed; widens from fovMax as the speed rises above gear 4's top speed (afterburner, ludicrous). */
+    /** Field of view (deg) at the ludicrous-speed top speed; widens from fovMax as the speed rises above gear 4's top speed (ludicrous speed). */
     fovBoost: 105,
     /** Time constant (s) of the low-pass on the speed-derived field of view, so a sudden speed change (a felled palm, a hit) never jerks it. */
     fovSmoothing: 0.3,
@@ -505,6 +529,15 @@ export const TUNING = {
     wakeFull: 16,
     wakeSpread: 1.7,
     wakeBack: 3.6,
+    /** Long-lasting sand trails (Q285): moving vessels press a furrow into the sand (`trailEnabled`), `trailWidth` the share of the hull's half width it covers, `trailDark` how much darker the sand gets at full strength (0..1), `trailLife` play seconds a full-speed furrow takes to fade (1440 = 3 days; a slow one is shallower and goes sooner), `trailChunks` the most 96 m terrain chunks holding furrows (the oldest are forgotten), `trailRefresh` seconds between re-uploads of a fading chunk. */
+    trailEnabled: true,
+    trailLife: 1440,
+    trailDark: 0.22,
+    trailWidth: 0.85,
+    trailChunks: 64,
+    trailRefresh: 8,
+    /** Play seconds between saves of the sand trails while a furrow is new (leaving a world and hiding the page save at once). */
+    trailSaveInterval: 30,
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */
@@ -513,8 +546,7 @@ export const TUNING = {
     windEnabled: false,
     /** Powered mode: target speed (m/s) per gear 0..4 (gear 0 = engine idle: the ship slows to a stop at maxDecel). Kept just under vMax. */
     motorSpeed: [0, 8.5, 14, 20, 28] as readonly number[],
-    /** Hold-to-boost (Pavel, 2026-11-10): Cross / B = afterburner, Triangle / L = ludicrous speed, only while debug mode is held (L1 or `; rebound in the controls rework). Each overrides the gear's target speed, top speed and acceleration while held (any gear; the brake still cuts the engine). `boostDecel`: how fast the ship sheds speed above the normal top speed (vMax gear 4) after letting go. */
-    afterburner: { speed: 42, accel: 6 },
+    /** Hold-to-boost (Pavel, 2026-11-10): Triangle / L = ludicrous speed (the Cross / B afterburner was replaced by the time freeze, 2026-11-13), only while debug mode is held (L1 or `; rebound in the controls rework). Each overrides the gear's target speed, top speed and acceleration while held (any gear; the brake still cuts the engine). `boostDecel`: how fast the ship sheds speed above the normal top speed (vMax gear 4) after letting go. */
     ludicrous: { speed: 90, accel: 14 },
     boostDecel: 10,
     /** Throttle (R2 / Up arrow; the gears are removed for now, 2026-11-10): the engine's acceleration toward the throttle's speed (m/s^2), and how fast the ship slows when the throttle is eased off (m/s^2, on top of the rolling drag; the brake, L2, is much stronger: `brakeDrag`). The throttle's top speed is the old gear 4 motor speed (`motorSpeed[4]`, 28 m/s). */

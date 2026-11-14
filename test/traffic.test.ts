@@ -336,7 +336,7 @@ describe('saving the ships', () => {
 describe('the models and their hulls', () => {
   const KINDS = Object.keys(HULLS) as HullKind[]
   it('every hull model is shipped (water/), measured and has a texture; a hull is as long and wide as its model: its circles cover the length and the width', () => {
-    const shipped = readdirSync('public/assets/models/water').filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`)
+    const shipped = readdirSync('public/assets/models/water').filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`).concat(readdirSync('public/assets/models').filter((f) => f.startsWith('nature-')).map((f) => f.slice(0, -4))) // (the canoe is a Nature Kit model)
     for (const k of KINDS) {
       const h = HULLS[k]
       expect(shipped, k).toContain(h.model)
@@ -619,6 +619,39 @@ describe('the trade-ship scenes', () => {
   })
   it('a scene without `traffic` has the usual ships (two per route)', () => {
     expect(sceneByName('noon')!.traffic).toBeUndefined()
+  })
+})
+
+describe('trade ships give way to rifts and skiffs (reviewer 2026-11-13)', () => {
+  /** The closest the ship's centre gets to the point over `seconds` of steering (no player: the full, every-tick model). */
+  const closestTo = (seed: number, x: number, z: number, hash: ReturnType<typeof buildHash> | undefined, skiffs: TrafficCtx['skiffs'], seconds = 40): number => {
+    const routes = getRoutes(seed), leg = routes[0]!.out
+    const tr = spawnAt(routes, { route: 0, leg: 'out', fromEnd: leg.length - 20 })
+    const ctx: TrafficCtx = { seed, routes, hash, skiffs }
+    let closest = Infinity
+    for (let i = 0; i < Math.round(seconds / FRAME); i++) {
+      stepTraffic(tr, ctx, FRAME)
+      const t = tr.ships[0]!
+      closest = Math.min(closest, Math.hypot(t.x - x, t.z - z))
+    }
+    return closest
+  }
+  it('a rift circle across the route is steered round (the free ship passes straight through its centre)', () => {
+    const seed = 1, leg = getRoutes(seed)[0]!.out, [x, z] = pointAt(leg, 80)
+    const rift: Collider = { x, z, r: 6, kind: 'rift' }
+    const free = closestTo(seed, x, z, undefined, undefined)
+    const blocked = closestTo(seed, x, z, buildHash([rift]), undefined)
+    expect(free).toBeLessThan(2)
+    expect(blocked).toBeGreaterThan(rift.r)
+  })
+  it('a skiff on the route is steered round (its circle is a threat to the trader)', () => {
+    const seed = 1, leg = getRoutes(seed)[0]!.out, [x, z] = pointAt(leg, 80)
+    const skiff = { x, z, heading: 0, vx: 0, vz: 0, hull: 'row' as const }
+    const r = HULLS.row.circles[0]!.r
+    const free = closestTo(seed, x, z, undefined, undefined)
+    const steered = closestTo(seed, x, z, undefined, [skiff])
+    expect(free).toBeLessThan(r + 1)
+    expect(steered).toBeGreaterThan(r + 2)
   })
 })
 

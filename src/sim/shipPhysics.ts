@@ -43,7 +43,7 @@ export interface ShipInput {
   gearDelta: number
   /** 0..1 brake amount. */
   brake: number
-  /** Held boost: 0 none, 1 afterburner, 2 ludicrous speed (a missing value means 0). */
+  /** Held boost: 0 none, 2 ludicrous speed (a missing value means 0; 1 was the afterburner, removed 2026-11-13). */
   boost?: number
   /** 0..1 throttle (R2 / Up arrow). When present (powered mode) it replaces the gears: the target speed is throttle x the old gear 4 motor speed, and handling follows the speed (a "virtual gear", see `gearForSpeed`). Absent = the gears drive, as the scenes' scripts and the older tests do. */
   throttle?: number
@@ -128,7 +128,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   const off = Math.acos(Math.max(-1, Math.min(1, -(wind.dx * fx + wind.dz * fz)))) // 0 = wind from dead ahead
   // Powered mode (windEnabled false): the engine pushes toward the gear's motor speed whatever the wind; shifting dips the drive.
   const dip = s.shiftT > 0 ? 1 - T.shiftDip * Math.sin(Math.PI * p) : 1
-  const boost = !T.windEnabled && input.boost === 2 ? T.ludicrous : !T.windEnabled && input.boost === 1 ? T.afterburner : undefined
+  const boost = !T.windEnabled && input.boost === 2 ? T.ludicrous : undefined
   const open = 1 - Math.max(0, Math.min(1, input.brake)) // the brake cuts the engine too
   const target = T.windEnabled ? sailPolar(off) * wind.speed * power
     : thr !== undefined ? Math.max(thr * T.motorSpeed[T.motorSpeed.length - 1]!, boost ? boost.speed : 0) * open

@@ -8,7 +8,7 @@
 // sail the liner route between anchorages (Q240). The hull is picked at the spawn by one extra draw taken after the ones that place the ship.
 // The height, pitch and roll of a drawn ship follow the ground under the hull (`placementAt`); the renderer and the collision hash only read poses.
 import { forward, right } from './axes.ts'
-import { nearby, type Collider, type ColliderHash } from './collision.ts'
+import { buried, nearby, type Collider, type ColliderHash } from './collision.ts'
 import { HULLS, type Hull, type HullKind } from './hulls.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
@@ -71,6 +71,8 @@ export interface TrafficCtx {
   player?: { x: number; z: number; vx: number; vz: number }
   /** Everything solid (villages and streamed props), WITHOUT the ships' own hull circles. */
   hash?: ColliderHash
+  /** The skiffs near the player (the traders steer round them like round each other); omitted: none. */
+  skiffs?: readonly (ShipPose & { hull: HullKind })[]
 }
 
 /** The ground-following part: y is the ship's own height (keel sunk like the player's), pitch (nose up positive) and roll (right side down positive) in radians. */
@@ -86,7 +88,7 @@ const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 const headingOf = (dx: number, dz: number): number => Math.atan2(-dx, -dz)
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
 /** The order hulls are saved in (the saved number is an index into this list: append new kinds at the END, never reorder; a test pins it). */
-export const HULL_KINDS: readonly HullKind[] = ['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost']
+export const HULL_KINDS: readonly HullKind[] = ['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost', 'canoe']
 /** The ship's hull entry (model, speed, circles ...). */
 export const hullOf = (t: { hull: HullKind }): Hull => HULLS[t.hull]
 /** How far the hull's circles reach from the ship's middle (m). */
@@ -240,9 +242,9 @@ interface Threat { x: number; z: number; vx: number; vz: number; r: number }
 
 /** Looks 4 s ahead on nine headings round the guide direction and keeps the best: the one nearest the guide that predicts no overlap (the hull's circles against rocks and props, against the player's circle and the other ships' own circles, the centre against the open-water grid). Sets `chosen` and `hitT`. */
 function decide(t: Trader, ctx: TrafficCtx, ships: readonly Trader[], desired: number, full: boolean, r: Route): void {
-  const T = TUNING.traffic, hull = hullOf(t), own = hull.circles, myReach = reachOf(hull)
+  const T = TUNING.traffic, hull = hullOf(t), own = hull.circles, myReach = reachOf(hull), ground = (x: number, z: number): number => heightAt(ctx.seed, x, z)
   const v = Math.max(Math.abs(t.speed), 3), R = 30 + v * 4.5
-  t.near = full && ctx.hash ? nearby(ctx.hash, t.x, t.z, R).filter((c) => c.kind !== 'ship') : []
+  t.near = full && ctx.hash ? nearby(ctx.hash, t.x, t.z, R).filter((c) => c.kind !== 'ship' && !buried(c, ground, c.x, c.z)) : [] // (a rock under a high dune is not solid, like for the player)
   const threats: Threat[] = []
   if (ctx.player && full && Math.hypot(ctx.player.x - t.x, ctx.player.z - t.z) < R + 5 + myReach) { const o = ctx.player; threats.push({ x: o.x, z: o.z, vx: o.vx, vz: o.vz, r: 5 }) } // (the player's hull is 8.4 m long: a circle of 5 m from its middle covers it)
   for (const o of ships) {
@@ -253,6 +255,12 @@ function decide(t: Trader, ctx: TrafficCtx, ships: readonly Trader[], desired: n
     if (Math.hypot(o.x - t.x, o.z - t.z) >= R + myReach + reachOf(oh)) continue
     const [ofx, ofz] = forward(o.heading)
     for (const c of oh.circles) threats.push({ x: o.x + ofx * c.off, z: o.z + ofz * c.off, vx: o.vx, vz: o.vz, r: c.r })
+  }
+  if (full) for (const k of ctx.skiffs ?? []) { // skiffs are small but a trader must not run one down
+    const kh = HULLS[k.hull]
+    if (Math.hypot(k.x - t.x, k.z - t.z) >= R + myReach + reachOf(kh)) continue
+    const [kfx, kfz] = forward(k.heading)
+    for (const c of kh.circles) threats.push({ x: k.x + kfx * c.off, z: k.z + kfz * c.off, vx: k.vx, vz: k.vz, r: c.r })
   }
   const l = legOf(r, t.leg), nearEnd = t.along < 70 || l.length - t.along < 70, margin = nearEnd ? 0 : T.clearance
   const a = originOf(r, t.leg), b = destOf(r, t.leg)
@@ -430,10 +438,10 @@ export function placementAt(seed: number, p: ShipPose, hull: HullKind): ShipPlac
   return { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, y: (hb + hs + hr + hl) / 4 - (h.sink ?? TUNING.ship.sink), pitch: c(Math.atan2(hb - hs, 2 * half)) * (h.tilt ?? 1), roll: c(Math.atan2(hl - hr, 2 * side)) * (h.tilt ?? 1) }
 }
 
-/** The hull's circles as colliders (kind 'ship', carrying the ship's velocity), for the collision hash while it is near the player. */
-export function hullColliders(p: ShipPose, hull: HullKind): Collider[] {
-  const [fx, fz] = forward(p.heading)
-  return HULLS[hull].circles.map((c): Collider => ({ x: p.x + fx * c.off, z: p.z + fz * c.off, r: c.r, kind: 'ship', vx: p.vx, vz: p.vz }))
+/** The hull's circles as colliders (kind 'ship', carrying the ship's velocity), for the collision hash while it is near the player. `moving` false (the time is frozen) gives them no velocity: a static object. */
+export function hullColliders(p: ShipPose, hull: HullKind, moving = true): Collider[] {
+  const [fx, fz] = forward(p.heading), vx = moving ? p.vx : 0, vz = moving ? p.vz : 0
+  return HULLS[hull].circles.map((c): Collider => ({ x: p.x + fx * c.off, z: p.z + fz * c.off, r: c.r, kind: 'ship', vx, vz }))
 }
 
 // --- Saving the ships in free sailing (src/mapStore.ts keeps the string) ---

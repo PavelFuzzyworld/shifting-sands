@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { riftNear } from '../src/sim/rifts.ts'
+import { TUNING } from '../src/sim/tuning.ts'
 import { mulberry32, stream } from '../src/sim/rng.ts'
 import { dayOf, phaseOf, timeOfDay } from '../src/sim/clock.ts'
 
@@ -50,9 +52,10 @@ describe('terrain', () => {
       for (let z = -850; z <= 850; z += 7) {
         const h = heightAt(5, x, z)
         expect(h).toBe(heightAt(5, x, z))
-        expect(h).toBeGreaterThanOrEqual(0)
+        const rift = riftNear(5, x, z, 12) // Q258: a rift's floor lies TUNING.rifts.depth below the ground and its wall is steep on purpose (the ship cannot enter: circle colliders)
+        expect(h).toBeGreaterThanOrEqual(rift ? -TUNING.rifts.depth : 0)
         expect(h).toBeLessThanOrEqual(MAX_HEIGHT)
-        if (Math.max(Math.abs(x), Math.abs(z)) < 650) maxSlope = Math.max(maxSlope, Math.abs(heightAt(5, x + 2, z) - h) / 2, Math.abs(heightAt(5, x, z + 2) - h) / 2)
+        if (!rift && Math.max(Math.abs(x), Math.abs(z)) < 650) maxSlope = Math.max(maxSlope, Math.abs(heightAt(5, x + 2, z) - h) / 2, Math.abs(heightAt(5, x, z + 2) - h) / 2)
       }
     expect(maxSlope).toBeLessThan(0.46) // measured 0.41 for this seed on this grid (0.45 over 6 seeds): guards the documented number
   })

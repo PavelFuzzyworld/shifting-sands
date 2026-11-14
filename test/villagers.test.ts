@@ -5,7 +5,7 @@ import { clockHours, todOfHour } from '../src/sim/daylight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { layoutVillage } from '../src/sim/village.ts'
 import { inShipLane, walkBlockers } from '../src/sim/villagePaths.ts'
-import { MAX_BOOST, slotsOf, villagerAt, villagersOf } from '../src/sim/villagers.ts'
+import { MAX_BOOST, groundAt, slotsOf, villagerAt, villagersOf } from '../src/sim/villagers.ts'
 
 const L = TUNING.day.length
 const CLIPS = [...CREW_CLIPS, 'walk']
@@ -115,6 +115,39 @@ describe('villagers', () => {
     }
   })
 
+  it('benches are single-row: a sitter is on a log (within 0.7 m of its middle, raised 0.45 m), at most 3 per log, never the same seat twice, and nobody sits without a seat', () => {
+    let sitting = 0, fellBack = 0
+    for (let seed = 1; seed <= 10; seed++) {
+      const v = layoutVillage(seed), people = villagersOf(seed, 0, v)
+      const logs = v.spots.filter(s => s.kind === 'bench').map(s => ({ x: s.x + 0.75 * Math.sin(s.face), z: s.z + 0.75 * Math.cos(s.face) })) // a bench spot lies 0.75 m outside its log's middle, facing the fire
+      for (let t = 0; t < L; t += 2) {
+        const perLog = new Map<number, number>(), seated: { x: number; z: number }[] = []
+        for (const p of people) {
+          const q = villagerAt(seed, 0, v, p, L + t)
+          if (!q.visible || q.clip.name !== 'sit') continue
+          sitting++
+          const near = logs.map((g, j) => ({ j, d: Math.hypot(q.x - g.x, q.z - g.z) })).sort((a, b) => a.d - b.d)[0]!
+          expect(near.d, `seed ${seed} sitter ${p.key} is not on a log`).toBeLessThanOrEqual(0.7 + 1e-6)
+          expect(q.y - groundAt(v, q.x, q.z)).toBeGreaterThan(0.4) // LOG_SEAT (0.45) above the spot, which lies 0.02 m under the pad
+          expect(q.y - groundAt(v, q.x, q.z)).toBeLessThan(0.5)
+          perLog.set(near.j, (perLog.get(near.j) ?? 0) + 1)
+          for (const o of seated) expect(Math.hypot(q.x - o.x, q.z - o.z), `seed ${seed} two sitters on one seat`).toBeGreaterThan(0.6)
+          seated.push(q)
+        }
+        for (const [, n] of perLog) expect(n).toBeLessThanOrEqual(3)
+      }
+      for (const p of people) for (const s of slotsOf(seed, p, DAY)) {
+        if (s.activity.kind !== 'sit') continue
+        const pose = villagerAt(seed, 0, v, p, s.end - 0.5)
+        if (pose.clip.name === 'sit') continue
+        expect(['idle', 'walk']).toContain(pose.clip.name) // no seat: idle at the door (a walk that did not fit), never a sit on the ground
+        if (pose.clip.name === 'idle') fellBack++
+      }
+    }
+    expect(sitting).toBeGreaterThan(0)
+    expect(fellBack).toBeGreaterThan(0) // more people want a bench than it has seats, so the overflow is exercised
+  })
+
   it('walks at the height of the ground under it: the floor, or the pier top over the pier, and smoothly between', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const v = layoutVillage(seed), docks = v.colliders.filter(c => c.kind === 'dock')
@@ -127,8 +160,10 @@ describe('villagers', () => {
           const pose = villagerAt(seed, 0, v, p, L + t)
           if (!pose.visible) { last = null; continue }
           const d = Math.min(...docks.map(c => Math.hypot(pose.x - c.x, pose.z - c.z) - c.r))
+          // Q290: a deck (a house's, a tower's, a stall's) lifts the ground within 0.4 m of its square, and inside it, to its top
+          const nearDeck = v.decks.some(dk => { const dx = pose.x - dk.x, dz = pose.z - dk.z, c = Math.cos(dk.yaw), s = Math.sin(dk.yaw); return Math.max(Math.abs(dx * c - dz * s) - dk.hx, Math.abs(dx * s + dz * c) - dk.hz) < 0.4 })
           if (d <= -0.2) { onPier++; expect(pose.y).toBeCloseTo(top, 6) }
-          else if (d >= 0.4) { if (pose.clip.name === 'sit') expect([pad, pad - 0.02 + 0.45].some((y) => Math.abs(pose.y - y) < 1e-6)).toBe(true); else expect(pose.y).toBeCloseTo(pad, 6) } // a sitter on a log is raised by LOG_SEAT
+          else if (d >= 0.4 && !nearDeck) { if (pose.clip.name === 'sit') expect([pad, pad - 0.02 + 0.45].some((y) => Math.abs(pose.y - y) < 1e-6)).toBe(true); else expect(pose.y).toBeCloseTo(pad, 6) } // a sitter on a log is raised by LOG_SEAT
           else { expect(pose.y).toBeGreaterThanOrEqual(pad - 1e-9); expect(pose.y).toBeLessThanOrEqual(top + 1e-9) }
           // smooth: the height changes at most as steeply as the 0.6 m ramp (plus a little for the rounding of the spacing)
           if (last && pose.clip.name !== 'sit' && !lastSat) expect(Math.abs(pose.y - last.y)).toBeLessThanOrEqual((top - pad) / 0.6 * Math.hypot(pose.x - last.x, pose.z - last.z) + 1e-6)
@@ -137,6 +172,23 @@ describe('villagers', () => {
       }
       expect(onPier).toBeGreaterThan(0) // somebody does stand on the pier (the fisher, the docker)
     }
+  })
+
+  it('never stands (or idles) half way up a platform: fully on a deck, the pier or the pad, over seeds 1-20', () => {
+    let checked = 0, bad = 0
+    for (let seed = 1; seed <= 20; seed++) {
+      const v = layoutVillage(seed)
+      const pad = v.spots.find(s => s.kind === 'plaza')!.y + 0.02, top = v.spots.find(s => s.kind === 'pierEnd')!.y
+      const levels = [pad, top, ...v.decks.map(d => d.y)]
+      for (const p of villagersOf(seed, 0, v)) for (let t = 0; t < L; t += 0.25) {
+        const pose = villagerAt(seed, 0, v, p, L + t)
+        if (!pose.visible || pose.clip.name === 'walk' || pose.clip.name === 'sit') continue // a sitter's height is its log's seat
+        checked++
+        if (!levels.some(l => Math.abs(pose.y - l) < 0.005)) bad++ // (a spot's own height may differ from its deck by a millimetre)
+      }
+    }
+    expect(checked).toBeGreaterThan(1000)
+    expect(bad).toBe(0)
   })
 
   it('has the schedule slots in order, within the day, at least a few minutes long', () => {

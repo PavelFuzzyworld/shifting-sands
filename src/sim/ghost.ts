@@ -37,8 +37,13 @@ export const nightKeyAt = (timeOfDay: number): number => Math.floor((timeOfDay -
 export const nightStart = (key: number): number => dayMoments().sunset + key * TUNING.day.length
 /** Seconds from sunset to the next sunrise. */
 const nightSeconds = (): number => { const m = dayMoments(); return TUNING.day.length - (m.sunset - m.sunrise) }
-/** The haunt a time belongs to within its night (0, 1, 2, ...). */
-export const slotAt = (timeOfDay: number): number => Math.max(0, Math.floor((timeOfDay - nightStart(nightKeyAt(timeOfDay))) / TUNING.ghost.hauntSeconds))
+/** The night a time belongs to for the ghost: `nightKeyAt`, except that the dusk BEFORE a sunset (the night level is already past nightMin there, about 1 s early with the stock numbers) belongs to the night that is about to begin, not to the one that ended at the last sunrise (whose last haunt would otherwise show as a stray ghost). */
+export const ghostNightKeyAt = (timeOfDay: number): number => {
+  const m = dayMoments(), key = nightKeyAt(timeOfDay)
+  return timeOfDay - nightStart(key) > nightSeconds() + (m.sunset - m.sunrise) / 2 ? key + 1 : key // past the middle of the day: the coming night
+}
+/** The haunt a time belongs to within its night (0, 1, 2, ...): slot 0 for the dusk before the night begins. */
+export const slotAt = (timeOfDay: number): number => Math.max(0, Math.floor((timeOfDay - nightStart(ghostNightKeyAt(timeOfDay))) / TUNING.ghost.hauntSeconds))
 /** The time at which haunt `slot` of night `key` begins. */
 export const slotStart = (key: number, slot: number): number => nightStart(key) + slot * TUNING.ghost.hauntSeconds
 /** The key of one haunt in the `banished` set (slots stay below 1000). */
@@ -86,7 +91,7 @@ const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 export function ghostAt(seed: number, timeOfDay: number, player: { x: number; z: number }, banished: Set<number>): Ghost | undefined {
   const G = TUNING.ghost, night = daylightAt(timeOfDay).night
   if (night < G.nightMin) return undefined
-  const key = nightKeyAt(timeOfDay), slot = slotAt(timeOfDay), hk = hauntKey(key, slot)
+  const key = ghostNightKeyAt(timeOfDay), slot = slotAt(timeOfDay), hk = hauntKey(key, slot)
   if (banished.has(hk)) return undefined
   const plan = ghostPlan(seed, key, slot)
   const s = Math.max(0, Math.min(plan.length, G.speed * (timeOfDay - slotStart(key, slot))))

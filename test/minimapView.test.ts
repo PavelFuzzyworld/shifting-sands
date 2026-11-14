@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MINIMAP_MODE, insideDisc, desktopMinimapRect, miniToWorld, needsSnapshot, nextMinimapMode, nextTapMode, parseMinimapMode, positionLines, rangeOf, rimPoint, rotationOf, stepMinimapMode, worldToMini, type SnapshotKey } from '../src/sim/minimapView.ts'
+import { DEFAULT_MINIMAP_MODE, ghostMarkStrength, insideDisc, desktopMinimapRect, miniToWorld, needsSnapshot, nextMinimapMode, nextTapMode, parseMinimapMode, positionLines, rangeOf, rimPoint, rotationOf, stepMinimapMode, worldToMini, type SnapshotKey } from '../src/sim/minimapView.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 describe('minimap maths', () => {
@@ -94,5 +94,15 @@ describe('insideDisc (stranded marks)', () => {
     expect(insideDisc(51, 0, 60)).toBe(true)
     expect(insideDisc(52, 0, 60)).toBe(false)
     expect(insideDisc(100, 100, 60)).toBe(false)
+  })
+})
+
+describe('the ghost mark', () => {
+  it('follows the ghost alpha: none when invisible, full at the top alpha, in proportion between', () => {
+    expect(ghostMarkStrength(0)).toBe(0)
+    expect(ghostMarkStrength(0.002)).toBe(0)
+    expect(ghostMarkStrength(TUNING.ghost.alpha)).toBe(1)
+    expect(ghostMarkStrength(TUNING.ghost.alpha / 2)).toBeCloseTo(0.5, 6)
+    expect(ghostMarkStrength(TUNING.ghost.alpha * 2)).toBe(1)
   })
 })

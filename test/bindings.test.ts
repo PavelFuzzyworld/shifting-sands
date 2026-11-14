@@ -32,9 +32,9 @@ describe('controls table', () => {
     for (const c of PAD_CONTROLS) expect(c.label, c.slot).not.toMatch(/gear|afterburner|ludicrous/i)
     for (const k of KEY_CONTROLS) expect(k.label).not.toMatch(/gear|afterburner|ludicrous/i)
   })
-  it('pins the debug rows: Cross afterburner, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share info; and L3 is used nowhere', () => {
+  it('pins the debug rows: Cross freeze time, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share info; and L3 is used nowhere', () => {
     const row = (slot: string) => PAD_DEBUG_CONTROLS.find((c) => c.slot === slot)!
-    expect(row('south').label).toMatch(/afterburner/i)
+    expect(row('south').label).toMatch(/freeze/i)
     expect(row('north').label).toMatch(/ludicrous/i)
     expect(row('dpad').label).toMatch(/scene/i)
     expect(row('west').label).toMatch(/time.*back/i)
@@ -42,7 +42,7 @@ describe('controls table', () => {
     expect(row('share').label).toMatch(/info/i)
     expect(row('l1').label).toMatch(/debug/i)
     for (const c of [...PAD_CONTROLS, ...PAD_DEBUG_CONTROLS]) expect(c.label).not.toMatch(/\bL3\b/)
-    expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Afterburner.*Ludicrous.*scene.*Time of day.*info/i)
+    expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Freeze.*Ludicrous.*scene.*Time of day.*info/i)
   })
   it('keeps at least one planned (dimmed) control of each kind', () => {
     expect(PAD_CONTROLS.some((c) => !c.works)).toBe(true)

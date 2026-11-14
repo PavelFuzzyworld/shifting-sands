@@ -92,10 +92,10 @@ const FALLBACK: Partial<Record<SpotKind, SpotKind>> = { stall: 'plaza', customer
 const STAND_CLEAR = 0.25
 const STAND_MAX = 16, STAND_BASE = 1000
 const GOLDEN = 2.399963
-/** The standing places of a spot: its own point first, then a golden-angle ring around it (0.55 m outward, 0.4 m apart at least), then, for benches, seats along the log; only places clear of the solid circles and the ship's lane, and on the pier if the spot is. Their ids (>= 1000) are unique across spots, for the path cache. */
 /** Height (m) of a log's top above the ground: a sitter on it is raised by this much (nature-log at scale 3 is about 0.52 m tall). */
 const LOG_SEAT = 0.45
 const standsCache = new WeakMap<Village, Map<number, Spot[]>>()
+/** The standing places of a spot, each with an id (>= 1000, unique across spots, for the path cache). A bench has only its seats ON its log (three: the middle and 0.7 m either side along the log), never a second row behind it: a bench spot lies 0.75 m outside the log's middle (dressing: it faces the fire), so the seats are at the log's middle, raised by LOG_SEAT. Any other spot has its own point first, then a golden-angle ring around it (0.55 m outward, 0.4 m apart at least). Only places clear of the solid circles and the ship's lane are kept, and on the pier if the spot is. */
 function standsOf(v: Village, s: Spot): Spot[] {
   let m = standsCache.get(v)
   if (!m) { m = new Map(); standsCache.set(v, m) }
@@ -104,17 +104,22 @@ function standsOf(v: Village, s: Spot): Spot[] {
   const blockers = walkBlockers(v), docks = v.colliders.filter(c => c.kind === 'dock')
   const onPier = docks.some(d => Math.hypot(s.x - d.x, s.z - d.z) < d.r)
   const ok = (x: number, z: number): boolean => !inShipLane(v, x, z) && blockers.every(c => Math.hypot(x - c.x, z - c.z) >= c.r + STAND_CLEAR) && (!onPier || docks.some(d => Math.hypot(x - d.x, z - d.z) <= d.r - 0.3))
-  const out: Spot[] = [{ ...s, id: STAND_BASE + s.id * STAND_MAX }]
+  const pad = (ofKind(v, 'plaza')[0]?.y ?? TUNING.village.baseHeight) + 0.02
+  const levels = [pad, ofKind(v, 'pierEnd')[0]?.y ?? pad, ...v.decks.map(d => d.y)] // the heights something physical exists at: a platform is a deck on legs, not a ramp
+  const solidGround = (x: number, z: number): boolean => { const g = groundAt(v, x, z); return levels.some(l => Math.abs(g - l) < 0.005) }
+  const out: Spot[] = []
   const add = (x: number, z: number, lift = 0): void => {
-    if (out.length < STAND_MAX && ok(x, z) && out.every(o => Math.hypot(o.x - x, o.z - z) >= 0.4)) out.push({ ...s, id: STAND_BASE + s.id * STAND_MAX + out.length, x, z, y: s.y + lift })
+    // Q290: a place stands on the ground where it is (a door's ring may be off its deck), so its height is the ground's there; a place on the walking ramp's slope (half way up a deck's side, where nothing exists) is dropped: fully on a deck or fully on the pad, plus any lift; benches keep their spot's height (the log's seat).
+    if (out.length < STAND_MAX && ok(x, z) && (s.kind === 'bench' || solidGround(x, z)) && out.every(o => Math.hypot(o.x - x, o.z - z) >= 0.4)) out.push({ ...s, id: STAND_BASE + s.id * STAND_MAX + out.length, x, z, y: (s.kind === 'bench' ? s.y : groundAt(v, x, z)) + lift })
   }
-  if (s.kind === 'bench') { // sit along the log (tangent of the facing), then stand a step behind
+  if (s.kind === 'bench') { // the seats along the log (tangent of the facing), and nothing behind it
     const fx = Math.sin(s.face), fz = Math.cos(s.face)
-    // The spot lies 0.75 m outside the log's middle (dressing: it faces the fire): the first seats are ON the log (raised by LOG_SEAT), the overflow sits on the ground behind it.
     for (const t of [0, 0.7, -0.7]) add(s.x + fz * t + fx * 0.75, s.z - fx * t + fz * 0.75, LOG_SEAT)
-    for (const back of [0, 0.6]) for (const t of back === 0 ? [0.7, -0.7] : [0, 0.7, -0.7]) add(s.x + fz * t - fx * back, s.z - fx * t - fz * back)
   } else {
+    const own = solidGround(s.x, s.z) // the spot's own point, unless it lies on a deck's slope (the ring's places then stand in its stead)
+    if (own) out.push({ ...s, id: STAND_BASE + s.id * STAND_MAX })
     for (let n = 1; n < 60 && out.length < 12; n++) { const ang = n * GOLDEN + s.id * 0.7, rad = 0.45 * Math.sqrt(n) + 0.1; add(s.x + Math.sin(ang) * rad, s.z + Math.cos(ang) * rad) }
+    if (!out.length) out.push({ ...s, id: STAND_BASE + s.id * STAND_MAX }) // nowhere solid within reach: the spot itself
   }
   m.set(s.id, out)
   return out
@@ -134,25 +139,29 @@ function poolOf(v: Village, kind: SpotKind): Spot[] {
   return l
 }
 
-/** Where villager `p` stands for slot `i` of clock day `k`: a standing place of the slot's kind of spot. Nobody shares a place: people are dealt places of a kind by their rank among its users (rotated by day), and a door's people take its places in turn. */
+/** The standing place of a kind of spot that villager `p` is dealt on clock day `k`, or undefined when she is not dealt one. People are ranked among the kind's users, the ranks are shifted by a per-day offset and wrapped modulo the number of users, so two people never get the same index; a place is dealt only when its index is below the number of places (a bench has three per log, so a fourth person at a log's bench is not dealt one and falls back). */
+function dealt(seed: number, v: Village, p: Villager, k: number, kind: SpotKind): Spot | undefined {
+  const pool = poolOf(v, kind), [rank, of] = p.seats[kind] ?? [p.index, 1]
+  const rot = Math.floor(unit(`${seed}:${p.village}:${k}:${kind}:rot`) * of)
+  const d = (rank + rot) % of
+  return d < pool.length ? pool[d] : undefined
+}
+
+/** Where villager `p` stands for slot `i` of clock day `k`: a place of the slot's kind of spot that she is dealt (`dealt`), else of the fallback kind (FALLBACK: a bench -> the door). Nobody shares a place; a door's people take its places in turn. */
 function spotFor(seed: number, v: Village, p: Villager, k: number, i: number): Spot {
   const home = v.spots[p.home]!
   let kind = SCHEDULES[p.role][i]!.spot
   const doorStand = (): Spot => { const st = standsOf(v, home); return st[Math.floor(p.index / Math.max(1, ofKind(v, 'door').length)) % st.length]! }
   if (kind === 'door') return doorStand()
   if (kind === 'stall' && p.stall >= 0) return standsOf(v, v.spots[p.stall]!)[0]!
-  let list = ofKind(v, kind)
-  while (list.length === 0) {
+  for (;;) {
+    const place = dealt(seed, v, p, k, kind)
+    if (place) return place
     const fb: SpotKind | undefined = FALLBACK[kind]
-    if (!fb) { const pl = ofKind(v, 'plaza')[0]; return pl ? standsOf(v, pl)[0]! : doorStand() }
+    if (!fb) return doorStand() // no place of this kind for her, and no fallback kind: her door
     kind = fb
     if (kind === 'door') return doorStand()
-    list = ofKind(v, kind)
   }
-  const pool = poolOf(v, kind), [rank, of] = p.seats[kind] ?? [p.index, 1]
-  const eff = Math.min(pool.length, Math.max(of, 1))
-  const rot = Math.floor(unit(`${seed}:${p.village}:${k}:${kind}:rot`) * eff)
-  return pool[(rot + rank) % eff]!
 }
 
 /** The jittered start hours of the slots of clock day `k`. A boundary moves by at most a quarter of the shorter of its two neighbouring template gaps (and `jitterHours`), so every slot keeps at least half its template length and long walks still fit. */
@@ -191,12 +200,20 @@ function slotAt(seed: number, p: Villager, tod: number): { k: number; i: number;
 const FIT = 0.85
 export const MAX_BOOST = 2
 
-/** Ground height at (x, z) in village `v`: the floor (pad + 0.02), rising to the pier top over the pier's dock circles (a 0.6 m ramp: starts 0.4 m outside a dock circle, full 0.2 m inside it). */
+/** Ground height at (x, z) in village `v`: the floor (pad + 0.02), rising to the pier top over the pier's dock circles (a 0.6 m ramp: starts 0.4 m outside a dock circle, full 0.2 m inside it), and onto a structure's deck the same way (Q290: the ramp is measured from the platform's square edge, in its own axes). */
 export function groundAt(v: Village, x: number, z: number): number {
   const pad = (ofKind(v, 'plaza')[0]?.y ?? TUNING.village.baseHeight) + 0.02, top = ofKind(v, 'pierEnd')[0]?.y ?? pad
   let lift = 0
   for (const c of v.colliders) if (c.kind === 'dock') lift = Math.max(lift, Math.min(1, Math.max(0, (c.r + 0.4 - Math.hypot(x - c.x, z - c.z)) / 0.6)))
-  return pad + lift * (top - pad)
+  let y = pad + lift * (top - pad)
+  for (const d of v.decks) {
+    const dx = x - d.x, dz = z - d.z, c = Math.cos(d.yaw), s = Math.sin(d.yaw)
+    // The platform's axes are the model's: +X is (cos yaw, -sin yaw), +Z is (sin yaw, cos yaw).
+    const out = Math.max(Math.abs(dx * c - dz * s) - d.hx, Math.abs(dx * s + dz * c) - d.hz) // distance outside the square (negative inside)
+    const k = Math.min(1, Math.max(0, (0.4 - out) / 0.6))
+    if (k > 0) y = Math.max(y, pad + k * (d.y - pad))
+  }
+  return y
 }
 
 /** Where villager `p` (of village `vi`, laid out as `v`) is at absolute time `tod` (seconds), what it is doing and which way it faces. Pure. */
@@ -226,6 +243,6 @@ export function villagerAt(seed: number, _vi: number, v: Village, p: Villager, t
   if (activity.kind === 'work') clip = actionClip('work', `act:${p.key}`, tod)
   else if (activity.kind === 'fish') clip = actionClip('fish', `act:${p.key}`, tod)
   else if (activity.kind === 'trade') clip = actionClip('chat', `act:${p.key}`, tod)
-  else if (activity.kind === 'sit') clip = { name: 'sit', loop: true }
+  else if (activity.kind === 'sit' && spot.kind === 'bench') clip = { name: 'sit', loop: true } // only a person dealt a log seat sits: one who fell back (no seat left) idles
   return { key: p.key, model: p.model, x: spot.x, y: Math.max(groundAt(v, spot.x, spot.z), spot.y), z: spot.z, rotY: spot.face, clip, visible: activity.kind !== 'sleep' }
 }

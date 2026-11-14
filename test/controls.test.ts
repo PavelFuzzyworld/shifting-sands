@@ -21,14 +21,13 @@ describe('control modes', () => {
     expect(decide(frame({ pressed: ['controls'] })).toggleControls).toBe(true)
     expect(decide(frame({ pressed: ['resetCamera'] })).resetCamera).toBe(true)
     expect(decide(frame({ pressed: ['map'] })).openMap).toBe(true)
-    const a = decide(frame({ held: ['boost1', 'boost2', 'scrubBack', 'scrubFwd'], pressed: ['sceneBack', 'sceneFwd', 'info'] }))
-    expect(a).toMatchObject({ mode: 'play', boost: 0, scrub: 0, stepScene: 0, toggleInfo: false })
+    const a = decide(frame({ held: ['boost2', 'scrubBack', 'scrubFwd'], pressed: ['freeze', 'sceneBack', 'sceneFwd', 'info'] }))
+    expect(a).toMatchObject({ mode: 'play', boost: 0, scrub: 0, stepScene: 0, toggleInfo: false, toggleFreeze: false })
   })
-  it('debug (L1 held): afterburner, ludicrous speed, scene stepping, time scrub and info work; Circle, Triangle and R1 lose their play meaning', () => {
+  it('debug (L1 held): time freeze, ludicrous speed, scene stepping, time scrub and info work; Circle, Triangle and R1 lose their play meaning', () => {
     const d = (o: Parameters<typeof frame>[0]) => decide(frame({ ...o, held: ['debug', ...(o?.held ?? [])] }))
-    expect(d({ held: ['boost1'] })).toMatchObject({ mode: 'debug', boost: 1 })
+    expect(d({ pressed: ['freeze'] })).toMatchObject({ mode: 'debug', toggleFreeze: true, boost: 0 })
     expect(d({ held: ['boost2'] }).boost).toBe(2)
-    expect(d({ held: ['boost1', 'boost2'] }).boost).toBe(2)
     expect(d({ pressed: ['sceneFwd'] }).stepScene).toBe(1)
     expect(d({ pressed: ['sceneBack'] }).stepScene).toBe(-1)
     expect(d({ held: ['scrubFwd'] }).scrub).toBe(1)
@@ -46,11 +45,11 @@ describe('control modes', () => {
     expect(decide(frame({ map: true, pressed: ['map'] })).closeMap).toBe(true)
     expect(decide(frame({ map: true, pressed: ['circle', 'mapClose'] })).toggleRumble).toBe(false)
     expect(decide(frame({ map: true, pressed: ['rumble'] })).toggleRumble).toBe(false)
-    const a = decide(frame({ map: true, held: ['debug', 'boost1', 'boost2', 'scrubFwd'], pressed: ['triangle', 'controls', 'resetCamera', 'sceneFwd', 'info'], throttle: 1, brake: 1 }))
-    expect(a).toMatchObject({ openMap: false, toggleControls: false, resetCamera: false, stepScene: 0, scrub: 0, boost: 0, toggleInfo: false, throttle: 0, brake: 0 })
+    const a = decide(frame({ map: true, held: ['debug', 'boost2', 'scrubFwd'], pressed: ['freeze', 'triangle', 'controls', 'resetCamera', 'sceneFwd', 'info'], throttle: 1, brake: 1 }))
+    expect(a).toMatchObject({ openMap: false, toggleControls: false, resetCamera: false, stepScene: 0, scrub: 0, boost: 0, toggleFreeze: false, toggleInfo: false, throttle: 0, brake: 0 })
     expect(decide(frame({ map: true, pressed: ['pause'] })).togglePause).toBe(true)
   })
-  it('interact (Cross / E / Enter): works in play; in debug Cross is the afterburner, and it is inert in the menu and on the map', () => {
+  it('interact (Cross / E / Enter): works in play; in debug Cross is the time freeze, and it is inert in the menu and on the map', () => {
     expect(decide(frame({ pressed: ['interact'] })).interact).toBe(true)
     expect(decide(frame({ held: ['debug'], pressed: ['interact'] })).interact).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['interact'] })).interact).toBe(false)
@@ -131,8 +130,8 @@ describe('throttle and brake (the gears are removed for now)', () => {
     expect(speedOf(half)).toBeGreaterThan(speedOf(run(0, 1, 1, 0, structuredClone(fast))))
   })
   it('a boost overrides the throttle and the brake still cuts it; the throttle never goes backwards', () => {
-    expect(speedOf(run(0, 10, 0, 1))).toBeGreaterThan(30) // afterburner with no throttle
-    expect(speedOf(run(0, 10, 1, 1))).toBeLessThan(1)
+    expect(speedOf(run(0, 10, 0, 2))).toBeGreaterThan(30) // ludicrous speed with no throttle
+    expect(speedOf(run(0, 10, 1, 2))).toBeLessThan(1)
     const s = run(0, 3, 0, 0, Object.assign(newShip(0, 0, 0), { vx: 0, vz: -6 })) // heading 0 faces -z: forward speed is -vz
     expect(-s.vz).toBeGreaterThanOrEqual(-0.01)
     expect(-run(0, 20, 1, 0, Object.assign(newShip(0, 0, 0), { vx: 0, vz: -6 })).vz).toBeGreaterThanOrEqual(-0.01)
@@ -163,7 +162,7 @@ describe('analog triggers and the physical button table', () => {
   it('maps the physical controls to the logical ones as designed (and L3 to nothing)', () => {
     const P = PHYSICAL
     expect(P.held.debug).toEqual({ pad: 'l1', keys: ['Backquote'] })
-    expect(P.held.boost1?.pad).toBe('cross')
+    expect(P.pressed.freeze?.pad).toBe('cross')
     expect(P.held.boost2?.pad).toBe('triangle')
     expect(P.held.scrubBack?.pad).toBe('square')
     expect(P.held.scrubFwd?.pad).toBe('circle')

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BIOMES, BIOME_COUNT, GRID, biomeSeeds, biomeWeightsAt, dominantBiome } from '../src/sim/biomes.ts'
 import { buildWorld, getWorld, homeWorld, activeVillages, placeVillages, villageNames, biomeSpot, rimSpot } from '../src/sim/world.ts'
 import { islandAt } from '../src/sim/islands.ts'
+import { riftColliders } from '../src/sim/rifts.ts'
 import { HOME, homeVillage } from '../src/sim/village.ts'
 import { discover, newDiscovery } from '../src/sim/discovery.ts'
 import { MAX_HEIGHT, heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
@@ -108,7 +109,7 @@ describe('villages', () => {
   })
   it('no solid things overlap, across villages too (wall pieces may overlap each other)', () => {
     for (const seed of [1, 2, 3, 4]) {
-      const cs = buildWorld(seed).colliders.filter((c) => c.kind !== 'wall')
+      const cs = buildWorld(seed).colliders.filter((c) => c.kind !== 'wall' && c.kind !== 'rift') // (a rift's circles overlap on purpose: a chain)
       for (let i = 0; i < cs.length; i++)
         for (let j = i + 1; j < cs.length; j++)
           expect(Math.hypot(cs[i]!.x - cs[j]!.x, cs[i]!.z - cs[j]!.z)).toBeGreaterThanOrEqual(cs[i]!.r + cs[j]!.r - 0.01)
@@ -117,7 +118,7 @@ describe('villages', () => {
   it('every village has its own flat pad and its colliders are in the one hash', () => {
     const w = buildWorld(1)
     expect(w.pads).toHaveLength(w.villages.length)
-    expect(w.hash.all).toHaveLength(w.villages.reduce((n, v) => n + v.village.colliders.length, 0))
+    expect(w.hash.all).toHaveLength(w.villages.reduce((n, v) => n + v.village.colliders.length, 0) + riftColliders(1).length)
     setPads(w.pads)
     for (const v of w.villages) expect(heightAt(1, v.village.cx + 10, v.village.cz - 7)).toBeCloseTo(TUNING.village.baseHeight, 9)
   })

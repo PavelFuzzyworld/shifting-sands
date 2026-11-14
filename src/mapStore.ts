@@ -7,6 +7,9 @@ import { decodeRun, encodeRun, runKey, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
 import { decodeRescued, encodeRescued, rescuedKey } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
+import { decodeTrails, encodeTrails, trailsKey } from './sim/sandTrailSave.ts'
+import type { TrailChunk, Trails } from './sim/sandTrails.ts'
+import { TUNING } from './sim/tuning.ts'
 
 export function loadProgress(seed: number, villageCount: number): Progress | undefined {
   try {
@@ -138,6 +141,54 @@ export function saveRescued(seed: number, list: readonly number[]): boolean {
 export function clearRescued(seed: number): boolean {
   try {
     localStorage.removeItem(rescuedKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The sand trails of a world seed (Q285, free sailing only), as chunks to restore. Empty when nothing usable is saved. */
+export function loadTrails(seed: number): TrailChunk[] {
+  try {
+    return decodeTrails(localStorage.getItem(trailsKey(seed)))
+  } catch {
+    return []
+  }
+}
+
+/** Removes the saved trails of every seed but `seed`. */
+function dropOtherTrails(seed: number): void {
+  try {
+    const mine = trailsKey(seed), prefix = trailsKey(0).replace(/0$/, '')
+    const drop: string[] = []
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix) && k !== mine) drop.push(k) }
+    for (const k of drop) localStorage.removeItem(k)
+  } catch {
+    // no storage
+  }
+}
+
+/** Saves the trails (one slot: other seeds' trails are removed first). A full quota keeps only the most recently painted chunks (fewer, then none): it never throws. */
+export function saveTrails(seed: number, t: Trails): boolean {
+  try {
+    dropOtherTrails(seed) // one slot: the trails of other seeds (about 180 KB each) would fill the quota that the run, progress and settings need
+    for (const keep of [TUNING.fx.trailChunks, 16, 4]) {
+      try {
+        localStorage.setItem(trailsKey(seed), encodeTrails(t, keep))
+        return true
+      } catch {
+        // quota (or no storage): try fewer chunks
+      }
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+export function clearTrails(seed: number): boolean {
+  try {
+    localStorage.removeItem(trailsKey(seed))
     return true
   } catch {
     return false

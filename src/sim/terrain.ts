@@ -6,6 +6,7 @@ import { TUNING } from './tuning.ts'
 import { BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { rimRise } from './rim.ts'
 import { applyIslands } from './islands.ts'
+import { applyRifts } from './rifts.ts'
 
 /** The highest the ground gets (m): badlands terraces and the rim. Chunk height maps are normalised by it. */
 export const MAX_HEIGHT = 26
@@ -84,6 +85,7 @@ export function heightAt(seed: number, x: number, z: number, windAngle = 0.5): n
     }
     h += rimRise(x, z)
     h = applyIslands(seed, x, z, h) // islands (Q215): relief damped, plateau added, before the village pads
+    h = applyRifts(seed, x, z, h) // rifts (Q258): the canyons cut below the surface, also before the pads (which keep them away)
   }
   const V = TUNING.village
   for (const p of pads) {

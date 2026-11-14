@@ -4,6 +4,7 @@
 import { BIOMES, BIOME_COUNT, biomeWeightsAt, dominantBiome, type Biome } from './biomes.ts'
 import { getIslands, resetIslandCache, type Island, type IslandKind } from './islands.ts'
 import { placeVillages } from './villagePlacement.ts'
+import { getRifts, resetRiftCache, riftColliders, riftNear } from './rifts.ts'
 import { getRoutes, resetRouteCache, type Route } from './routes.ts'
 import { buildHash, type Collider, type ColliderHash } from './collision.ts'
 import { stream } from './rng.ts'
@@ -49,7 +50,7 @@ export function villageNames(seed: number, count: number): string[] {
   return pool.slice(0, count)
 }
 
-function assemble(seed: number, places: ReturnType<typeof placeVillages>, islands: readonly Island[] = []): World {
+function assemble(seed: number, places: ReturnType<typeof placeVillages>, islands: readonly Island[] = [], rifts = false): World {
   const names = villageNames(seed, places.length)
   const villages = places.map((p, i): WorldVillage => ({
     index: i,
@@ -58,7 +59,7 @@ function assemble(seed: number, places: ReturnType<typeof placeVillages>, island
     village: layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor),
     biome: dominantBiome(seed, p.cx, p.cz),
   }))
-  const colliders = villages.flatMap((v) => v.village.colliders)
+  const colliders = [...villages.flatMap((v) => v.village.colliders), ...(rifts ? riftColliders(seed) : [])] // the rifts' circles (Q258) are in the full world only
   return {
     seed, villages, colliders, hash: buildHash(colliders), pads: villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), islands,
     get routes() { return places.length > 1 ? getRoutes(seed) : [] }, // the home-only world has no neighbours
@@ -66,7 +67,7 @@ function assemble(seed: number, places: ReturnType<typeof placeVillages>, island
 }
 
 /** The whole world's villages, collision hash and pads. */
-export const buildWorld = (seed: number): World => assemble(seed, placeVillages(seed), getIslands(seed))
+export const buildWorld = (seed: number): World => assemble(seed, placeVillages(seed), getIslands(seed), true)
 
 /** Only the home village (the `village-home` scene keeps the slice-1 situation). */
 export const homeWorld = (seed: number): World => assemble(seed, placeVillages(seed).slice(0, 1))
@@ -77,7 +78,7 @@ export function getWorld(seed: number): World {
   if (!cached || cached.seed !== seed) cached = buildWorld(seed)
   return cached
 }
-export const resetWorldCache = (): void => { cached = undefined; resetIslandCache(); resetRouteCache() }
+export const resetWorldCache = (): void => { cached = undefined; resetIslandCache(); resetRiftCache(); resetRouteCache() }
 
 /** Which villages should have their models alive: those within `load` metres of the ship, plus those already alive until they are beyond `release` metres. */
 export function activeVillages(prev: ReadonlySet<number>, x: number, z: number, centres: readonly { cx: number; cz: number }[], load = TUNING.world.loadRange, release = TUNING.world.releaseRange): Set<number> {
@@ -129,4 +130,21 @@ export function islandSpot(world: World, kind: IslandKind): { x: number; z: numb
   let d = isl.radius + 70
   while (d > isl.radius + 5 && Math.max(Math.abs(isl.x + dx * d), Math.abs(isl.z + dz * d)) > lim) d -= 2
   return { x: isl.x + dx * d, z: isl.z + dz * d, heading: Math.atan2(dx, dz) } // forward(psi) = (-sin psi, -cos psi) must point at (-dx, -dz)
+}
+
+/** A start for the rift scene (Q258): 45 m from the lip of the first rift's widest point, on the side where the way is clear (the sides of the centre line first), facing that point. */
+export function riftSpot(world: World): { x: number; z: number; heading: number } {
+  const r = getRifts(world.seed)[0]
+  if (!r) throw new Error('no rift')
+  const i = r.hw.indexOf(Math.max(...r.hw)), hw = r.hw[i]!
+  const j0 = Math.max(0, i - 1), j1 = Math.min(r.x.length - 1, i + 1)
+  const tx = r.x[j1]! - r.x[j0]!, tz = r.z[j1]! - r.z[j0]!, tl = Math.hypot(tx, tz) || 1
+  const base = Math.atan2(tx / tl, -tz / tl) // the left normal's angle (atan2(z, x) of (-tz, tx))
+  const lim = TUNING.world.size / 2 - TUNING.world.rimWidth
+  for (const a of [Math.atan2(tx / tl, -tz / tl), Math.atan2(-tx / tl, tz / tl), ...[1, 2, 3, 4, 5, 6, 7].map((k) => base + k * Math.PI / 4)]) {
+    const dx = Math.cos(a), dz = Math.sin(a), x = r.x[i]! + dx * (hw + 45), z = r.z[i]! + dz * (hw + 45)
+    if (Math.max(Math.abs(x), Math.abs(z)) > lim - 10 || riftNear(world.seed, x, z, 20)) continue
+    return { x, z, heading: Math.atan2(dx, dz) }
+  }
+  throw new Error('no clear approach to the rift')
 }
