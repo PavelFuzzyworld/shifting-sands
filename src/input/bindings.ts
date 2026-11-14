@@ -40,7 +40,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
 const PAUSED_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Pause menu: select (up / down), change (left / right)', works: true },
   south: { slot: 'south', label: 'Pause menu: activate', works: true },
-  east: { slot: 'east', label: 'Pause menu: resume (cancels Reset map)', works: true },
+  east: { slot: 'east', label: 'Pause menu: resume (cancels Reset everything)', works: true },
   options: { slot: 'options', label: 'Pause menu: resume', works: true },
 }
 export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => PAUSED_ROWS[c.slot] ?? c)

@@ -135,9 +135,40 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 
 ## Kenney Watercraft Pack 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-watercraft-pack.txt`.
-Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name>.glb` beside its own `water/Textures/colormap.png` (a different colormap from the pirate kit's). Files used (1), in `public/assets/models/water/`:
+Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name>.glb` beside its own `water/Textures/colormap.png` (a different colormap from the pirate kit's). Files used (13), in `public/assets/models/water/`:
 
 - water/ship-cargo-a.glb
+- water/ship-cargo-b.glb
+- water/boat-tow-a.glb
+- water/boat-tug-a.glb
+- water/ship-ocean-liner.glb
+- water/ship-ocean-liner-small.glb
+- water/ship-small-ghost.glb
+- water/boat-row-small.glb
+- water/boat-speed-a.glb
+- water/boat-fishing-small.glb
+- water/boat-sail-a.glb
+- water/cargo-container-a.glb
+- water/cargo-pile-a.glb
+
+## Kenney Mini Characters (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-characters.txt`.
+Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name>.glb` beside its own `chars/Textures/colormap.png` (rigged, 32 animations). Files used (14), in `public/assets/models/chars/`:
+
+- chars/character-male-a.glb
+- chars/character-male-b.glb
+- chars/character-male-c.glb
+- chars/character-male-d.glb
+- chars/character-male-e.glb
+- chars/character-male-f.glb
+- chars/character-female-a.glb
+- chars/character-female-b.glb
+- chars/character-female-c.glb
+- chars/character-female-d.glb
+- chars/character-worker.glb
+- chars/character-knight.glb
+- chars/weapon-sword.glb
+- chars/shield-round.glb
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (74), in `public/assets/ui/`:

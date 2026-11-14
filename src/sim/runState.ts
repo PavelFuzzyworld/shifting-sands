@@ -1,0 +1,44 @@
+// The player's run (free sailing only): where the ship is and what time it is, kept across a page reload (a coder's change, a refresh) so the game does not
+// restart at the home dock at the start time. Pure encode / decode; the storage calls live in src/mapStore.ts.
+import { newShip, type ShipState } from './shipPhysics.ts'
+
+export interface RunState {
+  x: number
+  z: number
+  heading: number
+  vx: number
+  vz: number
+  gear: number
+  /** The day clock (TUNING.day.startTime counting up: not wrapped). */
+  dayTime: number
+}
+
+export const runKey = (seed: number): string => `shifting-sands:run:v1:seed${seed}`
+
+export function encodeRun(s: ShipState, dayTime: number): string {
+  const r = (v: number): number => Math.round(v * 1000) / 1000
+  return JSON.stringify({ v: 1, x: r(s.x), z: r(s.z), heading: r(s.heading), vx: r(s.vx), vz: r(s.vz), gear: s.gear, dayTime: r(dayTime) })
+}
+
+/** The saved run, or undefined for nothing / unreadable / another version / non-finite numbers / a position outside the world (half-size `limit`, m). */
+export function decodeRun(text: string | null, limit: number): RunState | undefined {
+  if (!text) return undefined
+  try {
+    const o = JSON.parse(text) as Record<string, unknown>
+    if (o.v !== 1) return undefined
+    const n = (k: string): number | undefined => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : undefined)
+    const x = n('x'), z = n('z'), heading = n('heading'), vx = n('vx'), vz = n('vz'), gear = n('gear'), dayTime = n('dayTime')
+    if (x === undefined || z === undefined || heading === undefined || vx === undefined || vz === undefined || gear === undefined || dayTime === undefined) return undefined
+    if (Math.abs(x) > limit || Math.abs(z) > limit || dayTime < 0 || gear < 0 || gear > 4) return undefined
+    return { x, z, heading, vx, vz, gear: Math.round(gear), dayTime }
+  } catch {
+    return undefined
+  }
+}
+
+/** A fresh ship put where the run left off. */
+export function shipFromRun(r: RunState): ShipState {
+  const s = newShip(r.x, r.z, r.heading)
+  s.vx = r.vx; s.vz = r.vz; s.gear = r.gear; s.fromGear = r.gear
+  return s
+}

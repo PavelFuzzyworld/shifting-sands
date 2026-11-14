@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE } from '../src/sim/lanternLights.ts'
+import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_NPC, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE } from '../src/sim/lanternLights.ts'
 import { LANTERN_MODES, lanternFlicker, nextLanternMode, parseLanternMode, shipLanternPositions, shipPoint, stepLanternLevel, stepLanternMode, targetLanternLevel } from '../src/sim/shipLanterns.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { decide, PHYSICAL, type Ctl, type Frame } from '../src/input/controlMode.ts'
@@ -13,7 +13,9 @@ describe('ship lanterns', () => {
     expect(LIGHT_SLOTS_SHIP).toBe(3)
     expect(TUNING.shipLantern.mounts.length).toBe(LIGHT_SLOTS_SHIP)
     expect(LIGHT_SLOTS_VILLAGE + LIGHT_SLOTS_SHIP).toBeLessThanOrEqual(ENGINE_LIGHT_SLOTS)
-    expect(ENGINE_LIGHT_SLOTS - LIGHT_SLOTS_VILLAGE - LIGHT_SLOTS_SHIP).toBeGreaterThanOrEqual(3)
+    expect(LIGHT_SLOTS_NPC).toBe(1)
+    expect(LIGHT_SLOTS_VILLAGE + LIGHT_SLOTS_SHIP + LIGHT_SLOTS_NPC).toBeLessThanOrEqual(ENGINE_LIGHT_SLOTS)
+    expect(ENGINE_LIGHT_SLOTS - LIGHT_SLOTS_VILLAGE - LIGHT_SLOTS_SHIP - LIGHT_SLOTS_NPC).toBeGreaterThanOrEqual(2)
   })
   it('the mode cycles auto -> on -> off -> auto, and steps both ways', () => {
     expect(nextLanternMode('auto')).toBe('on')

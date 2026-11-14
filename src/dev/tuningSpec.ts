@@ -52,11 +52,11 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   one('daylight', 'stars', 0, 400, 1), one('daylight', 'starSize', 0.2, 3), one('daylight', 'sunSize', 4, 40), one('daylight', 'moonSize', 3, 30),
   one('lantern', 'lightRadius', 10, 160), one('lantern', 'lightIntensity', 0, 6), one('lantern', 'glowSize', 2, 20), one('lantern', 'litAt', 0, 0.8),
   one('gust', 'strength', 0, 12), one('gust', 'spacing', 100, 600), one('gust', 'speed', 2, 30), one('gust', 'width', 50, 400),
-  one('traffic', 'speed', 2, 20), one('traffic', 'laneHalf', 0, 30), one('traffic', 'viewRange', 100, 1500), // (the lane needs a world rebuild; a new speed moves the ship along the clock)
+  one('traffic', 'laneHalf', 0, 30), one('traffic', 'viewRange', 100, 1500), // (the lane needs a world rebuild)
   one('village', 'baseHeight', 0, 10), one('village', 'padRadius', 20, 60), one('village', 'padBlend', 5, 60),
   one('collision', 'speedLossOnHit', 0, 1), one('collision', 'bounce', 0, 1), one('collision', 'fullImpact', 2, 20), one('collision', 'rumbleMin', 0.1, 4),
   one('collision', 'slideBelow', 0.5, 6), one('collision', 'molassesRange', 0, 20), one('collision', 'molassesNormal', 0, 20), one('collision', 'molassesTangent', 0, 3),
-  one('render', 'shadowBias', 0, 0.004, 0.00002), one('render', 'shadowBiasLowSun', 0, 10, 0.1), one('render', 'shadowSoftness', 0, 6, 0.1), one('render', 'shadowRange', 100, 500, 10), one('render', 'aoStrength', 0, 1, 0.05), one('render', 'aoReach', 0.2, 6, 0.1), one('render', 'aoFar', 100, 800, 25),
+  one('render', 'shadowBias', 0, 0.004, 0.00002), one('render', 'shadowBiasLowSun', 0, 10, 0.1), one('render', 'shadowSoftness', 0, 6, 0.1), one('render', 'shadowRange', 100, 500, 10), one('render', 'aoStrength', 0, 1, 0.05), one('render', 'aoReach', 0.2, 6, 0.1), one('render', 'aoFar', 100, 800, 25), one('render', 'aoRange', 0.1, 1.5, 0.05),
   { group: 'fx', key: 'fx.enabled' },
   one('fx', 'dustRate', 0, 600, 5), one('fx', 'dustMin', 0, 10), one('fx', 'dustFull', 5, 60), one('fx', 'dustLife', 0.2, 3, 0.05), one('fx', 'dustSize', 0.1, 2, 0.05), one('fx', 'dustSizeEnd', 0.5, 6, 0.1), one('fx', 'dustLift', 0, 6, 0.1), one('fx', 'dustSide', 0, 6, 0.1), one('fx', 'dustCarry', 0, 1, 0.02), one('fx', 'dustWind', 0, 2, 0.05), one('fx', 'dustAlpha', 0, 1, 0.05),
   one('fx', 'debrisRate', 0, 60, 1), one('fx', 'debrisMin', 0, 20), one('fx', 'debrisLife', 0.3, 4, 0.1), one('fx', 'debrisSize', 0.04, 0.6, 0.01), one('fx', 'debrisKick', 0, 12, 0.2),

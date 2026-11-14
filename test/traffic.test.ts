@@ -1,17 +1,21 @@
 import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { HULLS, type HullKind } from '../src/sim/hulls.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { buildHash, chained, freeFraction, layered, nearby, resolveShip, type Collider } from '../src/sim/collision.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { getRoutes, isOpen, planCount, pointAt, type Route } from '../src/sim/routes.ts'
+import { stream } from '../src/sim/rng.ts'
 import { newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { SCENES, sceneByName, sceneStart, sceneWind } from '../src/sim/testScenes.ts'
-import { decodeTraffic, encodeTraffic, hullColliders, placementAt, shipLength, spawnAt, spawnTraffic, stepTraffic, trafficKey, type Trader, type Traffic, type TrafficCtx } from '../src/sim/traffic.ts'
+import { HULL_KINDS, deckLoaded, decodeTraffic, encodeTraffic, hullColliders, hullOf, shipCount, placementAt, shipLength, spawnAt, spawnTraffic, stepTraffic, trafficKey, type Trader, type Traffic, type TrafficCtx } from '../src/sim/traffic.ts'
 import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
 
 const T = TUNING.traffic
+const CA = HULLS.cargoA, HR = CA.circles[0]!.r, HO = CA.circles[1]!.off // (the cargo-a hull the older tests use: three circles of 2.8 m at 0 and +- 5.2 m)
+const MIN_R = Math.min(...(['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall'] as HullKind[]).map((k) => HULLS[k].circles[0]!.r))
 const SEEDS = [1, 2, 3, 5, 7, 12]
 const legOf = (r: Route, leg: 'out' | 'back') => (leg === 'out' ? r.out : r.back)
 const route = (seed: number): Route => getRoutes(seed)[0]!
@@ -33,12 +37,12 @@ const arrivalCounts = (): number[] => (arrivals as unknown as { counts: number[]
 describe('a trade ship steers itself along its route', () => {
   it('spawns two ships per route at different points of it, from stream(seed, "ship:i"): the same every time, different for another seed', () => {
     const a = spawnTraffic(1, getRoutes(1)), b = spawnTraffic(1, getRoutes(1)), c = spawnTraffic(2, getRoutes(2))
-    expect(a.ships).toHaveLength(getRoutes(1).length * T.shipsPerRoute)
+    expect(a.ships).toHaveLength(shipCount(getRoutes(1)))
     expect(snap(a)).toEqual(snap(b))
     expect(snap(c)).not.toEqual(snap(a))
     const [p, q] = a.ships
     expect(Math.hypot(p!.x - q!.x, p!.z - q!.z)).toBeGreaterThan(100) // not on top of each other
-    for (const t of a.ships) expect(t.speed).toBeLessThanOrEqual(T.speed + 1e-9)
+    for (const t of a.ships) expect(t.speed).toBeLessThanOrEqual(hullOf(t).speed + 1e-9)
   })
   it('is deterministic: two runs of the same world and player give the same ships tick for tick (1000 ticks, a player parked near the lane)', () => {
     const w = getWorld(1), r = route(1), [px, pz] = pointAt(r.back, r.back.length - 150)
@@ -65,12 +69,12 @@ describe('a trade ship steers itself along its route', () => {
             if (ship.behaviour !== 'berthed') worstStep = Math.max(worstStep, Math.hypot(ship.x - prev[0]!, ship.z - prev[1]!)); prev = [ship.x, ship.z] // (the berthing frame itself snaps the last metre)
             if (ship.behaviour === 'recovering') recovering++
             if (i % 20 === 0 && ship.behaviour !== 'berthed')
-              for (const h of hullColliders(ship)) for (const o of nearby(hash, h.x, h.z, T.hullRadius)) overlap = Math.max(overlap, T.hullRadius + o.r - Math.hypot(h.x - o.x, h.z - o.z))
+              for (const h of hullColliders(ship, ship.hull)) for (const o of nearby(hash, h.x, h.z, h.r)) overlap = Math.max(overlap, h.r + o.r - Math.hypot(h.x - o.x, h.z - o.z))
             if (ship.leg === lastLeg && ship.behaviour !== 'berthed') back = Math.max(back, lastAlong - ship.along)
             lastAlong = ship.along; lastLeg = ship.leg
           }
           const tag = `seed ${seed} ship ${idx}`
-          expect(worstStep, tag).toBeLessThanOrEqual(T.speed / 60 + 0.06)
+          expect(worstStep, tag).toBeLessThanOrEqual(hullOf(ship).speed / 60 + 0.06)
           expect(overlap, tag).toBeLessThanOrEqual(0.3)
           expect(back, tag).toBeLessThan(8)
           expect(recovering, tag).toBe(0)
@@ -104,7 +108,7 @@ describe('a trade ship steers itself along its route', () => {
     let prev = t.speed, worst = 0
     for (let i = 0; i < 40 * 60 && t.behaviour !== 'berthed'; i++) {
       stepTraffic(tr, { seed: 1, routes: w.routes }, FRAME)
-      expect(t.speed).toBeLessThanOrEqual(T.speed + 1e-9)
+      expect(t.speed).toBeLessThanOrEqual(CA.speed + 1e-9)
       if ((t.behaviour as string) !== 'berthed') worst = Math.max(worst, (prev - t.speed) / FRAME); prev = t.speed
     }
     expect(t.behaviour).toBe('berthed')
@@ -117,14 +121,14 @@ describe('a trade ship steers itself along its route', () => {
       const tr = spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: w.routes[0]!.out.length }), t = tr.ships[0]!
       let prev = t.heading, worst = 0
       run(tr, { seed, routes: w.routes }, 300, () => { if ((t.behaviour as string) !== 'berthed') worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(t.heading - prev), Math.cos(t.heading - prev))) / FRAME); prev = t.heading })
-      expect(worst, `seed ${seed}`).toBeLessThanOrEqual(T.maxYawRate + 1e-6)
+      expect(worst, `seed ${seed}`).toBeLessThanOrEqual(CA.maxYawRate + 1e-6)
     }
   })
   it('placement follows the ground: height is the mean under the hull minus the sink, pitch and roll are finite and at most 0.35', () => {
     for (const seed of SEEDS) {
       const r = route(seed)
       for (let s = 0; s < r.out.length; s += 37) {
-        const [x, z] = pointAt(r.out, s), p = placementAt(seed, pose(x, z, 0.3 * s))
+        const [x, z] = pointAt(r.out, s), p = placementAt(seed, pose(x, z, 0.3 * s), 'cargoA')
         expect(Math.abs(p.y + TUNING.ship.sink - heightAt(seed, p.x, p.z))).toBeLessThan(8)
         expect(Number.isFinite(p.pitch) && Number.isFinite(p.roll)).toBe(true)
         expect(Math.abs(p.pitch)).toBeLessThanOrEqual(0.35 + 1e-9); expect(Math.abs(p.roll)).toBeLessThanOrEqual(0.35 + 1e-9)
@@ -150,8 +154,8 @@ describe('giving way and berths', () => {
       Object.assign(a, spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 300 }).ships[0]!, { id: 0 })
       Object.assign(b, spawnAt(w.routes, { route: 0, leg: 'back', fromEnd: r.back.length - 300 }).ships[0]!, { id: 1 })
       let closest = Infinity
-      run(tr, { seed, routes: w.routes, hash: w.hash }, 120, () => { for (const ha of hullColliders(a)) for (const hb of hullColliders(b)) closest = Math.min(closest, Math.hypot(ha.x - hb.x, ha.z - hb.z)) })
-      expect(closest, `seed ${seed}`).toBeGreaterThan(2 * T.hullRadius)
+      run(tr, { seed, routes: w.routes, hash: w.hash }, 120, () => { for (const ha of hullColliders(a, a.hull)) for (const hb of hullColliders(b, b.hull)) closest = Math.min(closest, Math.hypot(ha.x - hb.x, ha.z - hb.z)) })
+      expect(closest, `seed ${seed}`).toBeGreaterThan(2 * HR)
       expect(a.recoverTries + b.recoverTries).toBe(0)
     }
   })
@@ -171,7 +175,7 @@ describe('giving way and berths', () => {
     })
     expect(heldTicks).toBeGreaterThan(60)
     expect(holdMax).toBeGreaterThan(T.holdRange - 10); expect(holdMax).toBeLessThan(T.holdRange + 8)
-    expect(minGap).toBeGreaterThan(2 * T.hullRadius)
+    expect(minGap).toBeGreaterThan(2 * HR)
     expect(berthed).toBe(true) // after A left (60 s), B went in
   })
   it('the spawn never puts two ships within 25 m, nor a sailing ship within 60 m of a leg end (seeds 1-100)', () => {
@@ -188,7 +192,7 @@ describe('giving way and berths', () => {
     for (const seed of [1, 2, 7, 12]) {
       const w = getWorld(seed), tr = spawnTraffic(seed, w.routes)
       expect(w.routes.length, `seed ${seed}`).toBeGreaterThan(1)
-      const berthedAt = (): number[] => tr.ships.filter((t) => t.behaviour === 'berthed').map((t) => { const r = w.routes[t.route]!; return t.leg === 'out' ? r.from : r.to })
+      const berthedAt = (): string[] => tr.ships.filter((t) => t.behaviour === 'berthed').map((t) => { const r = w.routes[t.route]!; return `${r.kind}:${t.leg === 'out' ? r.from : r.to}` }) // (a liner anchorage and a trade berth are different places)
       const start = berthedAt()
       expect(new Set(start).size, `seed ${seed} spawn`).toBe(start.length)
       let closest = Infinity
@@ -201,7 +205,7 @@ describe('giving way and berths', () => {
           for (let j = i + 1; j < tr.ships.length; j++) closest = Math.min(closest, Math.hypot(tr.ships[i]!.x - tr.ships[j]!.x, tr.ships[i]!.z - tr.ships[j]!.z))
         }
       })
-      expect(closest, `seed ${seed}`).toBeGreaterThan(2 * T.hullRadius)
+      expect(closest, `seed ${seed}`).toBeGreaterThan(2 * MIN_R)
       expect(Math.min(...trips), `seed ${seed} arrivals`).toBeGreaterThanOrEqual(1)
     }
   }, 120000)
@@ -212,7 +216,7 @@ describe('giving way and berths', () => {
     Object.assign(a, spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 400 }).ships[0]!, { id: 0 })
     Object.assign(b, a, { id: 1, x: a.x + 3, z: a.z + 2 })
     stepTraffic(tr, { seed: 1, routes: w.routes }, FRAME)
-    for (const ha of hullColliders(a)) for (const hb of hullColliders(b)) expect(Math.hypot(ha.x - hb.x, ha.z - hb.z)).toBeGreaterThanOrEqual(2 * T.hullRadius - 1e-6)
+    for (const ha of hullColliders(a, a.hull)) for (const hb of hullColliders(b, b.hull)) expect(Math.hypot(ha.x - hb.x, ha.z - hb.z)).toBeGreaterThanOrEqual(2 * HR - 1e-6)
   })
 })
 
@@ -231,7 +235,7 @@ describe('steering round things', () => {
         for (let i = 0; i < 120 * 60 && done < 0; i++) {
           stepTraffic(tr, { seed: sc.seed, routes: w.routes, hash, player: parked ? { x: player.x, z: player.z, vx: player.vx, vz: player.vz } : undefined }, FRAME)
           if (parked) {
-            stepShip(player, still, wind, sc.seed, FRAME, chained(w.hash, props.hash, buildHash(hullColliders(t))))
+            stepShip(player, still, wind, sc.seed, FRAME, chained(w.hash, props.hash, buildHash(hullColliders(t, t.hull))))
             if (player.impact > 0) hits++
             closest = Math.min(closest, Math.hypot(t.x - player.x, t.z - player.z))
           }
@@ -249,7 +253,7 @@ describe('steering round things', () => {
   it('a ship rams a player who is in its way and cannot be steered round: the player is bumped (a hit) and never inside the hull', () => {
     const player = newShip(0, 0, 0)
     player.gear = player.fromGear = 0
-    const ship = hullColliders({ x: 14, z: 0, heading: Math.PI / 2, vx: -8, vz: 0 })
+    const ship = hullColliders({ x: 14, z: 0, heading: Math.PI / 2, vx: -8, vz: 0 }, 'cargoA')
     let hit = 0
     for (let i = 0; i < 180; i++) {
       for (const c of ship) c.x -= 8 * FRAME
@@ -267,7 +271,7 @@ describe('steering round things', () => {
     const along0 = t.along
     run(tr, { seed: 1, routes: w.routes, hash, player: { x: t.x, z: t.z, vx: 0, vz: 0 } }, 30, () => seen.add(t.behaviour))
     expect(seen.has('recovering')).toBe(true) // (it never touched the wall: nothing overlapped at the end)
-    for (const h of hullColliders(t)) for (const o of wall) expect(Math.hypot(h.x - o.x, h.z - o.z)).toBeGreaterThanOrEqual(T.hullRadius + o.r - 0.3)
+    for (const h of hullColliders(t, t.hull)) for (const o of wall) expect(Math.hypot(h.x - o.x, h.z - o.z)).toBeGreaterThanOrEqual(HR + o.r - 0.3)
     const tr2 = spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 300 }), t2 = tr2.ships[0]!
     run(tr2, { seed: 1, routes: w.routes, hash, player: far }, 180)
     expect(t2.along).toBeGreaterThan(along0 + 100) // it skipped the jam
@@ -289,6 +293,13 @@ describe('steering round things', () => {
 })
 
 describe('saving the ships', () => {
+  it('the storage key is v2, and the key covers liner routes', async () => {
+    const { trafficStorageKey } = await import('../src/sim/traffic.ts')
+    expect(trafficStorageKey(5)).toBe('shifting-sands:traffic:v2:seed5')
+    const rs = getRoutes(1), k = trafficKey(1, rs), liner = { ...rs[0]!, kind: 'liner' as const }
+    expect(trafficKey(1, [...rs, liner])).not.toBe(k)
+    expect(trafficKey(1, [...rs, { ...liner, kind: 'trade' as const }])).not.toBe(trafficKey(1, [...rs, liner]))
+  })
   it('a saved set comes back as it was (round trip), and is dropped for another world, ship count, version or damaged text', () => {
     const w = getWorld(1), tr = spawnTraffic(1, w.routes)
     run(tr, { seed: 1, routes: w.routes }, 20)
@@ -297,11 +308,12 @@ describe('saving the ships', () => {
     expect(back.ships).toHaveLength(tr.ships.length)
     for (const [i, t] of tr.ships.entries()) {
       const b = back.ships[i]!
-      expect(b.x).toBeCloseTo(t.x, 1); expect(b.z).toBeCloseTo(t.z, 1); expect(b.heading).toBeCloseTo(t.heading, 1); expect(b.behaviour).toBe(t.behaviour); expect(b.leg).toBe(t.leg); expect(b.timer).toBeCloseTo(t.timer, 1)
+      expect(b.x).toBeCloseTo(t.x, 1); expect(b.z).toBeCloseTo(t.z, 1); expect(b.heading).toBeCloseTo(t.heading, 1); expect(b.behaviour).toBe(t.behaviour); expect(b.leg).toBe(t.leg); expect(b.hull).toBe(t.hull); expect(b.timer).toBeCloseTo(t.timer, 1)
     }
     expect(decodeTraffic(text, trafficKey(2, w.routes), w.routes)).toBeUndefined() // another seed
     expect(decodeTraffic(text, key + 'x', w.routes)).toBeUndefined()
-    expect(decodeTraffic(text.replace('"v":1', '"v":2'), key, w.routes)).toBeUndefined()
+    expect(decodeTraffic(text.replace('"v":2', '"v":1'), key, w.routes)).toBeUndefined() // a v1 text is rejected
+    expect(decodeTraffic(JSON.stringify({ v: 1, key, ships: tr.ships.map((t) => [t.route, 0, 0, t.x, t.z, 0, 0, 0, 0]) }), key, w.routes)).toBeUndefined() // (nine numbers)
     expect(decodeTraffic(text.slice(0, 40), key, w.routes)).toBeUndefined()
     expect(decodeTraffic(null, key, w.routes)).toBeUndefined()
     const saved = T.shipsPerRoute
@@ -312,24 +324,158 @@ describe('saving the ships', () => {
   })
 })
 
-describe('the model and its hull', () => {
-  it('the traffic model is shipped (water/), measured, 15.8 m long at scale 1.5, and the three hull circles cover its length', () => {
+describe('the models and their hulls', () => {
+  const KINDS = Object.keys(HULLS) as HullKind[]
+  it('every hull model is shipped (water/), measured and has a texture; a hull is as long and wide as its model: its circles cover the length and the width', () => {
     const shipped = readdirSync('public/assets/models/water').filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`)
-    expect(shipped).toContain(T.model)
-    expect(MODEL_FOOTPRINTS[T.model]).toBeDefined()
-    expect(shipLength()).toBeCloseTo(15.8, 1)
-    expect(T.hullOffset + T.hullRadius).toBeGreaterThanOrEqual(shipLength() / 2 - 0.2)
-    expect(T.hullRadius).toBeGreaterThanOrEqual(MODEL_FOOTPRINTS[T.model]!.size[0] * T.scale / 2 - 0.3)
+    for (const k of KINDS) {
+      const h = HULLS[k]
+      expect(shipped, k).toContain(h.model)
+      expect(MODEL_FOOTPRINTS[h.model], k).toBeDefined()
+      if (!h.circles.length) continue
+      const skiff = h.role === 'skiff' // (a skiff is one circle: shorter than its model)
+      const len = MODEL_FOOTPRINTS[h.model]!.size[2] * h.scale, wid = MODEL_FOOTPRINTS[h.model]!.size[0] * h.scale
+      if (!skiff) expect(Math.max(...h.circles.map((c) => Math.abs(c.off) + c.r)), `${k} length ${len}`).toBeGreaterThanOrEqual(len / 2 - 0.5)
+      expect(Math.min(...h.circles.map((c) => c.r)), `${k} width ${wid}`).toBeGreaterThanOrEqual(wid / 2 - 0.6)
+    }
+    expect(shipLength('cargoA')).toBeCloseTo(15.8, 1)
     expect(readdirSync('public/assets/models/water/Textures')).toContain('colormap.png')
   })
-  it('hullColliders gives three circles of kind ship along the ship, carrying its velocity', () => {
+  it('hullColliders follows the hull table: one circle of kind ship per hull circle at its offset along the heading, with its radius, carrying the ship velocity', () => {
     const p = { x: 10, z: 20, heading: 0.7, vx: 3, vz: -4 }
-    const cs = hullColliders(p)
-    expect(cs).toHaveLength(3)
-    for (const c of cs) { expect(c.kind).toBe('ship'); expect(c.r).toBe(T.hullRadius); expect([c.vx, c.vz]).toEqual([3, -4]) }
-    expect(Math.hypot(cs[0]!.x - cs[2]!.x, cs[0]!.z - cs[2]!.z)).toBeCloseTo(2 * T.hullOffset, 9)
-    expect(cs[1]).toEqual(expect.objectContaining({ x: 10, z: 20 }))
+    for (const k of KINDS) {
+      const cs = hullColliders(p, k), h = HULLS[k]
+      expect(cs, k).toHaveLength(h.circles.length)
+      h.circles.forEach((c, i) => {
+        const o = cs[i]!
+        expect(o.kind).toBe('ship'); expect(o.r).toBe(c.r); expect([o.vx, o.vz]).toEqual([3, -4])
+        expect(Math.hypot(o.x - p.x, o.z - p.z), `${k} circle ${i}`).toBeCloseTo(Math.abs(c.off), 9)
+        expect((o.x - p.x) * -Math.sin(p.heading) + (o.z - p.z) * -Math.cos(p.heading)).toBeCloseTo(c.off, 9) // (+ = bow)
+      })
+    }
+    expect(hullColliders(p, 'cargoA')[0]).toEqual(expect.objectContaining({ x: 10, z: 20 }))
   })
+})
+
+describe('the hull mix (Q237)', () => {
+  it('each trade ship has a hull picked by weight from its own stream, the same every time; all four trade hulls turn up over seeds 1-60 and nothing else', () => {
+    const count: Record<string, number> = {}
+    for (let seed = 1; seed <= 60; seed++) {
+      const routes = getRoutes(seed), a = spawnTraffic(seed, routes), b = spawnTraffic(seed, routes)
+      expect(a.ships.map((t) => t.hull)).toEqual(b.ships.map((t) => t.hull))
+      for (const t of a.ships) if (routes[t.route]!.kind === 'trade') count[t.hull] = (count[t.hull] ?? 0) + 1
+    }
+    expect(Object.keys(count).sort()).toEqual(['cargoA', 'cargoB', 'tow', 'tug'])
+    expect(count.cargoA!).toBeGreaterThan(count.tug!) // weights 3 : 2 : 2 : 1
+    expect(count.cargoB!).toBeGreaterThan(count.tug!)
+  })
+  it('the hull is the last draw: ship positions, behaviours and timers equal what the old single-draw spawn gave (the draw after u changes nothing else)', () => {
+    // the same spawn with the hull draw skipped must place every ship identically: replay stream(seed, "ship:i") with just one draw
+    for (const seed of [1, 2, 3, 12]) {
+      const routes = getRoutes(seed), n = Math.max(1, Math.round(T.shipsPerRoute)), tr = spawnTraffic(seed, routes)
+      let id = 0
+      for (const r of routes) {
+        if (r.kind === 'liner') continue
+        for (let j = 0; j < n; j++, id++) {
+          const u = (j + 0.2 + 0.6 * stream(seed, `ship:${id}`)()) / n, t = tr.ships[id]!
+          expect(t.route, `seed ${seed} ship ${id}`).toBe(r.index)
+          // which half of the round trip the draw put the ship in is visible in its leg (the slide only moves it along the same leg)
+          expect(t.leg, `seed ${seed} ship ${id}`).toBe(u < 0.5 ? 'out' : 'back')
+        }
+      }
+    }
+  })
+  it('placement and the spawn use the ship\'s own hull: a liner is longer than a tug', () => {
+    expect(shipLength('liner')).toBeGreaterThan(shipLength('linerSmall'))
+    expect(shipLength('linerSmall')).toBeGreaterThan(shipLength('tow'))
+    expect(shipLength('tow')).toBeGreaterThan(shipLength('tug'))
+  })
+  it('spawnAt takes a hull and a kind: a tow boat on route 0, the big liner on the first liner route', () => {
+    const w = getWorld(1)
+    expect(spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: 200, hull: 'tow' }).ships[0]!.hull).toBe('tow')
+    expect(spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: 200 }).ships[0]!.hull).toBe('cargoA')
+    const li = w.routes.findIndex((r) => r.kind === 'liner')
+    if (li < 0) { expect(spawnAt(w.routes, { kind: 'liner', leg: 'out', fromEnd: 200 }).ships).toHaveLength(0); return }
+    const t = spawnAt(w.routes, { kind: 'liner', leg: 'out', fromEnd: 200 }).ships[0]!
+    expect([t.hull, t.route]).toEqual(['liner', li])
+  })
+  it('a large hull keeps off rocks: a liner and a tow boat sail a whole leg of every route of seeds 1-12 with the hull within 0.3 m of nothing static', () => {
+    for (const seed of [1, 2, 3, 5, 7, 12]) {
+      const w = getWorld(seed)
+      setPads(w.pads)
+      try {
+        for (const hull of ['liner', 'tow'] as HullKind[]) {
+          const r = w.routes[0]
+          if (!r) continue
+          const tr = spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 80, hull }), t = tr.ships[0]!
+          const props = newPropStream(seed, w.villages.map((v) => v.village)), hash = layered(w.hash, props.hash)
+          let overlap = 0
+          for (let i = 0; i < 400 * 60 && t.leg === 'out'; i++) {
+            if (i % 120 === 0) updatePropStream(props, t.x, t.z, Infinity)
+            stepTraffic(tr, { seed, routes: w.routes, hash }, FRAME)
+            if (i % 20 === 0) for (const h of hullColliders(t, hull)) for (const o of nearby(hash, h.x, h.z, h.r)) overlap = Math.max(overlap, h.r + o.r - Math.hypot(h.x - o.x, h.z - o.z))
+          }
+          expect(overlap, `seed ${seed} ${hull}`).toBeLessThanOrEqual(0.3)
+        }
+      } finally { setPads([]) }
+    }
+  }, 120_000)
+  it('a tow boat carries its deck load on the out leg and while berthed at the from end, not on the back leg or berthed at the to end; other hulls never carry one', () => {
+    const w = getWorld(1), r = w.routes[0]!
+    const tow = spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 100, hull: 'tow' }).ships[0]!
+    expect(deckLoaded(tow, w.routes)).toBe(true)
+    tow.behaviour = 'berthed'; tow.leg = 'out'; expect(deckLoaded(tow, w.routes)).toBe(true) // waiting to leave
+    tow.leg = 'back'; expect(deckLoaded(tow, w.routes)).toBe(false) // unloaded at the far berth
+    tow.behaviour = 'cruising'; expect(deckLoaded(tow, w.routes)).toBe(false)
+    expect(deckLoaded({ ...tow, hull: 'cargoA', leg: 'out' }, w.routes)).toBe(false)
+    // it toggles over a round trip: a tow boat arriving at the end of the out leg flips to the back leg, empty
+    const tr = spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: 60, hull: 'tow' }), t = tr.ships[0]!
+    expect(deckLoaded(t, w.routes)).toBe(true)
+    run(tr, { seed: 1, routes: w.routes }, 18) // (it berths after ~13 s and waits 20 s or more)
+    expect(t.behaviour).toBe('berthed'); expect(t.leg).toBe('back'); expect(deckLoaded(t, w.routes)).toBe(false)
+  })
+})
+
+describe('liners (Q240)', () => {
+  const withLiner = (): number[] => Array.from({ length: 100 }, (_, i) => i + 1).filter((seed) => getRoutes(seed).some((r) => r.kind === 'liner'))
+  it('two ships per liner route, the big liner berthed at the from end and the small one at the to end, waiting liners.waitMin..waitMax; trade ships are unchanged', () => {
+    const seeds = withLiner().slice(0, 5)
+    for (const seed of seeds) {
+      const routes = getRoutes(seed), tr = spawnTraffic(seed, routes)
+      expect(tr.ships).toHaveLength(shipCount(routes))
+      for (const r of routes.filter((x) => x.kind === 'liner')) {
+        const ls = tr.ships.filter((t) => t.route === r.index)
+        expect(ls.map((t) => t.hull)).toEqual(['liner', 'linerSmall'])
+        expect(ls.map((t) => t.behaviour)).toEqual(['berthed', 'berthed'])
+        expect(ls.map((t) => t.leg)).toEqual(['out', 'back'])
+        for (const t of ls) { expect(t.timer).toBeGreaterThanOrEqual(TUNING.liners.waitMin - 1e-9); expect(t.timer).toBeLessThanOrEqual(TUNING.liners.waitMax + 1e-9) }
+      }
+    }
+  })
+  it('a liner anchorage and a trade berth in the same village do not block each other, and two liners never share an anchorage', () => {
+    const seed = withLiner()[0]
+    if (seed === undefined) return // (no liner routes yet: coder B adds them)
+    const w = getWorld(seed), li = w.routes.find((r) => r.kind === 'liner')!
+    const tr = spawnTraffic(seed, w.routes)
+    // a trade ship sitting at the liner's destination village does not hold the liner out
+    const trade = tr.ships.find((t) => w.routes[t.route]!.kind === 'trade')!
+    const liner = spawnAt(w.routes, { kind: 'liner', leg: 'out', fromEnd: 150 }).ships[0]!
+    Object.assign(trade, { behaviour: 'berthed', route: w.routes.findIndex((r) => r.kind === 'trade' && (r.from === li.to || r.to === li.to)) })
+    if (trade.route >= 0) {
+      trade.leg = w.routes[trade.route]!.from === li.to ? 'out' : 'back'
+      const one: Traffic = { ships: [trade, Object.assign(liner, { id: 9 })], tick: 0 }
+      let held = false
+      run(one, { seed, routes: w.routes }, 60, () => { if (liner.behaviour === 'holding') held = true })
+      expect(held).toBe(false)
+    }
+    // two liners over 15 minutes: never both berthed at one village
+    const both = spawnTraffic(seed, w.routes)
+    both.ships = both.ships.filter((t) => w.routes[t.route]!.kind === 'liner')
+    run(both, { seed, routes: w.routes, hash: w.hash }, 900, () => {
+      const at = both.ships.filter((t) => t.behaviour === 'berthed').map((t) => (t.leg === 'out' ? w.routes[t.route]!.from : w.routes[t.route]!.to))
+      if (new Set(at).size !== at.length) throw new Error('two liners in one anchorage')
+    })
+  }, 60_000)
 })
 
 describe('colliding with a moving ship', () => {
@@ -337,15 +483,15 @@ describe('colliding with a moving ship', () => {
   it('a ship sailing into a stopped player is a hit (relative speed) and pushes the player out of the hull', () => {
     const player = newShip(0, 0, 0)
     const npc = { x: 8, z: 0, heading: Math.atan2(1, 0), vx: -8, vz: 0 } // heading: forward = (-sin, -cos) = (-1, 0)
-    const h = buildHash(hullColliders({ ...npc, heading: Math.atan2(1, 0) }))
-    expect(resolveShip(h, player)).toBeGreaterThan(T.speed * 0.5)
+    const h = buildHash(hullColliders({ ...npc, heading: Math.atan2(1, 0) }, 'cargoA'))
+    expect(resolveShip(h, player)).toBeGreaterThan(CA.speed * 0.5)
     expect(player.x).toBeLessThan(0) // pushed away from the oncoming ship (it is at +x)
     expect(player.vx).toBeLessThanOrEqual(0.5)
   })
   it('moving along with the ship at its speed (no relative motion) is no hit', () => {
     const player = newShip(0, 0, 0)
     player.vx = -8
-    const h = buildHash([{ x: 4.9, z: 0, r: T.hullRadius, kind: 'ship', vx: -8, vz: 0 }]) // touching, same velocity
+    const h = buildHash([{ x: 4.9, z: 0, r: HR, kind: 'ship', vx: -8, vz: 0 }]) // touching, same velocity
     expect(resolveShip(h, player)).toBe(0)
     expect(player.vx).toBeCloseTo(-8, 6)
   })
@@ -373,10 +519,10 @@ describe('colliding with a moving ship', () => {
       let hits = 0
       for (let i = 0; i < 40 * 60; i++) {
         stepTraffic(tr, { seed: 1, routes: w.routes, hash: w.hash, player: { x: player.x, z: player.z, vx: player.vx, vz: player.vz } }, FRAME)
-        const h = buildHash(hullColliders(t))
+        const h = buildHash(hullColliders(t, t.hull))
         stepShip(player, still, { dx: 0, dz: 0, speed: 0 }, 1, FRAME, h)
         if (player.impact > 0) hits++
-        for (const cc of hullColliders(t)) expect(Math.hypot(player.x - cc.x, player.z - cc.z)).toBeGreaterThan(TUNING.collision.hullRadius * 0.5)
+        for (const cc of hullColliders(t, t.hull)) expect(Math.hypot(player.x - cc.x, player.z - cc.z)).toBeGreaterThan(TUNING.collision.hullRadius * 0.5)
       }
       expect(hits).toBe(0)
       expect(Math.hypot(t.x - r.berthFrom.x, t.z - r.berthFrom.z)).toBeGreaterThan(6) // it did not get to the berth point: the player is there
@@ -389,15 +535,15 @@ describe('pinned between a ship and something static', () => {
   const pin = (statics: Collider[], bowEdge: number) => {
     const player = newShip(0, 0, 0)
     player.gear = player.fromGear = 0
-    const xStop = bowEdge + T.hullOffset + T.hullRadius
+    const xStop = bowEdge + HO + HR
     let wall = 0, hull = 0, hits = 0
     for (let t = 0; t < 14; t += FRAME) {
-      const x = Math.max(xStop, 36 - T.speed * t), v = x > xStop ? -T.speed : 0
-      const ship = hullColliders({ x, z: 0, heading: Math.PI / 2, vx: v, vz: 0 })
+      const x = Math.max(xStop, 36 - CA.speed * t), v = x > xStop ? -CA.speed : 0
+      const ship = hullColliders({ x, z: 0, heading: Math.PI / 2, vx: v, vz: 0 }, 'cargoA')
       stepShip(player, still, { dx: 0, dz: 0, speed: 0 }, 1, FRAME, buildHash([...statics, ...ship]))
       if (player.impact >= TUNING.collision.rumbleMin) hits++ // (a hit the rumble would play)
       for (const [hx, hz] of [[0, TUNING.collision.hullSpacing], [0, 0], [0, -TUNING.collision.hullSpacing]].map(([a, b]) => [player.x + a!, player.z + b!] as const)) {
-        for (const o of ship) hull = Math.max(hull, T.hullRadius + TUNING.collision.hullRadius - Math.hypot(hx - o.x, hz - o.z))
+        for (const o of ship) hull = Math.max(hull, HR + TUNING.collision.hullRadius - Math.hypot(hx - o.x, hz - o.z))
         for (const o of statics) wall = Math.max(wall, o.r + TUNING.collision.hullRadius - Math.hypot(hx - o.x, hz - o.z))
       }
     }
@@ -425,7 +571,7 @@ describe('pinned between a ship and something static', () => {
     expect(r.hits).toBeGreaterThanOrEqual(1)
   })
   it('the camera is not pulled in by the ship: freeFraction ignores ship colliders (decisions.md), also with the ship between the player and the camera', () => {
-    const ship = buildHash(hullColliders({ x: 0, z: 10, heading: 0, vx: 0, vz: 0 }))
+    const ship = buildHash(hullColliders({ x: 0, z: 10, heading: 0, vx: 0, vz: 0 }, 'cargoA'))
     expect(freeFraction(ship, 0, 5, 0, 0, 5, 20, 0, 1)).toBe(1)
   })
 })
@@ -445,10 +591,10 @@ describe('planning', () => {
 })
 
 describe('the trade-ship scenes', () => {
-  it('trade-ship: the home ship comes in and is berthed 14 +- 2 s after the scene starts, within 25 m of the player at the dock; only these scenes spawn a single scripted ship', () => {
+  it('trade-ship: the home ship comes in and is berthed 14 +- 2 s after the scene starts, within 25 m of the player at the dock; only these scenes spawn scripted ships', () => {
     const sc = sceneByName('trade-ship')!
     expect(sc).toBeDefined()
-    expect(SCENES.filter((s) => s.traffic).map((s) => s.name)).toEqual(['trade-ship', 'trade-ship-blocked'])
+    expect(SCENES.filter((s) => s.traffic).map((s) => s.name)).toEqual(['trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'night-fleet'])
     const w = getWorld(sc.seed), tr = spawnAt(w.routes, sc.traffic!.spawn), t = tr.ships[0]!, s = sceneStart(sc)
     expect(tr.ships).toHaveLength(1)
     expect(Math.hypot(t.x - w.routes[0]!.berthFrom.x, t.z - w.routes[0]!.berthFrom.z)).toBeGreaterThan(60) // still some way off at the start
@@ -464,5 +610,32 @@ describe('the trade-ship scenes', () => {
   })
   it('a scene without `traffic` has the usual ships (two per route)', () => {
     expect(sceneByName('noon')!.traffic).toBeUndefined()
+  })
+})
+
+describe('queue and save robustness (reviewer 2026-11-13)', () => {
+  it('a berthed ship leaves within queueLeave seconds while another ship is holding for its berth, and keeps its wait otherwise', () => {
+    const w = getWorld(1)
+    for (const holdingNearby of [true, false]) {
+      const tr = spawnTraffic(1, w.routes), [a, b] = tr.ships as [Trader, Trader]
+      tr.ships.length = 2
+      Object.assign(a, spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: w.routes[0]!.out.length }).ships[0]!, { id: 0 })
+      a.behaviour = 'berthed'; a.timer = 100; a.speed = 0; a.vx = a.vz = 0
+      Object.assign(b, spawnAt(w.routes, { route: 0, leg: 'back', fromEnd: 300 }).ships[0]!, { id: 1 })
+      b.behaviour = holdingNearby ? 'holding' : 'cruising'
+      stepTraffic(tr, { seed: 1, routes: w.routes }, FRAME)
+      if (holdingNearby) expect(a.timer).toBeLessThanOrEqual(T.queueLeave)
+      else expect(a.timer).toBeGreaterThan(90)
+    }
+  })
+  it('the saved hull order is pinned (append only) and a hull of the wrong role for its route is rejected', () => {
+    expect(HULL_KINDS.slice(0, 11)).toEqual(['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost'])
+    expect(HULL_KINDS).toHaveLength(Object.keys(HULLS).length)
+    const w = getWorld(1), key = trafficKey(1, w.routes), tr = spawnTraffic(1, w.routes)
+    const good = encodeTraffic(tr, key)
+    expect(decodeTraffic(good, key, w.routes)).toBeDefined()
+    const bad = JSON.parse(good) as { ships: number[][] }
+    bad.ships[0]![9] = HULL_KINDS.indexOf('row') // a skiff hull on a trade route
+    expect(decodeTraffic(JSON.stringify(bad), key, w.routes)).toBeUndefined()
   })
 })

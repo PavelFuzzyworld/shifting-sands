@@ -330,3 +330,21 @@ describe('molasses (Q243)', () => {
     expect(Math.hypot(s.vx, s.vz)).toBeGreaterThan(v * 0.99)
   })
 })
+
+describe('a rock buried under a dune (Pavel 2026-11-13)', () => {
+  const rock = { x: 0, z: 0, r: 5, kind: 'rock' as const, top: 3 }
+  const ship = () => ({ ...newShip(0, 0), x: 0, z: 6, heading: 0, vx: 0, vz: -10 })
+  it('blocks the ship when the ground under the hull is below the rock top, and does not when it is higher', () => {
+    const h = buildHash([rock])
+    const a = ship()
+    expect(resolveShip(h, a, 1 / 60, () => 0)).toBeGreaterThan(0)
+    const b = ship(), vz0 = b.vz
+    expect(resolveShip(h, b, 1 / 60, () => 8)).toBe(0)
+    expect(b.vz).toBe(vz0) // untouched: no push-out, no molasses
+    expect(b.z).toBe(6)
+  })
+  it('a collider without a top always counts', () => {
+    const h = buildHash([{ x: 0, z: 0, r: 5, kind: 'rock' }])
+    expect(resolveShip(h, ship(), 1 / 60, () => 99)).toBeGreaterThan(0)
+  })
+})

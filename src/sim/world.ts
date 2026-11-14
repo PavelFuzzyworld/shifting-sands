@@ -9,7 +9,7 @@ import { buildHash, type Collider, type ColliderHash } from './collision.ts'
 import { stream } from './rng.ts'
 import type { Pad } from './terrain.ts'
 import { TUNING } from './tuning.ts'
-import { layoutVillage, type Village } from './village.ts'
+import { layoutSeed, layoutVillage, type Village } from './village.ts'
 
 export { placeVillages }
 
@@ -55,7 +55,7 @@ function assemble(seed: number, places: ReturnType<typeof placeVillages>, island
     index: i,
     name: names[i]!,
     // The home village uses the seed itself (so it is the slice-1 village); the others get their own layout seeds.
-    village: i === 0 ? layoutVillage(seed, p.cx, p.cz, p.harbor) : layoutVillage((Math.imul(seed, 31) + i * 7919) >>> 0, p.cx, p.cz, p.harbor),
+    village: layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor),
     biome: dominantBiome(seed, p.cx, p.cz),
   }))
   const colliders = villages.flatMap((v) => v.village.colliders)

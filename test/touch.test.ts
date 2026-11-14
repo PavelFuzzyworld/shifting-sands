@@ -553,13 +553,13 @@ describe('Q255c: the pause menu keeps the selected item when the list changes', 
 })
 
 describe('Q255d: every touch menu row fits its column, selected (with the < > arrows) too', () => {
-  const LABELS: Record<string, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', reset: 'Reset map' }
+  const LABELS: Record<string, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', reset: 'Reset everything' }
   const sets = [{ ...DEFAULTS, tiltSteering: true, minimap: 'near' as const, minimapNorthUp: false, ambientOcclusion: 'auto' as const, shipLanterns: 'auto' as const }, { ...DEFAULTS, minimap: 'far' as const, minimapNorthUp: true, rumbleStrength: 100, ambientOcclusion: 'off' as const }]
   for (const [w, h] of [[800, 330], [844, 390]] as [number, number][]) it(`at ${w}x${h}`, () => {
     const l = menuLayout(w, h, true, 1), fs = 22 * l.s, em = 0.56 // an average character of bold sans is about 0.56 em wide
     for (const item of menuItems(true)) for (const st of sets) {
       const val = menuValue(item, st, [...SCENES].map((sc) => sc.name).sort((a, b) => b.length - a.length)[0], true, true) // the longest scene name
-      const label = item === 'reset' ? 'Reset map' : LABELS[item]!
+      const label = item === 'reset' ? 'Reset everything' : LABELS[item]!
       const need = (label.length + (val ? (item === 'reset' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
       expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW)
     }

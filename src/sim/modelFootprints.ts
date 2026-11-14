@@ -139,7 +139,19 @@ export const MODEL_FOOTPRINTS: Readonly<Record<string, ModelFootprint>> = {
   'tower-roof': {min:[-1.814,0,-1.814],max:[1.814,3.44,1.814],size:[3.628,3.44,3.628],nodes:[{name:'tower-roof',mesh:'tower-roof'}]},
   'tower-top': {min:[-1.677,0,-1.677],max:[1.677,2.785,1.677],size:[3.354,2.785,3.354],nodes:[{name:'tower-top',mesh:'tower-top'}]},
   'tower-watch': {min:[-1.524,0,-1.524],max:[1.524,2.785,1.524],size:[3.049,2.785,3.049],nodes:[{name:'tower-watch',mesh:'tower-watch'}]},
+  'water/boat-fishing-small': {min:[-0.892,0,-1.935],max:[0.892,2.6,1.935],size:[1.785,2.6,3.87],nodes:[{name:'boat-fishing-small',mesh:'boat-fishing-small'}]},
+  'water/boat-row-small': {min:[-1.374,0,-1.186],max:[1.374,0.848,1.186],size:[2.749,0.848,2.372],nodes:[{name:'boat-row-small',mesh:'boat-row-small'},{name:'paddles',mesh:'paddles',t:[0,0.056,-0.175]}]},
+  'water/boat-sail-a': {min:[-0.892,0,-1.785],max:[0.892,4.739,1.985],size:[1.785,4.739,3.77],nodes:[{name:'boat-sail-a',mesh:'boat-sail-a'},{name:'sail',mesh:'sail',t:[0,0.873,0.575]}]},
+  'water/boat-speed-a': {min:[-0.892,0,-1.685],max:[0.892,1.5,1.685],size:[1.785,1.5,3.37],nodes:[{name:'boat-speed-a',mesh:'boat-speed-a'}]},
+  'water/boat-tow-a': {min:[-1.44,0,-3.315],max:[1.44,3.327,2.807],size:[2.88,3.327,6.122],nodes:[{name:'boat-tow-a',mesh:'boat-tow-a'}]},
+  'water/boat-tug-a': {min:[-0.892,0,-1.735],max:[0.892,2.237,1.735],size:[1.785,2.237,3.47],nodes:[{name:'boat-tug-a',mesh:'boat-tug-a'}]},
+  'water/cargo-container-a': {min:[-0.69,0,-1.38],max:[0.69,1.104,1.38],size:[1.38,1.104,2.76],nodes:[{name:'cargo-container-a',mesh:'cargo-container-a'}]},
+  'water/cargo-pile-a': {min:[-1.27,0,-1.376],max:[1.27,1.2,1.376],size:[2.54,1.2,2.752],nodes:[{name:'cargo-pile-a',mesh:'cargo-pile-a'}]},
   'water/ship-cargo-a': {min:[-1.959,0,-5.274],max:[1.959,3.38,5.274],size:[3.917,3.38,10.549],nodes:[{name:'ship-cargo-a',mesh:'ship-cargo-a'},{name:'cargo-c',mesh:'cargo-c',t:[0.003,1.104,-3.677]},{name:'cargo-b',mesh:'cargo-b',t:[0.003,1.104,-1.797]},{name:'cargo-a',mesh:'cargo-a',t:[0.003,1.104,0.083]}]},
+  'water/ship-cargo-b': {min:[-1.959,0,-5.274],max:[1.959,3.301,5.274],size:[3.917,3.301,10.549],nodes:[{name:'ship-cargo-b',mesh:'ship-cargo-b'},{name:'cargo-a',mesh:'cargo-a',t:[-0.007,1.104,-0.109]},{name:'cargo-b',mesh:'cargo-b',t:[0.118,1.104,-2.973]}]},
+  'water/ship-ocean-liner': {min:[-2.38,0,-10.64],max:[2.38,8.934,10.64],size:[4.76,8.934,21.28],nodes:[{name:'ship-ocean-liner',mesh:'ship-ocean-liner'}]},
+  'water/ship-ocean-liner-small': {min:[-2.38,0,-4.56],max:[2.38,8.934,10.64],size:[4.76,8.934,15.2],nodes:[{name:'ship-ocean-liner-small',mesh:'ship-ocean-liner-small'}]},
+  'water/ship-small-ghost': {min:[-2.4,0,-5.3],max:[2.4,9.964,5.3],size:[4.8,9.964,10.6],nodes:[{name:'ship-small-ghost',mesh:'ship-small-ghost'},{name:'sail-b',mesh:'sail-b',t:[0,4.547,-4.007]},{name:'sail-a',mesh:'sail-a',t:[0,3.139,0.667]},{name:'flag-b',mesh:'flag-b',t:[0,8.838,0.68]},{name:'flag-a',mesh:'flag-a',t:[0,5.481,2.965]},{name:'flag-c',mesh:'flag-c',t:[0,8.238,-4.007]}]},
 }
 
 export const MODEL_CIRCLES: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {

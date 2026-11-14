@@ -8,6 +8,7 @@ const KENNEY = process.env.KENNEY_DIR ?? join(homedir(), 'code/kenney')
 const PIRATE = join(KENNEY, 'kenney_pirate-kit')
 const NATURE = join(KENNEY, 'kenney_nature-kit')
 const WATER = join(KENNEY, 'kenney_watercraft-pack')
+const CHARS_PACK = join(KENNEY, 'kenney_mini-characters')
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -44,7 +45,10 @@ const NATURE_MODELS = [
 ]
 
 // Watercraft Pack models (Q213 traffic): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).
-const WATER_MODELS = ['ship-cargo-a']
+const WATER_MODELS = ['ship-cargo-a', 'ship-cargo-b', 'boat-tow-a', 'boat-tug-a', 'ship-ocean-liner', 'ship-ocean-liner-small', 'ship-small-ghost', 'boat-row-small', 'boat-speed-a', 'boat-fishing-small', 'boat-sail-a', 'cargo-container-a', 'cargo-pile-a']
+
+// Mini Characters pack (Q274): copied as chars/<name>.glb with their OWN chars/Textures/colormap.png (rigged, 32 animations each). The crew on the vessels (src/sim/crew.ts) and the player's crew; weapon-sword is held, shield-round is carried.
+const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'shield-round']
 
 mkdirSync('public/assets/models', { recursive: true })
 mkdirSync('public/assets/licenses', { recursive: true })
@@ -67,6 +71,14 @@ for (const m of WATER_MODELS) {
 }
 copyFileSync(join(WATER, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/water/Textures/colormap.png')
 copyFileSync(join(WATER, 'License.txt'), 'public/assets/licenses/kenney-watercraft-pack.txt')
+mkdirSync('public/assets/models/chars/Textures', { recursive: true })
+for (const m of CHARS) {
+  const from = join(CHARS_PACK, 'Models/GLB format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/chars/${m}.glb`)
+}
+copyFileSync(join(CHARS_PACK, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/chars/Textures/colormap.png')
+copyFileSync(join(CHARS_PACK, 'License.txt'), 'public/assets/licenses/kenney-mini-characters.txt')
 mkdirSync('public/assets/models/Textures', { recursive: true })
 // The .glb files reference Textures/colormap.png beside them.
 copyFileSync(join(PIRATE, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/Textures/colormap.png')
@@ -107,6 +119,12 @@ Source: \`kenney_watercraft-pack/Models/GLB format/\`, each copied as \`water/<n
 
 ${WATER_MODELS.map((m) => `- water/${m}.glb`).join('\n')}
 
+## Kenney Mini Characters (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-mini-characters.txt\`.
+Source: \`kenney_mini-characters/Models/GLB format/\`, each copied as \`chars/<name>.glb\` beside its own \`chars/Textures/colormap.png\` (rigged, 32 animations). Files used (${CHARS.length}), in \`public/assets/models/chars/\`:
+
+${CHARS.map((m) => `- chars/${m}.glb`).join('\n')}
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:
 
@@ -117,4 +135,4 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 
 Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).
 `)
-console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} models, ${GLYPHS.length} glyphs`)
+console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} models, ${GLYPHS.length} glyphs`)

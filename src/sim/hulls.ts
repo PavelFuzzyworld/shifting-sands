@@ -1,0 +1,45 @@
+// The hull table (Q237/Q214/Q240): what kinds of vessel exist and what each one is (model, size, speed, solid circles, lamps, role). Pure data.
+// FROZEN INTERFACE: other modules (traffic.ts, render, skiffs, ghost, lights) depend on these names. The numeric values may be tuned.
+export type HullKind = 'cargoA' | 'cargoB' | 'tow' | 'tug' | 'liner' | 'linerSmall' | 'row' | 'speed' | 'fishing' | 'sail' | 'ghost'
+/** How a crew member behaves (src/sim/crew.ts picks the animation): sit / drive = a held seated pose, idle = standing, work = standing with interact / pick-up now and then, fish = idle with an occasional interact, chat = idle with an occasional nod. */
+export type CrewPose = 'sit' | 'drive' | 'idle' | 'work' | 'fish' | 'chat'
+export type HullRole = 'trade' | 'liner' | 'skiff' | 'ghost'
+
+export interface Hull {
+  /** Catalog name, e.g. 'water/ship-cargo-a'. */
+  model: string
+  scale: number
+  /** Cruise speed (m/s) and the length (m) over which it eases in / out at a leg end. */
+  speed: number
+  ease: number
+  /** Turn rate cap (rad/s). */
+  maxYawRate: number
+  /** Solid circles along the ship: `off` metres along the heading (+ = bow), radius `r`. */
+  circles: { off: number; r: number }[]
+  role: HullRole
+  /** How far the keel sits below the ground surface (m); default TUNING.ship.sink (0.8). Small craft sink much less, or only their outline shows. */
+  sink?: number
+  /** A load carried on deck (tow boats): model, metres from the hull centre toward the bow, height, scale. */
+  deck?: { model: string; bow: number; up: number; scale: number }
+  /** Lamp points for night lights (metres): bow = along, side = to the right (mirrored for a pair), up = height. */
+  lamps: { bow: number; side: number; up: number }[]
+  /** Where the crew stands or sits (Q274), in metres like the lamps: bow = along (+ = bow), side = to the right, up = height of the character's feet / seat above the keel (the model's origin), `yaw` = turn from facing the bow (rad, + = to the left; default 0). One character each, in this order. */
+  crew: { bow: number; side: number; up: number; pose: CrewPose; yaw?: number }[]
+}
+
+export const HULLS: Record<HullKind, Hull> = {
+  cargoA: { model: 'water/ship-cargo-a', scale: 1.5, speed: 8, ease: 40, maxYawRate: 0.6, circles: [{ off: 0, r: 2.8 }, { off: 5.2, r: 2.8 }, { off: -5.2, r: 2.8 }], role: 'trade', lamps: [{ bow: 6, side: 0, up: 5 }, { bow: -6, side: 0, up: 5 }], crew: [{ bow: 2.2, side: 1, up: 1.66, pose: 'work' }, { bow: 2.4, side: -1, up: 1.66, pose: 'chat' }, { bow: 4.3, side: 1.1, up: 3.62, pose: 'chat' }] },
+  cargoB: { model: 'water/ship-cargo-b', scale: 1.5, speed: 8, ease: 40, maxYawRate: 0.6, circles: [{ off: 0, r: 2.8 }, { off: 5.2, r: 2.8 }, { off: -5.2, r: 2.8 }], role: 'trade', lamps: [{ bow: 6, side: 0, up: 5 }, { bow: -6, side: 0, up: 5 }], crew: [{ bow: 2.2, side: 1, up: 1.66, pose: 'work' }, { bow: 2.4, side: -1, up: 1.66, pose: 'chat' }, { bow: 4.3, side: 1.1, up: 3.62, pose: 'chat' }] },
+  tow: { model: 'water/boat-tow-a', scale: 1.5, speed: 6, ease: 30, maxYawRate: 0.7, circles: [{ off: 0, r: 2.3 }, { off: 2.4, r: 2.3 }, { off: -2.4, r: 2.3 }], role: 'trade', deck: { model: 'water/cargo-container-a', bow: -0.5, up: 1.2, scale: 1.5 }, lamps: [{ bow: 3, side: 0, up: 3 }], crew: [{ bow: -3, side: 0, up: 1.74, pose: 'idle' }, { bow: 3.6, side: 0.5, up: 1.74, pose: 'work' }] },
+  tug: { model: 'water/boat-tug-a', scale: 2, speed: 9, ease: 30, maxYawRate: 0.8, circles: [{ off: 0, r: 1.9 }, { off: 1.6, r: 1.9 }, { off: -1.6, r: 1.9 }], role: 'trade', sink: 0.6, lamps: [{ bow: 2, side: 0, up: 3 }], crew: [{ bow: 2.6, side: 0, up: 1.6, pose: 'work' }, { bow: -3, side: 0, up: 1.6, pose: 'chat' }] },
+  liner: { model: 'water/ship-ocean-liner', scale: 1.6, speed: 6, ease: 90, maxYawRate: 0.25, circles: [{ off: 0, r: 3.8 }, { off: 8, r: 3.8 }, { off: -8, r: 3.8 }, { off: 13.5, r: 3.8 }, { off: -13.5, r: 3.8 }], role: 'liner', sink: 1.0, lamps: [{ bow: 12, side: 0, up: 8 }, { bow: 0, side: 2, up: 8 }, { bow: -12, side: 0, up: 8 }], crew: [{ bow: 11, side: 0.9, up: 6.12, pose: 'chat' }, { bow: 10, side: -1.1, up: 6.12, pose: 'idle' }, { bow: -11, side: 0.8, up: 6.12, pose: 'chat' }, { bow: 5, side: 2.3, up: 8.55, pose: 'idle' }, { bow: -4, side: -2.3, up: 8.55, pose: 'chat' }] },
+  linerSmall: { model: 'water/ship-ocean-liner-small', scale: 1.6, speed: 6, ease: 90, maxYawRate: 0.25, circles: [{ off: 0, r: 3.8 }, { off: 5, r: 3.8 }, { off: -5, r: 3.8 }, { off: 9.5, r: 3.8 }, { off: -9.5, r: 3.8 }], role: 'liner', sink: 0.9, lamps: [{ bow: 9, side: 0, up: 8 }, { bow: -9, side: 0, up: 8 }], crew: [{ bow: 7, side: 0.9, up: 6.12, pose: 'chat' }, { bow: 6, side: -1.1, up: 6.12, pose: 'idle' }, { bow: 0.5, side: 2.3, up: 8.55, pose: 'idle' }, { bow: -3, side: -2.3, up: 8.55, pose: 'chat' }] },
+  row: { model: 'water/boat-row-small', scale: 1.5, speed: 4, ease: 10, maxYawRate: 1, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.2, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: 0, side: 0, up: 0.36, pose: 'sit' }] },
+  speed: { model: 'water/boat-speed-a', scale: 1.5, speed: 7, ease: 10, maxYawRate: 1.2, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.3, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: -1.6, side: 0, up: 1.3, pose: 'drive' }] },
+  fishing: { model: 'water/boat-fishing-small', scale: 1.5, speed: 5, ease: 10, maxYawRate: 1, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.45, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: -1.6, side: 0, up: 0.65, pose: 'fish' }] },
+  sail: { model: 'water/boat-sail-a', scale: 1.5, speed: 6, ease: 10, maxYawRate: 0.9, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.4, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: -2.3, side: 0, up: 1.3, pose: 'sit' }] },
+  ghost: { model: 'water/ship-small-ghost', scale: 1.5, speed: 2, ease: 10, maxYawRate: 0.2, circles: [], role: 'ghost', lamps: [], crew: [] },
+}
+
+/** Every model the fleet draws (loaded into the catalog): the hulls and the tow boat's loads. */
+export const FLEET_MODELS: readonly string[] = [...new Set([...Object.values(HULLS).map((h) => h.model), ...Object.values(HULLS).flatMap((h) => (h.deck ? [h.deck.model] : [])), 'water/cargo-pile-a'])]

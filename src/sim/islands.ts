@@ -409,7 +409,8 @@ export function islandProps(isl: Island): IslandProp[] {
             if (!exposed || (t === 2 && j === 0 && i === 1 && nx === -rx && nz === -rz)) continue // (tier 2's left wall has a gap where the steps come up)
             const front = nx === fx && nz === fz, dj = j - midOf(t)
             faces.push({ c, nx, nz, t })
-            const stone = front && Math.abs(dj) <= 2 || rng() < 0.3 // pale grey round the waterfall, 30 % elsewhere
+            rng() // (this draw stays so no other placement moves: it used to pick grey stone for 30 % of the cells)
+            const stone = false // Q271 (Pavel): ONE colour for the whole mesa, so only the warm 'rock' family is used; the grey 'stone' models are not placed any more
             const lip = !covered(t, i, j)
             // THE WATERFALL: ONE cell wide, the river's column (dj = 0), one full-size panel per tier (water between two walls); the grass-lipped one only on the top tier, where the river arrives.
             if (front && dj === 0) wallAt(lip ? MESA_MODELS.fallTop : MESA_MODELS.fall, c, nx, nz, floor, t, 'fall')
@@ -445,7 +446,7 @@ export function islandProps(isl: Island): IslandProp[] {
     if (N === 3) pines(2, [Wt(2) - 1, 0], 3)
     pines(N, range(0, midOf(N) - 1).concat(range(midOf(N) + 1, Wt(N) - 1)), 4)
     // BOULDERS: random rocks and grey stones stick out of the walls (any tier, partly in the wall) and out of the ground at the foot (partly buried); no colliders (they lean against the wall, inside the ship's stopping distance).
-    const boulders = [MESA_MODELS.rock, MESA_MODELS.stoneA]
+    const boulders = [MESA_MODELS.rock] // (the grey stoneA is gone with the other stone: Q271, one colour)
     const wallRocks = K.mesaWallRocksMin + Math.floor(rng() * (K.mesaWallRocksMax - K.mesaWallRocksMin + 1))
     for (let n = 0; n < wallRocks; n++) {
       const f = faces[Math.floor(rng() * faces.length)]!, model = boulders[Math.floor(rng() * boulders.length)]!, sc = (3 + rng() * 3) * (model === MESA_MODELS.rock ? 0.6 : 1), along = (rng() - 0.5) * s * 0.8, out0 = 0.1 + rng() * 0.5, lift = 0.5 + rng() * (s - 1.5), yaw = rng() * Math.PI * 2

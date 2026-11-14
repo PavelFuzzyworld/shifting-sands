@@ -1,4 +1,4 @@
-// The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of Reset map. Pure: the game applies the
+// The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of Reset everything. Pure: the game applies the
 // returned events (src/main.ts) and draws it (src/ui/pauseMenu.ts). Controls come from `decide` (src/input/controlMode.ts, mode 'menu').
 import { STRENGTH_STEP, clampStrength, type Settings } from '../settings.ts'
 import { stepLanternMode } from './shipLanterns.ts'
@@ -19,7 +19,7 @@ export function keepSelection(sel: number, from: readonly MenuItem[], to: readon
 
 export interface MenuState {
   sel: number
-  /** Reset map was activated once and waits for a second press. */
+  /** Reset everything was activated once and waits for a second press. */
   confirming: boolean
 }
 export const newMenu = (): MenuState => ({ sel: 0, confirming: false })
@@ -33,7 +33,7 @@ export interface MenuInput {
   select: boolean
   /** Circle / Options / P: resume. */
   back: boolean
-  /** Circle was among the back presses: with a Reset map confirm pending it only cancels that. Options / P always resume. */
+  /** Circle was among the back presses: with a Reset everything confirm pending it only cancels that. Options / P always resume. */
   circle?: boolean
   /** A tap (touch): the row index it hit, -1 = the backdrop (resumes). Handled before everything else. */
   pick?: number

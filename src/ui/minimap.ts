@@ -33,6 +33,8 @@ export interface MinimapArgs {
   traders: readonly MiniPoint[]
   /** The world wind (m/s vector) when wind is on, else undefined. */
   wind?: { dx: number; dz: number }
+  /** The ghost ship (Q267) while it haunts the night: an eerie green glow, and at the rim a pointer when it is beyond the range (so it can be found). */
+  ghost?: { x: number; z: number }
 }
 
 const FOG_RGB = [18, 20, 26] as const
@@ -148,6 +150,7 @@ export function drawMinimap(a: MinimapArgs): void {
     if (Math.hypot(mx, my) > r - 5) continue
     arrow(ctx, cx + mx, cy + my, Math.sin(theta - t.heading), -Math.cos(theta - t.heading), 5.5, '#ffb347')
   }
+  if (a.ghost) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now)
   arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, '#ffe640')
   // Wind (only when it is on): a small blue arrow inside the rim at the bottom left, pointing the way the wind blows.
   if (a.wind) {
@@ -164,4 +167,17 @@ export function drawMinimap(a: MinimapArgs): void {
   ctx.restore()
   drawTextScreen('N', vec2(nx, ny), 13, new Color(1, 1, 1), 0, new Color(0, 0, 0), 'center')
   drawTextScreen(`${range} m`, vec2(cx, cy + r - 13), 13, new Color(1, 1, 1, 0.9), 3, new Color(0, 0, 0), 'center')
+}
+
+/** The ghost ship's mark: a pulsing green glow with a pale core; beyond the disc the same mark sits on the rim in the ghost's direction (dimmer and smaller), so you can steer toward it. */
+function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number], now: number): void {
+  const d = Math.hypot(mx, my), inside = d <= r - 8, k = inside ? 1 : (r - 8) / Math.max(d, 1e-6)
+  const x = cx + mx * k, y = cy + my * k, pulse = 0.75 + 0.25 * Math.sin(now * 3.1), size = (inside ? 19 : 15) * (0.9 + 0.2 * pulse), a = (inside ? 1 : 0.7) * pulse
+  const g = ctx.createRadialGradient(x, y, 0, x, y, size)
+  g.addColorStop(0, `rgba(190,255,225,${0.95 * a})`)
+  g.addColorStop(0.3, `rgba(90,255,190,${0.65 * a})`)
+  g.addColorStop(1, 'rgba(40,255,160,0)')
+  ctx.fillStyle = g
+  ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill()
+  ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fillStyle = `rgba(235,255,245,${a})`; ctx.fill()
 }

@@ -12,10 +12,14 @@ import { fell, regrow, type Felled } from './trees.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
 import { dayMoments } from './daylight.ts'
-import { directionAt, pointAt } from './routes.ts'
+import { directionAt, pointAt, type Route } from './routes.ts'
+import { ghostPlan, nightKeyAt, slotAt, slotStart } from './ghost.ts'
+import type { HullKind } from './hulls.ts'
+import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
+import { TUNING } from './tuning.ts'
 
-/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane'
+/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost'
 
 export interface Scene {
   name: string
@@ -34,8 +38,12 @@ export interface Scene {
   props?: boolean
   /** Time of day the scene shows: a moment of the day (see dayMoments) plus seconds, resolved when asked so the tuning panel's day numbers apply (default noon, which is the lighting the game had before slice 5). Frozen for the scene: it only changes if the player scrubs it (debug mode only: L1 + Square / Circle, or ` + `,` / `.`). */
   time?: { at: 'sunrise' | 'noon' | 'sunset' | 'midnight'; plus?: number }
-  /** The scene's trade ship (Q213, Q259) instead of the world's usual ones: ONE ship on `leg` of route `route`, `fromEnd` metres before the leg's end, sailing (it then steers itself). `player` = where a `lane` start parks the player, the same way. */
-  traffic?: { spawn: { route: number; leg: 'out' | 'back'; fromEnd: number }; player?: { leg: 'out' | 'back'; fromEnd: number } }
+  /** The scene's ships (Q213, Q259, Q237) instead of the world's usual ones: ONE ship `spawn` (route `route`, or the first liner route when `kind` is 'liner'; `leg`, `fromEnd` metres before the leg's end, `hull`), plus the `extra` ones, all sailing (they then steer themselves). `player` = where a `lane` start parks the player, the same way (on the liner route when `spawn.kind` is 'liner'). `skiffs`: the skiff bubble is filled round the player (Q214; off in scenes without it). */
+  traffic?: { spawn: SpawnSpec; extra?: readonly SpawnSpec[]; player?: { leg: 'out' | 'back'; fromEnd: number }; skiffs?: boolean }
+  /** Parked vessels for looking at (Q274 crews): each `hull` stands `ahead` m ahead of the start and `side` m to the right (negative = left), turned `turn` rad to the left of the start heading. They never move and are not solid. */
+  lineup?: readonly { hull: HullKind; ahead: number; side: number; turn?: number }[]
+  /** The ghost ship (Q267) drifts in this scene (it is off in the other scenes; free sailing always has it). The scene's clock runs on with the script for it. `ahead`: for a `ghost` start, metres ahead of the ghost along its drift. */
+  ghost?: { ahead: number }
   /** For `island` starts: which kind of island. */
   island?: 'green' | 'rock' | 'wooded' | 'spires' | 'mesa'
   /** For `biome` starts: which biome. */
@@ -104,6 +112,24 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 90 } }, script: () => none, seconds: 40 },
   { name: 'trade-ship-blocked', description: 'You are parked in the trade ship\'s lane (engine idle, facing along it) 150 m from the home berth; the ship comes along the lane behind you, slows and steers round you (it gives you a few metres) and carries on to its berth. Drive into it to feel the bump and the rumble; if you stay in its way for long it backs out and tries again. L1 (debug mode) draws its guide point and the heading it chose.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'lane', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 300 }, player: { leg: 'back', fromEnd: 150 } }, script: () => none, seconds: 40 },
+  { name: 'fleet-harbor', description: 'The home dock at noon with the whole trade fleet near it: a tow boat with a container on deck sailing out (it is empty on the way back), a tug and a bulk carrier coming in along the village front. Your engine idles; bump a hull to feel it.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0,
+    traffic: { spawn: { route: 0, leg: 'out', fromEnd: 100000, hull: 'tow' }, extra: [{ route: 0, leg: 'back', fromEnd: 90, hull: 'tow' }, { route: 0, leg: 'back', fromEnd: 190, hull: 'tug' }, { route: 0, leg: 'back', fromEnd: 290, hull: 'cargoB' }] },
+    script: () => none, seconds: 40 },
+  { name: 'liner-anchorage', description: 'You are parked on the ocean liner\'s lane (engine idle, facing along it) 150 m before its anchorage off the home village, noon. The liner comes along the lane behind you, steers round you (it turns slowly) and drops anchor 70 m beyond the berth; it waits 60-120 s there, then sails to the other village.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'lane', gear: 0, speed: 0, traffic: { spawn: { kind: 'liner', leg: 'back', fromEnd: 330 }, player: { leg: 'back', fromEnd: 150 } }, script: () => none, seconds: 60 },
+  { name: 'skiffs', description: 'The home dock at noon with the skiffs (rowing, fishing, sailing and speed boats) of the bubble round you: some moored on the pier\'s far side, some sailing between piers, ships and island shores. They bump you like the trade ships do.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 90 }, skiffs: true }, script: () => none, seconds: 40 },
+  { name: 'crew-harbor', description: 'The home dock at noon with a line-up of parked vessels to look at their crews (Q274): a rowing, speed, fishing and sail boat, a tug, a tow boat, two bulk carriers and the two ocean liners, with a tow boat sailing past. Your ship has its own three: a helmsman, a deck hand and a sword-bearer (hit something to see the swing).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0,
+    traffic: { spawn: { route: 0, leg: 'out', fromEnd: 100000, hull: 'tow' } },
+    lineup: [{ hull: 'row', ahead: 22, side: 8, turn: Math.PI / 2 }, { hull: 'speed', ahead: 22, side: -8, turn: Math.PI / 2 }, { hull: 'fishing', ahead: 34, side: 9, turn: Math.PI / 2 }, { hull: 'sail', ahead: 34, side: -9, turn: Math.PI / 2 }, { hull: 'tug', ahead: 48, side: 9, turn: Math.PI / 2 }, { hull: 'tow', ahead: 48, side: -10, turn: Math.PI / 2 }, { hull: 'cargoA', ahead: 66, side: 0, turn: Math.PI / 2 }, { hull: 'cargoB', ahead: 90, side: 12, turn: Math.PI / 2 }, { hull: 'liner', ahead: 120, side: -6, turn: Math.PI / 2 }, { hull: 'linerSmall', ahead: 150, side: 8, turn: Math.PI / 2 }],
+    script: () => none, seconds: 40 },
+  { name: 'ghost-ship', description: 'Midnight. A pale, see-through ghost ship drifts across open water; you start 300 m ahead of it, facing it, gear 1. It is faintest up close and clearer from a distance; come within 90 m and it vanishes for the rest of its 45 s haunt (it is back elsewhere with the next one).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'ghost', ghost: { ahead: 300 }, gear: 1, speed: 6, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 40 },
+  { name: 'night-fleet', description: 'Night at the home village: an ocean liner at anchor 70 m off the berth with lit windows and lamps, a tow boat, and the skiffs of the bubble, each with its glow; the nearest vessel casts one real light.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 },
+    traffic: { spawn: { kind: 'liner', leg: 'back', fromEnd: 130 }, extra: [{ route: 0, leg: 'back', fromEnd: 70, hull: 'tow' }, { route: 0, leg: 'out', fromEnd: 100000, hull: 'tug' }], skiffs: true }, script: () => none, seconds: 40 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
@@ -119,10 +145,31 @@ export const sceneTime = (scene: Scene): number => { const t = scene.time ?? { a
 
 /** Where a `lane` start parks the player: on the leg `traffic.player.fromEnd` m before its end, facing along it. */
 function laneSpot(scene: Scene): { x: number; z: number; heading: number } {
-  const p = scene.traffic?.player, r = getWorld(scene.seed).routes[0]
+  const p = scene.traffic?.player, routes = getWorld(scene.seed).routes, r = scene.traffic?.spawn.kind === 'liner' ? routes.find((q) => q.kind === 'liner') : routes[scene.traffic?.spawn.route ?? 0]
   if (!p || !r) return { x: 0, z: 0, heading: 0 }
   const leg = p.leg === 'out' ? r.out : r.back, s = Math.max(0, leg.length - p.fromEnd), [x, z] = pointAt(leg, s), [dx, dz] = directionAt(leg, s)
   return { x, z, heading: Math.atan2(-dx, -dz) }
+}
+
+/** The ships a scene starts with: its `traffic.spawn` and `extra` ships (ids 0, 1, ...). */
+export function sceneTraffic(routes: readonly Route[], scene: Scene): Traffic {
+  const t = scene.traffic!, ships = [t.spawn, ...(t.extra ?? [])].flatMap((spec, i) => spawnAt(routes, spec).ships.map((sh) => Object.assign(sh, { id: i })))
+  return { ships, tick: 0 }
+}
+
+/** The parked vessels of a scene's `lineup` (id, hull, position, sim heading), placed relative to the start. */
+export function sceneLineup(scene: Scene): { id: string; hull: HullKind; x: number; z: number; heading: number }[] {
+  if (!scene.lineup) return []
+  const s = sceneStart(scene), [fx, fz] = forward(s.heading), [rx, rz] = right(s.heading)
+  return scene.lineup.map((l, i) => ({ id: `L${i}`, hull: l.hull, x: s.x + fx * l.ahead + rx * l.side, z: s.z + fz * l.ahead + rz * l.side, heading: s.heading + (l.turn ?? 0) }))
+}
+
+/** The spot of a `ghost` start: `ghost.ahead` m ahead of the ghost's place at the scene's time along its drift, facing it (the drift of the scene's night; falls back to the origin if there is none). */
+function ghostSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const t = sceneTime(scene), key = nightKeyAt(t), slot = slotAt(t), plan = ghostPlan(scene.seed, key, slot)
+  if (!plan) return { x: 0, z: 0, heading: 0 }
+  const s = Math.max(0, Math.min(plan.length, TUNING.ghost.speed * (t - slotStart(key, slot)))) + (scene.ghost?.ahead ?? 300)
+  return { x: plan.x0 + plan.dx * s, z: plan.z0 + plan.dz * s, heading: Math.atan2(plan.dx, plan.dz) }
 }
 
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
@@ -145,6 +192,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'rim' ? (() => { const p = rimSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'island' ? (() => { const p = islandSpot(getWorld(scene.seed), scene.island!); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'lane' ? (() => { const p = laneSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'ghost' ? (() => { const p = ghostSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
   const [fx, fz] = forward(s.heading)
@@ -156,7 +204,7 @@ export function sceneStart(scene: Scene): ShipState {
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)

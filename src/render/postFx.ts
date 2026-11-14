@@ -5,7 +5,7 @@
 import { PostProcessPlugin, postProcess, postProcessEffects, postProcessGlow, render3D } from 'littlejsengine'
 import { TUNING } from '../sim/tuning.ts'
 
-/** The effect piece (works on c and uv, p): aoStrength 0..1 (0 = off), aoReach in metres (how far from a crease the dark spreads), aoFar in metres (fades out beyond it). */
+/** The effect piece (works on c and uv, p): aoStrength 0..1 (0 = off), aoReach in metres (how far from a crease the dark spreads), aoFar in metres (fades out beyond it), aoRange (how much nearer than the pixel a sample may be, in units of 4.3 m x aoReach/1.5 m, before it stops counting: it ends the dark halo round objects seen against the ground behind them). */
 const AO = `
 if (aoStrength > 0.)
 {
@@ -21,7 +21,7 @@ if (aoStrength > 0.)
             float _a = float(_i) * 2.4 + _turn, _s = sqrt((float(_i) + .5) / 16.);
             vec2 _o = vec2(cos(_a), sin(_a)) * _s * _reach;
             float _near = min(_d - sceneDepth(uv + _o), _d - sceneDepth(uv - _o)) / _scale;
-            _ao += clamp(_near * 4., 0., 1.) * (1. - smoothstep(.3, 1., _near));
+            _ao += clamp(_near * 4., 0., 1.) * (1. - smoothstep(aoRange * .3, aoRange, _near));
         }
         c.rgb *= 1. - aoStrength * _fade * _ao / 16.;
     }
@@ -31,7 +31,7 @@ if (aoStrength > 0.)
 export function setupPostFx(): void {
   render3D.depthTexture = true
   new PostProcessPlugin(postProcessEffects(AO, postProcessGlow(0.8, 0.25)))
-  postProcess.values = { aoStrength: 0, aoReach: TUNING.render.aoReach, aoFar: TUNING.render.aoFar } // the names stay for good (adding one later would remake the shader)
+  postProcess.values = { aoStrength: 0, aoReach: TUNING.render.aoReach, aoFar: TUNING.render.aoFar, aoRange: TUNING.render.aoRange } // the names stay for good (adding one later would remake the shader)
 }
 
 /** Every frame: the occlusion on or off (off also stops the depth pass), and the tuning panel's live values. */
@@ -41,4 +41,5 @@ export function updatePostFx(on: boolean): void {
   postProcess.values.aoStrength = on ? TUNING.render.aoStrength : 0
   postProcess.values.aoReach = TUNING.render.aoReach
   postProcess.values.aoFar = TUNING.render.aoFar
+  postProcess.values.aoRange = TUNING.render.aoRange
 }

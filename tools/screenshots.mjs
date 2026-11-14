@@ -1,7 +1,7 @@
 // Screenshots of every test scene (PLAN §9) into screenshots/scenes/<name>.png: the scene is staged with ?scene=<name>&auto,
 // its script is fast-forwarded (no rendering) to a few seconds in, and the frame is captured. Needs CHROME_PATH like tools/spike.mjs.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/screenshots.mjs [scene-name ...]
-// Env for a close-up of one scene: SHOT_ADV=<seconds of script>, SHOT_VIEW=<yaw,pitch,dist>, SHOT_OUT=<file>, SHOT_COLLISION=1 (draw the collision circles) (otherwise screenshots/scenes/<name>.png is written).
+// Env for a close-up of one scene: SHOT_ADV=<seconds of script>, SHOT_VIEW=<yaw,pitch,dist>, SHOT_OUT=<file>, SHOT_SCALE=2 (device scale), SHOT_COLLISION=1 (draw the collision circles) (otherwise screenshots/scenes/<name>.png is written).
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
@@ -18,7 +18,9 @@ const all = [...readFileSync('src/sim/testScenes.ts', 'utf8').matchAll(/^\s*\{ n
 const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0.35, 60], 'island-mesa': [-0.35, 0.2, 28], 'trade-ship': [2.6, 0.25, 30] }
 // Scenes that should not run on before the picture (seconds of script to fast-forward; default 6).
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'trade-ship-blocked': 17 }
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa') : all
+// Scenes shot without the controls panel.
+const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink') : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -50,8 +52,59 @@ if (names.includes('mesa')) { // the mesa from three angles, controls hidden: sc
   console.log('mesa ok')
   await page.close()
 }
+if (names.includes('crews')) { // the crews (Q274) close up in the crew-harbor scene: screenshots/chars-<hull>.png for every parked vessel (the camera orbits the vessel), chars-player.png (your ship's three)
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: process.env.CREW_PERF ? 1 : 2 })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  if (process.env.SHOT_DEBUG) page.on('console', (m) => console.log('  console:', m.text()))
+  await page.goto(`${base}?scene=crew-harbor&auto`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => { window.__spike.advance(1); window.__spike.setControls(false) })
+  const fleet = await page.evaluate(() => window.__spike.fleet())
+  const ps = await page.evaluate(() => { const p = window.__spike.shipPos(), h = window.__spike.sim().heading; return { x: p.x + Math.sin(h) * 4.2, y: p.y + 4.5, z: p.z + Math.cos(h) * 4.2 } }) // the player's stern castle, where the three stand
+  const shots = [['player', ps, [-2.5, 0.35, 5]], ...fleet.filter((f) => String(f.id).startsWith('L')).map((f) => [f.hull, f, [2.2, 0.35, f.hull === 'cargoA' ? 14 : 7]])]
+  const only = process.env.CREW_ONLY?.split(',') // CREW_ONLY=row,speed: just those; CREW_VIEW=yaw,pitch,dist overrides the view (the files are then chars-<label>-x.png)
+  for (const [label, f, v0] of shots) {
+    if (only && !only.includes(label)) continue
+    const v = process.env.CREW_VIEW ? process.env.CREW_VIEW.split(',').map(Number) : v0
+    await page.evaluate(([f, v]) => { if (f) window.__spike.focus(f.x, f.y + (f.hull ? 1.2 : 0), f.z); else window.__spike.focus(); window.__spike.view(...v) }, [f, v])
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: process.env.CREW_VIEW ? `/tmp/chars-${label}-x.png` : `screenshots/chars-${label}.png` })
+  }
+  if (process.env.CREW_PERF) { // CREW_PERF=1: the frame rate with the characters and without (headless software GL: only the ratio means anything)
+    await page.evaluate(() => window.__spike.view(0, 0.5, 30))
+    const sample = async () => { await page.waitForTimeout(1500); const f = []; for (let i = 0; i < 6; i++) { await page.waitForTimeout(500); f.push(await page.evaluate(() => window.__spike.fps())) } return f.reduce((a, b) => a + b, 0) / f.length }
+    const alive = await page.evaluate(() => window.__spike.characters())
+    const withFps = await sample()
+    await page.evaluate(() => window.__spike.charactersOff())
+    const withoutFps = await sample()
+    console.log(`perf: ${alive} characters alive, ${withFps.toFixed(1)} fps with, ${withoutFps.toFixed(1)} fps without`)
+  }
+  console.log('crews', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+  await page.close()
+}
+if (names.includes('sink')) { // the skiffs scene's boats seen from the side, one shot per hull that is in the bubble (the keel sink check): screenshots/chars-sink-<hull>.png
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  await page.goto(`${base}?scene=skiffs&auto`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => { window.__spike.advance(8); window.__spike.setControls(false) })
+  const seen = new Set()
+  for (const f of await page.evaluate(() => window.__spike.fleet())) {
+    if (!String(f.id).startsWith('s') || seen.has(f.hull)) continue
+    seen.add(f.hull)
+    await page.evaluate((f) => { window.__spike.focus(f.x, f.y + 0.8, f.z); window.__spike.view(Math.PI / 2 + f.heading - 0.0, 0.12, 9) }, f)
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: `screenshots/chars-sink-${f.hull}.png` })
+  }
+  console.log('sink', [...seen].join(','), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+  await page.close()
+}
 for (const name of list) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: process.env.SHOT_SCALE ? Number(process.env.SHOT_SCALE) : 1 }) // SHOT_SCALE=2: a sharper picture for crops
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   if (process.env.SHOT_DEBUG) page.on('console', (m) => console.log('  console:', m.text()))
@@ -60,6 +113,7 @@ for (const name of list) {
   await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
   await page.evaluate((s) => window.__spike.advance(s), process.env.SHOT_ADV ? Number(process.env.SHOT_ADV) : SECONDS[name] ?? 6)
   const view = process.env.SHOT_VIEW ? process.env.SHOT_VIEW.split(',').map(Number) : VIEWS[name] // SHOT_VIEW=yaw,pitch,dist overrides the default view (with SHOT_OUT=<file>: save there instead)
+  if (CLEAN.has(name)) await page.evaluate(() => window.__spike.setControls(false)) // the controls panel would cover the fleet
   if (view) await page.evaluate((v) => window.__spike.view(...v), view)
   if (process.env.SHOT_COLLISION) await page.evaluate(() => window.__spike.debugView(true)) // SHOT_COLLISION=1: draw the collision circles (the L1 debug view)
   await page.waitForTimeout(2500)

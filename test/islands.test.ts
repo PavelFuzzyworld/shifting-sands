@@ -13,6 +13,7 @@ import { runScene, sceneByName } from '../src/sim/testScenes.ts'
 import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { getWorld, islandSpot, placeVillages } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { FLEET_MODELS } from '../src/sim/hulls.ts'
 import { hashString } from '../src/sim/rng.ts'
 
 afterEach(() => { setPads([]); setTerrainOverride(undefined) })
@@ -356,7 +357,7 @@ describe('islands: Nature Kit vegetation on the green islands (Q241 stage 1)', (
     for (const i of greens(1)) for (const p of islandProps(i)) if (p.kind === 'kitDecor') { decor++; expect(solidPart(p.model, p.scale)).toBeUndefined(); expect(p.scale!).toBeGreaterThan(1) }
     expect(decor).toBeGreaterThan(5)
     const shipped = new Set([...readdirSync('public/assets/models').filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)), ...readdirSync('public/assets/models/water').filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`)])
-    expect(shipped.has(TUNING.traffic.model), 'the trade ship model is shipped (water/)').toBe(true); expect(MODEL_FOOTPRINTS[TUNING.traffic.model]).toBeDefined()
+    for (const m of FLEET_MODELS) { expect(shipped.has(m), `${m} shipped (water/)`).toBe(true); expect(MODEL_FOOTPRINTS[m], m).toBeDefined() }
     for (const m of PROP_MODELS) { expect(shipped.has(m), `${m} shipped`).toBe(true); expect(MODEL_FOOTPRINTS[m], m).toBeDefined() }
     for (const m of KIT_TREE_MODELS) expect(PROP_MODELS).toContain(m)
   })
@@ -709,7 +710,7 @@ describe('scattered rocks (Pavel 2026-11-11: only large, sand-coloured)', () => 
 })
 
 describe('islands: the mesa (Q241 stage 3)', () => {
-  const WORST_TILE_MODELS = 29 // measured (the CHANGELOG says the same)
+  const WORST_TILE_MODELS = 26 // measured (29 before Q271 dropped the grey stone pieces)
   const S = TUNING.islands.cliffScale
   const mesas = (seed: number) => getIslands(seed).filter((o) => o.kind === 'mesa')
   /** The bottom tier's rectangle (world axes: the frame is turned by whole quarter turns) from its cubes. */
@@ -905,7 +906,7 @@ describe('islands: the mesa (Q241 stage 3)', () => {
 
 describe('islands: the mesa steps, caves and the gap in tier 2 (Q255g)', () => {
   const S = TUNING.islands.cliffScale
-  it('each mesa has ONE staircase (tier 1, rising to tier 2\'s floor) and two caves on tier 1 (one earth, one stone, full cell size)', () => {
+  it('each mesa has ONE staircase (tier 1, rising to tier 2\'s floor) and two caves on tier 1 (both earth: one colour, Q271; full cell size)', () => {
     for (let seed = 1; seed <= 40; seed++) for (const i of getIslands(seed).filter((o) => o.kind === 'mesa')) {
       const ps = islandProps(i)
       const steps = ps.filter((p) => p.model === MESA_MODELS.steps)
@@ -913,6 +914,7 @@ describe('islands: the mesa steps, caves and the gap in tier 2 (Q255g)', () => {
       expect(steps[0]!.tier).toBe(1); expect(steps[0]!.scale).toBe(S); expect(steps[0]!.y).toBe(i.height + S) // it stands on tier 1's floor... that is, the terrace of tier 1 and climbs the 6 m to tier 2
       const caves = ps.filter((p) => p.model === MESA_MODELS.cave || p.model === MESA_MODELS.caveStone)
       expect(caves.length, `seed ${seed}`).toBe(2)
+      expect(ps.filter((p) => /stone/.test(p.model)).map((p) => p.model), `seed ${seed}: no grey stone on the mesa (Q271)`).toEqual([])
       for (const c of caves) { expect(c.tier).toBe(1); expect(c.scale).toBe(S); expect(c.y).toBe(i.height) }
     }
   })

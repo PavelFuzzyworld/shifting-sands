@@ -11,7 +11,7 @@ import { getIslands, islandKeepOut, islandReach } from './islands.ts'
 import { heightAt } from './terrain.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
-import { berthOf, type Berth } from './village.ts'
+import { anchorOf, berthOf, houseCount, layoutSeed, type Berth } from './village.ts'
 import { placeVillages } from './villagePlacement.ts'
 
 /** A polyline with cumulative lengths: point i is (x[i], z[i]), s[i] metres from the first. */
@@ -24,6 +24,8 @@ export interface Leg {
 
 export interface Route {
   index: number
+  /** 'trade' (between berths) or 'liner' (between anchorages 70 m further out; Q240). Liner routes come after all trade routes. */
+  kind: 'trade' | 'liner'
   /** Village indices (into `World.villages`): the route starts at `from`. */
   from: number
   to: number
@@ -252,28 +254,43 @@ function stringPull(o: Obstacles, a: number, b: number, pts: [number, number][],
 interface Planned { leg: Leg; cost: number }
 
 /** One leg: berth -> exit point -> planned path -> entry point -> berth, smooth, kept clear (tested every 4 m with no slack); undefined if no path exists. The planner asks for extra room (`slack`) in the search and in the string-pulling and tries again with more if the rounded path would still touch something. */
-function planLeg(g: Grid, o: Obstacles, a: number, b: number, from: Berth, to: Berth): Planned | undefined {
-  for (const room of [4, 8, 12, 18, 26, 34]) {
+function planLeg(g: Grid, o: Obstacles, a: number, b: number, from: Berth, to: Berth, strict?: { rooms: number[]; maxTurn: number; margin: number; relax: number[] }): Planned | undefined {
+  for (const room of strict?.rooms ?? [4, 8, 12, 18, 26, 34]) {
     const found = search(g, o, a, b, room, from, to)
     if (!found) continue
     for (const pull of [room - 4, room, room + 8, room + 16]) {
       const mid = stringPull(o, a, b, [[from.exit.x, from.exit.z], ...found.pts, [to.entry.x, to.entry.z]], pull)
       let pts: [number, number][] = [[from.x, from.z], ...mid, [to.x, to.z]]
       for (let pass = 0; pass < 2; pass++) pts = chaikin(pts)
-      const leg = buildLeg(pts.map((p) => p[0]), pts.map((p) => p[1]))
-      if (legClear(o, a, b, leg) && sharpestTurn(leg) <= MAX_TURN) return { leg, cost: found.cost }
+      for (const iters of strict?.relax ?? [0]) {
+        const leg = iters ? relaxLeg(buildLeg(pts.map((p) => p[0]), pts.map((p) => p[1])), iters) : buildLeg(pts.map((p) => p[0]), pts.map((p) => p[1]))
+        if (legClear(o, a, b, leg, strict?.margin ?? 0) && sharpestTurn(leg) <= (strict?.maxTurn ?? MAX_TURN)) return { leg, cost: found.cost }
+      }
     }
   }
   return undefined
 }
 
+/** Eases the bends of a leg for a long hull: the leg resampled every 4 m, then `iters` rounds of moving each point halfway to the middle of its neighbours, except the first and last RELAX_FIXED metres (the berth lines stay straight). Needs the caller to check the result is still clear. */
+const RELAX_FIXED = 8
+function relaxLeg(leg: Leg, iters: number): Leg {
+  const n = Math.max(2, Math.ceil(leg.length / 4)) + 1
+  const xs: number[] = [], zs: number[] = []
+  for (let i = 0; i < n; i++) { const [x, z] = pointAt(leg, i === n - 1 ? leg.length : leg.length * i / (n - 1)); xs.push(x); zs.push(z) }
+  xs[0] = leg.x[0]!; zs[0] = leg.z[0]!; xs[n - 1] = leg.x[leg.x.length - 1]!; zs[n - 1] = leg.z[leg.z.length - 1]! // (the ends are the berths, exactly)
+  const keep = Math.ceil(RELAX_FIXED / (leg.length / (n - 1)))
+  for (let it = 0; it < iters; it++)
+    for (let i = keep; i < n - keep; i++) { xs[i] = 0.5 * xs[i]! + 0.25 * (xs[i - 1]! + xs[i + 1]!); zs[i] = 0.5 * zs[i]! + 0.25 * (zs[i - 1]! + zs[i + 1]!) }
+  return buildLeg(xs, zs)
+}
+
 /** Every point of the leg that is not in a village's own area is clear (real limits, no slack), checked every 4 m. */
-function legClear(o: Obstacles, a: number, b: number, leg: Leg): boolean {
+function legClear(o: Obstacles, a: number, b: number, leg: Leg, slack = 0): boolean {
   for (let s = 0; s <= leg.length; s += 4) {
     const [x, z] = pointAt(leg, s)
     // the first and last stretches lie in the villages' own area (the berths): only the real obstacles count there
     if (Math.hypot(o.villages[a]!.x - x, o.villages[a]!.z - z) < OWN_RADIUS + 30 || Math.hypot(o.villages[b]!.x - x, o.villages[b]!.z - z) < OWN_RADIUS + 30) continue
-    if (!clearAt(o, a, b, x, z, 0)) return false
+    if (!clearAt(o, a, b, x, z, slack)) return false
   }
   return true
 }
@@ -362,14 +379,70 @@ export function planRoutes(seed: number): Route[] {
   chosen.push(...extras) // (after the fallback routes, so the cap drops a loop before it drops a village's only route)
   const home = chosen.findIndex((c) => c.a === 0)
   if (home > 0) chosen.unshift(...chosen.splice(home, 1))
-  return chosen.slice(0, MAX_ROUTES).map((c, index) => {
+  const trade = chosen.slice(0, MAX_ROUTES).map((c, index): Route => {
     const rng = stream(seed, `route:${index}`)
-    return { index, from: c.a, to: c.b, out: c.out.leg, back: c.back.leg, wait: [rng(), rng()] as [number, number], berthFrom: berths[c.a]!, berthTo: berths[c.b]! }
+    return { index, kind: 'trade', from: c.a, to: c.b, out: c.out.leg, back: c.back.leg, wait: [rng(), rng()] as [number, number], berthFrom: berths[c.a]!, berthTo: berths[c.b]! }
   })
+  for (const [a, b] of linerPairs(villageSizes(seed, trade, places.length))) {
+    const liner = linerRoute(seed, places, o, g, a, b, trade.length)
+    if (liner) return [...trade, liner]
+  }
+  return trade
+}
+
+/** How many village pairs are tried for the liner. */
+const LINER_TRIES = 15
+/** The pairs (a < b) a liner is tried between, best first: the two largest villages (`largestTwo`), and if their anchorage or path is blocked, the next pairs by combined size (ties: lower indices), at most LINER_TRIES. */
+export function linerPairs(sizes: readonly number[]): [number, number][] {
+  const pairs: { a: number; b: number; size: number }[] = []
+  for (let a = 0; a < sizes.length; a++) for (let b = a + 1; b < sizes.length; b++) pairs.push({ a, b, size: sizes[a]! + sizes[b]! })
+  const [x, y] = largestTwo(sizes)
+  const first = x !== undefined && y !== undefined ? [Math.min(x, y), Math.max(x, y)] as [number, number] : undefined
+  const rest = pairs.filter((p) => !first || p.a !== first[0] || p.b !== first[1]).sort((p, q) => q.size - p.size || p.a - q.a || p.b - q.b).map((p): [number, number] => [p.a, p.b])
+  return (first ? [first, ...rest] : rest).slice(0, LINER_TRIES)
+}
+
+/**
+ * Village sizes (Q240): each village's house count plus the number of trade routes that touch it. Liner routes in `routes` are ignored. `count` defaults to the number of villages of the seed.
+ * The houses come from `houseCount` (the layout's own stream, replayed to the count: no village is built).
+ */
+export function villageSizes(seed: number, routes: readonly Route[], count = placeVillages(seed).length): number[] {
+  const sizes = Array.from({ length: count }, (_, i) => houseCount(layoutSeed(seed, i)))
+  for (const r of routes) if (r.kind === 'trade') { sizes[r.from]!++; sizes[r.to]!++ }
+  return sizes
+}
+
+/** The indices of the two largest villages (ties go to the lower index), largest first; empty if there are fewer than two. */
+export function largestTwo(sizes: readonly number[]): number[] {
+  return sizes.map((size, i) => ({ size, i })).sort((p, q) => q.size - p.size || p.i - q.i).slice(0, 2).map((e) => e.i)
+}
+
+/** What a liner path must satisfy, tighter than a trader's where the world allows: search rooms from 12 m (a trader starts at 4), a finished leg with 2 m of slack on every limit, and bends no sharper than 0.15 rad/m (traders 0.2) after relaxing (`relaxLeg`). A limit of 0.1 planned only 90% of seeds, and slower (up to 620 ms). */
+const LINER_PLAN = { rooms: [12, 18, 26, 34], maxTurn: 0.15, margin: 2, relax: [0, 30, 100, 300, 800] }
+
+/** Anchorage distances tried beyond the berth (m): TUNING.liners.anchorOut first; a village whose anchorage (or its 50 m lead points) lies in an island's keep-out gets a nearer one (about a fifth of the anchorages at 70 m are blocked). */
+const anchorOuts = (): number[] => [TUNING.liners.anchorOut, TUNING.liners.anchorOut * 0.7, TUNING.liners.anchorOut * 0.4]
+
+function linerRoute(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number] }[], o: Obstacles, g: Grid, a: number, b: number, index: number): Route | undefined {
+  const anchor = (k: number): Berth | undefined => anchorOuts().map((d) => anchorOf(places[k]!.cx, places[k]!.cz, places[k]!.harbor, d)).find((p) => [p, p.entry, p.exit].every((q) => clearAt(o, k, k, q.x, q.z, LINER_PLAN.margin))) // (no need to search from a blocked anchorage)
+  const from = anchor(a), to = anchor(b)
+  if (!from || !to) return undefined
+  const out = planLeg(g, o, a, b, from, to, LINER_PLAN)
+  const back = out && planLeg(g, o, b, a, to, from, LINER_PLAN)
+  if (!out || !back) return undefined
+  const rng = stream(seed, `route:${index}`)
+  return { index, kind: 'liner', from: a, to: b, out: out.leg, back: back.leg, wait: [rng(), rng()], berthFrom: from, berthTo: to }
+}
+
+/** The liner route between villages `a` < `b` (the anchorages `anchorOf`, 70 m beyond the berths), numbered `index` (after the trade routes), or undefined if no gentle, roomy path exists. Builds its own obstacle grids: `planRoutes` plans its liner with the ones it already has. */
+export function planLinerRoute(seed: number, a: number, b: number, index = 0): Route | undefined {
+  const places = placeVillages(seed)
+  if (a >= b || b >= places.length) return undefined
+  return linerRoute(seed, places, obstaclesFor(seed, places), gridFor(seed, places), a, b, index)
 }
 
 /** Everything the plan reads: a change in any of it means a new plan. */
-const inputsKey = (seed: number): string => JSON.stringify([seed, TUNING.world, TUNING.village, TUNING.islands, TUNING.biome, TUNING.terrain, TUNING.traffic.cell, TUNING.traffic.islandMargin])
+const inputsKey = (seed: number): string => JSON.stringify([seed, TUNING.world, TUNING.village, TUNING.islands, TUNING.biome, TUNING.terrain, TUNING.traffic.cell, TUNING.traffic.islandMargin, TUNING.liners.anchorOut])
 let cache: { seed: number; size: number; key: string; routes: Route[] } | undefined
 /** How many times routes have been planned (for tests). */
 export let planCount = 0

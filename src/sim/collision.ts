@@ -102,6 +102,10 @@ export function nearby(h: ColliderHash, x: number, z: number, r: number): Collid
   return [...out]
 }
 
+/** Is the collider a rock whose top lies below the ground under the hull circle at (x, z) (Pavel 2026-11-13: a high dune hides a rock, and its invisible circle still stopped the ship)? A collider without a `top` always counts. The ground has to clear the top by TUNING.collision.buriedMargin. */
+export const buried = (o: Collider, groundOf: ((x: number, z: number) => number) | undefined, x: number, z: number): boolean =>
+  groundOf !== undefined && o.top !== undefined && groundOf(x, z) > o.top + TUNING.collision.buriedMargin
+
 /** The centres of the ship's hull circles in the world (bow, middle, stern). */
 export function hullCentres(s: ShipState): [number, number][] {
   const { hullSpacing } = TUNING.collision
@@ -114,7 +118,7 @@ export function hullCentres(s: ShipState): [number, number][] {
  * obstacle, 0 when nothing was hit or the ship was already moving away). A palm hit at TUNING.trees.breakSpeed or more is not an
  * obstacle: it is listed in `s.broken` (reset every call) for the caller to fell, and adds a share of the speed to `s.shed`.
  */
-export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60): number {
+export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf?: (x: number, z: number) => number): number {
   const C = TUNING.collision
   let impact = 0
   const [fx, fz] = forward(s.heading)
@@ -135,6 +139,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60): number 
         const dx = cx - o.x, dz = cz - o.z
         const d = Math.hypot(dx, dz), reach = C.hullRadius + o.r
         if (d >= reach) continue
+        if (buried(o, groundOf, cx, cz)) continue // a dune covers the rock where the hull is
         if (o.kind === 'palm' && breaks) { // a fast ship tears the palm down: no push-out, a little speed lost, once per palm
           if (!broken.includes(o)) {
             broken.push(o)
@@ -196,12 +201,12 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60): number 
     impact = s.shipCool ? 0 : Math.max(impact, shipImpact)
     s.shipCool = Math.max(s.shipCool ?? 0, C.shipHitGap)
   } else if (s.shipCool) impact = 0
-  if (C.molassesRange > 0) molasses(h, s, dt)
+  if (C.molassesRange > 0) molasses(h, s, dt, groundOf)
   return impact
 }
 
 /** Q243: the soft zone round rocks. Per hull circle the rock circle with the smallest gap inside `molassesRange` eases the speed into it away (the deeper, the stronger). */
-function molasses(h: ColliderHash, s: ShipState, dt: number): void {
+function molasses(h: ColliderHash, s: ShipState, dt: number, groundOf?: (x: number, z: number) => number): void {
   const C = TUNING.collision
   const [fx, fz] = forward(s.heading)
   let tBest = 0, nx = 0, nz = 0
@@ -211,7 +216,7 @@ function molasses(h: ColliderHash, s: ShipState, dt: number): void {
       if (o.kind !== 'rock') continue
       const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz)
       const gap = d - C.hullRadius - o.r
-      if (gap >= C.molassesRange || d < 1e-6) continue
+      if (gap >= C.molassesRange || d < 1e-6 || buried(o, groundOf, cx, cz)) continue
       const t = 1 - Math.max(0, gap) / C.molassesRange
       if (t > tBest) { tBest = t; nx = dx / d; nz = dz / d }
     }

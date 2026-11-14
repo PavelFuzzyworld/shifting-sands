@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from '../src/sim/islands.ts'
 import { layoutTile } from '../src/sim/props.ts'
-import { getRoutes, inLane, laneSegments, legDashes, MAX_ROUTES, planRoutes, pointAt, resetRouteCache, type Route } from '../src/sim/routes.ts'
+import { getRoutes, inLane, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
 import { hullColliders } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { berthOf } from '../src/sim/village.ts'
+import { anchorOf, berthOf, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
 
@@ -22,10 +22,12 @@ const NEAR_OWN = 74 // (the planner's own-area radius: OWN_RADIUS 44 + 30)
 describe('routes (Q213 stage 1)', () => {
   it('every seed 1-60 has routes: route 0 starts at the home village (except the boxed-in seeds, whose home has none), at most MAX_ROUTES, no pair twice', () => {
     for (const seed of ALL) {
-      const r = planRoutes(seed)
+      const all = planRoutes(seed), r = all.filter((x) => x.kind === 'trade')
       expect(r.length, `seed ${seed}`).toBeGreaterThanOrEqual(1)
-      expect(r.length, `seed ${seed}`).toBeLessThanOrEqual(MAX_ROUTES)
-      r.forEach((x, i) => { expect(x.index).toBe(i); expect(x.from).toBeLessThan(x.to) })
+      expect(r.length, `seed ${seed}`).toBeLessThanOrEqual(MAX_ROUTES) // (the cap is for trade routes: the liner is extra)
+      all.forEach((x, i) => { expect(x.index).toBe(i); expect(x.from).toBeLessThan(x.to) })
+      expect(all.filter((x) => x.kind === 'liner').length, `seed ${seed}`).toBeLessThanOrEqual(1)
+      expect(all.slice(r.length).every((x) => x.kind === 'liner'), `seed ${seed}: liners come last`).toBe(true)
       expect(new Set(r.map((x) => `${x.from}-${x.to}`)).size, `seed ${seed}`).toBe(r.length)
       if (NO_ROUTE.includes(seed)) expect(r.some((x) => x.from === 0), `seed ${seed}`).toBe(false)
       else expect(r[0]!.from, `seed ${seed}`).toBe(0)
@@ -34,7 +36,7 @@ describe('routes (Q213 stage 1)', () => {
   it('almost every village has a route: a village without one (its lead-in boxed in) is uncommon (about 7% of villages over seeds 1-60)', () => {
     let total = 0, without = 0
     for (const seed of ALL) {
-      const linked = new Set(planRoutes(seed).flatMap((x) => [x.from, x.to])), n = placeVillages(seed).length
+      const linked = new Set(planRoutes(seed).filter((x) => x.kind === 'trade').flatMap((x) => [x.from, x.to])), n = placeVillages(seed).length
       total += n; without += n - linked.size
     }
     expect(without / total).toBeLessThan(0.1)
@@ -93,18 +95,18 @@ describe('routes (Q213 stage 1)', () => {
           const [x, z] = pointAt(leg, s), [x2, z2] = pointAt(leg, Math.min(leg.length, s + 1))
           const heading = Math.atan2(-(x2 - x), -(z2 - z)) // (the end of a leg is a straight run along the berth line)
           const pose = { x, z, heading: s >= leg.length - 1e-9 ? Math.atan2(-(x - pointAt(leg, s - 1)[0]), -(z - pointAt(leg, s - 1)[1])) : heading, vx: 0, vz: 0 }
-          for (const c of hullColliders(pose)) for (const o of colliders) gap = Math.min(gap, Math.hypot(c.x - o.x, c.z - o.z) - c.r - o.r)
+          for (const c of hullColliders(pose, 'cargoA')) for (const o of colliders) gap = Math.min(gap, Math.hypot(c.x - o.x, c.z - o.z) - c.r - o.r)
         }
       expect(gap, `seed ${seed} route ${r.index}`).toBeGreaterThanOrEqual(0.5)
     }
   })
-  it('builds a route in under 250 ms per seed (a cold world, after one warm-up)', () => {
+  it('builds routes (with the liner) in under 350 ms per seed (a cold world, after one warm-up)', () => {
     planRoutes(1)
     for (const seed of [1, 2, 3, 4, 5]) {
       resetWorldCache()
       const t0 = performance.now()
       getRoutes(seed)
-      expect(performance.now() - t0, `seed ${seed}`).toBeLessThan(250)
+      expect(performance.now() - t0, `seed ${seed}`).toBeLessThan(350)
     }
   })
   it('the world exposes its routes and the cache clears', () => {
@@ -157,5 +159,116 @@ describe('lanes', () => {
     const r = getRoutes(1)[0]!, d = legDashes(r.out)
     expect(d.length).toBe(Math.ceil(r.out.length / 24))
     for (const [ax, az, bx, bz] of d.slice(0, -1)) { expect(Math.hypot(bx - ax, bz - az)).toBeGreaterThan(6); expect(Math.hypot(bx - ax, bz - az)).toBeLessThanOrEqual(12 + 1e-9) } // a chord of 12 m of path: shorter round a bend
+  })
+})
+
+
+describe('village size and liners (Q240)', () => {
+  it('Village.houses is set by the layout (4-6) and houseCount replays it without building the village; the layout seed matches the world\'s', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const w = getWorld(seed)
+      w.villages.forEach((v, i) => {
+        expect(v.village.houses, `seed ${seed} village ${i}`).toBe(houseCount(layoutSeed(seed, i)))
+        expect(v.village.houses).toBeGreaterThanOrEqual(4)
+        expect(v.village.houses).toBeLessThanOrEqual(6)
+        expect(v.village.houses).toBe(layoutVillage(layoutSeed(seed, i), v.village.cx, v.village.cz, v.village.harbor).placements.filter((p) => p.model === 'structure').length)
+      })
+    }
+  })
+  it('villageSize = houses + trade routes touching the village (liners do not count); largestTwo breaks ties toward the lower index', () => {
+    for (const seed of [1, 2, 3, 7, 12]) {
+      const routes = planRoutes(seed), n = placeVillages(seed).length, sizes = villageSizes(seed, routes, n)
+      sizes.forEach((sz, i) => expect(sz, `seed ${seed} village ${i}`).toBe(houseCount(layoutSeed(seed, i)) + routes.filter((r) => r.kind === 'trade' && (r.from === i || r.to === i)).length))
+    }
+    expect(largestTwo([5, 7, 7, 6])).toEqual([1, 2])
+    expect(largestTwo([6, 6, 6])).toEqual([0, 1])
+    expect(largestTwo([9, 4, 9, 9])).toEqual([0, 2])
+    expect(largestTwo([5])).toEqual([0]) // (fewer than two: the one there is)
+  })
+  it('linerPairs starts with the two largest villages, then the next pairs by combined size, each pair once', () => {
+    expect(linerPairs([5, 7, 7, 6])[0]).toEqual([1, 2])
+    expect(linerPairs([5, 7, 7, 6]).slice(0, 3)).toEqual([[1, 2], [1, 3], [2, 3]])
+    expect(new Set(linerPairs([5, 5, 5, 5, 5]).map((p) => p.join())).size).toBe(linerPairs([5, 5, 5, 5, 5]).length)
+    expect(linerPairs([5])).toEqual([])
+  })
+  it('anchorOf is the berth pushed anchorOut metres out along the harbor direction, same heading and lead', () => {
+    for (const p of placeVillages(3)) {
+      const b = berthOf(p.cx, p.cz, p.harbor), a = anchorOf(p.cx, p.cz, p.harbor)
+      expect((a.x - b.x) * p.harbor[0] + (a.z - b.z) * p.harbor[1]).toBeCloseTo(TUNING.liners.anchorOut, 6)
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(TUNING.liners.anchorOut, 6)
+      expect(a.heading).toBe(b.heading)
+      expect(Math.hypot(a.entry.x - a.x, a.entry.z - a.z)).toBeCloseTo(Math.hypot(b.entry.x - b.x, b.entry.z - b.z), 6)
+      expect(a.exit.x - a.x).toBeCloseTo(b.exit.x - b.x, 6)
+    }
+  })
+  const linerOf = (seed: number): Route | undefined => planRoutes(seed).find((r) => r.kind === 'liner')
+  const SEEDS100 = Array.from({ length: 100 }, (_, i) => i + 1)
+  it('a liner route plans for at least 90% of seeds 1-100, between the two largest villages, anchorage to anchorage', () => {
+    let planned = 0
+    for (const seed of SEEDS100) {
+      const r = linerOf(seed)
+      if (!r) continue
+      planned++
+      const all = planRoutes(seed), trade = all.filter((x) => x.kind === 'trade')
+      expect(r.index, `seed ${seed}`).toBe(trade.length)
+      expect(linerPairs(villageSizes(seed, trade)).some(([a, b]) => a === r.from && b === r.to), `seed ${seed}`).toBe(true) // (the two largest if their anchorages and path are clear, else the next pair)
+      const places = placeVillages(seed), a = r.berthFrom, b = r.berthTo
+      // each anchorage is the berth pushed out along the harbor direction by anchorOut, or by a shorter distance where an island blocks it
+      for (const [p, k] of [[a, r.from], [b, r.to]] as const) {
+        const pl = places[k]!, bt = berthOf(pl.cx, pl.cz, pl.harbor), out = (p.x - bt.x) * pl.harbor[0] + (p.z - bt.z) * pl.harbor[1]
+        expect([TUNING.liners.anchorOut, TUNING.liners.anchorOut * 0.7, TUNING.liners.anchorOut * 0.4].some((d) => Math.abs(out - d) < 1e-6), `seed ${seed} out ${out}`).toBe(true)
+        const want = anchorOf(pl.cx, pl.cz, pl.harbor, Math.round(out)) // (out is recovered from the position: equal to a few ulps)
+        expect(Math.hypot(p.x - want.x, p.z - want.z)).toBeLessThan(0.51) // (the shorter distances 49 and 28 are whole metres)
+        expect(p.heading).toBe(want.heading)
+      }
+      expect([r.out.x[0], r.out.z[0]]).toEqual([a.x, a.z])
+      expect([r.out.x.at(-1), r.out.z.at(-1)]).toEqual([b.x, b.z])
+      expect([r.back.x[0], r.back.z[0]]).toEqual([b.x, b.z])
+      expect(r.wait[0]).toBeGreaterThanOrEqual(0); expect(r.wait[1]).toBeLessThan(1)
+      expect(planLinerRoute(seed, r.from, r.to, r.index), `seed ${seed}`).toEqual(r)
+    }
+    expect(planned / SEEDS100.length).toBeGreaterThanOrEqual(0.9)
+  })
+  it('every leg of every route incl. liners keeps clear of islands (with margin) and other villages\' pads, and anchorages are clear of both (seeds 1-60)', () => {
+    for (const seed of ALL) {
+      const places = placeVillages(seed), islands = getIslands(seed)
+      for (const r of planRoutes(seed).filter((x) => x.kind === 'liner')) {
+        for (const p of [r.berthFrom, r.berthTo]) {
+          for (const i of islands) expect(Math.hypot(i.x - p.x, i.z - p.z), `seed ${seed} anchorage vs island ${i.index}`).toBeGreaterThanOrEqual(Math.max(islandReach(i), islandKeepOut(i)) + T.islandMargin + 2 - 1e-6)
+          places.forEach((pl, k) => { if (k !== r.from && k !== r.to) expect(Math.hypot(pl.cx - p.x, pl.cz - p.z)).toBeGreaterThanOrEqual(V.padRadius + V.padBlend + T.islandMargin) })
+        }
+        for (const leg of [r.out, r.back]) {
+          expect(sharpestTurn(leg), `seed ${seed} liner turn`).toBeLessThanOrEqual(0.15)
+          for (let s = 0; s <= leg.length; s += 4) {
+            const [x, z] = pointAt(leg, s)
+            for (const i of islands) expect(Math.hypot(i.x - x, i.z - z), `seed ${seed} liner s ${s} island ${i.index}`).toBeGreaterThanOrEqual(Math.max(islandReach(i), islandKeepOut(i)) + T.islandMargin + 2 - 1e-6)
+            places.forEach((pl, k) => { if (k !== r.from && k !== r.to) expect(Math.hypot(pl.cx - x, pl.cz - z), `seed ${seed} liner village`).toBeGreaterThanOrEqual(V.padRadius + V.padBlend + T.islandMargin - 1e-6) })
+          }
+        }
+      }
+    }
+  })
+  it('laneSegments includes the liner legs, and the liner (hull about 3.8 m half width) fits the lane (laneHalf 12)', () => {
+    let checked = 0
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const r = linerOf(seed)
+      if (!r) continue
+      const [x, z] = pointAt(r.out, r.out.length / 2)
+      expect(laneSegments(getRoutes(seed), x - 10, z - 10, x + 10, z + 10, 0).length, `seed ${seed}`).toBeGreaterThan(0)
+      checked++
+    }
+    expect(checked).toBeGreaterThan(0)
+    expect(T.laneHalf).toBeGreaterThanOrEqual(2.4 * 1.6 * 2)
+  })
+  it('liner planning is deterministic after cache resets', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const a = linerOf(seed)
+      resetWorldCache()
+      expect(getRoutes(seed).find((r) => r.kind === 'liner')).toEqual(a)
+    }
+  })
+  it('no liner when the world has fewer than two villages (the home-only world has no routes)', () => {
+    expect(planLinerRoute(1, 0, 0)).toBeUndefined()
+    expect(planLinerRoute(1, 0, 999)).toBeUndefined()
   })
 })

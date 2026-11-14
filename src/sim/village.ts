@@ -29,6 +29,8 @@ export interface Village {
   cz: number
   /** Unit vector from the village out through the gate toward the harbor. */
   harbor: readonly [number, number]
+  /** How many houses it has (4-6): the village's size, with its routes (`villageSizes`, routes.ts). */
+  houses: number
   placements: Placed[]
   colliders: Collider[]
   /** Lantern positions (world x, y, z): the corner towers and the central tower, both sides of the gate, the pier. Lit at dusk and night (src/render/lanterns.ts). */
@@ -60,6 +62,14 @@ export function berthOf(cx: number, cz: number, harbor: readonly [number, number
   const [hx, hz] = harbor
   const rx = -hz, rz = hx // across axis
   const x = cx + BERTH_B * hx, z = cz + BERTH_B * hz
+  return { x, z, heading: Math.atan2(-rx, -rz), entry: { x: x - rx * BERTH_LEAD, z: z - rz * BERTH_LEAD }, exit: { x: x + rx * BERTH_LEAD, z: z + rz * BERTH_LEAD } }
+}
+
+/** A liner's anchorage (Q240): the berth pushed `out` (default TUNING.liners.anchorOut) metres further out along the harbor direction, with the berth's heading and its entry / exit lead (a `Berth` for the route planner). Pure geometry. */
+export function anchorOf(cx: number, cz: number, harbor: readonly [number, number], out = TUNING.liners.anchorOut): Berth {
+  const [hx, hz] = harbor
+  const rx = -hz, rz = hx
+  const x = cx + (BERTH_B + out) * hx, z = cz + (BERTH_B + out) * hz
   return { x, z, heading: Math.atan2(-rx, -rz), entry: { x: x - rx * BERTH_LEAD, z: z - rz * BERTH_LEAD }, exit: { x: x + rx * BERTH_LEAD, z: z + rz * BERTH_LEAD } }
 }
 
@@ -113,6 +123,16 @@ export function floorOf(seed: number, at: (a: number, b: number) => [number, num
     }
   }
   return out
+}
+
+/** The seed of village `i`'s layout: the home village uses the world seed itself (so it is the slice-1 village), the others get their own. */
+export const layoutSeed = (seed: number, i: number): number => (i === 0 ? seed : (Math.imul(seed, 31) + i * 7919) >>> 0)
+
+/** The house count (4-6) `layoutVillage` would give a layout seed, without building the village: it replays the layout stream's draws up to it (4 tower yaws, 7 slot shuffle swaps, then the count). */
+export function houseCount(layout: number): number {
+  const rng = stream(layout, 'village')
+  for (let i = 0; i < 4 + 7; i++) rng()
+  return 4 + Math.floor(rng() * 3)
 }
 
 export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: readonly [number, number] = HOME.harbor): Village {
@@ -197,7 +217,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   const [gx, gz] = at(0, HALF + 1.8)
   // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
   const heading = Math.atan2(-hx, -hz)
-  return { cx, cz, harbor, placements, colliders, lanterns, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor) }
+  return { cx, cz, harbor, houses, placements, colliders, lanterns, dock: { x: dxw, z: dzw, heading }, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor) }
 }
 
 /** The home village for a seed. */

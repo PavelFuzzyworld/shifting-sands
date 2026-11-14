@@ -1,34 +1,116 @@
-// The trade ships (Q213): one instanced mesh for all of them (one draw call), placed once per frame from their poses (src/sim/traffic.ts).
-// A ship beyond TUNING.traffic.viewRange of the player is scaled to nothing. Instances are in world space and the set is culled by one sphere round the
-// origin, so its radius covers the whole world.
+// The fleet view (Q213, Q237): one InstancedMesh3D per model in use (hull models and the tow boat's deck loads), made the first time a vessel of that model is
+// within view. Every frame the visible vessels of a model are packed at the front of its set and `count` says how many draw (0 = nothing drawn, no scaling to
+// nothing). A vessel beyond TUNING.traffic.viewRange of the player is skipped. Instances are in world space and each set is culled by one sphere round the
+// origin, so its radius covers the whole world. A deck load rides on its hull (same yaw, pitch and roll) and shows only while the vessel `loaded`.
 import type { InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
-import { InstancedMesh3D, vec3 } from 'littlejsengine'
+import { Color, InstancedMesh3D, vec3 } from 'littlejsengine'
+import { HULLS, type HullKind } from '../sim/hulls.ts'
 import type { ShipPlacement } from '../sim/traffic.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { Catalog } from './modelCatalog.ts'
+import { buildWindowEmissiveMap } from './vesselLights.ts'
+
+/** One vessel to draw: its pose (from `placementAt`), what it is, and whether its deck load is aboard. `id` picks the container colour. */
+export interface FleetItem {
+  id: number | string
+  hull: HullKind
+  loaded: boolean
+  p: ShipPlacement
+}
 
 export interface TrafficView {
-  /** Places the ships (one per slot; undefined = none) as seen from the player at (px, pz). */
-  update(ships: readonly (ShipPlacement | undefined)[], px: number, pz: number): void
+  /** Draws the vessels (undefined entries are skipped) as seen from the player at (px, pz). */
+  update(items: readonly (FleetItem | undefined)[], px: number, pz: number): void
   destroy(): void
 }
 
-export function buildTrafficView(catalog: Catalog, count: number): TrafficView {
-  const entry = catalog.get(TUNING.traffic.model)
-  const set: InstancedMesh3DType = new InstancedMesh3D(entry.mesh, Math.max(1, count), entry.texture)
-  set.radius = TUNING.world.size * Math.SQRT1_2 + 30
-  const none = vec3(0, 0, 0)
-  for (let i = 0; i < set.maxCount; i++) set.setTransformAt(i, none, none, none)
+/** Container colours (multiplied with the texture: muted, so they read as painted steel). */
+const CONTAINER_TINTS = [new Color(1, 1, 1), new Color(1, 0.55, 0.45), new Color(0.55, 0.75, 1), new Color(0.65, 1, 0.65), new Color(1, 0.9, 0.5), new Color(0.85, 0.65, 1)]
+const containerTint = (id: number | string): Color => {
+  const key = String(id)
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
+  return CONTAINER_TINTS[h % CONTAINER_TINTS.length]!
+}
+
+interface Slot {
+  mesh: InstancedMesh3DType
+  /** Instances placed so far this frame. */
+  n: number
+  tinted: boolean
+}
+
+// Lit windows at night (Q267): every water/ model gets the window emissive map, scaled by the lantern level (setNightLevel). Views register so a level change reaches live sets.
+let nightLevel = 0
+const nightAppliers = new Set<() => void>()
+/** The lantern level (0..1, daylight.lanternLevel(night)) the fleet's lit windows glow at. Call every frame; cheap when unchanged. */
+export function setNightLevel(level: number): void {
+  if (level === nightLevel) return
+  nightLevel = level
+  for (const f of nightAppliers) f()
+}
+
+const posTmp = vec3(), rotTmp = vec3(), scaleTmp = vec3()
+
+export function buildTrafficView(catalog: Catalog, capacity: number): TrafficView {
+  const sets = new Map<string, Slot>()
+  let cap = Math.max(8, capacity)
+  const radius = TUNING.world.size * Math.SQRT1_2 + 30
+  const make = (model: string, room: number): Slot => {
+    const entry = catalog.get(model)
+    const mesh: InstancedMesh3DType = new InstancedMesh3D(entry.mesh, room, entry.texture)
+    mesh.radius = radius
+    mesh.count = 0
+    const map = model.startsWith('water/') ? buildWindowEmissiveMap(catalog, model) : undefined
+    if (map) { mesh.emissiveMap = map; mesh.emissiveMapColor = new Color(nightLevel, nightLevel, nightLevel, 1) }
+    return { mesh, n: 0, tinted: model.includes('container') }
+  }
+  const setFor = (model: string): Slot => {
+    let s = sets.get(model)
+    if (!s) sets.set(model, (s = make(model, cap)))
+    return s
+  }
+  /** Places one instance (the hull's own rotation: the Kenney models face +Z, hence the +PI yaw, and a positive X rotation tips the bow DOWN). */
+  const put = (s: Slot, x: number, y: number, z: number, p: ShipPlacement, k: number, tint?: Color): void => {
+    if (s.n >= s.mesh.maxCount) return
+    posTmp.set(x, y, z)
+    rotTmp.set(-p.pitch, p.heading + Math.PI, p.roll)
+    scaleTmp.set(k, k, k)
+    s.mesh.setTransformAt(s.n, posTmp, rotTmp, scaleTmp)
+    if (tint) s.mesh.setColorAt(s.n, tint)
+    s.n++
+  }
+  const applyNight = (): void => { for (const s of sets.values()) if (s.mesh.emissiveMap) s.mesh.emissiveMapColor = new Color(nightLevel, nightLevel, nightLevel, 1) }
+  nightAppliers.add(applyNight)
   return {
-    update(ships, px, pz) {
-      const k = TUNING.traffic.scale
-      for (let i = 0; i < set.maxCount; i++) {
-        const p = ships[i]
-        if (!p || Math.hypot(p.x - px, p.z - pz) > TUNING.traffic.viewRange) { set.setTransformAt(i, none, none, none); continue }
-        // Like the player's ship: the Kenney model faces +Z (hence the +PI yaw) and a positive X rotation tips the bow DOWN.
-        set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(-p.pitch, p.heading + Math.PI, p.roll), vec3(k, k, k))
+    update(items, px, pz) {
+      if (items.length > cap) { // more vessels than room: rebuild the sets bigger (rare)
+        cap = items.length * 2
+        for (const s of sets.values()) s.mesh.destroy()
+        sets.clear()
       }
+      for (const s of sets.values()) s.n = 0
+      const range = TUNING.traffic.viewRange
+      for (const it of items) {
+        if (!it) continue
+        const p = it.p
+        if (Math.hypot(p.x - px, p.z - pz) > range) continue
+        const hull = HULLS[it.hull]
+        put(setFor(hull.model), p.x, p.y, p.z, p, hull.scale)
+        if (hull.deck && it.loaded) {
+          const d = hull.deck, cp = Math.cos(p.pitch), sp = Math.sin(p.pitch)
+          // forward is (-sin heading, -cos heading); a positive pitch lifts the bow
+          const along = d.bow * cp
+          const s = setFor(d.model)
+          put(s, p.x - Math.sin(p.heading) * along, p.y + d.up * cp + d.bow * sp, p.z - Math.cos(p.heading) * along, p, d.scale, s.tinted ? containerTint(it.id) : undefined)
+        }
+      }
+      for (const s of sets.values()) s.mesh.count = s.n
     },
-    destroy: () => set.destroy(),
+    destroy() {
+      nightAppliers.delete(applyNight)
+      for (const s of sets.values()) s.mesh.destroy()
+      sets.clear()
+    },
   }
 }

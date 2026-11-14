@@ -175,13 +175,8 @@ export const TUNING = {
     floorPatch: 0.12,
   },
   traffic: {
-    /** Traffic (Q213 stage 1, src/sim/routes.ts / traffic.ts): the model drawn, its scale (the model is 10.55 m long, so 15.8 m at 1.5) and how far from the player it is drawn (m; beyond that its instance is scaled to nothing). */
-    model: 'water/ship-cargo-a',
-    scale: 1.5,
+    /** Traffic (Q213 stage 1, src/sim/routes.ts / traffic.ts; what each vessel is lives in the hull table, src/sim/hulls.ts): how far from the player it is drawn (m; beyond that it is skipped). */
     viewRange: 700,
-    /** Cruise speed (m/s; the player's top is 28) and the length (m) at each end of a leg over which the ship eases from rest / to rest (constant acceleration). */
-    speed: 8,
-    ease: 40,
     /** Seconds a ship waits at a berth: a random value in [waitMin, waitMax] per route end, fixed by the seed. */
     waitMin: 20,
     waitMax: 40,
@@ -189,21 +184,20 @@ export const TUNING = {
     cell: 24,
     islandMargin: 12,
     laneHalf: 12,
-    /** The hull is three circles of this radius (m) at 0 and +- hullOffset m along the ship; they are in the collision hash only while the ship is within collideRange m of the player. */
-    hullRadius: 2.8,
-    hullOffset: 5.2,
+    /** A ship's hull circles (src/sim/hulls.ts: speed, ease, turn rate and circles are per hull) are in the collision hash only while the ship is within collideRange m of the player. */
     collideRange: 40,
     /** Steering (Q259, src/sim/traffic.ts). Ships per route (they sit at different points of the route at the start). */
     shipsPerRoute: 2,
-    /** Pure pursuit: the guide point is lookBase + lookSpeed x speed metres ahead on the route; the turn rate is capped at maxYawRate (rad/s, reached at 2 m/s or more) and changes by at most yawAccel (rad/s^2). */
+    /** Pure pursuit: the guide point is lookBase + lookSpeed x speed metres ahead on the route; the turn rate is capped at the hull's maxYawRate (rad/s, reached at 2 m/s or more) and changes by at most yawAccel (rad/s^2). */
     lookBase: 6,
     lookSpeed: 1.5,
-    maxYawRate: 0.6,
     yawAccel: 1,
     /** Speed: braking (m/s^2) when something is ahead, backing-up speed (m/s) while recovering, and how far out (m) from a taken berth an arriving ship holds. */
     brake: 3,
     reverseSpeed: 2,
     holdRange: 80,
+    /** A berthed ship leaves after at most this many seconds while another ship is holding for its berth. */
+    queueLeave: 6,
     /** Avoidance looks 4 s ahead on 9 headings 16 degrees apart (up to 64 degrees off the guide point) and decides every decideTicks ticks; clearance (m) is kept round rocks and props away from the berths. */
     decideTicks: 6,
     clearance: 1.2,
@@ -217,7 +211,19 @@ export const TUNING = {
     fullRange: 750,
     coarseTicks: 30,
   },
+  /** Skiffs (Q214, src/sim/skiffs.ts): they live in a bubble round the player (count within `bubble` m, despawn beyond `despawn`, spawn only `spawnMin`+ m away), speed (m/s), seconds alongside a big ship [min, max], seconds moored at a pier [min, max]. */
+  skiffs: { count: 8, bubble: 450, despawn: 650, spawnMin: 200, speed: 7, alongside: [10, 20] as readonly [number, number], pierWait: [6, 14] as readonly [number, number] },
+  /** Mini characters on the vessels (Q274, src/sim/crew.ts, src/render/characters.ts): at most `maxAlive` skinned characters are drawn at once (each is its own animated object, not instanced), only those within `range` m of the camera, nearest first. `scale` multiplies the 0.67 m model (the hulls are scaled 1.5-2 too). `blend` = seconds of cross-fade between animations. `attackImpact` = the player's hit (sim.impact, m/s) from which the sword-bearer swings; `attackCooldown` s between swings. */
+  characters: { maxAlive: 24, range: 160, scale: 2, blend: 0.15, attackImpact: 2, attackCooldown: 1.5 },
+  /** The ghost ship (Q267, src/sim/ghost.ts): drift speed (m/s), the night level (daylight.night) from which it shows, the distance (m) inside which it is gone and beyond which it is fully visible, its top alpha and the clearance (m) from villages at its start. */
+  ghost: { hauntSeconds: 45, speed: 3, nightMin: 0.6, vanishNear: 90, fadeFar: 170, alpha: 0.6, villageClear: 250 },
+  /** Vessel lights at night (Q237 follow-up, src/sim/vesselLights.ts, render/vesselLights.ts): glow billboard size (m), the one real light's radius (m) and intensity, and the distances (m) at which a vessel's lamps are fully lit / fade out. */
+  vesselLights: { glowSize: 5, lightRadius: 18, lightIntensity: 1, lightFull: 40, lightFar: 140, lightHeight: 14, lightMaxRadius: 70 },
+  /** Ocean liners (Q240): the anchorage lies anchorOut m further out than the berth; a liner waits waitMin..waitMax s there. */
+  liners: { anchorOut: 70, waitMin: 60, waitMax: 120 },
   collision: {
+    /** A rock is buried (not solid, no molasses) where the ground under a hull circle is higher than the rock's top by this many metres (a dune covers it). */
+    buriedMargin: 0.2,
     /** Share of the ship's speed lost on a full-strength hit (impact speed >= fullImpact); weaker hits lose proportionally less. */
     speedLossOnHit: 0.5,
     /** How much of the speed into an obstacle comes back as a bounce (0 dead stop .. 1 perfect bounce). */
@@ -446,6 +452,8 @@ export const TUNING = {
     aoStrength: 0.8,
     aoReach: 1.5,
     aoFar: 400,
+    /** AO range check (Pavel 2026-11-13: a dark halo round the ship and the trees): a depth sample counts only while it is less than aoRange x (aoReach / .35) metres nearer than the pixel (fading from 30 % of that). 1 = the original (4.3 m at reach 1.5: the ground behind a tree or the ship got a dark ring); 0.45 = about 1.9 m. T panel. */
+    aoRange: 0.45,
   },
   /** Ship effects (Q231 dust and debris, Q233 wake, src/render/shipFx.ts): all scale with the ship's speed and stop when it stops. Particle counts are capped (a few hundred at most). */
   fx: {

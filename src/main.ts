@@ -8,8 +8,8 @@ import {
 import { TUNING } from './sim/tuning.ts'
 import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
 import { windField } from './sim/wind.ts'
-import { SCENES, sceneByName, sceneStart, sceneTime, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
-import { clockColor, dateLabel, daylightAt, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
+import { SCENES, sceneByName, sceneLineup, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
+import { clockColor, dateLabel, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
 import { setupPostFx, updatePostFx } from './render/postFx.ts'
@@ -25,7 +25,7 @@ import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
-import { PROP_MODELS, clearPropStream, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
+import { PROP_MODELS, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
 import { fell, regrow, type Felled } from './sim/trees.ts'
 import { palmDebris } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
@@ -37,7 +37,8 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, to
 import { drawWorldMap } from './ui/map.ts'
 import { drawMinimap, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { clearFelled, clearProgress, loadFelled, loadProgress, loadTraffic, saveFelled, saveProgress, saveTraffic } from './mapStore.ts'
+import { clearFelled, clearProgress, loadFelled, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic } from './mapStore.ts'
+import { shipFromRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { keepSelection, menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
 import { drawPauseMenu } from './ui/pauseMenu.ts'
@@ -47,9 +48,17 @@ import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweak
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
-import { buildTrafficView, type TrafficView } from './render/traffic.ts'
+import { buildTrafficView, setNightLevel, type FleetItem, type TrafficView } from './render/traffic.ts'
+import { buildGhostView, type GhostView } from './render/ghost.ts'
+import { buildVesselLights, type VesselLights } from './render/vesselLights.ts'
+import { buildCharacterView, loadCharacterModels, type CharacterRequest, type CharacterView } from './render/characters.ts'
+import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement } from './sim/crew.ts'
+import { ghostAt } from './sim/ghost.ts'
+import { fillSkiffs, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
+import type { Vessel } from './sim/vesselLights.ts'
 import { makeShipFx, type ShipFx, type ShipFxState } from './render/shipFx.ts'
-import { encodeTraffic, hullColliders, placementAt, spawnAt, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { FLEET_MODELS } from './sim/hulls.ts'
+import { deckLoaded, encodeTraffic, hullColliders, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { legDashes } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel } from './input/shipHaptics.ts'
@@ -90,6 +99,25 @@ let aliveVillages: Set<number> = new Set()
 let trafficView: TrafficView | undefined
 const npcHash: ColliderHash = buildHash([])
 let traffic: Traffic = { ships: [], tick: 0 }
+/** The skiffs (Q214, src/sim/skiffs.ts): a bubble of small boats round the player in free sailing and in the scenes that ask for them (`skiffs`); not saved. They are drawn by `trafficView` too and sit in the same collision hash as the traders. */
+let skiffs: Skiffs = newSkiffs()
+let skiffsOn = false
+let skiffsPending = false
+/** The parked vessels of a scene's `lineup` (src/sim/testScenes.ts), set with the world. */
+let lineup: ReturnType<typeof sceneLineup> = []
+/** The ghost ship (Q267, src/sim/ghost.ts): on in free sailing and in scenes with `ghost`; `banished` = the night keys the player has driven it away on (not saved). */
+let ghostView: GhostView | undefined
+let ghostOn = false
+const banished = new Set<number>()
+/** The crews (Q274, src/sim/crew.ts, src/render/characters.ts): the little people on the vessels near the camera and on the player's ship. Built once the character models have loaded (they load in the background). */
+let characterView: CharacterView | undefined
+let charactersBanned = false
+/** Seconds the player's sword-bearer is still mid swing, and the cooldown before the next one. */
+let swingT = 0
+let swingCool = 0
+/** The night lights of the NPC vessels (traders, liners, skiffs): glows and the one real light (src/render/vesselLights.ts). */
+let vesselLights: VesselLights | undefined
+let fleetItems: (FleetItem | undefined)[] = []
 let staticColliders: ColliderHash | undefined // the villages' and the props' hashes without the ships: what the ships steer round
 let npcPlacements: (ShipPlacement | undefined)[] = []
 /** The dotted routes of the world map (computed when first wanted). */
@@ -115,6 +143,7 @@ let fogVersion = 0
 let saveT = 0
 /** Saves the map progress, and the felled palms when `withFelled` (the periodic call leaves those to saveFelledNow's own debounce, so a hit never writes storage on its frame). */
 function saveMap(withFelled = true): void {
+  if (persistent && world) saveRun(world.seed, sim, dayTime) // where the ship is and what time it is: a reload (or a coder's change) carries on from here
   if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKey(world.seed, world.routes)))
   if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false } // a failed save keeps the data dirty
   if (withFelled) saveFelledNow()
@@ -133,6 +162,9 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   propSets.clear()
   trafficView?.destroy()
   trafficView = undefined
+  ghostView?.destroy()
+  ghostView = undefined
+  banished.clear()
   mapRoutes = undefined
   resetWorldCache() // TUNING.village (the panel) changes the layout heights
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
@@ -147,6 +179,11 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   persistent = !sc && world !== undefined // only free sailing keeps its map
   progressDirty = false
   traffic = newTraffic(sc)
+  skiffsOn = !!world && (sc ? !!sc.traffic?.skiffs : true)
+  ghostOn = !!world && (sc ? !!sc.ghost : true)
+  lineup = sc ? sceneLineup(sc) : []
+  skiffs = newSkiffs()
+  skiffsPending = skiffsOn // filled at the first tick (the ship's start is known then)
   felled = persistent && world ? loadFelled(world.seed) : new Map() // test scenes start with every palm standing
   felledDirty = false
   felledSaveT = 0
@@ -170,25 +207,69 @@ function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
 function newTraffic(sc: Scene | undefined): Traffic {
   const routes = world?.routes ?? []
   if (!world || !routes.length) return { ships: [], tick: 0 }
-  if (sc?.traffic) return spawnAt(routes, sc.traffic.spawn)
+  if (sc?.traffic) return sceneTraffic(routes, sc)
   return (persistent ? loadTraffic(world.seed, trafficKey(world.seed, routes), routes) : undefined) ?? spawnTraffic(world.seed, routes)
 }
 /** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
 function updateTraffic(): void {
   const T = TUNING.traffic
-  if (!trafficView && catalog && traffic.ships.length) trafficView = buildTrafficView(catalog, traffic.ships.length)
+  if (!trafficView && catalog && (traffic.ships.length || skiffsOn)) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count)
   stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders }, 1 / 60)
+  if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
+  if (skiffsOn) stepSkiffs(skiffs, skiffCtx(), 1 / 60)
   const near: Collider[] = []
   npcPlacements = traffic.ships.map((t) => {
-    const p = placementAt(SEED, t)
-    if (Math.hypot(p.x - sim.x, p.z - sim.z) < T.collideRange) near.push(...hullColliders(p))
+    const p = placementAt(SEED, t, t.hull)
+    if (Math.hypot(p.x - sim.x, p.z - sim.z) < T.collideRange) near.push(...hullColliders(p, t.hull))
     return p
   })
+  if (skiffsOn) near.push(...skiffColliders(skiffs, sim.x, sim.z))
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
-  trafficView?.update(npcPlacements, sim.x, sim.z)
+  fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
+  if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
+  if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
+  trafficView?.update(fleetItems, sim.x, sim.z)
+}
+/** The crews of every vessel near the camera and of the player's ship go to the character view (it keeps the nearest few). `dt` = seconds since the last call (0 while nothing runs). */
+function updateCharacters(dt: number): void {
+  if (!characterView) return
+  const C = TUNING.characters, cam3 = render3D.camera.pos
+  swingT = Math.max(0, swingT - dt)
+  swingCool = Math.max(0, swingCool - dt)
+  if (sim.impact > C.attackImpact && swingCool <= 0) { swingT = 0.5; swingCool = C.attackCooldown }
+  const reqs: CharacterRequest[] = []
+  const pose = { x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }
+  for (const m of PLAYER_CREW) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(pose, m), clip: crewAnimation(m, 'player', simTime, swingT > 0), sword: m.sword })
+  for (const it of fleetItems) {
+    if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > C.range + 30) continue
+    for (const m of crewOf(it.hull, it.id, SEED)) reqs.push({ key: `${it.id}:${m.index}`, model: m.model, ...crewPlacement(it.p, m), clip: crewAnimation(m, it.id, simTime) })
+  }
+  characterView.update(reqs, cam3.x, cam3.z)
+}
+/** The ghost as placed at the last update (the minimap marks it). */
+let ghostNow: ReturnType<typeof ghostAt>
+/** Places the ghost ship (or hides it): the first call after a world change builds its view. */
+function updateGhost(): void {
+  if (!ghostOn || !catalog) return
+  ghostView ??= buildGhostView(catalog)
+  ghostNow = ghostAt(SEED, ghostClock(), sim, banished) // (ghostAt banishes the ghost as a side effect: call it once a tick)
+  ghostView.update(ghostNow)
+}
+/** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
+function skiffCtx(): SkiffCtx {
+  const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed').map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz }))
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick }
+}
+/** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
+const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)
+/** Every NPC vessel with lamps for the night lights: the traders and the skiffs (the ghost has none). */
+function lightVessels(): Vessel[] {
+  const out: Vessel[] = []
+  fleetItems.forEach((it) => { if (it) out.push({ id: it.id, hull: it.hull, pose: it.p }) })
+  return out
 }
 /** The dotted route lines for the world map: the out leg of every route. */
-const routeLines = (): NonNullable<typeof mapRoutes> => (mapRoutes ??= (world?.routes ?? []).map((r) => ({ from: r.from, to: r.to, dashes: legDashes(r.out) })))
+const routeLines = (): NonNullable<typeof mapRoutes> => (mapRoutes ??= (world?.routes ?? []).filter((r) => r.kind === 'trade').map((r) => ({ from: r.from, to: r.to, dashes: legDashes(r.out) })))
 /** The minimap's found villages and the routes between two found villages (called only when its snapshot is redrawn). */
 const minimapData = (): { villages: { cx: number; cz: number }[]; routes: NonNullable<typeof mapRoutes> } => ({
   villages: world ? world.villages.filter((_, i) => discovery.found.includes(i)).map((v) => v.village) : [],
@@ -199,11 +280,17 @@ const traderPoints: MiniPoint[] = []
 /** Every vessel that gets dust, debris and a wake: the player and the traders within 250 m (a trader's hull from its model size and scale). */
 function fxVessels(): ShipFxState[] {
   const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz }]
-  const K = TUNING.traffic, fp = MODEL_FOOTPRINTS[K.model]!.size, hl = fp[2] / 2 * K.scale, hw = fp[0] / 2 * K.scale
   for (const t of traffic.ships) {
+    const H = hullOf(t), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
     if (Math.hypot(t.x - sim.x, t.z - sim.z) > 250) continue
     const [fx, fz] = forward(t.heading)
     out.push({ id: t.id, x: t.x, z: t.z, heading: t.heading, vx: fx * t.speed, vz: fz * t.speed, halfLength: hl, halfWidth: hw })
+  }
+  for (const k of skiffsOn ? skiffs.skiffs : []) { // the skiffs get a wake too
+    const H = hullOf(k), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
+    if (Math.hypot(k.x - sim.x, k.z - sim.z) > 250) continue
+    const [fx, fz] = forward(k.heading)
+    out.push({ id: `s${k.id}`, x: k.x, z: k.z, heading: k.heading, vx: fx * k.speed, vz: fz * k.speed, halfLength: hl, halfWidth: hw })
   }
   return out
 }
@@ -271,12 +358,14 @@ let ship: EngineObject3D
 let rig: ShipRig
 let shipFx: ShipFx | undefined // dust, debris and the wake (Q231, Q233)
 let cam: ThirdPersonCamera3D
-const sim: ShipState = SCENE ? sceneStart(SCENE) : freeStart()
+/** The last session's ship position and day clock in this world (free sailing only; a reload carries on from where you were). */
+const savedRun = SCENE ? undefined : loadRun(BASE_SEED, TUNING.world.size / 2)
+const sim: ShipState = SCENE ? sceneStart(SCENE) : savedRun ? shipFromRun(savedRun) : freeStart()
 /** A scene's wind is fixed; evaluated once per scene against its start heading. */
 let sceneWindFixed: Wind | undefined = SCENE ? sceneWind(SCENE) : undefined
 const windNow = (): Wind => sceneWindFixed ?? windField(SEED, sim.x, sim.z, simTime)
 /** Time of day in seconds since the day clock began: free sailing runs it from TUNING.day.startTime; a test scene freezes it at its own time (default noon). Scrubbed in debug mode only (L1 + Square / Circle, or ` + `,` / `.`). */
-let dayTime = SCENE ? sceneTime(SCENE) : TUNING.day.startTime
+let dayTime = SCENE ? sceneTime(SCENE) : savedRun?.dayTime ?? TUNING.day.startTime
 let daylight: Daylight = daylightAt(dayTime)
 let simTime = 0
 const hitState = { lastT: -1 }
@@ -430,7 +519,7 @@ async function gameInit(): Promise<void> {
   touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble(), onGesture: tiltGesture })
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  render3D.onRenderTransparent = () => { drawSky(); drawLanterns(simTime); drawShipLanterns(); vesselLights?.draw(simTime); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowMapSize = TUNING.render.shadowMapSize
@@ -440,7 +529,9 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', TUNING.traffic.model])])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PROP_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS])])
+  vesselLights = buildVesselLights()
+  void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
   palmDebris(sim.x, heightAt(SEED, sim.x, sim.z), sim.z, true) // warm-up: the first real burst must not pay the first-use cost (class set-up, shader) mid-game
   const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
@@ -502,20 +593,31 @@ async function gameInit(): Promise<void> {
     groundCheck: (x: number, z: number) => ({ mesh: chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`)?.getHeight(x, z), exact: heightAt(SEED, x, z) }),
     propsNear: (x: number, z: number, r: number) => [...(propStream?.tiles.values() ?? [])].flatMap((t) => t.props).filter((p) => Math.hypot(p.x - x, p.z - z) < r).map((p) => ({ model: p.model, x: p.x, y: p.y, z: p.z })),
     debugView: (on: boolean) => { forceDebugView = on },
+    /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
+    resetEverything: () => resetEverything(),
+    teleport: (x: number, z: number, heading: number, refill = true) => { sim.x = x; sim.z = z; sim.heading = heading; sim.vx = sim.vz = 0; if (skiffsOn && refill) skiffs = fillSkiffs(SEED, skiffCtx()); cam.snap() },
     /** For screenshots: give the ship this speed (m/s) along its heading. */
     setSpeed: (v: number) => { const [fx, fz] = forward(sim.heading); sim.vx = fx * v; sim.vz = fz * v },
     /** For checks: where the ship is stopped relative to the circles. */
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
-    /** The trade ships' placements and states right now (they are simulated, not clock-driven). */
-    traffic: () => ({ tick: traffic.tick, ships: npcPlacements, states: traffic.ships.map((t) => ({ id: t.id, route: t.route, leg: t.leg, along: t.along, behaviour: t.behaviour, speed: t.speed })), npcColliders: npcHash.all.length }),
+    /** The trade ships' (and the skiffs') placements and states right now (they are simulated, not clock-driven). */
+    /** For screenshots: every vessel drawn now (traders, skiffs, a scene's line-up): id, hull, position and heading. */
+    fleet: () => fleetItems.filter((i): i is FleetItem => !!i).map((i) => ({ id: i.id, hull: i.hull, x: i.p.x, y: i.p.y, z: i.p.z, heading: i.p.heading })),
+    /** For screenshots: the camera orbits this point instead of the ship (no arguments: back to the ship). */
+    focus: (x?: number, y?: number, z?: number) => { cam.target = x === undefined ? ship : vec3(x, y ?? 0, z ?? 0); cam.snap() },
+    /** For checks: how many characters are drawn. */
+    characters: () => characterView?.alive() ?? -1,
+    /** For perf checks: drop the character view (and never build it again) to compare the frame rate without it. */
+    charactersOff: () => { charactersBanned = true; characterView?.destroy(); characterView = undefined },
+    traffic: () => ({ tick: traffic.tick, ships: npcPlacements, states: traffic.ships.map((t) => ({ id: t.id, route: t.route, leg: t.leg, along: t.along, behaviour: t.behaviour, speed: t.speed })), npcColliders: npcHash.all.length, skiffs: skiffs.skiffs.map((k) => ({ id: k.id, hull: k.hull, x: Math.round(k.x), z: Math.round(k.z), behaviour: k.behaviour })) }),
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true) },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
-    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
+    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; TUNING.camera.distanceMin = Math.min(TUNING.camera.distanceMin, distance); cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
   }
 }
 
@@ -559,25 +661,25 @@ async function enableTilt(): Promise<void> {
   if (st !== 'ok') { toast = st === 'denied' ? 'Tilt: permission denied' : 'Tilt: no sensor in this browser'; toastT = 3; return }
   setTimeout(() => { if (settings.tiltSteering && !tiltDom?.got()) { toast = 'Tilt: the phone sends no motion data'; toastT = 3 } }, 1500)
 }
-/** Pause menu: Reset map. Forgets the saved progress of the current seed (free sailing only; a test scene never saved) and the in-memory map and discoveries. */
-function resetMap(): void {
-  const clearedMap = persistent && world ? clearProgress(world.seed) : true
-  const clearedPalms = persistent && world ? clearFelled(world.seed) : true // both run, whatever the first returns
-  const cleared = clearedMap && clearedPalms
-  // The palms all grow back at once, even any within regrowDistance of the ship (simplest: a slow ship is pushed out of one, a fast one fells it again).
-  felled = new Map()
-  felledDirty = false
-  if (propStream) {
-    for (const ps of propSets.values()) ps.destroy()
-    propSets.clear()
-    clearPropStream(propStream)
-    updatePropSets(Infinity)
+/**
+ * Pause menu: Reset everything (was Reset map). Forgets every save of the current seed (free sailing only; a test scene never saved): the map and discoveries, the felled palms,
+ * the trade ships' positions, the ship's place and the day clock. Then the world is set up again exactly as at a first visit (the ship at the home dock, the start time, every
+ * palm standing, fresh ships) through the same path as a scene switch.
+ */
+function resetEverything(): void {
+  if (SCENE) { // a test scene never saved anything: restart the scene (not free sailing, which would load every save again)
+    loadScene(SCENE)
+    toast = 'Scene restarted'
+    toastT = 2.5
+    return
   }
-  discovery = newDiscovery(world ? [0] : [])
-  explored = newExplored()
-  fogVersion++
+  const seed = world?.seed
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed)].every(Boolean) // all four run, whatever one returns
+  persistent = false // setVillage's own save of the world being left must not write the old state back
+  felledDirty = false
   progressDirty = false
-  toast = cleared ? 'Map reset' : 'Map reset for now, but the saved copy could not be removed'
+  loadScene(undefined)
+  toast = cleared ? 'Everything reset' : 'Reset for now, but a saved copy could not be removed'
   toastT = 2.5
 }
 const stopRumble = (): void => { stopLog++; haptics.stopAll(); try { if (touchShown(devices)) navigator.vibrate?.(0) } catch { /* no vibration */ } }
@@ -641,6 +743,8 @@ function gameUpdate(): void {
   daylight = applyDaylight(dayTime, false)
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)))
   updateLanterns(lanternPoints, lanternVillages, sim.x, sim.z, daylight.night)
+  setNightLevel(lanternLevel(daylight.night)) // the fleet's lit windows
+  vesselLights?.update(lightVessels(), sim.x, sim.z, daylight.night)
   toastT = Math.max(0, toastT - 1 / 60)
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
   if (act.toggleControls) setSettings({ ...settings, showControls: !showControls }) // Triangle / R3 / C
@@ -655,7 +759,7 @@ function gameUpdate(): void {
     if (r.fullscreen) toggleFullscreen()
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
-    if (r.resetMap) resetMap()
+    if (r.resetMap) resetEverything()
     if (r.resume) { togglePause(pause); tiltCalibrate(tilt) }
   } else if (act.togglePause) {
     togglePause(pause) // with the map open this closes the map and resumes
@@ -694,6 +798,7 @@ function gameUpdate(): void {
   const scripted = AUTO && SCENE !== undefined && simTime < SCENE.seconds
   const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
   updateTraffic()
+  updateGhost()
   stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
   simTime += 1 / 60
   fellBroken()
@@ -705,6 +810,7 @@ function gameUpdate(): void {
   ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   updateShipLanternsNow(1 / 60)
+  updateCharacters(1 / 60)
   shipFx?.update(fxVessels(), 1 / 60, windNow())
   {
     // Sails and flags follow the wind as seen from the ship.
@@ -861,7 +967,7 @@ function gameRenderPost(): void {
     drawMinimap({
       rect: m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored, fogVersion, found: discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, traders: minimapTraders(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, rumbleOn: settings.rumbleOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off' }, showControls && touch.mode === 'play')

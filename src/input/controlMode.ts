@@ -6,7 +6,7 @@
 //   debug : L1 (or the ` key) held. Cross = afterburner, Triangle = ludicrous speed, D-pad left / right = previous / next scene,
 //           Square / Circle = time of day back / forward, Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   menu  : the pause menu (Options / P, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
-//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset map confirm; Options / P always resume). X (key) still toggles rumble; L1 held = debug chords as in play.
+//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything confirm; Options / P always resume). X (key) still toggles rumble; L1 held = debug chords as in play.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. Nothing from play or debug works there (Options pauses / resumes).
 
 export type Ctl =

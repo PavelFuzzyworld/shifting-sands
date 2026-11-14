@@ -3,6 +3,8 @@
 import { decodeTraffic, trafficStorageKey, type Traffic } from './sim/traffic.ts'
 import type { Route } from './sim/routes.ts'
 import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.ts'
+import { decodeRun, encodeRun, runKey, type RunState } from './sim/runState.ts'
+import type { ShipState } from './sim/shipPhysics.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
 
 export function loadProgress(seed: number, villageCount: number): Progress | undefined {
@@ -22,7 +24,7 @@ export function saveProgress(seed: number, p: Progress): boolean {
   }
 }
 
-/** Forgets the saved progress of a world seed (the pause menu's Reset map). Returns false when storage is unavailable. */
+/** Forgets the saved progress of a world seed (the pause menu's Reset everything). Returns false when storage is unavailable. */
 export function clearProgress(seed: number): boolean {
   try {
     localStorage.removeItem(progressKey(seed))
@@ -71,6 +73,43 @@ export function loadTraffic(seed: number, key: string, routes: readonly Route[])
 export function saveTraffic(seed: number, text: string): boolean {
   try {
     localStorage.setItem(trafficStorageKey(seed), text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The player's ship and the day clock from the last session in this world seed (free sailing only), or undefined. `limit` is the world's half size. */
+export function loadRun(seed: number, limit: number): RunState | undefined {
+  try {
+    return decodeRun(localStorage.getItem(runKey(seed)), limit)
+  } catch {
+    return undefined
+  }
+}
+
+export function saveRun(seed: number, ship: ShipState, dayTime: number): boolean {
+  try {
+    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function clearRun(seed: number): boolean {
+  try {
+    localStorage.removeItem(runKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Forgets the saved ship positions of a world seed (Reset everything). */
+export function clearTraffic(seed: number): boolean {
+  try {
+    localStorage.removeItem(trafficStorageKey(seed))
     return true
   } catch {
     return false
