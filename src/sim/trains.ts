@@ -1,0 +1,793 @@
+// The trains of the Ridge Line (Q260; Pavel's final design) and the runners that serve them.
+//
+// There is NO fixed route and no stations. An express (the Kenney bullet train: a nose car at each end, two middle cars) and a freight (a diesel at each end, four wagons) are FREE-STEERING simulated agents that
+// wander the map ON A WHIM: each picks its next destination from a seeded, saved rng (a village, a landmark or a random open spot), steers toward it at a constant `cruise` m/s with a limited turn rate
+// (never stopping, slowing or reversing), and avoids EVERYTHING solid with a look-ahead (src/sim/trainWorld.ts: the world's and the props' colliders, islands, outcrops, forests, rifts, villages, steep
+// ground). The head leads along a path; the cars follow the TRAIL the head laid (a long train bends round curves, it is not a rigid line), which also suits a train that rings a village (Q295, backlog).
+// If the head is ever blocked it picks another whim; if it stays blocked it is re-spawned at a clear spot.
+//
+// SCHEDULE: each train BROADCASTS where its middle car will be for the next `horizonHours` game hours (a waypoint every `planStep` s with its ETA), made by forward-simulating the very same steering from the saved
+// state (so what is broadcast is what it will do, unless the world changes; a plan is made again at once when the whim changes and every `planEvery` s). A RUNNER (a small fast ship per village: a simulated agent,
+// not clock-driven) at its pier reads the schedules of the trains near its village, books a waypoint where the train will pass within its reach (`booking`), departs in time, chases the train, runs alongside it
+// for `transferTime` s while people hop between runner and train (the people aboard the runner onto the train, the people on the train bound for that village onto the runner), peels away, sails back and
+// unloads onto the pier. A person is always in exactly one place (tested); everything is saved. Pure: no engine, no DOM.
+import { actionClip, CIVILIANS, crewPlacement, type CrewClip } from './crew.ts'
+import { type Collider } from './collision.ts'
+import { cellIndex, type Explored } from './explored.ts'
+import { HULLS } from './hulls.ts'
+import { getLighthouses } from './lighthouses.ts'
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
+import { getOutcrops } from './outcrops.ts'
+import { hashString } from './rng.ts'
+import { lineOpen, pierSpot } from './skiffs.ts'
+import { heightAt } from './terrain.ts'
+import { blockedAt, checkRadius, propBlockedAt, type TrainCtx } from './trainWorld.ts'
+import { placementAt } from './traffic.ts'
+import { noteRelocation } from './relocations.ts'
+import { TUNING } from './tuning.ts'
+import { placeVillages } from './villagePlacement.ts'
+
+export type TrainKind = 'passenger' | 'cargo'
+
+/** A car of a consist: the model (a catalog name) and whether its nose (model +Z) points the other way (the far end of the express, the second diesel). Car 0 leads. */
+export interface Car { model: string; flip: boolean }
+export const CONSISTS: Readonly<Record<TrainKind, readonly Car[]>> = {
+  passenger: [{ model: 'train/train-electric-bullet-a', flip: false }, { model: 'train/train-electric-bullet-b', flip: false }, { model: 'train/train-electric-bullet-b', flip: false }, { model: 'train/train-electric-bullet-a', flip: true }],
+  cargo: [{ model: 'train/train-diesel-a', flip: false }, { model: 'train/train-carriage-container-red', flip: false }, { model: 'train/train-carriage-container-green', flip: false }, { model: 'train/train-carriage-wood', flip: false }, { model: 'train/train-carriage-tank', flip: false }, { model: 'train/train-diesel-a', flip: true }],
+}
+/** Every model the trains draw (the catalog loads them). */
+export const TRAIN_MODELS: readonly string[] = [...new Set([...CONSISTS.passenger, ...CONSISTS.cargo].map((c) => c.model))]
+
+/** A car's length (m). */
+export const carLength = (model: string): number => MODEL_FOOTPRINTS[model]!.size[2] * TUNING.trains.scale
+/** The whole train's length (m, with the gaps between cars). */
+export const trainLength = (kind: TrainKind): number => CONSISTS[kind].reduce((n, c) => n + carLength(c.model), 0) + TUNING.trains.carGap * (CONSISTS[kind].length - 1)
+/** Where each car's middle is behind the head (the front of car 0), along the trail. */
+export function carOffsets(kind: TrainKind): { model: string; flip: boolean; off: number; len: number }[] {
+  let at = 0
+  return CONSISTS[kind].map((c) => {
+    const len = carLength(c.model), off = at + len / 2
+    at += len + TUNING.trains.carGap
+    return { model: c.model, flip: c.flip, off, len }
+  })
+}
+
+/** The broadcast schedule: for every `planStep` s from `t0` (world time of the trains' clock), `[time, x, z, heading]` of the train's middle (sim heading: forward = (-sin, -cos)). */
+export interface Plan { t0: number; pts: number[] }
+
+/** A train: its head (the front of car 0) and the state of its steering, saved. `trail` = the points the head passed, newest first, flat [x0, z0, x1, z1, ...], `trailAcc` metres since the last one. */
+export interface Train {
+  kind: TrainKind
+  x: number
+  z: number
+  /** The head's heading (sim convention: forward = (-sin, -cos)) and the turn rate it is steering at (rad/s), the steps taken (decision every TUNING.trains.decide) and its own xorshift32. */
+  h: number
+  omega: number
+  tick: number
+  rng: number
+  /** The whim: where it is going, how long it has been going there (s) and how long it has been blocked (s). */
+  wx: number
+  wz: number
+  age: number
+  blockedT: number
+  trail: number[]
+  trailAcc: number
+  /** Sinking into the sand and rising again (a blocked head in view): 0 = fully up .. 1 = hidden, and which way it is going (1 down, -1 up, 0 neither). Never an instant pop. */
+  sink: number
+  sinkDir: -1 | 0 | 1
+  /** The broadcast schedule (not saved: made again at once after a load) and the plan being made. */
+  plan?: Plan
+  job?: PlanJob
+  /** Set when the whim changed: the schedule must be made again. */
+  replan: boolean
+}
+
+interface PlanJob { core: Train; t0: number; pts: number[]; steps: number; every: number; others: Circle[] }
+
+/** A runner's phase: 0 docked, 1 loading (the waiting villagers hop aboard), 2 out (chasing the booked train), 3 alongside (transfer), 4 back, 5 unloading. */
+export type RunnerPhase = 0 | 1 | 2 | 3 | 4 | 5
+export interface Runner {
+  /** The village (index into the world's list) it serves. */
+  vi: number
+  ph: RunnerPhase
+  /** Place, the sim's heading (forward = (-sin, -cos)) and speed (m/s). */
+  x: number
+  z: number
+  heading: number
+  v: number
+  /** Seconds in the phase (out: chasing so far; alongside: the transfer so far; loading / unloading: waited for the hops). */
+  t: number
+  /** Seconds left to wait docked. */
+  wait: number
+  /** Its own xorshift32 state. */
+  rng: number
+  /** The booking: the train (0 | 1, -1 none), the clock time it will be met at, the clock time to leave, and the side of the train to run on (+1 left / -1 right of its heading). */
+  btr: number
+  bt: number
+  dep: number
+  sd: 1 | -1
+}
+
+/** A person: 0 waits at village `at`, 1 aboard the runner of village `at`, 2 aboard train `tr`, 3 hopping (after `d` s of delay, `t` s to go) to `to` (0 | 1 | 2). `dest` = the village they want to go to. */
+export interface Person { loc: 0 | 1 | 2 | 3; at: number; dest: number; tr: number; to: 0 | 1 | 2; d: number; t: number; rng: number; model: string }
+
+export interface TrainsState {
+  v: 3
+  /** Identifies the world the state belongs to (its villages): another drops the save. */
+  key: string
+  /** The trains' clock (s of simulated play time): the schedules' time axis. */
+  clock: number
+  trains: Train[]
+  runners: Runner[]
+  pass: Person[]
+}
+
+export const stateKey = (ctx: TrainCtx): string => `${ctx.world.villages.length}`
+
+function next(r: { rng: number }): number {
+  let x = r.rng | 0
+  x ^= x << 13; x ^= x >>> 17; x ^= x << 5
+  r.rng = x >>> 0 || 1
+  return r.rng / 4294967296
+}
+const seedOf = (text: string): number => (hashString(text) | 1) >>> 0
+const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
+const headingTo = (dx: number, dz: number): number => Math.atan2(-dx, -dz)
+
+const placesCache = new Map<number, ReturnType<typeof placeVillages>>()
+/** The villages' places of a seed (cached: the runners ask every tick). */
+const placesOf = (seed: number): ReturnType<typeof placeVillages> => { let p = placesCache.get(seed); if (!p) { p = placeVillages(seed); if (placesCache.size > 16) placesCache.clear(); placesCache.set(seed, p) } return p }
+
+/** The runner's dock: beyond the skiffs' two pier spots, on the far side of the pier (village frame: a across, b toward the harbour), nose toward the village. */
+export function runnerDock(seed: number, vi: number): { x: number; z: number; heading: number } {
+  const p = placesOf(seed)[vi]!, [hx, hz] = p.harbor, b = 32 + (p.spec.front - 14)
+  return { x: p.cx + 10 * -hz + b * hx, z: p.cz + 10 * hx + b * hz, heading: pierSpot({ ...p, front: p.spec.front }, 0).heading }
+}
+/** The runner is a ship: its hull. */
+export const RUNNER_HULL = 'speed' as const
+
+// ---------- the head, the trail, the body ----------
+
+/** Moves the head `dist` m along its current arc (turn rate `omega`), laying trail points every `trailStep` m. Exact on arcs: the same path whatever the step. */
+function advance(t: Train, dist: number): void {
+  const K = TUNING.trains, v = K.cruise, k = t.omega / v
+  let left = dist
+  while (left > 1e-9) {
+    const ds = Math.min(0.5, left)
+    if (Math.abs(k) < 1e-9) { t.x += -Math.sin(t.h) * ds; t.z += -Math.cos(t.h) * ds } else { t.x += (Math.cos(t.h + k * ds) - Math.cos(t.h)) / k; t.z += -(Math.sin(t.h + k * ds) - Math.sin(t.h)) / k }
+    t.h = wrapAngle(t.h + k * ds)
+    left -= ds
+    t.trailAcc += ds
+    if (t.trailAcc >= K.trailStep) { t.trailAcc -= K.trailStep; t.trail.unshift(t.x, t.z) }
+  }
+  const keep = Math.ceil((Math.max(trainLength('passenger'), trainLength('cargo')) + 30) / K.trailStep) * 2
+  if (t.trail.length > keep) t.trail.length = keep
+}
+
+/** The point `d` m behind the head along the trail (the head, then the trail points; beyond the end, straight on), and the direction of travel there. */
+export function bodyPoint(t: Train, d: number): { x: number; z: number; dx: number; dz: number } {
+  const o = { x: 0, z: 0, dx: 0, dz: 0 }
+  bodyInto(t, d, o)
+  return o
+}
+/** `bodyPoint` writing into `o` (no allocation: the colliders ask for dozens of points every tick). */
+function bodyInto(t: Train, d: number, o: { x: number; z: number; dx: number; dz: number }): void {
+  let px = t.x, pz = t.z, cum = 0
+  const tr = t.trail
+  let dx = -Math.sin(t.h), dz = -Math.cos(t.h)
+  for (let i = 0; i <= tr.length; i += 2) {
+    const qx = i < tr.length ? tr[i]! : px - dx * 1e6, qz = i < tr.length ? tr[i + 1]! : pz - dz * 1e6
+    const seg = Math.hypot(px - qx, pz - qz)
+    if (seg > 1e-9) { dx = (px - qx) / seg; dz = (pz - qz) / seg }
+    if (cum + seg >= d) { const f = (d - cum) / (seg || 1); o.x = px + (qx - px) * f; o.z = pz + (qz - pz) * f; o.dx = dx; o.dz = dz; return }
+    cum += seg; px = qx; pz = qz
+  }
+  o.x = px; o.z = pz; o.dx = dx; o.dz = dz
+}
+
+/** The middle of the train: place and the sim heading there. */
+function midOf(t: Train): { x: number; z: number; dx: number; dz: number } {
+  const half = trainLength(t.kind) / 2, a = bodyPoint(t, half - 4), b = bodyPoint(t, half + 4), m = bodyPoint(t, half), l = Math.hypot(a.x - b.x, a.z - b.z) || 1
+  return { x: m.x, z: m.z, dx: (a.x - b.x) / l, dz: (a.z - b.z) / l }
+}
+
+// ---------- steering ----------
+
+/** True while a plan is being simulated: the future has no viewer (the schedule is the same whoever looks). */
+let PLANNING = false
+/** Is (x, z) within `viewRange` of the player (false while planning or with no viewer)? */
+const seen = (ctx: TrainCtx, x: number, z: number): boolean => !PLANNING && !!ctx.viewer && Math.hypot(x - ctx.viewer.x, z - ctx.viewer.z) < TUNING.trains.viewRange
+
+/** A disc a head must keep clear of: the other train's body. */
+interface Circle { x: number; z: number; r: number }
+/** What the train being steered must also avoid: the OTHER train (its whole body along its trail and the next `predict` m of its path), set by the caller around each decision (steering is synchronous). */
+let AVOID: Circle[] = []
+
+/** The discs of train `o`: a car-width disc every 4 m along its whole body (head to tail along the trail) and along the next `predict` m of its present arc, so that a head sees where the other train IS and where it is going. */
+function circlesOf(o: Train, predict: number): Circle[] {
+  const K = TUNING.trains, out: Circle[] = [], len = trainLength(o.kind), k = o.omega / K.cruise
+  for (let d = 0; d <= len + 4; d += 4) { const p = bodyPoint(o, d); out.push({ x: p.x, z: p.z, r: BODY_R }) }
+  let x = o.x, z = o.z, h = o.h
+  for (let s = 4; s <= predict; s += 4) {
+    if (Math.abs(k) < 1e-9) { x -= Math.sin(h) * 4; z -= Math.cos(h) * 4 } else { x += (Math.cos(h + k * 4) - Math.cos(h)) / k; z -= (Math.sin(h + k * 4) - Math.sin(h)) / k }
+    h = wrapAngle(h + k * 4)
+    out.push({ x, z, r: BODY_R })
+  }
+  return out
+}
+/** Half the widest car (m): the radius of the discs standing for a train's body. */
+const BODY_R = 2.8
+const hitsAvoid = (x: number, z: number, R: number): boolean => { for (const c of AVOID) if (Math.hypot(c.x - x, c.z - z) < R + c.r) return true; return false }
+
+const OMEGAS = [-1, -0.45, 0, 0.45, 1]
+
+/** How far (m, up to lookAhead) a head at (x, z, h) can go along an arc of turn rate `omega` before the body's swept disc would touch anything; and the place and heading where the check ended. */
+function freeAlong(ctx: TrainCtx, x: number, z: number, h: number, omega: number, look = TUNING.trains.lookAhead, R = checkRadius()): { free: number; x: number; z: number; h: number } {
+  const K = TUNING.trains, k = omega / K.cruise
+  let free = 0
+  for (let s = K.sampleStep; s <= look + 1e-9; s += K.sampleStep) {
+    let nx: number, nz: number
+    if (Math.abs(k) < 1e-9) { nx = x - Math.sin(h) * K.sampleStep; nz = z - Math.cos(h) * K.sampleStep } else { nx = x + (Math.cos(h + k * K.sampleStep) - Math.cos(h)) / k; nz = z - (Math.sin(h + k * K.sampleStep) - Math.sin(h)) / k }
+    if (blockedAt(ctx, nx, nz, R) || hitsAvoid(nx, nz, R)) break
+    x = nx; z = nz; h = wrapAngle(h + k * K.sampleStep); free = s
+  }
+  return { free, x, z, h }
+}
+
+/** A destination on a whim (seeded): a village's harbour side, a landmark (a lighthouse or a rock village), or a random open spot `whimMin`..`whimMax` m away; the first that is clear. */
+function pickWhim(ctx: TrainCtx, t: Train): void {
+  const K = TUNING.trains, places = placesOf(ctx.seed), R = checkRadius()
+  for (let tries = 0; tries < 14; tries++) {
+    const kind = next(t)
+    let x: number, z: number
+    if (kind < 0.3) { const p = places[Math.floor(next(t) * places.length)]!, a = next(t) * Math.PI * 2; x = p.cx + p.harbor[0] * 130 + Math.cos(a) * 30; z = p.cz + p.harbor[1] * 130 + Math.sin(a) * 30 }
+    else if (kind < 0.5) {
+      const marks = [...getLighthouses(ctx.seed).map((l) => ({ x: l.x, z: l.z })), ...getOutcrops(ctx.seed).map((o) => ({ x: o.x, z: o.z }))]
+      if (!marks.length) continue
+      const m = marks[Math.floor(next(t) * marks.length)]!, a = next(t) * Math.PI * 2, d = 70 + next(t) * 40
+      x = m.x + Math.cos(a) * d; z = m.z + Math.sin(a) * d
+    } else { const a = next(t) * Math.PI * 2, d = K.whimMin + next(t) * (K.whimMax - K.whimMin); x = t.x + Math.cos(a) * d; z = t.z + Math.sin(a) * d }
+    if (Math.hypot(x - t.x, z - t.z) < 100 || blockedAt(ctx, x, z, R)) continue
+    t.wx = x; t.wz = z; t.age = 0; t.replan = true
+    return
+  }
+  t.wx = t.x - Math.sin(t.h) * 300; t.wz = t.z - Math.cos(t.h) * 300; t.age = 0; t.replan = true // nothing found: straight on
+}
+
+/** The best turn rate now: the arc (of OMEGAS x turnRate) that stays clear the longest and ends pointing most nearly at the whim; picks another whim when blocked; re-spawns the train when it stays blocked. */
+function decide(ctx: TrainCtx, t: Train): void {
+  const K = TUNING.trains
+  let repick = Math.hypot(t.wx - t.x, t.wz - t.z) < K.arrive || t.age > K.whimTime
+  if (repick) pickWhim(ctx, t)
+  const evaluate = (): { omega: number; free: number } => {
+    let best = { omega: 0, free: -1 }, bestCost = Infinity
+    for (const f of OMEGAS) {
+      const omega = f * K.turnRate, r = freeAlong(ctx, t.x, t.z, t.h, omega)
+      const err = Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h))
+      const cost = err * 40 + (K.lookAhead - r.free) * 0.6 + Math.abs(omega - t.omega) * 4
+      if (cost < bestCost) { bestCost = cost; best = { omega, free: r.free } }
+    }
+    return best
+  }
+  let best = evaluate()
+  if (best.free < K.lookAhead * 0.35 && !repick) { pickWhim(ctx, t); repick = true; best = evaluate() } // blocked: another whim (the arcs are the same, but another aim may pick another)
+  t.blockedT = best.free < K.lookAhead * 0.35 ? t.blockedT + K.decide / 60 : 0
+  let omega = best.omega, free = best.free
+  if (free < MIN_FREE) { // escalate IN PLACE (no jump, ever, in view): three times the turn rate with a shorter look-ahead, then the margin a little smaller too
+    for (const [mul, look, R] of [[3, 70, checkRadius()], [3, 45, checkRadius() - 0.5]] as const) {
+      let bf = -1e9, bo = 0, found = false
+      for (const f of OMEGAS) { const r = freeAlong(ctx, t.x, t.z, t.h, f * K.turnRate * mul, look, R), err = Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h)); const score = r.free - err; if (r.free >= Math.min(MIN_FREE, look * 0.6) && score > bf) { bf = score; bo = f * K.turnRate * mul; found = true } }
+      if (found) { omega = bo; free = MIN_FREE; break }
+    }
+  }
+  if (free < MIN_FREE || (t.blockedT > K.stuckTime && !seen(ctx, t.x, t.z))) {
+    if (seen(ctx, t.x, t.z)) { t.sinkDir = 1; return } // nowhere to go and the player can see it: it sinks into the sand (the head does not move meanwhile), then is re-spawned out of sight
+    respawn(ctx, t); return // out of sight: a clear spot and a new whim: the head NEVER enters a blocked place
+  }
+  if (t.blockedT > K.stuckTime) { pickWhim(ctx, t); t.blockedT = 0 } // circling in a pocket in view: another whim, no jump
+  t.omega = omega
+}
+
+/** The shortest clear run (m) a head must have ahead: less than this and it is re-spawned at once (the next decision is 2.3 m away, the samples 5 m apart). */
+const MIN_FREE = 22
+
+/** Gives the train a straight trail behind its head and puts the head at (x, z) heading `h`. */
+function place(t: Train, x: number, z: number, h: number): void {
+  t.x = x; t.z = z; t.h = h; t.omega = 0; t.trailAcc = 0; t.blockedT = 0
+  const n = Math.ceil((Math.max(trainLength('passenger'), trainLength('cargo')) + 30) / TUNING.trains.trailStep)
+  t.trail = []
+  for (let i = 1; i <= n; i++) t.trail.push(x + Math.sin(h) * i * TUNING.trains.trailStep, z + Math.cos(h) * i * TUNING.trains.trailStep)
+}
+
+/** Is the ground straight behind a head at (x, z, h) clear for the whole length of the longest train (where its cars will lie)? */
+export function tailClear(ctx: TrainCtx, x: number, z: number, h: number): boolean {
+  const R = checkRadius(), len = Math.max(trainLength('passenger'), trainLength('cargo')) + 10
+  for (let d = 5; d <= len; d += 5) if (blockedAt(ctx, x + Math.sin(h) * d, z + Math.cos(h) * d, R) || hitsAvoid(x + Math.sin(h) * d, z + Math.cos(h) * d, R)) return false
+  return true
+}
+
+/** A clear spot to put the train: near a village (first spawn) or round its present place (a re-spawn), with the road ahead clear; then a new whim. Keeps drawing from the train's rng until one is found. */
+function respawn(ctx: TrainCtx, t: Train, nearVillages = false): void {
+  const K = TUNING.trains, places = placesOf(ctx.seed), R = checkRadius()
+  for (let tries = 0; tries < 400; tries++) {
+    let cx: number, cz: number, d: number
+    if (nearVillages || tries > 200) { const p = places[Math.floor(next(t) * places.length)]!; cx = p.cx; cz = p.cz; d = 180 + next(t) * 260 }
+    else { cx = t.x; cz = t.z; d = 60 + next(t) * 340 * (1 + tries / 100) }
+    const a = next(t) * Math.PI * 2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = next(t) * Math.PI * 2
+    if (blockedAt(ctx, x, z, R) || hitsAvoid(x, z, R) || seen(ctx, x, z)) continue // (never into the player's view)
+    if (freeAlong(ctx, x, z, h, 0).free < K.lookAhead || !tailClear(ctx, x, z, h)) continue
+    place(t, x, z, h)
+    noteRelocation(t)
+    pickWhim(ctx, t)
+    return
+  }
+}
+
+/** One decision-step of the steering: decide, then move the head `decide` ticks' worth. (The live sim calls `stepTrain` every tick and decides every `decide` ticks: the same law.) */
+function stepTrain(ctx: TrainCtx, t: Train, dt: number): void {
+  const K = TUNING.trains
+  if (t.sinkDir === 1) { // sinking: it holds still (it could not go on), then is re-spawned hidden and rises
+    t.tick++; t.age += dt; t.sink = Math.min(1, t.sink + dt / K.fade)
+    if (t.sink >= 1) { respawn(ctx, t); t.sinkDir = -1 }
+    return
+  }
+  if (t.sinkDir === -1) { t.sink = Math.max(0, t.sink - dt / K.fade); if (t.sink <= 0) t.sinkDir = 0 }
+  if (t.tick % K.decide === 0) decide(ctx, t)
+  t.tick++
+  t.age += dt
+  if ((t.sinkDir as number) === 1) return // (decide just started a sink)
+  advance(t, K.cruise * dt)
+}
+
+// ---------- the broadcast schedule ----------
+
+/** The schedule horizon in seconds of the trains' clock. */
+export const horizonSeconds = (): number => TUNING.trains.horizonHours / 24 * TUNING.day.length
+
+const cloneTrain = (t: Train): Train => ({ ...t, trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0 })
+
+function startPlan(st: TrainsState, t: Train): void {
+  t.job = { core: cloneTrain(t), t0: st.clock, pts: [], steps: 0, every: Math.max(1, Math.round(TUNING.trains.planStep * 60 / TUNING.trains.decide)), others: st.trains.filter((o) => o !== t).flatMap((o) => circlesOf(o, TUNING.trains.lookAhead / 2)) }
+  t.replan = false
+}
+
+/** Runs up to `slice` decisions of the plan being made; when it has reached the horizon it becomes the train's schedule. */
+function runPlan(ctx: TrainCtx, t: Train, slice: number): void {
+  const job = t.job
+  if (!job) return
+  const K = TUNING.trains, dt = K.decide / 60, horizon = horizonSeconds()
+  for (let i = 0; i < slice; i++) {
+    PLANNING = true
+    AVOID = job.steps * dt < K.planSeesOther ? job.others : [] // the other train as it was when the plan began, for the first seconds (after that it is somewhere else)
+    if (job.steps % job.every === 0) { const m = midOf(job.core); job.pts.push(job.t0 + job.steps * dt, m.x, m.z, headingTo(m.dx, m.dz)) }
+    for (let k = 0; k < K.decide; k++) stepTrain(ctx, job.core, 1 / 60)
+    job.steps++
+    if (job.steps * dt >= horizon) { t.plan = { t0: job.t0, pts: job.pts }; t.job = undefined; AVOID = []; PLANNING = false; return }
+  }
+  AVOID = []
+  PLANNING = false
+}
+
+/** The metres from (x, z) to the schedule's nearest waypoint at or after `from` (the maps and the runners read the schedules). */
+export function planWaypoints(plan: Plan): { t: number; x: number; z: number; h: number }[] {
+  const out: { t: number; x: number; z: number; h: number }[] = []
+  for (let i = 0; i + 3 < plan.pts.length; i += 4) out.push({ t: plan.pts[i]!, x: plan.pts[i + 1]!, z: plan.pts[i + 2]!, h: plan.pts[i + 3]! })
+  return out
+}
+
+// ---------- the state ----------
+
+/** A fresh state: the express and the freight spawned at clear spots near villages with a whim each, a runner docked at every village, the people spread over the villages. */
+export function newTrains(ctx: TrainCtx): TrainsState {
+  const seed = ctx.seed, n = ctx.world.villages.length
+  const made: Train[] = []
+  const trains: Train[] = (['passenger', 'cargo'] as const).map((kind): Train => {
+    const t: Train = { kind, x: 0, z: 0, h: 0, omega: 0, tick: 0, rng: seedOf(`${seed}:train:${kind}`), wx: 0, wz: 0, age: 0, blockedT: 0, trail: [], trailAcc: 0, sink: 0, sinkDir: 0, replan: true }
+    AVOID = made.flatMap((o) => circlesOf(o, 0))
+    respawn(ctx, t, true)
+    AVOID = []
+    made.push(t)
+    return t
+  })
+  const runners = ctx.world.villages.map((_, vi): Runner => {
+    const d = runnerDock(seed, vi), r: Runner = { vi, ph: 0, x: d.x, z: d.z, heading: d.heading, v: 0, t: 0, wait: 0, rng: seedOf(`${seed}:runner:${vi}`), btr: -1, bt: 0, dep: 0, sd: 1 }
+    r.wait = TUNING.trains.dockMin + next(r) * (TUNING.trains.dockMax - TUNING.trains.dockMin)
+    return r
+  })
+  const pass = Array.from({ length: TUNING.trains.passengers }, (_, i): Person => {
+    const at = i % n, p: Person = { loc: 0, at, dest: at, tr: 0, to: 0, d: 0, t: 0, rng: seedOf(`${seed}:rails:${i}`), model: CIVILIANS[hashString(`${seed}:rails:${i}`) % CIVILIANS.length]! }
+    p.dest = pickDest(p, n, at)
+    return p
+  })
+  return { v: 3, key: stateKey(ctx), clock: 0, trains, runners, pass }
+}
+
+/** A destination for a person at village `at`: another village. */
+function pickDest(p: { rng: number }, villages: number, at: number): number {
+  if (villages < 2) return at
+  const d = Math.floor(next(p) * (villages - 1))
+  return d >= at ? d + 1 : d
+}
+
+// ---------- the pure maths of meeting a train ----------
+
+/** The smallest t >= 0 at which a runner starting at (rx, rz) and going straight at speed `speed` meets a target at (tx, tz) moving at (vx, vz): |target + v t - runner| = speed t. Undefined when it never does. */
+export function interceptTime(rx: number, rz: number, speed: number, tx: number, tz: number, vx: number, vz: number): number | undefined {
+  const dx = tx - rx, dz = tz - rz, a = vx * vx + vz * vz - speed * speed, b = 2 * (dx * vx + dz * vz), c = dx * dx + dz * dz
+  if (c < 1e-9) return 0
+  if (Math.abs(a) < 1e-9) return b < 0 ? -c / b : undefined
+  const disc = b * b - 4 * a * c
+  if (disc < 0) return undefined
+  const sq = Math.sqrt(disc), t1 = (-b - sq) / (2 * a), t2 = (-b + sq) / (2 * a), lo = Math.min(t1, t2), hi = Math.max(t1, t2)
+  return lo >= 0 ? lo : hi >= 0 ? hi : undefined
+}
+
+/** The runner's place alongside a train: `side` m to its left (sd = 1) or right (-1) of its middle, and the train's direction there. */
+export function alongsidePoint(t: Train, sd: 1 | -1): { x: number; z: number; dx: number; dz: number } {
+  const m = midOf(t), s = TUNING.trains.side * sd
+  return { x: m.x - m.dz * s, z: m.z + m.dx * s, dx: m.dx, dz: m.dz }
+}
+
+// ---------- stepping ----------
+
+/** Does anybody want the runner of village `vi`: a villager waiting there, or a person on a train bound for it? */
+function wanted(st: TrainsState, vi: number): boolean {
+  return st.pass.some((p) => (p.loc === 0 && p.at === vi) || (p.loc === 2 && p.dest === vi))
+}
+
+/** Sets the hops of the transfer: the people aboard the runner hop onto the booked train, the people on that train bound for the runner's village hop onto the runner. */
+function startTransfer(st: TrainsState, r: Runner): void {
+  const K = TUNING.trains
+  for (const p of st.pass) {
+    const hopTo = p.loc === 1 && p.at === r.vi ? 2 : p.loc === 2 && p.tr === r.btr && p.dest === r.vi ? 1 : 0
+    if (hopTo === 0) continue
+    p.loc = 3; p.to = hopTo as 1 | 2; p.tr = r.btr; p.at = r.vi; p.d = next(p) * Math.max(0.1, K.transferTime - K.hopTime - 1); p.t = K.hopTime
+  }
+}
+
+/** Advances every train, runner and person by `dt` seconds (0 = frozen: nothing changes). */
+export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
+  if (!(dt > 0)) return
+  const K = TUNING.trains
+  st.clock += dt
+  for (const t of st.trains) {
+    AVOID = t.tick % K.decide === 0 ? st.trains.filter((o) => o !== t).flatMap((o) => circlesOf(o, K.lookAhead / 2)) : []
+    stepTrain(ctx, t, dt)
+    AVOID = []
+    if ((t.replan || !t.plan || st.clock - t.plan.t0 > K.planEvery) && (!t.job || t.replan) && t.tick % K.decide === 0) startPlan(st, t) // (only on a decision tick: the plan's steps are the live ticks' blocks)
+    if (t.job) runPlan(ctx, t, K.planSlice)
+  }
+  for (const r of st.runners) stepRunner(st, ctx, r, dt)
+  for (const p of st.pass) {
+    if (p.loc !== 3) continue
+    if (p.d > 0) { p.d = Math.max(0, p.d - dt); continue }
+    p.t = Math.max(0, p.t - dt)
+    if (p.t <= 0) {
+      p.loc = p.to; p.t = 0; p.d = 0
+      if (p.to === 0) p.dest = pickDest(p, st.runners.length, p.at) // arrived at the village: wants to go somewhere else
+    }
+  }
+}
+
+/** Looks through the schedules of the trains near the runner's village for the first waypoint it can reach in time, within its reach, along open water; books it. */
+function book(st: TrainsState, ctx: TrainCtx, r: Runner, dock: { x: number; z: number }): boolean {
+  const K = TUNING.trains
+  for (let i = 0; i < st.trains.length; i++) {
+    const t = st.trains[i]!
+    if (!t.plan || Math.hypot(t.x - dock.x, t.z - dock.z) > K.planRange) continue
+    for (const w of planWaypoints(t.plan)) {
+      if (w.t < st.clock + 2) continue
+      const fx = -Math.sin(w.h), fz = -Math.cos(w.h), sd: 1 | -1 = ((dock.x - w.x) * -fz + (dock.z - w.z) * fx) >= 0 ? 1 : -1
+      const px = w.x - fz * K.side * sd, pz = w.z + fx * K.side * sd, D = Math.hypot(px - dock.x, pz - dock.z), T = D / K.runnerSpeed + 3
+      if (D > K.runnerReach || T > w.t - st.clock) continue
+      if (blockedAt(ctx, px, pz, 2) || !lineOpen(ctx.seed, dock.x, dock.z, px, pz, r.vi, -1)) continue
+      r.btr = i; r.bt = w.t; r.dep = w.t - T; r.sd = sd
+      return true
+    }
+  }
+  return false
+}
+
+function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void {
+  const K = TUNING.trains, dock = runnerDock(ctx.seed, r.vi)
+  switch (r.ph) {
+    case 0: {
+      r.v = 0; r.x = dock.x; r.z = dock.z; r.heading = dock.heading
+      if (r.wait > 0) { r.wait = Math.max(0, r.wait - dt); return }
+      if (r.btr >= 0) { // booked: leave in time
+        if (st.clock > r.bt + 8) { r.btr = -1; r.wait = K.dockMin; return }
+        if (st.clock >= r.dep) { r.ph = 1; r.t = 0; for (const p of st.pass) if (p.loc === 0 && p.at === r.vi) { p.loc = 3; p.to = 1; p.d = next(p) * 1.5; p.t = K.hopTime } }
+        return
+      }
+      if (!wanted(st, r.vi) || !book(st, ctx, r, dock)) { r.wait = K.dockMin; return }
+      return
+    }
+    case 1: { // loading: leave when everyone is aboard
+      r.t += dt
+      if (!st.pass.some((p) => p.loc === 3 && p.at === r.vi && p.to === 1) && r.t > 1) { r.ph = 2; r.t = 0 }
+      return
+    }
+    case 2: { // out: pure pursuit of the place alongside the booked train
+      const t = st.trains[r.btr]!, a = alongsidePoint(t, r.sd), dx = a.x - r.x, dz = a.z - r.z
+      r.t += dt
+      if (Math.hypot(dx, dz) <= K.catchRange) { r.ph = 3; r.t = 0; r.v = K.cruise; startTransfer(st, r); return }
+      if (r.t > K.giveUp) { r.ph = 4; r.t = 0; r.btr = -1; return } // it could not catch the train (it changed course): back with whoever is aboard
+      steer(r, avoidProps(ctx, r, headingTo(dx, dz)), K.runnerSpeed, dt)
+      return
+    }
+    case 3: { // alongside: locked on, then the transfer runs its time
+      const t = st.trains[r.btr]!, a = alongsidePoint(t, r.sd)
+      const f = Math.min(1, dt * 8) // eases onto the place alongside (it arrives within catchRange of it: no pop)
+      r.x += (a.x - r.x) * f; r.z += (a.z - r.z) * f; r.heading = wrapAngle(r.heading + wrapAngle(headingTo(a.dx, a.dz) - r.heading) * f); r.v = K.cruise; r.t += dt
+      if (r.t >= K.transferTime && !st.pass.some((p) => p.loc === 3 && p.at === r.vi)) { r.ph = 4; r.t = 0; r.btr = -1 }
+      return
+    }
+    case 4: { // back to the pier
+      const dx = dock.x - r.x, dz = dock.z - r.z
+      if (Math.hypot(dx, dz) <= 0.6) { r.ph = 5; r.t = 0; r.v = 0; r.x = dock.x; r.z = dock.z; r.heading = dock.heading; for (const p of st.pass) if (p.loc === 1 && p.at === r.vi) { p.loc = 3; p.to = 0; p.d = next(p) * 1.5; p.t = K.hopTime } return }
+      steer(r, avoidProps(ctx, r, headingTo(dx, dz)), Math.min(K.runnerSpeed, 2.5 + Math.hypot(dx, dz) * 1.2), dt) // slows down into the dock (no snap from speed)
+      return
+    }
+    case 5: { // unloading
+      r.t += dt
+      if (!st.pass.some((p) => p.loc === 3 && p.at === r.vi)) { r.ph = 0; r.t = 0; r.btr = -1; r.wait = K.dockMin + next(r) * (K.dockMax - K.dockMin) }
+      return
+    }
+  }
+}
+
+/** The heading to steer for: `want`, or the nearest of 30, 60, 90 degrees either side of it whose path 16 and 32 m ahead is clear of the props' colliders (rocks, palms, spires, forest edge trees...). Cheap: two probes a candidate. */
+function avoidProps(ctx: TrainCtx, r: Runner, want: number): number {
+  const clear = (h: number): boolean => !propBlockedAt(ctx, r.x - Math.sin(h) * 16, r.z - Math.cos(h) * 16, 3.5) && !propBlockedAt(ctx, r.x - Math.sin(h) * 32, r.z - Math.cos(h) * 32, 3.5)
+  if (clear(want)) return want
+  for (const a of [0.52, 1.05, 1.57]) for (const sg of [1, -1]) { const h = wrapAngle(want + a * sg); if (clear(h)) return h }
+  return want
+}
+
+/** Turns the runner toward `want` (the sim's heading) at most `runnerTurn` rad/s, speeds up at `runnerAccel` toward `speed`, and moves it along its heading. */
+function steer(r: Runner, want: number, speed: number, dt: number): void {
+  const K = TUNING.trains, turn = Math.max(-K.runnerTurn * dt, Math.min(K.runnerTurn * dt, wrapAngle(want - r.heading)))
+  r.heading = wrapAngle(r.heading + turn)
+  r.v = Math.min(speed, r.v + K.runnerAccel * dt)
+  r.x += -Math.sin(r.heading) * r.v * dt
+  r.z += -Math.cos(r.heading) * r.v * dt
+}
+
+/** Where the people are: waiting in the villages, aboard the runners, aboard the trains, hopping. The categories always add up to the pool. */
+export function census(st: TrainsState): { waiting: number; runner: number; train: number; hopping: number } {
+  const c = { waiting: 0, runner: 0, train: 0, hopping: 0 }
+  for (const p of st.pass) c[p.loc === 0 ? 'waiting' : p.loc === 1 ? 'runner' : p.loc === 2 ? 'train' : 'hopping']++
+  return c
+}
+
+// ---------- drawing ----------
+
+/** A car's pose on the ground: the middle's place, the ground height there (a little sunk in), and the model's turn (rad, the engine's Euler angles: rotX tips the bow down) from the ground between its two ends: it pitches with the slope along it and follows the trail's direction there. */
+export interface CarPose { x: number; y: number; z: number; rotX: number; rotY: number; model: string; flip: boolean; train: number; car: number; fx: number; fz: number; len: number }
+
+/** The poses of every car of every train (every car rides the terrain: y from `heightAt`; each follows the head's trail). */
+export function carPoses(st: TrainsState, seed: number): CarPose[] {
+  const out: CarPose[] = []
+  st.trains.forEach((t, ti) => {
+    carOffsets(t.kind).forEach((c, ci) => {
+      const h = c.len * 0.4, a = bodyPoint(t, c.off - h), b = bodyPoint(t, c.off + h), m = bodyPoint(t, c.off)
+      const ha = heightAt(seed, a.x, a.z), hb = heightAt(seed, b.x, b.z), hm = heightAt(seed, m.x, m.z)
+      const dx = a.x - b.x, dz = a.z - b.z, run = Math.hypot(dx, dz) || 1, sg = c.flip ? -1 : 1
+      out.push({ x: m.x, y: Math.max(hm, (ha + hb) / 2) - 0.25 - t.sink * 9, z: m.z, rotX: -Math.atan2((ha - hb) * sg, run), rotY: Math.atan2(dx * sg, dz * sg), model: c.model, flip: c.flip, train: ti, car: ci, fx: dx / run, fz: dz / run, len: c.len })
+    })
+  })
+  return out
+}
+
+/** The runners as vessels to draw: id, hull and pose (vx, vz from the speed and heading). */
+export function runnerPoses(st: TrainsState): { id: string; hull: typeof RUNNER_HULL; x: number; z: number; heading: number; vx: number; vz: number }[] {
+  return st.runners.map((r) => ({ id: `run${r.vi}`, hull: RUNNER_HULL, x: r.x, z: r.z, heading: r.heading, vx: -Math.sin(r.heading) * r.v, vz: -Math.cos(r.heading) * r.v }))
+}
+
+/** A person to draw: a stable key, the model, the world pose (rotY: the engine's yaw, facing the way the character looks) and the clip. */
+export interface PersonPose { key: string; model: string; x: number; y: number; z: number; rotX: number; rotY: number; rotZ: number; clip: CrewClip }
+
+/** Where villagers wait: on the pier, `k`-th of the people there. */
+function waitingSpot(seed: number, vi: number, k: number): { x: number; z: number; face: number } {
+  const p = placesOf(seed)[vi]!, [hx, hz] = p.harbor, b = 21 + (k % 4) * 1.3
+  return { x: p.cx + 7 * -hz + b * hx, z: p.cz + 7 * hx + b * hz, face: Math.atan2(hx, hz) }
+}
+/** Where a person stands on the runner's deck: `k`-th of the people aboard (ship metres: bow, side). */
+const DECK: readonly (readonly [number, number])[] = [[-0.4, 0], [-1.3, 0.5], [-1.3, -0.5], [-2.2, 0], [-0.4, 0.8], [-0.4, -0.8]]
+
+/** The people that are visible: those waiting on a pier, those on a runner's deck (the runner's own pose), and those hopping (a straight line with an arc between where they were and where they go). */
+export function personPoses(st: TrainsState, seed: number, now: number): PersonPose[] {
+  const K = TUNING.trains, out: PersonPose[] = []
+  const runnerOf = (vi: number): Runner | undefined => st.runners.find((r) => r.vi === vi)
+  const deckPos = (r: Runner, k: number): { x: number; y: number; z: number; rotX: number; rotY: number; rotZ: number } => {
+    const p = placementAt(seed, { x: r.x, z: r.z, heading: r.heading, vx: 0, vz: 0 }, RUNNER_HULL), [bow, side] = DECK[k % DECK.length]!
+    return crewPlacement(p, { bow, side, up: 0.9, yaw: 0 })
+  }
+  const trainDoor = (tr: number, r: Runner): { x: number; y: number; z: number } => {
+    const t = st.trains[tr]!, a = bodyPoint(t, carOffsets(t.kind)[1]!.off), s = (K.side - 7) * r.sd // the door side: where the runner runs, 2.5 m out
+    const q = { x: a.x - a.dz * s, z: a.z + a.dx * s }
+    return { x: q.x, z: q.z, y: heightAt(seed, q.x, q.z) + 2.2 }
+  }
+  st.pass.forEach((p, i) => {
+    if (p.loc === 2) return
+    const key = `rails:${i}`, idle = actionClip('chat', key, now), r = runnerOf(p.at)
+    if (p.loc === 0) {
+      const w = waitingSpot(seed, p.at, i)
+      out.push({ key, model: p.model, x: w.x, y: heightAt(seed, w.x, w.z), z: w.z, rotX: 0, rotY: w.face, rotZ: 0, clip: idle })
+      return
+    }
+    if (p.loc === 1 && r) {
+      out.push({ key, model: p.model, ...deckPos(r, i), clip: { name: 'sit', loop: true } })
+      return
+    }
+    if (p.loc === 3 && r) {
+      const pier = waitingSpot(seed, p.at, i), deck = deckPos(r, i), door = trainDoor(p.tr, r)
+      const pierPos = { x: pier.x, y: heightAt(seed, pier.x, pier.z), z: pier.z }
+      const fromTrain = p.to === 1 && r.ph === 3, fromPier = p.to === 1 && r.ph === 1, toTrain = p.to === 2, toPier = p.to === 0
+      const A = fromTrain ? door : fromPier ? pierPos : deck, B = toTrain ? door : toPier ? pierPos : deck
+      if (p.d > 0) { // waiting for its turn to hop: stands where it was (a person leaving the train is still inside it)
+        if (fromTrain) return
+        out.push({ key, model: p.model, x: A.x, y: A.y, z: A.z, rotX: 0, rotY: 0, rotZ: 0, clip: idle })
+        return
+      }
+      const u = 1 - Math.max(0, Math.min(1, p.t / K.hopTime))
+      out.push({ key, model: p.model, x: A.x + (B.x - A.x) * u, y: A.y + (B.y - A.y) * u + Math.sin(u * Math.PI) * 1.6, z: A.z + (B.z - A.z) * u, rotX: 0, rotY: Math.atan2(B.x - A.x, B.z - A.z), rotZ: 0, clip: { name: 'jump', loop: true } })
+    }
+  })
+  return out
+}
+
+/** A glow to draw at night: a headlight (a cab end of a train). */
+export interface TrainGlow { x: number; y: number; z: number; size: number; kind: 'head' }
+/** The cab ends' headlights (the leading end bright, the other dim). */
+export function trainGlows(st: TrainsState, seed: number): TrainGlow[] {
+  const T = TUNING.trains, out: TrainGlow[] = []
+  for (const t of st.trains) {
+    if (t.sink > 0.5) continue
+    const front = bodyPoint(t, -0.5), rear = bodyPoint(t, trainLength(t.kind) + 0.5)
+    out.push({ x: front.x, y: heightAt(seed, front.x, front.z) + 3, z: front.z, size: T.headlight, kind: 'head' }, { x: rear.x, y: heightAt(seed, rear.x, rear.z) + 3, z: rear.z, size: T.headlight * 0.35, kind: 'head' })
+  }
+  return out
+}
+
+/** Vessels for the sand spray, wake and furrow code (src/sim/shipFx.ts, sandTrails.ts): every car of a train and every runner within `fxRange` m of (px, pz). Heading as the ship's (forward = (-sin, -cos)). */
+export function trainVessels(st: TrainsState, seed: number, px: number, pz: number): { id: string; x: number; z: number; heading: number; vx: number; vz: number; halfLength: number; halfWidth: number }[] {
+  const out: { id: string; x: number; z: number; heading: number; vx: number; vz: number; halfLength: number; halfWidth: number }[] = []
+  for (const c of carPoses(st, seed)) {
+    if (Math.hypot(c.x - px, c.z - pz) > TUNING.trains.fxRange) continue
+    out.push({ id: `train${c.train}:${c.car}`, x: c.x, z: c.z, heading: headingTo(c.fx, c.fz), vx: c.fx * TUNING.trains.cruise, vz: c.fz * TUNING.trains.cruise, halfLength: c.len / 2, halfWidth: MODEL_FOOTPRINTS[c.model]!.size[0] / 2 * TUNING.trains.scale })
+  }
+  const hull = HULLS[RUNNER_HULL], fp = MODEL_FOOTPRINTS[hull.model]!.size
+  for (const r of st.runners) if (r.v > 0.5 && Math.hypot(r.x - px, r.z - pz) <= TUNING.trains.fxRange) out.push({ id: `run${r.vi}`, x: r.x, z: r.z, heading: r.heading, vx: -Math.sin(r.heading) * r.v, vz: -Math.cos(r.heading) * r.v, halfLength: fp[2] / 2 * hull.scale, halfWidth: fp[0] / 2 * hull.scale })
+  return out
+}
+
+/** The distance (m) from (x, z) to the nearest train car's middle, or Infinity (the audio's rumble reads it). */
+export function nearestTrain(st: TrainsState, x: number, z: number): number {
+  let best = Infinity
+  for (const t of st.trains) for (const c of carOffsets(t.kind)) { const p = bodyPoint(t, c.off); best = Math.min(best, Math.hypot(p.x - x, p.z - z)) }
+  return best
+}
+
+/** The trains whose fog cell is explored, for the maps: the middle's place and direction. */
+export function trainMarks(st: TrainsState, ex: Explored): { x: number; z: number; dx: number; dz: number; kind: TrainKind }[] {
+  const out: { x: number; z: number; dx: number; dz: number; kind: TrainKind }[] = []
+  for (const t of st.trains) {
+    const m = midOf(t)
+    if (ex.bits[cellIndex(ex, m.x, m.z)] === 1) out.push({ x: m.x, z: m.z, dx: m.dx, dz: m.dz, kind: t.kind })
+  }
+  return out
+}
+
+/** The broadcast schedules of the explored trains as dots (a waypoint every `every` s), for the maps: [x, z] pairs. Empty when TUNING.trains.showPlan is off. */
+export function planDots(st: TrainsState, ex: Explored, every = 5): [number, number][] {
+  const out: [number, number][] = []
+  if (!TUNING.trains.showPlan) return out
+  for (const t of st.trains) {
+    const m = midOf(t)
+    if (!t.plan || ex.bits[cellIndex(ex, m.x, m.z)] !== 1) continue
+    const w = planWaypoints(t.plan), step = Math.max(1, Math.round(every / TUNING.trains.planStep))
+    for (let i = 0; i < w.length; i += step) if (w[i]!.t >= st.clock) out.push([w[i]!.x, w[i]!.z])
+  }
+  return out
+}
+
+/** The stats for the debug line. */
+export function trainStats(st: TrainsState): string {
+  const c = census(st), horizon = horizonSeconds()
+  return `trains ${st.trains.map((t) => `${t.kind} (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) -> (${t.wx.toFixed(0)}, ${t.wz.toFixed(0)}) plan ${t.plan ? `${t.plan.pts.length / 4} pts` : t.job ? '...' : 'none'}`).join('; ')} (horizon ${horizon.toFixed(0)} s); runners ${st.runners.map((r) => `v${r.vi}:${['dock', 'load', 'out', 'along', 'back', 'unload'][r.ph]}`).join(' ')}; people waiting ${c.waiting}, runner ${c.runner}, train ${c.train}, hopping ${c.hopping}`
+}
+
+// ---------- the trains are solid for the player's ship ----------
+
+/** The pool of circles handed out each tick (grown once, then reused: no allocation per tick). */
+const POOL: Collider[] = []
+const SCRATCH = { x: 0, z: 0, dx: 0, dz: 0 }
+
+/** Puts the circles of the cars near (px, pz) (within `collideRange` m of it) into `out` as moving colliders (kind 'ship', with the train's velocity, like the traders' hulls: `moving` false = frozen time, no velocity). Each car is several discs as wide as the car's real footprint (0.9 x its half width, spaced so that they overlap). The trains NEVER yield: the ship is the one the collision resolver pushes out. Returns how many were added. */
+export function trainColliders(st: TrainsState, px: number, pz: number, out: Collider[], moving = true): number {
+  const K = TUNING.trains
+  let n = 0
+  for (const t of st.trains) {
+    if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > K.collideRange + trainLength(t.kind)) continue
+    for (const c of carOffsets(t.kind)) {
+      const r = MODEL_FOOTPRINTS[c.model]!.size[0] / 2 * K.scale * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r)))
+      for (let j = 0; j < m; j++) {
+        bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, SCRATCH)
+        if (Math.hypot(SCRATCH.x - px, SCRATCH.z - pz) > K.collideRange) continue
+        const o = POOL[n] ?? (POOL[n] = { x: 0, z: 0, r: 0, kind: 'ship', vx: 0, vz: 0 })
+        o.x = SCRATCH.x; o.z = SCRATCH.z; o.r = r; o.vx = moving ? SCRATCH.dx * K.cruise : 0; o.vz = moving ? SCRATCH.dz * K.cruise : 0
+        out.push(o)
+        n++
+      }
+    }
+  }
+  return n
+}
+
+// ---------- saving ----------
+
+export const trainsKey = (seed: number): string => `shifting-sands:trains:v3:seed${seed}`
+
+export function encodeTrains(st: TrainsState): string {
+  const r3 = (v: number): number => +v.toFixed(3)
+  return JSON.stringify({
+    v: 3, key: st.key, clock: r3(st.clock),
+    trains: st.trains.map((t) => [t.kind === 'passenger' ? 0 : 1, r3(t.x), r3(t.z), +t.h.toFixed(5), +t.omega.toFixed(5), t.tick, t.rng, r3(t.wx), r3(t.wz), r3(t.age), r3(t.blockedT), r3(t.trailAcc), t.trail.map(r3), r3(t.sink), t.sinkDir]),
+    runners: st.runners.map((r) => [r.vi, r.ph, r3(r.x), r3(r.z), r3(r.heading), r3(r.v), r3(r.t), r3(r.wait), r.rng, r.btr, r3(r.bt), r3(r.dep), r.sd]),
+    pass: st.pass.map((p) => [p.loc, p.at, p.dest, p.tr, p.to, r3(p.d), r3(p.t), p.rng, p.model]),
+  })
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/** A saved state, or undefined for anything missing, malformed, of another version, or of another world (`key`). */
+export function decodeTrains(text: string | null | undefined, ctx: TrainCtx): TrainsState | undefined {
+  if (!text) return undefined
+  try {
+    const a = JSON.parse(text) as { v?: unknown; key?: unknown; clock?: unknown; trains?: unknown; runners?: unknown; pass?: unknown }
+    const n = ctx.world.villages.length
+    if (a.v !== 3 || a.key !== stateKey(ctx) || !isNum(a.clock) || a.clock < 0 || !Array.isArray(a.trains) || !Array.isArray(a.runners) || !Array.isArray(a.pass) || a.trains.length !== 2 || a.runners.length !== n || a.pass.length !== TUNING.trains.passengers) return undefined
+    const lim = TUNING.world.size
+    const trains: Train[] = []
+    for (const r of a.trains as unknown[]) {
+      if (!Array.isArray(r) || r.length !== 15 || !r.slice(0, 12).every(isNum) || !isNum(r[13]) || !isNum(r[14]) || r[13] < 0 || r[13] > 1 || ![-1, 0, 1].includes(r[14]) || !Array.isArray(r[12]) || !(r[12] as unknown[]).every(isNum) || (r[12] as number[]).length % 2 !== 0 || (r[12] as number[]).length > 400) return undefined
+      const [k, x, z, h, omega, tick, rng, wx, wz, age, blockedT, trailAcc] = r as number[]
+      if ((k !== 0 && k !== 1) || Math.abs(x!) > lim || Math.abs(z!) > lim || Math.abs(wx!) > lim * 2 || Math.abs(wz!) > lim * 2 || age! < 0 || blockedT! < 0 || trailAcc! < 0 || tick! < 0 || rng! <= 0 || rng! > 4294967295) return undefined
+      trains.push({ kind: k === 0 ? 'passenger' : 'cargo', x: x!, z: z!, h: h!, omega: omega!, tick: tick!, rng: rng! >>> 0, wx: wx!, wz: wz!, age: age!, blockedT: blockedT!, trail: r[12] as number[], trailAcc: trailAcc!, sink: r[13] as number, sinkDir: r[14] as -1 | 0 | 1, replan: true })
+    }
+    const runners: Runner[] = []
+    for (const r of a.runners as unknown[]) {
+      if (!Array.isArray(r) || r.length !== 13 || !r.every(isNum)) return undefined
+      const [vi, ph, x, z, heading, v, t, wait, rng, btr, bt, dep, sd] = r as number[]
+      if (vi! < 0 || vi! >= n || ![0, 1, 2, 3, 4, 5].includes(ph!) || v! < 0 || t! < 0 || wait! < 0 || rng! <= 0 || rng! > 4294967295 || ![-1, 0, 1].includes(btr!) || ((ph === 2 || ph === 3) && btr! < 0) || (sd !== 1 && sd !== -1)) return undefined
+      runners.push({ vi: vi!, ph: ph as RunnerPhase, x: x!, z: z!, heading: heading!, v: v!, t: t!, wait: wait!, rng: rng! >>> 0, btr: btr!, bt: bt!, dep: dep!, sd: sd as 1 | -1 })
+    }
+    if (new Set(runners.map((r) => r.vi)).size !== runners.length) return undefined
+    const pass: Person[] = []
+    for (const r of a.pass as unknown[]) {
+      if (!Array.isArray(r) || r.length !== 9 || !r.slice(0, 8).every(isNum) || typeof r[8] !== 'string') return undefined
+      const [loc, at, dest, tr, to, d, t, rng] = r as number[]
+      if (![0, 1, 2, 3].includes(loc!) || at! < 0 || at! >= n || dest! < 0 || dest! >= n || ![0, 1].includes(tr!) || ![0, 1, 2].includes(to!) || d! < 0 || t! < 0 || rng! <= 0 || rng! > 4294967295 || !CIVILIANS.includes(r[8])) return undefined
+      pass.push({ loc: loc as 0 | 1 | 2 | 3, at: at!, dest: dest!, tr: tr!, to: to as 0 | 1 | 2, d: d!, t: t!, rng: rng! >>> 0, model: r[8] })
+    }
+    return { v: 3, key: stateKey(ctx), clock: a.clock, trains, runners, pass }
+  } catch {
+    return undefined
+  }
+}
+
+// ---------- the scenes (src/sim/testScenes.ts) ----------
+
+/** Puts the head of a train at (x, z) heading `h` with a straight trail behind it and a whim `ahead` m straight on (the first clear one at `ahead` or shorter, else a random whim). */
+export function placeTrain(ctx: TrainCtx, t: Train, x: number, z: number, h: number, ahead = 700): void {
+  place(t, x, z, h)
+  t.omega = 0; t.tick = 0; t.age = 0
+  for (let a = ahead; a >= 150; a -= 100) {
+    const wx = x - Math.sin(h) * a, wz = z - Math.cos(h) * a
+    if (!blockedAt(ctx, wx, wz, checkRadius())) { t.wx = wx; t.wz = wz; t.replan = true; return }
+  }
+  pickWhim(ctx, t)
+}
+/** Is the road straight ahead of (x, z, h) clear for the whole look-ahead? */
+export const roadClear = (ctx: TrainCtx, x: number, z: number, h: number): boolean => !blockedAt(ctx, x, z, checkRadius()) && freeAlong(ctx, x, z, h, 0).free >= TUNING.trains.lookAhead && tailClear(ctx, x, z, h)

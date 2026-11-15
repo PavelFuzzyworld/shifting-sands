@@ -31,7 +31,7 @@ const KEYS: Record<string, string> = {
   key_arrows_horizontal: 'keyboard_arrows_horizontal.png', key_shift: 'keyboard_shift.png', key_space: 'keyboard_space.png',
   key_minus: 'keyboard_minus.png', key_equals: 'keyboard_equals.png', mouse_scroll: 'mouse_scroll_vertical.png', mouse_drag: 'mouse_left.png',
   key_bracket_open: 'keyboard_bracket_open.png', key_bracket_close: 'keyboard_bracket_close.png',
-  key_i: 'keyboard_i.png', key_c: 'keyboard_c.png', key_b: 'keyboard_b.png', key_l: 'keyboard_l.png', key_x: 'keyboard_x.png', key_n: 'keyboard_n.png', key_m: 'keyboard_m.png', key_v: 'keyboard_v.png', key_comma: 'keyboard_comma.png', key_arrow_up: 'keyboard_arrows_up.png', key_arrow_down: 'keyboard_arrows_down.png', key_tilde: 'keyboard_tilde.png', key_r: 'keyboard_r.png', key_period: 'keyboard_period.png', key_p: 'keyboard_p.png', key_e: 'keyboard_e.png',
+  key_i: 'keyboard_i.png', key_c: 'keyboard_c.png', key_b: 'keyboard_b.png', key_l: 'keyboard_l.png', key_x: 'keyboard_x.png', key_z: 'keyboard_z.png', key_n: 'keyboard_n.png', key_m: 'keyboard_m.png', key_v: 'keyboard_v.png', key_comma: 'keyboard_comma.png', key_arrow_up: 'keyboard_arrows_up.png', key_arrow_down: 'keyboard_arrows_down.png', key_tilde: 'keyboard_tilde.png', key_r: 'keyboard_r.png', key_period: 'keyboard_period.png', key_p: 'keyboard_p.png', key_e: 'keyboard_e.png',
 }
 
 /** The controller drawings, in public/assets/controller-art/. */

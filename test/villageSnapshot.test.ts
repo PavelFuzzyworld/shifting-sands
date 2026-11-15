@@ -12,8 +12,9 @@ const fnv = (s: string): string => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0
   return h.toString(16)
 }
-const BASE_HASHES: Record<number, string> = { 1: '3a7ef4c5', 2: '3b436931', 3: 'eda29933', 4: 'ec8c8b54', 5: '2280329c', 6: '9d573885', 7: 'e7d841ed', 8: '12c91853' }
-const BASE_COUNTS: Record<number, [number, number, number]> = { 1: [104, 77, 9], 2: [100, 75, 9], 3: [104, 77, 9], 4: [102, 76, 9], 5: [104, 77, 9], 6: [104, 77, 9], 7: [102, 76, 9], 8: [102, 76, 9] } // placements, colliders, lanterns
+// 2026-11-14 re-baseline (deliberate, Pavel: the loose props outside the walls blocked ships and did nothing): the barrels, crate and chest beside the pier are gone (5 fewer base placements and colliders). The home pier, dock, gate, houses and berth are unchanged (checked: the first-dock placements and the `dock`/`berth` fields are the same values).
+const BASE_HASHES: Record<number, string> = { 1: '8b4bc232', 2: '1a9bd01a', 3: '339f9b56', 4: 'd40b3360', 5: '17e87a78', 6: '212887b5', 7: 'e44aff71', 8: '5af2a345' }
+const BASE_COUNTS: Record<number, [number, number, number]> = { 1: [99, 72, 9], 2: [95, 70, 9], 3: [99, 72, 9], 4: [97, 71, 9], 5: [99, 72, 9], 6: [99, 72, 9], 7: [97, 71, 9], 8: [97, 71, 9] } // placements, colliders, lanterns
 
 const hashOf = (seed: number): string => {
   const v = layoutVillage(seed)
@@ -23,7 +24,20 @@ const hashOf = (seed: number): string => {
 
 describe('village base layout snapshot', () => {
   it('seeds 1-8 are unchanged', () => {
-    if (process.env.SNAP) console.log('SNAP', JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8].map((s) => { const v = layoutVillage(s); return [v.placements.length, v.colliders.length, v.lanterns.length] })))
+    if (process.env.SNAP) console.log('SNAPH', JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8].map(hashOf))), console.log('SNAP', JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8].map((s) => { const v = layoutVillage(s); return [v.placements.length, v.colliders.length, v.lanterns.length] })))
     for (let s = 1; s <= 8; s++) expect(hashOf(s), `seed ${s}`).toBe(BASE_HASHES[s])
+  })
+})
+
+// The dock slots (2026-11-14, three docks per village): the docks list (moor points, pier ends, berths) and every pier / flag placement, pinned for seeds 1-8. The home pier's pieces are the same as before the slots existed.
+const dockHashOf = (seed: number): string => {
+  const v = layoutVillage(seed)
+  return fnv(JSON.stringify([v.docks, v.placements.filter((p) => /platform-dock|flag-high/.test(p.model))]))
+}
+const DOCK_HASHES: Record<number, string> = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((k) => [k, '131df578'])) // (the piers do not depend on the seed: same hash for every seed)
+describe('village dock slots snapshot', () => {
+  it('seeds 1-8 are unchanged', () => {
+    if (process.env.SNAP) console.log('SNAPD', JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8].map(dockHashOf)))
+    for (let s = 1; s <= 8; s++) expect(dockHashOf(s), `seed ${s}`).toBe(DOCK_HASHES[s])
   })
 })

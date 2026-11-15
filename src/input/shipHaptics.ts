@@ -10,13 +10,19 @@ export interface ShipFeel { sand: Level; slide: Level; brake: Level; boost: Leve
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 
-export function shipFeel(s: ShipState, brake: number, seed: number, boost = 0): ShipFeel {
-  const H = TUNING.haptics
+/** Speed, sideways speed and ground roughness (0 flat .. 1 on a steep face): what the rumble and the sound (src/audio/mix.ts) both read. */
+export function shipMotion(s: ShipState, seed: number): { speed: number; slip: number; rough: number } {
   const speed = speedOf(s)
   const [rx, rz] = right(s.heading)
   const slip = Math.abs(s.vx * rx + s.vz * rz)
   const [gx, gz] = gradientAt(seed, s.x, s.z)
-  const rough = Math.min(1, Math.hypot(gx, gz) / 0.3) // 0 flat .. 1 on a steep face
+  const rough = Math.min(1, Math.hypot(gx, gz) / 0.3)
+  return { speed, slip, rough }
+}
+
+export function shipFeel(s: ShipState, brake: number, seed: number, boost = 0): ShipFeel {
+  const H = TUNING.haptics
+  const { speed, slip, rough } = shipMotion(s, seed)
   return {
     // A hiss on the high-frequency motor: nothing at rest, growing with speed, rougher on slopes.
     sand: { strong: 0, weak: clamp01((speed / 16) * H.sand * (0.6 + 0.6 * rough)) },

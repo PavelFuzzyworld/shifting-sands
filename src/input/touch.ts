@@ -5,18 +5,21 @@
 //   steer    : floating stick: a finger landing in the left 40 % of the screen (below the top 25 %) sets the centre; x only, radius 60, dead zone 0.08.
 //   throttle : a vertical lever on the right edge. Above the notch = throttle 0..1 and STICKY (stays where you left it); below the notch = brake 0..1, springs back to 0.
 //   camera   : a finger on any free area drags the camera; two free fingers pinch-zoom (fingers owned by the stick or lever do not count).
-//   buttons  : Pause (top left), Map (top right; on the map screen the same place is the X that closes it).
-//   interact : the ABOARD button, one button size directly above the lever, right-aligned with it; only while someone is in reach (TouchState.interactOn). A tap = Ctl 'interact'.
+//   buttons  : Pause (top left), Map (top right; on the map screen the same place is the X that closes it, with the WP waypoint button left of it).
+//   map tap  : a single finger that lands and lifts on the map without moving (tapSlop) is a TAP (TouchOut.mapTap): the game moves the map cursor there (a second tap on the cursor sets the waypoint).
+//   interact : the ABOARD / DOCK / HOME button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302).
+//   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
+//   dock     : while the ship lies at a dock: Pause, Map and Help keep their buttons, any other finger is a tap on the village menu (TouchOut.menuTap).
 //   minimap  : a round disc beside Pause (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
 // Every finger gets ONE role at pointerdown (hit-test order: button, lever, steer zone, look) until it lifts or is cancelled.
 import type { Ctl } from './controlMode.ts'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
-export type TouchMode = 'play' | 'map' | 'menu'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'resetCamera' | 'lanterns' | 'rumble' | 'help' | 'minimap' | 'interact'
+export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'skip'
 /** The top-right buttons, rightmost first. */
-export const TOP_ROW: readonly ButtonId[] = ['map', 'resetCamera', 'lanterns', 'rumble', 'help']
+export const TOP_ROW: readonly ButtonId[] = ['map', 'resetCamera', 'lanterns', 'help']
 
 /** Sizes in CSS pixels. */
 export const TOUCH = { tapSlop: 14, button: 56, margin: 12, leverW: 70, leverH: 220, notch: 0.78, steerRadius: 60, steerDead: 0.08, steerZone: 0.4, steerTop: 0.25, minTarget: 44, minimap: 140 } as const
@@ -33,12 +36,14 @@ export interface TouchLayout {
   pause: Rect
   map: Rect
   mapClose: Rect
+  /** The map screen's WP button (Ctl 'waypoint'): left of the X. Not in `buttons`. */
+  waypoint: Rect
   /** The minimap's square (the disc is inscribed); a tap on it is a button press while the minimap is on. Not in `buttons` (it can be switched off). */
   minimap: Rect
   /** The ABOARD button (Ctl 'interact'): directly above the lever, right-aligned, outside it. Not in `buttons` (it only exists while someone is in reach). */
   interact: Rect
-  /** Pause, and the top-right row (map, resetCamera, lanterns, rumble, help; mapClose = map's place). */
-  buttons: Record<Exclude<ButtonId, 'mapClose' | 'minimap' | 'interact'>, Rect>
+  /** Pause, and the top-right row (map, resetCamera, lanterns, help; mapClose = map's place). */
+  buttons: Record<Exclude<ButtonId, 'mapClose' | 'waypoint' | 'minimap' | 'interact' | 'skip'>, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
   buttonSize: number
@@ -75,7 +80,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const lever: Rect = { x: right - M * 0.67 - TOUCH.leverW * scale, y: bottom - M - leverH, w: TOUCH.leverW * scale, h: leverH }
   const interact: Rect = { x: lever.x + lever.w - B, y: lever.y - 6 * scale - B, w: B, h: B }
   const btn = {} as TouchLayout['buttons']
-  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'minimap' && id !== 'interact') btn[id] = rects[i]! })
+  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'waypoint' && id !== 'minimap' && id !== 'interact' && id !== 'skip') btn[id] = rects[i]! })
   btn.pause = { x: safe.x + M, y: safe.y + M, w: B, h: B }
   // The minimap: beside Pause, left of the clock (side 140, at most 36 % of the safe height); if that leaves under 88 CSS px (a narrow screen) it goes below the top rows instead.
   const clockX = w / 2 - 65 * scale
@@ -85,7 +90,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
     lever, notchY: lever.y + lever.h * TOUCH.notch,
-    pause: btn.pause, map: btn.map, mapClose: btn.map, minimap: { x: mx, y: my, w: D, h: D }, interact, buttons: btn, rows, buttonSize: size,
+    pause: btn.pause, map: btn.map, mapClose: btn.map, waypoint: { x: btn.map.x - B - 8 * scale, y: btn.map.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, buttons: btn, rows, buttonSize: size,
   }
 }
 
@@ -102,7 +107,7 @@ export function touchHud(l: TouchLayout): { clock: Rect; speed: Rect; speedCx: n
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
 
 type Role = 'steer' | 'lever' | 'look' | 'button' | 'menu'
-interface Finger { role: Role; x: number; y: number; ox: number; oy: number; button?: ButtonId }
+interface Finger { role: Role; x: number; y: number; ox: number; oy: number; button?: ButtonId; /** A second free finger was down at some point (a pinch: never a tap). */ multi?: boolean }
 
 export interface TouchState {
   mode: TouchMode
@@ -121,19 +126,27 @@ export interface TouchState {
   mapZoomY: number
   pressed: Ctl[]
   menuTap: { x: number; y: number } | null
+  /** Map screen: a tap since the last read (canvas pixels). */
+  mapTap: { x: number; y: number } | null
   /** The minimap is shown (the game sets it every frame): only then does it take taps. */
   minimapOn: boolean
   /** Someone is in reach to take aboard (the game sets it every frame): only then is the ABOARD button drawn and does it take taps. */
   interactOn: boolean
+  /** What the interact button says (the game sets it every frame): ABOARD (take a traveller), DOCK (hold to dock) or HOME (bring one home). */
+  interactLabel: 'ABOARD' | 'DOCK' | 'HOME'
+  /** 0..1: how far the dock hold has come (the game sets it every frame); the overlay draws a ring round the button. */
+  holdProgress: number
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, minimapOn: true, interactOn: false })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', resetCamera: 'resetCamera', lanterns: 'lanterns', rumble: 'rumble', help: 'controls', minimap: 'minimap', interact: 'interact' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', skip: 'skip' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
-  if (s.mode === 'map') return [['mapClose', l.mapClose]]
-  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'minimap' | 'interact'>]] as [ButtonId, Rect])
+  if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
+  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['help', l.buttons.help]]
+  if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint]]
+  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'waypoint' | 'minimap' | 'interact' | 'skip'>]] as [ButtonId, Rect])
   if (s.minimapOn) out.push(['minimap', l.minimap])
   if (s.interactOn) out.push(['interact', l.interact])
   return out
@@ -166,10 +179,14 @@ export function pointerDown(s: TouchState, id: number, x: number, y: number, l: 
   if (s.mode === 'menu') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // a tap counts when the finger lifts, near where it landed
   const hit = buttonsFor(s, l).find(([, r]) => inside(r, x, y))
   if (hit) { s.fingers.set(id, { role: 'button', x, y, ox: x, oy: y, button: hit[0] }); return }
+  if (s.mode === 'dock') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // the village menu: a tap on a row
+  if (s.mode === 'cinematic') return // controls are off: nothing else takes a finger
   const has = (role: Role): boolean => [...s.fingers.values()].some((f) => f.role === role)
   if (s.mode === 'play' && !has('lever') && inside(l.lever, x, y)) { s.fingers.set(id, { role: 'lever', x, y, ox: x, oy: y }); setLever(s, l, y); return }
   if (s.mode === 'play' && !has('steer') && inside(l.steerZone, x, y)) { s.fingers.set(id, { role: 'steer', x, y, ox: x, oy: y }); s.steer = 0; return } // only the first finger owns the stick; later ones in its zone turn the camera
-  s.fingers.set(id, { role: 'look', x, y, ox: x, oy: y })
+  const f: Finger = { role: 'look', x, y, ox: x, oy: y }
+  if (s.mode === 'map') for (const g of s.fingers.values()) if (g.role === 'look') { g.multi = true; f.multi = true }
+  s.fingers.set(id, f)
 }
 
 export function pointerMove(s: TouchState, id: number, x: number, y: number, l: TouchLayout): void {
@@ -201,6 +218,7 @@ export function pointerUp(s: TouchState, id: number, x: number, y: number, l: To
   if (f.role === 'lever') s.brake = 0 // the throttle is sticky, the brake springs back
   if (f.role === 'steer') s.steer = 0
   if (f.role === 'menu' && Math.hypot(x - f.ox, y - f.oy) <= TOUCH.tapSlop * l.scale) s.menuTap = { x: f.ox, y: f.oy }
+  if (f.role === 'look' && s.mode === 'map' && !f.multi && Math.hypot(x - f.ox, y - f.oy) <= TOUCH.tapSlop * l.scale) s.mapTap = { x: f.ox, y: f.oy }
   if (f.role === 'button' && f.button) {
     const r = buttonsFor(s, l).find(([b]) => b === f.button)?.[1]
     if (r && inside(r, x, y)) s.pressed.push(BUTTON_CTL[f.button])
@@ -236,15 +254,19 @@ export interface TouchOut {
   mapZoomY: number
   /** Pause menu: a tap since the last read (canvas pixels). */
   menuTap: { x: number; y: number } | null
+  /** Map screen: a tap since the last read (canvas pixels). */
+  mapTap: { x: number; y: number } | null
 }
 
 /** What the fingers did since the last call; clears the taps and the deltas (the continuous values stay). */
 export function consumeTouch(s: TouchState): TouchOut {
-  const o: TouchOut = { steer: s.steer, throttle: s.throttle, brake: s.brake, lookDx: s.lookDx, lookDy: s.lookDy, zoom: s.zoom, held: [], pressed: s.pressed, mapPanDx: s.mapPanDx, mapPanDy: s.mapPanDy, mapZoom: s.mapZoom, mapZoomX: s.mapZoomX, mapZoomY: s.mapZoomY, menuTap: s.menuTap }
+  const held: Ctl[] = [...s.fingers.values()].some((f) => f.role === 'button' && f.button === 'interact') ? ['interactHold'] : []
+  const o: TouchOut = { steer: s.steer, throttle: s.throttle, brake: s.brake, lookDx: s.lookDx, lookDy: s.lookDy, zoom: s.zoom, held, pressed: s.pressed, mapPanDx: s.mapPanDx, mapPanDy: s.mapPanDy, mapZoom: s.mapZoom, mapZoomX: s.mapZoomX, mapZoomY: s.mapZoomY, menuTap: s.menuTap, mapTap: s.mapTap }
   s.lookDx = s.lookDy = s.mapPanDx = s.mapPanDy = 0
   s.zoom = s.mapZoom = 1
   s.pressed = []
   s.menuTap = null
+  s.mapTap = null
   return o
 }
 

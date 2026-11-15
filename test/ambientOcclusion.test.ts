@@ -11,6 +11,6 @@ describe('ambient occlusion setting (Q232)', () => {
   it('steps through the modes both ways and wraps; junk parses to auto', () => {
     expect(AO_MODES).toEqual(['auto', 'on', 'off'])
     expect(stepAoMode('auto', 1)).toBe('on'); expect(stepAoMode('off', 1)).toBe('auto'); expect(stepAoMode('auto', -1)).toBe('off')
-    expect(parseAoMode('on')).toBe('on'); expect(parseAoMode(3)).toBe('auto'); expect(parseAoMode(undefined)).toBe('auto')
+    expect(parseAoMode('on')).toBe('on'); expect(parseAoMode(3)).toBe('off'); expect(parseAoMode(undefined)).toBe('off')
   })
 })

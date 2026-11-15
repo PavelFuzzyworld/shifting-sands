@@ -8,11 +8,12 @@ import { cellColors } from '../sim/mapView.ts'
 import type { Explored } from '../sim/explored.ts'
 import { ghostMarkStrength, insideDisc, needsSnapshot, positionLines, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
 import { TUNING } from '../sim/tuning.ts'
+import { miniIconGrow, type SizeClass } from '../sim/villageSpec.ts'
 import type { MapRoute } from './map.ts'
 
 export interface MiniPoint { x: number; z: number; heading: number }
 /** The parts that only change when a village is found (asked for only when a snapshot is redrawn). */
-export interface MiniData { villages: readonly { cx: number; cz: number }[]; routes: readonly MapRoute[] }
+export interface MiniData { villages: readonly { cx: number; cz: number; size?: SizeClass }[]; routes: readonly MapRoute[] }
 export interface MinimapArgs {
   rect: MinimapRect
   /** Never 'off' (the caller skips the call). */
@@ -33,7 +34,7 @@ export interface MinimapArgs {
   traders: readonly MiniPoint[]
   /** The world wind (m/s vector) when wind is on, else undefined. */
   wind?: { dx: number; dz: number }
-  /** The ghost ship (Q267) while it haunts the night: an eerie green glow, and at the rim a pointer when it is beyond the range (so it can be found). */
+  /** The ghost ship (Q267) while it haunts the night: an eerie white glow, and at the rim a pointer when it is beyond the range (so it can be found). */
   ghost?: { x: number; z: number; alpha: number }
   /** Stranded sailors waiting to be picked up: an orange dot with a white outline, only inside the disc (no rim pointer). */
   stranded?: readonly { x: number; z: number }[]
@@ -43,8 +44,16 @@ export interface MinimapArgs {
   outcrops?: readonly { x: number; z: number }[]
   /** The explored lighthouses (Q268): a small pale tower with a yellow lamp and rays, only inside the disc. */
   lighthouses?: readonly { x: number; z: number }[]
+  /** The Ridge Line's explored pieces and termini (Q260): a dark brown line, small dark squares at the stations, only inside the disc. */
+  rail?: { dots: readonly (readonly [number, number])[] }
+  /** The trains whose fog cell is explored (Q260): a small dark rectangle along the line (the express a little lighter), only inside the disc. */
+  trains?: readonly { x: number; z: number; dx: number; dz: number; kind: 'passenger' | 'cargo' }[]
+  /** The waypoint (2026-11-14): a cyan diamond with a pole inside the disc; beyond the range a small cyan arrow on the rim pointing at it. */
+  waypoint?: { x: number; z: number } | null
   /** The explored forest posts (Q289 slice C): a small green flag, only inside the disc. */
   forestPosts?: readonly { x: number; z: number }[]
+  /** The herds (light brown dots) and big cat groups (orange-red dots) whose fog cell has been explored (Q261), only inside the disc; they move, so the world map does not show them. */
+  animals?: readonly { kind: 'herd' | 'cat'; x: number; z: number }[]
 }
 
 const FOG_RGB = [18, 20, 26] as const
@@ -92,12 +101,14 @@ const arrow = (ctx: CanvasRenderingContext2D, x: number, y: number, dirX: number
   ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.stroke()
 }
 
-let villages: readonly { cx: number; cz: number }[] = [] // from the last snapshot (a found village redraws it)
+let villages: readonly { cx: number; cz: number; size?: SizeClass }[] = [] // from the last snapshot (a found village redraws it)
 
 /** A little house (white walls, red roof, no name) centred at (x, y) screen px: always upright, whatever way the map is turned (Pavel, 2026-11-13). */
-const house = (ctx: CanvasRenderingContext2D, x: number, y: number): void => {
+const house = (ctx: CanvasRenderingContext2D, x: number, y: number, grow = 0): void => {
   ctx.save()
   ctx.translate(x, y + 2)
+  const k = 1 + grow / 9 // (a city's house is a third bigger: Q300)
+  ctx.scale(k, k)
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5
   ctx.fillRect(-4.5, -2, 9, 7); ctx.strokeRect(-4.5, -2, 9, 7)
   ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(0, -8); ctx.lineTo(6, -2); ctx.closePath()
@@ -152,11 +163,27 @@ export function drawMinimap(a: MinimapArgs): void {
   ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke()
   for (const v of villages) { // upright houses on the turned map (not shown beyond the disc)
     const [mx, my] = worldToMini(v.cx, v.cz, a.ship.x, a.ship.z, theta, r, range)
-    if (Math.hypot(mx, my) < r - 8) house(ctx, cx + mx, cy + my)
+    if (Math.hypot(mx, my) < r - 8) house(ctx, cx + mx, cy + my, miniIconGrow(v.size))
   }
   for (const v of a.homeBound ?? []) { // a traveller of theirs is aboard (Q280)
     const [mx, my] = worldToMini(v.cx, v.cz, a.ship.x, a.ship.z, theta, r, range)
     if (Math.hypot(mx, my) < r - 8) strandedDot(ctx, cx + mx + 9, cy + my - 5)
+  }
+  if (a.rail?.dots.length || a.trains?.length) { // the explored trains' broadcast schedules (Q260) as faint dots, and the trains
+    ctx.fillStyle = 'rgba(70,44,24,0.7)'
+    for (const [x, z] of a.rail?.dots ?? []) {
+      const [mx, my] = worldToMini(x, z, a.ship.x, a.ship.z, theta, r, range)
+      if (!insideDisc(mx, my, r)) continue
+      ctx.beginPath(); ctx.arc(cx + mx, cy + my, 1.4, 0, Math.PI * 2); ctx.fill()
+    }
+    for (const t of a.trains ?? []) {
+      const [mx, my] = worldToMini(t.x, t.z, a.ship.x, a.ship.z, theta, r, range), [qx, qy] = worldToMini(t.x + t.dx * 8, t.z + t.dz * 8, a.ship.x, a.ship.z, theta, r, range)
+      if (!insideDisc(mx, my, r)) continue
+      ctx.save(); ctx.translate(cx + mx, cy + my); ctx.rotate(Math.atan2(qy - my, qx - mx))
+      ctx.fillStyle = t.kind === 'passenger' ? '#c9b48a' : '#4a3626'; ctx.strokeStyle = '#1a120a'; ctx.lineWidth = 1
+      ctx.fillRect(-5, -2, 10, 4); ctx.strokeRect(-5, -2, 10, 4)
+      ctx.restore()
+    }
   }
   // Trade ships (known routes) in range, then the player's arrow fixed at the centre.
   for (const t of a.traders) {
@@ -180,6 +207,11 @@ export function drawMinimap(a: MinimapArgs): void {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) forestPostMark(ctx, cx + mx, cy + my)
   }
+  for (const p of a.animals ?? []) {
+    const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) animalDot(ctx, cx + mx, cy + my, p.kind)
+  }
+  if (a.waypoint) waypointMark(ctx, cx, cy, r, worldToMini(a.waypoint.x, a.waypoint.z, a.ship.x, a.ship.z, theta, r, range))
   const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // the mark fades with the ghost (and is gone while it is invisible)
   if (a.ghost && gk > 0) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now, gk)
   arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, '#ffe640')
@@ -208,17 +240,31 @@ export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, s
   if (!withDisc) drawTextScreen(sd, vec2(cx, cy + r - 13), 13, white, 3, black, 'center')
 }
 
-/** The ghost ship's mark: a pulsing green glow with a pale core; beyond the disc the same mark sits on the rim in the ghost's direction (dimmer and smaller), so you can steer toward it. */
+/** The waypoint's mark: a cyan diamond on a pole inside the disc; beyond it a small cyan arrow on the rim in the waypoint's direction. */
+export function waypointMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number]): void {
+  const d = Math.hypot(mx, my)
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#06201a'; ctx.fillStyle = '#40ffcc'
+  if (d <= r - 8) {
+    const x = cx + mx, y = cy + my
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 9); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(x, y - 15); ctx.lineTo(x + 5, y - 9.5); ctx.lineTo(x, y - 4); ctx.lineTo(x - 5, y - 9.5); ctx.closePath(); ctx.fill(); ctx.stroke()
+    return
+  }
+  const ux = mx / d, uy = my / d, bx = cx + ux * (r - 9), by = cy + uy * (r - 9), nx = -uy, ny = ux // the arrow's tip points outward, along the direction
+  ctx.beginPath(); ctx.moveTo(bx + ux * 7, by + uy * 7); ctx.lineTo(bx - ux * 3 + nx * 6, by - uy * 3 + ny * 6); ctx.lineTo(bx - ux * 3 - nx * 6, by - uy * 3 - ny * 6); ctx.closePath(); ctx.fill(); ctx.stroke()
+}
+
+/** The ghost ship's mark: a pulsing white glow with a pale core; beyond the disc the same mark sits on the rim in the ghost's direction (dimmer and smaller), so you can steer toward it. */
 function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number], now: number, strength: number): void {
   const d = Math.hypot(mx, my), inside = d <= r - 8, k = inside ? 1 : (r - 8) / Math.max(d, 1e-6)
   const x = cx + mx * k, y = cy + my * k, pulse = 0.75 + 0.25 * Math.sin(now * 3.1), size = (inside ? 19 : 15) * (0.9 + 0.2 * pulse) * (0.5 + 0.5 * strength), a = (inside ? 1 : 0.7) * pulse * strength
   const g = ctx.createRadialGradient(x, y, 0, x, y, size)
-  g.addColorStop(0, `rgba(190,255,225,${0.95 * a})`)
-  g.addColorStop(0.3, `rgba(90,255,190,${0.65 * a})`)
-  g.addColorStop(1, 'rgba(40,255,160,0)')
+  g.addColorStop(0, `rgba(255,255,255,${0.95 * a})`)
+  g.addColorStop(0.3, `rgba(225,235,255,${0.65 * a})`)
+  g.addColorStop(1, 'rgba(200,215,255,0)')
   ctx.fillStyle = g
   ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill()
-  ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fillStyle = `rgba(235,255,245,${a})`; ctx.fill()
+  ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fill()
 }
 
 /** A rock village (Q286 slice C): a little two-tier terracotta block with a dark outline. */
@@ -229,6 +275,12 @@ export function outcropMark(ctx: CanvasRenderingContext2D, x: number, y: number)
   ctx.beginPath(); ctx.rect(x - 3.5, y - 6, 7, 4); ctx.fill(); ctx.stroke()
 }
 
+/** A herd (light brown) or a big cat group (orange-red) as a small dot with a dark outline (Q261). */
+export function animalDot(ctx: CanvasRenderingContext2D, x: number, y: number, kind: 'herd' | 'cat'): void {
+  ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2)
+  ctx.fillStyle = kind === 'herd' ? '#c9a46b' : '#e2552b'; ctx.fill()
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(30,20,10,0.8)'; ctx.stroke()
+}
 /** A lighthouse (Q268): a little pale tapering tower with a dark outline, a yellow lamp on top and two short rays. */
 export function lighthouseMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a2418'; ctx.fillStyle = '#f2ead6'

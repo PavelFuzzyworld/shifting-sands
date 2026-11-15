@@ -25,15 +25,15 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l1', label: 'Debug mode (hold)', works: true },
   { slot: 'share', label: 'Debug info (with L1)', works: true },
   { slot: 'dpad', label: 'Zoom (up/down), lanterns (left), minimap (right)', works: true },
-  { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
+  { slot: 'lstick', label: 'Steer (touchpad press: world map, where it moves the cursor)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Reset camera behind the ship', works: true },
-  { slot: 'options', label: 'Pause menu (D-pad, Cross; Circle resumes)', works: true },
+  { slot: 'options', label: 'Pause menu: sound, rumble (0 % = off), settings (Circle resumes)', works: true },
   { slot: 'north', label: 'Show / hide this panel', works: true },
-  { slot: 'east', label: 'Rumble off / on', works: true },
+  { slot: 'east', label: 'Not used while sailing (Circle closes the map and the pause menu; rumble is stopped in the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: take aboard / bring home a stranded traveller (stop close)', works: true },
-  { slot: 'rstick', label: 'Look around (click: show / hide this panel)', works: true },
+  { slot: 'south', label: 'Interact: take a traveller aboard; HOLD 2 s near a village dock to dock (go slow); bring one home where no dock is free', works: true },
+  { slot: 'rstick', label: 'Look around (click R3: minimap north up / heading up)', works: true },
 ]
 
 /** While the pause menu is open these slots mean something else (the controls panel shows this list then). */
@@ -44,6 +44,42 @@ const PAUSED_ROWS: Partial<Record<PadSlot, PadControl>> = {
   options: { slot: 'options', label: 'Pause menu: resume', works: true },
 }
 export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => PAUSED_ROWS[c.slot] ?? c)
+
+/** While the ship docks or leaves (Q302; the panel itself is hidden then, this list is for the README and tests): the controls are off, only Skip and Pause work. */
+const CINEMATIC_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  east: { slot: 'east', label: 'Skip the docking / leaving scene', works: true },
+  options: { slot: 'options', label: 'Pause menu', works: true },
+  dpad: { slot: 'dpad', label: 'Docking: controls are off', works: true },
+  south: { slot: 'south', label: 'Docking: controls are off', works: true },
+  lstick: { slot: 'lstick', label: 'Docking: steering is off', works: true },
+  r2: { slot: 'r2', label: 'Docking: throttle is off', works: true },
+  l2: { slot: 'l2', label: 'Docking: brake is off', works: true },
+}
+export const PAD_CINEMATIC_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => CINEMATIC_ROWS[c.slot] ?? c)
+
+/** While the ship lies at a dock (Q302): the village menu owns the D-pad and the face buttons. */
+const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  dpad: { slot: 'dpad', label: 'Village menu: select (up / down)', works: true },
+  south: { slot: 'south', label: 'Village menu: choose', works: true },
+  east: { slot: 'east', label: 'Village menu: go to Undock (then choose it)', works: true },
+  options: { slot: 'options', label: 'Pause menu', works: true },
+  lstick: { slot: 'lstick', label: 'Docked: steering is off (choose Undock; touchpad: world map)', works: true },
+}
+export const PAD_DOCK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => DOCK_ROWS[c.slot] ?? c)
+
+/** The docking scene's and the village menu's hint lines on the keyboard (a pad shows the lists above; touch has its SKIP button and taps). */
+export const KEY_CINEMATIC_CONTROLS: readonly MapControl[] = [
+  { keys: 'Backspace', label: 'skip the scene' },
+  { keys: 'P', label: 'pause' },
+]
+export const KEY_DOCK_CONTROLS: readonly MapControl[] = [
+  { keys: 'Up / Down (W / S)', label: 'select' },
+  { keys: 'Enter / Space', label: 'choose' },
+  { keys: 'Backspace', label: 'go to Undock' },
+  { keys: 'P', label: 'pause' },
+]
+export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
+export const dockFooter = (): string => KEY_DOCK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
 /** While the performance report panel is open (opened from the pause menu): the pad's face buttons act on it. */
 const REPORT_ROWS: Partial<Record<PadSlot, PadControl>> = {
@@ -75,7 +111,7 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
   { slot: 'east', label: 'Time of day forward (hold)', works: true },
-  { slot: 'dpad', label: 'Previous / next scene (left / right); perf test burn 0 / 8 / 16 / 32 ms (up)', works: true },
+  { slot: 'dpad', label: 'Previous / next scene (left / right); perf test burn 0 / 8 / 16 / 32 ms (up); dust live / 0 / 0.5 / 1 (down)', works: true },
   { slot: 'share', label: 'Debug info', works: true },
 ]
 
@@ -92,18 +128,27 @@ export const menuFooter = (): string => KEY_MENU_CONTROLS.map((c) => `${c.keys}:
 export interface MapControl { keys: string; label: string }
 export const PAD_MAP_CONTROLS: readonly MapControl[] = [
   { keys: 'Circle / touchpad', label: 'close' },
+  { keys: 'left stick', label: 'move cursor' },
   { keys: 'right stick', label: 'pan' },
   { keys: 'D-pad up / down', label: 'zoom' },
+  { keys: 'Cross', label: 'waypoint here (again: remove)' },
+  { keys: 'Square', label: 'clear waypoint' },
 ]
 export const KEY_MAP_CONTROLS: readonly MapControl[] = [
   { keys: 'M / Backspace', label: 'close' },
+  { keys: 'W A S D', label: 'move cursor (or click)' },
   { keys: 'arrows', label: 'pan' },
   { keys: '- / =', label: 'zoom' },
+  { keys: 'Enter / Space', label: 'waypoint here (click the cursor again: same; again: remove)' },
+  { keys: 'Delete / X', label: 'clear waypoint' },
 ]
 /** The map screen's footer in touch mode (no key or pad names). */
-export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close'
-/** The footer line of the map screen. */
-export const mapFooter = (pad: boolean): string => (pad ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS).map((c) => `${c.keys}: ${c.label}`).join('   ')
+export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
+/** The footer of the map screen (lines joined by a newline: the hints are many, so they are split over two lines). */
+export const mapFooter = (pad: boolean): string => {
+  const parts = (pad ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS).map((c) => `${c.keys}: ${c.label}`), half = Math.ceil(parts.length / 2)
+  return `${parts.slice(0, half).join('   ')}\n${parts.slice(half).join('   ')}`
+}
 
 export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_arrows_horizontal'], label: 'Steer', works: true },
@@ -113,13 +158,13 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['mouse_drag'], label: 'Drag with the mouse: orbit the camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
   { glyphs: ['key_tilde'], label: 'Debug mode (hold: the keys change, see Debug)', works: true },
-  { glyphs: ['key_p'], label: 'Pause menu (arrows / W S A D, Enter; P resumes)', works: true },
-  { glyphs: ['key_m'], label: 'World map (M or Backspace closes it)', works: true },
+  { glyphs: ['key_p'], label: 'Pause menu: sound, rumble (0 % = off)', works: true },
+  { glyphs: ['key_m'], label: 'World map (M closes): W A S D cursor, Enter waypoint', works: true },
   { glyphs: ['key_c'], label: 'Show / hide this panel', works: true },
-  { glyphs: ['key_x'], label: 'Rumble off / on', works: true },
+  { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_e'], label: 'Take aboard / bring home a traveller (E or Enter)', works: true },
+  { glyphs: ['key_e'], label: 'Take aboard a traveller; HOLD at a village dock to dock; bring one home (E or Enter)', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -132,28 +177,35 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold)', works: true },
   { glyphs: ['key_i'], label: 'Debug info', works: true },
   { glyphs: [], label: 'U: performance test burn 0 / 8 / 16 / 32 ms a frame (cycles)', works: true },
+  { glyphs: [], label: 'H: dust live / clear / half / thick (cycles)', works: true },
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
-export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'resetCamera' | 'lanterns' | 'rumble' | 'help' | 'minimap' | 'interact'
+export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact'
 /** The touch route of every game action (Q251; every `Actions` field has a row, a test pins that) plus the touch-only settings (tilt, fullscreen). `short` = the callout text. */
 export interface TouchControl { action: keyof Actions | 'tilt' | 'fullscreen'; gesture: string; label: string; short: string; target?: TouchTarget; works: boolean }
 export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'mode', gesture: 'automatic', label: 'Play, debug, map and pause screens follow what is open (debug mode: planned, stage 3)', short: '', works: true },
   { action: 'throttle', gesture: 'lever, right edge, above the notch', label: 'Throttle: slide the lever up; it STAYS where you leave it (slide down to the notch for 0)', short: 'Throttle: slide up, it stays', target: 'lever', works: true },
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
-  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu (tap a row; left / right half of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
-  { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom)', short: 'Map', target: 'map', works: true },
+  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap the left half down to Off) and settings (tap a row; left / right half of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
+  { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
-  { action: 'interact', gesture: 'ABOARD / HOME button above the lever (only while someone is in reach)', label: 'Take a stranded traveller aboard, or bring one home at their village pier (stop close first; the button reads HOME there)', short: 'Aboard / home', target: 'interact', works: true },
-  { action: 'toggleRumble', gesture: 'Rumble button, top right row', label: 'Rumble and phone vibration off / on', short: 'Vibrate', target: 'rumble', works: true },
+  { action: 'interact', gesture: 'ABOARD / HOME button above the lever (only while someone is in reach)', label: 'Take a stranded traveller aboard (ABOARD), or bring one home at their village pier where no dock is free (HOME; stop close first)', short: 'Aboard / dock / home', target: 'interact', works: true },
+  { action: 'dockHold', gesture: 'HOLD the DOCK button above the lever (only near a free dock of a found village, slow)', label: 'Dock: hold the button about 2 s, the ring fills, then the ship docks itself', short: '', target: 'interact', works: true },
+  { action: 'skipCinematic', gesture: 'SKIP button, top right, while docking or leaving', label: 'Skip the docking / leaving scene', short: '', target: 'map', works: true },
+  { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village menu while docked: tap = select + choose (Undock leaves)', short: '', works: true },
+  { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (pad R3, key Z)', short: '', works: true },
+  { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
+  { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },
   { action: 'stepScene', gesture: 'debug toggle (planned: stage 3; the pause menu Scene row works now)', label: 'Previous / next test scene', short: '', works: false },
   { action: 'cycleBurn', gesture: 'debug toggle (planned: stage 3)', label: 'Performance test burn 0 / 8 / 16 / 32 ms a frame', short: '', works: false },
+  { action: 'cycleDust', gesture: 'debug toggle (planned: stage 3)', label: 'Dust live / 0 / 0.5 / 1', short: '', works: false },
   { action: 'scrub', gesture: 'debug toggle (planned: stage 3)', label: 'Time of day back / forward', short: '', works: false },
   { action: 'toggleFreeze', gesture: 'debug toggle (planned: stage 3)', label: 'Freeze / unfreeze time', short: '', works: false },
   { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Ludicrous speed', short: '', works: false },

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_NPC, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE } from '../src/sim/lanternLights.ts'
 import { newExplored, reveal } from '../src/sim/explored.ts'
-import { getIslands, islandProps } from '../src/sim/islands.ts'
-import { LIGHTHOUSE_PIECES, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
+import { getIslands, islandProps, MESA_MODELS } from '../src/sim/islands.ts'
+import { LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
 import { walkGraphOf } from '../src/sim/inhabitants.ts'
 import { MODEL_FOOTPRINTS, MODEL_TRIS } from '../src/sim/modelFootprints.ts'
 import { getOutcrops, outcropGround, outcropProps } from '../src/sim/outcrops.ts'
@@ -22,7 +22,7 @@ describe('lighthouses: placement', () => {
     expect(placeLighthouses(1)).not.toEqual(placeLighthouses(2))
     expect(getLighthouses(1)).toBe(getLighthouses(1)) // cached
   })
-  it('every seed 1-8 has 1 to count lighthouses, at least minApart metres apart, spires before outcrops', () => {
+  it('every seed 1-8 has 1 to count lighthouses, at least minApart metres apart, the broad tops (mesa, outcrop) before any spire, the biggest room first', () => {
     for (const s of SEEDS) {
       const list = getLighthouses(s)
       expect(list.length, `seed ${s}`).toBeGreaterThanOrEqual(1)
@@ -32,20 +32,27 @@ describe('lighthouses: placement', () => {
         for (const b of list.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z), `seed ${s}`).toBeGreaterThanOrEqual(K.minApart)
       })
       const sources = list.map((l) => l.source)
-      expect(sources, `seed ${s}`).toEqual([...sources].sort((a, b) => (a === 'spire' ? 0 : 1) - (b === 'spire' ? 0 : 1)))
+      expect(sources, `seed ${s}`).toEqual([...sources].sort((a, b) => (a === 'spire' ? 1 : 0) - (b === 'spire' ? 1 : 0)))
     }
   })
-  it('stands on the main spire of a spires island, or on an outcrop plateau', () => {
+  it('stands on a mesa top tier, on an outcrop plateau, or (last resort) on a wide enough spire', () => {
     for (const s of SEEDS) for (const l of getLighthouses(s)) {
       if (l.source === 'spire') {
         const isl = getIslands(s)[l.ref]!
         expect(isl.kind).toBe('spires')
         const main = islandProps(isl).find((p) => p.main)!
         expect(Math.hypot(main.x - l.x, main.z - l.z)).toBeLessThan(1e-9)
-        expect(Math.hypot(isl.x - l.x, isl.z - l.z)).toBeLessThan(isl.radius) // on the plateau
+        expect(spireTopRadius(main)).toBeGreaterThanOrEqual(towerHalf() + K.rimMargin)
+      } else if (l.source === 'mesa') {
+        const isl = getIslands(s)[l.ref]!
+        expect(isl.kind).toBe('mesa')
+        const site = mesaTowerSite(isl)!
+        expect(site).toMatchObject({ x: l.x, z: l.z })
+        expect(site.room, `seed ${s}`).toBeGreaterThanOrEqual(towerHalf() + K.rimMargin)
+        expect(l.baseY).toBeCloseTo(site.baseY, 9)
       } else {
         const o = getOutcrops(s)[l.ref]!
-        expect(outcropTowerSite(o)).toEqual({ x: l.x, z: l.z })
+        expect(outcropTowerSite(o)).toMatchObject({ x: l.x, z: l.z })
         expect(l.baseY).toBeCloseTo(outcropGround(o, l.x, l.z), 9)
         // the whole footprint (and its walking band) is flat plateau: no ramp, no edge
         const c = Math.cos(l.yaw), sn = Math.sin(l.yaw), h = towerHalf() + 0.4
@@ -54,25 +61,63 @@ describe('lighthouses: placement', () => {
       }
     }
   })
+  it('no site is a spire while any mesa or outcrop top can take a tower (seeds 1-30)', () => {
+    let broad = 0
+    for (let s = 1; s <= 30; s++) {
+      const list = getLighthouses(s), any = getIslands(s).some((i) => mesaTowerSite(i)) || getOutcrops(s).some((o) => outcropTowerSite(o))
+      if (any) { broad++; expect(list.length, `seed ${s}`).toBeGreaterThanOrEqual(1); expect(list[0]!.source, `seed ${s}`).not.toBe('spire') }
+    }
+    expect(broad).toBeGreaterThan(20)
+  })
+  it('a mesa tower stands well inside the top tier (footprint + rimMargin from every rim, clear of the river), on the top cubes\' floor within 1 m', () => {
+    let n = 0
+    for (let s = 1; s <= 30; s++) for (const l of getLighthouses(s).filter((q) => q.source === 'mesa')) {
+      const isl = getIslands(s)[l.ref]!, cubes = islandProps(isl).filter((p) => p.role === 'cliff' && p.tier !== undefined), N = Math.max(...cubes.map((p) => p.tier!)), top = cubes.filter((p) => p.tier === N), h = towerHalf()
+      const axis = ((Math.round(isl.approach / (Math.PI / 2)) % 4) + 4) % 4, fx = [1, 0, -1, 0][axis]!, fz = [0, 1, 0, -1][axis]!, rx = -fz, rz = fx
+      const uv = (x: number, z: number): [number, number] => [(x - isl.x) * rx + (z - isl.z) * rz, (x - isl.x) * fx + (z - isl.z) * fz]
+      const half = top[0]!.scale! / 2, us = top.map((p) => uv(p.x, p.z)[0]), vs = top.map((p) => uv(p.x, p.z)[1])
+      const [u, v] = uv(l.x, l.z)
+      expect(u - h, `seed ${s}`).toBeGreaterThanOrEqual(half + K.riverGap - 1e-9) // clear of the river tile (the middle column)
+      expect(Math.max(...us) + half - (u + h), `seed ${s}`).toBeGreaterThanOrEqual(K.rimMargin - 1e-9)
+      expect(Math.min(...vs) - half, `seed ${s}`).toBeLessThanOrEqual(v - h - K.rimMargin + 1e-9)
+      expect(Math.max(...vs) + half, `seed ${s}`).toBeGreaterThanOrEqual(v + h + K.rimMargin - 1e-9)
+      expect(Math.abs(l.baseY - (top[0]!.y! + top[0]!.scale!)), `seed ${s}`).toBeLessThan(1)
+      expect(l.baseY).toBeCloseTo(isl.height + N * TUNING.islands.cliffScale, 6)
+      // the real prop of layoutTile: tower base at the exact top height, no pine left under it
+      const T = TUNING.props.tile, t = layoutTile(s, Math.floor(l.x / T), Math.floor(l.z / T), placeVillages(s)), base = t.props.find((p) => p.model === 'tower-base')!
+      expect(base.y).toBe(l.baseY)
+      expect(t.props.some((p) => p.model === MESA_MODELS.pine && Math.abs(p.y - l.baseY) < 1 && nearTower(l, p.x, p.z, 1.5))).toBe(false)
+      n++
+    }
+    expect(n).toBeGreaterThan(5)
+  })
+  it('underMesaTower drops only a tier prop standing on the tower\'s own floor', () => {
+    const l = getLighthouses(3).find((q) => q.source === 'mesa') ?? getLighthouses(5).find((q) => q.source === 'mesa') ?? getLighthouses(1).find((q) => q.source === 'mesa')!
+    expect(l).toBeDefined()
+    const pine = { model: MESA_MODELS.pine, kind: 'kitDecor' as const, x: l.x, z: l.z, yaw: 0, role: 'tier' as const, y: l.baseY - 0.3 }
+    expect(underMesaTower([l], pine)).toBe(true)
+    expect(underMesaTower([l], { ...pine, x: l.x + 20 })).toBe(false)
+    expect(underMesaTower([l], { ...pine, y: l.baseY - 6 })).toBe(false)
+    expect(underMesaTower([l], { ...pine, role: 'wall' })).toBe(false)
+    expect(mesaTowers(l === undefined ? 1 : getLighthouses(1)[0] === l ? 1 : 3).every((q) => q.source === 'mesa')).toBe(true)
+  })
   it('count 0 gives none, count 1 keeps the first', () => {
     K.count = 0; resetLighthouseCache()
     expect(getLighthouses(1)).toEqual([])
     K.count = 1; resetLighthouseCache()
     expect(getLighthouses(1).length).toBe(1)
   })
-  it('the tower base stands within 1 m of the spire top less the sink (the real prop of layoutTile)', () => {
+  it('spireTop replays the bare-boulder branch of layoutTile (the last-resort spire site)', () => {
     let n = 0
     for (const s of SEEDS) {
       const centres = placeVillages(s), T = TUNING.props.tile
-      for (const l of getLighthouses(s).filter((q) => q.source === 'spire')) {
-        const t = layoutTile(s, Math.floor(l.x / T), Math.floor(l.z / T), centres)
-        const spire = t.props.find((p) => p.kind === 'kitRock' && p.x === l.x && p.z === l.z)!
-        expect(spire, `seed ${s}`).toBeDefined()
-        const top = spire.y + MODEL_FOOTPRINTS[spire.model]!.max[1] * (spire.scale ?? 1)
-        expect(spireTop(s, { model: spire.model, kind: 'kitRock', x: l.x, z: l.z, yaw: 0, scale: spire.scale })).toBeCloseTo(top, 6)
-        expect(Math.abs(l.baseY - (top - K.sink * towerHeight())), `seed ${s}`).toBeLessThan(1)
-        const base = t.props.find((p) => p.model === 'tower-base')!
-        expect(base.y).toBe(l.baseY)
+      for (const isl of getIslands(s).filter((i) => i.kind === 'spires')) {
+        const main = islandProps(isl).find((p) => p.main)
+        if (!main) continue
+        const t = layoutTile(s, Math.floor(main.x / T), Math.floor(main.z / T), centres)
+        const spire = t.props.find((p) => p.kind === 'kitRock' && p.x === main.x && p.z === main.z)
+        if (!spire) continue
+        expect(spireTop(s, { model: spire.model, kind: 'kitRock', x: main.x, z: main.z, yaw: 0, scale: spire.scale })).toBeCloseTo(spire.y + MODEL_FOOTPRINTS[spire.model]!.max[1] * (spire.scale ?? 1), 6)
         n++
       }
     }
@@ -91,10 +136,10 @@ describe('lighthouses: props', () => {
     const lamp = lampPos(l)
     expect(lamp.y).toBeGreaterThan(l.baseY); expect(lamp.y).toBeLessThan(l.baseY + towerHeight())
   })
-  it('a spire carries no collider of its own for the tower; an outcrop one circle with a top', () => {
+  it('a spire or a mesa carries no collider of its own for the tower; an outcrop one circle with a top', () => {
     for (const s of SEEDS) for (const l of getLighthouses(s)) {
       const ps = lighthouseProps(l)
-      if (l.source === 'spire') expect(ps.some((p) => p.circles)).toBe(false)
+      if (l.source !== 'outcrop') expect(ps.some((p) => p.circles)).toBe(false)
       else { expect(ps[0]!.circles!.length).toBe(1); expect(ps[0]!.top).toBeCloseTo(l.baseY + towerHeight(), 9); expect(ps.filter((p) => p.circles).length).toBe(1) }
     }
   })
@@ -128,7 +173,7 @@ describe('lighthouses: props', () => {
     }
     expect(dropped).toBeGreaterThan(0)
   })
-  it('every tile with a lighthouse stays in budget (at most 29 distinct models, 150k triangles, 600 instances), seeds 1-20', () => {
+  it('every tile with a lighthouse stays in budget (at most 29 distinct models, 150k triangles, 600 instances; a mesa tile at most the tower pieces more than without it), seeds 1-20', () => {
     let worstModels = 0, worstTris = 0, worstInst = 0
     for (let s = 1; s <= 20; s++) {
       const centres = placeVillages(s), T = TUNING.props.tile
@@ -136,7 +181,12 @@ describe('lighthouses: props', () => {
         const t = layoutTile(s, Math.floor(l.x / T), Math.floor(l.z / T), centres), all = [...t.props, ...t.mounds, ...t.stumps.values()]
         worstModels = Math.max(worstModels, new Set(all.map((p) => p.model)).size)
         worstTris = Math.max(worstTris, all.reduce((q, p) => q + (MODEL_TRIS[p.model] ?? 0), 0))
-        worstInst = Math.max(worstInst, all.length)
+        if (l.source === 'mesa') { // a mesa's own tile is already heavy (its cubes and walls): the tower adds its pieces and takes away the pines under it, nothing else
+          K.count = 0; resetLighthouseCache()
+          const b = layoutTile(s, Math.floor(l.x / T), Math.floor(l.z / T), centres)
+          K.count = 2; resetLighthouseCache()
+          expect(all.length, `seed ${s}`).toBeLessThanOrEqual(b.props.length + b.mounds.length + b.stumps.size + LIGHTHOUSE_PIECES.length)
+        } else worstInst = Math.max(worstInst, all.length)
       }
     }
     expect(worstModels).toBeLessThanOrEqual(29)

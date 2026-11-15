@@ -15,7 +15,7 @@ import { riftNear } from './rifts.ts'
 import { ARENA_MODELS, FOREST_MODELS } from './kenneyPacks.ts'
 import { forestNear, forestPropsInTile } from './forests.ts'
 import { outcropNear, outcropPropsInTile } from './outcrops.ts'
-import { LIGHTHOUSE_PIECES, lighthousePropsInTile, outcropTowers, underTower } from './lighthouses.ts'
+import { LIGHTHOUSE_PIECES, lighthousePropsInTile, mesaTowers, outcropTowers, underMesaTower, underTower } from './lighthouses.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
@@ -130,14 +130,14 @@ export function moundGround(seed: number, x: number, z: number, F: number): numb
 const tileKey = (tx: number, tz: number): string => `${tx},${tz}`
 
 /** Is (x, z) with radius `r` free of villages (their flat pad and its blend), of the rim ramp and (given the seed) of the rifts? */
-export function isClear(x: number, z: number, r: number, centres: readonly { cx: number; cz: number }[], islands: readonly Island[] = [], seed?: number): boolean {
+export function isClear(x: number, z: number, r: number, centres: readonly { cx: number; cz: number; padExtra?: number }[], islands: readonly Island[] = [], seed?: number): boolean {
   const W = TUNING.world, V = TUNING.village
   if (Math.max(Math.abs(x), Math.abs(z)) + r > W.size / 2 - W.rimWidth) return false
   if (seed !== undefined && riftNear(seed, x, z, r + 2)) return false // not in a rift (Q258) or on its lip
   if (seed !== undefined && outcropNear(seed, x, z, r + 2)) return false // not on a rock village (Q286)
   if (seed !== undefined && forestNear(seed, x, z, r + 2)) return false // not in a forest (Q289)
   const keep = V.padRadius + V.padBlend + r
-  for (const c of centres) if (Math.hypot(c.cx - x, c.cz - z) < keep) return false
+  for (const c of centres) if (Math.hypot(c.cx - x, c.cz - z) < keep + (c.padExtra ?? 0)) return false
   for (const i of islands) {
     if (Math.hypot(i.x - x, i.z - z) < islandKeepOut(i) + r) return false // the islands lay out their own props
     // the island scenes start 70 m off the plateau on the approach side (islandSpot in world.ts): keep a big rock from standing on it
@@ -183,10 +183,11 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), heightAt(seed, x, z) - 0.4 * tall))
     const placed: PropPlacement = scale ? { model, x, y, z, yaw, kind, scale } : { model, x, y, z, yaw, kind }
     const sandRock = kind === 'rocks' || kind === 'rocksSand'
+    let yb = 0 // the bottom patches' base (world y), set with the mound
     if (scale && sandRock) { // Q228 (only the sand rocks get a mound; kit boulders stand bare): the rock stands on a mound of sand patches
       const m = moundOf(model, scale), P = TUNING.props, s0 = m.layers[0]!.scale
       // The bottom patch sits on the lowest ground of its whole footprint (`moundGround`: the middle and rings of 8, 12 and 16 directions out to its outline's radius, no cap) and is buried a little, so no air shows under its rim.
-      const yb = moundGround(seed, x, z, moundBigRadius(s0)) - P.moundBury * PATCH_HEIGHT * s0
+      yb = moundGround(seed, x, z, moundBigRadius(s0)) - P.moundBury * PATCH_HEIGHT * s0
       for (const l of m.layers) mounds.push({ model: l.model, x: x + l.dx, y: yb + l.dy, z: z + l.dz, yaw: l.yaw, kind: 'patchSand', scale: l.scale })
       placed.moundLayers = m.tiers
       placed.moundPatches = m.layers.length
@@ -199,7 +200,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     } else if (solid) {
       const group = hashString(`${model},${x},${z}`)
       if (scale && sandRock) // a big rock: the circles that hug its mound's outline (mounds.ts), all as high as the rock's top
-        for (const c of moundOf(model, scale).circlesFor(yaw)) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
+        for (const c of moundOf(model, scale).circlesFor(yaw, ip ? undefined : { base: yb, ground: (dx, dz) => heightAt(seed, x + dx, z + dz), margin: TUNING.props.moundVisible, key: `${x},${z},${TUNING.props.moundVisible}` })) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
       else if (kind === 'kitRock' || kind === 'kitSolid') { // a bare kit boulder / spire or the camp's tent: the circles fitted to its mesh (Q265), all as high as its top, one group
         for (const c of footprintCircles(model, x, z, yaw, k) ?? [{ x: fx, z: fz, r: solid.r }]) { solidProps.push(placed); colliders.push({ x: c.x, z: c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
       } else {
@@ -239,7 +240,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     }
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
-  if (!plainDunes()) for (const p of islandPropsInTile(seed, tx, tz)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p)
+  if (!plainDunes()) { const mesaTs = mesaTowers(seed); for (const p of islandPropsInTile(seed, tx, tz)) if (!underMesaTower(mesaTs, p)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The rock villages' (Q286), the forests' (Q289) and the lighthouses' (Q268) own props: exact y, their own circles, like the mesa's.
   if (!plainDunes()) { const towers = outcropTowers(seed); for (const p of [...outcropPropsInTile(seed, tx, tz).filter((q) => !underTower(towers, q)), ...forestPropsInTile(seed, tx, tz), ...lighthousePropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.

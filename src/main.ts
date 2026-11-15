@@ -2,17 +2,25 @@
 // bloom, DualSense stick + rumble. Replaced piece by piece by the real renderer in M1.
 import {
   Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
-  gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseDeltaScreen, mouseIsDown, mouseWheel,
+  gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseDeltaScreen, mouseIsDown, mousePosScreen, mouseWasPressed, mouseWheel,
   setGamepadDirectionEmulateStick, setTouchInputEnable, gamepadPrimary, render3D, vec2, vec3, setShowSplashScreen, setCanvasPixelRatio,
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { mouseLookTurn } from './input/mouseLook.ts'
-import { gradientAt, newShip, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
-import { windField } from './sim/wind.ts'
-import { SCENES, sceneByName, sceneLineup, sceneRescue, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene } from './sim/testScenes.ts'
+import { gradientAt, newShip, settleAttitude, speedOf, stepShip, forward, type ShipState } from './sim/shipPhysics.ts'
+import { dockFrame, blockingBerths, offerDock, planDocking, planUndocking, yieldBlocked, type DockOffer } from './sim/autodock.ts'
+import { abortDock, cinematic, dockAt, interactOffer, kinematic, newDock, savePose, startDocking, startUndock, stepDock, type DockEvent, type InteractOffer } from './sim/dockFlow.ts'
+import { blendCam, dockCamTarget, planProgress, type CamPose } from './sim/dockCamera.ts'
+import { villageRows, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
+import { barHeight, drawCaption, drawHoldRing, drawLetterbox, drawSkipHint } from './ui/cinematic.ts'
+import { drawVillageMenu } from './ui/villageMenu.ts'
+import { gustAt, windField } from './sim/wind.ts'
+import { SCENES, sceneByName, sceneLineup, sceneRescue, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
 import { clockColor, dateLabel, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { dayOf, phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
+import { drawDustMotes, dustMoteCount, updateDustMotes } from './render/dustMotes.ts'
+import { newWeather, stepWeather, type Weather } from './sim/dust.ts'
 import { setupPostFx, updatePostFx } from './render/postFx.ts'
 import { aoActive } from './sim/ambientOcclusion.ts'
 import { CAPS, LADDER, PRESET_LEVEL, capsDiffer, capsFor, levelReduces, modeSwitch, nextBurn, pixelRatioFor, qualityHud, qualityLabel, qualityToast, savedQuality, type QualityMode } from './sim/quality.ts'
@@ -21,13 +29,17 @@ import { burn, deviceInfo, hasGpuTimer, installProbeEnd, installProbeStart, lap,
 import { torchesOn } from './render/torches.ts'
 import { setForestInteriorKeep } from './sim/forests.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
-import { drawLighthouses, lighthouseBeams, lighthouseLightOn, updateLighthouses } from './render/lighthouses.ts'
+import { drawHighlights, updateHighlights } from './render/highlights.ts'
+import { buildHighlights, type Highlight } from './sim/highlights.ts'
+import { setWaypoint, waypointHint, waypointReached, type Waypoint } from './sim/waypoint.ts'
+import { clampCursor, cursorAt, cursorOnShip, cursorReadout, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
+import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
 import { beamAngle, exploredLighthouses, getLighthouses, lampPos, type Lighthouse } from './sim/lighthouses.ts'
 import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { addColliders, buildHash, chained, type Collider, type ColliderHash } from './sim/collision.ts'
+import { addColliders, buildHash, chained, nearby, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
@@ -51,7 +63,7 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, to
 import { drawWorldMap } from './ui/map.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails } from './mapStore.ts'
+import { clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
 import { freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { keepSelection, menuBounds, menuItems, menuLayout, menuPick, newMenu, stepMenu } from './sim/pauseMenu.ts'
@@ -68,12 +80,22 @@ import { buildTrafficView, setNightLevel, type FleetItem, type TrafficView } fro
 import { buildGhostView, type GhostView } from './render/ghost.ts'
 import { buildVesselLights, type VesselLights } from './render/vesselLights.ts'
 import { buildCharacterView, loadCharacterModels, type CharacterRequest, type CharacterView } from './render/characters.ts'
+import { ANIMAL_MODELS, animalMarks, animalPoses, animalStats, animalsValid, newAnimals, sceneAnimals, stepAnimals } from './sim/animals.ts'
+import { getPastures } from './sim/pastures.ts'
+import { fishPoses, newSchoolState, spawnSchool, stepSchool, type SchoolState } from './sim/sandfish.ts'
+import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/animals.ts'
+import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
+import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
+import { TRAIN_MODELS, census, newTrains, nearestTrain, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, type TrainsState } from './sim/trains.ts'
+import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
+import type { GLTFModel } from 'littlejsengine'
 import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement } from './sim/crew.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
 import { ofKind, standsOf, villagersOf, type Villager } from './sim/villagers.ts'
 import { cropPlacements, stageOf } from './sim/gardens.ts'
-import type { Placed, Village } from './sim/village.ts'
+import { nearestDock, nearestPier, type Placed, type Village } from './sim/village.ts'
+import type { SizeClass } from './sim/villageSpec.ts'
 import { DRESSING_MODELS } from './sim/villageDressing.ts'
 import { fillSkiffs, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
 import type { Vessel } from './sim/vesselLights.ts'
@@ -82,17 +104,21 @@ import { makeSandTrailsView, type SandTrailsView } from './render/sandTrails.ts'
 import { freezeToast, newFreeze, toggleFreeze, worldDt } from './sim/timeFreeze.ts'
 import { advanceTrails, newTrails, paintTrails, resetTrails, trailAt } from './sim/sandTrails.ts'
 import { restoreTrails } from './sim/sandTrailSave.ts'
-import { FLEET_MODELS } from './sim/hulls.ts'
-import { berthedAt, deckLoaded, encodeTraffic, hullColliders, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { FLEET_MODELS, HULLS } from './sim/hulls.ts'
+import { createJumpWatch } from './sim/jumpWatch.ts'
+import { consumeRelocation } from './sim/relocations.ts'
+import { berthClaims, berthedAt, deckLoaded, encodeTraffic, hullColliders, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { legDashes } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
-import { crunchPulse, hitPulse, shipFeel } from './input/shipHaptics.ts'
+import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
+import { createAudio } from './audio/engine.ts'
+import { audioMix, crunchFor, masterGain, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
 import type { PadSlot } from './input/bindings.ts'
-import { PAD_BUTTON, PHYSICAL, decide, triggerValue, type Ctl, type Frame } from './input/controlMode.ts'
+import { PAD_BUTTON, PHYSICAL, decide, triggerValue, type Actions, type Ctl, type Frame } from './input/controlMode.ts'
 import { glyphUrls, padGlyphId } from './ui/glyphs.ts'
-import { consumeTouch, newTouch, setTouchMode, touchHud, touchView, type TouchOut } from './input/touch.ts'
+import { consumeTouch, newTouch, releaseAll, setTouchMode, touchHud, touchView, type TouchOut } from './input/touch.ts'
 import { newTilt, tiltCalibrate, tiltSteer } from './input/tilt.ts'
 import { goFullscreen, installTilt, isFullscreen, toggleFullscreen } from './input/tiltDom.ts'
 import { vibrationMs } from './input/vibrate.ts'
@@ -148,6 +174,17 @@ let forestFolk: FolkCtx[] = []
 /** The crews (Q274, src/sim/crew.ts, src/render/characters.ts): the little people on the vessels near the camera and on the player's ship. Built once the character models have loaded (they load in the background). */
 let characterView: CharacterView | undefined
 let charactersBanned = false
+/** The animals (Q261, src/sim/animals.ts, src/sim/sandfish.ts): on in free sailing and in the scenes that ask for them (`animals`); the herds, big cats and the pastures' grass are `agents.animals` (saved with the agents in free sailing), the view is built per world once the animal models and the catalog are in. The sand fish school is a bubble round the ship (not saved). */
+let animalsOn = false
+let animalModels: Map<string, GLTFModel> | undefined
+let animalView: AnimalView | undefined
+let schoolState: SchoolState = newSchoolState(0)
+let schoolView: SandFishView | undefined
+/** The trains (Q260, src/sim/trains.ts, src/sim/trainWorld.ts): the obstacle context they steer by (none without a second village, none in the home-only and dunes-override scenes), the trains, runners and people (on in free sailing and in the scenes that ask for them: `trains`; saved in free sailing) and the trains' view (built per world once the catalog is in). */
+let trainCtx: TrainCtx | undefined
+let trainsState: TrainsState | undefined
+let trainView: TrainView | undefined
+let schoolPending = false // a `fish` scene: the school is made at the first step (the ship's start is known then)
 /** Seconds the player's sword-bearer is still mid swing, and the cooldown before the next one. */
 let swingT = 0
 let swingCool = 0
@@ -180,9 +217,23 @@ let boarding: { id: number; t: number } | undefined
 let boardHint: 'ok' | 'tooFast' | undefined
 let landing: (LandingState & { vi: number }) | undefined
 let landHint: LandingHint | undefined
+/** Auto-dock (Q302, src/sim/dockFlow.ts): the state machine, the player's own camera while the ship docks (restored at the hand-over), the cinematic's clock, the dock offer this tick, what Interact means now, the menu's Bring home row running (the landings one after another) and the 'Hold to dock' flash. */
+const dock = newDock()
+let dockCam: CamPose | undefined
+let dockLife = 0
+let dockOfferNow: DockOffer | undefined
+let interactNow: InteractOffer
+let menuLanding = false
+let holdHintT = 0
 const fireGlows: LanternPoint[] = []
 /** Fog of war for the world map. Free sailing saves and restores it (with `discovery`) in localStorage per world seed (src/mapStore.ts); test scenes start fresh and never save. */
 let explored: Explored = newExplored()
+let weather: Weather = newWeather(1) // the dust weather (Q235): saved per seed in free sailing; a scene uses its own fixed `dust` (default 0)
+let dustOverride: number | undefined // debug (L1 + D-pad down / ` + H): undefined = live; else 0 / 0.5 / 1, not saved
+/** The waypoint (src/sim/waypoint.ts; null = none) and the highlight list it feeds (src/sim/highlights.ts; the light column is src/render/highlights.ts). The map cursor lives only while the map is open. */
+let waypoint: Waypoint | null = null
+let highlightList: Highlight[] = []
+let mapCursor: MapCursor = { x: 0, z: 0 }
 let persistent = false
 let progressDirty = false
 let trailsDirty = false // a furrow was laid since the sand trails were last saved (Q285)
@@ -193,10 +244,12 @@ let fogVersion = 0
 let saveT = 0
 /** Saves the map progress, and the felled palms when `withFelled` (the periodic call leaves those to saveFelledNow's own debounce, so a hit never writes storage on its frame). */
 function saveMap(withFelled = true, forceTrails = withFelled): void {
-  if (persistent && world) saveRun(world.seed, sim, dayTime) // where the ship is and what time it is: a reload (or a coder's change) carries on from here
+  if (persistent && world) { const sp = savePose(dock, sim); saveRun(world.seed, sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : sim, dayTime) } // (Q302: docking or docked saves the moor, undocking the lead-out point: a reload never lands inside the scene) // where the ship is and what time it is: a reload (or a coder's change) carries on from here
   if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKey(world.seed, world.routes)))
   if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false } // a failed save keeps the data dirty
   if (persistent && world) saveAgents(world.seed, encodeAgents(agents, agentsKey)) // the villagers' agents and the ghost's haunting
+  if (persistent && world) saveWeather(world.seed, weather)
+  if (persistent && world && trainsState) saveTrains(world.seed, trainsState)
   saveTrailsNow(forceTrails) // the periodic call saves the trails only when a furrow was laid since and TUNING.fx.trailSaveInterval has passed
   if (withFelled) saveFelledNow()
 }
@@ -237,6 +290,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
   explored = newExplored()
   persistent = !sc && world !== undefined // only free sailing keeps its map
+  setWaypointNow(sc ? sc.waypoint ?? null : persistent && world ? loadWaypoint(world.seed) : null, false) // free sailing keeps the player's waypoint; a scene shows its own (in memory)
+  weather = (persistent && world ? loadWeather(world.seed) : undefined) ?? newWeather(world?.seed ?? BASE_SEED) // the dust weather carries on in free sailing; a new world starts thick
   progressDirty = false
   traffic = newTraffic(sc)
   skiffsOn = !!world && (sc ? !!sc.traffic?.skiffs : true)
@@ -249,6 +304,21 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   lighthouseList = world && propStream && sc?.terrain?.biome !== 'dunes' ? getLighthouses(world.seed) : []
   forestFolk = world && propStream && sc?.terrain?.biome !== 'dunes' ? getForests(world.seed).map(folkCtxOf) : [] // (a forest is drawn only with props)
   if (agents.forests) agents.forests.length = forestFolk.length
+  animalView?.destroy(); animalView = undefined
+  schoolView?.destroy(); schoolView = undefined
+  trainView?.destroy(); trainView = undefined
+  animalsOn = !!world && (sc ? !!sc.animals : true)
+  if (animalsOn && world) { // free sailing carries on from the save (when it still fits the world's pastures), a scene forces its own state
+    const forced = sc?.animals && sc.animals.kind !== 'fish' ? sceneAnimals(sc.seed, sc.animals.kind) : undefined
+    agents.animals = forced ? forced.sim : sc ? newAnimals(world.seed) : agents.animals && animalsValid(agents.animals, world.seed) ? agents.animals : newAnimals(world.seed)
+  } else delete agents.animals
+  schoolState = newSchoolState(world?.seed ?? 0)
+  schoolPending = !!sc?.animals && sc.animals.kind === 'fish'
+  ensureAnimalViews()
+  trainCtx = world && world.villages.length > 1 && sc?.terrain?.biome !== 'dunes' ? makeTrainCtx(world) : undefined // (the obstacle tiles the trains steer by are built on demand)
+  trainsState = undefined
+  if (trainCtx && world && (sc ? !!sc.trains : true)) trainsState = (sc ? sceneTrains(sc) : persistent ? loadTrains(world.seed, trainCtx) : undefined) ?? newTrains(trainCtx) // free sailing carries on from the save, a scene forces its own state
+  ensureTrainViews()
   lineup = sc ? sceneLineup(sc) : []
   skiffs = newSkiffs()
   skiffsPending = skiffsOn // filled at the first tick (the ship's start is known then)
@@ -276,6 +346,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   boardHint = undefined
   landing = undefined
   landHint = undefined
+  resetDock()
   fogVersion++
   cellColors(sc ? sc.seed : BASE_SEED, sc?.terrain?.biome === 'dunes', explored.size, explored.cell) // the minimap's ground (and the world map's) is cached from here on, not built on the first frame
   if (buildSets) { updateVillageSets(); updatePropSets(Infinity) }
@@ -285,7 +356,40 @@ function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   if (!propStream || !catalog) return
   const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled, CAPS.propLoadRange)
   for (const t of released) { propSets.get(t.key)?.destroy(); propSets.delete(t.key) }
-  for (const t of built) if (t.props.length || t.stumps.size) { propSets.get(t.key)?.destroy(); propSets.set(t.key, buildPropSets(catalog, [...t.props, ...t.mounds, ...t.stumps.values()])) }
+  for (const t of built) buildTileSets(t)
+}
+/** Builds (or rebuilds) the instanced sets of one prop tile, leaving out the camp props of travellers who have gone (`campGone`). */
+function buildTileSets(t: { key: string; props: readonly Placed[]; mounds: readonly Placed[]; stumps: ReadonlyMap<unknown, Placed> }): void {
+  if (!catalog) return
+  const props = campGoneKeys.size ? t.props.filter((p) => !campGoneKeys.has(`${p.model}|${p.x}|${p.z}`)) : t.props
+  propSets.get(t.key)?.destroy(); propSets.delete(t.key)
+  if (props.length || t.stumps.size) propSets.set(t.key, buildPropSets(catalog, [...props, ...t.mounds, ...t.stumps.values()]))
+}
+/** CAMPS GO (Pavel 2026-11-14: once a person is picked up, their boat, fire and pennant eventually disappear too): a rescued traveller's camp props are removed `TUNING.stranded.campFade` s after the pickup, and only when the ship is more than `campFadeRange` m away (nothing vanishes in front of the player); a rescue loaded from a save is gone at once. `campFadeAt` = site id -> time (simTime); `campGone` = the sites already cleared; `campGoneKeys` = their props' `model|x|z`. */
+const campFadeAt = new Map<number, number>()
+let campGone = new Set<number>()
+let campGoneKeys = new Set<string>()
+function setCampGone(ids: Set<number>): void {
+  const changed = ids.size !== campGone.size || [...ids].some((i) => !campGone.has(i))
+  if (!changed) return
+  const before = new Set(campGone)
+  campGone = ids
+  campGoneKeys = new Set(strandedList.filter((st) => ids.has(st.id)).flatMap((st) => st.camp.map((c) => `${c.model}|${c.x}|${c.z}`)))
+  if (!propStream) return
+  const T = TUNING.props.tile, touched = new Set<string>()
+  for (const st of strandedList) if (ids.has(st.id) !== before.has(st.id)) for (const c of st.camp) touched.add(`${Math.floor(c.x / T)},${Math.floor(c.z / T)}`)
+  for (const k of touched) { const t = propStream.tiles.get(k); if (t) buildTileSets(t) }
+}
+function updateCamps(): void {
+  if (!campFadeAt.size) return
+  let next: Set<number> | undefined
+  for (const [id, at] of campFadeAt) {
+    const st = strandedList[id]
+    if (!st || simTime < at || Math.hypot(st.x - sim.x, st.z - sim.z) <= TUNING.stranded.campFadeRange) continue
+    ;(next ??= new Set(campGone)).add(id)
+    campFadeAt.delete(id)
+  }
+  if (next) setCampGone(next)
 }
 /** The ships of a new world: a scene's own one, else those saved in free sailing (the same world, routes and count), else a fresh spawn from the seed. */
 function newTraffic(sc: Scene | undefined): Traffic {
@@ -295,10 +399,12 @@ function newTraffic(sc: Scene | undefined): Traffic {
   return (persistent ? loadTraffic(world.seed, trafficKey(world.seed, routes), routes) : undefined) ?? spawnTraffic(world.seed, routes)
 }
 /** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
+/** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
+function resetDock(): void { abortDock(dock); dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; holdHintT = 0 }
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
-  if (!trafficView && catalog && (traffic.ships.length || skiffsOn)) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count)
-  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined }, 1 / 60)
+  if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState)) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
+  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && kinematic(dock) && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot) } : undefined }, 1 / 60)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) stepSkiffs(skiffs, skiffCtx(), 1 / 60)
   const near: Collider[] = []
@@ -308,9 +414,13 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
     return p
   })
   if (skiffsOn) near.push(...skiffColliders(skiffs, sim.x, sim.z, dt > 0))
+  if (trainsState) trainColliders(trainsState, sim.x, sim.z, near, dt > 0) // the trains are solid for the ship (moving circles per car; they never yield)
+  const runners = trainsState ? runnerPoses(trainsState) : []
+  for (const r of runners) if (Math.hypot(r.x - sim.x, r.z - sim.z) < T.collideRange) near.push(...hullColliders(r, RUNNER_HULL, dt > 0)) // the runners are ships like the skiffs: solid, with their velocity
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
   fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
   if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
+  for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
   trafficView?.update(fleetItems, sim.x, sim.z)
 }
@@ -319,6 +429,8 @@ function applyRescue(r: RescueState): void {
   rescued = [...r.aboard]
   homeList = [...r.home]
   rescuedSet = new Set([...rescued, ...homeList])
+  for (const id of [...campFadeAt.keys()]) if (!rescuedSet.has(id)) campFadeAt.delete(id) // (a reset un-rescues)
+  setCampGone(new Set([...rescuedSet].filter((id) => !campFadeAt.has(id)))) // loaded or delivered: anything not still waiting to fade is gone
   const homeSet = new Set(homeList)
   campList = strandedList.filter((s) => !homeSet.has(s.id))
   if (!world) return
@@ -331,14 +443,22 @@ function homecomingVillage(): number {
   let best = -1, bd = Infinity
   for (let vi = 1; vi < world.villages.length; vi++) {
     if (!aboardFor(strandedList, rescued, vi).length) continue
-    const d = world.villages[vi]!.village.dock, dist = Math.hypot(d.x - sim.x, d.z - sim.z)
+    const d = nearestDock(world.villages[vi]!.village, sim.x, sim.z), dist = Math.hypot(d.x - sim.x, d.z - sim.z) // (the nearest built dock of the village)
     if (dist < bd) { bd = dist; best = vi }
   }
   return best
 }
 const saveRescueNow = (): void => { if (persistent && world) saveRescue(world.seed, { aboard: rescued, home: homeList }) }
 /** The stranded travellers, once per tick: a boarding in progress walks on and finishes (saved, toast, a pulse); otherwise the nearest one in reach is offered (HUD hint, touch button) and Interact starts the boarding. At a village's pier with one of its people aboard (Q280) the same Interact brings them home: they walk from the deck to the pier in landSeconds, then count as home (saved, toast), and a new villager moves in. */
+/** Where a traveller put ashore walks to (Q302): the seaward end of the pier of the dock the ship lies at (the pier-end spot of the home pier, moved over to that pier). */
+function landingStand(v: Village): { x: number; y: number; z: number } | undefined {
+  const pier = ofKind(v, 'pierEnd')[0], st = pier ? standsOf(v, pier)[0] : undefined, p = nearestPier(v, sim.x, sim.z)
+  if (!st || !p) return st
+  return { x: p.x - v.harbor[0] * 0.4, y: st.y, z: p.z - v.harbor[1] * 0.4 }
+}
 function updateStranded(interact: boolean): void {
+  const wantLand = interact || menuLanding // (the village menu's Bring travellers home row: the landings run one after another while the ship lies at the dock)
+  updateCamps()
   boardHint = undefined
   landHint = undefined
   if (!strandedList.length) return
@@ -349,6 +469,7 @@ function updateStranded(interact: boolean): void {
     if (e.type === 'finished') {
       rescued.push(e.id)
       rescuedSet.add(e.id)
+      campFadeAt.set(e.id, simTime + TUNING.stranded.campFade)
       saveRescueNow()
       toast = rescued.length + homeList.length >= strandedList.length ? 'Every stranded traveller is aboard' : `Traveller rescued: crew of ${PLAYER_CREW.length + rescued.length}`
       toastT = 3.5
@@ -356,11 +477,12 @@ function updateStranded(interact: boolean): void {
     } else if (e.type === 'cancelled') { toast = 'Too fast: they stayed behind'; toastT = 2.5 }
   }
   if (!world) return
-  const vi = landing ? landing.vi : homecomingVillage()
-  if (vi < 0) { landing = undefined; return }
-  const l = stepLanding(landing, interact && !boarding && !boardHint, sim, 1 / 60, rescued, strandedList, vi, world.villages[vi]!.village.dock)
+  const vi = landing ? landing.vi : menuLanding ? dock.vi : homecomingVillage()
+  if (vi < 0) { landing = undefined; menuLanding = false; return }
+  const l = stepLanding(landing, wantLand && !boarding && !boardHint, sim, 1 / 60, rescued, strandedList, vi, nearestDock(world.villages[vi]!.village, sim.x, sim.z))
   landing = l.state ? { ...l.state, vi } : undefined
   landHint = l.hint
+  if (menuLanding && !landing && !aboardFor(strandedList, rescued, vi).length) menuLanding = false // everybody of this village is ashore
   for (const e of l.events) {
     if (e.type === 'finished') {
       rescued = rescued.filter((id) => id !== e.id)
@@ -373,6 +495,66 @@ function updateStranded(interact: boolean): void {
       rumblePulse(0.3, 0.5, 120)
     } else if (e.type === 'cancelled') { toast = 'Too fast: they stayed aboard'; toastT = 2.5 }
   }
+}
+/** The found villages, for the dock offer (Q302). */
+const foundVillages = (): { vi: number; found: boolean; village: Village }[] => (world ? world.villages.map((w, vi) => ({ vi, found: discovery.found.includes(vi), village: w.village })) : [])
+/** What the village menu says about the village the ship lies at. */
+function villageInfoNow(): VillageInfo | undefined {
+  const w = world?.villages[dock.vi]
+  if (!world || !w) return undefined
+  const p = villageProgress(world.seed, dock.vi, { home: homeList })
+  return { name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding }
+}
+const dockRowsNow = (): VillageRow[] => { const i = villageInfoNow(); return i ? villageRows(i) : [] }
+/** The solid ships round the ship (traders, skiffs, runners, train cars): the autopilot waits for them. */
+function dockBlocked(): boolean {
+  const run = dock.run, plan = dock.plan
+  if (!run || !plan || run.wait > 0) return false
+  const leg = plan.legs[run.leg]
+  if (!leg) return false
+  return yieldBlocked(leg.pose, run.s, leg.length, nearby(npcHash, sim.x, sim.z, 40).filter((c) => c.kind === 'ship'))
+}
+/** What the game does with the state machine's events (toasts, the camera, the jump watch, the village menu's rows). */
+function onDockEvent(e: DockEvent): void {
+  switch (e.type) {
+    case 'planFail': toast = 'No clear way to the dock from here: sail out in front of the harbor'; toastT = 3; break
+    case 'dockStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
+    case 'docked': rumblePulse(0.2, 0.3, 90); break
+    case 'skipped': case 'yieldTimeout': jumpWatch.respawn('player'); cam.snap(); break // a declared relocation
+    case 'row':
+      if (e.row === 'home') menuLanding = true
+      else if (e.row === 'undock' && dock.frame) { onDockEvent(startUndock(dock, planUndocking(dock.frame, staticColliders, SEED))); dockLife = 0 }
+      break
+    case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
+    default: break
+  }
+}
+/** The autopilot's pose: position, heading and the path's velocity (the trails, the wake, the sound and the traders' avoidance see a normal moving ship). */
+function applyDockPose(p: { x: number; z: number; heading: number; vx: number; vz: number }): void {
+  sim.x = p.x; sim.z = p.z; sim.heading = p.heading; sim.vx = p.vx; sim.vz = p.vz
+  settleAttitude(sim, SEED, 1 / 60)
+  sim.impact = 0; sim.broken = undefined; sim.scrape = 0
+}
+let skipRequest = false // the skipDock hook (screenshots, tests)
+const takeSkip = (): boolean => { const s = skipRequest; skipRequest = false; return s }
+/** A `dock` scene that starts docked (dock-menu): the village menu is up from the first frame. */
+function enterSceneDock(): void {
+  const d = SCENE?.dock
+  const f = d && d.at === 'docked' && world?.villages[d.village] ? dockFrame(world.villages[d.village]!.village, d.village, d.slot) : undefined
+  if (!f) return
+  dockAt(dock, f, [])
+  dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled))
+  dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: TUNING.camera.distance }
+}
+/** The scripted camera while the ship docks, lies at the dock and leaves (src/sim/dockCamera.ts): eased toward the target every tick. */
+function updateDockCamera(): void {
+  if (!dock.frame) return
+  const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }
+  dockLife += 1 / 60
+  const phase = dock.phase === 'docking' ? 'docking' : dock.phase === 'undocking' ? 'undocking' : 'docked'
+  const tgt = dockCamTarget(phase, dock.frame, dock.plan && dock.run ? planProgress(dock.plan, dock.run) : 0, dockLife, own, sim.heading)
+  const c = blendCam({ yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, tgt, 1 / 60)
+  cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance
 }
 /** The camps still waiting whose fog cell has been explored, for the minimap and the world map. */
 function strandedMarks(): { x: number; z: number }[] {
@@ -388,8 +570,6 @@ function villageRescue(vi: number): { home: number; lost: number; aboard: boolea
 const homeBoundMarks = (): { cx: number; cz: number }[] => (world && rescued.length ? world.villages.filter((_, vi) => discovery.found.includes(vi) && aboardFor(strandedList, rescued, vi).length).map((v) => v.village) : [])
 /** The rock villages whose fog cell has been explored (Q286 slice C), for the minimap and the world map. */
 const outcropMarks = (): { x: number; z: number }[] => (outcropFolk.length ? exploredOutcrops(SEED, explored) : [])
-/** The ground height at (x, z) of the current seed (one function for the lighthouse lamp, no closure per frame). */
-const lighthouseGround = (x: number, z: number): number => heightAt(SEED, x, z)
 /** The lighthouses whose fog cell has been explored (Q268), for the minimap and the world map. */
 const lighthouseMarks = (): { x: number; z: number }[] => (lighthouseList.length ? exploredLighthouses(SEED, explored) : [])
 /** The posts of the forests whose fog cell has been explored (Q289 slice C), for the minimap and the world map. */
@@ -428,7 +608,7 @@ function updateCharacters(dt: number): void {
   const deck = joinedCrew(SEED, rescued)
   deck.forEach((m, k) => { if (rescued[k] !== landing?.id) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(pose, m), clip: crewAnimation(m, 'player', feelT, false), keep: true }) }) // the rescued, on the deck (the one being put ashore walks on the pier below)
   if (landing && world) { // Q280: the traveller walking from the deck to the pier's end
-    const k = rescued.indexOf(landing.id), m = deck[k], site = strandedList[landing.id], v = world.villages[landing.vi]!.village, pier = ofKind(v, 'pierEnd')[0], st = pier ? standsOf(v, pier)[0] : undefined
+    const k = rescued.indexOf(landing.id), m = deck[k], site = strandedList[landing.id], v = world.villages[landing.vi]!.village, st = landingStand(v)
     if (m && site && st) { const f = crewPlacement(pose, m), b = landingPose(f, st, landing.t); reqs.push({ key: `stranded:${site.id}`, model: site.model, x: b.x, y: b.y, z: b.z, rotX: 0, rotY: b.rotY, rotZ: 0, clip: b.clip, keep: true }) }
   }
   const night = daylight.night
@@ -466,8 +646,57 @@ function updateCharacters(dt: number): void {
     if (!sv || Math.hypot(ctx.f.x - cam3.x, ctx.f.z - cam3.z) > range + ctx.f.rMax) return
     sv.agents.forEach((a, i) => { const q = folkPose(a, ctx.people[i]!, ctx, sim); reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip }) })
   })
+  if (trainsState && trainCtx) for (const q of personPoses(trainsState, trainCtx.seed, ghostClock())) { // the Ridge Line's people (Q260): waiting on a pier, on a runner's deck, hopping; near the camera
+    if (Math.hypot(q.x - cam3.x, q.z - cam3.z) > range + 30) continue
+    reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: q.rotX, rotY: q.rotY, rotZ: q.rotZ, clip: q.clip })
+  }
   characterView.update(reqs, cam3.x, cam3.z)
 }
+/** Builds the animals' views for this world when they are wanted and the models are in (called when the world is set and when the models finish loading). */
+function ensureAnimalViews(): void {
+  if (!animalsOn || !world || !catalog || !animalModels) return
+  const seed = world.seed
+  animalView ??= buildAnimalView(animalModels, catalog, seed, getPastures(seed), (x, z) => heightAt(seed, x, z))
+  schoolView ??= buildSandFishView(catalog)
+}
+/** Builds the railway's structure and the trains' view for this world when the models are in (called when the world is set; the catalog is loaded before the first world). */
+function ensureTrainViews(): void {
+  if (!catalog || !trainCtx) return
+  if (trainsState) trainView ??= buildTrainView(catalog)
+}
+/** Draws the trains this frame: the cars' poses and the night glows. */
+function updateTrains(): void {
+  if (trainsState && trainCtx) trainView?.update(trainsState, trainCtx.seed)
+  updateTrainGlows(trainsState, trainCtx?.seed, daylight.night)
+}
+/** The broadcast schedules of the explored trains (faint dots) and the trains whose cell is explored, for the maps. */
+const railMarks = (): { dots: [number, number][] } | undefined => (trainsState ? { dots: planDots(trainsState, explored) } : undefined)
+const trainDots = (): ReturnType<typeof trainMarks> => (trainsState ? trainMarks(trainsState, explored) : [])
+/** Steps the herds and big cats to the clock `now` (src/sim/animals.ts: fixed ticks, only near the player in full; frozen time repeats the clock, so nothing moves). */
+function stepAnimalsNow(now: number): void {
+  if (!animalsOn || !agents.animals) return
+  stepAnimals(agents.animals, { seed: SEED, ship: { x: sim.x, z: sim.z, speed: speedOf(sim) }, hash: staticColliders }, now)
+}
+/** Draws the animals near the camera: the nearest few animated, the rest instanced, and the pastures' tufts. */
+function updateAnimals(dt = 0): void {
+  if (!animalView || !agents.animals) return
+  const cam3 = render3D.camera.pos, A = agents.animals
+  animalView.update(animalPoses(A, SEED, A.acc, { x: cam3.x, z: cam3.z, r: TUNING.animals.farRange }), cam3.x, cam3.z, dt)
+  animalView.updatePastures(A.grass, cam3.x, cam3.z)
+}
+/** The sand fish (Q261): `dt` = seconds of world time (0 while frozen: they hold still). */
+/** Is (x, z) inside a rock, mesa, wall or other static collider (the sand fish keep out of them)? */
+const fishSolid = (x: number, z: number): boolean => !!staticColliders && nearby(staticColliders, x, z, 2).some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.8)
+function updateSandFish(dt: number): void {
+  if (!animalsOn || !schoolView) return
+  const ship = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, solid: fishSolid }
+  if (schoolPending && dt > 0) { schoolPending = false; schoolState.school = spawnSchool(schoolState, ship, 40, CAPS.particleScale) }
+  stepSchool(schoolState, ship, SEED, dt, CAPS.particleScale)
+  for (const e of schoolState.events) shipFx?.puff(e.x, heightAt(SEED, e.x, e.z) + 0.2, e.z)
+  schoolView.update(fishPoses(schoolState.school, SEED))
+}
+/** The herds and cat groups whose fog cell has been explored, for the minimap dots (the world map does not show them: they move). */
+const animalDots = (): { kind: 'herd' | 'cat'; x: number; z: number }[] => (animalsOn && agents.animals ? animalMarks(agents.animals).filter((m) => explored.bits[cellIndex(explored, m.x, m.z)] === 1) : [])
 /** The ghost as placed at the last update (the minimap marks it). */
 let ghostNow: Ghost | undefined
 /** Steps the villages near the player to the clock `now` (src/sim/agents.ts: fixed ticks, catch-up after an absence, a village first seen is settled at `now`); the others wait and catch up when the player is back. */
@@ -505,12 +734,43 @@ function stepForestFolk(now: number): void {
     else stepForest(sv, ctx, now)
   })
 }
+/** Jump watch (src/sim/jumpWatch.ts): every visible mover is observed once a frame; a teleport is warned about, counted (debug line) and, with ?jumpwatch=throw, thrown (a test run or screenshot tool sees it as a page error). The player's own jump (map dock, teleport hook, scene start) resets the watch. */
+const jumpWatch = createJumpWatch()
+const JUMP_THROW = PARAMS.get('jumpwatch') === 'throw'
+let jumpWarnT = -1e9
+function watchJumps(wdt: number): void {
+  if (wdt <= 0) { jumpWatch.reset(); return } // frozen: nothing moves legitimately, and a scrub may follow
+  const J = TUNING.jumpWatch, view = { x: sim.x, z: sim.z }, time = dayTime + simTime
+  if (jumpWatch.observe('player', sim.x, sim.z, wdt, 80, { view })) { jumpWatch.reset(); return } // the player teleported (map dock, scene, hook): everybody's last place is stale
+  const see = (id: string, x: number, z: number, dt: number, vmax: number, slack?: number): void => {
+    const j = jumpWatch.observe(id, x, z, dt, vmax, { view, time, slack })
+    if (!j) return
+    const msg = `JUMP ${id} ${j.dist.toFixed(0)} m in ${j.dt.toFixed(2)} s (${j.from.x.toFixed(0)},${j.from.z.toFixed(0)} -> ${j.to.x.toFixed(0)},${j.to.z.toFixed(0)}), ${Math.hypot(j.to.x - view.x, j.to.z - view.z).toFixed(0)} m from the player`
+    if (performance.now() / 1000 - jumpWarnT >= J.warnGap) { jumpWarnT = performance.now() / 1000; console.warn(msg) }
+    if (JUMP_THROW && j.inView) setTimeout(() => { throw new Error(msg) }, 0)
+  }
+  const g = ghostOn ? ghostNow : undefined
+  if (g && g.alpha > 0.05) see('ghost', g.x, g.z, wdt, TUNING.ghost.speed); else jumpWatch.respawn('ghost') // (an invisible ghost may move anywhere: only a visible one is watched)
+  traffic.ships.forEach((t) => { if (consumeRelocation(t)) jumpWatch.respawn(`ship${t.id}`); const v = HULLS[t.hull].speed; see(`ship${t.id}`, t.x, t.z, wdt, v, v * 0.6) }) // (far ships step in 0.5 s lumps: the slack)
+  if (skiffsOn) for (const k of skiffs.skiffs) { const v = HULLS[k.hull].speed; see(`s${k.id}`, k.x, k.z, wdt, v, v * 0.6) }
+  if (trainsState) {
+    trainsState.trains.forEach((t, i) => { if (consumeRelocation(t)) jumpWatch.respawn(`train${i}`); see(`train${i}`, t.x, t.z, wdt, TUNING.trains.cruise * 1.2) })
+    for (const r of runnerPoses(trainsState)) see(r.id, r.x, r.z, wdt, TUNING.trains.runnerSpeed * 1.2)
+  }
+  const A = agents.animals
+  if (animalsOn && A) { // sim positions (not smoothed); groups beyond simRange step coarsely, so they are not watched
+    const tick = TUNING.animals.tick, R = TUNING.animals.simRange
+    const grp = (id: string, o: { x: number; z: number }, v: number): void => { if (consumeRelocation(o) || Math.hypot(o.x - sim.x, o.z - sim.z) > R) jumpWatch.respawn(id); else see(id, o.x, o.z, tick, v) }
+    for (const h of A.herds) grp(`herd${h.id}`, h, TUNING.animals.run[h.species])
+    for (const c of A.cats) grp(`cat${c.id}`, c, TUNING.animals.run[c.species])
+  }
+}
 /** Steps the ghost's haunting `dt` s (0 while frozen) and places the ghost ship (or hides it): the first call after a world change builds its view. */
 function updateGhost(dt = 1 / 60): void {
   if (!ghostOn || !catalog) return
   ghostView ??= buildGhostView(catalog)
   const now = ghostClock()
-  stepGhost(agents.ghost, SEED, now, dt, sim)
+  stepGhost(agents.ghost, SEED, now, dt, sim, SCENE?.ghost ? { noSpawnClear: true } : undefined) // (a ghost scene puts the player on its path on purpose)
   ghostNow = ghostRead(agents.ghost, SEED, daylightAt(now).night, sim)
   ghostView.update(ghostNow)
 }
@@ -530,7 +790,7 @@ function lightVessels(): Vessel[] {
 /** The dotted route lines for the world map: the out leg of every route. */
 const routeLines = (): NonNullable<typeof mapRoutes> => (mapRoutes ??= (world?.routes ?? []).filter((r) => r.kind === 'trade').map((r) => ({ from: r.from, to: r.to, dashes: legDashes(r.out) })))
 /** The minimap's found villages and the routes between two found villages (called only when its snapshot is redrawn). */
-const minimapData = (): { villages: { cx: number; cz: number }[]; routes: NonNullable<typeof mapRoutes> } => ({
+const minimapData = (): { villages: { cx: number; cz: number; size?: SizeClass }[]; routes: NonNullable<typeof mapRoutes> } => ({
   villages: world ? world.villages.filter((_, i) => discovery.found.includes(i)).map((v) => v.village) : [],
   routes: routeLines().filter((r) => discovery.found.includes(r.from) && discovery.found.includes(r.to)),
 })
@@ -551,6 +811,7 @@ function fxVessels(): ShipFxState[] {
     const [fx, fz] = forward(k.heading)
     out.push({ id: `s${k.id}`, x: k.x, z: k.z, heading: k.heading, vx: fx * k.speed, vz: fz * k.speed, halfLength: hl, halfWidth: hw })
   }
+  if (trainsState && trainCtx) out.push(...trainVessels(trainsState, trainCtx.seed, sim.x, sim.z)) // the trains kick up sand and leave a wake and a furrow like any vessel (they are readable without tracks)
   return out
 }
 
@@ -573,6 +834,8 @@ function fellBroken(): void {
     felledDirty = true
     const c = crunchPulse(feelT, crunchState, haptics.muted)
     if (c) rumblePulse(c.strong, c.weak, c.ms)
+    const sc = crunchFor(feelT, soundCrunchState)
+    if (sc) audio.crunch(sc.gain)
   }
 }
 /** Counts the regrow clocks (playing only); tiles holding a regrown palm are released and laid out again by updatePropSets. */
@@ -630,11 +893,22 @@ const windNow = (): Wind => sceneWindFixed ?? windField(SEED, sim.x, sim.z, simT
 /** Time of day in seconds since the day clock began: free sailing runs it from TUNING.day.startTime; a test scene freezes it at its own time (default noon). Scrubbed in debug mode only (L1 + Square / Circle, or ` + `,` / `.`). */
 let dayTime = SCENE ? sceneTime(SCENE) : savedRun?.dayTime ?? TUNING.day.startTime
 let daylight: Daylight = daylightAt(dayTime)
+const DUST_CYCLE: readonly (number | undefined)[] = [undefined, 0, 0.5, 1]
+/** The dust level now: the debug override, else the scene's, else the weather's. */
+const currentDust = (): number => dustOverride ?? (SCENE ? SCENE.dust ?? 0 : weather.dust)
+/** The camera pole length (m) the fog is measured from (the camera does not exist yet before the first frame). */
+const camDistNow = (): number => (cam as ThirdPersonCamera3D | undefined)?.distance ?? TUNING.camera.distance
 let simTime = 0
 const freeze = newFreeze() // debug time freeze (L1 + Cross / ` + B): the world clock holds still, the ship does not (src/sim/timeFreeze.ts)
 let feelT = 0 // always runs (even frozen): the rumble cooldowns and the player's crew animation
 const hitState = { lastT: -1 }
 const crunchState = { lastT: -1 }
+/** Audio v1 (Q195, src/audio/): procedural WebAudio, created on the first user gesture (unlockAudio). thumpState / soundCrunchState are the sound's own cooldowns (the rumble's are separate). */
+const audio = createAudio()
+const thumpState = { lastT: -1 }, soundCrunchState = { lastT: -1 }
+let audioMixNow: AudioMix | undefined, audioMasterNow = 0, soundToasted = false
+const unlockAudio = (): void => audio.unlock()
+for (const ev of ['pointerdown', 'keydown', 'touchend'] as const) document.addEventListener(ev, unlockAudio, { capture: true })
 let lastIn = { sx: 0, brake: 0, thr: 0, pad: false }
 
 const WB = [0, 0, 0, 0]
@@ -725,12 +999,19 @@ let toastT = 0
 /** Pause and world-map state (pure, src/sim/mapView.ts): the map implies pause. */
 const pause = newPauseState()
 let mapView: MapView = { cx: 0, cz: 0, zoom: 1 }
+/** Makes `w` the waypoint; saved per seed in free sailing when `save` (scenes keep theirs in memory). */
+function setWaypointNow(w: Waypoint | null, save = true): void {
+  waypoint = w
+  highlightList = buildHighlights({ waypoint })
+  if (save && persistent && world) saveWaypoint(world.seed, w)
+}
 const openMap = (zoom?: number): void => {
   if (pause.map) return
   toggleMap(pause)
   stopRumble()
   saveMap()
   mapView = openView(sim.x, sim.z, mainCanvasSize.x, mainCanvasSize.y, zoom)
+  mapCursor = cursorOnShip(sim.x, sim.z)
 }
 const closeMap = (): void => { if (pause.map) toggleMap(pause) }
 
@@ -753,12 +1034,16 @@ function loadScene(next: Scene | undefined): void {
   shipFx?.reset() // no dust or ribbon from the old world
   updateVillageSets() // the models are built once, at the new start
   updatePropSets(Infinity)
+  enterSceneDock()
   simTime = 0
+  campFadeAt.clear() // (its times are on simTime)
   freeze.frozen = false
   dayTime = next ? sceneTime(next) : resume!.dayTime
-  daylight = applyDaylight(dayTime, true)
+  daylight = applyDaylight(dayTime, true, currentDust(), camDistNow())
   hitState.lastT = -1
   crunchState.lastT = -1
+  thumpState.lastT = -1
+  soundCrunchState.lastT = -1
   for (const hm of chunks.values()) hm.destroy()
   chunks.clear()
   updateChunks()
@@ -795,8 +1080,8 @@ async function gameInit(): Promise<void> {
   touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble(), onGesture: tiltGesture })
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
-  daylight = applyDaylight(dayTime, true) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawSky(); drawLighthouses(); drawLanterns(simTime); drawShipLanterns(); vesselLights?.draw(simTime); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  daylight = applyDaylight(dayTime, true, currentDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
+  render3D.onRenderTransparent = () => { drawSky(); drawDustMotes(); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); drawShipLanterns(); vesselLights?.draw(simTime); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias
@@ -807,10 +1092,12 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS])])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, ...ANIMAL_MODELS, ...TRAIN_MODELS])])
   vesselLights = buildVesselLights()
+  void loadAnimalModels(base).then((models) => { animalModels = models; ensureAnimalViews() }) // in the background, like the characters
   void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
+  enterSceneDock()
   palmDebris(sim.x, heightAt(SEED, sim.x, sim.z), sim.z, true) // warm-up: the first real burst must not pay the first-use cost (class set-up, shader) mid-game
   const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
   ship = shipObj as unknown as EngineObject3D
@@ -845,6 +1132,7 @@ async function gameInit(): Promise<void> {
   updateChunks()
   const rebuildWorld = (): void => {
     setVillage(SCENE) // the villages' height follows TUNING.village.baseHeight, and the world (biomes, villages, rim) follows the tuning values
+    enterSceneDock() // (a rebuild aborts the dock flow: a scene that starts docked puts it back)
     trailView?.reset() // the furrows' textures go back before their height maps are destroyed (setVillage above sets the furrows again: the saved ones in free sailing, else clean)
     for (const hm of chunks.values()) hm.destroy()
     chunks.clear()
@@ -858,6 +1146,8 @@ async function gameInit(): Promise<void> {
   if (burnMs > 0) TUNING.perf.burnMs = Math.min(40, burnMs)
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
+    /** For tests and screenshot tools (jump watch): the log of teleports seen (id, from, to, dist, inView) and the counts. */
+    jumps: () => ({ log: [...jumpWatch.log()], ...jumpWatch.counts() }),
     /** For screenshots (Q294): open the performance report panel / set the monitor's level and mode (as the Quality row does). */
     openReport,
     setQualityLevel: (n: number) => { if (perf) { perf.level = n; applyQualityCaps() } },
@@ -873,6 +1163,10 @@ async function gameInit(): Promise<void> {
     garden: () => { const g = world?.villages[0]?.village.garden, gs = agents.villages[0]?.garden; return g ? { x: g.x, y: g.y, z: g.z, gate: g.gate, cells: g.cells.map((c) => ({ x: c.x, z: c.z, crop: c.crop })), growth: gs?.growth, tended: gs?.tended, goods: gs?.goods, shipped: gs?.shipped, goals: (agents.villages[0]?.agents ?? []).map((q) => `${q.goal}${q.carry ? '+' + q.carry : ''}`), people: (agents.villages[0]?.agents ?? []).map((q, i) => { const w = agentPose(q, agentPeople[0]![i]!, world!.villages[0]!.village, ghostClock(), 0); return { goal: q.goal, carry: q.carry, clip: w.clip.name, x: w.x, y: w.y, z: w.z } }) } : undefined },
     gardenSet: (growth: number[]) => { const gs = agents.villages[0]?.garden; if (gs) growth.forEach((x, i) => { gs.growth[i] = x }) },
     villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
+    waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
+    setWaypoint: (x: number, z: number) => setWaypointNow({ x, z }),
+    showMap: () => openMap(),
+    setCursor: (x: number, z: number) => { mapCursor = clampCursor({ x, z }); followCursor(mapView, mainCanvasSize.x, mainCanvasSize.y, mapCursor) },
     map: () => ({ open: pause.map, paused: pause.paused, explored: exploredCount(explored), found: discovery.found, persistent }),
     props: () => ({ felled: felled.size, felledKeys: [...felled.keys()], tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
@@ -889,9 +1183,26 @@ async function gameInit(): Promise<void> {
     groundCheck: (x: number, z: number) => ({ mesh: chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`)?.getHeight(x, z), exact: heightAt(SEED, x, z) }),
     propsNear: (x: number, z: number, r: number) => [...(propStream?.tiles.values() ?? [])].flatMap((t) => t.props).filter((p) => Math.hypot(p.x - x, p.z - z) < r).map((p) => ({ model: p.model, x: p.x, y: p.y, z: p.z })),
     debugView: (on: boolean) => { forceDebugView = on },
+    /** Auto-dock (Q302), for tests and screenshots: the state machine now; `dockNow` plans and starts the docking at once (skipping the hold; false when no dock is offered or no clear path), `dockedNow` puts the ship straight into the village menu at village `vi` slot `slot` (default: the offered one / village 1 slot 0), `undockNow` starts the leaving scene, `skipDock` skips the running scene at the next tick. */
+    dock: () => ({ phase: dock.phase, vi: dock.vi, slot: dock.slot, hold: dock.hold, bars: dock.bars, sel: dock.menu.sel, leg: dock.run?.leg, s: dock.run?.s, v: dock.run?.v, plan: dock.plan ? { length: dock.plan.length, legs: dock.plan.legs.length } : undefined, offer: dockOfferNow, interact: interactNow, menuLanding, cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, sim: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz } }),
+    dockNow: (): boolean => {
+      const o = world ? offerDock(foundVillages(), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
+      const plan = f ? planDocking({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : undefined
+      if (!o || !plan || typeof plan === 'string') return false
+      onDockEvent(startDocking(dock, o.vi, o.slot, plan, speedOf(sim)))
+      return true
+    },
+    dockedNow: (vi?: number, slot?: number): boolean => {
+      const o = vi === undefined ? dockOfferNow : { vi, slot: slot ?? 0 }, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
+      if (!f) return false
+      jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: TUNING.camera.distance }; cam.snap()
+      return true
+    },
+    undockNow: (): boolean => { if (dock.phase !== 'docked' || !dock.frame) return false; onDockEvent(startUndock(dock, planUndocking(dock.frame, staticColliders, SEED))); dockLife = 0; return true },
+    skipDock: () => { skipRequest = true },
     /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
     resetEverything: () => resetEverything(),
-    teleport: (x: number, z: number, heading: number, refill = true) => { sim.x = x; sim.z = z; sim.heading = heading; sim.vx = sim.vz = 0; if (skiffsOn && refill) skiffs = fillSkiffs(SEED, skiffCtx()); cam.snap() },
+    teleport: (x: number, z: number, heading: number, refill = true) => { resetDock(); sim.x = x; sim.z = z; sim.heading = heading; sim.vx = sim.vz = 0; if (skiffsOn && refill) skiffs = fillSkiffs(SEED, skiffCtx()); cam.snap() },
     /** For screenshots: give the ship this speed (m/s) along its heading. */
     setSpeed: (v: number) => { const [fx, fz] = forward(sim.heading); sim.vx = fx * v; sim.vz = fz * v },
     /** For checks: where the ship is stopped relative to the circles. */
@@ -909,9 +1220,14 @@ async function gameInit(): Promise<void> {
     traffic: () => ({ tick: traffic.tick, ships: npcPlacements, states: traffic.ships.map((t) => ({ id: t.id, route: t.route, leg: t.leg, along: t.along, behaviour: t.behaviour, speed: t.speed })), npcColliders: npcHash.all.length, skiffs: skiffs.skiffs.map((k) => ({ id: k.id, hull: k.hull, x: Math.round(k.x), z: Math.round(k.z), behaviour: k.behaviour })) }),
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
-    setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true) },
+    setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true, currentDust(), camDistNow()) },
+    /** For screenshots and checks (Q235): the dust override (0..1; no argument = live weather) and the dust level now. */
+    setDust: (d?: number) => { dustOverride = d; daylight = applyDaylight(dayTime, true, currentDust(), camDistNow()) },
+    dust: () => ({ now: currentDust(), override: dustOverride, weather: { ...weather }, motes: dustMoteCount() }),
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); paintTrails(trails, fxVessels(), 1 / 60); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, 1 / 60) }; if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), rows: dock.phase === 'docked' || dock.phase === 'docking' ? dockRowsNow() : [], menu: { move: 0, select: false, back: false }, plan: () => 'blocked', unplan: () => planUndocking(dock.frame!, staticColliders, SEED), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); simTime += 1 / 60; fellBroken(); tickRegrow(1 / 60) } },
+    /** For screenshots and checks (Q261): the animals now (groups with their mode and position, the pastures' grass, the school) and a way to hold the sim for `s` seconds (without rendering). */
+    animals: () => agents.animals ? { herds: agents.animals.herds.map((h) => ({ id: h.id, species: h.species, mode: h.mode, count: h.count, x: Math.round(h.x), z: Math.round(h.z), pasture: h.pasture })), cats: agents.animals.cats.map((c) => ({ id: c.id, species: c.species, mode: c.mode, count: c.count, hunger: Math.round(c.hunger * 100) / 100, cool: Math.round(c.cool), x: Math.round(c.x), z: Math.round(c.z) })), grass: agents.animals.grass.map((g) => Math.round(g * 100) / 100), pastures: getPastures(SEED), drawn: animalView?.alive(), fish: schoolState.school?.fish.map((f) => ({ x: Math.round(f.x), z: Math.round(f.z), leap: f.leap })) } : undefined,
     /** For screenshots: the first n travellers are aboard at once (in memory; nothing saved). */
     setRescued: (n: number) => { applyRescue({ aboard: strandedList.slice(0, n).map((t) => t.id), home: [] }); boarding = undefined; landing = undefined },
     /** For screenshots and checks (Q280): sets who is aboard and who is home (site ids; in memory only), and reports the homecoming now: the hint, the landing in progress, each village's people count. */
@@ -920,8 +1236,12 @@ async function gameInit(): Promise<void> {
     /** For screenshots and checks: the stranded camps, who is aboard, who is boarding, and what Interact would do now. */
     /** The rifts of this scene's seed (Q258), for the screenshots: the widest point of each. */
     rifts: () => getRifts(SEED).map((r) => { const i = r.hw.indexOf(Math.max(...r.hw)); return { x: r.x[i]!, z: r.z[i]!, hw: r.hw[i]!, index: r.index } }),
+    /** The Ridge Line (Q260) of this scene's world, for the screenshots: the line's ends and middle, the trains and the passengers' census. */
+    trains: () => trainsState ? { trains: trainsState.trains.map((t) => ({ kind: t.kind, x: Math.round(t.x), z: Math.round(t.z), wx: Math.round(t.wx), wz: Math.round(t.wz), plan: t.plan ? t.plan.pts.length / 4 : 0 })), runners: trainsState.runners.map((r) => ({ vi: r.vi, ph: r.ph, x: Math.round(r.x), z: Math.round(r.z), v: Math.round(r.v * 10) / 10 })), census: census(trainsState), clock: Math.round(trainsState.clock) } : undefined,
+    /** Where train `i`'s middle is (for the screenshots' camera focus). */
+    trainAt: (i: number) => { const t = trainsState?.trains[i]; if (!t) return undefined; const p = bodyPoint(t, 20); return { x: p.x, z: p.z, y: heightAt(SEED, p.x, p.z) } },
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
-    lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, ghostClock()), lit: l.lit })),
+    lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit })),
     /** The outcrops (rock villages, Q286) of this scene's seed, for the screenshots: centre, size, top height, the foot of the staircase and the spots. */
     outcrops: () => getOutcrops(SEED).map((o) => ({ index: o.index, x: o.x, z: o.z, w: o.w, d: o.d, tiers: o.tiers, baseY: o.baseY, top: outcropGround(o, o.x, o.z), stairs: o.stairs, spots: o.spots })),
     /** For screenshots and checks (tools/screenshots.mjs `outcrop-life`): the rock villages' people now (pose, goal, node ids) and each outcrop's walk graph. */
@@ -942,7 +1262,7 @@ const haptics = createHaptics({
   now: () => performance.now(),
 })
 let stopLog = 0
-/** Player settings (src/settings.ts): rumble on / off and strength, invert look, controls panel. Changed by the pause menu, Circle / X (rumble) and Triangle / R3 / C (panel). */
+/** Player settings (src/settings.ts): rumble strength (0 % = off), invert look, controls panel. Changed by the pause menu and Triangle / C (panel). */
 let settings: Settings = loadSettings()
 const menu = newMenu()
 /** The menu layout for the rows shown now (the report row comes and goes). */
@@ -954,12 +1274,12 @@ const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TU
 function setSettings(next: Settings): void {
   const prev = settings
   settings = next
-  haptics.muted = !next.rumbleOn
-  if (prev.rumbleOn && !next.rumbleOn) stopRumble()
+  haptics.muted = next.rumbleStrength === 0 // the Rumble row at 0 % is the off switch
+  if (prev.rumbleStrength > 0 && next.rumbleStrength === 0) stopRumble()
   TUNING.camera.invertY = next.invertY
   showControls = next.showControls
   haptics.scale = hapticsScale()
-  if (next.rumbleOn && next.rumbleStrength !== prev.rumbleStrength) rumblePulse(0.6, 0.6, 180) // lets the player feel the new strength (also while paused)
+  if (next.rumbleStrength > 0 && next.rumbleStrength !== prev.rumbleStrength) rumblePulse(0.6, 0.6, 180) // lets the player feel the new strength (also while paused)
   if (!prev.tiltSteering && next.tiltSteering) void enableTilt()
   qualitySaved = savedQuality(prev.quality, next.quality, qualitySaved)
   if (next.quality !== prev.quality) applyQualityMode(next.quality) // (a URL ?quality= override stops here: the player has chosen)
@@ -993,7 +1313,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed)].every(Boolean) // all seven run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed)].every(Boolean) // all ten run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -1013,7 +1333,7 @@ function rumblePulse(strong: number, weak: number, ms: number): void {
 }
 window.addEventListener('blur', stopRumble)
 window.addEventListener('gamepadconnected', stopRumble)
-document.addEventListener('visibilitychange', () => { perfSkip = true; if (document.hidden) savePerfNow(); if (perf) noteDiscontinuity(perf, performance.now() / 1000); if (document.hidden) { stopRumble(); pause.paused = true; saveMap() } }) // a hidden tab pauses the game (and saves the map)
+document.addEventListener('visibilitychange', () => { perfSkip = true; if (document.hidden) savePerfNow(); if (perf) noteDiscontinuity(perf, performance.now() / 1000); if (document.hidden) { stopRumble(); audio.suspend(); pause.paused = true; saveMap() } else audio.resume() }) // a hidden tab pauses the game (and saves the map)
 window.addEventListener('pagehide', () => saveMap())
 
 /** Touch controls (Q251 stage 1, src/input/touch.ts): the widgets show only while the last input was a touch; pad or keys hide them, a touch brings them back. */
@@ -1135,16 +1455,20 @@ function readControls(): Frame {
     if ((src.pad !== undefined && gamepadIsDown(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyIsDown(k))) held.add(name)
   for (const [name, src] of Object.entries(PHYSICAL.pressed) as [Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }][])
     if ((src.pad !== undefined && gamepadWasPressed(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyWasPressed(k))) pressed.add(name)
+  if (pressed.size > 0 && pad) audio.unlock() // a pad press is not a user gesture, so browsers may refuse: harmless (the pause menu and a one-time toast say how to start sound)
   if (padActive(padWatch, pad && gp ? gp.id : null, gp?.axes ?? [], gp?.buttons.map((b) => b.pressed) ?? [])) useDevice(devices, 'pad', touch)
   touch.minimapOn = settings.minimap !== 'off'
-  touch.interactOn = boardHint === 'ok' || (!boardHint && landHint?.state === 'ok') // a boarding hint (even 'Slow down') takes precedence over the homecoming one, as in updateStranded and drawBoardHint
-  setTouchMode(touch, pause.map ? 'map' : pause.paused ? 'menu' : 'play')
+  touch.interactOn = interactNow?.state === 'ok' && !kinematic(dock) // a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
+  touch.interactLabel = interactNow?.kind === 'dock' ? 'DOCK' : interactNow?.kind === 'land' ? 'HOME' : 'ABOARD'
+  touch.holdProgress = dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : 0
+  setTouchMode(touch, pause.map ? 'map' : pause.paused ? 'menu' : cinematic(dock) ? 'cinematic' : dock.phase === 'docked' ? 'dock' : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
+  for (const c of touchOut.held) held.add(c) // the DOCK button held down (Q302)
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { mapOpen: pause.map, report: perfPanel?.isOpen() ?? false, paused: pause.paused, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { mapOpen: pause.map, report: perfPanel?.isOpen() ?? false, paused: pause.paused, dock: cinematic(dock) ? 'cinematic' : dock.phase === 'docked' ? 'menu' : undefined, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let showControlsDebug = false // the controls panel shows the debug rows while debug mode is held
@@ -1162,6 +1486,7 @@ function gameUpdateBody(): void {
   showControlsDebug = act.mode === 'debug' || forceDebugView
   if (act.mode === 'debug') debugSeen = true
   if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); toast = TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off'; toastT = 2 } // D-pad up / U in debug mode (Q294)
+  if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; toast = dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`; toastT = 2 } // D-pad down / H in debug mode (Q235)
   if (perfPanel?.isOpen()) { // the report panel (Cross = email link, Square = copy, Circle = close; its keys and buttons act on it directly)
     if (act.report.email) perfPanel.email(true)
     if (act.report.copy) perfPanel.copy(true)
@@ -1170,7 +1495,8 @@ function gameUpdateBody(): void {
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`), info (Share / I).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
-  daylight = applyDaylight(dayTime, false)
+  daylight = applyDaylight(dayTime, false, currentDust(), camDistNow())
+  { const w = windNow(); updateDustMotes(pause.paused ? 0 : 1 / 60, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, w.speed, currentDust(), daylight.fog, Math.min(1, Math.max(daylight.fog[0], daylight.fog[1], daylight.fog[2]))) }
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
   lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
@@ -1178,12 +1504,14 @@ function gameUpdateBody(): void {
   updateLanterns(fireGlows.length ? [...lanternPoints, ...fireGlows] : lanternPoints, lanternVillages, sim.x, sim.z, daylight.night)
   setNightLevel(lanternLevel(daylight.night)) // the fleet's lit windows
   vesselLights?.update(lightVessels(), sim.x, sim.z, daylight.night)
-  updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, ghostClock(), lighthouseGround) // the beam turns with the day clock (a machine)
+  updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60) // the waypoint's light column (constant glow; its shimmer runs on its own timer)
+  updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, pause.paused ? 0 : worldDt(freeze, 1 / 60)) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
   toastT = Math.max(0, toastT - 1 / 60)
   if (act.toggleFreeze) { toast = freezeToast(toggleFreeze(freeze)); toastT = 2 } // Cross / B in debug mode
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
-  if (act.toggleControls) setSettings({ ...settings, showControls: !showControls }) // Triangle / R3 / C
+  if (act.toggleControls) setSettings({ ...settings, showControls: !showControls }) // Triangle / C
+  if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); toast = settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up'; toastT = 2 } // R3 / Z (play mode only)
   // Pause: Options / P (not Esc: the LittleJS debug overlay owns it in dev builds). Nothing moves, no rumble; the controls panel is shown while paused.
   if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; toast = 'Turn the phone sideways'; toastT = 4 } // once
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
@@ -1207,13 +1535,7 @@ function gameUpdateBody(): void {
     openMap()
     if (pause.paused) stopRumble()
   } else if (act.closeMap) { closeMap(); tiltCalibrate(tilt) }
-  if (pause.map) updateMapView()
-  // Circle / X: rumble off (stops everything now and keeps the sailing rumble off), pressed again: back on. Not on the map screen (Circle closes the map) nor the pause screen (Circle resumes); X toggles it while paused.
-  if (act.toggleRumble) {
-    setSettings({ ...settings, rumbleOn: haptics.muted }) // muted now = switch on
-    toast = haptics.muted ? 'Rumble off' : 'Rumble on'
-    toastT = 2
-  }
+  if (pause.map) updateMapView(act)
   if (act.cycleLanterns) { // D-pad left / N (play mode only): auto -> on -> off
     setSettings({ ...settings, shipLanterns: nextLanternMode(settings.shipLanterns) })
     toast = `Lanterns: ${settings.shipLanterns}`
@@ -1225,25 +1547,51 @@ function gameUpdateBody(): void {
     toast = `Minimap: ${settings.minimap}`
     toastT = 2
   }
-  if (pause.paused) { updateShipLanternsNow(0); updateGardens(); updateCharacters(0); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  audio.setMaster(audioMasterNow = masterGain(settings, pause.paused, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
+  if (!soundToasted && feelT > 1 && settings.soundOn && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; toast = 'Sound: click, tap or press a key to start'; toastT = 4 } // a pad press is no user gesture: say how to start it, once
+  if (pause.paused) { updateShipLanternsNow(0); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); toast = 'Waypoint reached'; toastT = 3 } // sailing within 30 m clears it
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
   feelT += 1 / 60
-  if (!SCENE) dayTime += wdt // the day runs in free sailing
+  if (!SCENE) { dayTime += wdt; stepWeather(weather, wdt) } // the day and the dust weather run in free sailing (both stand still while frozen)
   const padStick = gamepadConnected() ? gamepadStick(0) : keyDirection()
   const stick = { x: mergeControls({ throttle: 0, brake: 0, steerX: padStick.x }, { throttle: 0, brake: 0, steer: touchOut.steer + (settings.tiltSteering && touchWidgets() ? tiltSteer(tilt, TUNING.touch.tiltDead, TUNING.touch.tiltMax, TUNING.touch.tiltSign) : 0) }).steerX, y: padStick.y } // + the touch stick
   const brake = act.brake
   lastIn = { sx: stick.x, brake, thr: act.throttle, pad: gamepadConnected() }
   // &auto: the scene's script drives until its time is up, then the player has the ship.
   const scripted = AUTO && SCENE !== undefined && simTime < SCENE.seconds
-  const input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
+  let input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
   lapSkip() // (the toast, menu, settings and map handling above belongs to no phase)
   updateTraffic(wdt)
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
+  stepAnimalsNow(ghostClock())
+  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
   lap('agents')
   updateGhost(wdt)
+  watchJumps(wdt)
   lap('traffic')
-  stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
+  { // Auto-dock (Q302): offer a dock, run the state machine; from docking until the undocking ends the ship is KINEMATIC (the pose below, no physics)
+    const W = mainCanvasSize.x, H = mainCanvasSize.y
+    const idleish = dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding'
+    dockOfferNow = world && idleish && !boardHint && !pause.map ? offerDock(foundVillages(), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined
+    interactNow = kinematic(dock) ? undefined : interactOffer(boardHint, dockOfferNow, landHint)
+    const rows = dock.phase === 'docked' || dock.phase === 'docking' ? dockRowsNow() : [] // (the docking's end selects the first enabled row)
+    const tap = act.mode === 'dock' && touchOut.menuTap && touchDom ? villageMenuPick(villageMenuLayout(W, H, rows.length, true, touchDom.layout().scale), touchOut.menuTap.x, touchOut.menuTap.y, rows.length) : -1
+    const dr = stepDock(dock, {
+      offer: dockOfferNow, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing, skip: act.skipCinematic || takeSkip(), rows,
+      menu: { ...act.dockMenu, ...(tap >= 0 ? { pick: tap } : {}) },
+      plan: () => { const o = dockOfferNow, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined; return f ? planDocking({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : 'blocked' },
+      unplan: () => planUndocking(dock.frame!, staticColliders, SEED),
+      blocked: cinematic(dock) && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,
+    })
+    if (dr.pose) applyDockPose(dr.pose)
+    else stepShip(sim, input, windNow(), SEED, 1 / 60, colliders)
+    for (const e of dr.events) onDockEvent(e)
+    if (kinematic(dock)) input = { steer: 0, gearDelta: 0, brake: 0, boost: 0, throttle: 0 } // the autopilot has the ship: no input, no rumble from the controls
+    holdHintT = Math.max(0, holdHintT - 1 / 60)
+  }
+  updateSandFish(wdt) // (after the ship's step: the school follows where the ship is now)
   simTime += wdt
   fellBroken()
   tickRegrow(wdt) // 0 while frozen: the palms wait too
@@ -1255,9 +1603,12 @@ function gameUpdateBody(): void {
   ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
   updateShipLanternsNow(1 / 60)
-  updateStranded(act.interact)
+  updateStranded(act.interact && (interactNow?.kind === 'board' || interactNow?.kind === 'land') && !kinematic(dock))
+  if (act.interact && interactNow?.kind === 'dock') { holdHintT = 1; if (!touchWidgets()) { toast = 'Hold to dock'; toastT = 1 } } // a tap only reminds: docking takes the hold
   updateGardens()
   updateCharacters(1 / 60)
+  updateAnimals(wdt)
+  updateTrains()
   lap('chars')
   const fv = fxVessels()
   shipFx?.update(fv, 1 / 60, windNow())
@@ -1270,26 +1621,38 @@ function gameUpdateBody(): void {
     const w = windNow(), [fx, fz] = forward(sim.heading)
     rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime)
   }
-  if (act.resetCamera) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R1 / R: back behind the ship
-  const look = gamepadStick(1)
+  const kin = kinematic(dock)
+  cam.autoSwing = !kin // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
+  if (act.resetCamera && !kin) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R1 / R: back behind the ship
+  const look = kin ? { x: 0, y: 0 } : gamepadStick(1)
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
   if (Math.hypot(look.x, look.y) > TUNING.camera.lookDeadzone) cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
   // A finger dragged over a free area acts like the right stick (the same directions, so invert look applies); CSS px x radians per px.
-  if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) cam.turn(-touchOut.lookDx * TUNING.touch.look, (TUNING.camera.invertY ? 1 : -1) * -touchOut.lookDy * TUNING.touch.look)
+  if (!kin && (touchOut.lookDx !== 0 || touchOut.lookDy !== 0)) cam.turn(-touchOut.lookDx * TUNING.touch.look, (TUNING.camera.invertY ? 1 : -1) * -touchOut.lookDy * TUNING.touch.look)
   // Left-button mouse drag orbits like the stick (turn() restarts the swing-back timer, so it swings back after the usual delay once released). Not in touch mode (?touch: the mouse is a finger).
-  if (!touchWidgets() && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, TUNING.camera.invertY); cam.turn(t.yaw, t.pitch) }
-  fovNow = fovNow === undefined ? fovForSpeed(speedOf(sim)) : smoothFov(fovNow, fovForSpeed(speedOf(sim)), 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
+  if (!kin && !touchWidgets() && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, TUNING.camera.invertY); cam.turn(t.yaw, t.pitch) }
+  const fovTarget = kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
+  fovNow = fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
   render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
-  const zoomOut = (gamepadIsDown(PAD_BUTTON.dpadDown) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(PAD_BUTTON.dpadUp) || keyIsDown('Equal') ? 1 : 0)
+  const dpadZoom = act.mode !== 'debug' // in debug mode the D-pad up / down are the burn and dust cycles, not zoom
+  const zoomOut = ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadDown)) || keyIsDown('Minus') ? 1 : 0) - ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadUp)) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer
-  cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
+  if (kin) updateDockCamera()
+  else cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
   haptics.scale = hapticsScale() // no rumble while the window is not in front
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong, lv.weak)
   haptics.update()
+  { // sound (Q195): the continuous voices follow the ship; hits and felled palms are one-shot (fellBroken)
+    const mo = shipMotion(sim, SEED)
+    audioMixNow = audioMix({ ...mo, brake: input.brake, scrape: sim.scrape ?? 0, dust: currentDust(), gust: Math.max(0, Math.min(1, gustAt(SEED, sim.x, sim.z, simTime))), throttle: kinematic(dock) ? (speedOf(sim) > 0.3 ? 0.3 : 0) : input.throttle ?? 0, trainDist: trainsState ? nearestTrain(trainsState, sim.x, sim.z) : undefined })
+    audio.update(audioMixNow)
+    const th = thumpFor(sim.impact, feelT, thumpState)
+    if (th) audio.thump(th)
+  }
   updateTweakables()
   render3D.shadowSoftness = TUNING.render.shadowSoftness // live from the T panel
   render3D.shadowRange = Math.min(TUNING.render.shadowRange, CAPS.shadowRange)
@@ -1314,11 +1677,12 @@ function gameUpdateBody(): void {
 }
 
 /** Map open: right stick / arrows pan, D-pad up/down or -/= zoom (the sim is paused, so nothing else uses these). */
-function updateMapView(): void {
+function updateMapView(act: Actions): void {
   const W = mainCanvasSize.x, H = mainCanvasSize.y
   const pad = gamepadConnected()
   const st = pad ? gamepadStick(1) : { x: 0, y: 0 }
-  const kd = keyDirection() // arrows; y is up-positive
+  const arrow = (k: string): number => (keyIsDown(k) ? 1 : 0)
+  const kd = { x: arrow('ArrowRight') - arrow('ArrowLeft'), y: arrow('ArrowUp') - arrow('ArrowDown') } // arrows pan; y is up-positive (W A S D move the cursor)
   const sx = Math.abs(st.x) > TUNING.camera.lookDeadzone ? st.x : 0, sy = Math.abs(st.y) > TUNING.camera.lookDeadzone ? st.y : 0
   const px = TUNING.map.panSpeed / 60
   panView(mapView, W, H, (sx + kd.x) * px + touchOut.mapPanDx, -(sy + kd.y) * px + touchOut.mapPanDy)
@@ -1331,6 +1695,23 @@ function updateMapView(): void {
   }
   const out = (gamepadIsDown(PAD_BUTTON.dpadDown) || keyIsDown('Minus') ? 1 : 0) - (gamepadIsDown(PAD_BUTTON.dpadUp) || keyIsDown('Equal') ? 1 : 0)
   if (out !== 0 || mouseWheel !== 0) zoomView(mapView, W, H, Math.exp(-out * TUNING.map.zoomSpeed / 60 - mouseWheel * TUNING.camera.wheelZoom))
+  // The cursor: the left stick (or W A S D) moves it; a click or a tap puts it there (a second one on the cursor sets the waypoint); Cross / Enter / Space / the WP button set the waypoint at it, Square / Delete clear it.
+  const ls = pad ? gamepadStick(0) : { x: 0, y: 0 }
+  const dz = TUNING.camera.lookDeadzone, lx = (Math.abs(ls.x) > dz ? ls.x : 0) + arrow('KeyD') - arrow('KeyA'), ly = (Math.abs(ls.y) > dz ? ls.y : 0) + arrow('KeyW') - arrow('KeyS')
+  moveCursor(mapCursor, mapView, W, H, Math.max(-1, Math.min(1, lx)), Math.max(-1, Math.min(1, ly)), 1 / 60)
+  let place = act.placeWaypoint
+  const tap = touchOut.mapTap ?? (!touchWidgets() && mouseWasPressed(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null)
+  if (tap) {
+    if (onCursor(mapCursor, mapView, W, H, tap.x, tap.y)) place = true
+    else { mapCursor = cursorAt(mapView, W, H, tap.x, tap.y); followCursor(mapView, W, H, mapCursor) }
+  }
+  if (place) {
+    const r = setWaypoint(waypoint, mapCursor.x, mapCursor.z)
+    setWaypointNow(r.wp)
+    toast = r.event === 'removed' ? 'Waypoint removed' : r.event === 'replaced' ? 'Waypoint moved' : 'Waypoint set'
+    toastT = 2
+  }
+  if (act.clearWaypoint && waypoint) { setWaypointNow(null); toast = 'Waypoint cleared'; toastT = 2 }
 }
 
 let showDebug = false
@@ -1400,22 +1781,32 @@ function drawSpeed(x: number, y: number): void {
 
 /** Where a toast goes: normally near the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). */
 function toastY(_W: number, H: number): number {
+  if (dock.phase === 'docked' && !pause.paused && !pause.map) return H - 28 // the village menu owns the top of the screen
+  if (cinematic(dock)) return H - barHeight(H, dock.bars) - 40 // above the bottom letterbox bar
   if (!pause.paused || pause.map) return 90
   if (touchWidgets() && touchDom) return Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2)
   const l = menuLay(false)
   return Math.max(420 * l.s, l.top + l.count * l.rowH + 52 * l.s) // below the footer line
 }
 
-/** The hint while a stranded traveller is in reach: the Interact glyph and 'Take aboard' (pad: the south button, keyboard: E; touch shows the ABOARD button instead), or 'Slow down' when the ship is too fast. At a village's pier with one of its people aboard (Q280) it reads 'Bring home (n)' with the same glyph (touch: the HOME button). */
+/** The hint while a stranded traveller or a dock is in reach: the Interact glyph and 'Take aboard' (pad: the south button, keyboard: E; touch shows the ABOARD button instead), 'Hold to dock at <village>' with the ring that fills while it is held (Q302; touch: the DOCK button's own ring), or 'Slow down' when the ship is too fast. At a village's pier with one of its people aboard (Q280) and no free dock it reads 'Bring home (n)' with the same glyph (touch: the HOME button). */
 function drawBoardHint(W: number, H: number, family: ReturnType<typeof padFamilyOf> | null): void {
   const y = touchWidgets() ? H * 0.5 : showControls || showControlsDebug ? H - 345 : H - 150 // above the controls panel
-  const home = !boardHint ? landHint : undefined
-  const slow = boardHint === 'tooFast' || home?.state === 'tooFast'
-  if (slow) { drawTextScreen(home ? 'Slow down to bring them home' : 'Slow down to take them aboard', vec2(W / 2, y), 30, WHITE, 3, BLACK, 'center'); return }
+  const io = interactNow
+  if (!io) return
+  const slow = io.state === 'tooFast'
+  if (slow) { drawTextScreen(io.kind === 'dock' ? 'Slow down to dock' : io.kind === 'land' ? 'Slow down to bring them home' : 'Slow down to take them aboard', vec2(W / 2, y), 30, WHITE, 3, BLACK, 'center'); return }
   if (touchWidgets()) return
-  const text = home ? `Bring home (${home.count})` : 'Take aboard'
-  drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', W / 2 - 100, y, 44, 1)
-  drawTextScreen(text, vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
+  const gx = W / 2 - 100
+  drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', gx, y, 44, 1)
+  if (io.kind === 'dock') {
+    const o = dockOfferNow, name = o && world ? world.villages[o.vi]?.name : undefined, aboard = o ? aboardFor(strandedList, rescued, o.vi).length : 0
+    if (dock.phase === 'holding') drawHoldRing(gx, y, 32, dock.hold / TUNING.dock.holdSeconds)
+    drawTextScreen(`Hold to dock${name ? ` at ${name}` : ''}${o ? ` (dock ${o.slot + 1})` : ''}`, vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
+    if (aboard) drawTextScreen(`${aboard} of their people aboard: bring them home inside`, vec2(W / 2 - 66, y + 34), 18, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
+    return
+  }
+  drawTextScreen(io.kind === 'land' ? `Bring home (${io.count ?? 1})` : 'Take aboard', vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
 }
 
 /** The HUD pass, then the performance monitor's burn hook (TUNING.perf.burnMs) and the end of the 'hud' phase. */
@@ -1428,35 +1819,49 @@ function gameRenderPostBody(): void {
   if (pause.map) {
     drawWorldMap({
       w: W, h: H, view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored,
-      villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i), rescue: villageRescue(i) })) : [],
+      villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, size: v.village.size, known: discovery.found.includes(i), rescue: villageRescue(i) })) : [],
       routes: routeLines().filter((r) => discovery.found.includes(r.from) && discovery.found.includes(r.to)),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
-      stranded: strandedMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), forestPosts: forestMarks(), closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
+      cursor: mapCursor, readout: cursorReadout(mapCursor, sim, world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [], waypoint), waypoint,
+      stranded: strandedMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
     })
-  } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), items: menuItems(touchWidgets(), reportAvail()), qualityLevel: perf?.level ?? 0 })
-  if (!pause.map && !touchWidgets() && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused, perfPanel?.isOpen() ?? false) // touch: no key / pad panel (the touch callouts come in stage 2)
-  if (TUNING.ship.windEnabled && !pause.map) drawWindCompass(110, H - 120)
+  } else if (pause.paused) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), items: menuItems(touchWidgets(), reportAvail()), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
+  const cine = cinematic(dock) && !pause.paused, docked = dock.phase === 'docked' && !pause.paused
+  if (!pause.map && !touchWidgets() && !cine && !(docked && !family) && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused, perfPanel?.isOpen() ?? false, docked ? 'menu' : undefined) // touch: no key / pad panel (the touch callouts come in stage 2)
+  if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }
-  if (!pause.map && !touchPaused) drawClock(W, H)
-  if (!pause.map && !pause.paused && settings.minimap !== 'off') {
+  if (!pause.map && !touchPaused && !cine && !(docked && touchWidgets())) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }
+  if (!pause.map && !touchPaused && !cine && !(docked && touchWidgets())) drawClock(W, H)
+  if (!pause.map && !pause.paused && !cine && !docked && settings.minimap !== 'off') {
     const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap
     drawMinimap({
       rect: m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored, fogVersion, found: discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), forestPosts: forestMarks(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
-  if (!pause.map && !pause.paused && settings.minimap === 'off') { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap; drawPosition(m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), sim.x, sim.z, SEED, false) } // Q275: the position stays when the minimap is off
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, rumbleOn: settings.rumbleOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactHome: landHint?.state === 'ok' && !boardHint }, showControls && touch.mode === 'play')
-  if ((boardHint || landHint) && !pause.paused && !pause.map) drawBoardHint(W, H, family)
+  if (!pause.map && !pause.paused && !cine && !docked && settings.minimap === 'off') { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap; drawPosition(m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), sim.x, sim.z, SEED, false) } // Q275: the position stays when the minimap is off
+  const touchUi = (): void => {
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress }, showControls && touch.mode === 'play')
+  }
+  if (docked && world && !pause.map) { const info = villageInfoNow(); if (info) drawVillageMenu({ info, rows: villageRows(info), sel: dock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale }) }
+  if (!cine) touchUi()
+  if (interactNow && !pause.paused && !pause.map && !kinematic(dock)) drawBoardHint(W, H, family)
+  if (waypoint && !pause.paused && !pause.map && !cine) drawTextScreen(waypointHint(waypoint, sim.x, sim.z), vec2(W / 2, touchWidgets() && touchDom ? touchHud(touchDom.layout()).clock.y + touchHud(touchDom.layout()).clock.h + 22 * touchDom.layout().scale : 46), 24, new Color(0.45, 1, 0.85), 3, BLACK, 'center') // the HUD line, e.g. 'Waypoint 420 m NE'
   if (toastT > 0) drawTextScreen(toast, vec2(W / 2, toastY(W, H)), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
-  if (SCENE) { // touch: below the clock (the top middle), right of the minimap; Q255e: at the clock's height it printed over it
+  if (SCENE && !cine && !docked) { // touch: below the clock (the top middle), right of the minimap; Q255e: at the clock's height it printed over it
     const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, tx = tl ? tl.minimap.x + tl.minimap.w + 12 : 20
     drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(tx, tl ? touchHud(tl).clock.y + touchHud(tl).clock.h + 34 * tl.scale : 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, tl ? tl.lever.x - tx - 12 : W - 360)
   }
+  if (dock.bars > 0.001 && !pause.map) { // the docking / leaving scene: the letterbox over everything, the caption and the Skip hint in the bottom bar
+    drawLetterbox(W, H, dock.bars)
+    const name = world?.villages[dock.vi]?.name ?? 'the village'
+    drawCaption(dock.phase === 'undocking' ? `Leaving ${name}` : `Docking at ${name}, dock ${dock.slot + 1}`, W, H, dock.bars)
+    if (!touchWidgets()) drawSkipHint(family, W, H, dock.bars)
+  }
+  if (cine) touchUi() // (Pause and SKIP over the top bar)
   if (!showDebug) {
-    if (pause.map || touchWidgets()) return
+    if (pause.map || touchWidgets() || cine) return
     drawTextScreen(gamepadConnected() ? `L1: debug   Options: pause   touchpad: map   Triangle: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}` : `\`: debug (hold)   P: pause   M: map   C: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
     return
   }
@@ -1466,11 +1871,16 @@ function gameRenderPostBody(): void {
   const lines = [
     `chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship, ${lighthouseLightOn()}/${LIGHT_SLOTS_LIGHTHOUSE} lighthouse (${lighthouseBeams()} beams)   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
+    `dust ${currentDust().toFixed(2)}${dustOverride !== undefined ? ' (debug override)' : SCENE ? ' (scene)' : ` -> ${weather.target.toFixed(2)} (hold ${weather.hold.toFixed(0)} s)`}   fog ${daylight.fogStart.toFixed(0)}-${daylight.fogEnd.toFixed(0)} m   sky r ${daylight.skyRadius.toFixed(0)}   motes ${dustMoteCount()}`,
     `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
     perfDebug,
+    `jumps ${jumpWatch.counts().total} (in view ${jumpWatch.counts().inView})${jumpWatch.log().length ? `   last: ${jumpWatch.log()[jumpWatch.log().length - 1]!.id} ${jumpWatch.log()[jumpWatch.log().length - 1]!.dist.toFixed(0)} m` : ''}`,
+    trainsState ? trainStats(trainsState) : 'no trains in this world',
+    animalsOn && agents.animals ? (() => { const a = animalStats(agents.animals!), d = animalView?.alive(); return `animals herds ${a.herds} (cows ${a.cows} deer ${a.deer}) cats ${a.cats} (hunting ${a.hunting}, fighting ${a.fighting}) drawn ${d?.animated ?? 0}/${Math.min(TUNING.animals.maxAlive, CAPS.animalMax)} + ${d?.instanced ?? 0} far   fish ${schoolState.school?.fish.length ?? 0}` })() : 'animals off',
+    `audio ${audio.state()}   master ${audioMasterNow.toFixed(2)}   wind ${(audioMixNow?.wind.gain ?? 0).toFixed(2)}   hiss ${(audioMixNow?.hiss.gain ?? 0).toFixed(2)}   scrape ${(audioMixNow?.scrape.gain ?? 0).toFixed(2)}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R1 reset | D-pad up/down zoom | D-pad left ship lanterns | Circle rumble off/on | Triangle controls | Options pause | touchpad map (Circle / touchpad close)  ||  hold L1 (debug): Cross freeze / unfreeze time, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | N ship lanterns | X rumble off/on | C controls | P pause | M map (M / Backspace close)  ||  hold ` (debug): B freeze / unfreeze time, L ludicrous speed, [ ] scene, , . time back/forward, I info',
+    gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R1 reset | D-pad up/down zoom | D-pad left ship lanterns | R3 minimap north up | Triangle controls | Options pause | touchpad map (Circle / touchpad close)  ||  hold L1 (debug): Cross freeze / unfreeze time, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, D-pad up burn, D-pad down dust, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | N ship lanterns | Z minimap north up | C controls | P pause | M map (M / Backspace close)  ||  hold ` (debug): B freeze / unfreeze time, L ludicrous speed, [ ] scene, , . time back/forward, U burn, H dust, I info',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }

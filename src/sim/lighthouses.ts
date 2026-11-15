@@ -1,12 +1,13 @@
-// Lighthouses (Q268): a pirate-kit tower (base, windowed middle, lamp room, roof) on the top of the main spire of a spires island, or on the plateau of a rock village (outcrop; `outcropTowerSite`: the middle of the plateau's flat part, kept clear of the stairs),
-// fixed by the seed. From dusk to dawn the lamp sends a beam that turns (src/render/lighthouses.ts); it is a MACHINE, so its angle is a plain function of the day clock (the one
-// exception to "the world is not clock-driven": Pavel's people and ships are agents, a lamp is not). Pure: no engine, no DOM.
+// Lighthouses (Q268): a pirate-kit tower (base, windowed middle, lamp room, roof) on the BROAD flat top of a big rock (Pavel: a thin spire looks strange): the top tier of a mesa island (`mesaTowerSite`: beside the river, set back
+// from the rim) or the plateau of a rock village (outcrop; `outcropTowerSite`: the middle of the plateau's flat part, kept clear of the stairs); the main spire of a spires island only as a last resort, and only when its top is wide enough
+// (`spireTopRadius` at least the tower's half width + TUNING.lighthouses.rimMargin). Fixed by the seed. From dusk to dawn the lamp sends a beam that turns (src/render/lighthouses.ts); it is a MACHINE that turns on its OWN spin timer (src/render/lighthouses.ts: world seconds, stopped while time is frozen), NOT the day clock: nothing here depends on
+// the time of day except that the lamp is lit while it is dark (the sun's state, like the stars). Pure: no engine, no DOM.
 //
-// Placement (`placeLighthouses`): candidates are the main spire of every `spires` island (spires first, in island order), then every outcrop whose plateau is big enough; up to
-// TUNING.lighthouses.count are kept, each at least `minApart` metres from the ones already kept. Every candidate draws its phase whether or not it is kept (so one rejection never
-// shifts the rest). The props (`lighthouseProps`) carry their exact y and stream through `layoutTile` next to the outcrops' (`lighthousePropsInTile`).
+// Placement (`placeLighthouses`): candidates are every mesa top, every outcrop whose plateau is big enough and (last) the main spire of every `spires` island with a wide enough top, each with its `room` (the radius of the free
+// flat top round the tower, m); the largest room first (spires after all the others), up to TUNING.lighthouses.count are kept, each at least `minApart` metres from the ones already kept. Every candidate draws its phase whether or not it
+// is kept (so one rejection never shifts the rest). The props (`lighthouseProps`) carry their exact y and stream through `layoutTile` next to the outcrops' (`lighthousePropsInTile`).
 import { cellIndex, type Explored } from './explored.ts'
-import { getIslands, islandProps, spacing, type IslandProp } from './islands.ts'
+import { getIslands, islandProps, spacing, type Island, type IslandProp } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { getOutcrops, outcropGround, type Outcrop } from './outcrops.ts'
 import { stream } from './rng.ts'
@@ -15,14 +16,14 @@ import { TUNING } from './tuning.ts'
 
 export interface Lighthouse {
   id: number
-  /** Where the tower stands (the spire's top or the plateau's middle). */
+  /** Where the tower stands (the mesa's top tier, the plateau's middle or a spire's top). */
   x: number
   z: number
   /** The world height of the tower's bottom (m). */
   baseY: number
   /** The tower's turn (the piece yaw): 0 on a spire, the grid's own on a rock village so its square base lines up with the plateau. */
   yaw: number
-  source: 'spire' | 'outcrop'
+  source: 'mesa' | 'outcrop' | 'spire'
   /** The island's or the outcrop's index. */
   ref: number
   /** The beam's angle (rad) at clock time 0. */
@@ -50,9 +51,9 @@ export function spireTop(seed: number, p: IslandProp): number {
   return y + f.max[1] * k
 }
 
-/** Where a tower can stand on outcrop `o`'s plateau: the middle of the plateau's flat part (the stairs' top cell is a ramp and stays free, and so does a walking band round the tower), or undefined when the plateau is too small
+/** Where a tower can stand on outcrop `o`'s plateau: the middle of the plateau's flat part (the stairs' top cell is a ramp and stays free, and so does a walking band round the tower), or undefined when the plateau is too small (`room`: half the narrower side, the ranking value)
  *  (at least 12 m across the stairs' axis, 8 m of flat ground along it). Local axes: cell (i, j) is `cell` m, the centre of the grid is (o.x, o.z), +i is (cos yaw, sin yaw) and +j is (-sin yaw, cos yaw). */
-export function outcropTowerSite(o: Outcrop): { x: number; z: number } | undefined {
+export function outcropTowerSite(o: Outcrop): { x: number; z: number; room: number } | undefined {
   const T = o.tiers, st = o.stairs[0]!, cs = o.cell
   let i0 = T - 1, i1 = o.w - T, j0 = T - 1, j1 = o.d - T // the plateau's cells
   if (st.dir === 0) i0++; else if (st.dir === 2) i1--; else if (st.dir === 1) j0++; else j1-- // without the stairs' top cell
@@ -60,28 +61,61 @@ export function outcropTowerSite(o: Outcrop): { x: number; z: number } | undefin
   const along = (alongI ? i1 - i0 + 1 : j1 - j0 + 1) * cs, across = (alongI ? o.d - 2 * T + 2 : o.w - 2 * T + 2) * cs // the stairs' own row counts across the axis
   if (along < 8 || across < 12) return undefined
   const u = ((i0 + i1) / 2 + 0.5 - o.w / 2) * cs, v = ((j0 + j1) / 2 + 0.5 - o.d / 2) * cs, c = Math.cos(o.yaw), sn = Math.sin(o.yaw)
-  return { x: o.x + u * c - v * sn, z: o.z + u * sn + v * c }
+  return { x: o.x + u * c - v * sn, z: o.z + u * sn + v * c, room: Math.min(along, across) / 2 }
 }
+
+/** Where a tower can stand on mesa island `isl`'s top tier: beside the river (the middle column) on the right-hand side, in the middle of the strip between the river's edge (+ `riverGap`) and the rim, in the middle of the depth;
+ *  `room` is the free radius there (half the narrower of the strip and the depth), and it must reach the tower's half width plus `rimMargin` or there is no site (a three-tier mesa's top is 3 cells wide, the river takes the middle one: none).
+ *  `baseY` is the top tier's floor (the cubes' top). Read from the island's own cubes (not redrawn), so nothing there moves. */
+export function mesaTowerSite(isl: Island): { x: number; z: number; baseY: number; yaw: number; room: number } | undefined {
+  if (isl.kind !== 'mesa') return undefined
+  const K = TUNING.lighthouses, cubes = islandProps(isl).filter((p) => p.role === 'cliff' && p.tier !== undefined)
+  if (!cubes.length) return undefined
+  const N = Math.max(...cubes.map((p) => p.tier!)), top = cubes.filter((p) => p.tier === N), s = top[0]!.scale!
+  const axis = ((Math.round(isl.approach / (Math.PI / 2)) % 4) + 4) % 4 // the frame of islands.ts: f points out to the visitor, r to its right
+  const fx = [1, 0, -1, 0][axis]!, fz = [0, 1, 0, -1][axis]!, rx = -fz, rz = fx
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity
+  for (const p of top) {
+    const u = (p.x - isl.x) * rx + (p.z - isl.z) * rz, v = (p.x - isl.x) * fx + (p.z - isl.z) * fz
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v)
+  }
+  u0 -= s / 2; u1 += s / 2; v0 -= s / 2; v1 += s / 2
+  const mid = (u0 + u1) / 2, a = mid + s / 2 + K.riverGap, w = u1 - a // the river tile is one cell wide
+  const room = Math.min(w, v1 - v0) / 2
+  if (room < towerHalf() + K.rimMargin) return undefined
+  const u = a + w / 2, v = (v0 + v1) / 2
+  return { x: isl.x + rx * u + fx * v, z: isl.z + rz * u + fz * v, baseY: top[0]!.y! + s, yaw: Math.atan2(fx, fz), room }
+}
+
+/** A rough half width (m) of a spire's top: a tenth of the model's narrower footprint side at its scale (the kit's rocks end in a point or a small knob; there is no measured top). */
+export const spireTopRadius = (p: IslandProp): number => 0.1 * Math.min(MODEL_FOOTPRINTS[p.model]!.size[0], MODEL_FOOTPRINTS[p.model]!.size[2]) * (p.scale ?? 1)
 
 /** Places the lighthouses (see the header). */
 export function placeLighthouses(seed: number): Lighthouse[] {
   const K = TUNING.lighthouses
   const rng = stream(seed, 'lighthouses')
-  const cand: { x: number; z: number; yaw: number; baseY: number; source: Lighthouse['source']; ref: number; phase: number }[] = []
-  for (const isl of getIslands(seed)) {
-    if (isl.kind !== 'spires') continue
-    const main = islandProps(isl).find((p) => p.main)
-    if (main) cand.push({ x: main.x, z: main.z, yaw: 0, baseY: spireTop(seed, main) - K.sink * towerHeight(), source: 'spire', ref: isl.index, phase: rng() * Math.PI * 2 })
+  const cand: { x: number; z: number; yaw: number; baseY: number; source: Lighthouse['source']; ref: number; phase: number; room: number }[] = []
+  const islands = getIslands(seed)
+  for (const isl of islands) {
+    const site = mesaTowerSite(isl), phase = rng() * Math.PI * 2
+    if (site) cand.push({ x: site.x, z: site.z, yaw: site.yaw, baseY: site.baseY, source: 'mesa', ref: isl.index, phase, room: site.room })
   }
   for (const o of getOutcrops(seed)) {
     const site = outcropTowerSite(o), phase = rng() * Math.PI * 2
-    if (site) cand.push({ x: site.x, z: site.z, yaw: -o.yaw, baseY: outcropGround(o, site.x, site.z), source: 'outcrop', ref: o.index, phase })
+    if (site) cand.push({ x: site.x, z: site.z, yaw: -o.yaw, baseY: outcropGround(o, site.x, site.z), source: 'outcrop', ref: o.index, phase, room: site.room })
   }
+  for (const isl of islands) {
+    if (isl.kind !== 'spires') continue
+    const main = islandProps(isl).find((p) => p.main), phase = rng() * Math.PI * 2
+    if (main && spireTopRadius(main) >= towerHalf() + K.rimMargin) cand.push({ x: main.x, z: main.z, yaw: 0, baseY: spireTop(seed, main) - K.sink * towerHeight(), source: 'spire', ref: isl.index, phase, room: spireTopRadius(main) })
+  }
+  cand.sort((a, b) => (a.source === 'spire' ? 1 : 0) - (b.source === 'spire' ? 1 : 0) || b.room - a.room) // the biggest top first, spires last (the sort is stable: ties keep the order above)
   const out: Lighthouse[] = []
   for (const c of cand) {
     if (out.length >= K.count) break
     if (out.some((l) => Math.hypot(l.x - c.x, l.z - c.z) < K.minApart)) continue
-    out.push({ id: out.length, ...c, lit: true })
+    const { room: _room, ...rest } = c
+    out.push({ id: out.length, ...rest, lit: true })
   }
   return out
 }
@@ -156,7 +190,7 @@ export function exploredLighthouses(seed: number, ex: Explored): { x: number; z:
   return marks
 }
 
-/** The beam's compass angle (rad; atan2(dz, dx) of its direction) at clock time `t` (s): turns steadily. */
+/** The beam's compass angle (rad; atan2(dz, dx) of its direction) at spin time `t` (s of the lighthouse's own timer): turns steadily. */
 export const beamAngle = (l: Lighthouse, t: number): number => l.phase + 2 * Math.PI * TUNING.lighthouses.revPerSec * t
 /** Is the lamp lit at this night factor (0 day .. 1 night, daylight.ts)? */
 export const beamOn = (night: number): boolean => night > TUNING.lighthouses.nightOn
@@ -190,3 +224,13 @@ export function underTower(towers: readonly Lighthouse[], p: IslandProp): boolea
   for (const l of towers) if (p.y! >= l.baseY - 1e-6 && nearTower(l, p.x, p.z, 1)) return true
   return false
 }
+
+/** The towers that stand on a mesa (fetch once per tile for `underMesaTower`). */
+export const mesaTowers = (seed: number): readonly Lighthouse[] => getLighthouses(seed).filter((l) => l.source === 'mesa')
+/** Is the mesa prop `p` (a pine on the top tier) under one of `towers` (`mesaTowers(seed)`), so that `layoutTile` leaves it out? Only what stands on the tower's own tier is dropped; the draw of the mesa itself is unchanged. */
+export function underMesaTower(towers: readonly Lighthouse[], p: IslandProp): boolean {
+  if (p.role !== 'tier' || p.y === undefined) return false
+  for (const l of towers) if (Math.abs(p.y - l.baseY) < 1 && nearTower(l, p.x, p.z, 1.5)) return true
+  return false
+}
+

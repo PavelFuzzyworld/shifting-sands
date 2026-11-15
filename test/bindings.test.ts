@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, dockFooter } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { PAD_LAYOUTS, padFamilyOf } from '../src/input/padLayouts.ts'
@@ -17,14 +17,23 @@ describe('controls table', () => {
     expect(new Set(dslots).size).toBe(dslots.length)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_DEBUG_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
   })
-  it('pins the play rows: R2 throttle, L2 brake, R1 reset camera, L1 debug mode, Triangle panel, Circle rumble, Cross interact, Square planned (no gears, no boost placeholders)', () => {
+  it('pins the play rows: R2 throttle, L2 brake, R1 reset camera, L1 debug mode, Triangle panel, R3 minimap north up, rumble stopped in the pause menu, Cross interact, Square planned (no gears, no boost placeholders)', () => {
     const row = (slot: string) => PAD_CONTROLS.find((c) => c.slot === slot)!
     expect(row('r2').label).toMatch(/throttle/i)
     expect(row('l2').label).toMatch(/brake/i)
     expect(row('r1').label).toMatch(/reset camera/i)
     expect(row('l1').label).toMatch(/debug mode/i)
     expect(row('north').label).toMatch(/panel/i)
-    expect(row('east').label).toMatch(/rumble/i)
+    expect(row('options').label).toMatch(/rumble.*0 % = off/i) // the controls panel says how to stop rumble (there is no Circle / X switch any more)
+    expect(row('east').label).toMatch(/pause menu/i)
+    expect(row('rstick').label).toMatch(/R3.*north up/i)
+    expect(row('north').label).toMatch(/panel/i)
+    expect(KEY_CONTROLS.some((k) => /rumble.*0 % = off/i.test(k.label))).toBe(true)
+    expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_z') && /north up/i.test(k.label))).toBe(true)
+    expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_x'))).toBe(false) // X no longer toggles rumble
+    expect(PAD_CONTROLS.some((c) => /Rumble off \/ on/i.test(c.label))).toBe(false)
+    expect(TOUCH_CONTROLS.some((c) => /Rumble button/i.test(c.gesture))).toBe(false)
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'togglePause')!.label).toMatch(/rumble/i)
     expect(row('south').works).toBe(true)
     expect(row('south').label).toMatch(/interact/i)
     expect(row('west').works).toBe(false)
@@ -42,9 +51,25 @@ describe('controls table', () => {
     expect(row('share').label).toMatch(/info/i)
     expect(row('dpad').label).toMatch(/burn/i)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/burn/i)
+    expect(row('dpad').label).toMatch(/dust/i)
+    expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/dust/i)
     expect(row('l1').label).toMatch(/debug/i)
     for (const c of [...PAD_CONTROLS, ...PAD_DEBUG_CONTROLS]) expect(c.label).not.toMatch(/\bL3\b/)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Freeze.*Ludicrous.*scene.*Time of day.*info/i)
+  })
+  it('the map screen lists the cursor and the waypoint on every device (pad, keys, touch)', () => {
+    const pad = PAD_MAP_CONTROLS.map((c) => `${c.keys} ${c.label}`).join(' '), key = KEY_MAP_CONTROLS.map((c) => `${c.keys} ${c.label}`).join(' ')
+    expect(pad).toMatch(/left stick.*move cursor/i)
+    expect(pad).toMatch(/right stick.*pan/i)
+    expect(pad).toMatch(/Cross.*waypoint/i)
+    expect(pad).toMatch(/Square.*clear waypoint/i)
+    expect(key).toMatch(/W A S D.*move cursor/i)
+    expect(key).toMatch(/Enter.*waypoint/i)
+    expect(key).toMatch(/Delete.*clear waypoint/i)
+    expect(TOUCH_MAP_FOOTER).toMatch(/tap.*cursor/i)
+    expect(TOUCH_MAP_FOOTER).toMatch(/WP/)
+    for (const pd of [true, false]) { const f = mapFooter(pd).split('\n'); expect(f.length).toBe(2); expect(f.every((l) => l.length < 150)).toBe(true) }
+    for (const a of ['placeWaypoint', 'clearWaypoint', 'toggleNorthUp'] as const) expect(TOUCH_CONTROLS.find((c) => c.action === a)?.works, a).toBe(true)
   })
   it('keeps at least one planned (dimmed) control of each kind', () => {
     expect(PAD_CONTROLS.some((c) => !c.works)).toBe(true)
@@ -85,5 +110,24 @@ describe('touch controls table', () => {
     for (const r of rows) expect(actions, r).toContain(r)
     for (const c of TOUCH_CONTROLS) if (!c.works) expect(c.gesture, c.action).toMatch(/planned: stage 3/) // stage 2 is built: only the debug rows are still planned
     expect(TOUCH_CONTROLS.map((c) => c.action)).toEqual(expect.arrayContaining(['tilt', 'fullscreen']))
+  })
+})
+
+describe('auto-dock rows (Q302)', () => {
+  it('the cinematic and dock lists keep every pad slot once and name Skip, the village menu and Undock; the key footers say the same', () => {
+    for (const list of [PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS]) expect(list.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
+    const row = (list: typeof PAD_CONTROLS, slot: string) => list.find((c) => c.slot === slot)!
+    expect(row(PAD_CINEMATIC_CONTROLS, 'east').label).toMatch(/skip/i)
+    expect(row(PAD_CINEMATIC_CONTROLS, 'south').label).toMatch(/off/i)
+    expect(row(PAD_DOCK_CONTROLS, 'dpad').label).toMatch(/village menu/i)
+    expect(row(PAD_DOCK_CONTROLS, 'south').label).toMatch(/choose/i)
+    expect(row(PAD_DOCK_CONTROLS, 'east').label).toMatch(/undock/i)
+    expect(row(PAD_CONTROLS, 'south').label).toMatch(/hold.*dock/i)
+    expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_e') && /hold.*dock/i.test(k.label))).toBe(true)
+    expect(cinematicFooter()).toMatch(/Backspace: skip/)
+    expect(dockFooter()).toMatch(/Undock/)
+  })
+  it('every new action has a touch row', () => {
+    for (const a of ['dockHold', 'skipCinematic', 'dockMenu']) expect(TOUCH_CONTROLS.some((c) => c.action === a && c.works), a).toBe(true)
   })
 })

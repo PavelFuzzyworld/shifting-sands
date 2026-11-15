@@ -245,7 +245,7 @@ describe('islands: props', () => {
         expect(main.model).toMatch(/^rocks-sand-/)
       }
     }
-  })
+  }, 90000) // (60 seeds: each new seed also plans the Ridge Line once, Q260: about 0.2 s)
   it('the giants stay at least 4.4 m (a hull circle) clear of the wall rocks, and sand patches stay off them (seeds 1-60)', () => {
     for (let seed = 1; seed <= 60; seed++)
       for (const i of placeIslands(seed).filter((o) => o.kind === 'rock')) {
@@ -691,7 +691,7 @@ describe('scattered rocks (Pavel 2026-11-11: only large, sand-coloured)', () => 
           expect(p.x - r).toBeGreaterThanOrEqual(tx * T - 1e-9); expect(p.x + r).toBeLessThanOrEqual((tx + 1) * T + 1e-9)
           expect(p.z - r).toBeGreaterThanOrEqual(tz * T - 1e-9); expect(p.z + r).toBeLessThanOrEqual((tz + 1) * T + 1e-9)
           const mine = t.colliders.filter((_, k) => t.solidProps[k] === p)
-          expect(mine).toHaveLength(MOUND_CIRCLES)
+          expect(mine.length).toBeGreaterThanOrEqual(1) // the tight fit (Pavel 2026-11-14) adds as many circles as the rock's outline needs, not MOUND_CIRCLES
           for (const c of mine) expect(Math.hypot(c.x - p.x, c.z - p.z) + c.r).toBeLessThanOrEqual(rockFootRadius(p.model, p.scale!) + 1e-9)
           n++
         }

@@ -12,6 +12,8 @@ const SHOP = join(KENNEY, 'kenney_mini-shop_2.1')
 const CHARS_PACK = join(KENNEY, 'kenney_mini-characters')
 const ARENA = join(KENNEY, 'kenney_mini-arena')
 const FOREST = join(KENNEY, 'kenney_mini-forest_1.0')
+const PETS = join(KENNEY, 'kenney_cube-pets_1.0')
+const TRAINS = join(KENNEY, 'kenney_train-kit')
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -68,6 +70,12 @@ const ARENA_MODELS = ['block', 'stairs', 'stairs-corner', 'stairs-corner-inner',
 // Mini Forest (Q289: the forest regions, src/sim/forests.ts): copied as forest/<name>.glb with its OWN forest/Textures/colormap.png.
 const FOREST_MODELS = ['tree', 'tree-high', 'rocks-high', 'rocks-low', 'rocks-ramp', 'stones', 'patch-grass', 'plant', 'platform', 'building-platform', 'building-roof', 'ladder', 'bridge', 'flag', 'fence']
 
+// Cube Pets 1.0 (Q261: the animals, src/sim/animals.ts): copied as animals/<name>.glb with their OWN animals/Textures/colormap.png. Not skinned: node hierarchies with node animations (static, idle, walk, run, eat, dance, gesture-positive, gesture-negative).
+const ANIMAL_MODELS = ['animal-cow', 'animal-deer', 'animal-lion', 'animal-tiger', 'animal-fish']
+
+// Train Kit 1.1 (Q260: the Ridge Line, src/sim/rails.ts, src/sim/trains.ts): copied as train/<name>.glb with their OWN train/Textures/colormap.png. The bullet express (nose a at both ends, a turned round; middle b; c has no nose and is shipped but not drawn), the diesel and four wagons; the steam locomotive and passenger coach are shipped for the steam option (open question 2) and not drawn yet.
+const TRAIN_MODELS = ['train-electric-bullet-a', 'train-electric-bullet-b', 'train-electric-bullet-c', 'train-diesel-a', 'train-carriage-container-red', 'train-carriage-container-green', 'train-carriage-wood', 'train-carriage-tank', 'train-locomotive-a', 'train-locomotive-passenger-a']
+
 const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'shield-round']
 
 mkdirSync('public/assets/models', { recursive: true })
@@ -123,6 +131,22 @@ for (const m of FOREST_MODELS) {
 }
 copyFileSync(join(FOREST, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/forest/Textures/colormap.png')
 copyFileSync(join(FOREST, 'License.txt'), 'public/assets/licenses/kenney-mini-forest.txt')
+mkdirSync('public/assets/models/animals/Textures', { recursive: true })
+for (const m of ANIMAL_MODELS) {
+  const from = join(PETS, 'Models/GLB format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/animals/${m}.glb`)
+}
+copyFileSync(join(PETS, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/animals/Textures/colormap.png')
+copyFileSync(join(PETS, 'License.txt'), 'public/assets/licenses/kenney-cube-pets.txt')
+mkdirSync('public/assets/models/train/Textures', { recursive: true })
+for (const m of TRAIN_MODELS) {
+  const from = join(TRAINS, 'Models/GLB format', `${m}.glb`)
+  if (!existsSync(from)) throw new Error(`missing ${from}`)
+  copyFileSync(from, `public/assets/models/train/${m}.glb`)
+}
+copyFileSync(join(TRAINS, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/train/Textures/colormap.png')
+copyFileSync(join(TRAINS, 'License.txt'), 'public/assets/licenses/kenney-train-kit.txt')
 mkdirSync('public/assets/models/Textures', { recursive: true })
 // The .glb files reference Textures/colormap.png beside them.
 copyFileSync(join(PIRATE, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/Textures/colormap.png')
@@ -187,6 +211,18 @@ Source: \`kenney_mini-forest_1.0/Models/GLB format/\`, each copied as \`forest/<
 
 ${FOREST_MODELS.map((m) => `- forest/${m}.glb`).join('\n')}
 
+## Kenney Cube Pets 1.0 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-cube-pets.txt\`.
+Source: \`kenney_cube-pets_1.0/Models/GLB format/\`, each copied as \`animals/<name>.glb\` beside its own \`animals/Textures/colormap.png\`. The animals (Q261, \`src/sim/animals.ts\`, \`src/sim/sandfish.ts\`): cows and deer graze, lions and tigers hunt and fight, the fish are the sand fish. Not skinned: node hierarchies with node animations. Files used (${ANIMAL_MODELS.length}), in \`public/assets/models/animals/\`:
+
+${ANIMAL_MODELS.map((m) => `- animals/${m}.glb`).join('\n')}
+
+## Kenney Train Kit 1.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-train-kit.txt\`.
+Source: \`kenney_train-kit/Models/GLB format/\`, each copied as \`train/<name>.glb\` beside its own \`train/Textures/colormap.png\`. The Ridge Line (Q260, \`src/sim/rails.ts\`, \`src/sim/trains.ts\`; no rail pieces are used: the trains ride the dunes): the bullet express (nose car a at both ends, middle car b; c has no nose) and the diesel freight with four wagons (bullet-c, the steam locomotive and the passenger coach are copied, not drawn yet). Files used (${TRAIN_MODELS.length}), in \`public/assets/models/train/\`:
+
+${TRAIN_MODELS.map((m) => `- train/${m}.glb`).join('\n')}
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:
 
@@ -197,4 +233,4 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 
 Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).
 `)
-console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} + ${ARENA_MODELS.length} + ${FOREST_MODELS.length} models, ${GLYPHS.length} glyphs`)
+console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} + ${ARENA_MODELS.length} + ${FOREST_MODELS.length} + ${ANIMAL_MODELS.length} + ${TRAIN_MODELS.length} models, ${GLYPHS.length} glyphs`)

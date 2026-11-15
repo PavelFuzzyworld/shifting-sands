@@ -112,6 +112,8 @@ export const TUNING = {
     villageMargin: 150,
     villageCountMin: 5,
     villageCountMax: 6,
+    /** How far a village's harbor may turn off "facing the world centre" (Q300): +-harborSpread / 2 rad (the old fixed 1 = +-29 degrees; 2 = +-57). */
+    harborSpread: 2,
     /** A village's models are built when the ship is within loadRange metres and released again beyond releaseRange (m). */
     loadRange: 600,
     releaseRange: 700,
@@ -147,6 +149,16 @@ export const TUNING = {
     moundTaper: 0.12,
     moundOffset: 0.06,
     moundBury: 0.25,
+    /** Q265 (Pavel 2026-11-14: circles 15-30 m out in open sand): a scattered rock's collider follows its rock and only the part of the mound that stands at least this many metres above the ground (a mound sunk in a dune is invisible and must not stop the ship). Island walls keep the whole mound. */
+    moundVisible: 0.8,
+    /** How far (m) a scattered rock's circles may stick out of its outline (tight fit: the circles are added until the outline is covered; the grid's half cell comes on top). Smaller = more circles. */
+    moundOver: 0.2,
+    /** The tight fit's grid cell (m): the circles are as exact as this (the grid is at most 96 x 96, so a very big mound gets coarser cells). Finer = slower tile builds. */
+    moundCell: 0.8,
+    /** Half the width (m) of the thinnest ledge of sand a scattered rock's collider still follows: a strip of visible mound narrower than twice this is left out (a ring of dozens of tiny circles for a step nobody sees). 0 = keep every strip. */
+    moundLedge: 1.5,
+    /** Cells of a scattered rock's outline deeper than this (m) inside it need no circle (the ring of circles round them walls them in; the ship is 4.4 m wide, a trade ship up to 7.6 m). */
+    moundCore: 4,
     /** How many of each kind there are per tile (192 x 192 m) where the biome is fully that one (they fade with the biome weights). Order of kinds: rocksSand, rocks, palm, grass, patchSand, patchGrass (see PROP_KINDS in src/sim/props.ts). Where the space runs out (props never overlap) there are fewer. */
     densityDunes: [0.8, 0, 0.6, 0, 0, 0] as readonly number[],
     densityFlats: [0.5, 0, 0, 0, 10, 0] as readonly number[],
@@ -234,14 +246,26 @@ export const TUNING = {
   skiffs: { count: 8, bubble: 450, despawn: 650, spawnMin: 200, speed: 7, alongside: [10, 20] as readonly [number, number], pierWait: [6, 14] as readonly [number, number] },
   /** Mini characters on the vessels (Q274, src/sim/crew.ts, src/render/characters.ts): at most `maxAlive` skinned characters are drawn at once (each is its own animated object, not instanced), only those within `range` m of the camera, nearest first. `scale` multiplies the 0.67 m model (the hulls are scaled 1.5-2 too). `blend` = seconds of cross-fade between animations. `attackImpact` = the player's hit (sim.impact, m/s) from which the sword-bearer swings; `attackCooldown` s between swings. */
   characters: { maxAlive: 24, range: 160, scale: 2, blend: 0.15, attackImpact: 2, attackCooldown: 1.5 },
-  /** The ghost ship (Q267, src/sim/ghost.ts): drift speed (m/s), the night level (daylight.night) from which it shows, the distance (m) inside which it is gone and beyond which it is fully visible, its top alpha and the clearance (m) from villages at its start. */
-  ghost: { hauntSeconds: 45, speed: 3, nightMin: 0.6, vanishNear: 90, fadeFar: 170, alpha: 0.6, villageClear: 250 },
+  /** The ghost ship (Q267, src/sim/ghost.ts): drift speed (m/s), the night level (daylight.night) from which it shows, the distance (m) inside which it is gone and beyond which it is fully visible, its top alpha and the clearance (m) from villages at its start; fadeIn/fadeOut (s): the time fade at a haunt's start/end (no pop); spawnClear (m): a haunt whose first spawnClear m of path pass this close to the player begins banished. */
+  ghost: { hauntSeconds: 45, speed: 3, nightMin: 0.6, vanishNear: 90, fadeFar: 170, alpha: 0.6, villageClear: 250, fadeIn: 8, fadeOut: 8, spawnClear: 400 },
   /** Vessel lights at night (Q237 follow-up, src/sim/vesselLights.ts, render/vesselLights.ts): glow billboard size (m), the one real light's radius (m) and intensity, and the distances (m) at which a vessel's lamps are fully lit / fade out. */
   vesselLights: { glowSize: 5, lightRadius: 18, lightIntensity: 1, lightFull: 40, lightFar: 140, lightHeight: 14, lightMaxRadius: 70 },
-  /** Stranded travellers (Q274 slice 3, src/sim/stranded.ts; not in the tuning panel): up to `count` small camps in the open desert (not within villageClear m of a village or homeClear m of the home dock, spacing m apart, laneClear m outside the trade lanes); `clearing` m round a camp has no scattered rock or palm; the ship takes a traveller aboard when its centre is within pickupRange m of them at no more than pickupSpeed m/s (boardSeconds: the walk to the hull); a ship within greetRange m gets waved at. */
-  stranded: { count: 8, villageClear: 220, homeClear: 300, spacing: 180, laneClear: 25, clearing: 8, pickupRange: 12, pickupSpeed: 3, greetRange: 70, boardSeconds: 1.2 },
+  /** Stranded travellers (Q274 slice 3, src/sim/stranded.ts; not in the tuning panel): up to `count` small camps in the open desert (not within villageClear m of a village or homeClear m of the home dock, spacing m apart, laneClear m outside the trade lanes); `clearing` m round a camp has no scattered rock or palm; the ship takes a traveller aboard when its centre is within pickupRange m of them at no more than pickupSpeed m/s (boardSeconds: the walk to the hull); a ship within greetRange m gets waved at; a rescued traveller's camp props (fire, pennant, boat) are removed `campFade` s after the pickup, once the ship is more than `campFadeRange` m away. */
+  stranded: { count: 8, villageClear: 220, homeClear: 300, spacing: 180, laneClear: 25, clearing: 8, pickupRange: 12, pickupSpeed: 3, greetRange: 70, boardSeconds: 1.2, campFade: 90, campFadeRange: 60 },
   /** Homecoming (Q280, src/sim/stranded.ts; not in the tuning panel): a traveller is put ashore at their village's dock when the ship is within deliverRange m of it (at no more than the stranded pickupSpeed); the walk from the deck to the pier takes landSeconds; matsReserve floor mats are laid in every village for the people who come home (src/sim/village.ts). */
   rescue: { deliverRange: 25, landSeconds: 1.5, matsReserve: 2 },
+  /** Auto-dock (Q302, src/sim/autodock.ts, src/sim/dockFlow.ts; not in the tuning panel): a dock is offered within offerRange m of its moor point at no more than offerSpeed m/s; holding Interact for holdSeconds starts the docking. The autopilot sails a Dubins curve (turn radii turnRadii m, tried in order) to a turn pose turnOut m out on the dock's lane, facing out, stops (turnPause s), and backs straight in (the gaps between piers are too narrow to turn the hull in); forward legs cruise at `cruise` m/s with accel / decel m/s^2, the reverse at reverseSpeed with reverseAccel. Undocking sails straight out along the lane to leadOut m (shortened to the clear part, at least leadOutMin) and hands control back at outSpeed m/s. A path is at most maxPath m, every hull circle keeps `clearance` m from every static collider (sampled every `sample` m); a ship in the way makes the autopilot stop (it looks yieldAhead m ahead) and after yieldTimeout s of it the scene is skipped to its end. A ship already within instantDist m / instantAngle rad of the moor pose docks at once. bars = the letterbox height (share of the screen height), barSeconds = its slide time, camBlend = the cinematic camera's smoothing time constant (s). */
+  dock: {
+    offerRange: 50, offerSpeed: 4, holdSeconds: 2,
+    turnRadii: [10, 13, 16] as number[], turnOut: [26, 32, 38] as number[],
+    cruise: 5, accel: 1.5, decel: 1.2,
+    reverseSpeed: 2.5, reverseAccel: 0.8, turnPause: 0.8,
+    leadOut: 40, leadOutMin: 20, outSpeed: 4,
+    maxPath: 170, clearance: 0.6, sample: 0.5,
+    yieldAhead: 8, yieldTimeout: 12,
+    instantDist: 2, instantAngle: 0.17,
+    bars: 0.11, barSeconds: 0.6, camBlend: 1.2,
+  },
   /** Ocean liners (Q240): the anchorage lies anchorOut m further out than the berth; a liner waits waitMin..waitMax s there. */
   liners: { anchorOut: 70, waitMin: 60, waitMax: 120 },
   collision: {
@@ -438,7 +462,7 @@ export const TUNING = {
     spacing: 150,
   },
   lighthouses: {
-    /** Lighthouses (Q268, src/sim/lighthouses.ts, src/render/lighthouses.ts): a pirate-kit tower on the top of the main spire of a spires island or on an outcrop's plateau. How many in the world; the least distance between two (m); the beam's turns a second (it turns with the day clock, a machine: Q268); beam length and width (m); the ONE real light's distance along the beam (m) and radius (m); night factor above which the lamp is lit; the far beacon's glow size (m at the sky radius, scaled by how squarely the beam points at the camera); the tower's piece scale and how deep (fraction of the tower's height) it sinks into a spire top. Not in the T panel (the placement is cached per seed). */
+    /** Lighthouses (Q268, src/sim/lighthouses.ts, src/render/lighthouses.ts): a pirate-kit tower on the broad flat top of a big rock: the top tier of a mesa island or an outcrop's plateau (a spire's top only as a last resort). How many in the world; the least distance between two (m); the beam's turns a second (it turns with the day clock, a machine: Q268); beam length and width (m); the ONE real light's distance along the beam (m) and radius (m); night factor above which the lamp is lit; the far beacon's glow size (m at the sky radius, scaled by how squarely the beam points at the camera); the tower's piece scale and how deep (fraction of the tower's height) it sinks into a spire top; the real light's height above the (averaged) ground under it (m) and the time constant (s) it eases to a new height with (so it does not bob as the beam sweeps over dunes); the gap (m) between a mesa top's river and the tower, the margin (m) from the tower's footprint to the rim (a mesa top must give half-width + margin of room). A spire carries a tower only if its top radius reaches the tower's half width plus rimMargin. Not in the T panel (the placement is cached per seed). */
     count: 2,
     minApart: 500,
     revPerSec: 0.15,
@@ -450,6 +474,8 @@ export const TUNING = {
     farGlow: 2.4,
     scale: 2,
     sink: 0.15,
+    riverGap: 1.5,
+    rimMargin: 2,
   },
   forests: {
     /** Forest regions (Q289, src/sim/forests.ts): irregular wooded patches of Kenney Mini Forest trees, boulders and undergrowth, fixed by the seed. How many; the mean radius range (m; the outline is that times 1 +- up to 33 %); the biomes it may stand in (the mean weight over the footprint must reach biomeShare: first the `green` ones, a second pass fills any missing forests from `biomesFallback`) and the most the ground may differ (m) under the footprint. Not in the T panel (the layout is cached per seed). */
@@ -490,6 +516,32 @@ export const TUNING = {
   },
   /** Performance monitor (Q294, src/sim/perf.ts): frame-time budgets (ms; 33.3 = 30 fps on touch, 16.7 on desktop). Auto quality steps DOWN when the p95 frame time of the last downSeconds exceeds downRatio x budget (never sooner than `cooldown` s after the last change) and tries a step UP as a trial once the CPU p95 has stayed under upRatio x budget for upSeconds; a trial that goes slow again within trialSeconds is reverted and that level is barred for backoffBase s (doubling to backoffMax). warmup s are not measured after a load / scene change. burnMs busy-waits that many ms a frame (a test hook to force slow frames, T panel / ?burn=). */
   perf: { budgetDesktop: 16.7, budgetTouch: 33.3, downRatio: 1.4, downSeconds: 3, upRatio: 0.7, upSeconds: 30, cooldown: 4, trialSeconds: 10, backoffBase: 120, backoffMax: 1800, warmup: 2, burnMs: 0 },
+  /** Jump watch (src/sim/jumpWatch.ts): a mover whose displacement in one observation exceeds max(vmax x dt x `k`, `slack` m) is a JUMP; one with an end within `viewRange` m of the player is `inView` (the harmful kind). `keep` = jumps remembered, `warnGap` = min seconds between console warnings. */
+  jumpWatch: { k: 2.5, slack: 3, viewRange: 300, keep: 30, warnGap: 2 },
+  /** Dust (Q235, src/sim/dust.ts, src/render/dustMotes.ts): the weather is one slow variable 0 (clear, the old look) .. 1 (thick haze). `start` = a new world's dust; it holds a target `holdMin`..`holdMax` s of play time, then draws a new one from `kinds` ([from, to, weight]: thick, medium, clear) and eases toward it at `ease` per second. Thick fog starts `thickStartPad` m and ends `thickEndPad` m past the camera pole (the ship never fogs), at least `minBand` m apart. `tint` = the haze colour (RGB), mixed in by `tintMix` x dust at the fog's own brightness. skyTop = how much of the dust the dome top takes (the horizon takes all of it); sunDim / starsDim / discDim / beaconDim = how much the light, stars, sun and moon discs and lighthouse beacons are dimmed at dust 1. motes = glow billboards of drifting dust round the camera at dust 1 (x the quality ladder's particle scale), in a moteBox m cube. */
+  dust: { start: 0.8, ease: 1 / 120, holdMin: 180, holdMax: 600, kinds: [[0.75, 1, 0.6], [0.45, 0.7, 0.3], [0, 0.2, 0.1]] as readonly (readonly [number, number, number])[], thickStartPad: 20, thickEndPad: 170, minBand: 40, tint: [0.8, 0.66, 0.48] as readonly [number, number, number], tintMix: 0.7, skyTop: 0.6, sunDim: 0.3, starsDim: 0.85, discDim: 0.5, beaconDim: 0.3, motes: 60, moteBox: 50 },
+  /** Audio v1 (Q195, src/audio/mix.ts): voice gains 0..1 (the master scales them all), speeds in m/s, frequencies in Hz. wind = the always-present bed (grows with gusts and dust, windDust x the dust 0..1), hiss = sand under the hull (full at hissFull m/s), scrape = sliding along a rock or wall (full at scrapeFull m/s along it), thump = a hit (nothing under thumpMin m/s into the obstacle, full at thumpFull, at least thumpGap s apart), crunch = a felled palm. engine and train are hooks at gain 0 (no hum yet). smoothing = time constant (s) the gains and filters follow the mix. */
+  audio: { master: 1, wind: 0.22, windDust: 0.3, windFreqLow: 280, windFreqHigh: 900, hiss: 0.45, hissFull: 28, hissFreqLow: 1800, hissFreqHigh: 6000, scrape: 0.55, scrapeFull: 10, scrapeFreq: 1600, thump: 0.9, thumpMin: 0.8, thumpFull: 8, thumpGap: 0.12, crunch: 0.5, engine: 0, train: 0, smoothing: 0.06 },
+  /** Animals (Q261, src/sim/animals.ts, src/sim/pastures.ts, src/sim/sandfish.ts, src/render/animals.ts). GROUPS: `cows`, `deer` herds, `lions` prides, `tigers` groups per world (own seeded streams; the homes are chosen so lion / tiger / herd ranges overlap), `pastures` grazing patches on green or flat ground of radius `pastureR` [min, max] m, at least `pastureGap` m apart; a herd or pride has 1..`herdMax` members. Sim: fixed ticks of `tick` s for groups within `simRange` m of the ship, the others step once every `farEvery` ticks (graze / move only; no hunts); `scale` = the model scale per species (cube pets are 1.4-1.9 m at 1); `walk`, `run` (m/s) per species. Herds: `eatRate` = grass (0..1) eaten per member per second, `regrow` grass per second, move on below `leave`, to a pasture richer than `want`; `alert` = a chasing cat this close (m) or `shipAlert` m from a ship faster than `shipSpeed` m/s sends a herd running for `fleeTime` s, then `regroupTime` s; `birth` s between births while below `herdMax`; `homeRange` m is the herd's grazing range. Cats: hunger rises 1/`hungerTime` s per s, hunt above `hungry` the nearest herd within `huntRange`: stalk (`stalkSpeed`) to `chaseFrom` m, then chase at `run` for at most `chaseMax` s; a kill = within `killRange` m of the herd centre; `eatTime` s eating; `fightRange` m between a lion and a tiger group starts a fight of `fightTime` [min, max] s, the loser (drawn by strength: member count x species weight) flees `loserFlee` s, both rest `fightCool` s; cats also flee a ship within `catShip` m. DRAWING: the nearest `maxAlive` animals within `range` m are animated objects (cube pets are node-animated, not skinned), everything within `farRange` m is an instanced static model; pasture grass tufts within `tuftRange` m. SAND FISH: a school of `fishMin`..`fishMax` appears when the ship sails faster than `fishSpeed` m/s for `fishAfter` s over dunes or flats, `fishVillage` m clear of villages; leaps every [min, max] s, `leapH` [min, max] m high over `leapT` [min, max] s; it leaves when the ship is slower than `fishSlow` m/s for `fishLeave` s. */
+  animals: {
+    cows: 3, deer: 2, lions: 2, tigers: 2, pastures: 24, pastureR: [6, 10] as readonly [number, number], pastureGap: 70, herdMax: 10,
+    tick: 0.5, simRange: 600, farEvery: 10,
+    scale: { cow: 0.7, deer: 0.7, lion: 0.75, tiger: 0.75, fish: 0.5 },
+    walk: { cow: 1.2, deer: 1.6, lion: 1.5, tiger: 1.5 }, run: { cow: 5, deer: 7, lion: 10, tiger: 10 },
+    eatRate: 0.0006, regrow: 1 / 600, leave: 0.25, want: 0.6, alert: 30, shipAlert: 25, shipSpeed: 3, fleeTime: 8, regroupTime: 5, birth: 300, homeRange: 300,
+    hungerTime: 600, hungry: 0.6, huntRange: 250, stalkSpeed: 3, chaseFrom: 60, chaseMax: 14, killRange: 4, eatTime: 30, fightRange: 30, fightTime: [6, 10] as readonly [number, number], loserFlee: 15, fightCool: 120, catShip: 20,
+    maxAlive: 16, range: 140, farRange: 400, tuftRange: 300,
+    fishMin: 6, fishMax: 10, fishSpeed: 5, fishAfter: 3, fishVillage: 150, fishSlow: 2, fishLeave: 25, leapH: [2, 4] as readonly [number, number], leapT: [0.9, 1.4] as readonly [number, number], leapEvery: [2, 5] as readonly [number, number],
+  },
+  /** Trains (Q260, "the Ridge Line": src/sim/trains.ts, src/sim/trainWorld.ts, src/render/trains.ts; Pavel's final design): there is NO fixed route. An express and a freight are free-steering simulated agents that wander the map on a whim (a seeded, saved choice of destination: a village, a landmark or a random open spot), at a constant `cruise` m/s, never stopping, slowing or reversing, steering round every solid thing with a look-ahead (the world's and the props' colliders, islands, outcrops, forests, rifts, villages, steep ground); they BROADCAST a schedule `horizonHours` game hours ahead (a day is TUNING.day.length s) so that a RUNNER (a small ship per village) can sail out and meet one. STEERING: `turnRate` rad/s the head may turn at most, `lookAhead` m of path checked, `sampleStep` m between checked points, `clearance` m kept beyond the body's half width, `slopeMax` the steepest ground (rise per run) a train steers onto, `decide` ticks between steering decisions, `whimMin` / `whimMax` m the distance a random spot lies at, `whimTime` s after which a whim is changed anyway, `arrive` m at which a destination counts as reached, `stuckTime` s of being blocked before the train is re-spawned at a clear spot. TRAINS: `scale` = the models' scale (a car is 10-11 m long), `cruise` m/s, `carGap` m between cars, `trailStep` m between the points of the trail the cars follow. SCHEDULE: `horizonHours`, `planStep` s between the broadcast waypoints, `planEvery` s between plans (a plan is also made again at once when the whim changes), `planSlice` decisions simulated per tick while a plan is being made, `planSeesOther` s of the plan during which the forward simulation sees the other train as it was when the plan began, `showPlan` draws the broadcast schedule of explored trains on the maps. RUNNERS: `runnerSpeed` m/s (faster than the trains), `runnerTurn` rad/s, `runnerAccel` m/s^2, `dockMin` / `dockMax` s a runner waits at its pier before looking at the schedules, `planRange` m (only trains this near its village count), `runnerReach` m the farthest meeting place it will sail to, `side` = how far (m) to the side of the train it runs, `catchRange` = within this many metres of its place alongside it locks on (m), `transferTime` s alongside, `hopTime` s a person takes to hop between runner and train, `giveUp` s of chasing after which it turns back. PEOPLE: `passengers` in the pool. SEEN: `viewRange` m from the player inside which a train never pops or jumps (a blocked head escalates in place: three times the turn rate, a shorter look-ahead, a smaller margin; only if still blocked it sinks into the sand and rises again over `fade` s each way; a re-spawn never happens in view and never lands in view). SOLID: `collideRange` m from the player within which the cars' circles are in the collision hash (the trains never yield; the ship is pushed). VIEW: `lampRange` m for the night lights, `headlight` = glow size (m), `fxRange` = trains and runners within this many m of the player kick up sand spray and leave a furrow. */
+  trains: {
+    scale: 4, cruise: 14, carGap: 0.8, trailStep: 2,
+    turnRate: 0.28, lookAhead: 120, sampleStep: 5, clearance: 0.7, slopeMax: 0.55, decide: 10, whimMin: 150, whimMax: 900, whimTime: 240, arrive: 40, stuckTime: 6,
+    horizonHours: 3, planSeesOther: 8, planStep: 1, planEvery: 15, planSlice: 12, showPlan: true,
+    runnerSpeed: 24, runnerTurn: 1.6, runnerAccel: 6, dockMin: 12, dockMax: 30, planRange: 700, runnerReach: 500, side: 9.5, catchRange: 3, transferTime: 7, hopTime: 1.6, giveUp: 45,
+    passengers: 6, collideRange: 60, viewRange: 450, fade: 1.5,
+    lampRange: 600, headlight: 10, fxRange: 250,
+  },
   haptics: {
     /** Master rumble strength 0..1 (0 = off; later a menu setting). */
     master: 1,

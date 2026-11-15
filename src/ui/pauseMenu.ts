@@ -30,21 +30,23 @@ export interface MenuView {
   items: readonly MenuItem[]
   /** The quality monitor's current level (the Quality row's 'Auto (medium)'). */
   qualityLevel: number
+  /** The sound engine's state: while 'locked' the Sound row says how to start it. */
+  audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Rumble strength', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', reset: 'Reset everything' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', reset: 'Reset everything' }
 /** Short labels for the three-column touch layout (15 rows at 800 x 330, src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', rumble: 'Rumble', strength: 'Strength', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controls: 'Controls', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', reset: 'Reset' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controls: 'Controls', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', reset: 'Reset' }
 export const menuLabel = (item: MenuItem, compact = false): string => (compact ? COMPACT_LABEL : LABEL)[item]
 /** A scene name shortened for a narrow column ('trade-ship-blocked' -> 'trade-ship-b..'). */
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
 
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
-export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false): string {
+export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running'): string {
   switch (item) {
     case 'resume': return ''
-    case 'rumble': return s.rumbleOn ? 'On' : 'Off'
-    case 'strength': return `${s.rumbleStrength}%`
+    case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
+    case 'strength': return s.rumbleStrength === 0 ? 'Off' : `${s.rumbleStrength}%`
     case 'invert': return s.invertY ? 'On' : 'Off'
     case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
     case 'minimap': return s.minimap === 'off' ? 'Off' : s.minimap === 'near' ? (compact ? 'Near' : 'Near (150 m)') : s.minimap === 'mid' ? (compact ? 'Mid' : 'Mid (300 m)') : compact ? 'Far' : 'Far (600 m)'
@@ -76,7 +78,7 @@ export function drawPauseMenu(v: MenuView): void {
     const stroke = sel ? new Color(0, 0, 0, 0) : BLACK
     const fs = 22 * s
     drawTextScreen(menuLabel(item, compact), vec2(cx - colW / 2 + 14 * s, y), fs, confirming ? new Color(1, 1, 1) : ink, sel ? 0 : 3, stroke, 'left')
-    const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact)
+    const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState)
     if (val) {
       const adjustable = item !== 'reset' && item !== 'perfReport'
       drawTextScreen(adjustable && sel ? `<  ${val}  >` : val, vec2(cx + colW / 2 - 14 * s, y), fs, confirming ? new Color(1, 1, 1) : ink, sel ? 0 : 3, stroke, 'right')

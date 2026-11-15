@@ -211,7 +211,7 @@ describe('the homecoming scenes (Q280)', () => {
   it('homecoming-whole has a trade ship lying at village 1\'s berth', () => {
     const sc = sceneByName('homecoming-whole')!, w = getWorld(sc.seed), t = sceneTraffic(w.routes, sc).ships[0]!
     expect(t.behaviour).toBe('berthed')
-    expect(w.routes[t.route]!.to).toBe(HOMECOMING_VILLAGE)
+    expect(w.routes[t.route]!.to).toBe(HOMECOMING_VILLAGE) // (route 0 is 0-1 again after Q300 moved the route numbers: the scene's route was 4)
     expect(berthedAt(sceneTraffic(w.routes, sc), w.routes, HOMECOMING_VILLAGE)).toBe(true)
   })
 })

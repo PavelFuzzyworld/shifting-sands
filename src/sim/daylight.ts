@@ -85,6 +85,8 @@ export interface Daylight {
   fog: RGB
   fogStart: number
   fogEnd: number
+  /** Radius (m) of the sphere the sun, moon, stars and far beacons are drawn on: TUNING.daylight.skyRadius, less under dust so it stays inside the fog start (src/sim/dust.ts). */
+  skyRadius: number
   ambientTop: RGB
   ambientGround: RGB
   /** 0 by day .. 1 at night (lanterns, stars), and the alpha of the stars, the sun disc and the moon disc. */
@@ -192,7 +194,7 @@ export function daylightAt(timeOfDay: number): Daylight {
     tod, height: s, altitude, sunDir, moonDir,
     lightDir: lifted(sunLit ? sunDir : moonDir, D.minLightHeight), lightColor,
     skyTop: k.top, skyHorizon: k.horizon, skyBottom: k.bottom, fog: k.fog,
-    fogStart: mix(D.fogStartDay, D.fogStartNight, night), fogEnd: mix(D.fogEndDay, D.fogEndNight, night),
+    fogStart: mix(D.fogStartDay, D.fogStartNight, night), fogEnd: mix(D.fogEndDay, D.fogEndNight, night), skyRadius: D.skyRadius,
     ambientTop: ambient(k.top, k.lift, 1), ambientGround: ambient(k.bottom, k.lift, 0.6),
     night, starAlpha: clamp01((-0.02 - s) / 0.2) * D.starAlpha,
     sunAlpha: smooth((s + 0.02) / 0.06), moonAlpha: smooth(-s / 0.08),

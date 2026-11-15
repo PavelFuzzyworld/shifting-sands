@@ -21,6 +21,9 @@ export interface QualityCaps {
   /** Skinned characters drawn at once and how far away (min with TUNING.characters.maxAlive / range). */
   charMax: number
   charRange: number
+  /** Animated animals drawn at once and how far away (Q261, min with TUNING.animals.maxAlive / range). */
+  animalMax: number
+  animalRange: number
   /** Multiplier on the ship dust and debris rates and live caps (TUNING.fx.dustRate, dustMax, debrisRate, debrisMax). */
   particleScale: number
   /** Props tiles are built within this many metres (min with TUNING.props.loadRange). */
@@ -46,7 +49,7 @@ export const LADDER: readonly LadderStep[] = [
   { name: 'AO off', apply: (c) => { c.ao = false } },
   { name: 'torches 8 / 20 per s, lighthouse lamp off', apply: (c) => { c.torchMax = Math.min(c.torchMax, 8); c.torchRate = Math.min(c.torchRate, 20); c.lighthouseLight = false } },
   { name: 'shadows 2048 / 220 m', apply: (c) => { c.shadowMapSize = Math.min(c.shadowMapSize, 2048); c.shadowRange = Math.min(c.shadowRange, 220) } },
-  { name: 'characters 12 / 100 m', apply: (c) => { c.charMax = Math.min(c.charMax, 12); c.charRange = Math.min(c.charRange, 100) } },
+  { name: 'characters and animals 12 / 100 m', apply: (c) => { c.charMax = Math.min(c.charMax, 12); c.charRange = Math.min(c.charRange, 100); c.animalMax = Math.min(c.animalMax, 8); c.animalRange = Math.min(c.animalRange, 100) } },
   { name: 'half the particles', apply: (c) => { c.particleScale = Math.min(c.particleScale, 0.5) } },
   { name: 'pixel ratio cap 1.5', apply: (c) => { c.dprMax = Math.min(c.dprMax, 1.5) } },
   { name: 'thinner forests', apply: (c) => { c.forestInteriorKeep = Math.max(c.forestInteriorKeep, 2) } },
@@ -64,7 +67,7 @@ export function capsFor(level: number): QualityCaps {
     dprMax: Infinity, ao: true,
     torchMax: Infinity, torchRate: Infinity,
     shadowMapSize: Infinity, shadowRange: Infinity, shadows: true,
-    charMax: Infinity, charRange: Infinity,
+    charMax: Infinity, charRange: Infinity, animalMax: Infinity, animalRange: Infinity,
     particleScale: 1,
     propLoadRange: Infinity, trafficViewRange: Infinity,
     chunkView: CHUNK_VIEW_TODAY, forestInteriorKeep: 1, lighthouseLight: true,
@@ -83,13 +86,13 @@ export function pixelRatioFor(base: number, dprMax: number): number {
 }
 
 /** What the player actually gets under `c`: each cap combined with the TUNING value it limits (the render layer's own Math.min) and the pixel ratio under `base`. */
-export interface EffectiveCaps { pixelRatio: number; ao: boolean; torchMax: number; torchRate: number; shadowMapSize: number; shadowRange: number; shadows: boolean; charMax: number; charRange: number; particleScale: number; propLoadRange: number; trafficViewRange: number; forestInteriorKeep: number; lighthouseLight: boolean }
+export interface EffectiveCaps { pixelRatio: number; ao: boolean; torchMax: number; torchRate: number; shadowMapSize: number; shadowRange: number; shadows: boolean; charMax: number; charRange: number; animalMax: number; animalRange: number; particleScale: number; propLoadRange: number; trafficViewRange: number; forestInteriorKeep: number; lighthouseLight: boolean }
 export function effectiveCaps(c: QualityCaps, base: number): EffectiveCaps {
   return {
     pixelRatio: pixelRatioFor(base, c.dprMax), ao: c.ao,
     torchMax: Math.min(TUNING.torch.max, c.torchMax), torchRate: Math.min(TUNING.torch.rate, c.torchRate),
     shadowMapSize: Math.min(TUNING.render.shadowMapSize, c.shadowMapSize), shadowRange: Math.min(TUNING.render.shadowRange, c.shadowRange), shadows: c.shadows,
-    charMax: Math.min(TUNING.characters.maxAlive, c.charMax), charRange: Math.min(TUNING.characters.range, c.charRange), particleScale: c.particleScale,
+    charMax: Math.min(TUNING.characters.maxAlive, c.charMax), charRange: Math.min(TUNING.characters.range, c.charRange), animalMax: Math.min(TUNING.animals.maxAlive, c.animalMax), animalRange: Math.min(TUNING.animals.range, c.animalRange), particleScale: c.particleScale,
     propLoadRange: Math.min(TUNING.props.loadRange, c.propLoadRange), trafficViewRange: Math.min(TUNING.traffic.viewRange, c.trafficViewRange), forestInteriorKeep: c.forestInteriorKeep, lighthouseLight: c.lighthouseLight,
   }
 }

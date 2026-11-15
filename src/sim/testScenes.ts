@@ -4,8 +4,9 @@
 // `tools/screenshots.mjs`: `runScene` drives the script with the real physics. Pure: no engine, no DOM.
 import { setPads, setTerrainOverride, type TerrainOverride } from './terrain.ts'
 import type { Biome } from './biomes.ts'
-import { biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, lighthouseSpot, outcropSpot, riftSpot, rimSpot, type World } from './world.ts'
+import { biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, lighthouseSpot, outcropSpot, riftSpot, rimSpot, sizesWorld, conditionWorld, type World } from './world.ts'
 import { homeVillage } from './village.ts'
+import { dockFrame, lanePoint } from './autodock.ts'
 import { layered, type ColliderHash } from './collision.ts'
 import { newPropStream, updatePropStream, type PropStream } from './props.ts'
 import { fell, regrow, type Felled } from './trees.ts'
@@ -17,9 +18,16 @@ import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
+import { sceneAnimals, type AnimalSceneKind } from './animals.ts'
+import { placeVillages } from './villagePlacement.ts'
+import { alongsidePoint, decodeTrains, encodeTrains, newTrains, placeTrain, stepTrains, tailClear, type TrainsState } from './trains.ts'
+import { blockedAt, checkRadius, makeTrainCtx } from './trainWorld.ts'
+import { layoutTile } from './props.ts'
+import { isOpen } from './routes.ts'
+import { TUNING } from './tuning.ts'
 
-/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming'
+/** `home-dock`: at the home village's dock, facing out to sea. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming' | 'animals' | 'trains' | 'dock'
 
 export interface Scene {
   name: string
@@ -32,6 +40,10 @@ export interface Scene {
   start: SceneStart
   /** The home village stands in this scene (its flat pad and its colliders; see village.ts). */
   village?: boolean
+  /** Q300: the world is the `village-sizes` sampler (eight villages of different classes and shapes side by side, `sizesWorld`) instead of a seed's world. */
+  sizes?: boolean
+  /** Q301: the world is the `village-condition` row (one city in its four tiers, `conditionWorld`). */
+  conditions?: boolean
   /** The scene runs in the real biome world: every village (pads, colliders), the rim, and no `biome: 'dunes'` override. */
   world?: boolean
   /** Biome props (rocks, palms, grass) are laid out and streamed in this scene (needs `world`). Off in the older scenes so they stay as they were built. */
@@ -46,6 +58,16 @@ export interface Scene {
   ghost?: { ahead: number }
   /** Q280: the rescue state the scene starts with, held in memory (nothing is saved): 'aboard' = one of village 1's lost travellers is on the deck; 'whole' = all of village 1's lost are home (see `sceneRescue`). */
   homecoming?: 'aboard' | 'whole'
+  /** Q302: for a `dock` start, which village's dock (`slot`) and whether the ship starts out at sea ('approach', inside the offer range) or already docked ('docked': the village menu is up). */
+  dock?: { village: number; slot: number; at: 'approach' | 'docked' }
+  /** Q261: the animals this scene shows, forced into a state held in memory (nothing is saved): `herd` = a cow herd grazing a half eaten pasture 50 m ahead, `hunt` = a hungry lion pride 120 m from a deer herd, `fight` = a lion pride and a tiger group 40 m apart, `fish` = the sand fish school present from the start (the scene sails in the dunes). The `animals` start places the ship for the first three. Scenes without this have no animals (the older scenes stay as they were built). */
+  animals?: { kind: AnimalSceneKind | 'fish' }
+  /** Q260: the trains of this scene (they wander in free sailing; a scene forces its own state, held in memory): `at` = 'runner' (the home village's runner is about 10 s from locking onto the express: a villager waits, a person aboard is bound for that village; the ship starts 45 m from the meeting place) 'obstacle' (the express heads straight for the biggest scattered rock near the world's middle; the ship starts 60 m beside the rock) or 'bump' (the ship is parked, gear 0, on the express's path 150 m ahead of it: trains never yield, the ship is shoved aside). */
+  trains?: { at: 'runner' | 'obstacle' | 'bump' }
+  /** The waypoint the scene starts with, in world metres (held in memory, nothing is saved): the light column / HUD hint / map marks can be looked at without placing one by hand (the highlights, Q297). */
+  waypoint?: { x: number; z: number }
+  /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
+  dust?: number
   /** For `island` starts: which kind of island. */
   island?: 'green' | 'rock' | 'wooded' | 'spires' | 'mesa'
   /** For `biome` starts: which biome. */
@@ -84,6 +106,10 @@ export const SCENES: readonly Scene[] = [
     script: (t) => (t > 2 ? { steer: 1, gearDelta: 0, brake: 0 } : none), seconds: 12 },
   { name: 'village-home', description: 'The home village: walls, towers, houses, and a dock outside the gate where the ship starts. Sail into the walls to feel the hit; the gate is narrower than the ship.',
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 1, speed: 0, script: () => none, seconds: 20 },
+  { name: 'village-sizes', description: 'Eight villages side by side on flat ground (Q300): a hamlet, a village, towns and cities in different wall shapes (square, hexagon, rectangle, octagon, L) with their docks, gardens and markets. Free sailing between them; use the debug camera to look from above.',
+    seed: 1, terrain: FLAT, sizes: true, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'village-condition', description: 'One city in its four conditions side by side (Q301): ruined (breached walls, no docks, stump towers, bare garden), degraded, restored, and the full ultimate village. Free sailing between them; use the debug camera to look from above.',
+    seed: 1, terrain: FLAT, conditions: true, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'biome-dunes', description: 'Free sailing in the dunes biome (the big wind-lined dunes), with &auto the script holds gear 2 straight ahead toward the world centre.',
     seed: 1, world: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, script: () => none, seconds: 30 },
   { name: 'biome-flats', description: 'The flats: low, pale, gently rolling ground. With &auto the script holds gear 2 straight ahead; the dunes fade back in at the edge of the biome.',
@@ -131,7 +157,9 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'noon', plus: Math.round(todOfHour(0, 10) - dayMoments().noon) }, script: () => none, seconds: 40 },
   { name: 'village-night', description: 'The home village at midnight (Q291 beds): everybody is asleep, each in a bed inside a house (two to a house) or on a floor mat by the camp fire (the docker and the fisher), lying with the "die" pose held. Orbit the camera low beside a house to see the sleepers between its posts; the mats are out in the open by the fire.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight' }, script: () => none, seconds: 40 },
-  { name: 'garden', description: 'The home village garden at 10:00 (Q292): a 4 m fenced plot with two rows of three cells (corn and wheat) in the dirt rows, at their own growth stages, a gate swung open on the side that faces the village centre. Villagers walk in through the gap, tend the rows (crouched, hands in the soil), pick ripe cells (the pumpkin or carrot in their hand), carry them to the cargo spot by the barrels (the village keeps the goods), and while a trade ship lies at the berth the docker carries crates from the cargo spot to the pier end. The garden takes one of the free house slots, so a village has about one market stall fewer. Orbit the camera in from the dock (the garden is inside the walls).',
+  { name: 'village-docks', description: 'The home village with its three docks (three piers along the harbor side, the home pier right of you, two more to the left) at noon, you at the home dock. Three trade ships come in one after another along the village front and take the three berths in order: the first at the home berth (about 36 m out), the next two 15.5 m and 31 m further along the line toward the side they come from, each lying parallel to the shore. A fourth holds 80 m out until one leaves; a ship in a farther berth waits for the nearer ones to go. The loose barrels, chests and crates that used to stand outside the gate are gone.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 90, hull: 'cargoA' }, extra: [{ route: 0, leg: 'back', fromEnd: 190, hull: 'cargoB' }, { route: 0, leg: 'back', fromEnd: 290, hull: 'tow' }] }, script: () => none, seconds: 60 },
+  { name: 'garden', description: 'The home village garden at 10:00 (Q292): a 4 m fenced plot with two rows of three cells (corn and wheat) in the dirt rows, at their own growth stages, a gate swung open on the side that faces the village centre. Villagers walk in through the gap, tend the rows (crouched, hands in the soil), pick ripe cells (the pumpkin or carrot in their hand), carry them to the cargo spot beside the pier road (the village keeps the goods), and while a trade ship lies at the berth the docker carries crates from the cargo spot to the pier end. The garden takes one of the free house slots, so a village has about one market stall fewer. Orbit the camera in from the dock (the garden is inside the walls).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'noon', plus: Math.round(todOfHour(0, 10) - dayMoments().noon) }, script: () => none, seconds: 40 },
   { name: 'ghost-ship', description: 'Midnight. A pale, see-through ghost ship drifts across open water; you start 300 m ahead of it, facing it, gear 1. It is faintest up close and clearer from a distance; come within 90 m and it vanishes for the rest of its 45 s haunt (it is back elsewhere with the next one).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'ghost', ghost: { ahead: 300 }, gear: 1, speed: 6, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 40 },
@@ -154,16 +182,56 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse', gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 30 },
   { name: 'lighthouse-far', description: 'Midnight, 900 m from the same lighthouse, facing it, gear 0: the tower and the beam are beyond the fog (it ends at 380 m at night), so a far beacon is drawn like a star on the sky sphere in the lamp\'s direction, small and steady and flaring each time the beam points at the camera. Sail toward it.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse-far', gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 30 },
-  { name: 'homecoming', description: 'Noon, 20 m off the dock of village 1 (Saltwick in seed 1), facing it, stopped (Q280): one of the travellers the village lost is on your deck. The hint "Bring home (1)" shows (the glyph on pad and keys, the HOME button on touch): press Interact (Cross / E / Enter) and they walk from the deck to the pier; the village counts them (the toast, 1/2 on the maps) and a new person lives there on a floor mat. Give it a few seconds.',
+  { name: 'waypoint', description: 'Noon, at the origin facing north (-z), gear 0 (the highlights, Q297): a waypoint stands 150 m ahead and 40 m to the right, a cyan-green column of light from the ground up to 200 m (constant glow, not tied to the day), the HUD says "Waypoint 160 m N"; the minimap and the map show its marker. Press the touchpad / M and move the cursor (left stick, W A S D) to set another.',
+    seed: 1, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, waypoint: { x: 40, z: -150 }, script: () => none, seconds: 30 },
+  { name: 'waypoint-night', description: 'Midnight, the same place and waypoint as `waypoint`: the column against the dark sky, with the lamp-lit fog thinner at night (380 m).',
+    seed: 1, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, waypoint: { x: 40, z: -150 }, script: () => none, seconds: 30 },
+  { name: 'waypoint-far', description: 'Sunset, the waypoint 700 m ahead (beyond the fog, which starts at 150 m by day): the light column is replaced by the far beacon, the same column drawn on the sky sphere in its direction (the lighthouse technique), drawn to 4000 m, farther than anything in the 1536 m world.',
+    seed: 1, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'sunset', plus: 0 }, waypoint: { x: 0, z: -700 }, script: () => none, seconds: 30 },
+  { name: 'homecoming', description: 'Noon, 20 m off the dock of village 1 (Saltwick in seed 1), facing it, stopped (Q280): one of the travellers the village lost is on your deck. Since Q302 a free dock is OFFERED here ("Hold [Cross] to dock at Saltwick", the DOCK button on touch): hold Interact (Cross / E / Enter) about 2 s, the ship docks itself, then choose "Bring travellers home (1)" in the village menu: they walk from the deck to the pier of the dock you lie at; the village counts them (the toast, 1/2 on the maps) and a new person lives there on a floor mat. (Where no dock is free the button reads HOME and a tap brings them home, as in Q280.) Give it a few seconds.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'homecoming', gear: 0, speed: 0, homecoming: 'aboard', script: () => none, seconds: 20 },
   { name: 'homecoming-whole', description: 'The same place and hour, but every traveller village 1 lost is already home (Q280): the village is whole again, so a trade ship lies at its berth and the docker carries the garden\'s goods to it (loading resumes only once a village is restored). Orbit in from the pier.',
-    seed: 1, world: true, props: true, wind: BEAM, start: 'homecoming', gear: 0, speed: 0, homecoming: 'whole', traffic: { spawn: { route: 4, leg: 'back', fromEnd: 0, berthed: 1e6 } }, script: () => none, seconds: 20 },
+    seed: 1, world: true, props: true, wind: BEAM, start: 'homecoming', gear: 0, speed: 0, homecoming: 'whole', traffic: { spawn: { route: 0, leg: 'back', fromEnd: 0, berthed: 1e6 } }, script: () => none, seconds: 20 },
+  { name: 'dock-approach', description: `Q302 auto-dock. Noon, 42 m out along the lane of dock 1 of village 1 (Saltwick in seed 1), facing it, stopped. The prompt "Hold [Cross] to dock at Saltwick" is up (touch: the DOCK button). HOLD Interact (Cross / E / Enter) about 2 s: the ring fills, the letterbox bars slide in, the HUD goes, and the autopilot sails a curve out in front of the dock, stops, and backs in stern first (Circle / Backspace / SKIP skips it). Then the village menu shows (D-pad up / down select, Cross chooses, Circle goes to Undock); Undock plays a scene of the ship leaving and gives control back.`,
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'approach' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'dock-approach-busy', description: 'Q302: the same approach, but a trade ship lies in the berth that crosses dock 1\'s lane: the dock is NOT offered (it would block the ship), the next dock (2) is. Wait for the trader to leave (about a minute, or when its wait is over) and the first dock is offered again. While you are docked the traders use the other docks or hold out at sea.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'approach' }, gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 0, berthed: 1e6 } }, script: () => none, seconds: 20 },
+  { name: 'dock-menu', description: 'Q302: docked at dock 1 of village 1 with one of its lost travellers on your deck: the village menu is up ("Bring travellers home (1)" selected; Trade and Talk say soon; Undock leaves). D-pad / arrows select, Cross / Enter chooses, Circle / Backspace jumps to Undock, tap on touch. The controls panel (Triangle / C) shows the menu controls.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, homecoming: 'aboard', gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'dock-home', description: 'Q302: the home village (Sandhaven), the outermost dock (3), 42 m out facing it: the same hold-to-dock, with the camera on the other side (slot 3 looks along the dock row from its open end).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 0, slot: 2, at: 'approach' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'dawn', description: 'Sunrise over the dunes: a low orange sun, a pink horizon and long shadows. With &auto the script holds gear 2 straight ahead; the time is frozen (debug mode: L1 + Square / Circle, or ` + `,` / `.`, scrubs it).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunrise', plus: 9 }, script: () => none, seconds: 30 },
   { name: 'noon', description: 'Noon: the full, white light the game had before the day cycle, here with the new sky code. With &auto the script holds gear 2 straight ahead in the dunes.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, script: () => none, seconds: 30 },
   { name: 'dusk', description: 'Sunset: a red-orange sun low over the dunes, a purple sky, the first lanterns would be lit. With &auto the script holds gear 2 straight ahead.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunset', plus: -14 }, script: () => none, seconds: 30 },
+  { name: 'dust-thick', description: 'Q235: the noon scene in thick dust (1): fog from 20 m past the camera pole, everything hidden by about 170 m, sky and horizon the same tan, motes drifting past. The ship is never fogged. Debug D-pad down / H cycles the dust.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, dust: 1, script: () => none, seconds: 30 },
+  { name: 'dust-half', description: 'Q235: the noon scene in medium dust (0.5): compare with noon (clear) and dust-thick.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, dust: 0.5, script: () => none, seconds: 30 },
+  { name: 'dust-dusk', description: 'Q235: sunset in dust 0.8: a dimmed, reddish sun disc low in the haze (the sky sphere shrinks to stay inside the fog start).',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunset', plus: -14 }, dust: 0.8, script: () => none, seconds: 30 },
+  { name: 'dust-night', description: 'Q235: the home village at midnight in dust 0.8: lanterns and the moon through a dark brown haze, very few stars.',
+    seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, dust: 0.8, script: () => none, seconds: 20 },
+  { name: 'lighthouse-far-dust', description: 'Q235: midnight, 900 m from the lighthouse, in dust 0.9: the far beacon (dimmed 30 % x dust) must still show on the shrunken sky sphere.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse-far', gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, dust: 0.9, script: () => none, seconds: 30 },
+  { name: 'herd', description: 'Q261: noon, 50 m from a herd of cows grazing a half eaten pasture on green ground, facing it, gear 0: the herd is a loose cluster of cube-pet cows eating and standing about; the pasture\'s grass tufts are cut down to match its level (0.45; they regrow slowly and shrink as the herd eats). Drive towards them: within 25 m at over 3 m/s they stampede.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'animals', animals: { kind: 'herd' }, gear: 0, speed: 0, script: () => none, seconds: 30 },
+  { name: 'hunt', description: 'Q261: noon, a hungry lion pride 120 m from a deer herd, you 70 m to the side, gear 0: within about 30 s the lions stalk to 60 m, sprint after the herd (which bolts when they are within 30 m), and usually kill one (the herd shrinks by one, the pride eats for 30 s).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'animals', animals: { kind: 'hunt' }, gear: 0, speed: 0, script: () => none, seconds: 40 },
+  { name: 'cat-fight', description: 'Q261: noon, a lion pride and a tiger group 40 m apart walking towards each other, you 60 m off, gear 0: within 30 m they fight for 6-10 s (rearing and lunging, gesture and dance clips), the weaker side (member count x species weight) loses and runs off for 15 s, and both are in a 120 s cooldown.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'animals', animals: { kind: 'fight' }, gear: 0, speed: 0, script: () => none, seconds: 40 },
+  { name: 'sandfish', description: 'Q261: noon, in the dunes at about 12 m/s straight ahead (gear 2): a school of 6-10 sand fish swims in the sand beside the bow and leaps out of it every 2-5 s like dolphins, with a small dust puff each time. With &auto the ship brakes after 15 s and, once it is slower than 4 m/s, the school circles it; after 25 s slower than 2 m/s the school leaves.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', animals: { kind: 'fish' }, gear: 2, speed: 12, time: { at: 'noon' }, script: (t) => (t > 15 ? { steer: 0, gearDelta: 0, brake: 1 } : none), seconds: 40 },
+  { name: 'train-runner', description: 'Q260: noon, 45 m from the place where a village runner (a small fast ship) meets a train, facing it, gear 0. Trains have NO fixed route: an express (a bullet train) and a freight wander the map on a whim at a constant 14 m/s, never stopping, steering round everything solid, riding the dunes, and they broadcast where they will be for the next three game hours (60 s) so that boats can meet them. Here the home village\'s runner has read the express\'s schedule: it sails out, chases the train, runs alongside it for 7 s while people hop between the runner and the train (a villager hops onto the train, the person aboard bound for this village hops onto the runner), peels away and sails back to the pier. About 10 s in the runner closes on the train; the transfer runs from about 12 s. Steer the camera round.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'runner' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
+  { name: 'train-obstacle', description: 'Q260: noon, 60 m beside the biggest scattered rock formation near the world\'s middle (a scaled-up rock: solid, with a mound), facing it, gear 0. The express starts 260 m away heading straight at it with its whim on the far side: it looks ahead along its path (the whole body width) against every solid thing, steers round the rock early at its limited turn rate, and carries on, the cars following the head\'s trail round the bend. Trains are not solid for the ship (keep clear).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'obstacle' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
+  { name: 'train-bump', description: 'Q260: noon, your ship is parked (gear 0) in a clear stretch of desert facing an express that comes straight at it from 150 m away at 14 m/s. The trains are SOLID for the ship now (a few circles per car, like the traders\' hulls) but they never slow, stop or yield: when it arrives you get the usual hit (rumble, thump) and are shoved aside and slid along the cars, never trapped or crushed. Steer out of the way, or let it come. The two trains also steer clear of each other.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'bump' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 30 },
+  { name: 'train-night', description: 'Q260 with Q235: midnight at the same meeting place in dust 0.6: the headlights of the express (a bright pair at the leading end, a dim pair at the other) glow through the haze and the runner\'s lamps with them, 45 m away, gear 0; the transfer happens as in train-runner.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'runner' }, gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, dust: 0.6, script: () => none, seconds: 40 },
   { name: 'night-village', description: 'The home village at night under stars and a moon: glowing lanterns on the towers, the gate and the pier, and one real light over the village lights the walls. The ship is at the dock.',
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 20 },
 ]
@@ -200,6 +268,111 @@ function ghostSpot(scene: Scene): { x: number; z: number; heading: number } {
 /** The spot ghostSpot gives for a scene, exported for the tests. */
 export const ghostSpotOf = (scene: Scene): { x: number; z: number; heading: number } => ghostSpot(scene)
 
+/** The spot of an `animals` start (Q261): the ship's view of the animals the scene forces (see `sceneAnimals`); the origin when the world has none. */
+function animalsSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const k = scene.animals?.kind
+  return (k && k !== 'fish' ? sceneAnimals(scene.seed, k)?.ship : undefined) ?? { x: 0, z: 0, heading: 0 }
+}
+interface TrainSceneInfo { state: TrainsState; /** The ship's own heading when it is not simply facing the focus (the bump scene). */ heading?: number; /** Where the scene looks: the meeting place or the rock. */ focus: { x: number; z: number; r: number }; /** The side (a direction) the ship starts on. */ away: { x: number; z: number } }
+const trainInfoCache = new Map<string, TrainSceneInfo>()
+
+/** The biggest solid prop circle of the tiles round the world's middle (seed's scattered rocks, up to 10x): a place for the express to steer round. */
+function bigRock(scene: Scene): { x: number; z: number; r: number } | undefined {
+  const world = getWorld(scene.seed), centres = world.villages.map((v) => v.village);
+  let best: { x: number; z: number; r: number } | undefined
+  for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++)
+    for (const c of layoutTile(scene.seed, tx, tz, centres).colliders) {
+      if (c.kind !== 'rock' || !isOpen(scene.seed, c.x, c.z) || world.villages.some((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) < 250)) continue
+      if (!best || c.r > best.r) best = { x: c.x, z: c.z, r: c.r }
+    }
+  return best
+}
+
+/** Builds a `trains` scene once (cached): the state held in memory, where it looks, and which way the ship stands off. 'runner': the express passes the home village at 150 m, the runner books it, and the state 10 s before it locks on is kept. 'obstacle': the express starts 260 m from the big rock heading straight at it. */
+function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
+  const key = `${scene.seed}:${scene.trains?.at}`, hit = trainInfoCache.get(key)
+  if (hit) return hit
+  if (!scene.trains) return undefined
+  const world = getWorld(scene.seed), ctx = makeTrainCtx(world), st = newTrains(ctx), R = checkRadius(), ex = st.trains[0]!
+  let info: TrainSceneInfo | undefined
+  if (scene.trains.at === 'bump') {
+    const R2 = R + 6
+    for (let gx = -450; gx <= 450 && !info; gx += 50) for (let gz = -450; gz <= 450 && !info; gz += 50) for (let k = 0; k < 8 && !info; k++) {
+      const h = k * Math.PI / 4
+      let ok = true
+      for (let d = -200; d <= 120 && ok; d += 10) if (blockedAt(ctx, gx - Math.sin(h) * d, gz - Math.cos(h) * d, R2)) ok = false
+      if (!ok) continue
+      placeTrain(ctx, ex, gx + Math.sin(h) * 150, gz + Math.cos(h) * 150, h, 500) // the express 150 m behind the spot, heading at it
+      info = { state: st, focus: { x: gx, z: gz, r: 0 }, away: { x: 0, z: 0 }, heading: h + Math.PI }
+    }
+  } else if (scene.trains.at === 'obstacle') {
+    const rock = bigRock(scene)
+    if (!rock) return undefined
+    for (let k = 0; k < 12 && !info; k++) {
+      const a = k * Math.PI / 6, dx = Math.cos(a), dz = Math.sin(a), sx = rock.x + dx * 260, sz = rock.z + dz * 260, h = Math.atan2(dx, dz)
+      if (blockedAt(ctx, sx, sz, R) || !tailClear(ctx, sx, sz, h)) continue
+      placeTrain(ctx, ex, sx, sz, h, 560)
+      info = { state: st, focus: rock, away: { x: -dz, z: dx } }
+    }
+  } else {
+    const home = placeVillages(scene.seed)[0]!, [hx, hz] = home.harbor, px = -hz, pz = hx
+    for (const dist of [150, 190, 120, 230]) for (const sign of [1, -1]) {
+      if (info) break
+      const sx = home.cx + hx * dist - px * sign * 330, sz = home.cz + hz * dist - pz * sign * 330
+      const hh = Math.atan2(-px * sign, -pz * sign)
+      if (blockedAt(ctx, sx, sz, R) || !tailClear(ctx, sx, sz, hh)) continue
+      placeTrain(ctx, ex, sx, sz, hh, 700)
+      info = { state: st, focus: { x: 0, z: 0, r: 0 }, away: { x: 0, z: 0 } }
+    }
+    if (!info) return undefined
+    const r = st.runners[0]!
+    r.wait = 1
+    for (const q of st.runners.slice(1)) q.wait = 1e6
+    st.pass[1]!.loc = 2; st.pass[1]!.tr = 0; st.pass[1]!.dest = 0; st.pass[1]!.at = 0 // a rider on the express bound for village 0
+    const snaps: string[] = []
+    for (let i = 0; i < 60 * 150; i++) {
+      if (i % 30 === 0) snaps.push(encodeTrains(st))
+      stepTrains(st, ctx, 1 / 60)
+      if (r.ph === 3) break
+    }
+    if (r.ph !== 3) return undefined
+    const a = alongsidePoint(ex, r.sd)
+    info = { state: decodeTrains(snaps[Math.max(0, snaps.length - 1 - 20)]!, ctx)!, focus: { x: a.x, z: a.z, r: 0 }, away: { x: -a.dz * -r.sd, z: a.dx * -r.sd } }
+  }
+  if (info) trainInfoCache.set(key, info)
+  return info
+}
+
+/** The spot of a `trains` start (Q260): 45 m from the meeting place (60 m from the rock plus its radius), on the side away from the runner / the open side, facing it (the origin when the scene could not be built). */
+function trainsSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const info = trainSceneInfo(scene)
+  if (!info) return { x: 0, z: 0, heading: 0 }
+  if (info.heading !== undefined) return { x: info.focus.x, z: info.focus.z, heading: info.heading } // (the bump scene: parked on the spot, facing the express)
+  const lim = TUNING.world.size / 2 - TUNING.world.rimWidth, stand = scene.trains!.at === 'obstacle' ? info.focus.r + 60 : 45
+  for (const side of [1, -1]) for (const k of [1, 0.8, 1.3, 1.7]) {
+    const x = info.focus.x + info.away.x * side * stand * k, z = info.focus.z + info.away.z * side * stand * k
+    if (Math.max(Math.abs(x), Math.abs(z)) > lim - 10 || !isOpen(scene.seed, x, z)) continue
+    const dx = info.focus.x - x, dz = info.focus.z - z, l = Math.hypot(dx, dz)
+    return { x, z, heading: Math.atan2(-dx / l, -dz / l) } // forward(psi) = (-sin psi, -cos psi) must point at the focus
+  }
+  return { x: info.focus.x + info.away.x * stand, z: info.focus.z + info.away.z * stand, heading: 0 }
+}
+/** The trains a scene starts with (Q260), held in memory (see `trainSceneInfo`). */
+export function sceneTrains(scene: Scene): TrainsState | undefined {
+  const info = trainSceneInfo(scene)
+  return info ? decodeTrains(encodeTrains(info.state), makeTrainCtx(getWorld(scene.seed))) : undefined
+}
+
+/** How far out along the lane an `approach` dock scene starts (m): inside the offer range, so the prompt is up at once. */
+export const DOCK_APPROACH = 42
+/** The spot of a `dock` start. */
+export function dockSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const d = scene.dock, v = d ? getWorld(scene.seed).villages[d.village]?.village : undefined, f = d && v ? dockFrame(v, d.village, d.slot) : undefined
+  if (!d || !f) return { x: 0, z: 0, heading: 0 }
+  if (d.at === 'docked') return { ...f.moor }
+  const p = lanePoint(f, DOCK_APPROACH)
+  return { x: p.x, z: p.z, heading: f.moor.heading + Math.PI }
+}
 /** The village the `homecoming` scenes are about (the first one after the player's home). */
 export const HOMECOMING_VILLAGE = 1
 /** The spot of a `homecoming` start: 20 m seaward of village 1's dock, facing it. */
@@ -248,6 +421,9 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'ghost' ? (() => { const p = ghostSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'stranded' ? (() => { const p = strandedSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'homecoming' ? (() => { const p = homecomingSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'dock' ? (() => { const p = dockSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'animals' ? (() => { const p = animalsSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'trains' ? (() => { const p = trainsSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rift' ? (() => { const p = riftSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'outcrop' ? (() => { const p = outcropSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? (() => { const p = lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900); return newShip(p.x, p.z, p.heading) })()
@@ -263,7 +439,7 @@ export function sceneStart(scene: Scene): ShipState {
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'dock' ? dockSpot(scene).heading : scene.start === 'animals' ? animalsSpot(scene).heading : scene.start === 'trains' ? trainsSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)
@@ -273,7 +449,9 @@ export const scenePropStream = (scene: Scene): PropStream | undefined =>
   scene.props ? newPropStream(scene.seed, getWorld(scene.seed).villages.map((v) => v.village)) : undefined
 
 /** The villages a scene has: the whole world, only the home village, or none. */
-export const sceneWorld = (scene: Scene): World | undefined => (scene.world ? getWorld(scene.seed) : scene.village ? homeWorld(scene.seed) : undefined)
+export const sceneWorld = (scene: Scene): World | undefined => (scene.conditions ? conditionWorld(scene.seed) : scene.sizes ? cachedSizes(scene.seed) : scene.world ? getWorld(scene.seed) : scene.village ? homeWorld(scene.seed) : undefined)
+let sizesCache: World | undefined
+const cachedSizes = (seed: number): World => (sizesCache && sizesCache.seed === seed ? sizesCache : (sizesCache = sizesWorld(seed)))
 
 export interface SceneTrace {
   final: ShipState

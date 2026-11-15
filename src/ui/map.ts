@@ -6,10 +6,13 @@ import { Color, drawEllipse, drawLine, drawPoly, drawRect, drawTextScreen, vec2 
 import { cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
+import { mapIconScale, type SizeClass } from '../sim/villageSpec.ts'
 import { TOUCH_MAP_FOOTER, mapFooter } from '../input/bindings.ts'
+import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
+import type { Waypoint } from '../sim/waypoint.ts'
 
 /** `rescue` (Q280): how many of the people the village lost are home (`home` of `lost`; the label then reads `Name 1/2`) and whether one of its travellers is aboard the player's ship (`aboard`: a small person mark by the house). */
-export interface MapVillage { name: string; cx: number; cz: number; known: boolean; rescue?: { home: number; lost: number; aboard: boolean } }
+export interface MapVillage { name: string; cx: number; cz: number; /** Size class (Q300): the house icon grows with it. */ size?: SizeClass; known: boolean; rescue?: { home: number; lost: number; aboard: boolean } }
 /** A trade route to dot on the map (only given once both its villages are found): dashes in world metres, [ax, az, bx, bz]. */
 export interface MapRoute { dashes: readonly (readonly [number, number, number, number])[] }
 export interface MapShip { x: number; z: number; heading: number }
@@ -35,9 +38,18 @@ export interface MapArgs {
   outcrops?: readonly { x: number; z: number }[]
   /** The explored lighthouses (Q268): a pale tower with a yellow lamp and rays. */
   lighthouses?: readonly { x: number; z: number }[]
+  /** The explored trains' broadcast schedules (Q260): faint brown dots along where they will be. */
+  rail?: { dots: readonly (readonly [number, number])[] }
+  /** The trains whose fog cell is explored (Q260): a small rectangle along their heading. */
+  trains?: readonly { x: number; z: number; dx: number; dz: number; kind: 'passenger' | 'cargo' }[]
   /** The explored forest posts (Q289 slice C): a green pennant. */
   forestPosts?: readonly { x: number; z: number }[]
   ship: MapShip
+  /** The map cursor (a crosshair) and what is under it (lines of text at the left). */
+  cursor?: MapCursor
+  readout?: CursorReadout
+  /** The waypoint (a cyan marker with a pole). */
+  waypoint?: Waypoint | null
   padConnected: boolean
   /** Touch mode: the X button's rect (the north arrow moves below it and the footer names the gestures). */
   closeRect?: { x: number; y: number; w: number; h: number }
@@ -78,10 +90,24 @@ export function drawWorldMap(a: MapArgs): void {
       if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > w || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue
       drawLine(vec2(sx0, sy0), vec2(sx1, sy1), 2, dash, vec2(), 0, false, true)
     }
+  // The trains' broadcast schedules (Q260, explored trains only): faint dots every 5 s of the next hours; the trains themselves as small rectangles.
+  const dot = new Color(0.25, 0.16, 0.09, 0.7)
+  for (const [x, z] of a.rail?.dots ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, x, z)
+    if (sx < -10 || sy < -10 || sx > w + 10 || sy > h + 10) continue
+    drawEllipse(vec2(sx, sy), vec2(6, 6), dot, 0, 0, undefined, false, true)
+  }
+  for (const t of a.trains ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    const ang = Math.atan2(t.dz, t.dx)
+    drawRect(vec2(sx, sy), vec2(26, 12), BLACK, ang, false, true)
+    drawRect(vec2(sx, sy), vec2(21, 8), t.kind === 'passenger' ? new Color(0.85, 0.78, 0.6) : new Color(0.4, 0.28, 0.18), ang, false, true)
+  }
   // Discovered villages: a little house and the name. Undiscovered ones are not drawn at all.
-  const icon = TUNING.map.iconSize
   for (const v of a.villages) {
     if (!v.known) continue
+    const icon = TUNING.map.iconSize * mapIconScale(v.size)
     const [sx, sy] = worldToMap(view, w, h, v.cx, v.cz)
     if (sx < -100 || sy < -40 || sx > w + 100 || sy > h + 40) continue
     drawRect(vec2(sx, sy), vec2(icon + 4, icon + 4), BLACK, 0, false, true)
@@ -143,11 +169,38 @@ export function drawWorldMap(a: MapArgs): void {
   drawPoly([P(0, -18), P(10, 14), P(0, 6), P(-10, 14)], WHITE, 2, BLACK, vec2(nxp, nyp), 0, false, true)
   drawTextScreen('N', vec2(nxp, nyp - 38), 30, WHITE, 3, BLACK, 'center')
   const bar = 200 * s
-  drawLine(vec2(40, h - 90), vec2(40 + bar, h - 90), 5, WHITE, vec2(), 0, false, true)
-  drawTextScreen('200 m', vec2(40 + bar / 2, h - 66), 18, WHITE, 3, BLACK, 'center')
+  drawLine(vec2(w - 40 - bar, h - 90), vec2(w - 40, h - 90), 5, WHITE, vec2(), 0, false, true) // bottom right (the cursor readout is at the top left)
+  drawTextScreen('200 m', vec2(w - 40 - bar / 2, h - 70), 18, WHITE, 3, BLACK, 'center')
   const pct = Math.round(100 * exploredCount(ex) / (ex.n * ex.n))
   drawTextScreen('WORLD MAP', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
   drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
   drawTextScreen(`villages found ${a.villages.filter((v) => v.known).length} / ${a.villages.length}`, vec2(24, 146), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
-  drawTextScreen(a.closeRect ? TOUCH_MAP_FOOTER : mapFooter(a.padConnected), vec2(w / 2, h - 28), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center')
+  const foot = (a.closeRect ? TOUCH_MAP_FOOTER : mapFooter(a.padConnected)).split('\n')
+  foot.forEach((t, i) => drawTextScreen(t, vec2(w / 2, h - 28 - (foot.length - 1 - i) * 26), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center', undefined, undefined, w - 24))
+  // The waypoint: a cyan diamond on a pole (drawn over the other marks), then the cursor on top of everything.
+  if (a.waypoint) {
+    const [wx, wy] = worldToMap(view, w, h, a.waypoint.x, a.waypoint.z), cy = new Color(0.25, 1, 0.8)
+    if (wx > -30 && wy > -30 && wx < w + 30 && wy < h + 30) {
+      drawRect(vec2(wx, wy - 9), vec2(5, 30), BLACK, 0, false, true)
+      drawRect(vec2(wx, wy - 9), vec2(2, 26), cy, 0, false, true)
+      drawPoly([P(0, 11), P(10, 0), P(0, -11), P(-10, 0)], cy, 2, BLACK, vec2(wx, wy - 26), 0, false, true)
+    }
+  }
+  if (a.cursor) {
+    const [cx, cy] = worldToMap(view, w, h, a.cursor.x, a.cursor.z)
+    const clear = new Color(0, 0, 0, 0)
+    drawEllipse(vec2(cx, cy), vec2(34, 34), clear, 0, 7, BLACK, false, true)
+    drawEllipse(vec2(cx, cy), vec2(34, 34), clear, 0, 3, WHITE, false, true)
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
+      drawRect(vec2(cx + dx * 28, cy + dy * 28), vec2(dx ? 20 : 7, dy ? 20 : 7), BLACK, 0, false, true)
+      drawRect(vec2(cx + dx * 28, cy + dy * 28), vec2(dx ? 18 : 3, dy ? 18 : 3), WHITE, 0, false, true)
+    }
+    drawEllipse(vec2(cx, cy), vec2(9, 9), BLACK, 0, 0, undefined, false, true)
+    drawEllipse(vec2(cx, cy), vec2(5, 5), WHITE, 0, 0, undefined, false, true)
+  }
+  if (a.readout) {
+    const lines = [a.readout.coord, a.readout.fromShip, a.readout.village, a.readout.waypoint].filter(Boolean)
+    const k = h < 500 ? 0.8 : 1 // a short (phone) screen: smaller, closer lines
+    lines.forEach((t, i) => drawTextScreen(t, vec2(24, (h < 500 ? 172 : 182) + i * 26 * k), (i === 0 ? 24 : 20) * k, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 3, BLACK, 'left'))
+  }
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildHash, freeFraction, resolveShip } from '../src/sim/collision.ts'
 import { getIslands, islandProps, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
-import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
+import { MODEL_FOOTPRINTS, MODEL_HULLS } from '../src/sim/modelFootprints.ts'
 import { PATCH_RADII } from '../src/sim/modelFootprints.ts'
 import { FIT_SLACK, MOUND_CIRCLES, MOUND_MODELS, PATCH_HEIGHT, PATCH_OUTLINE, PATCH_RMAX, moundBigRadius, moundExtent, moundLayers, moundOf } from '../src/sim/mounds.ts'
 import { PROP_MODELS, layoutTile, moundGround } from '../src/sim/props.ts'
@@ -111,7 +111,8 @@ describe('rock mounds (Q228): in the tiles', () => {
           expect(p.moundTop!).toBeCloseTo(bottom.y + m.height, 9)
           expect(p.y).toBeGreaterThanOrEqual(p.moundTop! - 0.5 * m.lastStep - 1e-9)
           const cols = t.colliders.filter((_, k) => t.solidProps[k] === p)
-          expect(cols).toHaveLength(MOUND_CIRCLES)
+          expect(cols.length).toBeGreaterThanOrEqual(1) // a scattered rock's tight fit (Pavel 2026-11-14): as many circles as its outline needs (about 20-90), not MOUND_CIRCLES
+          expect(cols.length).toBeLessThanOrEqual(150)
           const tall = MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale!
           for (const c of cols) {
             expect(c.top!).toBeCloseTo(p.y + tall, 9) // the camera's top: the rock's y (which includes the mound) + its height
@@ -348,3 +349,69 @@ describe('a rock buried under a dune (Pavel 2026-11-13)', () => {
     expect(resolveShip(h, ship(), 1 / 60, () => 99)).toBeGreaterThan(0)
   })
 })
+
+// Pavel 2026-11-14 (a big rock's circles stood 15-30 m out in open sand): a scattered rock's circles hug the rock and the mound that shows above the ground.
+describe('a scattered rock\'s tight circles', () => {
+  const outline = (a: number): number => PATCH_RADII[Math.floor((((a / (2 * Math.PI)) % 1) + 1) % 1 * PATCH_RADII.length) % PATCH_RADII.length]!
+  /** Flat ground at 0, so the whole mound shows (the bottom patch is buried `moundBury` of its height). */
+  const fit = (model: string, scale: number, yaw: number) => {
+    const m = moundOf(model, scale), base = -TUNING.props.moundBury * PATCH_HEIGHT * m.layers[0]!.scale
+    const circles = m.circlesFor(yaw, { base, ground: () => 0, margin: TUNING.props.moundVisible, key: `t${model}${scale}${yaw}` })
+    const cy = Math.cos(yaw), sy = Math.sin(yaw)
+    const hv = MODEL_HULLS[model]!.map(([x, z]) => ({ x: (x * cy + z * sy) * scale, z: (-x * sy + z * cy) * scale }))
+    const inHull = (x: number, z: number): boolean => hv.every((a, k) => { const b = hv[(k + 1) % hv.length]!; return (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x) >= 0 })
+    const inMound = (x: number, z: number): boolean => m.layers.some((l) => (x - l.dx) ** 2 + (z - l.dz) ** 2 <= (outline(Math.atan2(z - l.dz, x - l.dx) + l.yaw) * l.scale) ** 2)
+    return { m, circles, any: (x: number, z: number) => inHull(x, z) || inMound(x, z), inHull }
+  }
+  const outside = (any: (x: number, z: number) => boolean, x: number, z: number): number => { // how far (m, 0.25 steps) the nearest point of the shape is
+    if (any(x, z)) return 0
+    for (let d = 0.25; d <= 12; d += 0.25) for (let a = 0; a < 32; a++) if (any(x + d * Math.cos(a * Math.PI / 16), z + d * Math.sin(a * Math.PI / 16))) return d
+    return 12
+  }
+  it('stick out of the rock and its mound by about a metre at most, on average by far less', () => {
+    for (const model of ['rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c'])
+      for (const scale of [4.2, 6.5, 8.5, 10]) {
+        const { circles, any } = fit(model, scale, 1.1 * scale)
+        let worst = 0, sum = 0, n = 0
+        for (const c of circles) for (let a = 0; a < 48; a++) {
+          const x = c.x + c.r * Math.cos(a * Math.PI / 24), z = c.z + c.r * Math.sin(a * Math.PI / 24)
+          if (circles.some((o) => o !== c && Math.hypot(x - o.x, z - o.z) < o.r - 1e-6)) continue // a point inside another circle is no edge
+          const d = outside(any, x, z); worst = Math.max(worst, d); sum += d; n++
+        }
+        expect(worst, `${model} x${scale}`).toBeLessThanOrEqual(2) // target 1 m (+ the grid's cell); was 3-4 m round the mound and 15 m round the rock
+        expect(sum / n, `${model} x${scale}`).toBeLessThanOrEqual(0.7)
+      }
+  })
+  it('still cover the rock itself: no point of its outline more than a cell from a circle, and no gap to slip through', () => {
+    for (const model of ['rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c'])
+      for (const scale of [4.2, 8.5]) for (const yaw of [0, 2.2, 4.1]) {
+        const { circles, inHull, m } = fit(model, scale, yaw)
+        for (let x = -m.bound; x <= m.bound; x += 1) for (let z = -m.bound; z <= m.bound; z += 1) {
+          if (!inHull(x, z)) continue
+          const gap = Math.min(...circles.map((c) => Math.hypot(x - c.x, z - c.z) - c.r))
+          if (gap <= 1) continue // (the grid's own slop: a cell is 0.8 m)
+          // a point farther out must be walled in: deeper than the core inside the outline (nothing can reach it)
+          expect(outsideDepth(inHull, x, z), `${model} x${scale} yaw ${yaw}`).toBeGreaterThan(TUNING.props.moundCore - 1.5)
+        }
+      }
+  })
+  it('no more circles than 150, and none outside the foot disc', () => {
+    for (const scale of [4, 7, 10]) {
+      const { circles, m } = fit('rocks-sand-b', scale, 0.3)
+      expect(circles.length).toBeLessThanOrEqual(150)
+      for (const c of circles) expect(Math.hypot(c.x, c.z) + c.r).toBeLessThanOrEqual(m.bound + 1e-6)
+    }
+  })
+  it('a mound sunk in the ground is no wall: higher ground leaves only the rock', () => {
+    const m = moundOf('rocks-sand-a', 8.5), base = -TUNING.props.moundBury * PATCH_HEIGHT * m.layers[0]!.scale
+    const wall = m.circlesFor(0, { base, ground: () => 0, margin: 0.8, key: 'low' }), buried = m.circlesFor(0, { base, ground: () => 50, margin: 0.8, key: 'high' })
+    const reach = (cs: { x: number; z: number; r: number }[]): number => Math.max(...cs.map((c) => Math.hypot(c.x, c.z) + c.r))
+    expect(reach(buried)).toBeLessThan(reach(wall))
+  })
+})
+
+/** How deep (m, to 0.25) inside a shape the point is: the distance to the nearest point outside it. */
+function outsideDepth(inside: (x: number, z: number) => boolean, x: number, z: number): number {
+  for (let d = 0.25; d <= 12; d += 0.25) for (let a = 0; a < 32; a++) if (!inside(x + d * Math.cos(a * Math.PI / 16), z + d * Math.sin(a * Math.PI / 16))) return d
+  return 12
+}

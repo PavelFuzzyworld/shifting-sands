@@ -4,12 +4,16 @@ import { agentsStorageKey, agentsStorageKeyV1, decodeAgents, type WorldAgents } 
 import { decodeTraffic, trafficStorageKey, type Traffic } from './sim/traffic.ts'
 import type { Route } from './sim/routes.ts'
 import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.ts'
+import { decodeWeather, encodeWeather, weatherKey, type Weather } from './sim/dust.ts'
+import { decodeTrains, encodeTrains, trainsKey, type TrainsState } from './sim/trains.ts'
+import type { TrainCtx } from './sim/trainWorld.ts'
 import { decodeRun, encodeRun, runKey, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
 import { decodeRescue, emptyRescue, encodeRescue, rescueKeyV2, rescuedKey, type RescueState } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
 import { decodeTrails, encodeTrails, trailsKey } from './sim/sandTrailSave.ts'
 import type { TrailChunk, Trails } from './sim/sandTrails.ts'
+import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './sim/waypoint.ts'
 import { TUNING } from './sim/tuning.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
 
@@ -122,6 +126,36 @@ export function clearTraffic(seed: number): boolean {
   }
 }
 
+/** The waypoint of a world seed (the map cursor's WP, 2026-11-14): a point or none. Free sailing only (scenes hold theirs in memory). */
+export function loadWaypoint(seed: number): Waypoint | null {
+  try {
+    return decodeWaypoint(localStorage.getItem(waypointKey(seed))) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Saves the waypoint, or removes the entry when there is none. */
+export function saveWaypoint(seed: number, w: Waypoint | null): boolean {
+  try {
+    if (w) localStorage.setItem(waypointKey(seed), encodeWaypoint(w))
+    else localStorage.removeItem(waypointKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Forgets the saved waypoint of a world seed (Reset everything). */
+export function clearWaypoint(seed: number): boolean {
+  try {
+    localStorage.removeItem(waypointKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** The rescue state of a world seed (Q274 slice 3, Q280): the travellers aboard (site ids in the order they joined) and those taken home. A saved v2 state wins; an old v1 list (everyone was aboard) is read as all aboard. Empty lists when nothing is saved or storage is unavailable. */
 export function loadRescue(seed: number, count: number): RescueState {
   try {
@@ -223,6 +257,60 @@ export function clearAgents(seed: number): boolean {
   try {
     localStorage.removeItem(agentsStorageKey(seed))
     localStorage.removeItem(agentsStorageKeyV1(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The dust weather of a world seed (Q235, free sailing only), or undefined when nothing usable is saved. */
+export function loadWeather(seed: number): Weather | undefined {
+  try {
+    return decodeWeather(localStorage.getItem(weatherKey(seed)))
+  } catch {
+    return undefined
+  }
+}
+
+export function saveWeather(seed: number, w: Weather): boolean {
+  try {
+    localStorage.setItem(weatherKey(seed), encodeWeather(w))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function clearWeather(seed: number): boolean {
+  try {
+    localStorage.removeItem(weatherKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The Ridge Line's trains and passengers of a world seed (Q260, free sailing only), or undefined when nothing usable is saved or the saved state is of another world. */
+export function loadTrains(seed: number, ctx: TrainCtx): TrainsState | undefined {
+  try {
+    return decodeTrains(localStorage.getItem(trainsKey(seed)), ctx)
+  } catch {
+    return undefined
+  }
+}
+
+export function saveTrains(seed: number, st: TrainsState): boolean {
+  try {
+    localStorage.setItem(trainsKey(seed), encodeTrains(st))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function clearTrains(seed: number): boolean {
+  try {
+    localStorage.removeItem(trainsKey(seed))
     return true
   } catch {
     return false

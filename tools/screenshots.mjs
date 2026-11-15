@@ -15,12 +15,12 @@ mkdirSync('screenshots/scenes', { recursive: true })
 // Every scene in src/sim/testScenes.ts, unless names are given on the command line.
 const all = [...readFileSync('src/sim/testScenes.ts', 'utf8').matchAll(/^\s*\{ name: '([\w-]+)'/gm)].map((m) => m[1])
 // Scenes whose default view (behind the ship) shows nothing of interest: [yaw round from behind the ship (rad), pitch, distance (m)].
-const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0.35, 60], 'village-night': [Math.PI, 0.4, 45], 'island-mesa': [-0.35, 0.2, 28], 'trade-ship': [2.6, 0.25, 30] }
+const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0.35, 60], 'village-night': [Math.PI, 0.4, 45], 'island-mesa': [-0.35, 0.2, 28], 'trade-ship': [2.6, 0.25, 30], 'village-docks': [2.2, 0.45, 75] }
 // Scenes that should not run on before the picture (seconds of script to fast-forward; default 6).
-const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'trade-ship-blocked': 17 }
+const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'beds' && n !== 'garden') : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -159,7 +159,9 @@ if (names.includes('homecoming') || names.includes('homecoming-whole')) { // hom
     await page.keyboard.press('KeyM')
     await page.evaluate(() => { window.__spike.setControls(false); const h = window.__spike.homecoming(), p = window.__spike.shipPos(), q = h.piers[1]; window.__spike.focus((p.x + q.x) / 2, p.y + 2.5, (p.z + q.z) / 2); window.__spike.view(0.5, 0.3, 24) }) // from behind the ship: the deck, the pier and the village beyond
     await page.waitForTimeout(800)
-    await page.keyboard.press('KeyE')
+    await page.evaluate(() => window.__spike.dockedNow()) // Q302: a free dock is offered here now, so Interact only docks: put the ship straight into the village menu, whose first row is 'Bring travellers home (1)'
+    await page.waitForTimeout(500)
+    await page.keyboard.press('Enter')
     await page.waitForTimeout(450)
     console.log('homecoming landing', JSON.stringify(await page.evaluate(() => window.__spike.homecoming().landing)))
     await page.screenshot({ path: 'screenshots/homecoming-walk.png' })
@@ -189,6 +191,78 @@ if (names.includes('homecoming') || names.includes('homecoming-whole')) { // hom
     await page.close()
   }
   console.log('homecoming', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('dock')) { // auto-dock (Q302): the prompt, the hold ring, the docking scene (two frames), the village menu, the leaving scene, and the touch prompt and menu: screenshots/dock-*.png, undock-cinematic.png
+  const errors = []
+  const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  const state = (page) => page.evaluate(() => { const d = window.__spike.dock(); return { phase: d.phase, hold: d.hold, bars: d.bars, leg: d.leg, s: d.s, v: d.v, offer: d.offer, interact: d.interact } })
+  const page = await open('dock-approach')
+  await page.evaluate(() => window.__spike.advance(1))
+  await page.waitForTimeout(1500)
+  console.log('dock prompt', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/dock-prompt.png' })
+  await page.keyboard.down('KeyE') // hold Interact (the real route: a key held)
+  await page.waitForFunction(() => window.__spike.dock().hold > 0.9, null, { timeout: 60000 })
+  console.log('dock hold', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/dock-hold.png' })
+  await page.waitForFunction(() => window.__spike.dock().phase === 'docking', null, { timeout: 60000 })
+  await page.keyboard.up('KeyE')
+  await page.waitForFunction(() => window.__spike.dock().bars >= 1 && (window.__spike.dock().s ?? 0) > 6, null, { timeout: 90000 })
+  console.log('dock cinematic a', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/dock-cinematic-a.png' })
+  const until = async (pg, pred, step = 0.5) => { for (let i = 0; i < 400; i++) { const d = await pg.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock() }); if (pred(d)) return d } throw new Error('never') } // (fast-forwards the sim without drawing: headless rendering is slow)
+  await until(page, (d) => d.leg === 1 && d.s > 10)
+  await page.waitForTimeout(3000)
+  console.log('dock cinematic b (reverse leg)', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/dock-cinematic-b.png' })
+  await until(page, (d) => d.phase === 'docked')
+  await page.waitForTimeout(3500)
+  console.log('dock docked', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/dock-menu.png' })
+  await page.keyboard.press('Backspace') // Circle: the selection goes to Undock
+  await page.waitForTimeout(400)
+  await page.keyboard.press('Enter') // choose it
+  await page.waitForFunction(() => window.__spike.dock().phase === 'undocking', null, { timeout: 60000 })
+  await until(page, (d) => d.phase === 'undocking' && d.s > 8)
+  await page.waitForTimeout(3000)
+  console.log('undock', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/undock-cinematic.png' })
+  await until(page, (d) => d.phase === 'idle')
+  await page.waitForTimeout(1500)
+  console.log('after undock', JSON.stringify(await page.evaluate(() => window.__spike.dock().sim)))
+  await page.close()
+  for (const [scene, file] of [['dock-menu', 'dock-menu-scene'], ['dock-home', 'dock-home'], ['dock-approach-busy', 'dock-approach-busy']]) {
+    const p = await open(scene)
+    await p.evaluate(() => window.__spike.advance(1))
+    await p.waitForTimeout(1500)
+    console.log(scene, JSON.stringify(await state(p)))
+    await p.screenshot({ path: `screenshots/${file}.png` })
+    if (scene === 'dock-home') {
+      await p.evaluate(() => window.__spike.dockNow())
+      await until(p, (d) => d.bars >= 1 && d.s > 6)
+      await p.waitForTimeout(3000)
+      await p.screenshot({ path: 'screenshots/dock-home-cinematic.png' })
+    }
+    await p.close()
+  }
+  const touch = await open('dock-approach', { width: 800, height: 330 }, '&touch')
+  await touch.evaluate(() => window.__spike.advance(1))
+  await touch.waitForTimeout(2000)
+  await touch.screenshot({ path: 'screenshots/dock-touch-prompt.png' })
+  await touch.close()
+  const touchMenu = await open('dock-menu', { width: 800, height: 330 }, '&touch')
+  await touchMenu.evaluate(() => window.__spike.advance(1))
+  await touchMenu.waitForTimeout(2000)
+  await touchMenu.screenshot({ path: 'screenshots/dock-touch-menu.png' })
+  await touchMenu.close()
+  console.log('dock', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('rift')) { // a rift (Q258): the lip at noon from the start, the bounce, along the canyon from a side, a close lip at 2x, the minimap and the world map: screenshots/rift-*.png
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
@@ -372,7 +446,7 @@ if (names.includes('forest-life')) { // the people on a forest's posts (Q289 sli
   console.log('forest-life', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
 }
-if (names.includes('lighthouse') || names.includes('lighthouse-far')) { // a lighthouse (Q268) at midnight: the tower and beam from 140 m, the light pool on the ground, the far beacon from 900 m (flaring and between flashes), the minimap and the world map: screenshots/lighthouse-*.png
+if (names.includes('lighthouse') || names.includes('lighthouse-far') || names.includes('lighthouse-far-dust')) { // a lighthouse (Q268) at midnight: the tower and beam from 140 m, the light pool on the ground, the far beacon from 900 m (flaring and between flashes), the minimap and the world map: screenshots/lighthouse-*.png
   const open = async (scene) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
     page.on('pageerror', (e) => errors.push(e.message))
@@ -434,6 +508,16 @@ if (names.includes('lighthouse') || names.includes('lighthouse-far')) { // a lig
     await page.waitForTimeout(1500)
     await page.screenshot({ path: 'screenshots/lighthouse-far.png' })
     console.log('lighthouse-far', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+  if (names.includes('lighthouse-far-dust')) { // Q235: the same far beacon in dust 0.9, at the moment the beam points at the camera: screenshots/lighthouse-far-dust.png
+    const page = await open('lighthouse-far-dust')
+    await page.evaluate(() => window.__spike.view(-0.3, 0.1, 26))
+    await page.waitForTimeout(2500)
+    console.log('lighthouse-far-dust align toward', await align(page, true))
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: 'screenshots/lighthouse-far-dust.png' })
+    console.log('lighthouse-far-dust', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
     await page.close()
   }
 }
@@ -525,6 +609,139 @@ if (names.includes('garden')) { // the garden (Q292) in the garden scene (10:00)
   if (who) await shot('carry', who, [0.5, 0.3, 2.2])
   console.log('garden', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
+}
+if (names.includes('animals')) { // the animals (Q261): herd (cows grazing a half eaten pasture, close and wider), the hunt (chase then the kill), the cat fight (and a clip check: two frames 0.3 s apart of running animals), the sand fish (leaping beside the bow, then circling after the ship slowed). Writes screenshots/animals-*.png
+  const only = process.env.ANIMALS_ONLY
+  const shotOf = async (scene, label, adv, setup, view) => {
+    if (only && only !== scene) return
+    const page = await browser.newPage({ viewport: { width: 1024, height: 576 }, deviceScaleFactor: 1 })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    if (process.env.SHOT_DEBUG) page.on('console', (m) => console.log('  console:', m.text()))
+    await page.goto(`${base}?scene=${scene}&auto`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.setControls(false))
+    let at = 0
+    for (const [t, name, focus, v, extra] of label) {
+      await page.evaluate((s) => window.__spike.advance(s), t - at); at = t
+      const a = await page.evaluate(() => window.__spike.animals())
+      const f = focus(a)
+      if (f) await page.evaluate(([f, v]) => { window.__spike.focus(f[0], f[1], f[2]); window.__spike.view(...v) }, [f, v])
+      else await page.evaluate((v) => window.__spike.view(...v), v)
+      await page.waitForTimeout(2500)
+      await page.screenshot({ path: `screenshots/animals-${name}.png` })
+      if (extra) { await page.waitForTimeout(300); await page.screenshot({ path: `screenshots/animals-${name}-b.png` }) }
+      const b = await page.evaluate(() => window.__spike.animals())
+      console.log(scene, name, JSON.stringify({ herds: b.herds.map((h) => `${h.species}${h.count}:${h.mode}`), cats: b.cats.map((c) => `${c.species}${c.count}:${c.mode}:${c.hunger}`), drawn: b.drawn, fish: b.fish?.length }))
+    }
+    console.log(scene, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+  const herdAt = (a, id = 0) => { const h = a.herds[id]; return [h.x, 0.8, h.z] }
+  const mid = (a) => { const h = a.herds.find((q) => q.species === 'deer'), l = a.cats.find((c) => c.species === 'lion'); return [(h.x + l.x) / 2, 0.8, (h.z + l.z) / 2] }
+  const lionAt = (a) => { const l = a.cats.find((c) => c.species === 'lion'); return [l.x, 0.6, l.z] }
+  const catsAt = (a) => { const l = a.cats.find((c) => c.species === 'lion'), t = a.cats.find((c) => c.species === 'tiger'); return [(l.x + t.x) / 2, 0.8, (l.z + t.z) / 2] }
+  await shotOf('herd', [[3, 'herd-close', (a) => herdAt(a), [0.6, 0.22, 16]], [3, 'herd-wide', (a) => herdAt(a), [0.2, 0.3, 45]]])
+  await shotOf('hunt', [[12, 'hunt-stalk', mid, [1.6, 0.35, 75]], [25.5, 'hunt-chase', lionAt, [0.9, 0.12, 6.5], true], [34, 'hunt-eat', lionAt, [1.2, 0.25, 12]]])
+  await shotOf('cat-fight', [[4, 'fight-start', catsAt, [0.5, 0.3, 40]], [9, 'fight', catsAt, [0.9, 0.2, 14], true], [20, 'fight-after', catsAt, [0.5, 0.35, 60]]])
+  await shotOf('sandfish', [[6, 'fish-bow', () => null, [0.6, 0.25, 14]], [8, 'fish-leap', () => null, [1.3, 0.15, 12]], [30, 'fish-circle', () => null, [0.4, 0.5, 40]]])
+}
+if (names.includes('trains')) { // the Ridge Line (Q260): the village runner docked, chasing the express, alongside it with people hopping, and back; the express steering round a big rock; the night transfer in dust; and the maps. Writes screenshots/trains-*.png
+  const only = process.env.TRAINS_ONLY
+  const errors = []
+  const shotOf = async (scene, shots, query = '') => {
+    if (only && !only.split(',').includes(scene)) return
+    const page = await browser.newPage({ viewport: { width: 1024, height: 576 }, deviceScaleFactor: 1 })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    if (process.env.SHOT_DEBUG) page.on('console', (m) => console.log('  console:', m.text()))
+    await page.goto(`${base}?scene=${scene}&auto${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.setControls(false))
+    let at = 0
+    for (const [t, name, focus, v, extra] of shots) {
+      await page.evaluate((s) => window.__spike.advance(s), t - at); at = t
+      const f = focus ? await page.evaluate(focus) : undefined
+      if (f) await page.evaluate(([f, v]) => { window.__spike.focus(f.x, f.y, f.z); window.__spike.view(...v) }, [f, v])
+      else await page.evaluate((v) => window.__spike.view(...v), v)
+      if (extra) await page.evaluate(extra)
+      await page.waitForTimeout(2500)
+      await page.screenshot({ path: `screenshots/trains-${name}.png` })
+      console.log(scene, name, JSON.stringify(await page.evaluate(() => window.__spike.trains() && { trains: window.__spike.trains().trains, census: window.__spike.trains().census })))
+    }
+    console.log(scene, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+  const trainPos = (i, dy = 3) => `(() => { const p = window.__spike.trainAt(${i}); return { x: p.x, y: p.y + ${dy}, z: p.z } })()`
+  const runnerPos = (dy = 2) => `(() => { const t = window.__spike.trains(), r = t.runners.find((q) => q.ph > 0) ?? t.runners[0], p = window.__spike.trainAt(0); return { x: r.x, y: p.y + ${dy}, z: r.z } })()`
+  await shotOf('train-runner', [
+    [3, 'runner-dock', runnerPos(2), [0.4, 0.3, 40]],
+    [9, 'runner-out', runnerPos(2), [0.8, 0.25, 30]],
+    [15, 'runner-alongside', trainPos(0, 3), [0.9, 0.2, 38]],
+    [18, 'runner-hop', runnerPos(3), [1.4, 0.3, 16]],
+    [36, 'runner-back', runnerPos(2), [0.5, 0.3, 40]],
+  ])
+  await shotOf('train-obstacle', [[0.5, 'obstacle-start', trainPos(0, 3), [0.6, 0.3, 120]], [10, 'obstacle-steer', trainPos(0, 3), [0.5, 0.35, 90]], [18, 'obstacle-past', trainPos(0, 3), [1.2, 0.3, 80]]])
+  await shotOf('train-night', [[11, 'night-runner', runnerPos(3), [0.5, 0.2, 35]], [16, 'night-train', trainPos(0, 2), [0.6, 0.2, 40]]])
+  if (!only || only.split(',').includes('maps')) { // the maps: the line along the explored cells only (here the whole world is explored), the stations and, on the minimap, the two trains
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=train-runner&auto`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => { window.__spike.advance(6); window.__spike.exploreAll(1500); window.__spike.setMinimap('far', true); window.__spike.setControls(false) })
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: 'screenshots/trains-minimap.png' })
+    await page.keyboard.press('KeyM')
+    await page.waitForTimeout(2000)
+    await page.screenshot({ path: 'screenshots/trains-map.png' })
+    console.log('maps', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+}
+if (names.some((n) => n.startsWith('waypoint'))) { // the waypoint (Q297 highlights): the light column by day, at night, the far beacon, the map cursor + marker, the minimap marker + rim arrow, the touch map: screenshots/waypoint-*.png
+  const errors = []
+  const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    return page
+  }
+  for (const [scene, out] of [['waypoint', 'waypoint-day'], ['waypoint-night', 'waypoint-night'], ['waypoint-far', 'waypoint-far']]) {
+    const page = await open(scene)
+    await page.waitForTimeout(2500)
+    console.log(scene, JSON.stringify(await page.evaluate(() => window.__spike.waypoint())))
+    await page.screenshot({ path: `screenshots/${out}.png` })
+    if (scene === 'waypoint') {
+      await page.evaluate(() => window.__spike.exploreAll(900))
+      await page.keyboard.press('KeyM') // the map: the cursor starts on the ship; W A S D move it, Enter sets a waypoint, Delete clears it
+      await page.waitForTimeout(500)
+      await page.keyboard.down('KeyD'); await page.waitForTimeout(900); await page.keyboard.up('KeyD')
+      await page.keyboard.down('KeyW'); await page.waitForTimeout(900); await page.keyboard.up('KeyW')
+      await page.waitForTimeout(800)
+      await page.screenshot({ path: 'screenshots/waypoint-map.png' })
+      await page.keyboard.press('Enter') // a second waypoint replaces the first
+      await page.waitForTimeout(500)
+      console.log('after Enter', JSON.stringify(await page.evaluate(() => window.__spike.waypoint())))
+      await page.keyboard.press('KeyM')
+      await page.waitForTimeout(1500)
+      await page.screenshot({ path: 'screenshots/waypoint-minimap.png' })
+    }
+    await page.close()
+  }
+  const touch = await open('waypoint', { width: 800, height: 330 }, '&touch')
+  await touch.evaluate(() => window.__spike.exploreAll(900))
+  await touch.evaluate(() => window.__spike.setControls(false))
+  await touch.evaluate(() => { window.__spike.showMap(); window.__spike.setCursor(120, -200) }) // (a key press would switch the page back to keys: the map is opened by the hook, the cursor placed by it; the tap and WP button routes are unit tested)
+  await touch.waitForTimeout(1200)
+  await touch.screenshot({ path: 'screenshots/waypoint-touch-map.png' })
+  console.log('touch map', JSON.stringify(await touch.evaluate(() => window.__spike.waypoint())), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+  await touch.close()
 }
 for (const name of list) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: process.env.SHOT_SCALE ? Number(process.env.SHOT_SCALE) : 1 }) // SHOT_SCALE=2: a sharper picture for crops

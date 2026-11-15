@@ -14,7 +14,8 @@ import { outcropNear, withoutOutcrops } from './outcrops.ts'
 import { forestNear } from './forests.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
-import { anchorOf, berthOf, houseCount, layoutSeed, type Berth } from './village.ts'
+import { anchorOf, berthOf, type Berth } from './village.ts'
+import type { VillageSpec } from './villageSpec.ts'
 import { placeVillages } from './villagePlacement.ts'
 
 /** A polyline with cumulative lengths: point i is (x[i], z[i]), s[i] metres from the first. */
@@ -44,7 +45,8 @@ interface Obstacles {
   seed: number
   /** Circles to keep clear of (an island's reach, or its rock wall if wider), before the margin. */
   islands: { x: number; z: number; r: number }[]
-  villages: { x: number; z: number }[]
+  /** Per village: its centre, the radius of its own area (the walls, piers and berth line: 44 m at the legacy village, more for a bigger one) and its pad's extra radius (Q300). */
+  villages: { x: number; z: number; own: number; extra: number }[]
   /** Badlands weight on a BAD_CELL grid (nearest sample). */
   bad: Float32Array
   badN: number
@@ -54,7 +56,10 @@ const BAD_CELL = 12
 const OWN_RADIUS = 44 // round the two villages of a route: walls, towers, pier and the berth line all lie within this
 const BAD_LIMIT = 0.5
 
-function obstaclesFor(seed: number, places: readonly { cx: number; cz: number }[]): Obstacles {
+const frontOf = (p: { spec?: VillageSpec }): number => p.spec?.front ?? 14
+const extraOf = (p: { spec?: VillageSpec }): number => p.spec?.padExtra ?? 0
+
+function obstaclesFor(seed: number, places: readonly { cx: number; cz: number; spec?: VillageSpec }[]): Obstacles {
   const half = TUNING.world.size / 2
   const badN = Math.ceil(TUNING.world.size / BAD_CELL)
   const bad = new Float32Array(badN * badN)
@@ -62,7 +67,7 @@ function obstaclesFor(seed: number, places: readonly { cx: number; cz: number }[
   const k = BIOMES.indexOf('badlands')
   for (let j = 0; j < badN; j++)
     for (let i = 0; i < badN; i++) bad[j * badN + i] = biomeWeightsAt(seed, -half + (i + 0.5) * BAD_CELL, -half + (j + 0.5) * BAD_CELL, w)[k]!
-  return { seed, islands: getIslands(seed).map((i) => ({ x: i.x, z: i.z, r: Math.max(islandReach(i), islandKeepOut(i)) })), villages: places.map((p) => ({ x: p.cx, z: p.cz })), bad, badN }
+  return { seed, islands: getIslands(seed).map((i) => ({ x: i.x, z: i.z, r: Math.max(islandReach(i), islandKeepOut(i)) })), villages: places.map((p) => ({ x: p.cx, z: p.cz, own: OWN_RADIUS + (frontOf(p) - 14) + extraOf(p), extra: extraOf(p) })), bad, badN }
 }
 
 const badAt = (o: Obstacles, x: number, z: number): number => {
@@ -79,7 +84,7 @@ function clearAt(o: Obstacles, a: number, b: number, x: number, z: number, slack
   if (riftNear(o.seed, x, z, T.islandMargin + slack)) return false // a rift (Q258): the routes go round
   for (let k = 0; k < o.villages.length; k++) {
     const v = o.villages[k]!, own = k === a || k === b
-    if (Math.hypot(v.x - x, v.z - z) < (own ? OWN_RADIUS + Math.min(slack, 10) : V.padRadius + V.padBlend + T.islandMargin + slack)) return false
+    if (Math.hypot(v.x - x, v.z - z) < (own ? v.own + Math.min(slack, 10) : V.padRadius + v.extra + V.padBlend + T.islandMargin + slack)) return false
   }
   return badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
 }
@@ -103,12 +108,12 @@ export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack
   for (let k = 0; k < o.villages.length; k++) {
     if (k === a || k === b) continue
     const v = o.villages[k]!
-    if (Math.hypot(v.x - x, v.z - z) < V.padRadius + V.padBlend + T.islandMargin + slack) return false
+    if (Math.hypot(v.x - x, v.z - z) < V.padRadius + v.extra + V.padBlend + T.islandMargin + slack) return false
   }
   return badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
 }
 
-const buildLeg = (xs: number[], zs: number[]): Leg => {
+export const buildLeg = (xs: number[], zs: number[]): Leg => {
   const s = [0]
   for (let i = 1; i < xs.length; i++) s.push(s[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!))
   return { x: xs, z: zs, s, length: s[s.length - 1]! }
@@ -126,7 +131,7 @@ function chaikin(p: [number, number][]): [number, number][] {
 }
 
 /** A binary min-heap of (priority, cell). */
-class Heap {
+export class Heap {
   private f: number[] = []
   private c: number[] = []
   get size(): number { return this.c.length }
@@ -164,15 +169,15 @@ class Heap {
 interface Grid { n: number; cell: number; half: number; slope: Float32Array }
 
 /** Grid of the sailing cost's terrain part: steepness at each cell centre (none near a village: its pad is flat by construction, and the pads must not matter here). */
-function gridFor(seed: number, places: readonly { cx: number; cz: number }[]): Grid {
+function gridFor(seed: number, places: readonly { cx: number; cz: number; spec?: VillageSpec }[]): Grid {
   const cell = TUNING.traffic.cell, half = TUNING.world.size / 2, n = Math.ceil(TUNING.world.size / cell)
   const slope = new Float32Array(n * n)
-  const near = TUNING.village.padRadius + TUNING.village.padBlend + 2 * cell
+  const near0 = TUNING.village.padRadius + TUNING.village.padBlend + 2 * cell
   withoutOutcrops(() => { // the natural ground: an outcrop (Q286) must not move a route, and placing one reads the routes
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const x = -half + (i + 0.5) * cell, z = -half + (j + 0.5) * cell
-      if (places.some((p) => Math.hypot(p.cx - x, p.cz - z) < near)) continue
+      if (places.some((p) => Math.hypot(p.cx - x, p.cz - z) < near0 + extraOf(p))) continue
       const d = 6
       slope[j * n + i] = Math.min(1, Math.hypot(heightAt(seed, x + d, z) - heightAt(seed, x - d, z), heightAt(seed, x, z + d) - heightAt(seed, x, z - d)) / (2 * d))
     }
@@ -298,7 +303,10 @@ function legClear(o: Obstacles, a: number, b: number, leg: Leg, slack = 0): bool
   for (let s = 0; s <= leg.length; s += 4) {
     const [x, z] = pointAt(leg, s)
     // the first and last stretches lie in the villages' own area (the berths): only the real obstacles count there
-    if (Math.hypot(o.villages[a]!.x - x, o.villages[a]!.z - z) < OWN_RADIUS + 30 || Math.hypot(o.villages[b]!.x - x, o.villages[b]!.z - z) < OWN_RADIUS + 30) continue
+    if (Math.hypot(o.villages[a]!.x - x, o.villages[a]!.z - z) < o.villages[a]!.own + 30 || Math.hypot(o.villages[b]!.x - x, o.villages[b]!.z - z) < o.villages[b]!.own + 30) {
+      if (Math.max(Math.abs(x), Math.abs(z)) > TUNING.world.size / 2 - TUNING.world.rimWidth - 2 * TUNING.traffic.islandMargin - slack) return false // (a big village's own area may reach the rim: the rim limit still holds there, Q300)
+      continue
+    }
     if (!clearAt(o, a, b, x, z, slack)) return false
   }
   return true
@@ -351,7 +359,7 @@ const NEAREST = 3
 export function planRoutes(seed: number): Route[] {
   const places = placeVillages(seed)
   if (places.length < 2) return []
-  const berths = places.map((p) => berthOf(p.cx, p.cz, p.harbor))
+  const berths = places.map((p) => berthOf(p.cx, p.cz, p.harbor, frontOf(p)))
   const o = obstaclesFor(seed, places), g = gridFor(seed, places)
   const pairs = new Set<number>()
   for (let v = 0; v < places.length; v++) {
@@ -413,10 +421,10 @@ export function linerPairs(sizes: readonly number[]): [number, number][] {
 
 /**
  * Village sizes (Q240): each village's house count plus the number of trade routes that touch it. Liner routes in `routes` are ignored. `count` defaults to the number of villages of the seed.
- * The houses come from `houseCount` (the layout's own stream, replayed to the count: no village is built).
+ * The houses come from each village's spec (Q300; the home village's is the layout stream's replayed count: no village is built).
  */
 export function villageSizes(seed: number, routes: readonly Route[], count = placeVillages(seed).length): number[] {
-  const sizes = Array.from({ length: count }, (_, i) => houseCount(layoutSeed(seed, i)))
+  const places = placeVillages(seed), sizes = Array.from({ length: count }, (_, i) => places[i]?.spec.houses ?? 0)
   for (const r of routes) if (r.kind === 'trade') { sizes[r.from]!++; sizes[r.to]!++ }
   return sizes
 }
@@ -432,8 +440,8 @@ const LINER_PLAN = { rooms: [12, 18, 26, 34], maxTurn: 0.15, margin: 2, relax: [
 /** Anchorage distances tried beyond the berth (m): TUNING.liners.anchorOut first; a village whose anchorage (or its 50 m lead points) lies in an island's keep-out gets a nearer one (about a fifth of the anchorages at 70 m are blocked). */
 const anchorOuts = (): number[] => [TUNING.liners.anchorOut, TUNING.liners.anchorOut * 0.7, TUNING.liners.anchorOut * 0.4]
 
-function linerRoute(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number] }[], o: Obstacles, g: Grid, a: number, b: number, index: number): Route | undefined {
-  const anchor = (k: number): Berth | undefined => anchorOuts().map((d) => anchorOf(places[k]!.cx, places[k]!.cz, places[k]!.harbor, d)).find((p) => [p, p.entry, p.exit].every((q) => clearAt(o, k, k, q.x, q.z, LINER_PLAN.margin))) // (no need to search from a blocked anchorage)
+function linerRoute(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }[], o: Obstacles, g: Grid, a: number, b: number, index: number): Route | undefined {
+  const anchor = (k: number): Berth | undefined => anchorOuts().map((d) => anchorOf(places[k]!.cx, places[k]!.cz, places[k]!.harbor, d, frontOf(places[k]!))).find((p) => [p, p.entry, p.exit].every((q) => clearAt(o, k, k, q.x, q.z, LINER_PLAN.margin))) // (no need to search from a blocked anchorage)
   const from = anchor(a), to = anchor(b)
   if (!from || !to) return undefined
   const out = planLeg(g, o, a, b, from, to, LINER_PLAN)

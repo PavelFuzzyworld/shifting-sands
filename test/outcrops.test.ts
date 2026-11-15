@@ -174,7 +174,7 @@ describe('outcrops: props, colliders, the ship', () => {
   it('no scatter prop stands on an outcrop and no camp inside one', () => {
     const centres = placeVillages(seed)
     for (const c of getOutcrops(seed)) for (const { tx, tz } of tilesOf(c)) for (const p of layoutTile(seed, tx, tz, centres).props) {
-      if (p.kind === 'arena') continue
+      if (p.kind === 'arena' || p.kind === 'lighthouse') continue // a lighthouse tower stands on an outcrop by design (Q268)
       expect(outcropNear(seed, p.x, p.z, 0), `${p.model} at ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(false)
     }
     for (const s of SEEDS) for (const site of strandedSites(s)) expect(outcropNear(s, site.x, site.z, 0), `seed ${s} site ${site.id}`).toBe(false)

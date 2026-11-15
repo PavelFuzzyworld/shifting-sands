@@ -3,7 +3,6 @@ import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, hullCentres, layered, nearby, removeColliders } from '../src/sim/collision.ts'
 import { PROP_KINDS, PROP_MODELS, densityAt, isClear, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream, clearPropStream, type PropKind, type PropPlacement, type PropTile } from '../src/sim/props.ts'
 import { getIslands, islandProps } from '../src/sim/islands.ts'
-import { MOUND_CIRCLES } from '../src/sim/mounds.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { forward, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { SCENES, runScene, sceneByName } from '../src/sim/testScenes.ts'
@@ -141,7 +140,9 @@ describe('props: layout', () => {
       const solid = t.props.filter((p) => solidPart(p.model) && !onTier(p))
       const cubeCircles = t.solidProps.filter((p) => p.model === 'nature-cliff_block_rock').length
       const arenaCircles = t.solidProps.filter((p) => p.kind === 'arena' || p.kind === 'forest').length // Q286 / Q289: the rock villages' and the forests' ring circles
-      expect(t.colliders).toHaveLength(cubeCircles + arenaCircles + solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? MOUND_CIRCLES : (p.kind === 'kitRock' || p.kind === 'kitSolid') && MODEL_CIRCLES[p.model] ? MODEL_CIRCLES[p.model]!.length : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228); a kit boulder / tent the circles fitted to its mesh (Q265)
+      const lighthouseCircles = t.solidProps.filter((p) => p.kind === 'lighthouse').length // Q268: a tower on an outcrop has one solid circle (on a mesa or spire the host's own circles cover it)
+      expect(lighthouseCircles).toBeLessThanOrEqual(t.props.filter((p) => p.kind === 'lighthouse').length)
+      expect(t.colliders).toHaveLength(cubeCircles + arenaCircles + lighthouseCircles + solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? t.solidProps.filter((q) => q === p).length /* the tight fit's count varies (Pavel 2026-11-14) */ : (p.kind === 'kitRock' || p.kind === 'kitSolid') && MODEL_CIRCLES[p.model] ? MODEL_CIRCLES[p.model]!.length : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228); a kit boulder / tent the circles fitted to its mesh (Q265)
       for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_') || p.model.startsWith('nature-tent_') || p.model.startsWith('nature-log_') || p.model.startsWith('nature-statue_')) // Q241 stage 2: the camp's tent and log stack are solid too
     }
     expect(solidPart('grass')).toBeUndefined()
@@ -226,7 +227,7 @@ describe('props: colliders and the hit', () => {
     updatePropStream(st, spot.x, spot.z, Infinity)
     setPads(world.pads)
     const hash = layered(world.hash, st.hash)
-    const rock = [...st.tiles.values()].flatMap((t) => t.colliders).filter((c) => c.kind === 'rock' && !c.occludes && Math.hypot(c.x - spot.x, c.z - spot.z) < 120).sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z))[0]!
+    const rock = [...st.tiles.values()].flatMap((t) => t.colliders).filter((c) => c.kind === 'rock' && !c.occludes && c.r > 3 /* (a tight-fitted rock also has tiny circles in its rim) */ && Math.hypot(c.x - spot.x, c.z - spot.z) < 120).sort((p, q) => Math.hypot(p.x - spot.x, p.z - spot.z) - Math.hypot(q.x - spot.x, q.z - spot.z))[0]!
     expect(rock).toBeDefined()
     // Heading 0 faces -z: start 30 m south of the rock (a straight line at it), in gear 2, 8 m/s.
     const s = newShip(rock.x, rock.z + 30, 0)
@@ -306,8 +307,8 @@ describe('props: streaming', () => {
 
 describe('props: scenes', () => {
   it('only the new scenes have props; the older scenes are untouched', () => {
-    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'village-night', 'garden', 'ghost-ship', 'night-fleet', 'stranded', 'rift', 'outcrop', 'outcrop-life', 'forest', 'forest-life', 'lighthouse', 'lighthouse-far', 'homecoming', 'homecoming-whole', 'dawn', 'noon', 'dusk'])
-    for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
+    expect(SCENES.filter((s) => s.props).map((s) => s.name)).toEqual(['rocks', 'green-props', 'palm-grove', 'island-green', 'island-rock', 'island-wooded', 'island-spires', 'island-mesa', 'trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-life', 'village-night', 'village-docks', 'garden', 'ghost-ship', 'night-fleet', 'stranded', 'rift', 'outcrop', 'outcrop-life', 'forest', 'forest-life', 'lighthouse', 'lighthouse-far', 'homecoming', 'homecoming-whole', 'dock-approach', 'dock-approach-busy', 'dock-menu', 'dock-home', 'dawn', 'noon', 'dusk', 'dust-thick', 'dust-half', 'dust-dusk', 'lighthouse-far-dust', 'herd', 'hunt', 'cat-fight', 'sandfish', 'train-runner', 'train-obstacle', 'train-bump', 'train-night'])
+    for (const name of ['drive-flat', 'drive-dunes', 'village-home', 'village-sizes', 'village-condition', 'biome-badlands', 'rim']) expect(sceneByName(name)!.props, name).toBeUndefined()
   })
   it('the rocks scene runs deterministically', () => {
     const sc = sceneByName('rocks')!

@@ -56,14 +56,26 @@ export async function loadCharacterModels(base: string): Promise<Map<string, GLT
 
 interface Slot { obj: GLTFObjectType; clip: string | undefined }
 
-export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>): CharacterView {
+/** What a view takes from TUNING / the quality caps by default (the people's) and what another view (the animals, Q261) overrides: its own model scale, how many it draws at once and how far. */
+export interface ViewOpts {
+  scale?: (model: string) => number
+  maxAlive?: () => number
+  range?: () => number
+  /** How many objects the pool may hold (default TUNING.characters.maxAlive). */
+  poolSize?: number
+}
+
+export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>, opts: ViewOpts = {}): CharacterView {
+  const maxAlive = opts.maxAlive ?? ((): number => Math.min(TUNING.characters.maxAlive, CAPS.charMax))
+  const range = opts.range ?? ((): number => Math.min(TUNING.characters.range, CAPS.charRange))
+  const scaleOf = opts.scale ?? ((): number => TUNING.characters.scale)
   const park = (s: Slot): void => { s.obj.pos3D = vec3(0, PARKED_Y, 0); s.obj.animationPlaying = false; s.clip = undefined }
   const pool = new SlotPool<Slot>((model) => {
     const m = models.get(model)
     if (!m) throw new Error(`character model ${model} is not loaded`)
     const slot: Slot = { obj: m.createObject(vec3(0, PARKED_Y, 0)), clip: undefined }
     return slot
-  }, (s) => s.obj.destroy(), TUNING.characters.maxAlive)
+  }, (s) => s.obj.destroy(), opts.poolSize ?? TUNING.characters.maxAlive)
   /** The held objects: a few per model, the first `heldUsed[model]` of them in use this frame. */
   const held = new Map<string, GLTFObjectType[]>()
   const heldUsed = new Map<string, number>()
@@ -88,7 +100,7 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>): Char
   return {
     update(reqs, cx, cz) {
       const C = TUNING.characters
-      const picked = selectNearest(reqs, cx, cz, Math.min(C.maxAlive, CAPS.charMax), Math.min(C.range, CAPS.charRange)) // (the pool keeps its size: only fewer are chosen)
+      const picked = selectNearest(reqs, cx, cz, maxAlive(), range()) // (the pool keeps its size: only fewer are chosen)
       const { used, idle } = pool.assign(picked)
       for (const s of idle) park(s)
       heldUsed.clear()
@@ -96,7 +108,8 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>): Char
         const o = slot.obj
         o.pos3D = vec3(req.x, req.y, req.z)
         o.rotation3D = vec3(req.rotX, req.rotY, req.rotZ)
-        o.scale3D = vec3(C.scale, C.scale, C.scale)
+        const sc = scaleOf(req.model)
+        o.scale3D = vec3(sc, sc, sc)
         if (fresh || slot.clip !== req.clip.name) {
           o.animationPlaying = true
           o.play(req.clip.name, req.clip.loop, 1, fresh ? 0 : C.blend)

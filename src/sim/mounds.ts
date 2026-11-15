@@ -16,7 +16,7 @@
 // stood in open ground beside the sand). The colliders (`circles`) are now FITTED to the union of the patches: the outlines are rasterised, `fitCircles` (circleFit.ts) picks
 // MOUND_CIRCLES free circles that cover the cells and put little area outside, and every outline vertex is forced inside a circle. The ring is kept as `ring`: the islands
 // space their walls by it (moundExtent / moundSupport), so the layout of the rocks does not move; `bound` (the foot disc, from the ring) still holds every fitted circle.
-import { fitCircles } from './circleFit.ts'
+import { edgeDistance, fitCircles } from './circleFit.ts'
 import { MODEL_FOOTPRINTS, MODEL_HULLS, PATCH_RADII } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
@@ -64,6 +64,8 @@ export interface MoundLayer {
   tier: number
 }
 export interface MoundCircle { x: number; z: number; r: number }
+/** Where the mound really shows above the ground (Pavel 2026-11-14: circles 15-30 m out in open sand): a patch counts as solid only where its top stands at least `margin` m above `ground` (rock-relative x, z). `base` is the world height of the bottom patches' base (`yb` in props.ts), `key` names the site so the fit can be cached. */
+export interface MoundVisibility { base: number; ground: (x: number, z: number) => number; margin: number; key: string }
 export interface Mound {
   layers: MoundLayer[]
   tiers: number
@@ -73,7 +75,7 @@ export interface Mound {
   /** The solid circles (relative to the rock's centre), fitted to the patches' union and the rock's own footprint at yaw 0 (Q265; computed on first use), and the radius of the disc that holds them all. */
   readonly circles: MoundCircle[]
   /** The same for a rock turned by `yaw` (rad; a rock's corner can overhang its mound, and where depends on its yaw). Fitted per call (about 10 ms). */
-  circlesFor(yaw: number): MoundCircle[]
+  circlesFor(yaw: number, vis?: MoundVisibility): MoundCircle[]
   /** The old ring of one circle per sector: wide, cheap, and what the islands' layout is spaced by. */
   ring: MoundCircle[]
   bound: number
@@ -127,10 +129,11 @@ export function moundOf(model: string, scale: number): Mound {
   }
   if (cache.size > 4000) cache.clear()
   let fitted: MoundCircle[] | undefined
-  const byYaw = new Map<number, MoundCircle[]>() // a tile that streams out and in again lays the same rock (same yaw) out again: no refit
-  const circlesFor = (yaw: number): MoundCircle[] => {
-    let c = byYaw.get(yaw)
-    if (!c) { c = fitMound(layers, bound, solid, MODEL_HULLS[model], yaw, scale); if (byYaw.size >= 4) byYaw.clear(); byYaw.set(yaw, c) }
+  const byYaw = new Map<number | string, MoundCircle[]>() // a tile that streams out and in again lays the same rock (same yaw) out again: no refit
+  const circlesFor = (yaw: number, vis?: MoundVisibility): MoundCircle[] => {
+    const key = vis ? `${yaw}|${vis.key}` : yaw
+    let c = byYaw.get(key)
+    if (!c) { c = vis ? fitMoundTight(layers, bound, solid, MODEL_HULLS[model], yaw, scale, vis) : fitMound(layers, bound, solid, MODEL_HULLS[model], yaw, scale); if (byYaw.size >= 4) byYaw.clear(); byYaw.set(key, c) }
     return c
   }
   const out: Mound = { layers, tiers, height: dy, lastStep, ring: circles, bound, circlesFor, get circles() { return (fitted ??= circlesFor(0)) } }
@@ -144,6 +147,9 @@ export function moundOf(model: string, scale: number): Mound {
 export const FIT_SLACK = 0.02 + 0.5 / 32
 export const FIT_TOLERANCE = 0.02
 const FIT_GRID = 32
+const TIGHT_GRID_MAX = 96
+/** The most circles of a scattered rock's tight fit (it adds circles until its outline is followed: about 20-35). */
+const TIGHT_MAX = 48
 /** The patch's radius (m at scale 1) at a model angle (rad), from the measured table `PATCH_RADII` (the farthest point of the mesh in the angle's 2.5 degree bin: constant over the bin, so a spike anywhere in it is inside; tighter than PATCH_OUTLINE, which the old ring uses). */
 function outlineAt(a: number): number {
   const N = PATCH_RADII.length
@@ -176,6 +182,50 @@ function fitMound(layers: readonly MoundLayer[], bound: number, solid: number, h
   for (const v of hv) points.push(v) // the rock's corners stay inside a circle
   const circles = fitCircles(mask, n, cell, { k: MOUND_CIRCLES, lambda: 3, radii: 8, maxRadius: 0.62 * bound, step: 3, points, pad: 0.5 * cell, reach: bound, tol: FIT_TOLERANCE * bound, limit: (x, z) => bound - Math.hypot(x, z) })
   for (const c of circles) c.r = Math.min(c.r, bound - Math.hypot(c.x, c.z)) // a point at the very edge of the foot disc never needs more than that
+  return circles
+}
+
+/** The tight fit of a SCATTERED rock (Pavel 2026-11-14: circles 15-30 m out in open sand): the rock's own outline (`hull`, turned by `yaw`, at `scale`) plus the part of its mound that really shows above the ground (`vis`) and is not a thin ledge (narrower than `moundLedge` x 2). Circles are added until that shape is covered, each no more than `moundOver` beyond its edge (circleFit's tight mode; the grid is `moundCell` m). Every circle stays inside the foot disc `bound`. */
+function fitMoundTight(layers: readonly MoundLayer[], bound: number, solid: number, hull: readonly (readonly [number, number])[] | undefined, yaw: number, scale: number, vis: MoundVisibility): MoundCircle[] {
+  const P = TUNING.props, n = Math.max(32, Math.min(TIGHT_GRID_MAX, Math.ceil(2 * bound / P.moundCell))), cell = 2 * bound / n
+  const ls = layers.map((l) => ({ l, top: vis.base + l.dy + PATCH_HEIGHT * l.scale }))
+  const cy = Math.cos(yaw), sy = Math.sin(yaw)
+  const hv = (hull ?? []).map(([x, z]) => ({ x: (x * cy + z * sy) * scale, z: (-x * sy + z * cy) * scale }))
+  const hullM = new Uint8Array(n * n), mound = new Uint8Array(n * n)
+  for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
+    const x = (ix + 0.5 - n / 2) * cell, z = (iz + 0.5 - n / 2) * cell
+    let hit = !hv.length && x * x + z * z <= solid * solid // (a rock without a fitted outline: its solid disc)
+    if (hv.length) { hit = true; for (let k = 0; k < hv.length && hit; k++) { const a = hv[k]!, b = hv[(k + 1) % hv.length]!; if ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x) < 0) hit = false } }
+    if (hit) { hullM[iz * n + ix] = 1; continue }
+    const g = vis.ground(x, z)
+    for (let k = 0; k < ls.length; k++) {
+      const { l, top } = ls[k]!, px = x - l.dx, pz = z - l.dz
+      if (px * px + pz * pz <= (outlineAt(Math.atan2(pz, px) + l.yaw) * l.scale) ** 2 && top - g >= vis.margin) { mound[iz * n + ix] = 1; break }
+    }
+  }
+  // Opening (erode, then grow back): a ledge of sand narrower than 2 x moundLedge is no wall worth a ring of tiny circles.
+  const t = P.moundLedge
+  let solidMound = mound
+  if (t > 0) {
+    const d = edgeDistance(mound, n, cell), eroded = new Uint8Array(n * n)
+    for (let i = 0; i < n * n; i++) eroded[i] = mound[i] && d[i]! > t ? 1 : 0
+    const back = edgeDistance(eroded.map((v) => 1 - v), n, cell) // for each cell outside the eroded set: the distance to it
+    solidMound = new Uint8Array(n * n)
+    for (let i = 0; i < n * n; i++) solidMound[i] = mound[i] && back[i]! <= t + 0.5 * cell ? 1 : 0
+  }
+  const mask = new Uint8Array(n * n)
+  for (let i = 0; i < n * n; i++) mask[i] = hullM[i] || solidMound[i] ? 1 : 0
+  const at = (x: number, z: number): boolean => { const ix = Math.floor(x / cell + n / 2), iz = Math.floor(z / cell + n / 2); return ix >= 0 && iz >= 0 && ix < n && iz < n && mask[iz * n + ix] === 1 }
+  const points: { x: number; z: number }[] = []
+  for (const l of layers) for (let i = 0; i < PATCH_RADII.length; i++) for (const e of [0.02, 0.5, 0.98]) { // the bin's two edges and middle at its farthest radius
+    const phi = (i + e) * 2 * Math.PI / PATCH_RADII.length - l.yaw, r = PATCH_RADII[i]! * l.scale
+    const x = l.dx + Math.cos(phi) * r, z = l.dz + Math.sin(phi) * r, k = cell / Math.max(1e-6, Math.hypot(x - l.dx, z - l.dz))
+    if (!at(x + (l.dx - x) * k, z + (l.dz - z) * k)) continue // not a standing edge (buried, or a ledge): nothing to cover there
+    if (!ls.some((o) => o.l !== l && (x - o.l.dx) ** 2 + (z - o.l.dz) ** 2 < (0.99 * outlineAt(Math.atan2(z - o.l.dz, x - o.l.dx) + o.l.yaw) * o.l.scale) ** 2)) points.push({ x, z })
+  }
+  for (const v of hv) points.push(v) // the rock's corners stay inside a circle
+  const circles = fitCircles(mask, n, cell, { k: TIGHT_MAX, maxOver: P.moundOver, core: P.moundCore, maxRadius: 0.62 * bound, step: 2, points, pad: 0.5 * cell, reach: bound, tol: FIT_TOLERANCE * bound, limit: (x, z) => bound - Math.hypot(x, z) })
+  for (const c of circles) c.r = Math.min(c.r, bound - Math.hypot(c.x, c.z))
   return circles
 }
 

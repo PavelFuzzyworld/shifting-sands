@@ -1,0 +1,67 @@
+// Audio v1 (Q195): the pure mapping from the sim to the voices' gains and pitches. No WebAudio here (src/audio/engine.ts plays it), so it is tested
+// (test/audioMix.test.ts). Gains are 0..1 before the master; frequencies in Hz. Tunables: TUNING.audio.
+import { TUNING } from '../sim/tuning.ts'
+
+export interface AudioIn {
+  /** Ship speed (m/s). */
+  speed: number
+  /** Sideways speed (m/s), as in shipHaptics. */
+  slip: number
+  /** 0 flat .. 1 steep face, as in shipHaptics. */
+  rough: number
+  /** 0..1 brake. */
+  brake: number
+  /** Speed along an obstacle being scraped (ShipState.scrape; 0 = no contact). */
+  scrape: number
+  /** Dust in the air 0..1 (the weather's dust, src/sim/dust.ts). */
+  dust: number
+  /** Gust strength 0..1 at the ship. */
+  gust: number
+  /** 0..1 throttle. */
+  throttle: number
+  /** Distance (m) to the nearest train of the Ridge Line (Q260), undefined / Infinity = none: the rumble is audible within 200 m. */
+  trainDist?: number
+}
+export interface Voice { gain: number; freq: number }
+export interface AudioMix { wind: Voice; hiss: Voice; scrape: Voice; engine: Voice; train: Voice }
+/** How far (m) a train's rumble carries. */
+export const TRAIN_HEARD = 200
+export interface ThumpEvent { gain: number; f0: number; f1: number; ms: number }
+
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t
+
+/** The continuous voices for one frame. */
+export function audioMix(i: AudioIn): AudioMix {
+  const A = TUNING.audio
+  const sp = clamp01(i.speed / A.hissFull), sc = clamp01(i.scrape / A.scrapeFull)
+  return {
+    wind: { gain: clamp01(A.wind * (0.5 + 0.5 * i.gust) + A.windDust * i.dust), freq: mix(A.windFreqLow, A.windFreqHigh, 0.5 * i.gust + 0.5 * i.dust) },
+    hiss: { gain: clamp01(A.hiss * sp ** 1.3 * (0.7 + 0.5 * i.rough) * (1 + 0.5 * i.brake)), freq: mix(A.hissFreqLow, A.hissFreqHigh, sp) },
+    scrape: { gain: i.scrape < 0.3 ? 0 : clamp01(A.scrape * sc), freq: A.scrapeFreq * (0.8 + 0.4 * sc) },
+    engine: { gain: clamp01(A.engine * (0.3 + 0.7 * i.throttle)), freq: 45 + 50 * sp },
+    train: { gain: clamp01(A.train * clamp01(1 - (i.trainDist ?? Infinity) / TRAIN_HEARD)), freq: 140 }, // (Q260: a low rumble by distance, at 0 until it is tuned)
+  }
+}
+
+/** A hit: null under thumpMin m/s or within thumpGap s of the last one (`state.lastT`, scene time); else a low sine drop plus a clunk, louder and longer for a harder hit. Muting is the master gain's job. */
+export function thumpFor(impact: number, now: number, state: { lastT: number }): ThumpEvent | null {
+  const A = TUNING.audio
+  if (impact < A.thumpMin || now - state.lastT < A.thumpGap) return null
+  state.lastT = now
+  const k = Math.min(1, impact / A.thumpFull)
+  return { gain: A.thump * (0.35 + 0.65 * k), f0: 140 - 50 * k, f1: 38, ms: 180 + 220 * k }
+}
+
+/** A palm torn down: a crunch with its own 0.15 s gap (like shipHaptics crunchPulse), so a hit and a felled palm can both be heard. */
+export function crunchFor(now: number, state: { lastT: number }): { gain: number } | null {
+  if (now - state.lastT < 0.15) return null
+  state.lastT = now
+  return { gain: TUNING.audio.crunch }
+}
+
+/** The master gain: 0 when sound is off, the tab is hidden, the game is paused or the map is open (world sounds stop); else the perceptual curve (volume / 100) squared. */
+export function masterGain(s: { soundOn: boolean; soundVolume: number }, paused: boolean, mapOpen: boolean, hidden: boolean): number {
+  if (!s.soundOn || hidden || paused || mapOpen) return 0
+  return TUNING.audio.master * (clamp01(s.soundVolume / 100)) ** 2
+}

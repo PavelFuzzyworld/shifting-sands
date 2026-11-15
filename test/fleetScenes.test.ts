@@ -54,7 +54,7 @@ describe('the fleet scenes', () => {
     expect(night(t)).toBeGreaterThanOrEqual(TUNING.ghost.nightMin)
     expect(ghostPlan(sc.seed, 0), 'the scene\'s first haunt has a drift').toBeDefined()
     const st = newGhostState()
-    stepGhost(st, sc.seed, t, 0, s) // the first tick of the scene starts haunt 0
+    stepGhost(st, sc.seed, t, 0, s, { noSpawnClear: true }) // (a ghost scene, as main.ts passes it) the first tick of the scene starts haunt 0
     const g = ghostView(st, sc.seed, night(t), s)!
     expect(g).toBeDefined()
     expect(Math.hypot(g.x - s.x, g.z - s.z)).toBeCloseTo(300, 0)

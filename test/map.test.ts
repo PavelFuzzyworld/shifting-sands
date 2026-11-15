@@ -148,7 +148,7 @@ describe('map controls', () => {
   it('lists the map on a pad row (touchpad) and a key row (M), and the map screen has its own table (Circle closes it)', () => {
     expect(PAD_CONTROLS.some((c) => c.works && /touchpad/i.test(c.label) && /map/i.test(c.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.works && k.glyphs.includes('key_m') && /map/i.test(k.label))).toBe(true)
-    expect(mapFooter(true)).toBe('Circle / touchpad: close   right stick: pan   D-pad up / down: zoom')
+    expect(mapFooter(true).replace('\n', '   ')).toContain('Circle / touchpad: close   left stick: move cursor   right stick: pan   D-pad up / down: zoom')
     expect(mapFooter(false)).toContain('M / Backspace: close')
   })
 })

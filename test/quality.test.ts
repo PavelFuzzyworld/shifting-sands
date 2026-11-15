@@ -9,7 +9,7 @@ describe('quality ladder', () => {
     expect(capsFor(0)).toEqual({
       dprMax: Infinity, ao: true, torchMax: Infinity, torchRate: Infinity,
       shadowMapSize: Infinity, shadowRange: Infinity, shadows: true,
-      charMax: Infinity, charRange: Infinity, particleScale: 1,
+      charMax: Infinity, charRange: Infinity, animalMax: Infinity, animalRange: Infinity, particleScale: 1,
       propLoadRange: Infinity, trafficViewRange: Infinity, chunkView: 3, forestInteriorKeep: 1, lighthouseLight: true,
     })
     expect(CAPS).toEqual(capsFor(0))
@@ -24,7 +24,7 @@ describe('quality ladder', () => {
   })
   it('each level is no more expensive than the previous one, and every step changes something', () => {
     // "cost" of a caps object: every field is oriented so that a bigger number is more expensive
-    const cost = (c: QualityCaps): number[] => [c.dprMax, +c.ao, c.torchMax, c.torchRate, c.shadowMapSize, c.shadowRange, +c.shadows, c.charMax, c.charRange, c.particleScale, c.propLoadRange, c.trafficViewRange, c.chunkView, -c.forestInteriorKeep, +c.lighthouseLight]
+    const cost = (c: QualityCaps): number[] => [c.dprMax, +c.ao, c.torchMax, c.torchRate, c.shadowMapSize, c.shadowRange, +c.shadows, c.charMax, c.charRange, c.animalMax, c.animalRange, c.particleScale, c.propLoadRange, c.trafficViewRange, c.chunkView, -c.forestInteriorKeep, +c.lighthouseLight]
     for (let l = 1; l <= LADDER.length; l++) {
       const a = cost(capsFor(l - 1)), b = cost(capsFor(l))
       b.forEach((v, i) => expect(v, `level ${l} field ${i}`).toBeLessThanOrEqual(a[i]!))
@@ -42,6 +42,7 @@ describe('quality ladder', () => {
     const top = capsFor(LADDER.length)
     expect(top.shadows).toBe(false); expect(top.ao).toBe(false); expect(top.dprMax).toBe(1); expect(top.forestInteriorKeep).toBe(2)
     expect(capsFor(PRESET_LEVEL.medium).charMax).toBe(12)
+    expect(capsFor(PRESET_LEVEL.medium).animalMax).toBe(8); expect(capsFor(PRESET_LEVEL.medium).animalRange).toBe(100) // (Q261: the same step lowers the animals)
     expect(capsFor(PRESET_LEVEL.medium).propLoadRange).toBe(Infinity) // (props are capped only from step 9)
   })
   it('the lighthouse lamp light (Q268) is on through step 2 and off from step 3 (the torches step), at every level above', () => {

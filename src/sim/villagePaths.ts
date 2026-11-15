@@ -13,16 +13,15 @@ export interface VillagePath {
 
 /** How close (m) to a collider's edge a person may stand at all (near a start or goal spot, where the clearance ring can be too crowded). */
 const HAND = 0.2
-const A_MIN = -20, A_MAX = 20, B_MIN = -16, B_MAX = 32
-/** The ship's lane outside the gate (local a, b>): water, nobody walks there. */
-const LANE_A0 = -3.5, LANE_A1 = 4.5, LANE_B = 18
+/** The ship's lane outside the gate (local a, b > front + 4): water, nobody walks there. */
+const LANE_A0 = -3.5, LANE_A1 = 4.5, LANE_OUT = 4
 /** Walkers keep this far outside the lane rectangle (so rounding never puts a pose on its edge). */
 const LANE_GAP = 0.1
 
 /** Is world point (x, z) in the ship's lane outside the gate (water: nobody stands or walks there)? */
 export const inShipLane = (v: Village, x: number, z: number): boolean => {
   const [a, b] = toLocal(v, frame(v), x, z)
-  return a > LANE_A0 && a < LANE_A1 && b > LANE_B
+  return a > LANE_A0 && a < LANE_A1 && b > v.front + LANE_OUT
 }
 
 /** The colliders a walker must keep clear of: everything solid except the dock pieces (people walk on piers) and moving ships. */
@@ -36,12 +35,13 @@ const toLocal = (v: Village, f: Frame, x: number, z: number): [number, number] =
 }
 const toWorld = (v: Village, f: Frame, a: number, b: number): [number, number] => [v.cx + a * f.rx + b * v.harbor[0], v.cz + a * f.rz + b * v.harbor[1]]
 
-interface Grid { cell: number; clearance: number; cols: number; rows: number; blocked: Uint8Array; hard: Uint8Array; blockers: Collider[]; paths: Map<string, VillagePath> }
+interface Grid { aMin: number; bMin: number; laneB: number; cell: number; clearance: number; cols: number; rows: number; blocked: Uint8Array; hard: Uint8Array; blockers: Collider[]; paths: Map<string, VillagePath> }
 const grids = new WeakMap<Village, Grid>()
 const gridOf = (v: Village): Grid => {
   const cell = TUNING.villagers.cell, clearance = TUNING.villagers.clearance
   const g = grids.get(v)
   if (g && g.cell === cell && g.clearance === clearance) return g
+  const { aMin: A_MIN, aMax: A_MAX, bMin: B_MIN, bMax: B_MAX } = v.bounds, LANE_B = v.front + LANE_OUT // (the village's own box and lane: the legacy values are -20..20, -16..32 and 18)
   const cols = Math.round((A_MAX - A_MIN) / cell) + 1, rows = Math.round((B_MAX - B_MIN) / cell) + 1
   const blockers = walkBlockers(v), f = frame(v)
   const local = blockers.map(c => ({ c, p: toLocal(v, f, c.x, c.z) }))
@@ -62,7 +62,7 @@ const gridOf = (v: Village): Grid => {
     if (bad) blocked[ib * cols + ia] = 1
     if (tight) hard[ib * cols + ia] = 1
   }
-  const made: Grid = { cell, clearance, cols, rows, blocked, hard, blockers, paths: new Map() }
+  const made: Grid = { aMin: A_MIN, bMin: B_MIN, laneB: LANE_B, cell, clearance, cols, rows, blocked, hard, blockers, paths: new Map() }
   grids.set(v, made)
   return made
 }
@@ -87,8 +87,8 @@ const segmentClear = (blockers: readonly Collider[], clearance: number, p: [numb
 }
 
 /** Does the local segment (a0, b0)-(a1, b1) enter the open lane rectangle (Liang-Barsky clip; the rectangle's edge itself is allowed), the rectangle grown by LANE_GAP? */
-const laneHit = (a0: number, b0: number, a1: number, b1: number): boolean => {
-  const lo = [LANE_A0 - LANE_GAP + 1e-6, LANE_B - LANE_GAP + 1e-6], hi = [LANE_A1 + LANE_GAP - 1e-6, 1e9], d = [a1 - a0, b1 - b0], o = [a0, b0]
+const laneHit = (laneB: number, a0: number, b0: number, a1: number, b1: number): boolean => {
+  const lo = [LANE_A0 - LANE_GAP + 1e-6, laneB - LANE_GAP + 1e-6], hi = [LANE_A1 + LANE_GAP - 1e-6, 1e9], d = [a1 - a0, b1 - b0], o = [a0, b0]
   let t0 = 0, t1 = 1
   for (let k = 0; k < 2; k++) {
     if (Math.abs(d[k]!) < 1e-12) { if (o[k]! < lo[k]! || o[k]! > hi[k]!) return false; continue }
@@ -111,7 +111,7 @@ export function pathBetween(v: Village, from: Spot, to: Spot): VillagePath {
   const f = frame(v)
   const cellOf = (x: number, z: number): number => {
     const [a, b] = toLocal(v, f, x, z)
-    const ia = Math.min(g.cols - 1, Math.max(0, Math.round((a - A_MIN) / g.cell))), ib = Math.min(g.rows - 1, Math.max(0, Math.round((b - B_MIN) / g.cell)))
+    const ia = Math.min(g.cols - 1, Math.max(0, Math.round((a - g.aMin) / g.cell))), ib = Math.min(g.rows - 1, Math.max(0, Math.round((b - g.bMin) / g.cell)))
     return ib * g.cols + ia
   }
   const s = cellOf(from.x, from.z), t = cellOf(to.x, to.z)
@@ -139,10 +139,10 @@ export function pathBetween(v: Village, from: Spot, to: Spot): VillagePath {
     const cells: number[] = []
     for (let i = t; i !== s; i = prev[i]!) cells.push(i)
     cells.reverse()
-    for (const i of cells.slice(0, -1)) { const ia = i % g.cols; raw.push(toWorld(v, f, A_MIN + ia * g.cell, B_MIN + (i - ia) / g.cols * g.cell)) }
+    for (const i of cells.slice(0, -1)) { const ia = i % g.cols; raw.push(toWorld(v, f, g.aMin + ia * g.cell, g.bMin + (i - ia) / g.cols * g.cell)) }
   }
   raw.push([to.x, to.z])
-  const lane = (p: [number, number], q: [number, number]): boolean => { const [a0, b0] = toLocal(v, f, p[0], p[1]), [a1, b1] = toLocal(v, f, q[0], q[1]); return laneHit(a0, b0, a1, b1) }
+  const lane = (p: [number, number], q: [number, number]): boolean => { const [a0, b0] = toLocal(v, f, p[0], p[1]), [a1, b1] = toLocal(v, f, q[0], q[1]); return laneHit(g.laneB, a0, b0, a1, b1) }
   // String pulling: keep a point only where the straight line from the last kept one to the next would hit something.
   const pts: [number, number][] = [raw[0]!]
   let anchor = raw[0]!

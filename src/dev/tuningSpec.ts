@@ -66,6 +66,10 @@ export const TUNE_SPECS: readonly TuneSpec[] = [
   { group: 'fx', key: 'fx.trailEnabled' }, one('fx', 'trailLife', 60, 3000, 10), one('fx', 'trailDark', 0, 0.6, 0.01),
   one('trees', 'breakSpeed', 0, 15), one('trees', 'slowdown', 0, 0.6), one('trees', 'slowdownTime', 0.05, 1.5), one('trees', 'regrowTime', 10, 1200), one('trees', 'regrowDistance', 10, 150),
   one('haptics', 'master', 0, 1), one('haptics', 'sand', 0, 1), one('haptics', 'slide', 0, 1), one('haptics', 'brake', 0, 1), one('haptics', 'boost', 0, 1), one('haptics', 'slideStart', 0.2, 6),
+  one('audio', 'master', 0, 1, 0.05), one('audio', 'wind', 0, 1, 0.02), one('audio', 'windDust', 0, 1, 0.02), one('audio', 'hiss', 0, 1, 0.02), one('audio', 'scrape', 0, 1, 0.02), one('audio', 'thump', 0, 1, 0.02), one('audio', 'crunch', 0, 1, 0.02), one('audio', 'engine', 0, 1, 0.02),
+  one('dust', 'start', 0, 1, 0.05), one('dust', 'ease', 0.001, 0.1, 0.001), one('dust', 'thickStartPad', 0, 100), one('dust', 'thickEndPad', 60, 400, 5), one('dust', 'tintMix', 0, 1, 0.05), one('dust', 'motes', 0, 200, 5),
+  one('animals', 'maxAlive', 0, 40), one('animals', 'range', 40, 300, 5), one('animals', 'farRange', 100, 600, 10), one('animals', 'eatRate', 0, 0.005, 0.0001), one('animals', 'regrow', 0, 0.01, 0.0002), one('animals', 'hungerTime', 60, 3000, 10), one('animals', 'fightCool', 0, 600, 10), one('animals', 'shipAlert', 5, 80), one('animals', 'fishSpeed', 1, 20, 0.5),
+  one('trains', 'cruise', 4, 30), one('trains', 'turnRate', 0.05, 1, 0.01), one('trains', 'lookAhead', 40, 300, 5), one('trains', 'horizonHours', 0.5, 12, 0.5), one('trains', 'runnerSpeed', 8, 40), one('trains', 'transferTime', 2, 20), one('trains', 'dockMin', 2, 120), one('trains', 'dockMax', 2, 180), one('trains', 'lampRange', 100, 1500, 50),
   one('perf', 'burnMs', 0, 40, 1), // Q294: busy-wait this many ms a frame to force slow frames (0 = off)
   { group: 'camera', key: 'camera.invertY' },
   one('camera', 'stickSpeed', 0.5, 6), one('camera', 'mouseLook', 0.001, 0.015), one('camera', 'zoomSpeed', 0.2, 4),

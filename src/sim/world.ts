@@ -13,7 +13,9 @@ import { buildHash, type Collider, type ColliderHash } from './collision.ts'
 import { stream } from './rng.ts'
 import type { Pad } from './terrain.ts'
 import { TUNING } from './tuning.ts'
-import { layoutSeed, layoutVillage, type Village } from './village.ts'
+import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from './village.ts'
+import { applyCondition, conditionFor, TIERS, villageTierFor } from './villageCondition.ts'
+import { makeSpec, type SizeClass, type VillageSpec, type WallShape } from './villageSpec.ts'
 
 export { placeVillages }
 
@@ -53,20 +55,33 @@ export function villageNames(seed: number, count: number): string[] {
   return pool.slice(0, count)
 }
 
-function assemble(seed: number, places: ReturnType<typeof placeVillages>, islands: readonly Island[] = [], rifts = false): World {
+function assemble(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }[], islands: readonly Island[] = [], rifts = false, routed = true, build: (i: number, p: { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }) => Village = (i, p) => { const base = layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor, DOCK_SLOTS, p.spec); return applyCondition(base, conditionFor(villageTierFor(seed, i), base)) }): World {
   const names = villageNames(seed, places.length)
   const villages = places.map((p, i): WorldVillage => ({
     index: i,
     name: names[i]!,
     // The home village uses the seed itself (so it is the slice-1 village); the others get their own layout seeds.
-    village: layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor),
+    village: build(i, p),
     biome: dominantBiome(seed, p.cx, p.cz),
   }))
   const colliders = [...villages.flatMap((v) => v.village.colliders), ...(rifts ? riftColliders(seed) : [])] // the rifts' circles (Q258) are in the full world only
   return {
-    seed, villages, colliders, hash: buildHash(colliders), pads: villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), islands,
-    get routes() { return places.length > 1 ? getRoutes(seed) : [] }, // the home-only world has no neighbours
+    seed, villages, colliders, hash: buildHash(colliders), pads: villages.map((v) => ({ x: v.village.cx, z: v.village.cz, extra: v.village.padExtra })), islands,
+    get routes() { return routed && places.length > 1 ? getRoutes(seed) : [] }, // the home-only world has no neighbours
   }
+}
+
+/** The `village-sizes` scene's world (Q300): eight villages of different size classes and wall shapes on a grid, 180 m apart in two rows (harbors facing +z), for looking at them side by side; no routes, no islands. */
+export const SIZES_SAMPLE: readonly (readonly [SizeClass, WallShape, boolean])[] = [['S', 'square', false], ['M', 'hex', false], ['M', 'rect', false], ['L', 'oct', false], ['L', 'ell', false], ['L', 'rect', true], ['XL', 'oct', false], ['XL', 'ell', false]]
+export const sizesWorld = (seed: number): World => assemble(seed, SIZES_SAMPLE.map(([size, shape, along], i) => ({ cx: ((i % 4) - 1.5) * 180, cz: i < 4 ? -130 : 150, harbor: [0, 1] as const, spec: makeSpec(size, shape, { along, mirror: false, houseRoll: 0.5 }) })), [], false, false)
+
+/** The `village-condition` scene's world (Q301): ONE city (an XL octagon) built four times from the same layout, in the four tiers ruined, degraded, restored, ultimate side by side (180 m apart, harbors facing +z). No routes, no islands. */
+export const conditionWorld = (seed: number): World => {
+  const spec = makeSpec('XL', 'oct', { along: false, mirror: false, houseRoll: 0.5 })
+  return assemble(seed, TIERS.map((_, i) => ({ cx: (i - 1.5) * 180, cz: 0, harbor: [0, 1] as const, spec })), [], false, false, (i, p) => {
+    const base = layoutVillage(layoutSeed(seed, 1), p.cx, p.cz, p.harbor, DOCK_SLOTS, p.spec)
+    return applyCondition(base, conditionFor(TIERS[i]!, base))
+  })
 }
 
 /** The whole world's villages, collision hash and pads. */
@@ -183,11 +198,11 @@ export function forestSpot(world: World, standoff = 55): { x: number; z: number;
   throw new Error('no clear approach to the forest')
 }
 
-/** A start for the lighthouse scenes (Q268): `standoff` m (140 for `lighthouse`, 900 for `lighthouse-far`) from the first lighthouse, facing it, on the side of the island's approach (a spires island) or the stairs' foot (an outcrop); never on the island's own plateau or ramp, and turned aside in steps if the way is not clear. */
+/** A start for the lighthouse scenes (Q268): `standoff` m (140 for `lighthouse`, 900 for `lighthouse-far`) from the first lighthouse, facing it, on the side of the island's approach (a mesa or spires island) or the stairs' foot (an outcrop); never on the island's own plateau or ramp, and turned aside in steps if the way is not clear. */
 export function lighthouseSpot(world: World, standoff = 140): { x: number; z: number; heading: number } {
   const l = getLighthouses(world.seed)[0]
   if (!l) throw new Error('no lighthouse')
-  const isl = l.source === 'spire' ? getIslands(world.seed)[l.ref]! : undefined
+  const isl = l.source !== 'outcrop' ? getIslands(world.seed)[l.ref]! : undefined
   const o = l.source === 'outcrop' ? getOutcrops(world.seed)[l.ref]! : undefined
   const lim = TUNING.world.size / 2 - TUNING.world.rimWidth
   const r = Math.max(standoff, isl ? isl.radius + isl.blend + 40 : 0)

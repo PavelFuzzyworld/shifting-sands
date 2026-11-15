@@ -1,23 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearProgress } from '../src/mapStore.ts'
 import { progressKey } from '../src/sim/explored.ts'
-import { DEFAULT_SETTINGS, clampStrength, decodeSettings, encodeSettings, loadSettings, saveSettings } from '../src/settings.ts'
-import { MENU_ITEMS, menuItems, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
+import { DEFAULT_SETTINGS, clampStrength, clampVolume, decodeSettings, encodeSettings, loadSettings, saveSettings } from '../src/settings.ts'
+import { MENU_ITEMS, TOUCH_MENU_ITEMS, menuItems, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
 import { menuValue } from '../src/ui/pauseMenu.ts'
 
 describe('settings', () => {
-  it('defaults: rumble on at 100 %, invert look on, controls panel shown', () => {
+  it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'auto', quality: 'auto' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', soundOn: true, soundVolume: 60 })
   })
   it('round-trips', () => {
-    const s = { rumbleOn: false, rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const }
+    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30 }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
-  it('ambient occlusion: old data and junk give auto; the three words are kept', () => {
-    expect(decodeSettings('{}').ambientOcclusion).toBe('auto')
-    expect(decodeSettings('{"ambientOcclusion":"sparkly"}').ambientOcclusion).toBe('auto')
-    for (const m of ['auto', 'on', 'off']) expect(decodeSettings(`{"ambientOcclusion":"${m}"}`).ambientOcclusion).toBe(m)
+  it('ambient occlusion: old data and junk give off; the three words are kept', () => {
+    expect(decodeSettings('{}').ambientOcclusion).toBe('off')
+    expect(decodeSettings('{"ambientOcclusion":"sparkly"}').ambientOcclusion).toBe('off')
+    for (const m of ['auto', 'on', 'off']) expect(decodeSettings(`{"aoV2":true,"ambientOcclusion":"${m}"}`).ambientOcclusion).toBe(m)
   })
   it('garbage, wrong types and out-of-range values fall back or clamp', () => {
     expect(decodeSettings('not json')).toEqual(DEFAULT_SETTINGS)
@@ -82,7 +82,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleOn: false, rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const }
+    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30 }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -109,16 +109,29 @@ describe('pause menu', () => {
     expect(stepMenu(newMenu(), { ...none, back: true }, S).resume).toBe(true)
     expect(stepMenu(newMenu(), { ...none, back: true, circle: true }, S).resume).toBe(true)
   })
-  it('rumble: left / right / Cross toggle it', () => {
-    expect(stepMenu(at('rumble'), { ...none, adjust: 1 }, S).settings.rumbleOn).toBe(false)
-    expect(stepMenu(at('rumble'), { ...none, select: true }, S).settings.rumbleOn).toBe(false)
-    expect(stepMenu(at('rumble'), { ...none, adjust: -1 }, { ...S, rumbleOn: false }).settings.rumbleOn).toBe(true)
+  it('there is no separate rumble on / off row (the Rumble row at 0 % is the switch)', () => {
+    expect(MENU_ITEMS).not.toContain('rumble' as never)
+    expect(TOUCH_MENU_ITEMS).not.toContain('rumble' as never)
+    expect(MENU_ITEMS).toContain('strength')
+    expect(TOUCH_MENU_ITEMS).toContain('strength')
+  })
+  it('an old save with rumbleOn: false decodes to strength 0 (rumbleOn: true keeps the strength); the key is no longer written', () => {
+    expect(decodeSettings('{"rumbleOn":false}').rumbleStrength).toBe(0)
+    expect(decodeSettings('{"rumbleOn":false,"rumbleStrength":40}').rumbleStrength).toBe(0)
+    expect(decodeSettings('{"rumbleOn":true,"rumbleStrength":40}').rumbleStrength).toBe(40)
+    expect(decodeSettings('{"rumbleOn":true}').rumbleStrength).toBe(100)
+    expect(encodeSettings(DEFAULT_SETTINGS)).not.toContain('rumbleOn')
+    expect(decodeSettings('{"rumbleOn":false,"invertY":false}')).toEqual({ ...DEFAULT_SETTINGS, rumbleStrength: 0, invertY: false })
   })
   it('strength steps by 10 within 0..100, only with left / right', () => {
     expect(stepMenu(at('strength'), { ...none, adjust: -1 }, S).settings.rumbleStrength).toBe(90)
     expect(stepMenu(at('strength'), { ...none, adjust: 1 }, S).settings.rumbleStrength).toBe(100)
     expect(stepMenu(at('strength'), { ...none, adjust: -1 }, { ...S, rumbleStrength: 0 }).settings.rumbleStrength).toBe(0)
-    expect(stepMenu(at('strength'), { ...none, select: true }, S).settings.rumbleStrength).toBe(100)
+    expect(stepMenu(at('strength'), { ...none, select: true }, S).settings.rumbleStrength).toBe(0) // Cross: Off (the stop route on a pad)
+    expect(stepMenu(at('strength'), { ...none, select: true }, { ...S, rumbleStrength: 0 }).settings.rumbleStrength).toBe(100) // ... and back to full
+    let v = S.rumbleStrength
+    for (let i = 0; i < 10; i++) v = stepMenu(at('strength'), { ...none, adjust: -1 }, { ...S, rumbleStrength: v }).settings.rumbleStrength
+    expect(v).toBe(0) // ten left presses reach 0 % = Off
   })
   it('invert look and controls panel toggle', () => {
     expect(stepMenu(at('invert'), { ...none, select: true }, S).settings.invertY).toBe(false)
@@ -151,16 +164,17 @@ describe('pause menu', () => {
   })
   it('never changes the settings it was given', () => {
     const s = { ...S }
-    stepMenu(at('rumble'), { ...none, select: true }, s)
+    stepMenu(at('strength'), { ...none, select: true }, s)
     expect(s).toEqual(S)
   })
   it('row values read clearly', () => {
-    expect(menuValue('rumble', S, undefined, false)).toBe('On')
+    expect(menuValue('strength', S, undefined, false)).toBe('100%')
+    expect(menuValue('strength', { ...S, rumbleStrength: 0 }, undefined, false)).toBe('Off')
     expect(menuValue('strength', { ...S, rumbleStrength: 30 }, undefined, false)).toBe('30%')
     expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
     expect(menuValue('scene', S, 'rim', false)).toBe('rim')
     expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
-    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const }, undefined, false)).toBe('Hidden')
+    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30 }, undefined, false)).toBe('Hidden')
   })
 })
 
@@ -200,5 +214,42 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
     expect(menuValue('quality', DEFAULT_SETTINGS, undefined, false, false, 3)).toBe('Auto (medium)')
     expect(menuValue('quality', DEFAULT_SETTINGS, undefined, false, false, 9)).toBe('Auto (low)')
     expect(menuValue('quality', { ...DEFAULT_SETTINGS, quality: 'low' }, undefined, false, false, 0)).toBe('Low')
+  })
+})
+
+describe('sound settings (Q195)', () => {
+  const press = (m: MenuState, input: Partial<MenuInput>, st = DEFAULT_SETTINGS, items = MENU_ITEMS) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, ...input }, st, items)
+  it('old saved data has sound on at 60 %; junk falls back; the volume rounds and clamps', () => {
+    expect(decodeSettings('{"rumbleOn":false}')).toMatchObject({ soundOn: true, soundVolume: 60 })
+    expect(decodeSettings('{"soundOn":"no","soundVolume":"loud"}')).toMatchObject({ soundOn: true, soundVolume: 60 })
+    expect(decodeSettings('{"soundOn":false,"soundVolume":37}')).toMatchObject({ soundOn: false, soundVolume: 40 })
+    expect(clampVolume(250)).toBe(100); expect(clampVolume(-4)).toBe(0)
+  })
+  it('the Sound row is the first setting (right after Resume) in the desktop and touch lists', () => {
+    for (const touch of [false, true]) { const items = menuItems(touch); expect(items[0]).toBe('resume'); expect(items[1]).toBe('sound') }
+  })
+  it('left / right change the volume by 10; raising switches sound on; Cross toggles on / off and keeps the volume', () => {
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('sound'), confirming: false }
+    expect(press(m, { adjust: 1 }).settings.soundVolume).toBe(70)
+    expect(press(m, { adjust: -1 }).settings.soundVolume).toBe(50)
+    expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundOn: false }).settings.soundOn).toBe(true)
+    const off = press(m, { select: true }).settings
+    expect(off).toMatchObject({ soundOn: false, soundVolume: 60 })
+    expect(press(m, { select: true }, off).settings).toMatchObject({ soundOn: true, soundVolume: 60 })
+    expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundVolume: 100 }).settings.soundVolume).toBe(100)
+  })
+  it('the value reads Off at volume 0 or when off, else the percent; while the engine is locked it says how to start it', () => {
+    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false)).toBe('60%')
+    expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundOn: false }, undefined, false)).toBe('Off')
+    expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundVolume: 0 }, undefined, false)).toBe('Off')
+    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'locked')).toBe('60% (click or tap to start)')
+    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, true, 'locked')).toBe('60% (tap)')
+    expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundOn: false }, undefined, false, false, 0, false, 'locked')).toBe('Off')
+  })
+  it('ambient occlusion: an old save with a stored value (no aoV2 mark) is reset once to off; a save made now keeps the choice', () => {
+    expect(decodeSettings('{"ambientOcclusion":"auto"}').ambientOcclusion).toBe('off')
+    expect(decodeSettings('{"ambientOcclusion":"on"}').ambientOcclusion).toBe('off')
+    const saved = encodeSettings({ ...DEFAULT_SETTINGS, ambientOcclusion: 'on' })
+    expect(decodeSettings(saved).ambientOcclusion).toBe('on')
   })
 })

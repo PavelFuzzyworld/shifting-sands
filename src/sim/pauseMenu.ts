@@ -1,15 +1,15 @@
 // The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of Reset everything. Pure: the game applies the
 // returned events (src/main.ts) and draws it (src/ui/pauseMenu.ts). Controls come from `decide` (src/input/controlMode.ts, mode 'menu').
-import { STRENGTH_STEP, clampStrength, type Settings } from '../settings.ts'
+import { STRENGTH_STEP, clampStrength, clampVolume, DEFAULT_SETTINGS, type Settings } from '../settings.ts'
 import { stepLanternMode } from './shipLanterns.ts'
 import { stepAoMode } from './ambientOcclusion.ts'
 import { stepMinimapMode } from './minimapView.ts'
 import { stepQualityMode } from './quality.ts'
 
-export type MenuItem = 'resume' | 'rumble' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'reset'
-export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'scene', 'reset']
+export type MenuItem = 'resume' | 'sound' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'reset'
+export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'scene', 'reset']
 /** The touch menu adds Tilt steering and Fullscreen (they mean nothing with a pad or keys; the desktop menu is unchanged). */
-export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'rumble', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
+export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
 /** The same lists with 'Send performance report' before Reset everything: shown only once the monitor has a report ready (or ?perfreport). Constants, so a list keeps its identity between frames. */
 const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
 export const MENU_ITEMS_REPORT: readonly MenuItem[] = withReport(MENU_ITEMS)
@@ -87,8 +87,14 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
   if (act === 0) return r
   switch (item) {
     case 'resume': if (i.select) r.resume = true; break
-    case 'rumble': r.settings.rumbleOn = !s.rumbleOn; break
-    case 'strength': if (i.adjust !== 0) r.settings.rumbleStrength = clampStrength(s.rumbleStrength + i.adjust * STRENGTH_STEP); break
+    case 'sound': // left / right: the volume in steps of 10 (raising it switches sound on; 0 reads as Off); Cross toggles on / off and keeps the volume (switching on at 0 restores the default)
+      if (i.adjust !== 0) { r.settings.soundVolume = clampVolume(s.soundVolume + i.adjust * STRENGTH_STEP); if (i.adjust > 0) r.settings.soundOn = true }
+      else { r.settings.soundOn = !s.soundOn; if (r.settings.soundOn && s.soundVolume === 0) r.settings.soundVolume = DEFAULT_SETTINGS.soundVolume }
+      break
+    case 'strength': // the Rumble row: left / right in steps of 10 (0 % = Off, the one way to stop rumble); Cross switches it Off, or back to full when it is Off
+      if (i.adjust !== 0) r.settings.rumbleStrength = clampStrength(s.rumbleStrength + i.adjust * STRENGTH_STEP)
+      else r.settings.rumbleStrength = s.rumbleStrength > 0 ? 0 : DEFAULT_SETTINGS.rumbleStrength
+      break
     case 'invert': r.settings.invertY = !s.invertY; break
     case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, i.select ? 1 : i.adjust); break
     case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, i.select ? 1 : i.adjust); break
@@ -105,7 +111,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['strength', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'strength', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
@@ -125,11 +131,11 @@ export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.c
 /** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows shown now (the list has 12 to 15 rows: see menuItems).
  *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (column-major), else one column. When two columns would need more than 95 % of the screen height at the minimum row height (15 rows at 800x330) or are too narrow for the longest row (under 740 CSS px wide, e.g. 667x375), THREE narrower columns with a smaller font and short labels (src/ui/pauseMenu.ts) keep every row 44 CSS px. No title or footer. */
 export function menuLayout(w: number, h: number, touch = false, scale = 1, count = touch ? TOUCH_MENU_ITEMS.length : MENU_ITEMS.length): MenuLayout {
-  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: 26 * s, top: 88 * s, cols: 1, gap: 0, count } }
+  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: (count > 13 ? 24 : 26) * s, top: 88 * s, cols: 1, gap: 0, count } }
   const wide = w >= 1.2 * h
   const cols = !wide ? 1 : Math.ceil(count / 2) * 44 * scale > 0.95 * h || w < 740 * scale ? 3 : 2, per = Math.ceil(count / cols), s = (cols === 3 ? (w < 740 * scale ? 0.62 : 0.7) : 0.9) * scale
   const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / per))
-  const gap = (cols === 3 ? 8 : 16) * scale, colW = cols === 3 ? (0.98 * w - 2 * gap) / 3 : cols === 2 ? Math.min(0.46 * w, 400 * scale) : Math.min(0.9 * w, 560 * scale)
+  const gap = (cols === 3 ? 8 : 16) * scale, colW = cols === 3 ? (0.98 * w - 2 * gap) / 3 : cols === 2 ? Math.min(0.47 * w, 400 * scale) : Math.min(0.9 * w, 560 * scale)
   return { s, colW, rowH, top: h / 2 - (per * rowH) / 2 + rowH / 2 + 4 * s, cols, gap, count }
 }
 /** Centre of row `i` and its width and height. */

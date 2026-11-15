@@ -1,0 +1,141 @@
+// Audio v1 (Q195): the WebAudio side. Procedural only (no sound files): a shared noise buffer feeds wind, sand hiss and scrape voices; thumps and
+// crunches are one-shot nodes. The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
+// first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
+import { TUNING } from '../sim/tuning.ts'
+import type { AudioMix, ThumpEvent } from './mix.ts'
+
+export type AudioState = 'locked' | 'running' | 'off'
+export interface AudioOut {
+  /** Create / resume the context (call from a user gesture; harmless to call again). */
+  unlock(): void
+  /** 'locked' = not started yet (or the browser refused), 'running', 'off' = WebAudio is not available. */
+  state(): AudioState
+  setMaster(g: number): void
+  update(mix: AudioMix): void
+  thump(t: ThumpEvent): void
+  crunch(gain: number): void
+  suspend(): void
+  resume(): void
+}
+
+interface Voices {
+  wind: { gain: GainNode; filter: BiquadFilterNode }
+  hiss: { gain: GainNode; filter: BiquadFilterNode }
+  scrape: { gain: GainNode; filter: BiquadFilterNode }
+  engine: { gain: GainNode; osc: OscillatorNode }
+  train: { gain: GainNode; filter: BiquadFilterNode }
+}
+
+export function createAudio(): AudioOut {
+  let ctx: AudioContext | undefined
+  let master: GainNode | undefined
+  let noise: AudioBuffer | undefined
+  let v: Voices | undefined
+  let unavailable = typeof AudioContext === 'undefined' && typeof (globalThis as { webkitAudioContext?: unknown }).webkitAudioContext === 'undefined'
+  let wantMaster = 0
+
+  const loopNoise = (c: AudioContext, rate: number): AudioBufferSourceNode => {
+    const src = c.createBufferSource()
+    src.buffer = noise!
+    src.loop = true
+    src.playbackRate.value = rate
+    src.start()
+    return src
+  }
+  const filter = (c: AudioContext, type: BiquadFilterType, freq: number, q: number): BiquadFilterNode => {
+    const f = c.createBiquadFilter()
+    f.type = type; f.frequency.value = freq; f.Q.value = q
+    return f
+  }
+  const silent = (c: AudioContext): GainNode => { const g = c.createGain(); g.gain.value = 0; return g }
+
+  function build(c: AudioContext): void {
+    master = c.createGain()
+    master.gain.value = wantMaster
+    const comp = c.createDynamicsCompressor()
+    master.connect(comp)
+    comp.connect(c.destination)
+    noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
+    const d = noise.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1 // audio is not part of the deterministic sim
+    const wind = { gain: silent(c), filter: filter(c, 'bandpass', TUNING.audio.windFreqLow, 0.7) }
+    loopNoise(c, 0.5).connect(wind.filter); wind.filter.connect(wind.gain); wind.gain.connect(master)
+    const hiss = { gain: silent(c), filter: filter(c, 'highpass', TUNING.audio.hissFreqLow, 0.5) }
+    loopNoise(c, 1).connect(hiss.filter); hiss.filter.connect(hiss.gain); hiss.gain.connect(master)
+    const scrape = { gain: silent(c), filter: filter(c, 'bandpass', TUNING.audio.scrapeFreq, 4) }
+    loopNoise(c, 1.3).connect(scrape.filter); scrape.filter.connect(scrape.gain); scrape.gain.connect(master)
+    const lfo = c.createOscillator(), depth = c.createGain() // a 9 Hz square wobble on the scrape gain: a rasp
+    lfo.type = 'square'; lfo.frequency.value = 9; depth.gain.value = 0.35
+    lfo.connect(depth); depth.connect(scrape.gain.gain); lfo.start()
+    const osc = c.createOscillator()
+    osc.type = 'sawtooth'; osc.frequency.value = 45
+    const low = filter(c, 'lowpass', 300, 0.7), engine = { gain: silent(c), osc }
+    osc.connect(low); low.connect(engine.gain); engine.gain.connect(master); osc.start()
+    const train = { gain: silent(c), filter: filter(c, 'lowpass', 140, 0.7) } // the Ridge Line's rumble (Q260): low noise, gain by distance (src/audio/mix.ts)
+    loopNoise(c, 0.3).connect(train.filter); train.filter.connect(train.gain); train.gain.connect(master)
+    v = { wind, hiss, scrape, engine, train }
+  }
+
+  const burst = (c: AudioContext, ms: number, type: BiquadFilterType, freq: number, q: number, gain: number): void => {
+    const src = c.createBufferSource(), f = filter(c, type, freq, q), g = c.createGain()
+    src.buffer = noise!
+    const t = c.currentTime
+    g.gain.setValueAtTime(gain, t)
+    g.gain.exponentialRampToValueAtTime(0.001, t + ms / 1000)
+    src.connect(f); f.connect(g); g.connect(master!)
+    src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect() }
+    src.start(t, Math.random(), ms / 1000 + 0.02)
+  }
+
+  return {
+    unlock() {
+      if (unavailable) return
+      try {
+        if (!ctx) {
+          const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+          ctx = new Ctor({ latencyHint: 'interactive' })
+          build(ctx)
+          const s = ctx.createBufferSource() // the iOS unlock trick: play one silent sample inside the gesture
+          s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
+          s.connect(ctx.destination); s.start()
+        }
+        if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+      } catch { unavailable = true }
+    },
+    state: () => (unavailable ? 'off' : ctx?.state === 'running' ? 'running' : 'locked'),
+    setMaster(g) {
+      wantMaster = g
+      if (ctx && master) master.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
+    },
+    update(m) {
+      if (!ctx || !v || ctx.state !== 'running') return
+      const t = ctx.currentTime, k = TUNING.audio.smoothing
+      v.wind.gain.gain.setTargetAtTime(m.wind.gain, t, k); v.wind.filter.frequency.setTargetAtTime(m.wind.freq, t, k)
+      v.hiss.gain.gain.setTargetAtTime(m.hiss.gain, t, k); v.hiss.filter.frequency.setTargetAtTime(m.hiss.freq, t, k)
+      v.scrape.gain.gain.setTargetAtTime(m.scrape.gain, t, k); v.scrape.filter.frequency.setTargetAtTime(m.scrape.freq, t, k)
+      v.engine.gain.gain.setTargetAtTime(m.engine.gain, t, k); v.engine.osc.frequency.setTargetAtTime(m.engine.freq, t, k)
+      v.train.gain.gain.setTargetAtTime(m.train.gain, t, k); v.train.filter.frequency.setTargetAtTime(m.train.freq, t, k)
+    },
+    thump(e) {
+      if (!ctx || !master || !noise || ctx.state !== 'running') return
+      const t = ctx.currentTime, end = t + e.ms / 1000
+      const osc = ctx.createOscillator(), g = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(e.f0, t)
+      osc.frequency.exponentialRampToValueAtTime(e.f1, end)
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(e.gain, t + 0.005)
+      g.gain.exponentialRampToValueAtTime(0.001, end)
+      osc.connect(g); g.connect(master)
+      osc.onended = () => { osc.disconnect(); g.disconnect() }
+      osc.start(t); osc.stop(end + 0.02)
+      burst(ctx, 80, 'lowpass', 400, 0.7, e.gain * 0.6) // the clunk
+    },
+    crunch(g) {
+      if (!ctx || !master || !noise || ctx.state !== 'running') return
+      burst(ctx, 180, 'bandpass', 900, 1, g)
+    },
+    suspend() { if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => {}) },
+    resume() { if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {}) },
+  }
+}

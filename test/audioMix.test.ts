@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { audioMix, crunchFor, masterGain, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { buildHash, resolveShip } from '../src/sim/collision.ts'
+import { newShip } from '../src/sim/shipPhysics.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+
+const calm: AudioIn = { speed: 0, slip: 0, rough: 0, brake: 0, scrape: 0, dust: 0, gust: 0, throttle: 0 }
+
+describe('audio mix: the Ridge Line\'s trains (Q260)', () => {
+  it('the rumble hook is silent at its default gain 0, and with a gain it grows as a train comes nearer and is gone beyond 200 m', () => {
+    expect(TUNING.audio.train).toBe(0)
+    expect(audioMix({ ...calm, trainDist: 10 }).train.gain).toBe(0)
+    const was = TUNING.audio.train
+    TUNING.audio.train = 0.5
+    try {
+      expect(audioMix(calm).train.gain).toBe(0) // none near
+      expect(audioMix({ ...calm, trainDist: 250 }).train.gain).toBe(0)
+      expect(audioMix({ ...calm, trainDist: 100 }).train.gain).toBeCloseTo(0.25, 9)
+      expect(audioMix({ ...calm, trainDist: 20 }).train.gain).toBeGreaterThan(audioMix({ ...calm, trainDist: 100 }).train.gain)
+      expect(audioMix({ ...calm, trainDist: 0 }).train.gain).toBeLessThanOrEqual(1)
+    } finally { TUNING.audio.train = was }
+  })
+})
+
+describe('audio mix', () => {
+  it('is silent at rest apart from the wind bed (and the engine hook, gain 0)', () => {
+    const m = audioMix(calm)
+    expect(m.hiss.gain).toBe(0)
+    expect(m.scrape.gain).toBe(0)
+    expect(m.engine.gain).toBe(0)
+    expect(m.wind.gain).toBeCloseTo(TUNING.audio.wind * 0.5)
+  })
+  it('the wind grows with gusts and dust, never above 1', () => {
+    expect(audioMix({ ...calm, gust: 1 }).wind.gain).toBeGreaterThan(audioMix(calm).wind.gain)
+    expect(audioMix({ ...calm, dust: 1 }).wind.gain).toBeGreaterThan(audioMix(calm).wind.gain)
+    expect(audioMix({ ...calm, gust: 1, dust: 1 }).wind.gain).toBeLessThanOrEqual(1)
+  })
+  it('the hiss rises monotonically with speed and stays within 0..1', () => {
+    let prev = -1
+    for (let v = 0; v <= 60; v += 2) {
+      const g = audioMix({ ...calm, speed: v }).hiss.gain
+      expect(g).toBeGreaterThanOrEqual(prev)
+      expect(g).toBeLessThanOrEqual(1)
+      prev = g
+    }
+    expect(audioMix({ ...calm, speed: 28 }).hiss.freq).toBeGreaterThan(audioMix({ ...calm, speed: 5 }).hiss.freq)
+  })
+  it('the scrape is 0 without contact and rises with the speed along the obstacle', () => {
+    expect(audioMix({ ...calm, speed: 10, scrape: 0 }).scrape.gain).toBe(0)
+    expect(audioMix({ ...calm, scrape: 0.2 }).scrape.gain).toBe(0)
+    expect(audioMix({ ...calm, scrape: 8 }).scrape.gain).toBeGreaterThan(audioMix({ ...calm, scrape: 2 }).scrape.gain)
+  })
+  it('a thump needs a real hit, keeps its gap, and is louder for a bigger one', () => {
+    const st = { lastT: -1 }
+    expect(thumpFor(0.3, 5, st)).toBeNull()
+    const soft = thumpFor(2, 5, st)!
+    expect(soft).not.toBeNull()
+    expect(thumpFor(8, 5.05, st)).toBeNull() // inside the gap
+    const hard = thumpFor(8, 6, st)!
+    expect(hard.gain).toBeGreaterThan(soft.gain)
+    expect(hard.ms).toBeGreaterThan(soft.ms)
+  })
+  it('a crunch has its own 0.15 s gap', () => {
+    const st = { lastT: -1 }
+    expect(crunchFor(1, st)).not.toBeNull()
+    expect(crunchFor(1.1, st)).toBeNull()
+    expect(crunchFor(1.2, st)).not.toBeNull()
+  })
+  it('the master is 0 when off, paused, on the map or hidden, else (volume / 100)^2', () => {
+    const on = { soundOn: true, soundVolume: 60 }
+    expect(masterGain({ ...on, soundOn: false }, false, false, false)).toBe(0)
+    expect(masterGain(on, true, false, false)).toBe(0)
+    expect(masterGain(on, false, true, false)).toBe(0)
+    expect(masterGain(on, false, false, true)).toBe(0)
+    expect(masterGain(on, false, false, false)).toBeCloseTo(0.36)
+    expect(masterGain({ ...on, soundVolume: 100 }, false, false, false)).toBeCloseTo(TUNING.audio.master)
+  })
+})
+
+describe('ship scrape (Q195)', () => {
+  it('sliding along a wall gives scrape > 0, open sand gives 0', () => {
+    const wall = buildHash([{ x: 3.2, z: 0, r: 2.5, kind: 'rock' }])
+    const s = newShip(0, 0, 0)
+    s.vx = 0.5; s.vz = 8 // mostly along the wall, a little into it
+    resolveShip(wall, s)
+    expect(s.scrape ?? 0).toBeGreaterThan(5)
+    const open = newShip(0, 0, 0)
+    open.vz = 8
+    resolveShip(buildHash([]), open)
+    expect(open.scrape).toBe(0)
+  })
+})

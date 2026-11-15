@@ -27,7 +27,7 @@ describe('village dressing (Q277)', () => {
   it('keeps the distinct models per village at most 35 (draw calls), seeds 1-60 (Q290: the structure-platform is one new model; Q291: the bed and the floor mat are two more; Q292: the garden fence, corner, gate and dirt row are four more; its crops are instanced apart from the village)', () => {
     let max = 0
     for (const s of SEEDS) max = Math.max(max, new Set(layoutVillage(s).placements.map((p) => p.model)).size)
-    expect(max).toBe(35)
+    expect(max).toBe(28) // (2026-11-14: the boats, canoe, cart and bottle crates outside the gate, and the barrel, crate and chest, were removed: 7 fewer models)
   })
   it('lights at least 12 lanterns, and every unused house slot is a stall with a keeper and a customer spot', () => {
     for (const s of SEEDS) {
@@ -38,8 +38,8 @@ describe('village dressing (Q277)', () => {
       expect(n('stall')).toBe(n('customer'))
       expect(n('stall')).toBeLessThanOrEqual(8 - v.houses)
       expect(n('bench')).toBe(3)
-      expect(n('shore')).toBeGreaterThanOrEqual(1)
-      expect(n('cargo')).toBeGreaterThanOrEqual(2) // the layout's two beside the barrels, plus the cart's and the crates' when they fit
+      expect(n('shore')).toBe(0) // the shore props (boats, canoe) are gone
+      expect(n('cargo')).toBe(2) // the layout's two (the docker's crop drop and loading points); the cart's and the crates' are gone
       v.spots.forEach((p, i) => expect(p.id).toBe(i))
     }
   })

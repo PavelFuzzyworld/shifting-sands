@@ -31,6 +31,8 @@ export interface ShipFx {
   update(vessels: readonly ShipFxState[], dt: number, wind: { dx: number; dz: number; speed: number }): void
   /** A scene change or camera/ship teleport: forget every particle and ribbon at once. */
   reset(): void
+  /** A small puff of the ground's colour at a point (Q261: a sand fish leaving or entering the sand): `n` soft particles thrown up and out. */
+  puff(x: number, y: number, z: number, n?: number): void
   /** Live dust and debris particles (the performance monitor's counter). */
   particleCount(): number
 }
@@ -127,6 +129,17 @@ export function makeShipFx(deps: ShipFxDeps): ShipFx {
       for (const v of vessels.values()) v.seen = false
       for (const s of list) { const v = vesselOf(s.id ?? 'player'); v.seen = true; one(s, v, dt, wind) }
       for (const [id, v] of vessels) if (!v.seen) { v.trail.clear(); spare.push(v.trail); vessels.delete(id) } // out of range: its ribbon is retired
+    },
+    puff(x, y, z, n = 6) {
+      const g = deps.colorAt(x, z), dc = new Color(g.r + (1 - g.r) * 0.2, g.g + (1 - g.g) * 0.2, g.b + (1 - g.b) * 0.2, F.dustAlpha)
+      dust.sizeStart = F.dustSize; dust.sizeEnd = F.dustSizeEnd; dust.particleTime = F.dustLife
+      dust.colorStartA = dc; dust.colorStartB = new Color(dc.r * 0.85, dc.g * 0.85, dc.b * 0.85, F.dustAlpha * 0.8); dust.colorEndA = new Color(dc.r, dc.g, dc.b, 0); dust.colorEndB = dust.colorEndA
+      const count = Math.max(1, Math.round(n * CAPS.particleScale))
+      for (let i = 0; i < count && dust.particleCount < F.dustMax * CAPS.particleScale; i++) {
+        dust.pos3D = vec3(x + rand(-0.4, 0.4), y, z + rand(-0.4, 0.4))
+        kick.x = rand(-2, 2); kick.y = F.dustLift * rand(0.5, 1.3); kick.z = rand(-2, 2)
+        dust.emitParticle()
+      }
     },
     particleCount: () => dust.particleCount + debris.particleCount,
     reset() {

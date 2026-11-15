@@ -26,6 +26,8 @@ export interface ShipState {
   roll: number
   /** How hard the hull hit something this tick (m/s into the obstacle; 0 = no hit). For rumble and sound. */
   impact: number
+  /** Speed (m/s) along the obstacle while the hull touches a static solid this tick (sliding along a rock or wall; 0 = no contact). For the scrape sound. */
+  scrape?: number
   /** True from the first tick of a boost until the speed is back down to gear 4's top speed: only then the excess is shed fast (boostDecel). */
   boosted?: boolean
   /** Palms torn down by the hull this tick (collision.ts resolveShip resets it every tick); the caller fells them. */
@@ -187,14 +189,19 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   if (!plainDunes()) s.impact = Math.max(s.impact, applyRim(s, dt)) // the world's edge: a soft push back, then a hard stop (a plain-dunes scene has no rim terrain, so no push)
   if (s.shiftT > 0) s.shiftT = Math.max(0, s.shiftT - dt)
 
-  // Pitch and roll follow the terrain normal, smoothed.
+  settleAttitude(s, seed, dt)
+  return s
+}
+
+/** Pitch and roll follow the terrain normal, smoothed (also used by the auto-dock autopilot, which moves the ship without `stepShip`). */
+export function settleAttitude(s: ShipState, seed: number, dt: number): void {
+  const T = TUNING.ship
   const [nx, nz] = gradientAt(seed, s.x, s.z)
   const [fx2, fz2] = forward(s.heading)
   const [rx2, rz2] = right(s.heading)
   const k = 1 - Math.exp(-T.tiltSmoothing * dt)
   s.pitch += (Math.atan(nx * fx2 + nz * fz2) * T.tiltScale - s.pitch) * k // Q278: the player's ship follows only a share of the slope
   s.roll += (Math.atan(-(nx * rx2 + nz * rz2)) * T.tiltScale - s.roll) * k
-  return s
 }
 
 /** Ground height under the ship. */

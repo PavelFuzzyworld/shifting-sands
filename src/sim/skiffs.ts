@@ -100,9 +100,9 @@ const reachOf = (h: SkiffHull): number => HULLS[h].circles.reduce((m, c) => Math
 const cruiseOf = (h: SkiffHull): number => Math.min(HULLS[h].speed, TUNING.skiffs.speed)
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 
-/** The world position and mooring heading (nose toward the village, the way a boat arriving from the sea lies) of pier spot `spot` of village `v`. */
-export function pierSpot(v: Pick<Village, 'cx' | 'cz' | 'harbor'>, spot: number): { x: number; z: number; heading: number } {
-  const [hx, hz] = v.harbor, [a, b] = PIER_SPOTS[spot]!
+/** The world position and mooring heading (nose toward the village, the way a boat arriving from the sea lies) of pier spot `spot` of village `v` (measured from its gate wall: `front`, Q300). */
+export function pierSpot(v: Pick<Village, 'cx' | 'cz' | 'harbor'> & { front?: number }, spot: number): { x: number; z: number; heading: number } {
+  const [hx, hz] = v.harbor, [a, b0] = PIER_SPOTS[spot]!, b = b0 + ((v.front ?? 14) - 14)
   return { x: v.cx + a * -hz + b * hx, z: v.cz + a * hx + b * hz, heading: Math.atan2(hx, hz) }
 }
 

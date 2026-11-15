@@ -1,6 +1,6 @@
 // The touch widgets (Q251 stage 1), drawn in LittleJS screen space over the game: Pause, Map (or the X on the map screen), the steer stick while a finger
 // is on it, and the throttle / brake lever. Geometry from src/input/touch.ts (the same rects the finger hit-tests use). Drawn only while the last input was a touch.
-import { Color, drawCircle, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { Color, drawCircle, drawLine, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
 import type { ButtonId, Rect, TouchLayout, TouchMode, TouchView } from '../input/touch.ts'
 import { TOUCH } from '../input/touch.ts'
 import { touchCallouts } from '../input/touchCallouts.ts'
@@ -9,12 +9,12 @@ import type { LanternMode } from '../sim/shipLanterns.ts'
 const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
-/** What the button faces show (the lantern mode and rumble). */
-export interface TouchState2 { lanterns: LanternMode; rumbleOn: boolean; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** The button brings a traveller HOME (at their village's pier) instead of taking one ABOARD. Optional, default false. */ interactHome?: boolean }
+/** What the button faces show (the lantern mode). */
+export interface TouchState2 { lanterns: LanternMode; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home. */ interactLabel?: 'ABOARD' | 'DOCK' | 'HOME'; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
-  const on = id === 'rumble' ? st.rumbleOn : id === 'lanterns' ? st.lanterns !== 'off' : true
+  const on = id === 'lanterns' ? st.lanterns !== 'off' : true
   drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, down ? 0.75 : 0.5), 3 * scale, new Color(1, 1, 1, down ? 0.95 : on ? 0.6 : 0.3), false, true)
   const ink = new Color(1, 1, 1, down ? 1 : on ? 0.85 : 0.45)
   const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
@@ -22,19 +22,30 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
     for (const dx of [-0.11, 0.11]) drawRect(vec2(cx + dx * r.w, cy), vec2(0.1 * r.w, 0.34 * r.h), ink, 0, false, true)
   } else if (id === 'map') label('MAP', 0.26)
   else if (id === 'mapClose') label('X', 0.46)
+  else if (id === 'waypoint') label('WP', 0.34)
   else if (id === 'resetCamera') label('CAM', 0.26)
   else if (id === 'lanterns') { label('LAMP', 0.24, -0.1 * r.h); label(st.lanterns.toUpperCase(), 0.2, 0.2 * r.h) }
-  else if (id === 'rumble') { label('VIB', 0.26, -0.1 * r.h); label(st.rumbleOn ? 'ON' : 'OFF', 0.2, 0.2 * r.h) }
   else if (id === 'help') label('?', 0.5)
-  else if (id === 'interact') label(st.interactHome ? 'HOME' : 'ABOARD', 0.2)
+  else if (id === 'interact') label(st.interactLabel ?? 'ABOARD', 0.2)
+  else if (id === 'skip') label('SKIP', 0.26)
 }
 
 export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, throttle: number, brake: number, st: TouchState2, help: boolean): void {
   const k = l.scale
   if (mode === 'menu') return // the pause menu is tapped directly
-  if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); return }
-  for (const id of ['pause', 'map', 'resetCamera', 'lanterns', 'rumble', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
-  if (st.interactOn) button(l.interact, 'interact', v.down.has('interact'), k, st)
+  if (mode === 'cinematic') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.buttons.map, 'skip', v.down.has('skip'), k, st); return } // docking / leaving: Pause and Skip only
+  if (mode === 'dock') { for (const id of ['pause', 'map', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the village menu is tapped directly
+  if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); button(l.waypoint, 'waypoint', v.down.has('waypoint'), k, st); return }
+  for (const id of ['pause', 'map', 'resetCamera', 'lanterns', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
+  if (st.interactOn) {
+    button(l.interact, 'interact', v.down.has('interact'), k, st)
+    const hp = st.holdProgress ?? 0
+    if (hp > 0) { // the dock hold's ring (a polygon line, like the HUD's ring: src/ui/cinematic.ts)
+      const [cx, cy] = ctr(l.interact), R = l.interact.w * 0.62, n = 32, pts: ReturnType<typeof vec2>[] = []
+      for (let i = 0; i <= Math.round(n * Math.min(1, hp)); i++) { const a = -Math.PI / 2 + (i / n) * 2 * Math.PI; pts.push(vec2(cx + Math.cos(a) * R, cy + Math.sin(a) * R)) }
+      for (let i = 1; i < pts.length; i++) drawLine(pts[i - 1]!, pts[i]!, 5 * k, new Color(1, 0.85, 0.25, 0.95), vec2(), 0, false, true)
+    }
+  }
   // Lever: a track, the notch (throttle above, brake below), the thumb where the level is.
   const L = l.lever, notch = l.notchY
   drawRect(vec2(L.x + L.w / 2, L.y + L.h / 2), vec2(L.w, L.h), new Color(0.04, 0.05, 0.09, v.leverActive ? 0.55 : 0.38), 0, false, true)

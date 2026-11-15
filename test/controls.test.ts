@@ -4,21 +4,23 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number } = {}): Frame =>
-  ({ mapOpen: o.map ?? false, report: o.report, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu' } = {}): Frame =>
+  ({ dock: o.dock, mapOpen: o.map ?? false, report: o.report, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
-  it('pause screen: Circle resumes (does not toggle rumble), X still toggles rumble, Options resumes', () => {
-    const a = decide(frame({ paused: true, pressed: ['circle'] }))
-    expect(a).toMatchObject({ togglePause: true, toggleRumble: false })
-    expect(decide(frame({ paused: true, pressed: ['rumble'] })).toggleRumble).toBe(true)
+  it('pause screen: Circle and Options resume (there is no rumble switch any more: the strength row stops it)', () => {
+    expect(decide(frame({ paused: true, pressed: ['circle'] }))).toMatchObject({ togglePause: true, toggleNorthUp: false })
     expect(decide(frame({ paused: true, pressed: ['pause'] })).togglePause).toBe(true)
-    expect(decide(frame({ paused: false, pressed: ['circle'] }))).toMatchObject({ togglePause: false, toggleRumble: true })
+    expect('toggleRumble' in decide(frame({ pressed: ['circle'] }))).toBe(false)
+    expect(decide(frame({ paused: false, pressed: ['circle'] }))).toMatchObject({ togglePause: false, toggleControls: false })
+    expect(PHYSICAL.pressed).not.toHaveProperty('rumble')
   })
-  it('play: Circle toggles rumble, Triangle / R3 the panel, R1 resets the camera, the touchpad opens the map; the debug buttons do nothing', () => {
-    expect(decide(frame({ pressed: ['circle'] })).toggleRumble).toBe(true)
+  it('play: Triangle (or C) is the panel, R3 (Z) is minimap north up, R1 resets the camera, the touchpad opens the map; the debug buttons do nothing', () => {
     expect(decide(frame({ pressed: ['triangle'] })).toggleControls).toBe(true)
     expect(decide(frame({ pressed: ['controls'] })).toggleControls).toBe(true)
+    expect(decide(frame({ pressed: ['northUp'] }))).toMatchObject({ toggleNorthUp: true, toggleControls: false })
+    expect(PHYSICAL.pressed.northUp).toEqual({ pad: 'r3', keys: ['KeyZ'] })
+    expect(PHYSICAL.pressed.controls).toEqual({ keys: ['KeyC'] }) // R3 no longer shows / hides the panel
     expect(decide(frame({ pressed: ['resetCamera'] })).resetCamera).toBe(true)
     expect(decide(frame({ pressed: ['map'] })).openMap).toBe(true)
     const a = decide(frame({ held: ['boost2', 'scrubBack', 'scrubFwd'], pressed: ['freeze', 'sceneBack', 'sceneFwd', 'info'] }))
@@ -34,11 +36,17 @@ describe('control modes', () => {
     expect(d({ held: ['scrubBack'] }).scrub).toBe(-1)
     expect(d({ held: ['scrubBack', 'scrubFwd'] }).scrub).toBe(0)
     expect(d({ pressed: ['info'] }).toggleInfo).toBe(true)
-    expect(d({ pressed: ['circle'] }).toggleRumble).toBe(false)
+    expect(d({ pressed: ['northUp'] }).toggleNorthUp).toBe(false) // R3 is a play-mode control
     expect(d({ pressed: ['triangle'] }).toggleControls).toBe(false)
-    expect(d({ pressed: ['controls'] }).toggleControls).toBe(true) // R3 / C still work
+    expect(d({ pressed: ['controls'] }).toggleControls).toBe(true) // C still works
     expect(d({ pressed: ['resetCamera'] }).resetCamera).toBe(false)
-    expect(d({ pressed: ['rumble'] }).toggleRumble).toBe(true) // the X key
+  })
+  it('debug (L1 / `): D-pad down / H cycles the dust; it does nothing in play, on the map, in the menu or in the report panel', () => {
+    expect(decide(frame({ held: ['debug'], pressed: ['dust'] }))).toMatchObject({ mode: 'debug', cycleDust: true })
+    expect(decide(frame({ pressed: ['dust'] })).cycleDust).toBe(false)
+    expect(decide(frame({ map: true, held: ['debug'], pressed: ['dust'] })).cycleDust).toBe(false)
+    expect(decide(frame({ paused: true, pressed: ['dust'] })).cycleDust).toBe(false)
+    expect(decide(frame({ report: true, held: ['debug'], pressed: ['dust'] })).cycleDust).toBe(false)
   })
   it('debug (L1 / `): D-pad up / U cycles the perf test burn; it does nothing in play, on the map, in the menu or in the report panel', () => {
     expect(decide(frame({ held: ['debug'], pressed: ['burn'] }))).toMatchObject({ mode: 'debug', cycleBurn: true })
@@ -48,11 +56,10 @@ describe('control modes', () => {
     expect(decide(frame({ report: true, held: ['debug'], pressed: ['burn'] })).cycleBurn).toBe(false)
     expect(PHYSICAL.pressed.burn).toEqual({ pad: 'dpadUp', keys: ['KeyU'] })
   })
-  it('map: Circle / Backspace / M / touchpad close it; Circle does NOT toggle rumble; play and debug buttons are inert; Options still pauses', () => {
-    expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true, toggleRumble: false })
+  it('map: Circle / Backspace / M / touchpad close it; play and debug buttons are inert; Options still pauses', () => {
+    expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true })
     expect(decide(frame({ map: true, pressed: ['map'] })).closeMap).toBe(true)
-    expect(decide(frame({ map: true, pressed: ['circle', 'mapClose'] })).toggleRumble).toBe(false)
-    expect(decide(frame({ map: true, pressed: ['rumble'] })).toggleRumble).toBe(false)
+    expect(decide(frame({ map: true, pressed: ['northUp'] })).toggleNorthUp).toBe(false)
     const a = decide(frame({ map: true, held: ['debug', 'boost2', 'scrubFwd'], pressed: ['freeze', 'triangle', 'controls', 'resetCamera', 'sceneFwd', 'info'], throttle: 1, brake: 1 }))
     expect(a).toMatchObject({ openMap: false, toggleControls: false, resetCamera: false, stepScene: 0, scrub: 0, boost: 0, toggleFreeze: false, toggleInfo: false, throttle: 0, brake: 0 })
     expect(decide(frame({ map: true, pressed: ['pause'] })).togglePause).toBe(true)
@@ -82,12 +89,16 @@ describe('pause menu controls', () => {
     expect(decide(frame({ paused: true, pressed: ['menuSelect'] })).menu.select).toBe(true)
     expect(decide(frame({ paused: true, pressed: ['circle'] })).menu.back).toBe(true)
     expect(decide(frame({ paused: true, pressed: ['pause'] })).menu.back).toBe(true)
-    expect(decide(frame({ paused: true, pressed: ['circle'] })).toggleRumble).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['circle'] })).menu.circle).toBe(true)
     expect(decide(frame({ paused: true, pressed: ['pause'] })).menu.circle).toBe(false)
   })
-  it('the X key toggles rumble in the menu mode', () => {
-    expect(decide(frame({ paused: true, pressed: ['rumble'] }))).toMatchObject({ mode: 'menu', toggleRumble: true })
+  it('map: Cross / Enter / Space set a waypoint at the cursor, Square / Delete clear it; they do nothing in play, debug, the menu or the report panel', () => {
+    expect(decide(frame({ map: true, pressed: ['waypoint'] }))).toMatchObject({ mode: 'map', placeWaypoint: true, clearWaypoint: false, closeMap: false })
+    expect(decide(frame({ map: true, pressed: ['waypointClear'] }))).toMatchObject({ placeWaypoint: false, clearWaypoint: true })
+    expect(PHYSICAL.pressed.waypoint).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
+    expect(PHYSICAL.pressed.waypointClear).toEqual({ pad: 'square', keys: ['Delete', 'KeyX'] })
+    for (const f of [frame({ pressed: ['waypoint', 'waypointClear'] }), frame({ held: ['debug'], pressed: ['waypoint', 'waypointClear'] }), frame({ paused: true, pressed: ['waypoint', 'waypointClear'] }), frame({ report: true, map: true, pressed: ['waypoint', 'waypointClear'] })])
+      expect(decide(f)).toMatchObject({ placeWaypoint: false, clearWaypoint: false })
   })
   it('menu keys do nothing outside the menu; the map is never a menu; L1 keeps the debug chords while paused', () => {
     for (const f of [frame({ pressed: ['menuDown', 'menuSelect'] }), frame({ map: true, paused: true, pressed: ['menuDown', 'menuSelect'] })]) {
@@ -180,19 +191,20 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.map?.pad).toBe('touchpad')
     expect(P.pressed.mapClose?.pad).toBe('circle')
     expect(P.pressed.pause?.pad).toBe('options')
-    expect(P.pressed.controls?.pad).toBe('r3')
+    expect(P.pressed.northUp?.pad).toBe('r3')
+    expect(P.pressed.controls?.pad).toBeUndefined()
     expect(P.pressed.resetCamera?.pad).toBe('r1')
     for (const e of [...Object.values(P.held), ...Object.values(P.pressed)]) expect(e!.pad).not.toBe('l3')
   })
 })
 
 describe('report panel mode (Q294)', () => {
-  it('with the panel open the mode is report: Cross emails, Square copies, Circle closes; the pause menu, rumble and the map do nothing', () => {
+  it('with the panel open the mode is report: Cross emails, Square copies, Circle closes; the pause menu and the map do nothing', () => {
     expect(decide(frame({ paused: true, report: true, pressed: ['reportEmail'] }))).toMatchObject({ mode: 'report', report: { email: true, copy: false, close: false } })
     expect(decide(frame({ paused: true, report: true, pressed: ['reportCopy'] })).report).toEqual({ email: false, copy: true, close: false })
-    const c = decide(frame({ paused: true, report: true, pressed: ['reportClose', 'circle', 'menuSelect', 'menuDown', 'pause', 'rumble'] }))
+    const c = decide(frame({ paused: true, report: true, pressed: ['reportClose', 'circle', 'menuSelect', 'menuDown', 'pause'] }))
     expect(c.report.close).toBe(true)
-    expect(c).toMatchObject({ togglePause: false, toggleRumble: false, closeMap: false })
+    expect(c).toMatchObject({ togglePause: false, closeMap: false })
     expect(c.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false })
   })
   it('it wins over debug (L1 held) and the map; without it the report buttons mean nothing', () => {
@@ -204,5 +216,36 @@ describe('report panel mode (Q294)', () => {
     expect(PHYSICAL.pressed.reportEmail).toEqual({ pad: 'cross', keys: [] })
     expect(PHYSICAL.pressed.reportCopy).toEqual({ pad: 'square', keys: [] })
     expect(PHYSICAL.pressed.reportClose).toEqual({ pad: 'circle', keys: [] })
+  })
+})
+
+describe('auto-dock controls (Q302)', () => {
+  it('pins the physical routes: interactHold = Cross + E + Enter (held), skip = Circle + Backspace (pressed)', () => {
+    expect(PHYSICAL.held.interactHold).toEqual({ pad: 'cross', keys: ['KeyE', 'Enter'] })
+    expect(PHYSICAL.pressed.skip).toEqual({ pad: 'circle', keys: ['Backspace'] })
+  })
+  it('play: dockHold follows the held Interact, not in debug mode; a plain press is only `interact`', () => {
+    expect(decide(frame({ held: ['interactHold'] })).dockHold).toBe(true)
+    expect(decide(frame({})).dockHold).toBe(false)
+    expect(decide(frame({ held: ['debug', 'interactHold'] })).dockHold).toBe(false)
+    expect(decide(frame({ pressed: ['interact'] }))).toMatchObject({ interact: true, dockHold: false })
+  })
+  it('cinematic: only Pause and Skip do anything; Cross, L1, the map, the sticks and the triggers are off', () => {
+    const a = decide(frame({ dock: 'cinematic', held: ['debug', 'interactHold', 'boost2'], pressed: ['interact', 'map', 'resetCamera', 'lanterns', 'minimap', 'freeze', 'triangle', 'skip', 'pause'], throttle: 1, brake: 1 }))
+    expect(a).toMatchObject({ mode: 'cinematic', skipCinematic: true, togglePause: true, throttle: 0, brake: 0, interact: false, dockHold: false, openMap: false, boost: 0, cycleLanterns: false, cycleMinimap: false, resetCamera: false, toggleFreeze: false, toggleControls: false })
+    expect(decide(frame({ dock: 'cinematic' })).skipCinematic).toBe(false)
+    expect(decide(frame({ dock: 'cinematic', pressed: ['pause'] })).togglePause).toBe(true)
+  })
+  it('dock menu: up / down select, Cross / Enter choose, Circle / Backspace go to Undock; the map and the pause menu still work; steering is off', () => {
+    const a = decide(frame({ dock: 'menu', pressed: ['menuDown', 'menuSelect'], throttle: 1 }))
+    expect(a).toMatchObject({ mode: 'dock', throttle: 0, dockMenu: { move: 1, select: true, back: false }, interact: false, dockHold: false })
+    expect(decide(frame({ dock: 'menu', pressed: ['menuUp'] })).dockMenu.move).toBe(-1)
+    expect(decide(frame({ dock: 'menu', pressed: ['circle'] })).dockMenu.back).toBe(true)
+    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] })).dockMenu.back).toBe(true)
+    expect(decide(frame({ dock: 'menu', pressed: ['map'] })).openMap).toBe(true)
+    expect(decide(frame({ dock: 'menu', pressed: ['pause'] })).togglePause).toBe(true)
+    expect(decide(frame({ dock: 'menu', paused: true, pressed: ['pause'] })).mode).toBe('menu') // the pause menu beats the village menu
+    expect(decide(frame({ dock: 'menu', map: true })).mode).toBe('map')
+    expect(decide(frame({ dock: 'cinematic', paused: true })).mode).toBe('menu')
   })
 })

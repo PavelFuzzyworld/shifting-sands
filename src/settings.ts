@@ -1,4 +1,4 @@
-// Player settings (M2 slice 6, the pause menu): rumble on / off and strength, inverted vertical look, the controls panel shown or hidden, the ship's lanterns (auto / on / off).
+// Player settings (M2 slice 6, the pause menu): rumble strength (0 % = off; there is no separate on / off switch since 2026-11-14), inverted vertical look, the controls panel shown or hidden, the ship's lanterns (auto / on / off), sound on / off and volume.
 // Saved in localStorage as one JSON entry; every storage call is wrapped like src/mapStore.ts (private windows, blocked storage and
 // full quotas just mean the defaults are used and nothing is saved). encode / decode are pure and tested (test/settings.test.ts).
 import { DEFAULT_MINIMAP_MODE, parseMinimapMode, type MinimapMode } from './sim/minimapView.ts'
@@ -7,9 +7,7 @@ import { DEFAULT_QUALITY_MODE, parseQualityMode, type QualityMode } from './sim/
 import { DEFAULT_LANTERN_MODE, parseLanternMode, type LanternMode } from './sim/shipLanterns.ts'
 
 export interface Settings {
-  /** Sailing rumble on (false = muted). */
-  rumbleOn: boolean
-  /** Rumble strength in percent, 0..100 in steps of 10; scales the master haptics gain. */
+  /** Rumble strength in percent, 0..100 in steps of 10; scales the master haptics gain; 0 = off (the only way to stop it: the pause menu's Rumble row). An old save's `rumbleOn: false` decodes to 0. */
   rumbleStrength: number
   /** Vertical look inverted (TUNING.camera.invertY). */
   invertY: boolean
@@ -27,11 +25,15 @@ export interface Settings {
   ambientOcclusion: AoMode
   /** Quality (Q294): auto (the performance monitor lowers and raises it) or fixed high / medium / low. Old saved data has none and gets 'auto'. */
   quality: QualityMode
+  /** Sound on (Q195); the volume below is kept while it is off. Old saved data has none and gets on. */
+  soundOn: boolean
+  /** Sound volume in percent, 0..100 in steps of 10 (default 60; the master gain follows (v / 100)^2). */
+  soundVolume: number
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleOn: true, rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60 }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -39,7 +41,14 @@ export function clampStrength(v: unknown): number {
   return Math.max(0, Math.min(100, Math.round(v / STRENGTH_STEP) * STRENGTH_STEP))
 }
 
-export const encodeSettings = (s: Settings): string => JSON.stringify(s)
+/** Sound volume: rounds to a step of 10 and clamps to 0..100; a non-number gives the default (60). */
+export function clampVolume(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_SETTINGS.soundVolume
+  return Math.max(0, Math.min(100, Math.round(v / STRENGTH_STEP) * STRENGTH_STEP))
+}
+
+/** `aoV2` marks settings saved after ambient occlusion became off by default (2026-11-14): an older save's stored AO value was never a choice (the whole object is written), so it is reset once to the new default. */
+export const encodeSettings = (s: Settings): string => JSON.stringify({ ...s, aoV2: true })
 
 /** Parses saved settings; anything missing or of the wrong type falls back to its default; garbage or null gives all defaults. */
 export function decodeSettings(raw: string | null | undefined): Settings {
@@ -49,14 +58,16 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   try { o = JSON.parse(raw) } catch { return out }
   if (typeof o !== 'object' || o === null) return out
   const r = o as Record<string, unknown>
-  if (typeof r.rumbleOn === 'boolean') out.rumbleOn = r.rumbleOn
   if ('rumbleStrength' in r) out.rumbleStrength = clampStrength(r.rumbleStrength)
+  if (r.rumbleOn === false) out.rumbleStrength = 0 // the old on / off switch was off: the strength row now says so
   if (typeof r.invertY === 'boolean') out.invertY = r.invertY
   if (typeof r.showControls === 'boolean') out.showControls = r.showControls
   if (typeof r.tiltSteering === 'boolean') out.tiltSteering = r.tiltSteering
   if (typeof r.minimapNorthUp === 'boolean') out.minimapNorthUp = r.minimapNorthUp
+  if (typeof r.soundOn === 'boolean') out.soundOn = r.soundOn
+  if ('soundVolume' in r) out.soundVolume = clampVolume(r.soundVolume)
   if ('minimap' in r) out.minimap = parseMinimapMode(r.minimap)
-  if ('ambientOcclusion' in r) out.ambientOcclusion = parseAoMode(r.ambientOcclusion)
+  if ('ambientOcclusion' in r && r.aoV2 === true) out.ambientOcclusion = parseAoMode(r.ambientOcclusion) // (a save without the aoV2 mark keeps the new default 'off')
   if ('quality' in r) out.quality = parseQualityMode(r.quality)
   if ('shipLanterns' in r) out.shipLanterns = parseLanternMode(r.shipLanterns)
   return out

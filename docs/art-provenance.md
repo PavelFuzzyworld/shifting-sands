@@ -233,8 +233,33 @@ Source: `kenney_mini-forest_1.0/Models/GLB format/`, each copied as `forest/<nam
 - forest/flag.glb
 - forest/fence.glb
 
+## Kenney Cube Pets 1.0 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-cube-pets.txt`.
+Source: `kenney_cube-pets_1.0/Models/GLB format/`, each copied as `animals/<name>.glb` beside its own `animals/Textures/colormap.png`. The animals (Q261, `src/sim/animals.ts`, `src/sim/sandfish.ts`): cows and deer graze, lions and tigers hunt and fight, the fish are the sand fish. Not skinned: node hierarchies with node animations. Files used (5), in `public/assets/models/animals/`:
+
+- animals/animal-cow.glb
+- animals/animal-deer.glb
+- animals/animal-lion.glb
+- animals/animal-tiger.glb
+- animals/animal-fish.glb
+
+## Kenney Train Kit 1.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-train-kit.txt`.
+Source: `kenney_train-kit/Models/GLB format/`, each copied as `train/<name>.glb` beside its own `train/Textures/colormap.png`. The Ridge Line (Q260, `src/sim/rails.ts`, `src/sim/trains.ts`; no rail pieces are used: the trains ride the dunes): the bullet express (nose car a at both ends, middle car b; c has no nose) and the diesel freight with four wagons (bullet-c, the steam locomotive and the passenger coach are copied, not drawn yet). Files used (10), in `public/assets/models/train/`:
+
+- train/train-electric-bullet-a.glb
+- train/train-electric-bullet-b.glb
+- train/train-electric-bullet-c.glb
+- train/train-diesel-a.glb
+- train/train-carriage-container-red.glb
+- train/train-carriage-container-green.glb
+- train/train-carriage-wood.glb
+- train/train-carriage-tank.glb
+- train/train-locomotive-a.glb
+- train/train-locomotive-passenger-a.glb
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
-License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (76), in `public/assets/ui/`:
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (77), in `public/assets/ui/`:
 
 - playstation_trigger_l1.png
 - playstation_trigger_l2.png
@@ -289,6 +314,7 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 - keyboard_b.png
 - keyboard_l.png
 - keyboard_x.png
+- keyboard_z.png
 - keyboard_n.png
 - keyboard_m.png
 - keyboard_v.png

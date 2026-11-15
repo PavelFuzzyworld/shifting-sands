@@ -58,7 +58,7 @@ export const ofKind = (v: Village, kind: SpotKind): Spot[] => {
 export function villagersOf(seed: number, vi: number, v: Village, returned: readonly Pick<StrandedSite, 'id' | 'model'>[] = []): Villager[] {
   const rng = stream(layoutSeed(seed, vi), 'village:people')
   const doors = ofKind(v, 'door'), stalls = ofKind(v, 'stall')
-  const count = v.houses * TUNING.villagers.perHouse + TUNING.villagers.extra
+  const count = v.people ?? v.houses * TUNING.villagers.perHouse + TUNING.villagers.extra
   const out: Villager[] = []
   const inHouses = v.beds.filter(b => b.house >= 0), mats = v.beds.filter(b => b.house < 0) // docker and fisher take the mats first, everybody else the beds in the houses, then whatever is left over; nobody shares unless there are fewer places than people
   let nextHouse = 0, nextMat = 0

@@ -120,7 +120,7 @@ export function hullCentres(s: ShipState): [number, number][] {
  */
 export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf?: (x: number, z: number) => number): number {
   const C = TUNING.collision
-  let impact = 0
+  let impact = 0, scrape = 0 // scrape: the fastest speed ALONG a static obstacle this tick (the sliding sound, Q195)
   const [fx, fz] = forward(s.heading)
   const broken: Collider[] = []
   s.broken = broken
@@ -166,6 +166,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
         moved = true
         const ovx = o.vx ?? 0, ovz = o.vz ?? 0 // a moving collider (a trade ship): the hit is by the velocity relative to it
         const vn = (s.vx - ovx) * nx + (s.vz - ovz) * nz
+        if (o.kind !== 'ship') { const tx = (s.vx - ovx) - vn * nx, tz = (s.vz - ovz) - vn * nz; scrape = Math.max(scrape, Math.hypot(tx, tz)) } // before the velocity changes
         if (o.kind === 'ship') { shipContact = true; if (vn < 0) shipImpact = Math.max(shipImpact, -vn) }
         if (vn < 0) {
           if (o.kind !== 'ship') impact = Math.max(impact, -vn)
@@ -201,6 +202,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
     impact = s.shipCool ? 0 : Math.max(impact, shipImpact)
     s.shipCool = Math.max(s.shipCool ?? 0, C.shipHitGap)
   } else if (s.shipCool) impact = 0
+  s.scrape = scrape
   if (C.molassesRange > 0) molasses(h, s, dt, groundOf)
   return impact
 }

@@ -14,6 +14,8 @@ import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
 import { directionAt, isOpen, pointAt, type Leg, type Route } from './routes.ts'
 import { heightAt } from './terrain.ts'
+import { noteRelocation } from './relocations.ts'
+import { BERTH_GAP, DOCK_SLOTS } from './village.ts'
 import { TUNING } from './tuning.ts'
 
 export type Behaviour = 'berthed' | 'departing' | 'cruising' | 'arriving' | 'holding' | 'recovering'
@@ -42,6 +44,8 @@ export interface Trader extends ShipPose {
   speed: number
   yawRate: number
   behaviour: Behaviour
+  /** The dock slot (0 = the home berth, village.ts `Village.docks`) it is bound for on this leg, or lies at while berthed: slot k stops `k * BERTH_GAP` m before the end of the leg it arrives on, on the berth line (the last straight of every leg). Chosen by `pickDock` every step while sailing; liners always use 0. Not saved (recomputed). */
+  dock: number
   /** Seconds left of the wait at a berth, or of a recovery. */
   timer: number
   /** Stuck detection: seconds without progress, and the along it is measured from; failed recoveries in a row. */
@@ -73,6 +77,10 @@ export interface TrafficCtx {
   hash?: ColliderHash
   /** The skiffs near the player (the traders steer round them like round each other); omitted: none. */
   skiffs?: readonly (ShipPose & { hull: HullKind })[]
+  /** How many dock slots each village has built (village index -> 0..DOCK_SLOTS; village.ts `Village.dockLevel`). Omitted: every village has all of them. At 0 no trade ship can berth there: it holds. */
+  dockLevel?: (village: number) => number
+  /** The player is docking, docked or undocking (Q302, src/sim/dockFlow.ts) at village `village`: the trade berths in `berths` (autodock.ts `blockingBerths`: the ones whose ships would lie across the player's lane) count as held, so a trader bound there takes a slot above them, or holds. Omitted: nobody claims anything. */
+  playerDock?: { village: number; berths: readonly number[] }
 }
 
 /** The ground-following part: y is the ship's own height (keel sunk like the player's), pitch (nose up positive) and roll (right side down positive) in radians. */
@@ -107,7 +115,7 @@ const easeAccel = (h: Hull): number => h.speed ** 2 / (2 * h.ease)
 
 function make(id: number, route: number, leg: 'out' | 'back', along: number, r: Route, hull: HullKind): Trader {
   const l = legOf(r, leg), [x, z] = pointAt(l, along), [dx, dz] = directionAt(l, along), h = headingOf(dx, dz)
-  return { id, hull, route, leg, along, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, behaviour: 'cruising', timer: 0, stuckT: 0, stuckAlong: along, recoverTries: 0, guideX: x, guideZ: z, chosen: h, hitT: Infinity, turnK: 0, near: [] }
+  return { id, hull, route, leg, along, dock: 0, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, behaviour: 'cruising', timer: 0, stuckT: 0, stuckAlong: along, recoverTries: 0, guideX: x, guideZ: z, chosen: h, hitT: Infinity, turnK: 0, near: [] }
 }
 
 /** Puts a ship on the leg `along` metres from its start, moving at the speed the ease allows there. */
@@ -123,6 +131,7 @@ function setBerthed(t: Trader, r: Route, wait: number): void {
   const l = legOf(r, t.leg), [x, z] = pointAt(l, 0), [dx, dz] = directionAt(l, 0)
   t.x = x; t.z = z; t.along = 0; t.stuckAlong = 0; t.heading = t.chosen = headingOf(dx, dz); t.speed = 0; t.vx = t.vz = 0; t.yawRate = 0
   t.behaviour = 'berthed'; t.timer = wait
+  noteRelocation(t)
 }
 
 const TRADE_HULLS: readonly (readonly [HullKind, number])[] = [['cargoA', 3], ['cargoB', 2], ['tow', 2], ['tug', 1]]
@@ -206,9 +215,22 @@ export function spawnAt(routes: readonly Route[], spec: SpawnSpec): Traffic {
   return { ships: [t], tick: 0 }
 }
 
-/** Does a trade ship lie at village `vi`'s berth now (Q292: the docker then loads the garden's goods onto it)? A liner at its anchorage does not count. */
+/** Does a trade ship lie at village `vi`'s berth now (Q292: the docker then loads the garden's goods onto it; only the home dock, slot 0, counts: the other slots just receive ships)? A liner at its anchorage does not count. */
 export const berthedAt = (tr: Traffic, routes: readonly Route[], vi: number): boolean =>
-  tr.ships.some((t) => t.behaviour === 'berthed' && routes[t.route]?.kind === 'trade' && originOf(routes[t.route]!, t.leg) === vi)
+  tr.ships.some((t) => t.behaviour === 'berthed' && t.dock === 0 && routes[t.route]?.kind === 'trade' && originOf(routes[t.route]!, t.leg) === vi)
+
+/** The dock slots of village `vi` a trade ship holds or is about to hold (Q302: the auto-dock offer never takes a dock whose trade berth crosses its lane while one of these is taken): a ship lying there, one still leaving it (within 60 m of the leg's start) and one arriving with less than `near` m of its leg left (its `dock`). A holding ship has no slot yet and counts for none. */
+export function berthClaims(tr: Traffic, routes: readonly Route[], vi: number, near = 150): Set<number> {
+  const out = new Set<number>()
+  for (const t of tr.ships) {
+    const r = routes[t.route]
+    if (!r || r.kind !== 'trade' || t.behaviour === 'holding') continue
+    if (t.behaviour === 'berthed') { if (originOf(r, t.leg) === vi) out.add(t.dock); continue }
+    if (originOf(r, t.leg) === vi && t.along < 60) out.add(t.dock)
+    else if (destOf(r, t.leg) === vi && legOf(r, t.leg).length - t.along < near) out.add(t.dock)
+  }
+  return out
+}
 
 /** Does the ship carry its deck load (a tow boat's container)? On the out leg, and while berthed at the from end before it leaves; the back leg is empty (a berthed ship's `leg` is the leg it will leave on). */
 export function deckLoaded(t: Trader, _routes?: readonly Route[]): boolean {
@@ -230,18 +252,46 @@ function nearestAlong(leg: Leg, x: number, z: number, along: number): number {
   return search(Math.max(0, r.s - 3), Math.min(leg.length, r.s + 3), 0.5).s
 }
 
-/** Is another ship in the berth `t` is sailing to, or on its way in ahead of it? */
-function berthTaken(t: Trader, ships: readonly Trader[], routes: readonly Route[]): boolean {
+/** The highest dock slot of the village `t` is sailing to that another ship holds (it lies there, or is on its way in ahead of `t`), or -1. Liners (one anchorage) count every other liner as slot 0. */
+function highestClaim(t: Trader, ships: readonly Trader[], routes: readonly Route[], ctx: TrafficCtx): number {
   const r = routes[t.route]!, dest = destOf(r, t.leg), mine = legOf(r, t.leg).length - t.along
+  let m = -1
   for (const o of ships) {
     if (o === t) continue
     const ro = routes[o.route]!
     if (ro.kind !== r.kind) continue // (a liner anchorage and a trade berth in the same village do not block each other)
-    if (o.behaviour === 'berthed') { if (originOf(ro, o.leg) === dest) return true; continue }
-    if (destOf(ro, o.leg) === dest && legOf(ro, o.leg).length - o.along < mine) return true
+    const d = r.kind === 'liner' ? 0 : o.dock
+    if (o.behaviour === 'berthed') { if (originOf(ro, o.leg) === dest) m = Math.max(m, d); continue }
+    if (destOf(ro, o.leg) === dest && legOf(ro, o.leg).length - o.along < mine) m = Math.max(m, d)
   }
-  return false
+  if (r.kind === 'trade' && ctx.playerDock?.village === dest) for (const b of ctx.playerDock.berths) m = Math.max(m, b) // (the player is docked here, or on its way in: the trade berths that cross its lane are taken)
+  return m
 }
+
+/** The dock slot a trade ship takes (Pavel 2026-11-14: three docks per village). The ships arrive along the berth line from -a and slot k lies k * BERTH_GAP before the home berth, so to reach a slot a ship passes the slots with higher numbers: it takes the first slot after the highest one held (0 if none; the docks fill 0, 1, 2 in order, a free low slot behind a held one stays empty), and undefined when the built docks are all behind a held one (it holds 80 m out). Ships leave toward +a, so a ship in slot k waits for the ones in lower slots to go first (stepOne). */
+function pickDock(t: Trader, ships: readonly Trader[], routes: readonly Route[], ctx: TrafficCtx): number | undefined {
+  const r = routes[t.route]!, built = r.kind === 'liner' ? 1 : Math.min(DOCK_SLOTS, ctx.dockLevel ? ctx.dockLevel(destOf(r, t.leg)) : DOCK_SLOTS)
+  let k = highestClaim(t, ships, routes, ctx) + 1
+  // The reservation: a slot another ship of this village already holds (it lies there, or its `dock` is that slot and it is within SLOT_NEAR m of arriving no later than `t` plus a margin) is never handed out a second time. Two routes that arrive at once, one overtaking the other, would otherwise both end up in the same slot: the overtaker's pick drops to a lower one while the overtaken one cannot brake for a higher one. The overtaker then keeps its higher slot for a tick or two, until the other ship has moved on.
+  const dest = destOf(r, t.leg), mine = legOf(r, t.leg).length - t.along
+  while (k < built && r.kind === 'trade' && ships.some((o) => {
+    if (o === t) return false
+    const ro = routes[o.route]!
+    if (ro.kind !== 'trade' || o.dock !== k) return false
+    if (o.behaviour === 'berthed') return originOf(ro, o.leg) === dest
+    if (o.behaviour === 'departing' || o.behaviour === 'holding' || destOf(ro, o.leg) !== dest) return false
+    return legOf(ro, o.leg).length - o.along < mine + SLOT_NEAR
+  })) k++
+  return k < built ? k : undefined
+}
+/** A ship that is bound for a dock slot reserves it against ships that arrive up to this many metres (of leg left) behind it. */
+const SLOT_NEAR = 40
+
+/** Is every dock `t` could use in the village it is sailing to taken (so it must hold)? */
+const berthTaken = (t: Trader, ships: readonly Trader[], routes: readonly Route[], ctx: TrafficCtx): boolean => pickDock(t, ships, routes, ctx) === undefined
+
+/** Where on its leg a ship bound for dock slot `dock` stops (m): the leg's end for the home berth, BERTH_GAP per slot before it. */
+const stopOf = (leg: Leg, dock: number): number => leg.length - dock * BERTH_GAP
 
 interface Threat { x: number; z: number; vx: number; vz: number; r: number }
 
@@ -254,6 +304,8 @@ function decide(t: Trader, ctx: TrafficCtx, ships: readonly Trader[], desired: n
   if (ctx.player && full && Math.hypot(ctx.player.x - t.x, ctx.player.z - t.z) < R + 5 + myReach) { const o = ctx.player; threats.push({ x: o.x, z: o.z, vx: o.vx, vz: o.vz, r: 5 }) } // (the player's hull is 8.4 m long: a circle of 5 m from its middle covers it)
   for (const o of ships) {
     if (o === t) continue
+    // A ship berthing in dock slot k stops BERTH_GAP behind the ones in lower slots on the same line: they are where it is going, not in its way (the stop logic keeps it short of them; `separate` is the net).
+    if (o.behaviour === 'berthed' && r.kind === 'trade' && t.dock > o.dock && ctx.routes[o.route]!.kind === 'trade' && originOf(ctx.routes[o.route]!, o.leg) === destOf(r, t.leg) && t.behaviour !== 'departing' && t.behaviour !== 'berthed') continue
     // far from the player only the ship ahead on the same leg counts (head-on ships there pass through each other: nobody sees it)
     if (!full && !(o.route === t.route && o.leg === t.leg && o.along > t.along)) continue
     const oh = hullOf(o)
@@ -305,17 +357,26 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
     // A queue is waiting for this berth (ships holding 80 m out, bound for the village it leaves from): leave soon instead of finishing the wait (home hubs have 4-5 routes).
     if (t.timer > T.queueLeave && tr.ships.some((o) => o.behaviour === 'holding' && ctx.routes[o.route]!.kind === r.kind && destOf(ctx.routes[o.route]!, o.leg) === originOf(r, t.leg))) t.timer = T.queueLeave
     if (t.timer > 0) return
+    // A ship in dock slot k leaves toward +a past the slots below k: it waits (timer 0) until the ships lying there have gone.
+    if (t.dock > 0 && tr.ships.some((o) => o !== t && o.behaviour === 'berthed' && o.dock < t.dock && ctx.routes[o.route]!.kind === r.kind && originOf(ctx.routes[o.route]!, o.leg) === originOf(r, t.leg))) return
     t.behaviour = 'departing'; t.stuckT = 0; t.stuckAlong = 0; t.recoverTries = 0
   }
   const leg = legOf(r, t.leg), len = leg.length
   t.along = nearestAlong(leg, t.x, t.z, t.along)
-  const remaining = len - t.along
+  // The dock slot it is bound for (liners: the anchorage). A better (lower) slot is taken as soon as one frees up; a higher one only while the ship is still well short of its stop.
+  if (r.kind === 'trade') {
+    const k = pickDock(t, tr.ships, ctx.routes, ctx)
+    if (k !== undefined && k !== t.dock && (k < t.dock || t.along + Math.max(0, t.speed) ** 2 / (2 * T.brake) + 4 < stopOf(leg, k))) t.dock = k // (a higher, farther slot only if the ship can still brake to its stop: another ship overtook it on the way in)
+  }
+  const stop = stopOf(leg, t.dock)
+  const behindStart = t.along < 1 && (t.x - leg.x[0]!) * directionAt(leg, 0)[0] + (t.z - leg.z[0]!) * directionAt(leg, 0)[1] < -1
+  const remaining = stop - t.along
   const [gx, gz] = pointAt(leg, Math.min(len, t.along + T.lookBase + T.lookSpeed * Math.max(0, t.speed)))
   t.guideX = gx; t.guideZ = gz
   const desired = headingOf(gx - t.x, gz - t.z)
   // Arrived: at the end of the leg, within a metre or two of the berth point. It stops where it is (no snapping: the next leg's pursuit takes it from there), waits, and leaves on the other leg.
-  const [ex, ez] = pointAt(leg, len)
-  if (remaining < 1 && Math.hypot(ex - t.x, ez - t.z) < 2.5) {
+  const [ex, ez] = pointAt(leg, stop)
+  if (remaining < 1 && (Math.hypot(ex - t.x, ez - t.z) < 2.5 || (t.dock > 0 && Math.abs(t.speed) < 1))) { // (a farther slot lies where the leg starts to bend away from the line: a crawling ship counts as arrived at its stop, wherever it drifted)
     const here = destOf(r, t.leg)
     t.leg = t.leg === 'out' ? 'back' : 'out'
     t.behaviour = 'berthed'; t.timer = waitAt(r, here); t.along = t.stuckAlong = 0; t.speed = 0; t.vx = t.vz = 0; t.yawRate = 0; t.stuckT = 0
@@ -327,7 +388,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
   const a = easeAccel(hull)
   let v0 = Math.min(hull.speed, Math.sqrt(2 * a * Math.max(0, remaining - 0.3)) + 0.3), holding = false
   const hold = len - T.holdRange
-  if (t.along < hold + 6 && berthTaken(t, tr.ships, ctx.routes)) {
+  if (t.along < hold + 6 && berthTaken(t, tr.ships, ctx.routes, ctx)) {
     v0 = Math.min(v0, Math.sqrt(2 * a * Math.max(0, hold - t.along)))
     holding = t.along > hold - 3 && v0 < 0.3
   }
@@ -357,7 +418,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
   else {
     if (t.behaviour !== 'recovering') t.behaviour = remaining < T.holdRange ? 'arriving' : t.along < 2 * hull.ease && t.speed < hull.speed - 0.5 ? 'departing' : 'cruising'
     if (t.along - t.stuckAlong >= T.stuckGain) { t.stuckT = 0; t.stuckAlong = t.along; t.recoverTries = 0 }
-    else if (t.behaviour !== 'recovering') {
+    else if (t.behaviour !== 'recovering' && !behindStart) { // (a ship leaving a higher slot drives up to the leg's start first: along stays 0)
       t.stuckT += dt
       if (t.stuckT >= T.stuckTime) {
         const far = !ctx.player || Math.hypot(t.x - ctx.player.x, t.z - ctx.player.z) > T.viewRange
@@ -365,6 +426,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
           const s = Math.min(len - 1, t.along + T.teleport), [px, pz] = pointAt(leg, s), [dx, dz] = directionAt(leg, s)
           t.x = px; t.z = pz; t.along = s; t.heading = t.chosen = headingOf(dx, dz); t.speed = 0; t.yawRate = 0
           t.stuckT = 0; t.stuckAlong = s; t.recoverTries = 0
+          noteRelocation(t)
         } else { t.behaviour = 'recovering'; t.timer = T.recoverTime }
       }
     }
@@ -395,12 +457,20 @@ function pushOut(t: Trader): void {
   }
 }
 
+/** Is `t` coming in to a dock slot above the one `o` lies in, in the same village (so the two lie nose to tail on the berth line)? */
+function neighbours(t: Trader, o: Trader, routes: readonly Route[]): boolean {
+  if (o.behaviour !== 'berthed' || t.behaviour === 'berthed' || t.behaviour === 'departing' || t.dock <= o.dock) return false
+  const rt = routes[t.route]!, ro = routes[o.route]!
+  return rt.kind === 'trade' && ro.kind === 'trade' && destOf(rt, t.leg) === originOf(ro, o.leg)
+}
+
 /** Two ships never overlap: hull circles that touch are pushed apart, silently (the player is never pushed here; a berthed ship does not move). */
-function separate(ships: readonly Trader[]): void {
+function separate(ships: readonly Trader[], routes: readonly Route[]): void {
   for (let i = 0; i < ships.length; i++)
     for (let j = i + 1; j < ships.length; j++) {
       const a = ships[i]!, b = ships[j]!
       if (a.behaviour === 'berthed' && b.behaviour === 'berthed') continue
+      if (neighbours(a, b, routes) || neighbours(b, a, routes)) continue // (berths 15.5 m apart: a cargo ship's circles overlap its neighbour's by half a metre; the stop logic keeps the arriving ship at its slot)
       const reachAll = reachOf(hullOf(a)) + reachOf(hullOf(b))
       if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 >= reachAll * reachAll) continue
       const wa = a.behaviour === 'berthed' ? 0 : b.behaviour === 'berthed' ? 1 : 0.5
@@ -427,7 +497,7 @@ export function stepTraffic(tr: Traffic, ctx: TrafficCtx, dt: number): void {
     if (near) stepOne(t, tr, ctx, dt, true)
     else if ((tr.tick + t.id) % T.coarseTicks === 0) stepOne(t, tr, ctx, dt * T.coarseTicks, false)
   }
-  separate(tr.ships)
+  separate(tr.ships, ctx.routes)
 }
 
 /** Length of the hull's model as drawn (m). */
@@ -481,6 +551,10 @@ export function decodeTraffic(text: string | null, key: string, routes: readonly
       const [fx, fz] = forward(t.heading)
       t.vx = fx * t.speed; t.vz = fz * t.speed
       t.behaviour = BEHAVIOURS[beh!] === 'recovering' ? 'cruising' : BEHAVIOURS[beh!]!
+      if (t.behaviour === 'berthed' && r.kind === 'trade') { // the dock slot it lies in: how far it is behind the leg's start (BERTH_GAP per slot)
+        const l = legOf(r, t.leg), [dx, dz] = directionAt(l, 0)
+        t.dock = clamp(Math.round(-((t.x - l.x[0]!) * dx + (t.z - l.z[0]!) * dz) / BERTH_GAP), 0, DOCK_SLOTS - 1)
+      }
       ships.push(t)
     }
     return { ships, tick: 0 }

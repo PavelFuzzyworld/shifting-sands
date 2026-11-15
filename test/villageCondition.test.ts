@@ -1,0 +1,116 @@
+// Village condition (Q301 structure, built with Q300): 'ultimate' is the identity, the lower tiers remove exactly what their preset says, nothing points at a removed part, and the village still works.
+import { describe, expect, it } from 'vitest'
+import { TUNING } from '../src/sim/tuning.ts'
+import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from '../src/sim/village.ts'
+import { applyCondition, conditionFor, isUltimate, peopleOf, TIERS, villageTierFor, type VillageTier } from '../src/sim/villageCondition.ts'
+import { pathBetween } from '../src/sim/villagePaths.ts'
+import { CLASS_TABLE, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
+import { sceneByName, SCENES, sceneWorld } from '../src/sim/testScenes.ts'
+import { villagersOf } from '../src/sim/villagers.ts'
+
+const HARBOR: readonly [number, number] = [0, 1]
+const loc = (v: Village, x: number, z: number): [number, number] => [-(x - v.cx), z - v.cz] // harbor [0, 1]: a = -x, b = z
+const villages: { tag: string; v: Village }[] = []
+for (const size of ['S', 'M', 'L', 'XL'] as const) for (const shape of CLASS_TABLE[size].shapes) villages.push({ tag: `${size} ${shape}`, v: layoutVillage(layoutSeed(3, 1), 0, 0, HARBOR, DOCK_SLOTS, makeSpec(size as SizeClass, shape, { along: false, mirror: false, houseRoll: 0.5 })) })
+villages.push({ tag: 'home', v: layoutVillage(3) })
+const big = villages.find((x) => x.tag === 'XL oct')!.v
+
+describe('applyCondition: ultimate', () => {
+  it('is the identity (the very same object) for the home village, seeds 1-8, and every class and shape', () => {
+    for (let s = 1; s <= 8; s++) { const v = layoutVillage(s); expect(applyCondition(v, conditionFor('ultimate', v))).toBe(v) }
+    for (const { tag, v } of villages) { const c = conditionFor('ultimate', v); expect(isUltimate(c, v), tag).toBe(true); expect(applyCondition(v, c), tag).toBe(v) }
+  })
+  it('nothing in the game picks another tier yet', () => { for (let i = 0; i < 6; i++) expect(villageTierFor(1, i)).toBe('ultimate') })
+})
+
+describe('applyCondition: the lower tiers', () => {
+  it('the presets scale with the village and get richer tier by tier', () => {
+    for (const { tag, v } of villages) {
+      const cs = TIERS.map((t) => conditionFor(t, v))
+      for (let i = 1; i < cs.length; i++) {
+        const a = cs[i - 1]!, b = cs[i]!
+        expect(b.docks, tag).toBeGreaterThanOrEqual(a.docks); expect(b.breaches, tag).toBeLessThanOrEqual(a.breaches); expect(b.innerTowers, tag).toBeGreaterThanOrEqual(a.innerTowers)
+        expect(b.housesRoofed, tag).toBeGreaterThanOrEqual(a.housesRoofed); expect(b.gardenCells, tag).toBeGreaterThanOrEqual(a.gardenCells); expect(b.stalls, tag).toBeGreaterThanOrEqual(a.stalls); expect(b.peopleShare, tag).toBeGreaterThanOrEqual(a.peopleShare)
+      }
+      expect(cs[0]!.docks).toBe(0); expect(cs[3]!.docks).toBe(DOCK_SLOTS)
+    }
+  })
+
+  it('counts match the preset: docks, roofs, beds, garden cells, stalls, people, lights; spots renumbered; nothing points at a removed part', () => {
+    for (const { tag, v } of villages) for (const tier of ['ruined', 'degraded', 'restored'] as VillageTier[]) {
+      const c = conditionFor(tier, v), w = applyCondition(v, c), t = `${tag} ${tier}`
+      expect(w, t).not.toBe(v)
+      expect(w.dockLevel, t).toBe(c.docks); expect(w.docks.length, t).toBe(c.docks)
+      expect(new Set(w.placements.filter((p) => /platform-dock-small$/.test(p.model)).map((p) => Math.round(loc(w, p.x, p.z)[0]))).size, `${t} piers`).toBe(c.docks)
+      expect(w.placements.filter((p) => p.model === 'structure-roof').length, t).toBe(c.housesRoofed)
+      expect(w.beds.filter((b) => b.house >= 0).every((b) => b.house < c.housesRoofed), t).toBe(true)
+      expect(w.garden ? w.garden.cells.length : 0, t).toBe(v.garden ? c.gardenCells : 0)
+      expect(w.spots.filter((s) => s.kind === 'plot').length, t).toBe(c.gardenCells)
+      expect(w.spots.filter((s) => s.kind === 'stall').length, t).toBe(c.stalls)
+      expect(w.spots.filter((s) => s.kind === 'customer').length, t).toBe(c.stalls)
+      expect(w.placements.filter((p) => p.model === 'nature-tent_detailedOpen').length, t).toBe(c.stalls)
+      expect(w.lanterns.length > 0, t).toBe(c.lights)
+      expect(w.placements.some((p) => p.model === 'flag-pennant'), t).toBe(c.cornerRoofs)
+      expect(w.people, t).toBe(peopleOf(v, c)); expect(w.people!).toBeGreaterThanOrEqual(2)
+      expect(w.people!, t).toBe(Math.max(2, Math.round(c.peopleShare * (v.houses * TUNING.villagers.perHouse + TUNING.villagers.extra))))
+      w.spots.forEach((s, i) => expect(s.id, t).toBe(i))
+      w.beds.forEach((b, i) => { expect(b.id, t).toBe(i); if (b.spot !== undefined) expect(w.spots[b.spot]!.kind, t).toBe('mat') })
+      w.garden?.cells.forEach((cell) => expect(w.spots[cell.spot]!.kind, t).toBe('plot'))
+      expect(villagersOf(3, 1, w).length, `${t} people`).toBe(w.people)
+    }
+  })
+
+  it('inner towers beyond the standing ones are stumps (base and one middle piece, no lantern); corner towers lose their roofs', () => {
+    const w = applyCondition(big, conditionFor('ruined', big))
+    for (const [a, b] of big.spec.towers) {
+      const here = w.placements.filter((p) => p.model.startsWith('tower-') && Math.hypot(loc(w, p.x, p.z)[0] - a, loc(w, p.x, p.z)[1] - b) < 0.01).map((p) => p.model)
+      expect(here).toEqual(['tower-base', 'tower-middle'])
+    }
+    expect(w.placements.filter((p) => p.model === 'tower-roof').length).toBe(0)
+    const full = applyCondition(big, conditionFor('restored', big))
+    expect(full.placements.filter((p) => p.model === 'tower-watch').length).toBe(big.spec.towers.length)
+    expect(full.placements.filter((p) => p.model === 'tower-roof').length).toBe(big.spec.corners.length)
+  })
+
+  it('a breach takes out at least two adjacent wall pieces and puts rubble in the gap: the ship is stopped, a person walks through', () => {
+    for (const { tag, v } of villages) {
+      const c = conditionFor('ruined', v), w = applyCondition(v, c)
+      const wallsBefore = v.colliders.filter((k) => k.kind === 'wall').length, wallsAfter = w.colliders.filter((k) => k.kind === 'wall').length
+      expect(wallsBefore - wallsAfter, tag).toBeGreaterThanOrEqual(2 * c.breaches)
+      expect(v.placements.filter((p) => p.model === 'castle-wall').length - w.placements.filter((p) => p.model === 'castle-wall').length, tag).toBe(wallsBefore - wallsAfter)
+      const rocks = w.colliders.filter((k) => k.kind === 'rock')
+      expect(rocks.length, tag).toBe(2 * c.breaches)
+      for (const k of rocks) expect(k.r).toBeGreaterThanOrEqual(1.0)
+      // each pair: the hull (4.8 m wide) does not fit between the two, a walker (0.35 m clearance) does
+      for (let i = 0; i < rocks.length; i += 2) {
+        const gap = Math.hypot(rocks[i]!.x - rocks[i + 1]!.x, rocks[i]!.z - rocks[i + 1]!.z) - rocks[i]!.r - rocks[i + 1]!.r
+        expect(gap, tag).toBeLessThan(2 * TUNING.collision.hullRadius)
+        expect(gap, tag).toBeGreaterThan(2 * TUNING.villagers.clearance)
+      }
+      expect(w.placements.filter((p) => p.model.startsWith('nature-rock_large') || p.model === 'nature-stone_largeB').length, tag).toBe(3 * c.breaches)
+    }
+  })
+
+  it('a ruined village still works: every remaining spot is reachable from the gate by a real path, docks 0 leaves no pier, no dock collider and no berth in `docks`', () => {
+    for (const { tag, v } of villages) {
+      const w = applyCondition(v, conditionFor('ruined', v)), gate = w.spots.find((s) => s.kind === 'gate')!
+      expect(w.docks, tag).toEqual([]); expect(w.colliders.filter((k) => k.kind === 'dock').length, tag).toBe(0)
+      expect(w.dock, tag).toEqual(v.dock) // slot 0's moor point stays defined
+      for (const t of w.spots) {
+        const p = pathBetween(w, gate, t)
+        expect(p.length, `${tag} gate -> ${t.kind}`).toBeLessThan(Math.hypot(gate.x - t.x, gate.z - t.z) * 3 + 20)
+      }
+    }
+  })
+})
+
+describe('the village-condition scene', () => {
+  it('exists, is reachable in the scene list (pad: the pause menu cycles SCENES), and has the four tiers side by side', () => {
+    expect(SCENES.map((s) => s.name)).toContain('village-condition')
+    const sc = sceneByName('village-condition')!, w = sceneWorld(sc)!
+    expect(w.villages.length).toBe(4)
+    expect(w.villages.map((x) => x.village.dockLevel)).toEqual(TIERS.map((t) => conditionFor(t, w.villages[3]!.village).docks))
+    expect(w.villages[3]!.village.people).toBeUndefined() // ultimate: the full village
+    expect(w.villages[0]!.village.people!).toBeLessThan(w.villages[2]!.village.people!)
+  })
+})

@@ -26,8 +26,8 @@ export function setTerrainOverride(o: TerrainOverride | undefined): void {
 /** Is a scene's `biome: 'dunes'` override on? Then there are no biomes and no rim (so no rim push either). */
 export const plainDunes = (): boolean => override?.biome === 'dunes'
 
-/** A village's flat pad: the ground is TUNING.village.baseHeight within padRadius of (x, z), blending into the dunes over padBlend. */
-export interface Pad { x: number; z: number }
+/** A village's flat pad: the ground is TUNING.village.baseHeight within padRadius (+ `extra`, Q300: the big villages' wider pad) of (x, z), blending into the dunes over padBlend. */
+export interface Pad { x: number; z: number; extra?: number }
 let pads: readonly Pad[] = []
 
 /** The pads in force (the game sets the home village's; test scenes near the origin have none, so their ground is unchanged). */
@@ -91,9 +91,9 @@ export function heightAt(seed: number, x: number, z: number, windAngle = 0.5): n
   }
   const V = TUNING.village
   for (const p of pads) {
-    const d = Math.hypot(x - p.x, z - p.z)
-    if (d >= V.padRadius + V.padBlend) continue
-    const w = d <= V.padRadius ? 1 : 1 - smoothstep((d - V.padRadius) / V.padBlend)
+    const d = Math.hypot(x - p.x, z - p.z), pr = V.padRadius + (p.extra ?? 0)
+    if (d >= pr + V.padBlend) continue
+    const w = d <= pr ? 1 : 1 - smoothstep((d - pr) / V.padBlend)
     h += (V.baseHeight - h) * w
   }
   return Math.min(MAX_HEIGHT, h)

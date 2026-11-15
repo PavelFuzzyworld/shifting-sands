@@ -3,6 +3,7 @@
 // raised platforms every village structure stands on (Q290: `platformAt`).
 import type { Collider } from './collision.ts'
 import type { Placed } from './village.ts'
+import type { VillageSpec } from './villageSpec.ts'
 
 export type SpotKind = 'door' | 'stall' | 'customer' | 'cargo' | 'pierEnd' | 'bench' | 'plaza' | 'gate' | 'shore' | 'mat' | 'plot'
 
@@ -53,6 +54,8 @@ export interface Spot {
 /** What the dressing sees of the village so far (all in the village's local frame via `at(a, b)` -> world [x, z]). */
 export interface DressCtx {
   seed: number
+  /** The village's spec (Q300): its corner towers (pennants), plaza, stall cap, front and wall polygon. */
+  spec: VillageSpec
   at: (a: number, b: number) => [number, number]
   y0: number
   pierTop: number

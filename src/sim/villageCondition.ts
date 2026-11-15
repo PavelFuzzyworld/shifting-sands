@@ -1,0 +1,153 @@
+// Village condition (Q301, built with Q300): what state a village is in, from 'ruined' (the crappy start of the game) to 'ultimate' (the full village the layout builds). Pure: no engine, no DOM.
+//
+// The layout ALWAYS builds the ultimate village, with all its random draws; a condition only REMOVES or SWAPS parts afterwards (`applyCondition`), so changing a village's tier never moves anything else, and 'ultimate' is the identity (the same
+// object comes back). The parts are told apart by their models and places (a wall piece, a tower stack at a corner or at an inner tower, a house's roof, a pier by its `a`, a stall by its keeper's spot, a garden cell by its dirt row), so the layout itself does not know about conditions.
+// Nothing in the game chooses a tier yet (`villageTierFor` says 'ultimate'): the `village-condition` test scene shows the four tiers side by side. The first-draft table of what the tiers mean for the whole game is in decisions.md ("Village condition and the game arc").
+import type { Collider } from './collision.ts'
+import type { Garden } from './gardens.ts'
+import { TUNING } from './tuning.ts'
+import type { Bed, Placed, Village } from './village.ts'
+
+export type VillageTier = 'ruined' | 'degraded' | 'restored' | 'ultimate'
+export const TIERS: readonly VillageTier[] = ['ruined', 'degraded', 'restored', 'ultimate']
+
+export interface VillageCondition {
+  tier: VillageTier
+  /** Working dock slots, 0..3 (a broken slot has no pier and no berth: traffic anchors off the village instead). */
+  docks: number
+  /** Wall gaps: three wall pieces taken out, rubble in the gap (solid to the ship, a walkable way for people). */
+  breaches: number
+  /** Inner towers standing in full; the others are stumps (base and one middle piece, no lantern). */
+  innerTowers: number
+  /** Corner towers have their roofs, pennants and lanterns. */
+  cornerRoofs: boolean
+  /** Houses that have a roof (the rest are open to the sky and nobody sleeps there: their beds are gone). */
+  housesRoofed: number
+  /** Planted garden cells (the rest are bare earth: no dirt row, no plot spot). */
+  gardenCells: number
+  /** Open market stalls (the rest keep their platform only: no awning, goods or keeper's spot). */
+  stalls: number
+  /** The share of `houses * perHouse + extra` people who live there (at least 2). */
+  peopleShare: number
+  /** The lanterns are lit at night (false: all the village's lanterns are dark and gone from the list). */
+  lights: boolean
+}
+
+/** The tier a village is in. Always 'ultimate' until the game has progress to speak of. */
+export const villageTierFor = (_seed: number, _vi: number): VillageTier => 'ultimate'
+
+const stallCount = (v: Village): number => v.spots.filter((s) => s.kind === 'stall').length
+
+/** The preset of a tier for this village, scaled to its counts (houses, garden cells, stalls, inner towers, docks built). */
+export function conditionFor(tier: VillageTier, v: Village): VillageCondition {
+  const towers = v.spec.towers.length, cells = v.garden?.cells.length ?? 0, stalls = stallCount(v)
+  const frac = (n: number, k: number): number => Math.round(n * k)
+  switch (tier) {
+    case 'ruined': return { tier, docks: 0, breaches: 3, innerTowers: 0, cornerRoofs: false, housesRoofed: Math.max(1, frac(v.houses, 1 / 3)), gardenCells: 0, stalls: 0, peopleShare: 0.3, lights: false }
+    case 'degraded': return { tier, docks: Math.min(1, v.dockLevel), breaches: 2, innerTowers: Math.min(1, towers), cornerRoofs: false, housesRoofed: Math.max(1, frac(v.houses, 2 / 3)), gardenCells: frac(cells, 1 / 3), stalls: Math.min(1, stalls), peopleShare: 0.6, lights: true }
+    case 'restored': return { tier, docks: Math.min(2, v.dockLevel), breaches: 0, innerTowers: towers, cornerRoofs: true, housesRoofed: v.houses, gardenCells: frac(cells, 2 / 3), stalls: Math.ceil(stalls / 2), peopleShare: 0.85, lights: true }
+    case 'ultimate': return { tier, docks: v.dockLevel, breaches: 0, innerTowers: towers, cornerRoofs: true, housesRoofed: v.houses, gardenCells: cells, stalls, peopleShare: 1, lights: true }
+  }
+}
+
+/** Is this condition the full village (nothing to remove)? */
+export const isUltimate = (c: VillageCondition, v: Village): boolean => JSON.stringify({ ...c, tier: 0 }) === JSON.stringify({ ...conditionFor('ultimate', v), tier: 0 })
+
+/** How many people the condition leaves in the village. */
+export const peopleOf = (v: Village, c: VillageCondition): number => Math.max(2, Math.round(c.peopleShare * (v.houses * TUNING.villagers.perHouse + TUNING.villagers.extra)))
+
+/** The rubble a breach leaves (Nature Kit rocks and a stone): catalog models, see DRESSING_MODELS. */
+export const RUBBLE_MODELS: readonly string[] = ['nature-rock_largeA', 'nature-rock_largeB', 'nature-rock_largeC', 'nature-stone_largeB']
+
+/** Removes or swaps the parts a condition says are missing. Pure; returns `v` itself when the condition is the full village. */
+export function applyCondition(v: Village, c: VillageCondition): Village {
+  if (isUltimate(c, v)) return v
+  const [hx, hz] = v.harbor, rx = -hz, rz = hx
+  const loc = (x: number, z: number): [number, number] => [(x - v.cx) * rx + (z - v.cz) * rz, (x - v.cx) * hx + (z - v.cz) * hz]
+  const near = (x: number, z: number, a: number, b: number, d: number): boolean => { const [la, lb] = loc(x, z); return Math.hypot(la - a, lb - b) < d }
+  const spec = v.spec
+  let placements: Placed[] = v.placements.slice(), colliders: Collider[] = v.colliders.slice(), lanterns = v.lanterns.slice()
+  let spots = v.spots.slice(), beds: Bed[] = v.beds.slice()
+  const drop = new Set<Placed>()
+  const dropC = new Set<Collider>()
+  const dropL = new Set<{ x: number; y: number; z: number }>()
+  const dropS = new Set<number>()
+
+  // Docks: slot k's pier is the one at its `a`; a slot not built loses its pier pieces, flag, lanterns and colliders.
+  const slotA = v.docks.map((d) => loc(d.pier.x, d.pier.z)[0])
+  const slotOf = (a: number): number => slotA.reduce((best, sa, k) => (Math.abs(sa - a) < Math.abs(slotA[best]! - a) ? k : best), 0)
+  const docks = Math.min(c.docks, v.docks.length)
+  if (slotA.length) {
+    for (const p of placements) if (/platform-dock|flag-high/.test(p.model) && slotOf(loc(p.x, p.z)[0]) >= docks) drop.add(p)
+    for (const k of colliders) if (k.kind === 'dock' && slotOf(loc(k.x, k.z)[0]) >= docks) dropC.add(k)
+    for (const l of lanterns) { const [a, b] = loc(l.x, l.z); if (b > v.front + 2 && slotOf(a - 1.1) >= docks) dropL.add(l) }
+    if (docks === 0) for (const s of spots) if (s.kind === 'pierEnd') dropS.add(s.id)
+  }
+
+  // Breaches: n gaps spread round the wall (never at the gate): three adjacent wall pieces out, two rubble colliders in the gap with a way between them.
+  const rubble: Placed[] = [], rubbleC: Collider[] = []
+  const ring = colliders.filter((k) => k.kind === 'wall' && k.r === 1.4 && loc(k.x, k.z)[1] < spec.front - 1).sort((p, q) => Math.atan2(loc(p.x, p.z)[1], loc(p.x, p.z)[0]) - Math.atan2(loc(q.x, q.z)[1], loc(q.x, q.z)[0]))
+  for (let n = 0; n < c.breaches && ring.length >= 8; n++) {
+    const centre = ring[Math.floor(((n + 0.5) / c.breaches) * ring.length)]!, [ca, cb] = loc(centre.x, centre.z)
+    const hit = ring.filter((k) => { const [a, b] = loc(k.x, k.z); return Math.hypot(a - ca, b - cb) < 2.6 })
+    for (const k of hit) dropC.add(k)
+    for (const p of placements) if (p.model === 'castle-wall' && hit.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < 0.01)) drop.add(p)
+    const [tx, tz] = hit.length > 1 ? (() => { const f = hit[0]!, l = hit[hit.length - 1]!, d = Math.hypot(l.x - f.x, l.z - f.z) || 1; return [(l.x - f.x) / d, (l.z - f.z) / d] as const })() : [rx, rz] as const
+    ;[-1, 1].forEach((s, i) => {
+      const x = centre.x + tx * s * 1.9, z = centre.z + tz * s * 1.9
+      rubbleC.push({ x, z, r: 1.0, kind: 'rock' })
+      rubble.push({ model: RUBBLE_MODELS[(n * 2 + i) % 3]!, x, y: TUNING.village.baseHeight - 0.3, z, yaw: (n * 2 + i) * 1.7, scale: 1.1 })
+    })
+    rubble.push({ model: 'nature-stone_largeB', x: centre.x, y: TUNING.village.baseHeight, z: centre.z, yaw: n, scale: 0.8 })
+  }
+
+  // Corner towers: no roofs, pennants or lanterns. Inner towers beyond the standing ones are stumps.
+  const atCorner = (x: number, z: number): boolean => spec.corners.some(([a, b]) => near(x, z, a, b, 0.01))
+  if (!c.cornerRoofs) {
+    for (const p of placements) if ((p.model === 'tower-roof' && atCorner(p.x, p.z)) || p.model === 'flag-pennant') drop.add(p)
+    for (const l of lanterns) if (atCorner(l.x, l.z)) dropL.add(l)
+  }
+  spec.towers.forEach(([a, b], i) => {
+    if (i < c.innerTowers) return
+    let middles = 0
+    for (const p of placements) if (p.model.startsWith('tower-') && near(p.x, p.z, a, b, 0.01)) { if (p.model === 'tower-base' || (p.model === 'tower-middle' && middles++ === 0)) continue; drop.add(p) }
+    for (const l of lanterns) if (near(l.x, l.z, a, b, 0.01)) dropL.add(l)
+  })
+
+  // Houses: the roofs of the houses beyond `housesRoofed` (house order) and their beds go.
+  const roofs = placements.filter((p) => p.model === 'structure-roof')
+  roofs.forEach((p, i) => { if (i >= c.housesRoofed) drop.add(p) })
+  beds = beds.filter((b) => b.house < 0 || b.house < c.housesRoofed)
+
+  // Stalls: the stalls beyond `stalls` lose awning, goods and keeper / customer spots (the platform stays).
+  const stallSpots = spots.filter((s) => s.kind === 'stall'), customers = spots.filter((s) => s.kind === 'customer')
+  stallSpots.forEach((s, i) => {
+    if (i < c.stalls) return
+    dropS.add(s.id); if (customers[i]) dropS.add(customers[i]!.id)
+    for (const p of placements) if ((p.model === 'nature-tent_detailedOpen' || p.model.startsWith('shop/display')) && Math.hypot(p.x - s.x, p.z - s.z) < 2.4) drop.add(p)
+    for (const l of lanterns) if (Math.hypot(l.x - s.x, l.z - s.z) < 1.6) dropL.add(l)
+  })
+
+  // Garden: cells beyond `gardenCells` are bare earth (no dirt row, no plot spot, no crops).
+  let garden: Garden | undefined = v.garden
+  if (garden && c.gardenCells < garden.cells.length) {
+    for (let i = c.gardenCells; i < garden.cells.length; i++) {
+      const d = garden.dirt[i]; if (d) drop.add(d)
+      const sp = spots.find((s) => s.kind === 'plot' && s.plot === i); if (sp) dropS.add(sp.id)
+    }
+    garden = c.gardenCells > 0 ? { ...garden, cells: garden.cells.slice(0, c.gardenCells), dirt: garden.dirt.slice(0, c.gardenCells) } : undefined // (no cell left: no garden for the agents to tend; the fence stays, round bare earth)
+  }
+
+  // Apply the removals, then renumber the spots (ids are indices) and everything that points at them.
+  placements = placements.filter((p) => !drop.has(p)).concat(rubble)
+  colliders = colliders.filter((k) => !dropC.has(k)).concat(rubbleC)
+  lanterns = c.lights ? lanterns.filter((l) => !dropL.has(l)) : []
+  const remap = new Map<number, number>()
+  spots = spots.filter((s) => !dropS.has(s.id)).map((s, i) => { remap.set(s.id, i); return { ...s, id: i } })
+  beds = beds.map((b, i) => ({ ...b, id: i, ...(b.spot !== undefined ? { spot: remap.get(b.spot) ?? b.spot } : {}) }))
+  if (garden) garden = { ...garden, cells: garden.cells.map((cell) => ({ ...cell, spot: remap.get(cell.spot) ?? cell.spot })) }
+  const out: Village = { ...v, placements, colliders, lanterns, spots, beds, dockLevel: docks, docks: v.docks.slice(0, docks), people: peopleOf(v, c) }
+  delete out.garden
+  if (garden) out.garden = garden
+  return out
+}

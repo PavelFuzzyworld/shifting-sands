@@ -129,7 +129,7 @@ describe('touch minimap', () => {
     expect(c.text).toMatch(/minimap/i)
     expect(touchCallouts(L, false).some((o) => o.target === 'minimap')).toBe(false)
   })
-  it('the pause menu has Minimap and Minimap north up rows: 14 touch rows in two columns of 7 (the Ambient occlusion and Quality rows joined), rows >= 44 CSS px at 800x330', () => {
+  it('the pause menu has Minimap and Minimap north up rows: 14 touch rows (the Rumble on / off row is gone) in two columns of 7, rows >= 44 CSS px at 800x330', () => {
     expect(menuItems(true).length).toBe(14)
     const ml = menuLayout(800, 330, true, 1)
     expect(ml.cols).toBe(2); expect(ml.count).toBe(14); expect(ml.rowH).toBeGreaterThanOrEqual(44)
@@ -370,7 +370,8 @@ describe('pause menu taps', () => {
     })
   }
   it('two columns on a wide short screen, one in portrait', () => {
-    expect(menuLayout(800, 330, true).cols).toBe(2)
+    expect(menuLayout(800, 330, true).cols).toBe(2) // 14 rows (since the Rumble on / off row went): two columns (src/sim/pauseMenu.ts menuLayout)
+    expect(menuLayout(844, 390, true).cols).toBe(2)
     expect(menuLayout(390, 844, true).cols).toBe(1)
   })
   it('resume only from the backdrop above or below the rows in the middle half; edges never resume (a resting thumb)', () => {
@@ -382,7 +383,7 @@ describe('pause menu taps', () => {
     expect(menuPick(ml, W, W / 2, (b.top + b.bottom) / 2 + 0.01).kind).not.toBe('resume') // the rows themselves
   })
   it('the Ambient occlusion row steps auto -> on -> off with right / Cross, left goes back; its value text is short', () => {
-    const s = { ...DEFAULTS }, m = newMenu(), items = menuItems(false), i = items.indexOf('ao')
+    const s = { ...DEFAULTS, ambientOcclusion: 'auto' as const }, m = newMenu(), items = menuItems(false), i = items.indexOf('ao')
     m.sel = i
     const r1 = stepMenu(m, { move: 0, adjust: 1, select: false, back: false }, s, items)
     expect(r1.settings.ambientOcclusion).toBe('on')
@@ -390,12 +391,14 @@ describe('pause menu taps', () => {
     expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, s, items).settings.ambientOcclusion).toBe('off')
     expect(menuValue('ao', s, undefined, false)).toBe('Auto')
   })
-  it('the desktop layout: 12 rows of 26 x s (13 with the report row, whose last row still ends above the controls panel at y 410), 560 wide, top 88 x s', () => {
+  it('the desktop layout: 12 rows of 26 x s (13 with the report row; a 14th would be 24 x s, whose last row still ends above the controls panel at y 440), 560 wide, top 88 x s', () => {
     expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 26, top: 88, cols: 1, gap: 0, count: 12 })
-    const l13 = menuLayout(1280, 720, false, 1, 13)
-    expect(menuRow(l13, 1280, 12).cy + l13.rowH / 2).toBeLessThanOrEqual(410)
-    expect(menuLayout(1280, 720, false, 1, 13).count).toBe(13)
-    expect(menuItems(false, true)).toHaveLength(13) // the desktop list with the report row: the 13 rows the 410 limit above is for
+    const l14 = menuLayout(1280, 720, false, 1, 14)
+    expect(l14.rowH).toBe(24)
+    expect(menuRow(l14, 1280, 13).cy + l14.rowH / 2).toBeLessThanOrEqual(440)
+    expect(menuLayout(1280, 720, false, 1, 14).count).toBe(14)
+    expect(menuItems(false)).toHaveLength(12)
+    expect(menuItems(false, true)).toHaveLength(13) // the desktop list with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
@@ -493,7 +496,7 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
   })
   it('the new buttons give their controls', () => {
     const l = touchLayout(800, 330, NONE, 1), s = newTouch()
-    const want: [keyof typeof l.buttons, string][] = [['resetCamera', 'resetCamera'], ['lanterns', 'lanterns'], ['rumble', 'rumble'], ['help', 'controls'], ['map', 'map']]
+    const want: [keyof typeof l.buttons, string][] = [['resetCamera', 'resetCamera'], ['lanterns', 'lanterns'], ['help', 'controls'], ['map', 'map']]
     want.forEach(([b, ctl], i) => {
       const r = l.buttons[b]
       pointerDown(s, i, r.x + 3, r.y + 3, l)
@@ -630,5 +633,35 @@ describe('Q255g: fullscreen without the Fullscreen API (iPhone Safari)', () => {
       expect(isFullscreen()).toBe(false)
       expect(() => { toggleFullscreen(); goFullscreen() }).not.toThrow()
     } finally { if (had) Object.defineProperty(globalThis, 'document', had); else delete (globalThis as { document?: unknown }).document }
+  })
+})
+
+describe('auto-dock touch routes (Q302)', () => {
+  const l = touchLayout(800, 330, NONE, 1)
+  it('a finger held on the interact button reports interactHold on every read until it lifts; a tap still presses interact', () => {
+    const s = newTouch(); s.interactOn = true
+    const r = l.interact
+    pointerDown(s, 1, r.x + 3, r.y + 3, l)
+    expect(consumeTouch(s).held).toEqual(['interactHold'])
+    expect(consumeTouch(s).held).toEqual(['interactHold'])
+    pointerUp(s, 1, r.x + 3, r.y + 3, l)
+    const out = consumeTouch(s)
+    expect(out.held).toEqual([])
+    expect(out.pressed).toEqual(['interact'])
+  })
+  it('cinematic mode: exactly Pause and SKIP (where Map is); other fingers are ignored', () => {
+    const s = newTouch(); setTouchMode(s, 'cinematic')
+    pointerDown(s, 1, l.buttons.map.x + 3, l.buttons.map.y + 3, l); pointerUp(s, 1, l.buttons.map.x + 3, l.buttons.map.y + 3, l)
+    pointerDown(s, 2, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l); pointerUp(s, 2, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l)
+    expect(consumeTouch(s).pressed).toEqual(['skip', 'pause'])
+    pointerDown(s, 3, l.buttons.lanterns.x + 3, l.buttons.lanterns.y + 3, l); pointerDown(s, 4, 100, 200, l); pointerDown(s, 5, l.interact.x + 3, l.interact.y + 3, l)
+    expect(s.fingers.size).toBe(0)
+  })
+  it('dock mode: Pause, Map and Help are buttons, any other finger is a menu tap', () => {
+    const s = newTouch(); setTouchMode(s, 'dock')
+    pointerDown(s, 1, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l); pointerUp(s, 1, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l)
+    expect(consumeTouch(s).pressed).toEqual(['pause'])
+    pointerDown(s, 2, 400, 200, l); pointerUp(s, 2, 400, 200, l)
+    expect(consumeTouch(s).menuTap).toEqual({ x: 400, y: 200 })
   })
 })
