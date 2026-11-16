@@ -109,13 +109,15 @@ describe('routes (Q213 stage 1)', () => {
       expect(gap, `seed ${seed} route ${r.index}`).toBeGreaterThanOrEqual(0.5)
     }
   }, 180_000) // brute force over every seed's routes: ~30 s alone, over the default 30 s timeout when the machine is busy
-  it('builds routes (with the liner) in under 600 ms per seed (a cold world, after one warm-up; 350 before Q300: the bigger own areas make seed 2 take about 460 ms)', () => {
+  // CI runs on TrueNAS's 2011 i7-2700K, several times slower per core than the Mac this bound was set on (Q336): there it only catches gross regressions; the local run is the real guard.
+  const ROUTE_MS = process.env.FUZZYWORLD_CI ? 600 * 4 : 600
+  it('builds routes (with the liner) in under 600 ms per seed (4x that in CI; a cold world, after one warm-up; 350 before Q300: the bigger own areas make seed 2 take about 460 ms)', () => {
     planRoutes(1)
     for (const seed of [1, 2, 3, 4, 5]) {
       resetWorldCache()
       const t0 = performance.now()
       getRoutes(seed)
-      expect(performance.now() - t0, `seed ${seed}`).toBeLessThan(600)
+      expect(performance.now() - t0, `seed ${seed}`).toBeLessThan(ROUTE_MS)
     }
   })
   it('the world exposes its routes and the cache clears', () => {

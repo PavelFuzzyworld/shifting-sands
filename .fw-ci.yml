@@ -14,6 +14,8 @@ soak:
   stage: soak
   when: always
   timeout: 90m
+  # Only on a runner tagged `heavy` (TrueNAS), never the polite 2-CPU laptop runner. fw tags apply to the WHOLE pipeline, so deploy-check runs there too.
+  tags: [heavy]
   script:
     - npm ci
     - npm run test:soak

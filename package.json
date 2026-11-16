@@ -30,6 +30,7 @@
   "fuzzyworld": {
     "app": "shifting-sands",
     "title": "Shifting Sands",
-    "description": "Sail a sand ship across a living desert and find the village that moves."
+    "description": "Sail a sand ship across a living desert and find the village that moves.",
+    "notify": ["email"]
   }
 }
