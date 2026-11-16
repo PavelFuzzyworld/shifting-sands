@@ -20,7 +20,7 @@ import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
 import { sceneAnimals, type AnimalSceneKind } from './animals.ts'
 import { placeVillages } from './villagePlacement.ts'
-import { alongsidePoint, decodeTrains, encodeTrains, newTrains, placeTrain, stepTrains, tailClear, type TrainsState } from './trains.ts'
+import { alongsidePoint, carOffsets, decodeTrains, encodeTrains, newTrains, placeTrain, roadClear, stepTrains, tailClear, type TrainsState } from './trains.ts'
 import { blockedAt, checkRadius, makeTrainCtx } from './trainWorld.ts'
 import { layoutTile } from './props.ts'
 import { isOpen } from './routes.ts'
@@ -63,7 +63,9 @@ export interface Scene {
   /** Q261: the animals this scene shows, forced into a state held in memory (nothing is saved): `herd` = a cow herd grazing a half eaten pasture 50 m ahead, `hunt` = a hungry lion pride 120 m from a deer herd, `fight` = a lion pride and a tiger group 40 m apart, `fish` = the sand fish school present from the start (the scene sails in the dunes). The `animals` start places the ship for the first three. Scenes without this have no animals (the older scenes stay as they were built). */
   animals?: { kind: AnimalSceneKind | 'fish' }
   /** Q260: the trains of this scene (they wander in free sailing; a scene forces its own state, held in memory): `at` = 'runner' (the home village's runner is about 10 s from locking onto the express: a villager waits, a person aboard is bound for that village; the ship starts 45 m from the meeting place) 'obstacle' (the express heads straight for the biggest scattered rock near the world's middle; the ship starts 60 m beside the rock) or 'bump' (the ship is parked, gear 0, on the express's path 150 m ahead of it: trains never yield, the ship is shoved aside). */
-  trains?: { at: 'runner' | 'obstacle' | 'bump' | 'behind' }
+  trains?: { at: 'runner' | 'obstacle' | 'bump' | 'behind' | 'alongside' }
+  /** Q312: the lock-on scenes (with `trains.at: 'alongside'`): train `train`'s car `car` is beside the ship (14 m out on `side`: +1 = the car's left), both at the train's speed (the scene's `speed`); `at`: 'approach' = the ship is free, the prompt is up when it matches (the screenshot hooks lock it), 'locked' = the train menu is up from the first frame. */
+  trainDock?: { train: 0 | 1; car: number; side: 1 | -1; at: 'approach' | 'locked' }
   /** The waypoint the scene starts with, in world metres (held in memory, nothing is saved): the light column / HUD hint / map marks can be looked at without placing one by hand (the highlights, Q297). */
   waypoint?: { x: number; z: number }
   /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
@@ -224,12 +226,20 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'animals', animals: { kind: 'fight' }, gear: 0, speed: 0, script: () => none, seconds: 40 },
   { name: 'sandfish', description: 'Q261: noon, in the dunes at about 12 m/s straight ahead (gear 2): a school of 6-10 sand fish swims in the sand beside the bow and leaps out of it every 2-5 s like dolphins, with a small dust puff each time. With &auto the ship brakes after 15 s and, once it is slower than 4 m/s, the school circles it; after 25 s slower than 2 m/s the school leaves.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', animals: { kind: 'fish' }, gear: 2, speed: 12, time: { at: 'noon' }, script: (t) => (t > 15 ? { steer: 0, gearDelta: 0, brake: 1 } : none), seconds: 40 },
-  { name: 'train-runner', description: 'Q260: noon, 45 m from the place where a village runner (a small fast ship) meets a train, facing it, gear 0. Trains have NO fixed route: an express (a bullet train) and a freight wander the map on a whim at a constant 14 m/s, never stopping, steering round everything solid, riding the dunes, and they broadcast where they will be for the next three game hours (60 s) so that boats can meet them. Here the home village\'s runner has read the express\'s schedule: it sails out, chases the train, runs alongside it for 7 s while people hop between the runner and the train (a villager hops onto the train, the person aboard bound for this village hops onto the runner), peels away and sails back to the pier. About 10 s in the runner closes on the train; the transfer runs from about 12 s. Steer the camera round.',
+  { name: 'train-runner', description: 'Q260: noon, 45 m from the place where a village runner (a small fast ship) meets a train, facing it, gear 0. Trains have NO fixed route: an express (a tug pulling houseboats with ferries between them, Q317) and a freight (cargo ships) wander the map on a whim at a constant 14 m/s, never stopping, steering round everything solid, riding the dunes, and they broadcast where they will be for the next three game hours (60 s) so that boats can meet them. Here the home village\'s runner has read the express\'s schedule: it sails out, chases the train, runs alongside it for 7 s while people hop between the runner and the train (a villager hops onto the train, the person aboard bound for this village hops onto the runner), peels away and sails back to the pier. About 10 s in the runner closes on the train; the transfer runs from about 12 s. Steer the camera round.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'runner' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
   { name: 'train-obstacle', description: 'Q260: noon, 60 m beside the biggest scattered rock formation near the world\'s middle (a scaled-up rock: solid, with a mound), facing it, gear 0. The express starts 260 m away heading straight at it with its whim on the far side: it looks ahead along its path (the whole body width) against every solid thing, steers round the rock early at its limited turn rate, and carries on, the cars following the head\'s trail round the bend. Trains are not solid for the ship (keep clear).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'obstacle' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
   { name: 'train-bump', description: 'Q260: noon, your ship is parked (gear 0) in a clear stretch of desert facing an express that comes straight at it from 150 m away at 14 m/s. The trains are SOLID for the ship now (a few circles per car, like the traders\' hulls) but they never slow, stop or yield: when it arrives you get the usual hit (rumble, thump) and are shoved aside and slid along the cars, never trapped or crushed. Steer out of the way, or let it come. The two trains also steer clear of each other.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'bump' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 30 },
+  { name: 'train-dock-approach', description: 'Q312: noon, your ship rides 14 m beside car 2 of the express (the second car: a houseboat) at the train\'s speed and heading, in a clear stretch of desert. Keep matching it (the throttle) and the prompt "Hold to come alongside The Silver Express" shows (touch: the TRAIN button); if you are off in speed (4 m/s) or heading (35 degrees) it says to match them, if you are ahead of or behind the car it says to draw up alongside. HOLD Interact (Cross / E / Enter) about 2 s: the letterbox bars slide in, the ship is carried to 6.6 m from the car on an eased path (Circle / Backspace / SKIP skips it) and locks on: the world FREEZES and the train menu shows (Talk / Passengers / Trade say soon; Undock leaves; mouse, touch, D-pad and arrows all work, Circle / Backspace / Esc go to Undock). Undock plays 2.5 s out to about 13 m and gives the ship back at the train\'s speed.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'alongside' }, trainDock: { train: 0, car: 1, side: 1, at: 'approach' }, gear: 0, speed: 14, time: { at: 'noon' }, script: () => none, seconds: 60 },
+  { name: 'train-dock-freight', description: 'Q312: the same lock-on beside car 3 of the freight (a cargo ship with containers), on the car\'s right side: the freight\'s menu is Trade / Cargo / Talk (all soon) and Undock. See train-dock-approach for the controls.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'alongside' }, trainDock: { train: 1, car: 2, side: -1, at: 'approach' }, gear: 0, speed: 14, time: { at: 'noon' }, script: () => none, seconds: 60 },
+  { name: 'train-dock-menu', description: 'Q312: locked beside car 2 of the express with the train menu up from the first frame (the world is frozen: the train, the sand and the sky hold still): D-pad / arrows / mouse select, Cross / Enter / click choose, Circle / Backspace / Esc jump to Undock, tap on touch.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'alongside' }, trainDock: { train: 0, car: 1, side: 1, at: 'locked' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 60 },
+  { name: 'train-undock', description: 'Q312: locked beside the express; the screenshot / test hook (or Undock in the menu) plays the undocking: 2.5 s out to about 13 m beside the car (the world runs again), then the ship is yours again at the train\'s speed with a little outward drift.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'alongside' }, trainDock: { train: 0, car: 1, side: -1, at: 'locked' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 60 },
   { name: 'runner-behind', description: 'Q316: noon, 60 m off the home harbour, facing the village, gear 0. The express passes on the LAND side of the village (about 150 m behind its wall) while the runner at the pier has a villager waiting: it never sails through the village to meet it. It reverses out of its berth, goes out along the harbour lane and round the whole village (or stays docked when the way round is too long), never over a pier, a wall or a rock.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'behind' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
   { name: 'train-night', description: 'Q260 with Q235: midnight at the same meeting place in dust 0.6: the headlights of the express (a bright pair at the leading end, a dim pair at the other) glow through the haze and the runner\'s lamps with them, 45 m away, gear 0; the transfer happens as in train-runner.',
@@ -290,9 +300,11 @@ function bigRock(scene: Scene): { x: number; z: number; r: number } | undefined 
   return best
 }
 
+/** How far to the side of the village's harbour axis the express's start is tried (m, in this order: the first with a clear tail behind it; the Q317 consists are 80-90 m long, so the first one is not always clear). */
+const LATERALS = [330, 300, 270, 360]
 /** Builds a `trains` scene once (cached): the state held in memory, where it looks, and which way the ship stands off. 'runner': the express passes the home village at 150 m, the runner books it, and the state 10 s before it locks on is kept. 'obstacle': the express starts 260 m from the big rock heading straight at it. */
 function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
-  const key = `${scene.seed}:${scene.trains?.at}`, hit = trainInfoCache.get(key)
+  const key = `${scene.seed}:${scene.trains?.at}:${scene.trainDock?.train ?? ''}:${scene.trainDock?.car ?? ''}:${scene.trainDock?.side ?? ''}`, hit = trainInfoCache.get(key)
   if (hit) return hit
   if (!scene.trains) return undefined
   const world = getWorld(scene.seed), ctx = makeTrainCtx(world), st = newTrains(ctx), R = checkRadius(), ex = st.trains[0]!
@@ -307,6 +319,23 @@ function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
       placeTrain(ctx, ex, gx + Math.sin(h) * 150, gz + Math.cos(h) * 150, h, 500) // the express 150 m behind the spot, heading at it
       info = { state: st, focus: { x: gx, z: gz, r: 0 }, away: { x: 0, z: 0 }, heading: h + Math.PI }
     }
+  } else if (scene.trains.at === 'alongside' && scene.trainDock) { // Q312: car `car` of train `train` beside the ship on a clear stretch, the other train far away
+    const td = scene.trainDock, tr = st.trains[td.train]!, other = st.trains[1 - td.train]!, off = carOffsets(tr.kind)[td.car]!.off, R2 = R + 6
+    for (let gx = -450; gx <= 450 && !info; gx += 50) for (let gz = -450; gz <= 450 && !info; gz += 50) for (let k = 0; k < 8 && !info; k++) {
+      const h = k * Math.PI / 4, fx = -Math.sin(h), fz = -Math.cos(h), nx = -fz, nz = fx
+      let ok = true
+      for (let d = -150; d <= 260 && ok; d += 10) if (blockedAt(ctx, gx + fx * d, gz + fz * d, R2)) ok = false
+      for (let d = -40; d <= 40 && ok; d += 10) if (blockedAt(ctx, gx + fx * d + nx * td.side * 14, gz + fz * d + nz * td.side * 14, R + 2)) ok = false
+      if (!ok) continue
+      placeTrain(ctx, tr, gx + fx * off, gz + fz * off, h, 700) // the head `off` m ahead of the car's middle: the car's middle is at (gx, gz)
+      info = { state: st, focus: { x: gx + nx * td.side * 14, z: gz + nz * td.side * 14, r: 0 }, away: { x: 0, z: 0 }, heading: h }
+    }
+    if (!info) return undefined
+    for (let gx = -450; gx <= 450; gx += 50) for (let gz = -450; gz <= 450; gz += 50) for (let k = 0; k < 4; k++) { // the other train 500+ m away (not 'busy')
+      if (Math.hypot(other.x - info.focus.x, other.z - info.focus.z) > 500) break
+      const h = k * Math.PI / 2
+      if (Math.hypot(gx - info.focus.x, gz - info.focus.z) > 520 && roadClear(ctx, gx, gz, h)) placeTrain(ctx, other, gx, gz, h, 700)
+    }
   } else if (scene.trains.at === 'obstacle') {
     const rock = bigRock(scene)
     if (!rock) return undefined
@@ -318,9 +347,9 @@ function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
     }
   } else if (scene.trains.at === 'behind') { // Q316: the express passes on the LAND side of the home village (150 m behind it), its runner waiting with a villager and a rider bound for the village; the player 60 m off the harbour, facing in
     const home = placeVillages(scene.seed)[0]!, [hx, hz] = home.harbor, px = -hz, pz = hx, v0 = getWorld(scene.seed).villages[0]!.village
-    for (const dist of [150, 190, 120, 230]) for (const sign of [1, -1]) {
+    for (const lat of LATERALS) for (const dist of [150, 190, 120, 230]) for (const sign of [1, -1]) {
       if (info) break
-      const sx = home.cx - hx * dist - px * sign * 330, sz = home.cz - hz * dist - pz * sign * 330, hh = Math.atan2(-px * sign, -pz * sign)
+      const sx = home.cx - hx * dist - px * sign * lat, sz = home.cz - hz * dist - pz * sign * lat, hh = Math.atan2(-px * sign, -pz * sign)
       if (blockedAt(ctx, sx, sz, R) || !tailClear(ctx, sx, sz, hh)) continue
       placeTrain(ctx, ex, sx, sz, hh, 700)
       st.runners[0]!.wait = 1
@@ -331,9 +360,9 @@ function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
     if (!info) return undefined
   } else {
     const home = placeVillages(scene.seed)[0]!, [hx, hz] = home.harbor, px = -hz, pz = hx
-    for (const dist of [150, 190, 120, 230]) for (const sign of [1, -1]) {
+    for (const lat of LATERALS) for (const dist of [150, 190, 120, 230]) for (const sign of [1, -1]) {
       if (info) break
-      const sx = home.cx + hx * dist - px * sign * 330, sz = home.cz + hz * dist - pz * sign * 330
+      const sx = home.cx + hx * dist - px * sign * lat, sz = home.cz + hz * dist - pz * sign * lat
       const hh = Math.atan2(-px * sign, -pz * sign)
       if (blockedAt(ctx, sx, sz, R) || !tailClear(ctx, sx, sz, hh)) continue
       placeTrain(ctx, ex, sx, sz, hh, 700)

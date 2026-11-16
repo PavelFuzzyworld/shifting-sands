@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockingBerths, clearOfShips, dockFrame, feasibilityJob, lanePoint, newRun, offerDock, pathClear, planDocking, planEnd, planUndocking, poseClearOfShips, stepRun, TRADE_REACH, yieldBlocked, type DockPlan, type PathLeg } from '../src/sim/autodock.ts'
+import { blockingBerths, clearOfShips, dockFrame, feasibilityJob, lanePoint, newRun, offerDock, hullAt, pathClear, planDocking, planEnd, planUndocking, poseClear, poseClearOfShips, stepRun, TRADE_REACH, yieldBlocked, type DockPlan, type PathLeg } from '../src/sim/autodock.ts'
 import { chained, type ColliderHash } from '../src/sim/collision.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
@@ -296,5 +296,18 @@ describe('the dock scenes (Q302)', () => {
     const ship = { x: s.x, z: s.z, vx: 0, vz: 0 }
     expect(offerDock(vil, ship, (vi) => berthClaims(tr, w.routes, vi))).toMatchObject({ vi: 1, slot: 1 })
     expect(offerDock(vil, ship, () => new Set())).toMatchObject({ vi: 1, slot: 0 })
+  })
+})
+
+describe('poseClear (Q312): the body of pathClear\'s loop', () => {
+  it('pathClear is poseClear at every sample: the same answer along a straight path through a collider and along a clear one', () => {
+    const hash = { cell: 8, cells: new Map(), all: [] } as ColliderHash
+    const open = (s: number) => ({ x: s, z: 0, heading: 0 })
+    expect(poseClear(hash, 1, open(0))).toBe(true)
+    expect(pathClear(hash, 1, open, 30)).toBe(true)
+    const rim = TUNING.world.size / 2 - TUNING.world.rimWidth
+    expect(poseClear(hash, 1, { x: rim + 5, z: 0, heading: 0 })).toBe(false) // (the rim)
+    expect(pathClear(hash, 1, (s) => ({ x: rim - 10 + s, z: 0, heading: 0 }), 30)).toBe(false)
+    expect(hullAt({ x: 10, z: 5, heading: 0 })).toHaveLength(3)
   })
 })

@@ -79,29 +79,32 @@ export interface DockPlan {
 export type PlanFail = 'blocked' | 'tooLong'
 
 /** The centres of the three hull circles of a ship at `p`. */
-function hullAt(p: Pose): [number, number][] {
+export function hullAt(p: Pose): [number, number][] {
   const [fx, fz] = forward(p.heading), sp = TUNING.collision.hullSpacing
   return [sp, 0, -sp].map((o): [number, number] => [p.x + fx * o, p.z + fz * o])
 }
 
-/** Is the hull clear along a path of `length` m? Every `sample` m (and at the end) each hull circle must keep `clearance` m from every static collider (ships are ignored: they are yielded to at run time; palms are solid: the autopilot is slow), and no centre may be in the world's rim. */
-export function pathClear(hash: ColliderHash | undefined, seed: number, pose: (s: number) => Pose, length: number): boolean {
+/** Is the hull at `p` clear of the world's rim and of every static collider (the body of `pathClear`'s loop; ships are ignored, palms are solid, buried rocks do not count)? */
+export function poseClear(hash: ColliderHash | undefined, seed: number, p: Pose): boolean {
   const D = TUNING.dock, C = TUNING.collision, lim = TUNING.world.size / 2 - TUNING.world.rimWidth
-  const n = Math.max(1, Math.ceil(length / D.sample - 1e-9))
-  for (let i = 0; i <= n; i++) {
-    const p = pose(Math.min(length, (i / n) * length))
-    for (const [cx, cz] of hullAt(p)) {
-      if (Math.max(Math.abs(cx), Math.abs(cz)) > lim) return false
-      if (!hash) continue
-      for (const o of nearby(hash, cx, cz, C.hullRadius + D.clearance + 4)) {
-        if (o.kind === 'ship') continue
-        const rr = C.hullRadius + o.r + D.clearance
-        if ((cx - o.x) ** 2 + (cz - o.z) ** 2 >= rr * rr) continue
-        if (buried(o, (x, z) => heightAt(seed, x, z), cx, cz)) continue
-        return false
-      }
+  for (const [cx, cz] of hullAt(p)) {
+    if (Math.max(Math.abs(cx), Math.abs(cz)) > lim) return false
+    if (!hash) continue
+    for (const o of nearby(hash, cx, cz, C.hullRadius + D.clearance + 4)) {
+      if (o.kind === 'ship') continue
+      const rr = C.hullRadius + o.r + D.clearance
+      if ((cx - o.x) ** 2 + (cz - o.z) ** 2 >= rr * rr) continue
+      if (buried(o, (x, z) => heightAt(seed, x, z), cx, cz)) continue
+      return false
     }
   }
+  return true
+}
+
+/** Is the hull clear along a path of `length` m? Every `sample` m (and at the end) each hull circle must keep `clearance` m from every static collider (ships are ignored: they are yielded to at run time; palms are solid: the autopilot is slow), and no centre may be in the world's rim. */
+export function pathClear(hash: ColliderHash | undefined, seed: number, pose: (s: number) => Pose, length: number): boolean {
+  const n = Math.max(1, Math.ceil(length / TUNING.dock.sample - 1e-9))
+  for (let i = 0; i <= n; i++) if (!poseClear(hash, seed, pose(Math.min(length, (i / n) * length)))) return false
   return true
 }
 

@@ -27,7 +27,7 @@ export interface TrafficView {
 
 /** Container colours (multiplied with the texture: muted, so they read as painted steel). */
 const CONTAINER_TINTS = [new Color(1, 1, 1), new Color(1, 0.55, 0.45), new Color(0.55, 0.75, 1), new Color(0.65, 1, 0.65), new Color(1, 0.9, 0.5), new Color(0.85, 0.65, 1)]
-const containerTint = (id: number | string): Color => {
+export const containerTint = (id: number | string): Color => {
   const key = String(id)
   let h = 0
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
@@ -49,6 +49,14 @@ export function setNightLevel(level: number): void {
   if (level === nightLevel) return
   nightLevel = level
   for (const f of nightAppliers) f()
+}
+
+/** Registers a callback for the lantern level (called at once with the present one, and on every change); returns the function that removes it (the trains' view lights its houseboats' windows with it, Q317). */
+export function onNightLevel(f: (level: number) => void): () => void {
+  const g = (): void => f(nightLevel)
+  nightAppliers.add(g)
+  g()
+  return () => { nightAppliers.delete(g) }
 }
 
 const posTmp = vec3(), rotTmp = vec3(), scaleTmp = vec3()

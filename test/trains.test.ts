@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { getWorld } from '../src/sim/world.ts'
-import { CONSISTS, TRAIN_MODELS, alongsidePoint, bodyPoint, carLength, carOffsets, carPoses, census, decodeTrains, encodeTrains, interceptTime, nearestTrain, newTrains, personPoses, planDots, runnerDock, runnerPoses, stepTrains, trainGlows, trainLength, trainMarks, trainStats, trainVessels, trainsKey, type TrainsState } from '../src/sim/trains.ts'
+import { CONSISTS, FERRIES, carFrame, futureCarFrame, trainColliders, RUNNER_HULL, TRAIN_MODELS, carHalfWidth, alongsidePoint, bodyPoint, carLength, carOffsets, carPoses, census, decodeTrains, encodeTrains, interceptTime, nearestTrain, newTrains, personPoses, planDots, runnerDock, runnerPoses, setFerry, stepTrains, trainGlows, trainLength, trainMarks, trainStats, trainVessels, trainsKey, type TrainsState } from '../src/sim/trains.ts'
 import { makeTrainCtx } from '../src/sim/trainWorld.ts'
+import { HULLS } from '../src/sim/hulls.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { newExplored, reveal } from '../src/sim/explored.ts'
 import { heightAt } from '../src/sim/terrain.ts'
@@ -24,8 +25,20 @@ describe('trains: the consists', () => {
       for (let i = 1; i < o.length; i++) expect(o[i]!.off - o[i - 1]!.off).toBeCloseTo((o[i - 1]!.len + o[i]!.len) / 2 + TUNING.trains.carGap, 9)
       expect(o[o.length - 1]!.off + o[o.length - 1]!.len / 2).toBeCloseTo(trainLength(kind), 9)
     }
-    expect(carLength('train/train-electric-bullet-a')).toBeCloseTo(2.799 * TUNING.trains.scale, 2)
+    expect(carLength(CONSISTS.passenger[1]!)).toBeCloseTo(MODEL_FOOTPRINTS['water/boat-house-a']!.size[2] * 2, 6)
     expect(CONSISTS.cargo[CONSISTS.cargo.length - 1]!.flip).toBe(true)
+    // Q317: the boats: houseboats (all four kinds) with ferries between them in the express, a tug leading each train, cargo hulls in the freight
+    const ex = CONSISTS.passenger.map((c) => c.model)
+    expect(ex[0]).toMatch(/boat-tug/)
+    expect(ex.filter((m) => m.startsWith('water/boat-house-')).length).toBeGreaterThanOrEqual(4)
+    expect(new Set(ex.filter((m) => m.startsWith('water/boat-house-'))).size).toBeGreaterThanOrEqual(3)
+    for (let i = 1; i < ex.length - 1; i++) if (!ex[i]!.includes('boat-house')) expect(ex[i - 1]).toMatch(/boat-house|boat-tug/) // (a ferry always follows a houseboat or the tug)
+    expect(CONSISTS.cargo.map((c) => c.model).filter((m) => m.includes('ship-cargo')).length).toBeGreaterThanOrEqual(3)
+    // every hull (and both ferry candidates) is no wider than the discs the steering and the other train's avoid stand for (BODY_R 2.8 m), and the runners' side offset clears the widest hull by >= 3 m (runner hull half width + 3)
+    for (const c of [...CONSISTS.passenger, ...CONSISTS.cargo, FERRIES.liner, FERRIES.deck]) { expect(carHalfWidth(c), c.model).toBeLessThanOrEqual(2.75); expect(carLength(c), c.model).toBeGreaterThan(8); expect(carLength(c), c.model).toBeLessThan(14) }
+    const runnerHw = MODEL_FOOTPRINTS[HULLS[RUNNER_HULL].model]!.size[0] / 2 * HULLS[RUNNER_HULL].scale
+    expect(TUNING.trains.side - Math.max(...[...CONSISTS.passenger, ...CONSISTS.cargo].map(carHalfWidth)) - runnerHw).toBeGreaterThanOrEqual(3)
+    expect(TUNING.trains.carGap).toBeGreaterThanOrEqual(2) // (a rope and a buoy fit between two hulls)
   })
 })
 
@@ -41,7 +54,7 @@ describe('trains: they never stop', () => {
     for (let i = 0; i < 100; i++) stepTrains(st, ctx, 0)
     expect(JSON.stringify(encodeTrains(st))).toBe(before)
   })
-  it('the cars follow the head\'s trail: each car\'s middle is on the trail at its offset, stands at the ground height, and the nose car and the far-end car face opposite ways', () => {
+  it('the cars follow the head\'s trail: each car\'s middle is on the trail at its offset, stands at the ground height, and every car faces along the trail (only the freight\'s tail tug is turned round, pushing)', () => {
     const st = newTrains(ctx)
     run(st, 20)
     const poses = carPoses(st, 1)
@@ -51,10 +64,49 @@ describe('trains: they never stop', () => {
       expect(Math.hypot(q.x - p.x, q.z - p.z), `${q.model} ${q.car}`).toBeLessThan(1e-6)
       expect(Math.abs(q.y - heightAt(1, p.x, p.z)), `${q.model} rides the ground`).toBeLessThan(4)
     }
-    const a = poses.find((q) => q.train === 0 && q.car === 0)!, d = poses.find((q) => q.train === 0 && q.car === 3)!
-    expect(Math.cos(a.rotY - d.rotY)).toBeGreaterThan(-1.01) // (flipped end car: same line of travel, nose the other way)
+    const a = poses.find((q) => q.train === 0 && q.car === 0)!, d = poses.find((q) => q.train === 0 && q.car === CONSISTS.passenger.length - 1)!
+    for (const q of poses) { // (the drawn heading is the trail's direction there, or its opposite for a flipped car: the line of travel is the same)
+      const align = Math.abs(Math.cos(q.rotY - Math.atan2(q.fx, q.fz)))
+      expect(align, `${q.model} ${q.car} lies along the trail`).toBeGreaterThan(0.99)
+    }
+    expect(poses.filter((q) => q.flip).map((q) => `${q.train}:${q.car}`)).toEqual([`1:${CONSISTS.cargo.length - 1}`])
     expect(Math.hypot(a.x - d.x, a.z - d.z)).toBeGreaterThan(trainLength('passenger') * 0.5)
   })
+  it('the deck ferry (?ferry=deck, setFerry): the express\'s ferries change, the rest does not, every car stays within the discs\' width, and the offsets stay laid end to end', () => {
+    const before = CONSISTS.passenger.map((c) => c.model), len = trainLength('passenger')
+    try {
+      setFerry('deck')
+      const after = CONSISTS.passenger.map((c) => c.model)
+      expect(after).not.toEqual(before)
+      expect(after.filter((m) => m === FERRIES.deck.model)).toHaveLength(before.filter((m) => m === FERRIES.liner.model).length)
+      after.forEach((m, i) => { if (before[i] !== FERRIES.liner.model) expect(m).toBe(before[i]) })
+      for (const c of CONSISTS.passenger) expect(carHalfWidth(c), c.model).toBeLessThanOrEqual(2.75)
+      const o = carOffsets('passenger')
+      expect(o).toHaveLength(before.length)
+      expect(o[o.length - 1]!.off + o[o.length - 1]!.len / 2).toBeCloseTo(trainLength('passenger'), 9)
+      expect(trainLength('passenger')).not.toBeCloseTo(len, 3)
+      expect(carPoses(newTrains(ctx), 1).filter((q) => q.train === 0).map((q) => q.model)).toEqual(after)
+    } finally { setFerry('liner') }
+    expect(CONSISTS.passenger.map((c) => c.model)).toEqual(before)
+  })
+  it('a transfer hop stays short (Q317): the door is the car nearest the middle, where the runner lies, for both trains: no passenger flies along the train', () => {
+    const st = newTrains(ctx)
+    let hops = 0, far = 0
+    runUntil(st, 900, () => hops > 600, () => {
+      for (const r of st.runners) {
+        if (r.ph !== 3) continue
+        const poses = personPoses(st, 1, 0)
+        st.pass.forEach((p) => {
+          if (p.loc !== 3 || p.at !== r.vi || p.d > 0 || (p.to !== 2 && !(p.to === 1 && r.ph === 3))) return
+          const q = poses.find((o) => o.key === `rails:${st.pass.indexOf(p)}`)
+          if (!q) return
+          hops++; far = Math.max(far, Math.hypot(q.x - r.x, q.z - r.z))
+        })
+      }
+    })
+    expect(hops).toBeGreaterThan(0)
+    expect(far).toBeLessThanOrEqual(11) // (7 m of door side + up to half a car along: the old car-1 door was 22-29 m off)
+  }, 120000)
   it('the nearest train, the glows, the maps\' marks and schedule dots (explored trains only), the vessels and the debug line', () => {
     const st = newTrains(ctx)
     run(st, 5) // (the first plan takes 3 s)
@@ -216,5 +268,42 @@ describe('trains: the scenes', () => {
   it('train-obstacle: the express starts 260 m from the big rock, heading at it', () => {
     const st = sceneTrains(sceneByName('train-obstacle')!)!
     expect(st.trains[0]!.trail.length).toBeGreaterThan(10)
+  })
+})
+
+describe('trains: the car frame (Q312)', () => {
+  it('carFrame is the drawn car\'s frame: its middle, the direction of travel as carPoses draws it, the heading of that direction; futureCarFrame at tau 0 is the same and moves the car along the trail / the head\'s arc', () => {
+    const st = newTrains(ctx)
+    run(st, 20)
+    const poses = carPoses(st, 1)
+    for (let ti = 0; ti < 2; ti++) for (let ci = 0; ci < CONSISTS[st.trains[ti]!.kind].length; ci++) {
+      const f = carFrame(st.trains[ti]!, ci), q = poses.find((p) => p.train === ti && p.car === ci)!
+      expect(f.x).toBeCloseTo(q.x, 6); expect(f.z).toBeCloseTo(q.z, 6); expect(f.dx).toBeCloseTo(q.fx, 6); expect(f.dz).toBeCloseTo(q.fz, 6)
+      expect(Math.hypot(f.dx, f.dz)).toBeCloseTo(1, 9); expect(-Math.sin(f.h)).toBeCloseTo(f.dx, 9); expect(-Math.cos(f.h)).toBeCloseTo(f.dz, 9)
+      const g = futureCarFrame(st.trains[ti]!, ci, 0)
+      expect(Math.hypot(g.x - f.x, g.z - f.z)).toBeLessThan(1e-6)
+    }
+  })
+  it('futureCarFrame predicts the real thing: the car 1.5 s later is where futureCarFrame said (within a few metres while the steering holds), on the laid trail exactly for the cars behind', () => {
+    const st = newTrains(ctx)
+    run(st, 25)
+    const t = st.trains[0]!, tau = 1.5, ci = 4
+    const guess = futureCarFrame(t, ci, tau)
+    const turning = Math.abs(t.omega)
+    for (let i = 0; i < tau * 60; i++) stepTrains(st, ctx, 1 / 60)
+    const real = carFrame(st.trains[0]!, ci)
+    expect(Math.hypot(real.x - guess.x, real.z - guess.z)).toBeLessThan(turning > 0.2 ? 8 : 3)
+  })
+  it('trainColliders marks every circle with its train (owner train0 / train1), still when frozen; trainVessels(moving = false) has no velocity', () => {
+    const st = newTrains(ctx)
+    run(st, 5)
+    const t = st.trains[0]!, out: import('../src/sim/collision.ts').Collider[] = []
+    expect(trainColliders(st, t.x, t.z, out)).toBeGreaterThan(5)
+    expect(out.every((c) => c.owner === 'train0' || c.owner === 'train1')).toBe(true); expect(out.some((c) => c.owner === 'train0')).toBe(true)
+    const still: import('../src/sim/collision.ts').Collider[] = []
+    trainColliders(st, t.x, t.z, still, false)
+    expect(still.every((c) => c.vx === 0 && c.vz === 0)).toBe(true)
+    const vs = trainVessels(st, 1, t.x, t.z), vf = trainVessels(st, 1, t.x, t.z, false)
+    expect(vs.length).toBe(vf.length); expect(vs.some((v) => v.vx !== 0 || v.vz !== 0)).toBe(true); expect(vf.every((v) => v.vx === 0 && v.vz === 0)).toBe(true)
   })
 })

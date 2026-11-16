@@ -43,3 +43,19 @@ describe('freeze control', () => {
     expect(decide(frame({ held: ['debug', 'scrubFwd'], pressed: ['freeze', 'interact'] }))).toMatchObject({ toggleFreeze: true, scrub: 1, interact: false })
   })
 })
+
+describe('the train menu freezes the world (Q312)', () => {
+  it('the menu flag gives the world a zero step like the debug toggle; the two are independent; the village menu never sets it', () => {
+    const s = newFreeze()
+    expect(s.menu).toBe(false)
+    s.menu = true
+    expect(worldDt(s, 1 / 60)).toBe(0)
+    s.menu = false; s.frozen = true
+    expect(worldDt(s, 1 / 60)).toBe(0)
+    s.menu = true; s.frozen = false
+    expect(worldDt(s, 1 / 60)).toBe(0)
+    s.menu = false
+    expect(worldDt(s, 1 / 60)).toBe(1 / 60)
+    expect(toggleFreeze(s)).toBe(true); expect(s.menu).toBe(false) // (the debug toggle leaves the menu flag alone)
+  })
+})

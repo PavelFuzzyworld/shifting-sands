@@ -1,6 +1,8 @@
 // Why a dock offer can or cannot be used right now (Pavel's report 2026-11-15: 'Hold to dock' showed while the hold could not start; say WHY NOT instead). Pure: no engine, no DOM.
 //   DockOffer.state 'ok' | 'tooFast' (autodock.ts offerDock), 'taken' (every dock in range is claimed by a trader: offerDock), 'busy' (a boarding / landing walk) and 'noPath' (planDocking fails here: this file).
 import type { DockTextId } from '../content/dock.ts'
+import type { TrainTextId } from '../content/trains.ts'
+import type { TrainOfferState } from './trainDock.ts'
 import type { DockOffer } from './autodock.ts'
 import { TUNING } from './tuning.ts'
 
@@ -14,6 +16,18 @@ export function dockHint(o: Pick<DockOffer, 'state' | 'dist'>): DockTextId {
     case 'noPath': return o.dist < TUNING.dock.turnOut[0]! ? 'noPathClose' : 'noPath'
   }
 }
+
+/** The text id for a train offer (Q312): 'hold' only when the lock-on can really start now; otherwise the reason (never a false 'Hold to come alongside'). */
+export function trainHint(state: TrainOfferState): TrainTextId {
+  switch (state) {
+    case 'ok': return 'hold'
+    case 'match': return 'match'
+    case 'side': return 'side'
+    case 'busy': return 'busy'
+  }
+}
+/** Does the player see 'Hold to come alongside' (with the ring and the hold glyph)? Only for 'ok'. */
+export const canHoldTrain = (o: { state: TrainOfferState } | undefined): boolean => o?.state === 'ok'
 
 /** Does the player see 'Hold to dock' (with the ring and the hold glyph)? Only for 'ok'. */
 export const canHoldDock = (o: Pick<DockOffer, 'state'> | undefined): boolean => o?.state === 'ok'

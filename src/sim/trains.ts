@@ -1,6 +1,6 @@
 // The trains of the Ridge Line (Q260; Pavel's final design) and the runners that serve them.
 //
-// There is NO fixed route and no stations. An express (the Kenney bullet train: a nose car at each end, two middle cars) and a freight (a diesel at each end, four wagons) are FREE-STEERING simulated agents that
+// There is NO fixed route and no stations. An express (Q317: a tug at its head pulling houseboats with ferries between them, the watercraft pack's boats linked by ropes) and a freight (a tug at each end, cargo ships and a tow barge with containers and piles) are FREE-STEERING simulated agents that
 // wander the map ON A WHIM: each picks its next destination from a seeded, saved rng (a village, a landmark or a random open spot), steers toward it at a constant `cruise` m/s with a limited turn rate
 // (never stopping, slowing or reversing), and avoids EVERYTHING solid with a look-ahead (src/sim/trainWorld.ts: the world's and the props' colliders, islands, outcrops, forests, rifts, villages, steep
 // ground). The head leads along a path; the cars follow the TRAIL the head laid (a long train bends round curves, it is not a rigid line), which also suits a train that rings a village (Q295, backlog).
@@ -31,26 +31,48 @@ import { isOpen } from './routes.ts'
 
 export type TrainKind = 'passenger' | 'cargo'
 
-/** A car of a consist: the model (a catalog name) and whether its nose (model +Z) points the other way (the far end of the express, the second diesel). Car 0 leads. */
-export interface Car { model: string; flip: boolean }
-export const CONSISTS: Readonly<Record<TrainKind, readonly Car[]>> = {
-  passenger: [{ model: 'train/train-electric-bullet-a', flip: false }, { model: 'train/train-electric-bullet-b', flip: false }, { model: 'train/train-electric-bullet-b', flip: false }, { model: 'train/train-electric-bullet-a', flip: true }],
-  cargo: [{ model: 'train/train-diesel-a', flip: false }, { model: 'train/train-carriage-container-red', flip: false }, { model: 'train/train-carriage-container-green', flip: false }, { model: 'train/train-carriage-wood', flip: false }, { model: 'train/train-carriage-tank', flip: false }, { model: 'train/train-diesel-a', flip: true }],
+/** A load carried on a car's deck (Q317): a model of the watercraft pack, `bow` m toward the bow from the hull's middle, `up` m above the keel (both in metres of the drawn hull), at `scale`. Several loads of one kind are tinted by their index. */
+export interface Load { model: string; bow: number; up: number; scale: number; tint?: number }
+/** A car of a consist (Q317, Pavel 2026-11-15: the trains are boats): the watercraft-pack hull (a catalog name), its own drawn `scale`, whether its bow (model +Z) points the other way (a tail tug pushing), the deck loads, the height of the coupling lug above the keel (m) and the height of the headlight (m). Car 0 leads. */
+export interface Car { model: string; flip: boolean; scale: number; loads: readonly Load[]; hitch: number; lampUp: number }
+const car = (model: string, scale: number, o: { flip?: boolean; loads?: readonly Load[]; hitch?: number; lampUp?: number } = {}): Car => ({ model: `water/${model}`, flip: o.flip ?? false, scale, loads: o.loads ?? [], hitch: o.hitch ?? 1.1, lampUp: o.lampUp ?? 3 })
+/** Drawn scales (the pack's boats are 1.8-5 m wide; the old train cars were 10.4-11.2 m long, 5.3-5.5 m wide, and the collision and steering numbers assume a car no wider than BODY_R = 2.8 m half width). */
+const HOUSE = 2, TUG = 3, CARGO = 1.25, TOW = 1.8
+const house = (v: 'a' | 'b' | 'c' | 'd'): Car => car(`boat-house-${v}`, HOUSE, { lampUp: 2.6 })
+/** The ferry candidates between the houseboats (the pack has no 'ferry' model): `liner` (ship-ocean-liner-small, a passenger steamer with two funnels: the default) and `deck` (ship-cargo-c, an open deck with a cabin). `?ferry=deck` picks the other (setFerry). */
+export const FERRIES = { liner: car('ship-ocean-liner-small', 0.9, { lampUp: 4, hitch: 1.4 }), deck: car('ship-cargo-c', CARGO, { lampUp: 3, hitch: 1.4 }) } as const
+/** The consists: the express = a tug at its head, houseboats of varied a-d and a ferry between them (a fixed varied pattern); the freight = a tug at each end and cargo ships and a tow barge with their loads of containers and piles. */
+export const CONSISTS: Record<TrainKind, Car[]> = {
+  passenger: [car('boat-tug-a', TUG, { lampUp: 3.5 }), house('a'), FERRIES.liner, house('c'), house('d'), FERRIES.liner, house('b')],
+  cargo: [
+    car('boat-tug-b', TUG, { lampUp: 3.5 }),
+    car('ship-cargo-a', CARGO, { hitch: 1.4 }),
+    car('ship-cargo-c', CARGO, { hitch: 1.4, loads: [{ model: 'water/cargo-container-b', bow: -4.3, up: 0.8, scale: 1.1, tint: 0 }, { model: 'water/cargo-pile-a', bow: -1.3, up: 0.8, scale: 0.95 }] }),
+    car('ship-cargo-b', CARGO, { hitch: 1.4 }),
+    car('boat-tow-a', TOW, { hitch: 1.2, loads: [{ model: 'water/cargo-container-c', bow: -0.8, up: 1.4, scale: 1.5, tint: 1 }] }),
+    car('boat-tug-c', TUG, { flip: true, lampUp: 3 }),
+  ],
 }
-/** Every model the trains draw (the catalog loads them). */
-export const TRAIN_MODELS: readonly string[] = [...new Set([...CONSISTS.passenger, ...CONSISTS.cargo].map((c) => c.model))]
+/** The collider owner ids of the two trains (built once, not per tick). */
+const TRAIN_OWNER: readonly string[] = ['train0', 'train1']
+/** Picks the ferry between the express's houseboats (the debug / choice flag `?ferry=liner|deck`). */
+export function setFerry(which: keyof typeof FERRIES): void { const f = FERRIES[which]; CONSISTS.passenger.forEach((c, i) => { if (c.model === FERRIES.liner.model || c.model === FERRIES.deck.model) CONSISTS.passenger[i] = f }) }
+/** Every model the trains draw (the catalog loads them): both ferry candidates, the hulls, the loads and the couplings' buoy and rope. */
+export const TRAIN_MODELS: readonly string[] = [...new Set([...CONSISTS.passenger, ...CONSISTS.cargo, FERRIES.liner, FERRIES.deck].flatMap((c) => [c.model, ...c.loads.map((l) => l.model)]).concat(['water/buoy', 'water/cargo-container-a']))]
 
 /** A car's length (m). */
-export const carLength = (model: string): number => MODEL_FOOTPRINTS[model]!.size[2] * TUNING.trains.scale
+export const carLength = (c: Car): number => MODEL_FOOTPRINTS[c.model]!.size[2] * c.scale
+/** A car's half width (m). */
+export const carHalfWidth = (c: Car): number => MODEL_FOOTPRINTS[c.model]!.size[0] / 2 * c.scale
 /** The whole train's length (m, with the gaps between cars). */
-export const trainLength = (kind: TrainKind): number => CONSISTS[kind].reduce((n, c) => n + carLength(c.model), 0) + TUNING.trains.carGap * (CONSISTS[kind].length - 1)
+export const trainLength = (kind: TrainKind): number => CONSISTS[kind].reduce((n, c) => n + carLength(c), 0) + TUNING.trains.carGap * (CONSISTS[kind].length - 1)
 /** Where each car's middle is behind the head (the front of car 0), along the trail. */
-export function carOffsets(kind: TrainKind): { model: string; flip: boolean; off: number; len: number }[] {
+export function carOffsets(kind: TrainKind): { car: Car; model: string; flip: boolean; off: number; len: number; hw: number }[] {
   let at = 0
   return CONSISTS[kind].map((c) => {
-    const len = carLength(c.model), off = at + len / 2
+    const len = carLength(c), off = at + len / 2
     at += len + TUNING.trains.carGap
-    return { model: c.model, flip: c.flip, off, len }
+    return { car: c, model: c.model, flip: c.flip, off, len, hw: carHalfWidth(c) }
   })
 }
 
@@ -218,7 +240,7 @@ function circlesOf(o: Train, predict: number): Circle[] {
   return out
 }
 /** Half the widest car (m): the radius of the discs standing for a train's body. */
-const BODY_R = 2.8
+const BODY_R = 2.8 // (Q317: every hull of the consists is at most 2.7 m half width: test/trains.test.ts)
 const hitsAvoid = (x: number, z: number, R: number): boolean => { for (const c of AVOID) if (Math.hypot(c.x - x, c.z - z) < R + c.r) return true; return false }
 
 const OMEGAS = [-1, -0.7, -0.35, 0, 0.35, 0.7, 1]
@@ -722,7 +744,7 @@ export function census(st: TrainsState): { waiting: number; runner: number; trai
 // ---------- drawing ----------
 
 /** A car's pose on the ground: the middle's place, the ground height there (a little sunk in), and the model's turn (rad, the engine's Euler angles: rotX tips the bow down) from the ground between its two ends: it pitches with the slope along it and follows the trail's direction there. */
-export interface CarPose { x: number; y: number; z: number; rotX: number; rotY: number; model: string; flip: boolean; train: number; car: number; fx: number; fz: number; len: number }
+export interface CarPose { x: number; y: number; z: number; rotX: number; rotY: number; model: string; flip: boolean; train: number; car: number; fx: number; fz: number; len: number; hw: number }
 
 /** The poses of every car of every train (every car rides the terrain: y from `heightAt`; each follows the head's trail). */
 export function carPoses(st: TrainsState, seed: number): CarPose[] {
@@ -732,7 +754,7 @@ export function carPoses(st: TrainsState, seed: number): CarPose[] {
       const h = c.len * 0.4, a = bodyPoint(t, c.off - h), b = bodyPoint(t, c.off + h), m = bodyPoint(t, c.off)
       const ha = heightAt(seed, a.x, a.z), hb = heightAt(seed, b.x, b.z), hm = heightAt(seed, m.x, m.z)
       const dx = a.x - b.x, dz = a.z - b.z, run = Math.hypot(dx, dz) || 1, sg = c.flip ? -1 : 1
-      out.push({ x: m.x, y: Math.max(hm, (ha + hb) / 2) - 0.25 - t.sink * 9, z: m.z, rotX: -Math.atan2((ha - hb) * sg, run), rotY: Math.atan2(dx * sg, dz * sg), model: c.model, flip: c.flip, train: ti, car: ci, fx: dx / run, fz: dz / run, len: c.len })
+      out.push({ x: m.x, y: Math.max(hm, (ha + hb) / 2) - 0.6 - t.sink * 9, z: m.z, rotX: -Math.atan2((ha - hb) * sg, run), rotY: Math.atan2(dx * sg, dz * sg), model: c.model, flip: c.flip, train: ti, car: ci, fx: dx / run, fz: dz / run, len: c.len, hw: c.hw })
     })
   })
   return out
@@ -763,7 +785,10 @@ export function personPoses(st: TrainsState, seed: number, now: number): PersonP
     return crewPlacement(p, { bow, side, up: 0.9, yaw: 0 })
   }
   const trainDoor = (tr: number, r: Runner): { x: number; y: number; z: number } => {
-    const t = st.trains[tr]!, a = bodyPoint(t, carOffsets(t.kind)[1]!.off), s = (K.side - 7) * r.sd // the door side: where the runner runs, 2.5 m out
+    const t = st.trains[tr]!, half = trainLength(t.kind) / 2, cars = carOffsets(t.kind) // the door: the car nearest the train's middle (the runner lies alongside the middle: a hop stays a few metres)
+    let door = cars[0]!.off
+    for (const c of cars) if (Math.abs(c.off - half) < Math.abs(door - half)) door = c.off
+    const a = bodyPoint(t, door), s = (K.side - 7) * r.sd // the door side: where the runner runs, 2.5 m out
     const q = { x: a.x - a.dz * s, z: a.z + a.dx * s }
     return { x: q.x, z: q.z, y: heightAt(seed, q.x, q.z) + 2.2 }
   }
@@ -796,28 +821,64 @@ export function personPoses(st: TrainsState, seed: number, now: number): PersonP
   return out
 }
 
-/** A glow to draw at night: a headlight (a cab end of a train). */
+/** A glow to draw at night: a headlight (the bow lamp of the head, the stern lamp of the last car). */
 export interface TrainGlow { x: number; y: number; z: number; size: number; kind: 'head' }
-/** The cab ends' headlights (the leading end bright, the other dim). */
+/** The ends' headlights (the leading end bright, the other dim), each at the lamp height of the hull there. */
 export function trainGlows(st: TrainsState, seed: number): TrainGlow[] {
   const T = TUNING.trains, out: TrainGlow[] = []
   for (const t of st.trains) {
     if (t.sink > 0.5) continue
-    const front = bodyPoint(t, -0.5), rear = bodyPoint(t, trainLength(t.kind) + 0.5)
-    out.push({ x: front.x, y: heightAt(seed, front.x, front.z) + 3, z: front.z, size: T.headlight, kind: 'head' }, { x: rear.x, y: heightAt(seed, rear.x, rear.z) + 3, z: rear.z, size: T.headlight * 0.35, kind: 'head' })
+    const front = bodyPoint(t, -0.5), rear = bodyPoint(t, trainLength(t.kind) + 0.5), cars = CONSISTS[t.kind]
+    out.push({ x: front.x, y: heightAt(seed, front.x, front.z) + cars[0]!.lampUp, z: front.z, size: T.headlight, kind: 'head' }, { x: rear.x, y: heightAt(seed, rear.x, rear.z) + cars[cars.length - 1]!.lampUp, z: rear.z, size: T.headlight * 0.35, kind: 'head' })
   }
   return out
 }
 
 /** Vessels for the sand spray, wake and furrow code (src/sim/shipFx.ts, sandTrails.ts): every car of a train and every runner within `fxRange` m of (px, pz). Heading as the ship's (forward = (-sin, -cos)). */
-export function trainVessels(st: TrainsState, seed: number, px: number, pz: number): { id: string; x: number; z: number; heading: number; vx: number; vz: number; halfLength: number; halfWidth: number }[] {
+export function trainVessels(st: TrainsState, seed: number, px: number, pz: number, moving = true): { id: string; x: number; z: number; heading: number; vx: number; vz: number; halfLength: number; halfWidth: number }[] {
   const out: { id: string; x: number; z: number; heading: number; vx: number; vz: number; halfLength: number; halfWidth: number }[] = []
   for (const c of carPoses(st, seed)) {
     if (Math.hypot(c.x - px, c.z - pz) > TUNING.trains.fxRange) continue
-    out.push({ id: `train${c.train}:${c.car}`, x: c.x, z: c.z, heading: headingTo(c.fx, c.fz), vx: c.fx * TUNING.trains.cruise, vz: c.fz * TUNING.trains.cruise, halfLength: c.len / 2, halfWidth: MODEL_FOOTPRINTS[c.model]!.size[0] / 2 * TUNING.trains.scale })
+    out.push({ id: `train${c.train}:${c.car}`, x: c.x, z: c.z, heading: headingTo(c.fx, c.fz), vx: moving ? c.fx * TUNING.trains.cruise : 0, vz: moving ? c.fz * TUNING.trains.cruise : 0, halfLength: c.len / 2, halfWidth: c.hw })
   }
   const hull = HULLS[RUNNER_HULL], fp = MODEL_FOOTPRINTS[hull.model]!.size
-  for (const r of st.runners) if (r.v > 0.5 && Math.hypot(r.x - px, r.z - pz) <= TUNING.trains.fxRange) out.push({ id: `run${r.vi}`, x: r.x, z: r.z, heading: r.heading, vx: -Math.sin(r.heading) * r.v, vz: -Math.cos(r.heading) * r.v, halfLength: fp[2] / 2 * hull.scale, halfWidth: fp[0] / 2 * hull.scale })
+  for (const r of st.runners) if (r.v > 0.5 && Math.hypot(r.x - px, r.z - pz) <= TUNING.trains.fxRange) out.push({ id: `run${r.vi}`, x: r.x, z: r.z, heading: r.heading, vx: moving ? -Math.sin(r.heading) * r.v : 0, vz: moving ? -Math.cos(r.heading) * r.v : 0, halfLength: fp[2] / 2 * hull.scale, halfWidth: fp[0] / 2 * hull.scale })
+  return out
+}
+
+// ---------- a car's frame (Q312: the ship locks onto a car) ----------
+
+/** A car's frame: its middle, the direction of travel (dx, dz: the same as the drawn car's, from the ground ahead of and behind it) and the heading that is (sim convention forward = (-sin, -cos)). The outward normal is n = (-dz, dx): the car's LEFT (heading 0: forward is -z, n is +x). */
+export interface CarFrame { x: number; z: number; dx: number; dz: number; h: number }
+const frameOf = (x: number, z: number, dx: number, dz: number): CarFrame => { const l = Math.hypot(dx, dz) || 1; return { x, z, dx: dx / l, dz: dz / l, h: Math.atan2(-dx, -dz) } }
+
+/** The frame of car `ci` of train `t` now (centre and direction as `carPoses` draws it, so a ship in this frame rides on the drawn hull's line). */
+export function carFrame(t: Train, ci: number): CarFrame {
+  const c = carOffsets(t.kind)[ci]!, h = c.len * 0.4, a = bodyPoint(t, c.off - h), b = bodyPoint(t, c.off + h), m = bodyPoint(t, c.off)
+  return frameOf(m.x, m.z, a.x - b.x, a.z - b.z)
+}
+
+/** The point `a` m AHEAD of the head along its present arc (turn rate `omega`), and the direction there. */
+function pointAhead(t: Train, a: number, o: { x: number; z: number; dx: number; dz: number }): void {
+  const k = t.omega / TUNING.trains.cruise
+  if (Math.abs(k) < 1e-9) { o.x = t.x - Math.sin(t.h) * a; o.z = t.z - Math.cos(t.h) * a; o.dx = -Math.sin(t.h); o.dz = -Math.cos(t.h); return }
+  o.x = t.x + (Math.cos(t.h + k * a) - Math.cos(t.h)) / k; o.z = t.z - (Math.sin(t.h + k * a) - Math.sin(t.h)) / k
+  o.dx = -Math.sin(t.h + k * a); o.dz = -Math.cos(t.h + k * a)
+}
+
+/** Where car `ci` will be (frame) in `tau` seconds, the head carrying on along its present arc at cruise: exact on the part of the path already laid as trail, an arc extrapolation beyond the head (a new decision may bend it: the caller re-checks every tick). */
+export function futureCarFrame(t: Train, ci: number, tau: number): CarFrame {
+  const c = carOffsets(t.kind)[ci]!, reach = TUNING.trains.cruise * tau, h = c.len * 0.4
+  const at = (off: number, o: { x: number; z: number; dx: number; dz: number }): void => { const s = off - reach; if (s >= 0) bodyInto(t, s, o); else pointAhead(t, -s, o) }
+  const a = { x: 0, z: 0, dx: 0, dz: 0 }, b = { x: 0, z: 0, dx: 0, dz: 0 }, m = { x: 0, z: 0, dx: 0, dz: 0 }
+  at(c.off - h, a); at(c.off + h, b); at(c.off, m)
+  return frameOf(m.x, m.z, a.x - b.x, a.z - b.z)
+}
+
+/** The discs of car `ci` (the same ones `trainColliders` puts in the hash): [x, z, r] triples. */
+export function carDiscs(t: Train, ci: number): [number, number, number][] {
+  const c = carOffsets(t.kind)[ci]!, r = c.hw * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r))), out: [number, number, number][] = [], o = { x: 0, z: 0, dx: 0, dz: 0 }
+  for (let j = 0; j < m; j++) { bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, o); out.push([o.x, o.z, r]) }
   return out
 }
 
@@ -867,15 +928,16 @@ const SCRATCH = { x: 0, z: 0, dx: 0, dz: 0 }
 export function trainColliders(st: TrainsState, px: number, pz: number, out: Collider[], moving = true): number {
   const K = TUNING.trains
   let n = 0
-  for (const t of st.trains) {
+  for (let ti = 0; ti < st.trains.length; ti++) {
+    const t = st.trains[ti]!
     if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > K.collideRange + trainLength(t.kind)) continue
     for (const c of carOffsets(t.kind)) {
-      const r = MODEL_FOOTPRINTS[c.model]!.size[0] / 2 * K.scale * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r)))
+      const r = c.hw * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r)))
       for (let j = 0; j < m; j++) {
         bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, SCRATCH)
         if (Math.hypot(SCRATCH.x - px, SCRATCH.z - pz) > K.collideRange) continue
         const o = POOL[n] ?? (POOL[n] = { x: 0, z: 0, r: 0, kind: 'ship', vx: 0, vz: 0 })
-        o.x = SCRATCH.x; o.z = SCRATCH.z; o.r = r; o.vx = moving ? SCRATCH.dx * K.cruise : 0; o.vz = moving ? SCRATCH.dz * K.cruise : 0
+        o.x = SCRATCH.x; o.z = SCRATCH.z; o.r = r; o.vx = moving ? SCRATCH.dx * K.cruise : 0; o.vz = moving ? SCRATCH.dz * K.cruise : 0; o.owner = TRAIN_OWNER[ti] ?? `train${ti}`
         out.push(o)
         n++
       }

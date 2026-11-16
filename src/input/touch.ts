@@ -7,7 +7,7 @@
 //   camera   : a finger on any free area drags the camera; two free fingers pinch-zoom (fingers owned by the stick or lever do not count).
 //   buttons  : Pause (top left), Map (top right; on the map screen the same place is the X that closes it, with the WP waypoint button left of it and the LEGEND button left of that).
 //   map tap  : a single finger that lands and lifts on the map without moving (tapSlop) is a TAP (TouchOut.mapTap): the game moves the map cursor there (a second tap on the cursor sets the waypoint).
-//   interact : the ABOARD / DOCK / HOME button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302).
+//   interact : the ABOARD / DOCK / HOME / TRAIN button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302; hold to come alongside a train, Q312).
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
 //   dock     : while the ship lies at a dock: Pause, Map and Help keep their buttons, any other finger is a tap on the village menu (TouchOut.menuTap).
 //   minimap  : a round disc beside Pause (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
@@ -135,7 +135,7 @@ export interface TouchState {
   /** Someone is in reach to take aboard (the game sets it every frame): only then is the ABOARD button drawn and does it take taps. */
   interactOn: boolean
   /** What the interact button says (the game sets it every frame): ABOARD (take a traveller), DOCK (hold to dock) or HOME (bring one home). */
-  interactLabel: 'ABOARD' | 'DOCK' | 'HOME'
+  interactLabel: string
   /** 0..1: how far the dock hold has come (the game sets it every frame); the overlay draws a ring round the button. */
   holdProgress: number
 }

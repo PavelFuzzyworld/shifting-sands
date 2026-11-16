@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dockFrame, newRun, planDocking, stepRun, type DockPlan } from '../src/sim/autodock.ts'
-import { blendCam, dockCamTarget, planProgress } from '../src/sim/dockCamera.ts'
+import { blendCam, dockCamTarget, planProgress, trainCamTarget } from '../src/sim/dockCamera.ts'
 import { getWorld } from '../src/sim/world.ts'
 
 const v = getWorld(1).villages[0]!.village, own = { yaw: 0, pitch: 0.4, distance: 14 }
@@ -35,5 +35,23 @@ describe('dock camera', () => {
     let prev = 0
     for (let i = 0; i < 30000; i++) { const r = stepRun(plan, run, 1 / 60, false); const p = planProgress(plan, run); expect(p).toBeGreaterThanOrEqual(prev - 1e-9); prev = p; if (r.done) break }
     expect(prev).toBeCloseTo(1, 6)
+  })
+})
+
+describe('train camera (Q312)', () => {
+  it('sits on the OUTER side of the ship (away from the train, whichever side the ship is on, whichever way the car heads), a little behind it, and dollies in', () => {
+    for (const psi of [0, 1, -2.2, 3.1]) for (const side of [1, -1] as const) for (const phase of ['approach', 'locked'] as const) {
+      const t = trainCamTarget(phase, psi, side, 0.5, 1, own, psi)
+      const off = [Math.sin(t.yaw), Math.cos(t.yaw)] // the camera's offset from the ship (yaw = heading puts it behind the ship)
+      const n = [Math.cos(psi), -Math.sin(psi)] // the car's outward normal (-dz, dx) with forward (-sin, -cos)
+      expect(off[0]! * n[0]! * side + off[1]! * n[1]! * side, `psi ${psi} side ${side}`).toBeGreaterThan(0.9)
+      const behind = [Math.sin(psi), Math.cos(psi)] // behind the car
+      expect(off[0]! * behind[0]! + off[1]! * behind[1]!).toBeGreaterThan(0.2)
+    }
+    expect(trainCamTarget('approach', 0, 1, 1, 0, own, 0).distance).toBeLessThan(trainCamTarget('approach', 0, 1, 0, 0, own, 0).distance)
+  })
+  it('undocking ends at the player\'s own camera: yaw behind the ship, its pitch and distance', () => {
+    const e = trainCamTarget('undocking', 0.7, -1, 1, 3, own, 1.3)
+    expect(wrap(e.yaw - 1.3)).toBeCloseTo(0, 9); expect(e.pitch).toBeCloseTo(own.pitch, 9); expect(e.distance).toBeCloseTo(own.distance, 9)
   })
 })

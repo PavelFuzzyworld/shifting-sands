@@ -151,7 +151,7 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 
 ## Kenney Watercraft Pack 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-watercraft-pack.txt`.
-Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name>.glb` beside its own `water/Textures/colormap.png` (a different colormap from the pirate kit's). Files used (13), in `public/assets/models/water/`:
+Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name>.glb` beside its own `water/Textures/colormap.png` (a different colormap from the pirate kit's). Files used (23), in `public/assets/models/water/`:
 
 - water/ship-cargo-a.glb
 - water/ship-cargo-b.glb
@@ -166,6 +166,16 @@ Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name
 - water/boat-sail-a.glb
 - water/cargo-container-a.glb
 - water/cargo-pile-a.glb
+- water/boat-house-a.glb
+- water/boat-house-b.glb
+- water/boat-house-c.glb
+- water/boat-house-d.glb
+- water/ship-cargo-c.glb
+- water/boat-tug-b.glb
+- water/boat-tug-c.glb
+- water/cargo-container-b.glb
+- water/cargo-container-c.glb
+- water/buoy.glb
 
 ## Kenney Mini Shop 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-shop.txt`.
@@ -245,21 +255,6 @@ Source: `kenney_cube-pets_1.0/Models/GLB format/`, each copied as `animals/<name
 - animals/animal-lion.glb
 - animals/animal-tiger.glb
 - animals/animal-fish.glb
-
-## Kenney Train Kit 1.1 (CC0 1.0)
-Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-train-kit.txt`.
-Source: `kenney_train-kit/Models/GLB format/`, each copied as `train/<name>.glb` beside its own `train/Textures/colormap.png`. The Ridge Line (Q260, `src/sim/rails.ts`, `src/sim/trains.ts`; no rail pieces are used: the trains ride the dunes): the bullet express (nose car a at both ends, middle car b; c has no nose) and the diesel freight with four wagons (bullet-c, the steam locomotive and the passenger coach are copied, not drawn yet). Files used (10), in `public/assets/models/train/`:
-
-- train/train-electric-bullet-a.glb
-- train/train-electric-bullet-b.glb
-- train/train-electric-bullet-c.glb
-- train/train-diesel-a.glb
-- train/train-carriage-container-red.glb
-- train/train-carriage-container-green.glb
-- train/train-carriage-wood.glb
-- train/train-carriage-tank.glb
-- train/train-locomotive-a.glb
-- train/train-locomotive-passenger-a.glb
 
 ## Kenney UI Pack - RPG Expansion (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-ui-pack-rpg-expansion.txt`.

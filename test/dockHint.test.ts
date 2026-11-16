@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { dockFrame, offerDock, pathClear, planDocking, planEnd, type DockOffer } from '../src/sim/autodock.ts'
 import { chained, type ColliderHash } from '../src/sim/collision.ts'
 import { newDock, stepDock, interactOffer, type DockInput } from '../src/sim/dockFlow.ts'
-import { applyAvailability, canHoldDock, dockHint, feasibleNow, feasibleStaged, FEAS, newFeasibility } from '../src/sim/dockHint.ts'
-import { dockText, DOCK_TEXT } from '../src/content/dock.ts'
+import { applyAvailability, canHoldDock, canHoldTrain, dockHint, trainHint, feasibleNow, feasibleStaged, FEAS, newFeasibility } from '../src/sim/dockHint.ts'
+import { dockText, DOCK_TEXT, touchLabel } from '../src/content/dock.ts'
+import { trainText } from '../src/content/trains.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -157,5 +158,22 @@ describe("Pavel's case: stopped in front of Gale's End dock 2 (seed 1)", () => {
     expect(started).toBe(1)
     expect(feasibleStaged(c, ship, 0, 2, 1 / 60, mk(true, 50), 2)).toBe(false) // another slot: a new job runs, the answer stays until it ends
     expect(started).toBe(2)
+  })
+})
+
+describe('the train hint (Q312, Q315: say why, never a false hold to come alongside)', () => {
+  it('the hold text only for an offer that can be used; every other state has its own reason; no text is empty', () => {
+    expect(trainHint('ok')).toBe('hold')
+    expect(trainHint('match')).toBe('match')
+    expect(trainHint('side')).toBe('side')
+    expect(trainHint('busy')).toBe('busy')
+    expect(canHoldTrain({ state: 'ok' })).toBe(true)
+    for (const s of ['match', 'side', 'busy'] as const) expect(canHoldTrain({ state: s })).toBe(false)
+    expect(canHoldTrain(undefined)).toBe(false)
+    for (const s of ['ok', 'match', 'side', 'busy'] as const) expect(trainText(trainHint(s), { train: 'The Silver Express' }).length).toBeGreaterThan(5)
+    expect(trainText('hold', { train: 'The Silver Express' })).toBe('Hold to come alongside The Silver Express')
+    for (const s of ['match', 'side', 'busy'] as const) expect(trainText(trainHint(s))).not.toMatch(/^Hold/) // (a reason never says Hold to ...)
+    expect(trainText('statusCar', { n: 2, m: 7 })).toBe('Car 2 of 7')
+    expect([touchLabel('board'), touchLabel('dock'), touchLabel('land'), touchLabel('train'), touchLabel(undefined)]).toEqual(['ABOARD', 'DOCK', 'HOME', 'TRAIN', 'ABOARD'])
   })
 })

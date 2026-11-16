@@ -3,14 +3,16 @@
 // pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
 import { dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { stackRows, type Rect } from '../sim/uiKit.ts'
+import { stackRows, type MenuRow, type Rect } from '../sim/uiKit.ts'
 import { STATUS_LINES_DESKTOP, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
 import { drawInset, drawPadFooter, drawPanel, drawRow, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
-export interface VillageMenuView {
-  info: VillageInfo
-  rows: readonly VillageRow[]
+/** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
+export interface HubMenuView {
+  title: string
+  lines: readonly string[]
+  rows: readonly MenuRow[]
   sel: number
   /** null = keyboard. */
   family: PadFamily | null
@@ -24,15 +26,22 @@ export interface VillageMenuView {
   safe?: Rect
 }
 
-export function drawVillageMenu(v: VillageMenuView): void {
+export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | 'rows'> {
+  info: VillageInfo
+  rows: readonly VillageRow[]
+}
+
+export const drawVillageMenu = (v: VillageMenuView): void => drawHubMenu({ ...v, title: v.info.name, lines: statusLines(v.info) })
+
+export function drawHubMenu(v: HubMenuView): void {
   const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.rows.length, v.touch, s, !!v.speaker, v.safe), theme = THEMES.rpg, cx = lay.x + lay.w / 2
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
   let tsize = lay.titleSize
-  const room = lay.w - 2 * lay.pad - 20 * s, tw = measure(v.info.name, tsize)
+  const room = lay.w - 2 * lay.pad - 20 * s, tw = measure(v.title, tsize)
   if (tw > room) tsize *= room / tw
-  drawUiText(v.info.name, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
-  const lines = v.touch ? statusLines(v.info).slice(0, 1) : statusLines(v.info)
+  drawUiText(v.title, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
+  const lines = v.touch ? v.lines.slice(0, 1) : v.lines
   if (v.touch) lines.forEach((t) => drawUiText(t, cx, lay.status.y + lay.status.h / 2, Math.min(15 * s, 15 * s * (lay.w - 2 * lay.pad - 20 * s) / Math.max(1, measure(t, 15 * s))), theme.inkPanel, 'center', 2 * s, theme.outline))
   else {
     drawInset(lay.status, theme, s * 0.6)

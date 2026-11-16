@@ -1,7 +1,7 @@
 // The village menu shown while the ship lies at a dock (Q302): what a village offers, as plain data. Pure: no engine, no DOM. A minimal first version
 // (Q296 replaces the screen and these rows with the real village interaction); src/ui/villageMenu.ts draws it, src/sim/dockFlow.ts drives the selection.
 export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock'
-export interface VillageRow { id: VillageRowId; label: string; enabled: boolean; note?: string }
+export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
   /** The dock (0-based) and how many docks the village has built. */
@@ -40,7 +40,7 @@ export function statusLines(i: VillageInfo): string[] {
 
 /** The first enabled row (the one selected when the menu opens): 'home' when someone of this village is aboard, otherwise 'undock'. */
 export const firstEnabled = (rows: readonly VillageRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))
-import type { Rect } from './uiKit.ts'
+import type { MenuRow, Rect } from './uiKit.ts'
 export { moveSel } from './uiKit.ts'
 
 /** The speaker's window beside the panel (Q327): the frame, the picture's box (the 4:5 portrait fits inside it, centred) and the name plate under it. */

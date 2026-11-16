@@ -5,6 +5,8 @@
 // undocking ends the ship is kinematic: the game does not run the ship physics, it writes the pose this returns.
 import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type DockOffer, type DockPlan, type PathRun, type PlanFail } from './autodock.ts'
 import { TUNING } from './tuning.ts'
+import type { MenuRow } from './uiKit.ts'
+import type { TrainOfferState } from './trainDock.ts'
 import { firstEnabled, moveSel, type VillageRow } from './villageMenu.ts'
 
 export type DockPhase = 'idle' | 'prompt' | 'holding' | 'docking' | 'docked' | 'undocking'
@@ -33,7 +35,7 @@ export interface DockInput {
   /** A boarding or landing walk is in progress: no new hold. */
   busy: boolean
   skip: boolean
-  menu: { move: -1 | 0 | 1; select: boolean; back: boolean; pick?: number }
+  menu: MenuInput
   rows: readonly VillageRow[]
   plan: () => DockPlan | PlanFail
   unplan: () => DockPlan
@@ -43,6 +45,27 @@ export interface DockInput {
   ship: { x: number; z: number; heading: number; speed: number }
   dt: number
 }
+/** What the player did on a hub menu this tick: moved the selection, chose (select), went back (= to the Undock row), or tapped / clicked row `pick`. */
+export interface MenuInput { move: -1 | 0 | 1; select: boolean; back: boolean; pick?: number }
+
+/** One tick of a hub menu's selection (the village menu and the train menu share it): the new selection, and the row that was chosen (`choose`, an index) or refused (`refused`, a disabled row was chosen). `back` goes to the row with id `undockId`. */
+export function menuStep(sel: number, rows: readonly MenuRow[], m: MenuInput, undockId = 'undock'): { sel: number; choose?: number; refused?: number } {
+  if (m.move !== 0) sel = moveSel(rows, sel, m.move)
+  if (m.back) sel = Math.max(0, rows.findIndex((r) => r.id === undockId))
+  if (m.select || m.pick !== undefined) {
+    const k = m.pick !== undefined ? m.pick : sel, row = rows[k]
+    if (m.pick !== undefined && row) sel = k
+    if (row?.enabled) return { sel, choose: k }
+    if (row) return { sel, refused: k }
+  }
+  return { sel }
+}
+
+/** The letterbox's next value: eased toward 1 while `on` (a cinematic plays), toward 0 otherwise, `barSeconds` for the whole slide. */
+export function stepBars(bars: number, on: boolean, dt: number): number {
+  return bars + Math.max(-dt / TUNING.dock.barSeconds, Math.min(dt / TUNING.dock.barSeconds, (on ? 1 : 0) - bars))
+}
+
 export type DockEvent =
   | { type: 'holdStart' } | { type: 'holdCancel' } | { type: 'planFail'; why: PlanFail }
   | { type: 'dockStart'; vi: number; slot: number } | { type: 'docked'; vi: number; slot: number }
@@ -82,8 +105,6 @@ export function startDocking(s: DockState, vi: number, slot: number, plan: DockP
 export function dockAt(s: DockState, frame: DockFrame, rows: readonly VillageRow[]): void {
   s.vi = frame.vi; s.slot = frame.slot; s.hold = 0; s.phase = 'docked'; s.frame = frame; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = firstEnabled(rows)
 }
-
-const undockRow = (rows: readonly VillageRow[]): number => Math.max(0, rows.findIndex((r) => r.id === 'undock'))
 
 export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events: DockEvent[] } {
   const D = TUNING.dock, ev: DockEvent[] = []
@@ -129,15 +150,10 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
     }
     case 'docked': {
       pose = moorPose()
-      const m = i.menu
-      if (m.move !== 0) s.menu.sel = moveSel(i.rows, s.menu.sel, m.move)
-      if (m.back) s.menu.sel = undockRow(i.rows)
-      if (m.select || m.pick !== undefined) {
-        const k = m.pick !== undefined ? m.pick : s.menu.sel, row = i.rows[k]
-        if (m.pick !== undefined && row) s.menu.sel = k
-        if (row?.enabled) ev.push({ type: 'row', row: row.id })
-        else if (row) ev.push({ type: 'refused', row: row.id }) // a disabled row was chosen: the speaker shakes her head (Q327)
-      }
+      const r = menuStep(s.menu.sel, i.rows, i.menu)
+      s.menu.sel = r.sel
+      if (r.choose !== undefined) ev.push({ type: 'row', row: i.rows[r.choose]!.id })
+      else if (r.refused !== undefined) ev.push({ type: 'refused', row: i.rows[r.refused]!.id }) // a disabled row was chosen: the speaker shakes her head (Q327)
       break
     }
     case 'undocking': {
@@ -153,15 +169,16 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
       break
     }
   }
-  const target = cinematic(s) ? 1 : 0
-  s.bars += Math.max(-i.dt / D.barSeconds, Math.min(i.dt / D.barSeconds, target - s.bars))
+  s.bars = stepBars(s.bars, cinematic(s), i.dt)
   return pose ? { pose, events: ev } : { events: ev }
 }
 
-export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | undefined
-/** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats bringing a traveller home (each with its 'tooFast' variant). A dock that is only 'taken' (every dock in use) gives way to bringing a traveller home, which is what that tap is for. */
-export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined): InteractOffer {
+export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | undefined
+/** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats a train alongside beats bringing a traveller home (each with its reasons: 'tooFast', 'match', ...). A dock that is only 'taken' (every dock in use) gives way to bringing a traveller home, which is what that tap is for; a dock that cannot be used now gives way to a train that CAN (and a train that cannot gives way to bringing a traveller home) (the ship matching a train's speed is far too fast for the dock anyway). */
+export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined, train?: { state: TrainOfferState }): InteractOffer {
   if (board) return { kind: 'board', state: board }
+  if (dock && dock.state === 'ok') return { kind: 'dock', state: dock.state }
+  if (train && (train.state === 'ok' || (!dock && !land))) return { kind: 'train', state: train.state }
   if (dock && !(dock.state === 'taken' && land)) return { kind: 'dock', state: dock.state }
   if (land) return { kind: 'land', state: land.state, count: land.count }
   return undefined

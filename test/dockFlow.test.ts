@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dockFrame, planDocking, planEnd, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
-import { abortDock, cinematic, interactOffer, kinematic, newDock, savePose, startUndock, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
+import { abortDock, cinematic, interactOffer, kinematic, menuStep, newDock, savePose, startUndock, stepBars, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { villageRows } from '../src/sim/villageMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -165,5 +165,34 @@ describe('interactOffer', () => {
     expect(interactOffer(undefined, { state: 'tooFast' }, land)).toEqual({ kind: 'dock', state: 'tooFast' })
     expect(interactOffer(undefined, undefined, land)).toEqual({ kind: 'land', state: 'ok', count: 2 })
     expect(interactOffer(undefined, undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('hub menu helpers and the train offer (Q312)', () => {
+  const rows = [{ id: 'a', label: 'A', enabled: false }, { id: 'b', label: 'B', enabled: true }, { id: 'undock', label: 'U', enabled: true }]
+  it('menuStep moves over enabled rows, back goes to the undock row, choosing a disabled row is refused, a pick selects and chooses', () => {
+    expect(menuStep(1, rows, { move: 1, select: false, back: false })).toEqual({ sel: 2 })
+    expect(menuStep(2, rows, { move: 1, select: false, back: false })).toEqual({ sel: 1 }) // (wraps past the disabled one)
+    expect(menuStep(1, rows, { move: 0, select: false, back: true })).toEqual({ sel: 2 })
+    expect(menuStep(1, rows, { move: 0, select: true, back: false })).toEqual({ sel: 1, choose: 1 })
+    expect(menuStep(1, rows, { move: 0, select: false, back: false, pick: 0 })).toEqual({ sel: 0, refused: 0 })
+    expect(menuStep(0, rows, { move: 0, select: false, back: false, pick: 2 })).toEqual({ sel: 2, choose: 2 })
+  })
+  it('stepBars eases toward 1 while a cinematic plays and back to 0, barSeconds for the whole slide', () => {
+    let b = 0
+    for (let i = 0; i < TUNING.dock.barSeconds * 60 + 1; i++) b = stepBars(b, true, 1 / 60)
+    expect(b).toBe(1)
+    b = stepBars(b, false, 1 / 60); expect(b).toBeCloseTo(1 - 1 / 60 / TUNING.dock.barSeconds, 9)
+  })
+  it('a train is offered after a stranded traveller and a usable dock, before bringing one home; a train that cannot be used gives way to HOME, a dock that cannot be used to a train that can', () => {
+    const land = { state: 'ok' as const, count: 1 }
+    expect(interactOffer('ok', { state: 'ok' }, land, { state: 'ok' })).toEqual({ kind: 'board', state: 'ok' })
+    expect(interactOffer(undefined, { state: 'ok' }, land, { state: 'ok' })).toEqual({ kind: 'dock', state: 'ok' })
+    expect(interactOffer(undefined, { state: 'tooFast' }, land, { state: 'ok' })).toEqual({ kind: 'train', state: 'ok' })
+    expect(interactOffer(undefined, undefined, land, { state: 'ok' })).toEqual({ kind: 'train', state: 'ok' })
+    expect(interactOffer(undefined, undefined, land, { state: 'match' })).toEqual({ kind: 'land', state: 'ok', count: 1 })
+    expect(interactOffer(undefined, undefined, undefined, { state: 'match' })).toEqual({ kind: 'train', state: 'match' })
+    expect(interactOffer(undefined, undefined, undefined, { state: 'side' })).toEqual({ kind: 'train', state: 'side' })
+    expect(interactOffer(undefined, undefined, undefined, { state: 'busy' })).toEqual({ kind: 'train', state: 'busy' })
   })
 })

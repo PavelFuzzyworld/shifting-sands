@@ -22,6 +22,8 @@ export interface Collider {
   /** A moving collider (a trade ship's hull circle, Q213): its velocity (m/s). The ship's hit uses its velocity RELATIVE to this one, so a ship ramming a stopped player still pushes it out and counts as a hit. Unset = at rest. */
   vx?: number
   vz?: number
+  /** Who owns a moving collider when it matters (Q312): 'train0' / 'train1' for a train car's circles. Unset = nobody in particular. */
+  owner?: string
 }
 
 export interface ColliderHash {

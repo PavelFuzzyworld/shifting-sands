@@ -96,6 +96,12 @@ describe('touch ABOARD button (Q274 slice 3)', () => {
     expect('HOME'.length).toBeLessThan('ABOARD'.length)
     expect(l.interact.w).toBeGreaterThan(0)
   })
+  it('Q312: the same button comes alongside a train (label TRAIN, no longer than ABOARD); the callout names it; the touch state accepts the label', () => {
+    const l = touchLayout(667, 375, NONE, 1)
+    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/train/i)
+    expect('TRAIN'.length).toBeLessThanOrEqual('ABOARD'.length)
+    const t = newTouch(); t.interactLabel = 'TRAIN'; expect(t.interactLabel).toBe('TRAIN')
+  })
 })
 
 describe('touch minimap', () => {

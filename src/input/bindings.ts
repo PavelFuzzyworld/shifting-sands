@@ -32,7 +32,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Show / hide this panel', works: true },
   { slot: 'east', label: 'Not used while sailing (Circle closes the map and the pause menu; rumble is stopped in the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: take a traveller aboard; HOLD 2 s near a village dock to dock (go slow); bring one home where no dock is free', works: true },
+  { slot: 'south', label: 'Interact: take a traveller aboard; HOLD 2 s to dock (go slow) or come alongside a matched train; bring one home where no dock is free', works: true },
   { slot: 'rstick', label: 'Look around (click R3: minimap north up / heading up)', works: true },
 ]
 
@@ -47,7 +47,7 @@ export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 
 /** While the ship docks or leaves (Q302; the panel itself is hidden then, this list is for the README and tests): the controls are off, only Skip and Pause work. */
 const CINEMATIC_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  east: { slot: 'east', label: 'Skip the docking / leaving scene', works: true },
+  east: { slot: 'east', label: 'Skip the docking / coming alongside / leaving scene', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
   dpad: { slot: 'dpad', label: 'Docking: controls are off', works: true },
   south: { slot: 'south', label: 'Docking: controls are off', works: true },
@@ -59,9 +59,9 @@ export const PAD_CINEMATIC_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c
 
 /** While the ship lies at a dock (Q302): the village menu owns the D-pad and the face buttons. */
 const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Village menu: select (up / down)', works: true },
-  south: { slot: 'south', label: 'Village menu: choose', works: true },
-  east: { slot: 'east', label: 'Village menu: go to Undock (then choose it)', works: true },
+  dpad: { slot: 'dpad', label: 'Village or train menu: select (up / down)', works: true },
+  south: { slot: 'south', label: 'Village or train menu: choose', works: true },
+  east: { slot: 'east', label: 'Village or train menu: go to Undock (then choose it)', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Docked: steering is off (choose Undock; touchpad: world map)', works: true },
 }
@@ -168,7 +168,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_e'], label: 'Take aboard a traveller; HOLD at a village dock to dock; bring one home (E or Enter)', works: true },
+  { glyphs: ['key_e'], label: 'Take aboard a traveller; HOLD to dock or to come alongside a train; bring one home (E or Enter)', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -198,10 +198,10 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
-  { action: 'interact', gesture: 'ABOARD / HOME button above the lever (only while someone is in reach)', label: 'Take a stranded traveller aboard (ABOARD), or bring one home at their village pier where no dock is free (HOME; stop close first)', short: 'Aboard / dock / home', target: 'interact', works: true },
-  { action: 'dockHold', gesture: 'HOLD the DOCK button above the lever (only near a free dock of a found village, slow)', label: 'Dock: hold the button about 2 s, the ring fills, then the ship docks itself', short: '', target: 'interact', works: true },
-  { action: 'skipCinematic', gesture: 'SKIP button, top right, while docking or leaving', label: 'Skip the docking / leaving scene', short: '', target: 'map', works: true },
-  { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village menu while docked: tap = select + choose (Undock leaves)', short: '', works: true },
+  { action: 'interact', gesture: 'ABOARD / HOME button above the lever (only while someone is in reach)', label: 'Take a stranded traveller aboard (ABOARD), or bring one home at their village pier where no dock is free (HOME; stop close first)', short: 'Aboard / dock / train / home', target: 'interact', works: true },
+  { action: 'dockHold', gesture: 'HOLD the DOCK / TRAIN button above the lever (DOCK: only near a free dock of a found village, slow; TRAIN: only beside a car of a train, matching its speed and heading)', label: 'Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
+  { action: 'skipCinematic', gesture: 'SKIP button, top right, while docking or leaving', label: 'Skip the docking / coming alongside / leaving scene', short: '', target: 'map', works: true },
+  { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves)', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (pad R3, key Z)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
   { action: 'cycleLegend', gesture: 'LEGEND button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },

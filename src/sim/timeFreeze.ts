@@ -2,9 +2,10 @@
 // the ghost's clock, villagers' scripts, the wind / crew / sail animation clock, sand-trail aging); the player's ship, the camera and the time scrub (L1 + Square / Circle) still work.
 // Pure state, so the toggle and the dt scaling are testable; src/main.ts owns the one instance and resets it on loadScene.
 
-export interface FreezeState { frozen: boolean }
+/** `frozen` = the debug toggle; `menu` = the train menu is up (Q312): the world holds still while the ship is locked onto a train and the menu is shown (the village menu keeps the world running: Pavel, 2026-11-15). */
+export interface FreezeState { frozen: boolean; menu: boolean }
 
-export const newFreeze = (): FreezeState => ({ frozen: false })
+export const newFreeze = (): FreezeState => ({ frozen: false, menu: false })
 
 /** Flips the state; returns the new value (true = now frozen). */
 export function toggleFreeze(s: FreezeState): boolean {
@@ -12,8 +13,8 @@ export function toggleFreeze(s: FreezeState): boolean {
   return s.frozen
 }
 
-/** The time step the world gets this tick: 0 while frozen. */
-export const worldDt = (s: FreezeState, dt: number): number => (s.frozen ? 0 : dt)
+/** The time step the world gets this tick: 0 while frozen (the debug toggle or the train menu). */
+export const worldDt = (s: FreezeState, dt: number): number => (s.frozen || s.menu ? 0 : dt)
 
 /** The toast for a toggle. */
 export const freezeToast = (frozen: boolean): string => (frozen ? 'Time frozen' : 'Time running')

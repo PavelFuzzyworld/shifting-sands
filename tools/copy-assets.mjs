@@ -14,7 +14,6 @@ const CHARS_PACK = join(KENNEY, 'kenney_mini-characters')
 const ARENA = join(KENNEY, 'kenney_mini-arena')
 const FOREST = join(KENNEY, 'kenney_mini-forest_1.0')
 const PETS = join(KENNEY, 'kenney_cube-pets_1.0')
-const TRAINS = join(KENNEY, 'kenney_train-kit')
 const RPG = join(KENNEY, 'kenney_ui-pack-rpg-expansion')
 const UIKIT = join(KENNEY, 'kenney_ui-pack')
 
@@ -60,8 +59,8 @@ const NATURE_MODELS = [
   'crops_cornStageA', 'crops_cornStageB', 'crops_cornStageD', 'crops_wheatStageA', 'crops_wheatStageB', 'crops_dirtRow', 'fence_corner', 'fence_gate', 'crop_pumpkin', 'crop_carrot',
 ]
 
-// Watercraft Pack models (Q213 traffic): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).
-const WATER_MODELS = ['ship-cargo-a', 'ship-cargo-b', 'boat-tow-a', 'boat-tug-a', 'ship-ocean-liner', 'ship-ocean-liner-small', 'ship-small-ghost', 'boat-row-small', 'boat-speed-a', 'boat-fishing-small', 'boat-sail-a', 'cargo-container-a', 'cargo-pile-a']
+// Watercraft Pack models (Q213 traffic; Q317: the trains are made of them too: the houseboats a-d, ship-ocean-liner-small and ship-cargo-a/b/c, the tugs, the tow barge, containers, piles and the couplings' buoy): copied as water/<name>.glb with their OWN water/Textures/colormap.png (it is not the pirate kit's colormap; names such as ship-large exist in both kits).
+const WATER_MODELS = ['ship-cargo-a', 'ship-cargo-b', 'boat-tow-a', 'boat-tug-a', 'ship-ocean-liner', 'ship-ocean-liner-small', 'ship-small-ghost', 'boat-row-small', 'boat-speed-a', 'boat-fishing-small', 'boat-sail-a', 'cargo-container-a', 'cargo-pile-a', 'boat-house-a', 'boat-house-b', 'boat-house-c', 'boat-house-d', 'ship-cargo-c', 'boat-tug-b', 'boat-tug-c', 'cargo-container-b', 'cargo-container-c', 'buoy']
 
 // Mini Characters pack (Q274): copied as chars/<name>.glb with their OWN chars/Textures/colormap.png (rigged, 32 animations each). The crew on the vessels (src/sim/crew.ts) and the player's crew; weapon-sword is held, shield-round is carried.
 // Mini Shop kit (Q277): copied as shop/<name>.glb with its OWN shop/Textures/colormap.png. The village stalls' displays and the dockers' hand truck.
@@ -75,9 +74,6 @@ const FOREST_MODELS = ['tree', 'tree-high', 'rocks-high', 'rocks-low', 'rocks-ra
 
 // Cube Pets 1.0 (Q261: the animals, src/sim/animals.ts): copied as animals/<name>.glb with their OWN animals/Textures/colormap.png. Not skinned: node hierarchies with node animations (static, idle, walk, run, eat, dance, gesture-positive, gesture-negative).
 const ANIMAL_MODELS = ['animal-cow', 'animal-deer', 'animal-lion', 'animal-tiger', 'animal-fish']
-
-// Train Kit 1.1 (Q260: the Ridge Line, src/sim/rails.ts, src/sim/trains.ts): copied as train/<name>.glb with their OWN train/Textures/colormap.png. The bullet express (nose a at both ends, a turned round; middle b; c has no nose and is shipped but not drawn), the diesel and four wagons; the steam locomotive and passenger coach are shipped for the steam option (open question 2) and not drawn yet.
-const TRAIN_MODELS = ['train-electric-bullet-a', 'train-electric-bullet-b', 'train-electric-bullet-c', 'train-diesel-a', 'train-carriage-container-red', 'train-carriage-container-green', 'train-carriage-wood', 'train-carriage-tank', 'train-locomotive-a', 'train-locomotive-passenger-a']
 
 const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'shield-round']
 
@@ -142,14 +138,6 @@ for (const m of ANIMAL_MODELS) {
 }
 copyFileSync(join(PETS, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/animals/Textures/colormap.png')
 copyFileSync(join(PETS, 'License.txt'), 'public/assets/licenses/kenney-cube-pets.txt')
-mkdirSync('public/assets/models/train/Textures', { recursive: true })
-for (const m of TRAIN_MODELS) {
-  const from = join(TRAINS, 'Models/GLB format', `${m}.glb`)
-  if (!existsSync(from)) throw new Error(`missing ${from}`)
-  copyFileSync(from, `public/assets/models/train/${m}.glb`)
-}
-copyFileSync(join(TRAINS, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/train/Textures/colormap.png')
-copyFileSync(join(TRAINS, 'License.txt'), 'public/assets/licenses/kenney-train-kit.txt')
 mkdirSync('public/assets/models/Textures', { recursive: true })
 // The .glb files reference Textures/colormap.png beside them.
 copyFileSync(join(PIRATE, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/Textures/colormap.png')
@@ -190,6 +178,7 @@ for (const [from, to] of UI_SOUNDS) {
   if (!existsSync(f)) throw new Error(`missing ${f}`)
   copyFileSync(f, `public/assets/sounds/${to}.ogg`)
   // the same clip as AAC (.m4a) for older iOS Safari, which cannot decode Ogg Vorbis: macOS's afconvert reads the Vorbis; where it is missing the committed .m4a files stay as they are
+  if (existsSync(`public/assets/sounds/${to}.m4a`)) continue // (already converted: re-encoding rewrites the same clip with different bytes and churns git)
   const r = spawnSync('afconvert', ['-f', 'm4af', '-d', 'aac', f, `public/assets/sounds/${to}.m4a`], { stdio: 'ignore' })
   if (r.status !== 0 && !existsSync(`public/assets/sounds/${to}.m4a`)) console.warn(`no .m4a for ${to} (afconvert missing): old iOS Safari will play no menu sounds`)
 }
@@ -271,12 +260,6 @@ Source: \`kenney_cube-pets_1.0/Models/GLB format/\`, each copied as \`animals/<n
 
 ${ANIMAL_MODELS.map((m) => `- animals/${m}.glb`).join('\n')}
 
-## Kenney Train Kit 1.1 (CC0 1.0)
-Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-train-kit.txt\`.
-Source: \`kenney_train-kit/Models/GLB format/\`, each copied as \`train/<name>.glb\` beside its own \`train/Textures/colormap.png\`. The Ridge Line (Q260, \`src/sim/rails.ts\`, \`src/sim/trains.ts\`; no rail pieces are used: the trains ride the dunes): the bullet express (nose car a at both ends, middle car b; c has no nose) and the diesel freight with four wagons (bullet-c, the steam locomotive and the passenger coach are copied, not drawn yet). Files used (${TRAIN_MODELS.length}), in \`public/assets/models/train/\`:
-
-${TRAIN_MODELS.map((m) => `- train/${m}.glb`).join('\n')}
-
 ## Kenney UI Pack - RPG Expansion (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-ui-pack-rpg-expansion.txt\`.
 Source: \`kenney_ui-pack-rpg-expansion/PNG/\`, copied to \`public/assets/ui-rpg/\`. The in-game menu skin (Q296, \`src/ui/uiSprites.ts\`, \`src/ui/kit.ts\`). Files used (${RPG_UI.length}):
@@ -303,4 +286,4 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 
 Terrain, sky, tornado, sand, fog, particles and the world's sound (wind, engine, scrape, trains) are procedural; the only audio files are the four menu clips above (Kenney, CC0).
 `)
-console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} + ${ARENA_MODELS.length} + ${FOREST_MODELS.length} + ${ANIMAL_MODELS.length} + ${TRAIN_MODELS.length} models, ${GLYPHS.length} glyphs, ${RPG_UI.length + UI_KIT.length} UI sprites`)
+console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} + ${ARENA_MODELS.length} + ${FOREST_MODELS.length} + ${ANIMAL_MODELS.length} models, ${GLYPHS.length} glyphs, ${RPG_UI.length + UI_KIT.length} UI sprites`)

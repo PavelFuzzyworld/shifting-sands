@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -340,6 +340,80 @@ if (names.includes('dock')) { // auto-dock (Q302): the prompt, the hold ring, th
   await touchMenu.screenshot({ path: 'screenshots/dock-touch-menu.png' })
   await touchMenu.close()
   console.log('dock', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('train-dock')) { // locking onto a train (Q312): the prompt (and the match reason), the hold ring, the approach (two frames), the train menu (desktop, the freight, touch 800x330), the frozen world, the touch prompt and the undocking: screenshots/train-dock-*.png (not in the default list)
+  const errors = []
+  const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  const state = (page) => page.evaluate(() => { const d = window.__spike.dock && window.__spike.trainDock(); return { phase: d.phase, car: d.car, side: d.side, hold: +d.hold.toFixed(2), bars: +d.bars.toFixed(2), t: d.t && +d.t.toFixed(2), T: d.T, frozen: d.frozen, offer: d.offer && d.offer.state, cam: d.cam, sim: d.sim } })
+  const until = async (pg, pred) => { for (let i = 0; i < 400; i++) { const d = await pg.evaluate(() => { window.__spike.advance(0.25); return window.__spike.trainDock() }); if (pred(d)) return d } throw new Error('never') } // (fast-forwards the sim without drawing)
+  const page = await open('train-dock-approach')
+  await page.evaluate(() => window.__spike.advance(1))
+  console.log('pilot', await page.evaluate(() => window.__spike.trainPilotOn(true)))
+  await page.evaluate(() => window.__spike.advance(0.5))
+  await page.waitForTimeout(1500)
+  console.log('train prompt', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/train-dock-prompt.png' })
+  await page.keyboard.down('KeyE') // hold Interact (the real route: a key held)
+  await page.waitForFunction(() => window.__spike.trainDock().hold > 0.9, null, { timeout: 60000 })
+  console.log('train hold', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/train-dock-hold.png' })
+  await page.waitForFunction(() => window.__spike.trainDock().phase === 'approach', null, { timeout: 60000 })
+  await page.keyboard.up('KeyE')
+  await page.waitForFunction(() => { const d = window.__spike.trainDock(); return d.bars >= 1 && d.t > 0.6 }, null, { timeout: 90000 })
+  console.log('train approach a', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/train-dock-approach-a.png' })
+  await until(page, (d) => d.phase !== 'approach' || d.t > d.T - 1)
+  await page.waitForTimeout(1200)
+  console.log('train approach b', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/train-dock-approach-b.png' })
+  await until(page, (d) => d.phase === 'locked')
+  await page.waitForTimeout(2500)
+  const t0 = await page.evaluate(() => JSON.stringify(window.__spike.trains().trains))
+  await page.waitForTimeout(1500)
+  const t1 = await page.evaluate(() => JSON.stringify(window.__spike.trains().trains))
+  console.log('train locked', JSON.stringify(await state(page)), 'world frozen (trains did not move):', t0 === t1)
+  await page.screenshot({ path: 'screenshots/train-dock-menu.png' })
+  await page.keyboard.press('Backspace') // Circle: the selection goes to Undock
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.__spike.trainDock().phase === 'undocking', null, { timeout: 60000 })
+  await until(page, (d) => d.phase === 'undocking' && d.t > 1.2)
+  await page.waitForTimeout(1200)
+  console.log('train undock', JSON.stringify(await state(page)))
+  await page.screenshot({ path: 'screenshots/train-dock-undock.png' })
+  await until(page, (d) => d.phase === 'idle')
+  console.log('after undock', JSON.stringify(await state(page)))
+  await page.close()
+  const match = await open('train-dock-approach')
+  await match.evaluate(() => window.__spike.advance(3)) // no throttle: the ship slows down, the prompt says to match the train
+  await match.waitForTimeout(1500)
+  console.log('train match', JSON.stringify(await state(match)))
+  await match.screenshot({ path: 'screenshots/train-dock-match.png' })
+  await match.close()
+  const fr = await open('train-dock-freight')
+  await fr.evaluate(() => { window.__spike.advance(0.5); window.__spike.trainLockNow() })
+  await fr.waitForTimeout(2500)
+  console.log('freight menu', JSON.stringify(await state(fr)))
+  await fr.screenshot({ path: 'screenshots/train-dock-menu-freight.png' })
+  await fr.close()
+  const touchMenu = await open('train-dock-menu', { width: 800, height: 330 }, '&touch')
+  await touchMenu.evaluate(() => window.__spike.advance(1))
+  await touchMenu.waitForTimeout(2500)
+  await touchMenu.screenshot({ path: 'screenshots/train-dock-touch-menu.png' })
+  await touchMenu.close()
+  const touch = await open('train-dock-approach', { width: 800, height: 330 }, '&touch')
+  await touch.evaluate(() => { window.__spike.advance(1); window.__spike.trainPilotOn(true); window.__spike.advance(0.5) })
+  await touch.waitForTimeout(2500)
+  console.log('touch prompt', JSON.stringify(await state(touch)))
+  await touch.screenshot({ path: 'screenshots/train-dock-touch-prompt.png' })
+  await touch.close()
+  console.log('train-dock', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('rift')) { // a rift (Q258): the lip at noon from the start, the bounce, along the canyon from a side, a close lip at 2x, the minimap and the world map: screenshots/rift-*.png
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
@@ -751,7 +825,7 @@ if (names.includes('trains') || names.includes('runner-behind')) { // the Ridge 
     console.log(scene, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
     await page.close()
   }
-  const trainPos = (i, dy = 3) => `(() => { const p = window.__spike.trainAt(${i}); return { x: p.x, y: p.y + ${dy}, z: p.z } })()`
+  const trainPos = (i, dy = 3, d = 20) => `(() => { const p = window.__spike.trainAt(${i}, ${d}); return { x: p.x, y: p.y + ${dy}, z: p.z } })()`
   const runnerPos = (dy = 2) => `(() => { const t = window.__spike.trains(), r = t.runners.find((q) => q.ph > 0) ?? t.runners[0], p = window.__spike.trainAt(0); return { x: r.x, y: p.y + ${dy}, z: r.z } })()`
   await shotOf('train-runner', [
     [3, 'runner-dock', runnerPos(2), [0.4, 0.3, 40]],
@@ -760,9 +834,20 @@ if (names.includes('trains') || names.includes('runner-behind')) { // the Ridge 
     [18, 'runner-hop', runnerPos(3), [1.4, 0.3, 16]],
     [36, 'runner-back', runnerPos(2), [0.5, 0.3, 40]],
   ])
+  // Q317: the boat trains (houseboats, ferries, tugs, cargo ships) by day: the express from the side and from the front, the freight, a coupling close-up, the other ferry choice (`?ferry=deck`), and the night with lit windows and headlights. Writes screenshots/trains-boats-*.png
+  await shotOf('train-runner', [
+    [14, 'boats-express-side', trainPos(0, 3), [1.6, 0.25, 85]],
+    [14, 'boats-express-front', trainPos(0, 3), [0.4, 0.2, 60]],
+    [14, 'boats-express-three-quarter', trainPos(0, 3), [2.2, 0.35, 45]],
+    [14, 'boats-coupling', trainPos(0, 2), [1.2, 0.3, 14]],
+    [14, 'boats-freight-side', trainPos(1, 3), [1.6, 0.25, 85]],
+    [14, 'boats-freight-loads', trainPos(1, 2, 33), [2.0, 0.35, 24]],
+    [14, 'boats-freight-three-quarter', trainPos(1, 3), [2.2, 0.35, 45]],
+  ])
+  await shotOf('train-runner', [[14, 'boats-ferry-deck-side', trainPos(0, 3), [1.6, 0.25, 85]], [14, 'boats-ferry-deck-three-quarter', trainPos(0, 3), [2.2, 0.35, 45]]], '&ferry=deck')
   await shotOf('runner-behind', [[1, 'behind-start', null, [0.3, 0.25, 70]], [10, 'behind-runner', runnerPos(2), [0.9, 0.3, 55]], [25, 'behind-later', runnerPos(2), [0.6, 0.3, 80]]]) // (Q316: the express passes behind the village; the runner never goes through it)
   await shotOf('train-obstacle', [[0.5, 'obstacle-start', trainPos(0, 3), [0.6, 0.3, 120]], [10, 'obstacle-steer', trainPos(0, 3), [0.5, 0.35, 90]], [18, 'obstacle-past', trainPos(0, 3), [1.2, 0.3, 80]]])
-  await shotOf('train-night', [[11, 'night-runner', runnerPos(3), [0.5, 0.2, 35]], [16, 'night-train', trainPos(0, 2), [0.6, 0.2, 40]]])
+  await shotOf('train-night', [[11, 'night-runner', runnerPos(3), [0.5, 0.2, 35]], [16, 'night-train', trainPos(0, 2), [0.6, 0.2, 40]], [16, 'boats-night-side', trainPos(0, 3), [1.6, 0.25, 85]], [16, 'boats-night-front', trainPos(0, 3), [0.3, 0.15, 50]]])
   if (!only || only.split(',').includes('maps')) { // the maps: the line along the explored cells only (here the whole world is explored), the stations and, on the minimap, the two trains
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
     page.on('pageerror', (e) => errors.push(e.message))

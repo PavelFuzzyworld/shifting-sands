@@ -127,8 +127,9 @@ describe('auto-dock rows (Q302)', () => {
     for (const list of [PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS]) expect(list.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
     const row = (list: typeof PAD_CONTROLS, slot: string) => list.find((c) => c.slot === slot)!
     expect(row(PAD_CINEMATIC_CONTROLS, 'east').label).toMatch(/skip/i)
+    expect(row(PAD_CINEMATIC_CONTROLS, 'east').label).toMatch(/alongside/i) // (Q312: the train lock-on has the same cinematics)
     expect(row(PAD_CINEMATIC_CONTROLS, 'south').label).toMatch(/off/i)
-    expect(row(PAD_DOCK_CONTROLS, 'dpad').label).toMatch(/village menu/i)
+    expect(row(PAD_DOCK_CONTROLS, 'dpad').label).toMatch(/village or train menu/i)
     expect(row(PAD_DOCK_CONTROLS, 'south').label).toMatch(/choose/i)
     expect(row(PAD_DOCK_CONTROLS, 'east').label).toMatch(/undock/i)
     expect(row(PAD_CONTROLS, 'south').label).toMatch(/hold.*dock/i)
