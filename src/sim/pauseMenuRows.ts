@@ -8,9 +8,9 @@ import type { MenuItem } from './pauseMenu.ts'
 export type RowKind = 'action' | 'toggle' | 'picker' | 'level'
 export function rowKind(item: MenuItem): RowKind {
   switch (item) {
-    case 'resume': case 'perfReport': case 'reset': return 'action'
+    case 'resume': case 'perfReport': case 'about': case 'reset': return 'action'
     case 'invert': case 'minimapNorth': case 'controls': case 'tilt': case 'fullscreen': return 'toggle'
-    case 'sound': case 'strength': return 'level'
+    case 'sound': case 'music': case 'strength': return 'level'
     default: return 'picker'
   }
 }

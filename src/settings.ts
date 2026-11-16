@@ -1,4 +1,4 @@
-// Player settings (M2 slice 6, the pause menu): rumble strength (0 % = off; there is no separate on / off switch since 2026-11-14), inverted vertical look, the controls panel shown or hidden, the ship's lanterns (auto / on / off), sound on / off and volume.
+// Player settings (M2 slice 6, the pause menu): rumble strength (0 % = off; there is no separate on / off switch since 2026-11-14), inverted vertical look, the controls panel shown or hidden, the ship's lanterns (auto / on / off), sound on / off and volume, music on / off and volume.
 // Saved in localStorage as one JSON entry; every storage call is wrapped like src/mapStore.ts (private windows, blocked storage and
 // full quotas just mean the defaults are used and nothing is saved). encode / decode are pure and tested (test/settings.test.ts).
 import { DEFAULT_LEGEND_SETTING, parseLegendSetting, type LegendSetting } from './sim/mapLegend.ts'
@@ -30,13 +30,17 @@ export interface Settings {
   soundOn: boolean
   /** Sound volume in percent, 0..100 in steps of 10 (default 60; the master gain follows (v / 100)^2). */
   soundVolume: number
+  /** Music on (Q333: the soundtrack, Debussy's Reverie on loop); independent of Sound, and it keeps playing while paused or on the map. Old saved data has none and gets on. */
+  musicOn: boolean
+  /** Music volume in percent, 0..100 in steps of 10 (default 50; the music gain follows (v / 100)^2). */
+  musicVolume: number
   /** The map screen's legend (Q299): hidden, the marks page or the ground colours page. 'auto' (no choice yet, the default, also for old saved data and junk) shows nothing on a touch device and the marks page elsewhere (src/sim/mapLegend.ts resolveLegend). */
   mapLegend: LegendSetting
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, mapLegend: DEFAULT_LEGEND_SETTING }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, mapLegend: DEFAULT_LEGEND_SETTING }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -48,6 +52,12 @@ export function clampStrength(v: unknown): number {
 export function clampVolume(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_SETTINGS.soundVolume
   return Math.max(0, Math.min(100, Math.round(v / STRENGTH_STEP) * STRENGTH_STEP))
+}
+
+/** Music volume: as clampVolume, but a non-number gives the music default (50). */
+export function clampMusicVolume(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_SETTINGS.musicVolume
+  return clampVolume(v)
 }
 
 /** `aoV2` marks settings saved after ambient occlusion became off by default (2026-11-14): an older save's stored AO value was never a choice (the whole object is written), so it is reset once to the new default. */
@@ -69,6 +79,8 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if (typeof r.minimapNorthUp === 'boolean') out.minimapNorthUp = r.minimapNorthUp
   if (typeof r.soundOn === 'boolean') out.soundOn = r.soundOn
   if ('soundVolume' in r) out.soundVolume = clampVolume(r.soundVolume)
+  if (typeof r.musicOn === 'boolean') out.musicOn = r.musicOn
+  if ('musicVolume' in r) out.musicVolume = clampMusicVolume(r.musicVolume)
   if ('minimap' in r) out.minimap = parseMinimapMode(r.minimap)
   if ('ambientOcclusion' in r && r.aoV2 === true) out.ambientOcclusion = parseAoMode(r.ambientOcclusion) // (a save without the aoV2 mark keeps the new default 'off')
   if ('mapLegend' in r) out.mapLegend = parseLegendSetting(r.mapLegend)

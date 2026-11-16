@@ -63,7 +63,7 @@ describe('layoutRow (Q296 phase 6)', () => {
         expect(x0 + vw, `${item} value`).toBeLessThanOrEqual(row.w); expect(x0).toBeGreaterThan(p.label.x + fake(menuLabel(item, compact), p.label.size) - 1e-6)
       }
     }
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(15)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(17)
   })
 })
 const s1 = (s: number): number => s

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import fuzzyworld from 'fuzzyworld-tools/vite'
 
 // `npm run build:itch` sets ITCH=1: relative base, and no fuzzyworld plugin (it forces /<app>/).
@@ -15,8 +16,14 @@ function buildId(): string {
   }
 }
 
+/** The date (YYYY-MM-DD) of the commit built, for the About panel; 'unknown' without git. */
+function buildDate(): string {
+  try { return execSync('git log -1 --format=%cs', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return 'unknown' }
+}
+const pkgVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0'
+
 export default defineConfig({
-  define: { __BUILD__: JSON.stringify(buildId()) },
+  define: { __BUILD__: JSON.stringify(buildId()), __BUILD_DATE__: JSON.stringify(buildDate()), __VERSION__: JSON.stringify(pkgVersion) },
   base: itch ? './' : undefined,
   plugins: itch ? [] : [fuzzyworld()],
   build: { target: 'es2022', assetsInlineLimit: 0, outDir: itch ? 'dist-itch' : 'dist' },

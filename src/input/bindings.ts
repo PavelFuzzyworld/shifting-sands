@@ -92,6 +92,16 @@ const REPORT_ROWS: Partial<Record<PadSlot, PadControl>> = {
 }
 export const PAD_REPORT_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => REPORT_ROWS[c.slot] ?? c)
 
+/** While the About panel is open (the pause menu's About row): Cross opens the source link, Circle closes it; nothing else does anything. */
+const ABOUT_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  dpad: { slot: 'dpad', label: 'About open: not used', works: true },
+  south: { slot: 'south', label: 'About: Source code (if nothing opens, tap or click the button)', works: true },
+  west: { slot: 'west', label: 'About open: not used', works: true },
+  east: { slot: 'east', label: 'About: Close', works: true },
+  options: { slot: 'options', label: 'About open: not used (Circle closes it)', works: true },
+}
+export const PAD_ABOUT_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => ABOUT_ROWS[c.slot] ?? c)
+
 /** The report panel's hint line on the keyboard (a pad shows PAD_REPORT_CONTROLS in the controls panel; touch taps the buttons). */
 export const KEY_REPORT_CONTROLS: readonly MapControl[] = [
   { keys: 'Enter', label: 'email report' },

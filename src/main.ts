@@ -76,11 +76,14 @@ import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapV
 import { clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
-import { keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
+import { keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { drawPauseMenu } from './ui/pauseMenu.ts'
 import { loadUi, saveUi } from './mapStore.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { createPerfPanel, type PerfPanel } from './ui/perfPanel.ts'
+import { createAboutPanel, type AboutPanel } from './ui/aboutPanel.ts'
+import { drawNowPlaying } from './ui/nowPlaying.ts'
+import { TRACKS } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
@@ -125,7 +128,7 @@ import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
 import { createAudio } from './audio/engine.ts'
 import { menuSound, newUiSoundState, uiGain, uiSoundFor, type UiSound } from './audio/uiSounds.ts'
-import { audioMix, crunchFor, masterGain, thumpFor, type AudioMix } from './audio/mix.ts'
+import { audioMix, crunchFor, masterGain, musicGain, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
 import type { PadSlot } from './input/bindings.ts'
@@ -1675,6 +1678,12 @@ function openReport(): void {
   perfPanel ??= createPerfPanel()
   perfPanel.open(formatReport(snapshot(perf), deviceInfo(touchWidgets())), currentPadFamily(), touchWidgets())
 }
+/** The About panel (src/ui/aboutPanel.ts; pause menu row About), built on first use. */
+let aboutPanel: AboutPanel | undefined
+function openAbout(): void {
+  aboutPanel ??= createAboutPanel(__VERSION__, __BUILD__, __BUILD_DATE__)
+  aboutPanel.open(currentPadFamily(), touchWidgets())
+}
 function readControls(): Frame {
   held.clear()
   pressed.clear()
@@ -1697,7 +1706,7 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { mapOpen: pause.map, report: perfPanel?.isOpen() ?? false, paused: pause.paused, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { mapOpen: pause.map, report: (perfPanel?.isOpen() ?? false) || (aboutPanel?.isOpen() ?? false), paused: pause.paused, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let showControlsDebug = false // the controls panel shows the debug rows while debug mode is held
@@ -1721,6 +1730,9 @@ function gameUpdateBody(): void {
     if (act.report.email) perfPanel.email(true)
     if (act.report.copy) perfPanel.copy(true)
     if (act.report.close || perfPanel.takeClose()) perfPanel.hide()
+  } else if (aboutPanel?.isOpen()) { // the About panel, in the same input mode: Cross = the source link, Circle = close
+    if (act.report.email) aboutPanel.openSource(true)
+    if (act.report.close || aboutPanel.takeClose()) aboutPanel.hide()
   }
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`), info (Share / I).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); if (!SCENE) dayTime = Math.max(0, dayTime) }
@@ -1760,6 +1772,7 @@ function gameUpdateBody(): void {
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))
     if (r.report) openReport()
+    if (r.about) openAbout()
     if (r.fullscreen) toggleFullscreen()
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
@@ -1787,8 +1800,9 @@ function gameUpdateBody(): void {
     toastT = 2
   }
   audio.setUi(uiGain(settings, document.hidden))
+  audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
-  if (!soundToasted && feelT > 1 && settings.soundOn && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; toast = 'Sound: click, tap or press a key to start'; toastT = 4 } // a pad press is no user gesture: say how to start it, once
+  if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; toast = 'Sound: click, tap or press a key to start'; toastT = 4 } // a pad press is no user gesture: say how to start it, once
   if (pause.paused) { updateShipLanternsNow(0); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); toast = 'Waypoint reached'; toastT = 3 } // sailing within 30 m clears it
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
@@ -2127,8 +2141,10 @@ function gameRenderPostBody(): void {
     })
   }
   const cine = anyCine() && !pause.paused, docked = anyMenu() && !pause.paused
-  if (!pause.map && !touchWidgets() && !cine && !(docked && !family) && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused, perfPanel?.isOpen() ?? false, docked ? 'menu' : undefined) // touch: no key / pad panel (the touch callouts come in stage 2)
+  if (!pause.map && !touchWidgets() && !cine && !(docked && !family) && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused, perfPanel?.isOpen() ? true : aboutPanel?.isOpen() ? 'about' : false, docked ? 'menu' : undefined) // touch: no key / pad panel (the touch callouts come in stage 2)
   if (pause.paused && !pause.map) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), items: menuItems(touchWidgets(), reportAvail()), qualityLevel: perf?.level ?? 0, audioState: audio.state() }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
+  { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
+    if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
   if (!pause.map && !touchPaused && !cine && !(docked && touchWidgets())) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }

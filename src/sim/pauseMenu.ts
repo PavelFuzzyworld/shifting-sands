@@ -1,15 +1,15 @@
 // The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of Reset everything. Pure: the game applies the
 // returned events (src/main.ts) and draws it (src/ui/pauseMenu.ts). Controls come from `decide` (src/input/controlMode.ts, mode 'menu').
-import { STRENGTH_STEP, clampStrength, clampVolume, DEFAULT_SETTINGS, type Settings } from '../settings.ts'
+import { STRENGTH_STEP, clampStrength, clampVolume, clampMusicVolume, DEFAULT_SETTINGS, type Settings } from '../settings.ts'
 import { stepLanternMode } from './shipLanterns.ts'
 import { stepAoMode } from './ambientOcclusion.ts'
 import { stepMinimapMode } from './minimapView.ts'
 import { stepQualityMode } from './quality.ts'
 
-export type MenuItem = 'resume' | 'sound' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'reset'
-export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'scene', 'reset']
+export type MenuItem = 'resume' | 'sound' | 'music' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'about' | 'reset'
+export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'music', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'scene', 'about', 'reset']
 /** The touch menu adds Tilt steering and Fullscreen (they mean nothing with a pad or keys; the desktop menu is unchanged). */
-export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'tilt', 'fullscreen', 'scene', 'reset']
+export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'music', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'tilt', 'fullscreen', 'scene', 'about', 'reset']
 /** The same lists with 'Send performance report' before Reset everything: shown only once the monitor has a report ready (or ?perfreport). Constants, so a list keeps its identity between frames. */
 const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
 export const MENU_ITEMS_REPORT: readonly MenuItem[] = withReport(MENU_ITEMS)
@@ -58,11 +58,13 @@ export interface MenuResult {
   fullscreen: boolean
   /** Open the performance report panel (the Send performance report row). */
   report: boolean
+  /** Open the About panel (the About row): the game, its version, credits and a link to the source. */
+  about: boolean
 }
 
 /** One menu frame. Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, about: false }
   const n = items.length
   if (i.pick !== undefined) { // a tap: outside resumes; a row is selected and activated (value rows: the left half lowers, the right half raises)
     if (i.pick === -1) { r.resume = true; return r }
@@ -93,6 +95,10 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
       if (i.adjust !== 0) { r.settings.soundVolume = clampVolume(s.soundVolume + i.adjust * STRENGTH_STEP); if (i.adjust > 0) r.settings.soundOn = true }
       else { r.settings.soundOn = !s.soundOn; if (r.settings.soundOn && s.soundVolume === 0) r.settings.soundVolume = DEFAULT_SETTINGS.soundVolume }
       break
+    case 'music': // Q333: like Sound, for the soundtrack (its own on / off and volume)
+      if (i.adjust !== 0) { r.settings.musicVolume = clampMusicVolume(s.musicVolume + i.adjust * STRENGTH_STEP); if (i.adjust > 0) r.settings.musicOn = true }
+      else { r.settings.musicOn = !s.musicOn; if (r.settings.musicOn && s.musicVolume === 0) r.settings.musicVolume = DEFAULT_SETTINGS.musicVolume }
+      break
     case 'strength': // the Rumble row: left / right in steps of 10 (0 % = Off, the one way to stop rumble); Cross switches it Off, or back to full when it is Off
       if (i.adjust !== 0) r.settings.rumbleStrength = clampStrength(s.rumbleStrength + i.adjust * STRENGTH_STEP)
       else r.settings.rumbleStrength = s.rumbleStrength > 0 ? 0 : DEFAULT_SETTINGS.rumbleStrength
@@ -107,13 +113,14 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'tilt': r.settings.tiltSteering = !s.tiltSteering; break
     case 'fullscreen': r.fullscreen = true; break
     case 'perfReport': if (i.select) r.report = true; break
+    case 'about': if (i.select) r.about = true; break
     case 'scene': r.scene = i.select ? 1 : i.adjust; break
   }
   return r
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'strength', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
@@ -130,10 +137,10 @@ export interface MenuLayout {
   count: number
 }
 export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.cols)
-/** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows shown now (the list has 12 to 15 rows: see menuItems).
- *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (column-major), else one column. When two columns would need more than 95 % of the screen height at the minimum row height (15 rows at 800x330) or are too narrow for the longest row (under 740 CSS px wide, e.g. 667x375), THREE narrower columns with a smaller font and short labels (src/ui/pauseMenu.ts) keep every row 44 CSS px. No title or footer. */
+/** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows shown now (the list has 14 to 17 rows: see menuItems).
+ *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (column-major), else one column. When two columns would need more than 95 % of the screen height at the minimum row height (15 or more rows at 800x330) or are too narrow for the longest row (under 740 CSS px wide, e.g. 667x375), THREE narrower columns with a smaller font and short labels (src/ui/pauseMenu.ts) keep every row 44 CSS px. No title or footer. */
 export function menuLayout(w: number, h: number, touch = false, scale = 1, count = touch ? TOUCH_MENU_ITEMS.length : MENU_ITEMS.length): MenuLayout {
-  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: (count > 13 ? 24 : 26) * s, top: 88 * s, cols: 1, gap: 0, count } }
+  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: Math.min(26, 312 / count) * s, top: 88 * s, cols: 1, gap: 0, count } }
   const wide = w >= 1.2 * h
   const cols = !wide ? 1 : Math.ceil(count / 2) * 44 * scale > 0.95 * h || w < 740 * scale ? 3 : 2, per = Math.ceil(count / cols), s = (cols === 3 ? (w < 740 * scale ? 0.62 : 0.7) : 0.9) * scale
   const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / per))

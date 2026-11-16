@@ -65,3 +65,10 @@ export function masterGain(s: { soundOn: boolean; soundVolume: number }, paused:
   if (!s.soundOn || hidden || paused || mapOpen) return 0
   return TUNING.audio.master * (clamp01(s.soundVolume / 100)) ** 2
 }
+
+/** The music bus gain (Q333): 0 when Music is off or the tab is hidden, else TUNING.audio.music x (volume / 100)^2. Independent of the Sound setting, and unlike the
+ *  world's master it stays up while the game is paused and while the map is open (Pavel, 2026-11-16). */
+export function musicGain(s: { musicOn: boolean; musicVolume: number }, hidden: boolean): number {
+  if (!s.musicOn || hidden) return 0
+  return TUNING.audio.music * clamp01(s.musicVolume / 100) ** 2
+}

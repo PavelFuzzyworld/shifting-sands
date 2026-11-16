@@ -1,0 +1,15 @@
+Music: public/assets/music/reverie.ogg and reverie.m4a (Shifting Sands, Q333)
+
+Composition: Claude Debussy, "Reverie" (1890), solo piano. Public domain (the composer died in 1918).
+
+Score: MusicXML transcription "Reverie - Debussy", uploaded to MuseScore in 2017
+(https://musescore.com/user/5788271/scores/4157506), marked "Public Domain" by its uploader. Kept in the repo as tools/music/scores/reverie.mxl.
+Rendered as written: no pedal or other changes, except that tempo marks given only as text were
+given the tempo of the mark before them (tools/music/tomidi.py).
+
+Sound: FreePats "Upright Piano KW" soundfont, SF2 version 2022-02-21
+(https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), CC0 1.0 (public domain dedication):
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Rendering: tools/music/render-music.sh (music21, fluidsynth, ffmpeg; leading and trailing silence
+trimmed so the piece loops straight through; one fixed gain to a -2 dB peak).

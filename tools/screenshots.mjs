@@ -10,7 +10,7 @@ const names = process.argv.slice(2)
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
 await server.listen()
 const base = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}` // the port vite really got: 5197 is taken by a concurrent run, vite then moves on, and the old fixed URL pointed at the OTHER run's server (which dies when that run ends)
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })
 mkdirSync('screenshots/scenes', { recursive: true })
 // Every scene in src/sim/testScenes.ts, unless names are given on the command line.
 const all = [...readFileSync('src/sim/testScenes.ts', 'utf8').matchAll(/^\s*\{ name: '([\w-]+)'/gm)].map((m) => m[1])
@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -225,7 +225,33 @@ if (names.includes('menu-ui')) { // the village (dock) menu skin (Q296 phase 1):
   }
   console.log('menu-ui', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): desktop 1280x720 (keyboard) with the Sound row focused, then Reset armed (red); touch 800x330 and 667x375 (15 rows with the report row via ?perfreport) with Quality focused and Reset armed: screenshots/menu-pause-*.png only (not in the default list)
+if (names.includes('now-playing')) { // the music's title on the pause screen and the About panel (2026-11-16): a click starts the sound, then pause; desktop 1280x720 (+ About open), touch 800x330 and 844x390: screenshots/now-playing-*.png only (not in the default list)
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-844x390', { width: 844, height: 390 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?shots${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.keyboard.press('KeyK') // (any key: the first gesture starts the sound; K does nothing in play)
+    await page.waitForTimeout(1500)
+    await page.keyboard.press('KeyP')
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: `screenshots/now-playing-${label}.png` })
+    if (label === 'desktop') {
+      const about = await page.evaluate(() => window.__spike.menuLast() - 1) // About is the row before Reset everything
+      await page.evaluate((i) => window.__spike.setMenu(i), about)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: 'screenshots/about-desktop.png' })
+    }
+    await page.close()
+  }
+  console.log('now-playing', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+
+if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): desktop 1280x720 (keyboard) with the Quality, Sound and Music rows focused, then Reset armed (red); touch 800x330 and 844x390 (16 rows) and 667x375 (17 rows with the report row via ?perfreport) with Quality focused and Reset armed: screenshots/menu-pause-*.png only (not in the default list)
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&perfreport'], ['touch-844x390', { width: 844, height: 390 }, '&touch']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
@@ -236,12 +262,15 @@ if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): deskt
     await page.evaluate(() => window.__spike.advance(1))
     await page.keyboard.press('KeyP')
     await page.waitForTimeout(400)
-    await page.evaluate(() => window.__spike.setMenu(8)) // Quality
+    await page.evaluate(() => window.__spike.setMenu(9)) // Quality
     await page.waitForTimeout(500)
     await page.screenshot({ path: `screenshots/menu-pause-${label}.png` })
     await page.evaluate(() => window.__spike.setMenu(1)) // Sound
     await page.waitForTimeout(400)
     await page.screenshot({ path: `screenshots/menu-pause-${label}-sound.png` })
+    await page.evaluate(() => window.__spike.setMenu(2)) // Music (Q333)
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `screenshots/menu-pause-${label}-music.png` })
     await page.evaluate(() => window.__spike.setMenu(window.__spike.menuLast(), true)) // Reset everything, armed: red
     await page.waitForTimeout(500)
     await page.screenshot({ path: `screenshots/menu-pause-${label}-reset.png` })

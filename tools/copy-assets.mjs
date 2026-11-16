@@ -284,6 +284,9 @@ ${GLYPHS.map((g) => `- ${g}`).join('\n')}
 ## Controller line drawings (CC BY 4.0, NOT CC0: attribution required)
 \`public/assets/controller-art/padart-{playstation,xbox,nintendo}.png\`: "Controller style 5 / 1 / 3" by xUMR (https://opengameart.org/users/xumr), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Copied from the Explodorama project, where they were scaled to 1200 px wide and trimmed (otherwise unchanged); the button positions in \`src/input/padLayouts.ts\` were measured by eye. Full note: \`public/assets/controller-art/LICENSE.txt\`. Credit them wherever the game is published (README, itch page).
 
-Terrain, sky, tornado, sand, fog, particles and the world's sound (wind, engine, scrape, trains) are procedural; the only audio files are the four menu clips above (Kenney, CC0).
+## Music (public domain composition, public domain score, CC0 soundfont)
+\`public/assets/music/reverie.ogg\` (Opus 96k) and \`reverie.m4a\` (AAC 128k): Claude Debussy, "Reverie" (1890), solo piano; the composition is in the public domain (Debussy died in 1918). Score: a MusicXML transcription uploaded to MuseScore in 2017 (https://musescore.com/user/5788271/scores/4157506), marked "Public Domain" by its uploader (kept as \`tools/music/scores/reverie.mxl\`). Rendered by \`tools/music/render-music.sh\` (music21 -> MIDI, fluidsynth, ffmpeg) with the FreePats "Upright Piano KW" soundfont (SF2 version 2022-02-21, CC0 1.0, https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html). Played as written (no pedal added). Licence note: \`public/assets/licenses/music-reverie.txt\`. No attribution is required; crediting Debussy and FreePats is a courtesy.
+
+Terrain, sky, tornado, sand, fog, particles and the world's sound (wind, engine, scrape, trains) are procedural; the only audio files are the four menu clips above (Kenney, CC0) and the music.
 `)
 console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} + ${ARENA_MODELS.length} + ${FOREST_MODELS.length} + ${ANIMAL_MODELS.length} models, ${GLYPHS.length} glyphs, ${RPG_UI.length + UI_KIT.length} UI sprites`)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioMix, crunchFor, masterGain, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { audioMix, crunchFor, masterGain, musicGain, thumpFor, type AudioIn } from '../src/audio/mix.ts'
 import { buildHash, resolveShip } from '../src/sim/collision.ts'
 import { newShip } from '../src/sim/shipPhysics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -88,5 +88,17 @@ describe('ship scrape (Q195)', () => {
     open.vz = 8
     resolveShip(buildHash([]), open)
     expect(open.scrape).toBe(0)
+  })
+})
+
+describe('music gain (Q333)', () => {
+  it('follows the Music setting alone (volume squared), mutes when off or hidden, and has no paused / map input: it plays on while paused and on the map', () => {
+    const on = { musicOn: true, musicVolume: 50 }
+    expect(musicGain(on, false)).toBeCloseTo(TUNING.audio.music * 0.25)
+    expect(musicGain({ ...on, musicVolume: 100 }, false)).toBeCloseTo(TUNING.audio.music)
+    expect(musicGain({ ...on, musicOn: false }, false)).toBe(0)
+    expect(musicGain({ ...on, musicVolume: 0 }, false)).toBe(0)
+    expect(musicGain(on, true)).toBe(0)
+    expect(musicGain.length).toBe(2)
   })
 })

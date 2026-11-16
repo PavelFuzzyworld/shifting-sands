@@ -1,5 +1,5 @@
 // Audio v1 (Q195): the WebAudio side. The world is procedural: a shared noise buffer feeds wind, sand hiss and scrape voices; thumps and
-// crunches are one-shot nodes; only the menu clicks (Q296) are files (Kenney UI Pack .ogg, src/audio/uiSounds.ts). The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
+// crunches are one-shot nodes; only the menu clicks (Q296) are files (Kenney UI Pack .ogg, src/audio/uiSounds.ts), and the music (Q333, an <audio> element on its own bus). The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
 // first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
 import { TUNING } from '../sim/tuning.ts'
 import type { AudioMix, ThumpEvent } from './mix.ts'
@@ -19,6 +19,10 @@ export interface AudioOut {
   setUi(g: number): void
   /** Plays a menu clip (a file name from UI_CLIP) once it has decoded; silent before the first gesture, while locked, or when the gain is 0. */
   ui(clip: string): void
+  /** Music bus gain 0..1 (src/audio/mix.ts musicGain): its own bus, straight to the speakers (not through the compressor, which would pump the piano), up while paused / on the map. */
+  setMusic(g: number): void
+  /** The file stem of the music being heard now (e.g. 'reverie'), or null (Music off, not started, locked, or the tab hidden). */
+  musicPlaying(): string | null
   suspend(): void
   resume(): void
 }
@@ -39,6 +43,8 @@ export function createAudio(base = './'): AudioOut {
   let unavailable = typeof AudioContext === 'undefined' && typeof (globalThis as { webkitAudioContext?: unknown }).webkitAudioContext === 'undefined'
   let wantMaster = 0, wantUi = 0
   let uiBus: GainNode | undefined
+  let musicBus: GainNode | undefined, wantMusic = 0
+  let music: HTMLAudioElement | undefined
   const clips = new Map<string, AudioBuffer>() // decoded once, after the first gesture (the context exists then)
 
   const loopNoise = (c: AudioContext, rate: number): AudioBufferSourceNode => {
@@ -65,6 +71,9 @@ export function createAudio(base = './'): AudioOut {
     uiBus.gain.value = wantUi
     uiBus.connect(comp)
     comp.connect(c.destination)
+    musicBus = c.createGain()
+    musicBus.gain.value = wantMusic
+    musicBus.connect(c.destination)
     noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
     const d = noise.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1 // audio is not part of the deterministic sim
@@ -95,6 +104,28 @@ export function createAudio(base = './'): AudioOut {
     }
   }
 
+  /** The soundtrack (Q333, public/assets/music/): streamed by an <audio> element (a 4-minute piece decoded into a buffer would take ~85 MB) looping straight through, fed into
+   *  the music bus. Ogg Opus where the browser can play it, else (or when the .ogg fails) the AAC .m4a (older iOS Safari). First played inside the unlocking gesture (iOS
+   *  refuses play() outside one); after that it is paused while Music is off (no Now Playing entry, no hold on a phone's audio session) and played again without a gesture. */
+  let musicPending = false // a play() is in flight (setMusic runs every frame)
+  const playMusic = (): void => {
+    if (!music || !music.paused || musicPending || document.hidden) return
+    musicPending = true
+    void music.play().catch(() => {}).finally(() => { musicPending = false })
+  }
+  const startMusic = (c: AudioContext): void => {
+    try {
+      const el = new Audio()
+      el.src = `${base}assets/music/${el.canPlayType('audio/ogg; codecs=opus') ? 'reverie.ogg' : 'reverie.m4a'}`
+      el.loop = true
+      el.preload = 'auto'
+      el.addEventListener('error', () => { if (el.src.endsWith('.ogg')) { el.src = `${base}assets/music/reverie.m4a`; if (wantMusic > 0) playMusic() } }, { once: true })
+      c.createMediaElementSource(el).connect(musicBus!)
+      music = el
+      if (wantMusic > 0) playMusic()
+    } catch { music = undefined }
+  }
+
   const burst = (c: AudioContext, ms: number, type: BiquadFilterType, freq: number, q: number, gain: number): void => {
     const src = c.createBufferSource(), f = filter(c, type, freq, q), g = c.createGain()
     src.buffer = noise!
@@ -115,17 +146,29 @@ export function createAudio(base = './'): AudioOut {
           ctx = new Ctor({ latencyHint: 'interactive' })
           build(ctx)
           loadClips(ctx)
+          startMusic(ctx)
           const s = ctx.createBufferSource() // the iOS unlock trick: play one silent sample inside the gesture
           s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
           s.connect(ctx.destination); s.start()
         }
         if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+        if (wantMusic > 0) playMusic() // (a refused first play is retried on the next gesture)
       } catch { unavailable = true }
     },
     state: () => (unavailable ? 'off' : ctx?.state === 'running' ? 'running' : 'locked'),
     setMaster(g) {
       wantMaster = g
       if (ctx && master) master.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
+    },
+    setMusic(g) {
+      wantMusic = g
+      if (ctx && musicBus) musicBus.gain.setTargetAtTime(g, ctx.currentTime, 0.15)
+      if (g > 0) playMusic()
+      else if (music && !music.paused) music.pause() // (Music off: stop the element where it is, it goes on from there)
+    },
+    musicPlaying() {
+      if (!music || music.paused || wantMusic <= 0 || ctx?.state !== 'running') return null
+      return /([\w-]+)\.(ogg|m4a)$/.exec(music.src)?.[1] ?? null
     },
     setUi(g) {
       wantUi = g
@@ -168,7 +211,7 @@ export function createAudio(base = './'): AudioOut {
       if (!ctx || !master || !noise || ctx.state !== 'running') return
       burst(ctx, 180, 'bandpass', 900, 1, g)
     },
-    suspend() { if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => {}) },
-    resume() { if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {}) },
+    suspend() { music?.pause(); if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => {}) }, // (the music stops where it is, so a hidden tab does not run it on unheard)
+    resume() { if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {}); if (wantMusic > 0) playMusic() },
   }
 }

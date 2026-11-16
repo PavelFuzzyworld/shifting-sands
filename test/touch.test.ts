@@ -136,10 +136,10 @@ describe('touch minimap', () => {
     expect(c.text).toMatch(/minimap/i)
     expect(touchCallouts(L, false).some((o) => o.target === 'minimap')).toBe(false)
   })
-  it('the pause menu has Minimap and Minimap north up rows: 14 touch rows (the Rumble on / off row is gone) in two columns of 7, rows >= 44 CSS px at 800x330', () => {
-    expect(menuItems(true).length).toBe(14)
+  it('the pause menu has Minimap and Minimap north up rows: 16 touch rows (with Music and About, 2026-11-16) in three columns of 6 at 800x330 (two columns of 8 x 44 px = 352 px would be taller than 95 % of 330), rows >= 44 CSS px', () => {
+    expect(menuItems(true).length).toBe(16)
     const ml = menuLayout(800, 330, true, 1)
-    expect(ml.cols).toBe(2); expect(ml.count).toBe(14); expect(ml.rowH).toBeGreaterThanOrEqual(44)
+    expect(ml.cols).toBe(3); expect(ml.count).toBe(16); expect(ml.rowH).toBeGreaterThanOrEqual(44)
     expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330)
     expect(menuItems(true)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
     expect(menuItems(false)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
@@ -389,7 +389,7 @@ describe('pause menu taps', () => {
     })
   }
   it('two columns on a wide short screen, one in portrait', () => {
-    expect(menuLayout(800, 330, true).cols).toBe(2) // 14 rows (since the Rumble on / off row went): two columns (src/sim/pauseMenu.ts menuLayout)
+    expect(menuLayout(800, 330, true).cols).toBe(3) // 16 rows (with Music and About): two columns of 8 would need 352 px > 95 % of 330, so three (of 6) (src/sim/pauseMenu.ts menuLayout)
     expect(menuLayout(844, 390, true).cols).toBe(2)
     expect(menuLayout(390, 844, true).cols).toBe(1)
   })
@@ -410,14 +410,21 @@ describe('pause menu taps', () => {
     expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, s, items).settings.ambientOcclusion).toBe('off')
     expect(menuValue('ao', s, undefined, false)).toBe('Auto')
   })
-  it('the desktop layout: 12 rows of 26 x s (13 with the report row; a 14th would be 24 x s, whose last row still ends above the controls panel at y 440), 560 wide, top 88 x s', () => {
-    expect(menuLayout(1280, 720)).toEqual({ s: 1, colW: 560, rowH: 26, top: 88, cols: 1, gap: 0, count: 12 })
+  it('the desktop layout: rows min(26, 312 / rows) x s (14 with Music and About, 2026-11-16; 15 with the report row): the rows, the footer and the panel end where the 12-row menu did at 1280x720, 560 wide, top 88 x s', () => {
+    expect(menuLayout(1280, 720)).toMatchObject({ s: 1, colW: 560, top: 88, cols: 1, gap: 0, count: 14 })
+    expect(menuLayout(1280, 720).rowH).toBeCloseTo(312 / 14)
+    const p12 = menuPanel(menuLayout(1280, 720, false, 1, 12), 1280, false)
+    for (const n of [13, 14, 15]) { const p = menuPanel(menuLayout(1280, 720, false, 1, n), 1280, false); expect(p.y + p.h, `${n} rows`).toBeCloseTo(p12.y + p12.h) }
+    const l15 = menuLayout(1280, 720, false, 1, 15)
+    expect(menuRow(l15, 1280, 14).cy + l15.rowH / 2).toBeLessThanOrEqual(440)
+    expect(menuLayout(1280, 720, false, 1, 12).rowH).toBe(26)
     const l14 = menuLayout(1280, 720, false, 1, 14)
-    expect(l14.rowH).toBe(24)
+    expect(menuLayout(1280, 720, false, 1, 13).rowH).toBe(24)
+    expect(l14.rowH).toBeCloseTo(312 / 14)
     expect(menuRow(l14, 1280, 13).cy + l14.rowH / 2).toBeLessThanOrEqual(440)
     expect(menuLayout(1280, 720, false, 1, 14).count).toBe(14)
-    expect(menuItems(false)).toHaveLength(12)
-    expect(menuItems(false, true)).toHaveLength(13) // the desktop list with the report row
+    expect(menuItems(false)).toHaveLength(14)
+    expect(menuItems(false, true)).toHaveLength(15) // the desktop list with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
@@ -632,7 +639,10 @@ describe('Q255d: every touch menu row fits its column, selected (with the < > ar
       expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW)
     }
   })
-  it('15 rows at 800x330 use three columns of 5 (rows >= 44 CSS px), so does 667x375 (two columns are too narrow for the longest row there); 844x390 stays at two; 14 rows at 800x330 stay at two', () => {
+  it('15 rows at 800x330 use three columns of 5 (rows >= 44 CSS px), so does 667x375 (two columns are too narrow for the longest row there); 844x390 stays at two (also with 16 rows: the report row); 14 rows at 800x330 (a shorter list than any real one now) stay at two', () => {
+    const l16 = menuLayout(800, 330, true, 1, 16), w16 = menuLayout(844, 390, true, 1, 16)
+    expect(l16.cols).toBe(3); expect(l16.rowH).toBeGreaterThanOrEqual(44); expect(menuBounds(l16).bottom).toBeLessThanOrEqual(330)
+    expect(w16.cols).toBe(2); expect(w16.rowH).toBeGreaterThanOrEqual(44); expect(menuBounds(w16).bottom).toBeLessThanOrEqual(390)
     const l = menuLayout(800, 330, true, 1, 15)
     expect(l.cols).toBe(3); expect(menuRowsPerCol(l)).toBe(5); expect(l.rowH).toBeGreaterThanOrEqual(44)
     expect(menuLayout(800, 330, true, 1, 14).cols).toBe(2)

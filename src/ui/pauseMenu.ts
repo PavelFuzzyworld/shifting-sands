@@ -1,5 +1,5 @@
 // The pause menu (M2 slice 6), drawn over the dimmed game, reskinned with the UI toolkit's `kit` theme (Q296 phase 6): a slate-grey panel with a blue title bar,
-// white input rows, the focused row yellow (Reset's confirm red), arrows round a value, a check box for on / off, a slider fill for Sound and Rumble, the Kenney Future font.
+// white input rows, the focused row yellow (Reset's confirm red), arrows round a value, a check box for on / off, a slider fill for Sound, Music and Rumble, the Kenney Future font.
 // Rows and the selection come from src/sim/pauseMenu.ts, the inside of a row from src/sim/pauseMenuRows.ts (text shrinks to fit). Scales with the screen (laid out for 1280 x 720).
 import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
@@ -40,9 +40,9 @@ export interface MenuView {
   audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', reset: 'Reset everything' }
-/** Short labels for the three-column touch layout (15 rows at 800 x 330, src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controls: 'Controls', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', reset: 'Reset' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', about: 'About', reset: 'Reset everything' }
+/** Short labels for the three-column touch layout (16 rows, 17 with the report row, at 800 x 330, src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controls: 'Controls', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', about: 'About', reset: 'Reset' }
 export const menuLabel = (item: MenuItem, compact = false): string => (compact ? COMPACT_LABEL : LABEL)[item]
 /** A scene name shortened for a narrow column ('trade-ship-blocked' -> 'trade-ship-b..'). */
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
@@ -52,6 +52,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
   switch (item) {
     case 'resume': return ''
     case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
+    case 'music': { const v = !s.musicOn || s.musicVolume === 0 ? 'Off' : `${s.musicVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
     case 'strength': return s.rumbleStrength === 0 ? 'Off' : `${s.rumbleStrength}%`
     case 'invert': return s.invertY ? 'On' : 'Off'
     case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
@@ -59,7 +60,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
     case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
     case 'quality': return compact ? qualityLabel(s.quality, qualityLevel).replace('medium', 'med') : qualityLabel(s.quality, qualityLevel)
-    case 'perfReport': return ''
+    case 'perfReport': case 'about': return ''
     case 'controls': return s.showControls ? 'Shown' : 'Hidden'
     case 'tilt': return s.tiltSteering ? 'On' : 'Off'
     case 'fullscreen': return fullscreen ? 'On' : 'Off'
@@ -79,8 +80,8 @@ function toggleOn(item: MenuItem, st: Settings, fullscreen: boolean): boolean {
     default: return false
   }
 }
-/** The slider's fill 0..1 of a level row (Sound reads 0 when switched off). */
-const levelOf = (item: MenuItem, st: Settings): number => (item === 'sound' ? (st.soundOn ? st.soundVolume : 0) : st.rumbleStrength) / 100
+/** The slider's fill 0..1 of a level row (Sound and Music read 0 when switched off). */
+const levelOf = (item: MenuItem, st: Settings): number => (item === 'sound' ? (st.soundOn ? st.soundVolume : 0) : item === 'music' ? (st.musicOn ? st.musicVolume : 0) : st.rumbleStrength) / 100
 
 export function drawPauseMenu(v: MenuView): void {
   const { w: W, h: H } = v

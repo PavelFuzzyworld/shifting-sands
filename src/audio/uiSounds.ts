@@ -45,7 +45,7 @@ export function menuSound(
     ticked = true
   }
   if (r.scene !== 0) return 'move'
-  if (r.resetMap || r.report || (after.confirming && !before.confirming)) return 'select'
+  if (r.resetMap || r.report || r.about || (after.confirming && !before.confirming)) return 'select'
   if (ticked || after.sel !== before.sel) return 'move'
   return null
 }
