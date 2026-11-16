@@ -9,6 +9,7 @@ import { SCENES, sceneByName, sceneStart, sceneTraffic } from '../src/sim/testSc
 import { berthClaims } from '../src/sim/traffic.ts'
 import { hullColliders } from '../src/sim/traffic.ts'
 import { speedOf } from '../src/sim/shipPhysics.ts'
+import { tier } from './soak.ts'
 
 const D = TUNING.dock
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
@@ -48,10 +49,10 @@ describe('dock geometry', () => {
 })
 
 describe('planning a docking', () => {
-  it('seeds 1-30, every village, every built dock: from 21 starts on the sea side at least 15 plan, each plan ends exactly on the moor, stays within the limits and is clear; undocking is clear', () => {
+  it('seeds 1-30 (SOAK; else 1-3), every village, every built dock: from 21 starts on the sea side at least 15 plan, each plan ends exactly on the moor, stays within the limits and is clear; undocking is clear', () => {
     const fails: string[] = []
     let plans = 0, blockedUndock = 0, ms = 0
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= tier(3, 30); seed++) {
       const sw = staticWorld(seed)
       for (const wv of sw.villages) {
         const v = wv.village
@@ -97,7 +98,7 @@ describe('planning a docking', () => {
         }
       }
     }
-    expect(plans).toBeGreaterThan(1000)
+    expect(plans).toBeGreaterThan(tier(100, 1000))
     expect(ms, 'slowest plan (ms)').toBeLessThan(250)
     expect(fails.filter((f) => f.includes('only')), fails.slice(0, 20).join('\n')).toEqual([])
     expect(blockedUndock).toBe(0)
@@ -122,8 +123,8 @@ describe('planning a docking', () => {
     expect(plan.legs).toHaveLength(0)
     expect(planEnd(plan)).toEqual(f.moor)
   })
-  it('docking is offered and plans at distance 0 and just off the moor, facing out or in (the new game starts at the moor facing out; a reload while docked restores it facing in)', () => {
-    for (let seed = 1; seed <= 12; seed++) {
+  it('docking is offered and plans (seeds 1-12; SOAK; else 1-4) at distance 0 and just off the moor, facing out or in (the new game starts at the moor facing out; a reload while docked restores it facing in)', () => {
+    for (let seed = 1; seed <= tier(4, 12); seed++) {
       const sw = staticWorld(seed), v = sw.villages[0]!.village, f = dockFrame(v, 0, 0)!
       for (const d of [0, 1, 3, 10, 20]) for (const hd of [f.moor.heading, f.moor.heading + Math.PI]) {
         const plan = planDocking({ x: f.moor.x + f.out[0] * d, z: f.moor.z + f.out[1] * d, heading: hd, speed: 0 }, f, sw.hash, seed)
@@ -133,9 +134,9 @@ describe('planning a docking', () => {
       }
     }
   })
-  it('undocking with a trader berthed in every other berth: the plan never sweeps or ends in a ship (blocking berths excepted: those are never held while the player is docked)', () => {
+  it('undocking with a trader berthed in every other berth (seeds 1-20; SOAK; else 1-4): the plan never sweeps or ends in a ship (blocking berths excepted: those are never held while the player is docked)', () => {
     let plans = 0, blocked = 0
-    for (let seed = 1; seed <= 20; seed++) {
+    for (let seed = 1; seed <= tier(4, 20); seed++) {
       const sw = staticWorld(seed)
       for (const e of sw.villages) {
         const v = e.village
@@ -149,7 +150,7 @@ describe('planning a docking', () => {
         }
       }
     }
-    expect(plans).toBeGreaterThan(50)
+    expect(plans).toBeGreaterThan(tier(10, 50))
     expect(blocked, 'plain back-outs').toBeLessThan(plans)
   }, 120000)
   it('far away: too long', () => {

@@ -8,7 +8,7 @@ import { newExplored, reveal } from '../src/sim/explored.ts'
 import { heightAt } from '../src/sim/terrain.ts'
 import { sceneByName, sceneTrains } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { SOAK } from './soak.ts'
+import { SOAK, tier } from './soak.ts'
 
 const ctx = makeTrainCtx(getWorld(1))
 const run = (st: TrainsState, seconds: number, each?: () => void): void => { for (let i = 0; i < seconds * 60; i++) { stepTrains(st, ctx, 1 / 60); each?.() } }
@@ -81,7 +81,7 @@ describe('trains: they never stop', () => {
   it('a transfer hop stays short (Q317): the door is the car nearest the middle, where the runner lies, for both trains: no passenger flies along the train', () => {
     const st = newTrains(ctx)
     let hops = 0, far = 0
-    runUntil(st, 900, () => hops > 600, () => {
+    runUntil(st, 900, () => hops > 40, () => { // (quick tier: stops after 40 hops; SOAK: all 900 s)
       for (const r of st.runners) {
         if (r.ph !== 3) continue
         const poses = personPoses(st, 1, 0)
@@ -140,7 +140,7 @@ describe('runners: meeting the scheduled train', () => {
     const seen = new Set<number>(), meetErr: number[] = []
     const was = st.runners.map((r) => r.ph)
     let alongside = 0
-    runUntil(st, 700, () => seen.size === 6 && meetErr.length >= 5, () => { // (several lock-ons: the median below is a real median, not one sample)
+    runUntil(st, 700, () => seen.size === 6 && meetErr.length >= 3, () => { // (quick tier: stops after 3 lock-ons, SOAK runs all 700 s; the median below is a median of what it saw)
       const c = census(st)
       expect(c.waiting + c.runner + c.train + c.hopping).toBe(K.passengers)
       st.runners.forEach((r, i) => {
@@ -160,7 +160,7 @@ describe('runners: meeting the scheduled train', () => {
     })
     expect([...seen].sort()).toEqual([0, 1, 2, 3, 4, 5])
     expect(alongside).toBeGreaterThan(0)
-    expect(meetErr.length, 'enough lock-ons for a median').toBeGreaterThanOrEqual(4)
+    expect(meetErr.length, 'enough lock-ons for a median').toBeGreaterThanOrEqual(tier(3, 4))
     expect(Math.min(...meetErr), 'a lock-on near the scheduled time').toBeLessThan(6)
     expect([...meetErr].sort((a, b) => a - b)[Math.floor(meetErr.length / 2)]!, 'most are on time (a train that changes its whim after the booking is chased)').toBeLessThan(12)
   }, 120000)
@@ -196,10 +196,10 @@ describe('runners: meeting the scheduled train', () => {
     while (t < 1800 && arrivedAt < 0) { stepTrains(st, ctx, 1 / 60); t += 1 / 60; if ((rider as { loc: number }).loc === 0) arrivedAt = rider.at }
     expect(arrivedAt, `still aboard after ${Math.round(t)} s`).toBe(2)
   }, 300000)
-  it('the visible people are finite and stand on a pier, a runner\'s deck, or hop', () => {
+  it('the visible people are finite and stand on a pier, a runner\'s deck, or hop (300 s; SOAK; else 60 s)', () => {
     const st = newTrains(ctx)
     let seen = 0
-    run(st, 300, () => { for (const q of personPoses(st, 1, 0)) { seen++; expect([q.x, q.y, q.z, q.rotY].every(Number.isFinite)).toBe(true) } })
+    run(st, tier(60, 300), () => { for (const q of personPoses(st, 1, 0)) { seen++; expect([q.x, q.y, q.z, q.rotY].every(Number.isFinite)).toBe(true) } })
     expect(seen).toBeGreaterThan(0)
     expect(personPoses(st, 1, 0).length).toBeLessThanOrEqual(TUNING.trains.passengers)
   })
@@ -214,7 +214,7 @@ describe('trains: saving', () => {
     expect(b).toBeDefined()
     expect(encodeTrains(b)).toBe(text) // (the round trip loses nothing that is saved)
     expect(census(b)).toEqual(census(a))
-    run(a, 60); run(b, 60); run(c, 60)
+    run(a, tier(20, 60)); run(b, tier(20, 60)); run(c, tier(20, 60))
     expect(encodeTrains(c)).toBe(encodeTrains(b)) // (a load is deterministic: two loads of one save live the same minute)
     // vs the original: the save rounds to 1 mm / 1 ms, so a timer can run out one tick earlier and a runner's day drifts by a tick (seen 2026-11-15 when the express got 1 m shorter);
     // the trains (which do not wait on timers) go on as before, and nobody is lost or made

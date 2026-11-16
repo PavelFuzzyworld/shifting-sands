@@ -10,6 +10,7 @@ import { getIslands, islandKeepOut } from '../src/sim/islands.ts'
 import { applyRifts, COLLIDE_HW, crackDepth, getRifts, placeRifts, riftCarve, riftColliders, riftNear, riftTint } from '../src/sim/rifts.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
+import { tier } from './soak.ts'
 
 const BASE_SEED = 1 // the game's default seed (main.ts)
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -210,8 +211,8 @@ describe('rifts: narrow ends are shallow cracks (reviewer 2026-11-13)', () => {
   })
 })
 
-describe('rifts: seeds 1-30 (reviewer 2026-11-13)', () => {
-  const many = Array.from({ length: 30 }, (_, i) => i + 1)
+describe('rifts: seeds 1-30 (SOAK; else 1-8) (reviewer 2026-11-13)', () => {
+  const many = Array.from({ length: tier(8, 30) }, (_, i) => i + 1)
   it('keep every clearance', () => {
     const w = [0, 0, 0, 0]
     for (const seed of many) {

@@ -10,6 +10,7 @@ import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { biomeSpot, getWorld } from '../src/sim/world.ts'
 import { hitPulse } from '../src/input/shipHaptics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { tier } from './soak.ts'
 import { strandedSites } from '../src/sim/stranded.ts'
 
 afterEach(() => { setPads([]); setTerrainOverride(undefined) })
@@ -56,8 +57,8 @@ describe('props: layout', () => {
       expect(p.z + r).toBeLessThanOrEqual((t.tz + 1) * T + 1e-9)
     }
   })
-  it('no two props overlap, inside a tile or across tile borders (whole world, two seeds)', () => {
-    for (const seed of [1, 2]) {
+  it('no two props overlap, inside a tile or across tile borders (whole world, two seeds; SOAK; else seed 1)', () => {
+    for (const seed of tier([1], [1, 2])) {
       const c = getWorld(seed).villages.map((v) => v.village)
       const tiles = TILES.flatMap((tx) => TILES.map((tz) => layoutTile(seed, tx, tz, c)))
       const camps = new Set(strandedSites(seed).flatMap((c) => c.camp.map((q) => `${q.model},${q.x},${q.z}`))) // a camp's props sit close on purpose (fire, pennant, boat), non-solid

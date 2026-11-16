@@ -12,6 +12,7 @@ import { sceneByName } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, lighthouseSpot } from '../src/sim/world.ts'
+import { tier } from './soak.ts'
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 const K = TUNING.lighthouses
@@ -62,17 +63,17 @@ describe('lighthouses: placement', () => {
       }
     }
   })
-  it('no site is a spire while any mesa or outcrop top can take a tower (seeds 1-30)', () => {
+  it('no site is a spire while any mesa or outcrop top can take a tower (seeds 1-30; SOAK; else 1-10)', () => {
     let broad = 0
-    for (let s = 1; s <= 30; s++) {
+    for (let s = 1; s <= tier(10, 30); s++) {
       const list = getLighthouses(s), any = getIslands(s).some((i) => mesaTowerSite(i)) || getOutcrops(s).some((o) => outcropTowerSite(o))
       if (any) { broad++; expect(list.length, `seed ${s}`).toBeGreaterThanOrEqual(1); expect(list[0]!.source, `seed ${s}`).not.toBe('spire') }
     }
-    expect(broad).toBeGreaterThan(20)
+    expect(broad).toBeGreaterThan(tier(6, 20))
   })
-  it('a mesa tower stands well inside the top tier (footprint + rimMargin from every rim, clear of the river), on the top cubes\' floor within 1 m', () => {
+  it('a mesa tower stands well inside the top tier (footprint + rimMargin from every rim, clear of the river), on the top cubes\' floor within 1 m (seeds 1-30; SOAK; else 1-10)', () => {
     let n = 0
-    for (let s = 1; s <= 30; s++) for (const l of getLighthouses(s).filter((q) => q.source === 'mesa')) {
+    for (let s = 1; s <= tier(10, 30); s++) for (const l of getLighthouses(s).filter((q) => q.source === 'mesa')) {
       const isl = getIslands(s)[l.ref]!, cubes = islandProps(isl).filter((p) => p.role === 'cliff' && p.tier !== undefined), N = Math.max(...cubes.map((p) => p.tier!)), top = cubes.filter((p) => p.tier === N), h = towerHalf()
       const axis = ((Math.round(isl.approach / (Math.PI / 2)) % 4) + 4) % 4, fx = [1, 0, -1, 0][axis]!, fz = [0, 1, 0, -1][axis]!, rx = -fz, rz = fx
       const uv = (x: number, z: number): [number, number] => [(x - isl.x) * rx + (z - isl.z) * rz, (x - isl.x) * fx + (z - isl.z) * fz]
@@ -174,9 +175,9 @@ describe('lighthouses: props', () => {
     }
     expect(dropped).toBeGreaterThan(0)
   })
-  it('every tile with a lighthouse stays in budget (at most 29 distinct models, 150k triangles, 600 instances; a mesa tile at most the tower pieces more than without it), seeds 1-20', () => {
+  it('every tile with a lighthouse stays in budget (at most 29 distinct models, 150k triangles, 600 instances; a mesa tile at most the tower pieces more than without it), seeds 1-20 (SOAK; else 1-8)', () => {
     let worstModels = 0, worstTris = 0, worstInst = 0
-    for (let s = 1; s <= 20; s++) {
+    for (let s = 1; s <= tier(8, 20); s++) {
       const centres = placeVillages(s), T = TUNING.props.tile
       for (const l of getLighthouses(s)) {
         const t = layoutTile(s, Math.floor(l.x / T), Math.floor(l.z / T), centres), all = [...t.props, ...t.mounds, ...t.stumps.values()]

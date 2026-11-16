@@ -13,6 +13,7 @@ import { HULL_KINDS, berthClaims, berthedAt, deckLoaded, decodeTraffic, encodeTr
 import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
+import { SOAK, tier } from './soak.ts'
 
 const T = TUNING.traffic
 const CA = HULLS.cargoA, HR = CA.circles[0]!.r, HO = CA.circles[1]!.off // (the cargo-a hull the older tests use: three circles of 2.8 m at 0 and +- 5.2 m)
@@ -54,8 +55,8 @@ describe('a trade ship steers itself along its route', () => {
     }
     expect(go()).toEqual(go())
   })
-  it('sails for 15 minutes on seeds 1, 2, 3, 5, 7, 12: no step above the cruise speed, hull within 0.3 m of every rock, palm, wall and tower, progress along the route, round trips complete, no recovery needed', () => {
-    for (const seed of SEEDS) {
+  it('sails for 15 minutes on seeds 1, 2, 3, 5, 7, 12 (SOAK; else seed 1 and each ship until it has made two arrivals, at most 15 minutes): no step above the cruise speed, hull within 0.3 m of every rock, palm, wall and tower, progress along the route, round trips complete, no recovery needed', () => {
+    for (const seed of tier([1], SEEDS)) {
       const w = getWorld(seed), routes = w.routes
       setPads(w.pads)
       try {
@@ -73,6 +74,7 @@ describe('a trade ship steers itself along its route', () => {
               for (const h of hullColliders(ship, ship.hull)) for (const o of nearby(hash, h.x, h.z, h.r)) overlap = Math.max(overlap, h.r + o.r - Math.hypot(h.x - o.x, h.z - o.z))
             if (ship.leg === lastLeg && ship.behaviour !== 'berthed') back = Math.max(back, lastAlong - ship.along)
             lastAlong = ship.along; lastLeg = ship.leg
+            if (!SOAK && arrivalCounts()[0]! >= 2) break // (quick tier: stop once the round trips have completed)
           }
           const tag = `seed ${seed} ship ${idx}`
           expect(worstStep, tag).toBeLessThanOrEqual(hullOf(ship).speed / 60 + 0.06)
@@ -267,8 +269,8 @@ describe('giving way and berths', () => {
     t.dock = 1
     expect(berthedAt(tr, w.routes, r.from)).toBe(false)
   })
-  it('the spawn never puts two ships within 25 m, nor a sailing ship within 60 m of a leg end (seeds 1-100)', () => {
-    for (let seed = 1; seed <= 100; seed++) {
+  it('the spawn never puts two ships within 25 m, nor a sailing ship within 60 m of a leg end (seeds 1-100; SOAK; else seeds 1-8)', () => {
+    for (let seed = 1; seed <= tier(8, 100); seed++) {
       const w = getWorld(seed), tr = spawnTraffic(seed, w.routes)
       for (let i = 0; i < tr.ships.length; i++) {
         const a = tr.ships[i]!, l = legOf(w.routes[a.route]!, a.leg)
@@ -277,8 +279,8 @@ describe('giving way and berths', () => {
       }
     }
   }, 120000)
-  it('a whole multi-route world (seeds 1, 2, 7, 12) for 10 minutes: never two ships in one dock slot (at most 3 berthed at a village), no two hulls overlap, every ship makes progress', () => {
-    for (const seed of [1, 2, 7, 12]) {
+  it('a whole multi-route world (seeds 1, 2, 7, 12 for 10 minutes; SOAK; else seeds 1, 7 for 4 minutes): never two ships in one dock slot (at most 3 berthed at a village), no two hulls overlap, every ship makes progress', () => {
+    for (const seed of tier([1, 7], [1, 2, 7, 12])) {
       const w = getWorld(seed), tr = spawnTraffic(seed, w.routes)
       expect(w.routes.length, `seed ${seed}`).toBeGreaterThan(1)
       const berthedAt = (): string[] => tr.ships.filter((t) => t.behaviour === 'berthed').map((t) => { const r = w.routes[t.route]!; return `${r.kind}:${t.leg === 'out' ? r.from : r.to}` }) // (a liner anchorage and a trade berth are different places)
@@ -286,7 +288,7 @@ describe('giving way and berths', () => {
       expect(new Set(start).size, `seed ${seed} spawn`).toBe(start.length) // (the spawn puts one ship per berth, in slot 0)
       let closest = Infinity
       const trips = tr.ships.map(() => 0), was = tr.ships.map((t) => t.behaviour === 'berthed')
-      run(tr, { seed, routes: w.routes, hash: w.hash }, 600, () => {
+      run(tr, { seed, routes: w.routes, hash: w.hash }, tier(240, 600), () => {
         const at = tr.ships.filter((t) => t.behaviour === 'berthed').map((t) => { const r = w.routes[t.route]!; return `${r.kind}:${t.leg === 'out' ? r.from : r.to}:${r.kind === 'liner' ? 0 : t.dock}` })
         if (new Set(at).size !== at.length) throw new Error(`seed ${seed}: two ships in one dock slot`)
         for (let i = 0; i < tr.ships.length; i++) {
@@ -447,9 +449,9 @@ describe('the models and their hulls', () => {
 })
 
 describe('the hull mix (Q237)', () => {
-  it('each trade ship has a hull picked by weight from its own stream, the same every time; all four trade hulls turn up over seeds 1-60 and nothing else', () => {
+  it('each trade ship has a hull picked by weight from its own stream, the same every time; all four trade hulls turn up over seeds 1-60 (SOAK; else 1-20) and nothing else', () => {
     const count: Record<string, number> = {}
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= tier(20, 60); seed++) {
       const routes = getRoutes(seed), a = spawnTraffic(seed, routes), b = spawnTraffic(seed, routes)
       expect(a.ships.map((t) => t.hull)).toEqual(b.ships.map((t) => t.hull))
       for (const t of a.ships) if (routes[t.route]!.kind === 'trade') count[t.hull] = (count[t.hull] ?? 0) + 1
@@ -526,9 +528,13 @@ describe('the hull mix (Q237)', () => {
 })
 
 describe('liners (Q240)', () => {
-  const withLiner = (): number[] => Array.from({ length: 100 }, (_, i) => i + 1).filter((seed) => getRoutes(seed).some((r) => r.kind === 'liner'))
+  const withLiner = (max = 100): number[] => { // (the first seeds of 1-100 with a liner route; stops planning routes once `max` are found)
+    const out: number[] = []
+    for (let seed = 1; seed <= 100 && out.length < max; seed++) if (getRoutes(seed).some((r) => r.kind === 'liner')) out.push(seed)
+    return out
+  }
   it('two ships per liner route, the big liner berthed at the from end and the small one at the to end, waiting liners.waitMin..waitMax; trade ships are unchanged', () => {
-    const seeds = withLiner().slice(0, 5)
+    const seeds = withLiner(5)
     for (const seed of seeds) {
       const routes = getRoutes(seed), tr = spawnTraffic(seed, routes)
       expect(tr.ships).toHaveLength(shipCount(routes))
@@ -542,7 +548,7 @@ describe('liners (Q240)', () => {
     }
   })
   it('a liner anchorage and a trade berth in the same village do not block each other, and two liners never share an anchorage', () => {
-    const seed = withLiner()[0]
+    const seed = withLiner(1)[0]
     if (seed === undefined) return // (no liner routes yet: coder B adds them)
     const w = getWorld(seed), li = w.routes.find((r) => r.kind === 'liner')!
     const tr = spawnTraffic(seed, w.routes)
@@ -557,10 +563,10 @@ describe('liners (Q240)', () => {
       run(one, { seed, routes: w.routes }, 60, () => { if (liner.behaviour === 'holding') held = true })
       expect(held).toBe(false)
     }
-    // two liners over 15 minutes: never both berthed at one village
+    // two liners over 15 minutes (SOAK; else 5): never both berthed at one village
     const both = spawnTraffic(seed, w.routes)
     both.ships = both.ships.filter((t) => w.routes[t.route]!.kind === 'liner')
-    run(both, { seed, routes: w.routes, hash: w.hash }, 900, () => {
+    run(both, { seed, routes: w.routes, hash: w.hash }, tier(300, 900), () => {
       const at = both.ships.filter((t) => t.behaviour === 'berthed').map((t) => (t.leg === 'out' ? w.routes[t.route]!.from : w.routes[t.route]!.to))
       if (new Set(at).size !== at.length) throw new Error('two liners in one anchorage')
     })

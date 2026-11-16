@@ -17,8 +17,8 @@ import { trainColliders } from '../src/sim/trains.ts'
 
 import { SOAK, tier } from './soak.ts'
 /** SOAK=1: seeds 1-20; else a short list that includes the forest-heavy seeds (1, 3, 4, 7) where the squeezes were seen. */
-const SEEDS = SOAK ? Array.from({ length: 20 }, (_, i) => i + 1) : [1, 2, 3, 4, 7, 10]
-const LONG = tier(200, 600) // s of the long run
+const SEEDS = SOAK ? Array.from({ length: 20 }, (_, i) => i + 1) : [1, 3, 4, 7]
+const LONG = tier(90, 600) // s of the long run
 const ctxOf = (seed: number) => makeTrainCtx(getWorld(seed))
 const run = (st: TrainsState, ctx: ReturnType<typeof ctxOf>, seconds: number, each?: (i: number) => void): void => { for (let i = 0; i < seconds * 60; i++) { stepTrains(st, ctx, 1 / 60); each?.(i) } }
 
@@ -38,11 +38,11 @@ function worstGap(st: TrainsState, ctx: ReturnType<typeof ctxOf>): number {
 }
 
 describe('trains: they never touch anything solid', () => {
-  it('over seeds 1-20 (SOAK; else 6 seeds), 100 s each: no car centre is ever within 2.6 m of the edge of ANY collider (rocks and their mounds, palms, island props, outcrops, forests, lighthouses, village walls, rifts), and no car stands on a blocked spot (islands, steep ground)', () => {
+  it('over seeds 1-20 (SOAK; else seeds 1, 3, 4, 7), 100 s each (SOAK; else 15 s): no car centre is ever within 2.6 m of the edge of ANY collider (rocks and their mounds, palms, island props, outcrops, forests, lighthouses, village walls, rifts), and no car stands on a blocked spot (islands, steep ground)', () => {
     for (const seed of SEEDS) {
       const ctx = ctxOf(seed), st = newTrains(ctx)
       let worst = Infinity
-      run(st, ctx, 100, (i) => {
+      run(st, ctx, tier(15, 100), (i) => {
         if (i % 30 !== 0) return
         worst = Math.min(worst, worstGap(st, ctx))
         expect(trainGap(st, seed), `seed ${seed}: the trains never overlap`).toBeGreaterThan(5.4)
@@ -51,7 +51,7 @@ describe('trains: they never touch anything solid', () => {
       expect(worst, `seed ${seed}`).toBeGreaterThan(2.6)
     }
   }, 240000)
-  it('a long run (600 s; 200 s without SOAK) on seed 1 never touches anything and the trains keep moving at the constant cruise speed (the head advances cruise x dt every tick)', () => {
+  it('a long run (600 s; 90 s without SOAK) on seed 1 never touches anything and the trains keep moving at the constant cruise speed (the head advances cruise x dt every tick)', () => {
     const ctx = ctxOf(1), st = newTrains(ctx)
     let worst = Infinity, moved = 0
     const last = st.trains.map((t) => [t.x, t.z])
@@ -128,13 +128,13 @@ function corridor(ctx: ReturnType<typeof ctxOf>, len: number): { x: number; z: n
 }
 
 describe('trains: nothing pops or jumps in view', () => {
-  it('over seeds 1-20 (SOAK; else 6 seeds), 60 s each, with the player standing near a train: no head ever moves more than 1.5 x cruise x dt in a step while it is within viewRange of the player and not hidden (sunk), and a hidden one never re-spawns into view', () => {
+  it('over seeds 1-20 (SOAK; else seeds 1, 3, 4, 7), 60 s each (SOAK; else 15 s), with the player standing near a train: no head ever moves more than 1.5 x cruise x dt in a step while it is within viewRange of the player and not hidden (sunk), and a hidden one never re-spawns into view', () => {
     const K = TUNING.trains
     for (const seed of SEEDS) {
       const ctx = ctxOf(seed), st = newTrains(ctx), a = st.trains[0]!
       ctx.viewer = { x: a.x + 60, z: a.z }
       const last = st.trains.map((t) => [t.x, t.z, t.sink])
-      run(st, ctx, 60, () => {
+      run(st, ctx, tier(15, 60), () => {
         st.trains.forEach((t, k) => {
           const d = Math.hypot(t.x - last[k]![0]!, t.z - last[k]![1]!), near = Math.hypot(t.x - ctx.viewer!.x, t.z - ctx.viewer!.z) < K.viewRange || Math.hypot(last[k]![0]! - ctx.viewer!.x, last[k]![1]! - ctx.viewer!.z) < K.viewRange
           if (near && d > 1e-6 && !(t.sink > 0.5 && last[k]![2]! > 0.5)) expect(d, `seed ${seed} train ${k}`).toBeLessThanOrEqual(K.cruise / 60 * 1.5)

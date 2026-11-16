@@ -9,6 +9,7 @@ import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { tier } from './soak.ts'
 
 afterEach(() => { setPads([]); setTerrainOverride(undefined) })
 
@@ -189,9 +190,9 @@ describe('rock mounds (Q228): in the tiles', () => {
       }
     }
   })
-  it('the visible mound of every wall rock lies inside its circles, and a hull circle passes through the declared gaps (seeds 1-60; the wall test in islands.test.ts counts the openings)', () => {
+  it('the visible mound of every wall rock lies inside its circles, and a hull circle passes through the declared gaps (seeds 1-60; SOAK; else 1-12; the wall test in islands.test.ts counts the openings)', () => {
     let gaps = 0
-    for (let seed = 1; seed <= 60; seed++)
+    for (let seed = 1; seed <= tier(12, 60); seed++)
       for (const i of placeIslands(seed).filter((o) => o.kind === 'rock')) {
         const wall = islandProps(i).filter((p) => p.role === 'wall')
         for (const p of wall) {
@@ -212,7 +213,7 @@ describe('rock mounds (Q228): in the tiles', () => {
           gaps++
         }
       }
-    expect(gaps).toBeGreaterThan(80)
+    expect(gaps).toBeGreaterThan(tier(10, 80))
   })
   it('rock islands keep sand patches between the giants and the wall (a good share of seeds 1-60), and the giants stay 10-14x', () => {
     let islands = 0, withPatches = 0

@@ -8,6 +8,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { anchorOf, berthOf, BERTH_GAP, dockBerthOf, DOCK_SLOTS, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
+import { SOAK, tier } from './soak.ts'
 
 const T = TUNING.traffic, W = TUNING.world, V = TUNING.village
 const BAD = BIOMES.indexOf('badlands')
@@ -15,14 +16,21 @@ const ALL = Array.from({ length: 60 }, (_, i) => i + 1)
 /** Seed 29 has no route: the home berth's lead-in is boxed in between the rock island's keep-out and the green island, so no clear lane exists (the world just has no traffic). Every other seed of 1-60 has one. */
 const NO_ROUTE = [27, 29, 43] // (seed 27 joined 29 in Q300: the bigger villages' wider own areas box its home in; seed 43 joined in Q303: the one-of-each-size shuffle put its neighbours where the home has no trade route, only a liner)
 const SEEDS = ALL.filter((s) => !NO_ROUTE.includes(s))
+/** The quick tier's seeds for the loops over seeds 1-60: the first eight plus the boxed-in seeds (27, 29, 43), where the planner's corner cases were found. SOAK: all of 1-60. */
+const QUICK = [1, 2, 3, 4, 5, 6, 7, 8, ...NO_ROUTE]
+const SOME = tier(QUICK, ALL)
+/** planRoutes is pure but dear (a world's worth of lane planning): the tests of the QUICK tier share one plan per seed (SOAK plans fresh each time; the determinism and timing tests call planRoutes themselves). */
+const planCache = new Map<number, Route[]>()
+const cachedPlan = (seed: number): Route[] => { let r = planCache.get(seed); if (!r) planCache.set(seed, r = planRoutes(seed)); return r }
+const plan = (seed: number): Route[] => (SOAK ? planRoutes(seed) : cachedPlan(seed)) // (SOAK plans afresh in every test, as it always did, also after resetWorldCache)
 
 /** The route's own two villages and the points of a leg within this many metres of one are the berth stretch (checked against the village colliders instead). */
 const NEAR_OWN = 74 // (the planner's own-area radius: OWN_RADIUS 44 + 30, plus the village's `front - 14` and padExtra: Q300)
 
 describe('routes (Q213 stage 1)', () => {
-  it('every seed 1-60 has routes: route 0 starts at the home village (except the boxed-in seeds, whose home has none), at most MAX_ROUTES, no pair twice', () => {
-    for (const seed of ALL) {
-      const all = planRoutes(seed), r = all.filter((x) => x.kind === 'trade')
+  it('every seed 1-60 (SOAK; else 1-8 and the boxed-in 27, 29, 43) has routes: route 0 starts at the home village (except the boxed-in seeds, whose home has none), at most MAX_ROUTES, no pair twice', () => {
+    for (const seed of SOME) {
+      const all = plan(seed), r = all.filter((x) => x.kind === 'trade')
       expect(r.length, `seed ${seed}`).toBeGreaterThanOrEqual(1)
       expect(r.length, `seed ${seed}`).toBeLessThanOrEqual(MAX_ROUTES) // (the cap is for trade routes: the liner is extra)
       all.forEach((x, i) => { expect(x.index).toBe(i); expect(x.from).toBeLessThan(x.to) })
@@ -33,16 +41,17 @@ describe('routes (Q213 stage 1)', () => {
       else expect(r[0]!.from, `seed ${seed}`).toBe(0)
     }
   })
-  it('almost every village has a route: a village without one (its lead-in boxed in) is uncommon (about 7% of villages over seeds 1-60)', () => {
+  // (a statistic over the whole range: the 10% bound needs all 60 seeds, so it is SOAK-only; the per-seed invariants of the same planner are in the tests above and below)
+  it.runIf(SOAK)('almost every village has a route: a village without one (its lead-in boxed in) is uncommon (about 7% of villages over seeds 1-60; SOAK only)', () => {
     let total = 0, without = 0
     for (const seed of ALL) {
-      const linked = new Set(planRoutes(seed).filter((x) => x.kind === 'trade').flatMap((x) => [x.from, x.to])), n = placeVillages(seed).length
+      const linked = new Set(plan(seed).filter((x) => x.kind === 'trade').flatMap((x) => [x.from, x.to])), n = placeVillages(seed).length
       total += n; without += n - linked.size
     }
     expect(without / total).toBeLessThan(0.1)
   })
-  it('is deterministic, also after the caches are reset (seeds 1-60)', () => {
-    for (const seed of ALL) {
+  it('is deterministic, also after the caches are reset (seeds 1-60; SOAK; else seeds 1, 2, 29)', () => {
+    for (const seed of tier([1, 2, 29], ALL)) {
       const a = planRoutes(seed)
       resetWorldCache()
       const b = [...getRoutes(seed)]
@@ -51,7 +60,7 @@ describe('routes (Q213 stage 1)', () => {
   }, 90000) // (18 s alone; 31 s under the full suite's load, past the 30 s default: 2026-11-15)
   it('the legs run berth to berth: out ends at the far berth, back returns to the home berth, and the ship lies along the berth line at each end', () => {
     for (const seed of SEEDS.slice(0, 20)) {
-      const r = planRoutes(seed)[0]!
+      const r = plan(seed)[0]!
       const places = placeVillages(seed)
       const bf = berthOf(places[r.from]!.cx, places[r.from]!.cz, places[r.from]!.harbor, places[r.from]!.spec.front), bt = berthOf(places[r.to]!.cx, places[r.to]!.cz, places[r.to]!.harbor, places[r.to]!.spec.front)
       expect([r.out.x[0], r.out.z[0]]).toEqual([bf.x, bf.z])
@@ -66,8 +75,8 @@ describe('routes (Q213 stage 1)', () => {
       }
     }
   })
-  it('the route stays clear: sampled every 4 m, no point is within margin of an island, past the rim limit, in another village\'s flat pad and blend (plus margin), or in the badlands (seeds 1-60)', () => {
-    for (const seed of ALL) for (const r of planRoutes(seed)) {
+  it('the route stays clear: sampled every 4 m, no point is within margin of an island, past the rim limit, in another village\'s flat pad and blend (plus margin), or in the badlands (seeds 1-60; SOAK; else the quick seeds)', () => {
+    for (const seed of SOME) for (const r of plan(seed)) {
       const places = placeVillages(seed), islands = getIslands(seed), w = [0, 0, 0, 0]
       const own = [places[r.from]!, places[r.to]!]
       for (const leg of [r.out, r.back])
@@ -85,8 +94,8 @@ describe('routes (Q213 stage 1)', () => {
         }
     }
   })
-  it('a ship on the route keeps its hull circles 0.5 m or more off every village collider, at the berths and along the way', () => {
-    for (const seed of ALL) for (const r of getWorld(seed).routes) {
+  it('a ship on the route keeps its hull circles 0.5 m or more off every village collider, at the berths and along the way (seeds 1-60; SOAK; else the quick seeds)', () => {
+    for (const seed of SOME) for (const r of getWorld(seed).routes) {
       const world = getWorld(seed)
       const colliders = world.villages.flatMap((v) => v.village.colliders)
       let gap = Infinity
@@ -137,8 +146,8 @@ describe('lanes', () => {
       }
     return best
   }
-  it('no solid prop (rock circle, palm trunk) stands in a lane on the tiles a route crosses (seeds 1-12)', () => {
-    for (const seed of SEEDS.slice(0, 12)) for (const r of getWorld(seed).routes) {
+  it('no solid prop (rock circle, palm trunk) stands in a lane on the tiles a route crosses (seeds 1-12; SOAK; else 1-5)', () => {
+    for (const seed of SEEDS.slice(0, tier(5, 12))) for (const r of getWorld(seed).routes) {
       const world = getWorld(seed), centres = world.villages.map((v) => v.village)
       for (const key of tilesOf(r)) {
         const [tx, tz] = key.split(',').map(Number) as [number, number]
@@ -178,7 +187,7 @@ describe('village size and liners (Q240)', () => {
   })
   it('villageSize = houses + trade routes touching the village (liners do not count); largestTwo breaks ties toward the lower index', () => {
     for (const seed of [1, 2, 3, 7, 12]) {
-      const routes = planRoutes(seed), n = placeVillages(seed).length, sizes = villageSizes(seed, routes, n)
+      const routes = plan(seed), n = placeVillages(seed).length, sizes = villageSizes(seed, routes, n)
       sizes.forEach((sz, i) => expect(sz, `seed ${seed} village ${i}`).toBe(placeVillages(seed)[i]!.spec.houses + routes.filter((r) => r.kind === 'trade' && (r.from === i || r.to === i)).length))
     }
     expect(largestTwo([5, 7, 7, 6])).toEqual([1, 2])
@@ -202,15 +211,15 @@ describe('village size and liners (Q240)', () => {
       expect(a.exit.x - a.x).toBeCloseTo(b.exit.x - b.x, 6)
     }
   })
-  const linerOf = (seed: number): Route | undefined => planRoutes(seed).find((r) => r.kind === 'liner')
+  const linerOf = (seed: number): Route | undefined => plan(seed).find((r) => r.kind === 'liner')
   const SEEDS100 = Array.from({ length: 100 }, (_, i) => i + 1)
-  it('a liner route plans for at least 85% of seeds 1-100, between the two largest villages, anchorage to anchorage', () => {
+  it('a liner route plans for at least 85% of seeds 1-100 (the share is SOAK-only; else seeds 1-12 each check the invariants of the routes that plan), between the two largest villages, anchorage to anchorage', () => {
     let planned = 0
-    for (const seed of SEEDS100) {
+    for (const seed of tier(SEEDS100.slice(0, 12), SEEDS100)) {
       const r = linerOf(seed)
       if (!r) continue
       planned++
-      const all = planRoutes(seed), trade = all.filter((x) => x.kind === 'trade')
+      const all = plan(seed), trade = all.filter((x) => x.kind === 'trade')
       expect(r.index, `seed ${seed}`).toBe(trade.length)
       expect(linerPairs(villageSizes(seed, trade)).some(([a, b]) => a === r.from && b === r.to), `seed ${seed}`).toBe(true) // (the two largest if their anchorages and path are clear, else the next pair)
       const places = placeVillages(seed), a = r.berthFrom, b = r.berthTo
@@ -228,12 +237,13 @@ describe('village size and liners (Q240)', () => {
       expect(r.wait[0]).toBeGreaterThanOrEqual(0); expect(r.wait[1]).toBeLessThan(1)
       expect(planLinerRoute(seed, r.from, r.to, r.index), `seed ${seed}`).toEqual(r)
     }
-    expect(planned / SEEDS100.length).toBeGreaterThanOrEqual(0.85) // (Q303: 0.9 before; with the classes shuffled the two largest are no longer the two farthest out, and 89 of 100 plan)
+    expect(planned, 'some of the checked seeds plan a liner, or the loop asserts nothing').toBeGreaterThan(0)
+    if (SOAK) expect(planned / SEEDS100.length).toBeGreaterThanOrEqual(0.85) // (Q303: 0.9 before; with the classes shuffled the two largest are no longer the two farthest out, and 89 of 100 plan)
   }, 180_000) // (100 seeds of route planning: village sizes made each plan dearer; it timed out at 30 s under load)
-  it('every leg of every route incl. liners keeps clear of islands (with margin) and other villages\' pads, and anchorages are clear of both (seeds 1-60)', () => {
-    for (const seed of ALL) {
+  it('every leg of every route incl. liners keeps clear of islands (with margin) and other villages\' pads, and anchorages are clear of both (seeds 1-60; SOAK; else the quick seeds)', () => {
+    for (const seed of SOME) {
       const places = placeVillages(seed), islands = getIslands(seed)
-      for (const r of planRoutes(seed).filter((x) => x.kind === 'liner')) {
+      for (const r of plan(seed).filter((x) => x.kind === 'liner')) {
         for (const p of [r.berthFrom, r.berthTo]) {
           for (const i of islands) expect(Math.hypot(i.x - p.x, i.z - p.z), `seed ${seed} anchorage vs island ${i.index}`).toBeGreaterThanOrEqual(Math.max(islandReach(i), islandKeepOut(i)) + T.islandMargin + 2 - 1e-6)
           places.forEach((pl, k) => { if (k !== r.from && k !== r.to) expect(Math.hypot(pl.cx - p.x, pl.cz - p.z)).toBeGreaterThanOrEqual(V.padRadius + pl.spec.padExtra + V.padBlend + T.islandMargin) })
@@ -275,8 +285,8 @@ describe('village size and liners (Q240)', () => {
 })
 
 describe('dock slots on the route legs (three docks per village)', () => {
-  it('the point BERTH_GAP * k before the end of every trade leg lies within 5 cm of the slot-k berth line (the straight run into the home berth), heading along it', () => {
-    for (const seed of SEEDS) {
+  it('the point BERTH_GAP * k before the end of every trade leg lies within 5 cm of the slot-k berth line (the straight run into the home berth), heading along it (seeds 1-60; SOAK; else the quick seeds without the boxed-in ones)', () => {
+    for (const seed of tier(QUICK.filter((q) => !NO_ROUTE.includes(q)), SEEDS)) {
       const places = placeVillages(seed)
       for (const r of getRoutes(seed).filter((x) => x.kind === 'trade'))
         for (const [leg, v] of [[r.out, r.to], [r.back, r.from]] as const)

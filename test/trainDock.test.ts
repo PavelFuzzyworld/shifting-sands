@@ -17,8 +17,8 @@ const DT = 1 / 60, K = TUNING.trainDock, C = TUNING.trains.cruise
 const ROWS = trainRows({ kind: 'passenger' })
 
 interface Rig { ctx: TrainCtx; st: TrainsState; ship: TrainPose; clearAt: (p: Pose) => boolean; /** A good pilot: while no lock is running the ship keeps its place in this car's frame (the test has no ship physics). */ pilot?: { ti: number; ci: number; rel: { u: number; w: number; psi: number } } }
-/** A world at `seed` with the trains run `warm` s. */
-function rig(seed: number, warm = 20): Rig {
+/** A world at `seed` with the trains run `warm` s (default 20 s; the quick tier warms them 6 s: the rig is built by every test). */
+function rig(seed: number, warm = tier(6, 20)): Rig {
   const ctx = makeTrainCtx(getWorld(seed)), st = newTrains(ctx)
   st.runners = [] // (a runner booked on a train makes the offer 'busy': tested on its own)
   for (let i = 0; i < warm * 60; i++) { ctx.viewer = { x: st.trains[0]!.x, z: st.trains[0]!.z }; stepTrains(st, ctx, DT) }
@@ -120,8 +120,8 @@ describe('train lock-on: the offer', () => {
   })
 })
 
-describe('train lock-on: the cinematics against the real trains (seeds 1-10)', () => {
-  const seeds = tier([1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) // (the default run: the first five seeds; SOAK=1: all ten)
+describe('train lock-on: the cinematics against the real trains (seeds 1-10; SOAK; else 1)', () => {
+  const seeds = tier([1], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) // (the default run: seed 1; SOAK=1: all ten)
   it('approach: the ship never comes within 0.3 m of the target car, locks beside it, the locked pose is identical over 300 frozen ticks; undock: gap and velocity; then 5 s of physics with no impact from the train', () => {
     let started = 0, aborted = 0, early = 0
     for (const seed of seeds) for (const [ti, ci, side] of [[0, 1, 1], [1, 2, -1]] as const) {

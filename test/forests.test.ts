@@ -17,6 +17,7 @@ import { sceneByName } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { forestSpot, getWorld } from '../src/sim/world.ts'
+import { SOAK, tier } from './soak.ts'
 
 const BASE_SEED = 1
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -63,9 +64,9 @@ describe('forests: placement', () => {
     expect(forestAt(1, 0, 0)).toBeUndefined()
     expect(forestPropsInTile(1, 0, 0)).toEqual([])
   })
-  it('keeps every clearance on seeds 1-30 (villages, home, islands, rifts, outcrops, lanes, each other, the rim, the biome and relief rule)', () => {
+  it('keeps every clearance on seeds 1-30 (SOAK; else 1-8) (villages, home, islands, rifts, outcrops, lanes, each other, the rim, the biome and relief rule)', () => {
     const w = [0, 0, 0, 0], V = TUNING.village, W = TUNING.world
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= tier(8, 30); seed++) {
       const villages = placeVillages(seed), islands = getIslands(seed), list = getForests(seed), routes = getRoutes(seed), outcrops = getOutcrops(seed)
       for (const f of list) {
         const body = f.rMax + 4
@@ -248,9 +249,9 @@ describe('forests: props, the ring, the ship', () => {
 })
 
 describe('forests: budget and assets', () => {
-  it('every tile with forest props stays in budget: at most 29 distinct models, 150k triangles and 600 instances a tile in all, seeds 1-20; the real maxima are pinned', () => {
+  it('every tile with forest props stays in budget: at most 29 distinct models, 150k triangles and 600 instances a tile in all, seeds 1-20 (SOAK; else 1-6); the real maxima are pinned (SOAK only)', () => {
     let worstModels = 0, worstTris = 0, worstInst = 0, worstOwn = 0
-    for (let seed = 1; seed <= 20; seed++) {
+    for (let seed = 1; seed <= tier(6, 20); seed++) {
       const centres = placeVillages(seed), T = TUNING.props.tile
       for (const q of getForests(seed)) {
         const keys = new Set(forestProps(q).map((p) => `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`))
@@ -266,6 +267,6 @@ describe('forests: budget and assets', () => {
     expect(worstModels).toBeLessThanOrEqual(29)
     expect(worstTris).toBeLessThanOrEqual(150_000)
     expect(worstInst).toBeLessThanOrEqual(600)
-    expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own)
+    if (SOAK) { expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own) } // (the exact maxima are a statistic of seeds 1-20)
   }, 180_000)
 })

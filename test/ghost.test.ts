@@ -6,6 +6,7 @@ import { isOpen } from '../src/sim/routes.ts'
 import { ghostSpotOf, sceneTime, SCENES } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
+import { tier } from './soak.ts'
 
 const G = TUNING.ghost, L = TUNING.day.length
 const SEEDS = [1, 2, 3, 5, 7, 12]
@@ -29,8 +30,8 @@ describe('the ghost ship', () => {
       run(st, seed, noon(0), noon(10), 1, (t) => { if (daylightAt(t).night < G.nightMin) expect(see(st, seed, t), `${seed} ${t}`).toBeUndefined() })
     }
   })
-  it('is ALWAYS there while it is night (every second of three nights, seeds 1-30: Pavel 2026-11-13), and the alpha curve fades with the night and with the distance', () => {
-    for (let seed = 1; seed <= 30; seed++) {
+  it('is ALWAYS there while it is night (every second of three nights, seeds 1-30 (SOAK; else 1-8): Pavel 2026-11-13), and the alpha curve fades with the night and with the distance', () => {
+    for (let seed = 1; seed <= tier(8, 30); seed++) {
       const st = newGhostState()
       run(st, seed, noon(0), noon(3), 1, (t) => { if (daylightAt(t).night >= G.nightMin) expect(see(st, seed, t), `seed ${seed} t ${t}`).toBeDefined() })
     }

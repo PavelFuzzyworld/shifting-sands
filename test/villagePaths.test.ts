@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { TUNING } from '../src/sim/tuning.ts'
 import { layoutVillage } from '../src/sim/village.ts'
 import { inShipLane, pathBetween, walkBlockers } from '../src/sim/villagePaths.ts'
+import { tier } from './soak.ts'
 
 const segDist = (px: number, pz: number, a: [number, number], b: [number, number]): number => {
   const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz
@@ -11,8 +12,8 @@ const segDist = (px: number, pz: number, a: [number, number], b: [number, number
 }
 
 describe('village paths', () => {
-  it('connects every pair of spots, from the first spot to the second', () => {
-    for (let seed = 1; seed <= 20; seed++) {
+  it('connects every pair of spots, from the first spot to the second (seeds 1-20; SOAK; else 1-6)', () => {
+    for (let seed = 1; seed <= tier(6, 20); seed++) {
       const v = layoutVillage(seed)
       for (const a of v.spots) for (const b of v.spots) {
         const p = pathBetween(v, a, b)
@@ -27,8 +28,8 @@ describe('village paths', () => {
     }
   })
 
-  it('keeps every segment clear of the solid things (docks excepted: people walk the pier)', () => {
-    for (let seed = 1; seed <= 6; seed++) {
+  it('keeps every segment clear of the solid things (docks excepted: people walk the pier; seeds 1-6; SOAK; else 1-3)', () => {
+    for (let seed = 1; seed <= tier(3, 6); seed++) {
       const v = layoutVillage(seed), blockers = walkBlockers(v)
       for (const a of v.spots) for (const b of v.spots) {
         const p = pathBetween(v, a, b)
@@ -42,8 +43,8 @@ describe('village paths', () => {
     }
   })
 
-  it('never enters the ship lane (a in -3.5..4.5, b > 18): not a point of any path, seeds 1-20', () => {
-    for (let seed = 1; seed <= 20; seed++) {
+  it('never enters the ship lane (a in -3.5..4.5, b > 18): not a point of any path, seeds 1-20 (SOAK; else 1-6)', () => {
+    for (let seed = 1; seed <= tier(6, 20); seed++) {
       const v = layoutVillage(seed)
       for (const a of v.spots) for (const b of v.spots) {
         const p = pathBetween(v, a, b)

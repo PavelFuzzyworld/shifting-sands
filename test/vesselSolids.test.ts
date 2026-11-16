@@ -35,18 +35,21 @@ function makeChecker(seed: number, ctx: ReturnType<typeof makeTrainCtx>) {
 const row = (name: string, seed: number, secs: number, s: Stats): string => `${name.padEnd(8)} seed ${String(seed).padStart(2)} ${String(secs).padStart(4)} s  violating ticks ${String(s.ticks).padStart(5)}  episodes ${String(s.episodes).padStart(3)}  ${JSON.stringify(s.kinds)}`
 
 describe('vessels never lie in a solid (Q316)', () => {
-  it('runners: no violating tick on any seed (the runner leaves its pier backwards, goes round the villages and is pushed out of anything it grazes)', () => {
-    const seeds = tier([1, 2, 3], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(300, 600), table: string[] = []
+  it('runners: no violating tick on any seed (seeds 1-10 x 600 s; SOAK; else seeds 1, 2 x 45 s) (the runner leaves its pier backwards, goes round the villages and is pushed out of anything it grazes)', () => {
+    const seeds = tier([1, 2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(45, 600), table: string[] = []
     for (const seed of seeds) {
       const w = getWorld(seed)
       setPads(w.pads)
       try {
         const ctx = makeTrainCtx(w), st = newTrains(ctx), check = makeChecker(seed, ctx), stats = blank(), hull = HULLS.speed
+        const start = st.runners.map((r) => [r.x, r.z]); let moved = 0 // (the runners wait 12-30 s at the pier first: the run must be long enough for one to leave and sail, or the test would pass vacuously)
         for (let i = 0; i < secs * 60; i++) {
           stepTrains(st, ctx, FRAME)
+          st.runners.forEach((r, k) => { moved = Math.max(moved, Math.hypot(r.x - start[k]![0]!, r.z - start[k]![1]!)) })
           for (const r of st.runners) check(stats, `run${r.vi}`, hull.circles.map((c) => ({ x: r.x - Math.sin(r.heading) * c.off, z: r.z - Math.cos(r.heading) * c.off, r: c.r })))
         }
-        table.push(row('runners', seed, secs, stats))
+        table.push(row('runners', seed, secs, stats) + `  farthest move ${moved.toFixed(0)} m`)
+        expect(moved, `runners seed ${seed}: some runner sailed away from its pier`).toBeGreaterThan(50)
         expect(stats.episodes, `runners seed ${seed}: ${JSON.stringify(stats.kinds)}`).toBe(0)
       } finally { setPads([]) }
     }
@@ -55,8 +58,8 @@ describe('vessels never lie in a solid (Q316)', () => {
 
   // The baseline before phases 3 and 4 (episodes at slot berths and one skiff mooring), measured at seeds 1-10 x 600 s: traders/liners seed 2: 3, seed 4: 6; skiffs seed 1: 1.
   const CAP: Record<string, Record<number, number>> = { traders: { 2: 3, 4: 6 }, skiffs: { 1: 1 } }
-  it('traders, liners and skiffs: never a wall, tower, house or rift; the known pier-end and rock grazes stay within their baseline', () => {
-    const seeds = tier([2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(200, 600), table: string[] = []
+  it('traders, liners and skiffs (seeds 1-10 x 600 s; SOAK; else seed 2 x 100 s): never a wall, tower, house or rift; the known pier-end and rock grazes stay within their baseline', () => {
+    const seeds = tier([2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(100, 600), table: string[] = []
     for (const seed of seeds) {
       const w = getWorld(seed)
       setPads(w.pads)

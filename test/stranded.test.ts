@@ -6,6 +6,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { CIVILIANS, PLAYER_CREW } from '../src/sim/crew.ts'
 import { HOMECOMING_VILLAGE, runScene, sceneByName, sceneRescue, sceneStart, sceneTraffic } from '../src/sim/testScenes.ts'
+import { tier } from './soak.ts'
 
 const T = TUNING.stranded
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -130,8 +131,8 @@ describe('homes (Q280)', () => {
     expect(tradesAt(camps, 1, 1, { home: [] })).toBe(false)
     expect(tradesAt(camps, 1, 1, { home: lost.map((s) => s.id) })).toBe(true)
   })
-  it('no village lost more people than it has reserved floor mats (seeds 1-30): returned people never share a bed', () => {
-    for (let seed = 1; seed <= 30; seed++) {
+  it('no village lost more people than it has reserved floor mats (seeds 1-30; SOAK; else 1-10): returned people never share a bed', () => {
+    for (let seed = 1; seed <= tier(10, 30); seed++) {
       const per = new Map<number, number>()
       for (const s of strandedSites(seed)) per.set(s.home, (per.get(s.home) ?? 0) + 1)
       for (const [vi, n] of per) expect(n, `seed ${seed} village ${vi}`).toBeLessThanOrEqual(TUNING.rescue.matsReserve)

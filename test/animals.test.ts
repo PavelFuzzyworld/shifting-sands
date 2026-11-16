@@ -1,6 +1,7 @@
 // The animals (Q261): herds graze and move between pastures, flee a ship, are hunted by big cats that kill, eat and rest, lions and tigers fight, everything is deterministic and not clock-driven,
 // far groups only graze, and the whole thing survives a save round trip.
 import { describe, expect, it } from 'vitest'
+import { tier } from './soak.ts'
 import { decodeAgents, encodeAgents, newWorldAgents } from '../src/sim/agents.ts'
 import { animalMarks, animalPoses, animalStats, animalsValid, decodeAnimals, encodeAnimals, newAnimals, sceneAnimals, settle, stepAnimals, type AnimalCtx, type AnimalSim } from '../src/sim/animals.ts'
 import { getPastures } from '../src/sim/pastures.ts'
@@ -29,8 +30,8 @@ describe('animals: the world\'s groups', () => {
     expect(animalsValid(s, SEED)).toBe(true)
     expect(animalsValid({ ...s, grass: [1] }, SEED)).toBe(false)
   })
-  it('ranges overlap for seeds 1..20: a lion and a tiger range, and each cat range with a herd range (so hunts and fights can happen)', () => {
-    for (let seed = 1; seed <= 20; seed++) {
+  it('ranges overlap for seeds 1..20 (SOAK; else 1..6): a lion and a tiger range, and each cat range with a herd range (so hunts and fights can happen)', () => {
+    for (let seed = 1; seed <= tier(6, 20); seed++) {
       const s = newAnimals(seed), A = TUNING.animals, catR = A.huntRange
       expect(s.herds.length, `seed ${seed}`).toBe(A.cows + A.deer)
       const lions = s.cats.filter((c) => c.species === 'lion'), tigers = s.cats.filter((c) => c.species === 'tiger')

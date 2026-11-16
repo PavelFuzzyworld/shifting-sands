@@ -63,8 +63,8 @@ Cross is Interact (take a stranded traveller aboard; HOLD it near a village dock
 npm install
 npm run assets      # maintainer only: re-copy the Kenney models, Input Prompts glyphs, UI Pack sprites and font from ~/code/kenney (KENNEY_DIR); both are already committed. The controller drawings are committed by hand (CC BY, see Credits)
 npm run dev         # http://localhost:5173
-npm test            # vitest (sim is pure TypeScript; see test/architecture.test.ts). The default run is the QUICK tier: the long train soaks use fewer seeds and shorter runs (about 4 minutes saved)
-SOAK=1 npm test     # the slow tier: the full soaks (trains over seeds 1-20 / 10 x 300 s forest runs / 600 s run / the 1800 s rider-liveness test / the vessels-in-solids invariant over seeds 1-10 x 600 s); run it before a release or after touching src/sim/trains.ts (test/soak.ts; decisions.md, "Test tiers")
+npm test            # vitest (sim is pure TypeScript; see test/architecture.test.ts). The default run is the QUICK tier: the long soaks use fewer seeds and shorter runs (about 80 s wall / 7 min CPU on a 10-core Mac with the 50 % worker cap, down from 196 s / 21 min); it is `fw deploy`'s pre-deploy check
+SOAK=1 npm test     # the slow tier (same as `npm run test:soak`): exactly the full soaks (trains over seeds 1-20 / 10 x 300 s forest runs / 600 s runs / the 1800 s rider-liveness test / the vessels-in-solids invariant over seeds 1-10 x 600 s / island statistics over seeds 1-300 and route statistics over seeds 1-60 / 1-100). It runs in CI on every push (.fw-ci.yml, the soak job); run it by hand after touching src/sim/trains.ts or the route / island / outcrop placement (test/soak.ts; decisions.md, "Test tiers")
 npm run build       # fuzzyworld build (base /shifting-sands/)
 npm run build:itch  # dist-itch/: relative base, zip this for itch.io
 node --experimental-strip-types --no-warnings tools/measure-models.mjs  # regenerates src/sim/modelFootprints.ts (sizes and node transforms of every model, fitted collision circles of the solid kit models, the sand patch outline) after `npm run assets`; about 40 s

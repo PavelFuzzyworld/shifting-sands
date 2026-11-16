@@ -9,8 +9,9 @@ import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { getOutcrops, outcropGround, outcropProps, resetOutcropCache, type Outcrop } from '../src/sim/outcrops.ts'
 import { SCENES, sceneByName } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { tier } from './soak.ts'
 
-const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
+const SEEDS = tier([1, 2, 3], [1, 2, 3, 4, 5, 6, 7, 8]) // (SOAK: seeds 1-8; else 1-3)
 afterEach(() => resetOutcropCache())
 const all = (): { seed: number; o: Outcrop; ctx: InhCtx }[] => SEEDS.flatMap((seed) => getOutcrops(seed).map((o) => ({ seed, o, ctx: inhCtxOf(o) })))
 const T0 = 1000

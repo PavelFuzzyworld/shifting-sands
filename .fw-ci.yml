@@ -1,0 +1,19 @@
+# fw CI (code.fuzzyworld.net; GitLab CI subset, see fuzzyworld-tools docs/ci.md). With this file the runner no longer adds its default job, so both are here:
+#  - deploy-check: what `fw deploy` does without uploading (install, checks = `npm test` = the QUICK test tier, build, output checks).
+#  - soak: the SLOW test tier (`npm run test:soak`, SOAK=1; test/soak.ts). Too slow for every local run, so it runs here on every push.
+# Two stages, so the two jobs never run `npm ci` in the shared workspace at the same time; soak runs `when: always`, also after a failed deploy-check.
+stages: [test, soak]
+
+deploy-check:
+  stage: test
+  script:
+    - corepack enable
+    - npx --yes --package=git+https://code.fuzzyworld.net/fuzzyworld-tools.git#semver:^1.0.0 fw deploy --here --dry-run
+
+soak:
+  stage: soak
+  when: always
+  timeout: 90m
+  script:
+    - npm ci
+    - npm run test:soak

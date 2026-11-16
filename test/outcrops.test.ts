@@ -15,6 +15,7 @@ import { sceneByName } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, outcropSpot } from '../src/sim/world.ts'
+import { SOAK, tier } from './soak.ts'
 
 const BASE_SEED = 1
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -52,10 +53,10 @@ describe('outcrops: placement', () => {
     expect(outcropNear(1, 0, 0, 500)).toBe(false)
     expect(applyOutcrops(1, 10, 10, 3)).toBe(3)
   })
-  it('keeps every clearance on seeds 1-30 (villages, home, islands, rifts, lanes, each other, the rim, the biome and relief rule)', () => {
+  it('keeps every clearance on seeds 1-30 (SOAK; else 1-8) (villages, home, islands, rifts, lanes, each other, the rim, the biome and relief rule)', () => {
     const w = [0, 0, 0, 0], V = TUNING.village, W = TUNING.world
     const allowed = K.biomes.map((b) => ['dunes', 'flats', 'badlands', 'green'].indexOf(b))
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= tier(8, 30); seed++) {
       const villages = placeVillages(seed), islands = getIslands(seed), list = getOutcrops(seed), routes = getRoutes(seed)
       for (const o of list) {
         const body = Math.hypot(o.w, o.d) * o.cell / 2 + K.apron + K.blend
@@ -225,9 +226,9 @@ describe('outcrops: budget and assets', () => {
     expect(PACK_PROP_MODELS.filter((n) => n.startsWith('arena/')).length).toBe(14)
     expect(PACK_PROP_MODELS.filter((n) => n.startsWith('forest/')).length).toBe(15)
   })
-  it('every tile with outcrop props stays in budget (as the mesa tiles do): at most 29 distinct models, 150k triangles a tile, 600 instances a tile in all (green-biome grass alone reaches 509 in a tile elsewhere), seeds 1-20; the real maxima are pinned', () => {
+  it('every tile with outcrop props stays in budget (as the mesa tiles do): at most 29 distinct models, 150k triangles a tile, 600 instances a tile in all (green-biome grass alone reaches 509 in a tile elsewhere), seeds 1-20 (SOAK; else 1-6); the real maxima are pinned (SOAK only)', () => {
     let worstModels = 0, worstTris = 0, worstInst = 0, worstOwn = 0
-    for (let seed = 1; seed <= 20; seed++) {
+    for (let seed = 1; seed <= tier(6, 20); seed++) {
       const centres = placeVillages(seed), T = TUNING.props.tile
       for (const c of getOutcrops(seed)) {
         const keys = new Set(outcropProps(c).map((p) => `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`))
@@ -245,6 +246,6 @@ describe('outcrops: budget and assets', () => {
     expect(worstOwn).toBeLessThanOrEqual(200)
     expect(worstOwn).toBeLessThanOrEqual(WORST.own) // the outcrop's own instances in a tile
     expect(worstInst).toBeLessThanOrEqual(600)
-    expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own)
+    if (SOAK) { expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own) } // (the exact maxima are a statistic of seeds 1-20)
   }, 120_000)
 })
