@@ -1,14 +1,12 @@
-// The village menu (Q302) drawn while the ship lies at a dock: a centred panel with the village's name, a few status lines and the rows (Bring travellers
-// home / Trade / Talk / Undock), the selected row in the pause menu's gold. Rows, layout and picking are in src/sim/villageMenu.ts. Kept to this one file so Q296
-// (the real village interaction) can replace it.
-import { Color, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+// The village menu (Q302) drawn while the ship lies at a dock, reskinned with the UI toolkit (Q296 phase 1): a brown panel with the village's name, the status
+// lines in a beige inset, the rows as wooden buttons (the selected one beige with the pointer arrow, disabled ones grey with their note at the right) and the
+// pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
 import { dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
-import { drawGlyph } from './controlsOverlay.ts'
-import { padGlyphId } from './glyphs.ts'
-
-const BLACK = new Color(0, 0, 0)
+import { stackRows, type Rect } from '../sim/uiKit.ts'
+import { STATUS_LINES_DESKTOP, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { drawSpeaker, type SpeakerView } from './portrait.ts'
+import { drawInset, drawPadFooter, drawPanel, drawRow, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 export interface VillageMenuView {
   info: VillageInfo
@@ -20,31 +18,36 @@ export interface VillageMenuView {
   h: number
   touch: boolean
   scale?: number
+  /** The speaker beside the panel (Q327); without it the menu is exactly as before. */
+  speaker?: SpeakerView
+  /** Touch: the safe-area rectangle (notch, rounded corners). */
+  safe?: Rect
 }
 
 export function drawVillageMenu(v: VillageMenuView): void {
-  const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.rows.length, v.touch, s), W = v.w
-  drawRect(vec2(lay.x + lay.w / 2, lay.y + lay.h / 2), vec2(lay.w, lay.h), new Color(0.04, 0.05, 0.09, 0.72), 0, false, true)
-  drawTextScreen(v.info.name, vec2(W / 2, lay.y + (v.touch ? 26 : 40) * s), (v.touch ? 32 : 40) * s, new Color(1, 1, 1), 4 * s, BLACK, 'center')
+  const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.rows.length, v.touch, s, !!v.speaker, v.safe), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
+  drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
+  let tsize = lay.titleSize
+  const room = lay.w - 2 * lay.pad - 20 * s, tw = measure(v.info.name, tsize)
+  if (tw > room) tsize *= room / tw
+  drawUiText(v.info.name, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
   const lines = v.touch ? statusLines(v.info).slice(0, 1) : statusLines(v.info)
-  lines.forEach((t, i) => drawTextScreen(t, vec2(W / 2, lay.y + (v.touch ? 52 : 74 + i * 24) * s), (v.touch ? 17 : 21) * s, new Color(1, 1, 1, 0.85), 3, BLACK, 'center'))
-  v.rows.forEach((r, i) => {
-    const cy = lay.top + (i + 0.5) * lay.rowH, sel = i === v.sel
-    if (sel) drawRect(vec2(W / 2, cy), vec2(lay.w - 24 * s, lay.rowH - 4 * s), new Color(1, 0.8, 0.25, 0.9), 0, false, true)
-    const a = r.enabled ? 1 : 0.45
-    const ink = sel ? new Color(0.08, 0.06, 0.02) : new Color(1, 1, 1, 0.92 * a), stroke = sel ? new Color(0, 0, 0, 0) : BLACK
-    drawTextScreen(r.label, vec2(lay.x + 30 * s, cy), (v.touch ? 24 : 30) * s, ink, sel ? 0 : 3, stroke, 'left')
-    if (r.note) drawTextScreen(r.note, vec2(lay.x + lay.w - 30 * s, cy), (v.touch ? 16 : 20) * s, ink, sel ? 0 : 3, stroke, 'right')
+  if (v.touch) lines.forEach((t) => drawUiText(t, cx, lay.status.y + lay.status.h / 2, Math.min(15 * s, 15 * s * (lay.w - 2 * lay.pad - 20 * s) / Math.max(1, measure(t, 15 * s))), theme.inkPanel, 'center', 2 * s, theme.outline))
+  else {
+    drawInset(lay.status, theme, s * 0.6)
+    lines.forEach((t, i) => {
+      const sroom = lay.status.w - 44 * s, tw2 = measure(t, 16 * s), size = tw2 > sroom ? 16 * s * sroom / tw2 : 16 * s
+      drawUiText(t, lay.status.x + 22 * s, lay.status.y + 8 * s + 11 * s + (STATUS_LINES_DESKTOP - lines.length) * 11 * s + i * 22 * s, size, theme.inkInset, 'left')
+    })
+  }
+  const gap = (v.touch ? 1 : 2) * s
+  stackRows({ x: lay.x + lay.pad, y: lay.top, w: lay.w - 2 * lay.pad, h: lay.rowH * v.rows.length }, v.rows.length, lay.rowH).forEach((slot, i) => {
+    const r = v.rows[i]!, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
+    drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
   })
   if (v.touch) return // taps: a row selects and chooses it
-  const fy = lay.top + v.rows.length * lay.rowH + 24
-  if (v.family) {
-    const items: [Parameters<typeof padGlyphId>[1], string][] = [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']]
-    let x = W / 2 - 3 * 55 * s - 120 * s
-    for (const [slot, label] of items) {
-      drawGlyph(padGlyphId(v.family, slot), x, fy, 28 * s, 1)
-      drawTextScreen(label, vec2(x + 20 * s, fy), 16 * s, new Color(1, 1, 1, 0.9), 3, BLACK, 'left')
-      x += (label.length * 9 + 66) * s
-    }
-  } else drawTextScreen(dockFooter(), vec2(W / 2, fy), 16 * s, new Color(1, 1, 1, 0.9), 3, BLACK, 'center')
+  const fy = lay.top + v.rows.length * lay.rowH + 22 * s
+  if (v.family) drawPadFooter([['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
+  else drawTextFooter(dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }

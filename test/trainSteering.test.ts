@@ -9,13 +9,16 @@ import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { layoutTile } from '../src/sim/props.ts'
 import { isOpen } from '../src/sim/routes.ts'
 import { blockedAt, checkRadius, makeTrainCtx, solidsNear } from '../src/sim/trainWorld.ts'
-import { bodyPoint, carOffsets, carPoses, newTrains, placeTrain, planWaypoints, stepTrains, tailClear, trainLength, type TrainsState } from '../src/sim/trains.ts'
+import { lastResorts, resetTrainCounters, sinks, squeezes, bodyPoint, carOffsets, carPoses, newTrains, placeTrain, planWaypoints, stepTrains, tailClear, trainLength, type TrainsState } from '../src/sim/trains.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { buildHash, type Collider } from '../src/sim/collision.ts'
 import { newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { trainColliders } from '../src/sim/trains.ts'
 
-const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1)
+import { SOAK, tier } from './soak.ts'
+/** SOAK=1: seeds 1-20; else a short list that includes the forest-heavy seeds (1, 3, 4, 7) where the squeezes were seen. */
+const SEEDS = SOAK ? Array.from({ length: 20 }, (_, i) => i + 1) : [1, 2, 3, 4, 7, 10]
+const LONG = tier(200, 600) // s of the long run
 const ctxOf = (seed: number) => makeTrainCtx(getWorld(seed))
 const run = (st: TrainsState, ctx: ReturnType<typeof ctxOf>, seconds: number, each?: (i: number) => void): void => { for (let i = 0; i < seconds * 60; i++) { stepTrains(st, ctx, 1 / 60); each?.(i) } }
 
@@ -35,7 +38,7 @@ function worstGap(st: TrainsState, ctx: ReturnType<typeof ctxOf>): number {
 }
 
 describe('trains: they never touch anything solid', () => {
-  it('over seeds 1-20, 100 s each: no car centre is ever within 2.6 m of the edge of ANY collider (rocks and their mounds, palms, island props, outcrops, forests, lighthouses, village walls, rifts), and no car stands on a blocked spot (islands, steep ground)', () => {
+  it('over seeds 1-20 (SOAK; else 6 seeds), 100 s each: no car centre is ever within 2.6 m of the edge of ANY collider (rocks and their mounds, palms, island props, outcrops, forests, lighthouses, village walls, rifts), and no car stands on a blocked spot (islands, steep ground)', () => {
     for (const seed of SEEDS) {
       const ctx = ctxOf(seed), st = newTrains(ctx)
       let worst = Infinity
@@ -48,11 +51,11 @@ describe('trains: they never touch anything solid', () => {
       expect(worst, `seed ${seed}`).toBeGreaterThan(2.6)
     }
   }, 240000)
-  it('a long run (600 s) on seed 1 never touches anything and the trains keep moving at the constant cruise speed (the head advances cruise x dt every tick)', () => {
+  it('a long run (600 s; 200 s without SOAK) on seed 1 never touches anything and the trains keep moving at the constant cruise speed (the head advances cruise x dt every tick)', () => {
     const ctx = ctxOf(1), st = newTrains(ctx)
     let worst = Infinity, moved = 0
     const last = st.trains.map((t) => [t.x, t.z])
-    run(st, ctx, 600, (i) => {
+    run(st, ctx, LONG, (i) => {
       for (const [k, t] of st.trains.entries()) {
         const d = Math.hypot(t.x - last[k]![0]!, t.z - last[k]![1]!)
         if (d > 5) continue // a re-spawn jumps
@@ -64,7 +67,7 @@ describe('trains: they never touch anything solid', () => {
       if (i % 60 === 0) worst = Math.min(worst, worstGap(st, ctx))
     })
     expect(worst).toBeGreaterThan(2.6)
-    expect(moved).toBeGreaterThan(560 * 60)
+    expect(moved).toBeGreaterThan((LONG - 40) * 60)
   }, 120000)
   it('the train steers round a big scattered rock placed dead ahead (the pieces of the real scene): the cars bend round it along the head\'s trail and never touch it', () => {
     const ctx = ctxOf(1), world = getWorld(1), centres = world.villages.map((v) => v.village)
@@ -125,7 +128,7 @@ function corridor(ctx: ReturnType<typeof ctxOf>, len: number): { x: number; z: n
 }
 
 describe('trains: nothing pops or jumps in view', () => {
-  it('over seeds 1-20, 60 s each, with the player standing near a train: no head ever moves more than 1.5 x cruise x dt in a step while it is within viewRange of the player and not hidden (sunk), and a hidden one never re-spawns into view', () => {
+  it('over seeds 1-20 (SOAK; else 6 seeds), 60 s each, with the player standing near a train: no head ever moves more than 1.5 x cruise x dt in a step while it is within viewRange of the player and not hidden (sunk), and a hidden one never re-spawns into view', () => {
     const K = TUNING.trains
     for (const seed of SEEDS) {
       const ctx = ctxOf(seed), st = newTrains(ctx), a = st.trains[0]!
@@ -168,22 +171,52 @@ describe('trains: nothing pops or jumps in view', () => {
     }
     expect(tested).toBeGreaterThan(0)
   }, 120000)
-  it('boxed in with the player watching (a head inside a village wall): it sinks and rises instead of popping, and the re-spawn is out of the player\'s view', () => {
+  it('Pavel 2026-11-15 (a train stopped and sank in view): a head close to a big rock and aimed at it, with the player watching, never stops: it keeps moving at cruise along an arc, never sinks, and does not hit the rock', () => {
+    const ctx = ctxOf(1), world = getWorld(1), centres = world.villages.map((v) => v.village), K = TUNING.trains
+    let rock: { x: number; z: number; r: number } | undefined
+    for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++) for (const c of layoutTile(1, tx, tz, centres).colliders) if (c.kind === 'rock' && (!rock || c.r > rock.r) && world.villages.every((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) > 250) && isOpen(1, c.x, c.z)) rock = { x: c.x, z: c.z, r: c.r }
+    resetTrainCounters()
+    let tested = 0, worstStep = 1e9
+    for (const gap of [20, 22, 24]) for (let k = 0; k < 12; k++) {
+      const st = newTrains(ctx), t = st.trains[0]!, a = k * Math.PI / 6, dist = rock!.r + gap
+      const sx = rock!.x + Math.cos(a) * dist, sz = rock!.z + Math.sin(a) * dist, h = Math.atan2(Math.cos(a), Math.sin(a))
+      if (blockedAt(ctx, sx, sz, 2.8) || !tailClear(ctx, sx, sz, h)) continue
+      placeTrain(ctx, t, sx, sz, h, 400)
+      st.trains[1]!.x = 1e5; st.trains[1]!.z = 1e5
+      ctx.viewer = { x: sx + 20, z: sz }
+      tested++
+      for (let i = 0; i < 60 * 8; i++) {
+        const px = t.x, pz = t.z
+        stepTrains(st, ctx, 1 / 60)
+        expect(t.sink, `gap ${gap} angle ${k}`).toBe(0)
+        worstStep = Math.min(worstStep, Math.hypot(t.x - px, t.z - pz))
+        expect(Math.hypot(t.x - rock!.x, t.z - rock!.z), 'never inside the rock').toBeGreaterThan(rock!.r)
+      }
+    }
+    expect(tested).toBeGreaterThan(3)
+    expect(worstStep, 'it never stops: every step is cruise x dt').toBeGreaterThan(K.cruise / 60 * 0.99)
+    expect(sinks, 'the last resort never needed').toBe(0)
+    expect(squeezes, 'the in-view drive-on tiers were used').toBeGreaterThan(0)
+  }, 120000)
+  it('boxed in with the player watching (a head inside a village wall): it never stops or sinks (Pavel 2026-11-15, second report): it keeps moving at cruise along its best arc (a counted last resort) and no relocation happens in view', () => {
     const ctx = ctxOf(1), st = newTrains(ctx), t = st.trains[0]!, v = ctx.world.villages[0]!.village, K = TUNING.trains
     t.x = v.cx; t.z = v.cz; t.trail = []; t.omega = 0
     ctx.viewer = { x: v.cx + 30, z: v.cz }
-    let sank = false, risen = false, prev = [t.x, t.z]
-    for (let i = 0; i < 60 * 12; i++) {
+    resetTrainCounters()
+    let prev = [t.x, t.z], worst = Infinity, moved = false
+    for (let i = 0; i < 60 * 6; i++) {
       stepTrains(st, ctx, 1 / 60)
-      if (t.sink > 0.9) sank = true
-      if (sank && t.sinkDir === -1 && t.sink < 0.9) risen = true
+      expect(t.sink, 'never sinks').toBe(0)
       const d = Math.hypot(t.x - prev[0]!, t.z - prev[1]!)
-      if (d > K.cruise / 60 * 1.5) expect(t.sink, 'a relocation happens only while hidden').toBeGreaterThan(0.9)
+      worst = Math.min(worst, d)
+      expect(d, 'no jump').toBeLessThan(K.cruise / 60 * 1.5)
+      if (Math.hypot(t.x - v.cx, t.z - v.cz) > 5) moved = true
       prev = [t.x, t.z]
     }
-    expect(sank).toBe(true)
-    expect(risen).toBe(true)
-    expect(Math.hypot(t.x - ctx.viewer.x, t.z - ctx.viewer.z)).toBeGreaterThan(K.viewRange)
+    expect(worst).toBeGreaterThan(K.cruise / 60 * 0.99)
+    expect(moved).toBe(true)
+    expect(sinks).toBe(0)
+    expect(lastResorts + squeezes, 'the drive-on tiers were used').toBeGreaterThan(0)
   }, 120000)
 })
 
@@ -257,7 +290,7 @@ describe('trains: they change nothing else', () => {
       2: [4173455015, 1009669361, 3709408945, 3806762927, 2738637386, 1276056739, 2488912222, 1501844785],
       3: [2718523716, 1905976060, 1995995690, 331151556, 3975726458, 3617409030, 2195769579, 1216850239],
     }
-    const Q300: Record<number, [number, number]> = { 1: [2360883242, 1181106560], 2: [2660042206, 2176732744], 3: [2865151337, 331151556] } // [routes, stranded camps]
+    const Q300: Record<number, [number, number]> = { 1: [2170564961, 1181106560], 2: [3485162583, 2176732744], 3: [1613421331, 331151556] } // [routes, stranded camps] (the route hashes re-baselined again 2026-11-15, Q303: the one-of-each-size classes moved the villages' own areas; the camps did not change)
     for (const seed of [1, 2, 3]) {
       const ctx = ctxOf(seed), st = newTrains(ctx)
       run(st, ctx, 20)
@@ -278,7 +311,7 @@ describe('trains: they change nothing else', () => {
 describe('trains: the broadcast schedule', () => {
   it('the schedule covers horizonHours of game time and matches what the train really does (the middle car within 3 m of every waypoint), including through a change of whim', () => {
     const ctx = ctxOf(1), st = newTrains(ctx), K = TUNING.trains
-    run(st, ctx, 2) // the first plans are made in slices over the first ticks
+    run(st, ctx, 4) // the first plans are made in slices over the first ticks (planSlice 4 decisions a tick: a plan of 720 decisions takes 3 s)
     const t = st.trains[0]!
     expect(t.plan).toBeDefined()
     const horizon = K.horizonHours / 24 * TUNING.day.length
@@ -300,13 +333,13 @@ describe('trains: the broadcast schedule', () => {
   })
   it('a plan is made again at once when the whim changes, and every planEvery seconds', () => {
     const ctx = ctxOf(1), st = newTrains(ctx)
-    run(st, ctx, 2)
+    run(st, ctx, 4)
     const t = st.trains[0]!, p0 = t.plan!
     t.wx = t.x + 500; t.wz = t.z; t.replan = true
-    run(st, ctx, 2)
+    run(st, ctx, 4) // (a plan takes 3 s to make)
     expect(t.plan).not.toBe(p0)
     const p1 = t.plan!
-    run(st, ctx, TUNING.trains.planEvery + 3)
+    run(st, ctx, TUNING.trains.planEvery + 4)
     expect(t.plan).not.toBe(p1)
   })
 })

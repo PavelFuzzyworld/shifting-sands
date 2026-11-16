@@ -3,6 +3,7 @@ import { decide } from '../src/input/controlMode.ts'
 import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, dockFooter } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
+import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
 import { PAD_LAYOUTS, padFamilyOf } from '../src/input/padLayouts.ts'
 
 describe('controls table', () => {
@@ -68,6 +69,10 @@ describe('controls table', () => {
     expect(key).toMatch(/Delete.*clear waypoint/i)
     expect(TOUCH_MAP_FOOTER).toMatch(/tap.*cursor/i)
     expect(TOUCH_MAP_FOOTER).toMatch(/WP/)
+    expect(TOUCH_MAP_FOOTER).toMatch(/LEGEND/)
+    expect(pad).toMatch(/Triangle.*legend/i)
+    expect(key).toMatch(/L legend/)
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'cycleLegend')?.works).toBe(true)
     for (const pd of [true, false]) { const f = mapFooter(pd).split('\n'); expect(f.length).toBe(2); expect(f.every((l) => l.length < 150)).toBe(true) }
     for (const a of ['placeWaypoint', 'clearWaypoint', 'toggleNorthUp'] as const) expect(TOUCH_CONTROLS.find((c) => c.action === a)?.works, a).toBe(true)
   })
@@ -96,6 +101,10 @@ describe('controls table', () => {
   })
   it('every image the game loads exists under public/assets, including the d-pad arms', () => {
     for (const url of glyphUrls('/')) expect(existsSync(`public${url}`), url).toBe(true)
+    for (const url of uiSpriteUrls('/')) expect(existsSync(`public${url}`), url).toBe(true) // the UI toolkit's sprites (Q296), loaded after the glyphs
+    expect(uiTexture(UI_IDS[0]!)).toBe(GLYPH_IDS.length)
+    expect(uiTexture('kit.panel')).toBe(uiTexture('kit.inset')) // (one image, one texture)
+    expect(uiSpriteUrls('/')).toHaveLength(new Set(uiSpriteUrls('/')).size)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const)
       for (const d of ['up', 'down', 'left', 'right'] as const) expect(GLYPH_IDS).toContain(dpadGlyphId(f, d))
   })

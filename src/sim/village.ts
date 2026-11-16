@@ -284,15 +284,20 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
       if (Math.abs(k) >= 3) { put('castle-wall', k, 14, alongA); solid(k, 14, 1.4, 'wall') }
     }
   } else {
-    // Any polygon: n pieces per edge, evenly spaced (pitch <= 2 m, so the pieces overlap and never gap), each turned along its edge; the gate wall has the opening (|a| < 3) left out.
+    // Any polygon: each edge is cut into runs (the gate wall loses the gate's 4 m, |a| < 2, and nothing more), and a run of length L gets ceil(L / 2) pieces spread evenly over the whole run (pitch <= 2 m, so the 2 m pieces overlap and never gap), each turned along its edge.
+    // (Until 2026-11-15 the whole |a| < 3 was left out: 6 m for the 4 m gate, a 1 m gap either side of it; Pavel's report on Hollow Anchor.)
     spec.poly.forEach(([a0, b0], i) => {
-      const [a1, b1] = spec.poly[(i + 1) % spec.poly.length]!, len = Math.hypot(a1 - a0, b1 - b0), n = Math.ceil(len / 2 - 1e-9), da = (a1 - a0) / len, db = (b1 - b0) / len
+      const [a1, b1] = spec.poly[(i + 1) % spec.poly.length]!, len = Math.hypot(a1 - a0, b1 - b0), da = (a1 - a0) / len, db = (b1 - b0) / len
       const yaw = worldYaw(da, db), onGate = Math.abs(b0 - front) < 1e-9 && Math.abs(b1 - front) < 1e-9
-      for (let k = 0; k < n; k++) {
-        const a = a0 + da * (k + 0.5) * len / n, b = b0 + db * (k + 0.5) * len / n
-        if (onGate && Math.abs(a) < 3) continue
-        put('castle-wall', a, b, yaw)
-        solid(a, b, 1.4, 'wall')
+      let runs: [number, number][] = [[0, len]]
+      if (onGate) { const t0 = Math.min((-2 - a0) / da, (2 - a0) / da), t1 = Math.max((-2 - a0) / da, (2 - a0) / da); runs = ([[0, t0], [t1, len]] as [number, number][]).filter((r) => r[1] - r[0] > 0.5) } // (a sliver of less than 0.5 m beside the gate is covered by the neighbouring piece's overlap: it gets no piece of its own)
+      for (const [s, e] of runs) {
+        const n = Math.ceil((e - s) / 2 - 1e-9)
+        for (let k = 0; k < n; k++) {
+          const t = s + (k + 0.5) * (e - s) / n, a = a0 + da * t, b = b0 + db * t
+          put('castle-wall', a, b, yaw)
+          solid(a, b, 1.4, 'wall')
+        }
       }
     })
   }
@@ -411,7 +416,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     : at(a, b).some((v, k) => Math.abs(v - (k === 0 ? garden.x : garden.z)) > 0.5))) // (the others: only the garden's own slot)
   if (!spec.legacy && (spec.size === 'L' || spec.size === 'XL')) free.sort((p, q) => Math.hypot(p[0] - spec.plaza[0], p[1] - spec.plaza[1]) - Math.hypot(q[0] - spec.plaza[0], q[1] - spec.plaza[1]))
   const dressing = dressingOf({ seed, spec, at, y0, pierTop, alongA, alongB, housePos, mats: Math.max(0, houses * TUNING.villagers.perHouse + TUNING.villagers.extra - beds.length) + TUNING.rescue.matsReserve, // (Q280: the last matsReserve are kept for the people who come home; this stays pure and never reads the stranded sites)
-     freeSlots: free, colliders: garden ? [...colliders, ...garden.colliders] : colliders, decks })
+     freeSlots: free, gardenFence: garden?.colliders, colliders: garden ? [...colliders, ...garden.colliders] : colliders, decks })
   placements.push(...dressing.placements)
   colliders.push(...dressing.colliders)
   lanterns.push(...dressing.lanterns)

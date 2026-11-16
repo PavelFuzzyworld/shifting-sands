@@ -1,0 +1,113 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { BIOMES } from '../src/sim/biomes.ts'
+import { ISLAND_RGB, BIOME_RGB, FOG_RGB, ROCK_RGB, RIFT_RGB, OUTCROP_RGB, FOREST_RGB } from '../src/sim/mapView.ts'
+import { LEGEND, MAP_ARG_KINDS, MINIMAP_ARG_KINDS, MARK_RGB, legendLayout, legendRows, legendTop, nextLegendPage, parseLegendPage, parseLegendSetting, resolveLegend, rgbHex, type GroundKind, type MarkKind } from '../src/sim/mapLegend.ts'
+import { touchLayout } from '../src/input/touch.ts'
+
+// Every kind, listed once here; the `satisfies` makes a missing or extra kind a compile error.
+const MARKS = ['ship', 'village', 'villageCount', 'aboard', 'stranded', 'route', 'trader', 'trainPassenger', 'trainCargo', 'railPlan', 'outcrop', 'lighthouse', 'forestPost', 'herd', 'cat', 'ghost', 'waypoint', 'cursor', 'wind', 'north', 'edge', 'scale', 'marina'] as const satisfies readonly MarkKind[]
+const GROUNDS = ['fog', 'dunes', 'flats', 'badlands', 'green', 'rim', 'rift', 'outcropGround', 'forest', 'islandGreen', 'islandWooded', 'islandRock', 'islandSpires', 'islandMesa'] as const satisfies readonly GroundKind[]
+const OPTS = { wind: false, trainPlan: false }
+const all = { wind: true, trainPlan: true }
+
+describe('legend data', () => {
+  it('has every mark and ground kind exactly once, with unique non-empty labels', () => {
+    expect(LEGEND.map((e) => e.id).sort()).toEqual([...MARKS, ...GROUNDS].sort())
+    expect(new Set(LEGEND.map((e) => e.label)).size).toBe(LEGEND.length)
+    for (const e of LEGEND) expect(e.label.trim().length, e.id).toBeGreaterThan(0)
+    expect(LEGEND.filter((e) => (MARKS as readonly string[]).includes(e.id)).every((e) => e.page === 'marks')).toBe(true)
+    expect(LEGEND.filter((e) => (GROUNDS as readonly string[]).includes(e.id)).every((e) => e.page === 'ground' && e.rgb)).toBe(true)
+  })
+  it('only the marina is planned, and it is hidden', () => {
+    expect(LEGEND.filter((e) => e.planned).map((e) => e.id)).toEqual(['marina'])
+    for (const p of ['marks', 'ground'] as const) expect(legendRows(p, all).some((e) => e.id === 'marina')).toBe(false)
+  })
+  it('the wind and train-plan rows depend on their options; off has no rows', () => {
+    const ids = (o: typeof OPTS): string[] => legendRows('marks', o).map((e) => e.id)
+    expect(ids(OPTS)).not.toContain('wind'); expect(ids(OPTS)).not.toContain('railPlan')
+    expect(ids({ wind: true, trainPlan: false })).toContain('wind'); expect(ids({ wind: true, trainPlan: false })).not.toContain('railPlan')
+    expect(ids({ wind: false, trainPlan: true })).toContain('railPlan')
+    expect(legendRows('off', all)).toEqual([])
+  })
+  it('cycles off -> marks -> ground -> off and parses junk to marks', () => {
+    expect(nextLegendPage('off')).toBe('marks'); expect(nextLegendPage('marks')).toBe('ground'); expect(nextLegendPage('ground')).toBe('off')
+    expect(parseLegendPage('ground')).toBe('ground'); expect(parseLegendPage('off')).toBe('off')
+    for (const v of [undefined, null, 3, 'x', {}]) expect(parseLegendPage(v)).toBe('marks')
+  })
+  it('the default is auto: hidden on a touch device, marks on desktop / pad; a saved choice is kept on both; junk parses to auto', () => {
+    expect(resolveLegend('auto', true)).toBe('off'); expect(resolveLegend('auto', false)).toBe('marks')
+    for (const p of ['off', 'marks', 'ground'] as const) for (const t of [true, false]) expect(resolveLegend(p, t)).toBe(p)
+    expect(parseLegendSetting('auto')).toBe('auto'); expect(parseLegendSetting('ground')).toBe('ground')
+    for (const v of [undefined, null, 3, 'x', {}]) expect(parseLegendSetting(v)).toBe('auto')
+  })
+  it('every biome and island ground has a ground row whose colour IS the map exports (same reference)', () => {
+    const rgbs = new Map(LEGEND.filter((e) => e.rgb).map((e) => [e.rgb, e.id]))
+    BIOMES.forEach((_, i) => expect(rgbs.has(BIOME_RGB[i]!), BIOMES[i]).toBe(true))
+    for (const [k, c] of Object.entries(ISLAND_RGB)) expect(rgbs.has(c), `island ${k}`).toBe(true)
+    for (const c of [FOG_RGB, ROCK_RGB, RIFT_RGB, OUTCROP_RGB, FOREST_RGB]) expect(rgbs.has(c)).toBe(true)
+    expect(rgbHex(MARK_RGB.ship)).toBe('rgb(255,230,64)')
+  })
+})
+
+describe('the legend cannot drift from the maps', () => {
+  const fieldsOf = (file: string, iface: string): string[] => {
+    const src = readFileSync(new URL(`../src/ui/${file}`, import.meta.url), 'utf8')
+    const body = src.slice(src.indexOf(`export interface ${iface} {`)).split('\n}')[0]!
+    return [...body.matchAll(/^ {2}([a-zA-Z]+)\??:/gm)].map((m) => m[1]!)
+  }
+  const ids = new Set<string>(LEGEND.map((e) => e.id))
+  for (const [file, iface, kinds] of [['map.ts', 'MapArgs', MAP_ARG_KINDS], ['minimap.ts', 'MinimapArgs', MINIMAP_ARG_KINDS]] as const)
+    it(`${iface}: every field is classified and every mark it draws is in the legend`, () => {
+      const f = fieldsOf(file, iface)
+      expect(f.length).toBeGreaterThan(10)
+      expect([...f].sort()).toEqual(Object.keys(kinds).sort())
+      for (const v of Object.values(kinds)) if (v !== 'none') for (const k of v) expect(ids.has(k), k).toBe(true)
+    })
+  it('the minimap has no hex colour literal for a mark (only outline strokes)', () => {
+    const src = readFileSync(new URL('../src/ui/minimap.ts', import.meta.url), 'utf8')
+    const allowed = new Set(['#000', '#fff', '#1a120a', '#06201a', '#2a1a14', '#2a2418', '#0f2a12'])
+    for (const m of src.matchAll(/'(#[0-9a-fA-F]{3,6})'/g)) expect(allowed.has(m[1]!), m[1]).toBe(true)
+  })
+})
+
+describe('both maps show the same marks (2026-11-15, Pavel asked)', () => {
+  const drawn = (kinds: Record<string, MarkKind[] | 'none'>): Set<string> => new Set(Object.values(kinds).flatMap((v) => (v === 'none' ? [] : v)))
+  const onMap = drawn(MAP_ARG_KINDS), onMini = drawn(MINIMAP_ARG_KINDS)
+  // The ONLY marks one screen draws and the other does not (with the reason). Adding a mark to one map without the other fails here.
+  const MAP_ONLY = ['villageCount', 'cursor', 'scale'] // names beside the houses, the crosshair, the 200 m bar: a zoomable full-screen map only
+  const MINIMAP_ONLY: string[] = [] // (the rim arrows for the ghost and the waypoint are part of those marks, not separate kinds)
+  it('the kinds drawn on one screen and not the other are exactly the documented allow-lists', () => {
+    expect([...onMap].filter((k) => !onMini.has(k)).sort()).toEqual([...MAP_ONLY].sort())
+    expect([...onMini].filter((k) => !onMap.has(k)).sort()).toEqual([...MINIMAP_ONLY].sort())
+  })
+  it('every legend mark row says `both` unless it is on the allow-list, and a map-only row is on the allow-list', () => {
+    for (const e of LEGEND.filter((x) => x.page === 'marks' && !x.planned)) {
+      const where = onMap.has(e.id) && onMini.has(e.id) ? 'both' : onMap.has(e.id) ? 'map' : 'minimap'
+      expect(e.where, e.id).toBe(where)
+    }
+  })
+})
+
+describe('legend layout', () => {
+  const sizes: [number, number][] = [[1920, 1080], [1280, 720], [800, 330], [844, 390]]
+  for (const [w, h] of sizes)
+    for (const page of ['marks', 'ground'] as const)
+      it(`fits at ${w}x${h}, ${page}`, () => {
+        const n = legendRows(page, all).length, touch = h < 500
+        const top = legendTop(touch ? touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose : undefined)
+        const L = legendLayout(w, h, n, top)
+        expect(L.cols * L.rows).toBeGreaterThanOrEqual(n)
+        expect(L.rect.x).toBeGreaterThanOrEqual(0); expect(L.rect.x + L.rect.w).toBeLessThanOrEqual(w)
+        expect(L.rect.y + L.rect.h).toBeLessThanOrEqual(h - (touch ? 40 : 90))
+        for (let i = 0; i < n; i++) {
+          const y = L.rect.y + L.header + (i % L.rows) * L.rowH, x = L.rect.x + 8 + Math.floor(i / L.rows) * L.colW
+          expect(y + L.rowH).toBeLessThanOrEqual(L.rect.y + L.rect.h); expect(x + L.colW).toBeLessThanOrEqual(L.rect.x + L.rect.w)
+        }
+        if (touch) {
+          const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1)
+          for (const r of [t.mapClose, t.waypoint, t.legend]) expect(r.y + r.h <= L.rect.y || r.x + r.w <= L.rect.x || r.x >= L.rect.x + L.rect.w, `${w}x${h}`).toBe(true)
+        }
+      })
+  it('legendTop sits below the X button when there is one', () => { expect(legendTop({ x: 0, y: 12, w: 56, h: 56 })).toBe(80); expect(legendTop()).toBe(140) })
+})

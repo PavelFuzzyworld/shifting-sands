@@ -88,6 +88,7 @@ export function dressingOf(ctx: DressCtx): Dressing {
     const c = (f: number, s = 0): [number, number] => [sa + da * f + pa * s, sb + db * f + pb * s] // a point f ahead and s sideways of the slot centre
     const [ca, cb] = c(-0.8)
     if (!free(ca, cb, 1.4)) continue
+    if (ctx.gardenFence?.some((q) => [c(1.0), c(2.7)].some(([a, b]) => { const [x, z] = at(a, b); return Math.hypot(x - q.x, z - q.z) < q.r + 0.7 }))) continue // (Q303: the bigger garden's fence must not hold a keeper's or a customer's place)
     stalls++
     const yaw = yawToward(da, db)
     const deck = platformAt(at, sa, sb, STALL_SCALE, yaw, y0)

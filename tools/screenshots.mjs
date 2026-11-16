@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -34,6 +34,23 @@ if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home
       await page.waitForTimeout(2500)
       await page.screenshot({ path: `screenshots/minimap-${label}-${mode}.png` })
       console.log('minimap', label, mode, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+      await page.close()
+    }
+  }
+}
+if (names.includes('legend')) { // the map legend (Q299): the world map with the legend on its marks and ground pages, desktop and touch (800x330). Writes screenshots/legend-<desktop|touch>-<marks|ground>.png only (not in the default list).
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    for (const pg of ['marks', 'ground']) {
+      const page = await browser.newPage({ viewport })
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.addInitScript(() => { navigator.getGamepads = () => [] })
+      await page.goto(`${base}?x=1${query}`)
+      await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+      await page.evaluate((p) => { window.__spike.exploreAll(500); window.__spike.showMap(); window.__spike.setLegend(p) }, pg)
+      await page.waitForTimeout(2500)
+      await page.screenshot({ path: `screenshots/legend-${label}-${pg}.png` })
+      console.log('legend', label, pg, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
       await page.close()
     }
   }
@@ -192,6 +209,66 @@ if (names.includes('homecoming') || names.includes('homecoming-whole')) { // hom
   }
   console.log('homecoming', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
+if (names.includes('menu-ui')) { // the village (dock) menu skin (Q296 phase 1): desktop 1280x720, keyboard path, and touch at 800x330, 844x390, 667x375, and a night one: screenshots/menu-dock-*.png (with the mayor's portrait window, Q327) only (not in the default list)
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-844x390', { width: 844, height: 390 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch'], ['night-desktop', { width: 1280, height: 720 }, '']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=dock-menu${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    if (label.startsWith('night')) await page.evaluate(() => window.__spike.setTime(440))
+    await page.waitForTimeout(2000)
+    await page.screenshot({ path: `screenshots/menu-dock-${label}.png` })
+    await page.close()
+  }
+  console.log('menu-ui', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): desktop 1280x720 (keyboard) with the Sound row focused, then Reset armed (red); touch 800x330 and 667x375 (15 rows with the report row via ?perfreport) with Quality focused and Reset armed: screenshots/menu-pause-*.png only (not in the default list)
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&perfreport'], ['touch-844x390', { width: 844, height: 390 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=rim${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.keyboard.press('KeyP')
+    await page.waitForTimeout(400)
+    await page.evaluate(() => window.__spike.setMenu(8)) // Quality
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `screenshots/menu-pause-${label}.png` })
+    await page.evaluate(() => window.__spike.setMenu(1)) // Sound
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `screenshots/menu-pause-${label}-sound.png` })
+    await page.evaluate(() => window.__spike.setMenu(window.__spike.menuLast(), true)) // Reset everything, armed: red
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `screenshots/menu-pause-${label}-reset.png` })
+    await page.close()
+  }
+  console.log('menu-pause', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('dock-cannot')) { // the dock cannot be used from here (wedged between the piers) and, for contrast, can: the HUD says why, no 'Hold to dock' (Pavel 2026-11-15): screenshots/dock-cannot.png, dock-can.png
+  const open = async (scene) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  const p = await open('dock-approach')
+  await p.evaluate(() => window.__spike.advance(1))
+  await p.waitForTimeout(1500)
+  console.log('dock can', JSON.stringify(await p.evaluate(() => window.__spike.dock().offer)))
+  await p.screenshot({ path: 'screenshots/dock-can.png' })
+  await p.evaluate(() => window.__spike.teleport(-47.202489606602455, -158.0887521557055, 0.5235987755982988))
+  await p.evaluate(() => window.__spike.advance(1))
+  await p.waitForTimeout(1500)
+  console.log('dock cannot', JSON.stringify(await p.evaluate(() => window.__spike.dock().offer)))
+  await p.screenshot({ path: 'screenshots/dock-cannot.png' })
+  await p.close()
+}
 if (names.includes('dock')) { // auto-dock (Q302): the prompt, the hold ring, the docking scene (two frames), the village menu, the leaving scene, and the touch prompt and menu: screenshots/dock-*.png, undock-cinematic.png
   const errors = []
   const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
@@ -220,7 +297,7 @@ if (names.includes('dock')) { // auto-dock (Q302): the prompt, the hold ring, th
   const until = async (pg, pred, step = 0.5) => { for (let i = 0; i < 400; i++) { const d = await pg.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock() }); if (pred(d)) return d } throw new Error('never') } // (fast-forwards the sim without drawing: headless rendering is slow)
   await until(page, (d) => d.leg === 1 && d.s > 10)
   await page.waitForTimeout(3000)
-  console.log('dock cinematic b (reverse leg)', JSON.stringify(await state(page)))
+  console.log('dock cinematic b (straight run in, bow first)', JSON.stringify(await state(page)))
   await page.screenshot({ path: 'screenshots/dock-cinematic-b.png' })
   await until(page, (d) => d.phase === 'docked')
   await page.waitForTimeout(3500)
@@ -536,7 +613,7 @@ if (names.includes('trails')) { // long-lasting sand trails (Q285): drive-dunes 
   await page.evaluate(() => { const p = window.__spike.shipPos(); window.__spike.focus(p.x, p.y, p.z + 40); window.__spike.view(0, 1.1, 45) }) // hold the camera on a stretch of the furrow behind the ship (the ship drives on)
   await page.waitForTimeout(1500)
   await page.screenshot({ path: 'screenshots/trails-held.png' })
-  await page.evaluate(() => window.__spike.scrubTrails(720)) // half of trailLife (1440 s)
+  await page.evaluate(() => window.__spike.scrubTrails(450)) // half of shipTrailLife (900 s)
   await page.waitForTimeout(10000) // the refresh re-uploads the aged chunk (trailRefresh 8 s)
   await page.screenshot({ path: 'screenshots/trails-half.png' })
   await page.evaluate(() => window.__spike.scrubTrails(800))
@@ -590,11 +667,11 @@ if (names.includes('garden')) { // the garden (Q292) in the garden scene (10:00)
     await page.screenshot({ path: process.env.GARDEN_VIEW ? `screenshots/garden-x-${label}.png` : `screenshots/garden-${label}.png` })
   }
   await shot('outside', { x: g.x, y: 0, z: g.z }, [Math.PI, 0.45, 60])
-  await shot('top', g, [0.3, 1.2, 6], { fn: (gr) => window.__spike.gardenSet(gr), arg: [0, 1, 2, 3, 4, 2.5] })
+  await shot('top', g, [0.3, 1.2, 6], { fn: (gr) => window.__spike.gardenSet(gr), arg: [0, 1, 2, 3, 4, 2.5, 3.5, 1.5] })
   await shot('side', g, [0.9, 0.35, 5.5])
-  await shot('stages', g, [-0.6, 0.55, 4], { fn: (gr) => window.__spike.gardenSet(gr), arg: [4, 4, 3, 1, 2, 4] })
+  await shot('stages', g, [-0.6, 0.55, 4], { fn: (gr) => window.__spike.gardenSet(gr), arg: [4, 4, 3, 1, 2, 4, 0, 3] })
   // A carrier: every cell ripe, step the village until somebody carries a crop (or a crate), then look at her
-  await page.evaluate(() => window.__spike.gardenSet([4, 4, 4, 4, 4, 4]))
+  await page.evaluate(() => window.__spike.gardenSet([4, 4, 4, 4, 4, 4, 4, 4]))
   let who
   for (let k = 0; k < 120 && !who; k++) {
     await page.evaluate(() => window.__spike.advance(1))
@@ -647,7 +724,7 @@ if (names.includes('animals')) { // the animals (Q261): herd (cows grazing a hal
   await shotOf('cat-fight', [[4, 'fight-start', catsAt, [0.5, 0.3, 40]], [9, 'fight', catsAt, [0.9, 0.2, 14], true], [20, 'fight-after', catsAt, [0.5, 0.35, 60]]])
   await shotOf('sandfish', [[6, 'fish-bow', () => null, [0.6, 0.25, 14]], [8, 'fish-leap', () => null, [1.3, 0.15, 12]], [30, 'fish-circle', () => null, [0.4, 0.5, 40]]])
 }
-if (names.includes('trains')) { // the Ridge Line (Q260): the village runner docked, chasing the express, alongside it with people hopping, and back; the express steering round a big rock; the night transfer in dust; and the maps. Writes screenshots/trains-*.png
+if (names.includes('trains') || names.includes('runner-behind')) { // the Ridge Line (Q260): the village runner docked, chasing the express, alongside it with people hopping, and back; the express steering round a big rock; the night transfer in dust; and the maps. Writes screenshots/trains-*.png
   const only = process.env.TRAINS_ONLY
   const errors = []
   const shotOf = async (scene, shots, query = '') => {
@@ -683,6 +760,7 @@ if (names.includes('trains')) { // the Ridge Line (Q260): the village runner doc
     [18, 'runner-hop', runnerPos(3), [1.4, 0.3, 16]],
     [36, 'runner-back', runnerPos(2), [0.5, 0.3, 40]],
   ])
+  await shotOf('runner-behind', [[1, 'behind-start', null, [0.3, 0.25, 70]], [10, 'behind-runner', runnerPos(2), [0.9, 0.3, 55]], [25, 'behind-later', runnerPos(2), [0.6, 0.3, 80]]]) // (Q316: the express passes behind the village; the runner never goes through it)
   await shotOf('train-obstacle', [[0.5, 'obstacle-start', trainPos(0, 3), [0.6, 0.3, 120]], [10, 'obstacle-steer', trainPos(0, 3), [0.5, 0.35, 90]], [18, 'obstacle-past', trainPos(0, 3), [1.2, 0.3, 80]]])
   await shotOf('train-night', [[11, 'night-runner', runnerPos(3), [0.5, 0.2, 35]], [16, 'night-train', trainPos(0, 2), [0.6, 0.2, 40]]])
   if (!only || only.split(',').includes('maps')) { // the maps: the line along the explored cells only (here the whole world is explored), the stations and, on the minimap, the two trains

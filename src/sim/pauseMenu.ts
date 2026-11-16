@@ -40,6 +40,8 @@ export interface MenuInput {
   back: boolean
   /** Circle was among the back presses: with a Reset everything confirm pending it only cancels that. Options / P always resume. */
   circle?: boolean
+  /** Esc alone (the keyboard's Circle): with a Reset confirm pending it only cancels the confirm. */
+  escape?: boolean
   /** A tap (touch): the row index it hit, -1 = the backdrop (resumes). Handled before everything else. */
   pick?: number
   /** With `pick`: which half of the row was tapped (-1 left, +1 right); only value rows (strength, lanterns, scene) use it, the others toggle / activate. */
@@ -58,7 +60,7 @@ export interface MenuResult {
   report: boolean
 }
 
-/** One menu frame. Moving, adjusting or backing out cancels a pending confirm; Circle with a confirm pending only cancels it; Options / P always resume. */
+/** One menu frame. Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
   const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false }
   const n = items.length
@@ -71,7 +73,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide ?? 1, select: false, back: false } : { move: 0, adjust: 0, select: true, back: false }, s, items)
   }
   if (i.back) {
-    if (m.confirming && i.circle) m.confirming = false
+    if (m.confirming && (i.circle || i.escape)) m.confirming = false
     else r.resume = true
     return r
   }
@@ -148,13 +150,28 @@ export function menuBounds(l: MenuLayout): { top: number; bottom: number } {
   const first = l.top - 4 * l.s - l.rowH / 2
   return { top: first, bottom: first + menuRowsPerCol(l) * l.rowH }
 }
-/** What a tap at (x, y) means: a row (+ which half), `resume` = on the dimmed backdrop above or below the rows in the middle half of the screen (a resting thumb at the edges never resumes), or `none`. */
+/** The panel behind the rows (canvas px): desktop from near the top (the title bar) to under the footer, touch just round the rows. Shared by the drawing and the mouse's 'click outside'. */
+export function menuPanel(l: MenuLayout, w: number, touch: boolean): { x: number; y: number; w: number; h: number } {
+  const { s, colW, rowH, top } = l, per = menuRowsPerCol(l), blockW = l.cols * colW + (l.cols - 1) * l.gap, blockTop = top - 4 * s - rowH / 2, pad = 14 * s
+  const footY = top + l.count * rowH + 18 * s, y0 = touch ? blockTop - 7 * s : 8 * s, y1 = touch ? blockTop + per * rowH + 7 * s : footY + 24 * s
+  const x = Math.max(2, w / 2 - blockW / 2 - pad)
+  return { x, y: y0, w: Math.min(w - 4, blockW + 2 * pad), h: y1 - y0 }
+}
+/** What a tap at (x, y) means: a row (+ which half), `resume` = on the dimmed backdrop above or below the rows in the middle half of the screen (a resting thumb at the edges never resumes), or `none`. With `anywhere` (the mouse) `resume` = a click OUTSIDE the whole panel (title bar, border and footer included: they are not "outside"; `touch` picks the panel's shape). */
 export type MenuTap = { kind: 'row'; row: number; side: -1 | 1 } | { kind: 'resume' } | { kind: 'none' }
-export function menuPick(l: MenuLayout, w: number, x: number, y: number): MenuTap {
+export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywhere = false, touch = false): MenuTap {
   for (let i = 0; i < l.count; i++) {
     const r = menuRow(l, w, i)
     if (Math.abs(x - r.cx) <= r.w / 2 && Math.abs(y - r.cy) <= r.h / 2) return { kind: 'row', row: i, side: x < r.cx ? -1 : 1 }
   }
   const b = menuBounds(l)
+  if (anywhere) { const p = menuPanel(l, w, touch); return x < p.x || x > p.x + p.w || y < p.y || y > p.y + p.h ? { kind: 'resume' } : { kind: 'none' } }
   return Math.abs(x - w / 2) <= w / 4 && (y < b.top || y > b.bottom) ? { kind: 'resume' } : { kind: 'none' }
+}
+/** Mouse hover (Pavel, 2026-11-15): the row under a MOVING pointer becomes the selection (a pending Reset confirm is cancelled, like moving with the keys). Returns true when the selection changed (the caller plays the tick once, not every frame). Not a row, or the same row: nothing. */
+export function menuHover(m: MenuState, t: MenuTap, count: number): boolean {
+  if (t.kind !== 'row' || t.row < 0 || t.row >= count || t.row === m.sel) return false
+  m.sel = t.row
+  m.confirming = false
+  return true
 }

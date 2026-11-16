@@ -1,0 +1,58 @@
+// Speakers (Q327): the person who speaks for a village in a menu. PURE: no engine, no DOM. v1 roles: the MAYOR (shown in the dock's village menu) and the SHOPKEEPER (selected now,
+// shown on the Trade screen once it exists). A speaker is one of the village's real people (src/sim/villagers.ts, the same character model the town agent wears), chosen from the BASE
+// roster only (a traveller who came home later, key `v<vi>:r<site>`, never changes who speaks), deterministic from the seed, never saved. Names come from src/content/people.ts (placeholders).
+// The portrait is an animated atlas baked from the person's model (tools/bake-portraits.mjs, src/sim/portraitAtlas.ts).
+import { FEMALE_FIRST, MALE_FIRST, ROLE_TITLE, SURNAMES } from '../content/people.ts'
+import { CIVILIANS, WORKER } from './crew.ts'
+import { hashString } from './rng.ts'
+import type { Villager } from './villagers.ts'
+
+/** Append-only: ids are stable. */
+export type SpeakerRole = 'mayor' | 'shopkeeper'
+export interface Speaker {
+  role: SpeakerRole
+  village: number
+  /** The town person (Villager.key) who speaks. */
+  key: string
+  model: string
+  first: string
+  last: string
+}
+
+/** The character models that can have a portrait: every model a villager can wear. */
+export const PORTRAIT_MODELS: readonly string[] = [...CIVILIANS, WORKER]
+/** The model's short name, the portrait image's file name and sprite id suffix: 'chars/character-male-a' -> 'character-male-a'. */
+export const portraitName = (model: string): string => model.replace(/^.*\//, '')
+export const portraitPath = (model: string): string => `portraits/${portraitName(model)}.png`
+export const portraitSpriteId = (model: string): string => `portrait.${portraitName(model)}`
+
+/** The player-facing title ('Mayor', 'Storekeeper'). */
+export const speakerTitle = (role: SpeakerRole): string => ROLE_TITLE[role]
+export const speakerName = (s: Pick<Speaker, 'first' | 'last'>): string => `${s.first} ${s.last}`
+
+/** First names follow the model: the female-looking characters take a female name. */
+export function personName(seed: number, key: string, model: string): { first: string; last: string } {
+  const firsts = model.includes('female') ? FEMALE_FIRST : MALE_FIRST
+  return { first: firsts[hashString(`${seed}:${key}:first`) % firsts.length]!, last: SURNAMES[hashString(`${seed}:${key}:last`) % SURNAMES.length]! }
+}
+
+const cache = new WeakMap<readonly Villager[], Map<string, Speaker[]>>()
+/** The speakers of village `vi`: one per role, never the same person for two roles when the village has two or more people. `people` = villagersOf(...) (returned travellers in it are ignored). */
+export function speakersOf(seed: number, vi: number, people: readonly Villager[]): Speaker[] {
+  let m = cache.get(people)
+  if (!m) { m = new Map(); cache.set(people, m) }
+  const ck = `${seed}:${vi}`, hit = m.get(ck)
+  if (hit) return hit
+  const base = people.filter((p) => !p.key.includes(':r'))
+  const byHash = (list: readonly Villager[], salt: string): Villager | undefined => list.length ? list[hashString(`${seed}:${vi}:${salt}`) % list.length] : undefined
+  const residents = base.filter((p) => p.role === 'resident')
+  const shop = base.find((p) => p.role === 'keeper') ?? byHash(residents, 'shopkeeper') ?? base.find((p) => p.role === 'fisher') ?? base.find((p) => p.role === 'docker') ?? base[0]
+  const others = base.filter((p) => p !== shop), pool = residents.filter((p) => p !== shop)
+  const diff = pool.filter((p) => p.model !== shop?.model)
+  const mayor = byHash(diff.length ? diff : pool, 'mayor') ?? byHash(others.filter((p) => p.role === 'fisher'), 'mayor') ?? byHash(others, 'mayor') ?? shop
+  const make = (role: SpeakerRole, p: Villager | undefined): Speaker[] => (p ? [{ role, village: vi, key: p.key, model: p.model, ...personName(seed, p.key, p.model) }] : [])
+  const out = [...make('mayor', mayor), ...make('shopkeeper', shop)]
+  m.set(ck, out)
+  return out
+}
+export const speakerOf = (seed: number, vi: number, people: readonly Villager[], role: SpeakerRole): Speaker | undefined => speakersOf(seed, vi, people).find((s) => s.role === role)

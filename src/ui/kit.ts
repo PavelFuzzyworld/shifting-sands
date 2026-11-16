@@ -1,0 +1,193 @@
+// The UI toolkit's drawing (Q296), engine screen-space canvas drawing (drawTile / drawTextScreen), not DOM. The maths (rectangles, slices, wrapping, picking)
+// is in src/sim/uiKit.ts; the sprites are listed in src/ui/uiSprites.ts. Two themes: `rpg` (Kenney UI Pack RPG Expansion: brown panel, beige inset, wooden buttons)
+// and `kit` (Kenney UI Pack: flat rounded blue / yellow / red buttons). All coordinates are canvas pixels; `s` = canvas pixels per CSS pixel.
+import { Color, TileInfo, drawTextScreen, drawTile, mainContext, textureInfos, vec2 } from 'littlejsengine'
+import type { PadFamily } from '../input/padLayouts.ts'
+import { nineSliceRects, threeSliceRects, wrapText, type Rect, type SliceRect } from '../sim/uiKit.ts'
+import { drawGlyph } from './controlsOverlay.ts'
+import { padGlyphId } from './glyphs.ts'
+import { uiFont } from './fonts.ts'
+import { SPRITES, uiTexture } from './uiSprites.ts'
+import type { PadSlot } from '../input/bindings.ts'
+
+const BLACK = new Color(0, 0, 0)
+const WHITE = new Color(1, 1, 1)
+
+export type RowState = 'normal' | 'focus' | 'pressed' | 'disabled'
+
+export interface UiTheme {
+  name: 'rpg' | 'kit'
+  panel: string
+  inset: string
+  row: string
+  rowFocus: string
+  rowPressed: string
+  rowOff: string
+  pointer: string
+  /** Text colours: on the panel, in the inset, on a normal row, on the focused row, on a disabled row; and the outline of the light-on-dark text. */
+  inkPanel: Color
+  inkInset: Color
+  ink: Color
+  inkFocus: Color
+  inkOff: Color
+  outline: Color
+  /** Fraction of a row sprite's height that is a drop shadow at its bottom (text sits above it), and the pressed sprite's height as a fraction of the normal one. */
+  shadow: number
+  pressedH: number
+  /** Border width of the panel in source pixels (content stays inside it at that scale). */
+  panelBorder: number
+}
+
+export const THEMES: { rpg: UiTheme; kit: UiTheme } = {
+  rpg: {
+    name: 'rpg', panel: 'rpg.panel', inset: 'rpg.inset', row: 'rpg.row', rowFocus: 'rpg.rowFocus', rowPressed: 'rpg.rowPressed', rowOff: 'rpg.rowOff', pointer: 'rpg.pointer',
+    inkPanel: new Color(1, 0.96, 0.85), inkInset: new Color(0.3, 0.18, 0.08), ink: new Color(1, 0.97, 0.9), inkFocus: new Color(0.3, 0.17, 0.06), inkOff: new Color(0.42, 0.42, 0.42), outline: new Color(0.22, 0.12, 0.05),
+    shadow: 4 / 49, pressedH: 45 / 49, panelBorder: 20,
+  },
+  kit: {
+    name: 'kit', panel: 'kit.panel', inset: 'kit.inset', row: 'kit.row', rowFocus: 'kit.rowFocus', rowPressed: 'kit.rowPressed', rowOff: 'kit.rowOff', pointer: 'kit.arrowE',
+    inkPanel: new Color(0.15, 0.17, 0.22), inkInset: new Color(0.15, 0.17, 0.22), ink: WHITE, inkFocus: new Color(0.2, 0.15, 0.02), inkOff: new Color(0.45, 0.47, 0.52), outline: new Color(0.1, 0.2, 0.35),
+    shadow: 6 / 64, pressedH: 1, panelBorder: 16,
+  },
+}
+
+// ---- Sprites ----------------------------------------------------------------------------------------------------
+
+const pieces = new Map<string, TileInfo>() // sprite id + source rect -> its engine tile (a TileInfo per piece per frame would be garbage: the menu draws about a hundred pieces a frame)
+
+/** A piece of a sprite's image as an engine tile (no bleed: the pieces are snapped to whole pixels so they meet exactly). Cached once the texture is loaded. */
+function piece(id: string, r: Rect): TileInfo | undefined {
+  const key = `${id}|${r.x},${r.y},${r.w},${r.h}`, hit = pieces.get(key)
+  if (hit) return hit
+  const t = uiTexture(id), info = textureInfos[t]
+  if (t < 0 || !info?.size.x) return undefined
+  const made = new TileInfo(vec2(r.x, r.y), vec2(r.w, r.h), info, 0, 0)
+  pieces.set(key, made)
+  return made
+}
+
+function drawPiece(id: string, p: SliceRect, color: Color): void {
+  if (p.dst.w <= 0 || p.dst.h <= 0 || p.src.w <= 0 || p.src.h <= 0) return
+  const t = piece(id, p.src)
+  if (t) drawTile(vec2(p.dst.x + p.dst.w / 2, p.dst.y + p.dst.h / 2), vec2(p.dst.w, p.dst.h), t, color, 0, false, undefined, false, true)
+}
+
+/** A whole sprite centred at (cx, cy), `w` by `h` (omit h for its aspect ratio). */
+export function drawSprite(id: string, cx: number, cy: number, w: number, h?: number, color: Color = WHITE): void {
+  const sp = SPRITES[id]
+  if (!sp) return
+  drawPiece(id, { src: { x: 0, y: 0, w: sp.w, h: sp.h }, dst: { x: Math.round(cx - w / 2), y: Math.round(cy - (h ?? (w * sp.h) / sp.w) / 2), w: Math.round(w), h: Math.round(h ?? (w * sp.h) / sp.w) } }, color)
+}
+
+/** A nine-slice sprite stretched over `r`; the corners are drawn at `scale` times their source size. */
+export function drawNine(id: string, r: Rect, scale: number, color: Color = WHITE): void {
+  const sp = SPRITES[id]
+  if (!sp?.slice) return
+  for (const p of nineSliceRects(r, sp, sp.slice, scale)) drawPiece(id, p, color)
+}
+
+/** A three-slice (horizontal bar) sprite over `r`; the ends keep `scale` times their source width. */
+export function drawThree(id: string, r: Rect, scale: number, color: Color = WHITE): void {
+  const sp = SPRITES[id]
+  if (!sp?.three) return
+  for (const p of threeSliceRects(r, sp, sp.three, scale)) drawPiece(id, p, color)
+}
+
+/** Any bar sprite (nine, three) over `r`, scaled so its height fits `r` when it is a bar. */
+function drawBar(id: string, r: Rect): void {
+  const sp = SPRITES[id]
+  if (!sp) return
+  const k = r.h / sp.h
+  if (sp.three) drawThree(id, r, k)
+  else if (sp.slice) drawNine(id, r, k)
+  else drawSprite(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h)
+}
+
+// ---- Text -------------------------------------------------------------------------------------------------------
+
+const widths = new Map<string, Map<string, number>>() // font|size -> text -> width (a new font name is a new key, so a font loading never reuses fallback widths)
+
+/** Width in canvas pixels of `text` at `size` in the menu font. */
+export function measure(text: string, size: number): number {
+  const font = uiFont()
+  let m: Map<string, number>
+  if (font === lastFont && size === lastSize && lastMap) m = lastMap // (the same font and size as the last call: no key string)
+  else {
+    const key = `${font}|${size.toFixed(2)}`
+    let got = widths.get(key)
+    if (!got) { if (widths.size >= 40) widths.clear(); got = new Map(); widths.set(key, got) }
+    m = got // (bounded: sizes change with the screen, so old ones go)
+    lastFont = font; lastSize = size; lastMap = m
+  }
+  let w = m.get(text)
+  if (w === undefined) {
+    if (m.size > 400) m.clear()
+    mainContext.font = `${size}px ${font}`
+    w = mainContext.measureText(text).width
+    m.set(text, w)
+  }
+  return w
+}
+let lastFont = '', lastSize = NaN, lastMap: Map<string, number> | undefined
+
+/** Menu text: the Kenney Future font, an outline for light text on dark (lineWidth 0 for none). */
+export function drawUiText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK): void {
+  drawTextScreen(text, vec2(x, y), size, color, outline, outlineColor, align, uiFont())
+}
+
+/** Several lines, `lineH` apart, the first centred on y. */
+export function drawTextLines(lines: readonly string[], x: number, y: number, size: number, lineH: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK): void {
+  lines.forEach((t, i) => drawUiText(t, x, y + i * lineH, size, color, align, outline, outlineColor))
+}
+
+// ---- Widgets ----------------------------------------------------------------------------------------------------
+
+/** A panel (the theme's body) over `r`. */
+export function drawPanel(r: Rect, theme: UiTheme, s: number, color: Color = WHITE): void { drawNine(theme.panel, r, s, color) }
+/** An inset (a sunken area for status text) over `r`. */
+export function drawInset(r: Rect, theme: UiTheme, s: number): void { drawNine(theme.inset, r, s) }
+
+/**
+ * One menu row: a button over `rect` with `label` at the left and the optional `note` at the right. Focus = the light button with the pointer arrow in the left margin;
+ * pressed = the button pushed down; disabled = the grey button and grey ink. The text shrinks (to 45 %) to fit.
+ */
+export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number): void {
+  const id = state === 'focus' ? theme.rowFocus : state === 'pressed' ? theme.rowPressed : state === 'disabled' ? theme.rowOff : theme.row
+  const sp = SPRITES[id]
+  if (!sp) return
+  const hFrac = state === 'pressed' ? theme.pressedH : 1, h = rect.h * hFrac, r: Rect = { x: rect.x, y: rect.y + (rect.h - h), w: rect.w, h }
+  drawBar(id, r)
+  const ink = state === 'focus' ? theme.inkFocus : state === 'disabled' ? theme.inkOff : theme.ink, light = state === 'normal' || state === 'pressed'
+  const cy = r.y + (h * (1 - theme.shadow)) / 2, padL = Math.max(40 * s, h * 0.9), padR = 16 * s, room = r.w - padL - padR
+  let size = Math.min(h * 0.44, 30 * s)
+  const need = measure(label, size) + (note ? measure(note, size * 0.72) + 18 * s : 0)
+  if (need > room) size = Math.max(size * 0.45, size * (room / need) * 0.98)
+  if (state === 'focus') drawSprite(theme.pointer, r.x + 20 * s, cy, 20 * s * (theme.pointer.startsWith('rpg') ? 1 : 1.2), undefined, theme.inkFocus) // tinted to the ink colour: beige on a beige row would vanish
+  const ol = light ? Math.max(2, 2.5 * s) : 0
+  drawUiText(label, r.x + padL, cy, size, ink, 'left', ol, theme.outline)
+  if (note) drawUiText(note, r.x + r.w - padR, cy, size * 0.72, ink, 'right', ol, theme.outline)
+}
+
+/** A footer of pad glyphs with labels, centred on `cx` (y = the glyph row): the same for every menu. `s` scales the sizes. */
+export function drawPadFooter(items: readonly [PadSlot, string][], family: PadFamily, cx: number, y: number, s: number, theme: UiTheme = THEMES.rpg, room = Infinity): void {
+  // Everything (glyph, text, gaps) shrinks together when the row would be wider than `room`, so it never spills out of its panel.
+  const layout = (k: number) => {
+    const gs = 28 * s * k, ts = 16 * s * k, gap = 6 * s * k, space = 28 * s * k
+    const widthsOf = items.map(([, l]) => gs + gap + measure(l, ts))
+    return { gs, ts, gap, space, widthsOf, total: widthsOf.reduce((a, b) => a + b, 0) + space * (items.length - 1) }
+  }
+  let L = layout(1)
+  if (L.total > room) L = layout(Math.max(0.5, (room / L.total) * 0.98))
+  let x = cx - L.total / 2
+  items.forEach(([slot, label], i) => {
+    drawGlyph(padGlyphId(family, slot), x + L.gs / 2, y, L.gs, 1)
+    drawUiText(label, x + L.gs + L.gap, y, L.ts, theme.inkPanel, 'left', 2.5 * s, theme.outline)
+    x += L.widthsOf[i]! + L.space
+  })
+}
+
+/** A footer of plain text (the keyboard's version of the footer): wrapped onto up to two lines within `room` pixels, centred on `cx` (y = the middle of the block). */
+export function drawTextFooter(text: string, cx: number, y: number, s: number, theme: UiTheme = THEMES.rpg, room = 470 * s): void {
+  const size = 14 * s, lines = wrapText(text.replace(/ {3,}/g, '  |  '), room, (t) => measure(t, size)), lineH = 18 * s
+  drawTextLines(lines, cx, y - ((lines.length - 1) * lineH) / 2, size, lineH, theme.inkPanel, 'center', 2.5 * s, theme.outline)
+}

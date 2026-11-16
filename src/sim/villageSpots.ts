@@ -67,6 +67,8 @@ export interface DressCtx {
   mats: number
   /** The unused house slots (local a, b): room for stalls. */
   freeSlots: readonly [number, number][]
+  /** The garden fence's circles (Q303): a stall whose keeper or customer place would lie against them is skipped. */
+  gardenFence?: readonly { x: number; z: number; r: number }[]
   /** Every collider the village has so far. */
   colliders: readonly Collider[]
   /** The decks of the houses and stalls (the dressing's own stalls come on top). */

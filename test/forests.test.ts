@@ -23,7 +23,7 @@ const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 const K = TUNING.forests
 afterEach(() => { K.count = 3; K.interiorKeep = 1; resetForestCache() })
 
-const WORST = { models: 25, tris: 113334, inst: 523, own: 473 } // measured (seeds 1-20, treeSpacing 8)
+const WORST = { models: 24, tris: 113334, inst: 523, own: 473 } // measured (seeds 1-20, treeSpacing 8; models 25 -> 24 with the Q303 village classes, the rest unchanged)
 const tilesOf = (f: Forest): { tx: number; tz: number }[] => {
   const T = TUNING.props.tile, out: { tx: number; tz: number }[] = []
   for (let tx = Math.floor((f.x - f.rMax - 4) / T); tx <= Math.floor((f.x + f.rMax + 4) / T); tx++) for (let tz = Math.floor((f.z - f.rMax - 4) / T); tz <= Math.floor((f.z + f.rMax + 4) / T); tz++) out.push({ tx, tz })

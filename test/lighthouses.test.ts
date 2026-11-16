@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_NPC, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE } from '../src/sim/lanternLights.ts'
 import { newExplored, reveal } from '../src/sim/explored.ts'
 import { getIslands, islandProps, MESA_MODELS } from '../src/sim/islands.ts'
-import { LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
+import { buildHash } from '../src/sim/collision.ts'
+import { beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
 import { walkGraphOf } from '../src/sim/inhabitants.ts'
 import { MODEL_FOOTPRINTS, MODEL_TRIS } from '../src/sim/modelFootprints.ts'
 import { getOutcrops, outcropGround, outcropProps } from '../src/sim/outcrops.ts'
@@ -248,5 +249,49 @@ describe('lighthouses: scenes', () => {
       const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading), dx = l.x - p.x, dz = l.z - p.z, len = Math.hypot(dx, dz)
       expect((fx * dx + fz * dz) / len).toBeCloseTo(1, 6)
     }
+  })
+})
+
+describe('lighthouses: far beacon visibility (Pavel 2026-11-15: not through rock, not across the world)', () => {
+  it('fades with distance (full to fadeStart, nothing at visibleRange), is 0 when hidden, and shortens in dust', () => {
+    expect(lighthouseVisibility(K.fadeStart - 1, false)).toBe(1)
+    expect(lighthouseVisibility(K.visibleRange, false)).toBe(0)
+    expect(lighthouseVisibility(K.visibleRange * 2, false)).toBe(0)
+    const mid = lighthouseVisibility((K.fadeStart + K.visibleRange) / 2, false)
+    expect(mid).toBeGreaterThan(0.45); expect(mid).toBeLessThan(0.55)
+    expect(lighthouseVisibility(100, true)).toBe(0)
+    expect(lighthouseVisibility(800, false, 0.7)).toBeLessThan(lighthouseVisibility(800, false, 1))
+  })
+  it('the glow shrinks with distance (a far one is a small point)', () => {
+    expect(beaconScale(K.fadeStart)).toBe(1)
+    expect(beaconScale(K.visibleRange)).toBeCloseTo(K.farScale)
+    expect(beaconScale(K.visibleRange * 3)).toBeCloseTo(K.farScale)
+  })
+  it('the visibility eases at a steady rate (no pop) in both directions', () => {
+    let v = 0
+    for (let i = 0; i < 10; i++) { const n = easeVisibility(v, 1, 1 / 60); expect(n - v).toBeCloseTo(1 / 60 / K.fade); v = n }
+    expect(easeVisibility(0.99, 1, 10)).toBe(1)
+    expect(easeVisibility(0.01, 0, 10)).toBe(0)
+  })
+  it('a mesa between the camera and the lamp hides it; a clear high line does not', () => {
+    for (const seed of SEEDS) {
+      const m = getIslands(seed).find((i) => i.kind === 'mesa')
+      if (!m) continue
+      const l: Lighthouse = { id: 99, x: m.x + 300, z: m.z, baseY: 8, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true }
+      expect(lampHidden(seed, m.x - 300, 3, m.z, l)).toBe(true)
+      expect(lampHidden(seed, m.x - 300, 400, m.z, l)).toBe(false)
+      return
+    }
+    throw new Error('no seed 1-8 has a mesa island')
+  })
+  it('a lighthouse is not hidden by its own mesa, and a tall rock collider hides the lamp only while the line passes below its top', () => {
+    const l = getLighthouses(1).find((x) => x.source === 'mesa')
+    if (l) expect(lampHidden(1, l.x - 150, lampPos(l).y + 40, l.z, l)).toBe(false)
+    const lamp: Lighthouse = { id: 98, x: 4000, z: 4000, baseY: 40, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true } // far from every island and tile
+    const lp = lampPos(lamp), cx = lamp.x - 100, cz = lamp.z, hy = lp.y
+    const rock = (top: number) => buildHash([{ x: lamp.x - 50, z: lamp.z, r: 8, kind: 'rock', top }])
+    expect(lampHidden(1, cx, hy, cz, lamp, rock(hy + 20))).toBe(true)
+    expect(lampHidden(1, cx, hy, cz, lamp, rock(hy - 20))).toBe(false)
+    expect(lampHidden(1, cx, hy, cz, lamp)).toBe(false)
   })
 })

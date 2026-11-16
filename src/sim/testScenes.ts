@@ -63,7 +63,7 @@ export interface Scene {
   /** Q261: the animals this scene shows, forced into a state held in memory (nothing is saved): `herd` = a cow herd grazing a half eaten pasture 50 m ahead, `hunt` = a hungry lion pride 120 m from a deer herd, `fight` = a lion pride and a tiger group 40 m apart, `fish` = the sand fish school present from the start (the scene sails in the dunes). The `animals` start places the ship for the first three. Scenes without this have no animals (the older scenes stay as they were built). */
   animals?: { kind: AnimalSceneKind | 'fish' }
   /** Q260: the trains of this scene (they wander in free sailing; a scene forces its own state, held in memory): `at` = 'runner' (the home village's runner is about 10 s from locking onto the express: a villager waits, a person aboard is bound for that village; the ship starts 45 m from the meeting place) 'obstacle' (the express heads straight for the biggest scattered rock near the world's middle; the ship starts 60 m beside the rock) or 'bump' (the ship is parked, gear 0, on the express's path 150 m ahead of it: trains never yield, the ship is shoved aside). */
-  trains?: { at: 'runner' | 'obstacle' | 'bump' }
+  trains?: { at: 'runner' | 'obstacle' | 'bump' | 'behind' }
   /** The waypoint the scene starts with, in world metres (held in memory, nothing is saved): the light column / HUD hint / map marks can be looked at without placing one by hand (the highlights, Q297). */
   waypoint?: { x: number; z: number }
   /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
@@ -159,7 +159,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight' }, script: () => none, seconds: 40 },
   { name: 'village-docks', description: 'The home village with its three docks (three piers along the harbor side, the home pier right of you, two more to the left) at noon, you at the home dock. Three trade ships come in one after another along the village front and take the three berths in order: the first at the home berth (about 36 m out), the next two 15.5 m and 31 m further along the line toward the side they come from, each lying parallel to the shore. A fourth holds 80 m out until one leaves; a ship in a farther berth waits for the nearer ones to go. The loose barrels, chests and crates that used to stand outside the gate are gone.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 90, hull: 'cargoA' }, extra: [{ route: 0, leg: 'back', fromEnd: 190, hull: 'cargoB' }, { route: 0, leg: 'back', fromEnd: 290, hull: 'tow' }] }, script: () => none, seconds: 60 },
-  { name: 'garden', description: 'The home village garden at 10:00 (Q292): a 4 m fenced plot with two rows of three cells (corn and wheat) in the dirt rows, at their own growth stages, a gate swung open on the side that faces the village centre. Villagers walk in through the gap, tend the rows (crouched, hands in the soil), pick ripe cells (the pumpkin or carrot in their hand), carry them to the cargo spot beside the pier road (the village keeps the goods), and while a trade ship lies at the berth the docker carries crates from the cargo spot to the pier end. The garden takes one of the free house slots, so a village has about one market stall fewer. Orbit the camera in from the dock (the garden is inside the walls).',
+  { name: 'garden', description: 'The home village garden at 10:00 (Q292): a 6 x 4 m fenced plot (Q303: 1.5 x the old 4 x 4 m) with two rows of four cells (corn and wheat) in the dirt rows, at their own growth stages, a gate swung open on the side that faces the village centre. Villagers walk in through the gap, tend the rows (crouched, hands in the soil), pick ripe cells (the pumpkin or carrot in their hand), carry them to the cargo spot beside the pier road (the village keeps the goods), and while a trade ship lies at the berth the docker carries crates from the cargo spot to the pier end. The garden takes one of the free house slots, so a village has about one market stall fewer. Orbit the camera in from the dock (the garden is inside the walls).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'noon', plus: Math.round(todOfHour(0, 10) - dayMoments().noon) }, script: () => none, seconds: 40 },
   { name: 'ghost-ship', description: 'Midnight. A pale, see-through ghost ship drifts across open water; you start 300 m ahead of it, facing it, gear 1. It is faintest up close and clearer from a distance; come within 90 m and it vanishes for the rest of its 45 s haunt (it is back elsewhere with the next one).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'ghost', ghost: { ahead: 300 }, gear: 1, speed: 6, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 40 },
@@ -192,7 +192,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'homecoming', gear: 0, speed: 0, homecoming: 'aboard', script: () => none, seconds: 20 },
   { name: 'homecoming-whole', description: 'The same place and hour, but every traveller village 1 lost is already home (Q280): the village is whole again, so a trade ship lies at its berth and the docker carries the garden\'s goods to it (loading resumes only once a village is restored). Orbit in from the pier.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'homecoming', gear: 0, speed: 0, homecoming: 'whole', traffic: { spawn: { route: 0, leg: 'back', fromEnd: 0, berthed: 1e6 } }, script: () => none, seconds: 20 },
-  { name: 'dock-approach', description: `Q302 auto-dock. Noon, 42 m out along the lane of dock 1 of village 1 (Saltwick in seed 1), facing it, stopped. The prompt "Hold [Cross] to dock at Saltwick" is up (touch: the DOCK button). HOLD Interact (Cross / E / Enter) about 2 s: the ring fills, the letterbox bars slide in, the HUD goes, and the autopilot sails a curve out in front of the dock, stops, and backs in stern first (Circle / Backspace / SKIP skips it). Then the village menu shows (D-pad up / down select, Cross chooses, Circle goes to Undock); Undock plays a scene of the ship leaving and gives control back.`,
+  { name: 'dock-approach', description: `Q302 auto-dock. Noon, 42 m out along the lane of dock 1 of village 1 (Saltwick in seed 1), facing it, stopped. The prompt "Hold [Cross] to dock at Saltwick" is up (touch: the DOCK button). HOLD Interact (Cross / E / Enter) about 2 s: the ring fills, the letterbox bars slide in, the HUD goes, and the autopilot sails a curve out in front of the dock and drives straight in, bow first, to the pier (Circle / Backspace / SKIP skips it). Then the village menu shows (D-pad up / down select, Cross chooses, Circle goes to Undock); Undock plays a scene of the ship backing straight out, turning in the open water beyond the piers and sailing off, then gives control back.`,
     seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'approach' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'dock-approach-busy', description: 'Q302: the same approach, but a trade ship lies in the berth that crosses dock 1\'s lane: the dock is NOT offered (it would block the ship), the next dock (2) is. Wait for the trader to leave (about a minute, or when its wait is over) and the first dock is offered again. While you are docked the traders use the other docks or hold out at sea.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'approach' }, gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 0, berthed: 1e6 } }, script: () => none, seconds: 20 },
@@ -230,6 +230,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'obstacle' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
   { name: 'train-bump', description: 'Q260: noon, your ship is parked (gear 0) in a clear stretch of desert facing an express that comes straight at it from 150 m away at 14 m/s. The trains are SOLID for the ship now (a few circles per car, like the traders\' hulls) but they never slow, stop or yield: when it arrives you get the usual hit (rumble, thump) and are shoved aside and slid along the cars, never trapped or crushed. Steer out of the way, or let it come. The two trains also steer clear of each other.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'bump' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 30 },
+  { name: 'runner-behind', description: 'Q316: noon, 60 m off the home harbour, facing the village, gear 0. The express passes on the LAND side of the village (about 150 m behind its wall) while the runner at the pier has a villager waiting: it never sails through the village to meet it. It reverses out of its berth, goes out along the harbour lane and round the whole village (or stays docked when the way round is too long), never over a pier, a wall or a rock.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'behind' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
   { name: 'train-night', description: 'Q260 with Q235: midnight at the same meeting place in dust 0.6: the headlights of the express (a bright pair at the leading end, a dim pair at the other) glow through the haze and the runner\'s lamps with them, 45 m away, gear 0; the transfer happens as in train-runner.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'runner' }, gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, dust: 0.6, script: () => none, seconds: 40 },
   { name: 'night-village', description: 'The home village at night under stars and a moon: glowing lanterns on the towers, the gate and the pier, and one real light over the village lights the walls. The ship is at the dock.',
@@ -314,6 +316,19 @@ function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
       placeTrain(ctx, ex, sx, sz, h, 560)
       info = { state: st, focus: rock, away: { x: -dz, z: dx } }
     }
+  } else if (scene.trains.at === 'behind') { // Q316: the express passes on the LAND side of the home village (150 m behind it), its runner waiting with a villager and a rider bound for the village; the player 60 m off the harbour, facing in
+    const home = placeVillages(scene.seed)[0]!, [hx, hz] = home.harbor, px = -hz, pz = hx, v0 = getWorld(scene.seed).villages[0]!.village
+    for (const dist of [150, 190, 120, 230]) for (const sign of [1, -1]) {
+      if (info) break
+      const sx = home.cx - hx * dist - px * sign * 330, sz = home.cz - hz * dist - pz * sign * 330, hh = Math.atan2(-px * sign, -pz * sign)
+      if (blockedAt(ctx, sx, sz, R) || !tailClear(ctx, sx, sz, hh)) continue
+      placeTrain(ctx, ex, sx, sz, hh, 700)
+      st.runners[0]!.wait = 1
+      for (const q of st.runners.slice(1)) q.wait = 1e6
+      st.pass[1]!.loc = 2; st.pass[1]!.tr = 0; st.pass[1]!.dest = 0; st.pass[1]!.at = 0
+      info = { state: st, focus: { x: v0.berth.x + hx * 60, z: v0.berth.z + hz * 60, r: 0 }, away: { x: 0, z: 0 }, heading: Math.atan2(hx, hz) }
+    }
+    if (!info) return undefined
   } else {
     const home = placeVillages(scene.seed)[0]!, [hx, hz] = home.harbor, px = -hz, pz = hx
     for (const dist of [150, 190, 120, 230]) for (const sign of [1, -1]) {
@@ -371,7 +386,7 @@ export function dockSpot(scene: Scene): { x: number; z: number; heading: number 
   if (!d || !f) return { x: 0, z: 0, heading: 0 }
   if (d.at === 'docked') return { ...f.moor }
   const p = lanePoint(f, DOCK_APPROACH)
-  return { x: p.x, z: p.z, heading: f.moor.heading + Math.PI }
+  return { x: p.x, z: p.z, heading: f.moor.heading } // (facing in, toward the dock: the moor heading faces in)
 }
 /** The village the `homecoming` scenes are about (the first one after the player's home). */
 export const HOMECOMING_VILLAGE = 1

@@ -25,7 +25,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l1', label: 'Debug mode (hold)', works: true },
   { slot: 'share', label: 'Debug info (with L1)', works: true },
   { slot: 'dpad', label: 'Zoom (up/down), lanterns (left), minimap (right)', works: true },
-  { slot: 'lstick', label: 'Steer (touchpad press: world map, where it moves the cursor)', works: true },
+  { slot: 'lstick', label: 'Steer (touchpad press: world map, where it moves the cursor and Triangle shows the legend)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Reset camera behind the ship', works: true },
   { slot: 'options', label: 'Pause menu: sound, rumble (0 % = off), settings (Circle resumes)', works: true },
@@ -70,12 +70,13 @@ export const PAD_DOCK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => 
 /** The docking scene's and the village menu's hint lines on the keyboard (a pad shows the lists above; touch has its SKIP button and taps). */
 export const KEY_CINEMATIC_CONTROLS: readonly MapControl[] = [
   { keys: 'Backspace', label: 'skip the scene' },
-  { keys: 'P', label: 'pause' },
+  { keys: 'P / Esc', label: 'pause' },
 ]
 export const KEY_DOCK_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down (W / S)', label: 'select' },
   { keys: 'Enter / Space', label: 'choose' },
-  { keys: 'Backspace', label: 'go to Undock' },
+  { keys: 'Backspace / Esc', label: 'go to Undock' },
+  { keys: 'Mouse', label: 'click' },
   { keys: 'P', label: 'pause' },
 ]
 export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
@@ -120,7 +121,8 @@ export const KEY_MENU_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down (W / S)', label: 'select' },
   { keys: 'Left / Right (A / D)', label: 'change' },
   { keys: 'Enter / Space', label: 'activate' },
-  { keys: 'P', label: 'resume' },
+  { keys: 'Mouse', label: 'click' },
+  { keys: 'P / Esc', label: 'resume (Esc first cancels a Reset)' },
 ]
 export const menuFooter = (): string => KEY_MENU_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
@@ -133,17 +135,19 @@ export const PAD_MAP_CONTROLS: readonly MapControl[] = [
   { keys: 'D-pad up / down', label: 'zoom' },
   { keys: 'Cross', label: 'waypoint here (again: remove)' },
   { keys: 'Square', label: 'clear waypoint' },
+  { keys: 'Triangle', label: 'legend (marks / ground / off)' },
 ]
 export const KEY_MAP_CONTROLS: readonly MapControl[] = [
-  { keys: 'M / Backspace', label: 'close' },
+  { keys: 'M / Esc / Backspace', label: 'close' },
   { keys: 'W A S D', label: 'move cursor (or click)' },
   { keys: 'arrows', label: 'pan' },
   { keys: '- / =', label: 'zoom' },
   { keys: 'Enter / Space', label: 'waypoint here (click the cursor again: same; again: remove)' },
   { keys: 'Delete / X', label: 'clear waypoint' },
+  { keys: 'L', label: 'legend' },
 ]
 /** The map screen's footer in touch mode (no key or pad names). */
-export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
+export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close   LEGEND: what the marks mean\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
 /** The footer of the map screen (lines joined by a newline: the hints are many, so they are split over two lines). */
 export const mapFooter = (pad: boolean): string => {
   const parts = (pad ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS).map((c) => `${c.keys}: ${c.label}`), half = Math.ceil(parts.length / 2)
@@ -158,8 +162,8 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['mouse_drag'], label: 'Drag with the mouse: orbit the camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
   { glyphs: ['key_tilde'], label: 'Debug mode (hold: the keys change, see Debug)', works: true },
-  { glyphs: ['key_p'], label: 'Pause menu: sound, rumble (0 % = off)', works: true },
-  { glyphs: ['key_m'], label: 'World map (M closes): W A S D cursor, Enter waypoint', works: true },
+  { glyphs: ['key_p'], label: 'Pause menu (P / Esc): rumble 0 % = off; mouse works', works: true },
+  { glyphs: ['key_m'], label: 'World map (M or Esc closes): W A S D cursor, Enter waypoint, L legend', works: true },
   { glyphs: ['key_c'], label: 'Show / hide this panel', works: true },
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
@@ -200,6 +204,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village menu while docked: tap = select + choose (Undock leaves)', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (pad R3, key Z)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
+  { action: 'cycleLegend', gesture: 'LEGEND button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },
   { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },

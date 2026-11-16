@@ -4,7 +4,7 @@
 // trains see exactly what the player would see, not only what is streamed near the ship), and the open-water grid (`isOpen`: islands with their margin, rock villages, forests, rifts, the rim, every
 // village's pad and blend, the badlands), plus ground steeper than TUNING.trains.slopeMax. (The first design checked only a margin from a few features and a train drove through a scaled-up rock formation:
 // the props' colliders are the thing it missed.) Pure: no engine, no DOM.
-import { addColliders, buildHash, nearby, removeColliders, type ColliderHash } from './collision.ts'
+import { addColliders, buildHash, buried, nearby, removeColliders, type Collider, type ColliderHash } from './collision.ts'
 import { layoutTile } from './props.ts'
 import { isOpen } from './routes.ts'
 import { heightAt } from './terrain.ts'
@@ -19,7 +19,12 @@ export interface TrainCtx {
   tiles: Map<string, import('./collision.ts').Collider[]>
   /** Where the player is (the caller sets it every tick): a train within TUNING.trains.viewRange of it never pops or jumps (src/sim/trains.ts). */
   viewer?: { x: number; z: number }
+  /** Blocks of tile indices [tx0, tx1, tz0, tz1] known to be built (a fast path for `ensureTiles`, a few of them for callers in different places; cleared whenever tiles are forgotten). */
+  covered?: [number, number, number, number][]
 }
+
+/** Metres of extra room asked of the open-water grid (`isOpen`'s `slack`). */
+const OPEN_SLACK = 3
 
 /** The biggest collider radius a prop can have (m): tiles within this much of a point are built before it is checked. */
 const BIG = 40
@@ -31,27 +36,47 @@ export function makeTrainCtx(world: World): TrainCtx {
 /** The metres from a point at which solid things matter to a disc of radius `r`. */
 export const checkRadius = (): number => 2.8 + TUNING.trains.sampleStep / 2 + TUNING.trains.clearance
 
+const centresCache = new WeakMap<World, World['villages'][number]['village'][]>()
+/** How many built blocks `covered` remembers (one per caller in different places: the runners and the trains). */
+const COVERED_BLOCKS = 6
+/** Builds the prop tiles within `reach` m of (x, z) (cached; at most 56 are kept). A tile the current call needs is never forgotten to make room for another (Q316 review M3: the 16 oldest tiles could include the ones just built for this very query, which then silently had no colliders); the oldest tiles OUTSIDE the wanted block go. `covered` remembers the last few wanted blocks that are fully built, so several callers in different places each hit the fast path. */
 function ensureTiles(ctx: TrainCtx, x: number, z: number, reach: number): void {
-  const T = TUNING.props.tile, centres = ctx.world.villages.map((v) => v.village)
-  for (let tx = Math.floor((x - reach) / T); tx <= Math.floor((x + reach) / T); tx++)
-    for (let tz = Math.floor((z - reach) / T); tz <= Math.floor((z + reach) / T); tz++) {
+  const T = TUNING.props.tile, x0 = Math.floor((x - reach) / T), x1 = Math.floor((x + reach) / T), z0 = Math.floor((z - reach) / T), z1 = Math.floor((z + reach) / T)
+  const cv = ctx.covered
+  if (cv) for (const b of cv) if (x0 >= b[0] && x1 <= b[1] && z0 >= b[2] && z1 <= b[3]) return // (everything wanted is built: this runs for every sample of every arc)
+  let forgot = false
+  let centres = centresCache.get(ctx.world)
+  if (!centres) { centres = ctx.world.villages.map((v) => v.village); centresCache.set(ctx.world, centres) }
+  for (let tx = x0; tx <= x1; tx++)
+    for (let tz = z0; tz <= z1; tz++) {
       const k = `${tx},${tz}`
       if (ctx.tiles.has(k)) continue
-      if (ctx.tiles.size >= 56) { // forget the oldest 16 tiles
+      if (ctx.tiles.size >= 56) { // forget the oldest 16 tiles that this call does not need
         let n = 0
-        for (const [ok, list] of ctx.tiles) { removeColliders(ctx.tileHash, list); ctx.tiles.delete(ok); if (++n >= 16) break }
+        for (const [ok, list] of ctx.tiles) {
+          const c = ok.indexOf(','), ox = +ok.slice(0, c), oz = +ok.slice(c + 1)
+          if (ox >= x0 && ox <= x1 && oz >= z0 && oz <= z1) continue
+          removeColliders(ctx.tileHash, list); ctx.tiles.delete(ok)
+          if (++n >= 16) break
+        }
+        forgot = true; ctx.covered = undefined
       }
       const cs = layoutTile(ctx.seed, tx, tz, centres).colliders
       ctx.tiles.set(k, cs)
       addColliders(ctx.tileHash, cs)
     }
+  if (!forgot) {
+    const list = ctx.covered ?? (ctx.covered = [])
+    list.push([x0, x1, z0, z1])
+    if (list.length > COVERED_BLOCKS) list.shift()
+  }
 }
 
 /** Would a disc of radius `r` at (x, z) touch anything solid, leave the world, stand on ground steeper than slopeMax, or lie where `isOpen` says no train may go? */
 export function blockedAt(ctx: TrainCtx, x: number, z: number, r: number): boolean {
   const W = TUNING.world, lim = W.size / 2 - W.rimWidth - 20
   if (Math.abs(x) > lim || Math.abs(z) > lim) return true
-  if (!isOpen(ctx.seed, x, z)) return true
+  if (!isOpen(ctx.seed, x, z, -1, -1, OPEN_SLACK)) return true // (with a few metres more room than `isOpen` itself: a head that grazes the open grid's edge leaves its cars, which cut the corner of a turn, on the wrong side of it)
   const d = 6, K = TUNING.trains
   const h0 = heightAt(ctx.seed, x, z)
   if (Math.hypot(heightAt(ctx.seed, x + d, z) - h0, heightAt(ctx.seed, x, z + d) - h0) / d > K.slopeMax) return true
@@ -68,11 +93,17 @@ export function solidsNear(ctx: TrainCtx, x: number, z: number, reach: number): 
 }
 
 /** Forgets the built tiles (after the tuning the props depend on changes). */
-export function resetTrainCtx(ctx: TrainCtx): void { removeColliders(ctx.tileHash, [...ctx.tiles.values()].flat()); ctx.tiles.clear() }
+export function resetTrainCtx(ctx: TrainCtx): void { removeColliders(ctx.tileHash, [...ctx.tiles.values()].flat()); ctx.tiles.clear(); ctx.covered = undefined }
 
-/** Would a disc of radius `r` at (x, z) touch a PROP's collider (rocks, palms, spires, mesa faces, rock-village blocks, forest edge trees, lighthouse towers)? Only the props: the runners start inside a village's own area, where `blockedAt` would say no. */
-export function propBlockedAt(ctx: TrainCtx, x: number, z: number, r: number): boolean {
-  ensureTiles(ctx, x, z, r + BIG)
-  for (const c of nearby(ctx.tileHash, x, z, r)) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return true
-  return false
+let GSEED = 1
+const ground = (gx: number, gz: number): number => heightAt(GSEED, gx, gz)
+const SOLIDS: Collider[] = []
+/** Every solid circle within `reach` m of (x, z) that a vessel's hull can hit: the world's (walls, towers, houses, docks, rifts) and the props' (not ships; not a rock the dune under (x, z) buries). Fills and returns `out` (default: ONE module array reused by every call: use it before the next call), so the per-tick cost is flat (Q316). */
+export function solidsAround(ctx: TrainCtx, x: number, z: number, reach: number, out: Collider[] = SOLIDS): Collider[] {
+  ensureTiles(ctx, x, z, reach + BIG)
+  out.length = 0
+  GSEED = ctx.seed
+  for (const c of nearby(ctx.world.hash, x, z, reach)) if (c.kind !== 'ship' && !buried(c, ground, x, z)) out.push(c)
+  for (const c of nearby(ctx.tileHash, x, z, reach)) if (!buried(c, ground, x, z)) out.push(c)
+  return out
 }

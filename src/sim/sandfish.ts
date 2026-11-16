@@ -25,16 +25,21 @@ export interface Fish {
   leapH: number
   /** Seconds until the next leap. */
   nextLeap: number
-  /** Slot: side (+1 right / -1 left of the bow), how far out (m), how far ahead of the ship's middle (m) and the orbit radius (m). */
-  side: number
-  out: number
-  ahead: number
+  /** PERSONALITY (seeded, never changes): size (x the model scale), cruising-speed factor (x the ship's speed it is happy with), reaction delay (s), curiosity 0 (shy) .. 1 (bold), turn rate (rad/s), acceleration (m/s^2). */
+  size: number
+  cruise: number
+  delay: number
+  curious: number
+  turn: number
+  accel: number
+  /** The orbit / follow ring radius (m), from curiosity (bold fish swim close to the ship, shy ones keep out). */
   radius: number
   /** Seconds it has swum, for the tail wiggle. */
   t: number
   rng: number
 }
-export interface School { fish: Fish[]; slow: number; orbit: number }
+/** `hist` = the delayed-perception ring buffer: every HIST_DT s the ship's and every fish's (x, z, vx, vz) is pushed (HIST_CAP samples, `head` = the newest); a fish reads the ship and its neighbours a personal delay in the past. */
+export interface School { fish: Fish[]; slow: number; hist: number[]; head: number; hacc: number }
 export interface SchoolEvent { kind: 'out' | 'in'; x: number; z: number }
 export interface SchoolState {
   school: School | undefined
@@ -45,6 +50,11 @@ export interface SchoolState {
   events: SchoolEvent[]
 }
 export interface ShipMotion { x: number; z: number; vx: number; vz: number; /** Is (x, z) inside a solid (rock, mesa, village wall...)? The fish steer round such places and never enter them; absent = nothing is solid (the pure tests). */ solid?: (x: number, z: number) => boolean }
+
+const HIST_DT = 0.05, HIST_CAP = 72 // (3.6 s of history at 20 Hz)
+const NMAX = 12 // (neighbour cap upper bound for the pooled scratch)
+const nbIdx = new Int32Array(NMAX), nbD = new Float64Array(NMAX) // (pooled: the K nearest visible neighbours of the fish being stepped)
+const out4 = new Float64Array(4) // (pooled: one delayed sample)
 
 export const newSchoolState = (seed: number): SchoolState => ({ school: undefined, fast: 0, rng: hashString(`${seed}:sandfish`) || 1, events: [] })
 
@@ -63,7 +73,7 @@ const wrap = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; whil
 export const sandWeight = (seed: number, x: number, z: number): number => { const w = biomeWeightsAt(seed, x, z); return w[0]! + w[1]! }
 const farFromVillages = (seed: number, x: number, z: number): boolean => placeVillages(seed).every((v) => Math.hypot(v.cx - x, v.cz - z) > TUNING.animals.fishVillage)
 
-/** Makes a school `ahead` m in front of the ship, to one side (submerged). `scale` (the quality ladder's particle scale) shrinks the count, at least 3. */
+/** Makes a school `ahead` m in front of the ship, to one side (submerged). `scale` (the quality ladder's particle scale) shrinks the count, at least 3. Every fish gets its own seeded personality. */
 export function spawnSchool(st: SchoolState, ship: ShipMotion, ahead = 60, scale = 1): School {
   const A = TUNING.animals
   const n = Math.max(3, Math.round((A.fishMin + Math.floor(next(st) * (A.fishMax - A.fishMin + 1))) * scale))
@@ -71,34 +81,82 @@ export function spawnSchool(st: SchoolState, ship: ShipMotion, ahead = 60, scale
   const side = next(st) < 0.5 ? 1 : -1, rx = -fz, rz = fx // (the right of the direction of travel: (fx, fz) turned a quarter)
   const fish: Fish[] = []
   for (let i = 0; i < n; i++) {
-    const f: Fish = { id: i, x: ship.x + fx * ahead + rx * side * (10 + next(st) * 14), z: ship.z + fz * ahead + rz * side * (10 + next(st) * 14), heading: Math.atan2(fx, fz), speed: 0, vx: ship.vx, vz: ship.vz, wander: next(st) * 6.28, leap: -1, leapT: 1, leapH: 3, nextLeap: 0, side: i % 2 ? 1 : -1, out: 6 + next(st) * 8, ahead: 1 + next(st) * 6, radius: 14 + next(st) * 10, t: next(st) * 10, rng: hashString(`${st.rng}:fish:${i}`) || 1 }
+    let px = 0, pz = 0
+    for (let tries = 0; tries < 12; tries++) { // (at least 3 m from every fish already placed: no one starts inside another)
+      const lat = side * (10 + next(st) * 14), fwd = ahead + (next(st) - 0.5) * 24
+      px = ship.x + fx * fwd + rx * lat; pz = ship.z + fz * fwd + rz * lat
+      if (fish.every((o) => Math.hypot(o.x - px, o.z - pz) > 3)) break
+    }
+    const f: Fish = { id: i, x: px, z: pz, heading: Math.atan2(fx, fz), speed: 0, vx: ship.vx, vz: ship.vz, wander: next(st) * 6.28, leap: -1, leapT: 1, leapH: 3, nextLeap: 0,
+      size: 1, cruise: 1, delay: 0.5, curious: 0.5, turn: 2, accel: 6, radius: 16, t: next(st) * 10, rng: hashString(`${st.rng}:fish:${i}`) || 1 }
+    f.size = between(f, A.fishSize[0], A.fishSize[1]); f.cruise = between(f, A.fishCruise[0], A.fishCruise[1]); f.delay = between(f, A.fishDelay[0], A.fishDelay[1])
+    f.curious = next(f); f.turn = between(f, A.fishTurn[0], A.fishTurn[1]); f.accel = between(f, A.fishAccel[0], A.fishAccel[1]); f.radius = 20 - 9 * f.curious
     f.nextLeap = between(f, A.leapEvery[0], A.leapEvery[1])
     fish.push(f)
   }
-  return { fish, slow: 0, orbit: next(st) * Math.PI * 2 }
+  const sc: School = { fish, slow: 0, hist: new Array<number>((n + 1) * 4 * HIST_CAP).fill(0), head: 0, hacc: 0 }
+  for (let k = 0; k < HIST_CAP; k++) { sc.head = k; writeHist(sc, ship) } // (history starts as "always was here": no pop at spawn)
+  return sc
 }
 
-function stepFish(f: Fish, sc: School, cx: number, cz: number, avx: number, avz: number, ship: ShipMotion, speed: number, dt: number, events: SchoolEvent[]): void {
-  const A = TUNING.animals
+/** Writes the ship's and every fish's present state as the newest history sample (into the slot `head`). */
+function writeHist(sc: School, ship: ShipMotion): void {
+  const stride = (sc.fish.length + 1) * 4, o = sc.head * stride
+  sc.hist[o] = ship.x; sc.hist[o + 1] = ship.z; sc.hist[o + 2] = ship.vx; sc.hist[o + 3] = ship.vz
+  for (let i = 0; i < sc.fish.length; i++) { const f = sc.fish[i]!, q = o + 4 + i * 4; sc.hist[q] = f.x; sc.hist[q + 1] = f.z; sc.hist[q + 2] = f.vx; sc.hist[q + 3] = f.vz }
+}
+/** Reads entity `e` (0 = the ship, i + 1 = fish i) `lag` seconds ago into out4 (x, z, vx, vz), interpolating between two samples. */
+function readHist(sc: School, e: number, lag: number): Float64Array {
+  const stride = (sc.fish.length + 1) * 4, L = Math.min(HIST_CAP - 2, Math.max(0, lag / HIST_DT)), k0 = Math.floor(L), fr = L - k0
+  const a = ((sc.head - k0 + HIST_CAP * 2) % HIST_CAP) * stride + e * 4, b = ((sc.head - k0 - 1 + HIST_CAP * 2) % HIST_CAP) * stride + e * 4
+  for (let j = 0; j < 4; j++) out4[j] = sc.hist[a + j]! * (1 - fr) + sc.hist[b + j]! * fr
+  return out4
+}
+
+function stepFish(f: Fish, sc: School, ship: ShipMotion, dt: number, events: SchoolEvent[]): void {
+  const A = TUNING.animals, K = Math.min(NMAX, A.fishNeighbours)
   f.t += dt
-  // BOIDS (a school that FOLLOWS the ship, not one that rides a slot on it): separation from near fish, alignment with the school's mean velocity, cohesion to its centre, plus
-  // three urges toward the ship: follow (a pull to a private ring of f.radius * 0.8 m, with most of the ship's velocity fed forward so the school keeps pace but lags and trails),
-  // keep clear (pushed out when inside half the ring), and a swirl round the ship that grows as the ship slows, so a stopped ship is circled. Acceleration and top speed are limited.
-  let dx = ship.x - f.x, dz = ship.z - f.z
-  const d = Math.max(0.01, Math.hypot(dx, dz)), ux = dx / d, uz = dz / d, ring = f.radius * 0.8
+  // ONE ANIMAL, ONE MIND. It sees the ship (and its neighbours) NOT as they are but as they were `delay` s ago (its own seeded reaction time, 0.2-1.5 s) plus the time the news takes to travel
+  // `fishSpread` m/s from the ship to it, so a change at the ship ripples outward from the nearest fish; a neighbour's turn then reaches the next fish after ITS delay in turn (slow propagation).
+  // Classic boids on the delayed neighbours (the K nearest within `fishSense` m and `fishFov` degrees of its heading): separation (current positions: no collisions), alignment, cohesion. Towards the
+  // ship: a follow pull to its OWN ring (bold fish close, shy ones far), the ship's velocity fed forward by its own cruise factor (so it overtakes, trails, drops back), and a swirl that grows as the ship slows.
+  // Its velocity turns at most f.turn rad/s and changes by at most f.accel m/s^2: nothing snaps.
+  const s0 = readHist(sc, 0, f.delay), dnow = Math.hypot(s0[0]! - f.x, s0[1]! - f.z) // (the travel time is from where the ship was one reaction time ago: no instant news from the live ship)
+  const lag = f.delay + dnow / A.fishSpread
+  const sh = readHist(sc, 0, lag)
+  const sx = sh[0]!, sz = sh[1]!, svx = sh[2]!, svz = sh[3]!
+  const speed = Math.hypot(svx, svz)
+  const dx = sx - f.x, dz = sz - f.z
+  const d = Math.max(0.01, Math.hypot(dx, dz)), ux = dx / d, uz = dz / d, ring = f.radius
   const pull = Math.max(-1, Math.min(2, (d - ring) / ring)), swirl = Math.max(0, 1 - speed / 5) * 5
-  let wx = ship.vx * 0.85 + ux * pull * 6 + -uz * swirl
-  let wz = ship.vz * 0.85 + uz * pull * 6 + ux * swirl
+  let wx = svx * f.cruise * 0.92 + ux * pull * 7 + -uz * swirl
+  let wz = svz * f.cruise * 0.92 + uz * pull * 7 + ux * swirl
   f.wander += (next(f) - 0.5) * 3 * dt
   wx += Math.sin(f.wander) * 1.2; wz += Math.cos(f.wander) * 1.2
-  wx += (avx - f.vx) * 0.5 + (cx - f.x) * 0.12; wz += (avz - f.vz) * 0.5 + (cz - f.z) * 0.12
-  for (const o of sc.fish) {
+  // neighbours: the K nearest visible ones (insertion into the pooled arrays)
+  let nn = 0
+  const hx = Math.sin(f.heading), hz = Math.cos(f.heading), cosFov = Math.cos(A.fishFov * Math.PI / 360), sense2 = A.fishSense * A.fishSense
+  for (let j = 0; j < sc.fish.length; j++) {
+    const o = sc.fish[j]!
     if (o === f) continue
-    dx = f.x - o.x; dz = f.z - o.z
-    const r = Math.hypot(dx, dz)
-    if (r < 4 && r > 0.001) { const k = (4 - r) / 4 * 5 / r; wx += dx * k; wz += dz * k }
+    const ox = o.x - f.x, oz = o.z - f.z, r2 = ox * ox + oz * oz
+    if (r2 < 1.5 * 1.5 && r2 > 1e-6) { const r = Math.sqrt(r2), k = (1.5 - r) * 0.5 / r, px = f.x - ox * k, pz = f.z - oz * k; if (!ship.solid || !ship.solid(px, pz)) { f.x = px; f.z = pz } } // (hard floor: two fish never overlap; the push never moves a fish into a solid)
+    if (r2 > sense2) continue
+    const r = Math.sqrt(r2)
+    if (r > 0.001 && r < 4 * 1.0) { const k = (4 - r) / 4 * A.fishSep / r; wx -= ox * k; wz -= oz * k } // separation reacts at once: it is collision avoidance, not social news
+    if (r > 0.001 && (ox * hx + oz * hz) / r < cosFov) continue // outside the field of view: not perceived for alignment / cohesion
+    let p = nn
+    if (p >= K) { if (r >= nbD[K - 1]!) continue; p = K - 1 } else nn++
+    while (p > 0 && nbD[p - 1]! > r) { nbD[p] = nbD[p - 1]!; nbIdx[p] = nbIdx[p - 1]!; p-- }
+    nbD[p] = r; nbIdx[p] = j
   }
-  const top = speed + 6
+  if (nn > 0) {
+    let avx = 0, avz = 0, cx = 0, cz = 0
+    for (let q = 0; q < nn; q++) { const e = readHist(sc, nbIdx[q]! + 1, f.delay); cx += e[0]!; cz += e[1]!; avx += e[2]!; avz += e[3]! }
+    cx /= nn; cz /= nn; avx /= nn; avz /= nn
+    wx += (avx - f.vx) * A.fishAlign + (cx - f.x) * A.fishCohere; wz += (avz - f.vz) * A.fishAlign + (cz - f.z) * A.fishCohere
+  }
+  const top = Math.max(speed, 3) * f.cruise + 6
   let want = Math.hypot(wx, wz)
   const solid = ship.solid
   if (solid && want > 0.01) { // OBSTACLES: look 4 and 9 m along the wish and, if either is solid, turn it to the nearest free direction (+-0.5, 1.0, 1.6, 2.4 rad), keeping its length
@@ -112,9 +170,14 @@ function stepFish(f: Fish, sc: School, cx: number, cz: number, avx: number, avz:
   }
   want = Math.hypot(wx, wz)
   if (want > top) { wx *= top / want; wz *= top / want }
-  const ax = wx - f.vx, az = wz - f.vz, am = Math.hypot(ax, az), lim = 9 * dt
-  if (am > lim) { f.vx += ax / am * lim; f.vz += az / am * lim } else { f.vx = wx; f.vz = wz }
-  f.speed = Math.hypot(f.vx, f.vz)
+  // limited turn rate and acceleration: the velocity's direction turns toward the wish by at most f.turn rad/s, its length changes by at most f.accel m/s^2
+  const cur = Math.hypot(f.vx, f.vz)
+  let dir = cur > 0.05 ? Math.atan2(f.vx, f.vz) : Math.atan2(wx, wz)
+  if (cur > 0.05 && want > 0.05) dir += Math.max(-f.turn * dt, Math.min(f.turn * dt, wrap(Math.atan2(wx, wz) - dir)))
+  else if (want > 0.05) dir = Math.atan2(wx, wz)
+  const len = cur + Math.max(-f.accel * dt, Math.min(f.accel * dt, want - cur))
+  f.vx = Math.sin(dir) * len; f.vz = Math.cos(dir) * len
+  f.speed = len
   if (f.speed > 0.3) f.heading = wrap(f.heading + Math.max(-3 * dt, Math.min(3 * dt, wrap(Math.atan2(f.vx, f.vz) - f.heading))))
   const nx = f.x + f.vx * dt, nz = f.z + f.vz * dt
   if (solid && solid(nx, nz)) { f.vx *= -0.3; f.vz *= -0.3; f.speed = Math.hypot(f.vx, f.vz) } // (never into a solid: it stops and backs off, the look-ahead turns it next tick)
@@ -142,11 +205,9 @@ export function stepSchool(st: SchoolState, ship: ShipMotion, seed: number, dt: 
   if (!over) { st.school = undefined; return }
   sc.slow = speed < A.fishSlow ? sc.slow + dt : 0
   if (sc.slow >= A.fishLeave) { st.school = undefined; return }
-  sc.orbit += 0.4 * dt
-  let cx = 0, cz = 0, avx = 0, avz = 0
-  for (const f of sc.fish) { cx += f.x; cz += f.z; avx += f.vx; avz += f.vz }
-  const n = sc.fish.length; cx /= n; cz /= n; avx /= n; avz /= n
-  for (const f of sc.fish) stepFish(f, sc, cx, cz, avx, avz, ship, speed, dt, st.events)
+  // the history first (the newest sample = the state at the start of this step), then every fish steps reading it
+  for (sc.hacc += dt; sc.hacc >= HIST_DT; sc.hacc -= HIST_DT) { sc.head = (sc.head + 1) % HIST_CAP; writeHist(sc, ship) }
+  for (const f of sc.fish) stepFish(f, sc, ship, dt, st.events)
 }
 
 export interface FishPose { id: number; x: number; y: number; z: number; rotX: number; rotY: number; scale: number; leaping: boolean }
@@ -158,8 +219,8 @@ export function fishPoses(school: School | undefined, seed: number): FishPose[] 
     const ground = heightAt(seed, f.x, f.z), wig = 0.25 * Math.sin(2 * Math.PI * 3 * f.t + f.id)
     if (f.leap >= 0) {
       const u = Math.PI * f.leap / f.leapT, y = ground + f.leapH * Math.sin(u), slope = Math.atan2(f.leapH * Math.PI / f.leapT * Math.cos(u), Math.max(1, f.speed))
-      return { id: f.id, x: f.x, y, z: f.z, rotX: -slope, rotY: f.heading + wig * 0.4, scale: sc, leaping: true }
+      return { id: f.id, x: f.x, y, z: f.z, rotX: -slope, rotY: f.heading + wig * 0.4, scale: sc * f.size, leaping: true }
     }
-    return { id: f.id, x: f.x, y: ground - 0.55 * 1.628 * sc, z: f.z, rotX: 0, rotY: f.heading + wig, scale: sc, leaping: false }
+    return { id: f.id, x: f.x, y: ground - 0.55 * 1.628 * sc * f.size, z: f.z, rotX: 0, rotY: f.heading + wig, scale: sc * f.size, leaping: false }
   })
 }

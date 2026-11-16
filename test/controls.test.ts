@@ -92,6 +92,12 @@ describe('pause menu controls', () => {
     expect(decide(frame({ paused: true, pressed: ['circle'] })).menu.circle).toBe(true)
     expect(decide(frame({ paused: true, pressed: ['pause'] })).menu.circle).toBe(false)
   })
+  it('map legend (Q299): Triangle / L / the touch LEGEND button cycle it on the map screen only', () => {
+    expect(PHYSICAL.pressed.legend).toEqual({ pad: 'triangle', keys: ['KeyL'] })
+    expect(decide(frame({ map: true, pressed: ['legend'] }))).toMatchObject({ mode: 'map', cycleLegend: true, toggleControls: false })
+    expect(decide(frame({ map: true }))).toMatchObject({ cycleLegend: false })
+    for (const f of [frame({ pressed: ['legend'] }), frame({ held: ['debug'], pressed: ['legend'] }), frame({ paused: true, pressed: ['legend'] }), frame({ report: true, pressed: ['legend'] })]) expect(decide(f).cycleLegend).toBe(false)
+  })
   it('map: Cross / Enter / Space set a waypoint at the cursor, Square / Delete clear it; they do nothing in play, debug, the menu or the report panel', () => {
     expect(decide(frame({ map: true, pressed: ['waypoint'] }))).toMatchObject({ mode: 'map', placeWaypoint: true, clearWaypoint: false, closeMap: false })
     expect(decide(frame({ map: true, pressed: ['waypointClear'] }))).toMatchObject({ placeWaypoint: false, clearWaypoint: true })
@@ -104,7 +110,7 @@ describe('pause menu controls', () => {
     for (const f of [frame({ pressed: ['menuDown', 'menuSelect'] }), frame({ map: true, paused: true, pressed: ['menuDown', 'menuSelect'] })]) {
       const a = decide(f)
       expect(a.mode).not.toBe('menu')
-      expect(a.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false })
+      expect(a.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false, escape: false })
     }
     const d = decide(frame({ paused: true, held: ['debug'], pressed: ['sceneFwd', 'menuRight', 'menuSelect'] }))
     expect(d).toMatchObject({ mode: 'debug', stepScene: 1 })
@@ -205,7 +211,7 @@ describe('report panel mode (Q294)', () => {
     const c = decide(frame({ paused: true, report: true, pressed: ['reportClose', 'circle', 'menuSelect', 'menuDown', 'pause'] }))
     expect(c.report.close).toBe(true)
     expect(c).toMatchObject({ togglePause: false, closeMap: false })
-    expect(c.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false })
+    expect(c.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false, escape: false })
   })
   it('it wins over debug (L1 held) and the map; without it the report buttons mean nothing', () => {
     expect(decide(frame({ paused: true, report: true, held: ['debug'], pressed: ['reportEmail'] })).mode).toBe('report')
@@ -247,5 +253,26 @@ describe('auto-dock controls (Q302)', () => {
     expect(decide(frame({ dock: 'menu', paused: true, pressed: ['pause'] })).mode).toBe('menu') // the pause menu beats the village menu
     expect(decide(frame({ dock: 'menu', map: true })).mode).toBe('map')
     expect(decide(frame({ dock: 'cinematic', paused: true })).mode).toBe('menu')
+  })
+})
+
+describe('Esc (Pavel, 2026-11-15)', () => {
+  it('is its own physical control, a keyboard key only', () => {
+    expect(PHYSICAL.pressed.escape).toEqual({ keys: ['Escape'] })
+    expect(PHYSICAL.pressed.pause).toEqual({ pad: 'options', keys: ['KeyP'] })
+  })
+  it('pauses in play, debug and the docking scene (never skips the scene)', () => {
+    expect(decide(frame({ pressed: ['escape'] })).togglePause).toBe(true)
+    expect(decide(frame({ held: ['debug'], pressed: ['escape'] })).togglePause).toBe(true)
+    expect(decide(frame({ dock: 'cinematic', pressed: ['escape'] }))).toMatchObject({ mode: 'cinematic', togglePause: true, skipCinematic: false })
+  })
+  it('resumes from the pause menu, closes the map, goes to Undock in the village menu (and does not also pause)', () => {
+    expect(decide(frame({ paused: true, pressed: ['escape'] }))).toMatchObject({ mode: 'menu', togglePause: true, menu: { back: true, escape: true, circle: false } }) // (stepMenu: with a Reset confirm pending Esc only cancels it)
+    expect(decide(frame({ paused: true, pressed: ['pause'] }))).toMatchObject({ menu: { back: true, escape: false } })
+    expect(decide(frame({ map: true, pressed: ['escape'] }))).toMatchObject({ mode: 'map', closeMap: true })
+    expect(decide(frame({ dock: 'menu', pressed: ['escape'] }))).toMatchObject({ mode: 'dock', togglePause: false, dockMenu: { back: true } })
+  })
+  it('the report panel owns it (it closes itself)', () => {
+    expect(decide(frame({ report: true, pressed: ['escape'] }))).toMatchObject({ mode: 'report', togglePause: false, closeMap: false })
   })
 })

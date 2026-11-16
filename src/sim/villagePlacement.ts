@@ -18,19 +18,20 @@ function nearBadlands(seed: number, cx: number, cz: number, padExtra = 0): boole
 
 export interface Place { cx: number; cz: number; harbor: readonly [number, number]; spec: VillageSpec }
 
-/** The size classes of `n` other villages, smallest first: the bigger the village, the farther from home (the player grows into the world). */
-export function classLadder(n: number): SizeClass[] {
-  if (n === 4) return ['M', 'M', 'L', 'XL']
-  const ladder: SizeClass[] = ['S', 'M', 'M', 'L', 'XL']
-  return Array.from({ length: n }, (_, i) => ladder[n <= 1 ? 1 : Math.min(4, Math.round(i * 4 / (n - 1)))]!)
+/** The size classes of `n` other villages (Q303, Pavel 2026-11-15: one village of EACH size before any repeats): a seeded shuffle (Fisher-Yates from the 'village:spec' stream) of the classes the home village does not already take (the home village is `LEGACY_SPEC`, an S, byte for byte, so it counts as the cycle's S: the others start from XS, M, L, XL); if more are needed (a sixth village) the next round is a shuffle of all five classes, so the extra is any size. Deterministic per seed. */
+export function classCycle(seed: number, n: number): SizeClass[] {
+  const rng = stream(seed, 'village:spec')
+  const shuffle = (a: SizeClass[]): SizeClass[] => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!] } return a }
+  const out = shuffle(SIZE_CLASSES.filter((c) => c !== LEGACY_SPEC.size))
+  while (out.length < n) out.push(...shuffle([...SIZE_CLASSES]))
+  return out.slice(0, n)
 }
 
-/** Specs for the villages (Q300): the home village is `LEGACY_SPEC` (with its replayed house count); the others take the class ladder by distance from home (one seeded swap of two neighbours), a class stepped down while its wider pad would touch the badlands, and a shape, orientation and house count from `village:spec:<i>`. Own streams only: no other draw moves. */
+/** Specs for the villages (Q300, Q303): the home village is `LEGACY_SPEC` (with its replayed house count); the others take `classCycle` (a seeded shuffle, in placement order), a class stepped down while its wider pad would touch the badlands (that can repeat a class), and a shape, orientation and house count from `village:spec:<i>`. Own streams only: no other draw moves. */
 function assignSpecs(seed: number, pts: { cx: number; cz: number }[]): VillageSpec[] {
   const specs: VillageSpec[] = [{ ...LEGACY_SPEC, houses: houseCount(layoutSeed(seed, 0)) }]
-  const order = pts.map((_, i) => i).slice(1).sort((p, q) => Math.hypot(pts[p]!.cx - HOME.cx, pts[p]!.cz - HOME.cz) - Math.hypot(pts[q]!.cx - HOME.cx, pts[q]!.cz - HOME.cz) || p - q)
-  const classes = classLadder(order.length)
-  if (classes.length > 1) { const k = Math.floor(stream(seed, 'village:spec')() * (classes.length - 1)); [classes[k], classes[k + 1]] = [classes[k + 1]!, classes[k]!] }
+  const order = pts.map((_, i) => i).slice(1)
+  const classes = classCycle(seed, order.length)
   order.forEach((vi, n) => {
     let ci = SIZE_CLASSES.indexOf(classes[n]!)
     for (;; ci--) {

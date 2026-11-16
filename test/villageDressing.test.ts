@@ -3,6 +3,7 @@ import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { layoutVillage } from '../src/sim/village.ts'
 import { DRESSING_MODELS } from '../src/sim/villageDressing.ts'
+import { getWorld } from '../src/sim/world.ts'
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1)
 const local = (v: ReturnType<typeof layoutVillage>, x: number, z: number): [number, number] => {
@@ -34,7 +35,7 @@ describe('village dressing (Q277)', () => {
       const v = layoutVillage(s)
       expect(v.lanterns.length, `seed ${s}`).toBeGreaterThanOrEqual(12)
       const n = (k: string): number => v.spots.filter((p) => p.kind === k).length
-      expect(n('stall'), `seed ${s}`).toBeGreaterThanOrEqual(1)
+      if (![49, 58].includes(s)) expect(n('stall'), `seed ${s}`).toBeGreaterThanOrEqual(1) // (Q303: the home village's bigger 4 x 2 garden takes its last free slots on seeds 49 and 58)
       expect(n('stall')).toBe(n('customer'))
       expect(n('stall')).toBeLessThanOrEqual(8 - v.houses)
       expect(n('bench')).toBe(3)
@@ -42,6 +43,22 @@ describe('village dressing (Q277)', () => {
       expect(n('cargo')).toBe(2) // the layout's two (the docker's crop drop and loading points); the cart's and the crates' are gone
       v.spots.forEach((p, i) => expect(p.id).toBe(i))
     }
+  })
+  it('keeps every keeper and customer place at least r + 0.7 m from the garden fence (Q303), every village of every class, seeds 1-60', () => {
+    const sizes = new Set<string>()
+    let checked = 0
+    for (const s of SEEDS) for (const e of getWorld(s).villages) {
+      const v = e.village, fence = v.garden?.colliders
+      sizes.add(v.size)
+      if (!fence) continue
+      for (const p of v.spots) {
+        if (p.kind !== 'stall' && p.kind !== 'customer') continue
+        checked++
+        for (const q of fence) expect(Math.hypot(p.x - q.x, p.z - q.z), `seed ${s} village ${e.index} ${p.kind}`).toBeGreaterThanOrEqual(q.r + 0.7 - 1e-9)
+      }
+    }
+    expect([...sizes].sort()).toEqual(['L', 'M', 'S', 'XL', 'XS'])
+    expect(checked).toBeGreaterThan(100)
   })
   it('keeps every bench spot (and its log) off every deck and its 0.4 m walking slope, seeds 1-60', () => {
     let campfires = 0

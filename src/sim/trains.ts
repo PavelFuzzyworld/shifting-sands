@@ -19,13 +19,15 @@ import { getLighthouses } from './lighthouses.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { getOutcrops } from './outcrops.ts'
 import { hashString } from './rng.ts'
-import { lineOpen, pierSpot } from './skiffs.ts'
+import { pierSpot } from './skiffs.ts'
 import { heightAt } from './terrain.ts'
-import { blockedAt, checkRadius, propBlockedAt, type TrainCtx } from './trainWorld.ts'
+import { blockedAt, checkRadius, solidsAround, type TrainCtx } from './trainWorld.ts'
 import { placementAt } from './traffic.ts'
 import { noteRelocation } from './relocations.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
+import { chooseArc, escapeHeading, headingToward, laneEntry, onLane, pathLength, pushOut, routeVia, segmentCuts, segmentsOpen, turnTo, villageKeepOuts } from './vesselSteer.ts'
+import { isOpen } from './routes.ts'
 
 export type TrainKind = 'passenger' | 'cargo'
 
@@ -219,10 +221,13 @@ function circlesOf(o: Train, predict: number): Circle[] {
 const BODY_R = 2.8
 const hitsAvoid = (x: number, z: number, R: number): boolean => { for (const c of AVOID) if (Math.hypot(c.x - x, c.z - z) < R + c.r) return true; return false }
 
-const OMEGAS = [-1, -0.45, 0, 0.45, 1]
+const OMEGAS = [-1, -0.7, -0.35, 0, 0.35, 0.7, 1]
+/** The cheap first set of arcs (fractions of turnRate) a decision looks at; the other two of OMEGAS are only looked at when the best of these is not clear (lazy: the cost of a plan is the samples of the arcs). */
+const CORE_OMEGAS = [-1, -0.35, 0, 0.35, 1]
+const EXTRA_OMEGAS = [-0.7, 0.7]
 
 /** How far (m, up to lookAhead) a head at (x, z, h) can go along an arc of turn rate `omega` before the body's swept disc would touch anything; and the place and heading where the check ended. */
-function freeAlong(ctx: TrainCtx, x: number, z: number, h: number, omega: number, look = TUNING.trains.lookAhead, R = checkRadius()): { free: number; x: number; z: number; h: number } {
+export function freeAlong(ctx: TrainCtx, x: number, z: number, h: number, omega: number, look = TUNING.trains.lookAhead, R = checkRadius()): { free: number; x: number; z: number; h: number } {
   const K = TUNING.trains, k = omega / K.cruise
   let free = 0
   for (let s = K.sampleStep; s <= look + 1e-9; s += K.sampleStep) {
@@ -247,12 +252,15 @@ function pickWhim(ctx: TrainCtx, t: Train): void {
       const m = marks[Math.floor(next(t) * marks.length)]!, a = next(t) * Math.PI * 2, d = 70 + next(t) * 40
       x = m.x + Math.cos(a) * d; z = m.z + Math.sin(a) * d
     } else { const a = next(t) * Math.PI * 2, d = K.whimMin + next(t) * (K.whimMax - K.whimMin); x = t.x + Math.cos(a) * d; z = t.z + Math.sin(a) * d }
-    if (Math.hypot(x - t.x, z - t.z) < 100 || blockedAt(ctx, x, z, R)) continue
+    if (Math.hypot(x - t.x, z - t.z) < 100 || blockedAt(ctx, x, z, R) || Math.max(Math.abs(x), Math.abs(z)) > TUNING.world.size / 2 - TUNING.world.rimWidth - 100) continue // (a whim near the rim lures a head along the wall)
     t.wx = x; t.wz = z; t.age = 0; t.replan = true
     return
   }
   t.wx = t.x - Math.sin(t.h) * 300; t.wz = t.z - Math.cos(t.h) * 300; t.age = 0; t.replan = true // nothing found: straight on
 }
+
+/** The cost of an arc that is clear for `deficit` m less than the whole look-ahead. Steep on purpose: a head must curve away from a wall or a forest edge while it still can (its turning circle is cruise / turnRate = 50 m across, so a wall seen at 40 m is already too late: arcs clear for the whole look-ahead beat any arc that runs out sooner, however well it points at the whim). */
+const shortfall = (deficit: number): number => deficit <= 0 ? 0 : 20 + deficit * 3
 
 /** The best turn rate now: the arc (of OMEGAS x turnRate) that stays clear the longest and ends pointing most nearly at the whim; picks another whim when blocked; re-spawns the train when it stays blocked. */
 function decide(ctx: TrainCtx, t: Train): void {
@@ -260,28 +268,68 @@ function decide(ctx: TrainCtx, t: Train): void {
   let repick = Math.hypot(t.wx - t.x, t.wz - t.z) < K.arrive || t.age > K.whimTime
   if (repick) pickWhim(ctx, t)
   const evaluate = (): { omega: number; free: number } => {
-    let best = { omega: 0, free: -1 }, bestCost = Infinity
-    for (const f of OMEGAS) {
-      const omega = f * K.turnRate, r = freeAlong(ctx, t.x, t.z, t.h, omega)
-      const err = Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h))
-      const cost = err * 40 + (K.lookAhead - r.free) * 0.6 + Math.abs(omega - t.omega) * 4
-      if (cost < bestCost) { bestCost = cost; best = { omega, free: r.free } }
+    let best = { omega: 0, free: -1 }, bestCost = Infinity, anyClear = false
+    const full = K.lookAhead - 1e-6
+    const arcs: { omega: number; r: ReturnType<typeof freeAlong> }[] = []
+    const consider = (fracs: number[]): void => {
+      for (const f of fracs) { const omega = f * K.turnRate, r = freeAlong(ctx, t.x, t.z, t.h, omega); arcs.push({ omega, r }); if (r.free >= full) anyClear = true }
+      best = { omega: 0, free: -1 }; bestCost = Infinity
+      for (const { omega, r } of arcs) { // an arc clear for the whole look-ahead exists: the head takes one of those, whatever the whim says (it curves away from a forest edge or a wall while it still can)
+        if (anyClear && r.free < full) continue
+        const err = Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h))
+        const cost = err * 40 + shortfall(K.lookAhead - r.free) + Math.abs(omega - t.omega) * 4
+        if (cost < bestCost) { bestCost = cost; best = { omega, free: r.free } }
+      }
     }
+    consider(CORE_OMEGAS)
+    const fb = best.omega / K.turnRate // then only the extra arcs next to the best of the five (the cost is unimodal in the turn rate while an arc is clear); all of them when nothing is clear
+    const extra = anyClear ? EXTRA_OMEGAS.filter((f) => Math.abs(f - fb) < 0.5) : EXTRA_OMEGAS
+    if (extra.length) consider(extra)
     return best
   }
   let best = evaluate()
-  if (best.free < K.lookAhead * 0.35 && !repick) { pickWhim(ctx, t); repick = true; best = evaluate() } // blocked: another whim (the arcs are the same, but another aim may pick another)
-  t.blockedT = best.free < K.lookAhead * 0.35 ? t.blockedT + K.decide / 60 : 0
+  if (best.free < BLOCKED_FREE && !repick) { pickWhim(ctx, t); repick = true; best = evaluate() } // blocked: another whim (the arcs are the same, but another aim may pick another)
+  t.blockedT = best.free < BLOCKED_FREE ? t.blockedT + K.decide / 60 : 0
   let omega = best.omega, free = best.free
-  if (free < MIN_FREE) { // escalate IN PLACE (no jump, ever, in view): three times the turn rate with a shorter look-ahead, then the margin a little smaller too
+  if (free < ESCALATE) { // escalate IN PLACE (no jump, ever, in view): three times the turn rate with a shorter look-ahead, then the margin a little smaller too
     for (const [mul, look, R] of [[3, 70, checkRadius()], [3, 45, checkRadius() - 0.5]] as const) {
       let bf = -1e9, bo = 0, found = false
-      for (const f of OMEGAS) { const r = freeAlong(ctx, t.x, t.z, t.h, f * K.turnRate * mul, look, R), err = Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h)); const score = r.free - err; if (r.free >= Math.min(MIN_FREE, look * 0.6) && score > bf) { bf = score; bo = f * K.turnRate * mul; found = true } }
-      if (found) { omega = bo; free = MIN_FREE; break }
+      for (const f of OMEGAS) { const r = freeAlong(ctx, t.x, t.z, t.h, f * K.turnRate * mul, look, R), err = Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h)); const score = r.free - err; if (r.free >= Math.min(MIN_FREE, look * 0.6) && (free < MIN_FREE || r.free > free) && score > bf) { bf = score; bo = f * K.turnRate * mul; found = true } }
+      if (found) { omega = bo; free = Math.max(free, MIN_FREE); break }
     }
   }
+  if (free < MIN_FREE && seen(ctx, t.x, t.z)) { // in view: a train NEVER stops (Pavel 2026-11-15: "a train stopped and descended into the ground"): drive on along the least bad arc, first treating the other train as passable (it is only a moving disc; the world's solids still count), shorter and shorter looks
+    for (const [ignoreOther, look, R, need] of [[false, 30, checkRadius() - 1, 10], [true, 70, checkRadius() - 0.5, MIN_FREE], [true, 30, checkRadius() - 1, 10], [true, 15, checkRadius() - 1.5, 5], [true, 10, 3, 5]] as const) {
+      const saved = AVOID; if (ignoreOther) AVOID = []
+      let bf = -1e9, bo = 0, found = false
+      for (const f of OMEGAS) for (const mul of need <= 5 ? [1, 3, 6] : [1, 3]) { const o = f * K.turnRate * mul, r = freeAlong(ctx, t.x, t.z, t.h, o, look, R), score = r.free - Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h)); if (r.free >= need && score > bf) { bf = score; bo = o; found = true } }
+      AVOID = saved
+      if (found) { omega = bo; free = MIN_FREE; squeezes++; break }
+    }
+  }
+  if (free < MIN_FREE && seen(ctx, t.x, t.z)) { // the very last resort, still in view (Pavel 2026-11-15, second report, a forest): wedged so that no arc of the ladder is long enough. NEVER stop: drive on at cruise along the arc that stays clear the longest with the thinnest margin (it may graze a tree's circle), counted in `lastResorts`
+    let bf = 0, bo = 0, found = false
+    const saved = AVOID; AVOID = []
+    for (const f of OMEGAS) for (const mul of [1, 3, 6]) { const o = f * K.turnRate * mul, r = freeAlong(ctx, t.x, t.z, t.h, o, 20, 1), score = r.free - Math.abs(wrapAngle(headingTo(t.wx - r.x, t.wz - r.z) - r.h)); if (r.free > 0 && (!found || r.free + score * 0.1 > bf)) { bf = r.free + score * 0.1; bo = o; found = true } }
+    AVOID = saved
+    if (!found) { // no arc has any clear run (the head is past the rim, in the margin of a forest or an island, on a steep mound, even inside a collider): keep driving along the arc with the fewest blocked points in the next 20 m, never a stop or a sink (it leaves, or leaves the player's view and is re-spawned)
+      let bn = 99, tx = t.wx, tz = t.wz
+      scan: for (const rr of [15, 30, 50, 80, 120]) for (let a = 0; a < 16; a++) { // aim for the nearest open ground (not the whim, which flips every decision here)
+        const x = t.x + Math.cos(a * Math.PI / 8) * rr, z = t.z + Math.sin(a * Math.PI / 8) * rr
+        if (!blockedAt(ctx, x, z, 3)) { tx = x; tz = z; break scan }
+      }
+      for (const f of OMEGAS) for (const mul of [1, 3, 6]) {
+        const o = f * K.turnRate * mul, k = o / K.cruise
+        let x = t.x, z = t.z, h = t.h, n = 0
+        for (let d = 4; d <= 20; d += 4) { x -= Math.sin(h) * 4; z -= Math.cos(h) * 4; h = wrapAngle(h + k * 4); if (blockedAt(ctx, x, z, 1)) n++ }
+        const err = Math.abs(wrapAngle(headingTo(tx - x, tz - z) - h))
+        if (n + err * 0.1 < bn) { bn = n + err * 0.1; bo = o; found = true }
+      }
+    }
+    if (found) { omega = bo; free = MIN_FREE; lastResorts++; t.blockedT = Math.min(t.blockedT, K.stuckTime) }
+  }
   if (free < MIN_FREE || (t.blockedT > K.stuckTime && !seen(ctx, t.x, t.z))) {
-    if (seen(ctx, t.x, t.z)) { t.sinkDir = 1; return } // nowhere to go and the player can see it: it sinks into the sand (the head does not move meanwhile), then is re-spawned out of sight
+    if (seen(ctx, t.x, t.z)) { t.sinkDir = 1; sinks++; return } // nowhere to go and the player can see it: it sinks into the sand (the head does not move meanwhile), then is re-spawned out of sight
     respawn(ctx, t); return // out of sight: a clear spot and a new whim: the head NEVER enters a blocked place
   }
   if (t.blockedT > K.stuckTime) { pickWhim(ctx, t); t.blockedT = 0 } // circling in a pocket in view: another whim, no jump
@@ -290,6 +338,17 @@ function decide(ctx: TrainCtx, t: Train): void {
 
 /** The shortest clear run (m) a head must have ahead: less than this and it is re-spawned at once (the next decision is 2.3 m away, the samples 5 m apart). */
 const MIN_FREE = 22
+/** Below this clear run (m) the head already escalates: a turning circle of 50 m cannot clear a wall seen at less than about this, so the 3 x turn rate must start while there is still room, not at MIN_FREE (the second forest report, 2026-11-15). */
+const ESCALATE = 50
+/** A best arc with less clear run than this (m) counts as blocked (another whim, the stuck timer runs). */
+const BLOCKED_FREE = 42
+
+/** Counters for the debug line / tests: how often a head in view had to drive on along a poor arc (`squeezes`, per decision) and how often it had to sink (`sinks`: the last resort, expected to be 0). */
+export let squeezes = 0
+export let sinks = 0
+/** How often a head in view was wedged beyond even the squeeze ladder and drove on along its best arc with a thin margin (it may graze a collider's circle, but never stops): expected 0 on normal seeds. */
+export let lastResorts = 0
+export const resetTrainCounters = (): void => { squeezes = 0; sinks = 0; lastResorts = 0 }
 
 /** Gives the train a straight trail behind its head and puts the head at (x, z) heading `h`. */
 function place(t: Train, x: number, z: number, h: number): void {
@@ -469,18 +528,25 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
   }
 }
 
-/** Looks through the schedules of the trains near the runner's village for the first waypoint it can reach in time, within its reach, along open water; books it. */
+/** Looks through the schedules of the trains near the runner's village for the first waypoint it can reach in time, within its reach, along open water; books it. The way is: back out of the pier `runnerBack` m, to the lane entry `runnerLane` m out, then round the villages' keep-out discs (its own too: a train on the land side is met by sailing round the village, never through it) to the place alongside. */
 function book(st: TrainsState, ctx: TrainCtx, r: Runner, dock: { x: number; z: number }): boolean {
-  const K = TUNING.trains
+  const K = TUNING.trains, discs = villageKeepOuts(ctx.world, K.runnerKeepOut), E = laneEntry(dock, ctx.world.villages[r.vi]!.village.harbor, K.runnerLane)
   for (let i = 0; i < st.trains.length; i++) {
     const t = st.trains[i]!
     if (!t.plan || Math.hypot(t.x - dock.x, t.z - dock.z) > K.planRange) continue
     for (const w of planWaypoints(t.plan)) {
       if (w.t < st.clock + 2) continue
       const fx = -Math.sin(w.h), fz = -Math.cos(w.h), sd: 1 | -1 = ((dock.x - w.x) * -fz + (dock.z - w.z) * fx) >= 0 ? 1 : -1
-      const px = w.x - fz * K.side * sd, pz = w.z + fx * K.side * sd, D = Math.hypot(px - dock.x, pz - dock.z), T = D / K.runnerSpeed + 3
-      if (D > K.runnerReach || T > w.t - st.clock) continue
-      if (blockedAt(ctx, px, pz, 2) || !lineOpen(ctx.seed, dock.x, dock.z, px, pz, r.vi, -1)) continue
+      const px = w.x - fz * K.side * sd, pz = w.z + fx * K.side * sd
+      if (Math.hypot(px - dock.x, pz - dock.z) > K.runnerReach) continue // (cheap first: the route's length is never shorter)
+      const via = routeVia(E.x, E.z, px, pz, discs), D = K.runnerLane + pathLength(E.x, E.z, via)
+      if (D > K.runnerReach) continue
+      const T = K.runnerBack / K.runnerBackSpeed + (K.runnerLane - K.runnerBack) / K.runnerHarbourSpeed + (D - K.runnerLane) / K.runnerSpeed + 3 + 2
+      if (T > w.t - st.clock) continue
+      if (blockedAt(ctx, px, pz, 2) || !segmentsOpen(ctx.seed, E.x, E.z, via, r.vi, -1)) continue
+      let ax = E.x, az = E.z, cuts = false
+      for (const [vx, vz] of via) { if (segmentCuts(ax, az, vx, vz, discs)) { cuts = true; break } ax = vx; az = vz }
+      if (cuts) continue
       r.btr = i; r.bt = w.t; r.dep = w.t - T; r.sd = sd
       return true
     }
@@ -507,25 +573,47 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
       if (!st.pass.some((p) => p.loc === 3 && p.at === r.vi && p.to === 1) && r.t > 1) { r.ph = 2; r.t = 0 }
       return
     }
-    case 2: { // out: pure pursuit of the place alongside the booked train
-      const t = st.trains[r.btr]!, a = alongsidePoint(t, r.sd), dx = a.x - r.x, dz = a.z - r.z
+    case 2: { // out: back out of the pier, then pursue the place alongside the booked train
+      const t = st.trains[r.btr]!, a = alongsidePoint(t, r.sd), dx = a.x - r.x, dz = a.z - r.z, V = ctx.world.villages[r.vi]!.village
       r.t += dt
+      if (r.t <= K.runnerBack / K.runnerBackSpeed) { // reversing out of the pier along the harbour axis (nose still toward the village; never sweeps the piers beside it)
+        r.v = 0; r.x += V.harbor[0] * K.runnerBackSpeed * dt; r.z += V.harbor[1] * K.runnerBackSpeed * dt
+        finish(ctx, r); return
+      }
       if (Math.hypot(dx, dz) <= K.catchRange) { r.ph = 3; r.t = 0; r.v = K.cruise; startTransfer(st, r); return }
       if (r.t > K.giveUp) { r.ph = 4; r.t = 0; r.btr = -1; return } // it could not catch the train (it changed course): back with whoever is aboard
-      steer(r, avoidProps(ctx, r, headingTo(dx, dz)), K.runnerSpeed, dt)
+      const own = villageKeepOuts(ctx.world, K.runnerKeepOut)[r.vi]!
+      if (Math.hypot(r.x - own.x, r.z - own.z) < own.r) { const E = laneEntry(dock, V.harbor, K.runnerLane); sail(ctx, r, dt, E.x, E.z, K.runnerSpeed, true) } // still in its own village's disc: out along the lane first
+      else { const aim = routeAim(ctx, r, dt, a.x, a.z, 0.5); sail(ctx, r, dt, aim[0], aim[1], K.runnerSpeed, true) }
       return
     }
     case 3: { // alongside: locked on, then the transfer runs its time
       const t = st.trains[r.btr]!, a = alongsidePoint(t, r.sd)
+      if (Math.hypot(a.x - r.x, a.z - r.z) > K.catchRange * 4) { // the train jumped away from its runner (a re-spawn out of view), or a solid pushed the runner off its place: the runner lets go and goes home, the hops in flight are undone (Q306: it must not zip 100-300 m in half a second)
+        for (const p of st.pass) if (p.loc === 3 && p.at === r.vi) { p.loc = p.to === 1 ? 2 : 1; p.t = 0; p.d = 0 }
+        r.ph = 4; r.t = 0; r.btr = -1; return
+      }
       const f = Math.min(1, dt * 8) // eases onto the place alongside (it arrives within catchRange of it: no pop)
       r.x += (a.x - r.x) * f; r.z += (a.z - r.z) * f; r.heading = wrapAngle(r.heading + wrapAngle(headingTo(a.dx, a.dz) - r.heading) * f); r.v = K.cruise; r.t += dt
+      finish(ctx, r)
       if (r.t >= K.transferTime && !st.pass.some((p) => p.loc === 3 && p.at === r.vi)) { r.ph = 4; r.t = 0; r.btr = -1 }
       return
     }
-    case 4: { // back to the pier
-      const dx = dock.x - r.x, dz = dock.z - r.z
-      if (Math.hypot(dx, dz) <= 0.6) { r.ph = 5; r.t = 0; r.v = 0; r.x = dock.x; r.z = dock.z; r.heading = dock.heading; for (const p of st.pass) if (p.loc === 1 && p.at === r.vi) { p.loc = 3; p.to = 0; p.d = next(p) * 1.5; p.t = K.hopTime } return }
-      steer(r, avoidProps(ctx, r, headingTo(dx, dz)), Math.min(K.runnerSpeed, 2.5 + Math.hypot(dx, dz) * 1.2), dt) // slows down into the dock (no snap from speed)
+    case 4: { // back to the pier: round the villages to the lane entry, then straight in along the lane
+      const V = ctx.world.villages[r.vi]!.village, ln = onLane(r.x, r.z, dock, V.harbor), dx = dock.x - r.x, dz = dock.z - r.z, dist = Math.hypot(dx, dz)
+      r.t += dt
+      if (dist <= 0.6) { arrive(st, r, dock); return }
+      if (r.t > K.runnerHomeTimeout && !seen(ctx, r.x, r.z) && !seen(ctx, dock.x, dock.z)) { arrive(st, r, dock); noteRelocation(r); return } // stuck for good where nobody sees it (neither the boat nor its pier): a declared relocation; in view it never relocates, it keeps escaping (`sail`)
+      let cap = Math.min(K.runnerSpeed, 2.5 + dist * 1.2) // slows down into the dock (no snap from speed)
+      // The lane is a FUNNEL (Q316 fix: a strict 3 m lane made a fast boat that overshot the entry circle it for good): wide at the entry, 3 m at its pier.
+      const wide = ln.out > 14 ? 3 + 0.3 * ln.out : 3
+      if (ln.out > 0 && ln.out <= K.runnerLane + 12 && Math.abs(ln.across) < wide) { // on the lane: aim 8 m nearer the dock; the last 12 m straight in (the piers are beside it)
+        const o = Math.max(ln.out - 8, 0), ax = dock.x + V.harbor[0] * o, az = dock.z + V.harbor[1] * o
+        sail(ctx, r, dt, ax, az, handling(r, cap, ax, az), ln.out > 12 && r.t <= K.runnerHomeTimeout)
+      } else {
+        const E = laneEntry(dock, V.harbor, K.runnerLane), aim = routeAim(ctx, r, dt, E.x, E.z, 3)
+        sail(ctx, r, dt, aim[0], aim[1], handling(r, cap, aim[0], aim[1]), r.t <= K.runnerHomeTimeout) // (past the timeout in view: drive on, the push-out slides it round what it touches)
+      }
       return
     }
     case 5: { // unloading
@@ -536,21 +624,92 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
   }
 }
 
-/** The heading to steer for: `want`, or the nearest of 30, 60, 90 degrees either side of it whose path 16 and 32 m ahead is clear of the props' colliders (rocks, palms, spires, forest edge trees...). Cheap: two probes a candidate. */
-function avoidProps(ctx: TrainCtx, r: Runner, want: number): number {
-  const clear = (h: number): boolean => !propBlockedAt(ctx, r.x - Math.sin(h) * 16, r.z - Math.cos(h) * 16, 3.5) && !propBlockedAt(ctx, r.x - Math.sin(h) * 32, r.z - Math.cos(h) * 32, 3.5)
-  if (clear(want)) return want
-  for (const a of [0.52, 1.05, 1.57]) for (const sg of [1, -1]) { const h = wrapAngle(want + a * sg); if (clear(h)) return h }
-  return want
+/** Docked at the pier: the people aboard hop onto it. */
+function arrive(st: TrainsState, r: Runner, dock: { x: number; z: number; heading: number }): void {
+  const K = TUNING.trains
+  r.ph = 5; r.t = 0; r.v = 0; r.x = dock.x; r.z = dock.z; r.heading = dock.heading
+  NAVS.delete(r) // a relocation must not carry a half-finished escape/route into the next trip
+  for (const p of st.pass) if (p.loc === 1 && p.at === r.vi) { p.loc = 3; p.to = 0; p.d = next(p) * 1.5; p.t = K.hopTime }
 }
 
-/** Turns the runner toward `want` (the sim's heading) at most `runnerTurn` rad/s, speeds up at `runnerAccel` toward `speed`, and moves it along its heading. */
-function steer(r: Runner, want: number, speed: number, dt: number): void {
-  const K = TUNING.trains, turn = Math.max(-K.runnerTurn * dt, Math.min(K.runnerTurn * dt, wrapAngle(want - r.heading)))
-  r.heading = wrapAngle(r.heading + turn)
+/** The safety net after a move (phases 2 to 4): pushed out of every solid the hull overlaps (Q316: a runner never lies in a wall, a pier, a rock or a rift). */
+function finish(ctx: TrainCtx, r: Runner): void {
+  pushOut(r, HULLS[RUNNER_HULL].circles, solidsAround(ctx, r.x, r.z, 12))
+}
+
+/** A runner's steering memory (not saved: a restored runner starts fresh): the route round the villages, the progress watch and the escape from a wedge. */
+interface Nav { route?: [number, number][]; ri: number; rt: number; gx: number; gz: number; px: number; pz: number; acc: number; esc: number; escH: number; lastH: number; since: number }
+const NAVS = new WeakMap<Runner, Nav>()
+function navOf(r: Runner): Nav {
+  let n = NAVS.get(r)
+  if (!n) { n = { ri: 0, rt: 0, gx: 0, gz: 0, px: r.x, pz: r.z, acc: 0, esc: 0, escH: 0, lastH: NaN, since: 99 }; NAVS.set(r, n) }
+  return n
+}
+const AIM: [number, number] = [0, 0]
+/** Where to steer for the goal (gx, gz): the next way point of the route round the villages' keep-out discs, the live goal on the last leg. The route is made again every `every` s (or when the goal moved more than 40 m), not every tick, and a way point is passed within 10 m: no flipping between two sides of a disc. */
+function routeAim(ctx: TrainCtx, r: Runner, dt: number, gx: number, gz: number, every: number): readonly [number, number] {
+  const n = navOf(r)
+  n.rt -= dt
+  if (!n.route || n.rt <= 0 || Math.hypot(gx - n.gx, gz - n.gz) > 40) { n.route = routeVia(r.x, r.z, gx, gz, villageKeepOuts(ctx.world, TUNING.trains.runnerKeepOut)); n.ri = 0; n.rt = every; n.gx = gx; n.gz = gz }
+  const rt = n.route
+  while (n.ri < rt.length - 1 && Math.hypot(rt[n.ri]![0] - r.x, rt[n.ri]![1] - r.z) < 10) n.ri++
+  if (n.ri >= rt.length - 1) { AIM[0] = gx; AIM[1] = gz; return AIM }
+  return rt[n.ri]!
+}
+/** The speed cap toward an aim point: no flying past it on a turning circle (v / `runnerTurn`) wider than the way left, when it needs a real turn. */
+function handling(r: Runner, cap: number, ax: number, az: number): number {
+  const err = Math.abs(turnTo(r.heading, headingToward(ax - r.x, az - r.z)))
+  return err > 0.5 ? Math.min(cap, 3 + 0.8 * Math.hypot(ax - r.x, az - r.z)) : cap
+}
+
+let BSEED = 1, BVI = 0
+/** The open-water grid test of the arcs (a module function: no closure per tick). */
+const blockedOpen = (x: number, z: number): boolean => !isOpen(BSEED, x, z, BVI, -1, -8)
+
+const STUCK_WINDOW = 3, STUCK_MOVE = 2, ESC_TIME = 4
+/** Wedged (it moved less than `STUCK_MOVE` m in `STUCK_WINDOW` s while sailing): turn to the heading with the longest clear run and creep along it, `ESC_TIME` s, with no arcs; the next escape within 20 s picks another way. */
+function escape(ctx: TrainCtx, r: Runner, dt: number, n: Nav): void {
+  const K = TUNING.trains, err = turnTo(r.heading, n.escH)
+  r.heading = wrapAngle(r.heading + Math.max(-K.runnerTurn, Math.min(K.runnerTurn, err / dt)) * dt)
+  r.v = Math.abs(err) < 0.6 ? Math.min(3, r.v + K.runnerAccel * dt) : 0
+  r.x += -Math.sin(r.heading) * r.v * dt
+  r.z += -Math.cos(r.heading) * r.v * dt
+  n.esc -= dt
+  if (n.esc <= 0) { n.px = r.x; n.pz = r.z; n.acc = 0 }
+  finish(ctx, r)
+}
+
+/** One tick of sailing toward (ax, az) at up to `cap` m/s: with `arcs` the turn rate is the one whose swept hull stays clear of every solid for the next `runnerLook` s (slowing down when the clear run is short, never above `runnerHarbourSpeed` near the village), without it a plain pursuit. Then the push-out. A wedge (no progress) triggers an escape. */
+function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap: number, arcs: boolean): void {
+  const K = TUNING.trains, hull = HULLS[RUNNER_HULL], n = navOf(r)
+  n.since += dt
+  if (n.esc > 0) { escape(ctx, r, dt, n); return }
+  n.acc += dt
+  if (n.acc >= STUCK_WINDOW) {
+    if (Math.hypot(r.x - n.px, r.z - n.pz) < STUCK_MOVE) { // no progress: the arcs all say blocked (a cluster of rock spires) or it circles
+      n.escH = escapeHeading(r.x, r.z, hull.circles, solidsAround(ctx, r.x, r.z, 30), 0.15, ax, az, n.since < 20 ? n.lastH : NaN)
+      n.lastH = n.escH; n.since = 0; n.esc = ESC_TIME; n.route = undefined
+      escape(ctx, r, dt, n); return
+    }
+    n.px = r.x; n.pz = r.z; n.acc = 0
+  }
+  const own = villageKeepOuts(ctx.world)[r.vi]!, want = turnTo(r.heading, headingToward(ax - r.x, az - r.z))
+  if (Math.hypot(r.x - own.x, r.z - own.z) < own.r + K.runnerKeepOut + 20) cap = Math.min(cap, K.runnerHarbourSpeed)
+  let omega = Math.max(-K.runnerTurn, Math.min(K.runnerTurn, want / dt)), speed = cap, near: Collider[] | undefined
+  if (arcs) {
+    const look = K.runnerLook, sweep = Math.max(3, Math.min(cap, r.v + K.runnerAccel * 0.5))
+    const solids = near = solidsAround(ctx, r.x, r.z, sweep * look[look.length - 1]! + 8)
+    BSEED = ctx.seed; BVI = r.vi
+    const open = isOpen(ctx.seed, r.x, r.z, r.vi, -1, -8)
+    const arc = chooseArc({ x: r.x, z: r.z, heading: r.heading, speed: sweep, maxYaw: K.runnerTurn, aimX: ax, aimZ: az, circles: hull.circles, solids, margin: K.runnerMargin, looks: look, prefer: Math.max(-K.runnerTurn, Math.min(K.runnerTurn, want * 2.5)), blocked: open ? blockedOpen : undefined })
+    omega = arc.omega
+    if (arc.hitT !== Infinity) speed = cap * Math.max(0.1, Math.min(1, (arc.hitT - 0.4) / 2))
+  }
+  r.heading = wrapAngle(r.heading + omega * dt)
   r.v = Math.min(speed, r.v + K.runnerAccel * dt)
   r.x += -Math.sin(r.heading) * r.v * dt
   r.z += -Math.cos(r.heading) * r.v * dt
+  pushOut(r, hull.circles, near ?? solidsAround(ctx, r.x, r.z, 12)) // (with arcs the list asked for the sweep already covers 12 m round the new place: one query per tick)
 }
 
 /** Where the people are: waiting in the villages, aboard the runners, aboard the trains, hopping. The categories always add up to the pool. */
@@ -695,7 +854,7 @@ export function planDots(st: TrainsState, ex: Explored, every = 5): [number, num
 /** The stats for the debug line. */
 export function trainStats(st: TrainsState): string {
   const c = census(st), horizon = horizonSeconds()
-  return `trains ${st.trains.map((t) => `${t.kind} (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) -> (${t.wx.toFixed(0)}, ${t.wz.toFixed(0)}) plan ${t.plan ? `${t.plan.pts.length / 4} pts` : t.job ? '...' : 'none'}`).join('; ')} (horizon ${horizon.toFixed(0)} s); runners ${st.runners.map((r) => `v${r.vi}:${['dock', 'load', 'out', 'along', 'back', 'unload'][r.ph]}`).join(' ')}; people waiting ${c.waiting}, runner ${c.runner}, train ${c.train}, hopping ${c.hopping}`
+  return `trains ${st.trains.map((t) => `${t.kind} (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) -> (${t.wx.toFixed(0)}, ${t.wz.toFixed(0)}) plan ${t.plan ? `${t.plan.pts.length / 4} pts` : t.job ? '...' : 'none'}`).join('; ')} (horizon ${horizon.toFixed(0)} s); runners ${st.runners.map((r) => `v${r.vi}:${['dock', 'load', 'out', 'along', 'back', 'unload'][r.ph]}`).join(' ')}; people waiting ${c.waiting}, runner ${c.runner}, train ${c.train}, hopping ${c.hopping}; in-view squeezes ${squeezes}, last resorts ${lastResorts}, sinks ${sinks}`
 }
 
 // ---------- the trains are solid for the player's ship ----------

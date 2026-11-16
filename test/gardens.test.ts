@@ -16,12 +16,12 @@ const noon = (d = 3): number => d * L + dayMoments().noon
 const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1)
 
 describe('garden layout', () => {
-  it('every village has a garden: inside the pad, clear of the lane, with a gate gap and six cells with plants and standing places', () => {
+  it('every village has a garden: inside the pad, clear of the lane, with a gate gap and eight cells (Q303: 4 x 2) with plants and standing places', () => {
     for (const seed of SEEDS) {
       const v = layoutVillage(seed), g = v.garden
       expect(g, `seed ${seed}`).toBeDefined()
       expect(Math.hypot(g!.x - v.cx, g!.z - v.cz), `seed ${seed} inside the walls`).toBeLessThan(14)
-      expect(g!.cells.length).toBe(6)
+      expect(g!.cells.length).toBe(8)
       for (const c of g!.cells) {
         expect(c.plants.length).toBeGreaterThanOrEqual(2)
         expect(inShipLane(v, c.x, c.z)).toBe(false)
@@ -31,7 +31,7 @@ describe('garden layout', () => {
       }
       for (const m of ['nature-fence_simple', 'nature-fence_corner', 'nature-fence_gate']) expect(g!.fence.some((p) => p.model === m), m).toBe(true)
       expect(g!.fence.filter((p) => p.model === 'nature-fence_corner').length).toBe(4)
-      expect(g!.dirt.length).toBe(6)
+      expect(g!.dirt.length).toBe(8)
       // the gap: no fence circle within 0.9 m of the gate's middle on the fence line, the next ones are 1 m either side
       const nearGate = g!.colliders.filter((c) => Math.hypot(c.x - g!.gate.x, c.z - g!.gate.z) < 0.9)
       expect(nearGate.length, `seed ${seed} gate gap`).toBe(0)
@@ -216,7 +216,7 @@ describe('garden saving (format 2)', () => {
     const { w, key } = wa(), text = encodeAgents(w, key), back = decodeAgents(text, key)!
     expect(back.villages[0]!.garden!.goods).toBe(2)
     expect(back.villages[0]!.garden!.shipped).toBe(5)
-    expect(back.villages[0]!.garden!.growth.length).toBe(6)
+    expect(back.villages[0]!.garden!.growth.length).toBe(8)
     expect(encodeAgents(back, key)).toBe(text)
   })
   it('refuses format 1 and a garden out of shape, and the keys differ', () => {
@@ -231,6 +231,6 @@ describe('garden saving (format 2)', () => {
     expect(back.villages[0]!.garden).toBeUndefined()
     const v = layoutVillage(2), people = villagersOf(2, 0, v)
     stepVillage(back.villages[0]!, { seed: 2, v, people, night: nightOf, alarm: false, berthed: false }, back.villages[0]!.lastT + 1)
-    expect(back.villages[0]!.garden!.growth.length).toBe(6)
+    expect(back.villages[0]!.garden!.growth.length).toBe(8)
   })
 })

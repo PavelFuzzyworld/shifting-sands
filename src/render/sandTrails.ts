@@ -1,4 +1,4 @@
-// The sand trails' view (Q285): each terrain chunk with a furrow gets a 128 x 128 texture that multiplies the ground colour
+// The sand trails' view (Q285): each terrain chunk with a furrow gets a 256 x 256 texture that multiplies the ground colour
 // (white = untouched), set as the chunk's tileInfo, so it follows slopes and takes the lighting for free. Textures are pooled (the bookkeeping is
 // src/sim/sandTrailBook.ts, which is pure and tested); a texture the full pool cannot take back is freed on the GPU.
 import { TextureInfo, TileInfo, vec2, type HeightMap } from 'littlejsengine'

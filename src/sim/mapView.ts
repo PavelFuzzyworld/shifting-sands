@@ -72,19 +72,21 @@ export function togglePause(s: PauseState): void {
   if (s.map) { s.map = false; s.paused = false } else s.paused = !s.paused
 }
 
-type Rgb = readonly [number, number, number]
+export type Rgb = readonly [number, number, number]
 /** Flat map colours of the four biomes (order of BIOMES): dunes sand-orange, flats pale sand, badlands red-brown, green olive; the rim is mixed toward rock. */
-const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66, 0.29, 0.17], [0.42, 0.55, 0.24]]
-const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
+/** The fog (unexplored) colour of the world map and the minimap (Q299: one place). */
+export const FOG_RGB: Rgb = [0.07, 0.08, 0.1]
+export const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66, 0.29, 0.17], [0.42, 0.55, 0.24]]
+export const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
 /** A rift's floor on the maps (Q258): near-black red-brown. */
-const RIFT_RGB: Rgb = [0.12, 0.07, 0.06]
+export const RIFT_RGB: Rgb = [0.12, 0.07, 0.06]
 /** A rock village's ground on the maps (Q286): terracotta. */
-const OUTCROP_RGB: Rgb = [0.88, 0.66, 0.55]
+export const OUTCROP_RGB: Rgb = [0.88, 0.66, 0.55]
 /** A forest's floor on the maps (Q289): dark leaf green. */
-const FOREST_RGB: Rgb = [0.1, 0.3, 0.13]
+export const FOREST_RGB: Rgb = [0.1, 0.3, 0.13]
 const RIFT_PROBES: readonly (readonly [number, number])[] = [[8, 0], [-8, 0], [0, 8], [0, -8]]
 /** Island ground on the map (Q215; no icon, just the colour once explored): green grass, dark forest green (wooded), grey rock, orange sand (spires), bright kit green (mesa). */
-const ISLAND_RGB = { green: [0.3, 0.52, 0.2], wooded: [0.14, 0.33, 0.15], rock: [0.5, 0.46, 0.42], spires: [0.78, 0.5, 0.28], mesa: [0.3, 0.62, 0.48] } as const satisfies Record<string, Rgb>
+export const ISLAND_RGB = { green: [0.3, 0.52, 0.2], wooded: [0.14, 0.33, 0.15], rock: [0.5, 0.46, 0.42], spires: [0.78, 0.5, 0.28], mesa: [0.3, 0.62, 0.48] } as const satisfies Record<string, Rgb>
 
 export interface CellColors {
   seed: number

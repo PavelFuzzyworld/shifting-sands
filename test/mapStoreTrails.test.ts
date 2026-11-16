@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearTrails, loadTrails, saveTrails } from '../src/mapStore.ts'
-import { trailsKey } from '../src/sim/sandTrailSave.ts'
+import { trailsKey, trailsKeyV1 } from '../src/sim/sandTrailSave.ts'
 import { TRAIL_RES, newTrails, type Trails } from '../src/sim/sandTrails.ts'
 
 function filled(n: number): Trails {
@@ -26,7 +26,7 @@ describe('mapStore sand trails', () => {
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => { if (v.length > 20_000) throw new Error('QuotaExceededError'); store.set(k, v) },
+      setItem: (k: string, v: string) => { if (v.length > 60_000) throw new Error('QuotaExceededError'); store.set(k, v) },
       removeItem: (k: string) => { store.delete(k) },
     })
     expect(saveTrails(7, filled(40))).toBe(true)
@@ -44,6 +44,21 @@ describe('mapStore sand trails', () => {
     expect(saveTrails(11, filled(1))).toBe(true)
     expect([...store.keys()].filter((k) => k.startsWith('shifting-sands:trails:')).sort()).toEqual([trailsKey(11)])
     expect(store.get('shifting-sands:run:v1:seed3')).toBe('keep')
+  })
+  it('an old v1 save loads when there is no v2; saving writes v2 and removes v1; clear removes both', () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) },
+      get length() { return store.size }, key: (i: number) => [...store.keys()][i] ?? null,
+    })
+    store.set(trailsKeyV1(4), JSON.stringify({ v: 1, chunks: [{ x: 3, z: 0, r: 0, d: btoa('\0'.repeat(2048)) }] }))
+    store.set(trailsKeyV1(9), 'other seed')
+    expect(loadTrails(4).map((c) => c.cx)).toEqual([3])
+    expect(saveTrails(4, filled(1))).toBe(true)
+    expect([...store.keys()].filter((k) => k.startsWith('shifting-sands:trails:')).sort()).toEqual([trailsKey(4)])
+    store.set(trailsKeyV1(4), 'x')
+    expect(clearTrails(4)).toBe(true)
+    expect([...store.keys()].filter((k) => k.startsWith('shifting-sands:trails:'))).toEqual([])
   })
   it('missing or throwing storage gives [] / false', () => {
     expect(loadTrails(1)).toEqual([])

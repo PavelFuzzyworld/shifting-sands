@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeRun, encodeRun, freeSailingStart, shipFromRun, usableRun, type RunState } from '../src/sim/runState.ts'
+import { cameraFromSave, cameraToSave, decodeRun, encodeRun, freeSailingStart, shipFromRun, usableRun, type RunState } from '../src/sim/runState.ts'
 import { getRifts, riftNear } from '../src/sim/rifts.ts'
 import { getOutcrops } from '../src/sim/outcrops.ts'
 import { getForests } from '../src/sim/forests.ts'
@@ -33,6 +33,35 @@ describe('the saved run (position and day clock across a reload)', () => {
     expect(back.ship.x).toBeCloseTo(300, 3); expect(back.ship.z).toBeCloseTo(-120, 3); expect(back.ship.gear).toBe(2); expect(back.dayTime).toBeCloseTo(5000, 3)
     const fresh = freeSailingStart(undefined, dock, 100)
     expect(fresh.ship.x).toBe(10); expect(fresh.ship.z).toBe(20); expect(fresh.ship.heading).toBeCloseTo(0.5, 6); expect(fresh.dayTime).toBe(100)
+  })
+})
+
+describe('the camera in the saved run (Q313b)', () => {
+  const lim = { pitchMin: 0.1, pitchMax: 1.3, distanceMin: 10, distanceMax: 140 }
+  it('round-trips relative to the heading', () => {
+    const s = newShip(10, 20, 1.5)
+    const cam = { yaw: 1.5 + 2.2, pitch: 0.7, distance: 55.5 }
+    const r = decodeRun(encodeRun(s, 100, cameraToSave(cam, s.heading)), 768)!
+    const c = cameraFromSave(r.camera, 1.5, lim)!
+    expect(c.yaw).toBeCloseTo(3.7, 3); expect(c.pitch).toBeCloseTo(0.7, 3); expect(c.distance).toBeCloseTo(55.5, 3)
+  })
+  it('wraps the relative yaw', () => {
+    expect(cameraToSave({ yaw: 7, pitch: 0.4, distance: 30 }, 0).yawRel).toBeCloseTo(7 - 2 * Math.PI, 6)
+  })
+  it('an old save without a camera loads with none; garbage is dropped but the run loads', () => {
+    const good = JSON.parse(encodeRun(newShip(0, 0, 0), 100)) as Record<string, unknown>
+    expect(decodeRun(JSON.stringify(good), 768)!.camera).toBeUndefined()
+    expect(decodeRun(JSON.stringify({ ...good, cy: 'a', cp: 1, cd: 30 }), 768)!.camera).toBeUndefined()
+    expect(decodeRun(JSON.stringify({ ...good, cy: 1, cp: 1 }), 768)!.camera).toBeUndefined()
+    expect(decodeRun(JSON.stringify({ ...good, cy: 1, cp: 1, cd: -5 }), 768)!.camera).toBeUndefined()
+    expect(encodeRun(newShip(0, 0, 0), 1, { yawRel: NaN, pitch: 1, distance: 30 })).not.toContain('cy')
+  })
+  it('clamps pitch and distance into the tuning range; nothing stays nothing', () => {
+    const c = cameraFromSave({ yawRel: 1, pitch: 9, distance: 1e6 }, 0, lim)!
+    expect(c.pitch).toBe(1.3); expect(c.distance).toBe(140)
+    const d = cameraFromSave({ yawRel: 1, pitch: -9, distance: 0.1 }, 0, lim)!
+    expect(d.pitch).toBe(0.1); expect(d.distance).toBe(10)
+    expect(cameraFromSave(undefined, 0, lim)).toBeUndefined()
   })
 })
 

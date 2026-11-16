@@ -11,7 +11,7 @@ import { villagersOf } from '../src/sim/villagers.ts'
 const HARBOR: readonly [number, number] = [0, 1]
 const loc = (v: Village, x: number, z: number): [number, number] => [-(x - v.cx), z - v.cz] // harbor [0, 1]: a = -x, b = z
 const villages: { tag: string; v: Village }[] = []
-for (const size of ['S', 'M', 'L', 'XL'] as const) for (const shape of CLASS_TABLE[size].shapes) villages.push({ tag: `${size} ${shape}`, v: layoutVillage(layoutSeed(3, 1), 0, 0, HARBOR, DOCK_SLOTS, makeSpec(size as SizeClass, shape, { along: false, mirror: false, houseRoll: 0.5 })) })
+for (const size of ['XS', 'S', 'M', 'L', 'XL'] as const) for (const shape of CLASS_TABLE[size].shapes) villages.push({ tag: `${size} ${shape}`, v: layoutVillage(layoutSeed(3, 1), 0, 0, HARBOR, DOCK_SLOTS, makeSpec(size as SizeClass, shape, { along: false, mirror: false, houseRoll: 0.5 })) })
 villages.push({ tag: 'home', v: layoutVillage(3) })
 const big = villages.find((x) => x.tag === 'XL oct')!.v
 

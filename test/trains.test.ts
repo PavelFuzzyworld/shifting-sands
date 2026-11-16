@@ -7,9 +7,12 @@ import { newExplored, reveal } from '../src/sim/explored.ts'
 import { heightAt } from '../src/sim/terrain.ts'
 import { sceneByName, sceneTrains } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { SOAK } from './soak.ts'
 
 const ctx = makeTrainCtx(getWorld(1))
 const run = (st: TrainsState, seconds: number, each?: () => void): void => { for (let i = 0; i < seconds * 60; i++) { stepTrains(st, ctx, 1 / 60); each?.() } }
+/** Runs for at most `seconds` (always all of them under SOAK) and stops as soon as `done()` is true: the same assertions, minutes less when the event comes early. */
+const runUntil = (st: TrainsState, seconds: number, done: () => boolean, each?: () => void): void => { for (let i = 0; i < seconds * 60 && !(done() && !SOAK); i++) { stepTrains(st, ctx, 1 / 60); each?.() } }
 
 describe('trains: the consists', () => {
   it('every model is in the footprint table and the cars are laid end to end behind the head with the gap between them', () => {
@@ -54,7 +57,7 @@ describe('trains: they never stop', () => {
   })
   it('the nearest train, the glows, the maps\' marks and schedule dots (explored trains only), the vessels and the debug line', () => {
     const st = newTrains(ctx)
-    run(st, 3)
+    run(st, 5) // (the first plan takes 3 s)
     const t = st.trains[0]!
     expect(nearestTrain(st, t.x, t.z)).toBeLessThan(trainLength('passenger'))
     expect(nearestTrain(st, 1e6, 1e6)).toBeGreaterThan(1e5)
@@ -62,12 +65,12 @@ describe('trains: they never stop', () => {
     const ex = newExplored()
     expect(trainMarks(st, ex)).toEqual([])
     expect(planDots(st, ex)).toEqual([])
+    TUNING.trains.showPlan = true // off by default since 2026-11-15 (Pavel); the dots still work when switched on
     reveal(ex, t.x, t.z)
     expect(trainMarks(st, ex).map((m) => m.kind)).toContain('passenger')
     expect(planDots(st, ex).length).toBeGreaterThan(5)
     TUNING.trains.showPlan = false
     expect(planDots(st, ex)).toEqual([])
-    TUNING.trains.showPlan = true
     const v = trainVessels(st, 1, t.x, t.z)
     expect(v.length).toBeGreaterThanOrEqual(carOffsets('passenger').length)
     for (const q of v.filter((w) => w.id.startsWith('train'))) expect(Math.hypot(q.vx, q.vz)).toBeCloseTo(TUNING.trains.cruise, 6)
@@ -96,7 +99,7 @@ describe('runners: meeting the scheduled train', () => {
     const seen = new Set<number>(), meetErr: number[] = []
     const was = st.runners.map((r) => r.ph)
     let alongside = 0
-    run(st, 700, () => {
+    runUntil(st, 700, () => seen.size === 6 && meetErr.length >= 5, () => { // (several lock-ons: the median below is a real median, not one sample)
       const c = census(st)
       expect(c.waiting + c.runner + c.train + c.hopping).toBe(K.passengers)
       st.runners.forEach((r, i) => {
@@ -106,7 +109,7 @@ describe('runners: meeting the scheduled train', () => {
         if (r.ph === 3) {
           alongside++
           const a = alongsidePoint(st.trains[r.btr]!, r.sd)
-          expect(Math.hypot(r.x - a.x, r.z - a.z)).toBeLessThan(TUNING.trains.catchRange + 0.5) // (it eases onto the place: no pop)
+          expect(Math.hypot(r.x - a.x, r.z - a.z)).toBeLessThan(TUNING.trains.catchRange + 0.5) // (it eases onto the place: no pop; a runner whose train jumps lets go instead of zipping over to it: Q306)
           expect(r.v).toBeCloseTo(K.cruise, 9)
         }
         if (r.ph === 0 || r.ph === 5) { const d = runnerDock(1, r.vi); expect(Math.hypot(r.x - d.x, r.z - d.z)).toBeLessThan(1e-6) }
@@ -116,7 +119,7 @@ describe('runners: meeting the scheduled train', () => {
     })
     expect([...seen].sort()).toEqual([0, 1, 2, 3, 4, 5])
     expect(alongside).toBeGreaterThan(0)
-    expect(meetErr.length).toBeGreaterThan(0)
+    expect(meetErr.length, 'enough lock-ons for a median').toBeGreaterThanOrEqual(4)
     expect(Math.min(...meetErr), 'a lock-on near the scheduled time').toBeLessThan(6)
     expect([...meetErr].sort((a, b) => a - b)[Math.floor(meetErr.length / 2)]!, 'most are on time (a train that changes its whim after the booking is chased)').toBeLessThan(12)
   }, 120000)
@@ -124,7 +127,7 @@ describe('runners: meeting the scheduled train', () => {
     const st = newTrains(ctx)
     let toTrain = 0, toRunner = 0, toVillage = 0
     const was = st.pass.map((p) => p.loc)
-    run(st, 700, () => {
+    runUntil(st, 700, () => toTrain > 0 && toRunner > 0 && toVillage > 0, () => {
       st.pass.forEach((p, i) => {
         if (p.loc !== was[i]) {
           if (p.loc === 2) toTrain++
@@ -140,11 +143,18 @@ describe('runners: meeting the scheduled train', () => {
   }, 120000)
   it('a person on a train gets off at the village they are bound for, onto that village\'s runner (and only there)', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
-    rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 2
+    rider.loc = 2; rider.tr = 0; rider.dest = 3; rider.at = 3 // (Q303: village 2 became an XS outpost far off the trains' wanderings, no train came within its runner's reach in 700 s; village 3 is reached. Destinations 1, 3 and 4 all arrive)
     let arrivedAt = -1
-    run(st, 700, () => { if (arrivedAt < 0 && rider.loc === 0) arrivedAt = rider.at })
-    expect(arrivedAt).toBe(2)
+    runUntil(st, 700, () => arrivedAt >= 0, () => { if (arrivedAt < 0 && rider.loc === 0) arrivedAt = rider.at })
+    expect(arrivedAt).toBe(3)
   }, 120000)
+  it.skipIf(!SOAK)('SOAK: liveness: a rider bound for the far XS outpost (village 2, off the trains\' wanderings) still gets off there, onto its runner, within 1800 s (measured: about 1300 s at seed 1; a rider is never stuck aboard)', () => {
+    const st = newTrains(ctx), rider = st.pass[1]!
+    rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3
+    let arrivedAt = -1, t = 0
+    while (t < 1800 && arrivedAt < 0) { stepTrains(st, ctx, 1 / 60); t += 1 / 60; if ((rider as { loc: number }).loc === 0) arrivedAt = rider.at }
+    expect(arrivedAt, `still aboard after ${Math.round(t)} s`).toBe(2)
+  }, 300000)
   it('the visible people are finite and stand on a pier, a runner\'s deck, or hop', () => {
     const st = newTrains(ctx)
     let seen = 0

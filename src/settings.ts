@@ -1,6 +1,7 @@
 // Player settings (M2 slice 6, the pause menu): rumble strength (0 % = off; there is no separate on / off switch since 2026-11-14), inverted vertical look, the controls panel shown or hidden, the ship's lanterns (auto / on / off), sound on / off and volume.
 // Saved in localStorage as one JSON entry; every storage call is wrapped like src/mapStore.ts (private windows, blocked storage and
 // full quotas just mean the defaults are used and nothing is saved). encode / decode are pure and tested (test/settings.test.ts).
+import { DEFAULT_LEGEND_SETTING, parseLegendSetting, type LegendSetting } from './sim/mapLegend.ts'
 import { DEFAULT_MINIMAP_MODE, parseMinimapMode, type MinimapMode } from './sim/minimapView.ts'
 import { DEFAULT_AO_MODE, parseAoMode, type AoMode } from './sim/ambientOcclusion.ts'
 import { DEFAULT_QUALITY_MODE, parseQualityMode, type QualityMode } from './sim/quality.ts'
@@ -29,11 +30,13 @@ export interface Settings {
   soundOn: boolean
   /** Sound volume in percent, 0..100 in steps of 10 (default 60; the master gain follows (v / 100)^2). */
   soundVolume: number
+  /** The map screen's legend (Q299): hidden, the marks page or the ground colours page. 'auto' (no choice yet, the default, also for old saved data and junk) shows nothing on a touch device and the marks page elsewhere (src/sim/mapLegend.ts resolveLegend). */
+  mapLegend: LegendSetting
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60 }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, mapLegend: DEFAULT_LEGEND_SETTING }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -68,6 +71,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if ('soundVolume' in r) out.soundVolume = clampVolume(r.soundVolume)
   if ('minimap' in r) out.minimap = parseMinimapMode(r.minimap)
   if ('ambientOcclusion' in r && r.aoV2 === true) out.ambientOcclusion = parseAoMode(r.ambientOcclusion) // (a save without the aoV2 mark keeps the new default 'off')
+  if ('mapLegend' in r) out.mapLegend = parseLegendSetting(r.mapLegend)
   if ('quality' in r) out.quality = parseQualityMode(r.quality)
   if ('shipLanterns' in r) out.shipLanterns = parseLanternMode(r.shipLanterns)
   return out

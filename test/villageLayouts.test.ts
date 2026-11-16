@@ -9,7 +9,7 @@ import type { Deck } from '../src/sim/villageSpots.ts'
 
 const HARBOR: readonly [number, number] = [0, 1]
 const cases: { tag: string; size: SizeClass; shape: Parameters<typeof makeSpec>[1]; along: boolean; mirror: boolean }[] = []
-for (const size of ['S', 'M', 'L', 'XL'] as const) for (const shape of CLASS_TABLE[size].shapes) for (const along of shape === 'rect' ? [false, true] : [false]) for (const mirror of shape === 'ell' ? [false, true] : [false])
+for (const size of ['XS', 'S', 'M', 'L', 'XL'] as const) for (const shape of CLASS_TABLE[size].shapes) for (const along of shape === 'rect' ? [false, true] : [false]) for (const mirror of shape === 'ell' ? [false, true] : [false])
   cases.push({ tag: `${size} ${shape}${along ? ' along' : ''}${mirror ? ' mirror' : ''}`, size, shape, along, mirror })
 
 const build = (c: (typeof cases)[number], s: number): Village => layoutVillage(layoutSeed(s, 1), 0, 0, HARBOR, DOCK_SLOTS, makeSpec(c.size, c.shape, { along: c.along, mirror: c.mirror, houseRoll: ((s * 37) % 10) / 10 }))
@@ -126,5 +126,35 @@ describe('villages of every class and shape (Q300)', () => {
       }
     }
     expect(max).toBeGreaterThan(1.3) // (the real maximum so far: 1.65)
+  })
+
+  it('have walls that close: every edge is covered end to end by wall pieces and by wall colliders, except the gate\'s 4 m (seeds 1-60, every class and shape; Pavel 2026-11-15, Hollow Anchor)', () => {
+    /** The uncovered stretches (m) along the polygon's edges for points (local a, b) that each cover `half` metres either way along their edge; the gate wall's gate gap is returned separately. */
+    const uncovered = (v: Village, pts: [number, number][], half: number): { open: number[]; gate: number[] } => {
+      const out = { open: [] as number[], gate: [] as number[] }
+      v.spec.poly.forEach(([a0, b0], i) => {
+        const [a1, b1] = v.spec.poly[(i + 1) % v.spec.poly.length]!, len = Math.hypot(a1 - a0, b1 - b0), da = (a1 - a0) / len, db = (b1 - b0) / len
+        const onGate = Math.abs(b0 - v.front) < 1e-9 && Math.abs(b1 - v.front) < 1e-9
+        const iv: [number, number][] = []
+        for (const [a, b] of pts) { const t = (a - a0) * da + (b - b0) * db; if (Math.abs(-(a - a0) * db + (b - b0) * da) < 0.05 && t > -3 && t < len + 3) iv.push([t - half, t + half]) }
+        iv.sort((p, q) => p[0] - q[0])
+        let cur = 0
+        for (const [s, e] of iv) { if (s > cur + 0.02) (onGate ? out.gate : out.open).push(s - cur); cur = Math.max(cur, e) }
+        if (len > cur + 0.02) (onGate ? out.gate : out.open).push(len - cur)
+      })
+      return out
+    }
+    for (const c of cases) for (let s = 1; s <= 60; s++) {
+      const v = build(c, s)
+      for (const [what, pts, half] of [
+        ['pieces', v.placements.filter((p) => p.model === 'castle-wall').map((p) => loc(p.x, p.z)), 1],
+        ['colliders', v.colliders.filter((k) => k.kind === 'wall' && k.r === 1.4).map((k) => loc(k.x, k.z)), 1.4],
+      ] as const) {
+        const u = uncovered(v, pts as [number, number][], half)
+        expect(u.open, `${c.tag} seed ${s} ${what}: gaps away from the gate`).toEqual([])
+        expect(u.gate.length, `${c.tag} seed ${s} ${what}: one opening at the gate`).toBe(1)
+        expect(u.gate[0]!, `${c.tag} seed ${s} ${what}: the opening is the gate's width, no more`).toBeLessThanOrEqual(4.05)
+      }
+    }
   })
 })

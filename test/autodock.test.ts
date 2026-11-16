@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockingBerths, dockFrame, lanePoint, newRun, offerDock, pathClear, planDocking, planEnd, planUndocking, stepRun, TRADE_REACH, yieldBlocked, type DockPlan, type PathLeg } from '../src/sim/autodock.ts'
+import { blockingBerths, clearOfShips, dockFrame, feasibilityJob, lanePoint, newRun, offerDock, pathClear, planDocking, planEnd, planUndocking, poseClearOfShips, stepRun, TRADE_REACH, yieldBlocked, type DockPlan, type PathLeg } from '../src/sim/autodock.ts'
 import { chained, type ColliderHash } from '../src/sim/collision.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
@@ -7,6 +7,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { SCENES, sceneByName, sceneStart, sceneTraffic } from '../src/sim/testScenes.ts'
 import { berthClaims } from '../src/sim/traffic.ts'
+import { hullColliders } from '../src/sim/traffic.ts'
 import { speedOf } from '../src/sim/shipPhysics.ts'
 
 const D = TUNING.dock
@@ -88,7 +89,10 @@ describe('planning a docking', () => {
           }
           if (ok < 15) fails.push(`seed ${seed} village ${wv.index} slot ${d.slot}: only ${ok} of 21 start poses plan`)
           const un = planUndocking(f, sw.hash, seed)
-          expect(un.legs[0]!.length, `seed ${seed} v${wv.index} slot ${d.slot}`).toBeGreaterThanOrEqual(D.leadOutMin)
+          expect(un.length, `seed ${seed} v${wv.index} slot ${d.slot}`).toBeGreaterThanOrEqual(D.leadOutMin)
+          const ue = planEnd(un)
+          if (!un.blocked) expect(Math.abs(wrap(ue.heading - (f.moor.heading + Math.PI))), `seed ${seed} v${wv.index} slot ${d.slot}: the undock ends facing out`).toBeLessThan(1e-9)
+          for (const leg of un.legs) expect(pathClear(sw.hash, seed, leg.pose, leg.length), `undock clear seed ${seed} v${wv.index} slot ${d.slot}`).toBe(true)
           if (un.blocked) blockedUndock++
         }
       }
@@ -98,12 +102,56 @@ describe('planning a docking', () => {
     expect(fails.filter((f) => f.includes('only')), fails.slice(0, 20).join('\n')).toEqual([])
     expect(blockedUndock).toBe(0)
   }, 240000)
+  it('the staged feasibility job (the offer\'s availability check, 2 units a frame) gives the same yes / no as planDocking from many poses round the piers, and needs more than one step only when the direct plan fails', () => {
+    const sw = staticWorld(1); let n = 0, multi = 0
+    for (const [vi, wv] of sw.villages.entries()) for (const d of wv.village.docks) {
+      const f = dockFrame(wv.village, vi, d.slot)!
+      for (let k = 0; k < 12; k++) {
+        const a = k * 2.4, r = 5 + (k % 8) * 6, ship = { x: f.moor.x + Math.cos(a) * r, z: f.moor.z + Math.sin(a) * r, heading: k * 0.9, speed: 0 }
+        const job = feasibilityJob(ship, f, sw.hash, 1); let res: boolean | undefined, steps = 0
+        do { res = job.step(2); steps++ } while (res === undefined && steps < 50)
+        expect(res, `pose ${k}`).toBe(typeof planDocking(ship, f, sw.hash, 1) !== 'string')
+        if (steps > 1) multi++; n++
+      }
+    }
+    expect(n).toBeGreaterThan(20); expect(multi, 'some poses need the back-off search').toBeGreaterThan(0)
+  })
   it('a ship already on the moor pose docks at once (no legs)', () => {
     const v = getWorld(1).villages[0]!.village, f = dockFrame(v, 0, 0)!
     const plan = planDocking({ x: f.moor.x + 0.5, z: f.moor.z, heading: f.moor.heading + 0.05, speed: 0 }, f, undefined, 1) as DockPlan
     expect(plan.legs).toHaveLength(0)
     expect(planEnd(plan)).toEqual(f.moor)
   })
+  it('docking is offered and plans at distance 0 and just off the moor, facing out or in (the new game starts at the moor facing out; a reload while docked restores it facing in)', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const sw = staticWorld(seed), v = sw.villages[0]!.village, f = dockFrame(v, 0, 0)!
+      for (const d of [0, 1, 3, 10, 20]) for (const hd of [f.moor.heading, f.moor.heading + Math.PI]) {
+        const plan = planDocking({ x: f.moor.x + f.out[0] * d, z: f.moor.z + f.out[1] * d, heading: hd, speed: 0 }, f, sw.hash, seed)
+        expect(typeof plan, `seed ${seed} ${d} m out, heading ${hd === f.moor.heading ? 'in' : 'out'}`).not.toBe('string')
+        const p = plan as DockPlan
+        expect(planEnd(p).x).toBeCloseTo(f.moor.x, 6); expect(planEnd(p).z).toBeCloseTo(f.moor.z, 6)
+      }
+    }
+  })
+  it('undocking with a trader berthed in every other berth: the plan never sweeps or ends in a ship (blocking berths excepted: those are never held while the player is docked)', () => {
+    let plans = 0, blocked = 0
+    for (let seed = 1; seed <= 20; seed++) {
+      const sw = staticWorld(seed)
+      for (const e of sw.villages) {
+        const v = e.village
+        for (const dk of v.docks) {
+          const f = dockFrame(v, e.index, dk.slot)!, held = new Set(blockingBerths(v, dk.slot))
+          const ships = v.docks.filter((o) => !held.has(o.slot)).flatMap((o) => hullColliders({ x: o.berth.x, z: o.berth.z, heading: o.berth.heading, vx: 0, vz: 0 }, 'cargoA', false))
+          const plan = planUndocking(f, sw.hash, seed, ships); plans++
+          if (plan.blocked) { blocked++; continue }
+          for (const leg of plan.legs) expect(clearOfShips(leg.pose, leg.length, ships), `seed ${seed} village ${e.index} slot ${dk.slot}`).toBe(true)
+          expect(poseClearOfShips(planEnd(plan), ships)).toBe(true)
+        }
+      }
+    }
+    expect(plans).toBeGreaterThan(50)
+    expect(blocked, 'plain back-outs').toBeLessThan(plans)
+  }, 120000)
   it('far away: too long', () => {
     const v = getWorld(1).villages[0]!.village, f = dockFrame(v, 0, 0)!
     expect(planDocking({ x: f.moor.x + 400 * f.out[0], z: f.moor.z + 400 * f.out[1], heading: 0, speed: 0 }, f, undefined, 1)).toBe('tooLong')
@@ -133,16 +181,48 @@ describe('the autopilot', () => {
     const end = r.poses[r.poses.length - 1]!
     expect(Math.hypot(end.x - f.moor.x, end.z - f.moor.z)).toBeLessThan(1e-6)
     expect(Math.abs(wrap(end.heading - f.moor.heading))).toBeLessThan(1e-9)
-    const lim = Math.max(D.accel, 2 * D.decel, D.reverseAccel * 2) / 60 + 1e-9
+    const lim = Math.max(D.accel, 2 * D.decel, D.inAccel * 2) / 60 + 1e-9
     for (let i = 1; i < r.vs.length - 1; i++) {
       if (Math.abs(r.vs[i]! - r.vs[i - 1]!) > lim && r.vs[i - 1]! > 0) { /* a leg change resets to 0: checked below */ if (r.vs[i]! !== 0) throw new Error(`speed jump at tick ${i}: ${r.vs[i - 1]} -> ${r.vs[i]}`) }
-      expect(r.vs[i]!).toBeLessThanOrEqual(Math.max(D.cruise, D.reverseSpeed, 3) + 1e-9)
+      expect(r.vs[i]!).toBeLessThanOrEqual(Math.max(D.cruise, D.inSpeed, 3) + 1e-9)
       const a = r.poses[i - 1]!, b = r.poses[i]!, ds = Math.hypot(b.x - a.x, b.z - a.z)
       expect(Math.abs(wrap(b.heading - a.heading))).toBeLessThanOrEqual(ds / Math.min(...D.turnRadii) * (1 + 1e-3) + 1e-9)
     }
   })
+  it('bow first (Q302, Pavel 2026-11-15): the moor faces IN, the last leg drives in forward (the velocity points toward the village), no stop between the curve and the run, the ship ends still', () => {
+    const sw = sw1(), v = sw.villages[1]!.village, f = dockFrame(v, 1, 0)!
+    expect(Math.abs(wrap(f.moor.heading - (v.docks[0]!.heading + Math.PI)))).toBeLessThan(1e-9)
+    const [fx, fz] = [-Math.sin(f.moor.heading), -Math.cos(f.moor.heading)] // the bow's direction
+    expect(fx * f.out[0] + fz * f.out[1]).toBeLessThan(-0.99) // it faces against the lane's outward direction: into the village
+    const heading = Math.atan2(-(f.moor.x + 45 * f.out[0] - f.moor.x), -(f.moor.z + 45 * f.out[1] - f.moor.z))
+    const plan = planDocking({ x: f.moor.x + 45 * f.out[0], z: f.moor.z + 45 * f.out[1], heading, speed: 3 }, f, sw.hash, 1)
+    if (typeof plan === 'string') throw new Error(plan)
+    expect(plan.legs.map((l) => l.kind)).toEqual(['curve', 'in'])
+    expect(plan.pauseAfter).toEqual([0, 0])
+    const r = runPlan(plan, 3)
+    for (let i = r.poses.length - 400; i < r.poses.length - 1; i++) { // the last metres: moving along the heading, never backwards
+      const a = r.poses[i - 1]!, b = r.poses[i]!, dx = b.x - a.x, dz = b.z - a.z
+      expect(dx * -Math.sin(b.heading) + dz * -Math.cos(b.heading)).toBeGreaterThanOrEqual(-1e-9)
+    }
+    expect(r.vs[r.vs.length - 1]).toBe(0)
+    expect(Math.min(...r.vs.slice(1, -30))).toBeGreaterThan(0) // never stopped on the way (the creep floor)
+  })
+  it('undocking backs straight out along the lane (stern first), pauses, then U-turns beside the lane and ends facing out at outSpeed', () => {
+    const sw = sw1(), v = sw.villages[1]!.village, f = dockFrame(v, 1, 0)!, plan = planUndocking(f, sw.hash, 1)
+    expect(plan.blocked).toBeUndefined()
+    expect(plan.legs.map((l) => l.kind)).toEqual(['reverse', 'curve'])
+    expect(plan.pauseAfter).toEqual([D.turnPause, 0])
+    const r = runPlan(plan, 0)
+    const first = r.poses[Math.floor(r.poses.length * 0.05)]!
+    expect((first.x - f.moor.x) * f.out[0] + (first.z - f.moor.z) * f.out[1]).toBeGreaterThan(0) // moving out while still facing in
+    expect(Math.abs(wrap(first.heading - f.moor.heading))).toBeLessThan(1e-9)
+    const end = r.poses[r.poses.length - 1]!
+    expect(Math.abs(wrap(end.heading - (f.moor.heading + Math.PI)))).toBeLessThan(1e-9)
+    expect(r.run.v).toBe(D.outSpeed)
+    expect(Math.hypot(end.x - f.moor.x, end.z - f.moor.z)).toBeGreaterThan(D.backOut[0]!)
+  })
   it('blocked: the ship stops within 2 s and goes on afterwards; blockedT counts', () => {
-    const leg: PathLeg = { kind: 'out', length: 100, pose: (s) => ({ x: s, z: 0, heading: 0 }), speed: 4, accel: 1.5, decel: 1.2, endSpeed: 0 }
+    const leg: PathLeg = { kind: 'curve', length: 100, pose: (s) => ({ x: s, z: 0, heading: 0 }), speed: 4, accel: 1.5, decel: 1.2, endSpeed: 0 }
     const plan: DockPlan = { frame: dockFrame(getWorld(1).villages[0]!.village, 0, 0)!, legs: [leg], pauseAfter: [0], length: 100 }
     const run = newRun(plan, 0)
     for (let i = 0; i < 300; i++) stepRun(plan, run, 1 / 60, false)
@@ -181,13 +261,13 @@ describe('offering a dock', () => {
     const d2 = v().docks[2]!, near2 = offerDock([{ vi: 0, found: true, village: v() }], { x: d2.x + 2, z: d2.z, vx: 0, vz: 0 }, none)!
     expect(near2.slot).toBe(2)
   })
-  it('too fast above offerSpeed; a claimed blocking berth moves the offer to the next dock (or none)', () => {
+  it('too fast above offerSpeed; a claimed blocking berth moves the offer to the next dock (or taken when all are claimed)', () => {
     expect(offerDock([{ vi: 0, found: true, village: v() }], ship(0, 0, D.offerSpeed + 1), none)!.state).toBe('tooFast')
     const claimed = (): ReadonlySet<number> => new Set([0])
     const o = offerDock([{ vi: 0, found: true, village: v() }], ship(0, 0), claimed)!
     expect(o.slot).not.toBe(0)
     const all = (): ReadonlySet<number> => new Set([0, 1, 2])
-    expect(offerDock([{ vi: 0, found: true, village: v() }], ship(0, 0), all)).toBeUndefined()
+    expect(offerDock([{ vi: 0, found: true, village: v() }], ship(0, 0), all)).toMatchObject({ slot: 0, state: 'taken' }) // (Q302 2026-11-15: the HUD says the dock is in use, not silence)
   })
 })
 

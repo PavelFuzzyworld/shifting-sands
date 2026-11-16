@@ -1,20 +1,20 @@
 // Village variety (Q300): the SPEC of a village (its size class, wall shape, wall polygon, inner towers, house slots, garden size, stall cap, flat pad and path-grid bounds), pure data computed from a class,
-// a shape and a few orientation flags. `layoutVillage` (village.ts) builds the village from a spec; the home village always uses `LEGACY_SPEC` (today's 28 m square, byte for byte), the others get the
+// a shape and a few orientation flags. `layoutVillage` (village.ts) builds the village from a spec; the home village always uses `LEGACY_SPEC` (today's 28 m square, unchanged except the larger 4x2 garden), the others get the
 // specs `assignSpecs` (villagePlacement.ts) draws for them. Pure: no engine, no DOM, no random numbers here (the draws are made by the caller from the named streams 'village:spec' / 'village:spec:<i>').
 //
 // Local frame (as in village.ts): `a` runs across, `b` toward the harbour; the gate is in the wall at b = `front` and the docks, piers and berths all lie beyond it. Every number on the harbour side of the layout
 // is written relative to `front` (the legacy 14), so a bigger village simply pushes its docks out by `front - 14`.
 import { gardenHalfU, gardenHalfW } from './gardens.ts'
 
-export type SizeClass = 'S' | 'M' | 'L' | 'XL'
+export type SizeClass = 'XS' | 'S' | 'M' | 'L' | 'XL'
 export type WallShape = 'square' | 'rect' | 'hex' | 'oct' | 'ell'
-export const SIZE_CLASSES: readonly SizeClass[] = ['S', 'M', 'L', 'XL']
-/** Size names for the map and the docs: hamlet, village, town, city. */
-export const SIZE_NAMES: Record<SizeClass, string> = { S: 'hamlet', M: 'village', L: 'town', XL: 'city' }
+export const SIZE_CLASSES: readonly SizeClass[] = ['XS', 'S', 'M', 'L', 'XL']
+/** Size names for the map and the docs: outpost, hamlet, village, town, city. */
+export const SIZE_NAMES: Record<SizeClass, string> = { XS: 'outpost', S: 'hamlet', M: 'village', L: 'town', XL: 'city' }
 
-/** The village's house icon on the world map is this many times TUNING.map.iconSize (hamlet 1 .. city 1.5), and on the minimap this many px larger (0 .. 3): bigger villages read bigger (Q300). An unknown size (a village from an older caller) draws as a hamlet. */
-export const MAP_ICON_SCALE: Record<SizeClass, number> = { S: 1, M: 1.15, L: 1.3, XL: 1.5 }
-export const MINI_ICON_GROW: Record<SizeClass, number> = { S: 0, M: 1, L: 2, XL: 3 }
+/** The village's house icon on the world map is this many times TUNING.map.iconSize (outpost 0.85, hamlet 1 .. city 1.5), and on the minimap this many px larger (0 .. 3): bigger villages read bigger (Q300). An unknown size (a village from an older caller) draws as a hamlet. */
+export const MAP_ICON_SCALE: Record<SizeClass, number> = { XS: 0.85, S: 1, M: 1.15, L: 1.3, XL: 1.5 }
+export const MINI_ICON_GROW: Record<SizeClass, number> = { XS: 0, S: 0, M: 1, L: 2, XL: 3 }
 export const mapIconScale = (size?: SizeClass): number => MAP_ICON_SCALE[size ?? 'S']
 export const miniIconGrow = (size?: SizeClass): number => MINI_ICON_GROW[size ?? 'S']
 
@@ -61,7 +61,7 @@ export const LEGACY_SPEC: VillageSpec = {
   size: 'S', shape: 'square', legacy: true,
   poly: [[-14, -14], [14, -14], [14, 14], [-14, 14]], corners: LEGACY_CORNERS, front: 14,
   towers: [[0, 0]], walkEnd: 0, plaza: [0, 4], slots: LEGACY_SLOTS, houses: 4,
-  garden: { cols: 3, rows: 2 }, stallCap: 8, padExtra: 0, bounds: { aMin: -20, aMax: 20, bMin: -16, bMax: 32 },
+  garden: { cols: 4, rows: 2 }, stallCap: 8, padExtra: 0, bounds: { aMin: -20, aMax: 20, bMin: -16, bMax: 32 },
 }
 
 /** The pad radius that the berth (front + 22) and the corner towers (+ 8) need, beyond today's 36: used to size `padExtra`. */
@@ -112,22 +112,23 @@ const ellPoly = (h: number, n: number, mirror: boolean): P[] => {
 // ---- the class tables (Q300 plan 3.2) ----
 
 interface ClassRow { shapes: readonly WallShape[]; minHouses: number; maxHouses: number; garden: { cols: number; rows: number }; stallCap: number }
-/** Per size class: the shapes it may take, the house range, the garden's cells and the most stalls. Areas relative to the home village's 28 x 28: S x1.0, M x1.35, L x1.65, XL x2.0. */
+/** Per size class: the shapes it may take, the house range, the garden's cells and the most stalls. Areas relative to the home village's 28 x 28: XS about x0.72 (an outpost: a 24 m square, 2-3 houses, Q303), S x1.0, M x1.35, L x1.65, XL x2.0. */
 export const CLASS_TABLE: Record<SizeClass, ClassRow> = {
-  S: { shapes: ['square', 'hex', 'oct'], minHouses: 4, maxHouses: 6, garden: { cols: 3, rows: 2 }, stallCap: 4 },
-  M: { shapes: ['square', 'rect', 'hex', 'oct'], minHouses: 6, maxHouses: 8, garden: { cols: 4, rows: 2 }, stallCap: 5 },
-  L: { shapes: ['square', 'rect', 'oct', 'ell'], minHouses: 7, maxHouses: 10, garden: { cols: 4, rows: 3 }, stallCap: 6 },
-  XL: { shapes: ['square', 'rect', 'oct', 'ell'], minHouses: 9, maxHouses: 12, garden: { cols: 5, rows: 3 }, stallCap: 8 },
+  XS: { shapes: ['square', 'hex'], minHouses: 2, maxHouses: 3, garden: { cols: 3, rows: 2 }, stallCap: 2 },
+  S: { shapes: ['square', 'hex', 'oct'], minHouses: 4, maxHouses: 6, garden: { cols: 4, rows: 2 }, stallCap: 4 },
+  M: { shapes: ['square', 'rect', 'hex', 'oct'], minHouses: 6, maxHouses: 8, garden: { cols: 5, rows: 2 }, stallCap: 5 },
+  L: { shapes: ['square', 'rect', 'oct', 'ell'], minHouses: 7, maxHouses: 10, garden: { cols: 5, rows: 3 }, stallCap: 6 },
+  XL: { shapes: ['square', 'rect', 'oct', 'ell'], minHouses: 9, maxHouses: 12, garden: { cols: 6, rows: 4 }, stallCap: 8 },
 }
 
 /** The wall polygon of a class and shape. `along`: a rectangle's long axis runs along b (toward the harbour) instead of across; `mirror`: an L's notch is at the right instead of the left. */
 export function polygonOf(size: SizeClass, shape: WallShape, along = false, mirror = false): P[] {
   switch (shape) {
-    case 'square': return squarePoly(...((): [number, number] => { const h = { S: 14, M: 16, L: 18, XL: 20 }[size]; return [h, h] })())
-    case 'rect': { const d = { S: 28, M: 38, L: 46, XL: 56 }[size]; return along ? squarePoly(14, d / 2) : squarePoly(d / 2, 14) } // 28 m the short way
-    case 'hex': return hexPoly({ S: 15, M: 17.5, L: 19, XL: 21 }[size])
-    case 'oct': return octPoly({ S: 15.5, M: 18, L: 20, XL: 22 }[size])
-    case 'ell': return ellPoly({ S: 17, M: 17, L: 19, XL: 21 }[size], { S: 10, M: 10, L: 12, XL: 14 }[size], mirror)
+    case 'square': return squarePoly(...((): [number, number] => { const h = { XS: 12, S: 14, M: 16, L: 18, XL: 20 }[size]; return [h, h] })())
+    case 'rect': { const d = { XS: 28, S: 28, M: 38, L: 46, XL: 56 }[size]; return along ? squarePoly(14, d / 2) : squarePoly(d / 2, 14) } // 28 m the short way
+    case 'hex': return hexPoly({ XS: 12.8, S: 15, M: 17.5, L: 19, XL: 21 }[size])
+    case 'oct': return octPoly({ XS: 15.5, S: 15.5, M: 18, L: 20, XL: 22 }[size])
+    case 'ell': return ellPoly({ XS: 17, S: 17, M: 17, L: 19, XL: 21 }[size], { XS: 10, S: 10, M: 10, L: 12, XL: 14 }[size], mirror)
   }
 }
 
@@ -142,7 +143,7 @@ function towersOf(size: SizeClass, shape: WallShape, along: boolean, front: numb
 
 /** The centred lattice of house slots (pitch 6 m for a hamlet, 6.5 m otherwise): kept when inside the walls by 5.3 m, 5.9 m from every corner, 5.5 m clear of the inner towers, 4.5 m of the plaza, off the walkway column and the gate's approach. Ordered by b descending, then a ascending. */
 function slotsOf(poly: readonly P[], towers: readonly P[], plaza: P, size: SizeClass): P[] {
-  const PA = size === 'S' ? 6 : 6.5, PB = size === 'S' ? 6 : 6.5, INSET = 5.3 // (a deck's 1.75 m half side, 1 m of jitter, 0.3 m porch and 0.7 m clear of a 1.4 m wall circle)
+  const PA = size === 'S' || size === 'XS' ? 6 : 6.5, PB = size === 'S' || size === 'XS' ? 6 : 6.5, INSET = 5.3 // (a deck's 1.75 m half side, 1 m of jitter, 0.3 m porch and 0.7 m clear of a 1.4 m wall circle)
   const as = poly.map((p) => p[0]), bs = poly.map((p) => p[1])
   const lat = (lo: number, hi: number, pitch: number, shift: number): number[] => { const mid = (lo + hi) / 2 + shift * pitch / 2, n = Math.floor((hi - lo - 2 * INSET) / pitch) + 1; return Array.from({ length: Math.max(0, n) }, (_, k) => mid + (k - (n - 1) / 2) * pitch) }
   const tryShift = (sa: number, sb: number): P[] => {
@@ -188,7 +189,7 @@ export function makeSpec(size: SizeClass, shape: WallShape, draws: SpecDraws): V
   const want = row.minHouses + Math.floor(draws.houseRoll * (row.maxHouses - row.minHouses + 1))
   // A bigger garden (M and up) has its site reserved in the lattice: the slot farthest from the plaza that costs the fewest others (the fence's box, the way in from its gate and the house decks round it need room). A hamlet's 4 m garden takes a free slot.
   let gardenAt: P | undefined, left = slots
-  if (size !== 'S') {
+  if (size !== 'S' && size !== 'XS') {
     const H = { cols: row.garden.cols, rows: row.garden.rows }, HU = gardenHalfU(H.cols), HW = gardenHalfW(H.rows)
     for (const strict of [2, 1, 0]) { // the best sites first; if none, the outermost-in-its-row rule goes, then the wall margin
       let bestKey = -Infinity

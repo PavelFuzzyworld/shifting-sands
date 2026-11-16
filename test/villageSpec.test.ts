@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { classCycle } from '../src/sim/villagePlacement.ts'
+import { getWorld } from '../src/sim/world.ts'
 import { CLASS_TABLE, edgeDistance, insideInset, LEGACY_SPEC, makeSpec, mapIconScale, miniIconGrow, polygonArea, type SizeClass } from '../src/sim/villageSpec.ts'
 
 const HOME_AREA = 28 * 28
-const AREA: Record<SizeClass, number> = { S: 1.0, M: 1.35, L: 1.65, XL: 2.0 }
+const AREA: Record<SizeClass, number> = { XS: 0.72, S: 1.0, M: 1.35, L: 1.65, XL: 2.0 }
 
 const all: { size: SizeClass; shape: string; along: boolean; mirror: boolean; spec: ReturnType<typeof makeSpec> }[] = []
-for (const size of ['S', 'M', 'L', 'XL'] as const)
+for (const size of ['XS', 'S', 'M', 'L', 'XL'] as const)
   for (const shape of CLASS_TABLE[size].shapes)
     for (const along of shape === 'rect' ? [false, true] : [false])
       for (const mirror of shape === 'ell' ? [false, true] : [false])
@@ -20,7 +22,7 @@ describe('LEGACY_SPEC (the home village)', () => {
     expect(LEGACY_SPEC.plaza).toEqual([0, 4])
     expect(LEGACY_SPEC.walkEnd).toBe(0)
     expect(LEGACY_SPEC.slots).toEqual([[-8, -8], [8, -8], [-8, 8], [8, 8], [-8, 0], [8, 0], [0, -8], [-4.5, 5]])
-    expect(LEGACY_SPEC.garden).toEqual({ cols: 3, rows: 2 })
+    expect(LEGACY_SPEC.garden).toEqual({ cols: 4, rows: 2 }) // (Q303: was 3 x 2)
     expect(LEGACY_SPEC.padExtra).toBe(0)
     expect(LEGACY_SPEC.bounds).toEqual({ aMin: -20, aMax: 20, bMin: -16, bMax: 32 })
   })
@@ -55,9 +57,9 @@ describe('class x shape specs', () => {
     for (const { spec } of all) {
       const tag = `${spec.size} ${spec.shape}`
       expect(spec.slots.length, tag).toBeGreaterThanOrEqual(spec.houses + 2)
-      expect(spec.houses, tag).toBeGreaterThanOrEqual(4)
+      expect(spec.houses, tag).toBeGreaterThanOrEqual(Math.min(4, CLASS_TABLE[spec.size].minHouses))
       expect(spec.houses, tag).toBeLessThanOrEqual(CLASS_TABLE[spec.size].maxHouses)
-      if (spec.size !== 'S') { expect(spec.gardenAt, tag).toBeDefined(); expect(insideInset(spec.poly, spec.gardenAt![0], spec.gardenAt![1], 5.3), `${tag} garden site`).toBe(true) }
+      if (spec.size !== 'S' && spec.size !== 'XS') { expect(spec.gardenAt, tag).toBeDefined(); expect(insideInset(spec.poly, spec.gardenAt![0], spec.gardenAt![1], 5.3), `${tag} garden site`).toBe(true) }
       for (const [a, b] of spec.slots) {
         expect(insideInset(spec.poly, a, b, 5.3), `${tag} slot ${a},${b}`).toBe(true)
         for (const [ta, tb] of spec.towers) expect(Math.hypot(a - ta, b - tb), `${tag} slot ${a},${b} tower`).toBeGreaterThanOrEqual(5.5)
@@ -104,9 +106,42 @@ describe('class x shape specs', () => {
 
 describe('map icons by class (Q300 slice 4)', () => {
   it('grow with the size class: map x1 / 1.15 / 1.3 / 1.5, minimap +0 / 1 / 2 / 3 px; an unknown size is a hamlet', () => {
-    expect(['S', 'M', 'L', 'XL'].map((c) => mapIconScale(c as SizeClass))).toEqual([1, 1.15, 1.3, 1.5])
-    expect(['S', 'M', 'L', 'XL'].map((c) => miniIconGrow(c as SizeClass))).toEqual([0, 1, 2, 3])
+    expect(['XS', 'S', 'M', 'L', 'XL'].map((c) => mapIconScale(c as SizeClass))).toEqual([0.85, 1, 1.15, 1.3, 1.5])
+    expect(['XS', 'S', 'M', 'L', 'XL'].map((c) => miniIconGrow(c as SizeClass))).toEqual([0, 0, 1, 2, 3])
     expect(mapIconScale(undefined)).toBe(1)
     expect(miniIconGrow(undefined)).toBe(0)
+  })
+})
+
+describe('classCycle (Q303: one village of each size before any repeat)', () => {
+  it('four others are XS, M, L and XL once each (the home is the S), in a seeded order; deterministic per seed; the order varies across seeds', () => {
+    const orders = new Set<string>()
+    for (let seed = 1; seed <= 60; seed++) {
+      const c = classCycle(seed, 4)
+      expect([...c].sort()).toEqual(['L', 'M', 'XL', 'XS'])
+      expect(classCycle(seed, 4)).toEqual(c)
+      orders.add(c.join())
+    }
+    expect(orders.size).toBeGreaterThan(5)
+  })
+  it('more than four: the extra ones are the next round (every class once per round of five); fewer: a prefix', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const c = classCycle(seed, 9)
+      expect(c).toHaveLength(9)
+      expect([...c.slice(4)].sort()).toEqual(['L', 'M', 'S', 'XL', 'XS'])
+      expect(classCycle(seed, 2)).toEqual(c.slice(0, 2))
+    }
+  })
+  it('the world: the home village stays an S and five villages show XS, M, L and XL (a class may step down beside the badlands, so the count is checked over many seeds)', () => {
+    let five = 0, all = 0
+    for (let seed = 1; seed <= 30; seed++) {
+      const vs = getWorld(seed).villages
+      expect(vs[0]!.village.size, `seed ${seed}`).toBe('S')
+      if (vs.length !== 5) continue
+      five++
+      if (['XS', 'M', 'L', 'XL'].every((c) => vs.some((e) => e.village.size === c))) all++
+    }
+    expect(five).toBeGreaterThan(0)
+    expect(all, 'five-village worlds with every size').toBeGreaterThan(0)
   })
 })

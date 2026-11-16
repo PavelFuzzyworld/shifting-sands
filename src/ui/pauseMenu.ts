@@ -1,15 +1,21 @@
-// The pause menu (M2 slice 6), drawn over the dimmed game: a centred column of rows, the selected row highlighted, a footer of controls.
-// Rows and the selection come from src/sim/pauseMenu.ts. Scales with the screen (laid out for 1280 x 720).
-import { Color, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+// The pause menu (M2 slice 6), drawn over the dimmed game, reskinned with the UI toolkit's `kit` theme (Q296 phase 6): a slate-grey panel with a blue title bar,
+// white input rows, the focused row yellow (Reset's confirm red), arrows round a value, a check box for on / off, a slider fill for Sound and Rumble, the Kenney Future font.
+// Rows and the selection come from src/sim/pauseMenu.ts, the inside of a row from src/sim/pauseMenuRows.ts (text shrinks to fit). Scales with the screen (laid out for 1280 x 720).
+import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { menuLayout, menuRow, menuRowsPerCol, type MenuItem, type MenuState } from '../sim/pauseMenu.ts'
+import { menuLayout, menuPanel, menuRow, type MenuItem, type MenuState } from '../sim/pauseMenu.ts'
+import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
 import type { Settings } from '../settings.ts'
 import { qualityLabel } from '../sim/quality.ts'
-import { padGlyphId } from './glyphs.ts'
-import { drawGlyph } from './controlsOverlay.ts'
+import { drawNine, drawPadFooter, drawPanel, drawSprite, drawTextFooter, drawThree, drawUiText, measure, THEMES } from './kit.ts'
 
-const BLACK = new Color(0, 0, 0)
+const kit = THEMES.kit
+/** The panel behind the rows: the kit's white input box tinted slate grey, so the white rows stand out on it; the footer text on it is white. */
+const PANEL_TINT = new Color(0.45, 0.49, 0.56)
+const FOOT_THEME = { ...kit, inkPanel: new Color(1, 1, 1) }
+const ARROW_IDLE = new Color(0.5, 0.54, 0.62)
+const WHITE = new Color(1, 1, 1)
 
 export interface MenuView {
   menu: MenuState
@@ -62,39 +68,62 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
   }
 }
 
+/** Whether a toggle row's value is "on" (the check box is ticked). */
+function toggleOn(item: MenuItem, st: Settings, fullscreen: boolean): boolean {
+  switch (item) {
+    case 'invert': return st.invertY
+    case 'minimapNorth': return st.minimapNorthUp
+    case 'controls': return st.showControls
+    case 'tilt': return st.tiltSteering
+    case 'fullscreen': return fullscreen
+    default: return false
+  }
+}
+/** The slider's fill 0..1 of a level row (Sound reads 0 when switched off). */
+const levelOf = (item: MenuItem, st: Settings): number => (item === 'sound' ? (st.soundOn ? st.soundVolume : 0) : st.rumbleStrength) / 100
+
 export function drawPauseMenu(v: MenuView): void {
   const { w: W, h: H } = v
   const touch = v.touch === true
   const lay = menuLayout(W, H, touch, v.scale ?? 1, v.items.length), compact = lay.cols >= 3
-  const { s, colW, rowH, top } = lay, per = menuRowsPerCol(lay)
+  const { s, colW, rowH, top } = lay
   drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, 0.5), 0, false, true)
-  if (!touch) drawTextScreen('PAUSED', vec2(W / 2, 46 * s), 52 * s, new Color(1, 1, 1), 5 * s, BLACK, 'center')
-  drawRect(vec2(W / 2, top + (per * rowH) / 2 - rowH / 2 - 4 * s), vec2(lay.cols * colW + (lay.cols - 1) * lay.gap + 24 * s, per * rowH + 16 * s), new Color(0.04, 0.05, 0.09, 0.6), 0, false, true)
+  const pad = 14 * s, ps = (touch ? 0.5 : 0.7) * (touch ? (v.scale ?? 1) : s)
+  const footY = top + v.items.length * rowH + 18 * s
+  const panel = menuPanel(lay, W, touch), panelW = panel.w // (the same rectangle the mouse's 'click outside' uses)
+  drawPanel(panel, kit, ps, PANEL_TINT)
+  if (!touch) { // the blue title bar
+    const bar = { x: W / 2 - 150 * s, y: 18 * s, w: 300 * s, h: 40 * s }
+    drawNine(kit.row, bar, bar.h / 64)
+    drawUiText('PAUSED', W / 2, bar.y + bar.h * 0.43, Math.min(26 * s, bar.w * 0.7 / Math.max(1, measure('PAUSED', 1))), WHITE, 'center', Math.max(2, 3 * s), kit.outline)
+  }
   v.items.forEach((item, i) => {
-    const row = menuRow(lay, W, i), cx = row.cx, y = row.cy + 4 * s, sel = i === v.menu.sel
-    const confirming = item === 'reset' && v.menu.confirming
-    if (sel) drawRect(vec2(cx, y - 4 * s), vec2(colW, rowH - 3 * s), confirming ? new Color(0.85, 0.2, 0.15, 0.85) : new Color(1, 0.8, 0.25, 0.9), 0, false, true)
-    const ink = sel ? new Color(0.08, 0.06, 0.02) : new Color(1, 1, 1, 0.92)
-    const stroke = sel ? new Color(0, 0, 0, 0) : BLACK
-    const fs = 22 * s
-    drawTextScreen(menuLabel(item, compact), vec2(cx - colW / 2 + 14 * s, y), fs, confirming ? new Color(1, 1, 1) : ink, sel ? 0 : 3, stroke, 'left')
+    const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = item === 'reset' && v.menu.confirming
+    const gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
+    const sprite = confirming ? kit.rowPressed : sel ? kit.rowFocus : kit.panel
+    drawNine(sprite, rect, rect.h / 64)
+    const deep = confirming || sel // the coloured buttons have a drop shadow at the bottom: text sits above it
+    const cy = rect.y + (rect.h * (deep ? 1 - kit.shadow : 1)) / 2
+    const ink = confirming ? WHITE : sel ? kit.inkFocus : kit.inkInset, outline = confirming ? Math.max(2, 2 * s) : 0
     const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState)
-    if (val) {
-      const adjustable = item !== 'reset' && item !== 'perfReport'
-      drawTextScreen(adjustable && sel ? `<  ${val}  >` : val, vec2(cx + colW / 2 - 14 * s, y), fs, confirming ? new Color(1, 1, 1) : ink, sel ? 0 : 3, stroke, 'right')
+    const kind = rowKind(item), parts = layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, measure)
+    drawUiText(menuLabel(item, compact), rect.x + parts.label.x, cy, parts.label.size, ink, 'left', outline, kit.outline)
+    if (parts.value) drawUiText(val, rect.x + parts.value.x, cy, parts.value.size, ink, parts.value.right ? 'right' : 'center', outline, kit.outline)
+    const at = (r: { x: number; y: number; w: number; h: number }) => ({ x: rect.x + r.x, y: rect.y + r.y - (deep ? rect.h * kit.shadow * 0.5 : 0), w: r.w, h: r.h })
+    const arrowCol = sel ? kit.inkFocus : ARROW_IDLE
+    if (parts.arrowL && parts.arrowR) {
+      for (const [id, a] of [['kit.arrowW', parts.arrowL], ['kit.arrowE', parts.arrowR]] as const) { const r = at(a); drawSprite(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, arrowCol) }
+    }
+    if (parts.check) { const r = at(parts.check); drawSprite(toggleOn(item, v.settings, v.fullscreen === true) ? 'kit.checkOn' : 'kit.checkOff', r.x + r.w / 2, r.y + r.h / 2, r.w, r.h) }
+    if (parts.slider) {
+      const r = at(parts.slider), k = r.h / 16, f = levelOf(item, v.settings)
+      drawThree('kit.slider', r, k)
+      if (f > 0) drawThree('kit.sliderFill', { ...r, w: Math.max(r.h * 1.1, r.w * f) }, k)
     }
   })
   if (touch) return // taps: a row selects and activates it, the left / right half of a value row changes it, the dimmed backdrop above or below the rows resumes
-  // Footer: glyphs with a short label for a pad, the same words as text for the keyboard.
-  const fy = top + v.items.length * rowH + 18 * s
-  if (v.family) {
-    const items: [Parameters<typeof padGlyphId>[1], string][] = [['dpad', 'select / change'], ['south', 'activate'], ['east', 'resume'], ['options', 'resume']]
-    const stepX = 220 * s
-    let x = W / 2 - ((items.length - 1) * stepX) / 2
-    for (const [slot, label] of items) {
-      drawGlyph(padGlyphId(v.family, slot), x - 60 * s, fy, 30 * s, 1)
-      drawTextScreen(label, vec2(x - 38 * s, fy), 17 * s, new Color(1, 1, 1, 0.9), 3, BLACK, 'left')
-      x += stepX
-    }
-  } else drawTextScreen(menuFooter(), vec2(W / 2, fy), 17 * s, new Color(1, 1, 1, 0.9), 3, BLACK, 'center')
+  // Footer inside the panel: glyphs with a short label for a pad, the same words as text for the keyboard; shrunk to the panel so it never spills out.
+  const room = panelW - 2 * pad - 20 * s
+  if (v.family) drawPadFooter([['dpad', 'select / change'], ['south', 'activate'], ['east', 'resume'], ['options', 'resume']], v.family, W / 2, footY, s, FOOT_THEME, room)
+  else drawTextFooter(menuFooter(), W / 2, footY, s, FOOT_THEME, room)
 }

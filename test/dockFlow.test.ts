@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dockFrame, planDocking, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
+import { dockFrame, planDocking, planEnd, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
 import { abortDock, cinematic, interactOffer, kinematic, newDock, savePose, startUndock, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { villageRows } from '../src/sim/villageMenu.ts'
@@ -9,7 +9,7 @@ const D = TUNING.dock, DT = 1 / 60
 const v = getWorld(1).villages[0]!.village, f = dockFrame(v, 0, 0)!
 const rowsFor = (aboard = 0) => villageRows({ name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: aboard, landing: false })
 const out60 = { x: f.moor.x + f.out[0] * 40, z: f.moor.z + f.out[1] * 40 }
-const shipOut = { x: out60.x, z: out60.z, heading: f.moor.heading + Math.PI, speed: 0 }
+const shipOut = { x: out60.x, z: out60.z, heading: f.moor.heading, speed: 0 }
 const offer: DockOffer = { vi: 0, slot: 0, dist: 40, state: 'ok' }
 const inp = (o: Partial<DockInput> = {}): DockInput => ({ offer, holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: rowsFor(), plan: () => planDocking(shipOut, f, undefined, 1), unplan: () => planUndocking(f, undefined, 1), blocked: false, ship: shipOut, dt: DT, ...o })
 /** Steps until `phase` or `n` ticks. */
@@ -87,8 +87,8 @@ describe('dock flow', () => {
     startUndock(s, planUndocking(f, undefined, 1))
     const r2 = stepDock(s, inp({ skip: true }))
     expect(r2.events.map((e) => e.type)).toEqual(['skipped', 'undocked']); expect(s.phase).toBe('idle')
-    const lead = planUndocking(f, undefined, 1).legs[0]!
-    expect(Math.hypot(r2.pose!.x - lead.pose(lead.length).x, r2.pose!.z - lead.pose(lead.length).z)).toBeLessThan(1e-9)
+    const lead = planEnd(planUndocking(f, undefined, 1)) // (the U-turn's end, beside the lane, facing out)
+    expect(Math.hypot(r2.pose!.x - lead.x, r2.pose!.z - lead.z)).toBeLessThan(1e-9)
   })
   it('a blocked autopilot gives up after yieldTimeout (a skipped relocation)', () => {
     const s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true })
@@ -97,13 +97,35 @@ describe('dock flow', () => {
     for (let i = 0; i < (D.yieldTimeout + 3) * 60 && s.phase === 'docking'; i++) for (const e of stepDock(s, inp({ offer: undefined, blocked: true })).events) ev.push(e.type)
     expect(ev).toEqual(['yieldTimeout', 'docked'])
   })
+  it('undocking never teleports into a ship: with the end pose occupied a skip is ignored and the yield timeout starts again; once it is free both work', () => {
+    const s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true }); stepDock(s, inp({ offer: undefined, skip: true }))
+    startUndock(s, planUndocking(f, undefined, 1))
+    const occupied = { endClear: () => false }
+    expect(stepDock(s, inp({ skip: true, ...occupied })).events).toEqual([]); expect(s.phase).toBe('undocking')
+    for (let i = 0; i < (D.yieldTimeout + 3) * 60; i++) stepDock(s, inp({ blocked: true, ...occupied }))
+    expect(s.phase).toBe('undocking')
+    expect(stepDock(s, inp({ skip: true, endClear: () => true })).events.map((e) => e.type)).toEqual(['skipped', 'undocked'])
+    const t = newDock(); stepDock(t, inp()); stepDock(t, inp({ holdDown: true })); until(t, 'docking', { holdDown: true }); stepDock(t, inp({ offer: undefined, skip: true })); startUndock(t, planUndocking(f, undefined, 1))
+    const ev: string[] = []
+    for (let i = 0; i < (D.yieldTimeout + 3) * 60 && t.phase === 'undocking'; i++) for (const e of stepDock(t, inp({ blocked: true })).events) ev.push(e.type)
+    expect(ev).toEqual(['yieldTimeout', 'undocked'])
+  })
+  it('a reload while docked (the moor pose, facing in) offers the dock again: the hold docks at once (no legs) and the Undock row leads to an undocking', () => {
+    const s = newDock(), here = { ...f.moor, speed: 0 }, at = inp({ plan: () => planDocking(here, f, undefined, 1), ship: here })
+    stepDock(s, at); stepDock(s, { ...at, holdDown: true })
+    const ev: string[] = []
+    for (let i = 0; i < D.holdSeconds * 60 + 5 && s.phase !== 'docked'; i++) for (const e of stepDock(s, { ...at, holdDown: true }).events) ev.push(e.type)
+    for (let i = 0; i < 5 && s.phase !== 'docked'; i++) stepDock(s, { ...at, offer: undefined })
+    expect(s.phase).toBe('docked')
+    startUndock(s, planUndocking(f, undefined, 1)); expect(s.phase).toBe('undocking')
+  })
   it('the menu: move over enabled rows, back selects Undock, a pick activates an enabled row only', () => {
     const rows = rowsFor(2), s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true }); stepDock(s, inp({ offer: undefined, skip: true, rows }))
     expect(s.phase).toBe('docked'); expect(s.menu.sel).toBe(0) // someone aboard: Bring travellers home
     stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(3)
     stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(0)
     stepDock(s, inp({ rows, menu: { move: 0, select: false, back: true } })); expect(s.menu.sel).toBe(3)
-    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: 1 } })).events).toEqual([]) // Trade is disabled
+    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: 1 } })).events).toEqual([{ type: 'refused', row: 'trade' }]) // Trade is disabled: nothing happens, the speaker shakes her head (Q327)
     expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: 0 } })).events).toEqual([{ type: 'row', row: 'home' }])
   })
   it('abort from every phase gives idle with nothing left, bars 0', () => {
@@ -119,7 +141,7 @@ describe('dock flow', () => {
     stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true })
     expect(savePose(s, sim)).toMatchObject({ x: f.moor.x, z: f.moor.z, still: true })
     stepDock(s, inp({ offer: undefined, skip: true })); startUndock(s, planUndocking(f, undefined, 1))
-    const p = savePose(s, sim), lead = planUndocking(f, undefined, 1).legs[0]!.pose(planUndocking(f, undefined, 1).length)
+    const p = savePose(s, sim), lead = planEnd(planUndocking(f, undefined, 1))
     expect(p).toMatchObject({ x: lead.x, z: lead.z, still: true })
   })
   it('a gap in the calls changes nothing (paused: the caller does not step)', () => {

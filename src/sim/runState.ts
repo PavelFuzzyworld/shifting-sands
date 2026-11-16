@@ -14,13 +14,33 @@ export interface RunState {
   gear: number
   /** The day clock (TUNING.day.startTime counting up: not wrapped). */
   dayTime: number
+  /** The camera (Q313b, absent in older saves): yaw relative to the ship's heading, pitch, pole length. */
+  camera?: CameraSave
+}
+
+/** The orbit camera as kept across a reload. `yawRel` = camera yaw minus the ship's heading (so it survives however the heading is stored). */
+export interface CameraSave { yawRel: number; pitch: number; distance: number }
+const TAU = Math.PI * 2
+/** Wraps an angle into (-PI, PI]. */
+const wrapPi = (a: number): number => a - TAU * Math.round(a / TAU)
+
+/** The camera to store from the live one: yaw relative to the heading. */
+export function cameraToSave(cam: { yaw: number; pitch: number; distance: number }, heading: number): CameraSave {
+  return { yawRel: wrapPi(cam.yaw - heading), pitch: cam.pitch, distance: cam.distance }
+}
+/** The camera to apply from a save: values clamped into the ranges `lim` (the tuning's pitch and distance limits); undefined when there is nothing usable. */
+export function cameraFromSave(c: CameraSave | undefined, heading: number, lim: { pitchMin: number; pitchMax: number; distanceMin: number; distanceMax: number }): { yaw: number; pitch: number; distance: number } | undefined {
+  if (!c) return undefined
+  return { yaw: heading + c.yawRel, pitch: Math.min(lim.pitchMax, Math.max(lim.pitchMin, c.pitch)), distance: Math.min(lim.distanceMax, Math.max(lim.distanceMin, c.distance)) }
 }
 
 export const runKey = (seed: number): string => `shifting-sands:run:v1:seed${seed}`
 
-export function encodeRun(s: ShipState, dayTime: number): string {
+export function encodeRun(s: ShipState, dayTime: number, camera?: CameraSave): string {
   const r = (v: number): number => Math.round(v * 1000) / 1000
-  return JSON.stringify({ v: 1, x: r(s.x), z: r(s.z), heading: r(s.heading), vx: r(s.vx), vz: r(s.vz), gear: s.gear, dayTime: r(dayTime) })
+  const o: Record<string, unknown> = { v: 1, x: r(s.x), z: r(s.z), heading: r(s.heading), vx: r(s.vx), vz: r(s.vz), gear: s.gear, dayTime: r(dayTime) }
+  if (camera && Number.isFinite(camera.yawRel) && Number.isFinite(camera.pitch) && Number.isFinite(camera.distance)) { o.cy = r(camera.yawRel); o.cp = r(camera.pitch); o.cd = r(camera.distance) }
+  return JSON.stringify(o)
 }
 
 /** The saved run, or undefined for nothing / unreadable / another version / non-finite numbers / a position outside the world (half-size `limit`, m). */
@@ -33,7 +53,9 @@ export function decodeRun(text: string | null, limit: number): RunState | undefi
     const x = n('x'), z = n('z'), heading = n('heading'), vx = n('vx'), vz = n('vz'), gear = n('gear'), dayTime = n('dayTime')
     if (x === undefined || z === undefined || heading === undefined || vx === undefined || vz === undefined || gear === undefined || dayTime === undefined) return undefined
     if (Math.abs(x) > limit || Math.abs(z) > limit || dayTime < 0 || gear < 0 || gear > 4) return undefined
-    return { x, z, heading, vx, vz, gear: Math.round(gear), dayTime }
+    const cy = n('cy'), cp = n('cp'), cd = n('cd') // the camera: all three or none (a save from before Q313b has none; garbage is dropped, the run still loads)
+    const camera = cy !== undefined && cp !== undefined && cd !== undefined && cd > 0 ? { yawRel: wrapPi(cy), pitch: cp, distance: cd } : undefined
+    return { x, z, heading, vx, vz, gear: Math.round(gear), dayTime, camera }
   } catch {
     return undefined
   }

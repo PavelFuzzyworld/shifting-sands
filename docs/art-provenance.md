@@ -175,6 +175,9 @@ Source: `kenney_mini-shop_2.1/Models/GLB format/`, each copied as `shop/<name>.g
 - shop/display-bread.glb
 - shop/hand-truck.glb
 
+## Speaker portraits (renders of CC0 art)
+The images in `public/assets/portraits/` are renders of the CC0 Kenney Mini Characters below (idle, emote-yes and emote-no clips, front view), made by `tools/bake-portraits.mjs` (studio page `tools/portrait-studio.html`). No other source.
+
 ## Kenney Mini Characters (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-characters.txt`.
 Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name>.glb` beside its own `chars/Textures/colormap.png` (rigged, 32 animations). Files used (14), in `public/assets/models/chars/`:
@@ -257,6 +260,65 @@ Source: `kenney_train-kit/Models/GLB format/`, each copied as `train/<name>.glb`
 - train/train-carriage-tank.glb
 - train/train-locomotive-a.glb
 - train/train-locomotive-passenger-a.glb
+
+## Kenney UI Pack - RPG Expansion (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-ui-pack-rpg-expansion.txt`.
+Source: `kenney_ui-pack-rpg-expansion/PNG/`, copied to `public/assets/ui-rpg/`. The in-game menu skin (Q296, `src/ui/uiSprites.ts`, `src/ui/kit.ts`). Files used (29):
+
+- panel_brown.png
+- panelInset_beige.png
+- panelInset_brown.png
+- buttonLong_brown.png
+- buttonLong_beige.png
+- buttonLong_brown_pressed.png
+- buttonLong_grey.png
+- buttonSquare_brown.png
+- buttonSquare_beige.png
+- buttonSquare_brown_pressed.png
+- arrowBeige_right.png
+- buttonRound_brown.png
+- iconCross_beige.png
+- barBack_horizontalLeft.png
+- barBack_horizontalMid.png
+- barBack_horizontalRight.png
+- barRed_horizontalLeft.png
+- barRed_horizontalMid.png
+- barRed_horizontalRight.png
+- barGreen_horizontalLeft.png
+- barGreen_horizontalMid.png
+- barGreen_horizontalRight.png
+- barYellow_horizontalLeft.png
+- barYellow_horizontalMid.png
+- barYellow_horizontalRight.png
+- iconCheck_bronze.png
+- iconCircle_brown.png
+- iconCross_brown.png
+- cursorSword_gold.png
+
+## Kenney UI Pack (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-ui-pack.txt`.
+Source: `kenney_ui-pack/PNG/<Colour>/Default/`, each copied as `ui-kit/<colour>-<name>.png` (the second menu theme, Q296), plus the font `Kenney Future.ttf` in `public/assets/fonts/` (used for menu text only). Files used (13):
+
+- Grey/button_square_depth_flat.png
+- Blue/button_rectangle_depth_flat.png
+- Extra/input_rectangle.png
+- Yellow/button_rectangle_depth_flat.png
+- Red/button_rectangle_depth_flat.png
+- Grey/arrow_basic_w_small.png
+- Grey/arrow_basic_e_small.png
+- Grey/check_square_grey_checkmark.png
+- Grey/check_square_grey.png
+- Grey/slide_horizontal_grey.png
+- Blue/slide_horizontal_color.png
+- Blue/slide_hangle.png
+- Extra/divider.png
+
+Menu sounds, from `kenney_ui-pack/Sounds/` into `public/assets/sounds/` (played by `src/audio/uiSounds.ts` / `engine.ts`):
+
+- tap-a.ogg as ui-move.ogg (and ui-move.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
+- click-a.ogg as ui-select.ogg (and ui-select.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
+- click-b.ogg as ui-back.ogg (and ui-back.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
+- switch-a.ogg as ui-toggle.ogg (and ui-toggle.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (77), in `public/assets/ui/`:
@@ -342,4 +404,4 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 ## Controller line drawings (CC BY 4.0, NOT CC0: attribution required)
 `public/assets/controller-art/padart-{playstation,xbox,nintendo}.png`: "Controller style 5 / 1 / 3" by xUMR (https://opengameart.org/users/xumr), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Copied from the Explodorama project, where they were scaled to 1200 px wide and trimmed (otherwise unchanged); the button positions in `src/input/padLayouts.ts` were measured by eye. Full note: `public/assets/controller-art/LICENSE.txt`. Credit them wherever the game is published (README, itch page).
 
-Terrain, sky, tornado, sand, fog, particles and audio are procedural (no third-party assets).
+Terrain, sky, tornado, sand, fog, particles and the world's sound (wind, engine, scrape, trains) are procedural; the only audio files are the four menu clips above (Kenney, CC0).

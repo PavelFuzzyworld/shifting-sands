@@ -2,8 +2,11 @@
 // villages with their names (the home village is known from the start), the ship as an arrow along its heading, north, a scale
 // bar. Screen-space LittleJS draw calls; the colours come from the cached cell grid (src/sim/mapView.ts), so a frame is a few
 // thousand rect fills at most (only the visible explored cells are drawn). The state and maths live in src/sim.
-import { Color, drawEllipse, drawLine, drawPoly, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
-import { cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
+import { Color, drawLine, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { FOG_RGB, cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
+import { ghostMarkStrength } from '../sim/minimapView.ts'
+import { legendLayout, legendRows, legendTop, type LegendPage, type LegendRect } from '../sim/mapLegend.ts'
+import { drawAboardMark, drawAnimalMark, drawCursorMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { mapIconScale, type SizeClass } from '../sim/villageSpec.ts'
@@ -18,10 +21,9 @@ export interface MapRoute { dashes: readonly (readonly [number, number, number, 
 export interface MapShip { x: number; z: number; heading: number }
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
-const FOG = new Color(0.07, 0.08, 0.1)
-// drawPoly's local y is flipped relative to the screen-space position (y down), as in the wind compass: `P` mirrors y.
-const P = (x: number, y: number) => vec2(x, -y)
+const FOG = new Color(FOG_RGB[0], FOG_RGB[1], FOG_RGB[2])
 
+// NOTE: keep every field of MapArgs (and MinimapArgs in minimap.ts) on its own line: test/mapLegend.test.ts reads the field names from the source text and checks each against MAP_ARG_KINDS (src/sim/mapLegend.ts).
 export interface MapArgs {
   w: number
   h: number
@@ -44,6 +46,14 @@ export interface MapArgs {
   trains?: readonly { x: number; z: number; dx: number; dz: number; kind: 'passenger' | 'cargo' }[]
   /** The explored forest posts (Q289 slice C): a green pennant. */
   forestPosts?: readonly { x: number; z: number }[]
+  /** The herds and big cat groups whose fog cell is explored: the minimap's small dots (both maps show the same marks, 2026-11-15). */
+  animals?: readonly { kind: 'herd' | 'cat'; x: number; z: number }[]
+  /** Trade ships whose route is known (both villages found): an orange arrow along the heading. */
+  traders?: readonly { x: number; z: number; heading: number }[]
+  /** The ghost ship (Q267) while it haunts the night: the minimap's white glow (no rim pointer here: the map shows the whole world). */
+  ghost?: { x: number; z: number; alpha: number }
+  /** The world wind (m/s vector) when wind is on, else undefined: a small blue arrow left of the north arrow. */
+  wind?: { dx: number; dz: number }
   ship: MapShip
   /** The map cursor (a crosshair) and what is under it (lines of text at the left). */
   cursor?: MapCursor
@@ -53,6 +63,8 @@ export interface MapArgs {
   padConnected: boolean
   /** Touch mode: the X button's rect (the north arrow moves below it and the footer names the gestures). */
   closeRect?: { x: number; y: number; w: number; h: number }
+  /** The legend panel (Q299): which page is shown ('off' draws nothing) and which optional rows apply. */
+  legend?: { page: LegendPage; wind: boolean; trainPlan: boolean; /** Touch: canvas px per CSS px (the panel grows with it). */ scale?: number }
 }
 
 export function drawWorldMap(a: MapArgs): void {
@@ -83,26 +95,23 @@ export function drawWorldMap(a: MapArgs): void {
     drawLine(vec2(ax, ay), vec2(bxs, bys), 3, edge, vec2(), 0, false, true)
   })
   // Trade routes between two found villages: dashes 12 m long, 12 m apart (src/sim/routes.ts legDashes).
-  const dash = new Color(1, 1, 1, 0.7)
   for (const r of a.routes ?? [])
     for (const [ax, az, bx, bz] of r.dashes) {
       const [sx0, sy0] = worldToMap(view, w, h, ax, az), [sx1, sy1] = worldToMap(view, w, h, bx, bz)
       if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > w || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue
-      drawLine(vec2(sx0, sy0), vec2(sx1, sy1), 2, dash, vec2(), 0, false, true)
+      drawRouteSample(sx0, sy0, sx1, sy1)
     }
   // The trains' broadcast schedules (Q260, explored trains only): faint dots every 5 s of the next hours; the trains themselves as small rectangles.
-  const dot = new Color(0.25, 0.16, 0.09, 0.7)
   for (const [x, z] of a.rail?.dots ?? []) {
     const [sx, sy] = worldToMap(view, w, h, x, z)
     if (sx < -10 || sy < -10 || sx > w + 10 || sy > h + 10) continue
-    drawEllipse(vec2(sx, sy), vec2(6, 6), dot, 0, 0, undefined, false, true)
+    drawRailDot(sx, sy)
   }
   for (const t of a.trains ?? []) {
     const [sx, sy] = worldToMap(view, w, h, t.x, t.z)
     if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
     const ang = Math.atan2(t.dz, t.dx)
-    drawRect(vec2(sx, sy), vec2(26, 12), BLACK, ang, false, true)
-    drawRect(vec2(sx, sy), vec2(21, 8), t.kind === 'passenger' ? new Color(0.85, 0.78, 0.6) : new Color(0.4, 0.28, 0.18), ang, false, true)
+    drawTrainMark(sx, sy, ang, t.kind)
   }
   // Discovered villages: a little house and the name. Undiscovered ones are not drawn at all.
   for (const v of a.villages) {
@@ -110,67 +119,67 @@ export function drawWorldMap(a: MapArgs): void {
     const icon = TUNING.map.iconSize * mapIconScale(v.size)
     const [sx, sy] = worldToMap(view, w, h, v.cx, v.cz)
     if (sx < -100 || sy < -40 || sx > w + 100 || sy > h + 40) continue
-    drawRect(vec2(sx, sy), vec2(icon + 4, icon + 4), BLACK, 0, false, true)
-    drawRect(vec2(sx, sy + 1), vec2(icon, icon * 0.7), WHITE, 0, false, true)
-    drawPoly([P(-icon * 0.65, -icon * 0.35), P(icon * 0.65, -icon * 0.35), P(0, -icon * 0.95)], new Color(0.9, 0.25, 0.2), 1, BLACK, vec2(sx, sy), 0, false, true)
+    drawVillageIcon(sx, sy, icon)
     drawTextScreen(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
-    if (v.rescue?.aboard) { // one of theirs is on your deck: a little person (head and body) beside the house
-      const px = sx + icon + 10, py = sy - 2
-      drawRect(vec2(px, py + 6), vec2(14, 18), WHITE, 0, false, true)
-      drawRect(vec2(px, py + 6), vec2(10, 14), new Color(1, 0.48, 0.1), 0, false, true)
-      drawEllipse(vec2(px, py - 8), vec2(14, 14), WHITE, 0, 0, undefined, false, true)
-      drawEllipse(vec2(px, py - 8), vec2(9, 9), new Color(1, 0.48, 0.1), 0, 0, undefined, false, true)
-    }
+    if (v.rescue?.aboard) drawAboardMark(sx + icon + 10, sy - 2) // one of theirs is on your deck: a little person (head and body) beside the house
   }
   // Stranded sailors: an orange dot with a white outline.
   for (const p of a.stranded ?? []) {
     const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
     if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
-    drawEllipse(vec2(sx, sy), vec2(20, 20), WHITE, 0, 0, undefined, false, true)
-    drawEllipse(vec2(sx, sy), vec2(13, 13), new Color(1, 0.48, 0.1), 0, 0, undefined, false, true)
+    drawStrandedMark(sx, sy)
   }
   // Rock villages (explored): two stacked terracotta blocks with a dark outline.
   for (const p of a.outcrops ?? []) {
     const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
-    drawRect(vec2(sx, sy + 4), vec2(28, 14), BLACK, 0, false, true)
-    drawRect(vec2(sx, sy + 4), vec2(24, 10), new Color(0.85, 0.54, 0.42), 0, false, true)
-    drawRect(vec2(sx, sy - 6), vec2(18, 10), BLACK, 0, false, true)
-    drawRect(vec2(sx, sy - 6), vec2(14, 6), new Color(0.94, 0.7, 0.58), 0, false, true)
+    drawOutcropMark(sx, sy)
   }
   // Lighthouses (explored): a pale tower with a dark outline, a yellow lamp and short rays.
   for (const p of a.lighthouses ?? []) {
     const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
-    drawRect(vec2(sx, sy + 4), vec2(16, 26), BLACK, 0, false, true)
-    drawRect(vec2(sx, sy + 4), vec2(11, 22), new Color(0.95, 0.92, 0.84), 0, false, true)
-    drawEllipse(vec2(sx, sy - 12), vec2(18, 18), BLACK, 0, 0, undefined, false, true)
-    drawEllipse(vec2(sx, sy - 12), vec2(12, 12), new Color(1, 0.83, 0.29), 0, 0, undefined, false, true)
-    drawRect(vec2(sx - 16, sy - 12), vec2(8, 3), new Color(1, 0.83, 0.29), 0, false, true)
-    drawRect(vec2(sx + 16, sy - 12), vec2(8, 3), new Color(1, 0.83, 0.29), 0, false, true)
+    drawLighthouseMark(sx, sy)
   }
   // Forest posts (explored): a green pennant on a pole with a dark outline.
   for (const p of a.forestPosts ?? []) {
     const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
-    drawRect(vec2(sx - 1, sy), vec2(6, 30), BLACK, 0, false, true)
-    drawRect(vec2(sx - 1, sy), vec2(2.5, 26), new Color(0.74, 0.55, 0.3), 0, false, true)
-    drawPoly([vec2(0, 13), vec2(18, 6), vec2(0, -1)], new Color(0.5, 0.82, 0.44), 2, BLACK, vec2(sx, sy - 13), 0, false, true)
+    drawForestPostMark(sx, sy)
+  }
+  // Moving things, the same marks as the minimap (2026-11-15): herds and big cats, trade ships, the ghost (these are canvas-2D marks, drawn on top of the GL layer; the village names are drawn before them).
+  for (const p of a.animals ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
+    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    drawAnimalMark(sx, sy, p.kind)
+  }
+  for (const t of a.traders ?? []) {
+    const [sx, sy] = worldToMap(view, w, h, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    drawTraderMark(sx, sy, t.heading)
+  }
+  const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // fades with the ghost, gone while it is invisible (as on the minimap)
+  if (a.ghost && gk > 0) {
+    const [sx, sy] = worldToMap(view, w, h, a.ghost.x, a.ghost.z)
+    if (sx > -40 && sy > -40 && sx < w + 40 && sy < h + 40) drawGhostMark(sx, sy, performance.now() / 1000, gk)
   }
   // The ship: an arrow along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too).
   const [shx, shy] = worldToMap(view, w, h, a.ship.x, a.ship.z)
   if (shx > -40 && shy > -40 && shx < w + 40 && shy < h + 40) {
-    const dx = -Math.sin(a.ship.heading), dy = -Math.cos(a.ship.heading), nx = -dy, ny = dx
-    const pt = (f: number, side: number) => P(dx * f + nx * side, dy * f + ny * side)
-    drawPoly([pt(15, 0), pt(-10, 9), pt(-5, 0), pt(-10, -9)], new Color(1, 0.9, 0.25), 2, BLACK, vec2(shx, shy), 0, false, true)
+    drawShipArrow(shx, shy, a.ship.heading)
   }
   // North: an arrow and N at the top right; and a scale bar bottom left.
   const nxp = w - 70, nyp = a.closeRect ? Math.max(110, a.closeRect.y + a.closeRect.h + 72) : 110
-  drawPoly([P(0, -18), P(10, 14), P(0, 6), P(-10, 14)], WHITE, 2, BLACK, vec2(nxp, nyp), 0, false, true)
-  drawTextScreen('N', vec2(nxp, nyp - 38), 30, WHITE, 3, BLACK, 'center')
   const bar = 200 * s
-  drawLine(vec2(w - 40 - bar, h - 90), vec2(w - 40, h - 90), 5, WHITE, vec2(), 0, false, true) // bottom right (the cursor readout is at the top left)
-  drawTextScreen('200 m', vec2(w - 40 - bar / 2, h - 70), 18, WHITE, 3, BLACK, 'center')
+  const legendList = a.legend && a.legend.page !== 'off' ? legendRows(a.legend.page, a.legend) : [] // (once a frame)
+  const L = a.legend && a.legend.page !== 'off' ? legendLayout(w, h, legendList.length, legendTop(a.closeRect), a.legend.scale) : undefined
+  const hitsLegend = (r: LegendRect): boolean => !!L && r.x < L.rect.x + L.rect.w && r.x + r.w > L.rect.x && r.y < L.rect.y + L.rect.h && r.y + r.h > L.rect.y // (the legend panel wins over the N arrow and the scale bar)
+  if (!hitsLegend({ x: nxp - 24, y: nyp - 58, w: 48, h: 78 })) drawNorthArrow(nxp, nyp)
+  if (a.wind && !hitsLegend({ x: nxp - 76, y: nyp - 40, w: 40, h: 40 })) drawWindMark(nxp - 56, nyp - 20, a.wind.dx, a.wind.dz) // (only when wind is on)
+  if (!hitsLegend({ x: w - 40 - bar - 30, y: h - 100, w: bar + 60, h: 42 })) {
+    drawLine(vec2(w - 40 - bar, h - 90), vec2(w - 40, h - 90), 5, WHITE, vec2(), 0, false, true) // bottom right (the cursor readout is at the top left)
+    drawTextScreen('200 m', vec2(w - 40 - bar / 2, h - 70), 18, WHITE, 3, BLACK, 'center')
+  }
   const pct = Math.round(100 * exploredCount(ex) / (ex.n * ex.n))
   drawTextScreen('WORLD MAP', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
   drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
@@ -179,28 +188,46 @@ export function drawWorldMap(a: MapArgs): void {
   foot.forEach((t, i) => drawTextScreen(t, vec2(w / 2, h - 28 - (foot.length - 1 - i) * 26), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center', undefined, undefined, w - 24))
   // The waypoint: a cyan diamond on a pole (drawn over the other marks), then the cursor on top of everything.
   if (a.waypoint) {
-    const [wx, wy] = worldToMap(view, w, h, a.waypoint.x, a.waypoint.z), cy = new Color(0.25, 1, 0.8)
-    if (wx > -30 && wy > -30 && wx < w + 30 && wy < h + 30) {
-      drawRect(vec2(wx, wy - 9), vec2(5, 30), BLACK, 0, false, true)
-      drawRect(vec2(wx, wy - 9), vec2(2, 26), cy, 0, false, true)
-      drawPoly([P(0, 11), P(10, 0), P(0, -11), P(-10, 0)], cy, 2, BLACK, vec2(wx, wy - 26), 0, false, true)
-    }
+    const [wx, wy] = worldToMap(view, w, h, a.waypoint.x, a.waypoint.z)
+    if (wx > -30 && wy > -30 && wx < w + 30 && wy < h + 30) drawWaypointMark(wx, wy)
   }
   if (a.cursor) {
     const [cx, cy] = worldToMap(view, w, h, a.cursor.x, a.cursor.z)
-    const clear = new Color(0, 0, 0, 0)
-    drawEllipse(vec2(cx, cy), vec2(34, 34), clear, 0, 7, BLACK, false, true)
-    drawEllipse(vec2(cx, cy), vec2(34, 34), clear, 0, 3, WHITE, false, true)
-    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
-      drawRect(vec2(cx + dx * 28, cy + dy * 28), vec2(dx ? 20 : 7, dy ? 20 : 7), BLACK, 0, false, true)
-      drawRect(vec2(cx + dx * 28, cy + dy * 28), vec2(dx ? 18 : 3, dy ? 18 : 3), WHITE, 0, false, true)
-    }
-    drawEllipse(vec2(cx, cy), vec2(9, 9), BLACK, 0, 0, undefined, false, true)
-    drawEllipse(vec2(cx, cy), vec2(5, 5), WHITE, 0, 0, undefined, false, true)
+    drawCursorMark(cx, cy)
   }
   if (a.readout) {
     const lines = [a.readout.coord, a.readout.fromShip, a.readout.village, a.readout.waypoint].filter(Boolean)
     const k = h < 500 ? 0.8 : 1 // a short (phone) screen: smaller, closer lines
     lines.forEach((t, i) => drawTextScreen(t, vec2(24, (h < 500 ? 172 : 182) + i * 26 * k), (i === 0 ? 24 : 20) * k, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 3, BLACK, 'left'))
   }
+  if (L && a.legend) drawLegend(a, L, a.legend, legendList)
+}
+
+/** Splits a label into at most two lines at the space nearest its middle when it would not fit `avail` px on one line (about 0.52 em per character). */
+function wrapLabel(t: string, size: number, avail: number): string[] {
+  if (t.length * size * 0.52 <= avail) return [t]
+  const mid = t.length / 2
+  let best = -1
+  for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i
+  return best < 0 ? [t] : [t.slice(0, best), t.slice(best + 1)]
+}
+
+/** The legend panel (Q299): a dark box at the top right with a header, the page's rows (symbol + label, column by column) and a hint naming the button that turns the page. */
+function drawLegend(a: MapArgs, L: ReturnType<typeof legendLayout>, o: NonNullable<MapArgs['legend']>, rows: ReturnType<typeof legendRows>): void {
+  const { rect: r, short } = L, k = (short ? 0.55 : 0.7) * L.scale, now = performance.now() / 1000
+  drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w + 2, r.h + 2), new Color(1, 1, 1, 0.5), 0, false, true)
+  drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), new Color(0.03, 0.04, 0.06, 0.82), 0, false, true)
+  const hs = (short ? 14 : 18) * L.scale, ts = (short ? 12 : 16) * L.scale
+  drawTextScreen(o.page === 'marks' ? 'LEGEND: marks (1 of 2)' : 'LEGEND: ground colours (2 of 2)', vec2(r.x + 10, r.y + L.header / 2), hs, WHITE, 3, BLACK, 'left')
+  const btn = a.closeRect ? 'LEGEND button' : a.padConnected ? 'Triangle' : 'L'
+  drawTextScreen(`${btn}: next page, then hide`, vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(1, 1, 1, 0.8), 2, BLACK, 'left')
+  const colX0 = r.x + 8
+  rows.forEach((e, i) => {
+    const col = Math.floor(i / L.rows), row = i % L.rows
+    const x = colX0 + col * L.colW, y = r.y + L.header + row * L.rowH + L.rowH / 2
+    if (e.page === 'ground' && e.rgb) drawGroundSwatch(e.rgb, x + L.symW / 2, y, k)
+    else drawMarkSymbol(e.id as Parameters<typeof drawMarkSymbol>[0], x + L.symW / 2, y, k, now)
+    const lines = wrapLabel(e.label, ts, L.colW - L.symW - 10), sz = lines.length > 1 ? ts * 0.84 : ts
+    lines.forEach((t, j) => drawTextScreen(t, vec2(x + L.symW + 4, y + (j - (lines.length - 1) / 2) * sz * 1.05), sz, WHITE, 2, BLACK, 'left', undefined, undefined, L.colW - L.symW - 6))
+  })
 }

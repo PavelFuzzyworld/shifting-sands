@@ -47,7 +47,7 @@ describe('sand fish', () => {
     expect(spawnSchool(st, { x: 0, z: 0, vx: 0, vz: -10 }, 60, 0.5).fish.length).toBeGreaterThanOrEqual(3)
     expect(spawnSchool(newSchoolState(SEED), { x: 0, z: 0, vx: 0, vz: -10 }, 60, 0.01).fish.length).toBe(3)
   })
-  it('fish stay within 40 m of the ship while it sails and race alongside the bow', () => {
+  it('fish trail the ship loosely, within 60 m, while it sails', () => {
     const st = newSchoolState(SEED)
     sail(st, 5, 12)
     expect(st.school).toBeDefined()
@@ -55,7 +55,7 @@ describe('sand fish', () => {
     const ship = sail(st, 20, 12, { x: spot.x, z: spot.z - 60 }, (s) => { for (const f of st.school?.fish ?? []) worst = Math.max(worst, Math.hypot(f.x - s.x, f.z - s.z)) })
     expect(st.school).toBeDefined()
     expect(worst).toBeLessThan(120) // (the first seconds catch up from the spawn point)
-    for (const f of st.school!.fish) expect(Math.hypot(f.x - ship.x, f.z - ship.z)).toBeLessThan(40)
+    for (const f of st.school!.fish) expect(Math.hypot(f.x - ship.x, f.z - ship.z)).toBeLessThan(60)
   })
   it('circles a slow ship at 14-24 m, and leaves after fishLeave s slower than fishSlow', () => {
     const st = newSchoolState(SEED)
@@ -99,9 +99,9 @@ describe('sand fish', () => {
     const a = newSchoolState(SEED), b = newSchoolState(SEED)
     sail(a, 12, 10); sail(b, 12, 10)
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
-    const before = JSON.stringify(a)
+    const before = JSON.stringify(a.school) // (the leap events of the last step are cleared by any step, a frozen one included)
     stepSchool(a, { x: spot.x, z: spot.z, vx: 0, vz: -10 }, SEED, 0)
-    expect(JSON.stringify(a)).toBe(before)
+    expect(JSON.stringify(a.school)).toBe(before)
     expect(fishPoses(undefined, SEED)).toEqual([])
   })
   it('never enters a solid: a big rock in the way is steered round', () => {
@@ -120,5 +120,64 @@ describe('sand fish', () => {
       for (const f of st.school?.fish ?? []) if (solid(f.x, f.z)) inside++
     }
     expect(inside).toBe(0)
+  })
+
+  describe('each fish is its own animal (boids, slow propagation)', () => {
+    /** A school that has sailed 25 s at 12 m/s; returns it, its twin (a deep copy) and the ship. */
+    const settled = (): { st: SchoolState; ship: { x: number; z: number; vx: number; vz: number } } => {
+      const st = newSchoolState(SEED), ship = { x: spot.x, z: spot.z, vx: 0, vz: -12 }
+      for (let i = 0; i < 60 * 30; i++) { ship.z += ship.vz / 60; stepSchool(st, ship, SEED, 1 / 60) }
+      expect(st.school).toBeDefined()
+      return { st, ship }
+    }
+    it('every fish has its own personality, speed and place', () => {
+      const { st } = settled(), fish = st.school!.fish
+      const spread = (k: (f: (typeof fish)[number]) => number): number => Math.max(...fish.map(k)) - Math.min(...fish.map(k))
+      expect(spread((f) => f.delay)).toBeGreaterThan(0.3)
+      for (const f of fish) { expect(f.delay).toBeGreaterThanOrEqual(TUNING.animals.fishDelay[0]); expect(f.delay).toBeLessThanOrEqual(TUNING.animals.fishDelay[1]) }
+      expect(spread((f) => f.size)).toBeGreaterThan(0.05)
+      expect(spread((f) => f.cruise)).toBeGreaterThan(0.1)
+      expect(spread((f) => f.speed)).toBeGreaterThan(0.8) // (they overtake and drop back)
+      const mean = fish.reduce((a, f) => a + f.speed, 0) / fish.length, sd = Math.sqrt(fish.reduce((a, f) => a + (f.speed - mean) ** 2, 0) / fish.length)
+      expect(sd).toBeGreaterThan(0.3)
+      expect(new Set(fish.map((f) => f.heading.toFixed(4))).size).toBe(fish.length)
+    })
+    it('a veer of the ship ripples through the school: the farthest fish reacts well after the nearest', () => {
+      const { st, ship } = settled()
+      const twin = JSON.parse(JSON.stringify(st)) as SchoolState, tship = { ...ship }
+      const dist = st.school!.fish.map((f) => Math.hypot(f.x - ship.x, f.z - ship.z)), react = st.school!.fish.map(() => -1)
+      ship.vx = -12; ship.vz = 0
+      for (let i = 0; i < 60 * 8; i++) {
+        ship.x += ship.vx / 60; ship.z += ship.vz / 60; stepSchool(st, ship, SEED, 1 / 60)
+        tship.x += tship.vx / 60; tship.z += tship.vz / 60; stepSchool(twin, tship, SEED, 1 / 60)
+        st.school!.fish.forEach((f, k) => { const g = twin.school!.fish[k]!; if (react[k]! < 0 && Math.hypot(f.vx - g.vx, f.vz - g.vz) > 1) react[k] = (i + 1) / 60 })
+      }
+      for (const r of react) expect(r).toBeGreaterThan(0.2) // (nobody reacts at once)
+      const order = react.map((r, k) => ({ r, d: dist[k]! })).sort((a, b) => a.d - b.d)
+      const near = order[0]!, far = order[order.length - 1]!
+      expect(far.r - near.r).toBeGreaterThan(0.3)
+      expect(Math.max(...react) - Math.min(...react)).toBeGreaterThan(0.3)
+      expect(react.every((r) => r > 0)).toBe(true) // (all of them react in the end)
+    })
+    it('no two fish overlap, nobody jumps more than the top speed in a tick, the school stays together', () => {
+      const st = newSchoolState(SEED), ship = { x: spot.x, z: spot.z, vx: 0, vz: -12 }
+      let prev: { x: number; z: number }[] | undefined, prevSchool: unknown, minGap = 1e9, worstStep = 0, widest = 0
+      for (let i = 0; i < 60 * 60; i++) {
+        if (i === 60 * 30) { ship.vx = 9; ship.vz = -9 } // (a sharp turn half way)
+        ship.x += ship.vx / 60; ship.z += ship.vz / 60; stepSchool(st, ship, SEED, 1 / 60)
+        const fish = st.school?.fish
+        if (!fish) { prev = undefined; continue }
+        if (st.school !== prevSchool) { prev = undefined; prevSchool = st.school }
+        if (prev && prev.length === fish.length) fish.forEach((f, k) => { worstStep = Math.max(worstStep, Math.hypot(f.x - prev![k]!.x, f.z - prev![k]!.z) * 60) })
+        prev = fish.map((f) => ({ x: f.x, z: f.z }))
+        if (i > 60 * 8) for (let a = 0; a < fish.length; a++) for (let b = a + 1; b < fish.length; b++) {
+          minGap = Math.min(minGap, Math.hypot(fish[a]!.x - fish[b]!.x, fish[a]!.z - fish[b]!.z))
+          widest = Math.max(widest, Math.hypot(fish[a]!.x - fish[b]!.x, fish[a]!.z - fish[b]!.z))
+        }
+      }
+      expect(minGap).toBeGreaterThan(1.2)
+      expect(widest).toBeLessThan(90)
+      expect(worstStep).toBeLessThan(12 * 1.5 + 6 + 3) // m/s: the ship's speed x the fastest cruise factor + 6, no teleports
+    })
   })
 })

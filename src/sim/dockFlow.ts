@@ -3,7 +3,7 @@
 // Releasing Interact while holding goes back to the prompt; the offer going away (too fast, out of range, the dock taken) cancels the hold. Skip jumps to the end of a
 // cinematic (a declared relocation). A scene change, Reset everything or a teleport calls `abortDock` (idle at once, the pose untouched). From docking start until the
 // undocking ends the ship is kinematic: the game does not run the ship physics, it writes the pose this returns.
-import { newRun, planEnd, stepRun, type DockFrame, type DockOffer, type DockPlan, type PathRun, type PlanFail } from './autodock.ts'
+import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type DockOffer, type DockPlan, type PathRun, type PlanFail } from './autodock.ts'
 import { TUNING } from './tuning.ts'
 import { firstEnabled, moveSel, type VillageRow } from './villageMenu.ts'
 
@@ -37,6 +37,8 @@ export interface DockInput {
   rows: readonly VillageRow[]
   plan: () => DockPlan | PlanFail
   unplan: () => DockPlan
+  /** Undocking only: is the ship's hull clear of other ships at this pose? A skip or a yield timeout moves the ship to the end pose at once, so it waits while a ship lies there (omitted: always clear). */
+  endClear?: (pose: { x: number; z: number; heading: number }) => boolean
   blocked: boolean
   ship: { x: number; z: number; heading: number; speed: number }
   dt: number
@@ -44,7 +46,7 @@ export interface DockInput {
 export type DockEvent =
   | { type: 'holdStart' } | { type: 'holdCancel' } | { type: 'planFail'; why: PlanFail }
   | { type: 'dockStart'; vi: number; slot: number } | { type: 'docked'; vi: number; slot: number }
-  | { type: 'row'; row: VillageRow['id'] } | { type: 'undockStart' } | { type: 'undocked'; vx: number; vz: number }
+  | { type: 'row'; row: VillageRow['id'] } | { type: 'refused'; row: VillageRow['id'] } | { type: 'undockStart' } | { type: 'undocked'; vx: number; vz: number }
   | { type: 'skipped' } | { type: 'yieldTimeout' }
 export interface DockPose { x: number; z: number; heading: number; vx: number; vz: number }
 
@@ -134,6 +136,7 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
         const k = m.pick !== undefined ? m.pick : s.menu.sel, row = i.rows[k]
         if (m.pick !== undefined && row) s.menu.sel = k
         if (row?.enabled) ev.push({ type: 'row', row: row.id })
+        else if (row) ev.push({ type: 'refused', row: row.id }) // a disabled row was chosen: the speaker shakes her head (Q327)
       }
       break
     }
@@ -141,10 +144,11 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
       const plan = s.plan!, run = s.run!, last = plan.legs[plan.legs.length - 1]
       const [hx, hz] = plan.frame.out, sp = last?.endSpeed ?? 0
       const finish = (e: { x: number; z: number; heading: number }): void => { pose = { ...e, vx: hx * sp, vz: hz * sp }; ev.push({ type: 'undocked', vx: hx * sp, vz: hz * sp }); s.phase = 'idle'; s.plan = undefined; s.run = undefined; s.latch = true; s.hold = 0; s.vi = s.slot = -1 }
-      if (i.skip) { ev.push({ type: 'skipped' }); finish(planEnd(plan)); break }
+      const endFree = (): boolean => !i.endClear || i.endClear(planEnd(plan)) // (never teleport into a ship's hull: the skip is ignored and the timeout starts again)
+      if (i.skip && endFree()) { ev.push({ type: 'skipped' }); finish(planEnd(plan)); break }
       const r = stepRun(plan, run, i.dt, i.blocked)
       pose = { ...r.pose, vx: r.vx, vz: r.vz }
-      if (i.blocked && run.blockedT >= D.yieldTimeout) { ev.push({ type: 'yieldTimeout' }); finish(planEnd(plan)) }
+      if (i.blocked && run.blockedT >= D.yieldTimeout) { if (endFree()) { ev.push({ type: 'yieldTimeout' }); finish(planEnd(plan)) } else run.blockedT = 0 }
       else if (r.done) finish(r.pose)
       break
     }
@@ -154,11 +158,11 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
   return pose ? { pose, events: ev } : { events: ev }
 }
 
-export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: 'ok' | 'tooFast'; count?: number } | undefined
-/** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats bringing a traveller home (each with its 'tooFast' variant). */
-export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: 'ok' | 'tooFast' } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined): InteractOffer {
+export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | undefined
+/** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats bringing a traveller home (each with its 'tooFast' variant). A dock that is only 'taken' (every dock in use) gives way to bringing a traveller home, which is what that tap is for. */
+export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined): InteractOffer {
   if (board) return { kind: 'board', state: board }
-  if (dock) return { kind: 'dock', state: dock.state }
+  if (dock && !(dock.state === 'taken' && land)) return { kind: 'dock', state: dock.state }
   if (land) return { kind: 'land', state: land.state, count: land.count }
   return undefined
 }

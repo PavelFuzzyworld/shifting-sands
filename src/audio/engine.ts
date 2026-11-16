@@ -1,8 +1,9 @@
-// Audio v1 (Q195): the WebAudio side. Procedural only (no sound files): a shared noise buffer feeds wind, sand hiss and scrape voices; thumps and
-// crunches are one-shot nodes. The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
+// Audio v1 (Q195): the WebAudio side. The world is procedural: a shared noise buffer feeds wind, sand hiss and scrape voices; thumps and
+// crunches are one-shot nodes; only the menu clicks (Q296) are files (Kenney UI Pack .ogg, src/audio/uiSounds.ts). The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
 // first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
 import { TUNING } from '../sim/tuning.ts'
 import type { AudioMix, ThumpEvent } from './mix.ts'
+import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
 
 export type AudioState = 'locked' | 'running' | 'off'
 export interface AudioOut {
@@ -14,6 +15,10 @@ export interface AudioOut {
   update(mix: AudioMix): void
   thump(t: ThumpEvent): void
   crunch(gain: number): void
+  /** Menu clip gain 0..1 (src/audio/uiSounds.ts uiGain): its own bus, so it stays up while the game is paused (the world's master is 0 then). */
+  setUi(g: number): void
+  /** Plays a menu clip (a file name from UI_CLIP) once it has decoded; silent before the first gesture, while locked, or when the gain is 0. */
+  ui(clip: string): void
   suspend(): void
   resume(): void
 }
@@ -26,13 +31,15 @@ interface Voices {
   train: { gain: GainNode; filter: BiquadFilterNode }
 }
 
-export function createAudio(): AudioOut {
+export function createAudio(base = './'): AudioOut {
   let ctx: AudioContext | undefined
   let master: GainNode | undefined
   let noise: AudioBuffer | undefined
   let v: Voices | undefined
   let unavailable = typeof AudioContext === 'undefined' && typeof (globalThis as { webkitAudioContext?: unknown }).webkitAudioContext === 'undefined'
-  let wantMaster = 0
+  let wantMaster = 0, wantUi = 0
+  let uiBus: GainNode | undefined
+  const clips = new Map<string, AudioBuffer>() // decoded once, after the first gesture (the context exists then)
 
   const loopNoise = (c: AudioContext, rate: number): AudioBufferSourceNode => {
     const src = c.createBufferSource()
@@ -54,6 +61,9 @@ export function createAudio(): AudioOut {
     master.gain.value = wantMaster
     const comp = c.createDynamicsCompressor()
     master.connect(comp)
+    uiBus = c.createGain()
+    uiBus.gain.value = wantUi
+    uiBus.connect(comp)
     comp.connect(c.destination)
     noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
     const d = noise.getChannelData(0)
@@ -76,6 +86,15 @@ export function createAudio(): AudioOut {
     v = { wind, hiss, scrape, engine, train }
   }
 
+  /** Fetches and decodes the menu clips (best effort: a failure leaves that clip silent). */
+  const loadClips = (c: AudioContext): void => {
+    for (const f of UI_SOUNDS.map((k) => UI_CLIP[k])) {
+      const load = (name: string): Promise<AudioBuffer> => fetch(`${base}assets/sounds/${name}`).then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer() }).then((b) => c.decodeAudioData(b))
+      // Ogg Vorbis first; an older iOS Safari cannot decode it, so the same clip as AAC in an .m4a (decisions.md, "UI clips")
+      void load(f).catch(() => load(f.replace(/\.ogg$/, '.m4a'))).then((d) => { clips.set(f, d) }).catch(() => {})
+    }
+  }
+
   const burst = (c: AudioContext, ms: number, type: BiquadFilterType, freq: number, q: number, gain: number): void => {
     const src = c.createBufferSource(), f = filter(c, type, freq, q), g = c.createGain()
     src.buffer = noise!
@@ -95,6 +114,7 @@ export function createAudio(): AudioOut {
           const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
           ctx = new Ctor({ latencyHint: 'interactive' })
           build(ctx)
+          loadClips(ctx)
           const s = ctx.createBufferSource() // the iOS unlock trick: play one silent sample inside the gesture
           s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
           s.connect(ctx.destination); s.start()
@@ -106,6 +126,19 @@ export function createAudio(): AudioOut {
     setMaster(g) {
       wantMaster = g
       if (ctx && master) master.gain.setTargetAtTime(g, ctx.currentTime, 0.05)
+    },
+    setUi(g) {
+      wantUi = g
+      if (ctx && uiBus) uiBus.gain.setTargetAtTime(g, ctx.currentTime, 0.02)
+    },
+    ui(clip) {
+      const buf = clips.get(clip)
+      if (!ctx || !uiBus || !buf || ctx.state !== 'running' || wantUi <= 0) return
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      src.connect(uiBus)
+      src.onended = () => src.disconnect()
+      src.start()
     },
     update(m) {
       if (!ctx || !v || ctx.state !== 'running') return

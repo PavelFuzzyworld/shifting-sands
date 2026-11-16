@@ -7,14 +7,15 @@ import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.
 import { decodeWeather, encodeWeather, weatherKey, type Weather } from './sim/dust.ts'
 import { decodeTrains, encodeTrains, trainsKey, type TrainsState } from './sim/trains.ts'
 import type { TrainCtx } from './sim/trainWorld.ts'
-import { decodeRun, encodeRun, runKey, type RunState } from './sim/runState.ts'
+import { decodeRun, encodeRun, runKey, type CameraSave, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
 import { decodeRescue, emptyRescue, encodeRescue, rescueKeyV2, rescuedKey, type RescueState } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
-import { decodeTrails, encodeTrails, trailsKey } from './sim/sandTrailSave.ts'
+import { decodeTrails, encodeTrails, trailsKey, trailsKeyV1, TRAILS_PREFIXES } from './sim/sandTrailSave.ts'
 import type { TrailChunk, Trails } from './sim/sandTrails.ts'
 import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './sim/waypoint.ts'
 import { TUNING } from './sim/tuning.ts'
+import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
 
 export function loadProgress(seed: number, villageCount: number): Progress | undefined {
@@ -98,9 +99,9 @@ export function loadRun(seed: number, limit: number): RunState | undefined {
   }
 }
 
-export function saveRun(seed: number, ship: ShipState, dayTime: number): boolean {
+export function saveRun(seed: number, ship: ShipState, dayTime: number, camera?: CameraSave): boolean {
   try {
-    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime))
+    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime, camera))
     return true
   } catch {
     return false
@@ -190,18 +191,19 @@ export function clearRescue(seed: number): boolean {
 /** The sand trails of a world seed (Q285, free sailing only), as chunks to restore. Empty when nothing usable is saved. */
 export function loadTrails(seed: number): TrailChunk[] {
   try {
-    return decodeTrails(localStorage.getItem(trailsKey(seed)))
+    const v2 = decodeTrails(localStorage.getItem(trailsKey(seed)))
+    return v2.length ? v2 : decodeTrails(localStorage.getItem(trailsKeyV1(seed))) // an older 64 x 64 save still loads (the next save writes v2 and removes it)
   } catch {
     return []
   }
 }
 
-/** Removes the saved trails of every seed but `seed`. */
+/** Removes the saved trails of every seed but `seed` (any version), and the old-version trails of `seed` itself. */
 function dropOtherTrails(seed: number): void {
   try {
-    const mine = trailsKey(seed), prefix = trailsKey(0).replace(/0$/, '')
+    const mine = trailsKey(seed)
     const drop: string[] = []
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix) && k !== mine) drop.push(k) }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k !== mine && TRAILS_PREFIXES.some((p) => k.startsWith(p))) drop.push(k) }
     for (const k of drop) localStorage.removeItem(k)
   } catch {
     // no storage
@@ -211,7 +213,7 @@ function dropOtherTrails(seed: number): void {
 /** Saves the trails (one slot: other seeds' trails are removed first). A full quota keeps only the most recently painted chunks (fewer, then none): it never throws. */
 export function saveTrails(seed: number, t: Trails): boolean {
   try {
-    dropOtherTrails(seed) // one slot: the trails of other seeds (about 180 KB each) would fill the quota that the run, progress and settings need
+    dropOtherTrails(seed) // one slot: the trails of other seeds (up to about 0.7 MB each) would fill the quota that the run, progress and settings need
     for (const keep of [TUNING.fx.trailChunks, 16, 4]) {
       try {
         localStorage.setItem(trailsKey(seed), encodeTrails(t, keep))
@@ -229,6 +231,7 @@ export function saveTrails(seed: number, t: Trails): boolean {
 export function clearTrails(seed: number): boolean {
   try {
     localStorage.removeItem(trailsKey(seed))
+    localStorage.removeItem(trailsKeyV1(seed))
     return true
   } catch {
     return false
@@ -333,4 +336,12 @@ export function savePerfSave(p: PerfSave): boolean {
   } catch {
     return false
   }
+}
+
+/** The open screen (pause menu / map) in sessionStorage: it survives a reload of the tab, not a closed tab (Q313, src/sim/uiRestore.ts). Never throws. */
+export function loadUi(seed: number, rows: number): UiState | undefined {
+  try { return decodeUi(sessionStorage.getItem(UI_KEY), seed, rows) } catch { return undefined }
+}
+export function saveUi(s: UiState | undefined): void {
+  try { const e = encodeUi(s); if (e === null) sessionStorage.removeItem(UI_KEY); else sessionStorage.setItem(UI_KEY, e) } catch { /* no storage: nothing is restored */ }
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { touchLayout, type Rect } from '../src/input/touch.ts'
+import { pickRect } from '../src/sim/uiKit.ts'
 import { firstEnabled, moveSel, statusLines, villageMenuLayout, villageMenuPick, villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0, landing: false }
@@ -47,5 +49,26 @@ describe('village menu layout', () => {
       expect(villageMenuPick(lay, w / 2, lay.top - 5, 4)).toBe(-1)
       expect(villageMenuPick(lay, w / 2, lay.top + 4 * lay.rowH + 5, 4)).toBe(-1)
     }
+  })
+})
+
+describe('village menu layout vs the touch buttons (Q296)', () => {
+  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  it('touch: every row is at least 44 CSS px and the panel misses Pause, Map and ?', () => {
+    for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as const) {
+      const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1), lay = villageMenuLayout(w, h, 4, true, 1)
+      expect(lay.rowH, `${w}x${h}`).toBeGreaterThanOrEqual(44)
+      expect(lay.y).toBeGreaterThanOrEqual(0); expect(lay.y + lay.h).toBeLessThanOrEqual(h)
+      const panel: Rect = { x: lay.x, y: lay.y, w: lay.w, h: lay.h }
+      for (const b of [t.pause, t.map, t.buttons.help]) expect(hit(panel, b), `${w}x${h}`).toBe(false)
+      for (let i = 0; i < 4; i++) expect(pickRect([{ x: lay.x, y: lay.top + i * lay.rowH, w: lay.w, h: lay.rowH }], w / 2, lay.top + (i + 0.5) * lay.rowH)).toBe(0)
+    }
+  })
+  it('scaled touch (2x canvas): rows stay at least 44 CSS px and the panel fits', () => {
+    const lay = villageMenuLayout(1688, 780, 4, true, 2)
+    expect(lay.rowH).toBeGreaterThanOrEqual(88); expect(lay.y + lay.h).toBeLessThanOrEqual(780)
+  })
+  it('desktop: the panel fits 1280x720 and 1920x1080 above the controls panel area', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080]] as const) { const lay = villageMenuLayout(w, h, 4, false, 1); expect(lay.y + lay.h).toBeLessThanOrEqual(h) }
   })
 })

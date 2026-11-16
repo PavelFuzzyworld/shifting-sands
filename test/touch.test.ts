@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TOUCH, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
-import { MENU_ITEMS, keepSelection, menuItems, menuBounds, menuLayout, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
+import { MENU_ITEMS, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
+import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
 import { vibrationMs } from '../src/input/vibrate.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
@@ -341,6 +342,18 @@ describe('map mode', () => {
     pointerUp(s, 3, L.mapClose.x + 5, L.mapClose.y + 5, L)
     expect(consumeTouch(s).pressed).toEqual(['mapClose'])
   })
+  it('the LEGEND button (left of WP) presses legend; the three map buttons never overlap, also at 800x330 and the phone sizes', () => {
+    const s = newTouch()
+    setTouchMode(s, 'map')
+    pointerDown(s, 4, L.legend.x + 5, L.legend.y + 5, L)
+    pointerUp(s, 4, L.legend.x + 5, L.legend.y + 5, L)
+    expect(consumeTouch(s).pressed).toEqual(['legend'])
+    for (const [w, h] of [[844, 390], [800, 330], [390, 844], [667, 375]] as [number, number][]) {
+      const l = touchLayout(w, h, NONE, 1), rs = [l.mapClose, l.waypoint, l.legend]
+      for (const r of rs) { expect(r.x, `${w}x${h} left`).toBeGreaterThanOrEqual(0); expect(r.x + r.w).toBeLessThanOrEqual(w) }
+      for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) expect(rs[i]!.x + rs[i]!.w <= rs[j]!.x || rs[j]!.x + rs[j]!.w <= rs[i]!.x, `${w}x${h} ${i}/${j}`).toBe(true)
+    }
+  })
   it('the lever and the stick are play-only; the sticky throttle survives a screen change', () => {
     const s = newTouch()
     pointerDown(s, 1, lx, L.lever.y + 5, L)
@@ -663,5 +676,68 @@ describe('auto-dock touch routes (Q302)', () => {
     expect(consumeTouch(s).pressed).toEqual(['pause'])
     pointerDown(s, 2, 400, 200, l); pointerUp(s, 2, 400, 200, l)
     expect(consumeTouch(s).menuTap).toEqual({ x: 400, y: 200 })
+  })
+})
+
+describe('mouse in the menus (Pavel, 2026-11-15)', () => {
+  const W = 1280, H = 720, ml = menuLayout(W, H, false, 1, MENU_ITEMS.length)
+  it('menuPick with anywhere: a click off the rows resumes from any side, rows still win', () => {
+    const r = menuRow(ml, W, 3)
+    expect(menuPick(ml, W, r.cx + 10, r.cy, true)).toEqual({ kind: 'row', row: 3, side: 1 })
+    expect(menuPick(ml, W, 5, r.cy, true)).toEqual({ kind: 'resume' }) // far left: a touch ignores it
+    expect(menuPick(ml, W, 5, r.cy)).toEqual({ kind: 'none' })
+    const p = menuPanel(ml, W, false)
+    expect(menuPick(ml, W, W / 2, p.y + p.h + 5, true)).toEqual({ kind: 'resume' }) // below the panel
+    expect(menuPick(ml, W, W / 2, p.y - 1, true)).toEqual({ kind: 'resume' }) // above it (the panel starts 8 px down: the page's own top margin)
+  })
+  it('a click on the panel itself (title bar, border, footer, a row\'s edge) never resumes (review L2); only outside the whole panel does', () => {
+    const p = menuPanel(ml, W, false), b = menuBounds(ml)
+    expect(b.bottom).toBeLessThan(p.y + p.h) // the footer lies below the rows but inside the panel
+    for (const [x, y] of [[W / 2, b.bottom + 5], [W / 2, p.y + 30 * ml.s], [p.x + 2, p.y + p.h / 2], [p.x + p.w - 2, b.bottom + 3]] as const) expect(menuPick(ml, W, x, y, true), `${x},${y}`).toEqual({ kind: 'none' })
+    expect(menuPick(ml, W, p.x - 3, p.y + p.h / 2, true)).toEqual({ kind: 'resume' })
+    expect(menuPick(ml, W, p.x + p.w + 3, p.y + p.h / 2, true)).toEqual({ kind: 'resume' })
+  })
+  it('Esc and Circle step back from a pending Reset confirm (review L3); with none pending they resume; P / Options always resume', () => {
+    const reset = MENU_ITEMS.indexOf('reset')
+    for (const key of ['escape', 'circle'] as const) {
+      const m = { sel: reset, confirming: true }
+      expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(false)
+      expect(m.confirming).toBe(false)
+      expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(true)
+    }
+    const m = { sel: reset, confirming: true }
+    expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true }, DEFAULTS).resume).toBe(true) // P / Options
+  })
+  it('row boundaries: the pointer at the top and bottom edge of a row picks it, one pixel past picks the neighbour', () => {
+    const r = menuRow(ml, W, 4)
+    expect(menuPick(ml, W, r.cx, r.cy - r.h / 2 + 0.5, true)).toMatchObject({ kind: 'row', row: 4 })
+    expect(menuPick(ml, W, r.cx, r.cy + r.h / 2 - 0.5, true)).toMatchObject({ kind: 'row', row: 4 })
+    expect(menuPick(ml, W, r.cx, r.cy + r.h / 2 + 0.5, true)).toMatchObject({ kind: 'row', row: 5 })
+  })
+  it('menuHover moves the selection once per row change, cancels a pending confirm, ignores non-rows and out-of-range rows', () => {
+    const m = newMenu()
+    expect(menuHover(m, { kind: 'row', row: 2, side: 1 }, 12)).toBe(true)
+    expect(m.sel).toBe(2)
+    expect(menuHover(m, { kind: 'row', row: 2, side: -1 }, 12)).toBe(false) // same row: no second tick
+    m.confirming = true
+    expect(menuHover(m, { kind: 'row', row: 5, side: 1 }, 12)).toBe(true)
+    expect(m).toEqual({ sel: 5, confirming: false })
+    expect(menuHover(m, { kind: 'resume' }, 12)).toBe(false)
+    expect(menuHover(m, { kind: 'none' }, 12)).toBe(false)
+    expect(menuHover(m, { kind: 'row', row: 12, side: 1 }, 12)).toBe(false)
+    expect(m.sel).toBe(5)
+  })
+  it('village menu hover: an enabled row selects, a disabled or missing one keeps the selection', () => {
+    const rows = [{ enabled: true }, { enabled: false }, { enabled: true }]
+    expect(villageHover(rows, 0, 2)).toBe(2)
+    expect(villageHover(rows, 0, 1)).toBe(0)
+    expect(villageHover(rows, 2, -1)).toBe(2)
+    expect(villageHover(rows, 2, 3)).toBe(2)
+  })
+  it('village menu desktop pick: rows by y inside the panel, none outside', () => {
+    const lay = villageMenuLayout(W, H, 4, false)
+    expect(villageMenuPick(lay, lay.x + 10, lay.top + lay.rowH * 1.5, 4)).toBe(1)
+    expect(villageMenuPick(lay, lay.x - 5, lay.top + 5, 4)).toBe(-1)
+    expect(villageMenuPick(lay, lay.x + 10, lay.top + lay.rowH * 4 + 1, 4)).toBe(-1)
   })
 })

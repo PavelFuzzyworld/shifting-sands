@@ -149,6 +149,6 @@ describe('map controls', () => {
     expect(PAD_CONTROLS.some((c) => c.works && /touchpad/i.test(c.label) && /map/i.test(c.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.works && k.glyphs.includes('key_m') && /map/i.test(k.label))).toBe(true)
     expect(mapFooter(true).replace('\n', '   ')).toContain('Circle / touchpad: close   left stick: move cursor   right stick: pan   D-pad up / down: zoom')
-    expect(mapFooter(false)).toContain('M / Backspace: close')
+    expect(mapFooter(false)).toContain('M / Esc / Backspace: close')
   })
 })

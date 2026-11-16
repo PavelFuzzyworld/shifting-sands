@@ -5,13 +5,14 @@
 //           Triangle (C) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
 //           Square / Circle = time of day back / forward, D-pad up (U) = cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (Q294), D-pad down (H) = cycle the dust live / 0 / 0.5 / 1 (Q235; the D-pad does not zoom in debug mode), Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
-//   menu  : the pause menu (Options / P, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
+//   Esc (Pavel, 2026-11-15) is the second pause key and the 'step back' key: play / debug / the docking scene it pauses (like P), in the pause menu it resumes, on the map it closes the map, in the village menu it goes to Undock (like Backspace; P / Options still pause there), in the report panel the panel's own handler closes it. It never skips a docking scene (Backspace / Circle do).
+//   menu  : the pause menu (Options / P / Esc, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
 //           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything confirm; Options / P always resume). L1 held = debug chords as in play.
 //   report: the performance report panel (opened from the pause menu's Send performance report row; src/ui/perfPanel.ts): Cross = Email report (clicks the link; the browser may refuse a pad press, the panel then says to tap or click it), Square = Copy report,
 //           Circle = Close. Keyboard (handled by the panel itself, a key press is a real user gesture): Enter = email, C = copy, Backspace / Escape = close. Nothing else works while it is open; nothing is ever sent without the player's own action.
 //   cinematic : the docking / leaving scene (Q302): only Options / P (pause) and Circle / Backspace (skip the scene) work; Cross, the sticks, triggers and L1 do nothing.
 //   dock  : the village menu while docked (Q302): D-pad up / down (Up / Down, W / S) select a row, Cross (Enter / Space) chooses, Circle (Backspace) moves the selection to Undock, Options / P pause, touchpad / M the map, Triangle / C the controls panel.
-//   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
+//   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
 
 export type Ctl =
   | 'debug'        // held: L1, `
@@ -25,11 +26,13 @@ export type Ctl =
   | 'map'          // pressed: touchpad, M (opens the map; closes it again)
   | 'mapClose'     // pressed: Circle, Backspace (closes the map; only means something there)
   | 'pause'        // pressed: Options, P
+  | 'escape'       // pressed: Esc (Pavel, 2026-11-15): pause in play / debug / the docking scene, resume in the pause menu, close the map, Backspace in the village menu (go to Undock); the report panel reads its own Esc
   | 'controls'     // pressed: C, the touch "?" button (show / hide the controls panel)
   | 'triangle'     // pressed: Triangle (the controls panel in play mode)
   | 'circle'       // pressed: Circle (the pause menu: resume / cancel a pending Reset everything)
   | 'northUp'      // pressed: R3, Z (minimap north up / heading up; play mode only)
   | 'waypoint'     // pressed: Cross, Enter, Space, the touch WP button (the map screen only: set a waypoint at the cursor, or remove the one under it)
+  | 'legend'        // pressed: Triangle, L, the touch LEGEND button (the map screen only: cycles the legend off -> marks -> ground colours)
   | 'waypointClear' // pressed: Square, Delete / X (the map screen only: clear the waypoint)
   | 'lanterns'     // pressed: D-pad left, N (the ship's lanterns auto -> on -> off; play mode only: with L1 held D-pad left steps the scene)
   | 'minimap'      // pressed: D-pad right, V (the minimap's range near -> mid -> far -> off; play mode only: with L1 held D-pad right steps the scene)
@@ -64,6 +67,8 @@ export interface Actions {
   placeWaypoint: boolean
   /** Map screen: clear the waypoint (Square / Delete). */
   clearWaypoint: boolean
+  /** Map screen: cycle the legend off -> marks -> ground colours (Triangle / L / the touch LEGEND button; Q299). */
+  cycleLegend: boolean
   /** Cycle the ship's lanterns auto -> on -> off (D-pad left / N; play mode only). */
   cycleLanterns: boolean
   /** Cycle the minimap near -> mid -> far -> off (D-pad right / V; play mode only; the touch tap on the minimap steps near -> mid -> far). */
@@ -96,8 +101,8 @@ export interface Actions {
   boost: 0 | 2
   throttle: number
   brake: number
-  /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P; `circle` = Circle alone. */
-  menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean }
+  /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P / Esc; `circle` = Circle alone; `escape` = Esc alone (Circle and Esc step back from a pending Reset confirm; Options and P always resume). */
+  menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean; escape: boolean }
   /** The report panel's input (only filled in 'report' mode): Cross email, Square copy, Circle close. */
   report: { email: boolean; copy: boolean; close: boolean }
 }
@@ -131,14 +136,16 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     burn: { pad: 'dpadUp', keys: ['KeyU'] },
     dust: { pad: 'dpadDown', keys: ['KeyH'] },
     map: { pad: 'touchpad', keys: ['KeyM'] },
-    mapClose: { pad: 'circle', keys: ['Backspace'] }, // Esc belongs to the LittleJS debug overlay in dev builds
+    mapClose: { pad: 'circle', keys: ['Backspace'] }, // (Esc closes the map too, as the 'escape' control; F2 is the LittleJS debug overlay)
     pause: { pad: 'options', keys: ['KeyP'] },
+    escape: { keys: ['Escape'] }, // (the LittleJS debug overlay was moved to F2 in src/main.ts)
     controls: { keys: ['KeyC'] },
     triangle: { pad: 'triangle', keys: [] },
     circle: { pad: 'circle', keys: [] },
     northUp: { pad: 'r3', keys: ['KeyZ'] },
     waypoint: { pad: 'cross', keys: ['Enter', 'Space'] },
     waypointClear: { pad: 'square', keys: ['Delete', 'KeyX'] },
+    legend: { pad: 'triangle', keys: ['KeyL'] },
     lanterns: { pad: 'dpadLeft', keys: ['KeyN'] },
     minimap: { pad: 'dpadRight', keys: ['KeyV'] },
     resetCamera: { pad: 'r1', keys: ['KeyR'] },
@@ -156,28 +163,29 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false }, report: { email: false, copy: false, close: false } }
+  const off: Actions = { mode: 'play', toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false } }
   if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
-  if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear') } // the map's own controls: nothing else
+  if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   const debug = f.held.has('debug')
   if (f.paused && !debug) { // the pause menu: Circle cancels out of it
     const p = (c: Ctl): number => (f.pressed.has(c) ? 1 : 0)
-    const back = f.pressed.has('pause') || f.pressed.has('circle')
-    return { ...off, mode: 'menu', togglePause: back, toggleControls: false, menu: { move: (p('menuDown') - p('menuUp')) as -1 | 0 | 1, adjust: (p('menuRight') - p('menuLeft')) as -1 | 0 | 1, select: f.pressed.has('menuSelect'), back, circle: f.pressed.has('circle') } }
+    const back = f.pressed.has('pause') || f.pressed.has('circle') || f.pressed.has('escape')
+    return { ...off, mode: 'menu', togglePause: back, toggleControls: false, menu: { move: (p('menuDown') - p('menuUp')) as -1 | 0 | 1, adjust: (p('menuRight') - p('menuLeft')) as -1 | 0 | 1, select: f.pressed.has('menuSelect'), back, circle: f.pressed.has('circle'), escape: f.pressed.has('escape') } }
   }
   const h = (c: Ctl): boolean => f.held.has(c), p = (c: Ctl): boolean => f.pressed.has(c)
-  if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
-  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map'), toggleControls: p('controls') || p('triangle'), dockMenu: { move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') } }
+  if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
+  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map'), toggleControls: p('controls') || p('triangle'), dockMenu: { move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
   return {
     mode: debug ? 'debug' : 'play',
     toggleNorthUp: !debug && p('northUp'),
     placeWaypoint: false,
     clearWaypoint: false,
+    cycleLegend: false,
     cycleLanterns: !debug && p('lanterns'),
     cycleMinimap: !debug && p('minimap'),
     openMap: p('map'),
     closeMap: false,
-    togglePause: p('pause'),
+    togglePause: p('pause') || p('escape'),
     toggleControls: p('controls') || (!debug && p('triangle')),
     resetCamera: !debug && p('resetCamera'),
     interact: !debug && p('interact'),

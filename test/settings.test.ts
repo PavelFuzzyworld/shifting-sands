@@ -8,11 +8,17 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', soundOn: true, soundVolume: 60 })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', soundOn: true, soundVolume: 60, mapLegend: 'auto' })
   })
   it('round-trips', () => {
-    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30 }
+    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, mapLegend: 'ground' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
+  })
+  it('map legend (Q299): old data and junk give auto (hidden on touch, marks elsewhere); the three pages are kept', () => {
+    expect(decodeSettings('{}').mapLegend).toBe('auto')
+    expect(decodeSettings('{"mapLegend":"sparkly"}').mapLegend).toBe('auto')
+    expect(decodeSettings('{"mapLegend":7}').mapLegend).toBe('auto')
+    for (const m of ['off', 'marks', 'ground']) expect(decodeSettings(`{"mapLegend":"${m}"}`).mapLegend).toBe(m)
   })
   it('ambient occlusion: old data and junk give off; the three words are kept', () => {
     expect(decodeSettings('{}').ambientOcclusion).toBe('off')
@@ -82,7 +88,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30 }
+    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, mapLegend: 'ground' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -174,7 +180,7 @@ describe('pause menu', () => {
     expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
     expect(menuValue('scene', S, 'rim', false)).toBe('rim')
     expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
-    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30 }, undefined, false)).toBe('Hidden')
+    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, mapLegend: 'ground' as const }, undefined, false)).toBe('Hidden')
   })
 })
 
@@ -220,8 +226,8 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
 describe('sound settings (Q195)', () => {
   const press = (m: MenuState, input: Partial<MenuInput>, st = DEFAULT_SETTINGS, items = MENU_ITEMS) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, ...input }, st, items)
   it('old saved data has sound on at 60 %; junk falls back; the volume rounds and clamps', () => {
-    expect(decodeSettings('{"rumbleOn":false}')).toMatchObject({ soundOn: true, soundVolume: 60 })
-    expect(decodeSettings('{"soundOn":"no","soundVolume":"loud"}')).toMatchObject({ soundOn: true, soundVolume: 60 })
+    expect(decodeSettings('{"rumbleOn":false}')).toMatchObject({ soundOn: true, soundVolume: 60, mapLegend: 'auto' })
+    expect(decodeSettings('{"soundOn":"no","soundVolume":"loud"}')).toMatchObject({ soundOn: true, soundVolume: 60, mapLegend: 'auto' })
     expect(decodeSettings('{"soundOn":false,"soundVolume":37}')).toMatchObject({ soundOn: false, soundVolume: 40 })
     expect(clampVolume(250)).toBe(100); expect(clampVolume(-4)).toBe(0)
   })
@@ -235,7 +241,7 @@ describe('sound settings (Q195)', () => {
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundOn: false }).settings.soundOn).toBe(true)
     const off = press(m, { select: true }).settings
     expect(off).toMatchObject({ soundOn: false, soundVolume: 60 })
-    expect(press(m, { select: true }, off).settings).toMatchObject({ soundOn: true, soundVolume: 60 })
+    expect(press(m, { select: true }, off).settings).toMatchObject({ soundOn: true, soundVolume: 60, mapLegend: 'auto' })
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundVolume: 100 }).settings.soundVolume).toBe(100)
   })
   it('the value reads Off at volume 0 or when off, else the percent; while the engine is locked it says how to start it', () => {

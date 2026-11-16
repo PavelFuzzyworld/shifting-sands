@@ -6,6 +6,7 @@
 // Placement (`placeLighthouses`): candidates are every mesa top, every outcrop whose plateau is big enough and (last) the main spire of every `spires` island with a wide enough top, each with its `room` (the radius of the free
 // flat top round the tower, m); the largest room first (spires after all the others), up to TUNING.lighthouses.count are kept, each at least `minApart` metres from the ones already kept. Every candidate draws its phase whether or not it
 // is kept (so one rejection never shifts the rest). The props (`lighthouseProps`) carry their exact y and stream through `layoutTile` next to the outcrops' (`lighthousePropsInTile`).
+import { nearby, type Collider, type ColliderHash, type ColliderKind } from './collision.ts'
 import { cellIndex, type Explored } from './explored.ts'
 import { getIslands, islandProps, spacing, type Island, type IslandProp } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
@@ -234,3 +235,86 @@ export function underMesaTower(towers: readonly Lighthouse[], p: IslandProp): bo
   return false
 }
 
+
+// ---- Visibility of the far beacon (Q268, Pavel 2026-11-15: the lights were visible from very far and through rock formations) ----
+
+/**
+ * How visible a lighthouse's far beacon is, 0..1: 0 when something stands between the camera and the lamp (`occluded`), otherwise full out to `fadeStart` m and fading
+ * linearly to 0 at `visibleRange` m. `dustFactor` (1 clear .. smaller in dust: `1 - TUNING.dust.beaconDim x dust`) shortens both distances in proportion. Pure.
+ */
+export function lighthouseVisibility(distance: number, occluded: boolean, dustFactor = 1): number {
+  if (occluded) return 0
+  const K = TUNING.lighthouses, f = Math.max(0.05, dustFactor), end = K.visibleRange * f, start = Math.min(K.fadeStart * f, end - 1)
+  return Math.max(0, Math.min(1, (end - distance) / (end - start)))
+}
+
+/** Eases a visibility `cur` toward `target` (0 or 1) at a constant rate (1 / TUNING.lighthouses.fade per second): no popping when a rock hides or reveals the lamp. */
+export function easeVisibility(cur: number, target: number, dt: number): number {
+  const step = dt / Math.max(1e-3, TUNING.lighthouses.fade)
+  return cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step)
+}
+
+/** The size multiplier of a far beacon at `distance` m: 1 out to `fadeStart`, shrinking to `farScale` at `visibleRange` (a far lighthouse is a small point, not a halo). */
+export function beaconScale(distance: number): number {
+  const K = TUNING.lighthouses, t = Math.max(0, Math.min(1, (distance - K.fadeStart) / Math.max(1, K.visibleRange - K.fadeStart)))
+  return 1 + (K.farScale - 1) * t
+}
+
+/** How high (m over the ground at its centre) a world collider without a `top` rises, for the beacon's line of sight (Q316 review M1): a village's walls, houses and towers have no `top` (they are not rocks), and counted as infinitely tall they would hide a far beacon from anywhere behind a village. Kinds not listed (docks, palms, props without a top) never hide it. */
+const OCCLUDER_HEIGHT: Partial<Record<ColliderKind, number>> = { wall: 6, house: 6, tower: 14 }
+/** Colliders this close (m) to the lamp never hide it: its own tower and the rim it stands on (an outcrop lighthouse's tower is a circle ON the lamp, which would hide the beacon whenever its tile was streamed: Q316 review H2). */
+const OWN_RADIUS = 15
+
+let mesaCache: { islands: readonly Island[]; mesas: Island[] } | undefined
+/** The mesa islands of the seed (cached per island list: the beacon test runs every 0.2 s per far lighthouse). */
+function mesasOf(seed: number): Island[] {
+  const islands = getIslands(seed)
+  if (!mesaCache || mesaCache.islands !== islands) mesaCache = { islands, mesas: islands.filter((i) => i.kind === 'mesa') }
+  return mesaCache.mesas
+}
+
+/** Does a collider of the hash stand between the camera and the lamp: the line (sampled every 16 m, the hash asked spatially near each sample) passes through a circle of radius >= 1.5 m (or flagged `occludes`) BELOW its top (`top`, or the height of its kind over the ground), outside `OWN_RADIUS` of the lamp. Palms, ships, rifts never count. */
+function colliderBlocks(seed: number, hash: ColliderHash, cx: number, cy: number, cz: number, lamp: { x: number; y: number; z: number }): boolean {
+  const dx = lamp.x - cx, dz = lamp.z - cz, dy = lamp.y - cy, a = dx * dx + dz * dz
+  if (a < 1e-9) return false
+  const STEP = 16, n = Math.max(1, Math.ceil(Math.sqrt(a) / STEP))
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    for (const o of nearby(hash, cx + dx * t, cz + dz * t, STEP / 2 + 1)) {
+      if ((o.r < 1.5 && !o.occludes) || o.kind === 'palm' || o.kind === 'ship' || o.kind === 'rift') continue
+      if (Math.hypot(o.x - lamp.x, o.z - lamp.z) < OWN_RADIUS) continue
+      if (rayHitsBelow(seed, o, cx, cy, cz, dx, dy, dz, a)) return true
+    }
+  }
+  return false
+}
+function rayHitsBelow(seed: number, o: Collider, sx: number, sy: number, sz: number, dx: number, dy: number, dz: number, a: number): boolean {
+  let top = o.top
+  if (top === undefined) { const h = OCCLUDER_HEIGHT[o.kind]; if (h === undefined) return false; top = heightAt(seed, o.x, o.z) + h }
+  const fx = sx - o.x, fz = sz - o.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - o.r * o.r, disc = b * b - 4 * a * c
+  if (disc < 0) return false
+  const sq = Math.sqrt(disc), t0 = (-b - sq) / (2 * a), t1 = (-b + sq) / (2 * a)
+  if (t1 < 0 || t0 > 1) return false
+  return sy + dy * Math.max(0, t0) <= top
+}
+
+/**
+ * Is the lamp hidden from the camera? A line of sight from (cx, cy, cz) to the lamp, marched every `losStep` m against the ground (`heightAt`, which includes the mesas' and rock villages' plateaus), against a mesa's
+ * body (a `mesaBulk` m high cylinder of half the plateau's radius over every mesa island except the one the lamp stands on: its cliff tiers are props, not in `heightAt`) and, where the colliders are known (the world's
+ * villages and the ship's 400 m of prop tiles), against the big rocks' and cliffs' colliders and the villages' walls, houses and towers (`colliderBlocks`: only while the line passes below their top; nothing within
+ * 15 m of the lamp). Pure.
+ */
+export function lampHidden(seed: number, cx: number, cy: number, cz: number, l: Lighthouse, hash?: ColliderHash): boolean {
+  const K = TUNING.lighthouses, lamp = lampPos(l), dx = lamp.x - cx, dy = lamp.y - cy, dz = lamp.z - cz, len = Math.hypot(dx, dy, dz)
+  if (len < 1) return false
+  const n = Math.max(1, Math.ceil(len / K.losStep))
+  const mesas = mesasOf(seed)
+  for (let i = 1; i < n; i++) { // (the last step is the lamp itself)
+    const t = i / n, x = cx + dx * t, z = cz + dz * t, y = cy + dy * t
+    if (len - len * t < 15) break // the lamp's own tower and rim: never what hides it
+    let top = heightAt(seed, x, z) + 0.5
+    for (const m of mesas) if ((l.source !== 'mesa' || l.ref !== m.index) && Math.hypot(x - m.x, z - m.z) < m.radius * 0.5) top = Math.max(top, m.height + K.mesaBulk)
+    if (y < top) return true
+  }
+  return !!hash && colliderBlocks(seed, hash, cx, cy, cz, lamp)
+}
