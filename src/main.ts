@@ -98,7 +98,7 @@ import { fishPoses, newSchoolState, spawnSchool, stepSchool, type SchoolState } 
 import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/animals.ts'
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
 import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
-import { TRAIN_MODELS, setFerry, census, newTrains, nearestTrain, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carOffsets, type TrainsState } from './sim/trains.ts'
+import { TRAIN_MODELS, census, newTrains, nearestTrain, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement } from './sim/crew.ts'
@@ -146,7 +146,6 @@ import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
 /** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
 const FORCE_PAD = new URLSearchParams(location.search).get('pad')
 const PARAMS = new URLSearchParams(location.search)
-if (PARAMS.get('ferry') === 'deck') setFerry('deck') // (Q317: the express's ferry between the houseboats: default the passenger steamer `liner`; `?ferry=deck` the open-deck cargo hull, to compare)
 /** ?touch forces touch mode on a desktop (the mouse acts as one finger; for previews and screenshots), like ?pad= for the controller picture. */
 const FORCE_TOUCH = PARAMS.has('touch')
 /** ?scene=<name> stages a test scene (src/sim/testScenes.ts); &auto runs its scripted input. */
@@ -459,10 +458,13 @@ function newTraffic(sc: Scene | undefined): Traffic {
 /** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
 function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; holdHintT = 0 }
+/** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
+let trainDiscsNow: TrainDisc[] = []
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
   if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState)) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
-  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && kinematic(dock) && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot) } : undefined }, 1 / 60)
+  trainDiscsNow = dt > 0 && trainsState ? trainDiscs(trainsState, sim.x, sim.z, T.fullRange + 150) : [] // (Q332: the trade ships and the skiffs steer round the train cars and are pushed out of them; +150 m: a ship stepped in full at the edge looks about 130 m out)
+  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined, trains: trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && kinematic(dock) && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot) } : undefined }, 1 / 60)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) stepSkiffs(skiffs, skiffCtx(), 1 / 60)
   const near: Collider[] = []
@@ -605,7 +607,7 @@ const trainKindNow = (): 'passenger' | 'cargo' => trainsState?.trains[trainDock.
 const trainRowsNow = (): TrainRow[] => trainRows({ kind: trainKindNow() })
 function trainInfoNow(): TrainInfo | undefined {
   const t = trainsState?.trains[trainDock.train]
-  return trainsState && t ? { kind: t.kind, car: trainDock.car, cars: carOffsets(t.kind).length, aboard: trainsState.pass.filter((p) => p.loc === 2 && p.tr === trainDock.train).length } : undefined
+  return trainsState && t ? { kind: t.kind, aboard: trainsState.pass.filter((p) => p.loc === 2 && p.tr === trainDock.train).length } : undefined
 }
 /** Gives the camera back to the player (the distance and pitch they had; the yaw swings behind the ship by itself). */
 function restoreCamera(): void { if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined }
@@ -922,7 +924,7 @@ function updateGhost(dt = 1 / 60): void {
 /** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
 function skiffCtx(): SkiffCtx {
   const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed').map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz }))
-  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick }
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow }
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)

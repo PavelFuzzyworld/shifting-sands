@@ -48,7 +48,7 @@ describe('routes (Q213 stage 1)', () => {
       const b = [...getRoutes(seed)]
       expect(b, `seed ${seed}`).toEqual(a)
     }
-  })
+  }, 90000) // (18 s alone; 31 s under the full suite's load, past the 30 s default: 2026-11-15)
   it('the legs run berth to berth: out ends at the far berth, back returns to the home berth, and the ship lies along the berth line at each end', () => {
     for (const seed of SEEDS.slice(0, 20)) {
       const r = planRoutes(seed)[0]!

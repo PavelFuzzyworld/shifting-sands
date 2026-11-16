@@ -4,7 +4,7 @@ import { chained, type ColliderHash } from '../src/sim/collision.ts'
 import { newDock, stepDock, interactOffer, type DockInput } from '../src/sim/dockFlow.ts'
 import { applyAvailability, canHoldDock, canHoldTrain, dockHint, trainHint, feasibleNow, feasibleStaged, FEAS, newFeasibility } from '../src/sim/dockHint.ts'
 import { dockText, DOCK_TEXT, touchLabel } from '../src/content/dock.ts'
-import { trainText } from '../src/content/trains.ts'
+import { TRAIN_TEXT, trainText } from '../src/content/trains.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -173,7 +173,7 @@ describe('the train hint (Q312, Q315: say why, never a false hold to come alongs
     for (const s of ['ok', 'match', 'side', 'busy'] as const) expect(trainText(trainHint(s), { train: 'The Silver Express' }).length).toBeGreaterThan(5)
     expect(trainText('hold', { train: 'The Silver Express' })).toBe('Hold to come alongside The Silver Express')
     for (const s of ['match', 'side', 'busy'] as const) expect(trainText(trainHint(s))).not.toMatch(/^Hold/) // (a reason never says Hold to ...)
-    expect(trainText('statusCar', { n: 2, m: 7 })).toBe('Car 2 of 7')
+    expect(Object.values(TRAIN_TEXT).some((t) => /\bcar\b/i.test(t)), 'no player-facing train text names a car (Q329: the train is one entity)').toBe(false)
     expect([touchLabel('board'), touchLabel('dock'), touchLabel('land'), touchLabel('train'), touchLabel(undefined)]).toEqual(['ABOARD', 'DOCK', 'HOME', 'TRAIN', 'ABOARD'])
   })
 })

@@ -4,15 +4,15 @@ export type TrainTextId =
   | 'nameExpress' | 'nameFreight'
   | 'hold' | 'match' | 'side' | 'busy' | 'noRoom' | 'tapReminder'
   | 'captionApproach' | 'captionUndock' | 'aborted'
-  | 'rowTrade' | 'rowTalk' | 'rowPassengers' | 'rowCargo' | 'rowUndock' | 'noteSoon'
-  | 'statusCar' | 'statusAboard'
+  | 'rowTrade' | 'rowTalk' | 'rowPassengers' | 'rowCargo' | 'rowRepair' | 'rowSmuggle' | 'rowUndock' | 'noteSoon'
+  | 'statusAboard'
 
 export const TRAIN_TEXT: Record<TrainTextId, string> = {
   nameExpress: 'The Silver Express',
   nameFreight: 'The Ridge Freight',
   hold: 'Hold to come alongside {train}',
   match: "Match the train's speed and heading",
-  side: 'Draw up alongside a car of the train',
+  side: 'Draw up alongside the train',
   busy: 'The train is busy: wait for it to pass',
   noRoom: 'No room to come alongside here',
   tapReminder: 'Hold to come alongside',
@@ -23,9 +23,10 @@ export const TRAIN_TEXT: Record<TrainTextId, string> = {
   rowTalk: 'Talk',
   rowPassengers: 'Passengers',
   rowCargo: 'Cargo',
+  rowRepair: 'Repair',
+  rowSmuggle: 'Smuggle',
   rowUndock: 'Undock',
   noteSoon: 'soon',
-  statusCar: 'Car {n} of {m}',
   statusAboard: '{n} aboard',
 }
 

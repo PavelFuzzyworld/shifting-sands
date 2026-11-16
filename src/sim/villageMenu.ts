@@ -49,6 +49,8 @@ export interface MenuLayout {
   /** The speaker's window, when the menu has a speaker and the screen has room for it (the panel then sits beside it). */
   portrait?: PortraitLayout
   x: number; y: number; w: number; h: number; rowH: number; top: number; header: number
+  /** Columns of rows (Q329): 1, or 2 on touch when the rows would be shorter than 44 CSS px in one column (the train menu's six rows on 800x330). Rows fill the first column top to bottom, then the second. */
+  cols: number
   /** Content padding inside the panel border, the title's centre y and size, and the status block (desktop: the inset's rectangle; touch: the one line's box). */
   pad: number; titleY: number; titleSize: number; status: Rect
 }
@@ -84,18 +86,28 @@ export function villageMenuLayout(w: number, h: number, rows: number, touch: boo
   }
   if (touch) {
     const pad = 10 * s, header = pad + 26 * s + 18 * s + 6 * s, foot = 10 * s, band = sy + TOUCH_TOP_BAND * s, avail = sb - band - 8 * s
-    const rowH = Math.max(44 * s, Math.min(56 * s, (avail - header - foot) / Math.max(1, rows))), ph = header + rows * rowH + foot
+    const cols = rows > 1 && (avail - header - foot) / rows < 43 * s ? 2 : 1, per = Math.ceil(Math.max(1, rows) / cols) // (1 px of slack: the village menu's four rows sit right at 44 px on 800x330, and a fractional canvas scale must not flip it to two columns)
+    if (cols === 2 && ww <= 0) { pw = Math.min(0.9 * sw, 1.25 * pw); x = sx + (sw - pw) / 2 } // (two columns: a wider panel, still inside the safe area)
+    const rowH = Math.max(44 * s, Math.min(56 * s, (avail - header - foot) / per)), ph = header + per * rowH + foot
     const y = band + Math.max(0, (avail - ph) / 2)
-    return place({ x, y, w: pw, h: ph, rowH, top: y + header, header, pad, titleY: y + pad + 13 * s, titleSize: 24 * s, status: { x: x + 20 * s, y: y + pad + 26 * s, w: pw - 40 * s, h: 18 * s } })
+    return place({ x, y, w: pw, h: ph, rowH, cols, top: y + header, header, pad, titleY: y + pad + 13 * s, titleSize: 24 * s, status: { x: x + 20 * s, y: y + pad + 26 * s, w: pw - 40 * s, h: 18 * s } })
   }
   const pad = 22 * s, rowH = 48 * s, y = 14, header = 196 * s, foot = 44 * s, ph = header + rows * rowH + foot
-  return place({ x, y, w: pw, h: ph, rowH, top: y + header, header, pad, titleY: y + 40 * s, titleSize: 30 * s, status: { x: x + pad, y: y + 66 * s, w: pw - 2 * pad, h: STATUS_LINES_DESKTOP * 22 * s + 16 * s } })
+  return place({ x, y, w: pw, h: ph, rowH, cols: 1, top: y + header, header, pad, titleY: y + 40 * s, titleSize: 30 * s, status: { x: x + pad, y: y + 66 * s, w: pw - 2 * pad, h: STATUS_LINES_DESKTOP * 22 * s + 16 * s } })
+}
+
+/** The rows' slots (Q329): `cols` columns inside the panel's padding, column by column; a slot is the full row height (a tap anywhere in it picks it). */
+export function menuRowRects(lay: MenuLayout, rows: number): Rect[] {
+  const per = Math.ceil(Math.max(1, rows) / lay.cols), gap = lay.cols > 1 ? 0.8 * lay.pad : 0, inner = lay.w - 2 * lay.pad, cw = (inner - (lay.cols - 1) * gap) / lay.cols
+  return Array.from({ length: rows }, (_, i) => ({ x: lay.x + lay.pad + Math.floor(i / per) * (cw + gap), y: lay.top + (i % per) * lay.rowH, w: cw, h: lay.rowH }))
 }
 
 /** The row at (x, y), or -1. */
 export function villageMenuPick(lay: MenuLayout, x: number, y: number, rows: number): number {
-  if (x < lay.x || x > lay.x + lay.w || y < lay.top || y >= lay.top + rows * lay.rowH) return -1
-  return Math.floor((y - lay.top) / lay.rowH)
+  const per = Math.ceil(Math.max(1, rows) / lay.cols)
+  if (x < lay.x || x > lay.x + lay.w || y < lay.top || y >= lay.top + per * lay.rowH) return -1
+  const col = lay.cols === 1 ? 0 : Math.min(lay.cols - 1, Math.floor((x - lay.x) / (lay.w / lay.cols))), i = col * per + Math.floor((y - lay.top) / lay.rowH)
+  return i < rows ? i : -1
 }
 
 /** Mouse hover on the village menu (Pavel, 2026-11-15): the selection a MOVING pointer at row `hovered` (villageMenuPick, -1 = none) gives: that row when it exists and is enabled, else the selection unchanged. */

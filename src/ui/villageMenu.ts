@@ -3,8 +3,8 @@
 // pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
 import { dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { stackRows, type MenuRow, type Rect } from '../sim/uiKit.ts'
-import { STATUS_LINES_DESKTOP, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { type MenuRow, type Rect } from '../sim/uiKit.ts'
+import { STATUS_LINES_DESKTOP, menuRowRects, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
 import { drawInset, drawPadFooter, drawPanel, drawRow, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
@@ -51,12 +51,12 @@ export function drawHubMenu(v: HubMenuView): void {
     })
   }
   const gap = (v.touch ? 1 : 2) * s
-  stackRows({ x: lay.x + lay.pad, y: lay.top, w: lay.w - 2 * lay.pad, h: lay.rowH * v.rows.length }, v.rows.length, lay.rowH).forEach((slot, i) => {
+  menuRowRects(lay, v.rows.length).forEach((slot, i) => {
     const r = v.rows[i]!, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
   })
   if (v.touch) return // taps: a row selects and chooses it
-  const fy = lay.top + v.rows.length * lay.rowH + 22 * s
+  const fy = lay.top + Math.ceil(v.rows.length / lay.cols) * lay.rowH + 22 * s
   if (v.family) drawPadFooter([['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
   else drawTextFooter(dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }

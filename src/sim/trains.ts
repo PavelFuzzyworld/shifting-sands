@@ -39,11 +39,11 @@ const car = (model: string, scale: number, o: { flip?: boolean; loads?: readonly
 /** Drawn scales (the pack's boats are 1.8-5 m wide; the old train cars were 10.4-11.2 m long, 5.3-5.5 m wide, and the collision and steering numbers assume a car no wider than BODY_R = 2.8 m half width). */
 const HOUSE = 2, TUG = 3, CARGO = 1.25, TOW = 1.8
 const house = (v: 'a' | 'b' | 'c' | 'd'): Car => car(`boat-house-${v}`, HOUSE, { lampUp: 2.6 })
-/** The ferry candidates between the houseboats (the pack has no 'ferry' model): `liner` (ship-ocean-liner-small, a passenger steamer with two funnels: the default) and `deck` (ship-cargo-c, an open deck with a cabin). `?ferry=deck` picks the other (setFerry). */
-export const FERRIES = { liner: car('ship-ocean-liner-small', 0.9, { lampUp: 4, hitch: 1.4 }), deck: car('ship-cargo-c', CARGO, { lampUp: 3, hitch: 1.4 }) } as const
+/** The express's ferry between the houseboats (the pack has no 'ferry' model): ship-cargo-c, the open deck with a cabin (Pavel's choice 2026-11-15, over the small ocean liner). */
+export const FERRY = car('ship-cargo-c', CARGO, { lampUp: 3, hitch: 1.4 })
 /** The consists: the express = a tug at its head, houseboats of varied a-d and a ferry between them (a fixed varied pattern); the freight = a tug at each end and cargo ships and a tow barge with their loads of containers and piles. */
 export const CONSISTS: Record<TrainKind, Car[]> = {
-  passenger: [car('boat-tug-a', TUG, { lampUp: 3.5 }), house('a'), FERRIES.liner, house('c'), house('d'), FERRIES.liner, house('b')],
+  passenger: [car('boat-tug-a', TUG, { lampUp: 3.5 }), house('a'), FERRY, house('c'), house('d'), FERRY, house('b')],
   cargo: [
     car('boat-tug-b', TUG, { lampUp: 3.5 }),
     car('ship-cargo-a', CARGO, { hitch: 1.4 }),
@@ -55,10 +55,8 @@ export const CONSISTS: Record<TrainKind, Car[]> = {
 }
 /** The collider owner ids of the two trains (built once, not per tick). */
 const TRAIN_OWNER: readonly string[] = ['train0', 'train1']
-/** Picks the ferry between the express's houseboats (the debug / choice flag `?ferry=liner|deck`). */
-export function setFerry(which: keyof typeof FERRIES): void { const f = FERRIES[which]; CONSISTS.passenger.forEach((c, i) => { if (c.model === FERRIES.liner.model || c.model === FERRIES.deck.model) CONSISTS.passenger[i] = f }) }
-/** Every model the trains draw (the catalog loads them): both ferry candidates, the hulls, the loads and the couplings' buoy and rope. */
-export const TRAIN_MODELS: readonly string[] = [...new Set([...CONSISTS.passenger, ...CONSISTS.cargo, FERRIES.liner, FERRIES.deck].flatMap((c) => [c.model, ...c.loads.map((l) => l.model)]).concat(['water/buoy', 'water/cargo-container-a']))]
+/** Every model the trains draw (the catalog loads them): the hulls, the loads and the couplings' buoy and rope. */
+export const TRAIN_MODELS: readonly string[] = [...new Set([...CONSISTS.passenger, ...CONSISTS.cargo].flatMap((c) => [c.model, ...c.loads.map((l) => l.model)]).concat(['water/buoy', 'water/cargo-container-a']))]
 
 /** A car's length (m). */
 export const carLength = (c: Car): number => MODEL_FOOTPRINTS[c.model]!.size[2] * c.scale
@@ -944,6 +942,25 @@ export function trainColliders(st: TrainsState, px: number, pz: number, out: Col
     }
   }
   return n
+}
+
+/** A moving disc of a train car (Q332): where it is, its velocity and its radius. */
+export interface TrainDisc { x: number; z: number; vx: number; vz: number; r: number }
+/** The cars' discs (the same as `trainColliders`: 0.9 x each hull's half width, one every 1.7 radii) of every car within `range` m of (px, pz), with the train's velocity unless `moving` is false (Q332: the trade ships and the skiffs steer round them and are pushed out of them; the trains never yield). */
+export function trainDiscs(st: TrainsState, px: number, pz: number, range: number, moving = true): TrainDisc[] {
+  const K = TUNING.trains, out: TrainDisc[] = [], o = { x: 0, z: 0, dx: 0, dz: 0 }
+  for (const t of st.trains) {
+    if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > range + trainLength(t.kind)) continue
+    for (const c of carOffsets(t.kind)) {
+      const r = c.hw * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r)))
+      for (let j = 0; j < m; j++) {
+        bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, o)
+        if (Math.hypot(o.x - px, o.z - pz) > range) continue
+        out.push({ x: o.x, z: o.z, vx: moving ? o.dx * K.cruise : 0, vz: moving ? o.dz * K.cruise : 0, r })
+      }
+    }
+  }
+  return out
 }
 
 // ---------- saving ----------

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getWorld } from '../src/sim/world.ts'
-import { CONSISTS, FERRIES, carFrame, futureCarFrame, trainColliders, RUNNER_HULL, TRAIN_MODELS, carHalfWidth, alongsidePoint, bodyPoint, carLength, carOffsets, carPoses, census, decodeTrains, encodeTrains, interceptTime, nearestTrain, newTrains, personPoses, planDots, runnerDock, runnerPoses, setFerry, stepTrains, trainGlows, trainLength, trainMarks, trainStats, trainVessels, trainsKey, type TrainsState } from '../src/sim/trains.ts'
+import { CONSISTS, FERRY, carFrame, futureCarFrame, trainColliders, RUNNER_HULL, TRAIN_MODELS, carHalfWidth, alongsidePoint, bodyPoint, carLength, carOffsets, carPoses, census, decodeTrains, encodeTrains, interceptTime, nearestTrain, newTrains, personPoses, planDots, runnerDock, runnerPoses, stepTrains, trainGlows, trainLength, trainMarks, trainStats, trainVessels, trainsKey, type TrainsState } from '../src/sim/trains.ts'
 import { makeTrainCtx } from '../src/sim/trainWorld.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
@@ -34,8 +34,8 @@ describe('trains: the consists', () => {
     expect(new Set(ex.filter((m) => m.startsWith('water/boat-house-'))).size).toBeGreaterThanOrEqual(3)
     for (let i = 1; i < ex.length - 1; i++) if (!ex[i]!.includes('boat-house')) expect(ex[i - 1]).toMatch(/boat-house|boat-tug/) // (a ferry always follows a houseboat or the tug)
     expect(CONSISTS.cargo.map((c) => c.model).filter((m) => m.includes('ship-cargo')).length).toBeGreaterThanOrEqual(3)
-    // every hull (and both ferry candidates) is no wider than the discs the steering and the other train's avoid stand for (BODY_R 2.8 m), and the runners' side offset clears the widest hull by >= 3 m (runner hull half width + 3)
-    for (const c of [...CONSISTS.passenger, ...CONSISTS.cargo, FERRIES.liner, FERRIES.deck]) { expect(carHalfWidth(c), c.model).toBeLessThanOrEqual(2.75); expect(carLength(c), c.model).toBeGreaterThan(8); expect(carLength(c), c.model).toBeLessThan(14) }
+    // every hull is no wider than the discs the steering and the other train's avoid stand for (BODY_R 2.8 m), and the runners' side offset clears the widest hull by >= 3 m (runner hull half width + 3)
+    for (const c of [...CONSISTS.passenger, ...CONSISTS.cargo]) { expect(carHalfWidth(c), c.model).toBeLessThanOrEqual(2.75); expect(carLength(c), c.model).toBeGreaterThan(8); expect(carLength(c), c.model).toBeLessThan(14) }
     const runnerHw = MODEL_FOOTPRINTS[HULLS[RUNNER_HULL].model]!.size[0] / 2 * HULLS[RUNNER_HULL].scale
     expect(TUNING.trains.side - Math.max(...[...CONSISTS.passenger, ...CONSISTS.cargo].map(carHalfWidth)) - runnerHw).toBeGreaterThanOrEqual(3)
     expect(TUNING.trains.carGap).toBeGreaterThanOrEqual(2) // (a rope and a buoy fit between two hulls)
@@ -72,22 +72,11 @@ describe('trains: they never stop', () => {
     expect(poses.filter((q) => q.flip).map((q) => `${q.train}:${q.car}`)).toEqual([`1:${CONSISTS.cargo.length - 1}`])
     expect(Math.hypot(a.x - d.x, a.z - d.z)).toBeGreaterThan(trainLength('passenger') * 0.5)
   })
-  it('the deck ferry (?ferry=deck, setFerry): the express\'s ferries change, the rest does not, every car stays within the discs\' width, and the offsets stay laid end to end', () => {
-    const before = CONSISTS.passenger.map((c) => c.model), len = trainLength('passenger')
-    try {
-      setFerry('deck')
-      const after = CONSISTS.passenger.map((c) => c.model)
-      expect(after).not.toEqual(before)
-      expect(after.filter((m) => m === FERRIES.deck.model)).toHaveLength(before.filter((m) => m === FERRIES.liner.model).length)
-      after.forEach((m, i) => { if (before[i] !== FERRIES.liner.model) expect(m).toBe(before[i]) })
-      for (const c of CONSISTS.passenger) expect(carHalfWidth(c), c.model).toBeLessThanOrEqual(2.75)
-      const o = carOffsets('passenger')
-      expect(o).toHaveLength(before.length)
-      expect(o[o.length - 1]!.off + o[o.length - 1]!.len / 2).toBeCloseTo(trainLength('passenger'), 9)
-      expect(trainLength('passenger')).not.toBeCloseTo(len, 3)
-      expect(carPoses(newTrains(ctx), 1).filter((q) => q.train === 0).map((q) => q.model)).toEqual(after)
-    } finally { setFerry('liner') }
-    expect(CONSISTS.passenger.map((c) => c.model)).toEqual(before)
+  it('the express\'s ferries are the open-deck cargo hull ship-cargo-c (Pavel\'s choice 2026-11-15; the liner option and ?ferry= are gone)', () => {
+    const ex = CONSISTS.passenger.map((c) => c.model)
+    expect(ex.filter((m) => m === FERRY.model)).toHaveLength(2)
+    expect(FERRY.model).toBe('water/ship-cargo-c')
+    expect(ex).not.toContain('water/ship-ocean-liner-small')
   })
   it('a transfer hop stays short (Q317): the door is the car nearest the middle, where the runner lies, for both trains: no passenger flies along the train', () => {
     const st = newTrains(ctx)
@@ -217,17 +206,22 @@ describe('runners: meeting the scheduled train', () => {
 })
 
 describe('trains: saving', () => {
-  it('a state saved in the middle of a transfer decodes exactly and goes on exactly as the original (the trains, the runners, the people)', () => {
+  it('a state saved in the middle of a transfer decodes exactly, every load of it goes on identically, and it goes on like the original (the trains, the runners, the people)', () => {
     const a = newTrains(ctx)
     while (!a.runners.some((r) => r.ph === 3)) stepTrains(a, ctx, 1 / 60)
     run(a, 3)
-    const b = decodeTrains(encodeTrains(a), ctx)!
+    const text = encodeTrains(a), b = decodeTrains(text, ctx)!, c = decodeTrains(text, ctx)!
     expect(b).toBeDefined()
+    expect(encodeTrains(b)).toBe(text) // (the round trip loses nothing that is saved)
     expect(census(b)).toEqual(census(a))
-    run(a, 60); run(b, 60)
+    run(a, 60); run(b, 60); run(c, 60)
+    expect(encodeTrains(c)).toBe(encodeTrains(b)) // (a load is deterministic: two loads of one save live the same minute)
+    // vs the original: the save rounds to 1 mm / 1 ms, so a timer can run out one tick earlier and a runner's day drifts by a tick (seen 2026-11-15 when the express got 1 m shorter);
+    // the trains (which do not wait on timers) go on as before, and nobody is lost or made
     for (let i = 0; i < a.trains.length; i++) { expect(b.trains[i]!.x).toBeCloseTo(a.trains[i]!.x, 1); expect(b.trains[i]!.z).toBeCloseTo(a.trains[i]!.z, 1) }
-    expect(b.runners.map((r) => r.ph)).toEqual(a.runners.map((r) => r.ph))
-    expect(census(b)).toEqual(census(a))
+    const total = (st: TrainsState) => Object.values(census(st)).reduce((n, v) => n + v, 0)
+    expect(total(b)).toBe(TUNING.trains.passengers); expect(total(a)).toBe(TUNING.trains.passengers) // (everyone is somewhere: waiting, on a runner, on a train or hopping)
+    for (const r of b.runners) { expect([0, 1, 2, 3, 4, 5]).toContain(r.ph); expect([r.x, r.z, r.heading, r.v].every(Number.isFinite)).toBe(true) }
   })
   it('refuses another world, another version, garbage and out-of-range numbers', () => {
     const a = newTrains(ctx), text = encodeTrains(a)

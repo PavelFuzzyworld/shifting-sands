@@ -3,41 +3,64 @@ import { describe, expect, it } from 'vitest'
 import { TRAIN_TEXT, trainName, trainText } from '../src/content/trains.ts'
 import { trainFirstEnabled, trainRows, trainStatus, trainTitle } from '../src/sim/trainMenu.ts'
 import { moveSel } from '../src/sim/uiKit.ts'
-import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
+import { menuRowRects, villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
+import { touchLayout, type Rect } from '../src/input/touch.ts'
 
 describe('train menu rows', () => {
-  it('the Express offers Talk / Passengers / Trade, the Freight Trade / Cargo / Talk, then Undock; everything says soon except Undock', () => {
-    expect(trainRows({ kind: 'passenger' }).map((r) => r.id)).toEqual(['talk', 'passengers', 'trade', 'undock'])
-    expect(trainRows({ kind: 'cargo' }).map((r) => r.id)).toEqual(['trade', 'cargo', 'talk', 'undock'])
+  it('one menu per TRAIN (Q329): the Express offers Talk / Passengers / Trade, the Freight Trade / Cargo / Talk, both then Repair / Smuggle and Undock; everything says soon except Undock', () => {
+    expect(trainRows({ kind: 'passenger' }).map((r) => r.id)).toEqual(['talk', 'passengers', 'trade', 'repair', 'smuggle', 'undock'])
+    expect(trainRows({ kind: 'cargo' }).map((r) => r.id)).toEqual(['trade', 'cargo', 'talk', 'repair', 'smuggle', 'undock'])
     for (const kind of ['passenger', 'cargo'] as const) {
-      const rows = trainRows({ kind })
-      for (const r of rows.slice(0, 3)) { expect(r.enabled).toBe(false); expect(r.note).toBe(TRAIN_TEXT.noteSoon) }
-      expect(rows[3]).toMatchObject({ id: 'undock', enabled: true })
-      expect(trainFirstEnabled(rows)).toBe(3) // (the menu opens on Undock: the only thing that works)
-      expect(moveSel(rows, 3, 1)).toBe(3); expect(moveSel(rows, 3, -1)).toBe(3) // (nothing else to move to)
+      const rows = trainRows({ kind }), u = rows.length - 1
+      for (const r of rows.slice(0, u)) { expect(r.enabled).toBe(false); expect(r.note).toBe(TRAIN_TEXT.noteSoon) }
+      expect(rows[u]).toMatchObject({ id: 'undock', enabled: true })
+      expect(trainFirstEnabled(rows)).toBe(u) // (the menu opens on Undock: the only thing that works)
+      expect(moveSel(rows, u, 1)).toBe(u); expect(moveSel(rows, u, -1)).toBe(u) // (nothing else to move to)
     }
   })
-  it('the title is the train\'s name and the status says the car and the people aboard; all words come from src/content/trains.ts', () => {
+  it('the title is the train\'s name and the status says the people aboard (no car numbers, Q329); all words come from src/content/trains.ts', () => {
     expect(trainTitle({ kind: 'passenger' })).toBe('The Silver Express')
     expect(trainTitle({ kind: 'cargo' })).toBe('The Ridge Freight')
     expect(trainName('cargo')).toBe(TRAIN_TEXT.nameFreight)
-    expect(trainStatus({ kind: 'passenger', car: 1, cars: 7, aboard: 3 })).toEqual(['Car 2 of 7', '3 aboard'])
+    expect(trainStatus({ kind: 'passenger', aboard: 3 })).toEqual(['3 aboard'])
     expect(trainText('captionApproach', { train: 'X' })).toBe('Coming alongside X')
   })
 })
 
 describe('train menu layout, picking and hover (the village menu\'s, no speaker)', () => {
-  it('desktop and touch: the rows pick by y inside the panel; hover selects an enabled row only', () => {
+  it('desktop and touch: every row picks at its own slot (touch 800x330: two columns, Q329), outside the slots is -1; hover selects an enabled row only', () => {
     const rows = trainRows({ kind: 'passenger' })
     for (const touch of [false, true]) {
       const lay = villageMenuLayout(touch ? 800 : 1280, touch ? 330 : 720, rows.length, touch, 1, false)
       expect(lay.portrait).toBeUndefined()
-      const cx = lay.x + lay.w / 2
-      rows.forEach((_r, i) => expect(villageMenuPick(lay, cx, lay.top + (i + 0.5) * lay.rowH, rows.length)).toBe(i))
-      expect(villageMenuPick(lay, cx, lay.top - 5, rows.length)).toBe(-1)
-      expect(villageMenuPick(lay, cx, lay.top + rows.length * lay.rowH + 1, rows.length)).toBe(-1)
-      expect(villageHover(rows, 3, 0)).toBe(3) // (a disabled row keeps the selection)
-      expect(villageHover(rows, 3, 3)).toBe(3)
+      expect(lay.cols).toBe(touch ? 2 : 1)
+      const rects = menuRowRects(lay, rows.length)
+      rects.forEach((r, i) => expect(villageMenuPick(lay, r.x + r.w / 2, r.y + r.h / 2, rows.length)).toBe(i))
+      expect(villageMenuPick(lay, lay.x + lay.w / 2, lay.top - 5, rows.length)).toBe(-1)
+      expect(villageMenuPick(lay, lay.x + lay.w / 2, Math.max(...rects.map((r) => r.y + r.h)) + 1, rows.length)).toBe(-1)
+      for (const r of rects) { expect(r.x).toBeGreaterThanOrEqual(lay.x); expect(r.x + r.w).toBeLessThanOrEqual(lay.x + lay.w + 1e-9) }
+      expect(villageHover(rows, 5, 0)).toBe(5) // (a disabled row keeps the selection)
+      expect(villageHover(rows, 5, 5)).toBe(5)
     }
   })
+  it('touch (Q329): the six rows stay at least 44 CSS px, the panel fits the screen and misses Pause, Map and ? on every phone size; an odd count leaves the last slot empty', () => {
+    const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+    for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as const) {
+      const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1), lay = villageMenuLayout(w, h, 6, true, 1)
+      expect(lay.rowH, `${w}x${h}`).toBeGreaterThanOrEqual(44)
+      expect(lay.y + lay.h, `${w}x${h}`).toBeLessThanOrEqual(h)
+      for (const b of [t.pause, t.map, t.buttons.help]) expect(hit({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, b), `${w}x${h}`).toBe(false)
+    }
+    const lay = villageMenuLayout(800, 330, 5, true, 1)
+    expect(lay.cols).toBe(2)
+    const r = menuRowRects(lay, 5)
+    expect(villageMenuPick(lay, r[4]!.x + r[4]!.w / 2, r[2]!.y + r[2]!.h / 2, 5)).toBe(-1) // (column 2, row 3: no row there)
+    expect(villageMenuLayout(800, 330, 4, true, 1).cols).toBe(1) // (the village menu's four rows still fit in one column)
+    expect(villageMenuLayout(2100, 866, 4, true, 2.625).cols).toBe(1) // (the same phone at a fractional device pixel ratio: the canvas rounds a hair short)
+    expect(villageMenuLayout(800, 329, 4, true, 1).cols).toBe(1)
+    const sp = villageMenuLayout(800, 330, 6, true, 1, true) // (with a speaker portrait: two columns beside the window, the portrait as tall as the panel)
+    expect(sp.cols).toBe(2); expect(sp.portrait!.win.h).toBe(sp.h); expect(sp.portrait!.win.x + sp.portrait!.win.w).toBeLessThanOrEqual(sp.x)
+    for (const r of menuRowRects(sp, 6)) expect(r.w).toBeGreaterThan(100)
+  })
+
 })

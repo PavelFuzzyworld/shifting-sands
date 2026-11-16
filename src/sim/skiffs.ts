@@ -74,6 +74,8 @@ export interface SkiffCtx {
   /** Everything static and solid (village, props), WITHOUT ships. */
   hash?: ColliderHash
   tick: number
+  /** The train cars near the player as moving discs (Q332, trains.ts `trainDiscs`): steered round, and pushed out of (the trains never yield). Omitted: no trains. */
+  trains?: readonly { x: number; z: number; vx: number; vz: number; r: number }[]
 }
 
 /** What the renderer takes (structurally the same as render/traffic.ts FleetItem). */
@@ -284,6 +286,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
     if (o.id === ignoreShip || Math.hypot(o.x - s.x, o.z - s.z) >= R + reach + 25) continue
     for (const c of hullColliders(o, o.hull)) threats.push({ x: c.x, z: c.z, vx: o.vx, vz: o.vz, r: c.r })
   }
+  for (const d of ctx.trains ?? []) if (Math.hypot(d.x - s.x, d.z - s.z) < R + reach + d.r + Math.hypot(d.vx, d.vz) * SAMPLES[SAMPLES.length - 1]!) threats.push({ ...d, r: d.r + TUNING.traffic.trainClearance }) // (Q332: fast, so looked for as far as it goes in the look-ahead, and given room)
   const openHere = isOpen(ctx.seed, s.x, s.z, s.va, s.vb, SLACK)
   let best = -Infinity, bestK = 0, bestHit = Infinity
   for (let k = -4; k <= 4; k++) {
@@ -318,6 +321,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
 function pushOut(s: Skiff, ctx: SkiffCtx): void {
   const cols: Collider[] = [...s.near]
   for (const b of ctx.bigShips) if (Math.hypot(b.x - s.x, b.z - s.z) < 30) cols.push(...hullColliders(b, b.hull))
+  for (const d of ctx.trains ?? []) if (Math.hypot(d.x - s.x, d.z - s.z) < 15 + d.r) cols.push({ x: d.x, z: d.z, r: d.r, kind: 'ship', vx: d.vx, vz: d.vz }) // (Q332: a train car shoves a skiff aside)
   if (!cols.length) return
   const circles = HULLS[s.hull].circles
   for (let pass = 0; pass < 3; pass++) {

@@ -315,13 +315,13 @@ describe('train lock-on: skip, the menu, the save pose', () => {
   it('the menu: the selection starts on Undock, Back (Circle / Backspace / Esc) goes to Undock, a disabled row does not choose, and Undock starts the undocking', () => {
     const r = rig(1), s = newTrainDock()
     lockAt(s, r.st, 0, 1, 1, ROWS)
-    expect(s.phase).toBe('locked'); expect(s.menu.sel).toBe(3)
-    for (const d of [-1, 1] as const) tick(r, s, { menu: { move: d, select: false, back: false } }), expect(s.menu.sel).toBe(3)
+    expect(s.phase).toBe('locked'); expect(s.menu.sel).toBe(ROWS.length - 1)
+    for (const d of [-1, 1] as const) tick(r, s, { menu: { move: d, select: false, back: false } }), expect(s.menu.sel).toBe(ROWS.length - 1)
     s.menu.sel = 0
     expect(tick(r, s, { menu: { move: 0, select: true, back: false } }).events).toEqual([]); expect(s.phase).toBe('locked') // 'Talk': soon, nothing happens
-    tick(r, s, { menu: { move: 0, select: false, back: true } }); expect(s.menu.sel).toBe(3) // back -> Undock
+    tick(r, s, { menu: { move: 0, select: false, back: true } }); expect(s.menu.sel).toBe(ROWS.length - 1) // back -> Undock
     expect(s.phase).toBe('locked'); // (back only selects it; choosing it leaves)
-    const e = tick(r, s, { menu: { move: 0, select: false, back: false, pick: 3 } }).events // a tap / click on the row
+    const e = tick(r, s, { menu: { move: 0, select: false, back: false, pick: ROWS.length - 1 } }).events // a tap / click on the Undock row
     expect(e.map((x) => x.type)).toEqual(['undockStart']); expect(s.phase).toBe('undocking'); expect(trainFrozen(s)).toBe(false)
   })
   it('the world is frozen only while locked: the approach and the undocking run on the live world', () => {

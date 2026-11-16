@@ -834,7 +834,7 @@ if (names.includes('trains') || names.includes('runner-behind')) { // the Ridge 
     [18, 'runner-hop', runnerPos(3), [1.4, 0.3, 16]],
     [36, 'runner-back', runnerPos(2), [0.5, 0.3, 40]],
   ])
-  // Q317: the boat trains (houseboats, ferries, tugs, cargo ships) by day: the express from the side and from the front, the freight, a coupling close-up, the other ferry choice (`?ferry=deck`), and the night with lit windows and headlights. Writes screenshots/trains-boats-*.png
+  // Q317: the boat trains (houseboats, ferries, tugs, cargo ships) by day: the express from the side and from the front, the freight, a coupling close-up, and the night with lit windows and headlights. Writes screenshots/trains-boats-*.png
   await shotOf('train-runner', [
     [14, 'boats-express-side', trainPos(0, 3), [1.6, 0.25, 85]],
     [14, 'boats-express-front', trainPos(0, 3), [0.4, 0.2, 60]],
@@ -844,7 +844,6 @@ if (names.includes('trains') || names.includes('runner-behind')) { // the Ridge 
     [14, 'boats-freight-loads', trainPos(1, 2, 33), [2.0, 0.35, 24]],
     [14, 'boats-freight-three-quarter', trainPos(1, 3), [2.2, 0.35, 45]],
   ])
-  await shotOf('train-runner', [[14, 'boats-ferry-deck-side', trainPos(0, 3), [1.6, 0.25, 85]], [14, 'boats-ferry-deck-three-quarter', trainPos(0, 3), [2.2, 0.35, 45]]], '&ferry=deck')
   await shotOf('runner-behind', [[1, 'behind-start', null, [0.3, 0.25, 70]], [10, 'behind-runner', runnerPos(2), [0.9, 0.3, 55]], [25, 'behind-later', runnerPos(2), [0.6, 0.3, 80]]]) // (Q316: the express passes behind the village; the runner never goes through it)
   await shotOf('train-obstacle', [[0.5, 'obstacle-start', trainPos(0, 3), [0.6, 0.3, 120]], [10, 'obstacle-steer', trainPos(0, 3), [0.5, 0.35, 90]], [18, 'obstacle-past', trainPos(0, 3), [1.2, 0.3, 80]]])
   await shotOf('train-night', [[11, 'night-runner', runnerPos(3), [0.5, 0.2, 35]], [16, 'night-train', trainPos(0, 2), [0.6, 0.2, 40]], [16, 'boats-night-side', trainPos(0, 3), [1.6, 0.25, 85]], [16, 'boats-night-front', trainPos(0, 3), [0.3, 0.15, 50]]])
