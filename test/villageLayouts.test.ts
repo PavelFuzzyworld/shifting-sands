@@ -4,7 +4,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { buildWorld } from '../src/sim/world.ts'
 import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from '../src/sim/village.ts'
 import { pathBetween, walkBlockers } from '../src/sim/villagePaths.ts'
-import { CLASS_TABLE, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
+import { CLASS_TABLE, DOCKS_BY_SIZE, DOCK_LANE, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
 import type { Deck } from '../src/sim/villageSpots.ts'
 
 const HARBOR: readonly [number, number] = [0, 1]
@@ -42,13 +42,14 @@ describe('villages of every class and shape (Q300)', () => {
     }
   })
 
-  it('have the houses, the garden, 3 docks, and at most the class\'s stalls; bigger classes have more houses', () => {
+  it('have the houses, the garden, the docks of their class (Q338: XS 1, S 1, M 2, L 2, XL 3), and at most the stalls of their class; bigger classes have more houses', () => {
     for (const c of cases) for (let s = 1; s <= 5; s++) {
       const v = build(c, s), stalls = v.spots.filter((p) => p.kind === 'stall').length
       expect(v.spots.filter((p) => p.kind === 'door').length, `${c.tag} seed ${s}`).toBe(v.houses)
       expect(v.garden, `${c.tag} seed ${s} garden`).toBeDefined()
       expect(v.garden!.cells.length).toBe(v.spec.garden.cols * v.spec.garden.rows)
-      expect(v.docks.length).toBe(3)
+      expect(v.docks.length).toBe(DOCKS_BY_SIZE[c.size])
+      expect(v.sites).toHaveLength(DOCKS_BY_SIZE[c.size])
       expect(stalls, `${c.tag} seed ${s}`).toBeLessThanOrEqual(v.spec.stallCap)
       if (c.size === 'L' || c.size === 'XL') expect(stalls, `${c.tag} seed ${s} has a market`).toBeGreaterThanOrEqual(1)
       expect(v.beds.length, `${c.tag} seed ${s}: houses*2+2 people all get a bed or a mat`).toBeGreaterThanOrEqual(v.houses * TUNING.villagers.perHouse + TUNING.villagers.extra)
@@ -65,14 +66,17 @@ describe('villages of every class and shape (Q300)', () => {
     }
   })
 
-  it('stand on the flat pad (padRadius + padExtra), the piers and berths on the harbour side beyond the gate wall', () => {
+  it('stand on the flat pad (padRadius + padExtra), the gate pier and berth on the harbour side beyond the gate wall, every lane DOCK_LANE out from its own wall (Q338)', () => {
     for (const c of cases) for (let s = 1; s <= 5; s++) {
       const v = build(c, s), pad = TUNING.village.padRadius + v.padExtra
       for (const q of v.placements) expect(Math.hypot(q.x - v.cx, q.z - v.cz), `${c.tag} seed ${s} ${q.model}`).toBeLessThan(pad)
       for (const q of v.colliders) expect(Math.hypot(q.x - v.cx, q.z - v.cz) + q.r, `${c.tag} seed ${s} ${q.kind}`).toBeLessThan(pad)
-      for (const q of v.colliders.filter((p) => p.kind === 'dock')) expect(loc(q.x - v.cx, q.z - v.cz)[1], `${c.tag} seed ${s}: pier beyond the gate wall`).toBeGreaterThan(v.front + 2)
+      // (a side dock's pier is beyond its own wall, not the gate wall: the gate dock's pier is the one that must lie beyond the gate wall)
+      for (const q of v.colliders.filter((p) => p.kind === 'dock' && Math.abs(loc(p.x - v.cx, p.z - v.cz)[0]) < 1.5)) expect(loc(q.x - v.cx, q.z - v.cz)[1], `${c.tag} seed ${s}: gate pier beyond the gate wall`).toBeGreaterThan(v.front + 2)
+      expect(loc(v.docks[0]!.berth.x - v.cx, v.docks[0]!.berth.z - v.cz)[1], `${c.tag} the gate dock's berth is the old berth line`).toBeCloseTo(v.front + 22, 6)
       for (const d of v.docks) {
-        expect(loc(d.berth.x - v.cx, d.berth.z - v.cz)[1], `${c.tag} dock ${d.slot} berth`).toBeCloseTo(v.front + 22, 6)
+        const site = v.sites[d.slot]!
+        expect((d.x - site.root.x) * site.out[0] + (d.z - site.root.z) * site.out[1], `${c.tag} dock ${d.slot} lane`).toBeCloseTo(DOCK_LANE, 6)
         // the berth's entry and exit leads clear of the walls by a margin (outside the village)
         for (const p of [d.berth.entry, d.berth.exit]) for (const w of v.colliders.filter((q) => q.kind === 'wall' || q.kind === 'tower')) expect(Math.hypot(p.x - w.x, p.z - w.z), `${c.tag} lead vs ${w.kind}`).toBeGreaterThanOrEqual(w.r + 6)
         for (const w of v.colliders.filter((q) => q.kind !== 'dock')) expect(Math.hypot(d.x - w.x, d.z - w.z), `${c.tag} seed ${s} moor ${d.slot} vs ${w.kind}`).toBeGreaterThanOrEqual(w.r + TUNING.collision.hullRadius)

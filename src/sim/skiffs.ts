@@ -84,7 +84,7 @@ export interface SkiffItem { id: number; hull: SkiffHull; loaded: false; p: Ship
 export const newSkiffs = (): Skiffs => ({ skiffs: [], serial: 0 })
 
 const SKIFF_HULLS: readonly (readonly [SkiffHull, number])[] = [['row', 3], ['fishing', 3], ['sail', 2], ['speed', 2], ['canoe', 2]]
-/** Mooring spots on a village pier, in the village's local frame (a across, b toward the harbor): the far side of the pier (the pier is at a = 7, the player's dock at a = 2), a hull circle (1.7 m) clear of every pier tile and barrel, 3.5 m apart. */
+/** Mooring spots by a village's gate dock, in the village's local frame (a across, b toward the harbor; legacy front 14): off the +a end of the quay, on the sand short of it (Q338: the quay runs a -6.25..6.25 at b = front + 15.75..18.25; the runner lies further out, beside the quay's end), a hull circle (1.7 m) clear of every dock tile, 3.5 m apart. (Moving them to the -a end made skiffs graze the quay: the traders come in from -a.) */
 export const PIER_SPOTS: readonly (readonly [number, number])[] = [[10, 24.3], [10, 27.8]]
 /** Trip legs: nearer than MIN_TRIP is not worth sailing, farther than MAX_TRIP (pier to pier: MAX_PIER_TRIP) is not tried. */
 const MIN_TRIP = 40, MAX_TRIP = 500, MAX_PIER_TRIP = 450

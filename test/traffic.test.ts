@@ -8,8 +8,7 @@ import { getRoutes, isOpen, planCount, pointAt, type Route } from '../src/sim/ro
 import { stream } from '../src/sim/rng.ts'
 import { newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { SCENES, sceneByName, sceneStart, sceneWind } from '../src/sim/testScenes.ts'
-import { BERTH_GAP } from '../src/sim/village.ts'
-import { HULL_KINDS, berthClaims, berthedAt, deckLoaded, decodeTraffic, encodeTraffic, hullColliders, hullOf, shipCount, placementAt, shipLength, spawnAt, spawnTraffic, stepTraffic, trafficKey, type Trader, type Traffic, type TrafficCtx } from '../src/sim/traffic.ts'
+import { HULL_KINDS, berthClaims, berthedAt, deckLoaded, decodeTraffic, dormantRoute, encodeTraffic, hullColliders, hullOf, shipCount, placementAt, shipLength, spawnAt, spawnTraffic, stepTraffic, trafficKey, type Trader, type Traffic, type TrafficCtx } from '../src/sim/traffic.ts'
 import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
@@ -190,26 +189,27 @@ describe('giving way and berths', () => {
     expect(minGap).toBeGreaterThan(2 * HR)
     expect(berthed).toBe(true) // after A left (60 s), B went in
   })
-  it('three docks per village: ships arriving one after another take slots 0, 1, 2 in order (each BERTH_GAP behind the last on the berth line), never overlap, and a fourth holds 80 m out until one leaves', () => {
+  it('traders use only the gate dock (Q338, interim: slot 0, whose lane is the routes\' berth line; the side docks get traders with the per-dock legs): ships arriving one after another all take slot 0 at the leg\'s end, only one is berthed at a time (the others hold 80 m out), never overlap, and the next gets in after the first leaves', () => {
     const { w, r } = home()
     const tr = spawnTraffic(1, w.routes)
     tr.ships.length = 0
     const mk = (id: number, fromEnd: number): Trader => { const t = spawnAt(w.routes, { route: 0, leg: 'back', fromEnd, hull: 'cargoA' }).ships[0]!; t.id = id; return t }
-    const ships = [mk(0, 160), mk(1, 260), mk(2, 360), mk(3, 460)]
+    const ships = [mk(0, 160), mk(1, 260), mk(2, 360)]
     tr.ships.push(...ships)
-    let held = false, fourthBerthed = false, minGap = Infinity, full: { docks: number[]; err: number[] } | undefined
-    run(tr, { seed: 1, routes: w.routes }, 120, () => {
-      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) minGap = Math.min(minGap, Math.hypot(ships[i]!.x - ships[j]!.x, ships[i]!.z - ships[j]!.z))
-      if (ships[3]!.behaviour === 'holding') held = true
-      if (ships[3]!.behaviour === 'berthed') fourthBerthed = true
-      if (!full && ships.slice(0, 3).every((t) => t.behaviour === 'berthed')) full = { docks: ships.slice(0, 3).map((t) => t.dock), err: ships.slice(0, 3).map((t, k) => { const [ex, ez] = pointAt(r.back, r.back.length - k * BERTH_GAP); return Math.hypot(t.x - ex, t.z - ez) }) }
+    let held = false, minGap = Infinity, maxBerthed = 0, firstErr = Infinity
+    const berthedEver = new Set<number>()
+    run(tr, { seed: 1, routes: w.routes }, 240, () => {
+      for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) minGap = Math.min(minGap, Math.hypot(ships[i]!.x - ships[j]!.x, ships[i]!.z - ships[j]!.z))
+      const berthed = ships.filter((t) => t.behaviour === 'berthed' && t.leg === 'out') // (a berthed ship's leg is the one it leaves on)
+      maxBerthed = Math.max(maxBerthed, berthed.length)
+      for (const t of ships) { if (t.behaviour === 'holding') held = true; if (t.behaviour === 'berthed') berthedEver.add(t.id); expect(t.dock, `ship ${t.id} always slot 0`).toBe(0) }
+      if (ships[0]!.behaviour === 'berthed') { const [ex, ez] = pointAt(r.back, r.back.length); firstErr = Math.min(firstErr, Math.hypot(ships[0]!.x - ex, ships[0]!.z - ez)) }
     })
-    expect(full, 'all three docks held at once').toBeDefined()
-    expect(full!.docks).toEqual([0, 1, 2])
-    for (const e of full!.err) expect(e).toBeLessThan(3)
+    expect(firstErr, 'the first ship lies at the end of its leg, the berth of the gate dock').toBeLessThan(3)
+    expect(maxBerthed, 'one berth: never two berthed at the village').toBeLessThanOrEqual(1)
     expect(minGap).toBeGreaterThan(2 * HR)
-    expect(held).toBe(true) // the fourth had no dock to go to
-    expect(fourthBerthed).toBe(true) // ...and got in later, after one left
+    expect(held).toBe(true) // the others had no dock to go to
+    expect(berthedEver.size, 'the others got in later, one after another').toBeGreaterThanOrEqual(2)
   })
   it('with dockLevel 1 the village has one berth: the second ship holds like before; with level 0 nobody berths', () => {
     const { w } = home()
@@ -221,34 +221,45 @@ describe('giving way and berths', () => {
       expect(tr.ships.filter((t) => t.behaviour === 'berthed'), `level ${level}`).toHaveLength(expectBerthed)
     }
   })
-  it('a ship in a higher slot waits for the ships in lower slots before it leaves, then every ship leaves', () => {
-    const { w } = home()
-    const tr = spawnTraffic(1, w.routes); tr.ships.length = 0
-    const mk = (id: number, fromEnd: number): Trader => { const t = spawnAt(w.routes, { route: 0, leg: 'back', fromEnd, hull: 'cargoA' }).ships[0]!; t.id = id; return t }
-    const [a, b] = [mk(0, 160), mk(1, 260)]
-    tr.ships.push(a, b)
-    run(tr, { seed: 1, routes: w.routes }, 45)
-    expect(a.dock).toBe(0); expect(b.dock).toBe(1)
-    a.timer = 200; b.timer = 0.01 // A (slot 0) stays long, B (slot 1) is ready
-    if (a.behaviour !== 'berthed' || b.behaviour !== 'berthed') throw new Error('both should be berthed by now')
-    run(tr, { seed: 1, routes: w.routes }, 10)
-    expect(b.behaviour).toBe('berthed') // held back by A
-    a.timer = 0.01
-    run(tr, { seed: 1, routes: w.routes }, 60)
-    expect(a.behaviour).not.toBe('berthed'); expect(b.behaviour).not.toBe('berthed')
+  it('a route with a village of no built dock at either end is dormant (Q338): it spawns no traders, the other ships keep their ids, liners are never dormant; the traffic key tells the states apart', () => {
+    const w = getWorld(1), level = (vi: number): number => (vi === 1 ? 0 : 3), dormant = dormantRoute(level)
+    const dormantRoutes = w.routes.filter((r) => dormant(r))
+    expect(dormantRoutes.length).toBeGreaterThan(0)
+    for (const r of dormantRoutes) { expect(r.kind).toBe('trade'); expect(r.from === 1 || r.to === 1).toBe(true) }
+    expect(w.routes.filter((r) => r.kind === 'liner').every((r) => !dormant(r))).toBe(true)
+    expect(w.routes.filter((r) => r.kind === 'trade' && r.from !== 1 && r.to !== 1).every((r) => !dormant(r))).toBe(true)
+    const all = spawnTraffic(1, w.routes), some = spawnTraffic(1, w.routes, dormant)
+    const n = Math.max(1, Math.round(T.shipsPerRoute))
+    expect(some.ships).toHaveLength(all.ships.length - n * dormantRoutes.length)
+    const dormantIdx = new Set(dormantRoutes.map((r) => w.routes.indexOf(r)))
+    for (const t of some.ships) expect(dormantIdx.has(t.route), `ship ${t.id} is not on a dormant route`).toBe(false)
+    // the other ships keep their ids: a ship of a route that touches no dormant village is the very same ship as in the full spawn
+    const same = (t: Trader): Trader | undefined => all.ships.find((q) => q.id === t.id)
+    for (const t of some.ships) { const q = same(t)!; expect(q, `ship ${t.id} exists in the full spawn`).toBeDefined(); expect(q.route).toBe(t.route) }
+    for (const t of some.ships.filter((t) => { const r = w.routes[t.route]!; return r.kind === 'trade' && r.from !== 1 && r.to !== 1 })) {
+      const q = same(t)!
+      expect([t.x, t.z, t.heading, t.along]).toEqual([q.x, q.z, q.heading, q.along])
+    }
+    expect(trafficKey(1, w.routes, dormant)).not.toBe(trafficKey(1, w.routes))
+    expect(trafficKey(1, w.routes, () => false)).toBe(trafficKey(1, w.routes))
+    expect(dormantRoute(() => 0)(w.routes.find((r) => r.kind === 'liner')!)).toBe(false)
+    // the save round-trips with the same dormant set (the reviewer's find: it used to demand every route's ships, so a game with a dormant route never loaded its traffic), ids included; without the set it does not load
+    const key = trafficKey(1, w.routes, dormant), back = decodeTraffic(encodeTraffic(some, key), key, w.routes, dormant)
+    expect(back?.ships.map((t) => [t.id, t.route, t.leg])).toEqual(some.ships.map((t) => [t.id, t.route, t.leg]))
+    expect(decodeTraffic(encodeTraffic(some, key), key, w.routes)).toBeUndefined()
   })
-  it('Q302: while the player holds a dock the trade berths crossing its lane are claimed: a trader bound there takes a slot above them, and holds when only one dock is built; without playerDock nothing changes', () => {
+  it('Q302: while the player holds a dock the trade berth crossing its lane is claimed: a trader bound there holds out at sea (traders use only the gate dock, Q338) and goes in once the player is gone; without playerDock nothing changes', () => {
     const { w } = home()
     const mkTr = (): Traffic => { const tr = spawnTraffic(1, w.routes); tr.ships.length = 0; const t = spawnAt(w.routes, { route: 0, leg: 'back', fromEnd: 260, hull: 'cargoA' }).ships[0]!; t.id = 0; tr.ships.push(t); return tr }
     const dest = w.routes[0]!.from
     const a = mkTr(), b = mkTr(), c = mkTr()
-    run(a, { seed: 1, routes: w.routes }, 30)
-    run(b, { seed: 1, routes: w.routes, playerDock: { village: dest, berths: [0] } }, 30)
-    run(c, { seed: 1, routes: w.routes, dockLevel: () => 1, playerDock: { village: dest, berths: [0] } }, 30)
-    expect(a.ships[0]!.dock).toBe(0)
-    expect(b.ships[0]!.dock).toBe(1)
-    expect(c.ships[0]!.behaviour).not.toBe('berthed') // one dock, and the player is in front of it: it holds
-    expect(c.ships[0]!.behaviour).toBe('holding')
+    const until = (tr: Traffic, ctx: TrafficCtx, seconds: number): boolean => { let seen = false; run(tr, ctx, seconds, () => { if (tr.ships[0]!.behaviour === 'berthed') seen = true }); return seen }
+    expect(until(a, { seed: 1, routes: w.routes }, 80), 'without playerDock it goes in').toBe(true); expect(a.ships[0]!.dock).toBe(0)
+    for (const [tr, ctx] of [[b, { seed: 1, routes: w.routes, playerDock: { village: dest, berths: [0] } }], [c, { seed: 1, routes: w.routes, dockLevel: () => 1, playerDock: { village: dest, berths: [0] } }]] as const) {
+      expect(until(tr, ctx, 80), 'the player is in front of the only dock it may use: it never goes in').toBe(false)
+      expect(tr.ships[0]!.behaviour).toBe('holding')
+    }
+    expect(until(b, { seed: 1, routes: w.routes }, 60), 'the player has undocked (the claim is gone): it goes in').toBe(true); expect(b.ships[0]!.dock).toBe(0)
   })
   it('Q302: berthClaims sees a berthed ship and one arriving within 150 m, not one 400 m out, and nothing at another village', () => {
     const { w } = home()

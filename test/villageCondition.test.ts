@@ -32,7 +32,7 @@ describe('applyCondition: the lower tiers', () => {
         expect(b.docks, tag).toBeGreaterThanOrEqual(a.docks); expect(b.breaches, tag).toBeLessThanOrEqual(a.breaches); expect(b.innerTowers, tag).toBeGreaterThanOrEqual(a.innerTowers)
         expect(b.housesRoofed, tag).toBeGreaterThanOrEqual(a.housesRoofed); expect(b.gardenCells, tag).toBeGreaterThanOrEqual(a.gardenCells); expect(b.stalls, tag).toBeGreaterThanOrEqual(a.stalls); expect(b.peopleShare, tag).toBeGreaterThanOrEqual(a.peopleShare)
       }
-      expect(cs[0]!.docks).toBe(0); expect(cs[3]!.docks).toBe(DOCK_SLOTS)
+      expect(cs[0]!.docks).toBe(0); expect(cs[3]!.docks).toBe(v.dockMax) // (Q338: the ultimate village has every dock its size class allows)
     }
   })
 
@@ -41,7 +41,10 @@ describe('applyCondition: the lower tiers', () => {
       const c = conditionFor(tier, v), w = applyCondition(v, c), t = `${tag} ${tier}`
       expect(w, t).not.toBe(v)
       expect(w.dockLevel, t).toBe(c.docks); expect(w.docks.length, t).toBe(c.docks)
-      expect(new Set(w.placements.filter((p) => /platform-dock-small$/.test(p.model)).map((p) => Math.round(loc(w, p.x, p.z)[0]))).size, `${t} piers`).toBe(c.docks)
+      // Q338: a dock is 5 pier tiles + 5 quay tiles; a removed one leaves nothing (no partly built look: that is for sites never built), a kept one is whole.
+      expect(w.placements.filter((p) => p.model === 'structure-platform-dock').length, `${t} dock tiles`).toBe(10 * c.docks)
+      expect(w.placements.filter((p) => /^nature-log/.test(p.model)).length, `${t} no site logs`).toBe(v.placements.filter((p) => /^nature-log/.test(p.model)).length)
+      expect(w.sites.filter((q) => q.built).length, `${t} built sites`).toBe(c.docks)
       expect(w.placements.filter((p) => p.model === 'structure-roof').length, t).toBe(c.housesRoofed)
       expect(w.beds.filter((b) => b.house >= 0).every((b) => b.house < c.housesRoofed), t).toBe(true)
       expect(w.garden ? w.garden.cells.length : 0, t).toBe(v.garden ? c.gardenCells : 0)

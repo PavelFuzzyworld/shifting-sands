@@ -160,7 +160,7 @@ const placesCache = new Map<number, ReturnType<typeof placeVillages>>()
 /** The villages' places of a seed (cached: the runners ask every tick). */
 const placesOf = (seed: number): ReturnType<typeof placeVillages> => { let p = placesCache.get(seed); if (!p) { p = placeVillages(seed); if (placesCache.size > 16) placesCache.clear(); placesCache.set(seed, p) } return p }
 
-/** The runner's dock: beyond the skiffs' two pier spots, on the far side of the pier (village frame: a across, b toward the harbour), nose toward the village. */
+/** The runner's dock: beside the +a end of the gate dock's quay (Q338; village frame: a across, b toward the harbour; the skiffs moor at the -a end), nose toward the village. */
 export function runnerDock(seed: number, vi: number): { x: number; z: number; heading: number } {
   const p = placesOf(seed)[vi]!, [hx, hz] = p.harbor, b = 32 + (p.spec.front - 14)
   return { x: p.cx + 10 * -hz + b * hx, z: p.cz + 10 * hx + b * hz, heading: pierSpot({ ...p, front: p.spec.front }, 0).heading }

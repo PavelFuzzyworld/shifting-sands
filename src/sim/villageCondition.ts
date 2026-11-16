@@ -13,7 +13,7 @@ export const TIERS: readonly VillageTier[] = ['ruined', 'degraded', 'restored', 
 
 export interface VillageCondition {
   tier: VillageTier
-  /** Working dock slots, 0..3 (a broken slot has no pier and no berth: traffic anchors off the village instead). */
+  /** Working docks, 0..the village's dockMax (a broken one has no pier, quay or berth). */
   docks: number
   /** Wall gaps: three wall pieces taken out, rubble in the gap (solid to the ship, a walkable way for people). */
   breaches: number
@@ -73,14 +73,22 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
   const dropL = new Set<{ x: number; y: number; z: number }>()
   const dropS = new Set<number>()
 
-  // Docks: slot k's pier is the one at its `a`; a slot not built loses its pier pieces, flag, lanterns and colliders.
-  const slotA = v.docks.map((d) => loc(d.pier.x, d.pier.z)[0])
-  const slotOf = (a: number): number => slotA.reduce((best, sa, k) => (Math.abs(sa - a) < Math.abs(slotA[best]! - a) ? k : best), 0)
+  // Docks (Q338): a dock part is a pier or quay tile, a flag, a site's logs or crate, or a lamp, within 2.5 m of a site's pier line (root to quay middle) or quay line (QUAY_S either side). A slot not working loses all of them (no partly built look here: that is the layout's `dockLevel`).
   const docks = Math.min(c.docks, v.docks.length)
-  if (slotA.length) {
-    for (const p of placements) if (/platform-dock|flag-high/.test(p.model) && slotOf(loc(p.x, p.z)[0]) >= docks) drop.add(p)
-    for (const k of colliders) if (k.kind === 'dock' && slotOf(loc(k.x, k.z)[0]) >= docks) dropC.add(k)
-    for (const l of lanterns) { const [a, b] = loc(l.x, l.z); if (b > v.front + 2 && slotOf(a - 1.1) >= docks) dropL.add(l) }
+  const sites = v.sites ?? []
+  const seg = (x: number, z: number, p: { x: number; z: number }, q: { x: number; z: number }): number => { const dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / l2)); return Math.hypot(x - p.x - t * dx, z - p.z - t * dz) }
+  const siteOf = (x: number, z: number): number => {
+    for (const st of sites) {
+      const e0 = { x: st.quay.x - st.along[0] * 7.5, z: st.quay.z - st.along[1] * 7.5 }, e1 = { x: st.quay.x + st.along[0] * 7.5, z: st.quay.z + st.along[1] * 7.5 }
+      if (seg(x, z, st.root, st.quay) < 2.5 || seg(x, z, e0, e1) < 2.5) return st.slot
+    }
+    return -1
+  }
+  const gone = (x: number, z: number): boolean => { const k = siteOf(x, z); return k >= docks }
+  if (sites.length) {
+    for (const p of placements) if (/platform-dock|flag-high|nature-log|^crate$/.test(p.model) && gone(p.x, p.z)) drop.add(p)
+    for (const k of colliders) if (k.kind === 'dock' && gone(k.x, k.z)) dropC.add(k)
+    for (const l of lanterns) if (gone(l.x, l.z)) dropL.add(l)
     if (docks === 0) for (const s of spots) if (s.kind === 'pierEnd') dropS.add(s.id)
   }
 
@@ -146,7 +154,7 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
   spots = spots.filter((s) => !dropS.has(s.id)).map((s, i) => { remap.set(s.id, i); return { ...s, id: i } })
   beds = beds.map((b, i) => ({ ...b, id: i, ...(b.spot !== undefined ? { spot: remap.get(b.spot) ?? b.spot } : {}) }))
   if (garden) garden = { ...garden, cells: garden.cells.map((cell) => ({ ...cell, spot: remap.get(cell.spot) ?? cell.spot })) }
-  const out: Village = { ...v, placements, colliders, lanterns, spots, beds, dockLevel: docks, docks: v.docks.slice(0, docks), people: peopleOf(v, c) }
+  const out: Village = { ...v, placements, colliders, lanterns, spots, beds, dockLevel: docks, docks: v.docks.slice(0, docks), sites: sites.map((st) => ({ ...st, built: st.slot < docks })), people: peopleOf(v, c) }
   delete out.garden
   if (garden) out.garden = garden
   return out

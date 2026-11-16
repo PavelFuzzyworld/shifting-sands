@@ -13,8 +13,10 @@ const fnv = (s: string): string => {
   return h.toString(16)
 }
 // 2026-11-14 re-baseline (deliberate, Pavel: the loose props outside the walls blocked ships and did nothing): the barrels, crate and chest beside the pier are gone (5 fewer base placements and colliders). The home pier, dock, gate, houses and berth are unchanged (checked: the first-dock placements and the `dock`/`berth` fields are the same values).
-const BASE_HASHES: Record<number, string> = { 1: '8b4bc232', 2: '1a9bd01a', 3: '339f9b56', 4: 'd40b3360', 5: '17e87a78', 6: '212887b5', 7: 'e44aff71', 8: '5af2a345' }
-const BASE_COUNTS: Record<number, [number, number, number]> = { 1: [99, 72, 9], 2: [95, 70, 9], 3: [99, 72, 9], 4: [97, 71, 9], 5: [99, 72, 9], 6: [99, 72, 9], 7: [97, 71, 9], 8: [97, 71, 9] } // placements, colliders, lanterns
+// Q338: re-pinned for Q338 (dock rework): the gate dock is the new pier + quay, and `dock` (the free-sailing start) now faces along the wall; the houses, gate, berth and every other base piece are unchanged.
+const BASE_HASHES: Record<number, string> = { 1: '40d58217', 2: 'ec0f7cc', 3: '82e57ab9', 4: '3f52cf0a', 5: '4b654237', 6: 'afb01e0c', 7: '99c8c651', 8: '592b18d7' }
+// Q338 (dock rework): the gate dock is now 5 pier tiles + a 5-tile quay + a flag + 2 lamps (was 5 piers... and a flag), so the base prefix is +1 placement and +5 colliders for every seed; the lanterns are the same count.
+const BASE_COUNTS: Record<number, [number, number, number]> = { 1: [100, 77, 9], 2: [96, 75, 9], 3: [100, 77, 9], 4: [98, 76, 9], 5: [100, 77, 9], 6: [100, 77, 9], 7: [98, 76, 9], 8: [98, 76, 9] } // placements, colliders, lanterns
 
 const hashOf = (seed: number): string => {
   const v = layoutVillage(seed)
@@ -29,12 +31,13 @@ describe('village base layout snapshot', () => {
   })
 })
 
-// The dock slots (2026-11-14, three docks per village): the docks list (moor points, pier ends, berths) and every pier / flag placement, pinned for seeds 1-8. The home pier's pieces are the same as before the slots existed.
+// The docks (2026-11-14 as three slots per village; Q338: one per wall side, 1-3 by size class, the home hamlet one): the docks list (moor points, pier ends, berths) and every pier / flag placement, pinned for seeds 1-8. The home pier's pieces are the same as before the slots existed.
 const dockHashOf = (seed: number): string => {
   const v = layoutVillage(seed)
   return fnv(JSON.stringify([v.docks, v.placements.filter((p) => /platform-dock|flag-high/.test(p.model))]))
 }
-const DOCK_HASHES: Record<number, string> = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((k) => [k, '131df578'])) // (the piers do not depend on the seed: same hash for every seed)
+// re-pinned for Q338 (dock rework): the home village has ONE dock (hamlet) of the new pier + quay + flag + lamps; the moor, pier and berth are the new lane geometry.
+const DOCK_HASHES: Record<number, string> = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((k) => [k, 'c2c8105f'])) // (the piers do not depend on the seed: same hash for every seed)
 describe('village dock slots snapshot', () => {
   it('seeds 1-8 are unchanged', () => {
     if (process.env.SNAP) console.log('SNAPD', JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8].map(dockHashOf)))

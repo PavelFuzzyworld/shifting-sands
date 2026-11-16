@@ -1,7 +1,8 @@
 import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
-import { BERTH_GAP, DOCK_SLOTS, HOME, berthOf, dockBerthOf, floorOf, homeVillage, layoutVillage, nearestDock } from '../src/sim/village.ts'
+import { BERTH_LEAD, DOCK_SLOTS, HOME, QUAY_W, berthOf, floorOf, homeVillage, layoutSeed, layoutVillage, nearestDock } from '../src/sim/village.ts'
+import { CLASS_TABLE, DOCKS_BY_SIZE, DOCK_LANE, SIZE_CLASSES, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
 import { setPads, heightAt } from '../src/sim/terrain.ts'
 import { buildHash, hullCentres, nearby } from '../src/sim/collision.ts'
 import { forward, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
@@ -43,7 +44,7 @@ describe('home village layout', () => {
       const v = layoutVillage(seed), floor = v.placements.filter((p) => p.model === 'nature-path_wood')
       expect(floor.length).toBeGreaterThan(40); expect(floor.length).toBeLessThan(0.5 * 15 * 29) // far fewer than the old full grid of 435 (Q290: only the walkways are planked)
       for (const p of floor) {
-        expect(Math.hypot(p.x - v.cx, p.z - v.cz)).toBeLessThan(30) // (the branches to the piers of the dock slots at a = -8 and -22 reach 29 m)
+        expect(Math.hypot(p.x - v.cx, p.z - v.cz)).toBeLessThan(30) // (Q338: the home village has one dock, out of the gate at a = 0; its pier branch reaches about 15 m out of the wall)
         expect(p.scale).toBeCloseTo(2, 1)
         expect(p.y - TUNING.village.baseHeight).toBeGreaterThan(0.01) // dusty tiles sit a little lower, all stay above the pad
         expect(p.y - TUNING.village.baseHeight).toBeLessThan(0.03)
@@ -82,9 +83,9 @@ describe('home village layout', () => {
     const b = (x: number, z: number) => (x - v.cx) * hx + (z - v.cz) * hz // distance out along the harbor direction
     for (const p of v.placements.filter((q) => /dock|flag(?!-pennant)|barrel|crate|chest/.test(q.model))) expect(b(p.x, p.z), p.model).toBeGreaterThan(16)
     expect(b(v.dock.x, v.dock.z)).toBeGreaterThan(20)
+    // Q338: the moor lies along the wall (heading +a, across the harbor direction), the ship beside the quay on the lane.
     const [fx, fz] = forward(v.dock.heading)
-    expect(fx).toBeCloseTo(hx)
-    expect(fz).toBeCloseTo(hz)
+    expect(fx * hx + fz * hz).toBeCloseTo(0)
     const ship = newShip(v.dock.x, v.dock.z, v.dock.heading)
     const h = buildHash(v.colliders)
     for (const [x, z] of hullCentres(ship)) expect(nearby(h, x, z, 6).every((c) => Math.hypot(x - c.x, z - c.z) > c.r + TUNING.collision.hullRadius)).toBe(true)
@@ -196,7 +197,7 @@ describe('colliding with the village', () => {
     setPads([{ x: v.cx, z: v.cz }])
     const h = buildHash(v.colliders)
     // Start 26 m behind the centre (the back wall is at 14), facing the centre, wind astern, gear 4, already at speed.
-    const s = newShip(v.cx - hx * 26, v.cz - hz * 26, v.dock.heading)
+    const s = newShip(v.cx - hx * 26, v.cz - hz * 26, Math.atan2(-hx, -hz)) // (v.dock.heading now runs along the wall; this faces the harbor direction, toward the village from behind it: forward = (hx, hz))
     s.gear = s.fromGear = 4
     const [fx, fz] = forward(s.heading)
     s.vx = fx * 15
@@ -221,7 +222,7 @@ describe('colliding with the village', () => {
     const none = { steer: 0, gearDelta: 0, brake: 0 }, calm = { dx: 0, dz: 0, speed: 0 }
     /** Share of the speed left on the tick of the first hit, driving at the back wall at `speed`. */
     const leftAfterHit = (speed: number): number => {
-      const s = newShip(v.cx - v.harbor[0] * 24, v.cz - v.harbor[1] * 24, v.dock.heading)
+      const s = newShip(v.cx - v.harbor[0] * 24, v.cz - v.harbor[1] * 24, Math.atan2(-v.harbor[0], -v.harbor[1]))
       const [fx, fz] = forward(s.heading)
       s.vx = fx * speed
       s.vz = fz * speed
@@ -233,7 +234,7 @@ describe('colliding with the village', () => {
     }
     expect(leftAfterHit(12)).toBeLessThan(leftAfterHit(4) * 1.2) // Q229: a slide leaves no second-pass bounce, so the 12 m/s hit keeps about as much as the 4 m/s one; the loss still must not be smaller
     expect(leftAfterHit(12)).toBeLessThan(0.3)
-    const free = newShip(v.cx - v.harbor[0] * 24, v.cz - v.harbor[1] * 24, v.dock.heading)
+    const free = newShip(v.cx - v.harbor[0] * 24, v.cz - v.harbor[1] * 24, Math.atan2(-v.harbor[0], -v.harbor[1]))
     free.vx = forward(free.heading)[0] * 12
     free.vz = forward(free.heading)[1] * 12
     for (let i = 0; i < 600; i++) stepShip(free, none, calm, 1, 1 / 60)
@@ -252,7 +253,7 @@ describe('the gate, glancing hits, and the start', () => {
   it('the 4 m gate is too narrow for the ship: driving straight at it ends up outside the wall', () => {
     const v = homeVillage(1)
     setPads([{ x: v.cx, z: v.cz }])
-    const h = buildHash(v.colliders)
+    const h = buildHash(v.colliders.filter((c) => c.kind !== 'dock')) // (Q338: the gate dock's pier runs out along the gate's axis and would stop the ship first; leave it out to test the gate alone)
     const [hx, hz] = v.harbor
     const s = newShip(v.cx + hx * 24, v.cz + hz * 24, Math.atan2(hx, hz)) // on the gate's axis, facing in
     const [fx, fz] = forward(s.heading)
@@ -285,7 +286,7 @@ describe('the gate, glancing hits, and the start', () => {
     expect(maxImpact).toBeLessThan(TUNING.collision.fullImpact * 0.5)
     expect(speedOf(s)).toBeGreaterThan(3)
   })
-  it('free sailing starts facing out to sea with the opening wind on the beam: healthy speed after 15 s, for several seeds, without touching anything', () => {
+  it('free sailing starts on the lane beside the quay, facing along the wall (Q338; it faced out to sea before), with the opening wind on the beam: healthy speed after 15 s, for several seeds, without touching anything', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const v = homeVillage(seed)
       setPads([{ x: v.cx, z: v.cz }])
@@ -296,8 +297,8 @@ describe('the gate, glancing hits, and the start', () => {
         expect(s.impact, `seed ${seed}`).toBe(0)
       }
       expect(speedOf(s), `seed ${seed}`).toBeGreaterThan(2) // 3.1-3.4 m/s for seeds 1-4 and 6; seed 5 has a light opening wind (the old start crawled at 0.9)
-      const [fx, fz] = forward(v.dock.heading) // the start faces away from the village
-      expect(fx * (v.cx - v.dock.x) + fz * (v.cz - v.dock.z)).toBeLessThan(0)
+      const [fx, fz] = forward(v.dock.heading) // Q338: the start lies beside the quay facing along the wall, across the harbor direction
+      expect(fx * v.harbor[0] + fz * v.harbor[1]).toBeCloseTo(0)
     }
   })
 })
@@ -314,64 +315,99 @@ describe('village-home scene', () => {
   })
 })
 
-describe('dock slots (three docks per village, upgradable)', () => {
+describe('dock slots (Q338: one dock per wall side, 1-3 by size class, upgradable)', () => {
   const SEEDS30 = Array.from({ length: 30 }, (_, i) => i + 1)
   const loc = (v: ReturnType<typeof layoutVillage>, x: number, z: number): [number, number] => { const [hx, hz] = v.harbor; return [(x - v.cx) * -hz + (z - v.cz) * hx, (x - v.cx) * hx + (z - v.cz) * hz] }
-  it('has 3 docks, slot 0 exactly the home dock and berth, seeds 1-30', () => {
+  const HARBOR: readonly [number, number] = [0, 1]
+  /** A village of the given class and shape at the origin (harbor [0, 1]: a = -x, b = z), `level` docks built (default all). */
+  const big = (size: SizeClass, shape: Parameters<typeof makeSpec>[1], seed = 1, level = DOCK_SLOTS): ReturnType<typeof layoutVillage> =>
+    layoutVillage(layoutSeed(seed, 1), 0, 0, HARBOR, level, makeSpec(size, shape, { along: false, mirror: false, houseRoll: 0.5 }))
+  const everyClass = SIZE_CLASSES.flatMap((size) => CLASS_TABLE[size].shapes.map((shape) => ({ size, shape })))
+  it('the docks per village follow the size class (XS 1, S 1, M 2, L 2, XL 3); the home village (a hamlet) has one, slot 0 exactly the home dock and berth, seeds 1-30', () => {
+    expect(DOCKS_BY_SIZE).toEqual({ XS: 1, S: 1, M: 2, L: 2, XL: 3 })
+    expect(Math.max(...Object.values(DOCKS_BY_SIZE))).toBe(DOCK_SLOTS)
     for (const s of SEEDS30) {
       const v = layoutVillage(s)
-      expect(v.dockLevel).toBe(DOCK_SLOTS)
-      expect(v.docks.map((d) => d.slot)).toEqual([0, 1, 2])
+      expect(v.size).toBe('S'); expect(v.dockMax).toBe(1)
+      expect(v.dockLevel).toBe(1) // DOCK_SLOTS = 'all of them', clamped to the village's maximum
+      expect(v.docks.map((d) => d.slot)).toEqual([0])
+      expect(v.sites.map((q) => [q.slot, q.built])).toEqual([[0, true]])
       expect(v.docks[0]).toMatchObject({ x: v.dock.x, z: v.dock.z, heading: v.dock.heading })
       expect(v.docks[0]!.berth).toEqual(v.berth)
-      expect(v.berth).toEqual(berthOf(v.cx, v.cz, v.harbor))
+      expect(v.berth).toEqual(berthOf(v.cx, v.cz, v.harbor)) // the routes' berth, unchanged
+    }
+    for (const { size, shape } of everyClass) {
+      const v = big(size, shape)
+      expect(v.dockMax, `${size} ${shape}`).toBe(DOCKS_BY_SIZE[size])
+      expect(v.docks.map((d) => d.slot), `${size} ${shape}`).toEqual(Array.from({ length: DOCKS_BY_SIZE[size] }, (_, i) => i))
+      expect(v.docks[0]!.berth, `${size} ${shape}`).toEqual(berthOf(v.cx, v.cz, v.harbor, v.front)) // slot 0 is always the gate dock on the old berth line
     }
   })
-  it('each dock has its own pier inside the pad, clear of houses, stalls, walls, the lane and the other docks; moor points and berths do not overlap', () => {
-    for (const s of SEEDS30) {
-      const v = layoutVillage(s), solids = v.colliders.filter((c) => c.kind !== 'dock'), piers = v.colliders.filter((c) => c.kind === 'dock')
-      for (const p of v.placements.filter((q) => /platform-dock|flag-high/.test(q.model))) expect(Math.hypot(p.x - v.cx, p.z - v.cz), `seed ${s} ${p.model}`).toBeLessThan(TUNING.village.padRadius)
-      for (const c of piers) {
-        for (const o of solids) expect(Math.hypot(c.x - o.x, c.z - o.z), `seed ${s} pier vs ${o.kind}`).toBeGreaterThanOrEqual(c.r + o.r)
-        const [a, b] = loc(v, c.x, c.z)
-        expect(b, `seed ${s}`).toBeGreaterThan(16) // outside the walls
-        expect(a < -3.5 - c.r - 0.5 || a > 4.5 + c.r + 0.5, `seed ${s}: pier clear of the ship lane (a -3.5..4.5)`).toBe(true)
-      }
+  it('each dock has its own pier and quay inside the pad, clear of houses, stalls, walls and the other docks; the moors are beside the quays, one lane per wall side', () => {
+    for (const s of SEEDS30) for (const { size, shape } of everyClass) {
+      const v = big(size, shape, s), tag = `seed ${s} ${size} ${shape}`, solids = v.colliders.filter((c) => c.kind !== 'dock'), piers = v.colliders.filter((c) => c.kind === 'dock')
+      expect(piers, tag).toHaveLength(10 * v.docks.length) // 5 pier tiles + 5 quay tiles each
+      for (const p of v.placements.filter((q) => /platform-dock|flag-high/.test(q.model))) expect(Math.hypot(p.x - v.cx, p.z - v.cz), `${tag} ${p.model}`).toBeLessThan(TUNING.village.padRadius + v.padExtra)
+      for (const c of piers) for (const o of solids) expect(Math.hypot(c.x - o.x, c.z - o.z), `${tag} pier vs ${o.kind}`).toBeGreaterThanOrEqual(c.r + o.r)
       for (const d of v.docks) {
-        for (const o of solids) expect(Math.hypot(d.x - o.x, d.z - o.z), `seed ${s} dock ${d.slot} moor vs ${o.kind}`).toBeGreaterThanOrEqual(o.r + TUNING.collision.hullRadius)
-        expect(Math.hypot(d.pier.x - d.x, d.pier.z - d.z)).toBeLessThan(10)
+        for (const o of solids) expect(Math.hypot(d.x - o.x, d.z - o.z), `${tag} dock ${d.slot} moor vs ${o.kind}`).toBeGreaterThanOrEqual(o.r + TUNING.collision.hullRadius)
+        // the ship lies beside the quay's middle on the lane: DOCK_LANE - QUAY_W - 0.6 = 4.4 m from the quay's ship side, heading along the wall
+        expect(Math.hypot(d.pier.x - d.x, d.pier.z - d.z), tag).toBeCloseTo(DOCK_LANE - QUAY_W - 0.6, 6)
+        expect(d.berth.x).toBe(d.x); expect(d.berth.z).toBe(d.z); expect(d.berth.heading).toBe(d.heading)
+        expect(Math.hypot(d.berth.entry.x - d.x, d.berth.entry.z - d.z), tag).toBeCloseTo(BERTH_LEAD)
+        const [fx, fz] = forward(d.heading), site = v.sites[d.slot]!
+        expect(Math.abs(fx * site.out[0] + fz * site.out[1]), `${tag} the moor heading is along the wall`).toBeLessThan(1e-6)
       }
-      for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
-        expect(Math.hypot(v.docks[i]!.x - v.docks[j]!.x, v.docks[i]!.z - v.docks[j]!.z), `seed ${s} moor ${i},${j}`).toBeGreaterThan(10)
-        expect(Math.hypot(v.docks[i]!.berth.x - v.docks[j]!.berth.x, v.docks[i]!.berth.z - v.docks[j]!.berth.z), `seed ${s} berth ${i},${j}`).toBeCloseTo(BERTH_GAP * (j - i), 6)
+      for (let i = 0; i < v.docks.length; i++) for (let j = i + 1; j < v.docks.length; j++)
+        expect(Math.hypot(v.docks[i]!.x - v.docks[j]!.x, v.docks[i]!.z - v.docks[j]!.z), `${tag} moor ${i},${j}`).toBeGreaterThan(20) // (each wall has its own lane: no two moors share a berth line)
+    }
+  })
+  it('the side docks stand on the side walls: slot 0 out of the gate wall (pier along a = 0), slot 1 on the wall facing +a, slot 2 on the wall facing -a; the lanes run along their walls', () => {
+    for (const { size, shape } of everyClass.filter((c) => DOCKS_BY_SIZE[c.size] === 3)) {
+      const v = big(size, shape), tag = `${size} ${shape}`, [hx, hz] = v.harbor
+      expect(v.sites).toHaveLength(3)
+      // the world vectors in the village frame: a = (-hz, hx) . d, b = (hx, hz) . d
+      const frame = (d: [number, number]): [number, number] => [d[0] * -hz + d[1] * hx, d[0] * hx + d[1] * hz]
+      const [o0, o1, o2] = v.sites.map((q) => frame(q.out)) as [number, number][]
+      expect(o0![0], tag).toBeCloseTo(0); expect(o0![1], tag).toBeCloseTo(1) // out of the gate wall, toward the harbor
+      expect(o1![0], `${tag} slot 1 faces +a`).toBeGreaterThan(0.5)
+      expect(o2![0], `${tag} slot 2 faces -a`).toBeLessThan(-0.5)
+      for (const q of v.sites) { // the quay lies DOCK_LANE - QUAY_W... out from its root, along the site's out vector
+        expect((q.quay.x - q.root.x) * q.out[0] + (q.quay.z - q.root.z) * q.out[1], `${tag} slot ${q.slot}`).toBeCloseTo(QUAY_W, 6)
+      }
+      for (const d of v.docks) { // the lane (moor) is DOCK_LANE out from the wall point of its site, parallel to the wall
+        const q = v.sites[d.slot]!
+        expect((d.x - q.root.x) * q.out[0] + (d.z - q.root.z) * q.out[1], `${tag} slot ${d.slot}`).toBeCloseTo(DOCK_LANE, 6)
       }
     }
   })
-  it('no loose decoration outside the walls is solid: every collider with b > 16 is a pier (kind dock)', () => {
+  it('no loose decoration outside the walls is solid, except the docks (kind dock) of the gate wall and the side walls and the like', () => {
     for (const s of SEEDS30) {
       const v = layoutVillage(s)
       for (const c of v.colliders) if (loc(v, c.x, c.z)[1] > 16.5) expect(c.kind, `seed ${s}`).toBe('dock')
       expect(v.placements.filter((p) => /^(barrel|crate|chest|crate-bottles|boat-row-small|nature-canoe|shop\/hand-truck)$/.test(p.model))).toHaveLength(0)
     }
   })
-  it('the berths of the slots lie on the home berth line, BERTH_GAP apart toward the arriving side, with the same heading and leads', () => {
-    const v = layoutVillage(1), [hx, hz] = v.harbor, rx = -hz, rz = hx
-    for (let k = 0; k < DOCK_SLOTS; k++) {
-      const b = dockBerthOf(v.cx, v.cz, v.harbor, k)
-      expect(b.x).toBeCloseTo(v.berth.x - rx * k * BERTH_GAP); expect(b.z).toBeCloseTo(v.berth.z - rz * k * BERTH_GAP)
-      expect(b.heading).toBe(v.berth.heading)
-      expect(Math.hypot(b.entry.x - b.x, b.entry.z - b.z)).toBeCloseTo(50)
+  it('dock levels 0..dockMax: only the built slots have a dock; every unbuilt site shows partly built (2 pier tiles, 2 log stacks, 2 logs, a crate: solid dock circles); the default is the perfect world', () => {
+    const logs = (v: ReturnType<typeof layoutVillage>): number => v.placements.filter((p) => /^nature-log/.test(p.model)).length
+    const pierCount = (v: ReturnType<typeof layoutVillage>): number => v.colliders.filter((c) => c.kind === 'dock').length
+    for (const { size, shape } of everyClass) {
+      const max = DOCKS_BY_SIZE[size]
+      for (let lv = 0; lv <= max; lv++) {
+        const v = big(size, shape, 1, lv), tag = `${size} ${shape} level ${lv}`
+        expect(v.dockLevel, tag).toBe(lv); expect(v.docks, tag).toHaveLength(lv)
+        expect(v.sites.map((q) => q.built), tag).toEqual(Array.from({ length: max }, (_, i) => i < lv))
+        expect(pierCount(v), tag).toBe(lv * 10 + (max - lv) * 5) // a dock: 10 circles; a site: 2 tiles + 2 stacks + the crate
+        expect(logs(v) - logs(big(size, shape)), `${tag} (the dressing has logs of its own: compare with the perfect world)`).toBe((max - lv) * 4) // two stacks and two loose logs per site
+        expect(v.placements.filter((p) => p.model === 'crate').length - big(size, shape).placements.filter((p) => p.model === 'crate').length, tag).toBe(max - lv)
+        expect(v.dock, tag).toEqual(big(size, shape).dock) // the free-sailing start is geometry, always defined
+      }
+      expect(big(size, shape, 1, 99).dockLevel).toBe(max) // clamped to the maximum
+      expect(big(size, shape, 1, -3).dockLevel).toBe(0) // and to zero
+      expect(big(size, shape, 1, 1).docks[0]).toEqual(big(size, shape).docks[0]) // a dock is the same built at any level
     }
-  })
-  it('dock levels 0..3: only the built slots have a pier, a dock and a berth (default all built); slot 0 comes first', () => {
-    const pierCount = (lv: number): number => layoutVillage(1, HOME.cx, HOME.cz, HOME.harbor, lv).colliders.filter((c) => c.kind === 'dock').length
-    expect([0, 1, 2, 3].map(pierCount)).toEqual([0, 5, 10, 14])
-    for (let lv = 0; lv <= 3; lv++) {
-      const v = layoutVillage(1, HOME.cx, HOME.cz, HOME.harbor, lv)
-      expect(v.dockLevel).toBe(lv); expect(v.docks).toHaveLength(lv)
-      expect(v.dock).toEqual(layoutVillage(1).dock) // the home moor point is geometry, always defined
-    }
-    expect(layoutVillage(1, HOME.cx, HOME.cz, HOME.harbor, 1).docks[0]).toEqual(layoutVillage(1).docks[0])
+    expect(layoutVillage(1, HOME.cx, HOME.cz, HOME.harbor, 0).docks).toHaveLength(0)
+    expect(layoutVillage(1, HOME.cx, HOME.cz, HOME.harbor, 0).sites.map((q) => q.built)).toEqual([false])
   })
   it('nearestDock picks the built dock nearest the ship', () => {
     const v = layoutVillage(1)

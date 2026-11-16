@@ -55,7 +55,7 @@ export function villageNames(seed: number, count: number): string[] {
   return pool.slice(0, count)
 }
 
-function assemble(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }[], islands: readonly Island[] = [], rifts = false, routed = true, build: (i: number, p: { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }) => Village = (i, p) => { const base = layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor, DOCK_SLOTS, p.spec); return applyCondition(base, conditionFor(villageTierFor(seed, i), base)) }): World {
+function assemble(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }[], islands: readonly Island[] = [], rifts = false, routed = true, build: (i: number, p: { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }) => Village = (i, p) => { const base = layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor, dockLevels ? dockLevels(i) : DOCK_SLOTS, p.spec); return applyCondition(base, conditionFor(villageTierFor(seed, i), base)) }): World {
   const names = villageNames(seed, places.length)
   const villages = places.map((p, i): WorldVillage => ({
     index: i,
@@ -89,6 +89,16 @@ export const buildWorld = (seed: number): World => assemble(seed, placeVillages(
 
 /** Only the home village (the `village-home` scene keeps the slice-1 situation). */
 export const homeWorld = (seed: number): World => assemble(seed, placeVillages(seed).slice(0, 1))
+
+/** Q338: the built-dock count of each village of the world `buildWorld` / `getWorld` build (the game's dock progression), or undefined for the perfect world (every dock built: tests, test scenes). Set with `setDockLevels`. */
+let dockLevels: ((vi: number) => number) | undefined
+let dockLevelsSig = ''
+/** Sets the dock progression the next world is built with (`sig` names the state, so the cache is dropped only when it changes). Undefined: the perfect world. */
+export function setDockLevels(levels: ((vi: number) => number) | undefined, sig = ''): void {
+  const next = levels ? sig : ''
+  if (next !== dockLevelsSig || !levels !== !dockLevels) cached = undefined
+  dockLevels = levels; dockLevelsSig = next
+}
 
 let cached: World | undefined
 /** The world for a seed, built once (scenes ask for start positions); call `resetWorldCache` after changing TUNING values it depends on. */

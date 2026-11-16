@@ -9,6 +9,7 @@ import { decodeTrains, encodeTrains, trainsKey, type TrainsState } from './sim/t
 import type { TrainCtx } from './sim/trainWorld.ts'
 import { decodeRun, encodeRun, runKey, type CameraSave, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
+import { decodeDockProgress, dockProgressKey, encodeDockProgress, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
 import { decodeRescue, emptyRescue, encodeRescue, rescueKeyV2, rescuedKey, type RescueState } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
 import { decodeTrails, encodeTrails, trailsKey, trailsKeyV1, TRAILS_PREFIXES } from './sim/sandTrailSave.ts'
@@ -73,9 +74,9 @@ export function clearFelled(seed: number): boolean {
 }
 
 /** The trade ships' positions in a world seed (Q259, free sailing only). Undefined when nothing usable is saved: nothing, unreadable, another version, another world (the key) or another number of ships. */
-export function loadTraffic(seed: number, key: string, routes: readonly Route[]): Traffic | undefined {
+export function loadTraffic(seed: number, key: string, routes: readonly Route[], dormant?: (r: Route) => boolean): Traffic | undefined {
   try {
-    return decodeTraffic(localStorage.getItem(trafficStorageKey(seed)), key, routes)
+    return decodeTraffic(localStorage.getItem(trafficStorageKey(seed)), key, routes, dormant)
   } catch {
     return undefined
   }
@@ -344,4 +345,15 @@ export function loadUi(seed: number, rows: number): UiState | undefined {
 }
 export function saveUi(s: UiState | undefined): void {
   try { const e = encodeUi(s); if (e === null) sessionStorage.removeItem(UI_KEY); else sessionStorage.setItem(UI_KEY, e) } catch { /* no storage: nothing is restored */ }
+}
+
+/** The dock progression of a seed (Q338, src/sim/dockProgress.ts): the start state when nothing (or nothing readable) is saved. Never throws. */
+export function loadDockProgress(seed: number): DockProgress {
+  try { return decodeDockProgress(localStorage.getItem(dockProgressKey(seed))) } catch { return newDockProgress() }
+}
+export function saveDockProgress(seed: number, p: DockProgress): boolean {
+  try { localStorage.setItem(dockProgressKey(seed), encodeDockProgress(p)); return true } catch { return false }
+}
+export function clearDockProgress(seed: number): boolean {
+  try { localStorage.removeItem(dockProgressKey(seed)); return true } catch { return false }
 }

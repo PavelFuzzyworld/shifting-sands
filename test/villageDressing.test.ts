@@ -28,12 +28,13 @@ describe('village dressing (Q277)', () => {
   it('keeps the distinct models per village at most 35 (draw calls), seeds 1-60 (Q290: the structure-platform is one new model; Q291: the bed and the floor mat are two more; Q292: the garden fence, corner, gate and dirt row are four more; its crops are instanced apart from the village)', () => {
     let max = 0
     for (const s of SEEDS) max = Math.max(max, new Set(layoutVillage(s).placements.map((p) => p.model)).size)
-    expect(max).toBe(28) // (2026-11-14: the boats, canoe, cart and bottle crates outside the gate, and the barrel, crate and chest, were removed: 7 fewer models)
+    expect(max).toBe(27) // (re-pinned for Q338 (dock rework): 28 -> 27, the home hamlet has one dock, so fewer flag/lamp variants; same models otherwise)
+    // older note: (2026-11-14: the boats, canoe, cart and bottle crates outside the gate, and the barrel, crate and chest, were removed: 7 fewer models)
   })
-  it('lights at least 12 lanterns, and every unused house slot is a stall with a keeper and a customer spot', () => {
+  it('lights at least 11 lanterns (Q338: the home village has one dock with two quay lamps instead of three docks with six; 11-14 over seeds 1-60), and every unused house slot is a stall with a keeper and a customer spot', () => {
     for (const s of SEEDS) {
       const v = layoutVillage(s)
-      expect(v.lanterns.length, `seed ${s}`).toBeGreaterThanOrEqual(12)
+      expect(v.lanterns.length, `seed ${s}`).toBeGreaterThanOrEqual(11)
       const n = (k: string): number => v.spots.filter((p) => p.kind === k).length
       if (![49, 58].includes(s)) expect(n('stall'), `seed ${s}`).toBeGreaterThanOrEqual(1) // (Q303: the home village's bigger 4 x 2 garden takes its last free slots on seeds 49 and 58)
       expect(n('stall')).toBe(n('customer'))

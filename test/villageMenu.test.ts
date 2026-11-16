@@ -8,9 +8,9 @@ const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, los
 describe('village menu rows', () => {
   it('nobody aboard: home is disabled, undock is the first enabled row', () => {
     const r = villageRows(base)
-    expect(r.map((x) => x.id)).toEqual(['home', 'trade', 'talk', 'undock'])
-    expect(r.map((x) => x.enabled)).toEqual([false, false, false, true])
-    expect(firstEnabled(r)).toBe(3)
+    expect(r.map((x) => x.id)).toEqual(['home', 'timber', 'trade', 'talk', 'undock']) // (Q343: Load timber after Bring travellers home)
+    expect(r.map((x) => x.enabled)).toEqual([false, false, false, false, true]) // (timber: nobody waits for it)
+    expect(firstEnabled(r)).toBe(4)
   })
   it('two of this village aboard: Bring travellers home (2) is live and first', () => {
     const r = villageRows({ ...base, aboardHere: 2 })
@@ -20,15 +20,15 @@ describe('village menu rows', () => {
   it('a landing in progress: home reads Bringing them home..., undock is disabled with a note', () => {
     const r = villageRows({ ...base, aboardHere: 2, landing: true })
     expect(r[0]).toMatchObject({ label: 'Bringing them home...', enabled: false })
-    expect(r[3]).toMatchObject({ enabled: false, note: 'wait for them to land' })
+    expect(r.find((x) => x.id === 'undock')).toMatchObject({ enabled: false, note: 'wait for them to land' })
   })
   it('trade and talk say soon', () => {
     const r = villageRows(base)
-    expect(r[1]).toMatchObject({ enabled: false, note: 'soon' }); expect(r[2]).toMatchObject({ enabled: false, note: 'soon' })
+    expect(r.find((x) => x.id === 'trade')).toMatchObject({ enabled: false, note: 'soon' }); expect(r.find((x) => x.id === 'talk')).toMatchObject({ enabled: false, note: 'soon' })
   })
   it('moveSel skips disabled rows and wraps', () => {
     const r = villageRows({ ...base, aboardHere: 1 }) // home and undock enabled
-    expect(moveSel(r, 0, 1)).toBe(3); expect(moveSel(r, 3, 1)).toBe(0); expect(moveSel(r, 0, -1)).toBe(3)
+    expect(moveSel(r, 0, 1)).toBe(4); expect(moveSel(r, 4, 1)).toBe(0); expect(moveSel(r, 0, -1)).toBe(4)
   })
 })
 

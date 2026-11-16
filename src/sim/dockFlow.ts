@@ -173,13 +173,14 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
   return pose ? { pose, events: ev } : { events: ev }
 }
 
-export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | undefined
+export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | { kind: 'shout'; state: 'ok' | 'tooFast' } | undefined
 /** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats a train alongside beats bringing a traveller home (each with its reasons: 'tooFast', 'match', ...). A dock that is only 'taken' (every dock in use) gives way to bringing a traveller home, which is what that tap is for; a dock that cannot be used now gives way to a train that CAN (and a train that cannot gives way to bringing a traveller home) (the ship matching a train's speed is far too fast for the dock anyway). */
-export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined, train?: { state: TrainOfferState }): InteractOffer {
+export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined, train?: { state: TrainOfferState }, shout?: { state: 'ok' | 'tooFast' }): InteractOffer {
   if (board) return { kind: 'board', state: board }
   if (dock && dock.state === 'ok') return { kind: 'dock', state: dock.state }
   if (train && (train.state === 'ok' || (!dock && !land))) return { kind: 'train', state: train.state }
   if (dock && !(dock.state === 'taken' && land)) return { kind: 'dock', state: dock.state }
   if (land) return { kind: 'land', state: land.state, count: land.count }
+  if (shout) return { kind: 'shout', state: shout.state } // (Q343: a village with no dock; it has no dock offer, so it never competes with one)
   return undefined
 }

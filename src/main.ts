@@ -13,7 +13,7 @@ import { abortDock, cinematic, dockAt, interactOffer, kinematic, newDock, savePo
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, touchLabel } from './content/dock.ts'
 import { blendCam, dockCamTarget, planProgress, trainCamTarget, type CamPose } from './sim/dockCamera.ts'
-import { villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
+import { firstEnabled, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { trainRows, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
@@ -63,7 +63,10 @@ import { getOutcrops, outcropGround, outcropWeight } from './sim/outcrops.ts'
 import { forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
-import { activeVillages, buildWorld, getWorld, resetWorldCache, type World } from './sim/world.ts'
+import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
+import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, TIMBER_CAP, type DockProgress } from './sim/dockProgress.ts'
+import { shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
+import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
 import { aboardFor, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
@@ -73,7 +76,7 @@ import { LEGEND_TOAST } from './content/legend.ts'
 import { legendLayout, legendRows, legendTop, nextLegendPage, resolveLegend, type LegendPage } from './sim/mapLegend.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
+import { clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
@@ -109,7 +112,7 @@ import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
 import { ofKind, standsOf, villagersOf, type Villager } from './sim/villagers.ts'
 import { cropPlacements, stageOf } from './sim/gardens.ts'
-import { nearestDock, nearestPier, type Placed, type Village } from './sim/village.ts'
+import { DOCK_MODELS, DOCK_SLOTS, nearestDock, nearestPier, type Placed, type Village } from './sim/village.ts'
 import type { SizeClass } from './sim/villageSpec.ts'
 import { DRESSING_MODELS } from './sim/villageDressing.ts'
 import { fillSkiffs, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
@@ -122,8 +125,8 @@ import { restoreTrails } from './sim/sandTrailSave.ts'
 import { FLEET_MODELS, HULLS } from './sim/hulls.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation } from './sim/relocations.ts'
-import { berthClaims, berthedAt, deckLoaded, encodeTraffic, hullColliders, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
-import { legDashes } from './sim/routes.ts'
+import { berthClaims, berthedAt, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { legDashes, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
 import { createAudio } from './audio/engine.ts'
@@ -241,6 +244,8 @@ const dock = newDock()
 let dockCam: CamPose | undefined
 let dockLife = 0
 let dockOfferNow: DockOffer | undefined
+/** Q343: the village with no dock the ship can shout to (Interact), if any. */
+let shoutOfferNow: ShoutOffer | undefined
 /** Locking onto a train (Q312, src/sim/trainDock.ts): the state machine, the offer this tick, and the test / screenshot hook that keeps the ship in a car's frame while no lock runs (a pilot who matches the train perfectly). */
 const freeze = newFreeze() // debug time freeze (L1 + Cross / ` + B): the world clock holds still, the ship does not (src/sim/timeFreeze.ts)
 const trainDock = newTrainDock()
@@ -305,7 +310,7 @@ function saveCameraSoon(): void {
 function saveMap(withFelled = true, forceTrails = withFelled): void {
   saveRunNow()
   // (Q302: docking or docked saves the moor, undocking the lead-out point: a reload never lands inside the scene)
-  if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKey(world.seed, world.routes)))
+  if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKey(world.seed, world.routes, dormantNow())))
   if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false } // a failed save keeps the data dirty
   if (persistent && world) saveAgents(world.seed, encodeAgents(agents, agentsKey)) // the villagers' agents and the ghost's haunting
   if (persistent && world) saveWeather(world.seed, weather)
@@ -321,6 +326,27 @@ function saveTrailsNow(force: boolean): void {
 }
 function saveFelledNow(): void {
   if (persistent && world && felledDirty) { if (saveFelled(world.seed, felled)) felledDirty = false; felledSaveT = 0 }
+}
+/** Q338: how many docks each village of free sailing has built (localStorage per seed; loaded by `setVillage`). */
+let dockProg: DockProgress = newDockProgress()
+let dockProgLoaded: number | undefined
+/** Q338 dev route (debug mode): build the next dock of the village nearest the ship, or switch the perfect world on / off; the world is rebuilt round the ship (it stays where it is). */
+function devDocks(kind: 'build' | 'perfect'): void {
+  if (SCENE || !world) { toast = 'Docks: free sailing only'; toastT = 2; return }
+  if (kind === 'perfect') dockProg.perfect = !dockProg.perfect
+  else {
+    let vi = 0, best = Infinity
+    world.villages.forEach((w, i) => { const d = Math.hypot(w.village.cx - sim.x, w.village.cz - sim.z); if (d < best) { best = d; vi = i } })
+    const w = world.villages[vi]!
+    if (dockProg.perfect) { toast = 'Perfect world is on (R3 / J switches it off)'; toastT = 2.5; return }
+    if (!buildDock(dockProg, vi, w.village.dockMax)) { toast = `${w.name} has all its docks (${w.village.dockMax})`; toastT = 2.5; return }
+    dockProg.tasks = dockProg.tasks.filter((k) => k !== vi) // (a village waiting for timber has its dock now: the job is over)
+    toast = `${w.name}: dock ${dockProg.built[vi]} of ${w.village.dockMax} built (debug)`
+  }
+  if (!saveDockProgress(BASE_SEED, dockProg)) toast = 'Docks changed for now, but could not be saved'
+  else if (kind === 'perfect') toast = dockProg.perfect ? 'Perfect world: every dock built (debug)' : 'Docks: story progress (debug)'
+  toastT = 2.5
+  setVillage(undefined)
 }
 function setVillage(sc: Scene | undefined, buildSets = true): void {
   if (perf) noteDiscontinuity(perf, performance.now() / 1000) // a world change builds a lot at once: those frames decide nothing
@@ -340,6 +366,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   ghostView = undefined
   mapRoutes = undefined
   resetWorldCache() // TUNING.village (the panel) changes the layout heights
+  if (!sc && dockProgLoaded !== BASE_SEED) { dockProg = loadDockProgress(BASE_SEED); dockProgLoaded = BASE_SEED } // (Q338: free sailing is built from the saved dock progression, read once; test scenes are the perfect world)
+  setDockLevels(sc ? undefined : (vi) => dockLevelOf(dockProg, vi, DOCK_SLOTS), encodeDockProgress(dockProg))
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
   void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
@@ -456,11 +484,14 @@ function newTraffic(sc: Scene | undefined): Traffic {
   const routes = world?.routes ?? []
   if (!world || !routes.length) return { ships: [], tick: 0 }
   if (sc?.traffic) return sceneTraffic(routes, sc)
-  return (persistent ? loadTraffic(world.seed, trafficKey(world.seed, routes), routes) : undefined) ?? spawnTraffic(world.seed, routes)
+  const dormant = dormantNow()
+  return (persistent ? loadTraffic(world.seed, trafficKey(world.seed, routes, dormant), routes, dormant) : undefined) ?? spawnTraffic(world.seed, routes, dormant)
 }
+/** Q338: the trade routes with no built dock at one end (no traders on them), for the current world. */
+const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.villages[vi]?.village.dockLevel ?? 0)
 /** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
-function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; holdHintT = 0 }
+function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; holdHintT = 0 }
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
@@ -505,7 +536,7 @@ function homecomingVillage(): number {
   if (!world) return -1
   let best = -1, bd = Infinity
   for (let vi = 1; vi < world.villages.length; vi++) {
-    if (!aboardFor(strandedList, rescued, vi).length) continue
+    if (!aboardFor(strandedList, rescued, vi).length || !world.villages[vi]!.village.docks.length) continue // (Q338: no dock, no stopping: their people go home once it has one)
     const d = nearestDock(world.villages[vi]!.village, sim.x, sim.z), dist = Math.hypot(d.x - sim.x, d.z - sim.z) // (the nearest built dock of the village)
     if (dist < bd) { bd = dist; best = vi }
   }
@@ -517,7 +548,8 @@ const saveRescueNow = (): void => { if (persistent && world) saveRescue(world.se
 function landingStand(v: Village): { x: number; y: number; z: number } | undefined {
   const pier = ofKind(v, 'pierEnd')[0], st = pier ? standsOf(v, pier)[0] : undefined, p = nearestPier(v, sim.x, sim.z)
   if (!st || !p) return st
-  return { x: p.x - v.harbor[0] * 0.4, y: st.y, z: p.z - v.harbor[1] * 0.4 }
+  const site = v.sites.find((k) => Math.hypot(k.quay.x - p.x, k.quay.z - p.z) < 3), [ox, oz] = site?.out ?? v.harbor // (Q338: 0.4 m in from the quay's ship-side edge, toward that dock's own wall)
+  return { x: p.x - ox * 0.4, y: st.y, z: p.z - oz * 0.4 }
 }
 function updateStranded(interact: boolean): void {
   const wantLand = interact || menuLanding // (the village menu's Bring travellers home row: the landings run one after another while the ship lies at the dock)
@@ -566,7 +598,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding }
+  return { name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.length, asked: dockProg.tasks.includes(dock.vi) }, ...(dock.slot < 0 ? { shout: true } : {}) }
 }
 const dockRowsNow = (): VillageRow[] => { const i = villageInfoNow(); return i ? villageRows(i) : [] }
 /** The solid ships round the ship (traders, skiffs, runners, train cars): the autopilot waits for them. */
@@ -591,11 +623,47 @@ function onDockEvent(e: DockEvent): void {
     case 'row':
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'home') menuLanding = true
+      else if (e.row === 'undock' && dock.slot < 0) endShout() // (Q343: Sail on: the ship was only hove to)
       else if (e.row === 'undock' && dock.frame) { onDockEvent(startUndock(dock, planUndockingNow(dock.frame))); dockLife = 0 }
+      else if (e.row === 'task' || e.row === 'deliver' || e.row === 'timber') timberRow(e.row)
       break
     case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
     default: break
   }
+}
+/** Q343: opens the shout form of the village menu: the ship heaves to where it is (a dock frame of its own pose, slot -1) and the menu shows the timber job. */
+function startShout(vi: number): void {
+  const w = world?.villages[vi]
+  if (!w) return
+  dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch)
+  dockAt(dock, shoutFrame(vi, w.village, sim), [])
+  dock.menu.sel = firstEnabled(dockRowsNow())
+  sim.vx = sim.vz = 0
+  Object.assign(portrait, newPortrait(performance.now() / 1000))
+  rumblePulse(0.15, 0.25, 70)
+}
+/** Q343: leaves the shout menu: back to sailing, still, where the ship lay; the player's camera distance and pitch come back. */
+function endShout(): void {
+  abortDock(dock); dock.latch = true
+  if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch }
+  dockCam = undefined; fovNow = undefined
+}
+/** Q343: the timber job's rows: take it on (shouting), load timber (at a working dock), hand it over (shouting: builds the village's first dock and rebuilds the world round the ship). */
+function timberRow(row: 'task' | 'deliver' | 'timber'): void {
+  const w = world?.villages[dock.vi]
+  if (!w || SCENE) return
+  const name = w.name
+  if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { toast = shoutText('accepted', { village: name }); toastT = 3.5 } }
+  else if (row === 'timber') { if (loadTimber(dockProg)) { toast = shoutText('loaded', { n: dockProg.timber }); toastT = 2.5 } }
+  else {
+    if (!deliverTimber(dockProg, dock.vi, w.village.dockMax)) return
+    saveDockProgress(BASE_SEED, dockProg)
+    endShout()
+    setVillage(undefined) // (the world is rebuilt with the new dock; the ship stays where it is)
+    toast = shoutText('built', { village: name }); toastT = 4
+    return
+  }
+  saveDockProgress(BASE_SEED, dockProg)
 }
 /** The autopilot's pose: position, heading and the path's velocity (the trails, the wake, the sound and the traders' avoidance see a normal moving ship). */
 function applyDockPose(p: { x: number; z: number; heading: number; vx: number; vz: number }): void {
@@ -1287,7 +1355,7 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   const model = await loadShipModel(base)
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, ...ANIMAL_MODELS, ...TRAIN_MODELS])])
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, ...DOCK_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, ...ANIMAL_MODELS, ...TRAIN_MODELS])])
   vesselLights = buildVesselLights()
   void loadAnimalModels(base).then((models) => { animalModels = models; ensureAnimalViews() }) // in the background, like the characters
   void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
@@ -1543,12 +1611,13 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed)].every(Boolean) // all ten run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed)].every(Boolean) // all eleven run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
   trailsDirty = false
   trailsSeed = undefined // the held trails belong to the world just wiped: the rebuild below loads (nothing)
+  dockProgLoaded = undefined // (the dock progression too: back to the start, home's one dock)
   loadScene(undefined)
   toast = cleared ? 'Everything reset' : 'Reset for now, but a saved copy could not be removed'
   toastT = 2.5
@@ -1725,6 +1794,8 @@ function gameUpdateBody(): void {
   showControlsDebug = act.mode === 'debug' || forceDebugView
   if (act.mode === 'debug') debugSeen = true
   if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); toast = TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off'; toastT = 2 } // D-pad up / U in debug mode (Q294)
+  if (act.buildDock) devDocks('build')
+  if (act.togglePerfectDocks) devDocks('perfect')
   if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; toast = dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`; toastT = 2 } // D-pad down / H in debug mode (Q235)
   if (perfPanel?.isOpen()) { // the report panel (Cross = email link, Square = copy, Circle = close; its keys and buttons act on it directly)
     if (act.report.email) perfPanel.email(true)
@@ -1832,10 +1903,11 @@ function gameUpdateBody(): void {
     if (world && dockOfferNow) { const sp = speakerOf(world.seed, dockOfferNow.vi, agentPeople[dockOfferNow.vi] ?? NO_PEOPLE, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
     dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map ? offerDock(foundVillages(), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined
     if (dock.phase !== 'holding') dockOfferNow = applyAvailability(dockOfferNow, !!boarding || !!landing, dockFeasible) // busy / no way from here: said instead of 'hold to dock' (a running hold keeps its offer)
+    shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing ? shoutOffer(foundVillages(), sim) : undefined // (Q343: free sailing only; test scenes are the perfect world)
     applyTrainPilot()
     const trainFree = !kinematic(dock) && !!world && !pause.map && !boardHint && !!trainsState && trainDock.cooldown <= 0 && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') // (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer)
     const trainCand = trainFree ? trainOffer(trainsState!, sim, freeze.frozen) : undefined
-    interactNow = shipKin() ? undefined : interactOffer(boardHint, dockOfferNow, landHint, trainCand)
+    interactNow = shipKin() ? undefined : interactOffer(boardHint, dockOfferNow, landHint, trainCand, shoutOfferNow)
     const trainWants = interactNow?.kind === 'train', trainMenu = trainDock.phase === 'locked'
     const rows = trainMenu ? [] : dock.phase === 'docked' || dock.phase === 'docking' ? dockRowsNow() : [] // (the docking's end selects the first enabled row)
     const menuRows: readonly { enabled: boolean }[] = trainMenu ? trainRowsNow() : rows
@@ -1889,6 +1961,9 @@ function gameUpdateBody(): void {
   if (act.interact && interactNow?.kind === 'dock' && dockOfferNow) { // a tap on a usable dock only reminds (docking takes the hold); anything else says why not (the hold shows the same text on the HUD)
     if (dockOfferNow.state !== 'ok') { toast = dockText(dockHint(dockOfferNow)); toastT = 2.5 }
     else if (dock.phase === 'prompt' && !dock.latch) { holdHintT = 1; if (!touchWidgets()) { toast = dockText('tapReminder'); toastT = 1 } }
+  }
+  if (act.interact && interactNow?.kind === 'shout' && shoutOfferNow && !shipKin()) { // Q343: a press shouts (no hold: nothing moves the ship)
+    if (shoutOfferNow.state === 'ok') { startShout(shoutOfferNow.vi); uiPlay('select') } else { toast = shoutText('tooFast'); toastT = 2.5 }
   }
   if (act.interact && interactNow?.kind === 'train' && trainOfferNow) { // the same for a train: a tap only reminds, or says why not (the hold shows the same text on the HUD)
     if (trainOfferNow.state !== 'ok') { toast = trainText(trainHint(trainOfferNow.state), { train: trainName(trainsState?.trains[trainOfferNow.train]?.kind ?? 'passenger') }); toastT = 2.5 }
@@ -2105,6 +2180,14 @@ function drawBoardHint(W: number, H: number, family: ReturnType<typeof padFamily
     drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', gx, y, 44, 1)
     if (trainDock.phase === 'holding') drawHoldRing(gx, y, 32, trainDock.hold / TUNING.dock.holdSeconds)
     drawTextScreen(trainText('hold', { train: name }), vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
+    return
+  }
+  if (io.kind === 'shout') { // Q343
+    if (io.state !== 'ok') { drawTextScreen(shoutText('tooFast'), vec2(W / 2, y), 30, WHITE, 3, BLACK, 'center'); return }
+    if (touchWidgets()) return
+    const gx = W / 2 - 100, name = shoutOfferNow && world ? world.villages[shoutOfferNow.vi]?.name : undefined
+    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', gx, y, 44, 1)
+    drawTextScreen(shoutText('hint', { village: name }), vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
     return
   }
   const slow = io.state === 'tooFast'

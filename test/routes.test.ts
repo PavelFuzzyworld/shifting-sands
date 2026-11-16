@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from '../src/sim/islands.ts'
 import { layoutTile } from '../src/sim/props.ts'
-import { getRoutes, inLane, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
+import { directionAt, getRoutes, inLane, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
 import { hullColliders } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { anchorOf, berthOf, BERTH_GAP, dockBerthOf, DOCK_SLOTS, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
+import { anchorOf, berthOf, DOCK_SLOTS, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
 import { SOAK, tier } from './soak.ts'
@@ -286,16 +286,17 @@ describe('village size and liners (Q240)', () => {
   })
 })
 
-describe('dock slots on the route legs (three docks per village)', () => {
-  it('the point BERTH_GAP * k before the end of every trade leg lies within 5 cm of the slot-k berth line (the straight run into the home berth), heading along it (seeds 1-60; SOAK; else the quick seeds without the boxed-in ones)', () => {
+describe('dock berths on the route legs (Q338: one lane per dock; the routes end at the gate dock)', () => {
+  it('every trade leg ends within 5 cm of the village\'s slot-0 berth (the gate dock\'s lane, front + 22 m out: exactly the old trade berth), heading along that lane (seeds 1-60; SOAK; else the quick seeds without the boxed-in ones)', () => {
     for (const seed of tier(QUICK.filter((q) => !NO_ROUTE.includes(q)), SEEDS)) {
       const places = placeVillages(seed)
       for (const r of getRoutes(seed).filter((x) => x.kind === 'trade'))
-        for (const [leg, v] of [[r.out, r.to], [r.back, r.from]] as const)
-          for (let k = 0; k < DOCK_SLOTS; k++) {
-            const b = dockBerthOf(places[v]!.cx, places[v]!.cz, places[v]!.harbor, k, places[v]!.spec.front), [x, z] = pointAt(leg, leg.length - k * BERTH_GAP)
-            expect(Math.hypot(x - b.x, z - b.z), `seed ${seed} route ${r.index} slot ${k}`).toBeLessThan(0.05)
-          }
+        for (const [leg, v] of [[r.out, r.to], [r.back, r.from]] as const) {
+          const b = berthOf(places[v]!.cx, places[v]!.cz, places[v]!.harbor, places[v]!.spec.front), [x, z] = pointAt(leg, leg.length)
+          expect(Math.hypot(x - b.x, z - b.z), `seed ${seed} route ${r.index} to village ${v}`).toBeLessThan(0.05)
+          const [dx, dz] = directionAt(leg, leg.length), [fx, fz] = [-Math.sin(b.heading), -Math.cos(b.heading)]
+          expect(dx * fx + dz * fz, `seed ${seed} route ${r.index} to village ${v}: the last metres run along the lane`).toBeGreaterThan(0.99)
+        }
     }
   })
 })

@@ -13,8 +13,8 @@ export interface VillagePath {
 
 /** How close (m) to a collider's edge a person may stand at all (near a start or goal spot, where the clearance ring can be too crowded). */
 const HAND = 0.2
-/** The ship's lane outside the gate (local a, b > front + 4): water, nobody walks there. */
-const LANE_A0 = -3.5, LANE_A1 = 4.5, LANE_OUT = 4
+/** The ship's lane outside the gate (Q338: the gate dock's lane runs along the wall beyond its quay, whose outer edge is 18.25 m out; local b > front + 18.3, any a): water, nobody walks there. (The pier out of the gate, a = 0, is walkable: it is a dock.) */
+const LANE_A0 = -1e6, LANE_A1 = 1e6, LANE_OUT = 18.3
 /** Walkers keep this far outside the lane rectangle (so rounding never puts a pose on its edge). */
 const LANE_GAP = 0.1
 

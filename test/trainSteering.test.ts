@@ -290,7 +290,8 @@ describe('trains: they change nothing else', () => {
       2: [4173455015, 1009669361, 3709408945, 3806762927, 2738637386, 1276056739, 2488912222, 1501844785],
       3: [2718523716, 1905976060, 1995995690, 331151556, 3975726458, 3617409030, 2195769579, 1216850239],
     }
-    const Q300: Record<number, [number, number]> = { 1: [2170564961, 1181106560], 2: [3485162583, 2176732744], 3: [1613421331, 331151556] } // [routes, stranded camps] (the route hashes re-baselined again 2026-11-15, Q303: the one-of-each-size classes moved the villages' own areas; the camps did not change)
+    const Q300: Record<number, [number, number]> = { 1: [2170564961, 1181106560], 2: [3485162583, 2176732744], 3: [935370869, 331151556] } // seed 3 routes re-pinned for Q338 (dock rework): a village's pad grows to hold every dock's lane (padExtraOf with the size class's docks), which moved one village's own area and so seed 3's route planning; the villages, islands, camps and rifts did not move
+    // [routes, stranded camps] (the route hashes re-baselined again 2026-11-15, Q303: the one-of-each-size classes moved the villages' own areas; the camps did not change)
     for (const seed of [1, 2, 3]) {
       const ctx = ctxOf(seed), st = newTrains(ctx)
       run(st, ctx, 20)

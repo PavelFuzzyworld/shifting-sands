@@ -4,7 +4,7 @@
 // Local frame: `b` runs outward through the gate toward the harbor, `a` runs across (a = right of the harbor direction).
 // Square wall 28 m across (Kenney wall pieces are 2 m wide, 2.8 m thick, 4.4 m tall), a tower at each corner, a tall
 // tower in the middle, 4-6 houses with roofs. The gate (castle-gate, 4 m wide) is narrower than the 4.8 m ship, so the
-// ship never goes in: the three docks (piers with flags; Q301 slots) are outside the walls, on the harbor side.
+// ship never goes in: the docks are outside the walls (Q338: one per wall side, 1-3 by size class; each a pier out of the wall and a quay parallel to it).
 import type { Collider } from './collision.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
@@ -12,7 +12,7 @@ import { TUNING } from './tuning.ts'
 import { gardenOf, type Garden } from './gardens.ts'
 import { dressingOf } from './villageDressing.ts'
 import { faceOf, HOUSE_SCALE, platformAt, type Deck, type Spot, type SpotKind } from './villageSpots.ts'
-import { insideInset, LEGACY_SPEC, wallDistances, type SizeClass, type VillageSpec, type WallShape } from './villageSpec.ts'
+import { dockSides, DOCK_LANE, DOCKS_BY_SIZE, insideInset, LEGACY_SPEC, wallDistances, type DockSide, type SizeClass, type VillageSpec, type WallShape } from './villageSpec.ts'
 
 export interface Placed {
   model: string
@@ -66,12 +66,16 @@ export interface Village {
   lanterns: { x: number; y: number; z: number }[]
   /** Mean height of the structural lanterns (towers, gate, pier), before the dressing's low stall and camp-fire glows: where the village's one real light hangs (`villageLightPos`); it must not drop when the dressing adds lamps. */
   lightY: number
-  /** Where the ship ties up: position and sim heading (facing out to sea). Slot 0's moor point (the home dock, player start), always defined even at dockLevel 0. */
+  /** Where the ship ties up at the gate dock (slot 0): position and sim heading (along the wall, +a). The player's start; always defined, even when slot 0 is not built. */
   dock: { x: number; z: number; heading: number }
-  /** How many dock slots are built (0..DOCK_SLOTS, default all: `layoutVillage`'s `dockLevel`). Docks are upgradable state: slot k exists only while k < dockLevel (slot 0 is the first to be built). */
+  /** How many docks the village has when complete (DOCKS_BY_SIZE: 1-3 by size class). */
+  dockMax: number
+  /** How many docks are built (0..dockMax: `layoutVillage`'s `dockLevel`, clamped). Docks are upgradable state: slot k is built while k < dockLevel (slot 0, the gate dock, first). */
   dockLevel: number
-  /** The built docks (slots 0..dockLevel-1): each its own pier, moor point and trade berth. `docks[0]` is the home dock (= `dock`, `berth`). */
+  /** The built docks (slots 0..dockLevel-1). `docks[0]` is the gate dock (= `dock`, `berth`). */
   docks: Dock[]
+  /** Every dock site, built or not (slots 0..dockMax-1): an unbuilt one is drawn partly built (Q338). */
+  sites: DockSite[]
   /** Centre of the gate on the outside of the wall. */
   gate: { x: number; z: number }
   /** Where a trade ship moors (Q213): see `berthOf`. */
@@ -86,7 +90,10 @@ export interface Village {
   garden?: Garden
 }
 
-/** One dock slot of a village: its pier (centre of the pier's seaward end), the moor point a player ship ties up at beside the pier (sim heading out to sea) and the trade berth. */
+/**
+ * One built dock (Q338): a pier out of the wall and a quay parallel to it. A ship (the player's or a trader) lies on the dock's lane beside the quay: `x, z, heading` is that mooring (canonical heading +t, along the wall; a ship
+ * may lie the other way, it arrives and leaves forward from either end). `berth` is the same mooring with its lead points 50 m either way along the lane. `pier` is the quay's middle on the ship side: where a person put ashore stands.
+ */
 export interface Dock {
   slot: number
   pier: { x: number; z: number }
@@ -96,21 +103,32 @@ export interface Dock {
   berth: Berth
 }
 
-/** Dock slots a village can have (Pavel 2026-11-14: a village starts degraded with none and is upgraded to 3). Slot 0 is the home dock. */
-export const DOCK_SLOTS = 3
-/** Local `a` of each slot's pier (across the harbor): the home pier at 7, then 15 and 14 m apart toward -a (the ships arrive from -a). */
-const DOCK_A = [7, -8, -22] as const
-/** Metres between the trade berths of neighbouring slots, along the berth line toward -a (a cargo ship's model is 15.8 m long: 15.5 lets bow and stern just touch). It is as big as the leg allows: only the last 31 m of every route leg are exactly on the berth line (Chaikin rounds the corner at the entry point), so slot 2 (2 x 15.5 = 31 m before the home berth) is the last that is. Slot k's berth lies `k * BERTH_GAP` before the home berth on that final straight (traffic.ts and the routes test rely on it). */
-export const BERTH_GAP = 15.5
-/** A moor point is this far (a) west of its pier. */
-const MOOR_OFF = -5, MOOR_B = 24
+/** A dock site, built or not (Q338). World vectors: `out` points out of the wall, `along` along it (+t); `root` is where the pier meets the wall, `quay` the quay's middle (on its centre line). */
+export interface DockSite {
+  slot: number
+  built: boolean
+  out: [number, number]
+  along: [number, number]
+  root: { x: number; z: number }
+  quay: { x: number; z: number }
+}
 
-/** The trade berth of dock slot `slot` (0 = `berthOf`): the home berth moved `slot * BERTH_GAP` toward -a along the berth line, with the same lead-in and lead-out. Pure geometry. */
-export function dockBerthOf(cx: number, cz: number, harbor: readonly [number, number], slot: number, front = 14): Berth {
-  const [hx, hz] = harbor
-  const rx = -hz, rz = hx
-  const b = berthOf(cx, cz, harbor, front), k = slot * BERTH_GAP
-  return { x: b.x - rx * k, z: b.z - rz * k, heading: b.heading, entry: { x: b.entry.x - rx * k, z: b.entry.z - rz * k }, exit: { x: b.exit.x - rx * k, z: b.exit.z - rz * k } }
+/** Most dock slots any village has (a city's 3; DOCKS_BY_SIZE). Slot 0 is the gate dock. Passing it as `dockLevel` builds every dock the village can have. */
+export const DOCK_SLOTS = 3
+/** The dock's parts, in metres out from its wall (w) and along it (s): five pier tiles, the quay row of five tiles (12.5 m: a cargo hull is 15.8 m long, the player's 10.6), the lane at DOCK_LANE (22: the cargo hull's side, r 2.8, is 0.95 m clear of the quay tiles' circles). */
+export const PIER_W = [4.5, 7, 9.5, 12, 14.5] as const, QUAY_W = 17, QUAY_S = [-5, -2.5, 0, 2.5, 5] as const
+/** A partly built site: the first two pier tiles stand; logs and a crate lie where the rest will go. */
+const SITE_TILES = 2
+/** Every model a dock or a dock site can place (built or not): the model catalog loads them all, whatever the dock levels of the world it is built from (Q338 review: a perfect-world start never placed the site models, and a later progression world threw 'not in the catalog'). */
+export const DOCK_MODELS: readonly string[] = ['structure-platform-dock', 'flag-high', 'nature-log_stack', 'nature-log', 'crate']
+
+/** The berth of a dock side (local frame of the village, see `dockSides`): the lane point beside the quay's middle, heading +t, lead points BERTH_LEAD back and on. Slot 0's is exactly `berthOf`. Pure geometry. */
+export function sideBerth(cx: number, cz: number, harbor: readonly [number, number], side: DockSide): Berth {
+  const [hx, hz] = harbor, rx = -hz, rz = hx
+  const w = (a: number, b: number): [number, number] => [a * rx + b * hx, a * rz + b * hz]
+  const [ox, oz] = w(side.m[0] + side.n[0] * DOCK_LANE, side.m[1] + side.n[1] * DOCK_LANE), [tx, tz] = w(side.t[0], side.t[1])
+  const x = cx + ox, z = cz + oz
+  return { x, z, heading: Math.atan2(-tx, -tz), entry: { x: x - tx * BERTH_LEAD, z: z - tz * BERTH_LEAD }, exit: { x: x + tx * BERTH_LEAD, z: z + tz * BERTH_LEAD } }
 }
 
 /** The dock of the village nearest to (x, z) (the built ones; slot 0's moor point when none is built): rescue delivery and landing use it. */
@@ -127,7 +145,7 @@ export function nearestPier(v: Pick<Village, 'docks'>, x: number, z: number): { 
   return best
 }
 
-/** The trade ship's mooring: its centre, the sim heading it lies at (along the across axis, facing +a, the way it leaves), and the points 50 m before and after it on that line (it arrives from `entry`, leaves toward `exit`, and never reverses). */
+/** A dock's mooring: its centre, the sim heading it lies at (along the wall: +a on the gate side), and the points 50 m before and after it on that line (a trader arrives from `entry`, leaves toward `exit`, and never reverses). */
 export interface Berth {
   x: number
   z: number
@@ -138,8 +156,8 @@ export interface Berth {
 
 /** How far (m) the berth's entry and exit points lie from the berth along the ship. */
 export const BERTH_LEAD = 50
-/** The berth is this far (m) beyond the gate wall on the harbor side (b = front + 22 = 36 at the legacy front 14): 7.6 m beyond the end of the player's pier (b = 28.4), about 12 m from the dock spot (b = 24), still on the flat pad. */
-const BERTH_OUT = 22
+/** The berth is this far (m) beyond the gate wall on the harbor side (b = front + 22 = 36 at the legacy front 14): the gate dock's lane, beside its quay (Q338), still on the flat pad. */
+const BERTH_OUT = DOCK_LANE
 
 /** Pure geometry from the village's place, harbor direction and gate-wall distance `front` (no random numbers: nothing else in the village moves when it changes). */
 export function berthOf(cx: number, cz: number, harbor: readonly [number, number], front = 14): Berth {
@@ -235,7 +253,7 @@ export function houseCount(layout: number): number {
 }
 
 /**
- * The village of layout seed `seed` at (cx, cz) with harbor direction `harbor`. `dockLevel` (0..DOCK_SLOTS) is how many dock slots are built; `spec` (Q300) is its size class and wall shape: the default, `LEGACY_SPEC`, is the home village's
+ * The village of layout seed `seed` at (cx, cz) with harbor direction `harbor`. `dockLevel` is how many docks are built (clamped to 0..`dockMax`, the size class's count: DOCK_SLOTS builds them all; the others are drawn partly built); `spec` (Q300) is its size class and wall shape: the default, `LEGACY_SPEC`, is the home village's
  * 28 m square, built by exactly the old code paths (its numbers pinned by test/villageSnapshot.test.ts). Every harbor-side number (pier, cargo, dock, gate spot, berth) is measured from the gate wall (`spec.front`, 14 for the legacy square).
  */
 export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: readonly [number, number] = HOME.harbor, dockLevel = DOCK_SLOTS, spec: VillageSpec = LEGACY_SPEC): Village {
@@ -366,25 +384,36 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     }
   })
 
-  // Outside the gate, on the harbor side: the home pier (dock slot 0) running out to sea with a flag at its end. (The barrels, crate and chest that stood beside it were removed 2026-11-14: they blocked ships and did nothing.)
-  // The other dock slots' piers come after the dressing (`extraPiers`), so this base layout is the same at any dock level above 0.
-  const PIER_A = DOCK_A[0]
-  /** A pier at local `A`: `tiles` big platforms from b = front + 4.5 every 2.5 m, a small end piece at `small` and a flag on it (or on the last tile); returns the deck top. Its circles are 'dock' colliders. */
-  const pier = (A: number, tiles: number, small: number, flag: boolean, to: Placed[]): number => {
-    let top = y0
-    for (let i = 0; i < tiles; i++) {
-      const b = 18.5 + D + i * 2.5, [x, z] = at(A, b)
-      to.push({ model: 'structure-platform-dock', x, y: y0, z, yaw: alongA })
-      top = y0 + height('structure-platform-dock')
-      solid(A, b, 1.25, 'dock')
+  // The docks (Q338): one per wall side (slot 0 out of the gate, 1 and 2 on the side walls), each a pier of PIER_W tiles out of the wall and a quay row parallel to it, a flag at the junction and a lamp at each end of the quay.
+  // A site not yet built has its first SITE_TILES pier tiles and a pile of logs and a crate on the sand. Slot 0 is laid here (where the home pier always was), the others after the dressing, so the base layout is the same at any level.
+  // (The barrels, crate and chest that stood outside the gate were removed 2026-11-14: they blocked ships and did nothing.)
+  const dockMax = DOCKS_BY_SIZE[spec.size]
+  const built = Math.max(0, Math.min(dockMax, Math.floor(dockLevel)))
+  const sides = dockSides(spec.poly, front, dockMax)
+  const sideAt = (sd: DockSide, w: number, sAlong: number): [number, number] => [sd.m[0] + sd.n[0] * w + sd.t[0] * sAlong, sd.m[1] + sd.n[1] * w + sd.t[1] * sAlong]
+  const deckTop = y0 + height('structure-platform-dock')
+  /** Lays dock side `sd` (built or as a site) into `to`. Its circles are 'dock' colliders. */
+  const dockAt = (sd: DockSide, isBuilt: boolean, to: Placed[]): void => {
+    const pierYaw = worldYaw(sd.t[0], sd.t[1]), quayYaw = worldYaw(sd.n[0], sd.n[1])
+    const tile = (w: number, sAlong: number, yaw: number): void => { const [a, b] = sideAt(sd, w, sAlong), [x, z] = at(a, b); to.push({ model: 'structure-platform-dock', x, y: y0, z, yaw }); solid(a, b, 1.25, 'dock') }
+    const thing = (model: string, w: number, sAlong: number, yaw: number, scale: number, r: number): void => { const [a, b] = sideAt(sd, w, sAlong), [x, z] = at(a, b); to.push({ model, x, y: y0, z, yaw, scale }); if (r > 0) solid(a, b, r, 'dock') }
+    if (isBuilt) {
+      for (const w of PIER_W) tile(w, 0, pierYaw)
+      for (const sAlong of QUAY_S) tile(QUAY_W, sAlong, quayYaw)
+      { const [a, b] = sideAt(sd, QUAY_W - 0.8, 0.9), [x, z] = at(a, b); to.push({ model: 'flag-high', x, y: deckTop, z, yaw: quayYaw }) }
+      for (const sAlong of [QUAY_S[0] - 0.9, QUAY_S[4] + 0.9]) { const [a, b] = sideAt(sd, QUAY_W - 0.9, sAlong); lamp(a, b, deckTop + 1.8) }
+    } else {
+      for (const w of PIER_W.slice(0, SITE_TILES)) tile(w, 0, pierYaw)
+      // The building materials: two log stacks where the pier goes on, two loose logs along the quay's line, a crate (Nature Kit logs at scale 6: a stack is 2.5 x 4.3 m).
+      thing('nature-log_stack', PIER_W[SITE_TILES]!, 0, quayYaw, 6, 1.4)
+      thing('nature-log_stack', QUAY_W - 1, -3.5, pierYaw, 6, 1.4)
+      thing('nature-log', QUAY_W - 0.5, 2.5, pierYaw + 0.15, 6, 0)
+      thing('nature-log', QUAY_W + 0.3, 4.2, pierYaw - 0.1, 6, 0)
+      thing('crate', PIER_W[SITE_TILES - 1]! + 0.4, 2.4, quayYaw + 0.4, 1, 0.8)
     }
-    const [x, z] = at(A, small)
-    to.push({ model: 'structure-platform-dock-small', x, y: y0, z, yaw: alongA }); solid(A, small, 1.0, 'dock')
-    if (flag) to.push({ model: 'flag-high', x, y: top, z, yaw: alongB })
-    for (const b of [20.5 + D, 25.5 + D]) if (b < small - 0.4) lamp(A + 1.1, b, top + 1.8)
-    return top
   }
-  const pierTop = dockLevel > 0 ? pier(PIER_A, 4, 28.4 + D, true, placements) : y0 + height('structure-platform-dock')
+  dockAt(sides[0]!, built > 0, placements)
+  const pierTop = deckTop
 
   // Villager spots (no random numbers). Ids are the array index: doors 0..houses-1 (house order), then plaza, gate, 2 pierEnd, 2 cargo, then the dressing's.
   const spots: Spot[] = []
@@ -400,10 +429,10 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   })
   spot('plaza', spec.plaza[0], spec.plaza[1], y0, 0, -1)
   spot('gate', 0, front + 1.8, y0, 0, 1)
-  for (const da of [-0.6, 0.6]) spot('pierEnd', PIER_A + da, 28 + D, pierTop, 0, 1)
-  for (const a of [10.5, -5]) spot('cargo', a, 20.2 + D, y0, 0, -1) // (the second moved from a = -7.5 to -5 for the dock at -8, outside the ship lane (-3.5..4.5); the crates and barrels that marked them are gone, the docker still works there)
+  if (built > 0) for (const da of [-0.6, 0.6]) spot('pierEnd', da, front + QUAY_W + 0.6, pierTop, 0, 1) // (on the gate dock's quay, by the ship's side; none while it is not built: nobody fishes from a missing quay)
+  for (const a of [10.5, -5]) spot('cargo', a, 20.2 + D, y0, 0, -1) // (beside the gate dock's pier, which runs out along a = 0; the docker works there)
   // The garden (Q292): in a free house slot (or anywhere inside the walls that fits), clear of everything so far and of the walkway (which gets a branch to its gate). The dressing is laid round it: its fence circles are colliders for it, and the stalls use the other free slots.
-  const walkBase: [number, number][] = DOCK_A.slice(0, dockLevel).map((A): [number, number] => [A, 18.5 + D]) // the pier roots of the built docks
+  const walkBase: [number, number][] = built > 0 ? [[0, front + PIER_W[0]]] : [] // the gate dock's pier root (the side docks' walkways round the outside of the wall: Q338 phase 5)
   const garden = gardenOf({
     at, y0, slots: spec.gardenAt ? [[spec.gardenAt[0], spec.gardenAt[1]], ...slots.slice(houses)] : slots.slice(houses), colliders, decks, keepOut: spots, cols: spec.garden.cols, rows: spec.garden.rows,
     scan: spec.legacy ? undefined : scanPoints(spec),
@@ -425,9 +454,8 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   for (const m of dressing.mats) beds.push({ id: beds.length, house: -1, x: m.x, y: m.y, z: m.z, face: m.yaw, model: 'nature-bed_floor', spot: spotBase + m.spot })
   decks.push(...dressing.decks)
   placements.push(...platforms, ...bedPlacements)
-  // The other dock slots (after the dressing, so the base layout and the dressing's draws are unchanged): slot 1 a full pier, slot 2 a shorter one (the pad ends 36 m out). Only the built slots get a pier.
-  if (dockLevel > 1) pier(DOCK_A[1], 4, 28.4 + D, true, placements)
-  if (dockLevel > 2) pier(DOCK_A[2], 3, 25.9 + D, true, placements)
+  // The other dock sides (after the dressing, so the base layout and the dressing's draws are unchanged): built, or partly built.
+  for (const sd of sides.slice(1)) dockAt(sd, sd.slot < built, placements)
 
   // The walkways (Q290) come last, once the stalls and benches exist: from the gate to the (first) inner tower, a branch to each house, and an L-shaped branch to each stall, customer and bench, and to the pier's root (7, front + 4.5).
   const walk: [number, number][] = [...spots.filter((s) => s.kind === 'stall' || s.kind === 'customer' || s.kind === 'bench').map((s): [number, number] => [(s.x - cx) * -hz + (s.z - cz) * hx, (s.x - cx) * hx + (s.z - cz) * hz]), ...walkBase]
@@ -444,15 +472,18 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   }
   placements.unshift(...floorOf(seed, at, y0, alongA, housePos, walk, spec)) // first, as it always was
 
-  const [dxw, dzw] = at(DOCK_A[0] + MOOR_OFF, MOOR_B + D)
   const [gx, gz] = at(0, front + 1.8)
-  // The ship's sim heading ψ faces (-sin ψ, -cos ψ): out to sea along the harbor direction.
-  const heading = Math.atan2(-hx, -hz)
-  const docks: Dock[] = DOCK_A.slice(0, dockLevel).map((A, slot) => {
-    const [x, z] = at(A + MOOR_OFF, MOOR_B + D), [px, pz] = at(A, (slot === 2 ? 25.9 : 28.4) + D)
-    return { slot, pier: { x: px, z: pz }, x, z, heading, berth: dockBerthOf(cx, cz, harbor, slot, front) }
+  const vec = (da: number, db: number): [number, number] => [da * rx + db * hx, da * rz + db * hz]
+  const sites: DockSite[] = sides.map((sd) => {
+    const [rxw, rzw] = at(sd.m[0], sd.m[1]), [qx, qz] = at(...sideAt(sd, QUAY_W, 0))
+    return { slot: sd.slot, built: sd.slot < built, out: vec(sd.n[0], sd.n[1]), along: vec(sd.t[0], sd.t[1]), root: { x: rxw, z: rzw }, quay: { x: qx, z: qz } }
   })
-  return { cx, cz, harbor, houses, size: spec.size, shape: spec.shape, front, padExtra: spec.padExtra, bounds: spec.bounds, spec: spec.legacy ? { ...spec, houses } : spec, placements, colliders, lanterns, lightY, dock: { x: dxw, z: dzw, heading }, dockLevel, docks, gate: { x: gx, z: gz }, berth: berthOf(cx, cz, harbor, front), spots, beds, decks, ...(garden ? { garden } : {}) }
+  const docks: Dock[] = sides.slice(0, built).map((sd) => {
+    const berth = sideBerth(cx, cz, harbor, sd), [px, pz] = at(...sideAt(sd, QUAY_W + 0.6, 0))
+    return { slot: sd.slot, pier: { x: px, z: pz }, x: berth.x, z: berth.z, heading: berth.heading, berth }
+  })
+  const home = berthOf(cx, cz, harbor, front)
+  return { cx, cz, harbor, houses, size: spec.size, shape: spec.shape, front, padExtra: spec.padExtra, bounds: spec.bounds, spec: spec.legacy ? { ...spec, houses } : spec, placements, colliders, lanterns, lightY, dock: { x: home.x, z: home.z, heading: home.heading }, dockMax, dockLevel: built, docks, sites, gate: { x: gx, z: gz }, berth: home, spots, beds, decks, ...(garden ? { garden } : {}) }
 }
 
 /** The home village for a seed. */

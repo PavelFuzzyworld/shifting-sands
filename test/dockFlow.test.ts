@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dockFrame, planDocking, planEnd, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
+import { dockFrame, lanePoint, planDocking, planEnd, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
 import { abortDock, cinematic, interactOffer, kinematic, menuStep, newDock, savePose, startUndock, stepBars, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { villageRows } from '../src/sim/villageMenu.ts'
@@ -8,7 +8,7 @@ import { getWorld } from '../src/sim/world.ts'
 const D = TUNING.dock, DT = 1 / 60
 const v = getWorld(1).villages[0]!.village, f = dockFrame(v, 0, 0)!
 const rowsFor = (aboard = 0) => villageRows({ name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: aboard, landing: false })
-const out60 = { x: f.moor.x + f.out[0] * 40, z: f.moor.z + f.out[1] * 40 }
+const out60 = lanePoint(f, -40) // (Q338: on the lane 40 m before the quay, facing along it; the name is the old 'out')
 const shipOut = { x: out60.x, z: out60.z, heading: f.moor.heading, speed: 0 }
 const offer: DockOffer = { vi: 0, slot: 0, dist: 40, state: 'ok' }
 const inp = (o: Partial<DockInput> = {}): DockInput => ({ offer, holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: rowsFor(), plan: () => planDocking(shipOut, f, undefined, 1), unplan: () => planUndocking(f, undefined, 1), blocked: false, ship: shipOut, dt: DT, ...o })
@@ -55,7 +55,7 @@ describe('dock flow', () => {
     expect(stepDock(s, fail).events).toEqual([])
     stepDock(s, inp()); expect(s.latch).toBe(false)
   })
-  it('the whole cycle: docking -> docked at the moor (exact) -> menu -> Undock -> undocking -> idle with a velocity out to sea; bars follow the cinematics', () => {
+  it('the whole cycle: docking -> docked at the moor (exact) -> menu -> Undock -> undocking -> idle with a velocity along the lane (forward, Q338); bars follow the cinematics', () => {
     const s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true }))
     until(s, 'docking', { holdDown: true })
     let barsMax = 0, last: ReturnType<typeof stepDock> | undefined
@@ -65,7 +65,7 @@ describe('dock flow', () => {
     expect(last!.events.map((e) => e.type)).toEqual(['docked'])
     for (let i = 0; i < 60; i++) stepDock(s, inp({ offer: undefined })); expect(s.bars).toBe(0) // the menu has no bars
     expect(stepDock(s, inp({ menu: { move: 0, select: false, back: false } })).pose).toMatchObject({ x: f.moor.x })
-    expect(s.menu.sel).toBe(3) // nobody aboard: the Undock row
+    expect(s.menu.sel).toBe(rowsFor().findIndex((r) => r.id === 'undock')) // nobody aboard: the Undock row (found by id: the menu grows rows)
     const r = stepDock(s, inp({ menu: { move: 0, select: true, back: false } }))
     expect(r.events).toEqual([{ type: 'row', row: 'undock' }])
     expect(startUndock(s, planUndocking(f, undefined, 1))).toEqual({ type: 'undockStart' })
@@ -75,7 +75,7 @@ describe('dock flow', () => {
     expect(s.phase).toBe('idle'); expect(s.latch).toBe(true)
     const u = evs.find((e) => e.type === 'undocked') as unknown as { vx: number; vz: number }
     expect(Math.hypot(u.vx, u.vz)).toBeCloseTo(D.outSpeed, 9)
-    expect(u.vx * f.out[0] + u.vz * f.out[1]).toBeGreaterThan(0)
+    expect(u.vx * f.out[0] + u.vz * f.out[1]).toBeGreaterThan(0) // forward along the lane (the way the ship faces)
     stepDock(s, inp({ holdDown: true })); expect(s.phase).toBe('prompt') // still holding: no instant re-dock
   })
   it('skip jumps to the end of the cinematic (docked on the moor / the lead-out point)', () => {
@@ -87,7 +87,7 @@ describe('dock flow', () => {
     startUndock(s, planUndocking(f, undefined, 1))
     const r2 = stepDock(s, inp({ skip: true }))
     expect(r2.events.map((e) => e.type)).toEqual(['skipped', 'undocked']); expect(s.phase).toBe('idle')
-    const lead = planEnd(planUndocking(f, undefined, 1)) // (the U-turn's end, beside the lane, facing out)
+    const lead = planEnd(planUndocking(f, undefined, 1)) // (the forward run's end, leadOut m along the lane)
     expect(Math.hypot(r2.pose!.x - lead.x, r2.pose!.z - lead.z)).toBeLessThan(1e-9)
   })
   it('a blocked autopilot gives up after yieldTimeout (a skipped relocation)', () => {
@@ -110,7 +110,7 @@ describe('dock flow', () => {
     for (let i = 0; i < (D.yieldTimeout + 3) * 60 && t.phase === 'undocking'; i++) for (const e of stepDock(t, inp({ blocked: true })).events) ev.push(e.type)
     expect(ev).toEqual(['yieldTimeout', 'undocked'])
   })
-  it('a reload while docked (the moor pose, facing in) offers the dock again: the hold docks at once (no legs) and the Undock row leads to an undocking', () => {
+  it('a reload while docked (the moor pose, facing along the lane) offers the dock again: the hold docks at once (no legs) and the Undock row leads to an undocking', () => {
     const s = newDock(), here = { ...f.moor, speed: 0 }, at = inp({ plan: () => planDocking(here, f, undefined, 1), ship: here })
     stepDock(s, at); stepDock(s, { ...at, holdDown: true })
     const ev: string[] = []
@@ -122,11 +122,14 @@ describe('dock flow', () => {
   it('the menu: move over enabled rows, back selects Undock, a pick activates an enabled row only', () => {
     const rows = rowsFor(2), s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true }); stepDock(s, inp({ offer: undefined, skip: true, rows }))
     expect(s.phase).toBe('docked'); expect(s.menu.sel).toBe(0) // someone aboard: Bring travellers home
-    stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(3)
-    stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(0)
-    stepDock(s, inp({ rows, menu: { move: 0, select: false, back: true } })); expect(s.menu.sel).toBe(3)
-    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: 1 } })).events).toEqual([{ type: 'refused', row: 'trade' }]) // Trade is disabled: nothing happens, the speaker shakes her head (Q327)
-    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: 0 } })).events).toEqual([{ type: 'row', row: 'home' }])
+    const undock = rows.findIndex((r) => r.id === 'undock') // (found by id: the menu grows rows)
+    stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(rows.findIndex((r, i) => i > 0 && r.enabled)) // (the next enabled row; Trade is disabled)
+    for (let i = 0; i < rows.length && s.menu.sel !== undock; i++) stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } }))
+    expect(s.menu.sel).toBe(undock)
+    stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(0) // wraps
+    stepDock(s, inp({ rows, menu: { move: 0, select: false, back: true } })); expect(s.menu.sel).toBe(undock)
+    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: rows.findIndex((r) => r.id === 'trade') } })).events).toEqual([{ type: 'refused', row: 'trade' }]) // Trade is disabled: nothing happens, the speaker shakes her head (Q327)
+    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: rows.findIndex((r) => r.id === 'home') } })).events).toEqual([{ type: 'row', row: 'home' }])
   })
   it('abort from every phase gives idle with nothing left, bars 0', () => {
     const s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true })

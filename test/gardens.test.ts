@@ -36,7 +36,7 @@ describe('garden layout', () => {
       const nearGate = g!.colliders.filter((c) => Math.hypot(c.x - g!.gate.x, c.z - g!.gate.z) < 0.9)
       expect(nearGate.length, `seed ${seed} gate gap`).toBe(0)
       expect(g!.colliders.some((c) => Math.hypot(c.x - g!.gate.x, c.z - g!.gate.z) < 1.2)).toBe(true)
-      expect(v.lanterns.length).toBeGreaterThanOrEqual(12)
+      expect(v.lanterns.length).toBeGreaterThanOrEqual(11) // (Q338: was 12; the home village's one dock has two quay lamps, not six)
     }
   })
   it('is clear of the houses, towers, walls, stalls and decks (the village overlap rules apply to its fence), and a person can walk in through the gate to every cell', () => {

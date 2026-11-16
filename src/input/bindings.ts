@@ -32,7 +32,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Show / hide this panel', works: true },
   { slot: 'east', label: 'Not used while sailing (Circle closes the map and the pause menu; rumble is stopped in the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: take a traveller aboard; HOLD 2 s to dock (go slow) or come alongside a matched train; bring one home where no dock is free', works: true },
+  { slot: 'south', label: 'Interact: take a traveller aboard; HOLD 2 s to dock (go slow) or come alongside a matched train; bring one home where no dock is free; shout to a village with no dock (go slow)', works: true },
   { slot: 'rstick', label: 'Look around (click R3: minimap north up / heading up)', works: true },
 ]
 
@@ -124,6 +124,8 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'east', label: 'Time of day forward (hold)', works: true },
   { slot: 'dpad', label: 'Previous / next scene (left / right); perf test burn 0 / 8 / 16 / 32 ms (up); dust live / 0 / 0.5 / 1 (down)', works: true },
   { slot: 'share', label: 'Debug info', works: true },
+  { slot: 'r1', label: 'Build the next dock of the nearest village (dev: tasks will do it)', works: true },
+  { slot: 'rstick', label: 'Perfect world (every dock built) on / off (press R3)', works: true },
 ]
 
 /** The pause menu's footer on the keyboard (a pad shows glyphs instead, src/ui/pauseMenu.ts). */
@@ -178,7 +180,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_e'], label: 'Take aboard a traveller; HOLD to dock or to come alongside a train; bring one home (E or Enter)', works: true },
+  { glyphs: ['key_e'], label: 'Take aboard a traveller; HOLD to dock or to come alongside a train; bring one home; shout to a village with no dock (E or Enter)', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -192,6 +194,8 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_i'], label: 'Debug info', works: true },
   { glyphs: [], label: 'U: performance test burn 0 / 8 / 16 / 32 ms a frame (cycles)', works: true },
   { glyphs: [], label: 'H: dust live / clear / half / thick (cycles)', works: true },
+  { glyphs: [], label: 'K: build the next dock of the nearest village (dev: tasks will do it)', works: true },
+  { glyphs: [], label: 'J: perfect world (every dock built) on / off', works: true },
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
@@ -208,7 +212,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
-  { action: 'interact', gesture: 'ABOARD / HOME button above the lever (only while someone is in reach)', label: 'Take a stranded traveller aboard (ABOARD), or bring one home at their village pier where no dock is free (HOME; stop close first)', short: 'Aboard / dock / train / home', target: 'interact', works: true },
+  { action: 'interact', gesture: 'ABOARD / HOME / SHOUT button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (ABOARD), bring one home at their village pier where no dock is free (HOME; stop close first), or shout to a village with no dock (SHOUT: its timber job)', short: 'Aboard / dock / train / home / shout', target: 'interact', works: true },
   { action: 'dockHold', gesture: 'HOLD the DOCK / TRAIN button above the lever (DOCK: only near a free dock of a found village, slow; TRAIN: only beside a car of a train, matching its speed and heading)', label: 'Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'skipCinematic', gesture: 'SKIP button, top right, while docking or leaving', label: 'Skip the docking / coming alongside / leaving scene', short: '', target: 'map', works: true },
   { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves)', short: '', works: true },
@@ -224,6 +228,8 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'scrub', gesture: 'debug toggle (planned: stage 3)', label: 'Time of day back / forward', short: '', works: false },
   { action: 'toggleFreeze', gesture: 'debug toggle (planned: stage 3)', label: 'Freeze / unfreeze time', short: '', works: false },
   { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Ludicrous speed', short: '', works: false },
+  { action: 'buildDock', gesture: 'debug toggle (planned: stage 3)', label: 'Build the next dock of the nearest village (dev)', short: '', works: false },
+  { action: 'togglePerfectDocks', gesture: 'debug toggle (planned: stage 3)', label: 'Perfect world (every dock built) on / off (dev)', short: '', works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap = select + activate', short: '', works: true },
   { action: 'report', gesture: 'tap Email report / Copy report / Close in the report panel (pause menu row Send performance report, shown once a report is ready)', label: 'Performance report: read it, then email it (a real mailto: link, nothing is sent by the game) or copy it', short: '', works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },

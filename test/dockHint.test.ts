@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dockFrame, offerDock, pathClear, planDocking, planEnd, type DockOffer } from '../src/sim/autodock.ts'
+import { dockFrame, lanePoint, offerDock, pathClear, planDocking, planEnd, type DockOffer } from '../src/sim/autodock.ts'
 import { chained, type ColliderHash } from '../src/sim/collision.ts'
 import { newDock, stepDock, interactOffer, type DockInput } from '../src/sim/dockFlow.ts'
 import { applyAvailability, canHoldDock, canHoldTrain, dockHint, trainHint, feasibleNow, feasibleStaged, FEAS, newFeasibility } from '../src/sim/dockHint.ts'
@@ -95,21 +95,22 @@ describe('no hold while the dock cannot be used', () => {
 })
 
 describe('offers when the berth is claimed', () => {
-  it('every dock in range claimed: the nearest is offered as taken; a free dock in range beats it', () => {
-    const { world } = staticWorld(1), wv = world.villages[2]!, v = wv.village
-    const d = v.docks[1]!, ship = { x: d.x + v.harbor[0] * 25, z: d.z + v.harbor[1] * 25, vx: 0, vz: 0 }
+  it('every dock in range claimed: the nearest is offered as taken; a free dock in range beats it (Q338: a city\'s docks are on three walls, the ship between the gate dock and the dock on the -a wall)', () => {
+    const { world } = staticWorld(1), wv = world.villages[1]!, v = wv.village // (Saltwick: three docks; slot 0 is 42 m and slot 2 44 m from the lane point below, slot 1 96 m)
+    const f = dockFrame(v, wv.index, 0)!, p = lanePoint(f, -42), ship = { x: p.x, z: p.z, vx: 0, vz: 0 }
     const vs = [{ vi: wv.index, found: true, village: v }]
-    expect(offerDock(vs, ship, () => new Set())?.state).toBe('ok')
+    expect(offerDock(vs, ship, () => new Set())).toMatchObject({ state: 'ok', slot: 0 })
     const all = offerDock(vs, ship, () => new Set(v.docks.map((k) => k.slot)))
-    expect(all?.state).toBe('taken')
-    const some = offerDock(vs, ship, () => new Set([v.docks[1]!.slot]))
-    expect(some?.state).toBe('ok'); expect(some?.slot).not.toBe(1)
+    expect(all).toMatchObject({ state: 'taken', slot: 0 }) // the nearest, so the HUD can say it is in use
+    const some = offerDock(vs, ship, () => new Set([0]))
+    expect(some?.state).toBe('ok'); expect(some?.slot).toBe(2) // slot 1 is out of range: the free dock in range
     expect(offerDock(vs, { ...ship, x: ship.x + 500 }, () => new Set(v.docks.map((k) => k.slot)))).toBeUndefined()
   })
 })
 
-describe("Pavel's case: stopped in front of Gale's End dock 2 (seed 1)", () => {
-  const { world, hash } = staticWorld(1), wv = world.villages.find((v) => v.name === "Gale's End")!, f = dockFrame(wv.village, wv.index, 1)!
+describe("Pavel's case, redone for Q338: stopped in front of a side dock (Saltwick dock 2, on the +a wall; seed 1)", () => {
+  const { world, hash } = staticWorld(1), wv = world.villages[1]!, f = dockFrame(wv.village, wv.index, 1)!
+  /** Poses `dist` m along the lane from the moor (negative: before it) and `lat` m out of the wall from the lane, every heading in steps of 30 degrees; the share that plan. */
   const rate = (dists: number[], lats: number[]): { ok: number; n: number } => {
     let ok = 0, n = 0
     for (const dist of dists) for (const lat of lats) for (let k = 0; k < 12; k++) {
@@ -119,33 +120,31 @@ describe("Pavel's case: stopped in front of Gale's End dock 2 (seed 1)", () => {
     }
     return { ok, n }
   }
-  it('15-40 m out, any heading every 30 degrees, up to 10 m off the lane: every pose plans', () => {
-    const r = rate([15, 20, 25, 30, 35, 40], [-10, -5, 0, 5, 10])
+  it('15-40 m before or after the quay, any heading every 30 degrees, 0-10 m out from the lane: every pose plans (the ship may come from either end)', () => {
+    const r = rate([-40, -35, -30, -25, -20, -15, 15, 20, 25, 30, 35, 40], [0, 5, 10])
     expect(r.n).toBeGreaterThan(300); expect(r.ok).toBe(r.n)
   })
-  it('within the piers (0-12 m out, up to 14 m off the lane) the back-off fallback plans far more poses than the direct plan alone', () => {
-    const dists = [0, 4, 8, 12], lats = [-14, -10, -5, 0, 5, 10, 14]
+  it('beside the quay (within 12 m of the moor, 0-10 m out from the lane) the back-off fallback plans at least as many poses as the direct plan alone, and nearly all of them', () => {
+    const dists = [-12, -8, -4, 0, 4, 8, 12], lats = [0, 3, 6, 10]
     const saved = TUNING.dock.backOffs.slice()
     TUNING.dock.backOffs = []; const before = rate(dists, lats)
     TUNING.dock.backOffs = saved; const after = rate(dists, lats)
-    expect(after.n).toBe(before.n); expect(after.ok).toBeGreaterThan(before.ok); expect(after.ok / after.n).toBeGreaterThan(0.9)
+    expect(after.n).toBe(before.n); expect(after.ok).toBeGreaterThanOrEqual(before.ok); expect(after.ok / after.n).toBeGreaterThan(0.9)
   })
-  it('a back-off plan ends on the moor, starts at the ship and is clear', () => {
+  it('a back-off plan (when there is one: forward or reverse along the ship\'s own heading, then the direct plan) ends on the moor, starts at the ship and is clear', () => {
     let seen = 0
-    for (const dist of [4, 8]) for (let k = 0; k < 12; k++) {
-      const p = { x: f.moor.x + f.out[0] * dist, z: f.moor.z + f.out[1] * dist, heading: k * Math.PI / 6 }
-      const saved = TUNING.dock.backOffs.slice(); TUNING.dock.backOffs = []
-      const direct = planDocking({ ...p, speed: 0 }, f, hash, 1); TUNING.dock.backOffs = saved
+    for (const dist of [-8, -4, 0, 4, 8]) for (let k = 0; k < 12; k++) {
+      const p = { x: f.moor.x + f.out[0] * dist + f.across[0] * 2, z: f.moor.z + f.out[1] * dist + f.across[1] * 2, heading: k * Math.PI / 6 }
       const plan = planDocking({ ...p, speed: 0 }, f, hash, 1)
-      if (typeof direct !== 'string' || typeof plan === 'string') continue
-      seen++
-      const first = plan.legs[0]!.pose(0), end = planEnd(plan)
-      expect(Math.hypot(first.x - p.x, first.z - p.z)).toBeLessThan(1e-6)
+      if (typeof plan === 'string') continue
+      const first = plan.legs.length ? plan.legs[0]!.pose(0) : p, end = planEnd(plan)
+      expect(Math.hypot(first.x - p.x, first.z - p.z)).toBeLessThanOrEqual(TUNING.dock.laneTol + 1e-6) // (a ship on the lane snaps onto it: the straight run starts up to laneTol m across)
       expect(Math.hypot(end.x - f.moor.x, end.z - f.moor.z)).toBeLessThan(1e-6)
       expect(plan.length).toBeLessThanOrEqual(TUNING.dock.maxPath)
       for (const leg of plan.legs) expect(pathClear(hash, 1, leg.pose, leg.length)).toBe(true)
+      seen++
     }
-    expect(seen).toBeGreaterThan(0)
+    expect(seen).toBeGreaterThan(20)
   })
   it('the staged feasibility keeps the last known answer while its job runs (2 steps a frame), takes the result when it is done, and restarts for another dock', () => {
     const c = newFeasibility(), ship = { x: 10, z: 10, heading: 1 }; let started = 0

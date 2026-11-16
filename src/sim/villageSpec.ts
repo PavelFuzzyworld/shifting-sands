@@ -167,8 +167,40 @@ function slotsOf(poly: readonly P[], towers: readonly P[], plaza: P, size: SizeC
 const evenDown = (v: number): number => Math.floor(v / 2 + 1e-9) * 2
 const evenUp = (v: number): number => Math.ceil(v / 2 - 1e-9) * 2
 
-/** The wall polygon's largest distance from the centre, and the pad radius a village needs: its berth (front + 22) and its corner towers (+ 8) must lie on the flat pad; today's village needs exactly the old 36. */
-export const padExtraOf = (poly: readonly P[], front: number): number => Math.max(0, Math.ceil(Math.max(front + 22, Math.max(...poly.map(([a, b]) => Math.hypot(a, b))) + 8) - PAD_BASE))
+// ---- docks (Q338, Pavel 2026-11-16) ----
+
+/** How many docks a village of each size class has when it is complete: outpost and hamlet 1, village and town 2, city 3. */
+export const DOCKS_BY_SIZE: Record<SizeClass, number> = { XS: 1, S: 1, M: 2, L: 2, XL: 3 }
+/** The ship's lane runs this far (m) out from the wall of its dock (on the gate side: the old trade berth line, front + 22). */
+export const DOCK_LANE = 22
+
+/** Where one dock stands, in the local frame: `m` the point of the wall the pier starts from, `n` the unit vector out of the wall, `t` the unit vector along it (the dock's canonical heading: a ship moored there faces +t, or -t), `d` the wall's distance from the centre along `n`. */
+export interface DockSide { slot: number; m: P; n: P; t: P; d: number }
+
+/**
+ * The wall sides of a village's `count` docks (Pavel 2026-11-16: one dock per wall side, each with its own lane). Slot 0 is the gate wall (the pier runs out of the gate); slot 1 the wall whose outward normal is
+ * nearest +a, slot 2 the one nearest -a (ties: the edge nearer the harbor, then the longer). The pier starts at the middle of that edge.
+ */
+export function dockSides(poly: readonly P[], front: number, count: number): DockSide[] {
+  const out: DockSide[] = [{ slot: 0, m: [0, front], n: [0, 1], t: [1, 0], d: front }]
+  const ccw = area(poly) > 0
+  for (const [slot, dir] of [[1, 1], [2, -1]] as const) {
+    if (slot >= count) break
+    let best: { key: number; mb: number; len: number; side: DockSide } | undefined
+    poly.forEach(([a0, b0], i) => {
+      const [a1, b1] = poly[(i + 1) % poly.length]!, len = Math.hypot(a1 - a0, b1 - b0), ea = (a1 - a0) / len, eb = (b1 - b0) / len
+      const n: P = ccw ? [eb, -ea] : [-eb, ea], key = n[0] * dir, mb = (b0 + b1) / 2, m: P = [(a0 + a1) / 2, mb]
+      if (key < 0.5) return
+      if (!best || key > best.key + 1e-6 || (Math.abs(key - best.key) <= 1e-6 && (mb > best.mb + 1e-6 || (Math.abs(mb - best.mb) <= 1e-6 && len > best.len))))
+        best = { key, mb, len, side: { slot, m, n, t: [n[1], -n[0]], d: m[0] * n[0] + m[1] * n[1] } }
+    })
+    if (best) out.push(best.side)
+  }
+  return out
+}
+
+/** The wall polygon's largest distance from the centre, and the pad radius a village needs: every dock's lane (22 m beyond its wall: front + 22 on the gate side) and its corner towers (+ 8) must lie on the flat pad; today's village needs exactly the old 36. */
+export const padExtraOf = (poly: readonly P[], front: number, docks = 1): number => Math.max(0, Math.ceil(Math.max(...dockSides(poly, front, docks).map((s) => s.d + DOCK_LANE), Math.max(...poly.map(([a, b]) => Math.hypot(a, b))) + 8) - PAD_BASE))
 
 export interface SpecDraws {
   /** A rectangle's long axis runs along the harbour direction. */
@@ -212,7 +244,7 @@ export function makeSpec(size: SizeClass, shape: WallShape, draws: SpecDraws): V
   const as = poly.map((p) => p[0]), bs = poly.map((p) => p[1])
   return {
     size, shape, legacy: false, poly, corners: poly, front, towers, walkEnd, plaza, slots: left, ...(gardenAt ? { gardenAt } : {}), houses, garden: { ...row.garden }, stallCap: row.stallCap,
-    padExtra: padExtraOf(poly, front),
+    padExtra: padExtraOf(poly, front, DOCKS_BY_SIZE[size]),
     bounds: { aMin: evenDown(Math.min(...as) - 6), aMax: evenUp(Math.max(...as) + 6), bMin: evenDown(Math.min(...bs) - 2), bMax: evenUp(front + 18) },
   }
 }

@@ -1,9 +1,8 @@
-// Auto-dock geometry and autopilot (Q302). Pure: no engine, no DOM. A village's dock has a MOOR pose (the player's ship lies beside the pier,
-// at `Dock.x / z`) and a LANE: the straight line from the moor point out along the harbor direction. BOW FIRST (Pavel, 2026-11-15; it was reverse-in):
-// the ship moors facing IN, toward the village (`DockFrame.moor.heading` = the dock's own heading + PI). It sails a Dubins curve (dubins.ts) to a lead-in pose on the lane,
-// `turnOut` m out and facing in, and drives straight in, bow first, to the moor. The gaps between the piers (15 m) are too narrow to turn the hull in, so UNDOCKING backs
-// straight out along the lane (stern first) to `backOut` m, pauses, then makes a U-turn (a Dubins curve to a pose beside the lane, facing out) in the open water beyond
-// the piers and hands control back sailing out. Every path is checked against the static colliders before it starts (`pathClear`); other ships are handled at run time by yielding (`yieldBlocked`).
+// Auto-dock geometry and autopilot (Q302, forward-only since Q338). Pure: no engine, no DOM. A dock (village.ts `Dock`) is a pier out of the wall and a quay parallel to it; its LANE
+// runs along the wall, DOCK_LANE m out, past the quay. FORWARD ONLY (Pavel, 2026-11-16): the ship pulls up along the lane, stops beside the quay, and leaves by driving on along the lane;
+// it never reverses and may come from either end. Docking sails a Dubins curve (dubins.ts) to a lead-in pose on the lane `turnOut` m before the quay (whichever end gives the shorter clear
+// path), then drives straight on to the stop. Undocking drives straight on `leadOut` m and hands control back. Every path is checked against the static colliders before it starts
+// (`pathClear`); other ships are handled at run time by yielding (`yieldBlocked`).
 // All headings are the game's psi (forward = (-sin psi, -cos psi)).
 import { buried, nearby, type ColliderHash } from './collision.ts'
 import { dubinsAll, dubinsPose, psiOf, thetaOf, type DubinsPath } from './dubins.ts'
@@ -20,42 +19,36 @@ type Frame = Pick<Village, 'harbor' | 'docks'>
 export interface DockFrame {
   vi: number
   slot: number
+  /** Where the ship lies beside the quay, and the way it faces (it arrived that way and leaves that way). */
   moor: { x: number; z: number; heading: number }
-  /** The harbor direction h (out to sea) and the across axis r = (-hz, hx). */
+  /** The ship's forward direction at the moor (along the lane), and the direction out of the wall (the lane's open side). */
   out: [number, number]
   across: [number, number]
 }
 
-/** The frame of village `vi`'s built dock `slot` (undefined when that slot is not built). The moor pose faces IN (bow first docking): the dock's own heading, which faces out to sea, turned half a circle. */
-export function dockFrame(v: Frame, vi: number, slot: number): DockFrame | undefined {
+/** The frame of village `vi`'s built dock `slot` (undefined when that slot is not built), the ship lying the dock's canonical way (`dir` 1, along +t) or the other (-1). */
+export function dockFrame(v: Frame, vi: number, slot: number, dir: 1 | -1 = 1): DockFrame | undefined {
   const d = v.docks.find((k) => k.slot === slot)
   if (!d) return undefined
-  const [hx, hz] = v.harbor
-  return { vi, slot, moor: { x: d.x, z: d.z, heading: d.heading + Math.PI }, out: [hx, hz], across: [-hz, hx] }
+  const [fx, fz] = forward(d.heading), [wx, wz] = [d.x - d.pier.x, d.z - d.pier.z], wl = Math.hypot(wx, wz) || 1
+  const f: DockFrame = { vi, slot, moor: { x: d.x, z: d.z, heading: d.heading }, out: [fx, fz], across: [wx / wl, wz / wl] }
+  return dir === 1 ? f : flipFrame(f)
 }
+/** The same dock with the ship lying the other way. */
+export const flipFrame = (f: DockFrame): DockFrame => ({ ...f, moor: { ...f.moor, heading: f.moor.heading + Math.PI }, out: [-f.out[0], -f.out[1]] })
 
-/** The point `out` metres from the moor along the lane (out to sea). */
-export const lanePoint = (f: DockFrame, out: number): { x: number; z: number } => ({ x: f.moor.x + f.out[0] * out, z: f.moor.z + f.out[1] * out })
+/** The point `s` metres from the moor along the lane, the way the ship faces (negative: behind it, where it comes from). */
+export const lanePoint = (f: DockFrame, s: number): { x: number; z: number } => ({ x: f.moor.x + f.out[0] * s, z: f.moor.z + f.out[1] * s })
 
 /** How far (m) the widest trade hull reaches from its middle along its length (the cargo ships: 8.0). */
 export const TRADE_REACH = Math.max(...Object.values(HULLS).filter((h) => h.role === 'trade').flatMap((h) => h.circles.map((c) => Math.abs(c.off) + c.r)))
 
-/** The trade berths whose ship would lie across the lane of dock `slot` (a trade hull in berth j covers the across range of its circles, on the line the lane crosses): while the player uses the dock, those berths are not free for traders, and the dock is not offered while a trader holds one of them. Sorted slot numbers of the built docks. */
-export function blockingBerths(v: Pick<Village, 'harbor' | 'docks'>, slot: number): number[] {
-  const mine = v.docks.find((d) => d.slot === slot)
-  if (!mine) return []
-  const [hx, hz] = v.harbor, rx = -hz, rz = hx
-  const laneA = mine.x * rx + mine.z * rz, C = TUNING.collision, out: number[] = []
-  for (const d of v.docks) {
-    const berthA = d.berth.x * rx + d.berth.z * rz
-    let hit = false
-    for (const h of Object.values(HULLS)) if (h.role === 'trade') for (const c of h.circles) for (const sign of [-1, 1]) if (Math.abs(laneA - (berthA + sign * c.off)) < c.r + C.hullRadius + TUNING.dock.clearance) hit = true
-    if (hit) out.push(d.slot)
-  }
-  return out.sort((a, b) => a - b)
+/** The trade berths a player using dock `slot` takes from the traders (Q338: every dock has its own lane, so just its own; none for a slot that is not built). The dock is not offered while a trader holds it. */
+export function blockingBerths(v: Pick<Village, 'docks'>, slot: number): number[] {
+  return v.docks.some((d) => d.slot === slot) ? [slot] : []
 }
 
-export type LegKind = 'curve' | 'in' | 'reverse'
+export type LegKind = 'curve' | 'in' | 'out' | 'reverse'
 export interface PathLeg {
   kind: LegKind
   length: number
@@ -73,7 +66,7 @@ export interface DockPlan {
   /** Seconds to stand still after each leg. */
   pauseAfter: number[]
   length: number
-  /** Undocking only: no U-turn fits (something is in the way): the plan is a plain back-out along the lane (leadOut m, shortened to the clear part, at least leadOutMin) and control returns with the ship still facing in. */
+  /** Undocking only: the full lead-out along the lane is not clear: the run is shortened to the clear part (at least leadOutMin). */
   blocked?: boolean
 }
 export type PlanFail = 'blocked' | 'tooLong'
@@ -108,10 +101,10 @@ export function pathClear(hash: ColliderHash | undefined, seed: number, pose: (s
   return true
 }
 
-const straightLeg = (f: DockFrame, kind: 'in' | 'reverse', from: number, to: number, speed: number, accel: number, decel: number, endSpeed: number): PathLeg => {
-  // `from` / `to`: metres out from the moor where the leg starts and ends. The heading is the moor's (facing in) the whole way: an 'in' leg moves bow first, a 'reverse' leg backs out stern first.
-  const len = Math.abs(to - from), dir = Math.sign(to - from)
-  return { kind, length: len, pose: (s) => { const q = lanePoint(f, s >= len ? to : from + dir * s); return { x: q.x, z: q.z, heading: f.moor.heading } }, speed, accel, decel, endSpeed }
+const straightLeg = (f: DockFrame, kind: 'in' | 'out', from: number, to: number, speed: number, accel: number, decel: number, endSpeed: number): PathLeg => {
+  // `from` / `to`: metres along the lane from the moor (negative: before it) where the leg starts and ends, `from` < `to`. The heading is the moor's the whole way: the ship moves bow first.
+  const len = to - from
+  return { kind, length: len, pose: (s) => { const q = lanePoint(f, Math.min(to, from + s)); return { x: q.x, z: q.z, heading: f.moor.heading } }, speed, accel, decel, endSpeed }
 }
 
 const curveLeg = (p: DubinsPath, speed: number, endSpeed: number): PathLeg => ({
@@ -120,7 +113,7 @@ const curveLeg = (p: DubinsPath, speed: number, endSpeed: number): PathLeg => ({
   speed, accel: TUNING.dock.accel, decel: TUNING.dock.decel, endSpeed,
 })
 
-/** The docking plan from the ship's pose: the shortest clear curve to a lead-in pose on the lane (facing in) + the straight run in, bow first, or why there is none. A ship already at the moor docks at once (no legs). The curve ends at the run's speed and the run follows without a stop. */
+/** The docking plan from the ship's pose: the shortest clear curve to a lead-in pose on the lane before the quay (either end: the frame is turned to the way the ship will lie) + the straight run on to the stop, or why there is none. A ship already at the moor docks at once (no legs). The curve ends at the run's speed and the run follows without a stop. */
 export function planDocking(ship: Pose & { speed: number }, f: DockFrame, hash: ColliderHash | undefined, seed: number): DockPlan | PlanFail {
   const direct = planDirect(ship, f, hash, seed)
   if (typeof direct !== 'string') return direct
@@ -164,71 +157,52 @@ export function feasibilityJob(ship: Pose & { speed: number }, f: DockFrame, has
   return { step(n) { for (let i = 0; i < n; i++) { const r = gen.next(); if (r.done) return r.value } return undefined } }
 }
 
-function planDirect(ship: Pose & { speed: number }, f: DockFrame, hash: ColliderHash | undefined, seed: number): DockPlan | PlanFail {
-  const D = TUNING.dock
-  const dh = Math.atan2(Math.sin(ship.heading - f.moor.heading), Math.cos(ship.heading - f.moor.heading))
-  if (Math.hypot(ship.x - f.moor.x, ship.z - f.moor.z) < D.instantDist && Math.abs(dh) < D.instantAngle) return { frame: f, legs: [], pauseAfter: [], length: 0 }
-  // Already on the lane, facing in, between the piers (a reload while docked, a hold started right beside the moor): a curve cannot turn the hull there, so drive straight in (a small snap of the heading, as the instant dock does).
-  const rel = [ship.x - f.moor.x, ship.z - f.moor.z], outD = rel[0]! * f.out[0] + rel[1]! * f.out[1], lat = rel[0]! * f.across[0] + rel[1]! * f.across[1]
-  if (outD > 0 && outD <= D.turnOut[0]! && Math.abs(lat) <= D.laneTol && Math.abs(dh) <= D.laneAngle) {
-    const run = straightLeg(f, 'in', outD, 0, D.inSpeed, D.inAccel, D.inAccel, 0)
-    if (pathClear(hash, seed, run.pose, run.length)) return { frame: f, legs: [run], pauseAfter: [0], length: outD }
-  }
-  const start = { x: ship.x, z: ship.z, theta: thetaOf(ship.heading) }
-  const cand: { total: number; path: DubinsPath; out: number }[] = []
-  for (const out of D.turnOut) {
-    const t = lanePoint(f, out), T = { x: t.x, z: t.z, theta: thetaOf(f.moor.heading) }
-    for (const r of D.turnRadii) for (const path of dubinsAll(start, T, r)) if (path.length + out <= D.maxPath) cand.push({ total: path.length + out, path, out })
+/** The direct plan to dock `f` from `ship`, trying both ways the ship can lie there (`f` and `flipFrame(f)`): instant, a straight run (already on the lane before the quay, facing along it), or curve + run, the shortest clear one. */
+function planDirect(ship: Pose & { speed: number }, f0: DockFrame, hash: ColliderHash | undefined, seed: number): DockPlan | PlanFail {
+  const D = TUNING.dock, frames = [f0, flipFrame(f0)]
+  const cand: { total: number; f: DockFrame; path?: DubinsPath; out: number }[] = []
+  for (const f of frames) {
+    const dh = Math.atan2(Math.sin(ship.heading - f.moor.heading), Math.cos(ship.heading - f.moor.heading))
+    if (Math.hypot(ship.x - f.moor.x, ship.z - f.moor.z) < D.instantDist && Math.abs(dh) < D.instantAngle) return { frame: f, legs: [], pauseAfter: [], length: 0 }
+    // Already on the lane before the quay, facing along it: drive straight on (a small snap of the heading, as the instant dock does).
+    const rel = [ship.x - f.moor.x, ship.z - f.moor.z], along = rel[0]! * f.out[0] + rel[1]! * f.out[1], lat = rel[0]! * f.across[0] + rel[1]! * f.across[1]
+    if (along < 0 && -along <= D.turnOut[D.turnOut.length - 1]! && Math.abs(lat) <= D.laneTol && Math.abs(dh) <= D.laneAngle) cand.push({ total: -along, f, out: -along })
+    const start = { x: ship.x, z: ship.z, theta: thetaOf(ship.heading) }
+    for (const out of D.turnOut) {
+      const t = lanePoint(f, -out), T = { x: t.x, z: t.z, theta: thetaOf(f.moor.heading) }
+      for (const r of D.turnRadii) for (const path of dubinsAll(start, T, r)) if (path.length + out <= D.maxPath) cand.push({ total: path.length + out, f, path, out })
+    }
   }
   if (!cand.length) return 'tooLong'
   cand.sort((a, b) => a.total - b.total)
-  const runOk = new Map<number, boolean>()
+  const runOk = new Map<string, boolean>()
   for (const c of cand) {
-    let ok = runOk.get(c.out)
-    const run = straightLeg(f, 'in', c.out, 0, D.inSpeed, D.inAccel, D.inAccel, 0)
-    if (ok === undefined) { ok = pathClear(hash, seed, run.pose, run.length); runOk.set(c.out, ok) }
+    const key = `${c.f === frames[0] ? 0 : 1}:${c.out}`
+    const run = straightLeg(c.f, 'in', -c.out, 0, D.inSpeed, D.inAccel, D.inAccel, 0)
+    let ok = runOk.get(key)
+    if (ok === undefined) { ok = pathClear(hash, seed, run.pose, run.length); runOk.set(key, ok) }
     if (!ok) continue
+    if (!c.path) return { frame: c.f, legs: [run], pauseAfter: [0], length: c.out }
     const curve = curveLeg(c.path, D.cruise, D.inSpeed)
     if (!pathClear(hash, seed, curve.pose, curve.length)) continue
-    return { frame: f, legs: [curve, run], pauseAfter: [0, 0], length: c.total }
+    return { frame: c.f, legs: [curve, run], pauseAfter: [0, 0], length: c.total }
   }
   return 'blocked'
 }
 
 /**
- * The undocking plan: back out straight along the lane (stern first) to the shortest `backOut` distance from which a U-turn (the shortest Dubins curve of a radius in `turnRadii`, to a pose `2 r` beside the
- * lane and `uTurnExtra` m further out, facing out, either side) is clear, pause `turnPause` s, turn and sail out at `outSpeed`. If no U-turn fits: a plain back-out to the largest clear distance (`blocked`).
+ * The undocking plan (forward only, Q338): drive straight on along the lane, the way the ship lies, `leadOut` m (shortened by 2 m at a time to the clear part, at least `leadOutMin`: `blocked`), ending at `outSpeed`, and hand
+ * control back. Other ships on the way are yielded to at run time. (`ships` is kept for the caller's signature: the forward run has no U-turn to fit round them.)
  */
-export function planUndocking(f: DockFrame, hash: ColliderHash | undefined, seed: number, ships: readonly Circle[] = []): DockPlan {
+export function planUndocking(f: DockFrame, hash: ColliderHash | undefined, seed: number, _ships: readonly Circle[] = []): DockPlan {
   const D = TUNING.dock
-  const cand: { total: number; path: DubinsPath; out: number }[] = []
-  for (const out of D.backOut) {
-    const t = lanePoint(f, out), T = { x: t.x, z: t.z, theta: thetaOf(f.moor.heading) }
-    for (const r of D.turnRadii) for (const side of [-1, 1]) {
-      const E = { x: t.x + f.across[0] * side * 2 * r + f.out[0] * D.uTurnExtra, z: t.z + f.across[1] * side * 2 * r + f.out[1] * D.uTurnExtra, theta: thetaOf(f.moor.heading + Math.PI) }
-      const path = dubinsAll(T, E, r)[0]
-      if (path) cand.push({ total: out + path.length, path, out })
-    }
-  }
-  cand.sort((a, b) => a.total - b.total)
-  const backOk = new Map<number, boolean>()
-  for (const c of cand) {
-    const back = straightLeg(f, 'reverse', 0, c.out, D.backSpeed, D.backAccel, D.backAccel, 0)
-    let ok = backOk.get(c.out)
-    if (ok === undefined) { ok = pathClear(hash, seed, back.pose, back.length); backOk.set(c.out, ok) }
-    if (!ok) continue
-    const curve = curveLeg(c.path, D.cruise, D.outSpeed)
-    if (!pathClear(hash, seed, curve.pose, curve.length)) continue
-    if (!clearOfShips(curve.pose, curve.length, ships)) continue // (a berthed trader beside the U-turn: another radius / side / distance, or the plain back-out)
-    return { frame: f, legs: [back, curve], pauseAfter: [D.turnPause, 0], length: c.total }
-  }
-  let L = D.leadOut
+  let L = D.leadOut, blocked = false
   for (;; L -= 2) {
-    if (L < D.leadOutMin) { L = D.leadOutMin; break }
-    if (pathClear(hash, seed, straightLeg(f, 'reverse', 0, L, D.backSpeed, D.backAccel, D.backAccel, D.backSpeed).pose, L)) break
+    if (L < D.leadOutMin) { L = D.leadOutMin; blocked = true; break }
+    if (pathClear(hash, seed, straightLeg(f, 'out', 0, L, D.outSpeed, D.inAccel, D.inAccel, D.outSpeed).pose, L)) { blocked = L < D.leadOut; break }
   }
-  const leg = straightLeg(f, 'reverse', 0, L, D.backSpeed, D.backAccel, D.backAccel, D.backSpeed)
-  return { frame: f, legs: [leg], pauseAfter: [0], length: L, blocked: true }
+  const leg = straightLeg(f, 'out', 0, L, D.outSpeed, D.inAccel, D.inAccel, D.outSpeed)
+  return { frame: f, legs: [leg], pauseAfter: [0], length: L, ...(blocked ? { blocked: true } : {}) }
 }
 
 /** Is the hull clear of every ship circle at `p`? (The end pose of a cinematic, checked before the ship is moved there at once.) */

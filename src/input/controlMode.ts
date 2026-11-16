@@ -4,6 +4,7 @@
 //   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, D-pad right (V) minimap near / mid / far / off, R1 reset camera, R3 (Z) minimap north up / heading up (Pavel 2026-11-14: Circle no longer toggles rumble: rumble is stopped in the pause menu by taking its strength to 0 %),
 //           Triangle (C) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
+//           R1 (K) = build the next dock of the nearest village, R3 (J) = the perfect world on / off (Q338),
 //           Square / Circle = time of day back / forward, D-pad up (U) = cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (Q294), D-pad down (H) = cycle the dust live / 0 / 0.5 / 1 (Q235; the D-pad does not zoom in debug mode), Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   Esc (Pavel, 2026-11-15) is the second pause key and the 'step back' key: play / debug / the docking scene it pauses (like P), in the pause menu it resumes, on the map it closes the map, in the village menu it goes to Undock (like Backspace; P / Options still pause there), in the report panel the panel's own handler closes it. It never skips a docking scene (Backspace / Circle do).
 //   menu  : the pause menu (Options / P / Esc, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
@@ -23,6 +24,8 @@ export type Ctl =
   | 'info'         // pressed: Share, I (debug only)
   | 'burn'         // pressed: D-pad up, U (debug only): cycles the performance test burn 0 / 8 / 16 / 32 ms a frame
   | 'dust'         // pressed: D-pad down, H (debug only): cycles the dust live / 0 / 0.5 / 1 (Q235)
+  | 'buildDock'    // pressed: R1, K (debug only): build the next dock of the nearest village (Q338)
+  | 'perfectDocks' // pressed: R3, J (debug only): the perfect world (every dock built) on / off (Q338)
   | 'map'          // pressed: touchpad, M (opens the map; closes it again)
   | 'mapClose'     // pressed: Circle, Backspace (closes the map; only means something there)
   | 'pause'        // pressed: Options, P
@@ -91,6 +94,10 @@ export interface Actions {
   cycleBurn: boolean
   /** Cycle the dust live / 0 / 0.5 / 1 (D-pad down / H, debug mode only; Q235). */
   cycleDust: boolean
+  /** Build the next dock of the nearest village (R1 / K, debug mode only; Q338 dev route until tasks build them). */
+  buildDock: boolean
+  /** The perfect world (every dock built) on / off (R3 / J, debug mode only; Q338). */
+  togglePerfectDocks: boolean
   /** -1 previous scene, +1 next scene, 0 none. */
   stepScene: -1 | 0 | 1
   /** -1 time back, +1 forward, 0 none (both held = 0). */
@@ -135,6 +142,8 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     info: { pad: 'share', keys: ['KeyI'] },
     burn: { pad: 'dpadUp', keys: ['KeyU'] },
     dust: { pad: 'dpadDown', keys: ['KeyH'] },
+    buildDock: { pad: 'r1', keys: ['KeyK'] },
+    perfectDocks: { pad: 'r3', keys: ['KeyJ'] },
     map: { pad: 'touchpad', keys: ['KeyM'] },
     mapClose: { pad: 'circle', keys: ['Backspace'] }, // (Esc closes the map too, as the 'escape' control; F2 is the LittleJS debug overlay)
     pause: { pad: 'options', keys: ['KeyP'] },
@@ -163,7 +172,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false } }
+  const off: Actions = { mode: 'play', toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false } }
   if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   const debug = f.held.has('debug')
@@ -195,6 +204,8 @@ export function decide(f: Frame): Actions {
     toggleInfo: debug && p('info'),
     cycleBurn: debug && p('burn'),
     cycleDust: debug && p('dust'),
+    buildDock: debug && p('buildDock'),
+    togglePerfectDocks: debug && p('perfectDocks'),
     toggleFreeze: debug && p('freeze'),
     stepScene: debug ? ((p('sceneFwd') ? 1 : 0) - (p('sceneBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
     scrub: debug ? ((h('scrubFwd') ? 1 : 0) - (h('scrubBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
