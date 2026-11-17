@@ -154,3 +154,15 @@ describe('messageSlot: modes', () => {
     const f = fitText(DOCK_TEXT.noPath, 300, 26, 20); expect(f.lines).toBe(2); expect(f.text.split('\n').join(' ')).toBe(DOCK_TEXT.noPath)
   })
 })
+
+import { speedBar } from '../src/sim/hudLayout.ts'
+describe('Q364 the speed bar', () => {
+  const r = { x: 100, y: 200, w: 150, h: 44 }
+  it('fills from the left in proportion to the speed, clamped to the rect; empty at rest, full at or above the top speed', () => {
+    expect(speedBar(r, 0, 28).fill.w).toBe(0)
+    const half = speedBar(r, 14, 28), full = speedBar(r, 90, 28)
+    expect(half.fill.w).toBeCloseTo(half.track.w / 2, 6)
+    expect(full.fill.w).toBeCloseTo(full.track.w, 6)
+    for (const b of [half, full]) for (const q of [b.back, b.track, b.fill]) { expect(q.x).toBeGreaterThanOrEqual(r.x - 0.01); expect(q.x + q.w).toBeLessThanOrEqual(r.x + r.w + 0.01); expect(q.y).toBeGreaterThanOrEqual(r.y); expect(q.y + q.h).toBeLessThanOrEqual(r.y + r.h) }
+  })
+})

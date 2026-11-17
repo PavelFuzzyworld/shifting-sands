@@ -169,3 +169,15 @@ export function messageSlot(l: HudLayout, mode: MessageMode, text: string, barH 
   if (mode === 'hub' && l.touch) return mk(l.topBand, 22 * k)
   return mk(l.toast, l.size.toast)
 }
+
+/** Q364 (Pavel, 2026-11-16: "replace the speed text indicator with a visual of some kind. let's start with a bar similar to the mobile speed control"): the speed bar in rect `r`
+ *  (the HUD's speed rect): a dark backing, a thin track, the fill from the left to the share `speed / top` (0..1, clamped: ludicrous speed just fills it), and the thumb at its end like the
+ *  touch lever's. All in screen px; `k` the HUD scale. */
+export function speedBar(r: HudRect, speed: number, top: number, k = 1): { back: HudRect; track: HudRect; fill: HudRect; thumb: HudRect; f: number } {
+  const f = Math.max(0, Math.min(1, top > 0 ? speed / top : 0)), pad = 6 * k, th = Math.max(4, 6 * k), tw = Math.max(6, 10 * k)
+  const back = { x: r.x, y: r.y + r.h * 0.2, w: r.w, h: r.h * 0.6 }
+  const track = { x: back.x + pad, y: back.y + back.h / 2 - th / 2, w: back.w - 2 * pad, h: th }
+  const fill = { x: track.x, y: track.y, w: track.w * f, h: th }
+  const thumb = { x: track.x + track.w * f - tw / 2, y: back.y + 2 * k, w: tw, h: back.h - 4 * k }
+  return { back, track, fill, thumb, f }
+}

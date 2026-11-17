@@ -1,7 +1,7 @@
 // S0 spike (PLAN §2): chunked LittleJS 3D terrain, a Kenney ship, third-person camera,
 // bloom, DualSense stick + rumble. Replaced piece by piece by the real renderer in M1.
 import {
-  Color, EngineObject3D, drawCircle, drawLine, drawPoly, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
+  Color, EngineObject3D, drawCircle, drawLine, drawPoly, drawRect, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
   gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseDeltaScreen, mouseIsDown, mousePosScreen, mouseWasPressed, mouseWheel,
   setGamepadDirectionEmulateStick, setTouchInputEnable, gamepadPrimary, render3D, vec2, vec3, setShowSplashScreen, setDebugWatermark, setDebugKey, setCanvasPixelRatio,
 } from 'littlejsengine'
@@ -87,7 +87,7 @@ import { LEGEND_TOAST } from './content/legend.ts'
 import { legendLayout, legendRows, legendTop, nextLegendPage, resolveLegend, type LegendPage } from './sim/mapLegend.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { fitSize, fitText, hudLayout, messageSlot, speedLabel, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
+import { fitSize, fitText, hudLayout, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
@@ -2567,9 +2567,13 @@ function drawClock(): void {
 }
 
 /** Speed (bottom right; Q328: knots only, one line). The gears are removed for now: R2 is the throttle. */
-function drawSpeed(): void {
-  const L = hudNow(), r = L.speed
-  drawTextScreen(speedLabel(speedOf(sim)), vec2(r.x + r.w / 2, r.y + r.h / 2), L.size.speed, WHITE, 3, BLACK, 'center')
+function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark backing, a pale track, the yellow fill and thumb), 0 to the top gear's speed; no number
+  const L = hudNow(), b = speedBar(L.speed, speedOf(sim), TUNING.ship.motorSpeed[TUNING.ship.motorSpeed.length - 1]!, L.scale)
+  const box = (r: { x: number; y: number; w: number; h: number }, c: Color): void => drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), c, 0, false, true)
+  box(b.back, new Color(0.04, 0.05, 0.09, 0.38))
+  box(b.track, new Color(1, 1, 1, 0.18))
+  if (b.f > 0) box(b.fill, new Color(1, 0.85, 0.3, 0.75))
+  box(b.thumb, new Color(1, 0.85, 0.3, 0.95))
 }
 
 /** Q331: on touch an open village / train / Quests menu fills the screen from the top band to the bottom (800x330: its rows reach the last pixels), so a toast at the bottom printed over its rows (e.g. 'Arrived at X' over Undock). Then the toast goes into the top band instead, between the corner buttons, smaller (toastBandSize); the menu starts below that band. */
