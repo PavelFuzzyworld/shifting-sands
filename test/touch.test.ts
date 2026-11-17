@@ -5,6 +5,7 @@ import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/vil
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
 import { vibrationMs } from '../src/input/vibrate.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
+import { hudLayout } from '../src/sim/hudLayout.ts'
 import { touchCallouts } from '../src/input/touchCallouts.ts'
 import { TOUCH_CONTROLS, TOUCH_GESTURES } from '../src/input/bindings.ts'
 import { TOP_ROW } from '../src/input/touch.ts'
@@ -45,6 +46,7 @@ describe('touch layout', () => {
       expect(mm.w / dpr, 'minimap size').toBeGreaterThanOrEqual(TOUCH.minTarget)
       for (const [n, r] of [...list, ['clock', hud.clock], ['speed', hud.speed]] as [string, Rect][]) expect(overlap(mm, r), `minimap / ${n}`).toBe(false)
       if (w >= 800) { expect(mm.x, 'beside Pause').toBeGreaterThanOrEqual(l.pause.x + l.pause.w); expect(mm.y).toBeCloseTo(l.safe.y + 12 * dpr, 9) }
+      if (w >= 800) expect(mm.x + mm.w, 'Q328: top left, left of the centre of the screen').toBeLessThanOrEqual(l.safe.x + 0.3 * l.safe.w + 1e-9)
       expect(Object.keys(l.buttons).length).toBe(TOP_ROW.length + 1)
       if (w >= 800) expect(l.rows, 'one row on a wide screen').toBe(1)
       expect(l.lever.h / dpr, 'lever stays usable').toBeGreaterThanOrEqual(120)
@@ -603,8 +605,8 @@ describe('Q255: callouts do not overlap', () => {
     it(`no two callouts overlap, nor a widget, at ${w}x${h} (minimap ${minimapOn})`, () => {
       const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l, minimapOn)
       for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) expect(overlap(box(cs[i]!), box(cs[j]!)), `${cs[i]!.text} / ${cs[j]!.text}`).toBe(false)
-      const hud = touchHud(l)
-      const widgets: [string, Rect][] = [...Object.entries(l.buttons), ['lever', l.lever], ['interact', l.interact], ['clock', hud.clock], ['speed', hud.speed], ...(minimapOn ? [['minimap', l.minimap] as [string, Rect]] : [])]
+      const hud = touchHud(l), q = hudLayout(w, h, { touch: l }) // Q328: the left column (clock, status, waypoint line) stays free of the help labels too (the transient toast / prompt / scene lines are not checked: a label may sit under one for a moment)
+      const widgets: [string, Rect][] = [...Object.entries(l.buttons), ['lever', l.lever], ['interact', l.interact], ['clock', hud.clock], ['speed', hud.speed], ['status', q.status], ['waypoint', q.waypoint], ...(minimapOn ? [['minimap', l.minimap] as [string, Rect]] : [])]
       for (const c of cs) for (const [n, r] of widgets) if (n !== c.target) expect(overlap(box(c), r), `${c.text} on ${n}`).toBe(false)
     })
   }

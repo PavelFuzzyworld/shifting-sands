@@ -23,6 +23,8 @@ export interface AudioOut {
   setMusic(g: number): void
   /** The file stem of the music being heard now (e.g. 'reverie'), or null (Music off, not started, locked, or the tab hidden). */
   musicPlaying(): string | null
+  /** Pavel, 2026-11-16 ("change music" on C / Triangle): skips to the next piece of the playlist now. Returns its file stem, or null when there is no music element yet (sound never started). */
+  nextMusic(): string | null
   suspend(): void
   resume(): void
 }
@@ -174,6 +176,13 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       if (ctx && musicBus) musicBus.gain.setTargetAtTime(g, ctx.currentTime, 0.15)
       if (g > 0) playMusic()
       else if (music && !music.paused) music.pause() // (Music off: stop the element where it is, it goes on from there)
+    },
+    nextMusic() {
+      if (!music) return null
+      const stem = nextTrack(playlist, stemOf(music.src))
+      music.src = `${base}assets/music/${stem}.${musicExt}`
+      if (wantMusic > 0) playMusic()
+      return stem
     },
     musicPlaying() {
       if (!music || music.paused || wantMusic <= 0 || ctx?.state !== 'running') return null

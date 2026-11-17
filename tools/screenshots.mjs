@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'event-log' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'event-log' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -253,6 +253,60 @@ if (names.includes('event-log')) { // Q354: the Quests menu with its Event log r
     await page.close()
   }
   console.log('event-log', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('hud')) { // Q328: the HUD layout at every target size: play (waypoint, a toast, minimap on), prompt (the dock 'cannot' reason / the hold prompt), docked + toast, cinematic + toast, paused, map; desktop 1280x720 / 1920x1080, touch 800x330 / 667x375 / 844x390 (the notch through ?insets): screenshots/hud-<size>-<state>.png only (not in the default list)
+  const errors = []
+  const SIZES = [['1280x720', { width: 1280, height: 720 }, ''], ['1920x1080', { width: 1920, height: 1080 }, ''], ['t800x330', { width: 800, height: 330 }, '&touch'], ['t667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47'], ['t844x390', { width: 844, height: 390 }, '&touch&insets=0,47,21,47']]
+  const open = async (scene, viewport, query) => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?${scene ? `scene=${scene}` : 'x=1'}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  for (const [label, viewport, query] of SIZES) {
+    const touch = query.includes('touch')
+    // play: free sailing, a waypoint, the minimap on (mid), a toast
+    let page = await open('', viewport, query)
+    await page.evaluate(() => { const s = window.__spike; s.exploreAll(500); s.setMinimap('mid', false); const p = s.shipPos(); s.setWaypoint(p.x + 300, p.z - 300); s.toast('Traveller rescued: crew of 4', 30); s.advance(1) })
+    await page.waitForTimeout(1500)
+    await page.screenshot({ timeout: 120000, path: `screenshots/hud-${label}-play.png` })
+    // paused (Escape; touch: the pause menu through the same key)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(600)
+    await page.screenshot({ timeout: 120000, path: `screenshots/hud-${label}-paused.png` })
+    await page.keyboard.press('Escape')
+    // the map
+    await page.evaluate(() => window.__spike.showMap())
+    await page.waitForTimeout(800)
+    await page.screenshot({ timeout: 120000, path: `screenshots/hud-${label}-map.png` })
+    await page.close()
+    // prompt: the dock approach (hold to dock; touch: the DOCK button) and, wedged between the piers, the reason it cannot be used (text in the bottom band) + a toast
+    page = await open('dock-approach', viewport, query)
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.waitForTimeout(1500)
+    await page.screenshot({ timeout: 120000, path: `screenshots/hud-${label}-prompt.png` })
+    await page.evaluate(() => { window.__spike.teleport(-47.202489606602455, -158.0887521557055, 0.5235987755982988); window.__spike.toast('Arrived at Wanderingsands Harbor', 30); window.__spike.advance(1) })
+    await page.waitForTimeout(1500)
+    await page.screenshot({ timeout: 120000, path: `screenshots/hud-${label}-reason.png` })
+    await page.close()
+    // cinematic + toast: the docking scene (bars in)
+    page = await open('dock-approach', viewport, query)
+    await page.evaluate(() => { window.__spike.advance(1); window.__spike.dockNow(); window.__spike.toast('Arrived at Wanderingsands Harbor', 30) })
+    await page.waitForFunction(() => window.__spike.dock().bars >= 1, null, { timeout: 90000 }).catch(() => {})
+    await page.waitForTimeout(500)
+    await page.screenshot({ timeout: 120000, path: `screenshots/hud-${label}-cinematic.png` })
+    await page.close()
+    // menu + toast: docked at the village
+    page = await open('dock-menu', viewport, query)
+    await page.evaluate(() => { window.__spike.advance(1); window.__spike.toast('Traveller is home: Wanderingsands Harbor 3/5', 30) })
+    await page.waitForTimeout(1500)
+    await page.screenshot({ timeout: 120000, path: `screenshots/hud-${label}-menu.png` })
+    await page.close()
+    console.log('hud', label, touch ? 'touch' : 'desktop')
+  }
+  console.log('hud', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('now-playing')) { // the music's title on the pause screen and the About panel (2026-11-16): a click starts the sound, then pause; desktop 1280x720 (+ About open), touch 800x330 and 844x390: screenshots/now-playing-*.png only (not in the default list)
   const errors = []

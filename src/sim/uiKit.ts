@@ -80,3 +80,19 @@ export function threeSliceRects(dst: Rect, src: { w: number; h: number }, inset:
   const X = axis(dst.x, dst.w, src.w, inset[0], inset[1], scale), y0 = Math.round(dst.y), y1 = Math.round(dst.y + dst.h)
   return [0, 1, 2].map((i) => ({ src: { x: X.s[i]!, y: 0, w: X.s[i + 1]! - X.s[i]!, h: src.h }, dst: { x: X.d[i]!, y: y0, w: X.d[i + 1]! - X.d[i]!, h: y1 - y0 } }))
 }
+
+/** A slider bar (the UI Pack's 96 x 16 slide sprites: a 16 px circle at each end and a line between) over `r` at level `f` (0..1), as sprite pieces that never stretch a circle (Pavel, 2026-11-16: "the circles should stay circles").
+ *  `track`: the white bar, its end circles kept round (`r.h` x `r.h`), only the line between them stretched. `fill` (none at f = 0, so 0 % is all white): the blue bar's left circle at the
+ *  track's left end, its right circle as the KNOB at the level (its centre moves from the left circle's centre at 0 to the right circle's centre at 1), the blue line between them; at 50 % that is
+ *  a blue circle left, a blue circle in the middle and the white circle right. */
+export function sliderPieces(r: Rect, f: number, src: { w: number; h: number } = { w: 96, h: 16 }, cap = 16): { track: SliceRect[]; fill: SliceRect[] } {
+  const d = r.h * (cap / src.h), y = Math.round(r.y), h = Math.round(r.y + r.h) - y
+  const left = { x: 0, y: 0, w: cap, h: src.h }, mid = { x: cap, y: 0, w: src.w - 2 * cap, h: src.h }, right = { x: src.w - cap, y: 0, w: cap, h: src.h }
+  const bar = (x0: number, x1: number): SliceRect[] => [ // circles at x0 and x1 - d (they may overlap when the bar is shorter than two circles), the line between their centres
+    ...(x1 - x0 > d ? [{ src: mid, dst: { x: x0 + d / 2, y, w: x1 - x0 - d, h } }] : []),
+    { src: left, dst: { x: x0, y, w: d, h } },
+    { src: right, dst: { x: x1 - d, y, w: d, h } },
+  ]
+  const k = Math.max(0, Math.min(1, f))
+  return { track: bar(r.x, r.x + r.w), fill: k > 0 ? bar(r.x, r.x + d + k * (r.w - d)) : [] }
+}

@@ -1,6 +1,6 @@
 // The DOM side of the touch controls (Q251): pointer events -> src/input/touch.ts, in canvas pixels. LittleJS's own touch-to-mouse input is switched off
 // (setTouchInputEnable(false) in gameInit); here touchstart / touchmove are cancelled so the browser never scrolls, zooms or pulls to refresh.
-// `forced` (?touch): the mouse acts as one finger, for a desktop preview. No game logic here.
+// `forced` (?touch): the mouse acts as one finger, for a desktop preview; the dev server also takes ?insets=t,r,b,l for the notch. No game logic here.
 import { mainCanvas, mainCanvasSize } from 'littlejsengine'
 import { pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, touchLayout, type Insets, type TouchLayout, type TouchState } from './touch.ts'
 
@@ -32,6 +32,7 @@ export function installTouchDom(o: TouchDomOptions): TouchDom {
   const refresh = (): void => {
     const cs = getComputedStyle(probe)
     insetsCss = { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0, bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 }
+    if (import.meta.env.DEV) { const q = new URLSearchParams(location.search).get('insets')?.split(',').map(Number); if (q?.length === 4 && q.every(Number.isFinite)) insetsCss = { top: q[0]!, right: q[1]!, bottom: q[2]!, left: q[3]! } } // dev only (Q328): ?insets=top,right,bottom,left in CSS px stands in for a phone's notch, so headless Chrome can show it
     const r = mainCanvas.getBoundingClientRect()
     left = r.left; top = r.top; k = r.width > 0 ? mainCanvasSize.x / r.width : 1
     cached = undefined

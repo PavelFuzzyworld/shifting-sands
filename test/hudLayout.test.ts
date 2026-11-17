@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest'
+import { desktopScale, fitText, hudLayout, messageSlot, speedLabel, textWidth, type HudLayout, type HudRect } from '../src/sim/hudLayout.ts'
+import { touchLayout, type Insets } from '../src/input/touch.ts'
+import { villageMenuLayout, TOUCH_TOP_BAND } from '../src/sim/villageMenu.ts'
+import { DOCK_TEXT, dockText } from '../src/content/dock.ts'
+import { SHOUT_TEXT, shoutText } from '../src/content/shout.ts'
+import { TRAIN_TEXT, trainText } from '../src/content/trains.ts'
+import { QUEST_TEXT, questText } from '../src/content/quests.ts'
+import { waypointHint } from '../src/sim/waypoint.ts'
+import { formatClock } from '../src/sim/daylight.ts'
+
+// Q328: the HUD layout, at every target size. Rules (Pavel, 2026-11-15/16): nothing in the CENTRE during play; persistent info in the corners; toasts and prompts on the bottom edge.
+const overlap = (a: HudRect, b: HudRect): boolean => a.x < b.x + b.w - 1e-9 && b.x < a.x + a.w - 1e-9 && a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9
+const within = (r: HudRect, o: HudRect): boolean => r.x >= o.x - 1e-9 && r.y >= o.y - 1e-9 && r.x + r.w <= o.x + o.w + 1e-9 && r.y + r.h <= o.y + o.h + 1e-9
+const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+const NOTCH: Insets = { top: 0, right: 47, bottom: 21, left: 47 } // iPhone landscape
+const DESKTOP: [number, number][] = [[1280, 720], [1920, 1080], [1024, 600], [2560, 1440]]
+const TOUCH: { w: number; h: number; ins: Insets; dpr: number }[] = [
+  { w: 800, h: 330, ins: NONE, dpr: 1 }, { w: 667, h: 375, ins: NOTCH, dpr: 1 }, { w: 844, h: 390, ins: NOTCH, dpr: 1 }, { w: 932, h: 430, ins: NOTCH, dpr: 1 }, { w: 800, h: 330, ins: NONE, dpr: 1.25 },
+]
+const touchOf = (t: (typeof TOUCH)[number]): { l: HudLayout; tl: ReturnType<typeof touchLayout> } => {
+  const s = (v: number): number => v * t.dpr, tl = touchLayout(s(t.w), s(t.h), { top: s(t.ins.top), right: s(t.ins.right), bottom: s(t.ins.bottom), left: s(t.ins.left) }, t.dpr)
+  return { l: hudLayout(s(t.w), s(t.h), { touch: tl }), tl }
+}
+
+/** Every real player-facing text that can land in the prompt / toast slot, with the longest plausible names filled in. */
+const NAME = 'Wanderingsands Harbor'
+const REAL_STRINGS: string[] = [
+  ...(Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]).map((id) => dockText(id, { village: NAME, n: 3, count: 12 })),
+  ...(Object.keys(SHOUT_TEXT) as (keyof typeof SHOUT_TEXT)[]).map((id) => shoutText(id, { village: NAME, n: 3, speaker: 'Mayor Elizabeth Montgomery' })),
+  ...(Object.keys(TRAIN_TEXT) as (keyof typeof TRAIN_TEXT)[]).map((id) => trainText(id, { train: 'the freight train', n: 3, m: 4 })),
+  ...(Object.keys(QUEST_TEXT) as (keyof typeof QUEST_TEXT)[]).filter((id) => id.startsWith('toast')).map((id) => questText(id, { village: NAME, n: 3, home: 2, lost: 5, cap: 6 })),
+  'Slow down to bring them home', 'Slow down to take them aboard', `Arrived at ${NAME}`, 'Traveller rescued: crew of 12', 'Docks changed for now, but could not be saved', 'Perfect world is on (R3 / J switches it off)', 'Turn the phone sideways',
+]
+const textsOk = (r: HudRect, min: number, h = r.h): void => {
+  for (const t of REAL_STRINGS) {
+    const f = fitText(t, r.w, h, 100)
+    expect(f.size, t).toBeGreaterThanOrEqual(min)
+    for (const line of f.text.split('\n')) expect(textWidth(line.length, f.size), `${t} / ${line}`).toBeLessThanOrEqual(r.w + 1e-6)
+    expect(f.lines * f.size, t).toBeLessThanOrEqual(h + 1e-6)
+  }
+}
+
+/** The elements that stay on screen all play long, by name. */
+const parts = (l: HudLayout, minimapOn = true): [string, HudRect][] => [
+  ...(minimapOn ? [['minimap', { x: l.minimap.cx - l.minimap.r, y: l.minimap.cy - l.minimap.r, w: 2 * l.minimap.r, h: 2 * l.minimap.r }] as [string, HudRect]] : []),
+  ['clock', l.clock], ['clockExtra', l.clockExtra], ['status', l.status], ['speed', l.speed], ['waypoint', l.waypoint], ['scene', l.scene], ['prompt', l.prompt], ['toast', l.toast],
+]
+
+describe('hudLayout: desktop', () => {
+  for (const [w, h] of DESKTOP) for (const debug of [false, true]) {
+    const l = hudLayout(w, h, { debug }), tag = `${w}x${h}${debug ? ' debug' : ''}`
+    it(`no two elements overlap, all inside the screen (${tag})`, () => {
+      const list = parts(l)
+      for (const [n, r] of list) expect(within(r, l.safe), n).toBe(true)
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) expect(overlap(list[i]![1], list[j]![1]), `${list[i]![0]} / ${list[j]![0]}`).toBe(false)
+    })
+    it(`nothing sits in the centre during play (${tag})`, () => {
+      expect(l.centre).toEqual({ x: 0.25 * w, y: 0.2 * h, w: 0.5 * w, h: 0.6 * h })
+      for (const [n, r] of parts(l)) expect(overlap(r, l.centre), n).toBe(false)
+    })
+    it(`the corners: minimap top left (top right in debug), clock top right (bottom right in debug), speed bottom right, prompt + toast bottom centre (${tag})`, () => {
+      expect(l.minimap.cy).toBeLessThan(h / 4)
+      expect(l.minimap.cx < w / 2).toBe(!debug)
+      expect(l.clock.y < h / 2).toBe(!debug)
+      expect(l.clock.x).toBeGreaterThan(w / 2)
+      expect(l.speed.x).toBeGreaterThan(w / 2); expect(l.speed.y).toBeGreaterThan(h / 2)
+      expect(l.prompt.y).toBeGreaterThanOrEqual(0.8 * h - 1e-9); expect(l.toast.y).toBeGreaterThan(l.prompt.y)
+      expect(l.toast.x + l.toast.w / 2).toBeCloseTo(w / 2, 6)
+    })
+    it(`the longest real strings fit the slots (${tag})`, () => { textsOk(l.toast, 14 * 0.99, l.toast.h); textsOk(l.prompt, 14, l.prompt.h) })
+    it(`the clock, the speed and the waypoint line fit (${tag})`, () => {
+      expect(textWidth(formatClock(0).length, l.size.clockTime)).toBeLessThanOrEqual(l.clock.w)
+      expect(textWidth('Quality: auto (medium)'.length, l.size.extra)).toBeLessThanOrEqual(l.clockExtra.w)
+      expect(textWidth(speedLabel(28).length, l.size.speed)).toBeLessThanOrEqual(l.speed.w)
+      expect(fitText(waypointHint({ x: 9000, z: -9000 }, 0, 0), l.waypoint.w, l.waypoint.h, l.size.waypoint).size).toBeGreaterThanOrEqual(14)
+    })
+  }
+  it('Pavel: the HUD scales x k, k = clamp(min(W/1280, H/720), 1, 1.5)', () => {
+    expect(desktopScale(1280, 720)).toBe(1); expect(desktopScale(1920, 1080)).toBe(1.5); expect(desktopScale(1024, 600)).toBe(1); expect(desktopScale(2560, 1440)).toBe(1.5)
+    expect(hudLayout(1920, 1080).minimap.r).toBeCloseTo(0.13 * 1080, 9) // 140, at most 150
+    expect(hudLayout(1920, 1080).size.clockTime).toBeCloseTo(54, 9)
+  })
+  it('speed is one line in knots', () => { expect(speedLabel(10)).toBe('19 kn'); expect(speedLabel(0)).toBe('0 kn') })
+})
+
+describe('hudLayout: touch', () => {
+  for (const t of TOUCH) {
+    const tag = `${t.w}x${t.h} insets ${t.ins.left} dpr ${t.dpr}`, { l, tl } = touchOf(t), k = t.dpr
+    const widgets = (): [string, HudRect][] => [...Object.entries(tl.buttons), ['lever', tl.lever], ['interact', tl.interact]]
+    it(`no overlaps with each other or with a button or the lever, all inside the safe area (${tag})`, () => {
+      const list = parts(l)
+      for (const [n, r] of list) { expect(within(r, l.safe), n).toBe(true); for (const [wn, w] of widgets()) expect(overlap(r, w), `${n} / ${wn}`).toBe(false) }
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) expect(overlap(list[i]![1], list[j]![1]), `${list[i]![0]} / ${list[j]![0]}`).toBe(false)
+    })
+    it(`nothing in the centre rectangle (${tag})`, () => {
+      expect(l.centre.x).toBeCloseTo(l.safe.x + 0.3 * l.safe.w, 6); expect(l.centre.w).toBeCloseTo(0.4 * l.safe.w, 6)
+      expect(l.centre.y + l.centre.h).toBeCloseTo(l.safe.y + 0.8 * l.safe.h, 6)
+      for (const [n, r] of parts(l)) expect(overlap(r, l.centre), n).toBe(false)
+      for (const [n, r] of widgets()) expect(overlap(r, l.centre), n).toBe(false)
+    })
+    it(`the left column is minimap, clock, status, waypoint, scene from the top; the clock is under the minimap (${tag})`, () => {
+      expect(l.minimap.cy - l.minimap.r).toBeGreaterThanOrEqual(l.safe.y + 12 * k - 1e-6); expect(l.minimap.cx - l.minimap.r).toBeLessThan(l.safe.x + 0.3 * l.safe.w) // (beside Pause, or under it on a narrow screen)
+      expect(l.clock.y).toBeGreaterThanOrEqual(l.minimap.cy + l.minimap.r)
+      expect(l.status.y).toBeGreaterThanOrEqual(l.clock.y + l.clock.h); expect(l.waypoint.y).toBeGreaterThanOrEqual(l.status.y + l.status.h); expect(l.scene.y).toBeGreaterThanOrEqual(l.waypoint.y + l.waypoint.h)
+    })
+    it(`the longest real strings fit the bottom band in two lines at 10 px or more (${tag})`, () => { textsOk(l.toast, 10 * k * 0.99, l.toast.h); textsOk(l.prompt, 10 * k * 0.99, l.prompt.h) })
+    it(`time, phase word, knots and the waypoint line fit (${tag})`, () => {
+      expect(textWidth(formatClock(0).length, l.size.clockTime)).toBeLessThanOrEqual(l.clock.w)
+      expect(textWidth('dawn'.length, l.size.clockPhase)).toBeLessThanOrEqual(l.clock.w)
+      expect(textWidth(speedLabel(28).length, l.size.speed)).toBeLessThanOrEqual(l.speed.w)
+      expect(fitText(waypointHint({ x: 9000, z: -9000 }, 0, 0), l.waypoint.w, l.waypoint.h, l.size.waypoint).size).toBeGreaterThanOrEqual(10 * k)
+    })
+    it(`the bottom band sits between the steer zone's edge and the speed readout (${tag})`, () => {
+      expect(l.toast.x).toBeGreaterThanOrEqual(tl.steerZone.x); expect(l.toast.x + l.toast.w).toBeLessThanOrEqual(l.speed.x)
+      expect(overlap(l.toast, tl.lever)).toBe(false)
+    })
+  }
+})
+
+describe('messageSlot: modes', () => {
+  const t = touchOf(TOUCH[2]!), d = hudLayout(1280, 720)
+  const rectOf = (s: ReturnType<typeof messageSlot>, h: number): HudRect => ({ x: s.cx - s.maxW / 2, y: s.cy - h / 2, w: s.maxW, h })
+  it('play: the bottom band on both (never the centre)', () => {
+    for (const l of [d, t.l]) { const s = messageSlot(l, 'play', 'Arrived at Anywhere'); expect(overlap(rectOf(s, s.size * s.lines), l.centre)).toBe(false); expect(s.cy).toBeGreaterThan(l.safe.y + l.safe.h * 0.8) }
+  })
+  it('hub (a village / train / Quests menu): touch top band above every menu row; desktop bottom band below the menu', () => {
+    for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as [number, number][]) {
+      const tt = touchOf({ w, h, ins: w === 800 ? NONE : NOTCH, dpr: 1 }), s = messageSlot(tt.l, 'hub', 'Traveller is home: Wanderingsands Harbor 3/5')
+      for (const rows of [1, 4, 6, 8]) { const m = villageMenuLayout(w, h, rows, true, 1, false, tt.l.safe); expect(s.cy + s.size * s.lines / 2, `${w}x${h} ${rows} rows`).toBeLessThanOrEqual(m.y + 1e-6) }
+      expect(s.cy).toBeLessThanOrEqual(TOUCH_TOP_BAND)
+    }
+    for (const [w, h] of [[1280, 720], [1920, 1080]] as [number, number][]) {
+      const l = hudLayout(w, h), s = messageSlot(l, 'hub', 'Arrived at Wanderingsands Harbor')
+      for (const rows of [1, 4, 6, 8]) { const m = villageMenuLayout(w, h, rows, false, 1); expect(s.cy - s.size * s.lines / 2, `${w}x${h} ${rows} rows`).toBeGreaterThanOrEqual(m.y + m.h) }
+    }
+  })
+  it('cinematic: inside the top letterbox bar, clear of the caption and Skip hint (bottom bar) and, on touch, of Pause and SKIP', () => {
+    for (const [l, H] of [[d, 720], [t.l, 390]] as [HudLayout, number][]) {
+      const barH = 0.11 * H, s = messageSlot(l, 'cine', 'Arrived at Anywhere', barH)
+      expect(s.cy + s.size * s.lines / 2).toBeLessThanOrEqual(Math.max(barH, 28 * l.scale) + 1e-6); expect(s.cy).toBeLessThan(H / 2)
+    }
+    const s = messageSlot(t.l, 'cine', 'Arrived at Anywhere', 0.11 * 390), box = rectOf(s, s.size * s.lines)
+    expect(overlap(box, t.tl.buttons.pause)).toBe(false); expect(overlap(box, t.tl.buttons.map)).toBe(false)
+  })
+  it('map: the top, as before, clear of the touch X / WP / LEGEND buttons', () => {
+    const s = messageSlot(t.l, 'map', 'Legend: ground colours'), box = rectOf(s, s.size)
+    for (const r of [t.tl.mapClose, t.tl.waypoint, t.tl.legend]) expect(overlap(box, r)).toBe(false)
+  })
+  it('fitText: one line when it fits, wrapped when not, never the line count that makes the font smaller', () => {
+    expect(fitText('Docks', 400, 30, 30).lines).toBe(1)
+    const f = fitText(DOCK_TEXT.noPath, 300, 26, 20); expect(f.lines).toBe(2); expect(f.text.split('\n').join(' ')).toBe(DOCK_TEXT.noPath)
+  })
+})

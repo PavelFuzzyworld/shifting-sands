@@ -11,10 +11,11 @@
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
 //   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on the village menu (TouchOut.menuTap).
 //   quests   : the Quests menu (Q346): Pause and QUEST (closes it) keep their buttons, any other finger is a tap on its rows (TouchOut.menuTap).
-//   minimap  : a round disc beside Pause (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
+//   minimap  : a round disc beside Pause at the top left (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
 // Every finger gets ONE role at pointerdown (hit-test order: button, lever, steer zone, look) until it lifts or is cancelled.
 import type { Ctl } from './controlMode.ts'
 import { TOUCH_TOP_BAND } from '../sim/villageMenu.ts'
+import { hudLayout } from '../sim/hudLayout.ts'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
@@ -53,9 +54,9 @@ export interface TouchLayout {
   buttonSize: number
 }
 
-/** Places the top-right row right to left: one row on the right of the clock if it fits (button 56, else 50, else 44 CSS px), otherwise it wraps below, full width. */
-function placeRow(safe: Rect, w: number, k: number, M: number): { rects: Rect[]; rows: number; size: number } {
-  const clockRight = w / 2 + 65 * k + 8 * k, right = safe.x + safe.w - M
+/** Places the top-right row right to left: one row right of the left column (Pause, minimap) if it fits (button 56, else 50, else 44 CSS px), otherwise it wraps below, full width. */
+function placeRow(safe: Rect, k: number, M: number): { rects: Rect[]; rows: number; size: number } {
+  const clockRight = safe.x + 0.3 * safe.w + 8 * k, right = safe.x + safe.w - M // (Q328: the top middle is free now, the clock moved to the left column: the row may reach in to the centre rectangle's edge)
   let best: { rects: Rect[]; rows: number; size: number } | undefined
   for (const size of [56, 50, 44]) {
     const B = size * k, gap = (size === 56 ? 8 : 6) * k, rects: Rect[] = []
@@ -77,7 +78,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const M = TOUCH.margin * scale
   const safe: Rect = { x: insets.left, y: insets.top, w: w - insets.left - insets.right, h: h - insets.top - insets.bottom }
   const right = safe.x + safe.w, bottom = safe.y + safe.h
-  const { rects, rows, size } = placeRow(safe, w, scale, M)
+  const { rects, rows, size } = placeRow(safe, scale, M)
   const B = size * scale
   const lowest = Math.max(safe.y + M + B, ...rects.map((r) => r.y + r.h))
   const leverH = Math.min(TOUCH.leverH * scale, bottom - M - (lowest + 20 * scale) - (B + 6 * scale)) // the ABOARD button sits above the lever, so the lever leaves it room (20 below the top row for its labels, 6 above the lever)
@@ -86,10 +87,10 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const btn = {} as TouchLayout['buttons']
   TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'waypoint' && id !== 'legend' && id !== 'minimap' && id !== 'interact' && id !== 'skip') btn[id] = rects[i]! })
   btn.pause = { x: safe.x + M, y: safe.y + M, w: B, h: B }
-  // The minimap: beside Pause, left of the clock (side 140, at most 36 % of the safe height); if that leaves under 88 CSS px (a narrow screen) it goes below the top rows instead.
-  const clockX = w / 2 - 65 * scale
-  let mx = btn.pause.x + B + M, my = safe.y + M, D = Math.min(TOUCH.minimap * scale, 0.36 * safe.h, clockX - M - mx)
-  if (D < 88 * scale) { mx = safe.x + M; my = lowest + M; D = Math.min(120 * scale, 0.3 * safe.h) }
+  // The minimap (Q328: top left): beside Pause, left of the centre of the screen (x 0.3 of the safe width; side 140, at most 36 % of the safe height); if that leaves under 76 CSS px (a narrow screen) it goes under Pause (below the wrapped rows when they wrapped) instead.
+  const colRight = safe.x + 0.3 * safe.w
+  let mx = btn.pause.x + B + M, my = safe.y + M, D = Math.min(TOUCH.minimap * scale, 0.36 * safe.h, colRight - M - mx)
+  if (D < 76 * scale) { mx = safe.x + M; my = (rows === 1 ? btn.pause.y + B : lowest) + M; D = Math.min(120 * scale, 0.3 * safe.h, colRight - M - mx) } // (too narrow beside Pause: under Pause in the same column, or below the wrapped rows)
   return {
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
@@ -105,14 +106,10 @@ export function menuSafe(l: TouchLayout): Rect {
   return { x: l.safe.x, y, w: l.safe.w, h: l.safe.y + l.safe.h - y }
 }
 
-/** Where the clock (top middle) and the speed readout (left of the lever) go in touch mode, so they never sit on a widget (a test checks 800x330 and the phone sizes). */
+/** Where the clock (top left, under the minimap; Q328) and the speed readout (left of the lever) go in touch mode, so they never sit on a widget: a thin wrapper over src/sim/hudLayout.ts (a test checks 800x330 and the phone sizes). */
 export function touchHud(l: TouchLayout): { clock: Rect; speed: Rect; speedCx: number; speedY: number } {
-  const k = l.scale, bottom = l.safe.y + l.safe.h, cx = l.lever.x - 70 * k
-  return {
-    clock: { x: l.w / 2 - 65 * k, y: l.safe.y + 6 * k, w: 130 * k, h: 64 * k },
-    speed: { x: cx - 60 * k, y: bottom - 90 * k, w: 120 * k, h: 70 * k },
-    speedCx: cx, speedY: bottom - 70 * k,
-  }
+  const h = hudLayout(l.w, l.h, { touch: l })
+  return { clock: h.clock, speed: h.speed, speedCx: h.speed.x + h.speed.w / 2, speedY: h.speed.y + h.speed.h / 2 }
 }
 
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h

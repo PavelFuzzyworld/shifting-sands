@@ -45,7 +45,7 @@ export interface MenuInput {
   /** A tap (touch): the row index it hit, -1 = the backdrop (resumes). Handled before everything else. */
   pick?: number
   /** With `pick`: which half of the row was tapped (-1 left, +1 right); only value rows (strength, lanterns, scene) use it, the others toggle / activate. */
-  pickSide?: -1 | 1
+  pickSide?: -1 | 0 | 1
 }
 export interface MenuResult {
   settings: Settings
@@ -66,13 +66,14 @@ export interface MenuResult {
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
   const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, about: false }
   const n = items.length
-  if (i.pick !== undefined) { // a tap: outside resumes; a row is selected and activated (value rows: the left half lowers, the right half raises)
+  if (i.pick !== undefined) { // a tap: outside resumes; a row is selected and activated (value rows: the left arrow `<` lowers, the right arrow `>` raises, anywhere else only selects: pickSide -1 / 1 / 0)
     if (i.pick === -1) { r.resume = true; return r }
     if (i.pick < 0 || i.pick >= n) return r
     if (i.pick !== m.sel) m.confirming = false
     m.sel = i.pick
     const row = items[m.sel]!
-    return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide ?? 1, select: false, back: false } : { move: 0, adjust: 0, select: true, back: false }, s, items)
+    if (VALUE_ROWS.has(row) && !i.pickSide) return r // (Pavel, 2026-11-16: on a value row only the arrows change the value; a tap or click anywhere else on it only selects it)
+    return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide!, select: false, back: false } : { move: 0, adjust: 0, select: true, back: false }, s, items)
   }
   if (i.back) {
     if (m.confirming && (i.circle || i.escape)) m.confirming = false

@@ -1,8 +1,9 @@
 // The minimap's maths (Q212): the range modes and how they cycle, the world <-> disc transforms, the rotation (heading up by default, north up as a setting),
-// the rim point of "N", where the disc goes on a desktop screen, and the rule for when the cached snapshot must be redrawn. Pure: the drawing is src/ui/minimap.ts,
+// the rim point of "N", where the disc goes on a desktop screen (top left, Q328), and the rule for when the cached snapshot must be redrawn. Pure: the drawing is src/ui/minimap.ts,
 // the touch placement is src/input/touch.ts (touchMinimapRect).
 // Orientation as in the world map: north is -z (up on a north-up disc), east is +x; a ship with heading psi faces (-sin psi, -cos psi).
 import { TUNING } from './tuning.ts'
+import { hudLayout } from './hudLayout.ts'
 
 export type MinimapMode = 'off' | 'near' | 'mid' | 'far'
 export const MINIMAP_MODES: readonly MinimapMode[] = ['off', 'near', 'mid', 'far']
@@ -37,11 +38,8 @@ export function miniToWorld(mx: number, my: number, px: number, pz: number, thet
 export const rimPoint = (cx: number, cy: number, R: number, theta: number): [number, number] => [cx + Math.sin(theta) * R, cy - Math.cos(theta) * R]
 
 export interface MinimapRect { cx: number; cy: number; r: number }
-/** Desktop: the disc under the clock at the top right; radius 0.13 H clamped to 70..110 px. */
-export function desktopMinimapRect(W: number, H: number): MinimapRect {
-  const r = Math.max(70, Math.min(110, 0.13 * H))
-  return { cx: W - 16 - r, cy: 124 + r, r }
-}
+/** Desktop (Q328): the disc at the top left, radius 0.13 H up to 100 x k px (150 px at 1080 p; at least 70); with the debug text on it moves to the top right. A wrapper over src/sim/hudLayout.ts. */
+export const desktopMinimapRect = (W: number, H: number, debug = false): MinimapRect => hudLayout(W, H, { debug }).minimap
 
 /** Q275: the position readout's two lines: where the ship is (whole metres, x east and z south as in the world map) and the seed, e.g. `x -194  z 164` and `seed 32`. */
 export const positionLines = (x: number, z: number, seed: number): [string, string] => [`x ${Math.round(x)}  z ${Math.round(z)}`, `seed ${seed}`]

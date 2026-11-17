@@ -265,7 +265,12 @@ describe('sound settings (Q195)', () => {
     const off = press(m, { select: true }).settings
     expect(off).toMatchObject({ musicOn: false, musicVolume: 50, soundOn: true })
     expect(press(m, { select: true }, { ...off, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 50 })
-    const tm: MenuState = { sel: 0, confirming: false }, ti = menuItems(true), row = ti.indexOf('music') // a tap on the left / right half of the touch row
+    const tm: MenuState = { sel: 0, confirming: false }, ti = menuItems(true), row = ti.indexOf('music') // a tap on the left `<` / right `>` arrow of the row (src/ui/pauseMenu.ts menuArrowAt)
+    for (const item of ['music', 'sound', 'strength', 'quality'] as const) { // (Pavel, 2026-11-16: a tap or click on a value row away from its arrows only selects it: nothing changes)
+      const m0: MenuState = { sel: 0, confirming: false }, k = ti.indexOf(item), r0 = stepMenu(m0, { move: 0, adjust: 0, select: false, back: false, pick: k, pickSide: 0 }, DEFAULT_SETTINGS, ti)
+      expect(r0.settings, item).toEqual(DEFAULT_SETTINGS)
+      expect(m0.sel, item).toBe(k)
+    }
     expect(stepMenu(tm, { move: 0, adjust: 0, select: false, back: false, pick: row, pickSide: -1 }, DEFAULT_SETTINGS, ti).settings.musicVolume).toBe(40)
     expect(stepMenu(tm, { move: 0, adjust: 0, select: false, back: false, pick: row, pickSide: 1 }, DEFAULT_SETTINGS, ti).settings.musicVolume).toBe(60)
     expect(menuValue('music', DEFAULT_SETTINGS, undefined, false)).toBe('50%')

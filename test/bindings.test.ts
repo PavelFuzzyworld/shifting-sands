@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, dockFooter } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -18,20 +18,20 @@ describe('controls table', () => {
     expect(new Set(dslots).size).toBe(dslots.length)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_DEBUG_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
   })
-  it('pins the play rows: R2 throttle, L2 brake, R1 Quests, R3 reset camera (Q346), L1 debug mode, Triangle panel, minimap only in the pause menu on the pad, rumble stopped in the pause menu, Cross interact, Square planned (no gears, no boost placeholders)', () => {
+  it('pins the play rows: R2 throttle, L2 brake, R1 Quests, R3 reset camera (Q346), L1 debug mode, Triangle music, minimap only in the pause menu on the pad, rumble stopped in the pause menu, Cross interact, Square planned (no gears, no boost placeholders)', () => {
     const row = (slot: string) => PAD_CONTROLS.find((c) => c.slot === slot)!
     expect(row('r2').label).toMatch(/throttle/i)
     expect(row('l2').label).toMatch(/brake/i)
     expect(row('r1').label).toMatch(/quests/i)
     expect(row('l1').label).toMatch(/debug mode/i)
-    expect(row('north').label).toMatch(/panel/i)
+    expect(row('north').label).toMatch(/music/i) // (Pavel, 2026-11-16: Triangle / C = change music for now; the panel lives in the pause menu)
     expect(row('options').label).toMatch(/rumble.*0 % = off/i) // the controls panel says how to stop rumble (there is no Circle / X switch any more)
     expect(row('east').label).toMatch(/pause menu/i)
     expect(row('rstick').label).toMatch(/R3.*reset camera/i)
     expect(row('dpad').label).toMatch(/minimap.*pause menu/i)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_q') && /quests/i.test(k.label))).toBe(true)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openQuests')!.target).toBe('quests')
-    expect(row('north').label).toMatch(/panel/i)
+    expect(row('north').label).toMatch(/music/i) // (Pavel, 2026-11-16: Triangle / C = change music for now; the panel lives in the pause menu)
     expect(KEY_CONTROLS.some((k) => /rumble.*0 % = off/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_z') && /north up/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_x'))).toBe(false) // X no longer toggles rumble
@@ -142,5 +142,15 @@ describe('auto-dock rows (Q302)', () => {
   })
   it('every new action has a touch row', () => {
     for (const a of ['dockHold', 'skipCinematic', 'dockMenu']) expect(TOUCH_CONTROLS.some((c) => c.action === a && c.works), a).toBe(true)
+  })
+})
+
+describe('button names in the controls panel (Pavel, 2026-11-16: name the button in each label)', () => {
+  it('every slot has a name in every pad family, and the face buttons follow each family', () => {
+    const slots = ['l1', 'l2', 'r1', 'r2', 'lstick', 'rstick', 'dpad', 'south', 'east', 'west', 'north', 'share', 'options'] as const
+    for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const sl of slots) expect(padButtonName(sl, f).length, `${f} ${sl}`).toBeGreaterThan(0)
+    expect(['south', 'east', 'west', 'north'].map((s) => padButtonName(s as 'south', 'playstation'))).toEqual(['Cross', 'Circle', 'Square', 'Triangle'])
+    expect(['south', 'east', 'west', 'north'].map((s) => padButtonName(s as 'south', 'xbox'))).toEqual(['A', 'B', 'X', 'Y'])
+    expect(['south', 'east', 'west', 'north'].map((s) => padButtonName(s as 'south', 'nintendo'))).toEqual(['B', 'A', 'Y', 'X'])
   })
 })

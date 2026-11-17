@@ -86,6 +86,9 @@ export function drawNine(id: string, r: Rect, scale: number, color: Color = WHIT
   for (const p of nineSliceRects(r, sp, sp.slice, scale)) drawPiece(id, p, color)
 }
 
+/** Sprite pieces (src/sim/uiKit.ts SliceRect) of sprite `id`, e.g. sliderPieces. */
+export function drawPieces(id: string, pieces: readonly SliceRect[], color: Color = WHITE): void { for (const p of pieces) drawPiece(id, p, color) }
+
 /** A three-slice (horizontal bar) sprite over `r`; the ends keep `scale` times their source width. */
 export function drawThree(id: string, r: Rect, scale: number, color: Color = WHITE): void {
   const sp = SPRITES[id]

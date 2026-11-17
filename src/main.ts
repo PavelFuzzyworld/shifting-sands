@@ -14,7 +14,7 @@ import { buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild,
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, touchLabel } from './content/dock.ts'
 import { blendCam, dockCamTarget, planProgress, trainCamTarget, type CamPose } from './sim/dockCamera.ts'
-import { TOUCH_TOP_BAND, bandGap, firstEnabled, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
+import { firstEnabled, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { trainRows, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
@@ -34,8 +34,8 @@ import { drawFireworks } from './render/fireworks.ts'
 import { sceneText } from './content/scenes.ts'
 import { gustAt, windField } from './sim/wind.ts'
 import { SCENES, sceneByName, sceneLineup, sceneRescue, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
-import { clockColor, dateLabel, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
-import { dayOf, phaseOf } from './sim/clock.ts'
+import { clockColor, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
+import { phaseOf } from './sim/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
 import { drawDustMotes, dustMoteCount, updateDustMotes } from './render/dustMotes.ts'
 import { newWeather, stepWeather, type Weather } from './sim/dust.ts'
@@ -85,12 +85,13 @@ import { drawWorldMap } from './ui/map.ts'
 import { LEGEND_TOAST } from './content/legend.ts'
 import { legendLayout, legendRows, legendTop, nextLegendPage, resolveLegend, type LegendPage } from './sim/mapLegend.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
-import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
+import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
+import { fitSize, fitText, hudLayout, messageSlot, speedLabel, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
-import { drawPauseMenu } from './ui/pauseMenu.ts'
+import { drawPauseMenu, menuArrowAt } from './ui/pauseMenu.ts'
 import { loadUi, saveUi } from './mapStore.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { createPerfPanel, type PerfPanel } from './ui/perfPanel.ts'
@@ -100,7 +101,7 @@ import { TRACKS } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
-import { registerTweakables, tuningEnabled, updateTweakables } from './dev/tweakables.ts'
+import { registerTweakables, updateTweakables } from './dev/tweakables.ts'
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
@@ -149,7 +150,7 @@ import { PAD_BUTTON, PHYSICAL, decide, triggerValue, type Actions, type Ctl, typ
 import { glyphUrls, padGlyphId } from './ui/glyphs.ts'
 import { uiSpriteUrls } from './ui/uiSprites.ts'
 import { preloadPortrait } from './ui/portrait.ts'
-import { consumeTouch, menuSafe, newTouch, releaseAll, setTouchMode, touchHud, touchView, type TouchOut } from './input/touch.ts'
+import { consumeTouch, menuSafe, newTouch, releaseAll, setTouchMode, touchView, type TouchOut } from './input/touch.ts'
 import { newTilt, tiltCalibrate, tiltSteer } from './input/tilt.ts'
 import { goFullscreen, installTilt, isFullscreen, toggleFullscreen } from './input/tiltDom.ts'
 import { vibrationMs } from './input/vibrate.ts'
@@ -2116,7 +2117,8 @@ function readControls(): Frame {
   return { mapOpen: pause.map, report: (perfPanel?.isOpen() ?? false) || (aboutPanel?.isOpen() ?? false), paused: pause.paused, quests: questsOpen && !pause.paused, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
-let showControlsDebug = false // the controls panel shows the debug rows while debug mode is held
+let pauseDebugHeld = false // Q328: L1 / ` held in the pause menu: its controls panel shows the debug rows
+let showControlsDebug = false // debug mode held (L1 / `): the collision circles; in the pause menu the controls panel shows the debug rows (Q328: the panel is never drawn in play)
 
 /** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
 function updateShipLanternsNow(dt: number): void {
@@ -2130,6 +2132,7 @@ function gameUpdateBody(): void {
   uiRestore()
   const act = decide(readControls())
   showControlsDebug = act.mode === 'debug' || forceDebugView
+  pauseDebugHeld = act.mode === 'menu' && act.debugHeld === true
   if (act.mode === 'debug') debugSeen = true
   if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); toast = TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off'; toastT = 2 } // D-pad up / U in debug mode (Q294)
   if (act.buildDock) devDocks('build')
@@ -2162,7 +2165,12 @@ function gameUpdateBody(): void {
   toastT = Math.max(0, toastT - 1 / 60)
   if (act.toggleFreeze) { toast = freezeToast(toggleFreeze(freeze)); toastT = 2 } // Cross / B in debug mode
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
-  if (act.toggleControls) setSettings({ ...settings, showControls: !showControls }) // Triangle / C
+  if (act.toggleControls) { // Triangle / C. Q328: the controls panel is shown in menus only, so in play on a desktop this OPENS the pause menu with the panel on; in a village menu and on touch (the '?' callouts) it flips the setting
+    if (act.mode === 'play' && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C / Triangle in play changes the music for now ("we'll find something for it, eventually")
+      const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined
+      toast = t ? `Music: ${t.title} (${t.composer})` : settings.musicOn ? 'Music starts with the first click, tap or key' : 'Music is off (pause menu: Music)'; toastT = 3
+    } else if (touchWidgets()) setSettings({ ...settings, showControls: !showControls }) // touch: the '?' button shows / hides the help callouts
+  }
   if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); toast = settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up'; toastT = 2 } // R3 / Z (play mode only)
   // Pause: Options / P / Esc (the LittleJS debug overlay was moved from Esc to F2). Nothing moves, no rumble; the controls panel is shown while paused.
   if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; toast = 'Turn the phone sideways'; toastT = 4 } // once
@@ -2177,7 +2185,8 @@ function gameUpdateBody(): void {
     const tap = mouseClick && mt ? mt : touchOut.menuTap && touchDom ? menuPick(menuLay(true), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y) : undefined
     if (mouseClick) mouseSwallow = true // (this click must not leak into play: orbit)
     const wheel = mouseOn ? wheelStep() : 0
-    const menuIn: MenuInput = tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? tap.side : 1 } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu
+    const tapX = mouseClick && mt ? mousePosScreen.x : touchOut.menuTap?.x ?? 0
+    const menuIn: MenuInput = tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows change the value, Pavel 2026-11-16)
     const r = stepMenu(menu, menuIn, settings, menuItems(touchWidgets(), reportAvail()))
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))
@@ -2453,7 +2462,7 @@ function padPressed(slot: PadSlot): boolean {
   const st = gamepadStick(slot === 'lstick' ? 0 : 1)
   return Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone
 }
-let showControls = settings.showControls // always on at the bottom unless hidden (C / R3 / Triangle, or the pause menu); saved in the settings
+let showControls = settings.showControls // the controls panel shows in the pause menu only (Pavel, 2026-11-16); on touch it is the '?' callouts. Saved in the settings
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 
@@ -2482,84 +2491,96 @@ function drawWindCompass(cx: number, cy: number): void {
   drawTextScreen('wind', vec2(cx, cy - R - 14), 18, new Color(1, 1, 1, 0.8), 3, BLACK, 'center')
 }
 
-/** Time of day (top-right, under the hint line): white by day, gold at dawn and dusk, blue at night; the phase and, in free sailing, the day number. */
-function drawClock(W: number, H: number): void {
-  const c = clockColor(dayTime), tod = wrapDay(dayTime)
-  const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined
-  const y = showDebug ? H - 150 : tl ? touchHud(tl).clock.y + 22 * tl.scale : 62 // touch: top middle, clear of the buttons and the lever
-  // with the debug text on, the clock moves to the bottom right (above the speed) so it never sits on the text
-  const x = tl && !showDebug ? W / 2 : W - 16, align = tl && !showDebug ? 'center' : 'right'
-  drawTextScreen(formatClock(dayTime), vec2(x, y), 36, new Color(c[0], c[1], c[2]), 3, BLACK, align)
-  drawTextScreen(`${SCENE ? '' : `day ${dayOf(dayTime)} (${dateLabel(dayOf(dayTime) - 1)})  `}${phaseOf(tod)}`, vec2(x, y + 30), 18, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, align)
-  const ql = perf ? qualityHud(perf.mode, perf.level, qualityReduced) : null // Q294: only while the monitor has really lowered something in auto mode
-  if (ql) drawTextScreen(ql, vec2(x, y + (freeze.frozen ? 80 : 54)), 16, new Color(1, 1, 1, 0.55), 3, BLACK, align)
-  if (freeze.frozen) drawTextScreen('TIME FROZEN', vec2(x, y + 56), 22, new Color(0.45, 0.85, 1), 3, BLACK, align) // debug time freeze (Cross / B + L1): stays up until toggled
+/** The HUD layout for the current canvas (src/sim/hudLayout.ts, Q328): cached while the canvas, the touch layout and the debug flag stay as they are. */
+let hudCache: { w: number; h: number; tl: unknown; debug: boolean; layout: HudLayout } | undefined
+function hudNow(): HudLayout {
+  const w = mainCanvasSize.x, h = mainCanvasSize.y, tl = touchWidgets() && touchDom ? touchDom.layout() : undefined
+  if (!hudCache || hudCache.w !== w || hudCache.h !== h || hudCache.tl !== tl || hudCache.debug !== showDebug) hudCache = { w, h, tl, debug: showDebug, layout: hudLayout(w, h, { touch: tl, debug: showDebug }) }
+  return hudCache.layout
 }
 
-/** Speed and throttle (bottom-right). The gears are removed for now: R2 is the throttle. */
-function drawSpeed(x: number, y: number): void {
-  drawTextScreen(`${(speedOf(sim) * 3.6).toFixed(0)} km/h`, vec2(x, y), 30, WHITE, 3, BLACK, 'center')
-  drawTextScreen(`${(speedOf(sim)).toFixed(0)} m/s`, vec2(x, y + 28), 18, new Color(1, 1, 1, 0.75), 3, BLACK, 'center')
+/** Time of day (Q328: top right on a desktop, top left under the minimap on touch): the time, white by day, gold at dawn and dusk, blue at night, and the phase word (no day count, no date). With the debug text on the clock moves to the bottom right (above the speed). */
+function drawClock(): void {
+  const c = clockColor(dayTime), tod = wrapDay(dayTime), L = hudNow(), r = L.clock, right = !L.touch
+  const x = right ? r.x + r.w : r.x, align = right ? 'right' : 'left'
+  drawTextScreen(formatClock(dayTime), vec2(x, r.y + 0.32 * r.h), L.size.clockTime, new Color(c[0], c[1], c[2]), 3, BLACK, align)
+  drawTextScreen(phaseOf(tod), vec2(x, r.y + 0.81 * r.h), L.size.clockPhase, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, align)
+  const e = L.clockExtra, ex = right ? e.x + e.w : e.x
+  const ql = perf ? qualityHud(perf.mode, perf.level, qualityReduced) : null // Q294: only while the monitor has really lowered something in auto mode
+  if (ql) drawTextScreen(ql, vec2(ex, e.y + (freeze.frozen ? 0.78 : 0.25) * e.h), fitSize(ql.length, e.w, L.size.extra, 9), new Color(1, 1, 1, 0.55), 3, BLACK, align)
+  if (freeze.frozen) drawTextScreen('TIME FROZEN', vec2(ex, e.y + 0.25 * e.h), fitSize(11, e.w, L.size.extra * 1.4, 9), new Color(0.45, 0.85, 1), 3, BLACK, align) // debug time freeze (Cross / B + L1): stays up until toggled
+}
+
+/** Speed (bottom right; Q328: knots only, one line). The gears are removed for now: R2 is the throttle. */
+function drawSpeed(): void {
+  const L = hudNow(), r = L.speed
+  drawTextScreen(speedLabel(speedOf(sim)), vec2(r.x + r.w / 2, r.y + r.h / 2), L.size.speed, WHITE, 3, BLACK, 'center')
 }
 
 /** Q331: on touch an open village / train / Quests menu fills the screen from the top band to the bottom (800x330: its rows reach the last pixels), so a toast at the bottom printed over its rows (e.g. 'Arrived at X' over Undock). Then the toast goes into the top band instead, between the corner buttons, smaller (toastBandSize); the menu starts below that band. */
 const ARRIVED = 'Arrived at '
 function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMenu() || questsOpen) && !pause.paused && !pause.map }
-/** Where in the touch top band the toast goes: the widest stretch between the buttons there (bandGap), and its size: at most 22 px x the touch scale, smaller for a long toast so that it fits that stretch. */
-function toastBand(): { x: number; size: number } {
-  const l = touchDom!.layout(), band = TOUCH_TOP_BAND * l.scale, pad = 8 * l.scale, g = bandGap(Object.values(l.buttons), l.safe.x, l.safe.x + l.safe.w, band)
-  const room = Math.max(40, g.x1 - g.x0 - 2 * pad)
-  return { x: (g.x0 + g.x1) / 2, size: Math.max(10, Math.min(22 * l.scale, room / Math.max(1, toast.length * 0.62))) }
-}
-
-/** Where a toast goes: normally near the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). */
-function toastY(_W: number, H: number): number {
-  if (toastInBand()) return (TOUCH_TOP_BAND * (touchDom?.layout().scale ?? 1)) / 2 // (Q331: touch, a menu open: the middle of the top band, above the menu)
-  if ((anyMenu() || questsOpen) && !pause.paused && !pause.map) return H - 28 // the village / train / Quests menu owns the top of the screen
-  if (anyCine()) return H - barHeight(H, barsNow()) - 40 // above the bottom letterbox bar
-  if (!pause.paused || pause.map) return 90
-  if (touchWidgets() && touchDom) return Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2)
-  const l = menuLay(false)
-  return Math.max(420 * l.s, l.top + l.count * l.rowH + 52 * l.s) // below the footer line
+/** What the pause menu shows this frame (the drawing and the arrow hit test, menuArrowAt, use the same view). */
+const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), items: menuItems(touchWidgets(), reportAvail()), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
+/** Where a toast goes (Q328): the bottom band in play (a desktop's centre-bottom, a touch's band left of the speed); a menu on touch: the top band (toastInBand, Q331); a cinematic: the top letterbox bar; the map: the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). See messageSlot in src/sim/hudLayout.ts. */
+function toastSlot(W: number, H: number): MessageSlot {
+  const L = hudNow()
+  if (pause.map) return messageSlot(L, 'map', toast)
+  if (anyCine()) return messageSlot(L, 'cine', toast, barHeight(H, barsNow()))
+  if (pause.paused) {
+    if (touchWidgets() && touchDom) return { cx: W / 2, cy: Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2), maxW: W, text: toast, size: 34, lines: 1 }
+    const l = menuLay(false)
+    return { cx: W / 2, cy: Math.max(420 * l.s, l.top + l.count * l.rowH + 52 * l.s), maxW: W, text: toast, size: 34, lines: 1 } // below the footer line
+  }
+  return messageSlot(L, anyMenu() || questsOpen ? 'hub' : 'play', toast)
 }
 
 /** The hint while a stranded traveller or a dock is in reach: the Interact glyph and 'Take aboard' (pad: the south button, keyboard: E; touch shows the ABOARD button instead), 'Hold to dock at <village>' with the ring that fills while it is held (Q302; touch: the DOCK button's own ring), or 'Slow down' when the ship is too fast. At a village's pier with one of its people aboard (Q280) and no free dock it reads 'Bring home (n)' with the same glyph (touch: the HOME button). */
-function drawBoardHint(W: number, H: number, family: ReturnType<typeof padFamilyOf> | null): void {
-  const y = touchWidgets() ? H * 0.5 : showControls || showControlsDebug ? H - 345 : H - 150 // above the controls panel
+function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
+  const L = hudNow(), pr = L.prompt, k = L.scale, cx = pr.x + pr.w / 2, y = L.touch ? pr.y + pr.h / 2 : pr.y + 33 * k // Q328: the prompt slot of the bottom band (above the toast slot); touch: only reasons are text (the button and its ring are the prompt)
   const io = interactNow
   if (!io) return
-  if (io.kind === 'dock' && io.state !== 'ok') { drawTextScreen(dockText(dockHint({ state: io.state, dist: dockOfferNow?.dist ?? Infinity })), vec2(W / 2, y), 30, WHITE, 3, BLACK, 'center'); return } // (the reason, never 'hold to dock': no glyph, no ring)
+  const say = (text: string): void => { const f = fitText(text, pr.w, pr.h, L.size.prompt); drawTextScreen(f.text, vec2(cx, pr.y + pr.h / 2), f.size, WHITE, 3, BLACK, 'center', undefined, undefined, pr.w) } // (a reason: no glyph, no ring)
+  /** The glyph + text group, centred in the slot: the glyph's centre x and the text's left x. */
+  const group = (text: string): { gx: number; tx: number; size: number } => {
+    const size = fitSize(text.length, pr.w - 56 * k, L.size.prompt, 14), total = 56 * k + textWidth(text.length, size), left = cx - total / 2
+    return { gx: left + 22 * k, tx: left + 56 * k, size }
+  }
+  const sub = (text: string, tx: number): void => drawTextScreen(text, vec2(tx, y + 30 * k), 16 * k, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
+  if (io.kind === 'dock' && io.state !== 'ok') { say(dockText(dockHint({ state: io.state, dist: dockOfferNow?.dist ?? Infinity }))); return }
   if (io.kind === 'train') {
     const name = trainName(trainsState?.trains[trainDock.phase === 'idle' ? (trainOfferNow?.train ?? 0) : trainDock.train]?.kind ?? 'passenger')
-    if (io.state !== 'ok') { drawTextScreen(trainText(trainHint(io.state), { train: name }), vec2(W / 2, y), 30, WHITE, 3, BLACK, 'center'); return } // (the reason, never 'hold to come alongside': no glyph, no ring)
+    if (io.state !== 'ok') { say(trainText(trainHint(io.state), { train: name })); return }
     if (touchWidgets()) return
-    const gx = W / 2 - 100
-    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', gx, y, 44, 1)
-    if (trainDock.phase === 'holding') drawHoldRing(gx, y, 32, trainDock.hold / TUNING.dock.holdSeconds)
-    drawTextScreen(trainText('hold', { train: name }), vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
+    const text = trainText('hold', { train: name }), g = group(text)
+    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+    if (trainDock.phase === 'holding') drawHoldRing(g.gx, y, 32 * k, trainDock.hold / TUNING.dock.holdSeconds)
+    drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
     return
   }
   if (io.kind === 'shout') { // Q343
-    if (io.state !== 'ok') { drawTextScreen(shoutText('tooFast'), vec2(W / 2, y), 30, WHITE, 3, BLACK, 'center'); return }
+    if (io.state !== 'ok') { say(shoutText('tooFast')); return }
     if (touchWidgets()) return
-    const gx = W / 2 - 100, name = shoutOfferNow && world ? world.villages[shoutOfferNow.vi]?.name : undefined
-    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', gx, y, 44, 1)
-    drawTextScreen(shoutText('hint', { village: name }), vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
+    const name = shoutOfferNow && world ? world.villages[shoutOfferNow.vi]?.name : undefined, text = shoutText('hint', { village: name }), g = group(text)
+    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+    drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
     return
   }
   const slow = io.state === 'tooFast'
-  if (slow) { drawTextScreen(io.kind === 'land' ? 'Slow down to bring them home' : 'Slow down to take them aboard', vec2(W / 2, y), 30, WHITE, 3, BLACK, 'center'); return }
+  if (slow) { say(io.kind === 'land' ? 'Slow down to bring them home' : 'Slow down to take them aboard'); return }
   if (touchWidgets()) return
-  const gx = W / 2 - 100
-  drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', gx, y, 44, 1)
   if (io.kind === 'dock') {
     const o = dockOfferNow, name = o && world ? world.villages[o.vi]?.name : undefined, aboard = o ? aboardFor(strandedList, rescued, o.vi).length : 0
-    if (dock.phase === 'holding') drawHoldRing(gx, y, 32, dock.hold / TUNING.dock.holdSeconds)
-    drawTextScreen(dockText('hold', { village: name, n: o ? o.slot + 1 : undefined }), vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
-    if (aboard) drawTextScreen(dockText('peopleAboard', { count: aboard }), vec2(W / 2 - 66, y + 34), 18, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
+    const text = dockText('hold', { village: name, n: o ? o.slot + 1 : undefined }), g = group(text)
+    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+    if (dock.phase === 'holding') drawHoldRing(g.gx, y, 32 * k, dock.hold / TUNING.dock.holdSeconds)
+    drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
+    if (aboard) sub(dockText('peopleAboard', { count: aboard }), g.tx)
     return
   }
-  drawTextScreen(io.kind === 'land' ? `Bring home (${io.count ?? 1})` : 'Take aboard', vec2(W / 2 - 66, y + 2), 30, WHITE, 3, BLACK, 'left')
+  const text = io.kind === 'land' ? `Bring home (${io.count ?? 1})` : 'Take aboard', g = group(text)
+  drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+  drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
 }
 
 /** The HUD pass, then the performance monitor's burn hook (TUNING.perf.burnMs) and the end of the 'hud' phase. */
@@ -2581,23 +2602,22 @@ function gameRenderPostBody(): void {
     })
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = anyCine() && !pause.paused, docked = (anyMenu() && !pause.paused && !vig) || questsUp
-  if (!pause.map && !touchWidgets() && !cine && !(docked && !family) && (showControls || pause.paused || showControlsDebug)) drawControlsPanel(family, padPressed, dpadDirection, showControlsDebug, pause.paused, perfPanel?.isOpen() ? true : aboutPanel?.isOpen() ? 'about' : false, questsUp ? 'quests' : docked ? 'menu' : undefined) // touch: no key / pad panel (the touch callouts come in stage 2)
-  if (pause.paused && !pause.map) drawPauseMenu({ menu, settings, scene: SCENE?.name, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), items: menuItems(touchWidgets(), reportAvail()), qualityLevel: perf?.level ?? 0, audioState: audio.state() }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
+  { const panelOpen = !!(perfPanel?.isOpen() || aboutPanel?.isOpen()) // (the About / report panels' own controls are listed in it: always shown while one is open)
+    if (!pause.map && !touchWidgets() && pause.paused && (showControls || panelOpen)) drawControlsPanel(family, padPressed, dpadDirection, pause.paused && pauseDebugHeld, pause.paused, perfPanel?.isOpen() ? true : aboutPanel?.isOpen() ? 'about' : false, questsUp ? 'quests' : docked ? 'menu' : undefined) } // touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); the debug rows while L1 / ` is held
+  if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused && !cine && !(docked && touchWidgets())) { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined; if (tl) drawSpeed(touchHud(tl).speedCx, touchHud(tl).speedY); else drawSpeed(W - 80, H - 70) }
-  if (!pause.map && !touchPaused && !cine && !(docked && touchWidgets())) drawClock(W, H)
+  if (!pause.map && !touchPaused && !cine && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
   if (!pause.map && !pause.paused && !cine && !docked && settings.minimap !== 'off') {
-    const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap
     drawMinimap({
-      rect: m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), mode: settings.minimap, northUp: settings.minimapNorthUp,
+      rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored, fogVersion, found: discovery.found.length, ship: sim, now: performance.now() / 1000,
       data: minimapData, waypoint, traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
-  if (!pause.map && !pause.paused && !cine && !docked && settings.minimap === 'off') { const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, m = tl?.minimap; drawPosition(m ? { cx: m.x + m.w / 2, cy: m.y + m.h / 2, r: m.w / 2 } : desktopMinimapRect(W, H), sim.x, sim.z, SEED, false) } // Q275: the position stays when the minimap is off
+  if (!pause.map && !pause.paused && !cine && !docked && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, SEED, false) // Q275: the position stays when the minimap is off
   const touchUi = (): void => {
   if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress }, showControls && touch.mode === 'play')
   }
@@ -2605,12 +2625,11 @@ function gameRenderPostBody(): void {
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), sel: trainDock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
   else if (docked && world && !pause.map) { const info = villageInfoNow(); if (info) drawVillageMenu({ info, rows: villageRows(info), sel: dock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
   if (!cine) touchUi()
-  if (interactNow && !pause.paused && !pause.map && !questsOpen && !shipKin()) drawBoardHint(W, H, family)
-  if (waypoint && !pause.paused && !pause.map && !cine && !questsUp) drawTextScreen(waypointHint(waypoint, sim.x, sim.z), vec2(W / 2, touchWidgets() && touchDom ? touchHud(touchDom.layout()).clock.y + touchHud(touchDom.layout()).clock.h + 22 * touchDom.layout().scale : 46), 24, new Color(0.45, 1, 0.85), 3, BLACK, 'center') // the HUD line, e.g. 'Waypoint 420 m NE'
-  if (toastT > 0) { const band = toastInBand(), tb = band ? toastBand() : undefined, size = tb ? tb.size : 34; drawTextScreen(toast, vec2(tb ? tb.x : W / 2, toastY(W, H)), size, new Color(1, 1, 1, Math.min(1, toastT)), band ? 3 : 4, BLACK, 'center') }
-  if (SCENE && !cine && !docked) { // touch: below the clock (the top middle), right of the minimap; Q255e: at the clock's height it printed over it
-    const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, tx = tl ? tl.minimap.x + tl.minimap.w + 12 : 20
-    drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(tx, tl ? touchHud(tl).clock.y + touchHud(tl).clock.h + 34 * tl.scale : 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, tl ? tl.lever.x - tx - 12 : W - 360)
+  if (interactNow && !pause.paused && !pause.map && !questsOpen && !shipKin()) drawBoardHint(family)
+  if (waypoint && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)
+  if (SCENE && !cine && !docked) { // Q328: desktop right of the minimap (debug: top left); touch in the left column under the waypoint line
+    const sl = hudNow(), sr = sl.scene, st = `scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`
+    const sf = fitText(st, sr.w, sr.h, sl.size.scene, 2); drawTextScreen(sf.text, vec2(sr.x, sr.y + sr.h / 2), Math.max(sf.size, 9 * sl.scale), new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, sr.w)
   }
   if (barsNow() > 0.001 && !pause.map) { // the docking / leaving / coming alongside scene: the letterbox over everything, the caption and the Skip hint in the bottom bar
     const trainBars = trainDock.bars > dock.bars, bars = barsNow()
@@ -2623,11 +2642,8 @@ function gameRenderPostBody(): void {
     if (!touchWidgets()) drawSkipHint(family, W, H, bars)
   }
   if (cine) touchUi() // (Pause and SKIP over the top bar)
-  if (!showDebug) {
-    if (pause.map || touchWidgets() || cine) return
-    drawTextScreen(gamepadConnected() ? `L1: debug   Options: pause   touchpad: map   Triangle: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}` : `\`: debug (hold)   P / Esc: pause   M: map   C: ${showControls ? 'hide' : 'show'} controls${tuningEnabled ? '   T: tune' : ''}`, vec2(W - 16, 24), 16, new Color(1, 1, 1, 0.6), 2, BLACK, 'right')
-    return
-  }
+  if (toastT > 0) { const sl = toastSlot(W, H); drawTextScreen(sl.text, vec2(sl.cx, sl.cy), sl.size, new Color(1, 1, 1, Math.min(1, toastT)), sl.size < 24 ? 3 : 4, BLACK, 'center', undefined, undefined, sl.maxW) } // (after the letterbox: a toast in a docking scene sits in the top bar)
+  if (!showDebug) return // (Q328: the top-right key hint line is gone: the pause menu's controls panel lists every key)
   const w = windNow()
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)

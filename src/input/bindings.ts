@@ -6,6 +6,14 @@ import type { Actions } from './controlMode.ts'
 
 export type PadSlot = 'l1' | 'l2' | 'r1' | 'r2' | 'lstick' | 'rstick' | 'dpad' | 'south' | 'east' | 'west' | 'north' | 'share' | 'options'
 
+/** The name printed on a button of each pad family (Pavel, 2026-11-16: "the lines aren't enough to communicate which key does what": the controls panel names the button in front of each label). */
+const PAD_NAMES: Record<'playstation' | 'xbox' | 'nintendo', Record<PadSlot, string>> = {
+  playstation: { l1: 'L1', l2: 'L2', r1: 'R1', r2: 'R2', lstick: 'Left stick', rstick: 'Right stick', dpad: 'D-pad', south: 'Cross', east: 'Circle', west: 'Square', north: 'Triangle', share: 'Share', options: 'Options' },
+  xbox: { l1: 'LB', l2: 'LT', r1: 'RB', r2: 'RT', lstick: 'Left stick', rstick: 'Right stick', dpad: 'D-pad', south: 'A', east: 'B', west: 'X', north: 'Y', share: 'View', options: 'Menu' },
+  nintendo: { l1: 'L', l2: 'ZL', r1: 'R', r2: 'ZR', lstick: 'Left stick', rstick: 'Right stick', dpad: 'D-pad', south: 'B', east: 'A', west: 'Y', north: 'X', share: 'Minus', options: 'Plus' },
+}
+export const padButtonName = (slot: PadSlot, family: 'playstation' | 'xbox' | 'nintendo'): string => PAD_NAMES[family][slot]
+
 export interface PadControl {
   slot: PadSlot
   label: string
@@ -25,23 +33,24 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l1', label: 'Debug mode (hold)', works: true },
   { slot: 'share', label: 'Debug info (with L1)', works: true },
   { slot: 'dpad', label: 'Zoom (up/down), lanterns (left); minimap range and north up: pause menu', works: true },
-  { slot: 'lstick', label: 'Steer (touchpad press: world map, where it moves the cursor and Triangle shows the legend)', works: true },
+  { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Quests: what to do next (choose one: waypoint there)', works: true },
   { slot: 'options', label: 'Pause menu: sound, rumble (0 % = off), settings (Circle resumes)', works: true },
-  { slot: 'north', label: 'Show / hide this panel', works: true },
+  { slot: 'north', label: 'Change music (the next piece)', works: true },
   { slot: 'east', label: 'Not used while sailing (Circle closes the map and the pause menu; rumble is stopped in the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
   { slot: 'south', label: 'Interact: take a traveller aboard; HOLD 2 s to dock (go slow) or come alongside a matched train; bring one home where no dock is free; shout to a village with no dock (go slow)', works: true },
   { slot: 'rstick', label: 'Look around (click R3: reset camera behind the ship)', works: true },
 ]
 
-/** While the pause menu is open these slots mean something else (the controls panel shows this list then). */
+/** While the pause menu is open these slots mean something else (the controls panel shows this list then; Q328: the panel is drawn in menus only). */
 const PAUSED_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Pause menu: select (up / down), change (left / right)', works: true },
   south: { slot: 'south', label: 'Pause menu: activate', works: true },
   east: { slot: 'east', label: 'Pause menu: resume (cancels Reset everything)', works: true },
   options: { slot: 'options', label: 'Pause menu: resume', works: true },
+  north: { slot: 'north', label: 'Pause menu: not used', works: true },
 }
 export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => PAUSED_ROWS[c.slot] ?? c)
 
@@ -200,10 +209,10 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
   { glyphs: ['mouse_drag'], label: 'Drag with the mouse: orbit the camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
-  { glyphs: ['key_tilde'], label: 'Debug mode (hold: the keys change, see Debug)', works: true },
+  { glyphs: ['key_tilde'], label: 'Debug mode (hold; in the pause menu, hold it to see the debug keys here)', works: true },
   { glyphs: ['key_p'], label: 'Pause menu (P / Esc): rumble 0 % = off; mouse works', works: true },
   { glyphs: ['key_m'], label: 'World map (M or Esc closes): W A S D cursor, Enter waypoint, L legend', works: true },
-  { glyphs: ['key_c'], label: 'Show / hide this panel', works: true },
+  { glyphs: ['key_c'], label: 'Change music (the next piece)', works: true },
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
@@ -234,7 +243,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'mode', gesture: 'automatic', label: 'Play, debug, map and pause screens follow what is open (debug mode: planned, stage 3)', short: '', works: true },
   { action: 'throttle', gesture: 'lever, right edge, above the notch', label: 'Throttle: slide the lever up; it STAYS where you leave it (slide down to the notch for 0)', short: 'Throttle: slide up, it stays', target: 'lever', works: true },
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
-  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap the left half down to Off) and settings (tap a row; left / right half of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
+  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings (tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
   { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Quests: the list of what to do next (timber jobs, lost travellers); the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a row of the Quests menu', label: 'Quests menu: tap a quest = waypoint there (again: remove it); Close closes it', short: '', works: true },

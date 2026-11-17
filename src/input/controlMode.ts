@@ -70,6 +70,8 @@ export interface Frame {
 
 export interface Actions {
   mode: 'play' | 'debug' | 'map' | 'menu' | 'report' | 'cinematic' | 'dock' | 'quests'
+  /** The pause menu: debug mode (L1 / `) is held, so the controls panel shows the debug rows (Q328: the panel is never drawn in play). */
+  debugHeld?: boolean
   /** Open the Quests menu (R1 / Q / the touch QUEST button; play and dock modes, not with L1). Q346. */
   openQuests: boolean
   /** The Quests menu's input (only filled in 'quests' mode): `back` closes it (Circle, R1, Backspace, Esc, Q), `pause` closes it and opens the pause menu (Options, P). */
@@ -191,11 +193,11 @@ export function decide(f: Frame): Actions {
   if (f.paused && !debug) { // the pause menu: Circle cancels out of it
     const p = (c: Ctl): number => (f.pressed.has(c) ? 1 : 0)
     const back = f.pressed.has('pause') || f.pressed.has('circle') || f.pressed.has('escape')
-    return { ...off, mode: 'menu', togglePause: back, toggleControls: false, menu: { move: (p('menuDown') - p('menuUp')) as -1 | 0 | 1, adjust: (p('menuRight') - p('menuLeft')) as -1 | 0 | 1, select: f.pressed.has('menuSelect'), back, circle: f.pressed.has('circle'), escape: f.pressed.has('escape') } }
+    return { ...off, mode: 'menu', debugHeld: debug, togglePause: back, toggleControls: false, menu: { move: (p('menuDown') - p('menuUp')) as -1 | 0 | 1, adjust: (p('menuRight') - p('menuLeft')) as -1 | 0 | 1, select: f.pressed.has('menuSelect'), back, circle: f.pressed.has('circle'), escape: f.pressed.has('escape') } }
   }
   const h = (c: Ctl): boolean => f.held.has(c), p = (c: Ctl): boolean => f.pressed.has(c)
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
-  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map'), openQuests: !debug && p('quests'), toggleControls: p('controls') || p('triangle'), dockMenu: { move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
+  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map'), openQuests: !debug && p('quests'), dockMenu: { move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
   return {
     mode: debug ? 'debug' : 'play',
     openQuests: !debug && p('quests'),

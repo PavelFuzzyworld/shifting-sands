@@ -2,8 +2,8 @@
 // button's Kenney glyph on it and a short label per control. Controls that do not work yet are dimmed and marked
 // "soon"; a control that is being pressed lights up. Keyboard play gets a compact key list instead.
 // Drawing: CC BY 4.0 by xUMR (see padLayouts.ts); glyphs: Kenney Input Prompts (CC0).
-import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, mainCanvasSize, textureInfos, tile, vec2 } from 'littlejsengine'
-import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_ABOUT_CONTROLS, PAD_DOCK_CONTROLS, PAD_PAUSED_CONTROLS, PAD_QUESTS_CONTROLS, PAD_REPORT_CONTROLS, type PadSlot } from '../input/bindings.ts'
+import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, fontDefault, mainCanvasSize, mainContext, textureInfos, tile, vec2 } from 'littlejsengine'
+import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_ABOUT_CONTROLS, PAD_DOCK_CONTROLS, PAD_PAUSED_CONTROLS, PAD_QUESTS_CONTROLS, PAD_REPORT_CONTROLS, padButtonName, type PadSlot } from '../input/bindings.ts'
 import { PAD_LAYOUTS, type PadFamily, type PadLayout } from '../input/padLayouts.ts'
 import { dpadGlyphId, glyphTexture, padGlyphId, type DpadDir } from './glyphs.ts'
 
@@ -40,6 +40,13 @@ function place(l: PadLayout, slot: PadSlot): { x: number; y: number; size: numbe
   }
 }
 
+/** The size (at most `fs`, at least 11) at which `text` in the default font fits `room` px. */
+function fitLabel(text: string, fs: number, room: number): number {
+  mainContext.font = `${fs}px ${fontDefault}`
+  const w = mainContext.measureText(text).width
+  return w <= room ? fs : Math.max(11, fs * room / w)
+}
+
 function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, paused: boolean, report: boolean | 'about' = false, dock?: 'cinematic' | 'menu' | 'quests'): void {
   const l = PAD_LAYOUTS[family]
   const margin = 190 // keeps clear of the wind compass (left) and the speed readout (right)
@@ -64,7 +71,8 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
       const a = r.c.works ? 1 : 0.4
       const ty = first + i * step, tx = side ? left - 14 : left + artW + 14
       drawLine(vec2(r.x, r.y), vec2(tx, ty), 2, new Color(1, 1, 1, 0.4 * a), vec2(), 0, false, true)
-      drawTextScreen(r.c.label + (r.c.works ? '' : ' (soon)'), vec2(tx + (side ? -6 : 6), ty), fs, new Color(1, 1, 1, a), 3, BLACK, side ? 'right' : 'left')
+      const text = `${padButtonName(r.c.slot, family)}: ${r.c.label}${r.c.works ? '' : ' (soon)'}`, room = side ? tx - 6 - 12 : W - 12 - (tx + 6) // (the button's name makes labels longer: each shrinks to fit between its line's end and the screen edge, never under 11 px)
+      drawTextScreen(text, vec2(tx + (side ? -6 : 6), ty), fitLabel(text, fs, room), new Color(1, 1, 1, a), 3, BLACK, side ? 'right' : 'left')
     })
   }
   for (const r of rows) {

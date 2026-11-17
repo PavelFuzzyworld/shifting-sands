@@ -8,7 +8,8 @@ import { menuLayout, menuPanel, menuRow, type MenuItem, type MenuState } from '.
 import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
 import type { Settings } from '../settings.ts'
 import { qualityLabel } from '../sim/quality.ts'
-import { drawNine, drawPadFooter, drawPanel, drawSprite, drawTextFooter, drawThree, drawUiText, measure, THEMES } from './kit.ts'
+import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
+import { sliderPieces } from '../sim/uiKit.ts'
 
 const kit = THEMES.kit
 /** The panel behind the rows: the kit's white input box tinted slate grey, so the white rows stand out on it; the footer text on it is white. */
@@ -83,6 +84,20 @@ function toggleOn(item: MenuItem, st: Settings, fullscreen: boolean): boolean {
 /** The slider's fill 0..1 of a level row (Sound and Music read 0 when switched off). */
 const levelOf = (item: MenuItem, st: Settings): number => (item === 'sound' ? (st.soundOn ? st.soundVolume : 0) : item === 'music' ? (st.musicOn ? st.musicVolume : 0) : st.rumbleStrength) / 100
 
+/** Which arrow of value row `i` the point at x (on that row) is on: -1 the left `<` (lowers), 1 the right `>` (raises), 0 neither (Pavel, 2026-11-16: "only clicking down (left) arrow makes the value go down, and only clicking the up (right) arrow makes the value go up. clicking on non-arrow ui shouldn't do anything").
+ *  The same row geometry as the drawing; each arrow's hit area is its square grown by `grow` x its size on every side (touch 0.6: a finger is wider than the arrow; mouse 0.25). */
+export function menuArrowAt(v: MenuView, i: number, x: number): -1 | 0 | 1 {
+  const { w: W, h: H } = v, touch = v.touch === true
+  const lay = menuLayout(W, H, touch, v.scale ?? 1, v.items.length), compact = lay.cols >= 3, item = v.items[i]
+  if (!item) return 0
+  const { s, colW, rowH } = lay, row = menuRow(lay, W, i), gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
+  const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState)
+  const kind = rowKind(item), parts = layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, measure)
+  const grow = touch ? 0.6 : 0.25
+  const on = (a: { x: number; w: number } | undefined): boolean => !!a && x >= rect.x + a.x - a.w * grow && x <= rect.x + a.x + a.w * (1 + grow) // (x only: the caller already found the row under the point)
+  return on(parts.arrowL) ? -1 : on(parts.arrowR) ? 1 : 0
+}
+
 export function drawPauseMenu(v: MenuView): void {
   const { w: W, h: H } = v
   const touch = v.touch === true
@@ -117,12 +132,13 @@ export function drawPauseMenu(v: MenuView): void {
     }
     if (parts.check) { const r = at(parts.check); drawSprite(toggleOn(item, v.settings, v.fullscreen === true) ? 'kit.checkOn' : 'kit.checkOff', r.x + r.w / 2, r.y + r.h / 2, r.w, r.h) }
     if (parts.slider) {
-      const r = at(parts.slider), k = r.h / 16, f = levelOf(item, v.settings)
-      drawThree('kit.slider', r, k)
-      if (f > 0) drawThree('kit.sliderFill', { ...r, w: Math.max(r.h * 1.1, r.w * f) }, k)
+      const r = at(parts.slider), f = levelOf(item, v.settings)
+      const sp = sliderPieces(r, f) // (round end circles; the blue fill ends in a circle at the level: Pavel 2026-11-16)
+      drawPieces('kit.slider', sp.track)
+      drawPieces('kit.sliderFill', sp.fill)
     }
   })
-  if (touch) return // taps: a row selects and activates it, the left / right half of a value row changes it, the dimmed backdrop above or below the rows resumes
+  if (touch) return // taps: a row selects and activates it, the < / > arrows of a value row change it, the dimmed backdrop above or below the rows resumes
   // Footer inside the panel: glyphs with a short label for a pad, the same words as text for the keyboard; shrunk to the panel so it never spills out.
   const room = panelW - 2 * pad - 20 * s
   if (v.family) drawPadFooter([['dpad', 'select / change'], ['south', 'activate'], ['east', 'resume'], ['options', 'resume']], v.family, W / 2, footY, s, FOOT_THEME, room)
