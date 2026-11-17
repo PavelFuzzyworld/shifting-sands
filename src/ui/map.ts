@@ -2,7 +2,8 @@
 // villages with their names (the home village is known from the start), the ship as an arrow along its heading, north, a scale
 // bar. Screen-space LittleJS draw calls; the colours come from the cached cell grid (src/sim/mapView.ts), so a frame is a few
 // thousand rect fills at most (only the visible explored cells are drawn). The state and maths live in src/sim.
-import { Color, drawLine, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import type { TileInfo } from 'littlejsengine'
+import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, vec2 } from 'littlejsengine'
 import { FOG_RGB, cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
 import { legendLayout, legendRows, legendTop, type LegendPage, type LegendRect } from '../sim/mapLegend.ts'
@@ -15,12 +16,12 @@ import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
 import type { Waypoint } from '../sim/waypoint.ts'
 
 /** `rescue` (Q280): how many of the people the village lost are home (`home` of `lost`; the label then reads `Name 1/2`) and whether one of its travellers is aboard the player's ship (`aboard`: a small person mark by the house). */
-export interface MapVillage { name: string; cx: number; cz: number; /** Size class (Q300): the house icon grows with it. */ size?: SizeClass; known: boolean; rescue?: { home: number; lost: number; aboard: boolean } }
+export interface MapVillage { name: string; cx: number; cz: number; /** Size class (Q300): the house icon grows with it. */ size?: SizeClass; known: boolean; rescue?: { home: number; lost: number; aboard: boolean }; /** Q366: the village's logo (icon tile + tint), drawn on a sail-coloured disc left of the house. */ logo?: { tile: TileInfo; color: Color } }
 /** A trade route to dot on the map (only given once both its villages are found): dashes in world metres, [ax, az, bx, bz]. */
 export interface MapRoute { dashes: readonly (readonly [number, number, number, number])[] }
 export interface MapShip { x: number; z: number; heading: number }
 
-const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
+const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0), LOGO_DISC = new Color(0.94, 0.9, 0.82)
 const FOG = new Color(FOG_RGB[0], FOG_RGB[1], FOG_RGB[2])
 
 // NOTE: keep every field of MapArgs (and MinimapArgs in minimap.ts) on its own line: test/mapLegend.test.ts reads the field names from the source text and checks each against MAP_ARG_KINDS (src/sim/mapLegend.ts).
@@ -120,6 +121,7 @@ export function drawWorldMap(a: MapArgs): void {
     const [sx, sy] = worldToMap(view, w, h, v.cx, v.cz)
     if (sx < -100 || sy < -40 || sx > w + 100 || sy > h + 40) continue
     drawVillageIcon(sx, sy, icon)
+    if (v.logo) { const d = icon * 1.7, lx = sx - icon / 2 - d / 2 - 6; drawCircle(vec2(lx, sy), d, LOGO_DISC, 2, BLACK, false, true); drawTile(vec2(lx, sy), vec2(d * 0.85, d * 0.85), v.logo.tile, v.logo.color, 0, false, undefined, false, true) }
     drawTextScreen(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
     if (v.rescue?.aboard) drawAboardMark(sx + icon + 10, sy - 2) // one of theirs is on your deck: a little person (head and body) beside the house
   }

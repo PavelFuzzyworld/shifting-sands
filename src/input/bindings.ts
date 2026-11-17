@@ -78,7 +78,7 @@ export const PAD_CINEMATIC_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c
 const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Village or train menu: select (up / down)', works: true },
   south: { slot: 'south', label: 'Village or train menu: choose', works: true },
-  east: { slot: 'east', label: 'Village or train menu: go to Undock (then choose it)', works: true },
+  east: { slot: 'east', label: 'Village or train menu: go to Undock (then choose it); sail logo screen: go to Done', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Docked: steering is off (choose Undock; touchpad: world map)', works: true },
   r1: { slot: 'r1', label: 'Quests (the village or train menu comes back when it closes)', works: true },
@@ -93,7 +93,7 @@ export const KEY_CINEMATIC_CONTROLS: readonly MapControl[] = [
 export const KEY_DOCK_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down (W / S)', label: 'select' },
   { keys: 'Enter / Space', label: 'choose' },
-  { keys: 'Backspace / Esc', label: 'go to Undock' },
+  { keys: 'Backspace / Esc', label: 'go to Undock' }, // (the sail logo screen's footer reads 'go to Done': src/ui/villageMenu.ts)
   { keys: 'Mouse', label: 'click' },
   { keys: 'P', label: 'pause' },
 ]

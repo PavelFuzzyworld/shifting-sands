@@ -14,7 +14,7 @@ import { buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild,
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { blendCam, dockCamTarget, planProgress, trainCamTarget, type CamPose } from './sim/dockCamera.ts'
-import { firstEnabled, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
+import { firstEnabled, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { trainRows, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
@@ -88,7 +88,7 @@ import { legendLayout, legendRows, legendTop, nextLegendPage, resolveLegend, typ
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
 import { fitSize, fitText, hudLayout, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
-import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
+import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { MENU_TABS, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
@@ -103,6 +103,8 @@ import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
 import { registerTweakables, updateTweakables } from './dev/tweakables.ts'
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
+import { attachPlayerLogo, buildFleetLogos, loadLogoAtlas, logoColor, type FleetLogoItem, type FleetLogoView, type LogoAtlas, type PlayerLogoView } from './render/logos.ts'
+import { LOGO_COLOURS, LOGO_ICONS, cycleLogo, defaultPlayerLogo, fixPlayerLogo, villageLogos, type Logo } from './sim/logos.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
 import { buildTrafficView, setNightLevel, type FleetItem, type TrafficView } from './render/traffic.ts'
@@ -283,6 +285,14 @@ const anyMenu = (): boolean => dock.phase === 'docked' || trainDock.phase === 'l
 const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, vig?.bars ?? 0)
 let interactNow: InteractOffer
 let menuLanding = false
+/** Sail logos (Q366): the icon atlas, each village's logo (by world village index), the player's logo (saved per world in free sailing), the player's sail decals, the fleet's sail boat decals, and whether the dock menu shows the logo screen. */
+let logoAtlas: LogoAtlas | undefined
+let villageLogoList: Logo[] = []
+let playerLogo: Logo = { icon: 0, colour: 0 }
+let playerLogoView: PlayerLogoView | undefined
+let fleetLogos: FleetLogoView | undefined
+let logoEditing = false
+const fleetLogoItems: FleetLogoItem[] = []
 const portrait = newPortrait(0) // the village menu's speaker portrait animation (Q327): idle, with a nod / head shake on a choice
 /** The mayor beside the village menu (Q327): the town person's model, the frame now, the title and the name. */
 const NO_PEOPLE: readonly never[] = [] // (one shared empty list: speakers are cached per people-array identity, a fresh [] each frame would fill that cache)
@@ -400,6 +410,9 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
   explored = newExplored()
   persistent = !sc && world !== undefined // only free sailing keeps its map
+  villageLogoList = world ? villageLogos(world.seed, world.villages.length) : []
+  playerLogo = fixPlayerLogo((persistent && world ? loadPlayerLogo(world.seed) : undefined) ?? defaultPlayerLogo(world?.seed ?? BASE_SEED, villageLogoList), villageLogoList) // Q366: a saved logo that now clashes with a village's is moved to an allowed one
+  playerLogoView?.set(playerLogo)
   setWaypointNow(sc ? sc.waypoint ?? null : persistent && world ? loadWaypoint(world.seed) : null, false) // free sailing keeps the player's waypoint; a scene shows its own (in memory)
   eventLog = persistent && world ? loadEvents(world.seed, world.villages.length) : [] // Q354: free sailing keeps its event log; a scene starts an empty one (in memory)
   weather = (persistent && world ? loadWeather(world.seed) : undefined) ?? newWeather(world?.seed ?? BASE_SEED) // the dust weather carries on in free sailing; a new world starts thick
@@ -514,7 +527,7 @@ function newTraffic(sc: Scene | undefined): Traffic {
 const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.villages[vi]?.village.dockLevel ?? 0)
 /** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
-function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; holdHintT = 0 }
+function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; logoEditing = false; holdHintT = 0 }
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
 /** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
@@ -553,9 +566,21 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
   fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
   if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
+  updateFleetLogos()
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
   trafficView?.update(fleetItems, sim.x, sim.z)
+}
+/** Q366: the fleet's sail boats carry their village's logo (a skiff's village: the one it set out from, else the one it is going to; none: a blank sail). In a scene's line-up every sail boat gets a village logo in turn, to show them. */
+function updateFleetLogos(): void {
+  fleetLogoItems.length = 0
+  if (!logoAtlas || !villageLogoList.length) { fleetLogos?.update(fleetLogoItems); return }
+  const range = Math.min(TUNING.traffic.viewRange, CAPS.trafficViewRange), scale = HULLS.sail.scale
+  const add = (p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale, logo }) }
+  if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(placementAt(SEED, k, 'sail'), villageLogoList[v]) }
+  if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
+  if (!fleetLogos && fleetLogoItems.length) fleetLogos = buildFleetLogos(logoAtlas, TUNING.skiffs.count + 8, TUNING.world.size * Math.SQRT1_2 + 30)
+  fleetLogos?.update(fleetLogoItems)
 }
 /** Sets the rescue state (loaded, from a scene, or after a delivery) and what follows from it: who is still at a camp, and each village's people (the base roster plus those of its own who came home, in the order they came: villagers.ts). The agents (agents.ts) take the newcomers in at their next step. */
 function applyRescue(r: RescueState): void {
@@ -650,7 +675,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.filter((v) => v !== dock.vi).length, asked: dockProg.tasks.includes(dock.vi), usable: timberUsableAt(dockProg, dock.vi) }, ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax }) }
+  return { name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.filter((v) => v !== dock.vi).length, asked: dockProg.tasks.includes(dock.vi), usable: timberUsableAt(dockProg, dock.vi) }, ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing } }) }
 }
 const dockRowsNow = (): VillageRow[] => { const i = villageInfoNow(); return i ? villageRows(i) : [] }
 /** The solid ships round the ship (traders, skiffs, runners, train cars): the autopilot waits for them. */
@@ -715,7 +740,7 @@ function onDockEvent(e: DockEvent): void {
     case 'dockStart': dockCam = queueCam ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; queueCam = undefined; dockLife = 0; releaseAll(touch)
       if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } // (the scene shows only its last TUNING.cine.last: the ship jumps there under a camera cut, a declared relocation)
       break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
-    case 'docked': rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); break
+    case 'docked': logoEditing = false; rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
     case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); cam.snap(); if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
     case 'undockStart': if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } break // (only the last TUNING.cine.last seconds of the leaving are shown)
@@ -726,8 +751,11 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'undock' && dock.slot < 0) endShout() // (Q343: Sail on: the ship was only hove to)
       else if (e.row === 'undock' && dock.frame) { onDockEvent(startUndock(dock, planUndockingNow(dock.frame), undockClear)); dockLife = 0 }
       else if (e.row === 'task' || e.row === 'deliver' || e.row === 'timber') timberRow(e.row)
+      else if (e.row === 'logo') { logoEditing = true; dock.menu.sel = 0 } // Q366: the logo screen
+      else if (e.row === 'logoIcon' || e.row === 'logoColour') { playerLogo = cycleLogo(playerLogo, e.row === 'logoIcon' ? 'icon' : 'colour', 1, villageLogoList); playerLogoView?.set(playerLogo); if (persistent && world) savePlayerLogo(world.seed, playerLogo) }
+      else if (e.row === 'logoDone') { logoEditing = false; dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.id === 'logo')) }
       break
-    case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
+    case 'undocked': logoEditing = false; sim.vx = e.vx; sim.vz = e.vz; if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
     default: break
   }
 }
@@ -1723,6 +1751,8 @@ async function gameInit(): Promise<void> {
   const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
   ship = shipObj as unknown as EngineObject3D
   rig = makeShipRig(shipObj)
+  logoAtlas = await loadLogoAtlas(base)
+  playerLogoView = attachPlayerLogo(shipObj, logoAtlas, playerLogo)
   shipFx = makeShipFx({ groundAt: (x, z) => heightAt(SEED, x, z), colorAt: groundColorAt })
   trailView = makeSandTrailsView(trails)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - TUNING.ship.sink, sim.z)
@@ -1826,6 +1856,10 @@ async function gameInit(): Promise<void> {
       onDockEvent(startDocking(dock, o.vi, o.slot, plan, speedOf(sim)))
       return true
     },
+    /** Q366: chooses a village menu row by id, as a press on it would (the logo screen's rows, tools/logo-shots.mjs). */
+    dockRow: (id: VillageRowId) => onDockEvent({ type: 'row', row: id }),
+    /** Q366: the player's logo and the villages' (indices into LOGO_ICONS / LOGO_COLOURS). */
+    logos: () => ({ player: playerLogo, villages: villageLogoList }),
     dockedNow: (vi?: number, slot?: number): boolean => {
       const o = vi === undefined ? dockOfferNow : { vi, slot: slot ?? 0 }, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
       if (!f) return false
@@ -2035,7 +2069,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed)].every(Boolean) // all twelve run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed)].every(Boolean) // all thirteen run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -2716,7 +2750,7 @@ function gameRenderPostBody(): void {
   if (pause.map) {
     drawWorldMap({
       w: W, h: H, view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored,
-      villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, size: v.village.size, known: discovery.found.includes(i), rescue: villageRescue(i) })) : [],
+      villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, size: v.village.size, known: discovery.found.includes(i), rescue: villageRescue(i), logo: logoAtlas && villageLogoList[i] ? { tile: logoAtlas.tile(villageLogoList[i]!.icon), color: logoColor(villageLogoList[i]!.colour) } : undefined })) : [],
       routes: routeLines().filter((r) => discovery.found.includes(r.from) && discovery.found.includes(r.to)),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
       cursor: mapCursor, readout: cursorReadout(mapCursor, sim, world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [], waypoint), waypoint,
@@ -2746,7 +2780,7 @@ function gameRenderPostBody(): void {
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), sel: trainDock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
-  else if (docked && world && !pause.map) { const info = villageInfoNow(); if (info) drawVillageMenu({ info, rows: villageRows(info), sel: dock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
+  else if (docked && world && !pause.map) { const info = villageInfoNow(); if (info) drawVillageMenu({ info, rows: villageRows(info), sel: dock.menu.sel, preview: info.logo?.editing && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
   if (!cine) touchUi()
   if (interactNow && !pause.paused && !pause.map && !questsOpen && !shipKin()) drawBoardHint(family)
   if (waypoint && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)

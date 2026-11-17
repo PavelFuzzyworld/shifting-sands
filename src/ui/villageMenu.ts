@@ -1,10 +1,13 @@
 // The village menu (Q302) drawn while the ship lies at a dock, reskinned with the UI toolkit (Q296 phase 1): a brown panel with the village's name, the status
 // lines in a beige inset, the rows as wooden buttons (the selected one beige with the pointer arrow, disabled ones grey with their note at the right) and the
 // pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
+import type { Color, TileInfo } from 'littlejsengine'
+import { Color as ColorClass, drawCircle, drawTile, vec2 } from 'littlejsengine'
 import { dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
 import { STATUS_LINES_DESKTOP, menuRowRects, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { logoText } from '../content/logo.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
 import { drawInset, drawPadFooter, drawPanel, drawRow, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
@@ -26,6 +29,8 @@ export interface HubMenuView {
   safe?: Rect
   /** The footer hints (Q346: the Quests menu has its own); default = the village menu's (select / choose / go to Undock / pause). */
   footer?: { pad: Parameters<typeof drawPadFooter>[0]; keys: string }
+  /** Q366: a picture to show in the status block (the sail logo on its screen): an icon tile and its tint. */
+  preview?: { tile: TileInfo; color: Color }
 }
 
 export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | 'rows'> {
@@ -33,7 +38,12 @@ export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | '
   rows: readonly VillageRow[]
 }
 
-export const drawVillageMenu = (v: VillageMenuView): void => drawHubMenu({ ...v, title: v.info.name, lines: statusLines(v.info) })
+const DISC = new ColorClass(0.94, 0.9, 0.82), DISC_RIM = new ColorClass(0.35, 0.23, 0.13)
+
+export function drawVillageMenu(v: VillageMenuView): void {
+  const logo = !!v.info.logo?.editing && !v.info.shout // (Q366: the logo screen: Back goes to Done)
+  drawHubMenu({ ...v, title: logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...(logo ? { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Done'], ['options', 'pause']], keys: dockFooter().replace('go to Undock', 'go to Done') } } : {}) })
+}
 
 export function drawHubMenu(v: HubMenuView): void {
   const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.rows.length, v.touch, s, !!v.speaker, v.safe), theme = THEMES.rpg, cx = lay.x + lay.w / 2
@@ -48,9 +58,14 @@ export function drawHubMenu(v: HubMenuView): void {
   else {
     drawInset(lay.status, theme, s * 0.6)
     lines.forEach((t, i) => {
-      const sroom = lay.status.w - 44 * s, tw2 = measure(t, 16 * s), size = tw2 > sroom ? 16 * s * sroom / tw2 : 16 * s
+      const sroom = lay.status.w - 44 * s - (v.preview ? lay.status.h : 0), tw2 = measure(t, 16 * s), size = tw2 > sroom ? 16 * s * sroom / tw2 : 16 * s
       drawUiText(t, lay.status.x + 22 * s, lay.status.y + 8 * s + 11 * s + (STATUS_LINES_DESKTOP - lines.length) * 11 * s + i * 22 * s, size, theme.inkInset, 'left')
     })
+  }
+  if (v.preview) { // on a cream disc at the status block's right end (touch: at the title's right), as it would sit on a sail
+    const d = v.touch ? lay.titleSize * 1.6 : lay.status.h - 12 * s, px = v.touch ? lay.x + lay.w - lay.pad - d / 2 : lay.status.x + lay.status.w - d / 2 - 8 * s, py = v.touch ? lay.titleY : lay.status.y + lay.status.h / 2
+    drawCircle(vec2(px, py), d, DISC, Math.max(2, d * 0.04), DISC_RIM, false, true)
+    drawTile(vec2(px, py), vec2(d * 0.86, d * 0.86), v.preview.tile, v.preview.color, 0, false, undefined, false, true)
   }
   const gap = (v.touch ? 1 : 2) * s
   menuRowRects(lay, v.rows.length).forEach((slot, i) => {
@@ -62,3 +77,4 @@ export function drawHubMenu(v: HubMenuView): void {
   if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
   else drawTextFooter(v.footer?.keys ?? dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }
+

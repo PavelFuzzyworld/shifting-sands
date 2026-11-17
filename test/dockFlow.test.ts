@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { dockFrame, lanePoint, planDocking, planEnd, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
 import { abortDock, canQueue, cinematic, interactOffer, kinematic, menuStep, newDock, savePose, startUndock, stepBars, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { dockAt } from '../src/sim/dockFlow.ts'
 import { villageRows } from '../src/sim/villageMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
 
@@ -199,6 +200,22 @@ describe('dock flow', () => {
 })
 
 type DockEvent2 = { type: string }
+
+describe('Q366: Back on the sail logo screen', () => {
+  it('goes to Done on the logo rows, and still to Undock on the village rows', () => {
+    const back = { move: 0 as const, select: false, back: true }
+    const logoInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false, logo: { icon: 'star', colour: 'teal', editing: true } }
+    const logoRows = villageRows(logoInfo), plain = villageRows({ ...logoInfo, logo: { ...logoInfo.logo, editing: false } })
+    const s = newDock()
+    dockAt(s, f, logoRows)
+    s.menu.sel = 0
+    stepDock(s, inp({ rows: logoRows, menu: back }))
+    expect(logoRows[s.menu.sel]!.id).toBe('logoDone')
+    s.menu.sel = 0
+    stepDock(s, inp({ rows: plain, menu: back }))
+    expect(plain[s.menu.sel]!.id).toBe('undock')
+  })
+})
 
 describe('interactOffer', () => {
   it('a traveller beats a dock beats bringing someone home, each with its too-fast variant', () => {

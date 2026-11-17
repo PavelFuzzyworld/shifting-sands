@@ -17,6 +17,7 @@ import { decodeTrails, encodeTrails, trailsKey, trailsKeyV1, TRAILS_PREFIXES } f
 import type { TrailChunk, Trails } from './sim/sandTrails.ts'
 import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './sim/waypoint.ts'
 import { TUNING } from './sim/tuning.ts'
+import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './sim/logos.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
 
@@ -382,6 +383,34 @@ export function saveEvents(seed: number, log: readonly LogEvent[]): boolean {
 export function clearEvents(seed: number): boolean {
   try {
     localStorage.removeItem(eventLogKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The player's sail logo of a world seed (Q366), or undefined when none was chosen (the caller then uses defaultPlayerLogo). */
+export function loadPlayerLogo(seed: number): Logo | undefined {
+  try {
+    return decodePlayerLogo(localStorage.getItem(playerLogoKey(seed)))
+  } catch {
+    return undefined
+  }
+}
+
+export function savePlayerLogo(seed: number, l: Logo): boolean {
+  try {
+    localStorage.setItem(playerLogoKey(seed), encodePlayerLogo(l))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Forgets the player's logo of a world seed (Reset everything). */
+export function clearPlayerLogo(seed: number): boolean {
+  try {
+    localStorage.removeItem(playerLogoKey(seed))
     return true
   } catch {
     return false

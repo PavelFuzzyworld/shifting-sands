@@ -1,8 +1,9 @@
 // The village menu shown while the ship lies at a dock (Q302): what a village offers, as plain data. Pure: no engine, no DOM. A minimal first version
 // (Q296 replaces the screen and these rows with the real village interaction); src/ui/villageMenu.ts draws it, src/sim/dockFlow.ts drives the selection.
 import { shoutText } from '../content/shout.ts'
+import { logoText } from '../content/logo.ts'
 
-export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock' | 'timber' | 'task' | 'deliver'
+export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock' | 'timber' | 'task' | 'deliver' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone'
 export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
@@ -27,7 +28,16 @@ export interface VillageInfo {
   moreDocks?: boolean
   /** Q343: the menu is the SHOUT form (no dock: the ship lies off the village, slot -1). */
   shout?: boolean
+  /** Q366: the player's sail logo (icon and colour ids, src/sim/logos.ts); `editing` = the menu shows the logo screen (Emblem, Colour, Done) instead. */
+  logo?: { icon: string; colour: string; editing: boolean }
 }
+
+/** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village rows. */
+export const logoRows = (l: { icon: string; colour: string }): VillageRow[] => [
+  { id: 'logoIcon', label: logoText('icon', l), enabled: true },
+  { id: 'logoColour', label: logoText('colour', l), enabled: true },
+  { id: 'logoDone', label: logoText('done'), enabled: true },
+]
 
 /** The menu rows, top to bottom. */
 export function villageRows(i: VillageInfo): VillageRow[] {
@@ -37,6 +47,7 @@ export function villageRows(i: VillageInfo): VillageRow[] {
     t.asked && t.aboard > 0 ? { id: 'deliver', label: shoutText('deliver', { n: t.aboard }), enabled: true } : { id: 'deliver', label: shoutText('deliverNone'), enabled: false, note: t.asked ? 'none aboard' : 'ask first' },
     { id: 'undock', label: shoutText('leave'), enabled: true },
   ]
+  if (i.logo?.editing) return logoRows(i.logo)
   const timber: VillageRow = t.wanted === 0 ? { id: 'timber', label: shoutText('loadNone'), enabled: false, note: t.asked ? shoutText('loadHere') : 'nobody needs it' } : t.aboard >= t.cap ? { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: false, note: 'hold full' } : { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: true }
   const usable = t.usable ?? t.aboard, wait = 'wait for them to land' // (a traveller walking ashore holds the menu, like Undock)
   const more: VillageRow[] = !i.moreDocks ? [] : !t.asked ? [{ id: 'task', label: shoutText('askMore'), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) }] : t.aboard > 0 ? [{ id: 'deliver', label: shoutText('deliverMore', { n: t.aboard }), enabled: usable > 0 && !i.landing, ...(i.landing ? { note: wait } : usable > 0 ? {} : { note: shoutText('loadHere') }) }] : [{ id: 'deliver', label: shoutText('askedMore'), enabled: false, note: shoutText('loadHere') }]
@@ -45,6 +56,7 @@ export function villageRows(i: VillageInfo): VillageRow[] {
     home,
     timber,
     ...more,
+    ...(i.logo ? [{ id: 'logo', label: logoText('row'), enabled: true } as VillageRow] : []),
     { id: 'trade', label: 'Trade', enabled: false, note: 'soon' },
     { id: 'talk', label: 'Talk', enabled: false, note: 'soon' },
     i.landing ? { id: 'undock', label: 'Undock', enabled: false, note: 'wait for them to land' } : { id: 'undock', label: 'Undock', enabled: true },
@@ -52,6 +64,7 @@ export function villageRows(i: VillageInfo): VillageRow[] {
 }
 
 export function statusLines(i: VillageInfo): string[] {
+  if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
   if (i.shout) return [shoutText('status'), `People: ${i.people}`, ...(i.timber ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])]
   const out = [`Dock ${i.slot + 1} of ${i.slots}`, `People: ${i.people}`, i.lost === 0 ? 'Nobody from here is lost' : `Home again: ${i.home} of ${i.lost} lost`, i.trading ? 'Trading' : 'No trade until everyone is home']
   if (i.goods !== undefined) out.push(`Goods in store: ${i.goods} (shipped ${i.shipped ?? 0})`)

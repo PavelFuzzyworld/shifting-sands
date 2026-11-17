@@ -195,7 +195,7 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
     }
     case 'docked': {
       pose = moorPose()
-      const r = menuStep(s.menu.sel, i.rows, i.menu)
+      const r = menuStep(s.menu.sel, i.rows, i.menu, i.rows.some((x) => x.id === 'logoDone') ? 'logoDone' : 'undock') // (Q366: on the logo screen Back goes to Done)
       s.menu.sel = r.sel
       if (r.choose !== undefined) ev.push({ type: 'row', row: i.rows[r.choose]!.id })
       else if (r.refused !== undefined) ev.push({ type: 'refused', row: i.rows[r.refused]!.id }) // a disabled row was chosen: the speaker shakes her head (Q327)

@@ -16,6 +16,12 @@ const FOREST = join(KENNEY, 'kenney_mini-forest_1.0')
 const PETS = join(KENNEY, 'kenney_cube-pets_1.0')
 const RPG = join(KENNEY, 'kenney_ui-pack-rpg-expansion')
 const UIKIT = join(KENNEY, 'kenney_ui-pack')
+const BOARD_ICONS = join(KENNEY, 'kenney_board-game-icons')
+const GAME_ICONS = join(KENNEY, 'kenney_game-icons')
+
+// Sail logos (Q366): white icons, tinted in the game. Keep in step with LOGO_ICONS in src/sim/logos.ts (test/logos.test.ts checks every file is here).
+const LOGO_BOARD = ['crown_a', 'shield', 'sword', 'bow', 'campfire', 'flag_triangle', 'structure_tower', 'structure_church', 'resource_wheat', 'resource_apple', 'resource_lumber', 'suit_hearts', 'suit_spades', 'suit_clubs', 'suit_diamonds', 'chess_knight', 'hourglass', 'pouch', 'flask_full', 'book_open']
+const LOGO_GAME = ['star', 'gear', 'trophy', 'target', 'musicOn']
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -198,6 +204,11 @@ for (const f of UI_KIT) {
 }
 copyFileSync(join(RPG, 'license.txt'), 'public/assets/licenses/kenney-ui-pack-rpg-expansion.txt')
 copyFileSync(join(UIKIT, 'License.txt'), 'public/assets/licenses/kenney-ui-pack.txt')
+mkdirSync('public/assets/logos', { recursive: true })
+for (const n of LOGO_BOARD) copyFileSync(join(BOARD_ICONS, 'PNG', 'Double (128px)', `${n}.png`), `public/assets/logos/${n}.png`)
+for (const n of LOGO_GAME) copyFileSync(join(GAME_ICONS, 'PNG', 'White', '2x', `${n}.png`), `public/assets/logos/${n}.png`)
+copyFileSync(join(BOARD_ICONS, 'License.txt'), 'public/assets/licenses/kenney-board-game-icons.txt')
+copyFileSync(join(GAME_ICONS, 'license.txt'), 'public/assets/licenses/kenney-game-icons.txt')
 
 writeFileSync('docs/art-provenance.md', `# Art provenance
 
@@ -269,6 +280,10 @@ ${UI_KIT.map((f) => `- ${f}.png`).join('\n')}
 Menu sounds, from \`kenney_ui-pack/Sounds/\` into \`public/assets/sounds/\` (played by \`src/audio/uiSounds.ts\` / \`engine.ts\`):
 
 ${UI_SOUNDS.map(([f, t]) => `- ${f}.ogg as ${t}.ogg (and ${t}.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)`).join('\n')}
+
+## Kenney Board Game Icons and Game Icons (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-board-game-icons.txt\`, \`public/assets/licenses/kenney-game-icons.txt\`.
+The sail logos (Q366, \`src/sim/logos.ts\`, \`src/render/logos.ts\`): white icons, tinted in the game, copied to \`public/assets/logos/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${LOGO_BOARD.length}): ${LOGO_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${LOGO_GAME.length}, 100 px): ${LOGO_GAME.join(', ')}.
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:

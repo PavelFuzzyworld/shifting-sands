@@ -4,7 +4,7 @@ import type { GroundKind, MarkKind } from '../sim/mapLegend.ts'
 
 export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   ship: 'Your ship (points where it heads)',
-  village: 'Village you have found (bigger house = bigger village)',
+  village: 'Village you have found (bigger house = bigger village; the disc beside it: its sail logo)',
   villageCount: 'Name 1/2: of its lost people, 1 is home',
   aboard: 'One of its people is on your ship',
   stranded: 'Stranded traveller: pick them up',
