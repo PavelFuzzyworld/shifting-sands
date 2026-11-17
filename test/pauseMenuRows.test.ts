@@ -14,10 +14,10 @@ const longest = [...SCENES].map((sc) => sc.name).sort((a, b) => b.length - a.len
 const LONG = 'INVERT VERTICAL LOOK' // the longest real label (desktop)
 
 describe('layoutRow (Q296 phase 6)', () => {
-  it('row kinds: switches are check boxes, Sound and Rumble have sliders, Reset is an action', () => {
+  it('row kinds: switches are check boxes, Sound and Rumble have sliders, Reset and Version are actions', () => {
     for (const i of ['invert', 'minimapNorth', 'tilt', 'fullscreen'] as const) expect(rowKind(i)).toBe('toggle')
     expect(rowKind('sound')).toBe('level'); expect(rowKind('strength')).toBe('level')
-    for (const i of ['resume', 'perfReport', 'reset'] as const) expect(rowKind(i)).toBe('action')
+    for (const i of ['resume', 'perfReport', 'channel', 'reset'] as const) expect(rowKind(i)).toBe('action')
     for (const i of ['lanterns', 'minimap', 'ao', 'quality', 'scene'] as const) expect(rowKind(i)).toBe('picker')
   })
   it('a picker has an arrow each side of the value, a toggle a check box, a level row a slider too', () => {
@@ -68,7 +68,7 @@ describe('layoutRow (Q296 phase 6)', () => {
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 0, 'playstation')).toBe('PlayStation')
     expect(menuValue('aboutPage', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 3)).toBe('4 / 4')
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(19)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(20)
   })
 })
 const s1 = (s: number): number => s

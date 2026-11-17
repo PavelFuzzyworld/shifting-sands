@@ -326,8 +326,7 @@ if (names.includes('now-playing')) { // the music's title on the pause screen an
     await page.waitForTimeout(700)
     await page.screenshot({ path: `screenshots/now-playing-${label}${tag}.png` })
     if (label === 'desktop' && !tag) {
-      const about = await page.evaluate(() => window.__spike.menuLast() - 1) // About is the row before Reset everything
-      await page.evaluate((i) => window.__spike.setMenu(i), about)
+      await page.evaluate(() => { window.__spike.setTab(4); window.__spike.setMenu(0) }) // the About tab's Page row (Q362 tabs; Q371 put the Version row before Reset everything)
       await page.keyboard.press('Enter')
       await page.waitForTimeout(500)
       await page.screenshot({ path: 'screenshots/about-desktop.png' })

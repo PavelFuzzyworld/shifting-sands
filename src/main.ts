@@ -92,11 +92,12 @@ import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgres
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { MENU_TABS, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
-import { drawPauseMenu, menuArrowAt } from './ui/pauseMenu.ts'
+import { THIS_CHANNEL, drawPauseMenu, menuArrowAt } from './ui/pauseMenu.ts'
 import { loadUi, saveUi } from './mapStore.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { createPerfPanel, type PerfPanel } from './ui/perfPanel.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
+import { channelUrl, otherChannel } from './sim/channel.ts'
 import { ABOUT_TEXT, SOURCE_URL, TRACKS, fillAbout } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
@@ -1630,7 +1631,7 @@ const uiNow = (): UiState | undefined => {
 const uiKey = (s: UiState | undefined): string => (s ? `${s.screen}:${s.tab ?? 0}:${s.sel}:${s.pausedBefore}` : '')
 const uiView = (s: UiState | undefined): string => (s?.screen === 'map' ? JSON.stringify([s.cx, s.cz, s.zoom, s.kx, s.kz]) : '')
 function uiSync(): void {
-  if (!uiRestored || SCENE) return
+  if (!uiRestored || SCENE || leavingCopy) return
   if (autoPaused && (!pause.paused || pause.map || menu.sel !== autoPausedSel || menu.tab !== 0)) autoPaused = false // resumed, or the user is using the menu: it is theirs now
   const s = uiNow(), now = performance.now(), key = uiKey(s), view = uiView(s)
   if (key === uiLast && !(view !== uiLastView && now - uiLastT > 1000)) return
@@ -2227,6 +2228,14 @@ function openSource(fromGesture = false): void {
   if (w) w.opener = null
   else { toast = touchWidgets() ? fillAbout(ABOUT_TEXT.blockedTouch, { url: SOURCE_URL }) : ABOUT_TEXT.padNote; toastT = 5 }
 }
+/** The Game tab's Version row, pressed twice (Q371): saves, then loads the other copy of the game in this tab (stable <-> upcoming). Both copies share this origin's saves. Same-tab navigation, so no pop-up blocker is involved (a pad press works too). */
+let leavingCopy = false // set by switchChannel: the page is about to go, nothing may write the open-screen record again (the hidden-tab handler would save 'paused')
+function switchChannel(): void {
+  saveMap()
+  uiForget() // the other copy shares this tab's sessionStorage: without this it would reopen paused on the same row index, which an older copy's Game tab maps to Reset everything
+  leavingCopy = true
+  location.assign(channelUrl(otherChannel(THIS_CHANNEL)))
+}
 /** A finger lifted (a user gesture; iOS Safari blocks window.open from the update tick): a tap on the About tab's Source code row opens the link right here. */
 function sourceGesture(x: number, y: number): void {
   if (!pause.paused || pause.map || !touchWidgets() || menu.tab !== MENU_TABS.indexOf('about')) return
@@ -2337,6 +2346,7 @@ function gameUpdateBody(): void {
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
     if (r.resetMap) resetEverything()
+    if (r.channel) switchChannel()
     if (r.resume) { togglePause(pause); tiltCalibrate(tilt) }
   } else if (act.togglePause) {
     togglePause(pause) // with the map open this closes the map and resumes

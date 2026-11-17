@@ -9,7 +9,7 @@
 //           Square / Circle = time of day back / forward, D-pad up (U) = cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (Q294), D-pad down (H) = cycle the dust live / 0 / 0.5 / 1 (Q235; the D-pad does not zoom in debug mode), Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   Esc (Pavel, 2026-11-15) is the second pause key and the 'step back' key: play / debug / the docking scene it pauses (like P), in the pause menu it resumes, on the map it closes the map, in the village menu it goes to Undock (like Backspace; P / Options still pause there), in the report panel the panel's own handler closes it. It never skips a docking scene (Backspace / Circle do).
 //   menu  : the pause menu (Options / P / Esc, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
-//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything confirm; Options / P always resume).
+//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything / Version confirm; Options / P always resume).
 //           Q362 tabs (Game, Sound, Controls, Display, About): R1 / E / Tab = next tab, L1 / Q / Shift+Tab = previous (wrapping), a click or tap on the tab strip opens one.
 //           L1 is a plain press = previous tab: "l1 is a debug button during play, not during menus" (Pavel, 2026-11-16), so L1 / ` held mean nothing in the pause menu.
 //   report: the performance report panel (opened from the pause menu's Send performance report row; src/ui/perfPanel.ts): Cross = Email report (clicks the link; the browser may refuse a pad press, the panel then says to tap or click it), Square = Copy report,
@@ -37,7 +37,7 @@ export type Ctl =
   | 'escape'       // pressed: Esc (Pavel, 2026-11-15): pause in play / debug / the docking scene, resume in the pause menu, close the map, Backspace in the village menu (go to Undock); the report panel reads its own Esc
   | 'controls'     // pressed: C, the touch "?" button (show / hide the controls panel)
   | 'triangle'     // pressed: Triangle (the controls panel in play mode)
-  | 'circle'       // pressed: Circle (the pause menu: resume / cancel a pending Reset everything)
+  | 'circle'       // pressed: Circle (the pause menu: resume / cancel a pending Reset everything or Version confirm)
   | 'northUp'      // pressed: Z (minimap north up / heading up; play mode only; the pad has the pause-menu row only since Q346)
   | 'waypoint'     // pressed: Cross, Enter, Space, the touch WP button (the map screen only: set a waypoint at the cursor, or remove the one under it)
   | 'legend'        // pressed: Triangle, L, the touch LEGEND button (the map screen only: cycles the legend off -> marks -> ground colours)

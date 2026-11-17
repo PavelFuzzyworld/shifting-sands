@@ -5,7 +5,8 @@ import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { ABOUT_PAGE_COUNT, MENU_TABS, aboutTextRect, menuLayout, menuPanel, menuRow, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
-import { DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES } from '../content/menu.ts'
+import { CHANNEL_TEXT, DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES } from '../content/menu.ts'
+import { channelOf, otherChannel, type Channel } from '../sim/channel.ts'
 import { ABOUT_PAGES, ABOUT_TEXT, fillAbout } from '../content/about.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
@@ -14,6 +15,8 @@ import type { Settings } from '../settings.ts'
 import { qualityLabel } from '../sim/quality.ts'
 import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawTextLines, drawUiText, measure, THEMES } from './kit.ts'
 import { sliderPieces, wrapText } from '../sim/uiKit.ts'
+/** This copy of the game (Q371): stable, upcoming (-next) or a dev build, from the build's base path. */
+export const THIS_CHANNEL: Channel = channelOf(import.meta.env.BASE_URL)
 
 const kit = THEMES.kit
 /** The panel behind the rows: the kit's white input box tinted slate grey, so the white rows stand out on it; the footer text on it is white. */
@@ -47,15 +50,15 @@ export interface MenuView {
   audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, reset: 'Reset everything' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, reset: 'Reset' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset' }
 export const menuLabel = (item: MenuItem, compact = false): string => (compact ? COMPACT_LABEL : LABEL)[item]
 /** A scene name shortened for a narrow column ('trade-ship-blocked' -> 'trade-ship-b..'). */
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
 
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
-export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running', panel: PanelMode = 'auto', page = 0, device: DeviceMode = 'connected'): string {
+export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running', panel: PanelMode = 'auto', page = 0, device: DeviceMode = 'connected', channel: Channel = THIS_CHANNEL): string {
   switch (item) {
     case 'resume': return ''
     case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
@@ -74,6 +77,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'tilt': return s.tiltSteering ? 'On' : 'Off'
     case 'fullscreen': return fullscreen ? 'On' : 'Off'
     case 'scene': return scene === undefined ? (compact ? 'free' : 'free sailing') : compact ? shortName(scene) : scene
+    case 'channel': return confirming ? (compact ? CHANNEL_TEXT.confirmCompact : CHANNEL_TEXT.confirm).replace('{other}', CHANNEL_TEXT[otherChannel(channel)]) : CHANNEL_TEXT[channel]
     case 'reset': return confirming ? 'Press again' : ''
   }
 }
@@ -151,7 +155,7 @@ export function drawPauseMenu(v: MenuView): void {
   drawPanel(panel, kit, ps, PANEL_TINT)
   drawTabStrip(v, lay, touch)
   v.items.forEach((item, i) => {
-    const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = item === 'reset' && v.menu.confirming
+    const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = (item === 'reset' || item === 'channel') && v.menu.confirming
     const gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
     const sprite = confirming ? kit.rowPressed : sel ? kit.rowFocus : kit.panel
     drawNine(sprite, rect, rect.h / 64)

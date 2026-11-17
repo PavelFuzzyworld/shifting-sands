@@ -49,7 +49,7 @@ export function menuSound(
   if ((after.device ?? 'connected') !== (before.device ?? 'connected')) return 'move' // the Controller shown row
   if ((after.page ?? 0) !== (before.page ?? 0)) return 'move' // the About tab's Page row
   if (r.scene !== 0) return 'move'
-  if (r.resetMap || r.report || r.source || (after.confirming && !before.confirming)) return 'select'
+  if (r.resetMap || r.report || r.source || r.channel || (after.confirming && !before.confirming)) return 'select'
   if (ticked || after.sel !== before.sel) return 'move'
   return null
 }

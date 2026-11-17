@@ -4,11 +4,11 @@
 import type { Rect } from './uiKit.ts'
 import type { MenuItem } from './pauseMenu.ts'
 
-/** action = a label only (Reset shows its "Press again" note at the right); toggle = a check box; picker = arrows round the value; level = a picker with a slider (Sound, Rumble). */
+/** action = a label only (Reset shows its "Press again" note at the right; Version its copy's name, then the confirm note); toggle = a check box; picker = arrows round the value; level = a picker with a slider (Sound, Rumble). */
 export type RowKind = 'action' | 'toggle' | 'picker' | 'level'
 export function rowKind(item: MenuItem): RowKind {
   switch (item) {
-    case 'resume': case 'perfReport': case 'source': case 'reset': return 'action'
+    case 'resume': case 'perfReport': case 'source': case 'channel': case 'reset': return 'action'
     case 'invert': case 'minimapNorth': case 'tilt': case 'fullscreen': return 'toggle'
     case 'sound': case 'music': case 'strength': return 'level'
     default: return 'picker'

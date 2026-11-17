@@ -956,3 +956,13 @@ Pavel: "when the game is paused, please put the title of the current piece in th
 - Which vessels: only those with sails. Traders, tugs, tow boats, liners and the train runners have none (no logo for now; a hull flag or funnel mark would be a new decision). The ghost ship carries none (unaffiliated, like pirates). The menu: choose steps forward through the allowed list (the menu has no left/right input); Back goes to Done (menuStep's back row is 'logoDone' on that screen).
 - Not done yet: the Shifting Island and its flags (the island is not built); the player ship's own small flags (flag-a/b/c) keep the model's colours.
 
+
+## Q371: stable / upcoming switch (Pavel, 2026-11-17)
+- Request: "add a menu item that will allow a user to switch between 'stable' version and 'upcoming' (-next) version".
+- **Where**: a Version row on the pause menu's Game tab (before Reset everything), not About: it is an action, and the About tab's panel height is already set by its text slots.
+- **Which copy am I**: the build's base path (`import.meta.env.BASE_URL`, set by fw deploy: `--as shifting-sands-next` builds /shifting-sands-next/, tag deploys build /shifting-sands/); anything else (dev server, itch build) is "Dev build" and switches to Upcoming. No build flag or env var to forget.
+- **Press twice** (the Reset everything confirm): it leaves the page, so a stray press must not. It navigates in the SAME tab (`location.assign`, after `saveMap`), so no pop-up blocker, and a pad press works.
+- **Saves are shared** (same origin apps.fuzzyworld.net, localStorage keys are not per path): progress comes along both ways. Risk: a save written by a newer upcoming build read by an older stable one; the parsers already fall back on junk / unknown values. If that ever bites, per-channel save keys are the fix (Pavel's call).
+- **The other copy opens unpaused**: both copies share the tab's sessionStorage, so the Q313 open-screen record is cleared (`uiForget`, and `leavingCopy` stops the hidden-tab handler rewriting it) before leaving; restoring it would put an OLDER copy (no Version row) on Reset everything at the same row index.
+- **Known limits**: one-way until a stable release has the row; an installed home-screen app (manifest scope ./) leaves its scope; a dev build is another origin, its saves do not come along.
+- On the itch.io build the row would say Dev build and point at the web copy; revisit at itch time (hide it there).
