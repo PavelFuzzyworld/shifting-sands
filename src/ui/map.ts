@@ -181,7 +181,7 @@ export function drawWorldMap(a: MapArgs): void {
     drawTextScreen('200 m', vec2(w - 40 - bar / 2, h - 70), 18, WHITE, 3, BLACK, 'center')
   }
   const pct = Math.round(100 * exploredCount(ex) / (ex.n * ex.n))
-  drawTextScreen('WORLD MAP', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
+  drawTextScreen('World map', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
   drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
   drawTextScreen(`villages found ${a.villages.filter((v) => v.known).length} / ${a.villages.length}`, vec2(24, 146), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
   const foot = (a.closeRect ? TOUCH_MAP_FOOTER : mapFooter(a.padConnected)).split('\n')
@@ -218,8 +218,8 @@ function drawLegend(a: MapArgs, L: ReturnType<typeof legendLayout>, o: NonNullab
   drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w + 2, r.h + 2), new Color(1, 1, 1, 0.5), 0, false, true)
   drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), new Color(0.03, 0.04, 0.06, 0.82), 0, false, true)
   const hs = (short ? 14 : 18) * L.scale, ts = (short ? 12 : 16) * L.scale
-  drawTextScreen(o.page === 'marks' ? 'LEGEND: marks (1 of 2)' : 'LEGEND: ground colours (2 of 2)', vec2(r.x + 10, r.y + L.header / 2), hs, WHITE, 3, BLACK, 'left')
-  const btn = a.closeRect ? 'LEGEND button' : a.padConnected ? 'Triangle' : 'L'
+  drawTextScreen(o.page === 'marks' ? 'Legend: marks (1 of 2)' : 'Legend: ground colours (2 of 2)', vec2(r.x + 10, r.y + L.header / 2), hs, WHITE, 3, BLACK, 'left')
+  const btn = a.closeRect ? 'Legend button' : a.padConnected ? 'Triangle' : 'L'
   drawTextScreen(`${btn}: next page, then hide`, vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(1, 1, 1, 0.8), 2, BLACK, 'left')
   const colX0 = r.x + 8
   rows.forEach((e, i) => {

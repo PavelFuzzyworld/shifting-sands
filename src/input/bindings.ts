@@ -186,7 +186,7 @@ export const KEY_MAP_CONTROLS: readonly MapControl[] = [
   { keys: 'L', label: 'legend' },
 ]
 /** The map screen's footer in touch mode (no key or pad names). */
-export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close   LEGEND: what the marks mean\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
+export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close   Legend: what the marks mean\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
 /** The footer of the map screen (lines joined by a newline: the hints are many, so they are split over two lines). */
 export const mapFooter = (pad: boolean): string => {
   const parts = (pad ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS).map((c) => `${c.keys}: ${c.label}`), half = Math.ceil(parts.length / 2)
@@ -236,19 +236,19 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
   { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap the left half down to Off) and settings (tap a row; left / right half of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
-  { action: 'openQuests', gesture: 'QUEST button, top right row', label: 'Quests: the list of what to do next (timber jobs, lost travellers); the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
+  { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Quests: the list of what to do next (timber jobs, lost travellers); the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a row of the Quests menu', label: 'Quests menu: tap a quest = waypoint there (again: remove it); Close closes it', short: '', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
-  { action: 'interact', gesture: 'ABOARD / HOME / SHOUT button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (ABOARD), bring one home at their village pier where no dock is free (HOME; stop close first), or shout to a village with no dock (SHOUT: its timber job)', short: 'Aboard / dock / train / home / shout', target: 'interact', works: true },
-  { action: 'dockHold', gesture: 'HOLD the DOCK / TRAIN button above the lever (DOCK: only near a free dock of a found village, slow; TRAIN: only beside a car of a train, matching its speed and heading)', label: 'Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
-  { action: 'skipCinematic', gesture: 'SKIP button, top right, while docking or leaving', label: 'Skip the docking / coming alongside / leaving scene', short: '', target: 'map', works: true },
+  { action: 'interact', gesture: 'Aboard / Home / Shout button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or shout to a village with no dock (Shout: its timber job)', short: 'Aboard / dock / train / home / shout', target: 'interact', works: true },
+  { action: 'dockHold', gesture: 'Hold the Dock / Train button above the lever (Dock: only near a free dock of a found village, slow; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
+  { action: 'skipCinematic', gesture: 'Skip button, top right, while docking or leaving', label: 'Skip the docking / coming alongside / leaving scene', short: '', target: 'map', works: true },
   { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves)', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
-  { action: 'cycleLegend', gesture: 'LEGEND button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },
+  { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },
   { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },

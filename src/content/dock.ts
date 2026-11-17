@@ -15,7 +15,7 @@ export const DOCK_TEXT: Record<DockTextId, string> = {
 
 /** The text of `id` with `{village}` / `{n}` / `{count}` filled (a missing village drops " at {village}"). */
 /** The words on the touch interact button (one button, five jobs (SHOUT: Q343); Q304 placeholders like the rest): by what Interact would do. */
-export const TOUCH_LABEL = { board: 'ABOARD', dock: 'DOCK', land: 'HOME', train: 'TRAIN', shout: 'SHOUT' } as const
+export const TOUCH_LABEL = { board: 'Aboard', dock: 'Dock', land: 'Home', train: 'Train', shout: 'Shout' } as const
 export const touchLabel = (kind: keyof typeof TOUCH_LABEL | undefined): string => TOUCH_LABEL[kind ?? 'board']
 
 export function dockText(id: DockTextId, v: { village?: string; n?: number; count?: number } = {}): string {

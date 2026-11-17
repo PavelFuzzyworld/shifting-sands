@@ -20,16 +20,16 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
   if (id === 'pause') {
     for (const dx of [-0.11, 0.11]) drawRect(vec2(cx + dx * r.w, cy), vec2(0.1 * r.w, 0.34 * r.h), ink, 0, false, true)
-  } else if (id === 'map') label('MAP', 0.26)
+  } else if (id === 'map') label('Map', 0.26)
   else if (id === 'mapClose') label('X', 0.46)
   else if (id === 'waypoint') label('WP', 0.34)
-  else if (id === 'legend') label('LEGEND', 0.2)
-  else if (id === 'quests') label('QUEST', 0.2)
-  else if (id === 'resetCamera') label('CAM', 0.26)
-  else if (id === 'lanterns') { label('LAMP', 0.24, -0.1 * r.h); label(st.lanterns.toUpperCase(), 0.2, 0.2 * r.h) }
+  else if (id === 'legend') label('Legend', 0.2)
+  else if (id === 'quests') label('Quest', 0.2)
+  else if (id === 'resetCamera') label('Cam', 0.26)
+  else if (id === 'lanterns') { label('Lamp', 0.24, -0.1 * r.h); label(st.lanterns[0]!.toUpperCase() + st.lanterns.slice(1), 0.2, 0.2 * r.h) }
   else if (id === 'help') label('?', 0.5)
-  else if (id === 'interact') label(st.interactLabel ?? 'ABOARD', 0.2)
-  else if (id === 'skip') label('SKIP', 0.26)
+  else if (id === 'interact') label(st.interactLabel ?? 'Aboard', 0.2)
+  else if (id === 'skip') label('Skip', 0.26)
 }
 
 export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, throttle: number, brake: number, st: TouchState2, help: boolean): void {
@@ -55,8 +55,8 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   drawRect(vec2(L.x + L.w / 2, (L.y + notch) / 2), vec2(L.w * 0.2, notch - L.y), new Color(1, 1, 1, 0.18), 0, false, true)
   drawRect(vec2(L.x + L.w / 2, notch), vec2(L.w, 3 * k), new Color(1, 1, 1, 0.7), 0, false, true)
   drawRect(vec2(L.x + L.w / 2, (notch + L.y + L.h) / 2), vec2(L.w * 0.2, L.y + L.h - notch), new Color(1, 0.4, 0.3, 0.22), 0, false, true)
-  drawTextScreen('GO', vec2(L.x + L.w / 2, L.y + 14 * k), 15 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
-  drawTextScreen('BRAKE', vec2(L.x + L.w / 2, L.y + L.h - 12 * k), 12 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
+  drawTextScreen('Go', vec2(L.x + L.w / 2, L.y + 14 * k), 15 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
+  drawTextScreen('Brake', vec2(L.x + L.w / 2, L.y + L.h - 12 * k), 12 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
   const ty = brake > 0 ? notch + brake * (L.y + L.h - notch) : notch - throttle * (notch - L.y)
   const thumb = brake > 0 ? new Color(1, 0.45, 0.35, 0.95) : new Color(1, 0.85, 0.3, 0.95)
   drawRect(vec2(L.x + L.w / 2, ty), vec2(L.w * 0.92, 16 * k), thumb, 0, false, true)
@@ -67,7 +67,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
     const dx = Math.max(-R, Math.min(R, v.steerKnob.x - v.steerOrigin.x))
     drawCircle(vec2(v.steerOrigin.x + dx, v.steerOrigin.y), R * 0.8, new Color(1, 1, 1, 0.55), 0, BLACK, false, true)
   }
-  if (st.tilt) drawTextScreen('TILT', vec2(l.steerZone.x + 30 * k, l.safe.y + l.safe.h - 14 * k), 12 * k, new Color(1, 0.85, 0.3, 0.8), 2 * k, BLACK, 'left') // reminder that the phone steers too
+  if (st.tilt) drawTextScreen('Tilt', vec2(l.steerZone.x + 30 * k, l.safe.y + l.safe.h - 14 * k), 12 * k, new Color(1, 0.85, 0.3, 0.8), 2 * k, BLACK, 'left') // reminder that the phone steers too
   if (help) { // the "?" help: the steer area outlined, a label next to every widget and gesture
     const z = l.steerZone
     drawRect(vec2(z.x + z.w / 2, z.y + z.h / 2), vec2(z.w, z.h), new Color(1, 1, 1, 0.06), 0, false, true)

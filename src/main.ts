@@ -147,7 +147,6 @@ import { padFamilyOf } from './input/padLayouts.ts'
 import { questsFooter, type PadSlot } from './input/bindings.ts'
 import { PAD_BUTTON, PHYSICAL, decide, triggerValue, type Actions, type Ctl, type Frame } from './input/controlMode.ts'
 import { glyphUrls, padGlyphId } from './ui/glyphs.ts'
-import { loadUiFont } from './ui/fonts.ts'
 import { uiSpriteUrls } from './ui/uiSprites.ts'
 import { preloadPortrait } from './ui/portrait.ts'
 import { consumeTouch, menuSafe, newTouch, releaseAll, setTouchMode, touchHud, touchView, type TouchOut } from './input/touch.ts'
@@ -1617,7 +1616,6 @@ function stepScene(dir: number): void {
 }
 
 async function gameInit(): Promise<void> {
-  void loadUiFont(import.meta.env.BASE_URL) // the menu font (Kenney Future); menus draw in arial until it has loaded
   setGamepadDirectionEmulateStick(false) // the D-pad zooms; it must not replace the left stick
   setTouchInputEnable(false) // LittleJS would turn touches into mouse input and pinch into the wheel: src/input/touch.ts does the touch controls
   tiltDom = installTilt(tilt, () => TUNING.touch.tiltMinPlane)

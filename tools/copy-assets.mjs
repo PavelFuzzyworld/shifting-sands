@@ -170,7 +170,6 @@ const UI_KIT = [
   'Grey/arrow_basic_w_small', 'Grey/arrow_basic_e_small', 'Grey/check_square_grey_checkmark', 'Grey/check_square_grey', 'Grey/slide_horizontal_grey',
   'Blue/slide_horizontal_color', 'Blue/slide_hangle', 'Extra/divider',
 ]
-const UI_FONTS = ['Kenney Future.ttf']
 // Menu sounds (Q296 phase 6): Kenney UI Pack Sounds/<from>.ogg -> public/assets/sounds/<to>.ogg (src/audio/uiSounds.ts names them).
 const UI_SOUNDS = [['tap-a', 'ui-move'], ['click-a', 'ui-select'], ['click-b', 'ui-back'], ['switch-a', 'ui-toggle']]
 mkdirSync('public/assets/sounds', { recursive: true })
@@ -185,7 +184,6 @@ for (const [from, to] of UI_SOUNDS) {
 }
 mkdirSync('public/assets/ui-rpg', { recursive: true })
 mkdirSync('public/assets/ui-kit', { recursive: true })
-mkdirSync('public/assets/fonts', { recursive: true })
 for (const f of RPG_UI) {
   const from = join(RPG, 'PNG', `${f}.png`)
   if (!existsSync(from)) throw new Error(`missing ${from}`)
@@ -197,11 +195,6 @@ for (const f of UI_KIT) {
   const from = join(UIKIT, 'PNG', c, 'Default', `${n}.png`)
   if (!existsSync(from)) throw new Error(`missing ${from}`)
   copyFileSync(from, `public/assets/ui-kit/${kitName(f)}.png`)
-}
-for (const f of UI_FONTS) {
-  const from = join(UIKIT, 'Font', f)
-  if (!existsSync(from)) throw new Error(`missing ${from}`)
-  copyFileSync(from, `public/assets/fonts/${f}`)
 }
 copyFileSync(join(RPG, 'license.txt'), 'public/assets/licenses/kenney-ui-pack-rpg-expansion.txt')
 copyFileSync(join(UIKIT, 'License.txt'), 'public/assets/licenses/kenney-ui-pack.txt')
@@ -269,7 +262,7 @@ ${RPG_UI.map((f) => `- ${f}.png`).join('\n')}
 
 ## Kenney UI Pack (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-ui-pack.txt\`.
-Source: \`kenney_ui-pack/PNG/<Colour>/Default/\`, each copied as \`ui-kit/<colour>-<name>.png\` (the second menu theme, Q296), plus the font \`Kenney Future.ttf\` in \`public/assets/fonts/\` (used for menu text only). Files used (${UI_KIT.length}):
+Source: \`kenney_ui-pack/PNG/<Colour>/Default/\`, each copied as \`ui-kit/<colour>-<name>.png\` (the second menu theme, Q296). (Its font Kenney Future was the menu font until 2026-11-16; it has capitals only and is no longer shipped.) Files used (${UI_KIT.length}):
 
 ${UI_KIT.map((f) => `- ${f}.png`).join('\n')}
 

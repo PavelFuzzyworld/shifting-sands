@@ -51,6 +51,6 @@ export function drawSpeaker(v: SpeakerView, lay: PortraitLayout, s: number, touc
   if (tile) drawTile(vec2(Math.round(i.x + i.w / 2), Math.round(i.y + i.h / 2)), vec2(Math.round(i.w), Math.round(i.h)), tile, WHITE, 0, false, undefined, false, true)
   const p = lay.plate, room = p.w - 4 * s, ts = (touch ? 11 : 13) * s, ns = (touch ? 13 : 16) * s
   const fit = (text: string, size: number): number => { const w = measure(text, size); return w > room ? size * room / w : size }
-  drawUiText(v.title.toUpperCase(), p.x + p.w / 2, p.y + p.h * 0.28, fit(v.title.toUpperCase(), ts), theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline)
+  drawUiText(v.title, p.x + p.w / 2, p.y + p.h * 0.28, fit(v.title, ts), theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline)
   drawUiText(v.name, p.x + p.w / 2, p.y + p.h * 0.72, fit(v.name, ns), theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline)
 }

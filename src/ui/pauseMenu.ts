@@ -1,5 +1,5 @@
 // The pause menu (M2 slice 6), drawn over the dimmed game, reskinned with the UI toolkit's `kit` theme (Q296 phase 6): a slate-grey panel with a blue title bar,
-// white input rows, the focused row yellow (Reset's confirm red), arrows round a value, a check box for on / off, a slider fill for Sound, Music and Rumble, the Kenney Future font.
+// white input rows, the focused row yellow (Reset's confirm red), arrows round a value, a check box for on / off, a slider fill for Sound, Music and Rumble, the device's UI font (src/ui/fonts.ts).
 // Rows and the selection come from src/sim/pauseMenu.ts, the inside of a row from src/sim/pauseMenuRows.ts (text shrinks to fit). Scales with the screen (laid out for 1280 x 720).
 import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
@@ -96,7 +96,7 @@ export function drawPauseMenu(v: MenuView): void {
   if (!touch) { // the blue title bar
     const bar = { x: W / 2 - 150 * s, y: 18 * s, w: 300 * s, h: 40 * s }
     drawNine(kit.row, bar, bar.h / 64)
-    drawUiText('PAUSED', W / 2, bar.y + bar.h * 0.43, Math.min(26 * s, bar.w * 0.7 / Math.max(1, measure('PAUSED', 1))), WHITE, 'center', Math.max(2, 3 * s), kit.outline)
+    drawUiText('Paused', W / 2, bar.y + bar.h * 0.43, Math.min(26 * s, bar.w * 0.7 / Math.max(1, measure('Paused', 1))), WHITE, 'center', Math.max(2, 3 * s), kit.outline)
   }
   v.items.forEach((item, i) => {
     const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = item === 'reset' && v.menu.confirming

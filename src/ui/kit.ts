@@ -130,7 +130,7 @@ export function measure(text: string, size: number): number {
 }
 let lastFont = '', lastSize = NaN, lastMap: Map<string, number> | undefined
 
-/** Menu text: the Kenney Future font, an outline for light text on dark (lineWidth 0 for none). */
+/** Menu text: the menu font (the device's UI font, src/ui/fonts.ts), an outline for light text on dark (lineWidth 0 for none). */
 export function drawUiText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK): void {
   drawTextScreen(text, vec2(x, y), size, color, outline, outlineColor, align, uiFont())
 }

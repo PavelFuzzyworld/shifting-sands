@@ -72,7 +72,7 @@ describe('controls table', () => {
     expect(key).toMatch(/Delete.*clear waypoint/i)
     expect(TOUCH_MAP_FOOTER).toMatch(/tap.*cursor/i)
     expect(TOUCH_MAP_FOOTER).toMatch(/WP/)
-    expect(TOUCH_MAP_FOOTER).toMatch(/LEGEND/)
+    expect(TOUCH_MAP_FOOTER).toMatch(/Legend/)
     expect(pad).toMatch(/Triangle.*legend/i)
     expect(key).toMatch(/L legend/)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'cycleLegend')?.works).toBe(true)
