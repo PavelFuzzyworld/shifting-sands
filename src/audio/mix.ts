@@ -66,6 +66,12 @@ export function masterGain(s: { soundOn: boolean; soundVolume: number }, paused:
   return TUNING.audio.master * (clamp01(s.soundVolume / 100)) ** 2
 }
 
+/** The playlist (Q350 first step): the track after `cur` in `order`, wrapping round to the first; the first when `cur` is null or not in the list. */
+export function nextTrack(order: readonly string[], cur: string | null): string {
+  const i = cur === null ? -1 : order.indexOf(cur)
+  return order[(i + 1) % order.length] ?? cur ?? '' // ('' only for an empty list)
+}
+
 /** The music bus gain (Q333): 0 when Music is off or the tab is hidden, else TUNING.audio.music x (volume / 100)^2. Independent of the Sound setting, and unlike the
  *  world's master it stays up while the game is paused and while the map is open (Pavel, 2026-11-16). */
 export function musicGain(s: { musicOn: boolean; musicVolume: number }, hidden: boolean): number {

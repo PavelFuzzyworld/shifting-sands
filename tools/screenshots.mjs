@@ -231,6 +231,9 @@ if (names.includes('now-playing')) { // the music's title on the pause screen an
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
     page.on('pageerror', (e) => errors.push(e.message))
     await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    // SHOT_TRACK=<stem>: the playlist starts on that piece instead (the first track's file name is swapped as the <audio> element loads it), to see a longer title
+    if (process.env.SHOT_TRACK) await page.addInitScript((stem) => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src'); Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...d, set(v) { d.set.call(this, String(v).replace(/reverie\.(ogg|m4a)$/, `${stem}.$1`)) } }) }, process.env.SHOT_TRACK)
+    const tag = process.env.SHOT_TRACK ? `-${process.env.SHOT_TRACK}` : ''
     await page.goto(`${base}?shots${query}`)
     await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
     await page.evaluate(() => window.__spike.advance(1))
@@ -238,8 +241,8 @@ if (names.includes('now-playing')) { // the music's title on the pause screen an
     await page.waitForTimeout(1500)
     await page.keyboard.press('KeyP')
     await page.waitForTimeout(700)
-    await page.screenshot({ path: `screenshots/now-playing-${label}.png` })
-    if (label === 'desktop') {
+    await page.screenshot({ path: `screenshots/now-playing-${label}${tag}.png` })
+    if (label === 'desktop' && !tag) {
       const about = await page.evaluate(() => window.__spike.menuLast() - 1) // About is the row before Reset everything
       await page.evaluate((i) => window.__spike.setMenu(i), about)
       await page.keyboard.press('Enter')

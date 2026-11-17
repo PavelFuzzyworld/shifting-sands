@@ -1,0 +1,17 @@
+Music: public/assets/music/beethoven-sonata17-adagio.ogg and .m4a (Shifting Sands, Q350 first step)
+
+Composition: Ludwig van Beethoven, Piano Sonata No. 17 in D minor, Op. 31 No. 2, 2nd movement (Adagio), solo piano.
+Public domain (the composer died in 1827).
+
+Score: Mutopia Project, "Sonata No. 17 (2nd Movement: Adagio)", Mutopia-2016/11/08-1510
+(https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1510), typeset in LilyPond by Stelios Samelis from the
+Breitkopf & Hartel edition (1862-1865), "Placed in the public domain by the typesetter". Kept in the repo as
+tools/music/scores/mutopia-1510-beethoven-sonata17-adagio.ly and the MIDI made from it, mutopia-1510-beethoven-sonata17-adagio.mid.
+Rendered from that MIDI as it is (tempo quarter = 40, its dynamics; no pedal added).
+
+Sound: FreePats "Upright Piano KW" soundfont, SF2 version 2022-02-21
+(https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), CC0 1.0 (public domain dedication):
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Rendering: tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed;
+one fixed gain to a -2 dB peak).

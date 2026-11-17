@@ -30,7 +30,7 @@ export interface Settings {
   soundOn: boolean
   /** Sound volume in percent, 0..100 in steps of 10 (default 60; the master gain follows (v / 100)^2). */
   soundVolume: number
-  /** Music on (Q333: the soundtrack, Debussy's Reverie on loop); independent of Sound, and it keeps playing while paused or on the map. Old saved data has none and gets on. */
+  /** Music on (Q333, Q350: the soundtrack, a playlist of pieces, src/content/about.ts TRACKS); independent of Sound, and it keeps playing while paused or on the map. Old saved data has none and gets on. */
   musicOn: boolean
   /** Music volume in percent, 0..100 in steps of 10 (default 50; the music gain follows (v / 100)^2). */
   musicVolume: number

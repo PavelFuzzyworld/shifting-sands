@@ -1358,7 +1358,7 @@ let feelT = 0 // always runs (even frozen): the rumble cooldowns and the player'
 const hitState = { lastT: -1 }
 const crunchState = { lastT: -1 }
 /** Audio v1 (Q195, src/audio/): procedural WebAudio, created on the first user gesture (unlockAudio). thumpState / soundCrunchState are the sound's own cooldowns (the rumble's are separate). */
-const audio = createAudio(import.meta.env.BASE_URL)
+const audio = createAudio(import.meta.env.BASE_URL, Object.keys(TRACKS)) // the playlist, in TRACKS order (Q350 first step)
 const uiSoundSt = newUiSoundState()
 const uiPlay = (k: UiSound | null): void => { if (k) { const c = uiSoundFor(k, performance.now() / 1000, uiSoundSt); if (c) audio.ui(c) } } // menu clips (src/audio/uiSounds.ts): throttled, silent when Sound is off
 const thumpState = { lastT: -1 }, soundCrunchState = { lastT: -1 }

@@ -2,7 +2,7 @@
 // crunches are one-shot nodes; only the menu clicks (Q296) are files (Kenney UI Pack .ogg, src/audio/uiSounds.ts), and the music (Q333, an <audio> element on its own bus). The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
 // first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
 import { TUNING } from '../sim/tuning.ts'
-import type { AudioMix, ThumpEvent } from './mix.ts'
+import { nextTrack, type AudioMix, type ThumpEvent } from './mix.ts'
 import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
 
 export type AudioState = 'locked' | 'running' | 'off'
@@ -35,7 +35,10 @@ interface Voices {
   train: { gain: GainNode; filter: BiquadFilterNode }
 }
 
-export function createAudio(base = './'): AudioOut {
+/** The file stem of a music URL ('…/assets/music/reverie.ogg' -> 'reverie'), or null. */
+const stemOf = (src: string): string | null => /([\w-]+)\.(ogg|m4a)$/.exec(src)?.[1] ?? null
+
+export function createAudio(base = './', playlist: readonly string[] = ['reverie']): AudioOut {
   let ctx: AudioContext | undefined
   let master: GainNode | undefined
   let noise: AudioBuffer | undefined
@@ -104,22 +107,28 @@ export function createAudio(base = './'): AudioOut {
     }
   }
 
-  /** The soundtrack (Q333, public/assets/music/): streamed by an <audio> element (a 4-minute piece decoded into a buffer would take ~85 MB) looping straight through, fed into
-   *  the music bus. Ogg Opus where the browser can play it, else (or when the .ogg fails) the AAC .m4a (older iOS Safari). First played inside the unlocking gesture (iOS
+  /** The soundtrack (Q333, public/assets/music/): streamed by an <audio> element (decoded into buffers, the 4 and 8 minute pieces would take ~85 and ~165 MB) fed into
+   *  the music bus, one piece after another (`playlist`, the order of TRACKS in src/content/about.ts). Ogg Opus where the browser can play it, else (or when the .ogg fails) the AAC .m4a (older iOS Safari). First played inside the unlocking gesture (iOS
    *  refuses play() outside one); after that it is paused while Music is off (no Now Playing entry, no hold on a phone's audio session) and played again without a gesture. */
   let musicPending = false // a play() is in flight (setMusic runs every frame)
   const playMusic = (): void => {
-    if (!music || !music.paused || musicPending || document.hidden) return
+    if (!music || !music.paused || music.ended || musicPending || document.hidden) return // (ended: the 'ended' handler loads the next piece; a play() now would restart the old one)
     musicPending = true
     void music.play().catch(() => {}).finally(() => { musicPending = false })
   }
+  let musicExt: 'ogg' | 'm4a' = 'ogg'
   const startMusic = (c: AudioContext): void => {
     try {
       const el = new Audio()
-      el.src = `${base}assets/music/${el.canPlayType('audio/ogg; codecs=opus') ? 'reverie.ogg' : 'reverie.m4a'}`
-      el.loop = true
+      musicExt = el.canPlayType('audio/ogg; codecs=opus') ? 'ogg' : 'm4a'
+      const load = (stem: string): void => { el.src = `${base}assets/music/${stem}.${musicExt}` }
+      const first = playlist[0] ?? 'reverie'
+      load(first)
       el.preload = 'auto'
-      el.addEventListener('error', () => { if (el.src.endsWith('.ogg')) { el.src = `${base}assets/music/reverie.m4a`; if (wantMusic > 0) playMusic() } }, { once: true })
+      // the playlist (Q350 first step): at the end of a piece the next one starts on the same element (no new gesture needed), round and round
+      el.addEventListener('ended', () => { load(nextTrack(playlist, stemOf(el.src))); if (wantMusic > 0) playMusic() })
+      // an .ogg that fails (older iOS Safari) switches the whole playlist to the .m4a files
+      el.addEventListener('error', () => { if (musicExt === 'ogg') { musicExt = 'm4a'; load(stemOf(el.src) ?? first); if (wantMusic > 0) playMusic() } })
       c.createMediaElementSource(el).connect(musicBus!)
       music = el
       if (wantMusic > 0) playMusic()
@@ -168,7 +177,7 @@ export function createAudio(base = './'): AudioOut {
     },
     musicPlaying() {
       if (!music || music.paused || wantMusic <= 0 || ctx?.state !== 'running') return null
-      return /([\w-]+)\.(ogg|m4a)$/.exec(music.src)?.[1] ?? null
+      return stemOf(music.src)
     },
     setUi(g) {
       wantUi = g

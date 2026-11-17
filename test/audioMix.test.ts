@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { audioMix, crunchFor, masterGain, musicGain, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { audioMix, crunchFor, masterGain, musicGain, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { existsSync } from 'node:fs'
+import { TRACKS } from '../src/content/about.ts'
 import { buildHash, resolveShip } from '../src/sim/collision.ts'
 import { newShip } from '../src/sim/shipPhysics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -100,5 +102,22 @@ describe('music gain (Q333)', () => {
     expect(musicGain({ ...on, musicVolume: 0 }, false)).toBe(0)
     expect(musicGain(on, true)).toBe(0)
     expect(musicGain.length).toBe(2)
+  })
+})
+
+describe('music playlist (Q350 first step)', () => {
+  it('plays the tracks in order and goes round again; an unknown or no track starts at the first', () => {
+    const order = ['a', 'b', 'c']
+    expect(nextTrack(order, 'a')).toBe('b')
+    expect(nextTrack(order, 'c')).toBe('a')
+    expect(nextTrack(order, null)).toBe('a')
+    expect(nextTrack(order, 'zzz')).toBe('a')
+    expect(nextTrack(['solo'], 'solo')).toBe('solo') // one piece = a loop
+  })
+  it('every track in TRACKS has both its .ogg and its .m4a, and Reverie still comes first', () => {
+    const stems = Object.keys(TRACKS)
+    expect(stems[0]).toBe('reverie')
+    expect(stems.length).toBeGreaterThanOrEqual(2)
+    for (const s of stems) for (const ext of ['ogg', 'm4a']) expect(existsSync(`public/assets/music/${s}.${ext}`), `${s}.${ext}`).toBe(true)
   })
 })

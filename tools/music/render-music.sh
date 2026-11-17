@@ -1,15 +1,19 @@
 #!/bin/sh
-# Q333: renders a MusicXML score to the game's music files (public/assets/music/<name>.ogg + .m4a), "plain" (as written, no added pedal).
-# Usage: tools/music/render-music.sh score.mxl soundfont.sf2 name   (the game's: tools/music/scores/reverie.mxl -> reverie)
+# Q333: renders a MusicXML score (or a ready MIDI file) to the game's music files (public/assets/music/<name>.ogg + .m4a), "plain" (as written, no added pedal).
+# Usage: tools/music/render-music.sh score.mxl|score.mid soundfont.sf2 name   (the game's: tools/music/scores/musescore-4157506-debussy-reverie.mxl -> reverie,
+#        tools/music/scores/mutopia-1510-beethoven-sonata17-adagio.mid -> beethoven-sonata17-adagio)
 # Needs: python3 with music21 + mido (a venv: python3 -m venv v && v/bin/pip install music21 mido; set PY=v/bin/python),
 #        fluidsynth and ffmpeg with libopus (brew install fluid-synth ffmpeg).
-# Soundfont used for reverie: FreePats Upright Piano KW SF2 (CC0), https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
-# Steps: score -> MIDI (tomidi.py) -> WAV (fluidsynth, 44.1 kHz) -> leading and trailing silence trimmed (so the loop runs straight on),
+# Soundfont used for the piano pieces (reverie, beethoven-sonata17-adagio): FreePats Upright Piano KW SF2 (CC0), https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
+# Steps: score -> MIDI (tomidi.py; a .mid is used as it is) -> WAV (fluidsynth, 44.1 kHz) -> leading and trailing silence trimmed (so the loop runs straight on),
 # one fixed gain to a -2 dB peak (dynamics as written) -> Opus 96k .ogg and AAC 128k .m4a (iOS Safari before 17 cannot play Ogg; the game tries .ogg first).
 set -e
-[ $# -eq 3 ] || { echo "usage: $0 score.mxl soundfont.sf2 name" >&2; exit 1; }
+[ $# -eq 3 ] || { echo "usage: $0 score.mxl|score.mid soundfont.sf2 name" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd); OUT="$HERE/../../public/assets/music"; TMP=$(mktemp -d)
-"${PY:-python3}" "$HERE/tomidi.py" "$1" "$TMP/x.mid"
+case "$1" in
+  *.mid|*.midi) cp "$1" "$TMP/x.mid" ;;  # a ready MIDI (e.g. Mutopia's, made by LilyPond from the .ly beside it)
+  *) "${PY:-python3}" "$HERE/tomidi.py" "$1" "$TMP/x.mid" ;;
+esac
 fluidsynth -ni -q -F "$TMP/x.wav" -r 44100 -g 0.6 "$2" "$TMP/x.mid"
 TRIM="silenceremove=start_periods=1:start_threshold=-60dB,areverse,silenceremove=start_periods=1:start_threshold=-60dB,areverse"
 ffmpeg -y -loglevel error -i "$TMP/x.wav" -af "$TRIM" "$TMP/s.wav"
