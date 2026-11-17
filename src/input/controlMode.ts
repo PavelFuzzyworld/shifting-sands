@@ -1,7 +1,8 @@
 // What the controls mean right now (Pavel, 2026-11-10: "the controls on the map screen and outside of it should be entirely different";
 // L1 held = debug mode). Pure: the game turns the physical pad and keys into the logical controls below, `decide` says what they do.
 //
-//   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, D-pad right (V) minimap near / mid / far / off, R1 reset camera, R3 (Z) minimap north up / heading up (Pavel 2026-11-14: Circle no longer toggles rumble: rumble is stopped in the pause menu by taking its strength to 0 %),
+//   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, R1 (Q) the Quests menu, R3 (R) reset camera (Pavel 2026-11-14: Circle no longer toggles rumble: rumble is stopped in the pause menu by taking its strength to 0 %).
+//           Q346 (Pavel 2026-11-16): R1 opens the Quests menu, reset camera moved from R1 to R3, and the pad no longer sets the minimap (D-pad right and R3 used to): range and north up are pause-menu rows; the keys V and Z still do it.
 //           Triangle (C) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
 //           R1 (K) = build the next dock of the nearest village, R3 (J) = the perfect world on / off (Q338),
@@ -12,6 +13,8 @@
 //   report: the performance report panel (opened from the pause menu's Send performance report row; src/ui/perfPanel.ts): Cross = Email report (clicks the link; the browser may refuse a pad press, the panel then says to tap or click it), Square = Copy report,
 //           Circle = Close. Keyboard (handled by the panel itself, a key press is a real user gesture): Enter = email, C = copy, Backspace / Escape = close. Nothing else works while it is open; nothing is ever sent without the player's own action.
 //   cinematic : the docking / leaving scene (Q302): only Options / P (pause) and Circle / Backspace (skip the scene) work; Cross, the sticks, triggers and L1 do nothing.
+//   quests: the Quests menu (Q346; opened by R1 / Q / the touch QUEST button from play or the village / train menu; the world stands still): D-pad up / down (Up / Down, W / S) select, Cross (Enter / Space) chooses (sets the waypoint there, closes the menu),
+//           Circle / R1 (Backspace, Esc, Q) close it, Options / P close it and open the pause menu. Nothing else works.
 //   dock  : the village menu while docked (Q302): D-pad up / down (Up / Down, W / S) select a row, Cross (Enter / Space) chooses, Circle (Backspace) moves the selection to Undock, Options / P pause, touchpad / M the map, Triangle / C the controls panel.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
 
@@ -33,13 +36,14 @@ export type Ctl =
   | 'controls'     // pressed: C, the touch "?" button (show / hide the controls panel)
   | 'triangle'     // pressed: Triangle (the controls panel in play mode)
   | 'circle'       // pressed: Circle (the pause menu: resume / cancel a pending Reset everything)
-  | 'northUp'      // pressed: R3, Z (minimap north up / heading up; play mode only)
+  | 'northUp'      // pressed: Z (minimap north up / heading up; play mode only; the pad has the pause-menu row only since Q346)
   | 'waypoint'     // pressed: Cross, Enter, Space, the touch WP button (the map screen only: set a waypoint at the cursor, or remove the one under it)
   | 'legend'        // pressed: Triangle, L, the touch LEGEND button (the map screen only: cycles the legend off -> marks -> ground colours)
   | 'waypointClear' // pressed: Square, Delete / X (the map screen only: clear the waypoint)
   | 'lanterns'     // pressed: D-pad left, N (the ship's lanterns auto -> on -> off; play mode only: with L1 held D-pad left steps the scene)
-  | 'minimap'      // pressed: D-pad right, V (the minimap's range near -> mid -> far -> off; play mode only: with L1 held D-pad right steps the scene)
-  | 'resetCamera'  // pressed: R1, R
+  | 'minimap'      // pressed: V, a tap on the touch minimap (the minimap's range near -> mid -> far -> off; play mode only; the pad has the pause-menu row only since Q346)
+  | 'resetCamera'  // pressed: R3, R (play mode only; with L1 held R3 is the perfect world)
+  | 'quests'       // pressed: R1, Q, the touch QUEST button (play and dock: open the Quests menu; in it: close it; with L1 held R1 builds a dock)
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
   | 'reportEmail' | 'reportCopy' | 'reportClose' // pressed: Cross, Square, Circle (the performance report panel only; its keys are read by the panel's own keydown handler)
@@ -51,6 +55,8 @@ export interface Frame {
   mapOpen: boolean
   /** The performance report panel is open: it owns the controls (mode 'report'). Optional, default false. */
   report?: boolean
+  /** The Quests menu is open (Q346): it owns the controls (mode 'quests'). Optional, default false. */
+  quests?: boolean
   /** The game is paused (Options / P) and the map is closed: Circle resumes. Optional, default false. */
   paused?: boolean
   /** The auto-dock state (Q302): 'cinematic' while the ship docks or leaves (controls off), 'menu' while it lies at the dock (the village menu). Optional, default none. */
@@ -63,8 +69,12 @@ export interface Frame {
 }
 
 export interface Actions {
-  mode: 'play' | 'debug' | 'map' | 'menu' | 'report' | 'cinematic' | 'dock'
-  /** Minimap north up / heading up (R3 / Z; play mode only). The old Circle / X rumble switch is gone: rumble stops at 0 % strength in the pause menu. */
+  mode: 'play' | 'debug' | 'map' | 'menu' | 'report' | 'cinematic' | 'dock' | 'quests'
+  /** Open the Quests menu (R1 / Q / the touch QUEST button; play and dock modes, not with L1). Q346. */
+  openQuests: boolean
+  /** The Quests menu's input (only filled in 'quests' mode): `back` closes it (Circle, R1, Backspace, Esc, Q), `pause` closes it and opens the pause menu (Options, P). */
+  quests: { move: -1 | 0 | 1; select: boolean; back: boolean; pause: boolean }
+  /** Minimap north up / heading up (Z; play mode only; the pad uses the pause-menu row). The old Circle / X rumble switch is gone: rumble stops at 0 % strength in the pause menu. */
   toggleNorthUp: boolean
   /** Map screen: set a waypoint at the cursor, or remove the one it is on (Cross / Enter / Space / the touch WP button). */
   placeWaypoint: boolean
@@ -74,7 +84,7 @@ export interface Actions {
   cycleLegend: boolean
   /** Cycle the ship's lanterns auto -> on -> off (D-pad left / N; play mode only). */
   cycleLanterns: boolean
-  /** Cycle the minimap near -> mid -> far -> off (D-pad right / V; play mode only; the touch tap on the minimap steps near -> mid -> far). */
+  /** Cycle the minimap near -> mid -> far -> off (V; play mode only; the touch tap on the minimap steps near -> mid -> far). */
   cycleMinimap: boolean
   openMap: boolean
   closeMap: boolean
@@ -151,13 +161,14 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     controls: { keys: ['KeyC'] },
     triangle: { pad: 'triangle', keys: [] },
     circle: { pad: 'circle', keys: [] },
-    northUp: { pad: 'r3', keys: ['KeyZ'] },
+    northUp: { keys: ['KeyZ'] },
     waypoint: { pad: 'cross', keys: ['Enter', 'Space'] },
     waypointClear: { pad: 'square', keys: ['Delete', 'KeyX'] },
     legend: { pad: 'triangle', keys: ['KeyL'] },
     lanterns: { pad: 'dpadLeft', keys: ['KeyN'] },
-    minimap: { pad: 'dpadRight', keys: ['KeyV'] },
-    resetCamera: { pad: 'r1', keys: ['KeyR'] },
+    minimap: { keys: ['KeyV'] },
+    resetCamera: { pad: 'r3', keys: ['KeyR'] },
+    quests: { pad: 'r1', keys: ['KeyQ'] },
     interact: { pad: 'cross', keys: ['KeyE', 'Enter'] },
     skip: { pad: 'circle', keys: ['Backspace'] },
     menuUp: { pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] },
@@ -172,9 +183,10 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false } }
+  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false } }
   if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
+  if (f.quests) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'quests', togglePause: false, quests: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), back: q('circle') || q('mapClose') || q('escape') || q('quests'), pause: q('pause') } } } // the Quests menu (Q346): its own controls, nothing else (not even L1)
   const debug = f.held.has('debug')
   if (f.paused && !debug) { // the pause menu: Circle cancels out of it
     const p = (c: Ctl): number => (f.pressed.has(c) ? 1 : 0)
@@ -183,9 +195,11 @@ export function decide(f: Frame): Actions {
   }
   const h = (c: Ctl): boolean => f.held.has(c), p = (c: Ctl): boolean => f.pressed.has(c)
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
-  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map'), toggleControls: p('controls') || p('triangle'), dockMenu: { move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
+  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map'), openQuests: !debug && p('quests'), toggleControls: p('controls') || p('triangle'), dockMenu: { move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
   return {
     mode: debug ? 'debug' : 'play',
+    openQuests: !debug && p('quests'),
+    quests: off.quests,
     toggleNorthUp: !debug && p('northUp'),
     placeWaypoint: false,
     clearWaypoint: false,

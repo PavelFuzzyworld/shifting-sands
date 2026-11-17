@@ -13,6 +13,10 @@ export interface PropSets {
   hide(p: Placed): void
   /** Reveals a placement built `hidden` (the stump of a felled tree). */
   show(p: Placed): void
+  /** Draws a placement at `k` of its size, `dy` metres above its place (Q347: the dock pieces popping up in the build scene). */
+  pose(p: Placed, k: number, dy: number): void
+  /** Draws a placement somewhere else: at (x, y, z), turned `yaw`, at `k` of its size (Q347: the logs swinging onto the deck). */
+  place(p: Placed, x: number, y: number, z: number, yaw: number, k: number): void
   destroy(): void
 }
 
@@ -53,6 +57,16 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     show(p) {
       const w = where.get(p)
       if (w) w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
+    },
+    pose(p, k, dy) {
+      const w = where.get(p), sc = (p.scale ?? 1) * Math.max(0, k)
+      if (w) w.set.setTransformAt(w.index, vec3(p.x, p.y + dy, p.z), vec3(0, p.yaw, 0), vec3(sc, sc, sc))
+    },
+    place(p, x, y, z, yaw, k) {
+      const w = where.get(p), sc = (p.scale ?? 1) * Math.max(0, k)
+      if (!w) return
+      w.set.setTransformAt(w.index, vec3(x, y, z), vec3(0, yaw, 0), vec3(sc, sc, sc))
+      w.set.radius = Math.max(w.set.radius, Math.hypot(x, y, z) + 10 * sc) // (the set is culled by one sphere round the origin, sized at build: a piece moved farther out must grow it, or the whole set vanishes)
     },
     destroy: () => sets.forEach((s) => s.destroy()),
   }

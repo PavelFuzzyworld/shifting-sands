@@ -23,7 +23,7 @@ export function drawLetterbox(W: number, H: number, bars: number): void {
 export function drawCaption(text: string, W: number, H: number, bars: number): void {
   const h = barHeight(H, bars), k = smooth(bars)
   if (h < 8) return
-  drawTextScreen(text, vec2(W / 2, H - h / 2), Math.min(30, h * 0.5), new Color(1, 1, 1, k), 0, BLACK, 'center')
+  drawTextScreen(text, vec2(W / 2, H - h / 2), Math.min(30, h * 0.5), new Color(1, 1, 1, k), 0, BLACK, 'center', undefined, undefined, Math.max(200, W - 2 * 210)) // (narrower than the bar: the Skip hint sits at its right end)
 }
 
 /** The Skip hint at the right end of the bottom bar: the east button's glyph and 'skip' (pad), 'Backspace: skip' (keys); touch draws its SKIP button instead. */

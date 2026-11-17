@@ -28,9 +28,9 @@ import { pathBetween } from './villagePaths.ts'
 import { FALLBACK, groundAt, ofKind, poolOf, standsOf, type Role, type Villager, type VillagerPose } from './villagers.ts'
 import { faceOf, type Spot, type SpotKind } from './villageSpots.ts'
 
-export type Goal = 'sleep' | 'idle' | 'work' | 'trade' | 'sit' | 'fish' | 'stroll' | 'wait' | 'tend' | 'harvest' | 'carry' | 'load'
+export type Goal = 'sleep' | 'idle' | 'work' | 'trade' | 'sit' | 'fish' | 'stroll' | 'wait' | 'tend' | 'harvest' | 'carry' | 'load' | 'greet'
 /** The goals in the order their index is saved (append new ones at the end). */
-const GOALS: readonly Goal[] = ['sleep', 'idle', 'work', 'trade', 'sit', 'fish', 'stroll', 'wait', 'tend', 'harvest', 'carry', 'load']
+const GOALS: readonly Goal[] = ['sleep', 'idle', 'work', 'trade', 'sit', 'fish', 'stroll', 'wait', 'tend', 'harvest', 'carry', 'load', 'greet']
 
 export interface Agent {
   goal: Goal
@@ -155,6 +155,22 @@ function goCell(agents: Agent[], i: number, v: Village, goal: Goal, cell: number
 function go(agents: Agent[], i: number, people: Villager[], v: Village, goal: Goal, kind: SpotKind, dur: number): void {
   const a = agents[i]!, st = standFor(v, people[i]!, kind, takenBy(agents, i))
   a.goal = goal; a.to = st.id; a.along = 0; a.t = 0; a.dur = dur
+}
+
+/**
+ * Q347: villagers come out (a homecoming: to the pier end; a shout from a ship: to the gate). Up to `n` agents that stand (not walking), are awake and carry nothing,
+ * nearest the place first, walk there and cheer (goal 'greet', the 'emote-yes' clip) for `dur` s after arriving; then they go on with their day. Returns how many came.
+ */
+export function callOut(s: VillageSim, ctx: Pick<AgentCtx, 'v' | 'people'>, kind: SpotKind, n: number, dur: number): number {
+  const place = ofKind(ctx.v, kind)[0]
+  if (!place) return 0
+  const free = s.agents.map((a, i) => ({ a, i })).filter(({ a }) => a.from === a.to && a.goal !== 'sleep' && a.goal !== 'greet' && !a.carry)
+  n = Math.min(n, standsOf(ctx.v, place).length) // (no more than its standing places: the rest would cheer at their own doors)
+  const at = (id: number): number => { const st = standById(ctx.v, id); return st ? Math.hypot(st.x - place.x, st.z - place.z) : Infinity }
+  free.sort((p, q) => at(p.a.to) - at(q.a.to))
+  let k = 0
+  for (const { i } of free.slice(0, n)) { go(s.agents, i, ctx.people, ctx.v, 'greet', kind, dur); k++ }
+  return k
 }
 
 /** Sends agent `i` to bed (`a.t` then counts the seconds since it got there). */
@@ -325,6 +341,7 @@ export function agentPose(a: Agent, p: Villager, v: Village, clipT: number, lead
   else if (goal === 'trade') clip = actionClip('chat', `act:${p.key}`, clipT)
   else if (goal === 'tend') clip = { name: 'interact-right', loop: true } // (hands in the soil)
   else if (goal === 'harvest') clip = { name: 'pick-up', loop: true }
+  else if (goal === 'greet') clip = { name: 'emote-yes', loop: true } // (Q347: cheering a homecoming, or at the gate for a ship that shouts)
   else if (goal === 'sit' && to.kind === 'bench') clip = { name: 'sit', loop: true } // only a person with a log seat sits: one who fell back (no seat left) idles
   return { key: p.key, model: p.model, x: to.x, y: Math.max(groundAt(v, to.x, to.z), to.y), z: to.z, rotY: to.face, clip, visible: true, ...(a.carry ? { hold: a.carry } : {}) }
 }

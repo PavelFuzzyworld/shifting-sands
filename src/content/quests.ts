@@ -1,0 +1,36 @@
+// PLACEHOLDER TEXT (Q304): the words of the Quests menu (Q346). Pavel rewrites ALL of this before launch; keep the ids, change the words.
+// `{village}`, `{n}`, `{home}`, `{lost}` and `{cap}` are filled by `questText`.
+export type QuestTextId =
+  | 'title' | 'close' | 'none' | 'noneNote'
+  | 'timberBring' | 'timberLoad' | 'timberLoadAt' | 'timberNoDock'
+  | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
+  | 'waypointOn' | 'more' | 'statusTimber' | 'statusAboard' | 'statusNone'
+  | 'toastSet' | 'toastRemoved' | 'toastDone' | 'toastDoneTail'
+
+export const QUEST_TEXT: Record<QuestTextId, string> = {
+  title: 'Quests',
+  close: 'Close',
+  none: 'No quests yet',
+  noneNote: 'shout to a village with no dock',
+  timberBring: 'Bring timber to {village}',
+  timberLoad: 'Load timber for {village}',
+  timberLoadAt: 'at {village}',
+  timberNoDock: 'no working dock found',
+  rescueBring: 'Bring {n} home to {village}',
+  rescueNoDock: 'they need a dock there',
+  rescueFind: "Find {village}'s lost",
+  rescueCount: '{home}/{lost} home',
+  rescueUnseen: 'none seen yet',
+  waypointOn: 'waypoint set',
+  more: '{n} more not shown',
+  statusTimber: 'Timber aboard: {n} of {cap}',
+  statusAboard: 'Travellers aboard: {n}',
+  statusNone: 'Choose a quest to set a waypoint there',
+  toastSet: 'Waypoint: {village}',
+  toastRemoved: 'Waypoint removed',
+  toastDone: 'Quest step done: waypoint cleared',
+  toastDoneTail: ' (waypoint cleared)',
+}
+
+export const questText = (id: QuestTextId, v: { village?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>
+  QUEST_TEXT[id].replace('{village}', v.village ?? 'the village').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))

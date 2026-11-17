@@ -24,6 +24,7 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'mapClose') label('X', 0.46)
   else if (id === 'waypoint') label('WP', 0.34)
   else if (id === 'legend') label('LEGEND', 0.2)
+  else if (id === 'quests') label('QUEST', 0.2)
   else if (id === 'resetCamera') label('CAM', 0.26)
   else if (id === 'lanterns') { label('LAMP', 0.24, -0.1 * r.h); label(st.lanterns.toUpperCase(), 0.2, 0.2 * r.h) }
   else if (id === 'help') label('?', 0.5)
@@ -35,9 +36,10 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   const k = l.scale
   if (mode === 'menu') return // the pause menu is tapped directly
   if (mode === 'cinematic') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.buttons.map, 'skip', v.down.has('skip'), k, st); return } // docking / leaving: Pause and Skip only
-  if (mode === 'dock') { for (const id of ['pause', 'map', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the village menu is tapped directly
+  if (mode === 'quests') { for (const id of ['pause', 'quests'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the Quests menu is tapped directly (Q346)
+  if (mode === 'dock') { for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the village menu is tapped directly
   if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); button(l.waypoint, 'waypoint', v.down.has('waypoint'), k, st); button(l.legend, 'legend', v.down.has('legend'), k, st); return }
-  for (const id of ['pause', 'map', 'resetCamera', 'lanterns', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
+  for (const id of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
   if (st.interactOn) {
     button(l.interact, 'interact', v.down.has('interact'), k, st)
     const hp = st.holdProgress ?? 0

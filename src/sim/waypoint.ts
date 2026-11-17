@@ -3,7 +3,8 @@
 // column (src/sim/highlights.ts + src/render/highlights.ts), on the minimap and the map as a marker, and as a HUD line ("Waypoint 420 m NE"). Pure: no engine, no DOM.
 import { TUNING } from './tuning.ts'
 
-export interface Waypoint { x: number; z: number }
+/** `quest` (Q353): set from the Quests menu, the quest step it points at (`questKey`, src/sim/quests.ts); the game clears the waypoint when that step is done. */
+export interface Waypoint { x: number; z: number; quest?: string }
 /** Setting a waypoint this close to the existing one removes it instead (m). */
 export const WAYPOINT_REMOVE_R = 25
 /** The ship this close to the waypoint has arrived: it clears itself (m). */
@@ -44,17 +45,17 @@ export const waypointHint = (w: Waypoint, x: number, z: number): string => `Wayp
 
 /** The saved waypoint (a per-seed entry; no entry = none set). */
 export const waypointKey = (seed: number): string => `shifting-sands:waypoint:v1:seed${seed}`
-export const encodeWaypoint = (w: Waypoint): string => JSON.stringify([1, Math.round(w.x), Math.round(w.z)])
+export const encodeWaypoint = (w: Waypoint): string => JSON.stringify(w.quest ? [1, Math.round(w.x), Math.round(w.z), w.quest] : [1, Math.round(w.x), Math.round(w.z)])
 /** A saved waypoint, or undefined for anything missing, malformed, of another version or outside the world. */
 export function decodeWaypoint(text: string | null | undefined): Waypoint | undefined {
   if (!text) return undefined
   try {
     const a: unknown = JSON.parse(text)
-    if (!Array.isArray(a) || a.length !== 3 || a[0] !== 1) return undefined
-    const [, x, z] = a as unknown[]
+    if (!Array.isArray(a) || (a.length !== 3 && a.length !== 4) || a[0] !== 1) return undefined
+    const [, x, z, quest] = a as unknown[]
     if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return undefined
     if (Math.abs(x) > half() || Math.abs(z) > half()) return undefined
-    return { x, z }
+    return typeof quest === 'string' ? { x, z, quest } : { x, z }
   } catch {
     return undefined
   }

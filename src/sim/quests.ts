@@ -1,0 +1,112 @@
+// The Quests menu (Q346, Pavel 2026-11-16): the player's current quests as menu rows. Pure: no engine, no DOM; src/main.ts gathers `QuestWorld`,
+// src/ui/villageMenu.ts drawHubMenu draws the rows (the same panel as the village and train menus).
+//
+// Two kinds of quest today:
+//   timber (Q343): a village the player shouted to waits for timber. With timber aboard the row says "Bring timber to <village>" (target: that village);
+//                  without, "Load timber for <village>", target = the nearest FOUND village with a built dock (where the Load timber row is).
+//   rescue (Q274/Q280): every FOUND village that lost people and does not have all of them home. With some of them aboard: "Bring <n> home to <village>"
+//                  (target: the village); otherwise "Find <village>'s lost", target = the nearest camp of theirs the player has SEEN (explored, not yet aboard).
+// Choosing a row with a target sets the map waypoint there (Pavel: "Set a waypoint there"); choosing it again while the waypoint is on it removes it
+// (src/sim/waypoint.ts setWaypoint: within WAYPOINT_REMOVE_R). Q353: a quest's waypoint carries its step key (questKey) and the game clears it once the step is done (questStepOpen);
+// the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last row is Close.
+// At most QUEST_ROWS_MAX quest rows are listed (timber first, in the order asked, then rescue by distance from the ship); the status says how many more.
+import { questText } from '../content/quests.ts'
+import type { MenuRow, Rect } from './uiKit.ts'
+import { villageMenuLayout } from './villageMenu.ts'
+import { WAYPOINT_REMOVE_R, type Waypoint } from './waypoint.ts'
+
+export interface QuestVillage { name: string; x: number; z: number; found: boolean; /** Built docks now. */ docks: number }
+export interface QuestWorld {
+  villages: readonly QuestVillage[]
+  /** dockProgress.tasks: villages waiting for timber, in the order asked. */
+  tasks: readonly number[]
+  timber: number
+  timberCap: number
+  /** Per village index: its lost people, how many are home, how many are aboard now (undefined = it lost nobody). */
+  rescue: readonly ({ lost: number; home: number; aboard: number } | undefined)[]
+  /** Camps the player has seen whose traveller is not aboard or home yet, with their home village. */
+  camps: readonly { x: number; z: number; home: number }[]
+  ship: { x: number; z: number }
+  waypoint: Waypoint | null
+}
+
+export type QuestKind = 'timberBring' | 'timberLoad' | 'rescueBring' | 'rescueFind'
+export interface QuestRow extends MenuRow {
+  /** Where choosing the row puts the waypoint (undefined: disabled). */
+  target?: Waypoint
+  /** The village the quest is about (the toast names it). */
+  village?: string
+  kind?: QuestKind | 'none' | 'close'
+}
+
+/** The most quest rows the menu lists (desktop: 7 rows of 48 px with Close fit a 720 px screen; touch makes two columns). */
+export const QUEST_ROWS_MAX = 6
+
+const dist = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
+
+/** Every quest, uncapped and unsorted within its kind (timber in the order asked, rescue in village order). */
+export function allQuests(q: QuestWorld): QuestRow[] {
+  const out: QuestRow[] = []
+  const working = q.villages.map((v, vi) => ({ v, vi })).filter(({ v }) => v.found && v.docks > 0)
+  for (const vi of q.tasks) {
+    const v = q.villages[vi]
+    if (!v) continue
+    if (q.timber > 0) { out.push({ id: `timber:${vi}`, kind: 'timberBring', label: questText('timberBring', { village: v.name }), enabled: true, target: { x: v.x, z: v.z }, village: v.name }); continue }
+    const near = working.filter((w) => w.vi !== vi).sort((a, b) => dist(a.v, q.ship) - dist(b.v, q.ship))[0]
+    out.push(near
+      ? { id: `timber:${vi}`, kind: 'timberLoad', label: questText('timberLoad', { village: v.name }), note: questText('timberLoadAt', { village: near.v.name }), enabled: true, target: { x: near.v.x, z: near.v.z }, village: near.v.name }
+      : { id: `timber:${vi}`, kind: 'timberLoad', label: questText('timberLoad', { village: v.name }), note: questText('timberNoDock'), enabled: false })
+  }
+  q.villages.forEach((v, vi) => {
+    const r = q.rescue[vi]
+    if (!v.found || !r || r.lost <= 0 || r.home >= r.lost) return
+    if (r.aboard > 0) {
+      const row: QuestRow = { id: `rescue:${vi}`, kind: 'rescueBring', label: questText('rescueBring', { village: v.name, n: r.aboard }), enabled: true, target: { x: v.x, z: v.z }, village: v.name }
+      if (v.docks <= 0) row.note = questText('rescueNoDock')
+      out.push(row)
+      return
+    }
+    const camp = q.camps.filter((c) => c.home === vi).sort((a, b) => dist(a, q.ship) - dist(b, q.ship))[0]
+    const label = questText('rescueFind', { village: v.name }), count = questText('rescueCount', { home: r.home, lost: r.lost })
+    out.push(camp ? { id: `rescue:${vi}`, kind: 'rescueFind', label, note: count, enabled: true, target: { x: camp.x, z: camp.z }, village: v.name } : { id: `rescue:${vi}`, kind: 'rescueFind', label, note: questText('rescueUnseen'), enabled: false })
+  })
+  return out
+}
+
+/** The menu: the quests (timber first, then rescue nearest first; at most QUEST_ROWS_MAX), the waypoint note on the row it points at, then Close. `more` = quests left out. */
+export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow[]; more: number } {
+  const all = allQuests(q)
+  const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberLoad')
+  const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
+    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
+  const listed = [...timber, ...rescue].slice(0, Math.max(1, max))
+  for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
+  const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
+  rows.push({ id: 'close', kind: 'close', label: questText('close'), enabled: true })
+  return { rows, more: Math.max(0, timber.length + rescue.length - listed.length) }
+}
+
+/** How many quests the menu lists on this screen: QUEST_ROWS_MAX, fewer on a small touch screen where the rows (+ Close) would not fit below the buttons (`safe` = touch.ts menuSafe). */
+export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?: Rect): number {
+  const bottom = safe ? safe.y + safe.h : h
+  for (let n = QUEST_ROWS_MAX; n > 1; n--) { const l = villageMenuLayout(w, h, n + 1, touch, scale, false, safe); if (l.y + l.h <= bottom + 0.5) return n }
+  return 1
+}
+
+/** Q353: the key a quest-set waypoint remembers: the quest and its step (`timber:3|timberLoad`). A new step of the same quest (the timber loaded, the traveller landed) is another key. */
+export const questKey = (r: Pick<QuestRow, 'id' | 'kind'>): string => `${r.id}|${r.kind ?? ''}`
+/** Q353: is the quest step `key` still open (some current quest has that key)? A waypoint set for a step that is done clears itself. */
+export const questStepOpen = (q: QuestWorld, key: string): boolean => allQuests(q).some((r) => questKey(r) === key)
+
+/** The status lines over the rows (desktop shows all, touch the first). */
+export function questStatus(q: QuestWorld, more: number): string[] {
+  const aboard = q.rescue.reduce((n, r) => n + (r?.aboard ?? 0), 0)
+  const out = [questText('statusNone')]
+  if (q.timber > 0 || q.tasks.length) out.push(questText('statusTimber', { n: q.timber, cap: q.timberCap }))
+  if (aboard > 0) out.push(questText('statusAboard', { n: aboard }))
+  if (more > 0) out.push(questText('more', { n: more }))
+  return out
+}
+
+/** The row selected when the menu opens: the first enabled quest (Close when there is none). */
+export const firstQuest = (rows: readonly QuestRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))

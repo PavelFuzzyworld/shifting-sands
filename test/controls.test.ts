@@ -15,11 +15,12 @@ describe('control modes', () => {
     expect(decide(frame({ paused: false, pressed: ['circle'] }))).toMatchObject({ togglePause: false, toggleControls: false })
     expect(PHYSICAL.pressed).not.toHaveProperty('rumble')
   })
-  it('play: Triangle (or C) is the panel, R3 (Z) is minimap north up, R1 resets the camera, the touchpad opens the map; the debug buttons do nothing', () => {
+  it('play: Triangle (or C) is the panel, Z is minimap north up (no pad button since Q346), R3 resets the camera, R1 opens the Quests, the touchpad opens the map; the debug buttons do nothing', () => {
     expect(decide(frame({ pressed: ['triangle'] })).toggleControls).toBe(true)
     expect(decide(frame({ pressed: ['controls'] })).toggleControls).toBe(true)
     expect(decide(frame({ pressed: ['northUp'] }))).toMatchObject({ toggleNorthUp: true, toggleControls: false })
-    expect(PHYSICAL.pressed.northUp).toEqual({ pad: 'r3', keys: ['KeyZ'] })
+    expect(PHYSICAL.pressed.northUp).toEqual({ keys: ['KeyZ'] })
+    expect(decide(frame({ pressed: ['quests'] }))).toMatchObject({ openQuests: true, resetCamera: false })
     expect(PHYSICAL.pressed.controls).toEqual({ keys: ['KeyC'] }) // R3 no longer shows / hides the panel
     expect(decide(frame({ pressed: ['resetCamera'] })).resetCamera).toBe(true)
     expect(decide(frame({ pressed: ['map'] })).openMap).toBe(true)
@@ -197,9 +198,11 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.map?.pad).toBe('touchpad')
     expect(P.pressed.mapClose?.pad).toBe('circle')
     expect(P.pressed.pause?.pad).toBe('options')
-    expect(P.pressed.northUp?.pad).toBe('r3')
+    expect(P.pressed.northUp?.pad).toBeUndefined()
+    expect(P.pressed.minimap?.pad).toBeUndefined()
+    expect(P.pressed.quests).toEqual({ pad: 'r1', keys: ['KeyQ'] })
     expect(P.pressed.controls?.pad).toBeUndefined()
-    expect(P.pressed.resetCamera?.pad).toBe('r1')
+    expect(P.pressed.resetCamera?.pad).toBe('r3')
     for (const e of [...Object.values(P.held), ...Object.values(P.pressed)]) expect(e!.pad).not.toBe('l3')
   })
 })
@@ -274,5 +277,26 @@ describe('Esc (Pavel, 2026-11-15)', () => {
   })
   it('the report panel owns it (it closes itself)', () => {
     expect(decide(frame({ report: true, pressed: ['escape'] }))).toMatchObject({ mode: 'report', togglePause: false, closeMap: false })
+  })
+})
+
+describe('Quests menu mode (Q346)', () => {
+  const q = (o: Parameters<typeof frame>[0]): Frame => ({ ...frame(o), quests: true })
+  it('R1 / Q opens it from play and from the village menu, never with L1 held (R1 builds a dock there) nor on the map or paused', () => {
+    expect(decide(frame({ pressed: ['quests'] })).openQuests).toBe(true)
+    expect(decide(frame({ dock: 'menu', pressed: ['quests'] })).openQuests).toBe(true)
+    expect(decide(frame({ held: ['debug'], pressed: ['quests', 'buildDock'] }))).toMatchObject({ openQuests: false, buildDock: true })
+    expect(decide(frame({ map: true, pressed: ['quests'] })).openQuests).toBe(false)
+    expect(decide(frame({ paused: true, pressed: ['quests'] })).openQuests).toBe(false)
+    expect(decide(frame({ dock: 'cinematic', pressed: ['quests'] })).openQuests).toBe(false)
+  })
+  it('open: D-pad moves, Cross chooses, Circle / R1 / Backspace / Esc close, Options pauses; nothing else works (not steering, not L1)', () => {
+    expect(decide(q({ pressed: ['menuDown'] }))).toMatchObject({ mode: 'quests', quests: { move: 1, select: false, back: false, pause: false } })
+    expect(decide(q({ pressed: ['menuUp'] })).quests.move).toBe(-1)
+    expect(decide(q({ pressed: ['menuSelect'] })).quests.select).toBe(true)
+    for (const c of ['circle', 'quests', 'mapClose', 'escape'] as Ctl[]) expect(decide(q({ pressed: [c] })).quests.back, c).toBe(true)
+    expect(decide(q({ pressed: ['pause'] }))).toMatchObject({ togglePause: false, quests: { pause: true, back: false } })
+    const a = decide(q({ held: ['debug'], pressed: ['map', 'interact', 'resetCamera', 'freeze'], throttle: 1 }))
+    expect(a).toMatchObject({ mode: 'quests', openMap: false, interact: false, resetCamera: false, toggleFreeze: false, throttle: 0, openQuests: false })
   })
 })

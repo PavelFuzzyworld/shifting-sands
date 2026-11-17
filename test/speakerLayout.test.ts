@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { touchLayout, type Rect } from '../src/input/touch.ts'
+import { menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { PORTRAIT_MIN_W, villageMenuLayout } from '../src/sim/villageMenu.ts'
 
 const hit = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -21,7 +21,7 @@ describe('speaker window layout (Q327)', () => {
       expect(lay.rowH).toBeGreaterThanOrEqual(44)
       expect(inside(p.win, w, h)).toBe(true); expect(inside(panel, w, h)).toBe(true)
       expect(hit(p.win, panel)).toBe(false)
-      for (const b of [t.pause, t.map, t.buttons.help]) { expect(hit(p.win, b), `${w}x${h} win`).toBe(false); expect(hit(panel, b), `${w}x${h} panel`).toBe(false) }
+      for (const b of Object.values(t.buttons)) { expect(hit(p.win, b), `${w}x${h} win`).toBe(false); expect(hit(panel, b), `${w}x${h} panel`).toBe(false) }
       expect(p.win.w).toBeGreaterThanOrEqual(150); expect(p.win.w).toBeLessThanOrEqual(210)
       for (const r of [p.image, p.plate]) expect(inside(r, p.win.x + p.win.w, p.win.y + p.win.h) && r.x >= p.win.x && r.y >= p.win.y).toBe(true)
       expect(hit(p.image, p.plate)).toBe(false)
@@ -44,13 +44,13 @@ describe('speaker window layout (Q327)', () => {
   it('touch with safe-area insets (iPhone landscape: left 47, right 47, bottom 21): window and panel inside the safe rectangle, clear of the buttons; no insets = the old layout', () => {
     const ins = { top: 0, right: 47, bottom: 21, left: 47 }
     for (const [w, h] of [[844, 390], [932, 430], [667, 375]] as const) {
-      const t = touchLayout(w, h, ins, 1), lay = villageMenuLayout(w, h, 4, true, 1, true, t.safe), p = lay.portrait!
+      const t = touchLayout(w, h, ins, 1), lay = villageMenuLayout(w, h, 4, true, 1, true, menuSafe(t)), p = lay.portrait! // (Q346: below the top-right buttons when five wrap to two rows, as at 667 wide with insets)
       const panel: Rect = { x: lay.x, y: lay.y, w: lay.w, h: lay.h }, within = (r: Rect): boolean => r.x >= t.safe.x - 1e-6 && r.x + r.w <= t.safe.x + t.safe.w + 1e-6 && r.y >= t.safe.y - 1e-6 && r.y + r.h <= t.safe.y + t.safe.h + 1e-6
       expect(within(p.win), `${w}x${h} window`).toBe(true); expect(within(panel), `${w}x${h} panel`).toBe(true)
       expect(hit(p.win, panel)).toBe(false)
       expect(p.win.x + p.win.w + 8 + panel.w + p.win.x).toBeCloseTo(2 * t.safe.x + t.safe.w, 5) // the group is centred in the safe area, not the screen
-      for (const b of [t.pause, t.map, t.buttons.help]) { expect(hit(p.win, b)).toBe(false); expect(hit(panel, b)).toBe(false) }
-      const noSpeaker = villageMenuLayout(w, h, 4, true, 1, false, t.safe)
+      for (const b of Object.values(t.buttons)) { expect(hit(p.win, b)).toBe(false); expect(hit(panel, b)).toBe(false) }
+      const noSpeaker = villageMenuLayout(w, h, 4, true, 1, false, menuSafe(t))
       expect(noSpeaker.x + noSpeaker.w / 2).toBeCloseTo(t.safe.x + t.safe.w / 2, 5)
       expect(villageMenuLayout(w, h, 4, true, 1, true, { x: 0, y: 0, w, h })).toEqual(villageMenuLayout(w, h, 4, true, 1, true)) // (zero insets = no `safe`)
     }

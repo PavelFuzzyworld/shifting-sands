@@ -1,6 +1,6 @@
 // PLACEHOLDER TEXT (Q304): the words of shouting at a village with no dock and of the timber job (Q343). Pavel rewrites ALL of this before launch; keep the ids, change the words.
-// `{village}` and `{n}` are filled by `shoutText`.
-export type ShoutTextId = 'hint' | 'tooFast' | 'status' | 'ask' | 'asked' | 'deliver' | 'deliverNone' | 'leave' | 'accepted' | 'built' | 'load' | 'loadNone' | 'loadFull' | 'loaded' | 'timberAboard'
+// `{village}`, `{n}` and `{speaker}` (the mayor's title and name) are filled by `shoutText`. Q347: `buildSay` / `buildDone` are the dock-build scene's captions.
+export type ShoutTextId = 'hint' | 'tooFast' | 'status' | 'ask' | 'asked' | 'deliver' | 'deliverNone' | 'leave' | 'accepted' | 'built' | 'load' | 'loadNone' | 'loadFull' | 'loaded' | 'timberAboard' | 'buildSay' | 'buildDone'
 
 export const SHOUT_TEXT: Record<ShoutTextId, string> = {
   hint: 'Shout to {village}',
@@ -18,7 +18,9 @@ export const SHOUT_TEXT: Record<ShoutTextId, string> = {
   loadFull: 'The hold is full of timber',
   loaded: 'Timber loaded ({n} aboard)',
   timberAboard: 'Timber aboard: {n}',
+  buildSay: '{speaker}: "Timber! Everyone to the wall: we build our dock!"',
+  buildDone: '{village} has a dock again',
 }
 
-export const shoutText = (id: ShoutTextId, v: { village?: string; n?: number } = {}): string =>
-  SHOUT_TEXT[id].replace('{village}', v.village ?? 'the village').replace('{n}', String(v.n ?? 0))
+export const shoutText = (id: ShoutTextId, v: { village?: string; n?: number; speaker?: string } = {}): string =>
+  SHOUT_TEXT[id].replace('{village}', v.village ?? 'the village').replace('{n}', String(v.n ?? 0)).replace('{speaker}', v.speaker ?? 'The mayor')

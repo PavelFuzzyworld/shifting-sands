@@ -24,6 +24,8 @@ export interface HubMenuView {
   speaker?: SpeakerView
   /** Touch: the safe-area rectangle (notch, rounded corners). */
   safe?: Rect
+  /** The footer hints (Q346: the Quests menu has its own); default = the village menu's (select / choose / go to Undock / pause). */
+  footer?: { pad: Parameters<typeof drawPadFooter>[0]; keys: string }
 }
 
 export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | 'rows'> {
@@ -57,6 +59,6 @@ export function drawHubMenu(v: HubMenuView): void {
   })
   if (v.touch) return // taps: a row selects and chooses it
   const fy = lay.top + Math.ceil(v.rows.length / lay.cols) * lay.rowH + 22 * s
-  if (v.family) drawPadFooter([['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
-  else drawTextFooter(dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
+  if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
+  else drawTextFooter(v.footer?.keys ?? dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }

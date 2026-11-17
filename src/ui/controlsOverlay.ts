@@ -3,7 +3,7 @@
 // "soon"; a control that is being pressed lights up. Keyboard play gets a compact key list instead.
 // Drawing: CC BY 4.0 by xUMR (see padLayouts.ts); glyphs: Kenney Input Prompts (CC0).
 import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, mainCanvasSize, textureInfos, tile, vec2 } from 'littlejsengine'
-import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_ABOUT_CONTROLS, PAD_DOCK_CONTROLS, PAD_PAUSED_CONTROLS, PAD_REPORT_CONTROLS, type PadSlot } from '../input/bindings.ts'
+import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_ABOUT_CONTROLS, PAD_DOCK_CONTROLS, PAD_PAUSED_CONTROLS, PAD_QUESTS_CONTROLS, PAD_REPORT_CONTROLS, type PadSlot } from '../input/bindings.ts'
 import { PAD_LAYOUTS, type PadFamily, type PadLayout } from '../input/padLayouts.ts'
 import { dpadGlyphId, glyphTexture, padGlyphId, type DpadDir } from './glyphs.ts'
 
@@ -40,7 +40,7 @@ function place(l: PadLayout, slot: PadSlot): { x: number; y: number; size: numbe
   }
 }
 
-function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, paused: boolean, report: boolean | 'about' = false, dock?: 'cinematic' | 'menu'): void {
+function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, paused: boolean, report: boolean | 'about' = false, dock?: 'cinematic' | 'menu' | 'quests'): void {
   const l = PAD_LAYOUTS[family]
   const margin = 190 // keeps clear of the wind compass (left) and the speed readout (right)
   const u = Math.max(0.22, Math.min((0.4 * H) / (l.height + 60), (W - 2 * margin - 2 * 200) / 1000))
@@ -51,7 +51,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
   const art = glyphTexture(`art:${family}`)
   if (art >= 0) drawTile(vec2(left + artW / 2, top + artH / 2), vec2(artW, artH), tile(0, textureInfos[art]!.size, art), new Color(1, 1, 1, 0.95), 0, false, undefined, false, true)
   const px = (x: number) => left + x * u, py = (y: number) => top + y * u
-  const rows = (debug ? PAD_DEBUG_CONTROLS : report === 'about' ? PAD_ABOUT_CONTROLS : report ? PAD_REPORT_CONTROLS : paused ? PAD_PAUSED_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : PAD_CONTROLS).map((c) => {
+  const rows = (debug ? PAD_DEBUG_CONTROLS : report === 'about' ? PAD_ABOUT_CONTROLS : report ? PAD_REPORT_CONTROLS : paused ? PAD_PAUSED_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : dock === 'quests' ? PAD_QUESTS_CONTROLS : PAD_CONTROLS).map((c) => {
     const p = place(l, c.slot)
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
@@ -96,7 +96,7 @@ function drawKeys(W: number, H: number, debug: boolean): void {
 }
 
 /** `report`: a panel over the pause menu owns the pad (true = the performance report, 'about' = the About panel). `family` null = keyboard. `pressed` says whether a pad control is being used right now. `debug`: show the debug-mode controls (L1 / ` held) instead of the play ones. */
-export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, paused = false, report: boolean | 'about' = false, dock?: 'cinematic' | 'menu'): void {
+export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, paused = false, report: boolean | 'about' = false, dock?: 'cinematic' | 'menu' | 'quests'): void {
   const W = mainCanvasSize.x, H = mainCanvasSize.y
   if (family) drawPad(family, pressed, dpadDir, W, H, debug, paused, report, dock)
   else drawKeys(W, H, debug)

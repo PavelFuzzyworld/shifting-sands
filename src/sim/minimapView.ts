@@ -8,7 +8,7 @@ export type MinimapMode = 'off' | 'near' | 'mid' | 'far'
 export const MINIMAP_MODES: readonly MinimapMode[] = ['off', 'near', 'mid', 'far']
 export const DEFAULT_MINIMAP_MODE: MinimapMode = 'mid'
 
-/** Pad D-pad right / keyboard V: near -> mid -> far -> off -> near. */
+/** Keyboard V (and the pause-menu row; the pad's D-pad right until Q346): near -> mid -> far -> off -> near. */
 export const nextMinimapMode = (m: MinimapMode): MinimapMode => (m === 'near' ? 'mid' : m === 'mid' ? 'far' : m === 'far' ? 'off' : 'near')
 /** Touch tap on the disc: near -> mid -> far -> near (never off; the pause menu switches it off). */
 export const nextTapMode = (m: MinimapMode): MinimapMode => (m === 'near' ? 'mid' : m === 'mid' ? 'far' : 'near')
