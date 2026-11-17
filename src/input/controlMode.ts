@@ -8,8 +8,10 @@
 //           R1 (K) = build the next dock of the nearest village, R3 (J) = the perfect world on / off (Q338),
 //           Square / Circle = time of day back / forward, D-pad up (U) = cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (Q294), D-pad down (H) = cycle the dust live / 0 / 0.5 / 1 (Q235; the D-pad does not zoom in debug mode), Share = debug info. The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   Esc (Pavel, 2026-11-15) is the second pause key and the 'step back' key: play / debug / the docking scene it pauses (like P), in the pause menu it resumes, on the map it closes the map, in the village menu it goes to Undock (like Backspace; P / Options still pause there), in the report panel the panel's own handler closes it. It never skips a docking scene (Backspace / Circle do).
-//   menu  : the pause menu (Options / P / Esc, no L1, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
-//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything confirm; Options / P always resume). L1 held = debug chords as in play.
+//   menu  : the pause menu (Options / P / Esc, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
+//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything confirm; Options / P always resume).
+//           Q362 tabs (Game, Sound, Controls, Display, About): R1 / E / Tab = next tab, L1 / Q / Shift+Tab = previous (wrapping), a click or tap on the tab strip opens one.
+//           L1 is a plain press = previous tab: "l1 is a debug button during play, not during menus" (Pavel, 2026-11-16), so L1 / ` held mean nothing in the pause menu.
 //   report: the performance report panel (opened from the pause menu's Send performance report row; src/ui/perfPanel.ts): Cross = Email report (clicks the link; the browser may refuse a pad press, the panel then says to tap or click it), Square = Copy report,
 //           Circle = Close. Keyboard (handled by the panel itself, a key press is a real user gesture): Enter = email, C = copy, Backspace / Escape = close. Nothing else works while it is open; nothing is ever sent without the player's own action.
 //   cinematic : the docking / leaving scene (Q302): only Options / P (pause) and Circle / Backspace (skip the scene) work; Cross, the sticks, triggers and L1 do nothing.
@@ -45,6 +47,7 @@ export type Ctl =
   | 'resetCamera'  // pressed: R3, R (play mode only; with L1 held R3 is the perfect world)
   | 'quests'       // pressed: R1, Q, the touch QUEST button (play and dock: open the Quests menu; in it: close it; with L1 held R1 builds a dock)
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
+  | 'tabPrev' | 'tabNext' // pressed: Q / Shift+Tab, E / Tab / R1 (the pause menu's tabs; Q362). L1 is the debug key in play, but in the pause menu it is only 'previous tab' (Pavel, 2026-11-16)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
   | 'reportEmail' | 'reportCopy' | 'reportClose' // pressed: Cross, Square, Circle (the performance report panel only; its keys are read by the panel's own keydown handler)
   | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD / HOME button (play mode only; in debug Cross freezes time)
@@ -70,8 +73,6 @@ export interface Frame {
 
 export interface Actions {
   mode: 'play' | 'debug' | 'map' | 'menu' | 'report' | 'cinematic' | 'dock' | 'quests'
-  /** The pause menu: debug mode (L1 / `) is held, so the controls panel shows the debug rows (Q328: the panel is never drawn in play). */
-  debugHeld?: boolean
   /** Open the Quests menu (R1 / Q / the touch QUEST button; play and dock modes, not with L1). Q346. */
   openQuests: boolean
   /** The Quests menu's input (only filled in 'quests' mode): `back` closes it (Circle, R1, Backspace, Esc, Q), `pause` closes it and opens the pause menu (Options, P). */
@@ -121,7 +122,7 @@ export interface Actions {
   throttle: number
   brake: number
   /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P / Esc; `circle` = Circle alone; `escape` = Esc alone (Circle and Esc step back from a pending Reset confirm; Options and P always resume). */
-  menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean; escape: boolean }
+  menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; tab: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean; escape: boolean }
   /** The report panel's input (only filled in 'report' mode): Cross email, Square copy, Circle close. */
   report: { email: boolean; copy: boolean; close: boolean }
 }
@@ -178,6 +179,8 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     menuLeft: { pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] },
     menuRight: { pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] },
     menuSelect: { pad: 'cross', keys: ['Enter', 'Space'] },
+    tabPrev: { pad: 'l1', keys: ['KeyQ'] }, // (Shift+Tab is added by src/main.ts readControls)
+    tabNext: { pad: 'r1', keys: ['KeyE', 'Tab'] },
     reportEmail: { pad: 'cross', keys: [] }, // the keyboard's Enter / C / Backspace are read by the panel itself (a real user gesture)
     reportCopy: { pad: 'square', keys: [] },
     reportClose: { pad: 'circle', keys: [] },
@@ -185,15 +188,15 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false } }
+  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false } }
   if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'quests', togglePause: false, quests: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), back: q('circle') || q('mapClose') || q('escape') || q('quests'), pause: q('pause') } } } // the Quests menu (Q346): its own controls, nothing else (not even L1)
   const debug = f.held.has('debug')
-  if (f.paused && !debug) { // the pause menu: Circle cancels out of it
+  if (f.paused) { // the pause menu: Circle cancels out of it; the debug button (L1 / `) means nothing here (L1 is previous tab)
     const p = (c: Ctl): number => (f.pressed.has(c) ? 1 : 0)
     const back = f.pressed.has('pause') || f.pressed.has('circle') || f.pressed.has('escape')
-    return { ...off, mode: 'menu', debugHeld: debug, togglePause: back, toggleControls: false, menu: { move: (p('menuDown') - p('menuUp')) as -1 | 0 | 1, adjust: (p('menuRight') - p('menuLeft')) as -1 | 0 | 1, select: f.pressed.has('menuSelect'), back, circle: f.pressed.has('circle'), escape: f.pressed.has('escape') } }
+    return { ...off, mode: 'menu', togglePause: back, toggleControls: false, menu: { move: (p('menuDown') - p('menuUp')) as -1 | 0 | 1, adjust: (p('menuRight') - p('menuLeft')) as -1 | 0 | 1, tab: (p('tabNext') - p('tabPrev')) as -1 | 0 | 1, select: f.pressed.has('menuSelect'), back, circle: f.pressed.has('circle'), escape: f.pressed.has('escape') } }
   }
   const h = (c: Ctl): boolean => f.held.has(c), p = (c: Ctl): boolean => f.pressed.has(c)
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)

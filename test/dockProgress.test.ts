@@ -1,6 +1,6 @@
 // Q338 / Q343: the dock progression (src/sim/dockProgress.ts): the start (home 1, others 0), building, the perfect world, the timber job, and the save format.
 import { describe, expect, it } from 'vitest'
-import { acceptTimberTask, buildDock, decodeDockProgress, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, TIMBER_CAP } from '../src/sim/dockProgress.ts'
+import { acceptTimberTask, buildDock, decodeDockProgress, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, timberUsableAt, TIMBER_CAP } from '../src/sim/dockProgress.ts'
 
 describe('dock progression', () => {
   it('starts with the home village at 1 dock and the others at 0; the perfect world builds all of them', () => {
@@ -44,7 +44,7 @@ describe('dock progression', () => {
     buildDock(p, 2, 3); acceptTimberTask(p, 4); loadTimber(p); p.perfect = true
     expect(decodeDockProgress(encodeDockProgress(p))).toEqual(p)
     for (const bad of [null, '', '{', '{"v":2,"built":[]}', '{"v":1}']) expect(decodeDockProgress(bad)).toEqual(newDockProgress())
-    expect(decodeDockProgress('{"v":1,"built":[1,-3,2.7,"x"],"tasks":[4,4,-1],"timber":99}')).toEqual({ built: [1, 0, 2, 0], perfect: false, tasks: [4, 0], timber: TIMBER_CAP })
+    expect(decodeDockProgress('{"v":1,"built":[1,-3,2.7,"x"],"tasks":[4,4,-1],"timber":99}')).toEqual({ built: [1, 0, 2, 0], perfect: false, tasks: [4, 0], timber: TIMBER_CAP, loadedAt: [] })
   })
 })
 
@@ -62,5 +62,28 @@ describe('dock models in the catalog (Q338 review)', () => {
     const spec = makeSpec('M', 'square', { along: false, mirror: false, houseRoll: 0.5 })
     expect(layoutVillage(layoutSeed(1, 1), 0, 0, [0, 1], 0, spec).spots.filter((s) => s.kind === 'pierEnd')).toHaveLength(0)
     expect(layoutVillage(layoutSeed(1, 1), 0, 0, [0, 1], 1, spec).spots.filter((s) => s.kind === 'pierEnd')).toHaveLength(2)
+  })
+})
+
+describe('bring it from another dock (Q362 review)', () => {
+  it('timber loaded at village A does not build A\'s dock; timber loaded at B does, and the load is spent', () => {
+    const p = newDockProgress()
+    acceptTimberTask(p, 0); acceptTimberTask(p, 1)
+    expect(loadTimber(p, 0)).toBe(true) // taken at village 0 (for village 1's job)
+    expect(timberUsableAt(p, 0)).toBe(0); expect(timberUsableAt(p, 1)).toBe(1)
+    expect(deliverTimber(p, 0, 3)).toBe(false) // not at the village it came from
+    expect(p.timber).toBe(1); expect(p.tasks).toContain(0)
+    expect(loadTimber(p, 1)).toBe(true)
+    expect(timberUsableAt(p, 0)).toBe(1) // the load from village 1 counts at village 0
+    expect(deliverTimber(p, 0, 3)).toBe(true)
+    expect(p.timber).toBe(1); expect(p.loadedAt).toEqual([0]) // the load from 1 was spent, the one from 0 stays
+  })
+  it('the save keeps where loads were taken; an old save without it counts them as taken anywhere', () => {
+    const p = newDockProgress(); acceptTimberTask(p, 2); loadTimber(p, 0)
+    const back = decodeDockProgress(encodeDockProgress(p))
+    expect(back.loadedAt).toEqual([0]); expect(timberUsableAt(back, 0)).toBe(0)
+    const old = decodeDockProgress(JSON.stringify({ v: 1, built: [1], perfect: false, tasks: [0], timber: 2 }))
+    expect(old.loadedAt).toEqual([]); expect(timberUsableAt(old, 0)).toBe(2)
+    expect(deliverTimber(old, 0, 3)).toBe(true)
   })
 })

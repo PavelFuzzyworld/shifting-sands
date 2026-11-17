@@ -32,16 +32,17 @@ export const mapToWorld = (v: MapView, w: number, h: number, sx: number, sy: num
   return [v.cx + (sx - w / 2) / s, v.cz + (sy - h / 2) / s]
 }
 
-/** Keeps the zoom inside its limits and the world on screen: an axis that shows more than the world is pinned to the world's middle, else the centre stays within the world's edges. */
-export function clampView(v: MapView, w: number, h: number): MapView {
+/** Screen px at the right edge covered by the map legend while it shows (Pavel, 2026-11-16: "fix it so the legend doesn't block out any part of the map"): src/main.ts sets it every frame the map is open (0 = no legend). */
+let insetRight = 0
+export const setMapInsetRight = (px: number): void => { insetRight = Math.max(0, px) }
+/** Keeps the zoom inside its limits and the world on screen: an axis that shows more than the world is pinned to the middle of the free part of the screen, else the centre stays within the world's edges.
+ *  Horizontally the free part ends `insetR` px before the right edge (the legend): the world's east edge can always be panned clear of the legend, so no part of the map is hidden behind it. */
+export function clampView(v: MapView, w: number, h: number, insetR = insetRight): MapView {
   v.zoom = Math.min(TUNING.map.zoomMax, Math.max(TUNING.map.zoomMin, v.zoom))
   const s = scaleOf(v, w, h), half = TUNING.world.size / 2
-  const fit = (c: number, screen: number): number => {
-    const room = half - screen / 2 / s
-    return room <= 0 ? 0 : Math.min(room, Math.max(-room, c))
-  }
-  v.cx = fit(v.cx, w)
-  v.cz = fit(v.cz, h)
+  const fit = (c: number, lo: number, hi: number): number => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, c)))
+  v.cx = fit(v.cx, -half + w / 2 / s, half - (w / 2 - insetR) / s) // (west edge at screen x 0 at most, east edge at w - insetR at least)
+  v.cz = fit(v.cz, -half + h / 2 / s, half - h / 2 / s)
   return v
 }
 

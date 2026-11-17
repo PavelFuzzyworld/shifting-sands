@@ -72,3 +72,23 @@ describe('village menu layout vs the touch buttons (Q296)', () => {
     for (const [w, h] of [[1280, 720], [1920, 1080]] as const) { const lay = villageMenuLayout(w, h, 4, false, 1); expect(lay.y + lay.h).toBeLessThanOrEqual(h) }
   })
 })
+
+describe('Build another dock rows (Q362 review)', () => {
+  const t = (aboard: number, asked: boolean, usable?: number, wanted = 0) => ({ aboard, cap: 2, wanted, asked, ...(usable === undefined ? {} : { usable }) })
+  const more = (i: Partial<VillageInfo>) => villageRows({ ...base, moreDocks: true, ...i }).find((r) => r.id === 'task' || r.id === 'deliver')!
+  it('both rows wait while a traveller is landing, like Undock', () => {
+    expect(more({ timber: t(0, false) })).toMatchObject({ id: 'task', enabled: true })
+    expect(more({ timber: t(0, false), landing: true })).toMatchObject({ id: 'task', enabled: false, note: 'wait for them to land' })
+    expect(more({ timber: t(1, true), landing: true })).toMatchObject({ id: 'deliver', enabled: false, note: 'wait for them to land' })
+    expect(more({ timber: t(1, true) })).toMatchObject({ id: 'deliver', enabled: true })
+  })
+  it('timber taken at this very village cannot build its dock: the row is disabled with "bring it from another dock"', () => {
+    expect(more({ timber: t(1, true, 0) })).toMatchObject({ id: 'deliver', enabled: false, note: 'bring it from another dock' })
+    expect(more({ timber: t(2, true, 1) })).toMatchObject({ id: 'deliver', enabled: true })
+  })
+  it('the Load row at the only village that waits says to bring it from another dock, not that nobody needs it', () => {
+    const load = (i: Partial<VillageInfo>) => villageRows({ ...base, ...i }).find((r) => r.id === 'timber')!
+    expect(load({ timber: t(0, true, undefined, 0) })).toMatchObject({ enabled: false, note: 'bring it from another dock' })
+    expect(load({ timber: t(0, false, undefined, 0) })).toMatchObject({ enabled: false, note: 'nobody needs it' })
+  })
+})

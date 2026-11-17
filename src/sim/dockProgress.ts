@@ -15,9 +15,11 @@ export interface DockProgress {
   tasks: number[]
   /** Loads of timber aboard the player's ship. */
   timber: number
+  /** Where each load was taken (village index), in load order; a load without an entry (an old save, a test hook) counts as taken anywhere (-1). "Bring it from another dock": a village's own timber never builds its own dock. */
+  loadedAt: number[]
 }
 
-export const newDockProgress = (): DockProgress => ({ built: [], perfect: false, tasks: [], timber: 0 })
+export const newDockProgress = (): DockProgress => ({ built: [], perfect: false, tasks: [], timber: 0, loadedAt: [] })
 /** Most loads of timber the ship carries (Q343; placeholder until the hold of Q319-Q322). */
 export const TIMBER_CAP = 2
 
@@ -28,15 +30,22 @@ export function acceptTimberTask(p: DockProgress, vi: number): boolean {
   return true
 }
 /** Loads one timber at a working dock: only while some village waits for timber and the hold has room. */
-export function loadTimber(p: DockProgress): boolean {
+export function loadTimber(p: DockProgress, at = -1): boolean {
   if (!p.tasks.length || p.timber >= TIMBER_CAP) return false
+  while (p.loadedAt.length < p.timber) p.loadedAt.push(-1)
+  p.loadedAt.length = p.timber
+  p.loadedAt.push(at)
   p.timber++
   return true
 }
+/** How many of the loads aboard were NOT taken at village `vi`: only those can build a dock there. */
+export const timberUsableAt = (p: DockProgress, vi: number): number => p.timber - p.loadedAt.slice(0, p.timber).filter((a) => a === vi).length
 /** Delivers one timber to village `vi` (it asked for it, and there is timber aboard): its next dock is built (at most `max`) and the task is done. */
 export function deliverTimber(p: DockProgress, vi: number, max: number): boolean {
-  if (!p.tasks.includes(vi) || p.timber <= 0) return false
+  if (!p.tasks.includes(vi) || timberUsableAt(p, vi) <= 0) return false // (a load taken at this very village does not count)
   if (!buildDock(p, vi, max)) return false
+  const k = p.loadedAt.slice(0, p.timber).findIndex((a) => a !== vi)
+  if (k >= 0) p.loadedAt.splice(k, 1)
   p.timber--
   p.tasks = p.tasks.filter((k) => k !== vi)
   return true
@@ -63,18 +72,19 @@ export function buildDock(p: DockProgress, vi: number, max: number): boolean {
 export const dockProgressKey = (seed: number): string => `shifting-sands:docks:v1:seed${seed}`
 
 export function encodeDockProgress(p: DockProgress): string {
-  return JSON.stringify({ v: 1, built: p.built, perfect: p.perfect, tasks: p.tasks, timber: p.timber })
+  return JSON.stringify({ v: 1, built: p.built, perfect: p.perfect, tasks: p.tasks, timber: p.timber, loadedAt: p.loadedAt })
 }
 
 /** Anything unreadable or of another version gives the start state. */
 export function decodeDockProgress(text: string | null): DockProgress {
   if (!text) return newDockProgress()
   try {
-    const o = JSON.parse(text) as { v?: number; built?: unknown; perfect?: unknown; tasks?: unknown; timber?: unknown }
+    const o = JSON.parse(text) as { v?: number; built?: unknown; perfect?: unknown; tasks?: unknown; timber?: unknown; loadedAt?: unknown }
     if (o.v !== 1 || !Array.isArray(o.built)) return newDockProgress()
     const int = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0)
     const built = o.built.map(int)
     const tasks = Array.isArray(o.tasks) ? [...new Set(o.tasks.map(int))] : []
-    return { built, perfect: o.perfect === true, tasks, timber: Math.min(TIMBER_CAP, int(o.timber)) }
+    const timber = Math.min(TIMBER_CAP, int(o.timber)), at = Array.isArray(o.loadedAt) ? o.loadedAt.slice(0, timber).map((n) => (typeof n === 'number' && Number.isFinite(n) ? Math.floor(n) : -1)) : [] // (an old save has no loadedAt: its loads count as taken anywhere)
+    return { built, perfect: o.perfect === true, tasks, timber, loadedAt: at }
   } catch { return newDockProgress() }
 }

@@ -235,6 +235,9 @@ export const TUNING = {
     /** Q332: the trade ships and the skiffs keep this many extra metres from a train car (it never gives way and passes at 14 m/s), and look for cars as far out as a car travels in the 4 s look-ahead. */
     trainClearance: 3,
     /** Stuck: less than stuckGain metres of progress in stuckTime seconds starts a recovery (reversing for recoverTime s); after recoverTries failures a ship farther than viewRange from the player jumps teleport m along its leg. */
+    /** Q368: a ship with less than a metre of its leg left that has not got within 2.5 m of its stop after arriveGrace seconds berths where it stands when that is within arriveSlack m of the stop. */
+    arriveGrace: 6,
+    arriveSlack: 8,
     stuckGain: 3,
     stuckTime: 10,
     recoverTime: 4,
@@ -259,6 +262,8 @@ export const TUNING = {
   /** Auto-dock (Q302, forward-only since Q338; src/sim/autodock.ts, src/sim/dockFlow.ts; not in the tuning panel): a dock is offered within offerRange m of its moor point at no more than offerSpeed m/s; holding Interact for holdSeconds starts the docking. The autopilot sails a Dubins curve (turn radii turnRadii m, tried in order) to a lead-in pose turnOut m BEFORE the moor on the dock's lane (either end: the shorter clear one), facing along it, and drives straight on to the moor at inSpeed (accel inAccel); curves cruise at `cruise` m/s with accel / decel m/s^2. Undocking drives straight on along the lane leadOut m (shortened to the clear part, at least leadOutMin) and hands control back at outSpeed m/s. Where no curve fits, the back-off fallback first drives backOffs m straight along the ship's own heading (either way, at backSpeed / backAccel), pauses turnPause s, then docks. A path is at most maxPath m, every hull circle keeps `clearance` m from every static collider (sampled every `sample` m); a ship in the way makes the autopilot stop (it looks yieldAhead m ahead) and after yieldTimeout s of it the scene is skipped to its end. A ship already within instantDist m / instantAngle rad of the moor pose docks at once; one on the lane before the moor (within laneTol m across, laneAngle rad of facing along it, at most the last turnOut m) drives straight on without a curve. bars = the letterbox height (share of the screen height), barSeconds = its slide time, camBlend = the cinematic camera's smoothing time constant (s). */
   dock: {
     offerRange: 50, offerSpeed: 4, holdSeconds: 2,
+    /** The docking scene shows at most this many seconds: a longer manoeuvre starts with the ship jumped (a camera cut) to where this much of it is left (Pavel, 2026-11-16). */
+    sceneSeconds: 4.5,
     turnRadii: [10, 13, 16] as number[], turnOut: [26, 32, 38] as number[],
     cruise: 5, accel: 1.5, decel: 1.2,
     inSpeed: 2.5, inAccel: 0.8, backSpeed: 3.5, backAccel: 1.2, turnPause: 0.8,
@@ -645,6 +650,8 @@ export const TUNING = {
     shadowBiasLowSun: 3,
     /** The engine's shadowSoftness (how much the shadow edges are blurred; engine default 1). Pavel saw edges flip between two positions as the sun moved (one shadow texel, 7.3 cm at 300 m): more softness hides the flip (Q247). T panel. */
     shadowSoftness: 2,
+    /** Q363 (saw-teeth along the dune ridges at night): the sun's / moon's shadow fades out where a face turns away from the light, over N.L 0..this (vite.config.ts terminatorFade patches the engine shader; read once when the shader is built, so a change needs a reload; ?terminator=<k> overrides it, 0 = the engine's own look). */
+    terminatorFade: 0.25,
     /** Ambient occlusion (Q232, src/render/postFx.ts): how dark creases get (0..1), how far from a crease the dark spreads (m; the engine example uses .35 for 1 m boxes, our ship is 10 m long and a cliff cube 6 m), and the distance (m) it fades out by. */
     aoStrength: 0.8,
     aoReach: 1.5,

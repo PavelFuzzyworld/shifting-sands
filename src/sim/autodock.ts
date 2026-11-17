@@ -12,7 +12,7 @@ import { TUNING } from './tuning.ts'
 import { forward } from './axes.ts'
 import type { Village } from './village.ts'
 
-type Pose = { x: number; z: number; heading: number }
+export type Pose = { x: number; z: number; heading: number }
 type Circle = { x: number; z: number; r: number }
 type Frame = Pick<Village, 'harbor' | 'docks'>
 

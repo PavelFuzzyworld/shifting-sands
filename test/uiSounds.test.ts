@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { UI_ANY_GAP, UI_CLIP, UI_GAP, UI_SOUNDS, menuSound, newUiSoundState, uiGain, uiSoundFor } from '../src/audio/uiSounds.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
-import { menuItems, newMenu, stepMenu, type MenuInput } from '../src/sim/pauseMenu.ts'
+import { MENU_ITEMS, newMenu, stepMenu, type MenuInput } from '../src/sim/pauseMenu.ts'
 import { existsSync } from 'node:fs'
 
 const none: MenuInput = { move: 0, adjust: 0, select: false, back: false }
 /** One menu frame and the sound it makes. */
 function frame(i: Partial<MenuInput>, sel = 0, confirming = false, s = DEFAULT_SETTINGS): ReturnType<typeof menuSound> {
-  const items = menuItems(false), m = newMenu(), inp = { ...none, ...i }
+  const items = MENU_ITEMS, m = newMenu(), inp = { ...none, ...i }
   m.sel = sel; m.confirming = confirming
   const before = { sel: m.sel, confirming: m.confirming }, r = stepMenu(m, inp, s, items)
   return menuSound(before, m, s, r, inp)
@@ -18,7 +18,7 @@ describe('menu sounds (Q296 phase 6)', () => {
     for (const k of UI_SOUNDS) expect(existsSync(`public/assets/sounds/${UI_CLIP[k]}`), k).toBe(true)
   })
   it('event -> sound', () => {
-    const items = menuItems(false)
+    const items = MENU_ITEMS
     expect(frame({ move: 1 })).toBe('move')
     expect(frame({ adjust: -1 }, items.indexOf('strength'))).toBe('move') // a value tick (Rumble starts at 100)
     expect(frame({ select: true }, items.indexOf('invert'))).toBe('toggle')
@@ -53,7 +53,7 @@ describe('menu sounds (Q296 phase 6)', () => {
   })
   it('the toggle click is played at the loudness of the Sound setting AFTER the frame: turning Sound on is heard, turning it off is silent (main.ts sets the ui gain from r.settings before it plays)', () => {
     const on = { ...DEFAULT_SETTINGS, soundOn: true }, off = { ...DEFAULT_SETTINGS, soundOn: false }
-    const items = menuItems(false), toggleRow = items.indexOf('sound')
+    const items = MENU_ITEMS, toggleRow = items.indexOf('sound')
     for (const [from, to, heard] of [[off, on, true], [on, off, false]] as const) {
       const m = newMenu(); m.sel = Math.max(0, toggleRow)
       const before = { sel: m.sel, confirming: m.confirming }, r = stepMenu(m, { ...none, select: true }, from, items)

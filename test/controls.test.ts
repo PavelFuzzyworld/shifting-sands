@@ -107,15 +107,26 @@ describe('pause menu controls', () => {
     for (const f of [frame({ pressed: ['waypoint', 'waypointClear'] }), frame({ held: ['debug'], pressed: ['waypoint', 'waypointClear'] }), frame({ paused: true, pressed: ['waypoint', 'waypointClear'] }), frame({ report: true, map: true, pressed: ['waypoint', 'waypointClear'] })])
       expect(decide(f)).toMatchObject({ placeWaypoint: false, clearWaypoint: false })
   })
-  it('menu keys do nothing outside the menu; the map is never a menu; L1 keeps the debug chords while paused', () => {
+  it('menu keys do nothing outside the menu; the map is never a menu; L1 / ` held mean nothing in the pause menu', () => {
     for (const f of [frame({ pressed: ['menuDown', 'menuSelect'] }), frame({ map: true, paused: true, pressed: ['menuDown', 'menuSelect'] })]) {
       const a = decide(f)
       expect(a.mode).not.toBe('menu')
-      expect(a.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false, escape: false })
+      expect(a.menu).toEqual({ move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false })
     }
-    const d = decide(frame({ paused: true, held: ['debug'], pressed: ['sceneFwd', 'menuRight', 'menuSelect'] }))
-    expect(d).toMatchObject({ mode: 'debug', stepScene: 1 })
-    expect(d.menu.select).toBe(false)
+    const d = decide(frame({ paused: true, held: ['debug'], pressed: ['sceneFwd', 'menuRight', 'menuSelect'] })) // Pavel, 2026-11-16: "l1 is a debug button during play, not during menus"
+    expect(d).toMatchObject({ mode: 'menu', stepScene: 0, buildDock: false })
+    expect(d.menu).toMatchObject({ adjust: 1, select: true })
+  })
+  it('Q362 tabs: R1 / E / Tab = next, L1 / Q / Shift+Tab = previous (a plain press, also with the debug key held), only in the pause menu', () => {
+    expect(decide(frame({ paused: true, pressed: ['tabNext'] })).menu.tab).toBe(1)
+    expect(decide(frame({ paused: true, pressed: ['tabPrev'] })).menu.tab).toBe(-1)
+    expect(decide(frame({ paused: true, held: ['debug'], pressed: ['tabPrev'] })).menu.tab).toBe(-1)
+    expect(decide(frame({ paused: true, pressed: ['tabPrev', 'tabNext'] })).menu.tab).toBe(0)
+    expect(decide(frame({ pressed: ['tabNext'] })).menu.tab).toBe(0) // play: nothing
+    expect(decide(frame({ pressed: ['tabNext'] })).mode).not.toBe('menu')
+    expect(decide(frame({ map: true, paused: true, pressed: ['tabNext'] })).menu.tab).toBe(0)
+    expect(PHYSICAL.pressed.tabPrev).toEqual({ pad: 'l1', keys: ['KeyQ'] })
+    expect(PHYSICAL.pressed.tabNext).toEqual({ pad: 'r1', keys: ['KeyE', 'Tab'] })
   })
   it('maps the physical controls: D-pad + arrows / WASD, Cross + Enter / Space', () => {
     const P = PHYSICAL.pressed
@@ -214,7 +225,7 @@ describe('report panel mode (Q294)', () => {
     const c = decide(frame({ paused: true, report: true, pressed: ['reportClose', 'circle', 'menuSelect', 'menuDown', 'pause'] }))
     expect(c.report.close).toBe(true)
     expect(c).toMatchObject({ togglePause: false, closeMap: false })
-    expect(c.menu).toEqual({ move: 0, adjust: 0, select: false, back: false, circle: false, escape: false })
+    expect(c.menu).toEqual({ move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false })
   })
   it('it wins over debug (L1 held) and the map; without it the report buttons mean nothing', () => {
     expect(decide(frame({ paused: true, report: true, held: ['debug'], pressed: ['reportEmail'] })).mode).toBe('report')

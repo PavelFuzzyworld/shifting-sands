@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearProgress } from '../src/mapStore.ts'
 import { progressKey } from '../src/sim/explored.ts'
 import { DEFAULT_SETTINGS, clampStrength, clampVolume, decodeSettings, encodeSettings, loadSettings, saveSettings } from '../src/settings.ts'
-import { MENU_ITEMS, TOUCH_MENU_ITEMS, menuItems, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
+import { DEVICE_MODES, MENU_ITEMS, TOUCH_MENU_ITEMS, VALUE_ROWS, shownControls, shownFamily, menuItems, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
 import { menuValue } from '../src/ui/pauseMenu.ts'
 
 describe('settings', () => {
@@ -99,17 +99,17 @@ describe('settings', () => {
 
 describe('pause menu', () => {
   const none: MenuInput = { move: 0, adjust: 0, select: false, back: false, circle: false }
-  const at = (item: (typeof MENU_ITEMS)[number]): MenuState => ({ sel: MENU_ITEMS.indexOf(item), confirming: false })
+  const at = (item: (typeof MENU_ITEMS)[number]): MenuState => ({ sel: MENU_ITEMS.indexOf(item), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
   const S = DEFAULT_SETTINGS
   it('starts on Resume; up / down move with wrap; Cross on Resume resumes', () => {
-    const m = newMenu()
-    expect(MENU_ITEMS[m.sel]).toBe('resume')
-    stepMenu(m, { ...none, move: -1 }, S)
-    expect(MENU_ITEMS[m.sel]).toBe('reset')
-    stepMenu(m, { ...none, move: 1 }, S)
+    const m = newMenu(), game = menuItems(false, false, 0)
+    expect(game[m.sel]).toBe('resume')
+    stepMenu(m, { ...none, move: -1 }, S, game)
+    expect(game[m.sel]).toBe('reset')
+    stepMenu(m, { ...none, move: 1 }, S, game)
     expect(m.sel).toBe(0)
-    expect(stepMenu(m, { ...none, select: true }, S).resume).toBe(true)
-    expect(stepMenu(m, { ...none, adjust: 1 }, S).resume).toBe(false)
+    expect(stepMenu(m, { ...none, select: true }, S, game).resume).toBe(true)
+    expect(stepMenu(m, { ...none, adjust: 1 }, S, game).resume).toBe(false)
   })
   it('Circle / Options (back) resumes', () => {
     expect(stepMenu(newMenu(), { ...none, back: true }, S).resume).toBe(true)
@@ -139,9 +139,42 @@ describe('pause menu', () => {
     for (let i = 0; i < 10; i++) v = stepMenu(at('strength'), { ...none, adjust: -1 }, { ...S, rumbleStrength: v }).settings.rumbleStrength
     expect(v).toBe(0) // ten left presses reach 0 % = Off
   })
-  it('invert look and controls panel toggle', () => {
+  it('invert look toggles; there is no Controls panel row any more (Pavel, 2026-11-16: the Controls tab always shows the panel), the old showControls setting still loads', () => {
     expect(stepMenu(at('invert'), { ...none, select: true }, S).settings.invertY).toBe(false)
-    expect(stepMenu(at('controls'), { ...none, adjust: 1 }, S).settings.showControls).toBe(false)
+    expect(MENU_ITEMS).not.toContain('controls' as never)
+    expect(decodeSettings('{"showControls":false}').showControls).toBe(false)
+  })
+  it('Q362 Controls tab: the Controller shown row steps Connected -> PlayStation -> Xbox -> Nintendo -> Keyboard (wrapping, Cross = next), changes no setting; only the panel follows it', () => {
+    const m = newMenu(); m.tab = 2; m.sel = 3
+    const rows = menuItems(false, false, 2), step = (i: Partial<MenuInput>) => stepMenu(m, { ...none, ...i }, S, rows)
+    expect(rows[3]).toBe('controllerView'); expect(VALUE_ROWS.has('controllerView')).toBe(true)
+    const seen: string[] = []
+    for (let k = 0; k < 5; k++) { expect(step({ adjust: 1 }).settings).toEqual(S); seen.push(m.device) }
+    expect(seen).toEqual(['playstation', 'xbox', 'nintendo', 'keyboard', 'connected'])
+    step({ adjust: -1 }); expect(m.device).toBe('keyboard')
+    step({ select: true }); expect(m.device).toBe('connected')
+    expect(DEVICE_MODES).toHaveLength(5)
+    expect(shownFamily('connected', 'xbox')).toBe('xbox'); expect(shownFamily('connected', null)).toBeNull()
+    expect(shownFamily('playstation', 'xbox')).toBe('playstation'); expect(shownFamily('keyboard', 'xbox')).toBeNull(); expect(shownFamily('nintendo', null)).toBe('nintendo')
+    expect(menuValue('controllerView', S, undefined, false, false, 0, false, 'running', 'auto', 0, 'nintendo')).toBe('Nintendo')
+    expect(menuValue('controllerView', S, undefined, false)).toBe('Connected')
+    expect(newMenu().device).toBe('connected') // not saved: a new pause starts on the real device
+  })
+  it('Q362 Controls tab: the Controls shown row steps Auto -> Regular -> Debug (left / right wrap, Cross = next), changes no setting, and the panel follows the mode and (in Auto) the time', () => {
+    const m = newMenu(); m.tab = 2; m.sel = 2
+    const rows = menuItems(false, false, 2)
+    expect(rows).toEqual(['strength', 'invert', 'controlsView', 'controllerView']); expect(menuItems(true, false, 2)).toEqual(['strength', 'invert', 'tilt'])
+    const step = (i: Partial<MenuInput>) => stepMenu(m, { ...none, ...i }, S, rows)
+    expect(step({ adjust: 1 }).settings).toEqual(S); expect(m.panel).toBe('regular')
+    step({ select: true }); expect(m.panel).toBe('debug')
+    step({ adjust: 1 }); expect(m.panel).toBe('auto')
+    step({ adjust: -1 }); expect(m.panel).toBe('debug')
+    expect(menuValue('controlsView', S, undefined, false, false, 0, false, 'running', 'regular')).toBe('Regular')
+    expect(menuValue('controlsView', S, undefined, false)).toBe('Auto')
+    expect(VALUE_ROWS.has('controlsView')).toBe(true) // arrows only on a tap or click
+    const tap = stepMenu({ ...m, sel: 0 }, { ...none, pick: 2, pickSide: 0 }, S, rows); expect(tap.settings).toEqual(S) // away from the arrows: only selects
+    expect(shownControls('regular', 99)).toBe('regular'); expect(shownControls('debug', 0)).toBe('debug')
+    expect([0, 3.9, 4, 7.9, 8, 12].map((t) => shownControls('auto', t))).toEqual(['regular', 'regular', 'debug', 'debug', 'regular', 'debug'])
   })
   it('scene: left = previous, right or Cross = next', () => {
     expect(stepMenu(at('scene'), { ...none, adjust: -1 }, S).scene).toBe(-1)
@@ -180,7 +213,6 @@ describe('pause menu', () => {
     expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
     expect(menuValue('scene', S, 'rim', false)).toBe('rim')
     expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
-    expect(menuValue('controls', { ...S, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, mapLegend: 'ground' as const }, undefined, false)).toBe('Hidden')
   })
 })
 
@@ -195,7 +227,7 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
   })
   it('the Quality row follows Ambient occlusion and steps auto -> high -> medium -> low -> auto (right / Cross), left goes back', () => {
     for (const touch of [false, true]) { const items = menuItems(touch); expect(items.indexOf('quality')).toBe(items.indexOf('ao') + 1) }
-    const m: MenuState = { sel: MENU_ITEMS.indexOf('quality'), confirming: false }
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('quality'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
     let st = DEFAULT_SETTINGS
     const seen: string[] = []
     for (let i = 0; i < 4; i++) { st = press(m, { adjust: 1 }, st).settings; seen.push(st.quality) }
@@ -209,7 +241,7 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
       const items = menuItems(touch, true)
       expect(items.indexOf('perfReport')).toBe(items.indexOf('reset') - 1)
       expect(menuItems(touch, true)).toBe(menuItems(touch, true)) // a constant list: its identity is how main.ts notices a change
-      const m: MenuState = { sel: items.indexOf('perfReport'), confirming: false }
+      const m: MenuState = { sel: items.indexOf('perfReport'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
       const r = press(m, { select: true }, DEFAULT_SETTINGS, items)
       expect(r.report).toBe(true); expect(r.settings).toEqual(DEFAULT_SETTINGS); expect(r.resetMap).toBe(false)
       expect(press(m, { adjust: 1 }, DEFAULT_SETTINGS, items).report).toBe(false)
@@ -231,11 +263,11 @@ describe('sound settings (Q195)', () => {
     expect(decodeSettings('{"soundOn":false,"soundVolume":37}')).toMatchObject({ soundOn: false, soundVolume: 40 })
     expect(clampVolume(250)).toBe(100); expect(clampVolume(-4)).toBe(0)
   })
-  it('the Sound row is the first setting (right after Resume) in the desktop and touch lists', () => {
-    for (const touch of [false, true]) { const items = menuItems(touch); expect(items[0]).toBe('resume'); expect(items[1]).toBe('sound') }
+  it('the Sound row is the first row of the Sound tab (Q362), Resume the first of the Game tab, in the desktop and touch lists', () => {
+    for (const touch of [false, true]) { expect(menuItems(touch, false, 0)[0]).toBe('resume'); expect(menuItems(touch, false, 1)[0]).toBe('sound') }
   })
   it('left / right change the volume by 10; raising switches sound on; Cross toggles on / off and keeps the volume', () => {
-    const m: MenuState = { sel: MENU_ITEMS.indexOf('sound'), confirming: false }
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('sound'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
     expect(press(m, { adjust: 1 }).settings.soundVolume).toBe(70)
     expect(press(m, { adjust: -1 }).settings.soundVolume).toBe(50)
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundOn: false }).settings.soundOn).toBe(true)
@@ -257,17 +289,17 @@ describe('sound settings (Q195)', () => {
     expect(decodeSettings('{"musicOn":"no","musicVolume":"loud"}')).toMatchObject({ musicOn: true, musicVolume: 50 })
     expect(decodeSettings('{"musicOn":false,"musicVolume":73}')).toMatchObject({ musicOn: false, musicVolume: 70 })
     expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 20 }))).toMatchObject({ musicOn: false, musicVolume: 20 })
-    for (const touch of [false, true]) expect(menuItems(touch)[2]).toBe('music')
-    const m: MenuState = { sel: MENU_ITEMS.indexOf('music'), confirming: false }
+    for (const touch of [false, true]) expect(menuItems(touch, false, 1)).toEqual(['sound', 'music']) // (the Sound tab: Sound, then Music)
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('music'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
     expect(press(m, { adjust: 1 }).settings.musicVolume).toBe(60)
     expect(press(m, { adjust: -1 }).settings).toMatchObject({ musicVolume: 40, soundVolume: 60 })
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, musicOn: false }).settings.musicOn).toBe(true)
     const off = press(m, { select: true }).settings
     expect(off).toMatchObject({ musicOn: false, musicVolume: 50, soundOn: true })
     expect(press(m, { select: true }, { ...off, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 50 })
-    const tm: MenuState = { sel: 0, confirming: false }, ti = menuItems(true), row = ti.indexOf('music') // a tap on the left `<` / right `>` arrow of the row (src/ui/pauseMenu.ts menuArrowAt)
+    const tm: MenuState = { sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }, ti = menuItems(true), row = ti.indexOf('music') // a tap on the left `<` / right `>` arrow of the row (src/ui/pauseMenu.ts menuArrowAt)
     for (const item of ['music', 'sound', 'strength', 'quality'] as const) { // (Pavel, 2026-11-16: a tap or click on a value row away from its arrows only selects it: nothing changes)
-      const m0: MenuState = { sel: 0, confirming: false }, k = ti.indexOf(item), r0 = stepMenu(m0, { move: 0, adjust: 0, select: false, back: false, pick: k, pickSide: 0 }, DEFAULT_SETTINGS, ti)
+      const m0: MenuState = { sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }, k = ti.indexOf(item), r0 = stepMenu(m0, { move: 0, adjust: 0, select: false, back: false, pick: k, pickSide: 0 }, DEFAULT_SETTINGS, ti)
       expect(r0.settings, item).toEqual(DEFAULT_SETTINGS)
       expect(m0.sel, item).toBe(k)
     }

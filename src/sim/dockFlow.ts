@@ -3,7 +3,7 @@
 // Releasing Interact while holding goes back to the prompt; the offer going away (too fast, out of range, the dock taken) cancels the hold. Skip jumps to the end of a
 // cinematic (a declared relocation). A scene change, Reset everything or a teleport calls `abortDock` (idle at once, the pose untouched). From docking start until the
 // undocking ends the ship is kinematic: the game does not run the ship physics, it writes the pose this returns.
-import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type DockOffer, type DockPlan, type PathRun, type PlanFail } from './autodock.ts'
+import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type DockOffer, type DockPlan, type PathRun, type PlanFail, type Pose } from './autodock.ts'
 import { TUNING } from './tuning.ts'
 import type { MenuRow } from './uiKit.ts'
 import type { TrainOfferState } from './trainDock.ts'
@@ -68,7 +68,7 @@ export function stepBars(bars: number, on: boolean, dt: number): number {
 
 export type DockEvent =
   | { type: 'holdStart' } | { type: 'holdCancel' } | { type: 'planFail'; why: PlanFail }
-  | { type: 'dockStart'; vi: number; slot: number } | { type: 'docked'; vi: number; slot: number }
+  | { type: 'dockStart'; vi: number; slot: number; jumped?: Pose } | { type: 'docked'; vi: number; slot: number }
   | { type: 'row'; row: VillageRow['id'] } | { type: 'refused'; row: VillageRow['id'] } | { type: 'undockStart' } | { type: 'undocked'; vx: number; vz: number }
   | { type: 'skipped' } | { type: 'yieldTimeout' }
 export interface DockPose { x: number; z: number; heading: number; vx: number; vz: number }
@@ -98,7 +98,19 @@ export function startUndock(s: DockState, plan: DockPlan): DockEvent {
 export function startDocking(s: DockState, vi: number, slot: number, plan: DockPlan, speed: number): DockEvent {
   s.vi = vi; s.slot = slot; s.hold = 0; s.phase = 'docking'; s.plan = plan; s.frame = plan.frame
   s.run = newRun(plan, Math.max(0, Math.min(TUNING.dock.cruise, speed)))
-  return { type: 'dockStart', vi, slot }
+  const jumped = skipToLast(plan, s.run, TUNING.dock.sceneSeconds) // (Pavel, 2026-11-16: "shorten the docking sequence to 4.5 seconds by only showing the last 4.5 seconds")
+  return jumped ? { type: 'dockStart', vi, slot, jumped } : { type: 'dockStart', vi, slot }
+}
+
+/** Advances `run` (in place) so that at most `keep` seconds of the manoeuvre are left (the run is timed on a copy first, 1/60 s steps, nothing blocked). Returns the pose the ship jumps to, or undefined when the whole run is already that short. */
+export function skipToLast(plan: DockPlan, run: PathRun, keep: number): Pose | undefined {
+  const dt = 1 / 60, probe = { ...run }
+  let total = 0
+  for (let i = 0; i < 60 * 600 && !stepRun(plan, probe, dt, false).done; i++) total += dt
+  if (total <= keep + dt) return undefined
+  let pose: Pose | undefined
+  for (let t = 0; t < total - keep; t += dt) pose = stepRun(plan, run, dt, false).pose
+  return pose
 }
 
 /** Puts the ship straight into the docked state at `frame` (a scene that starts at the dock menu, the screenshot hook). */

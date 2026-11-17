@@ -21,6 +21,8 @@ export interface TrainCtx {
   viewer?: { x: number; z: number }
   /** Blocks of tile indices [tx0, tx1, tz0, tz1] known to be built (a fast path for `ensureTiles`, a few of them for callers in different places; cleared whenever tiles are forgotten). */
   covered?: [number, number, number, number][]
+  /** Q368: the circles of the vessels (traders, skiffs, the player's hull; the caller sets it every tick): a RUNNER steers round and is pushed out of them (`solidsAround` with `vessels`). The trains never see them: they never yield. Omitted: none. */
+  ships?: readonly Collider[]
 }
 
 /** Metres of extra room asked of the open-water grid (`isOpen`'s `slack`). */
@@ -98,12 +100,13 @@ export function resetTrainCtx(ctx: TrainCtx): void { removeColliders(ctx.tileHas
 let GSEED = 1
 const ground = (gx: number, gz: number): number => heightAt(GSEED, gx, gz)
 const SOLIDS: Collider[] = []
-/** Every solid circle within `reach` m of (x, z) that a vessel's hull can hit: the world's (walls, towers, houses, docks, rifts) and the props' (not ships; not a rock the dune under (x, z) buries). Fills and returns `out` (default: ONE module array reused by every call: use it before the next call), so the per-tick cost is flat (Q316). */
-export function solidsAround(ctx: TrainCtx, x: number, z: number, reach: number, out: Collider[] = SOLIDS): Collider[] {
+/** Every solid circle within `reach` m of (x, z) that a vessel's hull can hit (`vessels`: plus the other vessels' circles `ctx.ships`, for the runners): the world's (walls, towers, houses, docks, rifts) and the props' (not ships; not a rock the dune under (x, z) buries). Fills and returns `out` (default: ONE module array reused by every call: use it before the next call), so the per-tick cost is flat (Q316). */
+export function solidsAround(ctx: TrainCtx, x: number, z: number, reach: number, out: Collider[] = SOLIDS, vessels = false): Collider[] {
   ensureTiles(ctx, x, z, reach + BIG)
   out.length = 0
   GSEED = ctx.seed
   for (const c of nearby(ctx.world.hash, x, z, reach)) if (c.kind !== 'ship' && !buried(c, ground, x, z)) out.push(c)
   for (const c of nearby(ctx.tileHash, x, z, reach)) if (!buried(c, ground, x, z)) out.push(c)
+  if (vessels && ctx.ships) for (const c of ctx.ships) if (Math.abs(c.x - x) <= reach + c.r && Math.abs(c.z - z) <= reach + c.r) out.push(c) // (Q368: runners only)
   return out
 }

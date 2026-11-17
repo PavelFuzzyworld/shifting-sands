@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { desktopScale, fitText, hudLayout, messageSlot, speedLabel, textWidth, type HudLayout, type HudRect } from '../src/sim/hudLayout.ts'
+import { CLOCK_CHARS, desktopScale, fitText, hudLayout, messageSlot, speedLabel, textWidth, type HudLayout, type HudRect } from '../src/sim/hudLayout.ts'
 import { touchLayout, type Insets } from '../src/input/touch.ts'
 import { villageMenuLayout, TOUCH_TOP_BAND } from '../src/sim/villageMenu.ts'
 import { DOCK_TEXT, dockText } from '../src/content/dock.ts'
@@ -7,7 +7,9 @@ import { SHOUT_TEXT, shoutText } from '../src/content/shout.ts'
 import { TRAIN_TEXT, trainText } from '../src/content/trains.ts'
 import { QUEST_TEXT, questText } from '../src/content/quests.ts'
 import { waypointHint } from '../src/sim/waypoint.ts'
-import { formatClock } from '../src/sim/daylight.ts'
+import { TIME_WORDS } from '../src/content/clock.ts'
+it('CLOCK_CHARS is the length of the longest time-of-day word', () => { expect(CLOCK_CHARS).toBe(Math.max(...Object.values(TIME_WORDS).map((t) => t.length))) })
+const LONGEST_TIME_WORD = Object.values(TIME_WORDS).sort((a, b) => b.length - a.length)[0]! // (the HUD shows a word like 'Afternoon', not a clock time)
 
 // Q328: the HUD layout, at every target size. Rules (Pavel, 2026-11-15/16): nothing in the CENTRE during play; persistent info in the corners; toasts and prompts on the bottom edge.
 const overlap = (a: HudRect, b: HudRect): boolean => a.x < b.x + b.w - 1e-9 && b.x < a.x + a.w - 1e-9 && a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9
@@ -70,7 +72,7 @@ describe('hudLayout: desktop', () => {
     })
     it(`the longest real strings fit the slots (${tag})`, () => { textsOk(l.toast, 14 * 0.99, l.toast.h); textsOk(l.prompt, 14, l.prompt.h) })
     it(`the clock, the speed and the waypoint line fit (${tag})`, () => {
-      expect(textWidth(formatClock(0).length, l.size.clockTime)).toBeLessThanOrEqual(l.clock.w)
+      expect(textWidth(LONGEST_TIME_WORD.length, l.size.clockTime)).toBeLessThanOrEqual(l.clock.w)
       expect(textWidth('Quality: auto (medium)'.length, l.size.extra)).toBeLessThanOrEqual(l.clockExtra.w)
       expect(textWidth(speedLabel(28).length, l.size.speed)).toBeLessThanOrEqual(l.speed.w)
       expect(fitText(waypointHint({ x: 9000, z: -9000 }, 0, 0), l.waypoint.w, l.waypoint.h, l.size.waypoint).size).toBeGreaterThanOrEqual(14)
@@ -79,7 +81,7 @@ describe('hudLayout: desktop', () => {
   it('Pavel: the HUD scales x k, k = clamp(min(W/1280, H/720), 1, 1.5)', () => {
     expect(desktopScale(1280, 720)).toBe(1); expect(desktopScale(1920, 1080)).toBe(1.5); expect(desktopScale(1024, 600)).toBe(1); expect(desktopScale(2560, 1440)).toBe(1.5)
     expect(hudLayout(1920, 1080).minimap.r).toBeCloseTo(0.13 * 1080, 9) // 140, at most 150
-    expect(hudLayout(1920, 1080).size.clockTime).toBeCloseTo(54, 9)
+    expect(hudLayout(1920, 1080).size.clockTime).toBeCloseTo(150 * 1.5 / (CLOCK_CHARS * 0.58), 9) // (36 x k, shrunk so the longest word fits the 150 x k box)
   })
   it('speed is one line in knots', () => { expect(speedLabel(10)).toBe('19 kn'); expect(speedLabel(0)).toBe('0 kn') })
 })
@@ -106,7 +108,7 @@ describe('hudLayout: touch', () => {
     })
     it(`the longest real strings fit the bottom band in two lines at 10 px or more (${tag})`, () => { textsOk(l.toast, 10 * k * 0.99, l.toast.h); textsOk(l.prompt, 10 * k * 0.99, l.prompt.h) })
     it(`time, phase word, knots and the waypoint line fit (${tag})`, () => {
-      expect(textWidth(formatClock(0).length, l.size.clockTime)).toBeLessThanOrEqual(l.clock.w)
+      expect(textWidth(LONGEST_TIME_WORD.length, l.size.clockTime)).toBeLessThanOrEqual(l.clock.w)
       expect(textWidth('dawn'.length, l.size.clockPhase)).toBeLessThanOrEqual(l.clock.w)
       expect(textWidth(speedLabel(28).length, l.size.speed)).toBeLessThanOrEqual(l.speed.w)
       expect(fitText(waypointHint({ x: 9000, z: -9000 }, 0, 0), l.waypoint.w, l.waypoint.h, l.size.waypoint).size).toBeGreaterThanOrEqual(10 * k)

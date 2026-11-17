@@ -8,8 +8,8 @@ import type { MenuItem } from './pauseMenu.ts'
 export type RowKind = 'action' | 'toggle' | 'picker' | 'level'
 export function rowKind(item: MenuItem): RowKind {
   switch (item) {
-    case 'resume': case 'perfReport': case 'about': case 'reset': return 'action'
-    case 'invert': case 'minimapNorth': case 'controls': case 'tilt': case 'fullscreen': return 'toggle'
+    case 'resume': case 'perfReport': case 'source': case 'reset': return 'action'
+    case 'invert': case 'minimapNorth': case 'tilt': case 'fullscreen': return 'toggle'
     case 'sound': case 'music': case 'strength': return 'level'
     default: return 'picker'
   }

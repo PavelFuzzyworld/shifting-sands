@@ -22,7 +22,7 @@ import { hashString } from './rng.ts'
 import { pierSpot } from './skiffs.ts'
 import { heightAt } from './terrain.ts'
 import { blockedAt, checkRadius, solidsAround, type TrainCtx } from './trainWorld.ts'
-import { placementAt } from './traffic.ts'
+import { hullColliders, placementAt } from './traffic.ts'
 import { noteRelocation } from './relocations.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
@@ -539,6 +539,7 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
   if (!(dt > 0)) return
   const K = TUNING.trains
   st.clock += dt
+  RUNNERS = st.runners
   for (const t of st.trains) {
     AVOID = t.tick % K.decide === 0 ? st.trains.filter((o) => o !== t).flatMap((o) => circlesOf(o, K.lookAhead / 2)) : []
     stepTrain(ctx, t, dt)
@@ -674,7 +675,7 @@ function arrive(st: TrainsState, r: Runner, dock: { x: number; z: number; headin
 
 /** The safety net after a move (phases 2 to 4): pushed out of every solid the hull overlaps (Q316: a runner never lies in a wall, a pier, a rock or a rift). */
 function finish(ctx: TrainCtx, r: Runner): void {
-  pushOut(r, HULLS[RUNNER_HULL].circles, solidsAround(ctx, r.x, r.z, 12))
+  pushOut(r, HULLS[RUNNER_HULL].circles, runnerSolids(ctx, r, 12))
 }
 
 /** A runner's steering memory (not saved: a restored runner starts fresh): the route round the villages, the progress watch and the escape from a wedge. */
@@ -719,6 +720,14 @@ function escape(ctx: TrainCtx, r: Runner, dt: number, n: Nav): void {
   finish(ctx, r)
 }
 
+/** Q368: what a runner's hull can hit within `reach` m: the world's solids, the other vessels' circles (`ctx.ships`: traders, skiffs, the player) and the other runners that are not alongside a train (those are placed by the choreography). */
+let RUNNERS: readonly Runner[] = [] // (the runners of the state being stepped: set by stepTrains)
+function runnerSolids(ctx: TrainCtx, r: Runner, reach: number): Collider[] {
+  const out = solidsAround(ctx, r.x, r.z, reach, undefined, true)
+  for (const o of RUNNERS) if (o !== r && o.ph !== 3 && Math.abs(o.x - r.x) < reach + 6 && Math.abs(o.z - r.z) < reach + 6) out.push(...hullColliders({ x: o.x, z: o.z, heading: o.heading, vx: -Math.sin(o.heading) * o.v, vz: -Math.cos(o.heading) * o.v }, RUNNER_HULL))
+  return out
+}
+
 /** One tick of sailing toward (ax, az) at up to `cap` m/s: with `arcs` the turn rate is the one whose swept hull stays clear of every solid for the next `runnerLook` s (slowing down when the clear run is short, never above `runnerHarbourSpeed` near the village), without it a plain pursuit. Then the push-out. A wedge (no progress) triggers an escape. */
 function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap: number, arcs: boolean): void {
   const K = TUNING.trains, hull = HULLS[RUNNER_HULL], n = navOf(r)
@@ -727,7 +736,7 @@ function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap:
   n.acc += dt
   if (n.acc >= STUCK_WINDOW) {
     if (Math.hypot(r.x - n.px, r.z - n.pz) < STUCK_MOVE) { // no progress: the arcs all say blocked (a cluster of rock spires) or it circles
-      n.escH = escapeHeading(r.x, r.z, hull.circles, solidsAround(ctx, r.x, r.z, 30), 0.15, ax, az, n.since < 20 ? n.lastH : NaN)
+      n.escH = escapeHeading(r.x, r.z, hull.circles, runnerSolids(ctx, r, 30), 0.15, ax, az, n.since < 20 ? n.lastH : NaN)
       n.lastH = n.escH; n.since = 0; n.esc = ESC_TIME; n.route = undefined
       escape(ctx, r, dt, n); return
     }
@@ -738,7 +747,7 @@ function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap:
   let omega = Math.max(-K.runnerTurn, Math.min(K.runnerTurn, want / dt)), speed = cap, near: Collider[] | undefined
   if (arcs) {
     const look = K.runnerLook, sweep = Math.max(3, Math.min(cap, r.v + K.runnerAccel * 0.5))
-    const solids = near = solidsAround(ctx, r.x, r.z, sweep * look[look.length - 1]! + 8)
+    const solids = near = runnerSolids(ctx, r, sweep * look[look.length - 1]! + 8)
     BSEED = ctx.seed; BVI = r.vi
     const open = isOpen(ctx.seed, r.x, r.z, r.vi, -1, -8)
     const arc = chooseArc({ x: r.x, z: r.z, heading: r.heading, speed: sweep, maxYaw: K.runnerTurn, aimX: ax, aimZ: az, circles: hull.circles, solids, margin: K.runnerMargin, looks: look, prefer: Math.max(-K.runnerTurn, Math.min(K.runnerTurn, want * 2.5)), blocked: open ? blockedOpen : undefined })
@@ -749,7 +758,7 @@ function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap:
   r.v = Math.min(speed, r.v + K.runnerAccel * dt)
   r.x += -Math.sin(r.heading) * r.v * dt
   r.z += -Math.cos(r.heading) * r.v * dt
-  pushOut(r, hull.circles, near ?? solidsAround(ctx, r.x, r.z, 12)) // (with arcs the list asked for the sweep already covers 12 m round the new place: one query per tick)
+  pushOut(r, hull.circles, near ?? runnerSolids(ctx, r, 12)) // (with arcs the list asked for the sweep already covers 12 m round the new place: one query per tick)
 }
 
 /** Where the people are: waiting in the villages, aboard the runners, aboard the trains, hopping. The categories always add up to the pool. */

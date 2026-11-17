@@ -139,6 +139,7 @@ describe('auto-dock rows (Q302)', () => {
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_e') && /hold.*dock/i.test(k.label))).toBe(true)
     expect(cinematicFooter()).toMatch(/Backspace: skip/)
     expect(dockFooter()).toMatch(/Undock/)
+    expect(dockFooter()).not.toMatch(/tab/i) // the village / train menu has no tabs (Q362 is the pause menu's)
   })
   it('every new action has a touch row', () => {
     for (const a of ['dockHold', 'skipCinematic', 'dockMenu']) expect(TOUCH_CONTROLS.some((c) => c.action === a && c.works), a).toBe(true)

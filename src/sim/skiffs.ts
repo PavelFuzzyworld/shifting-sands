@@ -61,7 +61,7 @@ export interface Skiffs {
 }
 
 /** A big ship a skiff may visit: a liner or trader lying at an anchorage or berth (the caller lists the ones that are; moving ones are ignored, `speed` < 1 m/s only). */
-export interface BigShip { id: number; hull: HullKind; x: number; z: number; heading: number; vx: number; vz: number }
+export interface BigShip { id: number; hull: HullKind; x: number; z: number; heading: number; vx: number; vz: number; /** Q368: a trader under way (the skiffs steer round it and are pushed out of it, but never pick it as a place to tie up). Omitted: it lies still. */ moving?: boolean }
 
 export interface SkiffCtx {
   seed: number
@@ -76,6 +76,8 @@ export interface SkiffCtx {
   tick: number
   /** The train cars near the player as moving discs (Q332, trains.ts `trainDiscs`): steered round, and pushed out of (the trains never yield). Omitted: no trains. */
   trains?: readonly { x: number; z: number; vx: number; vz: number; r: number }[]
+  /** Q368: the Ridge Line's runners near the player (trains.ts `runnerPoses`): vessels the skiffs steer round and are pushed out of, like the big ships. Omitted: none. */
+  runners?: readonly (ShipPose & { hull: HullKind })[]
 }
 
 /** What the renderer takes (structurally the same as render/traffic.ts FleetItem). */
@@ -160,7 +162,7 @@ function candidates(st: Skiffs, ctx: SkiffCtx, self: Skiff | undefined, ox: numb
     })
   if (kinds.has('ship'))
     for (const b of ctx.bigShips) {
-      if (Math.hypot(b.vx, b.vz) >= 1 || others.some((s) => s.target.kind === 'ship' && s.target.ship === b.id)) continue
+      if (b.moving || Math.hypot(b.vx, b.vz) >= 1 || others.some((s) => s.target.kind === 'ship' && s.target.ship === b.id)) continue
       const [x, z] = alongsidePoint(b)
       if (inRange(x, z)) out.push({ kind: 'ship', target: { kind: 'ship', ship: b.id, x, z } })
     }
@@ -286,6 +288,10 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
     if (o.id === ignoreShip || Math.hypot(o.x - s.x, o.z - s.z) >= R + reach + 25) continue
     for (const c of hullColliders(o, o.hull)) threats.push({ x: c.x, z: c.z, vx: o.vx, vz: o.vz, r: c.r })
   }
+  for (const o of ctx.runners ?? []) { // (Q368: a runner is a vessel like a big ship)
+    if (Math.hypot(o.x - s.x, o.z - s.z) >= R + reach + 10) continue
+    for (const c of hullColliders(o, o.hull)) threats.push({ x: c.x, z: c.z, vx: o.vx, vz: o.vz, r: c.r })
+  }
   for (const d of ctx.trains ?? []) if (Math.hypot(d.x - s.x, d.z - s.z) < R + reach + d.r + Math.hypot(d.vx, d.vz) * SAMPLES[SAMPLES.length - 1]!) threats.push({ ...d, r: d.r + TUNING.traffic.trainClearance }) // (Q332: fast, so looked for as far as it goes in the look-ahead, and given room)
   const openHere = isOpen(ctx.seed, s.x, s.z, s.va, s.vb, SLACK)
   let best = -Infinity, bestK = 0, bestHit = Infinity
@@ -321,6 +327,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
 function pushOut(s: Skiff, ctx: SkiffCtx): void {
   const cols: Collider[] = [...s.near]
   for (const b of ctx.bigShips) if (Math.hypot(b.x - s.x, b.z - s.z) < 30) cols.push(...hullColliders(b, b.hull))
+  for (const o of ctx.runners ?? []) if (Math.hypot(o.x - s.x, o.z - s.z) < 30) cols.push(...hullColliders(o, o.hull))
   for (const d of ctx.trains ?? []) if (Math.hypot(d.x - s.x, d.z - s.z) < 15 + d.r) cols.push({ x: d.x, z: d.z, r: d.r, kind: 'ship', vx: d.vx, vz: d.vz }) // (Q332: a train car shoves a skiff aside)
   if (!cols.length) return
   const circles = HULLS[s.hull].circles
@@ -379,7 +386,7 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
   let ship: BigShip | undefined
   if (tgt.kind === 'ship') {
     ship = ctx.bigShips.find((b) => b.id === tgt.ship)
-    if (!ship) { goSea(s); return }
+    if (!ship || ship.moving) { goSea(s); return } // (gone, or under way: Q368 lists the moving traders too, for the steering only)
     ;[tgt.x, tgt.z] = alongsidePoint(ship)
   }
   if (s.behaviour === 'moored') {

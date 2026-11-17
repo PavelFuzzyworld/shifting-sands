@@ -24,3 +24,13 @@ export function phaseOf(t: number): Phase {
 export function isNight(t: number): boolean {
   return phaseOf(t) === 'night'
 }
+
+/** The HUD's words for the time of day (Pavel, 2026-11-16: "remove the accurate time from the hud and replace it instead with a text description, like dusk"): the four phases, with the day split into
+ *  morning / midday / afternoon (thirds of the time between dawn and dusk) and the night into evening (its first quarter) and night. The words live in src/content/clock.ts. */
+export type TimeWords = 'dawn' | 'morning' | 'midday' | 'afternoon' | 'dusk' | 'evening' | 'night'
+export function timeWords(t: number): TimeWords {
+  const s = timeOfDay(t), d = TUNING.day, p = phaseOf(t)
+  if (p === 'day') { const f = (s - d.dawnEnd) / (d.duskStart - d.dawnEnd); return f < 1 / 3 ? 'morning' : f < 2 / 3 ? 'midday' : 'afternoon' }
+  if (p === 'night') return (s - d.nightStart) / (d.length - d.nightStart) < 0.25 ? 'evening' : 'night'
+  return p
+}

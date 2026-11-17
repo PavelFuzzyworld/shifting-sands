@@ -32,27 +32,17 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: 'Debug mode (hold)', works: true },
   { slot: 'share', label: 'Debug info (with L1)', works: true },
-  { slot: 'dpad', label: 'Zoom (up/down), lanterns (left); minimap range and north up: pause menu', works: true },
+  { slot: 'dpad', label: 'Zoom (up / down), lanterns (left); minimap: pause menu', works: true },
   { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
-  { slot: 'r1', label: 'Quests: what to do next (choose one: waypoint there)', works: true },
-  { slot: 'options', label: 'Pause menu: sound, rumble (0 % = off), settings (Circle resumes)', works: true },
+  { slot: 'r1', label: 'Quests: what to do next', works: true },
+  { slot: 'options', label: 'Pause menu (rumble 0 % = off there)', works: true },
   { slot: 'north', label: 'Change music (the next piece)', works: true },
-  { slot: 'east', label: 'Not used while sailing (Circle closes the map and the pause menu; rumble is stopped in the pause menu)', works: true },
+  { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: take a traveller aboard; HOLD 2 s to dock (go slow) or come alongside a matched train; bring one home where no dock is free; shout to a village with no dock (go slow)', works: true },
-  { slot: 'rstick', label: 'Look around (click R3: reset camera behind the ship)', works: true },
+  { slot: 'south', label: 'Interact: aboard, home, shout; hold 2 s: dock / train', works: true },
+  { slot: 'rstick', label: 'Look around (R3: reset camera)', works: true },
 ]
-
-/** While the pause menu is open these slots mean something else (the controls panel shows this list then; Q328: the panel is drawn in menus only). */
-const PAUSED_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Pause menu: select (up / down), change (left / right)', works: true },
-  south: { slot: 'south', label: 'Pause menu: activate', works: true },
-  east: { slot: 'east', label: 'Pause menu: resume (cancels Reset everything)', works: true },
-  options: { slot: 'options', label: 'Pause menu: resume', works: true },
-  north: { slot: 'north', label: 'Pause menu: not used', works: true },
-}
-export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => PAUSED_ROWS[c.slot] ?? c)
 
 /** While the Quests menu is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
@@ -128,16 +118,6 @@ const REPORT_ROWS: Partial<Record<PadSlot, PadControl>> = {
 }
 export const PAD_REPORT_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => REPORT_ROWS[c.slot] ?? c)
 
-/** While the About panel is open (the pause menu's About row): Cross opens the source link, Circle closes it; nothing else does anything. */
-const ABOUT_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'About open: not used', works: true },
-  south: { slot: 'south', label: 'About: Source code (if nothing opens, tap or click the button)', works: true },
-  west: { slot: 'west', label: 'About open: not used', works: true },
-  east: { slot: 'east', label: 'About: Close', works: true },
-  options: { slot: 'options', label: 'About open: not used (Circle closes it)', works: true },
-}
-export const PAD_ABOUT_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => ABOUT_ROWS[c.slot] ?? c)
-
 /** The report panel's hint line on the keyboard (a pad shows PAD_REPORT_CONTROLS in the controls panel; touch taps the buttons). */
 export const KEY_REPORT_CONTROLS: readonly MapControl[] = [
   { keys: 'Enter', label: 'email report' },
@@ -153,19 +133,20 @@ export const reportFooter = (): string => KEY_REPORT_CONTROLS.map((c) => `${c.ke
 
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
-  { slot: 'l1', label: 'Debug mode (you are holding it): collision circles shown', works: true },
+  { slot: 'l1', label: 'Debug mode (held): collision circles', works: true },
   { slot: 'south', label: 'Freeze / unfreeze time (press)', works: true },
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
   { slot: 'east', label: 'Time of day forward (hold)', works: true },
-  { slot: 'dpad', label: 'Previous / next scene (left / right); perf test burn 0 / 8 / 16 / 32 ms (up); dust live / 0 / 0.5 / 1 (down)', works: true },
+  { slot: 'dpad', label: 'Scene (left / right), perf burn (up), dust (down)', works: true },
   { slot: 'share', label: 'Debug info', works: true },
-  { slot: 'r1', label: 'Build the next dock of the nearest village (dev: tasks will do it)', works: true },
-  { slot: 'rstick', label: 'Perfect world (every dock built) on / off (press R3)', works: true },
+  { slot: 'r1', label: 'Build the next dock nearby', works: true },
+  { slot: 'rstick', label: 'Perfect world on / off (R3)', works: true },
 ]
 
 /** The pause menu's footer on the keyboard (a pad shows glyphs instead, src/ui/pauseMenu.ts). */
 export const KEY_MENU_CONTROLS: readonly MapControl[] = [
+  { keys: 'Q / E (Tab)', label: 'tab' },
   { keys: 'Up / Down (W / S)', label: 'select' },
   { keys: 'Left / Right (A / D)', label: 'change' },
   { keys: 'Enter / Space', label: 'activate' },
@@ -209,15 +190,15 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
   { glyphs: ['mouse_drag'], label: 'Drag with the mouse: orbit the camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
-  { glyphs: ['key_tilde'], label: 'Debug mode (hold; in the pause menu, hold it to see the debug keys here)', works: true },
-  { glyphs: ['key_p'], label: 'Pause menu (P / Esc): rumble 0 % = off; mouse works', works: true },
-  { glyphs: ['key_m'], label: 'World map (M or Esc closes): W A S D cursor, Enter waypoint, L legend', works: true },
+  { glyphs: ['key_tilde'], label: 'Debug mode (hold; not in the pause menu)', works: true },
+  { glyphs: ['key_p'], label: 'Pause menu (Q / E: tabs; rumble 0 % = off)', works: true },
+  { glyphs: ['key_m'], label: 'World map (W A S D cursor, L legend)', works: true },
   { glyphs: ['key_c'], label: 'Change music (the next piece)', works: true },
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_q'], label: 'Quests: what to do next (choose one: waypoint there)', works: true },
-  { glyphs: ['key_e'], label: 'Take aboard a traveller; HOLD to dock or to come alongside a train; bring one home; shout to a village with no dock (E or Enter)', works: true },
+  { glyphs: ['key_q'], label: 'Quests: what to do next', works: true },
+  { glyphs: ['key_e'], label: 'Interact: aboard, home, shout; hold: dock / train', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -229,10 +210,10 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_bracket_open', 'key_bracket_close'], label: 'Previous / next test scene', works: true },
   { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold)', works: true },
   { glyphs: ['key_i'], label: 'Debug info', works: true },
-  { glyphs: [], label: 'U: performance test burn 0 / 8 / 16 / 32 ms a frame (cycles)', works: true },
+  { glyphs: [], label: 'U: perf test burn (cycles)', works: true },
   { glyphs: [], label: 'H: dust live / clear / half / thick (cycles)', works: true },
-  { glyphs: [], label: 'K: build the next dock of the nearest village (dev: tasks will do it)', works: true },
-  { glyphs: [], label: 'J: perfect world (every dock built) on / off', works: true },
+  { glyphs: [], label: 'K: build the next dock nearby', works: true },
+  { glyphs: [], label: 'J: perfect world on / off', works: true },
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
@@ -243,7 +224,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'mode', gesture: 'automatic', label: 'Play, debug, map and pause screens follow what is open (debug mode: planned, stage 3)', short: '', works: true },
   { action: 'throttle', gesture: 'lever, right edge, above the notch', label: 'Throttle: slide the lever up; it STAYS where you leave it (slide down to the notch for 0)', short: 'Throttle: slide up, it stays', target: 'lever', works: true },
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
-  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings (tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
+  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings in five tabs (Game, Sound, Controls, Display, About; the controller picture is the Controls tab on a desktop, touch has the ? callouts instead: tap a tab on the strip at the top; then tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
   { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Quests: the list of what to do next (timber jobs, lost travellers); the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a row of the Quests menu', label: 'Quests menu: tap a quest = waypoint there (again: remove it); Close closes it', short: '', works: true },
@@ -269,7 +250,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Ludicrous speed', short: '', works: false },
   { action: 'buildDock', gesture: 'debug toggle (planned: stage 3)', label: 'Build the next dock of the nearest village (dev)', short: '', works: false },
   { action: 'togglePerfectDocks', gesture: 'debug toggle (planned: stage 3)', label: 'Perfect world (every dock built) on / off (dev)', short: '', works: false },
-  { action: 'menu', gesture: 'tap', label: 'Pause menu: tap = select + activate', short: '', works: true },
+  { action: 'menu', gesture: 'tap', label: 'Pause menu: tap a tab = open it; tap a row = select + activate', short: '', works: true },
   { action: 'report', gesture: 'tap Email report / Copy report / Close in the report panel (pause menu row Send performance report, shown once a report is ready)', label: 'Performance report: read it, then email it (a real mailto: link, nothing is sent by the game) or copy it', short: '', works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },
   { action: 'fullscreen', gesture: 'pause menu row Fullscreen (the first tap also asks for it)', label: 'Fullscreen, landscape', short: '', works: true },

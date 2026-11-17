@@ -4,12 +4,16 @@
 import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { menuLayout, menuPanel, menuRow, type MenuItem, type MenuState } from '../sim/pauseMenu.ts'
+import { ABOUT_PAGE_COUNT, MENU_TABS, aboutTextRect, menuLayout, menuPanel, menuRow, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
+import { DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES } from '../content/menu.ts'
+import { ABOUT_PAGES, ABOUT_TEXT, fillAbout } from '../content/about.ts'
+import { drawGlyph } from './controlsOverlay.ts'
+import { padGlyphId } from './glyphs.ts'
 import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
 import type { Settings } from '../settings.ts'
 import { qualityLabel } from '../sim/quality.ts'
-import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
-import { sliderPieces } from '../sim/uiKit.ts'
+import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawTextLines, drawUiText, measure, THEMES } from './kit.ts'
+import { sliderPieces, wrapText } from '../sim/uiKit.ts'
 
 const kit = THEMES.kit
 /** The panel behind the rows: the kit's white input box tinted slate grey, so the white rows stand out on it; the footer text on it is white. */
@@ -37,19 +41,21 @@ export interface MenuView {
   items: readonly MenuItem[]
   /** The quality monitor's current level (the Quality row's 'Auto (medium)'). */
   qualityLevel: number
+  /** The version, build and build date for the About tab's first page. */
+  about?: { version: string; build: string; date: string }
   /** The sound engine's state: while 'locked' the Sound row says how to start it. */
   audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controls: 'Controls panel', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', about: 'About', reset: 'Reset everything' }
-/** Short labels for the three-column touch layout (16 rows, 17 with the report row, at 800 x 330, src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controls: 'Controls', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', about: 'About', reset: 'Reset' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, reset: 'Reset everything' }
+/** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, reset: 'Reset' }
 export const menuLabel = (item: MenuItem, compact = false): string => (compact ? COMPACT_LABEL : LABEL)[item]
 /** A scene name shortened for a narrow column ('trade-ship-blocked' -> 'trade-ship-b..'). */
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
 
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
-export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running'): string {
+export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running', panel: PanelMode = 'auto', page = 0, device: DeviceMode = 'connected'): string {
   switch (item) {
     case 'resume': return ''
     case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
@@ -61,8 +67,10 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
     case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
     case 'quality': return compact ? qualityLabel(s.quality, qualityLevel).replace('medium', 'med') : qualityLabel(s.quality, qualityLevel)
-    case 'perfReport': case 'about': return ''
-    case 'controls': return s.showControls ? 'Shown' : 'Hidden'
+    case 'aboutPage': return `${page + 1} / ${ABOUT_PAGE_COUNT}`
+    case 'perfReport': case 'source': return ''
+    case 'controlsView': return PANEL_MODE_NAMES[panel]
+    case 'controllerView': return DEVICE_MODE_NAMES[device]
     case 'tilt': return s.tiltSteering ? 'On' : 'Off'
     case 'fullscreen': return fullscreen ? 'On' : 'Off'
     case 'scene': return scene === undefined ? (compact ? 'free' : 'free sailing') : compact ? shortName(scene) : scene
@@ -75,7 +83,6 @@ function toggleOn(item: MenuItem, st: Settings, fullscreen: boolean): boolean {
   switch (item) {
     case 'invert': return st.invertY
     case 'minimapNorth': return st.minimapNorthUp
-    case 'controls': return st.showControls
     case 'tilt': return st.tiltSteering
     case 'fullscreen': return fullscreen
     default: return false
@@ -88,31 +95,61 @@ const levelOf = (item: MenuItem, st: Settings): number => (item === 'sound' ? (s
  *  The same row geometry as the drawing; each arrow's hit area is its square grown by `grow` x its size on every side (touch 0.6: a finger is wider than the arrow; mouse 0.25). */
 export function menuArrowAt(v: MenuView, i: number, x: number): -1 | 0 | 1 {
   const { w: W, h: H } = v, touch = v.touch === true
-  const lay = menuLayout(W, H, touch, v.scale ?? 1, v.items.length), compact = lay.cols >= 3, item = v.items[i]
+  const lay = menuLayout(W, H, touch, v.scale ?? 1), compact = lay.cols >= 3, item = v.items[i]
   if (!item) return 0
   const { s, colW, rowH } = lay, row = menuRow(lay, W, i), gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
-  const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState)
+  const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
   const kind = rowKind(item), parts = layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, measure)
   const grow = touch ? 0.6 : 0.25
   const on = (a: { x: number; w: number } | undefined): boolean => !!a && x >= rect.x + a.x - a.w * grow && x <= rect.x + a.x + a.w * (1 + grow) // (x only: the caller already found the row under the point)
   return on(parts.arrowL) ? -1 : on(parts.arrowR) ? 1 : 0
 }
 
+/** The tab strip (Q362): where the blue "Paused" title bar used to be (desktop) or a row above the rows (touch). The open tab is blue with white text, the others white; on a desktop the previous / next keys sit at its ends (L1 / R1 glyphs for a pad, Q / E for the keyboard). */
+function drawTabStrip(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: boolean): void {
+  const { w: W } = v, { s } = lay, gap = (touch ? 2 : 3) * s
+  MENU_TABS.forEach((tab, i) => {
+    const r = menuTabRect(lay, W, i, touch), rect = { x: r.x + gap, y: r.y + gap, w: r.w - 2 * gap, h: r.h - 2 * gap }, on = i === v.menu.tab, name = MENU_TAB_NAMES[tab]
+    drawNine(on ? kit.row : kit.panel, rect, rect.h / 64)
+    const size = Math.min(rect.h * 0.5, 24 * s, (rect.w * 0.9) / Math.max(1, measure(name, 1)))
+    drawUiText(name, rect.x + rect.w / 2, rect.y + rect.h * (on ? 0.43 : 0.5), size, on ? WHITE : kit.inkInset, 'center', on ? Math.max(2, 3 * s) : 0, kit.outline)
+  })
+  if (touch) return
+  const first = menuTabRect(lay, W, 0, false), last = menuTabRect(lay, W, MENU_TABS.length - 1, false), gs = Math.min(lay.stripH * 0.9, 34 * s), cy = lay.stripY
+  drawGlyph(v.family ? padGlyphId(v.family, 'l1') : 'key_q', first.x - stripGlyphW(lay) / 2, cy, gs, 1)
+  drawGlyph(v.family ? padGlyphId(v.family, 'r1') : 'key_e', last.x + last.w + stripGlyphW(lay) / 2, cy, gs, 1)
+}
+
+/** The About tab's page text (src/content/about.ts ABOUT_PAGES) in `aboutTextRect`: a title and the page's lines wrapped to the box; the text shrinks (down to 8 x s) when a page needs more room. The wrap is cached (it only changes with the page, the box or the version line). */
+let aboutCache: { key: string; size: number; wrapped: string[] } | undefined
+function drawAboutText(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: boolean): void {
+  const { w: W } = v, pageNo = Math.min(v.menu.page, ABOUT_PAGES.length - 1), page = ABOUT_PAGES[pageNo]!, box = aboutTextRect(lay, W)
+  const x0 = box.x + 10 * lay.s, room = box.w - 20 * lay.s, top = box.y + 4 * lay.s, height = box.h - 8 * lay.s
+  const vars = { version: v.about?.version ?? '', build: v.about?.build ?? '', date: v.about?.date ?? '' }
+  const titleSize = Math.min(22 * lay.s, height * 0.2), start = touch ? 15 * (v.scale ?? 1) : 18 * lay.s
+  const key = `${pageNo}|${Math.round(room)}|${Math.round(height)}|${Math.round(start * 100)}|${vars.version}${vars.build}${vars.date}`
+  if (aboutCache?.key !== key) {
+    const lines = (size: number): string[] => page.lines.flatMap((l) => wrapText(fillAbout(l, vars), room, (t) => measure(t, size)))
+    let size = start, wrapped = lines(size)
+    while (size > 8 * lay.s && wrapped.length * size * 1.25 + titleSize * 1.3 > height) { size *= 0.93; wrapped = lines(size) }
+    aboutCache = { key, size, wrapped }
+  }
+  const { size, wrapped } = aboutCache
+  drawUiText(page.title, x0, top + titleSize * 0.6, titleSize, WHITE, 'left', Math.max(2, 2.5 * lay.s), kit.outline)
+  drawTextLines(wrapped, x0, top + titleSize * 1.3 + size * 0.7, size, size * 1.25, FOOT_THEME.inkPanel, 'left', Math.max(2, 2.5 * lay.s), kit.outline)
+}
+
 export function drawPauseMenu(v: MenuView): void {
   const { w: W, h: H } = v
   const touch = v.touch === true
-  const lay = menuLayout(W, H, touch, v.scale ?? 1, v.items.length), compact = lay.cols >= 3
+  const lay = menuLayout(W, H, touch, v.scale ?? 1), compact = lay.cols >= 3
   const { s, colW, rowH, top } = lay
   drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, 0.5), 0, false, true)
   const pad = 14 * s, ps = (touch ? 0.5 : 0.7) * (touch ? (v.scale ?? 1) : s)
-  const footY = top + v.items.length * rowH + 18 * s
+  const footY = top + lay.count * rowH + 18 * s
   const panel = menuPanel(lay, W, touch), panelW = panel.w // (the same rectangle the mouse's 'click outside' uses)
   drawPanel(panel, kit, ps, PANEL_TINT)
-  if (!touch) { // the blue title bar
-    const bar = { x: W / 2 - 150 * s, y: 18 * s, w: 300 * s, h: 40 * s }
-    drawNine(kit.row, bar, bar.h / 64)
-    drawUiText('Paused', W / 2, bar.y + bar.h * 0.43, Math.min(26 * s, bar.w * 0.7 / Math.max(1, measure('Paused', 1))), WHITE, 'center', Math.max(2, 3 * s), kit.outline)
-  }
+  drawTabStrip(v, lay, touch)
   v.items.forEach((item, i) => {
     const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = item === 'reset' && v.menu.confirming
     const gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
@@ -121,7 +158,7 @@ export function drawPauseMenu(v: MenuView): void {
     const deep = confirming || sel // the coloured buttons have a drop shadow at the bottom: text sits above it
     const cy = rect.y + (rect.h * (deep ? 1 - kit.shadow : 1)) / 2
     const ink = confirming ? WHITE : sel ? kit.inkFocus : kit.inkInset, outline = confirming ? Math.max(2, 2 * s) : 0
-    const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState)
+    const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
     const kind = rowKind(item), parts = layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, measure)
     drawUiText(menuLabel(item, compact), rect.x + parts.label.x, cy, parts.label.size, ink, 'left', outline, kit.outline)
     if (parts.value) drawUiText(val, rect.x + parts.value.x, cy, parts.value.size, ink, parts.value.right ? 'right' : 'center', outline, kit.outline)
@@ -138,9 +175,10 @@ export function drawPauseMenu(v: MenuView): void {
       drawPieces('kit.sliderFill', sp.fill)
     }
   })
+  if (v.menu.tab === MENU_TABS.indexOf('about')) drawAboutText(v, lay, touch)
   if (touch) return // taps: a row selects and activates it, the < / > arrows of a value row change it, the dimmed backdrop above or below the rows resumes
   // Footer inside the panel: glyphs with a short label for a pad, the same words as text for the keyboard; shrunk to the panel so it never spills out.
   const room = panelW - 2 * pad - 20 * s
-  if (v.family) drawPadFooter([['dpad', 'select / change'], ['south', 'activate'], ['east', 'resume'], ['options', 'resume']], v.family, W / 2, footY, s, FOOT_THEME, room)
+  if (v.family) drawPadFooter([['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select / change'], ['south', 'activate'], ['east', 'resume'], ['options', 'resume']], v.family, W / 2, footY, s, FOOT_THEME, room)
   else drawTextFooter(menuFooter(), W / 2, footY, s, FOOT_THEME, room)
 }

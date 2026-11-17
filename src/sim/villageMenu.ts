@@ -22,7 +22,9 @@ export interface VillageInfo {
   /** A traveller is walking ashore now. */
   landing: boolean
   /** Q343: the timber job. `aboard` loads on the ship, `cap` the most it holds, `wanted` villages wait for timber; `asked` this village waits for it. */
-  timber?: { aboard: number; cap: number; wanted: number; asked: boolean }
+  timber?: { aboard: number; cap: number; wanted: number; asked: boolean; /** Loads aboard that were not taken at THIS village (default: all of them); only those build its dock. */ usable?: number }
+  /** Docked at a village that has unbuilt dock sites (fewer docks than its size allows, Q338): it can ask for timber for the next one (Pavel, 2026-11-16: Saltwick had 1 built and 2 unbuilt docks and no way to build them). */
+  moreDocks?: boolean
   /** Q343: the menu is the SHOUT form (no dock: the ship lies off the village, slot -1). */
   shout?: boolean
 }
@@ -35,11 +37,14 @@ export function villageRows(i: VillageInfo): VillageRow[] {
     t.asked && t.aboard > 0 ? { id: 'deliver', label: shoutText('deliver', { n: t.aboard }), enabled: true } : { id: 'deliver', label: shoutText('deliverNone'), enabled: false, note: t.asked ? 'none aboard' : 'ask first' },
     { id: 'undock', label: shoutText('leave'), enabled: true },
   ]
-  const timber: VillageRow = t.wanted === 0 ? { id: 'timber', label: shoutText('loadNone'), enabled: false, note: 'nobody needs it' } : t.aboard >= t.cap ? { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: false, note: 'hold full' } : { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: true }
+  const timber: VillageRow = t.wanted === 0 ? { id: 'timber', label: shoutText('loadNone'), enabled: false, note: t.asked ? shoutText('loadHere') : 'nobody needs it' } : t.aboard >= t.cap ? { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: false, note: 'hold full' } : { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: true }
+  const usable = t.usable ?? t.aboard, wait = 'wait for them to land' // (a traveller walking ashore holds the menu, like Undock)
+  const more: VillageRow[] = !i.moreDocks ? [] : !t.asked ? [{ id: 'task', label: shoutText('askMore'), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) }] : t.aboard > 0 ? [{ id: 'deliver', label: shoutText('deliverMore', { n: t.aboard }), enabled: usable > 0 && !i.landing, ...(i.landing ? { note: wait } : usable > 0 ? {} : { note: shoutText('loadHere') }) }] : [{ id: 'deliver', label: shoutText('askedMore'), enabled: false, note: shoutText('loadHere') }]
   const home: VillageRow = i.landing ? { id: 'home', label: 'Bringing them home...', enabled: false } : i.aboardHere > 0 ? { id: 'home', label: `Bring travellers home (${i.aboardHere})`, enabled: true } : { id: 'home', label: 'Bring travellers home', enabled: false, note: 'nobody aboard' }
   return [
     home,
     timber,
+    ...more,
     { id: 'trade', label: 'Trade', enabled: false, note: 'soon' },
     { id: 'talk', label: 'Talk', enabled: false, note: 'soon' },
     i.landing ? { id: 'undock', label: 'Undock', enabled: false, note: 'wait for them to land' } : { id: 'undock', label: 'Undock', enabled: true },

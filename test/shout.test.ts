@@ -49,4 +49,11 @@ describe('the shout menu and the timber row', () => {
     expect(row(0, 1).enabled).toBe(true)
     expect(row(2, 1).enabled).toBe(false)
   })
+  it('docked at a village with unbuilt dock sites (Pavel, 2026-11-16, Saltwick 1 of 3): ask for timber for another dock, then hand it over with timber aboard; none without free sites', () => {
+    const rows = (aboard: number, asked: boolean, moreDocks = true) => villageRows({ ...base, slot: 0, slots: 1, moreDocks, timber: t(aboard, 0, asked) }).filter((r) => r.id === 'task' || r.id === 'deliver').map((r) => [r.id, r.enabled])
+    expect(rows(0, false)).toEqual([['task', true]])
+    expect(rows(0, true)).toEqual([['deliver', false]])
+    expect(rows(1, true)).toEqual([['deliver', true]])
+    expect(rows(1, true, false)).toEqual([])
+  })
 })

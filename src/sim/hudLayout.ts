@@ -54,6 +54,8 @@ const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(
 /** Desktop HUD scale (Pavel's answer 9): 1 up to 1280x720, x1.5 at 1920x1080. */
 export const desktopScale = (w: number, h: number): number => clamp(Math.min(w / 1280, h / 720), 1, 1.5)
 /** Estimated width of a bold sans text: LittleJS draws about 0.58 of the size per character. */
+/** The longest time-of-day word the clock shows ('Afternoon'; src/content/clock.ts: a test pins this to the real words): the clock's text size is chosen so that many characters fit its box. */
+export const CLOCK_CHARS = 9
 export const textWidth = (len: number, size: number): number => len * size * 0.58
 /** The size at which `len` characters fit in `width` px: at most `max`, at least `min` (the caller then wraps or accepts the overflow). */
 export const fitSize = (len: number, width: number, max: number, min: number): number => Math.max(min, Math.min(max, width / Math.max(1, len * 0.58)))
@@ -84,7 +86,7 @@ export function hudLayout(w: number, h: number, o: HudOptions = {}): HudLayout {
   return {
     touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
     topBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, cineBand: { x: centre.x, y: 0, w: centre.w, h: 36 * k },
-    size: { clockTime: 36 * k, clockPhase: 18 * k, speed: 30 * k, waypoint: 24 * k, scene: 17 * k, toast: 32 * k, prompt: 30 * k, extra: 16 * k },
+    size: { clockTime: Math.min(36 * k, fitSize(CLOCK_CHARS, 150 * k, 36 * k, 1)), clockPhase: 18 * k, speed: 30 * k, waypoint: 24 * k, scene: 17 * k, toast: 32 * k, prompt: 30 * k, extra: 16 * k },
   }
 }
 
@@ -110,7 +112,7 @@ function touchHud(t: HudTouchInput): HudLayout {
   return {
     touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
     topBand: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k }, cineBand: { x: cg.x0 + pad, y: 0, w: Math.max(40, cg.x1 - cg.x0 - 2 * pad), h: 28 * k },
-    size: { clockTime: 26 * k, clockPhase: 15 * k, speed: 28 * k, waypoint: 16 * k, scene: 13 * k, toast: 20 * k, prompt: 18 * k, extra: 12 * k },
+    size: { clockTime: Math.min(26 * k, fitSize(CLOCK_CHARS, clock.w, 26 * k, 1)), clockPhase: 15 * k, speed: 28 * k, waypoint: 16 * k, scene: 13 * k, toast: 20 * k, prompt: 18 * k, extra: 12 * k },
   }
 }
 

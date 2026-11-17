@@ -199,3 +199,20 @@ describe('hub menu helpers and the train offer (Q312)', () => {
     expect(interactOffer(undefined, undefined, undefined, { state: 'busy' })).toEqual({ kind: 'train', state: 'busy' })
   })
 })
+
+describe('the docking scene shows at most TUNING.dock.sceneSeconds (Pavel, 2026-11-16: "only showing the last 4.5 seconds")', () => {
+  it('a long approach starts jumped to where sceneSeconds are left and then takes no longer; a short one is not jumped', async () => {
+    const { startDocking, newDock: nd, stepDock: sd } = await import('../src/sim/dockFlow.ts')
+    const far = lanePoint(f, -120), plan = planDocking({ x: far.x, z: far.z, heading: f.moor.heading, speed: 0 }, f, undefined, 1)
+    expect(typeof plan).not.toBe('string')
+    if (typeof plan === 'string') return
+    const s = nd(), e = startDocking(s, 0, 0, plan, 0)
+    expect(e.type === 'dockStart' && e.jumped).toBeTruthy()
+    let t = 0
+    while (s.phase === 'docking' && t < 60) { sd(s, inp({ plan: () => plan })); t += DT }
+    expect(s.phase).toBe('docked')
+    expect(t).toBeLessThanOrEqual(D.sceneSeconds + 0.2)
+    const near = { ...f.moor, speed: 0 }, short = planDocking(near, f, undefined, 1)
+    if (typeof short !== 'string') { const e2 = startDocking(nd(), 0, 0, short, 0); expect(e2.type === 'dockStart' && e2.jumped).toBeFalsy() }
+  })
+})

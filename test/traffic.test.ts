@@ -261,15 +261,18 @@ describe('giving way and berths', () => {
     }
     expect(until(b, { seed: 1, routes: w.routes }, 60), 'the player has undocked (the claim is gone): it goes in').toBe(true); expect(b.ships[0]!.dock).toBe(0)
   })
-  it('Q302: berthClaims sees a berthed ship and one arriving within 150 m, not one 400 m out, and nothing at another village', () => {
+  it('Q302 / Q368: berthClaims sees a berthed ship and one arriving within the hold range + 6 m (86 m), not one 100 m or 400 m out (those hold for the player anyway), and nothing at another village', () => {
     const { w } = home()
     const tr = spawnTraffic(1, w.routes); tr.ships.length = 0
     const mk = (id: number, fromEnd: number, dock: number): Trader => { const t = spawnAt(w.routes, { route: 0, leg: 'back', fromEnd, hull: 'cargoA' }).ships[0]!; t.id = id; t.dock = dock; return t }
     const a = mk(0, 0, 0); a.behaviour = 'berthed'; a.leg = 'out'; a.along = 0
-    const b = mk(1, 100, 1), c = mk(2, 400, 2)
-    tr.ships.push(a, b, c)
+    const b = mk(1, 60, 1), c = mk(2, 400, 2), d = mk(3, 100, 2)
+    tr.ships.push(a, b, c, d)
     const home0 = w.routes[0]!.from
     expect([...berthClaims(tr, w.routes, home0)].sort()).toEqual([0, 1])
+    expect(T.holdRange + 6).toBe(86)
+    tr.ships.splice(0, 1) // (the berthed ship gone: only the one 60 m out claims, and the one 100 m out does not)
+    expect([...berthClaims(tr, w.routes, home0)]).toEqual([1])
     expect(berthClaims(tr, w.routes, w.routes[0]!.to).size).toBe(0)
   })
   it('docker loading counts only the home dock: a ship in slot 1 does not make berthedAt true', () => {

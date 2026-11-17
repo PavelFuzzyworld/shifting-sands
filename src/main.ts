@@ -35,7 +35,8 @@ import { sceneText } from './content/scenes.ts'
 import { gustAt, windField } from './sim/wind.ts'
 import { SCENES, sceneByName, sceneLineup, sceneRescue, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
 import { clockColor, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
-import { phaseOf } from './sim/clock.ts'
+import { timeWords } from './sim/clock.ts'
+import { TIME_WORDS } from './content/clock.ts'
 import { applyDaylight, drawSky } from './render/sky.ts'
 import { drawDustMotes, dustMoteCount, updateDustMotes } from './render/dustMotes.ts'
 import { newWeather, stepWeather, type Weather } from './sim/dust.ts'
@@ -74,13 +75,13 @@ import { forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
-import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, TIMBER_CAP, type DockProgress } from './sim/dockProgress.ts'
+import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, timberUsableAt, TIMBER_CAP, type DockProgress } from './sim/dockProgress.ts'
 import { shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
 import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
 import { aboardFor, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
-import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
+import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, setMapInsetRight, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
 import { LEGEND_TOAST } from './content/legend.ts'
 import { legendLayout, legendRows, legendTop, nextLegendPage, resolveLegend, type LegendPage } from './sim/mapLegend.ts'
@@ -90,14 +91,13 @@ import { fitSize, fitText, hudLayout, messageSlot, speedLabel, textWidth, type H
 import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
-import { keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
+import { MENU_TABS, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { drawPauseMenu, menuArrowAt } from './ui/pauseMenu.ts'
 import { loadUi, saveUi } from './mapStore.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { createPerfPanel, type PerfPanel } from './ui/perfPanel.ts'
-import { createAboutPanel, type AboutPanel } from './ui/aboutPanel.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
-import { TRACKS } from './content/about.ts'
+import { ABOUT_TEXT, SOURCE_URL, TRACKS, fillAbout } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
@@ -268,6 +268,8 @@ let dockBuild: DockBuild<Placed> | undefined, buildSpeaker = '', buildCam: CamPo
 /** Q347 slice 2: the action scene running (src/sim/vignette.ts) and the logs it swings onto the deck (timber). `buildRoutes` = the trade routes a dock build opened (their far ends' names; fireworks and a caption at the end of the build scene). */
 let vig: Vignette | undefined, vigLogs: { ps: PropSets; logs: Placed[]; from: { x: number; y: number; z: number } } | undefined
 let buildRoutes: string[] = [], buildFired = false
+/** Q367: the dock the ship lay at when it handed over timber for ANOTHER dock of the same village (-1 when it shouted): the build scene ends with the ship still there. */
+let buildFromSlot = -1
 /** Q347: the fireworks over the villages (src/sim/fireworks.ts), stepped by world time. */
 let fireworks = newFireworks()
 /** For the screenshot hook: Interact is pressed for this many more ticks. */
@@ -515,11 +517,14 @@ const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.vi
 function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; holdHintT = 0 }
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
+/** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
+let runnersNow: ReturnType<typeof runnerPoses> = []
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
   if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState)) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
   trainDiscsNow = dt > 0 && trainsState ? trainDiscs(trainsState, sim.x, sim.z, T.fullRange + 150) : [] // (Q332: the trade ships and the skiffs steer round the train cars and are pushed out of them; +150 m: a ship stepped in full at the edge looks about 130 m out)
-  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined, trains: trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && kinematic(dock) && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot) } : undefined }, 1 / 60)
+  runnersNow = trainsState ? runnerPoses(trainsState) : []
+  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined, runners: runnersNow, trains: trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && kinematic(dock) && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot) } : undefined }, 1 / 60)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) stepSkiffs(skiffs, skiffCtx(), 1 / 60)
   const near: Collider[] = []
@@ -530,7 +535,8 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   })
   if (skiffsOn) near.push(...skiffColliders(skiffs, sim.x, sim.z, dt > 0))
   if (trainsState) trainColliders(trainsState, sim.x, sim.z, near, dt > 0) // the trains are solid for the ship (moving circles per car; they never yield)
-  const runners = trainsState ? runnerPoses(trainsState) : []
+  const runners = runnersNow
+  if (trainCtx) trainCtx.ships = [...traffic.ships.flatMap((t) => hullColliders(t, t.hull)), ...(skiffsOn ? skiffs.skiffs.flatMap((k) => hullColliders(k, k.hull)) : []), { x: sim.x, z: sim.z, r: 5, kind: 'ship' as const, vx: sim.vx, vz: sim.vz }] // (Q368: the runners steer round every other vessel)
   for (const r of runners) if (Math.hypot(r.x - sim.x, r.z - sim.z) < T.collideRange) near.push(...hullColliders(r, RUNNER_HULL, dt > 0)) // the runners are ships like the skiffs: solid, with their velocity
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
   fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
@@ -632,7 +638,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.length, asked: dockProg.tasks.includes(dock.vi) }, ...(dock.slot < 0 ? { shout: true } : {}) }
+  return { name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.filter((v) => v !== dock.vi).length, asked: dockProg.tasks.includes(dock.vi), usable: timberUsableAt(dockProg, dock.vi) }, ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax }) }
 }
 const dockRowsNow = (): VillageRow[] => { const i = villageInfoNow(); return i ? villageRows(i) : [] }
 /** The solid ships round the ship (traders, skiffs, runners, train cars): the autopilot waits for them. */
@@ -650,7 +656,9 @@ const planUndockingNow = (f: DockFrame) => planUndocking(f, staticColliders, SEE
 function onDockEvent(e: DockEvent): void {
   switch (e.type) {
     case 'planFail': toast = dockText('noPath'); toastT = 3; break
-    case 'dockStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
+    case 'dockStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch)
+      if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } // (the scene shows only its last TUNING.dock.sceneSeconds: the ship jumps there under a camera cut, a declared relocation)
+      break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
     case 'docked': rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
     case 'skipped': case 'yieldTimeout': jumpWatch.respawn('player'); cam.snap(); break // a declared relocation
@@ -691,8 +699,8 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
   const w = world?.villages[dock.vi]
   if (!w || SCENE) return
   const name = w.name
-  if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { addEvent({ kind: 'timberTask', v: dock.vi }); toast = shoutText('accepted', { village: name }); toastT = 3.5 } }
-  else if (row === 'timber') { if (loadTimber(dockProg)) { addEvent({ kind: 'timberLoaded', v: dock.vi, n: dockProg.timber }); toast = shoutText('loaded', { n: dockProg.timber }); toastT = 2.5; timberScene() } }
+  if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { addEvent({ kind: 'timberTask', v: dock.vi }); toast = shoutText(dock.slot < 0 ? 'accepted' : 'acceptedMore', { village: name }); toastT = 3.5 } }
+  else if (row === 'timber') { if (loadTimber(dockProg, dock.vi)) { addEvent({ kind: 'timberLoaded', v: dock.vi, n: dockProg.timber }); toast = shoutText('loaded', { n: dockProg.timber }); toastT = 2.5; timberScene() } }
   else {
     const vi = dock.vi, slot = w.village.docks.length, before = new Set(w.village.placements.map(pieceKey)), sp = speakerViewNow(), wasDormant = dormantRoutesNow()
     if (!deliverTimber(dockProg, vi, w.village.dockMax)) return
@@ -702,6 +710,7 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
     buildRoutes = [...new Set(routes.filter((_r, k) => wasDormant[k] && !opened[k]).map((r) => r.from === vi ? r.to : r.from).filter((o) => discovery.found.includes(o)).map((o) => world!.villages[o]?.name ?? ''))].filter(Boolean) // (only villages the player has found: no spoilers); buildFired = false
     saveDockProgress(BASE_SEED, dockProg)
     const own = dockCam
+    buildFromSlot = dock.slot // (docked at another dock of this village: after the build scene the ship stays there, no docking scene; shouting: -1)
     endShout()
     setVillage(undefined) // (the world is rebuilt with the new dock; the ship stays where it is)
     const nv = world?.villages[vi]?.village, site = nv?.sites.find((st) => st.slot === slot), pieces = nv && site ? nv.placements.filter((p) => DOCK_MODELS.includes(p.model) && !before.has(pieceKey(p)) && Math.hypot(p.x - (site.root.x + site.quay.x) / 2, p.z - (site.root.z + site.quay.z) / 2) < 20) : [] // (only the new dock's own pieces: a rebuild also nudges other placements)
@@ -822,7 +831,13 @@ function stepBuild(skip: boolean): void {
   if (ps) for (const pc of b.pieces) ps.show(pc.piece)
   dockBuild = undefined
   cam.target = ship
-  const plan = dockPlanFor(b.vi, b.slot), own = buildCam
+  const own = buildCam
+  if (buildFromSlot >= 0) { // (Pavel, 2026-11-16: the second dock was built while docked at the first, and a docking scene played with the ship standing still: it stays at its dock, the village menu opens again)
+    const f = dockFrame(v, b.vi, buildFromSlot)
+    buildFromSlot = -1
+    if (f) { dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); onDockEvent({ type: 'docked', vi: b.vi, slot: f.slot }); dockCam = own; dockLife = 0; return }
+  }
+  const plan = dockPlanFor(b.vi, b.slot)
   if (typeof plan !== 'string') { onDockEvent(startDocking(dock, b.vi, b.slot, plan, 0)); dock.bars = b.bars }
   else { // no clear way from here: put the ship at the dock (a declared relocation)
     const f = dockFrame(v, b.vi, b.slot)
@@ -1275,8 +1290,8 @@ function updateGhost(dt = 1 / 60): void {
 }
 /** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
 function skiffCtx(): SkiffCtx {
-  const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed').map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz }))
-  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow }
+  const bigShips: BigShip[] = traffic.ships.map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up)
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNow }
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)
@@ -1522,13 +1537,13 @@ let autoPaused = false, autoPausedSel = 0 // Q313b: the tab was hidden while pla
 const uiNow = (): UiState | undefined => {
   if (SCENE || !world) return undefined
   if (pause.map) return { screen: 'map', seed: world.seed, sel: 0, pausedBefore: pause.pausedBeforeMap, cx: mapView.cx, cz: mapView.cz, zoom: mapView.zoom, kx: mapCursor.x, kz: mapCursor.z }
-  return pause.paused && userPaused(pause.paused, autoPaused) ? { screen: 'pause', seed: world.seed, sel: menu.sel, pausedBefore: false } : undefined
+  return pause.paused && userPaused(pause.paused, autoPaused) ? { screen: 'pause', seed: world.seed, sel: menu.sel, tab: menu.tab, pausedBefore: false } : undefined
 }
-const uiKey = (s: UiState | undefined): string => (s ? `${s.screen}:${s.sel}:${s.pausedBefore}` : '')
+const uiKey = (s: UiState | undefined): string => (s ? `${s.screen}:${s.tab ?? 0}:${s.sel}:${s.pausedBefore}` : '')
 const uiView = (s: UiState | undefined): string => (s?.screen === 'map' ? JSON.stringify([s.cx, s.cz, s.zoom, s.kx, s.kz]) : '')
 function uiSync(): void {
   if (!uiRestored || SCENE) return
-  if (autoPaused && (!pause.paused || pause.map || menu.sel !== autoPausedSel)) autoPaused = false // resumed, or the user is using the menu: it is theirs now
+  if (autoPaused && (!pause.paused || pause.map || menu.sel !== autoPausedSel || menu.tab !== 0)) autoPaused = false // resumed, or the user is using the menu: it is theirs now
   const s = uiNow(), now = performance.now(), key = uiKey(s), view = uiView(s)
   if (key === uiLast && !(view !== uiLastView && now - uiLastT > 1000)) return
   uiLast = key; uiLastView = view; uiLastT = now
@@ -1542,11 +1557,10 @@ function uiRestore(): void {
   if (uiRestored) return
   uiRestored = true
   if (SCENE || !world) return
-  const items = menuItems(touchWidgets(), reportAvail())
-  const s = loadUi(world.seed, items.length)
+  const s = loadUi(world.seed, 99)
   if (!s) return
-  menuListPrev = items
-  if (s.screen === 'pause') { pause.paused = true; menu.sel = s.sel; stopRumble() } else {
+  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0)
+  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab); pause.paused = true; stopRumble() } else {
     pause.paused = s.pausedBefore
     openMap()
     if (s.zoom !== undefined) mapView.zoom = s.zoom
@@ -1625,7 +1639,7 @@ async function gameInit(): Promise<void> {
     let asked = false
     window.addEventListener('pointerup', (e) => { if (!asked && e.pointerType === 'touch') { asked = true; goFullscreen() } })
   }
-  touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble(), onGesture: tiltGesture })
+  touchDom = installTouchDom({ state: touch, forced: FORCE_TOUCH, onTouch: () => touchDown(devices), onLost: () => stopRumble(), onGesture: (x, y) => { tiltGesture(x, y); sourceGesture(x, y) } })
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, currentDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
@@ -1723,7 +1737,7 @@ async function gameInit(): Promise<void> {
     toast: (text: string, seconds = 3) => { toast = text; toastT = seconds }, // (Q331: screenshots show where a toast goes)
     chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; questSel = i; if (questPage === 'log') { const r = logRowsNow().rows[i]; if (r) chooseLog(q, r) } else { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } }, // (Q354: choose a Quests menu row as Cross would)
     openQuests: () => openQuests(),
-    setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber },
+    setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber; dockProg.loadedAt = [] },
     showMap: () => openMap(),
     setCursor: (x: number, z: number) => { mapCursor = clampCursor({ x, z }); followCursor(mapView, mainCanvasSize.x, mainCanvasSize.y, mapCursor) },
     map: () => ({ open: pause.map, paused: pause.paused, explored: exploredCount(explored), found: discovery.found, persistent, legend: legendNow() }),
@@ -1782,14 +1796,22 @@ async function gameInit(): Promise<void> {
     resetEverything: () => resetEverything(),
     /** For screenshots: the pause menu's selected row and its pending Reset confirm. */
     setMenu: (sel: number, confirming = false) => { menu.sel = sel; menu.confirming = confirming },
-    menuLast: () => menuItems(touchWidgets(), reportAvail()).length - 1,
+    menuLast: () => pauseItems().length - 1,
+    /** Q362, for screenshots: what the Controls tab's panel shows (auto / regular / debug). */
+    setPanel: (m: 'auto' | 'regular' | 'debug') => { menu.panel = m },
+    /** Q362, for screenshots: the About tab's page (0 to ABOUT_PAGE_COUNT - 1). */
+    setPage: (p: number) => { menu.page = p },
+    /** Q362, for screenshots: the controller the Controls tab's panel draws. */
+    setDevice: (d: DeviceMode) => { menu.device = d },
+    /** Q362, for screenshots: opens tab `t` (0 Game, 1 Sound, 2 Controls, 3 Display, 4 About) with its first row selected. */
+    setTab: (t: number) => { menu.tab = t; menu.sel = 0; menu.confirming = false },
     /** Q347, for screenshots: the timber delivery at village `vi` (its next dock site): the ship is put off the site on its lane, a task and one timber are set, the shout menu opens and Hand over is chosen. Returns false when the village has no site left. */
     deliverAt: (vi: number): boolean => {
       const w = world?.villages[vi], site = w?.village.sites.find((st) => !st.built)
       if (!w || !site) return false
       const x = site.quay.x + site.out[0] * 8 - site.along[0] * 45, z = site.quay.z + site.out[1] * 8 - site.along[1] * 45 // (on the dock lane, 45 m short of the quay: where a shout happens)
       resetDock(); sim.x = x; sim.z = z; sim.heading = Math.atan2(-site.along[0], -site.along[1]); sim.vx = sim.vz = 0; cam.yaw = sim.heading; cam.snap()
-      dockProg.tasks = [vi]; dockProg.timber = 1
+      dockProg.tasks = [vi]; dockProg.timber = 1; dockProg.loadedAt = []
       if (!discovery.found.includes(vi)) discovery.found.push(vi)
       startShout(vi); if (vig) endVig(); timberRow('deliver')
       return !!dockBuild
@@ -1821,7 +1843,7 @@ async function gameInit(): Promise<void> {
       }
       const w = world.villages[0]!, f = dockFrame(w.village, 0, 0)
       if (!f) return false
-      dockProg.tasks = [vi]; dockProg.timber = 0
+      dockProg.tasks = [vi]; dockProg.timber = 0; dockProg.loadedAt = []
       jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); cam.snap(); timberRow('timber'); return !!vig
     },
     vig: () => (vig ? { kind: vig.kind, t: vig.t, length: vig.length, line: vignetteLine(vig), logs: vigLogs ? { from: vigLogs.from, ship: { x: sim.x, y: ship.pos3D.y, z: sim.z } } : undefined } : undefined),
@@ -1894,17 +1916,19 @@ let stopLog = 0
 let settings: Settings = loadSettings()
 const menu = newMenu()
 /** The menu layout for the rows shown now (the report row comes and goes). */
-const menuLay = (touch = touchWidgets()): ReturnType<typeof menuLayout> => menuLayout(mainCanvasSize.x, mainCanvasSize.y, touch, touchDom?.layout().scale ?? 1, menuItems(touch, reportAvail()).length)
+const menuLay = (touch = touchWidgets()): ReturnType<typeof menuLayout> => menuLayout(mainCanvasSize.x, mainCanvasSize.y, touch, touchDom?.layout().scale ?? 1)
 /** Mouse in the menus (Pavel, 2026-11-15; not in ?touch mode, where the mouse is a finger and touchDom reads it). `mouseSwallow`: a click went to a menu or the map, so until the button is up it must not orbit the camera. Hover moves the selection only on real pointer MOVEMENT (a stationary pointer never fights the keys). */
 let mouseSwallow = false
 let lastFocusT = -1e9 // when the window last gained focus: the click that focuses it must not also resume the game (review L2)
 try { window.addEventListener('focus', () => { lastFocusT = performance.now() }) } catch { /* no DOM */ }
+try { window.addEventListener('keydown', (e) => { if (e.code === 'Tab' && pause.paused) e.preventDefault() }) } catch { /* no DOM */ } // Q362: Tab / Shift+Tab switch the pause menu's tabs, not the browser's focus
 const mouseMoved = (): boolean => mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0
 const wheelStep = (): -1 | 0 | 1 => (mouseWheel > 0 ? 1 : mouseWheel < 0 ? -1 : 0)
 /** The pointer cursor over a clickable menu row, the normal arrow elsewhere (the canvas shows no custom cursor; only written when it changes). */
 let cursorNow = '', cursorWant = ''
 const setCursor = (c: string): void => { if (c !== cursorNow) { cursorNow = c; try { document.body.style.cursor = c } catch { /* no DOM */ } } }
-let menuListPrev = menuItems(false) // the row list the selection index refers to
+let menuListPrev = menuItems(false, false, 0), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
+const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab) // the rows of the open tab
 /** Rumble strength (percent) times the tuning master gain, while the window is in front. */
 const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
 /** Makes `next` the current settings: applies them to the game and saves them when they changed. */
@@ -1929,7 +1953,7 @@ let tiltDom: ReturnType<typeof installTilt> | undefined
 /** A finger lifted (a user gesture): where iOS may be asked for the motion permission, when tilt is saved as on or this tap hits the pause menu's Tilt row (the row's own toggle runs a frame later, outside the gesture). */
 function tiltGesture(x: number, y: number): void {
   if (!tiltDom?.needsGesture() || !touchDom) return
-  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLay(), mainCanvasSize.x, x, y); return t.kind === 'row' && menuItems(true, reportAvail())[t.row] === 'tilt' })()
+  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length); return t.kind === 'row' && menuItems(true, reportAvail(), menu.tab)[t.row] === 'tilt' })()
   if (settings.tiltSteering || onRow) void enableTilt()
 }
 async function enableTilt(): Promise<void> {
@@ -2086,12 +2110,25 @@ function openReport(): void {
   perfPanel ??= createPerfPanel()
   perfPanel.open(formatReport(snapshot(perf), deviceInfo(touchWidgets())), currentPadFamily(), touchWidgets())
 }
-/** The About panel (src/ui/aboutPanel.ts; pause menu row About), built on first use. */
-let aboutPanel: AboutPanel | undefined
-function openAbout(): void {
-  aboutPanel ??= createAboutPanel(__VERSION__, __BUILD__, __BUILD_DATE__)
-  aboutPanel.open(currentPadFamily(), touchWidgets())
+/** The About tab's Source code row (Cross / Enter / click / tap): opens the link in a new tab. A pad press is no user gesture, so the browser may block it: then a toast says to click it. */
+let sourceGestureT = -1e9 // when a touch tap last opened the link inside its own gesture (the same tap reaches the menu a frame later and must not open it twice)
+function openSource(fromGesture = false): void {
+  if (!fromGesture && performance.now() - sourceGestureT < 800) return
+  if (fromGesture) sourceGestureT = performance.now()
+  let w: Window | null = null
+  try { w = window.open(SOURCE_URL, '_blank') } catch { /* blocked */ }
+  if (w) w.opener = null
+  else { toast = touchWidgets() ? fillAbout(ABOUT_TEXT.blockedTouch, { url: SOURCE_URL }) : ABOUT_TEXT.padNote; toastT = 5 }
 }
+/** A finger lifted (a user gesture; iOS Safari blocks window.open from the update tick): a tap on the About tab's Source code row opens the link right here. */
+function sourceGesture(x: number, y: number): void {
+  if (!pause.paused || pause.map || !touchWidgets() || menu.tab !== MENU_TABS.indexOf('about')) return
+  const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length)
+  if (t.kind === 'row' && pauseItems(true)[t.row] === 'source') openSource(true)
+}
+let controlsT = 0 // seconds the Controls tab has been open (Auto alternates regular / debug by it)
+const CONTROLS_TAB = MENU_TABS.indexOf('controls') // the controls panel (pad diagram / key list) shows on this pause-menu tab only
+let legendInsetKey = '', legendInset = 0 // the map legend's inset (px), cached by screen / page / scale
 function readControls(): Frame {
   held.clear()
   pressed.clear()
@@ -2101,6 +2138,7 @@ function readControls(): Frame {
     if ((src.pad !== undefined && gamepadIsDown(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyIsDown(k))) held.add(name)
   for (const [name, src] of Object.entries(PHYSICAL.pressed) as [Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }][])
     if ((src.pad !== undefined && gamepadWasPressed(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyWasPressed(k))) pressed.add(name)
+  if (pause.paused && keyWasPressed('Tab')) { pressed.delete('tabNext'); pressed.add(keyIsDown('ShiftLeft') || keyIsDown('ShiftRight') ? 'tabPrev' : 'tabNext') } // Q362: Tab = next tab, Shift+Tab = previous (L1 / R1 / Q / E are in PHYSICAL)
   if (pressed.size > 0 && pad) audio.unlock() // a pad press is not a user gesture, so browsers may refuse: harmless (the pause menu and a one-time toast say how to start sound)
   if (padActive(padWatch, pad && gp ? gp.id : null, gp?.axes ?? [], gp?.buttons.map((b) => b.pressed) ?? [])) useDevice(devices, 'pad', touch)
   touch.minimapOn = settings.minimap !== 'off'
@@ -2114,11 +2152,10 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { mapOpen: pause.map, report: (perfPanel?.isOpen() ?? false) || (aboutPanel?.isOpen() ?? false), paused: pause.paused, quests: questsOpen && !pause.paused, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { mapOpen: pause.map, report: perfPanel?.isOpen() ?? false, paused: pause.paused, quests: questsOpen && !pause.paused, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
-let pauseDebugHeld = false // Q328: L1 / ` held in the pause menu: its controls panel shows the debug rows
-let showControlsDebug = false // debug mode held (L1 / `): the collision circles; in the pause menu the controls panel shows the debug rows (Q328: the panel is never drawn in play)
+let showControlsDebug = false // debug mode held (L1 / `, in play): the collision circles and the frame-time graph
 
 /** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
 function updateShipLanternsNow(dt: number): void {
@@ -2132,7 +2169,6 @@ function gameUpdateBody(): void {
   uiRestore()
   const act = decide(readControls())
   showControlsDebug = act.mode === 'debug' || forceDebugView
-  pauseDebugHeld = act.mode === 'menu' && act.debugHeld === true
   if (act.mode === 'debug') debugSeen = true
   if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); toast = TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off'; toastT = 2 } // D-pad up / U in debug mode (Q294)
   if (act.buildDock) devDocks('build')
@@ -2142,9 +2178,6 @@ function gameUpdateBody(): void {
     if (act.report.email) perfPanel.email(true)
     if (act.report.copy) perfPanel.copy(true)
     if (act.report.close || perfPanel.takeClose()) perfPanel.hide()
-  } else if (aboutPanel?.isOpen()) { // the About panel, in the same input mode: Cross = the source link, Circle = close
-    if (act.report.email) aboutPanel.openSource(true)
-    if (act.report.close || aboutPanel.takeClose()) aboutPanel.hide()
   }
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`), info (Share / I).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); if (!SCENE) dayTime = Math.max(0, dayTime) }
@@ -2174,24 +2207,25 @@ function gameUpdateBody(): void {
   if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); toast = settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up'; toastT = 2 } // R3 / Z (play mode only)
   // Pause: Options / P / Esc (the LittleJS debug overlay was moved from Esc to F2). Nothing moves, no rumble; the controls panel is shown while paused.
   if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; toast = 'Turn the phone sideways'; toastT = 4 } // once
+  controlsT = pause.paused && menu.tab === CONTROLS_TAB ? controlsT + 1 / 60 : 0
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
-  { const items = menuItems(touchWidgets(), reportAvail()); if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c)
+  { const items = pauseItems(); if (menu.tab !== menuTabPrev) { menuTabPrev = menu.tab; menuListPrev = items } else if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c); a tab switch (stepMenu) already chose its row
   if (act.mode === 'menu') {
     // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
-    const menuBefore = { sel: menu.sel, confirming: menu.confirming }
-    const mouseOn = !touchWidgets(), mt = mouseOn ? menuPick(menuLay(false), mainCanvasSize.x, mousePosScreen.x, mousePosScreen.y, true) : undefined, mouseClick = mouseOn && mouseWasPressed(0) && !(mt?.kind === 'resume' && performance.now() - lastFocusT < 400) // the mouse (desktop): hover selects, a left click picks like a touch tap
-    if (mt && mouseMoved()) menuHover(menu, mt, menuItems(false, reportAvail()).length) // (menuSound below ticks once when the hovered row changed)
-    if (mouseOn) cursorWant = mt?.kind === 'row' ? 'pointer' : ''
-    const tap = mouseClick && mt ? mt : touchOut.menuTap && touchDom ? menuPick(menuLay(true), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y) : undefined
+    const menuBefore = { sel: menu.sel, confirming: menu.confirming, tab: menu.tab, panel: menu.panel, page: menu.page, device: menu.device }
+    const mouseOn = !touchWidgets(), mt = mouseOn ? menuPick(menuLay(false), mainCanvasSize.x, mousePosScreen.x, mousePosScreen.y, true, false, pauseItems(false).length) : undefined, mouseClick = mouseOn && mouseWasPressed(0) && !(mt?.kind === 'resume' && performance.now() - lastFocusT < 400) // the mouse (desktop): hover selects, a left click picks like a touch tap
+    if (mt && mouseMoved()) menuHover(menu, mt, pauseItems(false).length) // (menuSound below ticks once when the hovered row changed)
+    if (mouseOn) cursorWant = mt?.kind === 'row' || mt?.kind === 'tab' ? 'pointer' : ''
+    const tap = mouseClick && mt ? mt : touchOut.menuTap && touchDom ? menuPick(menuLay(true), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y, false, true, pauseItems(true).length) : undefined
     if (mouseClick) mouseSwallow = true // (this click must not leak into play: orbit)
     const wheel = mouseOn ? wheelStep() : 0
     const tapX = mouseClick && mt ? mousePosScreen.x : touchOut.menuTap?.x ?? 0
-    const menuIn: MenuInput = tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows change the value, Pavel 2026-11-16)
-    const r = stepMenu(menu, menuIn, settings, menuItems(touchWidgets(), reportAvail()))
+    const menuIn: MenuInput = tap?.kind === 'tab' ? { ...act.menu, pickTab: tap.tab } : tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows change the value, Pavel 2026-11-16)
+    const r = stepMenu(menu, menuIn, settings, pauseItems())
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))
     if (r.report) openReport()
-    if (r.about) openAbout()
+    if (r.source) openSource()
     if (r.fullscreen) toggleFullscreen()
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
@@ -2206,7 +2240,16 @@ function gameUpdateBody(): void {
     openMap()
     if (pause.paused) stopRumble()
   } else if (act.closeMap) { closeMap(); tiltCalibrate(tilt) }
-  if (pause.map) updateMapView(act)
+  if (pause.map) { // the legend's width is room the map may pan into, so nothing hides behind it (Pavel, 2026-11-16); recomputed only when the screen, the page or the scale changes
+    const page = legendNow(), sc = touchWidgets() && touchDom ? touchDom.layout().scale : 1, key = `${mainCanvasSize.x}|${mainCanvasSize.y}|${page}|${sc}|${TUNING.ship.windEnabled}|${TUNING.trains.showPlan}|${touchWidgets()}`
+    if (key !== legendInsetKey) {
+      legendInsetKey = key
+      const lg = page !== 'off' ? legendLayout(mainCanvasSize.x, mainCanvasSize.y, legendRows(page, { wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan }).length, legendTop(touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined), sc).rect : undefined
+      legendInset = lg ? mainCanvasSize.x - lg.x + 8 : 0
+    }
+    setMapInsetRight(legendInset)
+    updateMapView(act)
+  } else setMapInsetRight(0) // (the legend's inset only exists while the map is open)
   if (act.mode === 'quests') stepQuests(act)
   else if (act.openQuests && !anyCine()) openQuests() // R1 / Q / the QUEST button (play or the village / train menu; Q346)
   if (act.cycleLanterns) { // D-pad left / N (play mode only): auto -> on -> off
@@ -2462,7 +2505,7 @@ function padPressed(slot: PadSlot): boolean {
   const st = gamepadStick(slot === 'lstick' ? 0 : 1)
   return Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone
 }
-let showControls = settings.showControls // the controls panel shows in the pause menu only (Pavel, 2026-11-16); on touch it is the '?' callouts. Saved in the settings
+let showControls = settings.showControls // touch only: the "?" button shows / hides the help callouts (the pad / key panel is the pause menu Controls tab, always). Saved in the settings
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 
@@ -2503,8 +2546,8 @@ function hudNow(): HudLayout {
 function drawClock(): void {
   const c = clockColor(dayTime), tod = wrapDay(dayTime), L = hudNow(), r = L.clock, right = !L.touch
   const x = right ? r.x + r.w : r.x, align = right ? 'right' : 'left'
-  drawTextScreen(formatClock(dayTime), vec2(x, r.y + 0.32 * r.h), L.size.clockTime, new Color(c[0], c[1], c[2]), 3, BLACK, align)
-  drawTextScreen(phaseOf(tod), vec2(x, r.y + 0.81 * r.h), L.size.clockPhase, new Color(c[0], c[1], c[2], 0.85), 3, BLACK, align)
+  const words = TIME_WORDS[timeWords(tod)] // (Pavel, 2026-11-16: no clock time on the HUD, a description like 'Dusk')
+  drawTextScreen(words, vec2(x, r.y + 0.42 * r.h), fitSize(words.length, r.w, L.size.clockTime, 12), new Color(c[0], c[1], c[2]), 3, BLACK, align)
   const e = L.clockExtra, ex = right ? e.x + e.w : e.x
   const ql = perf ? qualityHud(perf.mode, perf.level, qualityReduced) : null // Q294: only while the monitor has really lowered something in auto mode
   if (ql) drawTextScreen(ql, vec2(ex, e.y + (freeze.frozen ? 0.78 : 0.25) * e.h), fitSize(ql.length, e.w, L.size.extra, 9), new Color(1, 1, 1, 0.55), 3, BLACK, align)
@@ -2521,7 +2564,7 @@ function drawSpeed(): void {
 const ARRIVED = 'Arrived at '
 function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMenu() || questsOpen) && !pause.paused && !pause.map }
 /** What the pause menu shows this frame (the drawing and the arrow hit test, menuArrowAt, use the same view). */
-const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), items: menuItems(touchWidgets(), reportAvail()), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
+const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), about: { version: __VERSION__, build: __BUILD__, date: __BUILD_DATE__ }, items: pauseItems(), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
 /** Where a toast goes (Q328): the bottom band in play (a desktop's centre-bottom, a touch's band left of the speed); a menu on touch: the top band (toastInBand, Q331); a cinematic: the top letterbox bar; the map: the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). See messageSlot in src/sim/hudLayout.ts. */
 function toastSlot(W: number, H: number): MessageSlot {
   const L = hudNow()
@@ -2602,8 +2645,8 @@ function gameRenderPostBody(): void {
     })
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = anyCine() && !pause.paused, docked = (anyMenu() && !pause.paused && !vig) || questsUp
-  { const panelOpen = !!(perfPanel?.isOpen() || aboutPanel?.isOpen()) // (the About / report panels' own controls are listed in it: always shown while one is open)
-    if (!pause.map && !touchWidgets() && pause.paused && (showControls || panelOpen)) drawControlsPanel(family, padPressed, dpadDirection, pause.paused && pauseDebugHeld, pause.paused, perfPanel?.isOpen() ? true : aboutPanel?.isOpen() ? 'about' : false, questsUp ? 'quests' : docked ? 'menu' : undefined) } // touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); the debug rows while L1 / ` is held
+  { const panelOpen = !!perfPanel?.isOpen() // (the report panel's own controls are listed in it: always shown while it is open)
+    if (!pause.map && !touchWidgets() && pause.paused && (menu.tab === CONTROLS_TAB || panelOpen)) drawControlsPanel(perfPanel?.isOpen() ? family : shownFamily(menu.device, family), padPressed, dpadDirection, shownControls(menu.panel, controlsT) === 'debug', perfPanel?.isOpen() ?? false, questsUp ? 'quests' : docked ? 'menu' : undefined) } // touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); Q362: only on the Controls tab, always (no setting gates it): the regular and the debug controls alternate every 4 s (Auto) or as picked with the Controls shown row, under a big label
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
@@ -2667,4 +2710,5 @@ function gameRenderPostBody(): void {
 setShowSplashScreen(false)
 setDebugKey('F2') // the LittleJS debug overlay (debug builds only) was on Esc; Esc is the game's pause / back key now (Pavel, 2026-11-15)
 setDebugWatermark(false) // hide the 'LittleJS v1.29.1 / ...' FPS line (debug builds only; Shift has its own perf panel)
+{ const q = new URLSearchParams(location.search).get('terminator'); (globalThis as { __terminatorFade?: number }).__terminatorFade = q !== null && Number.isFinite(Number(q)) ? Number(q) : TUNING.render.terminatorFade } // Q363: read by the engine's patched shader (vite.config.ts) when it is built
 void engineInit(gameInit, gameUpdate, () => {}, probeAfter3D, gameRenderPost, [...glyphUrls(import.meta.env.BASE_URL), ...uiSpriteUrls(import.meta.env.BASE_URL)])

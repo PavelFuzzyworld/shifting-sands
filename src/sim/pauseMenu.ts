@@ -6,15 +6,43 @@ import { stepAoMode } from './ambientOcclusion.ts'
 import { stepMinimapMode } from './minimapView.ts'
 import { stepQualityMode } from './quality.ts'
 
-export type MenuItem = 'resume' | 'sound' | 'music' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controls' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'about' | 'reset'
-export const MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'music', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'scene', 'about', 'reset']
-/** The touch menu adds Tilt steering and Fullscreen (they mean nothing with a pad or keys; the desktop menu is unchanged). */
-export const TOUCH_MENU_ITEMS: readonly MenuItem[] = ['resume', 'sound', 'music', 'strength', 'invert', 'lanterns', 'minimap', 'minimapNorth', 'ao', 'quality', 'controls', 'tilt', 'fullscreen', 'scene', 'about', 'reset']
-/** The same lists with 'Send performance report' before Reset everything: shown only once the monitor has a report ready (or ?perfreport). Constants, so a list keeps its identity between frames. */
+export type MenuItem = 'resume' | 'sound' | 'music' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'reset'
+
+/** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
+export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
+export const MENU_TABS: readonly MenuTab[] = ['game', 'sound', 'controls', 'display', 'about']
+/** The About tab (Pavel, 2026-11-16: "should we add an 'about' frame and just list all the info there?"): a Page row (arrows turn the pages of src/content/about.ts ABOUT_PAGES, `ABOUT_PAGE_COUNT` of them, pinned by a test) and a Source code row (opens the link), with the page's text drawn under them in ABOUT_TEXT_SLOTS more row heights. D-pad up / down move between the two rows, left / right (or Cross) turn the page. Chosen over scrolling because every device can turn a page (arrows), but a touch screen has no drag in the menu. */
+export const ABOUT_PAGE_COUNT = 4
+export const ABOUT_TEXT_SLOTS = 4
+/** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
+const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
+  game: ['resume', 'scene', 'reset'],
+  sound: ['sound', 'music'],
+  controls: ['strength', 'invert', 'controlsView', 'controllerView'],
+  display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
+  about: ['aboutPage', 'source'],
+}
+/** (No panel on touch: no Controls shown / Controller shown rows there.) */
+const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, controls: ['strength', 'invert', 'tilt'], display: [...TAB_ROWS.display, 'fullscreen'] }
+/** The Game tab with 'Send performance report' before Reset everything: shown only once the monitor has a report ready (or ?perfreport). */
 const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
-export const MENU_ITEMS_REPORT: readonly MenuItem[] = withReport(MENU_ITEMS)
-export const TOUCH_MENU_ITEMS_REPORT: readonly MenuItem[] = withReport(TOUCH_MENU_ITEMS)
-export const menuItems = (touch: boolean, reportReady = false): readonly MenuItem[] => (touch ? (reportReady ? TOUCH_MENU_ITEMS_REPORT : TOUCH_MENU_ITEMS) : reportReady ? MENU_ITEMS_REPORT : MENU_ITEMS)
+/** Every list is a constant, so a list keeps its identity between frames (src/main.ts notices a change of list by that). */
+const LISTS = (rows: Record<MenuTab, readonly MenuItem[]>, report: boolean): readonly (readonly MenuItem[])[] => MENU_TABS.map((t) => (report && t === 'game' ? withReport(rows[t]) : rows[t]))
+const TAB_LISTS = { desktop: LISTS(TAB_ROWS, false), desktopReport: LISTS(TAB_ROWS, true), touch: LISTS(TOUCH_TAB_ROWS, false), touchReport: LISTS(TOUCH_TAB_ROWS, true) }
+const FLAT = { desktop: TAB_LISTS.desktop.flat(), desktopReport: TAB_LISTS.desktopReport.flat(), touch: TAB_LISTS.touch.flat(), touchReport: TAB_LISTS.touchReport.flat() }
+/** All rows in tab order (a flat view of the desktop / touch menu; the game shows one tab at a time, see menuItems). */
+export const MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.desktop.flat()
+export const TOUCH_MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.touch.flat()
+/** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). */
+export function menuItems(touch: boolean, reportReady = false, tab?: number): readonly MenuItem[] {
+  const key = touch ? (reportReady ? 'touchReport' : 'touch') : reportReady ? 'desktopReport' : 'desktop'
+  return tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
+}
+/** The most rows any tab has (the layout is sized for it, so the panel keeps its size from tab to tab). */
+const MAX_ROWS = { desktop: Math.max(...MENU_TABS.map((tab, t) => menuItems(false, true, t).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0))), touch: Math.max(...MENU_TABS.map((tab, t) => menuItems(true, true, t).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0))) }
+export const maxTabRows = (touch: boolean): number => (touch ? MAX_ROWS.touch : MAX_ROWS.desktop) // (a constant per device: the layout asks every frame)
+/** The tab a row lives on (a flat-list helper for tests and the screenshot tool). */
+export const tabOf = (item: MenuItem): number => Math.max(0, MENU_TABS.findIndex((t) => TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item)))
 
 /** The selected row's index in `to` when the list changes from `from` (the device switched while paused: the touch list has Tilt and Fullscreen rows the desktop list lacks, and the report row comes and goes): the same ITEM stays selected; a row that has no twin (Tilt, Fullscreen) moves to the next row that does. */
 export function keepSelection(sel: number, from: readonly MenuItem[], to: readonly MenuItem[]): number {
@@ -23,11 +51,33 @@ export function keepSelection(sel: number, from: readonly MenuItem[], to: readon
 }
 
 export interface MenuState {
+  /** The selected row of the current tab. */
   sel: number
   /** Reset everything was activated once and waits for a second press. */
   confirming: boolean
+  /** The open tab: an index into MENU_TABS. The pause menu opens on tab 0 (Game, Resume selected) and keeps the last tab while it stays paused (newMenu on resume). */
+  tab: number
+  /** Which controls the Controls tab's panel (pad picture / key list) shows: 'auto' alternates regular and debug every CONTROLS_AUTO_SECONDS, or one is picked with the Controls shown row. Not saved: Auto again on the next pause. */
+  panel: PanelMode
+  /** Which controller the Controls tab's panel draws: the connected one (or the key list without a pad), or a chosen family / the keyboard, to see another scheme. Only that panel follows it; every footer and hint keeps following the real device. Not saved. */
+  device: DeviceMode
+  /** The About tab's page (0-based; kept while paused, like the tab). */
+  page: number
 }
-export const newMenu = (): MenuState => ({ sel: 0, confirming: false })
+export const newMenu = (): MenuState => ({ sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+
+export type DeviceMode = 'connected' | 'playstation' | 'xbox' | 'nintendo' | 'keyboard'
+export const DEVICE_MODES: readonly DeviceMode[] = ['connected', 'playstation', 'xbox', 'nintendo', 'keyboard']
+export const stepDeviceMode = (m: DeviceMode, dir: number): DeviceMode => DEVICE_MODES[(DEVICE_MODES.indexOf(m) + dir + DEVICE_MODES.length) % DEVICE_MODES.length]!
+/** The pad family the Controls tab's panel draws (null = the key list): `real` = the connected pad's family, or null with none. */
+export const shownFamily = (m: DeviceMode, real: 'playstation' | 'xbox' | 'nintendo' | null): 'playstation' | 'xbox' | 'nintendo' | null => (m === 'connected' ? real : m === 'keyboard' ? null : m)
+/** The Controls tab's panel (Pavel, 2026-11-16: "alternate the two modes and clearly label which one you're showing ... every few seconds, or allow the user to choose a specific mode with left/right arrows"). */
+export type PanelMode = 'auto' | 'regular' | 'debug'
+export const PANEL_MODES: readonly PanelMode[] = ['auto', 'regular', 'debug']
+export const CONTROLS_AUTO_SECONDS = 4
+export const stepPanelMode = (m: PanelMode, dir: number): PanelMode => PANEL_MODES[(PANEL_MODES.indexOf(m) + dir + PANEL_MODES.length) % PANEL_MODES.length]!
+/** The controls to show `t` seconds after the Controls tab opened: the picked mode, or in Auto regular first, then debug, alternating. */
+export const shownControls = (m: PanelMode, t: number): 'regular' | 'debug' => (m !== 'auto' ? m : Math.floor(Math.max(0, t) / CONTROLS_AUTO_SECONDS) % 2 === 0 ? 'regular' : 'debug')
 
 /** What one frame of menu input asks the game to do. */
 export interface MenuInput {
@@ -36,6 +86,8 @@ export interface MenuInput {
   /** -1 left, +1 right (change the value). */
   adjust: -1 | 0 | 1
   select: boolean
+  /** -1 previous tab (L1 tap, Q, Shift+Tab), +1 next tab (R1, E, Tab). Opens that tab with its first row selected. */
+  tab?: -1 | 0 | 1
   /** Circle / Options / P: resume. */
   back: boolean
   /** Circle was among the back presses: with a Reset everything confirm pending it only cancels that. Options / P always resume. */
@@ -46,6 +98,8 @@ export interface MenuInput {
   pick?: number
   /** With `pick`: which half of the row was tapped (-1 left, +1 right); only value rows (strength, lanterns, scene) use it, the others toggle / activate. */
   pickSide?: -1 | 0 | 1
+  /** A click or tap on the tab strip: the tab's index. Handled before everything else. */
+  pickTab?: number
 }
 export interface MenuResult {
   settings: Settings
@@ -58,14 +112,19 @@ export interface MenuResult {
   fullscreen: boolean
   /** Open the performance report panel (the Send performance report row). */
   report: boolean
-  /** Open the About panel (the About row): the game, its version, credits and a link to the source. */
-  about: boolean
+  /** Open the source code link (the About tab's Source code row). */
+  source: boolean
 }
 
-/** One menu frame. Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
+/** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, about: false }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false }
   const n = items.length
+  if (i.pickTab !== undefined || (i.tab !== undefined && i.tab !== 0 && i.pick === undefined && !i.back)) { // a tab switch: the new tab opens with its first row selected, a pending confirm is dropped
+    const to = i.pickTab !== undefined ? i.pickTab : (m.tab + i.tab! + MENU_TABS.length) % MENU_TABS.length
+    if (to >= 0 && to < MENU_TABS.length && to !== m.tab) { m.tab = to; m.sel = 0; m.confirming = false }
+    return r
+  }
   if (i.pick !== undefined) { // a tap: outside resumes; a row is selected and activated (value rows: the left arrow `<` lowers, the right arrow `>` raises, anywhere else only selects: pickSide -1 / 1 / 0)
     if (i.pick === -1) { r.resume = true; return r }
     if (i.pick < 0 || i.pick >= n) return r
@@ -110,18 +169,20 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'minimapNorth': r.settings.minimapNorthUp = !s.minimapNorthUp; break
     case 'ao': r.settings.ambientOcclusion = stepAoMode(s.ambientOcclusion, i.select ? 1 : i.adjust); break
     case 'quality': r.settings.quality = stepQualityMode(s.quality, i.select ? 1 : i.adjust); break
-    case 'controls': r.settings.showControls = !s.showControls; break
+    case 'controllerView': m.device = stepDeviceMode(m.device, i.select ? 1 : i.adjust); break
+    case 'controlsView': m.panel = stepPanelMode(m.panel, i.select ? 1 : i.adjust); break // (not a setting: Auto again on the next pause)
     case 'tilt': r.settings.tiltSteering = !s.tiltSteering; break
     case 'fullscreen': r.fullscreen = true; break
     case 'perfReport': if (i.select) r.report = true; break
-    case 'about': if (i.select) r.about = true; break
+    case 'aboutPage': m.page = (m.page + (i.select ? 1 : i.adjust) + ABOUT_PAGE_COUNT) % ABOUT_PAGE_COUNT; break
+    case 'source': if (i.select) r.source = true; break
     case 'scene': r.scene = i.select ? 1 : i.adjust; break
   }
   return r
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'controlsView', 'controllerView', 'aboutPage', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
@@ -131,44 +192,67 @@ export interface MenuLayout {
   rowH: number
   /** y of the first row's text; row i of a column is at top + i * rowH, its highlight centred 4 s above that. */
   top: number
-  /** Columns (touch on a wide, short screen: two or three, so every row stays at least 44 CSS px tall) and the gap between them. */
+  /** Columns (touch only, when one column of rows plus the strip would not fit the height) and the gap between them. */
   cols: number
   gap: number
-  /** Number of rows. */
+  /** Number of rows the layout is sized for: the longest tab (see maxTabRows), so the panel keeps its size from tab to tab. */
   count: number
+  /** The tab strip (Q362): its centre y and height; it spans the block of rows. */
+  stripY: number
+  stripH: number
 }
 export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.cols)
-/** The one layout of the pause menu rows, shared by the drawing (src/ui/pauseMenu.ts) and the tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows shown now (the list has 14 to 17 rows: see menuItems).
- *  Touch: rows are 44-64 CSS px tall; a screen wider than 1.2 x its height uses two columns (column-major), else one column. When two columns would need more than 95 % of the screen height at the minimum row height (15 or more rows at 800x330) or are too narrow for the longest row (under 740 CSS px wide, e.g. 667x375), THREE narrower columns with a smaller font and short labels (src/ui/pauseMenu.ts) keep every row 44 CSS px. No title or footer. */
-export function menuLayout(w: number, h: number, touch = false, scale = 1, count = touch ? TOUCH_MENU_ITEMS.length : MENU_ITEMS.length): MenuLayout {
-  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)); return { s, colW: 560 * s, rowH: Math.min(26, 312 / count) * s, top: 88 * s, cols: 1, gap: 0, count } }
-  const wide = w >= 1.2 * h
-  const cols = !wide ? 1 : Math.ceil(count / 2) * 44 * scale > 0.95 * h || w < 740 * scale ? 3 : 2, per = Math.ceil(count / cols), s = (cols === 3 ? (w < 740 * scale ? 0.62 : 0.7) : 0.9) * scale
-  const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / per))
-  const gap = (cols === 3 ? 8 : 16) * scale, colW = cols === 3 ? (0.98 * w - 2 * gap) / 3 : cols === 2 ? Math.min(0.47 * w, 400 * scale) : Math.min(0.9 * w, 560 * scale)
-  return { s, colW, rowH, top: h / 2 - (per * rowH) / 2 + rowH / 2 + 4 * s, cols, gap, count }
+/** The one layout of the pause menu, shared by the drawing (src/ui/pauseMenu.ts) and the click / tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows to leave room for (default: the longest tab; the game shows one tab's rows at a time, see menuItems).
+ *  Desktop: a tab strip where the blue "Paused" title bar used to be, the rows under it, the footer under them. Touch: the strip is one more 44-64 CSS px row on top of the rows (no title or footer); one column unless the strip and the rows would be under 44 CSS px each (then two, then three narrower columns with a smaller font and short labels). */
+export function menuLayout(w: number, h: number, touch = false, scale = 1, count = maxTabRows(touch)): MenuLayout {
+  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)), rowH = 36 * s; return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count, stripY: 38 * s, stripH: 40 * s } }
+  const cols = (count + 1) * 44 * scale <= 0.95 * h ? 1 : (Math.ceil(count / 2) + 1) * 44 * scale <= 0.95 * h && w >= 740 * scale ? 2 : 3
+  const per = Math.ceil(count / cols), s = (cols === 3 ? (w < 740 * scale ? 0.62 : 0.7) : 0.9) * scale
+  const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / (per + 1)))
+  const gap = (cols === 3 ? 8 : 16) * scale, colW = cols === 3 ? (0.98 * w - 2 * gap) / 3 : cols === 2 ? Math.min(0.47 * w, 400 * scale) : Math.min(0.9 * w, 360 * scale)
+  const blockTop = h / 2 - ((per + 1) * rowH) / 2
+  return { s, colW, rowH, top: blockTop + 1.5 * rowH + 4 * s, cols, gap, count, stripY: blockTop + rowH / 2, stripH: rowH }
 }
 /** Centre of row `i` and its width and height. */
 export function menuRow(l: MenuLayout, w: number, i: number): { cx: number; cy: number; w: number; h: number } {
   const per = menuRowsPerCol(l), col = Math.floor(i / per)
   return { cx: w / 2 + (col - (l.cols - 1) / 2) * (l.colW + l.gap), cy: l.top + (i % per) * l.rowH - 4 * l.s, w: l.colW, h: l.rowH }
 }
-/** Vertical extent of the rows (for the backdrop and for placing the toast). */
+/** Width of the whole block of rows (the strip spans it). */
+const blockWidth = (l: MenuLayout): number => l.cols * l.colW + (l.cols - 1) * l.gap
+/** Tab `i` of the strip (`n` tabs): its rectangle (canvas px). On a desktop the strip has room at both ends for the L1 / R1 (Q / E) key glyphs (`stripGlyphW`); a touch screen has none. */
+export const stripGlyphW = (l: MenuLayout): number => 44 * l.s
+export function menuTabRect(l: MenuLayout, w: number, i: number, touch: boolean, n = MENU_TABS.length): { x: number; y: number; w: number; h: number } {
+  const end = touch ? 0 : stripGlyphW(l), x0 = w / 2 - blockWidth(l) / 2 + end, tw = (blockWidth(l) - 2 * end) / n
+  return { x: x0 + i * tw, y: l.stripY - l.stripH / 2, w: tw, h: l.stripH }
+}
+/** Where the About tab's page text goes (canvas px): one column = under the two rows, the full column width down to the bottom of the rows; two or three columns (a short touch screen) = right of the first column (which holds the two rows), across the other columns, as tall as the rows. Never overlaps a row. */
+export function aboutTextRect(l: MenuLayout, w: number): { x: number; y: number; w: number; h: number } {
+  const r0 = menuRow(l, w, 0), r1 = menuRow(l, w, 1), bw = blockWidth(l), bottom = menuBounds(l).bottom
+  if (l.cols === 1) { const y = r1.cy + l.rowH / 2; return { x: r0.cx - l.colW / 2, y, w: l.colW, h: bottom - y } }
+  const x = w / 2 - bw / 2 + l.colW + l.gap, y = r0.cy - l.rowH / 2
+  return { x, y, w: bw - l.colW - l.gap, h: bottom - y }
+}
+/** Vertical extent of the strip and the rows (for the backdrop and for placing the toast). */
 export function menuBounds(l: MenuLayout): { top: number; bottom: number } {
   const first = l.top - 4 * l.s - l.rowH / 2
-  return { top: first, bottom: first + menuRowsPerCol(l) * l.rowH }
+  return { top: l.stripY - l.stripH / 2, bottom: first + menuRowsPerCol(l) * l.rowH }
 }
-/** The panel behind the rows (canvas px): desktop from near the top (the title bar) to under the footer, touch just round the rows. Shared by the drawing and the mouse's 'click outside'. */
+/** The panel behind the strip and rows (canvas px): desktop from near the top to under the footer, touch just round the strip and rows. Shared by the drawing and the mouse's 'click outside'. */
 export function menuPanel(l: MenuLayout, w: number, touch: boolean): { x: number; y: number; w: number; h: number } {
-  const { s, colW, rowH, top } = l, per = menuRowsPerCol(l), blockW = l.cols * colW + (l.cols - 1) * l.gap, blockTop = top - 4 * s - rowH / 2, pad = 14 * s
-  const footY = top + l.count * rowH + 18 * s, y0 = touch ? blockTop - 7 * s : 8 * s, y1 = touch ? blockTop + per * rowH + 7 * s : footY + 24 * s
+  const { s, rowH, top } = l, per = menuRowsPerCol(l), blockW = blockWidth(l), pad = 14 * s
+  const first = top - 4 * s - rowH / 2, footY = top + l.count * rowH + 18 * s, y0 = touch ? l.stripY - l.stripH / 2 - 7 * s : 8 * s, y1 = touch ? first + per * rowH + 7 * s : footY + 24 * s
   const x = Math.max(2, w / 2 - blockW / 2 - pad)
   return { x, y: y0, w: Math.min(w - 4, blockW + 2 * pad), h: y1 - y0 }
 }
-/** What a tap at (x, y) means: a row (+ which half), `resume` = on the dimmed backdrop above or below the rows in the middle half of the screen (a resting thumb at the edges never resumes), or `none`. With `anywhere` (the mouse) `resume` = a click OUTSIDE the whole panel (title bar, border and footer included: they are not "outside"; `touch` picks the panel's shape). */
-export type MenuTap = { kind: 'row'; row: number; side: -1 | 1 } | { kind: 'resume' } | { kind: 'none' }
-export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywhere = false, touch = false): MenuTap {
-  for (let i = 0; i < l.count; i++) {
+/** What a tap at (x, y) means: a row (+ which half), a tab of the strip, `resume` = on the dimmed backdrop above or below the rows in the middle half of the screen (a resting thumb at the edges never resumes), or `none`. With `anywhere` (the mouse) `resume` = a click OUTSIDE the whole panel (title bar, border and footer included: they are not "outside"; `touch` picks the panel's shape). `n` = the rows of the open tab (rows past it do not exist). */
+export type MenuTap = { kind: 'row'; row: number; side: -1 | 1 } | { kind: 'tab'; tab: number } | { kind: 'resume' } | { kind: 'none' }
+export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywhere = false, touch = false, n = l.count): MenuTap {
+  for (let i = 0; i < MENU_TABS.length; i++) {
+    const r = menuTabRect(l, w, i, touch)
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { kind: 'tab', tab: i }
+  }
+  for (let i = 0; i < Math.min(n, l.count); i++) {
     const r = menuRow(l, w, i)
     if (Math.abs(x - r.cx) <= r.w / 2 && Math.abs(y - r.cy) <= r.h / 2) return { kind: 'row', row: i, side: x < r.cx ? -1 : 1 }
   }

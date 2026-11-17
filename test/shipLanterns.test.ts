@@ -122,9 +122,9 @@ describe('ship lanterns', () => {
     expect(dbg.stepScene).toBe(-1) // debug behaviour unchanged
     expect(decide(frame(['lanterns'], [], { mapOpen: true })).cycleLanterns).toBe(false)
     expect(decide(frame(['lanterns'], [], { paused: true })).cycleLanterns).toBe(false) // the menu uses left / right for values
-    const pd = decide(frame(['lanterns', 'sceneBack'], ['debug'], { paused: true })) // paused with L1 held: the debug chords work as in play
+    const pd = decide(frame(['lanterns', 'sceneBack'], ['debug'], { paused: true })) // paused with L1 held: the pause menu owns the controls, debug does not work there (Pavel, 2026-11-16: L1 is a debug button during play, not during menus)
     expect(pd.cycleLanterns).toBe(false)
-    expect(pd.stepScene).toBe(-1)
+    expect(pd.stepScene).toBe(0)
   })
   it('the controls panel lists them for the pad (D-pad) and the keyboard (N)', () => {
     expect(PAD_CONTROLS.find((c) => c.slot === 'dpad')!.label).toMatch(/lantern/i)

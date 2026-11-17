@@ -32,7 +32,7 @@ export function uiGain(s: { soundOn: boolean; soundVolume: number }, hidden: boo
 
 /** What the pause menu frame sounded like: the sound for one `stepMenu` call, or null. `before` / `after` are the selection and pending-confirm and the settings round it. A tap on the backdrop or Circle / Options / P = back; a changed on / off value = toggle; a moved selection or a changed value = move (a tick); a chosen row = select. */
 export function menuSound(
-  before: { sel: number; confirming: boolean }, after: { sel: number; confirming: boolean },
+  before: { sel: number; confirming: boolean; tab?: number; panel?: string; page?: number; device?: string }, after: { sel: number; confirming: boolean; tab?: number; panel?: string; page?: number; device?: string },
   s0: Settings, r: MenuResult, i: { back: boolean; select: boolean; pick?: number },
 ): UiSound | null {
   if (i.back || i.pick === -1) return 'back'
@@ -44,8 +44,12 @@ export function menuSound(
     if (typeof r.settings[k] === 'boolean') return 'toggle'
     ticked = true
   }
+  if ((after.tab ?? 0) !== (before.tab ?? 0)) return 'move' // a tab switch (Q362)
+  if ((after.panel ?? 'auto') !== (before.panel ?? 'auto')) return 'move' // the Controls shown row
+  if ((after.device ?? 'connected') !== (before.device ?? 'connected')) return 'move' // the Controller shown row
+  if ((after.page ?? 0) !== (before.page ?? 0)) return 'move' // the About tab's Page row
   if (r.scene !== 0) return 'move'
-  if (r.resetMap || r.report || r.about || (after.confirming && !before.confirming)) return 'select'
+  if (r.resetMap || r.report || r.source || (after.confirming && !before.confirming)) return 'select'
   if (ticked || after.sel !== before.sel) return 'move'
   return null
 }

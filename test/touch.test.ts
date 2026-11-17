@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TOUCH, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
-import { MENU_ITEMS, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
+import { MENU_ITEMS, MENU_TABS, aboutTextRect, maxTabRows, menuTabRect, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
 import { vibrationMs } from '../src/input/vibrate.ts'
@@ -138,15 +138,16 @@ describe('touch minimap', () => {
     expect(c.text).toMatch(/minimap/i)
     expect(touchCallouts(L, false).some((o) => o.target === 'minimap')).toBe(false)
   })
-  it('the pause menu has Minimap and Minimap north up rows: 16 touch rows (with Music and About, 2026-11-16) in three columns of 6 at 800x330 (two columns of 8 x 44 px = 352 px would be taller than 95 % of 330), rows >= 44 CSS px', () => {
-    expect(menuItems(true).length).toBe(16)
+  it('the pause menu has Minimap and Minimap north up rows on the Display tab (Q362); its touch layout is one column of 6 rows plus the tab strip at 800x330, every height >= 44 CSS px', () => {
+    const display = MENU_TABS.indexOf('display'), touchRows = menuItems(true, false, display)
+    expect(touchRows).toHaveLength(6)
     const ml = menuLayout(800, 330, true, 1)
-    expect(ml.cols).toBe(3); expect(ml.count).toBe(16); expect(ml.rowH).toBeGreaterThanOrEqual(44)
-    expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330)
-    expect(menuItems(true)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
-    expect(menuItems(false)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
-    const i = menuItems(true).indexOf('minimap'), m = newMenu()
-    const left = stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: i, pickSide: -1 }, { ...DEFAULTS, minimap: 'mid' }, menuItems(true))
+    expect(ml.cols).toBe(1); expect(ml.count).toBe(6); expect(ml.rowH).toBeGreaterThanOrEqual(44); expect(ml.stripH).toBeGreaterThanOrEqual(44)
+    expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330); expect(menuBounds(ml).top).toBeGreaterThanOrEqual(0)
+    expect(touchRows).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
+    expect(menuItems(false, false, display)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
+    const i = touchRows.indexOf('minimap'), m = newMenu()
+    const left = stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: i, pickSide: -1 }, { ...DEFAULTS, minimap: 'mid' }, touchRows)
     expect(left.settings.minimap).toBe('near') // the left half lowers
   })
 })
@@ -374,26 +375,30 @@ describe('map mode', () => {
 })
 
 describe('pause menu taps', () => {
-  for (const [W, H] of [[800, 330], [844, 390], [390, 844]] as [number, number][]) {
+  for (const [W, H] of [[800, 330], [844, 390], [390, 844], [667, 375]] as [number, number][]) {
     const ml = menuLayout(W, H, true, 1)
-    it(`rows are at least 44 CSS px tall, fit the screen and hit-test (${W}x${H})`, () => {
+    it(`strip and rows are at least 44 CSS px tall, fit the screen and hit-test (${W}x${H})`, () => {
       expect(ml.rowH).toBeGreaterThanOrEqual(TOUCH.minTarget)
+      expect(ml.stripH).toBeGreaterThanOrEqual(TOUCH.minTarget)
       const b = menuBounds(ml)
       expect(b.top).toBeGreaterThanOrEqual(0)
       expect(b.bottom).toBeLessThanOrEqual(H)
-      MENU_ITEMS.forEach((_, i) => {
+      for (let i = 0; i < ml.count; i++) {
         const r = menuRow(ml, W, i)
         expect(r.cx - r.w / 2).toBeGreaterThanOrEqual(0)
         expect(r.cx + r.w / 2).toBeLessThanOrEqual(W)
-        expect(menuPick(ml, W, r.cx - 30, r.cy)).toEqual({ kind: 'row', row: i, side: -1 })
-        expect(menuPick(ml, W, r.cx + 30, r.cy + r.h * 0.4)).toEqual({ kind: 'row', row: i, side: 1 })
-      })
+        expect(menuPick(ml, W, r.cx - 30, r.cy, false, true)).toEqual({ kind: 'row', row: i, side: -1 })
+        expect(menuPick(ml, W, r.cx + 30, r.cy + r.h * 0.4, false, true)).toEqual({ kind: 'row', row: i, side: 1 })
+      }
+      MENU_TABS.forEach((_, t) => { const r = menuTabRect(ml, W, t, true); expect(r.h).toBeGreaterThanOrEqual(TOUCH.minTarget); expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.w).toBeLessThanOrEqual(W); expect(menuPick(ml, W, r.x + r.w / 2, r.y + r.h / 2, false, true)).toEqual({ kind: 'tab', tab: t }) })
     })
   }
-  it('two columns on a wide short screen, one in portrait', () => {
-    expect(menuLayout(800, 330, true).cols).toBe(3) // 16 rows (with Music and About): two columns of 8 would need 352 px > 95 % of 330, so three (of 6) (src/sim/pauseMenu.ts menuLayout)
-    expect(menuLayout(844, 390, true).cols).toBe(2)
+  it('one column (strip + 6 rows) while that fits 95 % of the height at 44 CSS px each, then two, then three narrower columns', () => {
+    expect(menuLayout(800, 330, true).cols).toBe(1)
+    expect(menuLayout(844, 390, true).cols).toBe(1)
     expect(menuLayout(390, 844, true).cols).toBe(1)
+    expect(menuLayout(800, 250, true).cols).toBe(2)
+    expect(menuLayout(800, 170, true).cols).toBe(3)
   })
   it('resume only from the backdrop above or below the rows in the middle half; edges never resume (a resting thumb)', () => {
     const W = 800, H = 330, ml = menuLayout(W, H, true, 1), b = menuBounds(ml)
@@ -412,22 +417,17 @@ describe('pause menu taps', () => {
     expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, s, items).settings.ambientOcclusion).toBe('off')
     expect(menuValue('ao', s, undefined, false)).toBe('Auto')
   })
-  it('the desktop layout: rows min(26, 312 / rows) x s (14 with Music and About, 2026-11-16; 15 with the report row): the rows, the footer and the panel end where the 12-row menu did at 1280x720, 560 wide, top 88 x s', () => {
-    expect(menuLayout(1280, 720)).toMatchObject({ s: 1, colW: 560, top: 88, cols: 1, gap: 0, count: 14 })
-    expect(menuLayout(1280, 720).rowH).toBeCloseTo(312 / 14)
-    const p12 = menuPanel(menuLayout(1280, 720, false, 1, 12), 1280, false)
-    for (const n of [13, 14, 15]) { const p = menuPanel(menuLayout(1280, 720, false, 1, n), 1280, false); expect(p.y + p.h, `${n} rows`).toBeCloseTo(p12.y + p12.h) }
-    const l15 = menuLayout(1280, 720, false, 1, 15)
-    expect(menuRow(l15, 1280, 14).cy + l15.rowH / 2).toBeLessThanOrEqual(440)
-    expect(menuLayout(1280, 720, false, 1, 12).rowH).toBe(26)
-    const l14 = menuLayout(1280, 720, false, 1, 14)
-    expect(menuLayout(1280, 720, false, 1, 13).rowH).toBe(24)
-    expect(l14.rowH).toBeCloseTo(312 / 14)
-    expect(menuRow(l14, 1280, 13).cy + l14.rowH / 2).toBeLessThanOrEqual(440)
-    expect(menuLayout(1280, 720, false, 1, 14).count).toBe(14)
-    expect(menuItems(false)).toHaveLength(14)
-    expect(menuItems(false, true)).toHaveLength(15) // the desktop list with the report row
+  it('the desktop layout (Q362): a tab strip where the title bar was, 36 x s rows for the longest tab (6: the two About rows plus 4 slots of text), the same panel on every tab', () => {
+    expect(menuLayout(1280, 720)).toMatchObject({ s: 1, colW: 560, top: 90, rowH: 36, cols: 1, gap: 0, count: 6, stripY: 38, stripH: 40 })
+    const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
+    expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
+    expect(p.y + p.h).toBeLessThanOrEqual(440)
+    expect(menuItems(false)).toHaveLength(16) // the flat list: every row of every tab
+    expect(menuItems(false, true)).toHaveLength(17) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([3, 2, 4, 5, 2])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([3, 2, 3, 6, 2])
+    expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(6)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
     const m = newMenu(), s = { ...DEFAULTS }
@@ -580,16 +580,17 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
     expect(vibrationMs(0.02, 200, false)).toBe(0)
     expect(vibrationMs(NaN, 200, false)).toBe(0)
   })
-  it('the touch menu has Tilt steering and Fullscreen rows that fit at 800x330 with rows >= 44', () => {
-    const items = menuItems(true)
-    expect(items).toContain('tilt'); expect(items).toContain('fullscreen')
+  it('the touch menu has Tilt steering (Controls tab) and Fullscreen (Display tab) rows; the desktop lists have neither; they fit at 800x330 with rows >= 44', () => {
+    const controls = menuItems(true, false, 2), display = menuItems(true, false, 3)
+    expect(controls).toContain('tilt'); expect(display).toContain('fullscreen')
+    for (const t of [0, 1, 2, 3]) { expect(menuItems(false, false, t)).not.toContain('tilt'); expect(menuItems(false, false, t)).not.toContain('fullscreen') }
     const ml = menuLayout(800, 330, true, 1)
-    expect(ml.count).toBe(items.length)
+    expect(ml.count).toBe(Math.max(...[0, 1, 2, 3, 4].map((t) => menuItems(true, true, t).length)))
     expect(ml.rowH).toBeGreaterThanOrEqual(44)
     expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330)
     const m = newMenu(), set = { ...DEFAULTS }
-    expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: items.indexOf('tilt') }, set, items).settings.tiltSteering).toBe(true)
-    expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: items.indexOf('fullscreen') }, set, items).fullscreen).toBe(true)
+    expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: controls.indexOf('tilt') }, set, controls).settings.tiltSteering).toBe(true)
+    expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: display.indexOf('fullscreen') }, set, display).fullscreen).toBe(true)
     expect(menuValue('tilt', set, undefined, false)).toBe('Off')
     expect(menuValue('fullscreen', set, undefined, false, true)).toBe('On')
   })
@@ -613,16 +614,19 @@ describe('Q255: callouts do not overlap', () => {
 })
 
 describe('Q255c: the pause menu keeps the selected item when the list changes', () => {
-  const desk = menuItems(false), touchList = menuItems(true)
-  it('every shared item stays selected both ways', () => {
-    for (const item of desk) {
-      expect(touchList[keepSelection(desk.indexOf(item), desk, touchList)], item).toBe(item)
-      expect(desk[keepSelection(touchList.indexOf(item), touchList, desk)], item).toBe(item)
+  it('every shared item stays selected both ways (per tab)', () => {
+    for (const t of [0, 1, 2, 3]) {
+      const desk = menuItems(false, false, t), touchList = menuItems(true, false, t)
+      for (const item of desk.filter((i) => touchList.includes(i))) { // (Controls shown has no touch twin: there is no panel on touch)
+        expect(touchList[keepSelection(desk.indexOf(item), desk, touchList)], item).toBe(item)
+        expect(desk[keepSelection(touchList.indexOf(item), touchList, desk)], item).toBe(item)
+      }
     }
   })
-  it('Tilt and Fullscreen (touch only) move to the next shared row, Scene', () => {
-    expect(desk[keepSelection(touchList.indexOf('tilt'), touchList, desk)]).toBe('scene')
-    expect(desk[keepSelection(touchList.indexOf('fullscreen'), touchList, desk)]).toBe('scene')
+  it('Tilt and Fullscreen (touch only) move to the next shared row on the desktop list: Controls panel, or (last row) Quality', () => {
+    const dc = menuItems(false, false, 2), tc = menuItems(true, false, 2), dd = menuItems(false, false, 3), td = menuItems(true, false, 3)
+    expect(dc[keepSelection(tc.indexOf('tilt'), tc, dc)]).toBe('controllerView') // (tilt is the last touch row: falls to the last desktop row)
+    expect(dd[keepSelection(td.indexOf('fullscreen'), td, dd)]).toBe('quality')
   })
 })
 
@@ -631,27 +635,34 @@ describe('Q255d: every touch menu row fits its column, selected (with the < > ar
   const longest = [...SCENES].map((sc) => sc.name).sort((a, b) => b.length - a.length)[0]
   for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as [number, number][]) for (const report of [false, true]) it(`at ${w}x${h}${report ? ' with the report row' : ''}`, () => {
     const items = menuItems(true, report)
-    const l = menuLayout(w, h, true, 1, items.length), fs = 22 * l.s, em = 0.56, compact = l.cols >= 3 // an average character of bold sans is about 0.56 em wide
+    const l = menuLayout(w, h, true, 1), fs = 22 * l.s, em = 0.56, compact = l.cols >= 3 // an average character of bold sans is about 0.56 em wide
     expect(l.rowH).toBeGreaterThanOrEqual(44)
     expect(menuBounds(l).bottom).toBeLessThanOrEqual(h)
     for (const item of items) for (const st of sets) for (const lvl of [0, 5, 11]) {
       const val = menuValue(item, st, longest, true, true, lvl, compact) // the longest scene name
       const label = menuLabel(item, compact)
       const need = (label.length + (val ? (item === 'reset' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
-      expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW)
+      expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW * (item === 'scene' ? 1.15 : 1)) // (a long scene name shrinks its text in the row: src/sim/pauseMenuRows.ts)
     }
   })
-  it('15 rows at 800x330 use three columns of 5 (rows >= 44 CSS px), so does 667x375 (two columns are too narrow for the longest row there); 844x390 stays at two (also with 16 rows: the report row); 14 rows at 800x330 (a shorter list than any real one now) stay at two', () => {
-    const l16 = menuLayout(800, 330, true, 1, 16), w16 = menuLayout(844, 390, true, 1, 16)
-    expect(l16.cols).toBe(3); expect(l16.rowH).toBeGreaterThanOrEqual(44); expect(menuBounds(l16).bottom).toBeLessThanOrEqual(330)
-    expect(w16.cols).toBe(2); expect(w16.rowH).toBeGreaterThanOrEqual(44); expect(menuBounds(w16).bottom).toBeLessThanOrEqual(390)
-    const l = menuLayout(800, 330, true, 1, 15)
-    expect(l.cols).toBe(3); expect(menuRowsPerCol(l)).toBe(5); expect(l.rowH).toBeGreaterThanOrEqual(44)
-    expect(menuLayout(800, 330, true, 1, 14).cols).toBe(2)
-    expect(menuLayout(667, 375, true, 1, 15).cols).toBe(3); expect(menuLayout(667, 375, true, 1, 14).cols).toBe(3)
-    expect(menuLayout(844, 390, true, 1, 15).cols).toBe(2)
-    expect(menuLayout(390, 844, true, 1, 15).cols).toBe(1)
-    for (let i = 0; i < 15; i++) { const r = menuRow(l, 800, i); expect(r.cx - r.w / 2).toBeGreaterThanOrEqual(0); expect(r.cx + r.w / 2).toBeLessThanOrEqual(800); expect(menuPick(l, 800, r.cx - 20, r.cy)).toEqual({ kind: 'row', row: i, side: -1 }) }
+  it('one column at 800x330, 844x390 and 667x375 now (the longest tab has 6 rows): the old three-column layout only returns on a very short screen', () => {
+    for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as const) { const l = menuLayout(w, h, true, 1); expect(l.cols, `${w}x${h}`).toBe(1); expect(menuRowsPerCol(l)).toBe(6) }
+    const l = menuLayout(800, 170, true, 1)
+    expect(l.cols).toBe(3)
+    for (let i = 0; i < l.count; i++) { const r = menuRow(l, 800, i); expect(r.cx - r.w / 2).toBeGreaterThanOrEqual(0); expect(r.cx + r.w / 2).toBeLessThanOrEqual(800); expect(menuPick(l, 800, r.cx - 20, r.cy, false, true)).toEqual({ kind: 'row', row: i, side: -1 }) }
+  })
+})
+
+describe('About tab text box (Q362 review)', () => {
+  const ov = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  for (const [W, H, touch, cols] of [[1280, 720, false, 1], [800, 330, true, 1], [844, 390, true, 1], [740, 320, true, 2], [852, 310, true, 2], [667, 300, true, 3]] as const) it(`the text sits inside the panel, clear of the two rows, with room for a page (${W}x${H}, ${cols} column${cols > 1 ? 's' : ''})`, () => {
+    const l = menuLayout(W, H, touch, 1), box = aboutTextRect(l, W), p = menuPanel(l, W, touch)
+    expect(l.cols).toBe(cols)
+    expect(box.x).toBeGreaterThanOrEqual(p.x); expect(box.x + box.w).toBeLessThanOrEqual(p.x + p.w + 1e-6)
+    expect(box.y).toBeGreaterThanOrEqual(p.y); expect(box.y + box.h).toBeLessThanOrEqual(p.y + p.h + 1e-6); expect(box.y + box.h).toBeLessThanOrEqual(H)
+    for (const i of [0, 1]) { const r = menuRow(l, W, i); expect(ov(box, { x: r.cx - r.w / 2, y: r.cy - r.h / 2, w: r.w, h: r.h }), `row ${i}`).toBe(false) }
+    expect(box.h).toBeGreaterThanOrEqual((cols === 1 ? 2.9 : 1.9) * l.rowH) // ~7 lines in one column; the wide box of 2-3 columns is shorter and the text shrinks to it
+    expect(box.w).toBeGreaterThanOrEqual(touch ? 300 : 500)
   })
 })
 
@@ -698,7 +709,7 @@ describe('auto-dock touch routes (Q302)', () => {
 })
 
 describe('mouse in the menus (Pavel, 2026-11-15)', () => {
-  const W = 1280, H = 720, ml = menuLayout(W, H, false, 1, MENU_ITEMS.length)
+  const W = 1280, H = 720, ml = menuLayout(W, H, false, 1)
   it('menuPick with anywhere: a click off the rows resumes from any side, rows still win', () => {
     const r = menuRow(ml, W, 3)
     expect(menuPick(ml, W, r.cx + 10, r.cy, true)).toEqual({ kind: 'row', row: 3, side: 1 })
@@ -711,26 +722,27 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
   it('a click on the panel itself (title bar, border, footer, a row\'s edge) never resumes (review L2); only outside the whole panel does', () => {
     const p = menuPanel(ml, W, false), b = menuBounds(ml)
     expect(b.bottom).toBeLessThan(p.y + p.h) // the footer lies below the rows but inside the panel
-    for (const [x, y] of [[W / 2, b.bottom + 5], [W / 2, p.y + 30 * ml.s], [p.x + 2, p.y + p.h / 2], [p.x + p.w - 2, b.bottom + 3]] as const) expect(menuPick(ml, W, x, y, true), `${x},${y}`).toEqual({ kind: 'none' })
+    for (const [x, y] of [[W / 2, b.bottom + 5], [W / 2, p.y + 4 * ml.s], [p.x + 2, p.y + p.h / 2], [p.x + p.w - 2, b.bottom + 3]] as const) expect(menuPick(ml, W, x, y, true), `${x},${y}`).toEqual({ kind: 'none' })
     expect(menuPick(ml, W, p.x - 3, p.y + p.h / 2, true)).toEqual({ kind: 'resume' })
     expect(menuPick(ml, W, p.x + p.w + 3, p.y + p.h / 2, true)).toEqual({ kind: 'resume' })
   })
   it('Esc and Circle step back from a pending Reset confirm (review L3); with none pending they resume; P / Options always resume', () => {
     const reset = MENU_ITEMS.indexOf('reset')
     for (const key of ['escape', 'circle'] as const) {
-      const m = { sel: reset, confirming: true }
+      const m = { sel: reset, confirming: true, tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(false)
       expect(m.confirming).toBe(false)
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(true)
     }
-    const m = { sel: reset, confirming: true }
+    const m = { sel: reset, confirming: true, tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true }, DEFAULTS).resume).toBe(true) // P / Options
   })
   it('row boundaries: the pointer at the top and bottom edge of a row picks it, one pixel past picks the neighbour', () => {
-    const r = menuRow(ml, W, 4)
-    expect(menuPick(ml, W, r.cx, r.cy - r.h / 2 + 0.5, true)).toMatchObject({ kind: 'row', row: 4 })
-    expect(menuPick(ml, W, r.cx, r.cy + r.h / 2 - 0.5, true)).toMatchObject({ kind: 'row', row: 4 })
-    expect(menuPick(ml, W, r.cx, r.cy + r.h / 2 + 0.5, true)).toMatchObject({ kind: 'row', row: 5 })
+    const r = menuRow(ml, W, 2)
+    expect(menuPick(ml, W, r.cx, r.cy - r.h / 2 + 0.5, true)).toMatchObject({ kind: 'row', row: 2 })
+    expect(menuPick(ml, W, r.cx, r.cy + r.h / 2 - 0.5, true)).toMatchObject({ kind: 'row', row: 2 })
+    expect(menuPick(ml, W, r.cx, r.cy + r.h / 2 + 0.5, true)).toMatchObject({ kind: 'row', row: 3 })
+    expect(menuPick(ml, W, r.cx, menuRow(ml, W, 4).cy + ml.rowH / 2 + 0.5, true, false, 5)).toEqual({ kind: 'none' }) // below the last row, inside the panel (the footer)
   })
   it('menuHover moves the selection once per row change, cancels a pending confirm, ignores non-rows and out-of-range rows', () => {
     const m = newMenu()
@@ -739,11 +751,29 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(menuHover(m, { kind: 'row', row: 2, side: -1 }, 12)).toBe(false) // same row: no second tick
     m.confirming = true
     expect(menuHover(m, { kind: 'row', row: 5, side: 1 }, 12)).toBe(true)
-    expect(m).toEqual({ sel: 5, confirming: false })
+    expect(m).toEqual({ sel: 5, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
     expect(menuHover(m, { kind: 'resume' }, 12)).toBe(false)
     expect(menuHover(m, { kind: 'none' }, 12)).toBe(false)
     expect(menuHover(m, { kind: 'row', row: 12, side: 1 }, 12)).toBe(false)
     expect(m.sel).toBe(5)
+  })
+  it('Q362 tabs: the strip is hit by a mouse click (a tab, never resume), stepMenu switches by pickTab / tab, wrapping, first row selected, confirm dropped', () => {
+    const p = menuPanel(ml, W, false)
+    MENU_TABS.forEach((_, t) => { const r = menuTabRect(ml, W, t, false); expect(menuPick(ml, W, r.x + r.w / 2, r.y + r.h / 2, true)).toEqual({ kind: 'tab', tab: t }) })
+    const first = menuTabRect(ml, W, 0, false)
+    expect(first.x).toBeGreaterThan(p.x + 20 * ml.s) // room for the L1 / Q glyph at the left end
+    expect(menuPick(ml, W, p.x + 8, ml.stripY, true)).toEqual({ kind: 'none' }) // the glyph area: not a tab, not outside
+    const m = newMenu(), rows = (t: number) => menuItems(false, false, t)
+    m.sel = 3; m.confirming = true
+    expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pickTab: 2 }, DEFAULTS, rows(0))).toMatchObject({ resume: false })
+    expect(m).toEqual({ sel: 0, confirming: false, tab: 2, panel: 'auto', device: 'connected', page: 0 })
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(2)); expect(m.tab).toBe(3)
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(3)); expect(m.tab).toBe(4)
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(4)); expect(m.tab).toBe(0) // wraps
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: -1 }, DEFAULTS, rows(0)); expect(m.tab).toBe(4)
+    m.sel = 1; stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pickTab: 4 }, DEFAULTS, rows(4)); expect(m.sel).toBe(1) // the open tab again: nothing moves
+    const r = stepMenu(m, { move: 0, adjust: 0, select: true, back: false, tab: 1 }, DEFAULTS, rows(4)); expect(r.settings).toEqual(DEFAULTS) // a tab press does not also activate the row
+    expect(stepMenu(m, { move: 1, adjust: 0, select: false, back: false }, DEFAULTS, rows(m.tab)).resume).toBe(false)
   })
   it('village menu hover: an enabled row selects, a disabled or missing one keeps the selection', () => {
     const rows = [{ enabled: true }, { enabled: false }, { enabled: true }]

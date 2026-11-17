@@ -152,3 +152,20 @@ describe('map controls', () => {
     expect(mapFooter(false)).toContain('M / Esc / Backspace: close')
   })
 })
+
+describe('the legend never hides the map (Pavel, 2026-11-16)', () => {
+  const W = 1280, H = 720, half = TUNING.world.size / 2
+  it('with a legend inset the world\'s east edge can be panned to the legend\'s left edge, at any zoom; without one, as before', () => {
+    for (const zoom of [1, 2, 4]) {
+      const v = clampView({ cx: 1e9, cz: 0, zoom }, W, H, 400)
+      const [east] = worldToMap(v, W, H, half, 0)
+      expect(east, `zoom ${zoom}`).toBeLessThanOrEqual(W - 400 + 0.5)
+      const [west] = worldToMap(clampView({ cx: -1e9, cz: 0, zoom }, W, H, 400), W, H, -half, 0)
+      expect(west, `zoom ${zoom}`).toBeGreaterThanOrEqual(-0.5)
+    }
+    const whole = clampView({ cx: 0, cz: 0, zoom: 1 }, W, H, 400), [e] = worldToMap(whole, W, H, half, 0)
+    expect(e).toBeLessThanOrEqual(W - 400 + 0.5) // (zoomed out: the whole world sits in the free part)
+    expect(clampView({ cx: 0, cz: 0, zoom: 1 }, W, H, 0).cx).toBe(0)
+  })
+})
+

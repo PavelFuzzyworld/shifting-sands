@@ -20,12 +20,34 @@ function buildId(): string {
 function buildDate(): string {
   try { return execSync('git log -1 --format=%cs', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return 'unknown' }
 }
+/** Q363 (Pavel, 2026-11-16: saw-teeth along the dune ridges at night): the engine's lit shader applies the sun's shadow everywhere a face points at the light; where the
+ *  ground turns away from it (N.L near 0) the shadow map's edge follows the 2 m terrain triangles and draws teeth. This build-time patch fades the shadow out over
+ *  N.L 0..k, so the terminator comes from the smooth per-vertex shading; k is read when the shader is built (`globalThis.__terminatorFade`, set by src/main.ts from
+ *  TUNING.render.terminatorFade or ?terminator=<k>; 0 = the engine's own look). The build fails if the engine's shader text changes (the patch would silently miss). */
+function terminatorFade() {
+  const needle = 'float sh=shadow(),'
+  return {
+    name: 'shift-terminator-fade',
+    enforce: 'pre' as const,
+    transform(code: string, id: string) {
+      if (!/littlejsengine[\\/]dist[\\/]littlejs\.esm(\.min)?\.js$/.test(id)) return null
+      const at = code.indexOf(needle)
+      if (at < 0) throw new Error('shift-terminator-fade: the engine shader changed (no "float sh=shadow(),"); update vite.config.ts')
+      let q = at - 1
+      while (q >= 0 && !"'\"`".includes(code[q]!)) q--
+      const Q = code[q]!, k = Q === '`' ? '${globalThis.__terminatorFade??.25}' : `${Q}+(globalThis.__terminatorFade??.25)+${Q}`
+      return { code: code.slice(0, at) + `float sh=mix(1.,shadow(),smoothstep(0.,max(1e-4,${k}),nl)),` + code.slice(at + needle.length), map: null }
+    },
+  }
+}
+
 const pkgVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0'
 
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(buildId()), __BUILD_DATE__: JSON.stringify(buildDate()), __VERSION__: JSON.stringify(pkgVersion) },
   base: itch ? './' : undefined,
-  plugins: itch ? [] : [fuzzyworld()],
+  plugins: itch ? [terminatorFade()] : [terminatorFade(), fuzzyworld()],
+  optimizeDeps: { exclude: ['littlejsengine'] }, // (dev: the engine is served as is, so the terminatorFade patch above applies to it too)
   build: { target: 'es2022', assetsInlineLimit: 0, outDir: itch ? 'dist-itch' : 'dist' },
   server: { forwardConsole: { unhandledErrors: true, logLevels: ['error', 'warn', 'info', 'log'] } },
   // Workers: half the cores locally, so the machine stays usable while the tests run (vitest's default is every core but one, which flooded a 10-core Mac to a

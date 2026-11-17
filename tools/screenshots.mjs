@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'event-log' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'pause-device' && n !== 'event-log' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -337,6 +337,56 @@ if (names.includes('now-playing')) { // the music's title on the pause screen an
   console.log('now-playing', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 
+if (names.includes('pause-tabs')) { // Q362: every tab of the pause menu, desktop 1280x720 with a pad picture (?pad=playstation) and with keys, touch 800x330 / 667x375 / 844x390; the Controls tab in both of its modes (regular / debug): screenshots/pause-tabs-<device>-<tab>[-debug].png only (not in the default list)
+  const errors = []
+  const TABS = ['game', 'sound', 'controls', 'display', 'about']
+  for (const [label, viewport, query] of [['pad-1280x720', { width: 1280, height: 720 }, '&pad=playstation'], ['keys-1280x720', { width: 1280, height: 720 }, ''], ['pad-1920x1080', { width: 1920, height: 1080 }, '&pad=playstation'], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&perfreport'], ['touch-844x390', { width: 844, height: 390 }, '&touch'], ['xbox-1280x720', { width: 1280, height: 720 }, '&pad=xbox'], ['nintendo-1280x720', { width: 1280, height: 720 }, '&pad=nintendo'], ['short-667x300', { width: 667, height: 300 }, '&touch'], ['short-852x310', { width: 852, height: 310 }, '&touch'], ['short-740x320', { width: 740, height: 320 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?x=1${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.keyboard.press('KeyP')
+    await page.waitForTimeout(400)
+    for (const [t, name] of TABS.entries()) {
+      if ((label.startsWith('xbox') || label.startsWith('nintendo')) && name !== 'controls') continue // (those two only show the glyph callouts)
+      if (label.startsWith('short') && name !== 'about') continue // (the short touch screens, 2 and 3 columns: only the About text needs checking)
+      await page.evaluate((i) => { window.__spike.setTab(i); window.__spike.setPanel('regular'); window.__spike.setPage(0) }, t)
+      await page.waitForTimeout(350)
+      await page.screenshot({ path: `screenshots/pause-tabs-${label}-${name}.png` })
+      if (name === 'about' && (label === 'pad-1280x720' || label.startsWith('touch-800') || label.startsWith('touch-667') || label.startsWith('short'))) for (const pg of [1, 2, 3]) {
+        await page.evaluate((i) => window.__spike.setPage(i), pg)
+        await page.waitForTimeout(250)
+        await page.screenshot({ path: `screenshots/pause-tabs-${label}-${name}-p${pg + 1}.png` })
+      }
+      if (name === 'controls' && !query.includes('touch')) {
+        await page.evaluate(() => window.__spike.setPanel('debug'))
+        await page.waitForTimeout(350)
+        await page.screenshot({ path: `screenshots/pause-tabs-${label}-${name}-debug.png` })
+      }
+    }
+    await page.close()
+  }
+  console.log('pause-tabs', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('pause-device')) { // Q362: the Controls tab's Controller shown row: each choice drawn (a keyboard-only page, so Connected = the key list): screenshots/pause-device-<choice>.png only (not in the default list)
+  const errors = []
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  await page.goto(`${base}?x=1`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => window.__spike.advance(1))
+  await page.keyboard.press('KeyP')
+  await page.waitForTimeout(400)
+  for (const dev of ['connected', 'playstation', 'xbox', 'nintendo', 'keyboard']) {
+    await page.evaluate((d) => { window.__spike.setTab(2); window.__spike.setPanel('regular'); window.__spike.setDevice(d); window.__spike.setMenu(3) }, dev)
+    await page.waitForTimeout(350)
+    await page.screenshot({ path: `screenshots/pause-device-${dev}.png` })
+  }
+  console.log('pause-device', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
 if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): desktop 1280x720 (keyboard) with the Quality, Sound and Music rows focused, then Reset armed (red); touch 800x330 and 844x390 (16 rows) and 667x375 (17 rows with the report row via ?perfreport) with Quality focused and Reset armed: screenshots/menu-pause-*.png only (not in the default list)
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&perfreport'], ['touch-844x390', { width: 844, height: 390 }, '&touch']]) {
@@ -348,16 +398,16 @@ if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): deskt
     await page.evaluate(() => window.__spike.advance(1))
     await page.keyboard.press('KeyP')
     await page.waitForTimeout(400)
-    await page.evaluate(() => window.__spike.setMenu(9)) // Quality
+    await page.evaluate(() => { window.__spike.setTab(3); window.__spike.setMenu(4) }) // Quality (Display tab)
     await page.waitForTimeout(500)
     await page.screenshot({ path: `screenshots/menu-pause-${label}.png` })
-    await page.evaluate(() => window.__spike.setMenu(1)) // Sound
+    await page.evaluate(() => { window.__spike.setTab(1); window.__spike.setMenu(0) }) // Sound (Sound tab)
     await page.waitForTimeout(400)
     await page.screenshot({ path: `screenshots/menu-pause-${label}-sound.png` })
-    await page.evaluate(() => window.__spike.setMenu(2)) // Music (Q333)
+    await page.evaluate(() => window.__spike.setMenu(1)) // Music (Q333)
     await page.waitForTimeout(400)
     await page.screenshot({ path: `screenshots/menu-pause-${label}-music.png` })
-    await page.evaluate(() => window.__spike.setMenu(window.__spike.menuLast(), true)) // Reset everything, armed: red
+    await page.evaluate(() => { window.__spike.setTab(0); window.__spike.setMenu(window.__spike.menuLast(), true) }) // Reset everything, armed: red (Game tab)
     await page.waitForTimeout(500)
     await page.screenshot({ path: `screenshots/menu-pause-${label}-reset.png` })
     await page.close()
