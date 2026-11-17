@@ -48,9 +48,9 @@ export const PAD_PAUSED_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 /** While the Quests menu is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Quests: select (up / down)', works: true },
-  south: { slot: 'south', label: 'Quests: choose (waypoint there; again: remove it)', works: true },
-  east: { slot: 'east', label: 'Quests: close', works: true },
-  r1: { slot: 'r1', label: 'Quests: close', works: true },
+  south: { slot: 'south', label: 'Quests: choose (waypoint there; again: remove it; Event log: open it, turn its pages)', works: true },
+  east: { slot: 'east', label: 'Quests: close (Event log page: back)', works: true },
+  r1: { slot: 'r1', label: 'Quests: close (Event log page: back)', works: true },
   options: { slot: 'options', label: 'Quests: close and open the pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Quests open: steering is off', works: true },
   rstick: { slot: 'rstick', label: 'Quests open: camera is off', works: true },
@@ -104,7 +104,8 @@ export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Enter', label: 'choose' },
   { keys: 'Q / Esc', label: 'close' },
 ]
-export const questsFooter = (): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
+/** The Quests menu's key footer; `back` (Q354: the event log page) names the close keys 'back' (they return to the quests). */
+export const questsFooter = (back = false): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${back && c.label === 'close' ? 'back' : c.label}`).join('   ')
 export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 export const dockFooter = (): string => KEY_DOCK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 

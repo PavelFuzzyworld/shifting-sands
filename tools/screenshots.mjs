@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'legend' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'event-log' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -218,12 +218,41 @@ if (names.includes('menu-ui')) { // the village (dock) menu skin (Q296 phase 1):
     await page.goto(`${base}?scene=dock-menu${query}`)
     await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
     await page.evaluate(() => window.__spike.advance(1))
+    if (process.env.SHOT_TOAST) await page.evaluate((t) => window.__spike.toast(t, 30), process.env.SHOT_TOAST) // (Q331: SHOT_TOAST=<text>: a toast while the menu is open, to see where it goes)
     if (label.startsWith('night')) await page.evaluate(() => window.__spike.setTime(440))
     await page.waitForTimeout(2000)
     await page.screenshot({ path: `screenshots/menu-dock-${label}.png` })
     await page.close()
   }
   console.log('menu-ui', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('event-log')) { // Q354: the Quests menu with its Event log row, then the log page (filled through __spike.addEvent), desktop 1280x720 and touch 800x330 / 667x375: screenshots/event-log-*.png only (not in the default list)
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => {
+      const s = window.__spike
+      for (const e of [{ kind: 'found', v: 1 }, { kind: 'boarded', v: 1 }, { kind: 'timberTask', v: 2 }, { kind: 'timberLoaded', v: 0, n: 1 }, { kind: 'found', v: 2 }, { kind: 'dockBuilt', v: 2 }, { kind: 'routeOpen', v: 2, to: 0 }, { kind: 'home', v: 1, n: 1, of: 2 }, { kind: 'boarded', v: 1 }, { kind: 'home', v: 1, n: 2, of: 2 }, { kind: 'restored', v: 1 }]) s.addEvent(e)
+      s.advance(1)
+    })
+    await page.keyboard.press('KeyK') // (a first gesture)
+    if (query) await page.evaluate(() => window.__spike.openQuests?.())
+    else await page.keyboard.press('KeyQ')
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: `screenshots/event-log-${label}-quests.png` })
+    const rows = await page.evaluate(() => window.__spike.quests().rows)
+    const i = rows.findIndex((r) => r.id === 'log')
+    await page.evaluate((k) => window.__spike.chooseQuestRow?.(k), i)
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `screenshots/event-log-${label}-log.png` })
+    console.log('event-log', label, JSON.stringify(await page.evaluate(() => { const q = window.__spike.quests(); return { page: q.page, rows: q.rows.map((r) => r.label) } })))
+    await page.close()
+  }
+  console.log('event-log', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('now-playing')) { // the music's title on the pause screen and the About panel (2026-11-16): a click starts the sound, then pause; desktop 1280x720 (+ About open), touch 800x330 and 844x390: screenshots/now-playing-*.png only (not in the default list)
   const errors = []

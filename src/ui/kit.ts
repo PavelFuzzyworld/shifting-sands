@@ -161,7 +161,7 @@ export function drawRow(rect: Rect, label: string, note: string | undefined, sta
   const cy = r.y + (h * (1 - theme.shadow)) / 2, padL = Math.max(40 * s, h * 0.9), padR = 16 * s, room = r.w - padL - padR
   let size = Math.min(h * 0.44, 30 * s)
   const need = measure(label, size) + (note ? measure(note, size * 0.72) + 18 * s : 0)
-  if (need > room) size = Math.max(size * 0.45, size * (room / need) * 0.98)
+  if (need > room) size = Math.max(9 * s, size * (room / need) * 0.98) // (shrinks until it fits, down to 9 px: the old floor of 45 % let a long label spill out of a narrow row, Q354's log on a 667 px phone)
   if (state === 'focus') drawSprite(theme.pointer, r.x + 20 * s, cy, 20 * s * (theme.pointer.startsWith('rpg') ? 1 : 1.2), undefined, theme.inkFocus) // tinted to the ink colour: beige on a beige row would vanish
   const ol = light ? Math.max(2, 2.5 * s) : 0
   drawUiText(label, r.x + padL, cy, size, ink, 'left', ol, theme.outline)

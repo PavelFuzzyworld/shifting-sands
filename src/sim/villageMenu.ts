@@ -130,3 +130,11 @@ export function villageMenuPick(lay: MenuLayout, x: number, y: number, rows: num
 export function villageHover(rows: readonly { enabled: boolean }[], sel: number, hovered: number): number {
   return hovered >= 0 && hovered < rows.length && rows[hovered]!.enabled ? hovered : sel
 }
+
+/** Q331: the widest free stretch of the touch top band, between x0 and x1, not under any of `rects` that reach into the band (top < `bottom`): where a toast goes while a menu fills the rest of the screen. */
+export function bandGap(rects: readonly Rect[], x0: number, x1: number, bottom: number): { x0: number; x1: number } {
+  const cuts = rects.filter((r) => r.y < bottom && r.x + r.w > x0 && r.x < x1).map((r) => [Math.max(x0, r.x), Math.min(x1, r.x + r.w)] as const).sort((a, b) => a[0] - b[0])
+  let best = { x0, x1: x0 }, at = x0
+  for (const [a, b] of [...cuts, [x1, x1] as const]) { if (a - at > best.x1 - best.x0) best = { x0: at, x1: a }; at = Math.max(at, b) }
+  return best
+}

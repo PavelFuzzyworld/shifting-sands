@@ -14,7 +14,7 @@ import { buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild,
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, touchLabel } from './content/dock.ts'
 import { blendCam, dockCamTarget, planProgress, trainCamTarget, type CamPose } from './sim/dockCamera.ts'
-import { firstEnabled, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
+import { TOUCH_TOP_BAND, bandGap, firstEnabled, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { trainRows, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
@@ -23,6 +23,8 @@ import { barHeight, drawCaption, drawHoldRing, drawLetterbox, drawSkipHint } fro
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
 import { firstQuest, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
+import { eventRows, eventStatus, logEvent, type LogEvent } from './sim/eventLog.ts'
+import { eventPageText } from './content/events.ts'
 import { moveSel } from './sim/uiKit.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
 import { personName, speakerName, speakerOf, speakerTitle, type SpeakerRole } from './sim/speakers.ts'
@@ -84,7 +86,7 @@ import { LEGEND_TOAST } from './content/legend.ts'
 import { legendLayout, legendRows, legendTop, nextLegendPage, resolveLegend, type LegendPage } from './sim/mapLegend.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { desktopMinimapRect, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
+import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { loadSettings, saveSettings, type Settings } from './settings.ts'
 import { keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
@@ -397,6 +399,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   explored = newExplored()
   persistent = !sc && world !== undefined // only free sailing keeps its map
   setWaypointNow(sc ? sc.waypoint ?? null : persistent && world ? loadWaypoint(world.seed) : null, false) // free sailing keeps the player's waypoint; a scene shows its own (in memory)
+  eventLog = persistent && world ? loadEvents(world.seed, world.villages.length) : [] // Q354: free sailing keeps its event log; a scene starts an empty one (in memory)
   weather = (persistent && world ? loadWeather(world.seed) : undefined) ?? newWeather(world?.seed ?? BASE_SEED) // the dust weather carries on in free sailing; a new world starts thick
   progressDirty = false
   traffic = newTraffic(sc)
@@ -587,6 +590,7 @@ function updateStranded(interact: boolean): void {
       rescuedSet.add(e.id)
       campFadeAt.set(e.id, simTime + TUNING.stranded.campFade)
       saveRescueNow()
+      { const st = strandedList[e.id]; if (st) addEvent({ kind: 'boarded', v: st.home }) } // (Q354)
       toast = rescued.length + homeList.length >= strandedList.length ? 'Every stranded traveller is aboard' : `Traveller rescued: crew of ${PLAYER_CREW.length + rescued.length}`
       toastT = 3.5
       rumblePulse(0.3, 0.5, 120)
@@ -609,6 +613,8 @@ function updateStranded(interact: boolean): void {
       applyRescue({ aboard: rescued, home: homeList })
       saveRescueNow()
       const p = villageProgress(world.seed, vi, { home: homeList }), name = world.villages[vi]!.name
+      addEvent({ kind: 'home', v: vi, n: p.home, of: p.lost }) // (Q354)
+      if (p.restored) addEvent({ kind: 'restored', v: vi })
       toast = p.restored ? `${name} is whole again: trading resumes` : `Traveller is home: ${name} ${p.home}/${p.lost}`
       toastT = 4
       { const v = world.villages[vi]!.village, sv = agents.villages[vi] // Q347: villagers come out to meet them, fireworks over the village (a big show when everyone is home: trading resumes)
@@ -685,12 +691,14 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
   const w = world?.villages[dock.vi]
   if (!w || SCENE) return
   const name = w.name
-  if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { toast = shoutText('accepted', { village: name }); toastT = 3.5 } }
-  else if (row === 'timber') { if (loadTimber(dockProg)) { toast = shoutText('loaded', { n: dockProg.timber }); toastT = 2.5; timberScene() } }
+  if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { addEvent({ kind: 'timberTask', v: dock.vi }); toast = shoutText('accepted', { village: name }); toastT = 3.5 } }
+  else if (row === 'timber') { if (loadTimber(dockProg)) { addEvent({ kind: 'timberLoaded', v: dock.vi, n: dockProg.timber }); toast = shoutText('loaded', { n: dockProg.timber }); toastT = 2.5; timberScene() } }
   else {
     const vi = dock.vi, slot = w.village.docks.length, before = new Set(w.village.placements.map(pieceKey)), sp = speakerViewNow(), wasDormant = dormantRoutesNow()
     if (!deliverTimber(dockProg, vi, w.village.dockMax)) return
     const opened = dormantRoutesNow(), routes = world?.routes ?? []
+    addEvent({ kind: 'dockBuilt', v: vi }) // (Q354; then every trade route this dock opened, to villages the player has found)
+    for (const o of new Set(routes.filter((_r, k) => wasDormant[k] && !opened[k]).map((r) => r.from === vi ? r.to : r.from))) if (discovery.found.includes(o)) addEvent({ kind: 'routeOpen', v: vi, to: o })
     buildRoutes = [...new Set(routes.filter((_r, k) => wasDormant[k] && !opened[k]).map((r) => r.from === vi ? r.to : r.from).filter((o) => discovery.found.includes(o)).map((o) => world!.villages[o]?.name ?? ''))].filter(Boolean) // (only villages the player has found: no spoilers); buildFired = false
     saveDockProgress(BASE_SEED, dockProg)
     const own = dockCam
@@ -928,6 +936,13 @@ function villageRescue(vi: number): { home: number; lost: number; aboard: boolea
 }
 /** Q346: the Quests menu (R1 / Q / the touch QUEST button). Open = the world stands still (like the pause menu) and the menu owns the controls (controlMode 'quests'). */
 let questsOpen = false, questSel = 0, questCheckT = 0
+/** Q354: the event log (src/sim/eventLog.ts), and the Quests menu's page: the quests, or the log (`logPage` = 0 for the newest entries). */
+let eventLog: LogEvent[] = [], questPage: 'quests' | 'log' = 'quests', logPage = 0
+/** Q354: a world-changing event happened: it goes at the end of the log, saved at once in free sailing (a scene's log stays in memory). */
+function addEvent(e: LogEvent): void {
+  eventLog = logEvent(eventLog, e)
+  if (persistent && world) saveEvents(world.seed, eventLog)
+}
 /** What the Quests menu lists (src/sim/quests.ts), from the live state; undefined without a world. */
 function questWorldNow(): QuestWorld | undefined {
   if (!world) return undefined
@@ -937,20 +952,25 @@ function questWorldNow(): QuestWorld | undefined {
     tasks: dockProg.tasks, timber: dockProg.timber, timberCap: TIMBER_CAP,
     rescue: w.villages.map((_, vi) => { if (!strandedList.length) return undefined; const p = villageProgress(w.seed, vi, { home: homeList }); return p.lost ? { lost: p.lost, home: p.home, aboard: aboardFor(strandedList, rescued, vi).length } : undefined }),
     camps: strandedList.filter((st) => !rescuedSet.has(st.id) && explored.bits[cellIndex(explored, st.x, st.z)] === 1).map((st) => ({ x: st.x, z: st.z, home: st.home })),
-    ship: { x: sim.x, z: sim.z }, waypoint,
+    ship: { x: sim.x, z: sim.z }, waypoint, events: eventLog.length,
   }
 }
 function openQuests(): void {
   const q = questWorldNow()
   if (!q || questsOpen) return
   questsOpen = true
+  questPage = 'quests'; logPage = 0
   questSel = firstQuest(questRowsNow(q).rows)
   stopRumble()
   uiPlay('select')
 }
 const closeQuests = (): void => { questsOpen = false }
 /** The quest list for this screen (fewer rows on a small touch screen, src/sim/quests.ts questCap). */
-const questRowsNow = (q: QuestWorld): ReturnType<typeof questRows> => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return questRows(q, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined)) }
+const questRowsNow = (q: QuestWorld): ReturnType<typeof questRows> => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return questRows(q, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 2)) } // (2 extra rows: Event log + Close)
+/** Q354: the log page's rows for this screen: as many entries as fit with Older, Newer and Back (questCap with 3 extra rows). */
+const logRowsNow = (): ReturnType<typeof eventRows> => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return eventRows(eventLog, world?.villages.map((v) => v.name) ?? [], logPage, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 3)) }
+/** The rows the Quests menu shows now (its quests page or its log page), as plain menu rows. */
+const questMenuRows = (q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] => (questPage === 'log' ? logRowsNow().rows : questRowsNow(q).rows)
 /** Where the Quests menu sits this frame (the same call for drawing, taps and hover). */
 const questsLayout = (rows: number) => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined) }
 /** Q353: the quest waypoint's step `key` is done: it moves on to the next step (Load timber -> Bring timber, questNextStep) or clears; the toast is added to an event toast showing now. */
@@ -965,6 +985,7 @@ function checkQuestWaypoint(key: string): void {
 }
 /** A quest row chosen: Close closes; a quest sets the waypoint on its target (again on the same one: removes it, src/sim/waypoint.ts) and closes the menu. */
 function chooseQuest(r: QuestRow): void {
+  if (r.kind === 'log') { questPage = 'log'; logPage = 0; questSel = 0; uiPlay('select'); return } // Q354: the event log page
   if (r.kind === 'close' || !r.target) { closeQuests(); uiPlay('back'); return }
   const key = questKey(r), mine = waypoint?.quest === key || (!!waypoint && !waypoint.quest && Math.hypot(waypoint.x - r.target.x, waypoint.z - r.target.z) <= WAYPOINT_REMOVE_R) // (this quest's own waypoint, or a map waypoint on its spot: choosing it again removes it; another quest's waypoint at the same place is taken over)
   const wp = mine ? null : setWaypoint(null, r.target.x, r.target.z).wp
@@ -977,8 +998,9 @@ function chooseQuest(r: QuestRow): void {
 function stepQuests(act: Actions): void {
   const q = questWorldNow()
   if (!q) { closeQuests(); return }
-  const rows = questRowsNow(q).rows, lay = questsLayout(rows.length), before = questSel
+  const rows = questMenuRows(q), lay = questsLayout(rows.length), before = questSel
   questSel = Math.max(0, Math.min(questSel, rows.length - 1))
+  if (act.quests.back && questPage === 'log') { leaveLog(q); uiPlay('back'); return } // (Q354: Circle / Esc on the log page goes back to the quests)
   if (act.quests.back) { closeQuests(); uiPlay('back'); return }
   if (act.quests.pause) { closeQuests(); if (!pause.paused) togglePause(pause); stopRumble(); return }
   let pick = -1, move = act.quests.move
@@ -991,15 +1013,38 @@ function stepQuests(act: Actions): void {
     if (wheelStep() !== 0) move = wheelStep()
   }
   if (move !== 0) questSel = moveSel(rows, questSel, move)
-  if (pick >= 0 && rows[pick]!.enabled) { questSel = pick; chooseQuest(rows[pick]!); return }
-  if (act.quests.select && rows[questSel]?.enabled) { chooseQuest(rows[questSel]!); return }
+  const choose = (i: number): void => { if (questPage === 'log') chooseLog(q, logRowsNow().rows[i]!); else chooseQuest(questRowsNow(q).rows[i]!) }
+  if (pick >= 0 && rows[pick]!.enabled) { questSel = pick; choose(pick); return }
+  if (act.quests.select && rows[questSel]?.enabled) { choose(questSel); return }
   if (questSel !== before) uiPlay('move')
+}
+/** Q354: back from the log page to the quests, the Event log row selected. */
+function leaveLog(q: QuestWorld): void {
+  questPage = 'quests'; logPage = 0
+  const rows = questRowsNow(q).rows
+  questSel = Math.max(0, rows.findIndex((r) => r.kind === 'log'))
+}
+/** Q354: a row of the log page chosen: Older / Newer turn the page (the same row stays selected when it is still there), Back returns to the quests; an entry does nothing. */
+function chooseLog(q: QuestWorld, r: ReturnType<typeof eventRows>['rows'][number]): void {
+  if (r.kind === 'back') { leaveLog(q); uiPlay('back'); return }
+  if (r.kind !== 'older' && r.kind !== 'newer') return
+  logPage += r.kind === 'older' ? 1 : -1
+  const rows = logRowsNow().rows, same = rows.findIndex((o) => o.kind === r.kind)
+  questSel = same >= 0 ? same : Math.max(0, rows.findIndex((o) => o.kind === 'older' || o.kind === 'newer'))
+  uiPlay('select')
 }
 /** Draws the open Quests menu (the village menu's panel, src/ui/villageMenu.ts drawHubMenu). */
 function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   const q = questWorldNow()
   if (!q) return
-  const { rows, more } = questRowsNow(q), t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined
+  const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined
+  if (questPage === 'log') { // Q354: the event log page
+    const lr = logRowsNow()
+    drawHubMenu({ title: eventPageText('title'), lines: eventStatus(eventLog, lr.page, lr.pages), rows: lr.rows, sel: questSel, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined,
+      footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'back'], ['options', 'pause']], keys: questsFooter(true) } })
+    return
+  }
+  const { rows, more } = questRowsNow(q)
   drawHubMenu({ title: questText('title'), lines: questStatus(q, more), rows, sel: questSel, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined,
     footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'close'], ['options', 'pause']], keys: questsFooter() } })
 }
@@ -1674,7 +1719,10 @@ async function gameInit(): Promise<void> {
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
     /** Q346, for tests and screenshots: the Quests menu (open, selection, rows), open it, and set the timber jobs (villages waiting, loads aboard). */
-    quests: () => { const q = questWorldNow(); return { open: questsOpen, sel: questSel, rows: q ? questRowsNow(q).rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: r.target })) : [] } },
+    quests: () => { const q = questWorldNow(); return { open: questsOpen, page: questPage, logPage, events: eventLog.length, sel: questSel, rows: q ? questPage === 'log' ? logRowsNow().rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: undefined })) : questRowsNow(q).rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: r.target })) : [] } },
+    addEvent: (e: LogEvent) => addEvent(e), // (Q354: screenshots / tests fill the log)
+    toast: (text: string, seconds = 3) => { toast = text; toastT = seconds }, // (Q331: screenshots show where a toast goes)
+    chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; questSel = i; if (questPage === 'log') { const r = logRowsNow().rows[i]; if (r) chooseLog(q, r) } else { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } }, // (Q354: choose a Quests menu row as Cross would)
     openQuests: () => openQuests(),
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber },
     showMap: () => openMap(),
@@ -1903,7 +1951,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed)].every(Boolean) // all eleven run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed)].every(Boolean) // all twelve run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -2112,6 +2160,7 @@ function gameUpdateBody(): void {
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60) // the waypoint's light column (constant glow; its shimmer runs on its own timer)
   updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, pause.paused ? 0 : worldDt(freeze, 1 / 60), SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
+  if (toastInBand() && toast.startsWith(ARRIVED)) toastT = 0 // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village)
   toastT = Math.max(0, toastT - 1 / 60)
   if (act.toggleFreeze) { toast = freezeToast(toggleFreeze(freeze)); toastT = 2 } // Cross / B in debug mode
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
@@ -2333,7 +2382,8 @@ function gameUpdateBody(): void {
   if (reveal(explored, sim.x, sim.z) > 0) { progressDirty = true; fogVersion++ }
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
-    if (fresh.length) { toast = `Arrived at ${world.villages[fresh[0]!]!.name}`; toastT = 3.5; progressDirty = true }
+    for (const v of fresh) addEvent({ kind: 'found', v }) // (Q354)
+    if (fresh.length) { toast = `${ARRIVED}${world.villages[fresh[0]!]!.name}`; toastT = 3.5; progressDirty = true }
   }
   saveT += 1 / 60
   trailSaveT += 1 / 60
@@ -2454,8 +2504,19 @@ function drawSpeed(x: number, y: number): void {
   drawTextScreen(`${(speedOf(sim)).toFixed(0)} m/s`, vec2(x, y + 28), 18, new Color(1, 1, 1, 0.75), 3, BLACK, 'center')
 }
 
+/** Q331: on touch an open village / train / Quests menu fills the screen from the top band to the bottom (800x330: its rows reach the last pixels), so a toast at the bottom printed over its rows (e.g. 'Arrived at X' over Undock). Then the toast goes into the top band instead, between the corner buttons, smaller (toastBandSize); the menu starts below that band. */
+const ARRIVED = 'Arrived at '
+function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMenu() || questsOpen) && !pause.paused && !pause.map }
+/** Where in the touch top band the toast goes: the widest stretch between the buttons there (bandGap), and its size: at most 22 px x the touch scale, smaller for a long toast so that it fits that stretch. */
+function toastBand(): { x: number; size: number } {
+  const l = touchDom!.layout(), band = TOUCH_TOP_BAND * l.scale, pad = 8 * l.scale, g = bandGap(Object.values(l.buttons), l.safe.x, l.safe.x + l.safe.w, band)
+  const room = Math.max(40, g.x1 - g.x0 - 2 * pad)
+  return { x: (g.x0 + g.x1) / 2, size: Math.max(10, Math.min(22 * l.scale, room / Math.max(1, toast.length * 0.62))) }
+}
+
 /** Where a toast goes: normally near the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). */
 function toastY(_W: number, H: number): number {
+  if (toastInBand()) return (TOUCH_TOP_BAND * (touchDom?.layout().scale ?? 1)) / 2 // (Q331: touch, a menu open: the middle of the top band, above the menu)
   if ((anyMenu() || questsOpen) && !pause.paused && !pause.map) return H - 28 // the village / train / Quests menu owns the top of the screen
   if (anyCine()) return H - barHeight(H, barsNow()) - 40 // above the bottom letterbox bar
   if (!pause.paused || pause.map) return 90
@@ -2548,7 +2609,7 @@ function gameRenderPostBody(): void {
   if (!cine) touchUi()
   if (interactNow && !pause.paused && !pause.map && !questsOpen && !shipKin()) drawBoardHint(W, H, family)
   if (waypoint && !pause.paused && !pause.map && !cine && !questsUp) drawTextScreen(waypointHint(waypoint, sim.x, sim.z), vec2(W / 2, touchWidgets() && touchDom ? touchHud(touchDom.layout()).clock.y + touchHud(touchDom.layout()).clock.h + 22 * touchDom.layout().scale : 46), 24, new Color(0.45, 1, 0.85), 3, BLACK, 'center') // the HUD line, e.g. 'Waypoint 420 m NE'
-  if (toastT > 0) drawTextScreen(toast, vec2(W / 2, toastY(W, H)), 34, new Color(1, 1, 1, Math.min(1, toastT)), 4, BLACK, 'center')
+  if (toastT > 0) { const band = toastInBand(), tb = band ? toastBand() : undefined, size = tb ? tb.size : 34; drawTextScreen(toast, vec2(tb ? tb.x : W / 2, toastY(W, H)), size, new Color(1, 1, 1, Math.min(1, toastT)), band ? 3 : 4, BLACK, 'center') }
   if (SCENE && !cine && !docked) { // touch: below the clock (the top middle), right of the minimap; Q255e: at the clock's height it printed over it
     const tl = touchWidgets() && touchDom ? touchDom.layout() : undefined, tx = tl ? tl.minimap.x + tl.minimap.w + 12 : 20
     drawTextScreen(`scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`, vec2(tx, tl ? touchHud(tl).clock.y + touchHud(tl).clock.h + 34 * tl.scale : 28), 17, new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, tl ? tl.lever.x - tx - 12 : W - 360)

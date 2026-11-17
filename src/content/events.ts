@@ -1,0 +1,35 @@
+// PLACEHOLDER TEXT (Q304): the event log's lines (Q354) and its page in the Quests menu. Pavel rewrites ALL of this before launch; keep the ids, change the words.
+// `{village}`, `{other}`, `{n}` and `{of}` are filled by `eventText`. No times: the log has none (no quest is time-limited).
+// Keep each line short (about 30 characters with a long village name): on a 667 px wide phone the log page has two columns of rows.
+import type { EventKind } from '../sim/eventLog.ts'
+
+export type EventPageTextId = 'row' | 'rowNote' | 'rowEmpty' | 'title' | 'status' | 'statusEmpty' | 'empty' | 'older' | 'newer' | 'back'
+
+export const EVENT_TEXT: Record<EventKind, string> = {
+  found: 'Found {village}',
+  boarded: 'Aboard: a traveller of {village}',
+  home: 'Home: a traveller of {village} {n}/{of}',
+  restored: '{village} is whole again',
+  timberTask: 'Timber promised: {village}',
+  timberLoaded: 'Timber loaded at {village} ({n})',
+  dockBuilt: 'Dock built: {village}',
+  routeOpen: 'Trade route: {village} - {other}',
+}
+
+export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
+  row: 'Event log',
+  rowNote: '{n} events',
+  rowEmpty: 'nothing yet',
+  title: 'Event log',
+  status: 'Newest first: page {n} of {of}',
+  statusEmpty: 'What you change in the world is listed here',
+  empty: 'Nothing has happened yet',
+  older: 'Older events',
+  newer: 'Newer events',
+  back: 'Back to quests',
+}
+
+const fill = (s: string, v: { village?: string; other?: string; n?: number; of?: number }): string =>
+  s.replace('{village}', v.village ?? 'a village').replace('{other}', v.other ?? 'a village').replace('{n}', String(v.n ?? 0)).replace('{of}', String(v.of ?? 0))
+export const eventText = (id: EventKind, v: { village?: string; other?: string; n?: number; of?: number } = {}): string => fill(EVENT_TEXT[id], v)
+export const eventPageText = (id: EventPageTextId, v: { n?: number; of?: number } = {}): string => fill(EVENT_PAGE_TEXT[id], v)

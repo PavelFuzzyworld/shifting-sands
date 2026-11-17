@@ -26,7 +26,8 @@ import { placementAt } from './traffic.ts'
 import { noteRelocation } from './relocations.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
-import { chooseArc, escapeHeading, headingToward, laneEntry, onLane, pathLength, pushOut, routeVia, segmentCuts, segmentsOpen, turnTo, villageKeepOuts } from './vesselSteer.ts'
+import { getIslands, islandKeepOut, islandReach } from './islands.ts'
+import { type Disc, chooseArc, escapeHeading, headingToward, laneEntry, onLane, pathLength, pushOut, routeVia, segmentCuts, segmentsOpen, turnTo, villageKeepOuts } from './vesselSteer.ts'
 import { isOpen } from './routes.ts'
 
 export type TrainKind = 'passenger' | 'cargo'
@@ -130,7 +131,7 @@ export interface Runner {
   sd: 1 | -1
 }
 
-/** A person: 0 waits at village `at`, 1 aboard the runner of village `at`, 2 aboard train `tr`, 3 hopping (after `d` s of delay, `t` s to go) to `to` (0 | 1 | 2). `dest` = the village they want to go to. */
+/** A person: 0 waits at village `at`, 1 aboard the runner of village `at`, 2 aboard train `tr`, 3 hopping (after `d` s of delay, `t` s to go) to `to` (0 | 1 | 2). `dest` = the village they want to go to. Aboard a train (2), `t` counts the seconds of the ride (riderGiveUp, Q331). */
 export interface Person { loc: 0 | 1 | 2 | 3; at: number; dest: number; tr: number; to: 0 | 1 | 2; d: number; t: number; rng: number; model: string }
 
 export interface TrainsState {
@@ -501,10 +502,18 @@ export function interceptTime(rx: number, rz: number, speed: number, tx: number,
   return lo >= 0 ? lo : hi >= 0 ? hi : undefined
 }
 
-/** The runner's place alongside a train: `side` m to its left (sd = 1) or right (-1) of its middle, and the train's direction there. */
+/** Where the transfer door is, m behind the head: the middle of the car nearest the train's middle. */
+export function doorOffset(kind: TrainKind): number {
+  const half = trainLength(kind) / 2
+  let door = carOffsets(kind)[0]!.off
+  for (const c of carOffsets(kind)) if (Math.abs(c.off - half) < Math.abs(door - half)) door = c.off
+  return door
+}
+/** The runner's place alongside a train: `side` m to its left (sd = 1) or right (-1) of the DOOR car (doorOffset), and the train's direction there. Beside the door, not the train's middle (Q335): on a cargo train the door car is 6.7 m from the middle, which made the hop too long. */
 export function alongsidePoint(t: Train, sd: 1 | -1): { x: number; z: number; dx: number; dz: number } {
-  const m = midOf(t), s = TUNING.trains.side * sd
-  return { x: m.x - m.dz * s, z: m.z + m.dx * s, dx: m.dx, dz: m.dz }
+  const off = doorOffset(t.kind), a = bodyPoint(t, off - 4), b = bodyPoint(t, off + 4), m = bodyPoint(t, off), l = Math.hypot(a.x - b.x, a.z - b.z) || 1, s = TUNING.trains.side * sd
+  const dx = (a.x - b.x) / l, dz = (a.z - b.z) / l
+  return { x: m.x - dz * s, z: m.z + dx * s, dx, dz }
 }
 
 // ---------- stepping ----------
@@ -518,7 +527,8 @@ function wanted(st: TrainsState, vi: number): boolean {
 function startTransfer(st: TrainsState, r: Runner): void {
   const K = TUNING.trains
   for (const p of st.pass) {
-    const hopTo = p.loc === 1 && p.at === r.vi ? 2 : p.loc === 2 && p.tr === r.btr && p.dest === r.vi ? 1 : 0
+    const gaveUp = p.loc === 2 && p.tr === r.btr && p.t >= K.riderGiveUp // (Q331: a rider whose own village's runner never met this train gets off with any runner that does, and lives there from now on)
+    const hopTo = p.loc === 1 && p.at === r.vi ? 2 : p.loc === 2 && p.tr === r.btr && (p.dest === r.vi || gaveUp) ? 1 : 0
     if (hopTo === 0) continue
     p.loc = 3; p.to = hopTo as 1 | 2; p.tr = r.btr; p.at = r.vi; p.d = next(p) * Math.max(0.1, K.transferTime - K.hopTime - 1); p.t = K.hopTime
   }
@@ -538,22 +548,31 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
   }
   for (const r of st.runners) stepRunner(st, ctx, r, dt)
   for (const p of st.pass) {
+    if (p.loc === 2) { p.t += dt; continue } // a rider: `t` counts the ride (for riderGiveUp)
     if (p.loc !== 3) continue
     if (p.d > 0) { p.d = Math.max(0, p.d - dt); continue }
     p.t = Math.max(0, p.t - dt)
     if (p.t <= 0) {
       p.loc = p.to; p.t = 0; p.d = 0
+      if (p.to === 1) p.dest = p.at // (onto a runner: they live where it goes; the same village for a normal rider, the runner's for one who gave up, Q331. Set on landing, not when the hop starts: an undone hop leaves them as they were)
       if (p.to === 0) p.dest = pickDest(p, st.runners.length, p.at) // arrived at the village: wants to go somewhere else
     }
   }
 }
 
-/** Looks through the schedules of the trains near the runner's village for the first waypoint it can reach in time, within its reach, along open water; books it. The way is: back out of the pier `runnerBack` m, to the lane entry `runnerLane` m out, then round the villages' keep-out discs (its own too: a train on the land side is met by sailing round the village, never through it) to the place alongside. */
-function book(st: TrainsState, ctx: TrainCtx, r: Runner, dock: { x: number; z: number }): boolean {
-  const K = TUNING.trains, discs = villageKeepOuts(ctx.world, K.runnerKeepOut), E = laneEntry(dock, ctx.world.villages[r.vi]!.village.harbor, K.runnerLane)
+/** What a runner's planned way goes round (book): the villages' keep-out discs and, since Q331, the islands' (reach or rock wall + the traffic margin): a harbour that faces an island 80 m out (seed 5, Rusthaven) planned its way straight across it, and those bookings failed the open-water check. */
+const islandDiscCache = new Map<number, Disc[]>()
+function runnerDiscs(ctx: TrainCtx, margin: number): Disc[] {
+  let isl = islandDiscCache.get(ctx.seed)
+  if (!isl) { isl = getIslands(ctx.seed).map((i) => ({ x: i.x, z: i.z, r: Math.max(islandReach(i), islandKeepOut(i)) + TUNING.traffic.islandMargin })); islandDiscCache.set(ctx.seed, isl) }
+  return [...villageKeepOuts(ctx.world, margin), ...isl]
+}
+/** Looks through the schedules of the trains near the runner's village for the first waypoint it can reach in time, within its reach, along open water; books it. The way is: back out of the pier `runnerBack` m, to the lane entry `runnerLane` m out, then round the villages' keep-out discs (its own too: a train on the land side is met by sailing round the village, never through it) to the place alongside. `only`: just these trains (Q331: going out for a rider who gave up). */
+function book(st: TrainsState, ctx: TrainCtx, r: Runner, dock: { x: number; z: number }, only?: ReadonlySet<number>): boolean {
+  const K = TUNING.trains, discs = runnerDiscs(ctx, K.runnerKeepOut), E = laneEntry(dock, ctx.world.villages[r.vi]!.village.harbor, K.runnerLane)
   for (let i = 0; i < st.trains.length; i++) {
     const t = st.trains[i]!
-    if (!t.plan || Math.hypot(t.x - dock.x, t.z - dock.z) > K.planRange) continue
+    if ((only && !only.has(i)) || !t.plan || Math.hypot(t.x - dock.x, t.z - dock.z) > K.planRange) continue
     for (const w of planWaypoints(t.plan)) {
       if (w.t < st.clock + 2) continue
       const fx = -Math.sin(w.h), fz = -Math.cos(w.h), sd: 1 | -1 = ((dock.x - w.x) * -fz + (dock.z - w.z) * fx) >= 0 ? 1 : -1
@@ -585,7 +604,8 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
         if (st.clock >= r.dep) { r.ph = 1; r.t = 0; for (const p of st.pass) if (p.loc === 0 && p.at === r.vi) { p.loc = 3; p.to = 1; p.d = next(p) * 1.5; p.t = K.hopTime } }
         return
       }
-      if (!wanted(st, r.vi) || !book(st, ctx, r, dock)) { r.wait = K.dockMin; return }
+      const stray = new Set(st.pass.filter((p) => p.loc === 2 && p.t >= K.riderGiveUp).map((p) => p.tr)) // (Q331: trains carrying a rider who gave up on its own village: any runner near one goes out to meet it)
+      if (!(wanted(st, r.vi) ? book(st, ctx, r, dock) : stray.size > 0 && book(st, ctx, r, dock, stray))) { r.wait = K.dockMin; return }
       return
     }
     case 1: { // loading: leave when everyone is aboard
@@ -783,9 +803,7 @@ export function personPoses(st: TrainsState, seed: number, now: number): PersonP
     return crewPlacement(p, { bow, side, up: 0.9, yaw: 0 })
   }
   const trainDoor = (tr: number, r: Runner): { x: number; y: number; z: number } => {
-    const t = st.trains[tr]!, half = trainLength(t.kind) / 2, cars = carOffsets(t.kind) // the door: the car nearest the train's middle (the runner lies alongside the middle: a hop stays a few metres)
-    let door = cars[0]!.off
-    for (const c of cars) if (Math.abs(c.off - half) < Math.abs(door - half)) door = c.off
+    const t = st.trains[tr]!, door = doorOffset(t.kind) // the door: the car nearest the train's middle (the runner lies alongside it: a hop stays a few metres)
     const a = bodyPoint(t, door), s = (K.side - 7) * r.sd // the door side: where the runner runs, 2.5 m out
     const q = { x: a.x - a.dz * s, z: a.z + a.dx * s }
     return { x: q.x, z: q.z, y: heightAt(seed, q.x, q.z) + 2.2 }

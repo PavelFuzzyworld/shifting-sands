@@ -9,6 +9,7 @@ import { decodeTrains, encodeTrains, trainsKey, type TrainsState } from './sim/t
 import type { TrainCtx } from './sim/trainWorld.ts'
 import { decodeRun, encodeRun, runKey, type CameraSave, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
+import { decodeEventLog, encodeEventLog, eventLogKey, type LogEvent } from './sim/eventLog.ts'
 import { decodeDockProgress, dockProgressKey, encodeDockProgress, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
 import { decodeRescue, emptyRescue, encodeRescue, rescueKeyV2, rescuedKey, type RescueState } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
@@ -356,4 +357,33 @@ export function saveDockProgress(seed: number, p: DockProgress): boolean {
 }
 export function clearDockProgress(seed: number): boolean {
   try { localStorage.removeItem(dockProgressKey(seed)); return true } catch { return false }
+}
+
+/** Q354: the event log of a world seed (free sailing only; scenes hold theirs in memory). [] when missing or unreadable. */
+export function loadEvents(seed: number, villages: number): LogEvent[] {
+  try {
+    return decodeEventLog(localStorage.getItem(eventLogKey(seed)), villages)
+  } catch {
+    return []
+  }
+}
+
+/** Saves the event log. */
+export function saveEvents(seed: number, log: readonly LogEvent[]): boolean {
+  try {
+    localStorage.setItem(eventLogKey(seed), encodeEventLog(log))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Forgets the event log of a world seed (Reset everything). */
+export function clearEvents(seed: number): boolean {
+  try {
+    localStorage.removeItem(eventLogKey(seed))
+    return true
+  } catch {
+    return false
+  }
 }

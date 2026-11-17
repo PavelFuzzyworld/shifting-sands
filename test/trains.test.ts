@@ -94,7 +94,7 @@ describe('trains: they never stop', () => {
       }
     })
     expect(hops).toBeGreaterThan(0)
-    expect(far).toBeLessThanOrEqual(11) // (7 m of door side + up to half a car along: the old car-1 door was 22-29 m off)
+    expect(far).toBeLessThanOrEqual(10) // (7 m of door side + up to catchRange 3 m of the runner still easing in; the runner lies beside the DOOR car since Q335: beside the train's middle a cargo hop reached 11.3 m; the old car-1 door was 22-29 m off)
   }, 120000)
   it('the nearest train, the glows, the maps\' marks and schedule dots (explored trains only), the vessels and the debug line', () => {
     const st = newTrains(ctx)
@@ -188,6 +188,21 @@ describe('runners: meeting the scheduled train', () => {
     let arrivedAt = -1
     runUntil(st, 700, () => arrivedAt >= 0, () => { if (arrivedAt < 0 && rider.loc === 0) arrivedAt = rider.at })
     expect(arrivedAt).toBe(3)
+  }, 120000)
+  it('Q331: a rider who has ridden riderGiveUp s gets off with the first runner that meets the train, and lives in that village from then on (never stuck aboard)', () => {
+    const st = newTrains(ctx), rider = st.pass[1]!
+    rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = TUNING.trains.riderGiveUp // (bound for the far XS outpost, which its runner seldom reaches)
+    let off = -1
+    runUntil(st, 600, () => off >= 0, () => { if (off < 0 && rider.loc === 0) off = rider.at })
+    expect(off).toBeGreaterThanOrEqual(0)
+    expect(off).not.toBe(2) // (it got off before the outpost's runner came: the give-up path)
+  }, 120000)
+  it('Q331: a rider under riderGiveUp stays aboard a train its own runner does not meet, and its ride time counts up', () => {
+    const st = newTrains(ctx), rider = st.pass[1]!
+    rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = 0
+    run(st, 120)
+    expect(rider.loc).toBe(2)
+    expect(rider.t).toBeGreaterThan(119)
   }, 120000)
   it.skipIf(!SOAK)('SOAK: liveness: a rider bound for the far XS outpost (village 2, off the trains\' wanderings) still gets off there, onto its runner, within 1800 s (measured: about 1300 s at seed 1; a rider is never stuck aboard)', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
