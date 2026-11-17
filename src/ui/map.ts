@@ -3,10 +3,10 @@
 // bar. Screen-space LittleJS draw calls; the colours come from the cached cell grid (src/sim/mapView.ts), so a frame is a few
 // thousand rect fills at most (only the visible explored cells are drawn). The state and maths live in src/sim.
 import type { TileInfo } from 'littlejsengine'
-import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, vec2 } from 'littlejsengine'
+import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, mainContext, vec2 } from 'littlejsengine'
 import { FOG_RGB, cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
-import { legendLayout, legendRows, legendTop, type LegendPage, type LegendRect } from '../sim/mapLegend.ts'
+import { legendLayout, legendPanel, legendRows, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
 import { drawAboardMark, drawAnimalMark, drawCursorMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
@@ -62,22 +62,26 @@ export interface MapArgs {
   /** The waypoint (a cyan marker with a pole). */
   waypoint?: Waypoint | null
   padConnected: boolean
-  /** Touch mode: the X button's rect (the north arrow moves below it and the footer names the gestures). */
+  /** Touch mode: the X button's rect (with the legend off the north arrow moves below it; the footer names the gestures). */
   closeRect?: { x: number; y: number; w: number; h: number }
   /** The legend panel (Q299): which page is shown ('off' draws nothing) and which optional rows apply. */
-  legend?: { page: LegendPage; wind: boolean; trainPlan: boolean; /** Touch: canvas px per CSS px (the panel grows with it). */ scale?: number }
+  legend?: { page: LegendPage; /** Which part of a page that is split into parts (src/sim/mapLegend.ts legendLayout). */ part?: number; wind: boolean; trainPlan: boolean; /** Touch: canvas px per CSS px (the panel grows with it). */ scale?: number }
 }
 
 export function drawWorldMap(a: MapArgs): void {
   const { w, h, view, explored: ex } = a
-  const s = scaleOf(view, w, h), half = TUNING.world.size / 2
+  // The legend (Q370): a sidebar at the right edge; the map is laid out in the screen LEFT of it (mw wide), so the panel never covers any of it.
+  const P = a.legend ? legendPanel(w, h, a.legend.page, a.legend.part ?? 0, a.legend, a.closeRect, a.legend.scale) : undefined, mw = P ? P.mapW : w
+  const s = scaleOf(view, mw, h), half = TUNING.world.size / 2
   drawRect(vec2(w / 2, h / 2), vec2(w, h), new Color(0.02, 0.025, 0.035), 0, false, true)
+  mainContext.save() // the world and its marks are clipped to the map's own width (left of the legend); restored before the screen's chrome
+  if (mw < w) { mainContext.beginPath(); mainContext.rect(0, 0, mw, h); mainContext.clip() }
   // The world: dark (unexplored), then the explored cells in their ground colours, only those that are on screen.
-  const [x0, y0] = worldToMap(view, w, h, -half, -half)
+  const [x0, y0] = worldToMap(view, mw, h, -half, -half)
   drawRect(vec2(x0 + half * s, y0 + half * s), vec2(2 * half * s, 2 * half * s), FOG, 0, false, true)
   const cc = cellColors(a.seed, a.dunesOnly, ex.size, ex.cell)
   const px = ex.cell * s
-  const i0 = Math.max(0, Math.floor((-x0) / px)), i1 = Math.min(ex.n - 1, Math.floor((w - x0) / px))
+  const i0 = Math.max(0, Math.floor((-x0) / px)), i1 = Math.min(ex.n - 1, Math.floor((mw - x0) / px))
   const j0 = Math.max(0, Math.floor((-y0) / px)), j1 = Math.min(ex.n - 1, Math.floor((h - y0) / px))
   const c = new Color()
   for (let j = j0; j <= j1; j++)
@@ -92,25 +96,25 @@ export function drawWorldMap(a: MapArgs): void {
   const corners = [[-half, -half], [half, -half], [half, half], [-half, half]] as const
   corners.forEach(([x, z], k) => {
     const [bx, bz] = corners[(k + 1) % 4]!
-    const [ax, ay] = worldToMap(view, w, h, x, z), [bxs, bys] = worldToMap(view, w, h, bx, bz)
+    const [ax, ay] = worldToMap(view, mw, h, x, z), [bxs, bys] = worldToMap(view, mw, h, bx, bz)
     drawLine(vec2(ax, ay), vec2(bxs, bys), 3, edge, vec2(), 0, false, true)
   })
   // Trade routes between two found villages: dashes 12 m long, 12 m apart (src/sim/routes.ts legDashes).
   for (const r of a.routes ?? [])
     for (const [ax, az, bx, bz] of r.dashes) {
-      const [sx0, sy0] = worldToMap(view, w, h, ax, az), [sx1, sy1] = worldToMap(view, w, h, bx, bz)
-      if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > w || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue
+      const [sx0, sy0] = worldToMap(view, mw, h, ax, az), [sx1, sy1] = worldToMap(view, mw, h, bx, bz)
+      if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > mw || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue
       drawRouteSample(sx0, sy0, sx1, sy1)
     }
   // The trains' broadcast schedules (Q260, explored trains only): faint dots every 5 s of the next hours; the trains themselves as small rectangles.
   for (const [x, z] of a.rail?.dots ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, x, z)
-    if (sx < -10 || sy < -10 || sx > w + 10 || sy > h + 10) continue
+    const [sx, sy] = worldToMap(view, mw, h, x, z)
+    if (sx < -10 || sy < -10 || sx > mw + 10 || sy > h + 10) continue
     drawRailDot(sx, sy)
   }
   for (const t of a.trains ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, t.x, t.z)
-    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, h, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
     const ang = Math.atan2(t.dz, t.dx)
     drawTrainMark(sx, sy, ang, t.kind)
   }
@@ -118,8 +122,8 @@ export function drawWorldMap(a: MapArgs): void {
   for (const v of a.villages) {
     if (!v.known) continue
     const icon = TUNING.map.iconSize * mapIconScale(v.size)
-    const [sx, sy] = worldToMap(view, w, h, v.cx, v.cz)
-    if (sx < -100 || sy < -40 || sx > w + 100 || sy > h + 40) continue
+    const [sx, sy] = worldToMap(view, mw, h, v.cx, v.cz)
+    if (sx < -100 || sy < -40 || sx > mw + 100 || sy > h + 40) continue
     drawVillageIcon(sx, sy, icon)
     if (v.logo) { const d = icon * 1.7, lx = sx - icon / 2 - d / 2 - 6; drawCircle(vec2(lx, sy), d, LOGO_DISC, 2, BLACK, false, true); drawTile(vec2(lx, sy), vec2(d * 0.85, d * 0.85), v.logo.tile, v.logo.color, 0, false, undefined, false, true) }
     drawTextScreen(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
@@ -127,61 +131,57 @@ export function drawWorldMap(a: MapArgs): void {
   }
   // Stranded sailors: an orange dot with a white outline.
   for (const p of a.stranded ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
-    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
     drawStrandedMark(sx, sy)
   }
   // Rock villages (explored): two stacked terracotta blocks with a dark outline.
   for (const p of a.outcrops ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
-    if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
+    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
     drawOutcropMark(sx, sy)
   }
   // Lighthouses (explored): a pale tower with a dark outline, a yellow lamp and short rays.
   for (const p of a.lighthouses ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
-    if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
+    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
     drawLighthouseMark(sx, sy)
   }
   // Forest posts (explored): a green pennant on a pole with a dark outline.
   for (const p of a.forestPosts ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
-    if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue
+    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
     drawForestPostMark(sx, sy)
   }
   // Moving things, the same marks as the minimap (2026-11-15): herds and big cats, trade ships, the ghost (these are canvas-2D marks, drawn on top of the GL layer; the village names are drawn before them).
   for (const p of a.animals ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, p.x, p.z)
-    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
     drawAnimalMark(sx, sy, p.kind)
   }
   for (const t of a.traders ?? []) {
-    const [sx, sy] = worldToMap(view, w, h, t.x, t.z)
-    if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, h, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
     drawTraderMark(sx, sy, t.heading)
   }
   const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // fades with the ghost, gone while it is invisible (as on the minimap)
   if (a.ghost && gk > 0) {
-    const [sx, sy] = worldToMap(view, w, h, a.ghost.x, a.ghost.z)
-    if (sx > -40 && sy > -40 && sx < w + 40 && sy < h + 40) drawGhostMark(sx, sy, performance.now() / 1000, gk)
+    const [sx, sy] = worldToMap(view, mw, h, a.ghost.x, a.ghost.z)
+    if (sx > -40 && sy > -40 && sx < mw + 40 && sy < h + 40) drawGhostMark(sx, sy, performance.now() / 1000, gk)
   }
   // The ship: an arrow along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too).
-  const [shx, shy] = worldToMap(view, w, h, a.ship.x, a.ship.z)
-  if (shx > -40 && shy > -40 && shx < w + 40 && shy < h + 40) {
+  const [shx, shy] = worldToMap(view, mw, h, a.ship.x, a.ship.z)
+  if (shx > -40 && shy > -40 && shx < mw + 40 && shy < h + 40) {
     drawShipArrow(shx, shy, a.ship.heading)
   }
-  // North: an arrow and N at the top right; and a scale bar bottom left.
-  const nxp = w - 70, nyp = a.closeRect ? Math.max(110, a.closeRect.y + a.closeRect.h + 72) : 110
+  mainContext.restore()
+  // North: an arrow and N at the top right of the map (left of the legend); the scale bar at its bottom right.
+  const nxp = mw - 70, nyp = a.closeRect && mw === w ? Math.max(110, a.closeRect.y + a.closeRect.h + 72) : 110
   const bar = 200 * s
-  const legendList = a.legend && a.legend.page !== 'off' ? legendRows(a.legend.page, a.legend) : [] // (once a frame)
-  const L = a.legend && a.legend.page !== 'off' ? legendLayout(w, h, legendList.length, legendTop(a.closeRect), a.legend.scale) : undefined
-  const hitsLegend = (r: LegendRect): boolean => !!L && r.x < L.rect.x + L.rect.w && r.x + r.w > L.rect.x && r.y < L.rect.y + L.rect.h && r.y + r.h > L.rect.y // (the legend panel wins over the N arrow and the scale bar)
-  if (!hitsLegend({ x: nxp - 24, y: nyp - 58, w: 48, h: 78 })) drawNorthArrow(nxp, nyp)
-  if (a.wind && !hitsLegend({ x: nxp - 76, y: nyp - 40, w: 40, h: 40 })) drawWindMark(nxp - 56, nyp - 20, a.wind.dx, a.wind.dz) // (only when wind is on)
-  if (!hitsLegend({ x: w - 40 - bar - 30, y: h - 100, w: bar + 60, h: 42 })) {
-    drawLine(vec2(w - 40 - bar, h - 90), vec2(w - 40, h - 90), 5, WHITE, vec2(), 0, false, true) // bottom right (the cursor readout is at the top left)
-    drawTextScreen('200 m', vec2(w - 40 - bar / 2, h - 70), 18, WHITE, 3, BLACK, 'center')
-  }
+  drawNorthArrow(nxp, nyp)
+  if (a.wind) drawWindMark(nxp - 56, nyp - 20, a.wind.dx, a.wind.dz) // (only when wind is on)
+  drawLine(vec2(mw - 40 - bar, h - 90), vec2(mw - 40, h - 90), 5, WHITE, vec2(), 0, false, true) // bottom right (the cursor readout is at the top left)
+  drawTextScreen('200 m', vec2(mw - 40 - bar / 2, h - 70), 18, WHITE, 3, BLACK, 'center')
   const pct = Math.round(100 * exploredCount(ex) / (ex.n * ex.n))
   drawTextScreen('World map', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
   drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
@@ -190,11 +190,11 @@ export function drawWorldMap(a: MapArgs): void {
   foot.forEach((t, i) => drawTextScreen(t, vec2(w / 2, h - 28 - (foot.length - 1 - i) * 26), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center', undefined, undefined, w - 24))
   // The waypoint: a cyan diamond on a pole (drawn over the other marks), then the cursor on top of everything.
   if (a.waypoint) {
-    const [wx, wy] = worldToMap(view, w, h, a.waypoint.x, a.waypoint.z)
-    if (wx > -30 && wy > -30 && wx < w + 30 && wy < h + 30) drawWaypointMark(wx, wy)
+    const [wx, wy] = worldToMap(view, mw, h, a.waypoint.x, a.waypoint.z)
+    if (wx > -30 && wy > -30 && wx < mw + 30 && wy < h + 30) drawWaypointMark(wx, wy)
   }
   if (a.cursor) {
-    const [cx, cy] = worldToMap(view, w, h, a.cursor.x, a.cursor.z)
+    const [cx, cy] = worldToMap(view, mw, h, a.cursor.x, a.cursor.z)
     drawCursorMark(cx, cy)
   }
   if (a.readout) {
@@ -202,34 +202,26 @@ export function drawWorldMap(a: MapArgs): void {
     const k = h < 500 ? 0.8 : 1 // a short (phone) screen: smaller, closer lines
     lines.forEach((t, i) => drawTextScreen(t, vec2(24, (h < 500 ? 172 : 182) + i * 26 * k), (i === 0 ? 24 : 20) * k, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 3, BLACK, 'left'))
   }
-  if (L && a.legend) drawLegend(a, L, a.legend, legendList)
+  if (P?.L && a.legend) drawLegend(a, P, a.legend)
 }
 
-/** Splits a label into at most two lines at the space nearest its middle when it would not fit `avail` px on one line (about 0.52 em per character). */
-function wrapLabel(t: string, size: number, avail: number): string[] {
-  if (t.length * size * 0.52 <= avail) return [t]
-  const mid = t.length / 2
-  let best = -1
-  for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i
-  return best < 0 ? [t] : [t.slice(0, best), t.slice(best + 1)]
-}
-
-/** The legend panel (Q299): a dark box at the top right with a header, the page's rows (symbol + label, column by column) and a hint naming the button that turns the page. */
-function drawLegend(a: MapArgs, L: ReturnType<typeof legendLayout>, o: NonNullable<MapArgs['legend']>, rows: ReturnType<typeof legendRows>): void {
-  const { rect: r, short } = L, k = (short ? 0.55 : 0.7) * L.scale, now = performance.now() / 1000
+/** The legend panel (Q299; a sidebar since Q370): an opaque column at the right edge with a header (the page, and which of all the legend's steps this is), the part's rows (symbol + label, column by column) and a hint naming the button that turns the page. */
+function drawLegend(a: MapArgs, P: LegendPanel, o: NonNullable<MapArgs['legend']>): void {
+  const L = P.L!, { rect: r, short } = L, k = (short ? 0.55 : 0.7) * L.scale, now = performance.now() / 1000
   drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w + 2, r.h + 2), new Color(1, 1, 1, 0.5), 0, false, true)
-  drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), new Color(0.03, 0.04, 0.06, 0.82), 0, false, true)
-  const hs = (short ? 14 : 18) * L.scale, ts = (short ? 12 : 16) * L.scale
-  drawTextScreen(o.page === 'marks' ? 'Legend: marks (1 of 2)' : 'Legend: ground colours (2 of 2)', vec2(r.x + 10, r.y + L.header / 2), hs, WHITE, 3, BLACK, 'left')
+  drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), new Color(0.03, 0.04, 0.06), 0, false, true)
+  const hs = (short ? 14 : 18) * L.scale, ts = L.textSize
+  // Steps of the legend key: the marks' parts, then the ground's parts (the other page's part count comes from its own layout).
+  const partsOf = (page: 'marks' | 'ground'): number => (page === o.page ? P.parts : legendLayout(a.w, a.h, legendRows(page, o).map((e) => e.label), r.y, L.scale).parts.length)
+  const marks = partsOf('marks'), total = marks + partsOf('ground'), step = (o.page === 'marks' ? 0 : marks) + P.part + 1
+  drawTextScreen(`${o.page === 'marks' ? 'Legend: marks' : 'Legend: ground colours'} (${step} of ${total})`, vec2(r.x + 10, r.y + L.header / 2), hs, WHITE, 3, BLACK, 'left', undefined, undefined, r.w - 16)
   const btn = a.closeRect ? 'Legend button' : a.padConnected ? 'Triangle' : 'L'
-  drawTextScreen(`${btn}: next page, then hide`, vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(1, 1, 1, 0.8), 2, BLACK, 'left')
-  const colX0 = r.x + 8
-  rows.forEach((e, i) => {
-    const col = Math.floor(i / L.rows), row = i % L.rows
-    const x = colX0 + col * L.colW, y = r.y + L.header + row * L.rowH + L.rowH / 2
+  drawTextScreen(`${btn}: next page, then hide`, vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(1, 1, 1, 0.8), 2, BLACK, 'left', undefined, undefined, r.w - 16)
+  for (const sl of P.slots) {
+    const e = P.rows[sl.i]!, x = r.x + 8 + sl.col * L.colW, y = r.y + L.header + sl.y + sl.h / 2
     if (e.page === 'ground' && e.rgb) drawGroundSwatch(e.rgb, x + L.symW / 2, y, k)
     else drawMarkSymbol(e.id as Parameters<typeof drawMarkSymbol>[0], x + L.symW / 2, y, k, now)
     const lines = wrapLabel(e.label, ts, L.colW - L.symW - 10), sz = lines.length > 1 ? ts * 0.84 : ts
     lines.forEach((t, j) => drawTextScreen(t, vec2(x + L.symW + 4, y + (j - (lines.length - 1) / 2) * sz * 1.05), sz, WHITE, 2, BLACK, 'left', undefined, undefined, L.colW - L.symW - 6))
-  })
+  }
 }

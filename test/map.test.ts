@@ -4,6 +4,7 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, sc
 import { getWorld } from '../src/sim/world.ts'
 import { discover, newDiscovery } from '../src/sim/discovery.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { legendPanel } from '../src/sim/mapLegend.ts'
 import { KEY_CONTROLS, PAD_CONTROLS, mapFooter } from '../src/input/bindings.ts'
 
 describe('explored grid', () => {
@@ -153,19 +154,23 @@ describe('map controls', () => {
   })
 })
 
-describe('the legend never hides the map (Pavel, 2026-11-16)', () => {
-  const W = 1280, H = 720, half = TUNING.world.size / 2
-  it('with a legend inset the world\'s east edge can be panned to the legend\'s left edge, at any zoom; without one, as before', () => {
-    for (const zoom of [1, 2, 4]) {
-      const v = clampView({ cx: 1e9, cz: 0, zoom }, W, H, 400)
-      const [east] = worldToMap(v, W, H, half, 0)
-      expect(east, `zoom ${zoom}`).toBeLessThanOrEqual(W - 400 + 0.5)
-      const [west] = worldToMap(clampView({ cx: -1e9, cz: 0, zoom }, W, H, 400), W, H, -half, 0)
-      expect(west, `zoom ${zoom}`).toBeGreaterThanOrEqual(-0.5)
+describe('the legend never hides the map (Pavel, 2026-11-16; Q370)', () => {
+  const H = 720, half = TUNING.world.size / 2
+  it('the map is laid out in the width left of the legend: at any zoom and pan, no part of the world is drawn past it, and zoomed out the whole world fits there', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080], [800, 330], [844, 390]] as const) {
+      const P = legendPanel(w, h, 'marks', 0, { wind: true, trainPlan: true })
+      expect(P.mapW).toBeLessThan(w); expect(P.mapW).toBeGreaterThanOrEqual(w * 0.5 - 1)
+      expect(P.mapW).toBeLessThanOrEqual(P.L!.rect.x)
+      for (const zoom of [1, 2, 4]) {
+        const v = clampView({ cx: 1e9, cz: 0, zoom }, P.mapW, h)
+        const [east] = worldToMap(v, P.mapW, h, half, 0)
+        expect(east, `${w}x${h} zoom ${zoom}`).toBeLessThanOrEqual(P.mapW + 0.5) // (the east edge can be brought into view)
+        const [west] = worldToMap(clampView({ cx: -1e9, cz: 0, zoom }, P.mapW, h), P.mapW, h, -half, 0)
+        expect(west, `${w}x${h} zoom ${zoom}`).toBeGreaterThanOrEqual(-0.5)
+      }
+      const whole = openView(0, 0, P.mapW, h, 1), [e0, n0] = worldToMap(whole, P.mapW, h, -half, -half), [e1, n1] = worldToMap(whole, P.mapW, h, half, half)
+      expect(e0).toBeGreaterThanOrEqual(0); expect(e1).toBeLessThanOrEqual(P.mapW); expect(n0).toBeGreaterThanOrEqual(0); expect(n1).toBeLessThanOrEqual(h)
     }
-    const whole = clampView({ cx: 0, cz: 0, zoom: 1 }, W, H, 400), [e] = worldToMap(whole, W, H, half, 0)
-    expect(e).toBeLessThanOrEqual(W - 400 + 0.5) // (zoomed out: the whole world sits in the free part)
-    expect(clampView({ cx: 0, cz: 0, zoom: 1 }, W, H, 0).cx).toBe(0)
+    expect(legendPanel(1280, H, 'off', 0, { wind: false, trainPlan: false }).mapW).toBe(1280)
   })
 })
-

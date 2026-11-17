@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { BIOMES } from '../src/sim/biomes.ts'
 import { ISLAND_RGB, BIOME_RGB, FOG_RGB, ROCK_RGB, RIFT_RGB, OUTCROP_RGB, FOREST_RGB } from '../src/sim/mapView.ts'
-import { LEGEND, MAP_ARG_KINDS, MINIMAP_ARG_KINDS, MARK_RGB, legendLayout, legendRows, legendTop, nextLegendPage, parseLegendPage, parseLegendSetting, resolveLegend, rgbHex, type GroundKind, type MarkKind } from '../src/sim/mapLegend.ts'
+import { LEGEND, MAP_ARG_KINDS, MINIMAP_ARG_KINDS, MARK_RGB, LEGEND_MAX_SHARE, legendLayout, legendPanel, legendRows, legendTop, nextLegendPage, nextLegendStep, parseLegendPage, parseLegendSetting, resolveLegend, rgbHex, type GroundKind, type MarkKind } from '../src/sim/mapLegend.ts'
 import { touchLayout } from '../src/input/touch.ts'
 
 // Every kind, listed once here; the `satisfies` makes a missing or extra kind a compile error.
@@ -89,25 +89,45 @@ describe('both maps show the same marks (2026-11-15, Pavel asked)', () => {
   })
 })
 
-describe('legend layout', () => {
-  const sizes: [number, number][] = [[1920, 1080], [1280, 720], [800, 330], [844, 390]]
+describe('legend layout (a sidebar since Q370)', () => {
+  const sizes: [number, number][] = [[1920, 1080], [1280, 720], [800, 330], [844, 390], [667, 375], [568, 320], [390, 844]]
   for (const [w, h] of sizes)
     for (const page of ['marks', 'ground'] as const)
       it(`fits at ${w}x${h}, ${page}`, () => {
         const n = legendRows(page, all).length, touch = h < 500
         const top = legendTop(touch ? touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose : undefined)
-        const L = legendLayout(w, h, n, top)
-        expect(L.cols * L.rows).toBeGreaterThanOrEqual(n)
-        expect(L.rect.x).toBeGreaterThanOrEqual(0); expect(L.rect.x + L.rect.w).toBeLessThanOrEqual(w)
+        const L = legendLayout(w, h, legendRows(page, all).map((e) => e.label), top)
+        expect(L.parts.flat().map((r) => r.i)).toEqual([...Array(n).keys()]) // (every row once, in order)
+        expect(L.rect.w).toBeLessThanOrEqual(w * LEGEND_MAX_SHARE + 0.5) // (the map keeps at least half the screen)
+        expect(L.rect.x + L.rect.w).toBeLessThanOrEqual(w)
         expect(L.rect.y + L.rect.h).toBeLessThanOrEqual(h - (touch ? 40 : 90))
-        for (let i = 0; i < n; i++) {
-          const y = L.rect.y + L.header + (i % L.rows) * L.rowH, x = L.rect.x + 8 + Math.floor(i / L.rows) * L.colW
-          expect(y + L.rowH).toBeLessThanOrEqual(L.rect.y + L.rect.h); expect(x + L.colW).toBeLessThanOrEqual(L.rect.x + L.rect.w)
+        if (w >= 1280) expect(L.parts.length, 'a desktop screen shows a whole page at once').toBe(1)
+        for (const part of L.parts) {
+          const sorted = [...part].sort((p, q) => p.col - q.col || p.y - q.y)
+          sorted.forEach((r, j) => {
+            const y = L.rect.y + L.header + r.y, x = L.rect.x + 8 + r.col * L.colW
+            expect(y + r.h).toBeLessThanOrEqual(L.rect.y + L.rect.h - L.foot); expect(x + L.colW).toBeLessThanOrEqual(L.rect.x + L.rect.w)
+            const prev = sorted[j - 1]
+            if (prev && prev.col === r.col) expect(r.y, 'rows do not overlap').toBeGreaterThanOrEqual(prev.y + prev.h)
+          })
         }
         if (touch) {
           const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1)
           for (const r of [t.mapClose, t.waypoint, t.legend]) expect(r.y + r.h <= L.rect.y || r.x + r.w <= L.rect.x || r.x >= L.rect.x + L.rect.w, `${w}x${h}`).toBe(true)
         }
       })
-  it('legendTop sits below the X button when there is one', () => { expect(legendTop({ x: 0, y: 12, w: 56, h: 56 })).toBe(80); expect(legendTop()).toBe(140) })
+  it('legendTop sits below the X button when there is one', () => { expect(legendTop({ x: 0, y: 12, w: 56, h: 56 })).toBe(80); expect(legendTop()).toBe(16) })
+  it('the parts of a split page cover every row once, in order', () => {
+    const opts = { wind: true, trainPlan: true }, rows = legendRows('marks', opts)
+    const P0 = legendPanel(800, 330, 'marks', 0, opts, touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose)
+    expect(P0.parts).toBeGreaterThan(1) // (a phone splits the marks page)
+    const seen = Array.from({ length: P0.parts }, (_, p) => legendPanel(800, 330, 'marks', p, opts, touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose).slots.map((sl) => sl.i)).flat()
+    expect(seen).toEqual(rows.map((_, i) => i))
+  })
+  it('the legend key steps through the parts, then the next page', () => {
+    expect(nextLegendStep('marks', 0, 2)).toEqual({ page: 'marks', part: 1 })
+    expect(nextLegendStep('marks', 1, 2)).toEqual({ page: 'ground', part: 0 })
+    expect(nextLegendStep('ground', 0, 1)).toEqual({ page: 'off', part: 0 })
+    expect(nextLegendStep('off', 0, 0)).toEqual({ page: 'marks', part: 0 })
+  })
 })

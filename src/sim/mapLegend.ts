@@ -105,13 +105,13 @@ export function legendRows(page: LegendPage, opts: { wind: boolean; trainPlan: b
 }
 
 export interface LegendRect { x: number; y: number; w: number; h: number }
-/** Where the panel starts (screen y): below the touch X button when there is one, else under the map's title lines. */
-export const legendTop = (closeRect?: LegendRect): number => (closeRect ? closeRect.y + closeRect.h + 12 : 140)
+/** Where the panel starts (screen y): below the touch X button when there is one, else near the top (the map's title lines are on the left). */
+export const legendTop = (closeRect?: LegendRect): number => (closeRect ? closeRect.y + closeRect.h + 12 : 16)
 
 export interface LegendLayout {
+  /** The panel: a sidebar at the right edge from `top` down to the footer band. The map is drawn only LEFT of it (Q370). */
   rect: LegendRect
   cols: number
-  rows: number
   rowH: number
   colW: number
   /** Width of the symbol column inside a column (the label starts after it). */
@@ -122,24 +122,67 @@ export interface LegendLayout {
   short: boolean
   /** The touch scale the sizes were multiplied by (1 on a desktop). */
   scale: number
+  /** Label text size (px); a label that needs two lines is drawn at 0.84 of it in a taller row. */
+  textSize: number
+  /** A page that does not fit the panel is split into parts; the legend key steps through them. Each part lists its rows: the index into the page's rows, the column and the y (px from the panel's top) and height of the row. */
+  parts: LegendSlot[][]
 }
-/** The panel's size and place: top right, columns grow leftwards; rows run down each column. A short screen (a phone, h < 500) gets smaller rows; if the panel would pass the left edge the rows shrink once more. `touchScale` (canvas px per CSS px on a touch screen) multiplies every size; a screen is short when its height in CSS px is under 500. A column is as wide as the room allows (up to 340 / 260 px). */
-export function legendLayout(w: number, h: number, n: number, top: number, touchScale = 1): LegendLayout {
+export interface LegendSlot { i: number; col: number; y: number; h: number }
+/** Splits a label into at most two lines at the space nearest its middle when it would not fit `avail` px on one line (about 0.52 em per character). */
+export function wrapLabel(t: string, size: number, avail: number): string[] {
+  if (t.length * size * 0.52 <= avail) return [t]
+  const mid = t.length / 2
+  let best = -1
+  for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i
+  return best < 0 ? [t] : [t.slice(0, best), t.slice(best + 1)]
+}
+/** Widest share of the screen the legend sidebar may take (the map keeps the rest; Q370). */
+export const LEGEND_MAX_SHARE = 0.5
+/** The sidebar's size: as few columns as possible (each up to 300 / 240 px wide, at least 250 / 180), taller rows first, then shorter ones, then another column, never wider than LEGEND_MAX_SHARE of the screen;
+ *  a label that needs two lines gets a taller row. When even the widest panel does not hold the page, the page is split into parts (columns filled in order).
+ *  A short screen (a phone, h < 500 CSS px) gets smaller sizes; `touchScale` (canvas px per CSS px on a touch screen) multiplies every size. */
+export function legendLayout(w: number, h: number, labels: readonly string[], top: number, touchScale = 1): LegendLayout {
   const k = touchScale, short = h / k < 500
-  const build = (rowH: number): LegendLayout => {
-    const colMax = (short ? 260 : 340) * k, symW = (short ? 30 : 36) * k, header = (short ? 24 : 34) * k, foot = (short ? 16 : 22) * k, pad = 8 * k
-    const bottom = h - (short ? 64 : 110)
-    const rows = Math.max(1, Math.min(n, Math.floor((bottom - top - header - foot - pad) / rowH)))
-    const cols = Math.max(1, Math.ceil(n / rows)), rowsBal = Math.max(1, Math.ceil(n / cols))
-    const colW = Math.min(colMax, (w - 32 * k - 2 * pad) / cols)
-    const width = Math.max(cols * colW, (short ? 270 : 320) * k) + 2 * pad
-    const height = header + rowsBal * rowH + foot + pad
-    return { rect: { x: w - 16 - width, y: top, w: width, h: height }, cols, rows: rowsBal, rowH, colW, symW, header, foot, short, scale: k }
+  const symW = (short ? 30 : 36) * k, header = (short ? 24 : 34) * k, foot = (short ? 16 : 22) * k, pad = 8 * k, ts = (short ? 12 : 16) * k
+  const colMin = (short ? 180 : 250) * k, colMax = (short ? 240 : 300) * k
+  const bottom = h - (short ? 64 : 110) * Math.min(1, k) // (above the footer lines)
+  const avail = bottom - top - header - foot - pad
+  const maxCols = Math.max(1, Math.floor((w * LEGEND_MAX_SHARE - 2 * pad) / colMin))
+  const rowHs = [(short ? 22 : 28) * k, (short ? 18 : 24) * k]
+  const pack = (cols: number, rowH: number): { colW: number; parts: LegendSlot[][] } => {
+    const room = (w * LEGEND_MAX_SHARE - 2 * pad) / cols, colW = Math.min(room, Math.max(colMin, Math.min(colMax, room))) // (a narrow screen: narrower columns rather than more than LEGEND_MAX_SHARE)
+    const parts: LegendSlot[][] = [[]]
+    let col = 0, y = 0
+    labels.forEach((t, i) => {
+      const hh = wrapLabel(t, ts, colW - symW - 10).length > 1 ? rowH + 0.9 * ts : rowH
+      if (y > 0 && y + hh > avail) { col++; y = 0; if (col >= cols) { parts.push([]); col = 0 } }
+      parts[parts.length - 1]!.push({ i, col, y, h: hh })
+      y += hh
+    })
+    return { colW, parts }
   }
-  let L = build((short ? 22 : 28) * k)
-  if (L.rect.x < 16) L = build(18 * k)
-  return L
+  let best: { cols: number; rowH: number; colW: number; parts: LegendSlot[][] } | undefined
+  search: for (let c = 1; c <= maxCols; c++)
+    for (const rh of rowHs) {
+      const p = pack(c, rh)
+      if (p.parts.length === 1) { best = { cols: c, rowH: rh, ...p }; break search }
+    }
+  if (!best) { const rh = rowHs[rowHs.length - 1]!; best = { cols: maxCols, rowH: rh, ...pack(maxCols, rh) } }
+  const used = Math.max(1, ...best.parts.flat().map((r) => r.col + 1)), width = used * best.colW + 2 * pad
+  const tallest = Math.max(0, ...best.parts.flat().map((r) => r.y + r.h))
+  return { rect: { x: w - width, y: top, w: width, h: Math.max(header + tallest + foot + pad, bottom - top) }, cols: used, rowH: best.rowH, colW: best.colW, symW, header, foot, short, scale: k, textSize: ts, parts: best.parts }
 }
+
+/** Everything the map screen needs about the legend now: the layout, the rows of the shown part and the map's own width (the screen left of the panel; the whole width when the legend is off). */
+export interface LegendPanel { L?: LegendLayout; /** All rows of the page; `slots` places the shown part's rows. */ rows: LegendEntry[]; slots: LegendSlot[]; mapW: number; part: number; parts: number }
+export function legendPanel(w: number, h: number, page: LegendPage, part: number, opts: { wind: boolean; trainPlan: boolean }, closeRect?: LegendRect, touchScale = 1): LegendPanel {
+  if (page === 'off') return { rows: [], slots: [], mapW: w, part: 0, parts: 0 }
+  const all = legendRows(page, opts), L = legendLayout(w, h, all.map((e) => e.label), legendTop(closeRect), touchScale), p = Math.min(Math.max(0, part), L.parts.length - 1)
+  return { L, rows: all, slots: L.parts[p]!, mapW: Math.floor(L.rect.x), part: p, parts: L.parts.length }
+}
+/** The legend key (Triangle / L / the LEGEND button): the next part of the page, after its last part the next page (part 0). */
+export const nextLegendStep = (page: LegendPage, part: number, parts: number): { page: LegendPage; part: number } =>
+  page !== 'off' && part + 1 < parts ? { page, part: part + 1 } : { page: nextLegendPage(page), part: 0 }
 
 /** The marks' argument fields of the world map (MapArgs) and the minimap (MinimapArgs) and the legend marks each one draws; 'none' = not a mark. test/mapLegend.test.ts reads both interfaces and fails when a field is missing here (so a new mark needs a legend entry). */
 export const MAP_ARG_KINDS: Record<string, MarkKind[] | 'none'> = {

@@ -38,16 +38,16 @@ if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home
     }
   }
 }
-if (names.includes('legend')) { // the map legend (Q299): the world map with the legend on its marks and ground pages, desktop and touch (800x330). Writes screenshots/legend-<desktop|touch>-<marks|ground>.png only (not in the default list).
+if (names.includes('legend')) { // the map legend (Q299): the world map with the legend on its marks and ground pages, desktop and touch (800x330). Writes screenshots/legend-<desktop|touch>-<marks|marks-2|ground>.png only (not in the default list).
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
-    for (const pg of ['marks', 'ground']) {
+    for (const pg of label === 'touch' ? ['marks', 'marks-2', 'ground'] : ['marks', 'ground']) { // (marks-2: the second part of the marks page, split on a phone; Q370)
       const page = await browser.newPage({ viewport })
       const errors = []
       page.on('pageerror', (e) => errors.push(e.message))
       await page.addInitScript(() => { navigator.getGamepads = () => [] })
       await page.goto(`${base}?x=1${query}`)
       await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
-      await page.evaluate((p) => { window.__spike.exploreAll(500); window.__spike.showMap(); window.__spike.setLegend(p) }, pg)
+      await page.evaluate((p) => { window.__spike.exploreAll(500); window.__spike.showMap(); window.__spike.setLegend(p.split('-')[0], p.includes('-') ? Number(p.split('-')[1]) - 1 : 0) }, pg)
       await page.waitForTimeout(2500)
       await page.screenshot({ path: `screenshots/legend-${label}-${pg}.png` })
       console.log('legend', label, pg, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')

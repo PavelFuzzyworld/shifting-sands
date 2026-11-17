@@ -81,10 +81,10 @@ import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
 import { aboardFor, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
-import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, setMapInsetRight, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
+import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
 import { LEGEND_TOAST } from './content/legend.ts'
-import { legendLayout, legendRows, legendTop, nextLegendPage, resolveLegend, type LegendPage } from './sim/mapLegend.ts'
+import { legendPanel, nextLegendStep, resolveLegend, type LegendPage, type LegendPanel } from './sim/mapLegend.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
 import { fitSize, fitText, hudLayout, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
@@ -1613,7 +1613,8 @@ const openMap = (zoom?: number): void => {
   toggleMap(pause)
   stopRumble()
   saveMap()
-  mapView = openView(sim.x, sim.z, mainCanvasSize.x, mainCanvasSize.y, zoom)
+  legendPart = 0 // (the legend opens on its page's first part)
+  mapView = openView(sim.x, sim.z, mapPanel().mapW, mainCanvasSize.y, zoom)
   mapCursor = cursorOnShip(sim.x, sim.z)
 }
 const closeMap = (): void => { if (pause.map) toggleMap(pause) }
@@ -1653,7 +1654,7 @@ function uiRestore(): void {
     if (s.zoom !== undefined) mapView.zoom = s.zoom
     if (s.cx !== undefined) mapView.cx = s.cx
     if (s.cz !== undefined) mapView.cz = s.cz
-    clampView(mapView, mainCanvasSize.x, mainCanvasSize.y)
+    clampView(mapView, mapPanel().mapW, mainCanvasSize.y)
     if (s.kx !== undefined && s.kz !== undefined) mapCursor = clampCursor({ x: s.kx, z: s.kz })
   }
 }
@@ -1828,10 +1829,10 @@ async function gameInit(): Promise<void> {
     openQuests: () => openQuests(),
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber; dockProg.loadedAt = [] },
     showMap: () => openMap(),
-    setCursor: (x: number, z: number) => { mapCursor = clampCursor({ x, z }); followCursor(mapView, mainCanvasSize.x, mainCanvasSize.y, mapCursor) },
+    setCursor: (x: number, z: number) => { mapCursor = clampCursor({ x, z }); followCursor(mapView, mapPanel().mapW, mainCanvasSize.y, mapCursor) },
     map: () => ({ open: pause.map, paused: pause.paused, explored: exploredCount(explored), found: discovery.found, persistent, legend: legendNow() }),
-    /** For screenshots (tools/screenshots.mjs `legend`): sets the map legend page (off / marks / ground). */
-    setLegend: (p: LegendPage) => setSettings({ ...settings, mapLegend: p }),
+    /** For screenshots (tools/screenshots.mjs `legend`): sets the map legend page (off / marks / ground) and its part (Q370). */
+    setLegend: (p: LegendPage, part = 0) => { setSettings({ ...settings, mapLegend: p }); legendPartPage = p; legendPart = part },
     props: () => ({ felled: felled.size, felledKeys: [...felled.keys()], tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
@@ -2103,6 +2104,17 @@ window.addEventListener('keydown', (e) => { if (isGameKey(e.code)) useDevice(dev
 const touchWidgets = (): boolean => touchShown(devices)
 /** The legend page to show now: the saved choice, or by the active device while there is none (a phone starts with it hidden). */
 const legendNow = (): LegendPage => resolveLegend(settings.mapLegend, touchWidgets())
+/** The part of a legend page that is split into parts (Q370; not saved: a page opens on its first part). */
+let legendPart = 0, legendPartPage: LegendPage = 'off'
+let legendPanelKey = '', legendPanelNow: LegendPanel = { rows: [], slots: [], mapW: 0, part: 0, parts: 0 }
+/** The legend sidebar on the map screen now and the map's width left of it (Q370: the map is laid out in that width, so the legend never covers it); recomputed only when the screen, the page, the part or the scale changes. */
+function mapPanel(): LegendPanel {
+  const page = legendNow(), touch = touchWidgets() && !!touchDom, sc = touch ? touchDom!.layout().scale : 1, opts = { wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan }
+  if (page !== legendPartPage) { legendPartPage = page; legendPart = 0 } // (another page: its first part)
+  const key = `${mainCanvasSize.x}|${mainCanvasSize.y}|${page}|${legendPart}|${sc}|${opts.wind}|${opts.trainPlan}|${touch}`
+  if (key !== legendPanelKey) { legendPanelKey = key; legendPanelNow = legendPanel(mainCanvasSize.x, mainCanvasSize.y, page, legendPart, opts, touch ? touchDom!.layout().mapClose : undefined, sc) }
+  return legendPanelNow
+}
 
 // --- Performance monitor and quality levers (Q294; src/sim/perf.ts decides, src/sim/quality.ts holds the ladder, src/render/perfProbe.ts measures) ---
 /** ?quality=high|medium|low|auto forces a quality mode for testing (a debug override of the Quality setting): it holds from the start and is never saved; the player choosing a mode in the pause menu replaces it. */
@@ -2223,7 +2235,6 @@ function sourceGesture(x: number, y: number): void {
 }
 let controlsT = 0 // seconds the Controls tab has been open (Auto alternates regular / debug by it)
 const CONTROLS_TAB = MENU_TABS.indexOf('controls') // the controls panel (pad diagram / key list) shows on this pause-menu tab only
-let legendInsetKey = '', legendInset = 0 // the map legend's inset (px), cached by screen / page / scale
 function readControls(): Frame {
   held.clear()
   pressed.clear()
@@ -2336,16 +2347,7 @@ function gameUpdateBody(): void {
     openMap()
     if (pause.paused) stopRumble()
   } else if (act.closeMap) { closeMap(); tiltCalibrate(tilt) }
-  if (pause.map) { // the legend's width is room the map may pan into, so nothing hides behind it (Pavel, 2026-11-16); recomputed only when the screen, the page or the scale changes
-    const page = legendNow(), sc = touchWidgets() && touchDom ? touchDom.layout().scale : 1, key = `${mainCanvasSize.x}|${mainCanvasSize.y}|${page}|${sc}|${TUNING.ship.windEnabled}|${TUNING.trains.showPlan}|${touchWidgets()}`
-    if (key !== legendInsetKey) {
-      legendInsetKey = key
-      const lg = page !== 'off' ? legendLayout(mainCanvasSize.x, mainCanvasSize.y, legendRows(page, { wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan }).length, legendTop(touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined), sc).rect : undefined
-      legendInset = lg ? mainCanvasSize.x - lg.x + 8 : 0
-    }
-    setMapInsetRight(legendInset)
-    updateMapView(act)
-  } else setMapInsetRight(0) // (the legend's inset only exists while the map is open)
+  if (pause.map) updateMapView(act)
   if (act.mode === 'quests') stepQuests(act)
   else if (act.openQuests && !anyCine()) openQuests() // R1 / Q / the QUEST button (play or the village / train menu; Q346)
   if (act.cycleLanterns) { // D-pad left / N (play mode only): auto -> on -> off
@@ -2545,7 +2547,7 @@ function gameUpdateBody(): void {
 
 /** Map open: right stick / arrows pan, D-pad up/down or -/= zoom (the sim is paused, so nothing else uses these). */
 function updateMapView(act: Actions): void {
-  const W = mainCanvasSize.x, H = mainCanvasSize.y
+  let W = mapPanel().mapW; const H = mainCanvasSize.y // (W: the map's width, the screen left of the legend; Q370)
   const pad = gamepadConnected()
   const st = pad ? gamepadStick(1) : { x: 0, y: 0 }
   const arrow = (k: string): number => (keyIsDown(k) ? 1 : 0)
@@ -2567,17 +2569,18 @@ function updateMapView(act: Actions): void {
   const dz = TUNING.camera.lookDeadzone, lx = (Math.abs(ls.x) > dz ? ls.x : 0) + arrow('KeyD') - arrow('KeyA'), ly = (Math.abs(ls.y) > dz ? ls.y : 0) + arrow('KeyW') - arrow('KeyS')
   moveCursor(mapCursor, mapView, W, H, Math.max(-1, Math.min(1, lx)), Math.max(-1, Math.min(1, ly)), 1 / 60)
   if (act.cycleLegend) { // Triangle / L / the touch LEGEND button (Q299)
-    const next = nextLegendPage(legendNow())
-    setSettings({ ...settings, mapLegend: next })
-    toast = LEGEND_TOAST[next]
+    const before = mapPanel(), next = nextLegendStep(legendNow(), legendPart, before.parts)
+    legendPart = next.part
+    setSettings({ ...settings, mapLegend: next.page })
+    toast = LEGEND_TOAST[next.page]
+    W = mapPanel().mapW // (the map's width changes with the panel: keep the view inside it and the cursor on the map, not under the legend)
+    clampView(mapView, W, H)
+    followCursor(mapView, W, H, mapCursor)
     toastT = 2
   }
   let place = act.placeWaypoint
   let tap = touchOut.mapTap ?? (!touchWidgets() && mouseWasPressed(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null)
-  if (tap && legendNow() !== 'off') { // a tap on the legend panel is not a tap on the map
-    const lr = legendLayout(W, H, legendRows(legendNow(), { wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan }).length, legendTop(touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined), touchWidgets() && touchDom ? touchDom.layout().scale : 1).rect
-    if (tap.x >= lr.x && tap.x <= lr.x + lr.w && tap.y >= lr.y && tap.y <= lr.y + lr.h) tap = null
-  }
+  if (tap && tap.x >= W) tap = null // a tap on the legend panel is not a tap on the map
   if (tap) {
     if (onCursor(mapCursor, mapView, W, H, tap.x, tap.y)) place = true
     else { mapCursor = cursorAt(mapView, W, H, tap.x, tap.y); followCursor(mapView, W, H, mapCursor) }
@@ -2755,7 +2758,7 @@ function gameRenderPostBody(): void {
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(),
       cursor: mapCursor, readout: cursorReadout(mapCursor, sim, world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, known: discovery.found.includes(i) })) : [], waypoint), waypoint,
       stranded: strandedMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
-      legend: { page: legendNow(), wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan, scale: touchWidgets() && touchDom ? touchDom.layout().scale : 1 },
+      legend: { page: legendNow(), part: legendPart, wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan, scale: touchWidgets() && touchDom ? touchDom.layout().scale : 1 },
     })
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = anyCine() && !pause.paused, docked = (anyMenu() && !pause.paused && !vig) || questsUp
