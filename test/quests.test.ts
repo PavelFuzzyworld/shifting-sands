@@ -1,6 +1,6 @@
 // The Quests menu (Q346): which quests are listed, where each one's waypoint goes, the cap, the Close row and the touch QUEST button.
 import { describe, expect, it } from 'vitest'
-import { QUEST_ROWS_MAX, allQuests, questCap, questKey, questStepOpen, firstQuest, questRows, questStatus, type QuestWorld } from '../src/sim/quests.ts'
+import { QUEST_ROWS_MAX, allQuests, questCap, questKey, questNextStep, questStepOpen, firstQuest, questRows, questStatus, type QuestWorld } from '../src/sim/quests.ts'
 import { villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { consumeTouch, menuSafe, newTouch, pointerDown, pointerUp, setTouchMode, touchLayout, TOP_ROW, type Rect } from '../src/input/touch.ts'
 import { PAD_CONTROLS, PAD_QUESTS_CONTROLS } from '../src/input/bindings.ts'
@@ -153,6 +153,14 @@ describe('quest waypoints clear themselves (Q353)', () => {
     expect(rows.find((r) => r.id === 'rescue:1')!.note).toMatch(/waypoint/)
     expect(rows.find((r) => r.id === 'timber:1')!.note ?? '').not.toMatch(/waypoint/)
     expect(questRows({ ...w, waypoint: { x: 1000, z: 0 } }).rows.filter((r) => /waypoint/.test(r.note ?? '')).length).toBe(2) // a map waypoint there: both by distance
+  })
+  it('Load timber done -> the waypoint moves on to the village that asked (Bring timber); other done steps move nowhere', () => {
+    const load = questKey(questRows(base({ tasks: [1] })).rows[0]!)
+    const next = questNextStep(base({ tasks: [1], timber: 1 }), load)!
+    expect(next).toMatchObject({ kind: 'timberBring', target: { x: 1000, z: 0 }, village: 'B' })
+    expect(questNextStep(base({ tasks: [], timber: 1 }), load)).toBeUndefined() // the job is gone
+    expect(questNextStep(base({ tasks: [1, 2], timber: 1 }), 'timber:2|timberLoad')).toMatchObject({ village: 'C', target: { x: 2000, z: 0 } }) // two villages wait: its own one
+    expect(questNextStep(base({ rescue: [undefined, { lost: 2, home: 1, aboard: 0 }] }), 'rescue:1|rescueBring')).toBeUndefined()
   })
   it('the waypoint save keeps its quest step; old saves (no step) still load', () => {
     expect(decodeWaypoint(encodeWaypoint({ x: 10, z: -20, quest: 'timber:2|timberLoad' }))).toEqual({ x: 10, z: -20, quest: 'timber:2|timberLoad' })

@@ -5,7 +5,7 @@ export type QuestTextId =
   | 'timberBring' | 'timberLoad' | 'timberLoadAt' | 'timberNoDock'
   | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
   | 'waypointOn' | 'more' | 'statusTimber' | 'statusAboard' | 'statusNone'
-  | 'toastSet' | 'toastRemoved' | 'toastDone' | 'toastDoneTail'
+  | 'toastSet' | 'toastRemoved' | 'toastDone' | 'toastDoneTail' | 'toastMoved' | 'toastMovedTail'
 
 export const QUEST_TEXT: Record<QuestTextId, string> = {
   title: 'Quests',
@@ -30,6 +30,8 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   toastRemoved: 'Waypoint removed',
   toastDone: 'Quest step done: waypoint cleared',
   toastDoneTail: ' (waypoint cleared)',
+  toastMoved: 'Waypoint moved on: {village}',
+  toastMovedTail: ' (waypoint: {village})',
 }
 
 export const questText = (id: QuestTextId, v: { village?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>

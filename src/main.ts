@@ -21,7 +21,7 @@ import { trainName, trainText } from './content/trains.ts'
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, drawCaption, drawHoldRing, drawLetterbox, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
-import { firstQuest, questCap, questKey, questRows, questStatus, questStepOpen, type QuestRow, type QuestWorld } from './sim/quests.ts'
+import { firstQuest, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { moveSel } from './sim/uiKit.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
@@ -953,6 +953,16 @@ const closeQuests = (): void => { questsOpen = false }
 const questRowsNow = (q: QuestWorld): ReturnType<typeof questRows> => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return questRows(q, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined)) }
 /** Where the Quests menu sits this frame (the same call for drawing, taps and hover). */
 const questsLayout = (rows: number) => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined) }
+/** Q353: the quest waypoint's step `key` is done: it moves on to the next step (Load timber -> Bring timber, questNextStep) or clears; the toast is added to an event toast showing now. */
+function checkQuestWaypoint(key: string): void {
+  const q = questWorldNow()
+  if (!q || questStepOpen(q, key)) return
+  const next = questNextStep(q, key)
+  if (next?.target) setWaypointNow({ ...setWaypoint(null, next.target.x, next.target.z).wp!, quest: questKey(next) })
+  else setWaypointNow(null)
+  const own = next?.target ? questText('toastMoved', { village: next.village }) : questText('toastDone'), tail = next?.target ? questText('toastMovedTail', { village: next.village }) : questText('toastDoneTail')
+  if (toastT > 0.3) { toast = `${toast}${tail}`; toastT = Math.max(toastT, 3) } else { toast = own; toastT = 3 }
+}
 /** A quest row chosen: Close closes; a quest sets the waypoint on its target (again on the same one: removes it, src/sim/waypoint.ts) and closes the menu. */
 function chooseQuest(r: QuestRow): void {
   if (r.kind === 'close' || !r.target) { closeQuests(); uiPlay('back'); return }
@@ -2160,7 +2170,7 @@ function gameUpdateBody(): void {
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; toast = 'Sound: click, tap or press a key to start'; toastT = 4 } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen) { updateShipLanternsNow(0); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); toast = 'Waypoint reached'; toastT = 3 } // sailing within 30 m clears it
-  else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) { const q = questWorldNow(); if (q && !questStepOpen(q, waypoint.quest)) { setWaypointNow(null); if (toastT > 0.3) { toast = `${toast}${questText('toastDoneTail')}`; toastT = Math.max(toastT, 3) } else { toast = questText('toastDone'); toastT = 3 } } } // Q353: a quest waypoint whose step is done clears itself (checked twice a second)
+  else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Load timber -> the village) or clears itself (checked twice a second)
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
   stepFireworks(fireworks, 1 / 60) // (Q347: real seconds, also while the world clock is frozen: a show is never left hanging)
   feelT += 1 / 60

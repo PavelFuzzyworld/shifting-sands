@@ -8,7 +8,7 @@
 //                  (target: the village); otherwise "Find <village>'s lost", target = the nearest camp of theirs the player has SEEN (explored, not yet aboard).
 // Choosing a row with a target sets the map waypoint there (Pavel: "Set a waypoint there"); choosing it again while the waypoint is on it removes it
 // (src/sim/waypoint.ts setWaypoint: within WAYPOINT_REMOVE_R). Q353: a quest's waypoint carries its step key (questKey) and the game clears it once the step is done (questStepOpen);
-// the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last row is Close.
+// after Load timber it moves on to the village that asked (questNextStep); the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last row is Close.
 // At most QUEST_ROWS_MAX quest rows are listed (timber first, in the order asked, then rescue by distance from the ship); the status says how many more.
 import { questText } from '../content/quests.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
@@ -97,6 +97,14 @@ export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?:
 export const questKey = (r: Pick<QuestRow, 'id' | 'kind'>): string => `${r.id}|${r.kind ?? ''}`
 /** Q353: is the quest step `key` still open (some current quest has that key)? A waypoint set for a step that is done clears itself. */
 export const questStepOpen = (q: QuestWorld, key: string): boolean => allQuests(q).some((r) => questKey(r) === key)
+
+/** Q353 (Pavel, 2026-11-16: "after timber is loaded, the quest waypoint should move on to the village that needs it"): the step a done step's waypoint moves on to.
+ *  Only the timber job does this: 'Load timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard). Any other done step: undefined (the waypoint clears). */
+export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined {
+  const [id, kind] = key.split('|')
+  if (kind !== 'timberLoad') return undefined
+  return allQuests(q).find((r) => r.id === id && r.kind === 'timberBring' && r.target)
+}
 
 /** The status lines over the rows (desktop shows all, touch the first). */
 export function questStatus(q: QuestWorld, more: number): string[] {
