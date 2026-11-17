@@ -1,5 +1,6 @@
 // The dock-build scene (Q347): build order, piece timing and pose, the knocks, skip and the caption stages.
 import { describe, expect, it } from 'vitest'
+import { TUNING } from '../src/sim/tuning.ts'
 import { BUILD, buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild } from '../src/sim/dockBuild.ts'
 
 const pieces = [{ x: 10, z: 0, id: 'c' }, { x: 2, z: 0, id: 'a' }, { x: 5, z: 0, id: 'b' }]
@@ -37,5 +38,16 @@ describe('dock-build scene (Q347)', () => {
     const b = newDockBuild(0, 0, pieces, { x: 0, z: 0 })
     expect(stepDockBuild(b, 1 / 60, true)).toEqual({ knocks: 0, done: true })
     expect(piecePose(b.t, b.pieces[2]!.at)).toEqual({ k: 1, dy: 0 })
+  })
+})
+
+describe('TUNING.cine.max (Pavel, 2026-11-17)', () => {
+  it('a big dock shows only its last cine.max seconds: the scene starts late, the earlier pieces stand already and do not knock', () => {
+    const pieces = Array.from({ length: 60 }, (_, i) => ({ x: i, z: 0 })), b = newDockBuild(0, 0, pieces, { x: 0, z: 0 })
+    expect(buildLength(b) - b.t).toBeCloseTo(TUNING.cine.max, 6)
+    expect(b.knocked).toBeGreaterThan(0)
+    expect(b.pieces[b.knocked]!.at).toBeGreaterThan(b.t)
+    const small = newDockBuild(0, 0, pieces.slice(0, 3), { x: 0, z: 0 })
+    expect(small.t).toBe(0); expect(small.knocked).toBe(0)
   })
 })

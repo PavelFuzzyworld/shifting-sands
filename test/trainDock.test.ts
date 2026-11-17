@@ -370,3 +370,20 @@ describe('train lock-on: the scenes', () => {
     }
   })
 })
+
+describe('TUNING.cine (Pavel, 2026-11-17): the approach shows only its last seconds', () => {
+  it('a long approach starts jumped (the event carries the pose), and the first ticks move at about the train\'s speed, not the jump', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 2, 1, 24, 0)
+    let start: { jumped?: Pose } | undefined
+    for (let i = 0; i < 400 && s.phase !== 'approach'; i++) for (const e of tick(r, s, { holdDown: true }).events) if (e.type === 'approachStart') { start = e; if (e.jumped) r.ship = { ...r.ship, ...e.jumped } }
+    expect(s.phase).toBe('approach')
+    expect(s.path!.T).toBeGreaterThan(TUNING.cine.last)
+    expect(start?.jumped, 'jumped').toBeDefined()
+    expect(s.t).toBeCloseTo(s.path!.T - TUNING.cine.last, 6)
+    for (let k = 0; k < 2; k++) { const o = tick(r, s); expect(o.pose).toBeDefined(); expect(Math.abs(Math.hypot(o.pose!.vx, o.pose!.vz) - C), `tick ${k}`).toBeLessThan(6) }
+    let n = 0
+    for (; n < 20 * 60 && s.phase === 'approach'; n++) tick(r, s)
+    expect(s.phase).toBe('locked'); expect(n / 60).toBeLessThanOrEqual(TUNING.cine.last + 0.1)
+  })
+})

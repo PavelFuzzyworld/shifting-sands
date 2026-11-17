@@ -6,6 +6,7 @@
 //   finished dock -> the ship docks itself there (the normal docking scene, src/sim/dockFlow.ts) -> the docked village menu.
 // Skip (Circle / Backspace / the touch SKIP button) jumps to the docking.
 
+import { TUNING } from './tuning.ts'
 /** Seconds: the camera's turn before the first piece, between pieces, one piece's pop, and the look at the finished dock. */
 export const BUILD = { lead: 1.4, per: 0.22, pop: 0.35, hold: 1.4, drop: 2.5 } as const
 
@@ -26,7 +27,10 @@ export interface DockBuild<P> {
 /** A new scene: the pieces in build order (nearest the wall first), each with its start time. */
 export function newDockBuild<P extends { x: number; z: number }>(vi: number, slot: number, pieces: readonly P[], root: { x: number; z: number }): DockBuild<P> {
   const order = [...pieces].sort((a, b) => Math.hypot(a.x - root.x, a.z - root.z) - Math.hypot(b.x - root.x, b.z - root.z))
-  return { vi, slot, t: 0, pieces: order.map((piece, i) => ({ piece, at: BUILD.lead + i * BUILD.per })), knocked: 0, bars: 0 }
+  const b: DockBuild<P> = { vi, slot, t: 0, pieces: order.map((piece, i) => ({ piece, at: BUILD.lead + i * BUILD.per })), knocked: 0, bars: 0 }
+  b.t = Math.max(0, buildLength(b) - TUNING.cine.max) // (TUNING.cine.max: a big dock shows only its last pieces going up; the earlier ones stand already, without a knock)
+  while (b.knocked < b.pieces.length && b.pieces[b.knocked]!.at <= b.t) b.knocked++ // (as stepDockBuild counts them: a piece knocks when it starts)
+  return b
 }
 
 /** How long the whole scene runs (s). */

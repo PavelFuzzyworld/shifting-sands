@@ -246,6 +246,28 @@ export function berthClaims(tr: Traffic, routes: readonly Route[], vi: number, n
   return out
 }
 
+/** Q365 (Pavel, 2026-11-17: "if things start to take too long, skip to the last 5 seconds of docking. if this involves removing a stuck ship and having the player ship dock, that's fine"): clears the trade berths `berths` of village `vi` for a player whose wait in line ran out. A ship lying there, or still within 60 m of leaving one, is put `out` m (or more) along the leg it leaves on (departing); a ship coming in for one within `near` m is put back at the hold point (holding there: the player holds the dock) or behind it. Each is put at the first spot, stepping `gap` m farther out, that is `gap` m from every other ship and from `avoid` (the player; `avoidR` m): never on top of another hull. Declared relocations (noteRelocation). Returns how many ships moved. */
+export function clearBerths(tr: Traffic, routes: readonly Route[], vi: number, berths: readonly number[], avoid?: { x: number; z: number }, near = TUNING.traffic.holdRange + 6, out = 70, gap = 26, avoidR = 20): number {
+  let moved = 0
+  const free = (t: Trader, x: number, z: number): boolean => (!avoid || Math.hypot(avoid.x - x, avoid.z - z) >= avoidR) && tr.ships.every((o) => o === t || Math.hypot(o.x - x, o.z - z) >= gap)
+  const put = (t: Trader, leg: Leg, from: number, dir: 1 | -1): void => {
+    let s = from
+    for (let k = 0; k < 12; k++) { const c = Math.max(0, Math.min(leg.length - 1, from + dir * k * gap)), [px, pz] = pointAt(leg, c); s = c; if (free(t, px, pz)) break }
+    const [px, pz] = pointAt(leg, s), [dx, dz] = directionAt(leg, s)
+    t.x = px; t.z = pz; t.along = s; t.heading = t.chosen = headingOf(dx, dz); t.speed = 0; t.yawRate = 0; t.vx = t.vz = 0
+    t.stuckT = 0; t.stuckAlong = s; t.recoverTries = 0; t.arriveT = 0
+    noteRelocation(t); moved++
+  }
+  for (const t of tr.ships) {
+    const r = routes[t.route]
+    if (!r || r.kind !== 'trade' || !berths.includes(t.dock)) continue
+    const leg = legOf(r, t.leg)
+    if (originOf(r, t.leg) === vi && (t.behaviour === 'berthed' || t.along < 60)) { put(t, leg, Math.max(t.along, out), 1); t.behaviour = 'departing'; t.timer = 0 }
+    else if (destOf(r, t.leg) === vi && t.behaviour !== 'berthed' && leg.length - t.along < near) { put(t, leg, Math.max(0, leg.length - TUNING.traffic.holdRange), -1); t.behaviour = 'holding' } // (exactly at the hold point: it holds there at once, no creeping back into the claim range)
+  }
+  return moved
+}
+
 /** Does the ship carry its deck load (a tow boat's container)? On the out leg, and while berthed at the from end before it leaves; the back leg is empty (a berthed ship's `leg` is the leg it will leave on). */
 export function deckLoaded(t: Trader, _routes?: readonly Route[]): boolean {
   return !!hullOf(t).deck && t.leg === 'out'

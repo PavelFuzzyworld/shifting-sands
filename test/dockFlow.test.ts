@@ -107,10 +107,12 @@ describe('dock flow', () => {
     expect(s.menu.sel).toBe(rowsFor().findIndex((r) => r.id === 'undock')) // nobody aboard: the Undock row (found by id: the menu grows rows)
     const r = stepDock(s, inp({ menu: { move: 0, select: true, back: false } }))
     expect(r.events).toEqual([{ type: 'row', row: 'undock' }])
-    expect(startUndock(s, planUndocking(f, undefined, 1))).toEqual({ type: 'undockStart' })
+    expect(startUndock(s, planUndocking(f, undefined, 1)).type).toBe('undockStart')
     expect(s.phase).toBe('undocking')
     const evs: DockEvent2[] = []
-    for (let i = 0; i < 20000 && s.phase === 'undocking'; i++) evs.push(...stepDock(s, inp({ holdDown: true })).events)
+    let ticks = 0
+    for (; ticks < 20000 && s.phase === 'undocking'; ticks++) evs.push(...stepDock(s, inp({ holdDown: true })).events)
+    expect(ticks / 60, 'only the last TUNING.cine.last seconds are shown').toBeLessThanOrEqual(TUNING.cine.last + 0.2)
     expect(s.phase).toBe('idle'); expect(s.latch).toBe(true)
     const u = evs.find((e) => e.type === 'undocked') as unknown as { vx: number; vz: number }
     expect(Math.hypot(u.vx, u.vz)).toBeCloseTo(D.outSpeed, 9)
@@ -239,7 +241,37 @@ describe('hub menu helpers and the train offer (Q312)', () => {
   })
 })
 
-describe('the docking scene shows at most TUNING.dock.sceneSeconds (Pavel, 2026-11-16: "only showing the last 4.5 seconds")', () => {
+describe('TUNING.cine (Pavel, 2026-11-17: a maximum cinematic time that shows just the last seconds)', () => {
+  it('undocking starts jumped to its last seconds, but not onto a ship (then it plays from the moor)', () => {
+    const plan = planUndocking(f, undefined, 1), a = newDock(), b = newDock()
+    const ea = startUndock(a, plan) as { type: string; jumped?: unknown }, eb = startUndock(b, plan, () => false) as { type: string; jumped?: unknown }
+    expect(ea.jumped).toBeDefined(); expect(eb.jumped).toBeUndefined()
+  })
+  it('a docking that runs past cine.max (a ship in the way that never clears for long) is forced to the moor: timeUp', () => {
+    const s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true })
+    const ev: string[] = []
+    for (let i = 0; i < (TUNING.cine.max + 1) * 60 && s.phase === 'docking'; i++) for (const e of stepDock(s, inp({ offer: undefined, blocked: i % 120 < 100 })).events) ev.push(e.type) // (blocked, then free a moment: the yield timer restarts)
+    expect(s.phase).toBe('docked'); expect(ev[0] === 'timeUp' || ev[0] === 'yieldTimeout').toBe(true)
+  })
+  it('waiting past cine.max with the dock free but no way in: the ship is put at the moor (timeUp, docked)', () => {
+    const taken = { ...offer, state: 'taken' as const }, s = newDock()
+    stepDock(s, inp({ offer: taken })); stepDock(s, inp({ offer: taken, holdDown: true })); until(s, 'waiting', { offer: taken, holdDown: true }, D.holdSeconds * 60 + 5)
+    const ev: string[] = []
+    let pose: { x: number } | undefined
+    for (let i = 0; i < (TUNING.cine.max + 1) * 60 && s.phase === 'waiting'; i++) { const o = stepDock(s, inp({ offer: undefined, free: true, plan: () => 'blocked' as const, moorFrame: () => f })); for (const e of o.events) ev.push(e.type); pose = o.pose }
+    expect(s.phase).toBe('docked'); expect(ev).toEqual(['timeUp', 'docked']); expect(pose?.x).toBe(f.moor.x)
+  })
+  it('waiting in line past cine.max asks the game to clear the dock (queueForce, once a second while it is not free)', () => {
+    const taken = { ...offer, state: 'taken' as const }, s = newDock()
+    stepDock(s, inp({ offer: taken })); stepDock(s, inp({ offer: taken, holdDown: true })); until(s, 'waiting', { offer: taken, holdDown: true }, D.holdSeconds * 60 + 5)
+    const ev: string[] = []
+    for (let i = 0; i < (TUNING.cine.max + 2.5) * 60; i++) for (const e of stepDock(s, inp({ offer: undefined, free: false, worldDt: DT })).events) ev.push(e.type)
+    expect(ev).toEqual(['queueForce', 'queueForce', 'queueForce'])
+    expect(stepDock(s, inp({ offer: undefined, free: true })).events.map((e) => e.type)).toEqual(['dockStart'])
+  })
+})
+
+describe('the docking scene shows at most TUNING.cine.last (Pavel, 2026-11-16: "only showing the last 4.5 seconds")', () => {
   it('a long approach starts jumped to where sceneSeconds are left and then takes no longer; a short one is not jumped', async () => {
     const { startDocking, newDock: nd, stepDock: sd } = await import('../src/sim/dockFlow.ts')
     const far = lanePoint(f, -120), plan = planDocking({ x: far.x, z: far.z, heading: f.moor.heading, speed: 0 }, f, undefined, 1)
@@ -250,7 +282,7 @@ describe('the docking scene shows at most TUNING.dock.sceneSeconds (Pavel, 2026-
     let t = 0
     while (s.phase === 'docking' && t < 60) { sd(s, inp({ plan: () => plan })); t += DT }
     expect(s.phase).toBe('docked')
-    expect(t).toBeLessThanOrEqual(D.sceneSeconds + 0.2)
+    expect(t).toBeLessThanOrEqual(TUNING.cine.last + 0.2)
     const near = { ...f.moor, speed: 0 }, short = planDocking(near, f, undefined, 1)
     if (typeof short !== 'string') { const e2 = startDocking(nd(), 0, 0, short, 0); expect(e2.type === 'dockStart' && e2.jumped).toBeFalsy() }
   })

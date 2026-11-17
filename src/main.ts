@@ -136,7 +136,7 @@ import { restoreTrails } from './sim/sandTrailSave.ts'
 import { FLEET_MODELS, HULLS } from './sim/hulls.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation } from './sim/relocations.ts'
-import { berthClaims, berthedAt, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { legDashes, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
@@ -638,7 +638,7 @@ function updateStranded(interact: boolean): void {
       { const v = world.villages[vi]!.village, sv = agents.villages[vi] // Q347: villagers come out to meet them, fireworks over the village (a big show when everyone is home: trading resumes)
         if (sv) callOut(sv, { v, people: agentPeople[vi] ?? [] }, 'pierEnd', 4, 25)
         fireworksAt(vi, p.restored)
-        if (p.restored && vig?.kind === 'home') { vig.lines.push({ at: vig.t + 0.1, text: sceneText('restoredSay', { speaker: speakerLabel(vi, 'mayor'), village: name }) }); vig.length = Math.max(vig.length, vig.t + 3) } }
+        if (p.restored && vig?.kind === 'home') { vig.lines.push({ at: vig.t + 0.1, text: sceneText('restoredSay', { speaker: speakerLabel(vi, 'mayor'), village: name }) }); vig.length = Math.min(TUNING.cine.max, Math.max(vig.length, vig.t + 3)) } }
       rumblePulse(0.3, 0.5, 120)
     } else if (e.type === 'cancelled') { toast = 'Too fast: they stayed aboard'; toastT = 2.5; if (vig?.kind === 'home') endVig() }
   }
@@ -665,6 +665,8 @@ function dockBlocked(): boolean {
 const shipsNear = (x: number, z: number) => nearby(npcHash, x, z, 60).filter((c) => c.kind === 'ship')
 const planUndockingNow = (f: DockFrame) => planUndocking(f, staticColliders, SEED, shipsNear(f.moor.x, f.moor.z))
 /** What the game does with the state machine's events (toasts, the camera, the jump watch, the village menu's rows). */
+/** Undocking may start jumped along the lane (TUNING.cine.last) only where no ship lies. */
+const undockClear = (p: { x: number; z: number; heading: number }): boolean => poseClearOfShips(p, shipsNear(p.x, p.z))
 /** Q365, getting in line: the camera from before the line (restored after the undocking), and Skip pressed while waiting (the world then runs as fast as the frame allows). */
 let queueCam: CamPose | undefined, queueRush = false, wasWaiting = false
 /** Q365: is the dock the player waits for free? No trader berthed in its blocking berths, leaving them or coming in (the ones out at the hold point wait for the player: it holds the dock, see updateTraffic's playerDock; the ones already inside go first). */
@@ -711,16 +713,18 @@ function onDockEvent(e: DockEvent): void {
     case 'queueStart': queueCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; releaseAll(touch); break // Q365: in line (the player's own camera is kept for after the undocking)
     case 'queueGiveUp': toast = dockText('lineGiveUp'); toastT = 3; if (queueCam) { cam.distance = queueCam.distance; cam.pitch = queueCam.pitch } queueCam = undefined; break
     case 'dockStart': dockCam = queueCam ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; queueCam = undefined; dockLife = 0; releaseAll(touch)
-      if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } // (the scene shows only its last TUNING.dock.sceneSeconds: the ship jumps there under a camera cut, a declared relocation)
+      if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } // (the scene shows only its last TUNING.cine.last: the ship jumps there under a camera cut, a declared relocation)
       break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
     case 'docked': rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
-    case 'skipped': case 'yieldTimeout': jumpWatch.respawn('player'); cam.snap(); break // a declared relocation
+    case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); cam.snap(); if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
+    case 'undockStart': if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } break // (only the last TUNING.cine.last seconds of the leaving are shown)
+    case 'queueForce': if (world?.villages[dock.vi]) clearBerths(traffic, world.routes, dock.vi, blockingBerths(world.villages[dock.vi]!.village, dock.slot), { x: sim.x, z: sim.z }); break // (Pavel, 2026-11-17: the line took too long: the ships at the dock are moved off, the ship docks)
     case 'row':
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'home') menuLanding = true
       else if (e.row === 'undock' && dock.slot < 0) endShout() // (Q343: Sail on: the ship was only hove to)
-      else if (e.row === 'undock' && dock.frame) { onDockEvent(startUndock(dock, planUndockingNow(dock.frame))); dockLife = 0 }
+      else if (e.row === 'undock' && dock.frame) { onDockEvent(startUndock(dock, planUndockingNow(dock.frame), undockClear)); dockLife = 0 }
       else if (e.row === 'task' || e.row === 'deliver' || e.row === 'timber') timberRow(e.row)
       break
     case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
@@ -806,7 +810,7 @@ function travellerLabel(st: StrandedSite): string {
 function startVig(kind: VignetteKind, o: Parameters<typeof newVignette>[1]): void {
   if (dockBuild) return // (the build scene owns the camera; nothing starts during it)
   if (vig && vig.kind === 'home' && kind === 'home') { // landings one after another at the dock: one homecoming scene, made longer, the welcome said once
-    vig.length = Math.max(vig.length, vig.t + o.length)
+    vig.length = Math.min(TUNING.cine.max, Math.max(vig.length, vig.t + o.length)) // (TUNING.cine.max: a long chain of landings is cut short; the walks go on)
     for (const l of o.lines.slice(1)) vig.lines.push({ at: vig.t + l.at, text: l.text })
     return
   }
@@ -923,7 +927,7 @@ function restoreCamera(): void { if (dockCam) { cam.distance = dockCam.distance;
 function onTrainEvent(e: TrainDockEvent): void {
   switch (e.type) {
     case 'planFail': toast = trainText('noRoom'); toastT = 3; break
-    case 'approachStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); break
+    case 'approachStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); if (e.jumped) { jumpWatch.respawn('player'); sim.x = e.jumped.x; sim.z = e.jumped.z; sim.heading = e.jumped.heading; cam.snap() } break // (jumped: only the last TUNING.cine.last seconds are shown: the ship jumps there now under a camera cut, a declared relocation)
     case 'locked': rumblePulse(0.2, 0.3, 90); break
     case 'undockStart': dockLife = 0; break
     case 'skipped': jumpWatch.respawn('player'); cam.snap(); break // a declared relocation
@@ -1828,7 +1832,7 @@ async function gameInit(): Promise<void> {
       jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: TUNING.camera.distance }; cam.snap()
       return true
     },
-    undockNow: (): boolean => { if (dock.phase !== 'docked' || !dock.frame) return false; onDockEvent(startUndock(dock, planUndockingNow(dock.frame))); dockLife = 0; return true },
+    undockNow: (): boolean => { if (dock.phase !== 'docked' || !dock.frame) return false; onDockEvent(startUndock(dock, planUndockingNow(dock.frame), undockClear)); dockLife = 0; return true },
     skipDock: () => { skipRequest = true },
     /** Q365 test hook: every built dock of the found villages: the point 40 m before its quay on the lane (facing in) and whether a trader holds it (the dock offer would say 'taken'). */
     dockSpots: () => world ? discovery.found.flatMap((vi) => { const v = world!.villages[vi]!, c = berthClaims(traffic, world!.routes, vi); return v.village.docks.map((d) => { const f = dockFrame(v.village, vi, d.slot), p = f ? lanePoint(f, -40) : undefined; return { vi, slot: d.slot, x: p?.x, z: p?.z, heading: f?.moor.heading, taken: blockingBerths(v.village, d.slot).some((j) => c.has(j)) } }) }) : [],
@@ -2365,7 +2369,7 @@ function gameUpdateBody(): void {
     const trainCand = trainFree ? trainOffer(trainsState!, sim, freeze.frozen) : undefined
     interactNow = shipKin() || dock.phase === 'waiting' ? undefined : interactOffer(boardHint, dockOfferNow, landHint, trainCand, shoutOfferNow)
     const trainWants = interactNow?.kind === 'train', trainMenu = trainDock.phase === 'locked'
-    const rows = trainMenu ? [] : dock.phase === 'docked' || dock.phase === 'docking' ? dockRowsNow() : [] // (the docking's end selects the first enabled row)
+    const rows = trainMenu ? [] : dock.phase === 'docked' || dock.phase === 'docking' || dock.phase === 'waiting' ? dockRowsNow() : [] // (the docking's end selects the first enabled row)
     const menuRows: readonly { enabled: boolean }[] = trainMenu ? trainRowsNow() : rows
     const hasSpeaker = act.mode === 'dock' && !trainMenu && !!speakerViewNow() // (the same flag for taps, hover and the drawing: the rows must be where they are drawn; the train menu has no speaker in this phase)
     const tap = act.mode === 'dock' && touchOut.menuTap && touchDom ? villageMenuPick(villageMenuLayout(W, H, menuRows.length, true, touchDom.layout().scale, hasSpeaker, menuSafe(touchDom.layout())), touchOut.menuTap.x, touchOut.menuTap.y, menuRows.length) : -1
@@ -2385,7 +2389,7 @@ function gameUpdateBody(): void {
       offer: trainWants || (dockOfferNow?.state === 'taken' && (interactNow?.kind !== 'dock' || freeze.frozen)) ? undefined : dockOfferNow, holdDown: act.dockHold && !pause.paused && !trainWants, busy: !!boarding || !!landing || trainOn, skip: skipNow && !trainOn, rows, // (Q365: a 'taken' dock is held to get in line only while the button means it: not while it means Bring home; and not while the time is frozen, the line could never end)
       menu: menuIn,
       plan: () => dock.phase === 'waiting' ? dockPlanFor(dock.vi, dock.slot) : dockOfferNow ? dockPlanFor(dockOfferNow.vi, dockOfferNow.slot) : 'blocked',
-      free: dock.phase === 'waiting' && queueFreeNow(), worldDt: wdt + queued,
+      free: dock.phase === 'waiting' && queueFreeNow(), worldDt: wdt + queued, moorFrame: () => world?.villages[dock.vi] ? dockFrame(world.villages[dock.vi]!.village, dock.vi, dock.slot) : undefined,
       endClear: (p) => poseClearOfShips(p, shipsNear(p.x, p.z)),
       unplan: () => planUndockingNow(dock.frame!),
       blocked: cinematic(dock) && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,

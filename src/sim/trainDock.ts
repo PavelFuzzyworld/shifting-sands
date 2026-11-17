@@ -200,7 +200,7 @@ export interface TrainDockInput {
 }
 export type TrainDockEvent =
   | { type: 'holdStart' } | { type: 'holdCancel' } | { type: 'planFail' }
-  | { type: 'approachStart'; train: number; car: number }
+  | { type: 'approachStart'; train: number; car: number; jumped?: Pose }
   | { type: 'locked'; train: number; car: number }
   | { type: 'row'; row: TrainRow['id'] }
   | { type: 'undockStart' } | { type: 'undocked'; vx: number; vz: number }
@@ -229,12 +229,22 @@ export function beginUndock(s: TrainDockState, st: TrainsState): TrainDockEvent 
   return { type: 'undockStart' }
 }
 
+/** Where an approach of `T` s starts: only its last TUNING.cine.last seconds are shown (the ship jumps there in the car's frame; the whole path was checked clear). */
+const lastStart = (T: number): number => Math.max(0, T - TUNING.cine.last)
+/** The approach start event; a late start (lastStart) carries the world pose the ship jumps to (the game applies it under a camera cut, a declared relocation), and `prev` is set to it, so the first tick's velocity is the train's plus the path's, not the jump (an abort before then hands the ship back at its own velocity). */
+function approachEvent(s: TrainDockState, st: TrainsState, ship: { vx: number; vz: number }): TrainDockEvent {
+  if (!(s.t > 0) || !s.path) return { type: 'approachStart', train: s.train, car: s.car }
+  const p = toWorld(carFrame(st.trains[s.train]!, s.car), relAt(s.path, s.t))
+  s.prev = { x: p.x, z: p.z }; s.v = { vx: ship.vx, vz: ship.vz } // (the ship is put at p this tick: the next tick's velocity is measured from there)
+  return { type: 'approachStart', train: s.train, car: s.car, jumped: p }
+}
+
 /** Starts the approach at once (the hold is skipped; the screenshot hook): the path from the ship's pose now, or undefined when it is not clear. */
 export function beginApproach(s: TrainDockState, st: TrainsState, train: number, car: number, side: 1 | -1, ship: Pose & { vx: number; vz: number }, clearAt: (p: Pose) => boolean = () => true): TrainDockEvent | undefined {
   const path = planApproach(st, train, car, side, ship, clearAt)
   if (!path) return undefined
-  s.train = train; s.car = car; s.side = side; s.hold = 0; s.phase = 'approach'; s.path = path; s.t = 0; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.gap = sideGapFor(st, train, car)
-  return { type: 'approachStart', train, car }
+  s.train = train; s.car = car; s.side = side; s.hold = 0; s.phase = 'approach'; s.path = path; s.t = lastStart(path.T); s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.gap = sideGapFor(st, train, car)
+  return approachEvent(s, st, ship)
 }
 
 export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: TrainPose; events: TrainDockEvent[] } {
@@ -302,8 +312,8 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
         const path = planApproach(st, s.train, s.car, s.side, i.ship, clearAt) // fresh pose
         s.hold = 0
         if (!path) { ev.push({ type: 'planFail' }); s.latch = true; s.phase = 'prompt'; break }
-        s.phase = 'approach'; s.path = path; s.t = 0; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.gap = sideGapFor(st, s.train, s.car)
-        ev.push({ type: 'approachStart', train: s.train, car: s.car })
+        s.phase = 'approach'; s.path = path; s.t = lastStart(path.T); s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.gap = sideGapFor(st, s.train, s.car)
+        ev.push(approachEvent(s, st, i.ship))
       }
       break
     }

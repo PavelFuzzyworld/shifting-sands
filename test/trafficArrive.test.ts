@@ -8,7 +8,7 @@ import { right } from '../src/sim/axes.ts'
 import { fillSkiffs, stepSkiffs, type BigShip } from '../src/sim/skiffs.ts'
 import { alongsidePoint, newTrains, runnerDock, runnerPoses, stepTrains, RUNNER_HULL } from '../src/sim/trains.ts'
 import { makeTrainCtx } from '../src/sim/trainWorld.ts'
-import { berthClaims, hullColliders, spawnAt, spawnTraffic, stepTraffic, type Traffic, type TrafficCtx } from '../src/sim/traffic.ts'
+import { berthClaims, clearBerths, hullColliders, spawnAt, spawnTraffic, stepTraffic, type Traffic, type TrafficCtx } from '../src/sim/traffic.ts'
 import { setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -81,6 +81,28 @@ describe('Q368: arriving at a berth', () => {
 })
 
 describe('Q365: the player waiting in line', () => {
+  it('clearBerths (the line ran out of time): the ship lying in the dock and one coming in are moved off; the dock is then free', () => {
+    const r = w1.routes[4]!, tr = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd: 30 })
+    const b = spawnAt(w1.routes, { route: 4, leg: 'out', fromEnd: 0 }).ships[0]!; b.id = 1; b.along = 0; b.behaviour = 'berthed'; b.dock = 0; tr.ships.push(b)
+    expect([...berthClaims(tr, w1.routes, r.from)]).toEqual([0])
+    expect(clearBerths(tr, w1.routes, r.from, [0])).toBe(2)
+    expect(berthClaims(tr, w1.routes, r.from).size).toBe(0)
+    expect(tr.ships[0]!.behaviour).toBe('holding'); expect(b.behaviour).toBe('departing'); expect(b.along).toBeGreaterThanOrEqual(60)
+  })
+  it('clearBerths never stacks hulls (two ships coming in, one already holding at the hold point), keeps clear of the player, and the moved ships stay out of the claim while the player waits', () => {
+    setPads(w1.pads)
+    try {
+      const r = w1.routes[4]!, leg = r.back, tr = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd: 30 })
+      const b = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd: 50 }).ships[0]!; b.id = 1; tr.ships.push(b)
+      const c = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd: T.holdRange }).ships[0]!; c.id = 2; c.behaviour = 'holding'; tr.ships.push(c)
+      const [px, pz] = pointAt(leg, leg.length - T.holdRange - 26) // (the player right where the second spot would be)
+      clearBerths(tr, w1.routes, r.from, [0], { x: px, z: pz })
+      for (let i = 0; i < tr.ships.length; i++) for (let j = i + 1; j < tr.ships.length; j++) expect(Math.hypot(tr.ships[i]!.x - tr.ships[j]!.x, tr.ships[i]!.z - tr.ships[j]!.z), `ships ${i} ${j}`).toBeGreaterThanOrEqual(25)
+      for (const t of tr.ships) expect(Math.hypot(t.x - px, t.z - pz)).toBeGreaterThanOrEqual(19)
+      const ctx: TrafficCtx = { ...ctxAt(1, { x: px, z: pz }), playerDock: { village: r.from, berths: [0], queued: true } }
+      run(tr, ctx, 5, () => expect(berthClaims(tr, w1.routes, r.from).size).toBe(0))
+    } finally { setPads([]) }
+  })
   it('a ship already inside the hold range goes on to its berth ahead of a player waiting in line, and stops for a player docking (the plain reservation)', () => {
     setPads(w1.pads)
     try {

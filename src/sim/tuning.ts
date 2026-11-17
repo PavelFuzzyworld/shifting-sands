@@ -262,18 +262,18 @@ export const TUNING = {
   /** Homecoming (Q280, src/sim/stranded.ts; not in the tuning panel): a traveller is put ashore at their village's dock when the ship is within deliverRange m of it (at no more than the stranded pickupSpeed); the walk from the deck to the pier takes landSeconds; matsReserve floor mats are laid in every village for the people who come home (src/sim/village.ts). */
   rescue: { deliverRange: 25, landSeconds: 1.5, matsReserve: 2 },
   /** Auto-dock (Q302, forward-only since Q338; src/sim/autodock.ts, src/sim/dockFlow.ts; not in the tuning panel): a dock is offered within offerRange m of its moor point at no more than offerSpeed m/s; holding Interact for holdSeconds starts the docking. The autopilot sails a Dubins curve (turn radii turnRadii m, tried in order) to a lead-in pose turnOut m BEFORE the moor on the dock's lane (either end: the shorter clear one), facing along it, and drives straight on to the moor at inSpeed (accel inAccel); curves cruise at `cruise` m/s with accel / decel m/s^2. Undocking drives straight on along the lane leadOut m (shortened to the clear part, at least leadOutMin) and hands control back at outSpeed m/s. Where no curve fits, the back-off fallback first drives backOffs m straight along the ship's own heading (either way, at backSpeed / backAccel), pauses turnPause s, then docks. A path is at most maxPath m, every hull circle keeps `clearance` m from every static collider (sampled every `sample` m); a ship in the way makes the autopilot stop (it looks yieldAhead m ahead) and after yieldTimeout s of it the scene is skipped to its end. A ship already within instantDist m / instantAngle rad of the moor pose docks at once; one on the lane before the moor (within laneTol m across, laneAngle rad of facing along it, at most the last turnOut m) drives straight on without a curve. bars = the letterbox height (share of the screen height), barSeconds = its slide time, camBlend = the cinematic camera's smoothing time constant (s). */
+  /** Every cinematic's length (Pavel, 2026-11-16/17: "shorten the docking sequence to 4.5 seconds by only showing the last 4.5 seconds"; "a maximum cinematic time that forces the game forward and shows just the 'last X seconds' of the action"). A manoeuvre (docking, undocking, coming alongside a train) shows only its last `last` seconds: it starts with the ship jumped there under a camera cut (a declared relocation). No cinematic runs longer than `max` seconds: then it is forced to its end like Skip (a docking blocked by a ship, a homecoming of several people, a long dock build; waiting in line: the dock is cleared and the ship docks). */
+  cine: { last: 4.5, max: 8 },
   dock: {
     offerRange: 50, offerSpeed: 4, holdSeconds: 2,
-    /** The docking scene shows at most this many seconds: a longer manoeuvre starts with the ship jumped (a camera cut) to where this much of it is left (Pavel, 2026-11-16). */
-    sceneSeconds: 4.5,
-    /** Q365, getting in line at a dock in use: the world runs queueSpeed x as fast while the ship waits (but the extra ticks stop after queueBudgetMs of an update, a slow phone runs slower; Skip: at least queueSpeed x, then on up to queueSkipMs of an update), and after queueMax world seconds without the dock coming free the player gets the ship back. */
+    /** Q365, getting in line at a dock in use: the world runs queueSpeed x as fast while the ship waits (but the extra ticks stop after queueBudgetMs of an update, a slow phone runs slower; Skip: at least queueSpeed x, then on up to queueSkipMs of an update). After TUNING.cine.max real seconds in line the dock is cleared (the ships there moved off, src/sim/traffic.ts clearBerths) and the ship docks; queueMax world seconds is only the last guard (the player gets the ship back). */
     queueSpeed: 8, queueBudgetMs: 8, queueSkipMs: 12, queueMax: 240,
     turnRadii: [10, 13, 16] as number[], turnOut: [26, 32, 38] as number[],
     cruise: 5, accel: 1.5, decel: 1.2,
     inSpeed: 2.5, inAccel: 0.8, backSpeed: 3.5, backAccel: 1.2, turnPause: 0.8,
     leadOut: 40, leadOutMin: 20, outSpeed: 4,
     backOffs: [3, 6, 9, 12, 16, 20, 26] as number[], maxPath: 170, clearance: 0.6, sample: 0.5,
-    yieldAhead: 8, yieldTimeout: 12,
+    yieldAhead: 8, yieldTimeout: 4,
     instantDist: 2, instantAngle: 0.17, laneTol: 2, laneAngle: 0.35,
     bars: 0.11, barSeconds: 0.6, camBlend: 1.2,
   },

@@ -6,6 +6,7 @@
 // Pure: no engine, no DOM. src/main.ts runs one at a time: the letterbox, the controls off (Skip ends it), the camera's pivot glides to `focus` and back to the ship for the last
 // BACK seconds, the caption is the last line whose time has come. A scene never moves the ship: it only frames what the action does anyway (the walk, the landing).
 
+import { TUNING } from './tuning.ts'
 export type VignetteKind = 'board' | 'home' | 'shout' | 'timber'
 export interface VigLine { at: number; text: string }
 export interface Vignette {
@@ -31,7 +32,8 @@ export interface Vignette {
 export const BACK = 0.7
 
 export function newVignette(kind: VignetteKind, o: { length: number; focus: { x: number; z: number }; away?: { x: number; z: number }; distance: number; pitch: number; swing?: number; lines: VigLine[]; vi?: number }): Vignette {
-  return { kind, t: 0, length: o.length, focus: o.focus, ...(o.away ? { away: o.away } : {}), distance: o.distance, pitch: o.pitch, swing: o.swing ?? 0.6, lines: [...o.lines].sort((a, b) => a.at - b.at), bars: 0, vi: o.vi ?? -1 }
+  return { kind, t: 0, length: Math.min(TUNING.cine.max, o.length), // (TUNING.cine.max: no scene runs longer)
+     focus: o.focus, ...(o.away ? { away: o.away } : {}), distance: o.distance, pitch: o.pitch, swing: o.swing ?? 0.6, lines: [...o.lines].sort((a, b) => a.at - b.at), bars: 0, vi: o.vi ?? -1 }
 }
 
 /** Advances the scene; `skip` ends it at once. */

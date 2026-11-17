@@ -1,5 +1,6 @@
 // Q347 slice 2: the action scenes (vignette), the fireworks and the villagers who come out to meet.
 import { describe, expect, it } from 'vitest'
+import { TUNING } from '../src/sim/tuning.ts'
 import { BACK, newVignette, stepVignette, swingAt, vignetteBack, vignetteLine } from '../src/sim/vignette.ts'
 import { FW, fireworksActive, launchShow, newFireworks, sparkGlow, stepFireworks } from '../src/sim/fireworks.ts'
 import { agentPose, callOut, decodeAgents, encodeAgents, newWorldAgents, settleVillage } from '../src/sim/agents.ts'
@@ -91,5 +92,15 @@ describe('villagers come out (callOut)', () => {
 describe('scene text (placeholders, Q304)', () => {
   it('fills every placeholder', () => {
     for (const id of Object.keys(SCENE_TEXT) as (keyof typeof SCENE_TEXT)[]) expect(sceneText(id, { speaker: 'S', village: 'V', other: 'O', train: 'T', n: 2 }), id).not.toMatch(/[{}]/)
+  })
+})
+
+describe('TUNING.cine.max (Pavel, 2026-11-17)', () => {
+  it('no action scene runs longer than cine.max', () => {
+    const v = newVignette('home', { length: 30, focus: { x: 0, z: 0 }, distance: 30, pitch: 0.3, lines: [] })
+    expect(v.length).toBe(TUNING.cine.max)
+    let n = 0
+    while (!stepVignette(v, 1 / 60, false).done) n++
+    expect((n + 1) / 60).toBeCloseTo(TUNING.cine.max, 1)
   })
 })

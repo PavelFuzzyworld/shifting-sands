@@ -44,5 +44,11 @@ while (Date.now() - t0 < 180000) {
 }
 await page.waitForTimeout(800)
 await page.screenshot({ path: 'screenshots/line-4-end.png' })
+if (phase === 'docked') { // the leaving scene: only its last TUNING.cine.last seconds
+  await page.evaluate(() => window.__spike.undockNow())
+  const u0 = Date.now(), g0 = await page.evaluate(() => window.__spike.time().t)
+  await page.waitForFunction(() => window.__spike.dock().phase !== 'undocking', null, { timeout: 60000 }).catch(() => {})
+  console.log('undock', ((Date.now() - u0) / 1000).toFixed(1), 's real,', (await page.evaluate(() => window.__spike.time().t) - g0).toFixed(1), 's game, phase', await page.evaluate(() => window.__spike.dock().phase))
+}
 console.log('end', phase, errors.length ? `ERRORS: ${errors.join('; ')}` : 'no page errors')
 await browser.close(); await server.close()
