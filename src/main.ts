@@ -519,12 +519,18 @@ function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.
 let trainDiscsNow: TrainDisc[] = []
 /** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
 let runnersNow: ReturnType<typeof runnerPoses> = []
+/** The runners within the full-step range of the player (the same array every tick), and the circles of the vessels near the player for the runners (Q368 review: no per-tick rebuild from every trader in the world). */
+const runnersNear: ReturnType<typeof runnerPoses> = []
+const vesselCircles: Collider[] = []
+const playerCircle: Collider = { x: 0, z: 0, r: 5, kind: 'ship', vx: 0, vz: 0 }
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
   if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState)) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
   trainDiscsNow = dt > 0 && trainsState ? trainDiscs(trainsState, sim.x, sim.z, T.fullRange + 150) : [] // (Q332: the trade ships and the skiffs steer round the train cars and are pushed out of them; +150 m: a ship stepped in full at the edge looks about 130 m out)
   runnersNow = trainsState ? runnerPoses(trainsState) : []
-  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined, runners: runnersNow, trains: trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && kinematic(dock) && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot) } : undefined }, 1 / 60)
+  runnersNear.length = 0
+  for (const r of runnersNow) if (Math.hypot(r.x - sim.x, r.z - sim.z) <= T.fullRange + 150) runnersNear.push(r)
+  if (dt > 0) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && kinematic(dock) && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot) } : undefined }, 1 / 60)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) stepSkiffs(skiffs, skiffCtx(), 1 / 60)
   const near: Collider[] = []
@@ -536,7 +542,13 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   if (skiffsOn) near.push(...skiffColliders(skiffs, sim.x, sim.z, dt > 0))
   if (trainsState) trainColliders(trainsState, sim.x, sim.z, near, dt > 0) // the trains are solid for the ship (moving circles per car; they never yield)
   const runners = runnersNow
-  if (trainCtx) trainCtx.ships = [...traffic.ships.flatMap((t) => hullColliders(t, t.hull)), ...(skiffsOn ? skiffs.skiffs.flatMap((k) => hullColliders(k, k.hull)) : []), { x: sim.x, z: sim.z, r: 5, kind: 'ship' as const, vx: sim.vx, vz: sim.vz }] // (Q368: the runners steer round every other vessel)
+  if (trainCtx) { // (Q368: the runners steer round the vessels within the full-step range of the player, and the player's own hull)
+    vesselCircles.length = 0
+    for (const t of traffic.ships) if (Math.hypot(t.x - sim.x, t.z - sim.z) <= T.fullRange + 150) vesselCircles.push(...hullColliders(t, t.hull))
+    if (skiffsOn) for (const k of skiffs.skiffs) vesselCircles.push(...hullColliders(k, k.hull))
+    playerCircle.x = sim.x; playerCircle.z = sim.z; playerCircle.vx = sim.vx; playerCircle.vz = sim.vz
+    trainCtx.ships = vesselCircles; trainCtx.player = playerCircle
+  }
   for (const r of runners) if (Math.hypot(r.x - sim.x, r.z - sim.z) < T.collideRange) near.push(...hullColliders(r, RUNNER_HULL, dt > 0)) // the runners are ships like the skiffs: solid, with their velocity
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
   fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
@@ -1290,8 +1302,8 @@ function updateGhost(dt = 1 / 60): void {
 }
 /** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
 function skiffCtx(): SkiffCtx {
-  const bigShips: BigShip[] = traffic.ships.map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up)
-  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNow }
+  const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed' || Math.hypot(t.x - sim.x, t.z - sim.z) <= 300).map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up)
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear }
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)

@@ -23,6 +23,8 @@ export interface TrainCtx {
   covered?: [number, number, number, number][]
   /** Q368: the circles of the vessels (traders, skiffs, the player's hull; the caller sets it every tick): a RUNNER steers round and is pushed out of them (`solidsAround` with `vessels`). The trains never see them: they never yield. Omitted: none. */
   ships?: readonly Collider[]
+  /** The player's hull as one circle (Q368 review): kept apart from `ships` because a runner in the last 12 m of its pier lane passes it. Omitted: none. */
+  player?: Collider
 }
 
 /** Metres of extra room asked of the open-water grid (`isOpen`'s `slack`). */

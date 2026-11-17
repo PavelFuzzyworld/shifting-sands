@@ -231,12 +231,14 @@ export function spawnAt(routes: readonly Route[], spec: SpawnSpec): Traffic {
 export const berthedAt = (tr: Traffic, routes: readonly Route[], vi: number): boolean =>
   tr.ships.some((t) => t.behaviour === 'berthed' && t.dock === 0 && routes[t.route]?.kind === 'trade' && originOf(routes[t.route]!, t.leg) === vi)
 
-/** The dock slots of village `vi` a trade ship holds or is about to hold (Q302: the auto-dock offer never takes a dock whose trade berth crosses its lane while one of these is taken): a ship lying there, one still leaving it (within 60 m of the leg's start) and one arriving with less than `near` m of its leg left (its `dock`; Q368: by default the hold range plus 6 m, the ships that hold farther out leave the player's dock free, they wait for it anyway). A holding ship has no slot yet and counts for none. */
+/** The dock slots of village `vi` a trade ship holds or is about to hold (Q302: the auto-dock offer never takes a dock whose trade berth crosses its lane while one of these is taken): a ship lying there, one still leaving it (within 60 m of the leg's start) and one arriving with less than `near` m of its leg left (its `dock`; Q368: by default the hold range plus 6 m, the ships that hold farther out leave the player's dock free, they wait for it anyway). A ship holding at the hold point has no slot yet and counts for none; one holding inside it (the berth was taken after it came in) does. */
 export function berthClaims(tr: Traffic, routes: readonly Route[], vi: number, near = TUNING.traffic.holdRange + 6): Set<number> {
   const out = new Set<number>()
   for (const t of tr.ships) {
     const r = routes[t.route]
-    if (!r || r.kind !== 'trade' || t.behaviour === 'holding') continue
+    if (!r || r.kind !== 'trade') continue
+    // (Q368 review: a ship holding at the hold point, 80 m out, has no slot yet and counts for none; one that holds INSIDE the hold range (the berth was taken after it came in) keeps dock 0 and stands in the approach lane: it counts)
+    if (t.behaviour === 'holding' && !(destOf(r, t.leg) === vi && legOf(r, t.leg).length - t.along < TUNING.traffic.holdRange - 3)) continue
     if (t.behaviour === 'berthed') { if (originOf(r, t.leg) === vi) out.add(t.dock); continue }
     if (originOf(r, t.leg) === vi && t.along < 60) out.add(t.dock)
     else if (destOf(r, t.leg) === vi && legOf(r, t.leg).length - t.along < near) out.add(t.dock)
@@ -298,6 +300,7 @@ function pickDock(t: Trader, ships: readonly Trader[], routes: readonly Route[],
 }
 /** A ship that is bound for a dock slot reserves it against ships that arrive up to this many metres (of leg left) behind it. */
 const SLOT_NEAR = 40
+// (With the one trade slot there is no higher slot to overtake into: the protection against two ships arriving at once is the inner hold (stepOne: a ship inside the hold range whose berth is taken stops where it is); the margin above only matters when the routes get per-dock legs, Q338 phase 5.)
 
 /** Is every dock `t` could use in the village it is sailing to taken (so it must hold)? */
 const berthTaken = (t: Trader, ships: readonly Trader[], routes: readonly Route[], ctx: TrafficCtx): boolean => pickDock(t, ships, routes, ctx) === undefined
@@ -328,12 +331,13 @@ function decide(t: Trader, ctx: TrafficCtx, ships: readonly Trader[], desired: n
   const trainFrom = threats.length
   if (full) for (const d of ctx.trains ?? []) if (Math.hypot(d.x - t.x, d.z - t.z) < R + myReach + d.r + Math.hypot(d.vx, d.vz) * SAMPLES[SAMPLES.length - 1]!) threats.push({ ...d, r: d.r + T.trainClearance }) // (Q332: a train car is a ship that never gives way; it is fast, so it is looked for as far as it goes in the look-ahead, and given room)
   const trainTo = threats.length
-  if (full) for (const list of [ctx.skiffs, ctx.runners]) for (const k of list ?? []) { // skiffs are small but a trader must not run one down; nor a runner (Q368)
+  const small = (list: TrafficCtx['skiffs']): void => { for (const k of list ?? []) { // skiffs are small but a trader must not run one down; nor a runner (Q368)
     const kh = HULLS[k.hull]
     if (Math.hypot(k.x - t.x, k.z - t.z) >= R + myReach + reachOf(kh)) continue
     const [kfx, kfz] = forward(k.heading)
     for (const c of kh.circles) threats.push({ x: k.x + kfx * c.off, z: k.z + kfz * c.off, vx: k.vx, vz: k.vz, r: c.r })
-  }
+  } }
+  if (full) { small(ctx.skiffs); small(ctx.runners) }
   { // Q332: brake for a train only when sailing on would meet it and standing still would not (or later): a car coming at the side, the stern or the bow is met whatever the ship does, and stopping would hold it in the train's path (the steering's hitT, which sees the trains too, picks the way out then)
     const cars = threats.slice(trainFrom, trainTo), go = trainHit(t, own, v, cars), stay = go < Infinity ? trainHit(t, own, 0, cars) : Infinity
     t.trainHitT = go < stay ? go : Infinity
@@ -406,13 +410,16 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
   const remaining = stop - t.along
   const [gx, gz] = pointAt(leg, Math.min(len, t.along + T.lookBase + T.lookSpeed * Math.max(0, t.speed)))
   t.guideX = gx; t.guideZ = gz
-  const desired = headingOf(gx - t.x, gz - t.z)
+  let desired = headingOf(gx - t.x, gz - t.z)
   // Arrived: at the end of the leg, within a metre or two of the berth point. It stops where it is (no snapping: the next leg's pursuit takes it from there), waits, and leaves on the other leg.
   const [ex, ez] = pointAt(leg, stop)
   const toStop = Math.hypot(ex - t.x, ez - t.z)
-  t.arriveT = remaining < 1 ? t.arriveT + dt : 0
-  // Q368: a ship that has crawled in the last metre for arriveGrace seconds without getting within 2.5 m (it came in turned or off to one side: the guide point is clamped to the leg's end, so it turns at a crawl and the look-ahead then sees the quay or a neighbour) berths where it stands, if that is within arriveSlack m of the stop.
-  if (remaining < 1 && (toStop < 2.5 || (t.dock > 0 && Math.abs(t.speed) < 1) || (t.arriveT >= T.arriveGrace && toStop < T.arriveSlack))) { // (a farther slot lies where the leg starts to bend away from the line: a crawling ship counts as arrived at its stop, wherever it drifted)
+  if (remaining < 1) t.arriveT += dt
+  else if (remaining > 4) t.arriveT = 0 // (hysteresis: a ship that rocks between 0.9 and 1.1 m of leg left keeps its time)
+  // Q368: a ship that has crawled in the last metre for arriveGrace seconds without getting within 2.5 m (it came in turned or off to one side: the guide point is clamped to the leg's end, so it turns at a crawl and the look-ahead then sees the quay or a neighbour) berths where it stands, if that is within arriveSlack m of the stop and it lies within arriveTurn rad of the berth's heading (it keeps turning at a crawl until it does).
+  const berthH = headingOf(...directionAt(leg, len)), settle = remaining < 1 && t.arriveT >= T.arriveGrace && toStop < T.arriveSlack // (Q368: the ship has crawled in the last metre for arriveGrace s: it now turns on the spot to the berth's heading and berths there, within arriveTurn of it, or after 4 x arriveGrace whatever its heading)
+  if (settle) desired = berthH
+  if (remaining < 1 && ((toStop < 2.5 || (t.dock > 0 && Math.abs(t.speed) < 1) || settle)) && (Math.abs(wrapAngle(t.heading - berthH)) < T.arriveTurn || t.arriveT >= 4 * T.arriveGrace)) { // (a farther slot lies where the leg starts to bend away from the line: a crawling ship counts as arrived at its stop, wherever it drifted)
     const here = destOf(r, t.leg)
     t.leg = t.leg === 'out' ? 'back' : 'out'
     t.behaviour = 'berthed'; t.timer = waitAt(r, here); t.along = t.stuckAlong = 0; t.speed = 0; t.vx = t.vz = 0; t.yawRate = 0; t.stuckT = 0; t.arriveT = 0
@@ -422,13 +429,13 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
   else t.chosen = wrapAngle(desired + t.turnK * STEP) // between decisions the same step round the (moving) guide direction
   // The speed wanted: cruise, eased over the last `ease` metres (from cruise: constant braking), held 80 m out while the berth is taken, slowed for what is ahead.
   const a = easeAccel(hull)
-  const toGo = remaining < 1 ? Math.max(remaining, toStop) : remaining // (Q368: a ship that ended up beside the stop, or past it, with the leg's end nearest, still has the way to the stop to go: it does not crawl 24 m sideways at 0.3 m/s)
+  const toGo = remaining < 1 && toStop >= T.arriveSlack ? toStop : remaining // (Q368: a ship that ended up beside the stop, or past it, with the leg's end nearest, still has the way to the stop to go: it does not crawl 24 m sideways at 0.3 m/s)
   let v0 = Math.min(hull.speed, Math.sqrt(2 * a * Math.max(0, toGo - 0.3)) + 0.3), holding = false
   const hold = len - T.holdRange
   if (t.along < hold + 6 && berthTaken(t, tr.ships, ctx.routes, ctx)) {
     v0 = Math.min(v0, Math.sqrt(2 * a * Math.max(0, hold - t.along)))
     holding = t.along > hold - 3 && v0 < 0.3
-  } else if (t.along >= hold + 6 && berthTaken(t, tr.ships, ctx.routes, ctx)) { // Q368: the berth was taken after the ship came inside the hold range (another ship berthed first, or the player's dock): it stops where it is instead of driving into the occupied berth, and counts as holding (a berthed ship then leaves sooner)
+  } else if (t.along >= hold + 6 && t.along > 20 && berthTaken(t, tr.ships, ctx.routes, ctx)) { // Q368: the berth was taken after the ship came inside the hold range (another ship berthed first, or the player's dock): it stops where it is instead of driving into the occupied berth, and counts as holding (a berthed ship then leaves sooner)
     v0 = 0; holding = true
   }
   { // slow for a tight bend just ahead (the route may turn 90 degrees in a few metres, the hull cannot): the heading change over the next 16 m must fit the yaw rate with some to spare
@@ -436,6 +443,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
     const bend = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz))
     if (bend > 0.05) v0 = Math.min(v0, Math.max(2.5, 0.7 * hull.maxYawRate * 16 / bend))
   }
+  if (settle) v0 = 0
   const planned = v0 // (what the route alone asks for: a crawl into the berth or a hold is not a jam)
   if (t.hitT < Infinity) v0 *= clamp((t.hitT - SAMPLES[0]!) / 2, 0, 1)
   if (full && (t.trainHitT ?? Infinity) < Infinity) v0 *= clamp((t.trainHitT! - SAMPLES[0]!) / 2, 0, 1) // (Q332: a train crossing ahead: wait for it)
@@ -454,7 +462,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
   t.vx = fx * t.speed; t.vz = fz * t.speed
   if (full) { pushOutOfTrains(t, ctx.trains); pushOutOfSmall(t, ctx.skiffs, ctx.runners); pushOut(t) } // (the static solids last: a car never leaves a ship inside a rock)
   // Stuck: too little progress along the leg for too long (not while holding or backing out): back out; after several failures far from the player, jump ahead.
-  if (holding || (planned < 1 && remaining >= 1 && t.behaviour !== 'recovering')) { t.behaviour = holding ? 'holding' : 'arriving'; t.stuckT = 0; t.stuckAlong = t.along } // (Q368: a crawl in the last metre does not reset the stuck timer any more: no progress there still reaches the recovery)
+  if (holding || settle || (planned < 1 && remaining >= 1 && t.behaviour !== 'recovering')) { t.behaviour = holding ? 'holding' : 'arriving'; t.stuckT = 0; t.stuckAlong = t.along } // (Q368: a crawl in the last metre does not reset the stuck timer any more: no progress there still reaches the recovery)
   else if (full && (t.trainHitT ?? Infinity) < Infinity && t.behaviour !== 'recovering') { t.stuckT = 0; t.stuckAlong = t.along } // (Q332: waiting for a train to pass is not being stuck: no reversing, no jump ahead)
   else {
     if (t.behaviour !== 'recovering') t.behaviour = remaining < T.holdRange ? 'arriving' : t.along < 2 * hull.ease && t.speed < hull.speed - 0.5 ? 'departing' : 'cruising'
@@ -524,8 +532,12 @@ function pushOutOfTrains(t: Trader, discs: TrafficCtx['trains']): void {
 /** Q368: a trader whose hull touches a skiff or a runner is pushed half the overlap out of a skiff (its own step pushes the rest) and all of it out of a runner (a runner lies still at its pier), and loses the speed it had into it. */
 function pushOutOfSmall(t: Trader, skiffs: TrafficCtx['skiffs'], runners: TrafficCtx['runners']): void {
   if (!skiffs?.length && !runners?.length) return
+  pushOutOfList(t, skiffs, 0.5)
+  pushOutOfList(t, runners, 1) // (a runner lies still at its pier and is never pushed by a trader: the trader gives way all the way)
+}
+function pushOutOfList(t: Trader, list: TrafficCtx['skiffs'], share: number): void {
   const circles = hullOf(t).circles, reach = reachOf(hullOf(t))
-  for (const [list, share] of [[skiffs, 0.5], [runners, 1]] as const) // (a runner lies still at its pier and is never pushed by a trader: the trader gives way all the way)
+  {
     for (const k of list ?? []) {
       const kh = HULLS[k.hull], kr = reachOf(kh)
       if (Math.abs(k.x - t.x) > reach + kr || Math.abs(k.z - t.z) > reach + kr) continue
@@ -542,11 +554,13 @@ function pushOutOfSmall(t: Trader, skiffs: TrafficCtx['skiffs'], runners: Traffi
             t.x += nx * (need - dist) * share; t.z += nz * (need - dist) * share
             if ((t.vx - k.vx) * nx + (t.vz - k.vz) * nz < 0) { t.speed *= 0.5; t.vx *= 0.5; t.vz *= 0.5 }
             moved = true
+            break
           }
         }
         if (!moved) break
       }
     }
+  }
 }
 
 /** Is `t` coming in to a dock slot above the one `o` lies in, in the same village (so the two lie nose to tail on the berth line)? */

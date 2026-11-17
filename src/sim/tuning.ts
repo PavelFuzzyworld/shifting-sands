@@ -234,10 +234,12 @@ export const TUNING = {
     clearance: 1.2,
     /** Q332: the trade ships and the skiffs keep this many extra metres from a train car (it never gives way and passes at 14 m/s), and look for cars as far out as a car travels in the 4 s look-ahead. */
     trainClearance: 3,
-    /** Stuck: less than stuckGain metres of progress in stuckTime seconds starts a recovery (reversing for recoverTime s); after recoverTries failures a ship farther than viewRange from the player jumps teleport m along its leg. */
     /** Q368: a ship with less than a metre of its leg left that has not got within 2.5 m of its stop after arriveGrace seconds berths where it stands when that is within arriveSlack m of the stop. */
     arriveGrace: 6,
     arriveSlack: 8,
+    /** Q368: that timeout berths it only when its heading is within this many rad of the berth's heading (till then it keeps turning at a crawl). */
+    arriveTurn: 0.6,
+    /** Stuck: less than stuckGain metres of progress in stuckTime seconds starts a recovery (reversing for recoverTime s); after recoverTries failures a ship farther than viewRange from the player jumps teleport m along its leg. */
     stuckGain: 3,
     stuckTime: 10,
     recoverTime: 4,

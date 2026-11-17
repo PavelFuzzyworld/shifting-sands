@@ -596,6 +596,7 @@ function book(st: TrainsState, ctx: TrainCtx, r: Runner, dock: { x: number; z: n
 
 function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void {
   const K = TUNING.trains, dock = runnerDock(ctx.seed, r.vi)
+  VESSELS = r.ph !== 3; GHOST_PLAYER = false // (alongside a train, phase 3, the runner is placed by the choreography: no vessel shoves it off its place; on its pier lane with the player parked within 15 m of the pier, phase 4, it passes the player's hull: a player parked there must not keep it from its pier for ever)
   switch (r.ph) {
     case 0: {
       r.v = 0; r.x = dock.x; r.z = dock.z; r.heading = dock.heading
@@ -649,6 +650,7 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
       // The lane is a FUNNEL (Q316 fix: a strict 3 m lane made a fast boat that overshot the entry circle it for good): wide at the entry, 3 m at its pier.
       const wide = ln.out > 14 ? 3 + 0.3 * ln.out : 3
       if (ln.out > 0 && ln.out <= K.runnerLane + 12 && Math.abs(ln.across) < wide) { // on the lane: aim 8 m nearer the dock; the last 12 m straight in (the piers are beside it)
+        GHOST_PLAYER = !!ctx.player && Math.hypot(ctx.player.x - dock.x, ctx.player.z - dock.z) < 15 // (a player parked at its pier: it comes in through the player's hull, the player's own collision shoves the player aside)
         const o = Math.max(ln.out - 8, 0), ax = dock.x + V.harbor[0] * o, az = dock.z + V.harbor[1] * o
         sail(ctx, r, dt, ax, az, handling(r, cap, ax, az), ln.out > 12 && r.t <= K.runnerHomeTimeout)
       } else {
@@ -721,9 +723,13 @@ function escape(ctx: TrainCtx, r: Runner, dt: number, n: Nav): void {
 }
 
 /** Q368: what a runner's hull can hit within `reach` m: the world's solids, the other vessels' circles (`ctx.ships`: traders, skiffs, the player) and the other runners that are not alongside a train (those are placed by the choreography). */
+let VESSELS = true, GHOST_PLAYER = false // (set by stepRunner for the runner being stepped)
 let RUNNERS: readonly Runner[] = [] // (the runners of the state being stepped: set by stepTrains)
 function runnerSolids(ctx: TrainCtx, r: Runner, reach: number): Collider[] {
-  const out = solidsAround(ctx, r.x, r.z, reach, undefined, true)
+  const out = solidsAround(ctx, r.x, r.z, reach, undefined, VESSELS)
+  if (!VESSELS) return out
+  const pl = ctx.player
+  if (pl && !GHOST_PLAYER && Math.abs(pl.x - r.x) <= reach + pl.r && Math.abs(pl.z - r.z) <= reach + pl.r) out.push(pl)
   for (const o of RUNNERS) if (o !== r && o.ph !== 3 && Math.abs(o.x - r.x) < reach + 6 && Math.abs(o.z - r.z) < reach + 6) out.push(...hullColliders({ x: o.x, z: o.z, heading: o.heading, vx: -Math.sin(o.heading) * o.v, vz: -Math.cos(o.heading) * o.v }, RUNNER_HULL))
   return out
 }
