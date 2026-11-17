@@ -1,6 +1,7 @@
 // The auto-dock state machine (Q302). Pure: no engine, no DOM; the game (src/main.ts) feeds it once per sim tick and applies the pose it returns.
 //   idle -> prompt (a dock is offered) -> holding (Interact held, 2 s) -> docking (cinematic, autopilot) -> docked (the village menu) -> undocking (cinematic) -> idle.
-// Releasing Interact while holding goes back to the prompt; the offer going away (too fast, out of range, the dock taken) cancels the hold. Skip jumps to the end of a
+//   Q365: a dock in use ('taken') can be held too: holding -> waiting (in line: a letterboxed time-lapse, the game runs the world faster) -> docking once the dock is free.
+// Releasing Interact while holding goes back to the prompt; the offer going away (too fast, out of range) cancels the hold (a dock that is taken meanwhile turns the hold into getting in line, Q365). Skip jumps to the end of a
 // cinematic (a declared relocation). A scene change, Reset everything or a teleport calls `abortDock` (idle at once, the pose untouched). From docking start until the
 // undocking ends the ship is kinematic: the game does not run the ship physics, it writes the pose this returns.
 import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type DockOffer, type DockPlan, type PathRun, type PlanFail, type Pose } from './autodock.ts'
@@ -9,7 +10,7 @@ import type { MenuRow } from './uiKit.ts'
 import type { TrainOfferState } from './trainDock.ts'
 import { firstEnabled, moveSel, type VillageRow } from './villageMenu.ts'
 
-export type DockPhase = 'idle' | 'prompt' | 'holding' | 'docking' | 'docked' | 'undocking'
+export type DockPhase = 'idle' | 'prompt' | 'holding' | 'waiting' | 'docking' | 'docked' | 'undocking'
 export interface DockState {
   phase: DockPhase
   /** The offered / chosen dock (valid from 'prompt' on; -1 in idle). */
@@ -17,6 +18,8 @@ export interface DockState {
   slot: number
   /** Seconds Interact has been held (holding). */
   hold: number
+  /** Q365: world seconds spent in line (waiting). */
+  wait: number
   /** A failed start needs the button released before another try (and so does the first moment after an undock). */
   latch: boolean
   frame?: DockFrame
@@ -26,7 +29,7 @@ export interface DockState {
   bars: number
   menu: { sel: number }
 }
-export const newDock = (): DockState => ({ phase: 'idle', vi: -1, slot: -1, hold: 0, latch: false, bars: 0, menu: { sel: 0 } })
+export const newDock = (): DockState => ({ phase: 'idle', vi: -1, slot: -1, hold: 0, wait: 0, latch: false, bars: 0, menu: { sel: 0 } })
 
 export interface DockInput {
   offer: DockOffer | undefined
@@ -44,6 +47,10 @@ export interface DockInput {
   blocked: boolean
   ship: { x: number; z: number; heading: number; speed: number }
   dt: number
+  /** Q365, waiting only: is the chosen dock free now (no trader berthed in its blocking berths, leaving them or coming in; the ones holding for it give way)? Omitted: no. */
+  free?: boolean
+  /** Q365, waiting only: the world seconds that passed this tick (the time-lapse runs the world faster than `dt`). Omitted: `dt`. */
+  worldDt?: number
 }
 /** What the player did on a hub menu this tick: moved the selection, chose (select), went back (= to the Undock row), or tapped / clicked row `pick`. */
 export interface MenuInput { move: -1 | 0 | 1; select: boolean; back: boolean; pick?: number }
@@ -71,14 +78,15 @@ export type DockEvent =
   | { type: 'dockStart'; vi: number; slot: number; jumped?: Pose } | { type: 'docked'; vi: number; slot: number }
   | { type: 'row'; row: VillageRow['id'] } | { type: 'refused'; row: VillageRow['id'] } | { type: 'undockStart' } | { type: 'undocked'; vx: number; vz: number }
   | { type: 'skipped' } | { type: 'yieldTimeout' }
+  | { type: 'queueStart'; vi: number; slot: number } | { type: 'queueGiveUp' }
 export interface DockPose { x: number; z: number; heading: number; vx: number; vz: number }
 
 export const kinematic = (s: DockState): boolean => s.phase === 'docking' || s.phase === 'docked' || s.phase === 'undocking'
-export const cinematic = (s: DockState): boolean => s.phase === 'docking' || s.phase === 'undocking'
+export const cinematic = (s: DockState): boolean => s.phase === 'docking' || s.phase === 'undocking' || s.phase === 'waiting' // (Q365: waiting in line is a letterboxed time-lapse; the ship is NOT kinematic then, it brakes to a stop)
 
 /** Any phase -> idle at once: bars 0, plan and run cleared, the ship stays where it is. */
 export function abortDock(s: DockState): void {
-  s.phase = 'idle'; s.vi = s.slot = -1; s.hold = 0; s.latch = false; s.frame = undefined; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = 0
+  s.phase = 'idle'; s.vi = s.slot = -1; s.hold = 0; s.wait = 0; s.latch = false; s.frame = undefined; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = 0
 }
 
 /** The pose to save: docking / docked = the moor, undocking = the lead-out point (both still); otherwise the sim pose (the caller then saves the real velocity). */
@@ -132,23 +140,35 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
         const p = i.plan()
         if (typeof p === 'string') { ev.push({ type: 'planFail', why: p }); s.latch = true }
         else { s.phase = 'holding'; s.hold = 0; ev.push({ type: 'holdStart' }) }
-      }
+      } else if (i.holdDown && canQueue(i.offer, i.ship.speed) && !i.busy && !s.latch) { s.phase = 'holding'; s.hold = 0; ev.push({ type: 'holdStart' }) } // Q365: hold to get in line (no plan yet: the way in is planned when the dock is free)
       break
     }
     case 'holding': {
       const o = i.offer
-      if (!o || o.vi !== s.vi || o.slot !== s.slot || o.state !== 'ok' || !i.holdDown) {
+      if (!o || o.vi !== s.vi || o.slot !== s.slot || !(o.state === 'ok' || (canQueue(o, i.ship.speed) && !i.busy)) || !i.holdDown) {
         ev.push({ type: 'holdCancel' }); s.hold = 0
         if (o) { s.phase = 'prompt'; s.vi = o.vi; s.slot = o.slot } else { s.phase = 'idle'; s.vi = s.slot = -1 }
         break
       }
       s.hold += i.dt
+      if (s.hold >= D.holdSeconds && o.state === 'taken') { s.hold = 0; s.wait = 0; s.phase = 'waiting'; ev.push({ type: 'queueStart', vi: s.vi, slot: s.slot }); break } // Q365: in line
       if (s.hold >= D.holdSeconds) {
         const p = i.plan() // fresh pose
         s.hold = 0
         if (typeof p === 'string') { ev.push({ type: 'planFail', why: p }); s.latch = true; s.phase = 'prompt' }
         else ev.push(startDocking(s, s.vi, s.slot, p, i.ship.speed))
       }
+      break
+    }
+    case 'waiting': { // Q365: in line until the dock is free, then the normal docking (its plan made from where the ship stopped); a plan that fails waits on (a ship may lie in the way), and after queueMax world seconds the player gets the ship back
+      s.wait += i.worldDt ?? i.dt
+      s.hold = Math.max(0, s.hold - i.dt) // (the hold timer is reused: the next plan try after a failed one, a full plan is costly)
+      if (i.free && s.hold <= 0) {
+        const p = i.plan()
+        if (typeof p !== 'string') { ev.push(startDocking(s, s.vi, s.slot, p, i.ship.speed)); break }
+        s.hold = 0.5
+      }
+      if (s.wait >= D.queueMax) { s.phase = 'prompt'; s.wait = 0; s.latch = true; ev.push({ type: 'queueGiveUp' }) }
       break
     }
     case 'docking': {
@@ -184,6 +204,9 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
   s.bars = stepBars(s.bars, cinematic(s), i.dt)
   return pose ? { pose, events: ev } : { events: ev }
 }
+
+/** Q365: can the player get in line for this offer? A dock in use ('taken') while the ship is slow enough to dock. */
+export const canQueue = (o: { state: DockOfferState } | undefined, speed: number): boolean => o?.state === 'taken' && speed <= TUNING.dock.offerSpeed
 
 export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | { kind: 'shout'; state: 'ok' | 'tooFast' } | undefined
 /** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats a train alongside beats bringing a traveller home (each with its reasons: 'tooFast', 'match', ...). A dock that is only 'taken' (every dock in use) gives way to bringing a traveller home, which is what that tap is for; a dock that cannot be used now gives way to a train that CAN (and a train that cannot gives way to bringing a traveller home) (the ship matching a train's speed is far too fast for the dock anyway). */

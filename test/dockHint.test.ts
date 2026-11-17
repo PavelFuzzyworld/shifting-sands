@@ -38,13 +38,15 @@ describe('the dock hint (Pavel 2026-11-15: say why, never a false hold to dock)'
     for (const id of Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]) expect(dockText(id, { village: 'X', n: 1, count: 1 }).length).toBeGreaterThan(5)
     expect(dockText('tooFast')).toBe('Slow down to dock')
   })
-  it('availability: busy beats the path, tooFast / taken stay, a missing path becomes noPath', () => {
+  it('availability: busy beats the path, tooFast stays, a missing path becomes noPath (for a taken dock too: Q365, getting in line needs a way in)', () => {
     expect(applyAvailability(okOffer, true, () => true)?.state).toBe('busy')
     expect(applyAvailability(okOffer, false, () => false)?.state).toBe('noPath')
     expect(applyAvailability(okOffer, false, () => true)).toBe(okOffer)
     const slow = { ...okOffer, state: 'tooFast' as const }
     expect(applyAvailability(slow, true, () => false)).toBe(slow)
-    expect(applyAvailability({ ...okOffer, state: 'taken' }, false, () => false)?.state).toBe('taken')
+    expect(applyAvailability({ ...okOffer, state: 'taken' }, false, () => false)?.state).toBe('noPath')
+    expect(applyAvailability({ ...okOffer, state: 'taken' }, true, () => true)?.state).toBe('busy')
+    expect(applyAvailability({ ...okOffer, state: 'taken' }, false, () => true)?.state).toBe('taken')
     expect(applyAvailability(undefined, false, () => false)).toBeUndefined()
   })
   it('the feasibility cache recomputes only after a move > 1 m, a turn > 5 degrees, a new dock or 0.5 s', () => {
@@ -65,7 +67,7 @@ describe('the dock hint (Pavel 2026-11-15: say why, never a false hold to dock)'
 })
 
 describe('no hold while the dock cannot be used', () => {
-  for (const state of ['tooFast', 'busy', 'noPath', 'taken'] as const) {
+  for (const state of ['tooFast', 'busy', 'noPath'] as const) { // ('taken' starts a hold to get in line since Q365: test/dockFlow.test.ts)
     it(`state ${state}: holding Interact starts nothing and plans nothing`, () => {
       const s = newDock(); let planned = 0
       for (let i = 0; i < 300; i++) {

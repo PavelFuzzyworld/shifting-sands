@@ -91,7 +91,7 @@ export interface TrafficCtx {
   /** How many dock slots each village has built (village index -> 0..DOCK_SLOTS; village.ts `Village.dockLevel`). Omitted: every village has all of them. At 0 no trade ship can berth there: it holds. */
   dockLevel?: (village: number) => number
   /** The player is docking, docked or undocking (Q302, src/sim/dockFlow.ts) at village `village`: the trade berths in `berths` (autodock.ts `blockingBerths`: the ones whose ships would lie across the player's lane) count as held, so a trader bound there takes a slot above them, or holds. Omitted: nobody claims anything. */
-  playerDock?: { village: number; berths: readonly number[] }
+  playerDock?: { village: number; berths: readonly number[]; queued?: boolean }
 }
 
 /** The ground-following part: y is the ship's own height (keel sunk like the player's), pitch (nose up positive) and roll (right side down positive) in radians. */
@@ -278,7 +278,7 @@ function highestClaim(t: Trader, ships: readonly Trader[], routes: readonly Rout
     if (o.behaviour === 'berthed') { if (originOf(ro, o.leg) === dest) m = Math.max(m, d); continue }
     if (destOf(ro, o.leg) === dest && legOf(ro, o.leg).length - o.along < mine) m = Math.max(m, d)
   }
-  if (r.kind === 'trade' && ctx.playerDock?.village === dest) for (const b of ctx.playerDock.berths) m = Math.max(m, b) // (the player is docked here, or on its way in: the trade berths that cross its lane are taken)
+  if (r.kind === 'trade' && ctx.playerDock?.village === dest && !(ctx.playerDock.queued && mine < TUNING.traffic.holdRange - 3)) for (const b of ctx.playerDock.berths) m = Math.max(m, b) // (Q365: a player waiting in line lets the ships already inside the hold range go first: they were in line before it, and stopped there they would stand in its lane) // (the player is docked here, or on its way in: the trade berths that cross its lane are taken)
   return m
 }
 

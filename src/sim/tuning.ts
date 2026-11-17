@@ -266,6 +266,8 @@ export const TUNING = {
     offerRange: 50, offerSpeed: 4, holdSeconds: 2,
     /** The docking scene shows at most this many seconds: a longer manoeuvre starts with the ship jumped (a camera cut) to where this much of it is left (Pavel, 2026-11-16). */
     sceneSeconds: 4.5,
+    /** Q365, getting in line at a dock in use: the world runs queueSpeed x as fast while the ship waits (but the extra ticks stop after queueBudgetMs of an update, a slow phone runs slower; Skip: at least queueSpeed x, then on up to queueSkipMs of an update), and after queueMax world seconds without the dock coming free the player gets the ship back. */
+    queueSpeed: 8, queueBudgetMs: 8, queueSkipMs: 12, queueMax: 240,
     turnRadii: [10, 13, 16] as number[], turnOut: [26, 32, 38] as number[],
     cruise: 5, accel: 1.5, decel: 1.2,
     inSpeed: 2.5, inAccel: 0.8, backSpeed: 3.5, backAccel: 1.2, turnPause: 0.8,

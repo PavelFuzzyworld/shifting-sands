@@ -32,9 +32,9 @@ export const canHoldTrain = (o: { state: TrainOfferState } | undefined): boolean
 /** Does the player see 'Hold to dock' (with the ring and the hold glyph)? Only for 'ok'. */
 export const canHoldDock = (o: Pick<DockOffer, 'state'> | undefined): boolean => o?.state === 'ok'
 
-/** The offer with the availability applied: 'ok' becomes 'busy' while a walk is going, then 'noPath' when `feasible(o)` says the autopilot has no way from here (`feasible` should be a stable function, cached: see `feasibleNow`). tooFast / taken stay as they are. */
+/** The offer with the availability applied: 'ok' (and 'taken', Q365: getting in line needs a way in too) becomes 'busy' while a walk is going, then 'noPath' when `feasible(o)` says the autopilot has no way from here (`feasible` should be a stable function, cached: see `feasibleNow`). tooFast stays as it is. */
 export function applyAvailability(o: DockOffer | undefined, busy: boolean, feasible: (o: DockOffer) => boolean): DockOffer | undefined {
-  if (!o || o.state !== 'ok') return o
+  if (!o || (o.state !== 'ok' && o.state !== 'taken')) return o
   if (busy) return { ...o, state: 'busy' }
   return feasible(o) ? o : { ...o, state: 'noPath' }
 }

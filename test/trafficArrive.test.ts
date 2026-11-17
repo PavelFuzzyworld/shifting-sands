@@ -80,6 +80,22 @@ describe('Q368: arriving at a berth', () => {
   })
 })
 
+describe('Q365: the player waiting in line', () => {
+  it('a ship already inside the hold range goes on to its berth ahead of a player waiting in line, and stops for a player docking (the plain reservation)', () => {
+    setPads(w1.pads)
+    try {
+      const r = w1.routes[4]!, berthed = (queued: boolean): boolean => {
+        const tr = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd: 40 }), ctx: TrafficCtx = { ...ctxAt(1), playerDock: { village: r.from, berths: [0], queued } }
+        let got = false
+        run(tr, ctx, 40, () => { got ||= tr.ships[0]!.behaviour === 'berthed' })
+        return got
+      }
+      expect(berthed(true), 'goes first').toBe(true)
+      expect(berthed(false), 'stops for a docking player').toBe(false)
+    } finally { setPads([]) }
+  })
+})
+
 describe('Q368 review: holders and runners', () => {
   it('berthClaims: a ship holding INSIDE the hold range (the berth was taken after it came in) still claims dock 0; one holding at the hold point, 80 m out, claims none', () => {
     const r = w1.routes[4]!, mk = (fromEnd: number): ReturnType<typeof spawnAt> => { const tr = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd }); tr.ships[0]!.behaviour = 'holding'; return tr }

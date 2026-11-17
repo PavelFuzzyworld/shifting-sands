@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dockFrame, lanePoint, planDocking, planEnd, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
-import { abortDock, cinematic, interactOffer, kinematic, menuStep, newDock, savePose, startUndock, stepBars, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
+import { abortDock, canQueue, cinematic, interactOffer, kinematic, menuStep, newDock, savePose, startUndock, stepBars, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { villageRows } from '../src/sim/villageMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -20,6 +20,45 @@ function until(s: DockState, phase: string, o: Partial<DockInput>, n = 20000): s
 }
 
 describe('dock flow', () => {
+  it('Q365: a dock in use can be held to get in line; waiting is a letterboxed, non-kinematic time-lapse that docks as soon as the dock is free', () => {
+    const taken = { ...offer, state: 'taken' as const }, s = newDock()
+    expect(canQueue(taken, 0)).toBe(true); expect(canQueue(taken, D.offerSpeed + 1)).toBe(false); expect(canQueue(offer, 0)).toBe(false)
+    stepDock(s, inp({ offer: taken }))
+    expect(stepDock(s, inp({ offer: taken, holdDown: true })).events).toEqual([{ type: 'holdStart' }])
+    const ev = until(s, 'waiting', { offer: taken, holdDown: true }, D.holdSeconds * 60 + 5)
+    expect(ev).toContain('queueStart'); expect(s.phase).toBe('waiting')
+    expect(cinematic(s)).toBe(true); expect(kinematic(s)).toBe(false)
+    for (let i = 0; i < 100; i++) stepDock(s, inp({ offer: undefined, free: false, worldDt: 8 / 60 }))
+    expect(s.phase).toBe('waiting'); expect(s.wait).toBeCloseTo(100 * 8 / 60, 3)
+    expect(stepDock(s, inp({ offer: undefined, free: true, plan: () => 'blocked' as const })).events).toEqual([]) // (a plan that fails waits on)
+    const ev2 = until(s, 'docking', { offer: undefined, free: true }, 60) // (the next try comes 0.5 s after the failed one)
+    expect(ev2).toEqual(['dockStart']); expect(s.phase).toBe('docking')
+  })
+  it('Q365: too fast for a line cancels its hold; a line that never frees gives the ship back after queueMax world seconds (latched)', () => {
+    const taken = { ...offer, state: 'taken' as const }, s = newDock()
+    stepDock(s, inp({ offer: taken })); stepDock(s, inp({ offer: taken, holdDown: true })); expect(s.phase).toBe('holding')
+    expect(stepDock(s, inp({ offer: taken, holdDown: true, ship: { ...shipOut, speed: D.offerSpeed + 1 } })).events).toEqual([{ type: 'holdCancel' }])
+    const w = newDock(); stepDock(w, inp({ offer: taken })); stepDock(w, inp({ offer: taken, holdDown: true })); until(w, 'waiting', { offer: taken, holdDown: true }, D.holdSeconds * 60 + 5)
+    const ev = until(w, 'prompt', { offer: undefined, free: false, worldDt: 1 }, D.queueMax + 2)
+    expect(ev).toEqual(['queueGiveUp']); expect(w.latch).toBe(true)
+  })
+  it('Q365: busy (a walk) starts no line hold and cancels one; a failed plan is tried again only every 0.5 s; abortDock leaves the line', () => {
+    const taken = { ...offer, state: 'taken' as const }, s = newDock()
+    stepDock(s, inp({ offer: taken })); stepDock(s, inp({ offer: taken, holdDown: true, busy: true })); expect(s.phase).toBe('prompt')
+    stepDock(s, inp({ offer: taken, holdDown: true })); expect(s.phase).toBe('holding')
+    expect(stepDock(s, inp({ offer: taken, holdDown: true, busy: true })).events).toEqual([{ type: 'holdCancel' }])
+    const w = newDock(); stepDock(w, inp({ offer: taken })); stepDock(w, inp({ offer: taken, holdDown: true })); until(w, 'waiting', { offer: taken, holdDown: true }, D.holdSeconds * 60 + 5)
+    let tries = 0
+    for (let i = 0; i < 60; i++) stepDock(w, inp({ offer: undefined, free: true, plan: () => { tries++; return 'blocked' as const } }))
+    expect(tries).toBe(2); expect(w.phase).toBe('waiting')
+    abortDock(w); expect(w).toMatchObject({ phase: 'idle', wait: 0, bars: 0 })
+  })
+  it('Q365: a dock that frees while the line hold runs simply docks', () => {
+    const taken = { ...offer, state: 'taken' as const }, s = newDock()
+    stepDock(s, inp({ offer: taken })); stepDock(s, inp({ offer: taken, holdDown: true }))
+    const ev = until(s, 'docking', { holdDown: true }, D.holdSeconds * 60 + 5)
+    expect(ev).toContain('dockStart'); expect(ev).not.toContain('queueStart')
+  })
   it('idle -> prompt when a dock is offered, back to idle when it goes', () => {
     const s = newDock()
     stepDock(s, inp()); expect(s).toMatchObject({ phase: 'prompt', vi: 0, slot: 0 })
