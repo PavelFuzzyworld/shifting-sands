@@ -202,6 +202,8 @@ const FORCE_PAD = new URLSearchParams(location.search).get('pad')
 const PARAMS = new URLSearchParams(location.search)
 /** Q378 (Pavel, 2026-11-17: "add a main menu button of 'free sail - utopia' and have it only be enabled on local runs"): `?utopia` on the dev server = free sailing in the PERFECT world (every dock built, as the test scenes), in the sand ship, with NOTHING saved and nothing of the saved world touched. The main menu's row reloads with `?utopia&vessel=ship&notitle`. */
 const UTOPIA = import.meta.env.DEV && PARAMS.has('utopia')
+/** Debug mode (L1 / ` held) exists only in local runs (the dev server); the published sites have none (Pavel, 2026-11-18, 0.2.1). */
+const DEBUG_OK = import.meta.env.DEV
 /** Q385: `?shot` (store screenshots, tools/steam-shots.mjs): no test-scene description line and no toasts. */
 const SHOT = PARAMS.has('shot')
 /** `?shot=clean`: nothing at all over the 3D world (the store capsules' backgrounds). */
@@ -3033,6 +3035,7 @@ function readControls(): Frame {
     if (over) { cursorWant = 'pointer'; if (mouseWasPressed(0)) { pressed.add('muteMusic'); mouseSwallow = true } } // (mouseSwallow: the click does not start a camera orbit)
   }
   for (const c of touchOut.held) held.add(c) // the DOCK button held down (Q302)
+  if (!DEBUG_OK) held.delete('debug') // Pavel, 2026-11-18 (0.2.1): debug mode only in local runs (npm run dev), never on the published sites
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
@@ -3643,7 +3646,7 @@ function gameRenderPostBody(): void {
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
   { const panelOpen = !!perfPanel?.isOpen() // (the report panel's own controls are listed in it: always shown while it is open)
-    if (!pause.map && !touchWidgets() && pause.paused && (menu.tab === CONTROLS_TAB || panelOpen)) drawControlsPanel(perfPanel?.isOpen() ? family : shownFamily(menu.device, family), padPressed, dpadDirection, shownControls(menu.panel, controlsT) === 'debug', perfPanel?.isOpen() ?? false, questsUp ? 'quests' : docked ? 'menu' : undefined) } // touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); Q362: only on the Controls tab, always (no setting gates it): the regular and the debug controls alternate every 4 s (Auto) or as picked with the Controls shown row, under a big label
+    if (!pause.map && !touchWidgets() && pause.paused && (menu.tab === CONTROLS_TAB || panelOpen)) drawControlsPanel(perfPanel?.isOpen() ? family : shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', perfPanel?.isOpen() ?? false, questsUp ? 'quests' : docked ? 'menu' : undefined) } // touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); Q362: only on the Controls tab, always (no setting gates it): the regular and the debug controls alternate every 4 s (Auto) or as picked with the Controls shown row, under a big label
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }

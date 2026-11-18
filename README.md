@@ -44,7 +44,7 @@ Sail a sand ship across a living desert and find the village that moves. A [Game
 | Fullscreen + landscape lock (the first tap asks; the browser may refuse) | - | - | pause menu row Fullscreen (touch menu only) |
 | Live tuning panel (`npm run dev` only) | - | T | - |
 | Rumble while sailing | automatic: sand hiss, sliding, braking, and a thump when the hull hits something | - | - |
-| **Debug mode: hold** (the buttons below only work while it is held, in play (not in the pause menu); the Controls tab's Debug half lists them; it draws the collision circles on the ground and a frame-time graph bottom left) | L1 | `` ` `` (backquote) | stage 3 |
+| **Debug mode: hold** (LOCAL RUNS ONLY since 0.2.1, Pavel 2026-11-18: under `npm run dev`; the published sites have no debug mode, and their controls panel and key list do not offer it; the buttons below only work while it is held, in play (not in the pause menu); the Controls tab's Debug half lists them; it draws the collision circles on the ground and a frame-time graph bottom left) | L1 | `` ` `` (backquote) | stage 3 |
 | Debug: freeze / unfreeze time (press; the day clock, traffic, skiffs, ghost and the villagers' agents hold still while you sail on; a toast and a TIME FROZEN label under the clock show it; the time scrub still works; resets on a scene change) | L1 + Cross | `` ` `` + `B` | - (planned with the touch debug toggle) |
 | Debug: ludicrous speed (hold): 90 m/s | L1 + Triangle | `` ` `` + `L` | - |
 | Debug: previous / next test scene (free sailing is first) | L1 + D-pad left / right | `` ` `` + `[` / `]` | - |

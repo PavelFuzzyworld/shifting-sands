@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.1 (2026-11-18)
+
+- Debug mode (holding L1 / `) works only in local runs; the published game has none (Pavel, 2026-11-18)
+
 - Cinematics now use camera cuts (Q436; Pavel, 2026-11-18). Skipping or shortening a docking, undocking or train approach no longer makes the picture jump: the camera cuts to a new angle at the ship's new place. Docking, undocking and coming alongside a train open with a 2-second shot and then cut to a second one. The longer action scenes (taking a traveller aboard, a homecoming, a shout, loading timber, building a dock) cut halfway to a closer view.
 
 - With the minimap off, the position and seed readout sits in the bottom-left corner of the screen (inside a phone's safe area) instead of where the minimap's disc would be (Q434; Pavel, 2026-11-18).

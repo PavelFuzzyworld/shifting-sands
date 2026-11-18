@@ -28,10 +28,12 @@ export interface KeyControl {
 }
 
 /** Play mode: every slot once. */
+/** Debug mode (L1 / ` held) exists only in local runs (the dev server; vitest counts as one): the published game's panel does not offer it (Pavel, 2026-11-18, 0.2.1). */
+const DEBUG_LOCAL = !!import.meta.env?.DEV
 export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
-  { slot: 'l1', label: 'Debug mode (hold)', works: true },
-  { slot: 'share', label: 'World map (like the touchpad press); with L1: debug info', works: true },
+  { slot: 'l1', label: DEBUG_LOCAL ? 'Debug mode (hold; local runs only)' : 'Not used while sailing', works: true },
+  { slot: 'share', label: DEBUG_LOCAL ? 'World map (like the touchpad press); with L1: debug info' : 'World map (like the touchpad press)', works: true },
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right)', works: true },
   { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
@@ -227,7 +229,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
   { glyphs: ['mouse_drag'], label: 'Drag with the mouse: orbit the camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
-  { glyphs: ['key_tilde'], label: 'Debug mode (hold; not in the pause menu)', works: true },
+  ...(DEBUG_LOCAL ? [{ glyphs: ['key_tilde'], label: 'Debug mode (hold; not in the pause menu; local runs only)', works: true }] : []),
   { glyphs: ['key_p'], label: 'Pause menu (Q / E: tabs; rumble 0 % = off)', works: true },
   { glyphs: ['key_m'], label: 'World map (W A S D cursor, L legend)', works: true },
   { glyphs: ['key_c'], label: 'Change music (the next piece)', works: true },
