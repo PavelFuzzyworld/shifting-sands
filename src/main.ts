@@ -1288,7 +1288,7 @@ function startBattle(): void {
   stopRumble()
 }
 function endBattle(): void {
-  if (battle) { battleView?.end(); cam.target = ship; cam.yaw = battle.own.yaw; cam.pitch = battle.own.pitch; cam.distance = battle.own.distance }
+  if (battle) { battleView?.end(); playerLogoView?.set(playerLogo); cam.target = ship; cam.yaw = battle.own.yaw; cam.pitch = battle.own.pitch; cam.distance = battle.own.distance }
   battle = undefined; battleStarted = false; encounter = undefined; blackout = undefined; outScene = undefined; freeze.battle = false; sleepTarget = undefined // (review: a sleep cut short by Reset everything / Exit / a scene must not leave its target behind)
 }
 /** Q376 slice 2: may a Standoff start now (and may pirates notice the player)? The sand ship (the dinghy is ignored: pirates keep patrolling past it and no fight can start), free of the docks, trains, scenes, menus and the map. */
@@ -2130,6 +2130,7 @@ function applyVessel(): void {
   sim.dinghy = playerVessel === 'dinghy' || undefined
   sim.sailboat = playerVessel === 'sailboat' || undefined
   if (ship) showDeep(ship, playerVessel === 'ship')
+  if (playerVessel === 'ship') playerLogoView?.set(playerLogo) // (a logo changed while the ship was hidden: showDeep brought back the old tile)
   resetShipLanterns()
 }
 const sim: ShipState = SCENE ? sceneStart(SCENE) : savedRun ? shipFromRun(savedRun) : freshStart().ship

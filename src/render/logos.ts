@@ -102,7 +102,9 @@ export function attachPlayerLogo(ship: GLTFObject, atlas: LogoAtlas, l: Logo): P
       decals.push(d)
     }
   })
-  return { set(n) { for (const d of decals) { d.tileInfo = atlas.tile(n.icon); d.color = logoColor(n.colour) } } }
+  // A hidden decal (the sand ship hidden while the player sails the dinghy or the sailboat: showDeep in main.ts takes its mesh away) must not get a tile back:
+  // a tile without a mesh draws as a flat square at the sail part's origin, low by the hull. main.ts calls set() again once the ship is shown.
+  return { set(n) { for (const d of decals) { d.color = logoColor(n.colour); if (d.mesh) d.tileInfo = atlas.tile(n.icon) } } }
 }
 
 /** water/boat-sail-a's sail (model space): a fore-and-aft canvas at x = +-0.09, round a mast at z = 0.575 (+-0.19); the logo sits on the part aft of the mast. */

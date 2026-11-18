@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: a flat square of your sail logo followed the dinghy or the sailboat, half in the sand (Q415): the hidden sand ship's logos got their picture back when a dock was built or the logo changed.
+
 - Messages stack up instead of hiding each other (Q413 / Q414; Pavel, 2026-11-17/18): the newest just above the prompt, older ones pushed up toward the centre, dimmer and smaller; each stays long enough to read (3.5-9 s by length); at most 4 at once. Coins show as a gold coin icon instead of the word (Q412; Kenney New Platformer Pack, CC0).
 
 - The upgrade table (Q407; Pavel, 2026-11-17): every ship and fitting coins will buy, its rules and the pacing target are in `docs/upgrades.md` (tables generated from `src/sim/upgrades.ts`, `npm run docs:upgrades`). Design only: no shipyard in the game yet.
