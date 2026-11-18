@@ -46,14 +46,14 @@ describe('information tabs', () => {
     expect(rows[3]!.label).toBe('and 6 more aboard')
     expect(bookInfoStatus('personnel', info({ travellers: folk }))[0]).toMatch(/9/) // 3 crew + 6
   })
-  it('Ship: the vessel, the logo names, top speed, room for travellers, Hull soon (disabled)', () => {
-    const rows = bookInfoRows('ship', info())
+  it('Ship: the vessel, the logo names, top speed, room for travellers, the hull (Q376 slice 2: it was a soon row)', () => {
+    const rows = bookInfoRows('ship', info({ hull: { now: 12, max: 12 } }))
     expect(rows.map((r) => r.id)).toEqual(['vessel', 'logo', 'speed', 'room', 'hull', 'close'])
     expect(rows[0]!.note).toBe('Sand ship')
     expect(rows[1]!.note).toBe('Crown, Crimson')
     expect(rows[2]!.note).toBe('28 m/s')
     expect(rows[3]!.note).toBe(String(JOIN_SPOTS.length))
-    expect(rows[4]!.note).toBe('soon')
+    expect(rows[4]!.note).toBe('12 of 12')
     const dinghy = bookInfoRows('ship', info({ vessel: 'dinghy', topSpeed: 9 }))
     expect(dinghy[0]!.note).toBe('Dinghy')
     expect(dinghy[3]!.note).toBe('none')
@@ -104,5 +104,25 @@ describe('layout at the four sizes', () => {
     const lay = villageMenuLayout(1280, 720, QUEST_ROWS_MAX + 3, false, 1, false, undefined, true)
     expect(lay.y + lay.h).toBeLessThanOrEqual(720)
     expect(villageMenuLayout(1280, 720, 4, false, 1).tabs).toBeUndefined() // (the village menu has no strip)
+  })
+})
+
+describe('the Ship tab\'s hull (Q376 slice 2)', () => {
+  it('shows the hull points now and when whole for the sand ship (it was a "soon" row); the dinghy has no hull row', () => {
+    const ship = bookInfoRows('ship', { ...info(), vessel: 'ship', hull: { now: 9, max: 12 } })
+    expect(ship.find((r) => r.id === 'hull')).toMatchObject({ enabled: false, note: '9 of 12' })
+    expect(bookInfoRows('ship', { ...info(), vessel: 'dinghy', hull: { now: 9, max: 12 } }).map((r) => r.id)).not.toContain('hull')
+    expect(bookInfoRows('ship', { ...info(), vessel: 'ship' }).map((r) => r.id)).not.toContain('hull')
+    expect(ship.map((r) => r.note ?? '')).not.toContain('soon')
+  })
+})
+
+describe('Personnel after a lost fight (Q395)', () => {
+  it('a crew member who is missing or waiting at a village says so, and is not counted aboard; scattered travellers are listed after the others', () => {
+    const b = info({ crew: [{ state: 'aboard' }, { state: 'missing' }, { state: 'waiting', village: 'Reed' }], travellers: [{ name: 'Ada Moss', village: 'Saltwick' }], apart: [{ name: 'Bo Lee' }, { name: 'Cy Fox', village: 'Dune' }] })
+    const rows = bookInfoRows('personnel', b, 9)
+    expect(rows.map((r) => r.label)).toEqual(['Helmsman', 'Deck hand', 'Sword-bearer', 'Ada Moss', 'Bo Lee', 'Cy Fox', 'Close'])
+    expect(rows.map((r) => r.note)).toEqual(['you', 'missing in the desert', 'waiting at Reed', 'from Saltwick', 'missing in the desert', 'waiting at Dune', undefined])
+    expect(bookInfoStatus('personnel', b)[0]).toMatch(/2/) // 1 crew + 1 traveller aboard
   })
 })

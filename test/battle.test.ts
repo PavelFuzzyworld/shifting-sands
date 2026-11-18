@@ -1,6 +1,6 @@
 // Q376: the Standoff rules (src/sim/battle.ts): turn order, orders, the four parts, hit chances, Brace / Patch / Hail / Yield, endings, determinism, the save text and the no-stalemate autoplay.
 import { describe, expect, it } from 'vitest'
-import { PARTS, aiTurn, applyAction, canAct, decodeBattle, encodeBattle, endPlayerTurn, enemyPlan, hailChance, hitChance, newBattle, ordersOf, roll, shotsReady, sailsLost, targetsOf, type BattleEvent, type BattleState, type Part } from '../src/sim/battle.ts'
+import { PARTS, aiTurn, applyAction, canAct, decodeBattle, encodeBattle, endPlayerTurn, enemyPlan, hailChance, wouldYield, hitChance, newBattle, ordersOf, roll, shotsReady, sailsLost, targetsOf, type BattleEvent, type BattleState, type Part } from '../src/sim/battle.ts'
 import { BATTLE_TEXT, battleText } from '../src/content/battle.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -28,7 +28,7 @@ describe('a new Standoff', () => {
   })
   it('every number is in TUNING.battle and every word in the content file', () => {
     expect(TUNING.battle.player).toMatchObject({ hull: 12, orders: 4, morale: 10, guns: 2 })
-    expect(BATTLE_TEXT.title).toBe('Standoff'); expect(BATTLE_TEXT.sighting).toBe('Sighting'); expect(BATTLE_TEXT.orders).toBe('Orders')
+    expect(BATTLE_TEXT.title).toBe('Standoff'); expect(BATTLE_TEXT.sighting).toBe('Sighting'); expect(BATTLE_TEXT.orders).toBe('Actions'); expect(BATTLE_TEXT.yieldFree).toBe('Yield (free)') // (Q399)
     expect(battleText('chance', { part: BATTLE_TEXT.partSails, pct: 64 })).toBe('SAILS 64%')
   })
 })
@@ -140,16 +140,26 @@ describe('Brace, Hail, Yield', () => {
     expect(shots(ev).filter((e) => e.by === 'enemy').every((e) => e.chance === TUNING.battle.hit[e.part] - 15)).toBe(true)
     if (!s.over) expect(s.ships.player.braced).toBe(false)
   })
+  it('Q397: a Hail always works when they would give up on their own turn (low morale, a broken hull, or no crew left); lost crew raise the chance; the player is never made to yield by its crew', () => {
+    const s = newBattle(1, 'pirateMedium')
+    s.ships.enemy.morale = TUNING.battle.yieldMorale; expect(wouldYield(s, 'enemy')).toBe(true); expect(hailChance(s, 'player')).toBe(100)
+    const c = newBattle(1, 'pirateMedium'), before = hailChance(c, 'player')
+    c.ships.enemy.crew = 1; expect(hailChance(c, 'player')).toBeGreaterThan(before)
+    c.ships.enemy.crew = 0; expect(wouldYield(c, 'enemy')).toBe(true); expect(hailChance(c, 'player')).toBe(100)
+    expect(enemyPlan({ ...c, turn: 'enemy' })).toEqual([{ kind: 'yield' }])
+    for (let seed = 1; seed < 30; seed++) { const t = newBattle(seed, 'pirateMedium'); t.ships.enemy.crew = 0; expect(applyAction(t, { kind: 'hail' }).ok).toBe(true); expect(t.over).toEqual({ winner: 'player', how: 'yielded' }) }
+    const p = newBattle(1, 'pirateMedium'); p.ships.player.crew = 0; expect(wouldYield(p, 'player')).toBe(false)
+  })
   it('Hail: no chance worth much at full strength, a lot when their morale and hull are gone; it ends the fight with the player winning when it works', () => {
     const s = newBattle(1, 'pirateMedium')
     const full = hailChance(s, 'player')
     s.ships.enemy.morale = 3; s.ships.enemy.hull = 4
     const low = hailChance(s, 'player')
     expect(full).toBe(TUNING.battle.hitMin); expect(low).toBeGreaterThan(60)
-    s.ships.enemy.morale = 0; s.ships.enemy.hull = 1; expect(hailChance(s, 'player')).toBe(95)
+    s.ships.enemy.morale = 0; s.ships.enemy.hull = 1; expect(hailChance(s, 'player')).toBe(100) // (Q397: they would give up on their own turn: a Hail is certain)
     let won = 0, lost = 0
     for (let seed = 1; seed < 100; seed++) {
-      const t = newBattle(seed, 'pirateMedium'); t.ships.enemy.morale = 2; t.ships.enemy.hull = 3
+      const t = newBattle(seed, 'pirateMedium'); t.ships.enemy.morale = 3; t.ships.enemy.hull = 3 // (above the yield line: the Hail rolls)
       const ev = applyAction(t, { kind: 'hail' }).events
       expect(t.orders).toBe(3)
       if (t.over) { won++; expect(t.over).toEqual({ winner: 'player', how: 'yielded' }); expect(ev[0]).toMatchObject({ kind: 'hail', success: true }) } else { lost++; expect(ev).toHaveLength(1); expect(ev[0]).toMatchObject({ success: false }) }

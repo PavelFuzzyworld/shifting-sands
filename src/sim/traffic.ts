@@ -274,7 +274,7 @@ export function deckLoaded(t: Trader, _routes?: readonly Route[]): boolean {
 }
 
 /** The point of the leg nearest the ship, searched from a window round its last `along` (the whole leg if it has been pushed far from the lane): every 3 m, then refined to 0.5 m. */
-function nearestAlong(leg: Leg, x: number, z: number, along: number): number {
+export function nearestAlong(leg: Leg, x: number, z: number, along: number): number {
   const search = (from: number, to: number, step: number): { s: number; d: number } => {
     let best = from, bd = Infinity
     for (let k = 0, n = Math.max(1, Math.ceil((to - from) / step)); k <= n; k++) { // (the last sample is `to` itself)

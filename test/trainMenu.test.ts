@@ -64,3 +64,13 @@ describe('train menu layout, picking and hover (the village menu\'s, no speaker)
   })
 
 })
+
+describe('the train menu\'s Repair row (Q376 slice 2)', () => {
+  it('works on the ship\'s hull when it is given: enabled while damaged (hull in the note), disabled when whole; without a hull it still says soon', () => {
+    const rep = (hull?: { now: number; max: number }): ReturnType<typeof trainRows>[number] => trainRows({ kind: 'cargo', hull }).find((r) => r.id === 'repair')!
+    expect(rep()).toMatchObject({ enabled: false, note: TRAIN_TEXT.noteSoon })
+    expect(rep({ now: 5, max: 12 })).toMatchObject({ enabled: true, note: '5/12' })
+    expect(rep({ now: 12, max: 12 }).enabled).toBe(false)
+    expect(trainFirstEnabled(trainRows({ kind: 'passenger', hull: { now: 5, max: 12 } }))).toBe(trainRows({ kind: 'passenger' }).findIndex((r) => r.id === 'repair'))
+  })
+})

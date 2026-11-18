@@ -12,7 +12,7 @@ const C = {
   roof: col(MARK_RGB.villageRoof), wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
   outBase: col(MARK_RGB.outcropBase), outTop: col(MARK_RGB.outcropTop), tower: col(MARK_RGB.lighthouseTower), lamp: col(MARK_RGB.lighthouseLamp),
   pole: col(MARK_RGB.forestPole), flag: col(MARK_RGB.forestFlag), passenger: col(MARK_RGB.trainPassenger), cargo: col(MARK_RGB.trainCargo), railDot: col(MARK_RGB.railDot, 0.7),
-  ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), route: new Color(1, 1, 1, 0.7), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
+  ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), route: new Color(1, 1, 1, 0.7), warn: new Color(MARK_RGB.pirate[0], MARK_RGB.pirate[1], MARK_RGB.pirate[2], 0.34), warnMark: col(MARK_RGB.pirate), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
 }
 // drawPoly's local y is flipped relative to the screen-space position (y down), as in the wind compass: `P` mirrors y.
 const P = (x: number, y: number) => vec2(x, -y)
@@ -99,6 +99,11 @@ function mini(x: number, y: number, k: number, draw: (ctx: CanvasRenderingContex
 export function drawAnimalMark(sx: number, sy: number, kind: 'herd' | 'cat', k = 1): void { mini(sx, sy, k, (c) => animalDot(c, 0, 0, kind)) }
 /** A trade ship: the orange arrow along its heading (north up: forward = (-sin, -cos)). */
 export function drawTraderMark(sx: number, sy: number, heading: number, k = 1): void { mini(sx, sy, k, (c) => tradeArrow(c, 0, 0, -Math.sin(heading), -Math.cos(heading), 5.5, rgbHex(MARK_RGB.trader))) }
+/** A pirate ship in sight: a red arrow along its heading, `alpha` 0..1 (it fades out after it is lost from sight). */
+export function drawPirateMark(sx: number, sy: number, heading: number, alpha = 1, k = 1): void { mini(sx, sy, k, (c) => { c.globalAlpha = Math.max(0, Math.min(1, alpha)); tradeArrow(c, 0, 0, -Math.sin(heading), -Math.cos(heading), 6, rgbHex(MARK_RGB.pirate)) }) }
+/** A route where pirates were seen (the world map): a wide translucent red band under the dashes, and a red triangle with an exclamation mark where it is drawn once (the legend's sample). */
+export function drawWarnBand(x0: number, y0: number, x1: number, y1: number, k = 1): void { drawLine(vec2(x0, y0), vec2(x1, y1), 9 * k, C.warn, vec2(), 0, false, true) }
+export function drawWarnMark(sx: number, sy: number, k = 1): void { drawPoly([P(0, 11 * k), P(10 * k, -7 * k), P(-10 * k, -7 * k)], C.warnMark, 1.5, BLACK, vec2(sx, sy), 0, false, true); drawTextScreen('!', vec2(sx, sy + 1 * k), 13 * k, WHITE, 2, BLACK, 'center') }
 /** The ghost ship's pulsing white glow; `strength` 0..1 (ghostMarkStrength), `now` in seconds. */
 export function drawGhostMark(sx: number, sy: number, now: number, strength = 1, k = 1): void { mini(sx, sy, k, (c) => ghostGlow(c, 0, 0, now, strength)) }
 /** The wind: a small blue arrow along (dx, dz) (north up, so the world vector is the screen direction). */
@@ -117,6 +122,8 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'stranded': drawStrandedMark(x, y, k); break
     case 'route': drawRouteSample(x - 14 * k, y, x - 3 * k, y, k); drawRouteSample(x + 3 * k, y, x + 14 * k, y, k); break
     case 'trader': drawTraderMark(x, y, -Math.PI / 2, k); break
+    case 'pirate': drawPirateMark(x, y, -Math.PI / 2, 1, k); break
+    case 'pirateRoute': drawWarnBand(x - 14 * k, y, x + 14 * k, y, k); drawRouteSample(x - 14 * k, y, x - 3 * k, y, k); drawRouteSample(x + 3 * k, y, x + 14 * k, y, k); drawWarnMark(x, y - 1 * k, k * 0.8); break
     case 'trainPassenger': drawTrainMark(x, y, 0, 'passenger', k); break
     case 'trainCargo': drawTrainMark(x, y, 0, 'cargo', k); break
     case 'railPlan': drawRect(vec2(x, y), vec2(40 * k, 18 * k), PALE, 0, false, true); for (const dx of [-12, 0, 12]) drawRailDot(x + dx * k, y, k); break

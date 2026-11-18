@@ -7,7 +7,7 @@ export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news:
 
 export type BookTextId =
   | 'inventoryStatus' | 'timber' | 'timberNote' | 'travellers' | 'travellersNote' | 'nobody' | 'goods' | 'soon'
-  | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'you'
+  | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'you' | 'missing' | 'waitingAt'
   | 'shipStatusDinghy' | 'shipStatusShip' | 'vessel' | 'vesselDinghy' | 'vesselShip' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNone' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
@@ -24,6 +24,8 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   from: 'from {village}',
   andMore: 'and {n} more aboard',
   you: 'you',
+  missing: 'missing in the desert',
+  waitingAt: 'waiting at {village}',
   shipStatusDinghy: 'Your dinghy',
   shipStatusShip: 'Your sand ship',
   vessel: 'Vessel',

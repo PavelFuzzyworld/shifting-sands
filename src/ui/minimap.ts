@@ -34,6 +34,8 @@ export interface MinimapArgs {
   data: () => MiniData
   /** Trade ships whose route is known (both villages found). */
   traders: readonly MiniPoint[]
+  /** Pirate ships in sight (Q376 slice 2: hunted by sight, not radar), or lost from sight a few seconds ago (`alpha` fades): red arrows. */
+  pirates?: readonly { x: number; z: number; heading: number; alpha: number }[]
   /** The world wind (m/s vector) when wind is on, else undefined. */
   wind?: { dx: number; dz: number }
   /** The ghost ship (Q267) while it haunts the night: an eerie white glow, and at the rim a pointer when it is beyond the range (so it can be found). */
@@ -94,7 +96,7 @@ function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
 // The mark colours as CSS strings, built once (the same MARK_RGB the world map draws with; Q299).
 const CSS = {
   roof: rgbHex(MARK_RGB.villageRoof), wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
-  trader: rgbHex(MARK_RGB.trader), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
+  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
   outBase: rgbHex(MARK_RGB.outcropBase), outTop: rgbHex(MARK_RGB.outcropTop), tower: rgbHex(MARK_RGB.lighthouseTower), lamp: rgbHex(MARK_RGB.lighthouseLamp),
   pole: rgbHex(MARK_RGB.forestPole), flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat),
 }
@@ -199,6 +201,11 @@ export function drawMinimap(a: MinimapArgs): void {
     const [mx, my] = worldToMini(t.x, t.z, a.ship.x, a.ship.z, theta, r, range)
     if (Math.hypot(mx, my) > r - 5) continue
     arrow(ctx, cx + mx, cy + my, Math.sin(theta - t.heading), -Math.cos(theta - t.heading), 5.5, CSS.trader)
+  }
+  for (const t of a.pirates ?? []) {
+    const [mx, my] = worldToMini(t.x, t.z, a.ship.x, a.ship.z, theta, r, range)
+    if (Math.hypot(mx, my) > r - 5) continue
+    ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, t.alpha)); arrow(ctx, cx + mx, cy + my, Math.sin(theta - t.heading), -Math.cos(theta - t.heading), 6, CSS.pirate); ctx.restore()
   }
   for (const p of a.stranded ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)

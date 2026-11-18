@@ -100,3 +100,17 @@ describe('a saved run inside a rift is not resumed (reviewer 2026-11-13)', () =>
     expect(back.ship.x).toBe(10); expect(back.dayTime).toBe(100)
   })
 })
+
+describe('the hull in the run save (Q376 slice 2)', () => {
+  it('round-trips the hull points; an older save without it loads (the hull is then whole: no version bump)', () => {
+    const s = newShip(10, 20, 0.5)
+    expect(decodeRun(encodeRun(s, 5000, undefined, 7), 768)!.hull).toBe(7)
+    expect(decodeRun(encodeRun(s, 5000), 768)!.hull).toBeUndefined()
+    expect(JSON.parse(encodeRun(s, 5000)).hull).toBeUndefined()
+    expect(JSON.parse(encodeRun(s, 5000, undefined, 7)).v).toBe(1)
+  })
+  it('junk hull values are dropped, the run still loads', () => {
+    const o = JSON.parse(encodeRun(newShip(10, 20, 0.5), 5000, undefined, 7))
+    for (const bad of [-1, 1e9, 'x', null]) { o.hull = bad; const r = decodeRun(JSON.stringify(o), 768); expect(r, String(bad)).toBeDefined(); expect(r!.hull, String(bad)).toBeUndefined() }
+  })
+})

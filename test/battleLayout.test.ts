@@ -15,7 +15,10 @@ describe('battle layout', () => {
       for (const b of btns) { expect(b.y).toBeGreaterThanOrEqual(l.bottom.y); expect(b.y + b.h).toBeLessThanOrEqual(H) }
       if (touch) for (const b of btns) { expect(b.h).toBeGreaterThanOrEqual(TOUCH.minTarget * k - 0.01); expect(b.w).toBeGreaterThanOrEqual(TOUCH.minTarget * k - 0.01) }
       for (let i = 1; i < l.actions.length; i++) expect(l.actions[i]!.rect.x).toBeGreaterThanOrEqual(l.actions[i - 1]!.rect.x + l.actions[i - 1]!.rect.w) // (no overlap)
-      expect(l.actions[l.actions.length - 1]!.rect.x + l.actions[l.actions.length - 1]!.rect.w).toBeLessThanOrEqual(l.endTurn.x)
+      expect(l.actions.map((a) => a.id)).toEqual(['fire', 'brace', 'patch', 'hail', 'yield', 'endTurn']); expect(l.actions[5]!.rect).toBe(l.endTurn) // (Q388: END TURN is the bar's last stop for the D-pad)
+      const ov = (a: { x: number; y: number; w: number; h: number }, c: { x: number; y: number; w: number; h: number }): boolean => a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h
+      expect(inside(l.odds, W, H)).toBe(true); expect(ov(l.statusYou, l.statusThem)).toBe(false); expect(ov(l.statusYou, l.odds)).toBe(false); expect(ov(l.statusThem, l.odds)).toBe(false)
+      expect(l.statusYou.y + l.statusYou.h).toBeLessThan(l.bottom.y) // (the panels, a line per stat, stay above the bottom bar)
       expect(l.stage.h).toBeGreaterThan(H * 0.5) // (the bars leave most of the picture)
       expect(l.caption.maxW).toBeGreaterThan(150)
     })
@@ -25,7 +28,7 @@ describe('battle layout', () => {
     const boxes = labelBoxes([{ part: 'hull', x: 600, y: 150 }, { part: 'sails', x: 600, y: 110 }], () => 110, 28, l.stage, 44)
     const mid = (r: { x: number; y: number; w: number; h: number }): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
     expect(pickBattle(l, boxes, 'aim', false, ...mid(l.actions[1]!.rect))).toEqual({ kind: 'action', action: 'brace' })
-    expect(pickBattle(l, boxes, 'aim', false, ...mid(l.endTurn))).toEqual({ kind: 'endTurn' })
+    expect(pickBattle(l, boxes, 'aim', false, ...mid(l.endTurn))).toEqual({ kind: 'action', action: 'endTurn' })
     expect(pickBattle(l, boxes, 'aim', false, ...mid(boxes[0]!.rect))).toEqual({ kind: 'label', part: 'hull' })
     expect(pickBattle(l, boxes, 'aim', false, 5, 200)).toBeUndefined()
     expect(pickBattle(l, boxes, 'show', false, ...mid(l.skip))).toBe('skip')
@@ -40,5 +43,15 @@ describe('battle layout', () => {
     const [b] = labelBoxes([{ part: 'crew', x: -50, y: 9999 }], () => 100, 26, l.stage, 44)
     expect(b!.rect.x).toBeGreaterThanOrEqual(0); expect(b!.rect.y + b!.rect.h).toBeLessThanOrEqual(l.stage.y + l.stage.h)
     expect(b!.hit.h).toBeGreaterThanOrEqual(44)
+  })
+})
+
+describe('the outcome screen of a world Standoff (Q376 slice 2)', () => {
+  it('Take their cargo / Let them go are the two big buttons (yes / no), the single Continue is the Again button', () => {
+    const l = battleLayout(800, 330, 1, true, 76), mid = (r: { x: number; y: number; w: number; h: number }): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
+    expect(pickBattle(l, [], 'over', false, ...mid(l.yes), true)).toEqual({ kind: 'yes' })
+    expect(pickBattle(l, [], 'over', false, ...mid(l.no), true)).toEqual({ kind: 'no' })
+    expect(pickBattle(l, [], 'over', false, 5, 200, true)).toBeUndefined()
+    expect(pickBattle(l, [], 'over', false, ...mid(l.again))).toBe('again')
   })
 })

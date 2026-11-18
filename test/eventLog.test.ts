@@ -47,3 +47,21 @@ describe('the event log (Q354)', () => {
     expect(eventStatus(log, 1, 3)[0]).toMatch(/2 of 3/)
   })
 })
+
+describe('the pirate sighting entry (Q376 slice 2)', () => {
+  it('"Pirate sighted near <village>" is a kind of its own that saves, loads and reads right, and a village outside the world is dropped', () => {
+    const log: LogEvent[] = [{ kind: 'found', v: 1 }, { kind: 'pirateSighted', v: 2 }]
+    expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)
+    expect(eventLine({ kind: 'pirateSighted', v: 2 }, ['A', 'B', 'Dry Wells'])).toBe('Pirate sighted near Dry Wells')
+    expect(decodeEventLog(encodeEventLog(log), 2)).toEqual([{ kind: 'found', v: 1 }])
+  })
+})
+
+describe('the scatter entries (Q395)', () => {
+  it('"scattered" and "crew back" are kinds of their own that save, load and read right', () => {
+    const log: LogEvent[] = [{ kind: 'scattered', v: 1, n: 2, of: 3 }, { kind: 'crewBack', v: 2 }]
+    expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)
+    expect(eventLine(log[0]!, ['A', 'Dry Wells', 'C'])).toBe('Scattered: 2 picked up, 3 lost')
+    expect(eventLine(log[1]!, ['A', 'B', 'Dry Wells'])).toBe('Crew back aboard at Dry Wells')
+  })
+})

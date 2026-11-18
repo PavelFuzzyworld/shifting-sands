@@ -16,6 +16,8 @@ export interface RunState {
   dayTime: number
   /** The camera (Q313b, absent in older saves): yaw relative to the ship's heading, pitch, pole length. */
   camera?: CameraSave
+  /** The ship's hull points (Q376 slice 2; absent in older saves = whole). */
+  hull?: number
 }
 
 /** The orbit camera as kept across a reload. `yawRel` = camera yaw minus the ship's heading (so it survives however the heading is stored). */
@@ -36,10 +38,11 @@ export function cameraFromSave(c: CameraSave | undefined, heading: number, lim: 
 
 export const runKey = (seed: number): string => `shifting-sands:run:v1:seed${seed}`
 
-export function encodeRun(s: ShipState, dayTime: number, camera?: CameraSave): string {
+export function encodeRun(s: ShipState, dayTime: number, camera?: CameraSave, hull?: number): string {
   const r = (v: number): number => Math.round(v * 1000) / 1000
   const o: Record<string, unknown> = { v: 1, x: r(s.x), z: r(s.z), heading: r(s.heading), vx: r(s.vx), vz: r(s.vz), gear: s.gear, dayTime: r(dayTime) }
   if (camera && Number.isFinite(camera.yawRel) && Number.isFinite(camera.pitch) && Number.isFinite(camera.distance)) { o.cy = r(camera.yawRel); o.cp = r(camera.pitch); o.cd = r(camera.distance) }
+  if (hull !== undefined && Number.isFinite(hull)) o.hull = Math.round(hull)
   return JSON.stringify(o)
 }
 
@@ -55,7 +58,8 @@ export function decodeRun(text: string | null, limit: number): RunState | undefi
     if (Math.abs(x) > limit || Math.abs(z) > limit || dayTime < 0 || gear < 0 || gear > 4) return undefined
     const cy = n('cy'), cp = n('cp'), cd = n('cd') // the camera: all three or none (a save from before Q313b has none; garbage is dropped, the run still loads)
     const camera = cy !== undefined && cp !== undefined && cd !== undefined && cd > 0 ? { yawRel: wrapPi(cy), pitch: cp, distance: cd } : undefined
-    return { x, z, heading, vx, vz, gear: Math.round(gear), dayTime, camera }
+    const hull = n('hull')
+    return { x, z, heading, vx, vz, gear: Math.round(gear), dayTime, camera, ...(hull !== undefined && hull >= 0 && hull <= 1000 ? { hull: Math.round(hull) } : {}) }
   } catch {
     return undefined
   }

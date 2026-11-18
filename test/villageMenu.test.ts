@@ -92,3 +92,14 @@ describe('Build another dock rows (Q362 review)', () => {
     expect(load({ timber: t(0, false, undefined, 0) })).toMatchObject({ enabled: false, note: 'nobody needs it' })
   })
 })
+
+describe('the Repair the hull row (Q376 slice 2)', () => {
+  it('shows only while the sand ship\'s hull is damaged, enabled, with the hull in its note; not in the dinghy; not while a traveller lands', () => {
+    expect(villageRows(base).map((r) => r.id)).not.toContain('repair')
+    expect(villageRows({ ...base, hull: { now: 12, max: 12 } }).map((r) => r.id)).not.toContain('repair')
+    const r = villageRows({ ...base, hull: { now: 9, max: 12 } }).find((x) => x.id === 'repair')!
+    expect(r).toMatchObject({ enabled: true, label: 'Repair the hull', note: '9/12' })
+    expect(villageRows({ ...base, hull: { now: 9, max: 12 }, dinghy: { takeShip: false } }).map((x) => x.id)).not.toContain('repair')
+    expect(villageRows({ ...base, hull: { now: 9, max: 12 }, landing: true }).find((x) => x.id === 'repair')!.enabled).toBe(false)
+  })
+})

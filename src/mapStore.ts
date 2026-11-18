@@ -19,6 +19,9 @@ import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './si
 import { TUNING } from './sim/tuning.ts'
 import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './sim/logos.ts'
 import { decodeVessel, encodeVessel, vesselKey, type Vessel } from './sim/vessel.ts'
+import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
+import { battleKey, decodeFight, encodeFight, type SavedFight } from './sim/encounter.ts'
+import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
 
@@ -120,9 +123,9 @@ export function loadRun(seed: number, limit: number): RunState | undefined {
   }
 }
 
-export function saveRun(seed: number, ship: ShipState, dayTime: number, camera?: CameraSave): boolean {
+export function saveRun(seed: number, ship: ShipState, dayTime: number, camera?: CameraSave, hull?: number): boolean {
   try {
-    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime, camera))
+    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime, camera, hull))
     return true
   } catch {
     return false
@@ -461,4 +464,35 @@ export function clearVessel(seed: number): boolean {
   } catch {
     return false
   }
+}
+
+/** Q376 slice 2: the pirates of a world (src/sim/pirates.ts), the fight in progress (src/sim/encounter.ts): one key each per seed. */
+export function loadPirates(seed: number, routes: readonly Route[], limit: number): Pirates | undefined {
+  try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit) } catch { return undefined }
+}
+export function savePirates(seed: number, st: Pirates): boolean {
+  try { localStorage.setItem(piratesKey(seed), encodePirates(st)); return true } catch { return false }
+}
+export function clearPirates(seed: number): boolean {
+  try { localStorage.removeItem(piratesKey(seed)); return true } catch { return false }
+}
+export function loadFight(seed: number, limit: number): SavedFight | undefined {
+  try { return decodeFight(localStorage.getItem(battleKey(seed)), limit) } catch { return undefined }
+}
+export function saveFight(seed: number, f: SavedFight): boolean {
+  try { localStorage.setItem(battleKey(seed), encodeFight(f)); return true } catch { return false }
+}
+export function clearFight(seed: number): boolean {
+  try { localStorage.removeItem(battleKey(seed)); return true } catch { return false }
+}
+
+/** Q395: the people a lost fight scattered (src/sim/scatter.ts), one key per seed. Empty when nothing is saved. */
+export function loadScatter(seed: number, count: number, villages: number, limit: number): ScatterState {
+  try { return decodeScatter(localStorage.getItem(scatterKey(seed)), count, villages, limit) } catch { return emptyScatter() }
+}
+export function saveScatter(seed: number, s: ScatterState): boolean {
+  try { localStorage.setItem(scatterKey(seed), encodeScatter(s)); return true } catch { return false }
+}
+export function clearScatter(seed: number): boolean {
+  try { localStorage.removeItem(scatterKey(seed)); return true } catch { return false }
 }

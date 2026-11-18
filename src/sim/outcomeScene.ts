@@ -1,0 +1,116 @@
+// Q395 (Pavel, 2026-11-17: "when the fight is over, do a cinematic that clearly states the outcome, especially if the player loses the fight and wakes up in the nearest village, without their wonderful ship,
+// and all their crew have scattered to the wind"): the scene after a Standoff in the world, as a pure state machine. A scene is a list of BEATS (a big line, a smaller one under it). The first `dark`
+// beats play over a black screen (a loss: the black fades in, the lines come one after another, then the world changes: `wake`), the rest over the world (the black fades out on the wake). Each beat stays up
+// for its length and can be skipped one at a time ('beat': Cross / Enter / E / Space, a tap, a click) or all at once ('all': Circle / Backspace, the SKIP button). Drawn in the style of the arrival tour's
+// title (src/sim/arrivalTour.ts titleAlpha: big white letters with a dark outline); src/main.ts steps and draws it. The words are in src/content/outcome.ts.
+import { TUNING } from './tuning.ts'
+import type { Ending } from './encounter.ts'
+import { outcomeText } from '../content/outcome.ts'
+
+export interface OutBeat { text: string; sub?: string }
+export interface OutScene {
+  beats: readonly OutBeat[]
+  /** How many leading beats play over the black (a loss: the screen is black, the world changes after them). */
+  dark: number
+  /** The beat on and the seconds into it (negative: the black is still fading in). */
+  i: number
+  t: number
+  /** Seconds since the scene began, and since the world changed (undefined until then). */
+  clock: number
+  woke: number | undefined
+}
+
+export const newOutScene = (beats: readonly OutBeat[], dark = 0): OutScene => ({ beats, dark: Math.min(dark, beats.length), i: 0, t: dark > 0 ? -TUNING.pirates.fade.out * 0.7 : 0, clock: 0, woke: dark > 0 ? undefined : 0 })
+
+/** How long beat `i` stays up. */
+export const beatLength = (s: Pick<OutScene, 'dark'>, i: number): number => (s.dark > 0 && i < s.dark ? TUNING.pirates.scene.beat : s.dark > 0 ? TUNING.pirates.scene.wake : TUNING.pirates.scene.win)
+
+export type SceneSkip = 'beat' | 'all' | undefined
+
+/**
+ * One tick. `wake` is true on the tick the world must change (the loss's last black beat ended, or everything was skipped): the caller moves the player to the village then. `done`: the scene is over.
+ * 'beat' ends the beat on (a black beat that was still fading in is shown at once); 'all' ends the scene (waking first when it had not).
+ */
+export function stepOutcome(s: OutScene, dt: number, skip: SceneSkip): { wake: boolean; done: boolean } {
+  if (s.clock < TUNING.pirates.scene.debounce) skip = undefined // (the press that closed the outcome screen is the same press: it must not skip the first line)
+  s.clock += dt
+  let wake = false
+  const advance = (): boolean => { // the beat on is over: true when the scene is
+    s.i++
+    s.t = 0
+    if (s.dark > 0 && s.i === s.dark && s.woke === undefined) { s.woke = 0; wake = true }
+    return s.i >= s.beats.length
+  }
+  if (skip === 'all') {
+    if (s.woke === undefined) { s.woke = 0; wake = true }
+    s.i = s.beats.length
+    return { wake, done: true }
+  }
+  if (s.woke !== undefined) s.woke += dt
+  if (skip === 'beat') {
+    if (s.t < 0) s.t = 0 // (the first line comes up now)
+    else if (advance()) return { wake, done: true }
+    return { wake, done: false }
+  }
+  s.t += dt
+  if (s.t >= beatLength(s, s.i) && advance()) return { wake, done: true }
+  return { wake, done: false }
+}
+
+/** The text's opacity (0..1) in the beat on: fades in and out over TUNING.pirates.scene.fadeText (the last beat of a scene stays until its end, then fades). */
+export function beatAlpha(s: OutScene): number {
+  if (s.i >= s.beats.length || s.t < 0) return 0
+  const F = TUNING.pirates.scene.fadeText, L = beatLength(s, s.i)
+  return Math.max(0, Math.min(1, s.t / F, (L - s.t) / F))
+}
+
+/** The black over the screen (0..1): fades in over TUNING.pirates.fade.out at the start of a loss, stays until the world changes, then goes over `fade.in`. 0 for a scene without dark beats. */
+export function sceneBlack(s: OutScene): number {
+  if (s.dark <= 0) return 0
+  const F = TUNING.pirates.fade, k = (u: number): number => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c) }
+  if (s.woke === undefined) return k(s.clock / F.out)
+  return 1 - k(s.woke / F.in)
+}
+
+/** How the outcome of a fight reads, for the choice of beats (src/sim/encounter.ts settle: the pirate's fate). */
+export type SceneKind = 'sunk' | 'robbed' | 'cargoFull' | 'spared' | 'noCargo' | 'drawn'
+
+/** Which kind of win / draw scene a finished fight plays: sunk, a surrender (took the cargo - or could not: the hold was full -, let them go, or they had none), a draw. `ending` and `choice` as in encounter.ts. */
+export function sceneKindOf(pirate: 'sunk' | 'robbed' | 'spared' | 'drawn' | 'won', ending: Ending, choice: 'take' | 'letgo' | undefined, took: boolean): SceneKind | undefined {
+  if (pirate === 'sunk') return 'sunk'
+  if (pirate === 'drawn') return 'drawn'
+  if (pirate === 'robbed') return took ? 'robbed' : 'cargoFull'
+  if (pirate === 'spared') return ending === 'loot' || choice === 'letgo' ? 'spared' : 'noCargo'
+  return undefined
+}
+
+/** The beats of a win or draw scene (`n` = the timber taken). */
+export function winBeats(kind: SceneKind, n = 0): OutBeat[] {
+  switch (kind) {
+    case 'sunk': return [{ text: outcomeText('sunk'), sub: outcomeText('sunkSub') }]
+    case 'robbed': return [{ text: outcomeText('surrender'), sub: outcomeText('robbedSub', { n }) }]
+    case 'cargoFull': return [{ text: outcomeText('surrender'), sub: outcomeText('fullSub') }]
+    case 'spared': return [{ text: outcomeText('surrender'), sub: outcomeText('sparedSub') }]
+    case 'noCargo': return [{ text: outcomeText('surrender'), sub: outcomeText('noCargoSub') }]
+    case 'drawn': return [{ text: outcomeText('drawn'), sub: outcomeText('drawnSub') }]
+  }
+}
+
+/** What the loss's summary line says: `at` = the names of the villages people wait at (the first two are named), `pickedUp` / `lost` as in scatter.ts. */
+export interface LossInfo { hadTimber: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
+
+/** The beats of a loss: three over the black (overrun, the timber, scattered), then at the village (the wake, where everyone is). The first three are `dark`. */
+export function lossBeats(i: LossInfo): OutBeat[] {
+  const villages = i.at.length > 2 ? `${i.at[0]}, ${i.at[1]} and elsewhere` : i.at.join(' and ')
+  const summary: OutBeat = i.pickedUp + i.lost === 0
+    ? { text: outcomeText('nobodyAboard') }
+    : { text: i.pickedUp ? outcomeText('foundSome', { n: i.pickedUp, villages }) : outcomeText('foundNone'), sub: i.lost ? outcomeText('lostSome', { m: i.lost }) : outcomeText('lostNone') }
+  return [
+    { text: outcomeText('lostOverrun') },
+    { text: outcomeText(i.hadTimber ? 'lostTimber' : 'lostNoTimber') },
+    { text: outcomeText('lostScattered') },
+    { text: outcomeText('wake', { village: i.village }), sub: outcomeText('wakeSub') },
+    summary,
+  ]
+}
+export const LOSS_DARK_BEATS = 3

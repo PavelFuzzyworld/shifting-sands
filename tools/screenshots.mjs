@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'battle' && n !== 'dinghy' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'battle' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'dinghy' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -115,7 +115,13 @@ if (names.includes('dinghy')) { // Q374 piece 1: a new game starts in the dinghy
     await page.close()
   }
 }
-if (names.includes('battle')) { // Q376, the Standoff: the Sighting (aim), a shot in flight, a win (the pirate sinks), a loss (you sink), desktop and touch (800x330). Writes screenshots/battle-<aim|shot|won|lost>-<desktop|touch>.png only.
+// Q388: a Standoff button needs two presses: the keyboard walks the bottom bar to END TURN (Left) and presses Enter twice; a finger taps it twice.
+const endTurnTwice = async (page, touch) => {
+  if (touch) { for (let i = 0; i < 2; i++) { const r = await page.evaluate(() => { const b = window.__spike.battle(); const q = b && b.buttons.find((x) => x.id === 'endTurn'); return q ? [q.x + q.w / 2, q.y + q.h / 2] : null }); if (r) await page.mouse.click(r[0], r[1]); await page.waitForTimeout(250) } return }
+  for (let i = 0; i < 6 && (await page.evaluate(() => window.__spike.battle()?.ui.action)) !== 'endTurn'; i++) { await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(120) }
+  await page.keyboard.press('Enter'); await page.waitForTimeout(150); await page.keyboard.press('Enter')
+}
+if (names.includes('battle')) { // Q376, the Standoff: the Sighting (aim), a shot in flight, a win (the pirate sinks), a loss (you sink), desktop and touch (800x330). Writes screenshots/battle-<aim|armed|shot|won|lost>-<desktop|touch>.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     const open = async (scene) => {
       const page = await browser.newPage({ viewport })
@@ -134,7 +140,11 @@ if (names.includes('battle')) { // Q376, the Standoff: the Sighting (aim), a sho
       const { page, errors } = await open('battle')
       console.log('battle aim', label, JSON.stringify(await st(page)))
       await page.screenshot({ path: `screenshots/battle-aim-${label}.png` })
-      if (label === 'touch') { const p1 = await tap(page, 'label', 'sails'); await page.mouse.click(p1[0], p1[1]); await page.waitForTimeout(300); const p2 = await tap(page, 'label', 'sails'); await page.mouse.click(p2[0], p2[1]) } else { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); await page.keyboard.press('Enter') }
+      if (label === 'touch') { const p1 = await tap(page, 'label', 'sails'); await page.mouse.click(p1[0], p1[1]); await page.waitForTimeout(300) } else { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); await page.keyboard.press('Enter') }
+      await page.waitForTimeout(300)
+      console.log('battle armed', label, JSON.stringify(await st(page)))
+      await page.screenshot({ path: `screenshots/battle-armed-${label}.png` }) // (Q388: chosen once, the second press fires)
+      if (label === 'touch') { const p2 = await tap(page, 'label', 'sails'); await page.mouse.click(p2[0], p2[1]) } else await page.keyboard.press('Enter')
       await page.waitForTimeout(300)
       await page.evaluate(() => window.__spike.battleStep(0.55))
       await page.waitForTimeout(500)
@@ -146,11 +156,11 @@ if (names.includes('battle')) { // Q376, the Standoff: the Sighting (aim), a sho
     { // a win: the pirate's hull is nearly gone
       const { page, errors } = await open('battle-near-win')
       for (let i = 0; i < 6 && (await st(page)).phase !== 'over'; i++) {
-        if (label === 'touch') { const p1 = await tap(page, 'label', 'hull'); await page.mouse.click(p1[0], p1[1]); await page.waitForTimeout(250); const p2 = await tap(page, 'label', 'hull'); await page.mouse.click(p2[0], p2[1]) } else await page.keyboard.press('Enter')
+        if (label === 'touch') { const p1 = await tap(page, 'label', 'hull'); await page.mouse.click(p1[0], p1[1]); await page.waitForTimeout(250); const p2 = await tap(page, 'label', 'hull'); await page.mouse.click(p2[0], p2[1]) } else { await page.keyboard.press('Enter'); await page.waitForTimeout(150); await page.keyboard.press('Enter') }
         await page.waitForTimeout(300)
         await page.evaluate(() => window.__spike.battleStep(2.6))
         await page.waitForTimeout(300)
-        if ((await st(page)).phase === 'aim') { const e = await tap(page, 'button', 'endTurn'); if (label === 'touch') await page.mouse.click(e[0], e[1]); else await page.keyboard.press('KeyF'); await page.waitForTimeout(300); await page.evaluate(() => window.__spike.battleStep(6)) }
+        if ((await st(page)).phase === 'aim') { await endTurnTwice(page, label === 'touch'); await page.waitForTimeout(300); await page.evaluate(() => window.__spike.battleStep(6)) }
       }
       await page.evaluate(() => window.__spike.battleStep(1.2))
       await page.waitForTimeout(600)
@@ -162,8 +172,7 @@ if (names.includes('battle')) { // Q376, the Standoff: the Sighting (aim), a sho
     { // a loss: your hull is nearly gone, the turn ends
       const { page, errors } = await open('battle-near-loss')
       for (let i = 0; i < 4 && (await st(page)).phase !== 'over'; i++) {
-        const e = await tap(page, 'button', 'endTurn')
-        if (label === 'touch') await page.mouse.click(e[0], e[1]); else await page.keyboard.press('KeyF')
+        await endTurnTwice(page, label === 'touch')
         await page.waitForTimeout(300)
         await page.evaluate(() => window.__spike.battleStep(8))
         await page.waitForTimeout(300)
@@ -173,6 +182,154 @@ if (names.includes('battle')) { // Q376, the Standoff: the Sighting (aim), a sho
       console.log('battle lost', label, JSON.stringify(await st(page)))
       await page.screenshot({ path: `screenshots/battle-lost-${label}.png` })
       console.log('battle', label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+      await page.close()
+    }
+  }
+}
+const CINE_ONLY = names.includes('pirates-cine') && !names.includes('pirates') // Q395: `pirates-cine` plays only the outcome scenes (the loot, the loss, a sinking, a draw)
+if (names.includes('pirates') || CINE_ONLY) { // Q376 slice 2, pirates in the world: the approach and the opening of the Standoff, the sight rule on the minimap, the warning on the world map, the loot choice, a loss and the wake. Writes screenshots/pirates-*.png only.
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const open = async (q) => {
+      const page = await browser.newPage({ viewport })
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+      await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch {} })
+      await page.goto(`${base}?${q}${query}`)
+      await page.waitForFunction(() => window.__spike && window.__spike.pirates, null, { timeout: 60000 })
+      await page.waitForTimeout(1200)
+      return { page, errors }
+    }
+    const pst = (page) => page.evaluate(() => { const p = window.__spike.pirates(); return { ships: p.ships.map((q) => ({ id: q.id, state: q.state, x: q.x, z: q.z, seenT: q.seenT, sighted: q.sighted, fights: q.fights, cargo: q.cargo })), marks: p.marks.length, warned: p.warned, hull: p.hull, encounter: p.encounter, battle: p.battle, blackout: p.blackout, engage: p.engageOffer, interact: p.interact, timber: p.timber } })
+    const bst = (page) => page.evaluate(() => { const b = window.__spike.battle(); return b && { phase: b.phase, intro: b.intro, ending: b.ending, over: b.over && b.over.how, winner: b.over && b.over.winner, world: b.world, turn: b.turn, orders: b.orders } })
+    const skipIntro = async (page) => { const b = await page.evaluate(() => { const q = window.__spike.battle(); const r = q && q.buttons.find((x) => x.id === 'skip'); return q && q.intro > 0 && r ? [r.x + r.w / 2, r.y + r.h / 2] : null }); if (!b) return; if (label === 'touch') await page.mouse.click(b[0], b[1]); else await page.keyboard.press('Backspace'); await page.waitForTimeout(500) }
+    const waitFor = async (page, fn, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await page.evaluate(fn)) return true; await page.waitForTimeout(150) } return false }
+    if (!CINE_ONLY) {
+    { // the approach: a stalker 150 m ahead closes in, the Standoff opens by itself
+      const { page, errors } = await open('scene=battle-approach')
+      console.log('approach start', label, JSON.stringify(await pst(page)))
+      await page.screenshot({ path: `screenshots/pirates-approach-${label}.png` })
+      for (let i = 0; i < 40; i++) { const t = await pst(page); if (t.encounter || t.battle) break; await page.evaluate(() => window.__spike.advance(2)); await page.waitForTimeout(80) }
+      await page.waitForTimeout(500)
+      console.log('approach closed', label, JSON.stringify(await pst(page)))
+      await page.screenshot({ path: `screenshots/pirates-brake-${label}.png` })
+      await waitFor(page, () => { const b = window.__spike.battle(); return !!b && b.intro > 0.6 })
+      await page.waitForTimeout(250)
+      await page.screenshot({ path: `screenshots/pirates-intro-${label}.png` })
+      console.log('intro', label, JSON.stringify(await bst(page)))
+      await skipIntro(page)
+      await waitFor(page, () => { const b = window.__spike.battle(); return !!b && b.intro <= 0 }, 30000)
+      await page.evaluate(() => window.__spike.battleStep(2.5))
+      await page.waitForTimeout(600)
+      console.log('aim', label, JSON.stringify(await bst(page)))
+      await page.screenshot({ path: `screenshots/pirates-aim-${label}.png` })
+      console.log('pirates approach', label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+      await page.close()
+    }
+    { // the sight rule: hidden behind the ground it is not on the minimap; once in sight its mark shows, and it fades after it is lost
+      const { page, errors } = await open('scene=pirate-sight')
+      const p0 = await page.evaluate(() => window.__spike.pirates().ships[0])
+      const me = await page.evaluate(() => { const s = window.__spike.sim(); return { x: s.x, z: s.z } })
+      console.log('sight start', label, JSON.stringify({ pirate: p0, me, marks: (await pst(page)).marks, canSee: await page.evaluate(([x, z]) => window.__spike.sightCheck(x, z), [p0.x, p0.z]) }))
+      await page.screenshot({ path: `screenshots/pirates-hidden-${label}.png` })
+      const dx = p0.x - me.x, dz = p0.z - me.z, d = Math.hypot(dx, dz), k = Math.max(0, d - 70) / d
+      await page.evaluate(([x, z, h]) => window.__spike.teleport(x, z, h, false), [me.x + dx * k, me.z + dz * k, Math.atan2(-dx, -dz)])
+      await page.waitForTimeout(900)
+      console.log('sight seen', label, JSON.stringify(await pst(page)))
+      await page.screenshot({ path: `screenshots/pirates-seen-${label}.png` })
+      await page.evaluate(([x, z, h]) => window.__spike.teleport(x, z, h, false), [p0.x - dx / d * 285, p0.z - dz / d * 285, Math.atan2(-dx, -dz)]) // (out of sight, still inside the minimap's 300 m)
+      await page.waitForTimeout(400)
+      await page.evaluate(() => window.__spike.advance(3))
+      await page.waitForTimeout(500)
+      console.log('sight fading', label, JSON.stringify(await page.evaluate(() => window.__spike.pirates().marks)))
+      await page.screenshot({ path: `screenshots/pirates-fading-${label}.png` })
+      await page.evaluate(() => window.__spike.exploreAll(500))
+      await page.evaluate(() => window.__spike.showMap())
+      await page.waitForTimeout(1500)
+      console.log('map', label, JSON.stringify((await pst(page)).warned))
+      await page.screenshot({ path: `screenshots/pirates-map-${label}.png` })
+      console.log('pirates sight', label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+      await page.close()
+    }
+    }
+    for (const end of ['loot', 'lose']) { // free sailing: the Standoff to a surrender (loot choice) and to a loss (fade, wake at a dock)
+      const { page, errors } = await open('vessel=ship&notitle')
+      await page.evaluate(() => { window.__spike.setTimberJobs([], 2); window.__spike.exploreAll(300) })
+      const q = await page.evaluate(() => { const p = window.__spike.pirates().ships[0]; return { route: p.route, along: p.along } })
+      const at = await page.evaluate((q) => window.__spike.routePoint(q.route, q.along), q)
+      for (const back of [45, 55, 40, 65, 35, 80, 90, 100]) { // (a spot on the lane from where the ground does not hide the pirate: the sight rule)
+        const m = await page.evaluate(([q, b]) => window.__spike.routePoint(q.route, q.along - b), [q, back])
+        await page.evaluate((m) => window.__spike.teleport(m.x, m.z, m.heading, false), m)
+        await page.waitForTimeout(300)
+        if (await page.evaluate((a) => window.__spike.sightCheck(a.x, a.z).canSee, at)) break
+      }
+      await page.evaluate((p) => window.__spike.placePirate(0, p.x, p.z, p.heading + Math.PI, 'stalk'), at)
+      await page.waitForTimeout(600)
+      console.log('free start', label, end, JSON.stringify(await pst(page)))
+      for (let i = 0; i < 30; i++) { const t = await pst(page); if (t.encounter || t.battle) break; await page.evaluate(() => window.__spike.advance(1)); await page.waitForTimeout(120) }
+      await page.waitForTimeout(800)
+      await page.screenshot({ path: `screenshots/pirates-free-${end}-intro-${label}.png` })
+      await skipIntro(page)
+      await waitFor(page, () => { const b = window.__spike.battle(); return !!b && b.intro <= 0 }, 30000)
+      await page.evaluate(() => window.__spike.battleStep(2.5))
+      await page.waitForTimeout(500)
+      console.log('free battle', label, end, JSON.stringify(await bst(page)), JSON.stringify(await pst(page)))
+      await page.screenshot({ path: `screenshots/pirates-free-${end}-aim-${label}.png` })
+      await page.evaluate((e) => { if (e === 'loot') window.__spike.battleTweak('enemy', { morale: 0 }); else window.__spike.battleTweak('player', { hull: 1 }) }, end)
+      const press = async (id, key) => { const r = await page.evaluate((i) => { const b = window.__spike.battle(); const q = b && b.buttons.find((x) => x.id === i); return q ? [q.x + q.w / 2, q.y + q.h / 2] : null }, id); if (label === 'touch' && r) await page.mouse.click(r[0], r[1]); else await page.keyboard.press(key); await page.waitForTimeout(400) }
+      for (let turn = 0; turn < 6; turn++) {
+        const ph = await bst(page)
+        if (!ph || ph.phase === 'over') break
+        if (ph.phase === 'aim') { await endTurnTwice(page, label === 'touch'); await waitFor(page, () => { const b = window.__spike.battle(); return !b || b.phase !== 'aim' }, 12000) }
+        if ((await bst(page))?.phase === 'show') { await press('skip', 'Backspace'); await waitFor(page, () => { const b = window.__spike.battle(); return !b || b.phase !== 'show' }, 15000) }
+      }
+      await page.evaluate(() => window.__spike.battleStep(4))
+      await page.waitForTimeout(700)
+      console.log('free over', label, end, JSON.stringify(await bst(page)))
+      await page.screenshot({ path: `screenshots/pirates-free-${end}-over-${label}.png` })
+      // Q395: the scene after the fight (src/sim/outcomeScene.ts): a pad / key press or a tap = the next line, Backspace / SKIP = all of it
+      const scene = (page) => page.evaluate(() => window.__spike.outScene())
+      const sceneShot = async (name, want) => { await page.waitForFunction((w) => { const o = window.__spike.outScene(); return !!o && o.i === w && o.alpha > 0.93 }, want, { timeout: 25000, polling: 100 }).catch(() => {}); await page.screenshot({ path: `screenshots/pirates-cine-${name}-${label}.png` }); console.log('scene', name, label, JSON.stringify(await scene(page))) }
+      const next = async () => { if (label === 'touch') await page.mouse.click(400, 160); else await page.keyboard.press('Enter'); await page.waitForTimeout(250) }
+      const confirm = async (id) => { for (let k = 0; k < 1; k++) { // (the outcome screen's buttons take ONE press: only the aim bar's need two)
+        const r = await page.evaluate((i) => { const b = window.__spike.battle(); const q = b && b.buttons.find((x) => x.id === i); return q ? [q.x + q.w / 2, q.y + q.h / 2] : null }, id); if (!r) break; if (label === 'touch') await page.mouse.click(r[0], r[1]); else await page.keyboard.press('Enter'); await page.waitForTimeout(450) } }
+      if (end === 'loot') {
+        // Q395: the surrender screen works like the bar: the D-pad / Right moves the highlight to Let them go, Cross / a tap chooses it (amber, " ?"), a second one does it
+        const tapBtn = async (id) => { const r = await page.evaluate((i) => { const b = window.__spike.battle(); const q = b && b.buttons.find((x) => x.id === i); return q ? [q.x + q.w / 2, q.y + q.h / 2] : null }, id); if (r) await page.mouse.click(r[0], r[1]) }
+        await page.screenshot({ path: `screenshots/pirates-loot-choice-${label}.png` })
+        if (label === 'touch') await tapBtn('no'); else await page.keyboard.press('ArrowRight')
+        await page.waitForTimeout(400)
+        if (label !== 'touch') { await page.screenshot({ path: `screenshots/pirates-loot-letgo-${label}.png` }); await page.keyboard.press('Enter'); await page.waitForTimeout(400) }
+        await page.screenshot({ path: `screenshots/pirates-loot-armed-${label}.png` })
+        if (label === 'touch') await tapBtn('no'); else await page.keyboard.press('Enter')
+        await page.waitForTimeout(300)
+        await sceneShot('loot-letgo', 0)
+        await page.keyboard.press('Backspace'); if (label === 'touch') await page.mouse.click(740, 35)
+        await page.waitForTimeout(700)
+        console.log('free looted', label, JSON.stringify(await pst(page)), JSON.stringify(await scene(page)))
+        await page.screenshot({ path: `screenshots/pirates-free-loot-after-${label}.png` })
+      } else {
+        await page.evaluate(() => window.__spike.setRescued(3))
+        await confirm('again')
+        await sceneShot('lose-1', 0)
+        await next(); await sceneShot('lose-2', 1)
+        await next(); await sceneShot('lose-3', 2)
+        await next(); await sceneShot('lose-4', 3)
+        console.log('scatter', label, JSON.stringify(await page.evaluate(() => { const q = window.__spike.scatter(); return { crewAboard: q.crewAboard, crewOut: q.state.crewOut, strays: q.state.strays, waiting: q.state.waiting, home: q.home, rescued: q.rescued } })))
+        await next(); await sceneShot('lose-5', 4)
+        await next(); await page.waitForTimeout(700)
+        console.log('free woke', label, JSON.stringify(await pst(page)), JSON.stringify(await page.evaluate(() => window.__spike.dock().phase)), JSON.stringify(await scene(page)))
+        await page.screenshot({ path: `screenshots/pirates-free-lose-wake-${label}.png` })
+      }
+      console.log('pirates free', end, label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+      await page.close()
+    }
+    for (const kind of ['sunk', 'drawn']) { // Q395: a win by sinking and a draw (the scene played by the hook: the same beats)
+      const { page, errors } = await open('vessel=ship&notitle')
+      await page.evaluate((k) => window.__spike.playOutcome(k), kind)
+      await page.waitForFunction(() => { const o = window.__spike.outScene(); return !!o && o.alpha > 0.95 }, null, { timeout: 15000 })
+      await page.screenshot({ path: `screenshots/pirates-cine-${kind}-${label}.png` })
+      console.log('pirates cine', kind, label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
       await page.close()
     }
   }

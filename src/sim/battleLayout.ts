@@ -1,5 +1,5 @@
 // Where the Standoff's screen furniture goes (Q376), PURE (no engine, no DOM; src/ui/battle.ts draws it): a top bar (the turn caption, the Orders pips), a bottom bar (the action buttons, END TURN; SKIP while the shots play; Again when it is over;
-// Yield / Fight on while the question is up; the pad / key footer on a desktop), the two ships' status lines, and the hit rectangles of the part labels. `k` is the UI scale (CSS px to canvas px). On touch every button is at least
+// Yield / Fight on while the question is up; the pad / key footer on a desktop), the two ships' status panels and the odds chip, and the hit rectangles of the part labels. `k` is the UI scale (CSS px to canvas px). On touch every button is at least
 // TOUCH.minTarget (44) CSS px high and wide, and a label's tap area is padded to it. Fits 800x330 and 1280x720 (test/battleLayout.test.ts).
 import { PARTS, type Part } from './battle.ts'
 import { MENU_ACTIONS, type MenuAction, type UiPick } from './battleUi.ts'
@@ -10,7 +10,7 @@ export interface BattleLayout {
   touch: boolean
   top: Rect
   bottom: Rect
-  /** The five actions, then (separately) END TURN. */
+  /** The bottom bar left to right: the five actions, then END TURN (also in `endTurn`), the order the D-pad walks (Q388). */
   actions: { id: MenuAction; rect: Rect }[]
   endTurn: Rect
   skip: Rect
@@ -20,9 +20,12 @@ export interface BattleLayout {
   /** The caption's centre and the room it has (the top bar between the pause button / the margin and the Orders pips). */
   caption: { cx: number; cy: number; maxW: number; /** The free span (px) the text may use, left and right edge. */ l: number; r: number }
   pips: Rect
-  /** The two status lines (under the top bar, the player's left, the pirates' right), and the footer's centre line (desktop: in the bottom bar's lower part). */
+  /** The two status panels (under the top bar, the player's left, the pirates' right: a name line, then one line per stat, Q388), the odds chip between them (how the fight looks for us), and the footer's centre line (desktop: in the bottom bar's lower part). */
   statusYou: Rect
   statusThem: Rect
+  /** The height of one stat line in the status panels. */
+  statLine: number
+  odds: Rect
   footer: { cx: number; cy: number; maxW: number }
   /** The free band between the bars where labels may stand. */
   stage: Rect
@@ -37,11 +40,12 @@ export function battleLayout(W: number, H: number, k: number, touch: boolean, le
   const top: Rect = { x: 0, y: 0, w: W, h: topH }, bottom: Rect = { x: 0, y: H - botH, w: W, h: botH }
   const rowY = bottom.y + (touch ? 7 : 10) * k
   // five actions and END TURN across the bar
-  const n = MENU_ACTIONS.length, endW = Math.max(touch ? 110 : 120, 0) * k, avail = W - 2 * M - endW - gap * 2
+  const five = MENU_ACTIONS.filter((a) => a !== 'endTurn'), n = five.length, endW = Math.max(touch ? 110 : 120, 0) * k, avail = W - 2 * M - endW - gap * 2
   const w = Math.min(150 * k, (avail - gap * (n - 1)) / n)
   const total = w * n + gap * (n - 1) + gap * 2 + endW, x0 = (W - total) / 2
-  const actions = MENU_ACTIONS.map((id, i): { id: MenuAction; rect: Rect } => ({ id, rect: { x: x0 + i * (w + gap), y: rowY, w, h: btnH } }))
+  const actions = five.map((id, i): { id: MenuAction; rect: Rect } => ({ id, rect: { x: x0 + i * (w + gap), y: rowY, w, h: btnH } }))
   const endTurn: Rect = { x: x0 + n * (w + gap) + gap, y: rowY, w: endW, h: btnH }
+  actions.push({ id: 'endTurn', rect: endTurn })
   const bw = Math.min(190 * k, (W - 2 * M - gap) / 2), pair = bw * 2 + gap
   const yes: Rect = { x: (W - pair) / 2, y: rowY, w: bw, h: btnH }, no: Rect = { x: yes.x + bw + gap, y: rowY, w: bw, h: btnH }
   const skipW = Math.min(220 * k, W - 2 * M)
@@ -50,10 +54,12 @@ export function battleLayout(W: number, H: number, k: number, touch: boolean, le
   const pips: Rect = { x: W - M - pipsW, y: 0, w: pipsW, h: topH }
   const capL = Math.max(M, left), capR = pips.x - M
   const caption = { cx: (capL + capR) / 2, cy: topH / 2, maxW: Math.max(80, capR - capL), l: capL, r: capR }
-  const sy = top.h + 6 * k, sh = 34 * k, sw = Math.min(W * 0.42, 360 * k), sl = Math.max(M, left)
+  // the status panels: a name line and five stat lines (morale, hull, sails, guns, crew), each with an icon, a bar and the numbers (Q388)
+  const line = (touch ? 15 : 19) * k, sy = top.h + 6 * k, sh = line * 6 + 8 * k, sw = Math.min(W * (touch ? 0.26 : 0.3), 230 * k), sl = Math.max(M, left)
+  const ow = Math.min(W - sl - 2 * sw - 4 * M, 260 * k), odds: Rect = { x: (sl + sw + W - M - sw) / 2 - ow / 2, y: sy, w: ow, h: (touch ? 24 : 30) * k }
   return {
     k, touch, top, bottom, actions, endTurn, skip, again, yes, no, caption, pips,
-    statusYou: { x: sl, y: sy, w: sw, h: sh }, statusThem: { x: W - M - sw, y: sy, w: sw, h: sh },
+    statusYou: { x: sl, y: sy, w: sw, h: sh }, statusThem: { x: W - M - sw, y: sy, w: sw, h: sh }, statLine: line, odds,
     footer: { cx: W / 2, cy: bottom.y + btnH + (touch ? 0 : 20 * k) + 4 * k, maxW: W - 2 * M },
     stage: { x: 0, y: top.h, w: W, h: bottom.y - top.h },
   }
@@ -73,12 +79,13 @@ export function labelBoxes(pos: readonly { part: Part; x: number; y: number }[],
 
 export type BattlePhaseView = 'aim' | 'show' | 'over'
 /** What (x, y) hit: a label (the nearest one when taps overlap: the first in part order), an action button, END TURN, the confirm buttons; 'skip' / 'again' on their screens. */
-export function pickBattle(l: BattleLayout, labels: readonly LabelBox[], phase: BattlePhaseView, confirm: boolean, x: number, y: number): UiPick | 'skip' | 'again' | undefined {
+export function pickBattle(l: BattleLayout, labels: readonly LabelBox[], phase: BattlePhaseView, confirm: boolean, x: number, y: number, loot = false): UiPick | 'skip' | 'again' | undefined {
   if (phase === 'show') return pickRect([l.skip], x, y) === 0 ? 'skip' : undefined
+  if (phase === 'over' && loot) { const i = pickRect([l.yes, l.no], x, y); return i === 0 ? { kind: 'yes' } : i === 1 ? { kind: 'no' } : undefined } // (Take their cargo / Let them go)
   if (phase === 'over') return pickRect([l.again], x, y) === 0 ? 'again' : undefined
   if (confirm) { const i = pickRect([l.yes, l.no], x, y); return i === 0 ? { kind: 'yes' } : i === 1 ? { kind: 'no' } : undefined }
-  const b = pickRect([...l.actions.map((a) => a.rect), l.endTurn], x, y)
-  if (b >= 0) return b < l.actions.length ? { kind: 'action', action: l.actions[b]!.id } : { kind: 'endTurn' }
+  const b = pickRect(l.actions.map((a) => a.rect), x, y)
+  if (b >= 0) return { kind: 'action', action: l.actions[b]!.id }
   const order = [...labels].sort((a, c) => PARTS.indexOf(a.part) - PARTS.indexOf(c.part))
   const i = pickRect(order.map((q) => q.hit), x, y)
   return i >= 0 ? { kind: 'label', part: order[i]!.part } : undefined

@@ -223,11 +223,13 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
 /** Q365: can the player get in line for this offer? A dock in use ('taken') while the ship is slow enough to dock. */
 export const canQueue = (o: { state: DockOfferState } | undefined, speed: number): boolean => o?.state === 'taken' && speed <= TUNING.dock.offerSpeed
 
-export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | { kind: 'shout'; state: 'ok' | 'tooFast' } | undefined
+export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | { kind: 'shout'; state: 'ok' | 'tooFast' } | { kind: 'engage' | 'wreck'; state: 'ok' } | undefined
 /** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats a train alongside beats bringing a traveller home (each with its reasons: 'tooFast', 'match', ...). A dock that is only 'taken' (every dock in use) gives way to bringing a traveller home, which is what that tap is for; a dock that cannot be used now gives way to a train that CAN (and a train that cannot gives way to bringing a traveller home) (the ship matching a train's speed is far too fast for the dock anyway). */
-export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined, train?: { state: TrainOfferState }, shout?: { state: 'ok' | 'tooFast' }): InteractOffer {
+export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined, train?: { state: TrainOfferState }, shout?: { state: 'ok' | 'tooFast' }, pirate?: { engage?: boolean; wreck?: boolean }): InteractOffer {
   if (board) return { kind: 'board', state: board }
   if (dock && dock.state === 'ok') return { kind: 'dock', state: dock.state }
+  if (pirate?.engage) return { kind: 'engage', state: 'ok' } // (Q376: a pirate in reach: hold to engage; a free dock still comes first, a wreck's timber after it)
+  if (pirate?.wreck) return { kind: 'wreck', state: 'ok' }
   if (train && (train.state === 'ok' || (!dock && !land))) return { kind: 'train', state: train.state }
   if (dock && !(dock.state === 'taken' && land)) return { kind: 'dock', state: dock.state }
   if (land) return { kind: 'land', state: land.state, count: land.count }

@@ -1,0 +1,124 @@
+// Q395: the outcome scene's state machine (src/sim/outcomeScene.ts): the timing of the lines, skipping one at a time or all, the wake, the black, and the words.
+import { describe, expect, it } from 'vitest'
+import { LOSS_DARK_BEATS, beatAlpha, beatLength, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats } from '../src/sim/outcomeScene.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+
+const run = (s: ReturnType<typeof newOutScene>, seconds: number): { wakes: number; done: boolean } => {
+  let wakes = 0, done = false
+  for (let i = 0; i < seconds * 60 && !done; i++) { const r = stepOutcome(s, 1 / 60, undefined); if (r.wake) wakes++; done = r.done }
+  return { wakes, done }
+}
+const info = { hadTimber: true, village: 'Dune', pickedUp: 2, lost: 3, at: ['Dune', 'Reed'] }
+
+describe('a win scene (over the world)', () => {
+  it('shows its line for TUNING.pirates.scene.win seconds and ends; there is no black and no wake', () => {
+    const s = newOutScene(winBeats('sunk'))
+    expect(sceneBlack(s)).toBe(0)
+    const r = run(s, TUNING.pirates.scene.win - 0.2)
+    expect(r.done).toBe(false)
+    expect(run(s, 0.5)).toEqual({ wakes: 0, done: true })
+  })
+  it('the line fades in, holds and fades out', () => {
+    const s = newOutScene(winBeats('robbed', 2))
+    expect(beatAlpha(s)).toBe(0)
+    run(s, 1)
+    expect(beatAlpha(s)).toBe(1)
+    run(s, TUNING.pirates.scene.win - 1 - 0.1)
+    expect(beatAlpha(s)).toBeLessThan(0.5)
+  })
+  it('the words say what happened (and the loot count)', () => {
+    expect(winBeats('sunk')[0]!.text).toMatch(/goes down/)
+    expect(winBeats('robbed', 2)[0]!.sub).toMatch(/2 timber/)
+    expect(winBeats('spared')[0]!.sub).toMatch(/let them go/i)
+    expect(winBeats('cargoFull')[0]!.sub).toMatch(/full/i)
+    expect(winBeats('drawn')[0]!.text.length).toBeGreaterThan(5)
+  })
+  it('SKIP ends it at once; a beat skip on a one-beat scene ends it too (but not in the first moments: the press that closed the outcome screen is still down)', () => {
+    const s = newOutScene(winBeats('sunk')); expect(stepOutcome(s, 1 / 60, 'all')).toEqual({ wake: false, done: false })
+    run(s, TUNING.pirates.scene.debounce); expect(stepOutcome(s, 1 / 60, 'all')).toEqual({ wake: false, done: true })
+    const t = newOutScene(winBeats('sunk')); run(t, TUNING.pirates.scene.debounce); expect(stepOutcome(t, 1 / 60, 'beat')).toEqual({ wake: false, done: true })
+  })
+})
+
+describe('a loss scene (black, then the village)', () => {
+  const beats = lossBeats(info)
+  it('has 3 lines over the black, then 2 at the village', () => {
+    expect(beats.length).toBe(5); expect(LOSS_DARK_BEATS).toBe(3)
+    expect(beats[0]!.text).toMatch(/overrun/i); expect(beats[1]!.text).toMatch(/timber/i); expect(beats[2]!.text).toMatch(/scattered/i)
+    expect(beats[3]!.text).toMatch(/Dune/); expect(beats[3]!.sub).toMatch(/dragged into port/)
+    expect(beats[4]!.text).toMatch(/2 of your people.*Dune and Reed/); expect(beats[4]!.sub).toMatch(/3 are lost in the desert/)
+  })
+  it('does not claim the ship is gone for good (only the cinematic says it: the rules repair it)', () => {
+    for (const b of beats) expect(`${b.text} ${b.sub ?? ''}`).not.toMatch(/gone for good|destroyed|lost forever|sunk/i)
+  })
+  it('the black fades in, the world changes ONCE after the 3 black lines, then the black goes and the 2 lines show', () => {
+    const s = newOutScene(beats, LOSS_DARK_BEATS)
+    expect(sceneBlack(s)).toBe(0)
+    let wakes = 0, at = -1, blackAtWake = 0
+    for (let i = 0; i < 40 * 60 && !(s.i >= beats.length); i++) {
+      const r = stepOutcome(s, 1 / 60, undefined)
+      if (r.wake) { wakes++; at = s.clock; blackAtWake = sceneBlack(s) }
+      if (r.done) break
+    }
+    expect(wakes).toBe(1)
+    expect(blackAtWake).toBeGreaterThan(0.99)
+    const dark = TUNING.pirates.fade.out * 0.7 + 3 * TUNING.pirates.scene.beat
+    expect(at).toBeGreaterThan(dark - 0.1); expect(at).toBeLessThan(dark + 0.1)
+    expect(sceneBlack(s)).toBe(0) // (the world is fully back by the end)
+  })
+  it('the black stays up through the dark lines and fades out after the wake', () => {
+    const s = newOutScene(beats, LOSS_DARK_BEATS)
+    run(s, TUNING.pirates.fade.out + 0.1)
+    expect(sceneBlack(s)).toBe(1)
+    while (s.woke === undefined) stepOutcome(s, 1 / 60, undefined)
+    expect(sceneBlack(s)).toBe(1)
+    run(s, TUNING.pirates.fade.in / 2)
+    expect(sceneBlack(s)).toBeGreaterThan(0.2); expect(sceneBlack(s)).toBeLessThan(0.8)
+    run(s, TUNING.pirates.fade.in)
+    expect(sceneBlack(s)).toBe(0)
+  })
+  it('a skip moves a line at a time: three skips reach the wake (once), the first one only shows the first line', () => {
+    const s = newOutScene(beats, LOSS_DARK_BEATS)
+    s.clock = 1 // (past the debounce)
+    expect(stepOutcome(s, 1 / 60, 'beat')).toEqual({ wake: false, done: false }); expect(s.i).toBe(0); expect(s.t).toBe(0)
+    expect(stepOutcome(s, 1 / 60, 'beat').wake).toBe(false); expect(s.i).toBe(1)
+    expect(stepOutcome(s, 1 / 60, 'beat').wake).toBe(false); expect(s.i).toBe(2)
+    expect(stepOutcome(s, 1 / 60, 'beat').wake).toBe(true); expect(s.i).toBe(3)
+    expect(stepOutcome(s, 1 / 60, 'beat')).toEqual({ wake: false, done: false }); expect(s.i).toBe(4)
+    expect(stepOutcome(s, 1 / 60, 'beat')).toEqual({ wake: false, done: true })
+  })
+  it('skipping all wakes the player (once) and ends the scene; skipping all after the wake only ends it', () => {
+    const s = newOutScene(beats, LOSS_DARK_BEATS)
+    expect(stepOutcome(s, 1 / 60, 'all')).toEqual({ wake: false, done: false }) // (debounce)
+    s.clock = 1
+    expect(stepOutcome(s, 1 / 60, 'all')).toEqual({ wake: true, done: true })
+    const t = newOutScene(beats, LOSS_DARK_BEATS)
+    while (t.woke === undefined) stepOutcome(t, 1 / 60, undefined)
+    expect(stepOutcome(t, 1 / 60, 'all')).toEqual({ wake: false, done: true })
+  })
+  it('the lines are as long as the tuning says', () => {
+    expect(beatLength({ dark: 3 }, 0)).toBe(TUNING.pirates.scene.beat); expect(beatLength({ dark: 3 }, 3)).toBe(TUNING.pirates.scene.wake); expect(beatLength({ dark: 0 }, 0)).toBe(TUNING.pirates.scene.win)
+  })
+})
+
+describe('the summary line', () => {
+  it('names up to two villages, then "and elsewhere"; says nobody when nobody was picked up or lost', () => {
+    expect(lossBeats({ ...info, at: ['A', 'B', 'C'] })[4]!.text).toMatch(/A, B and elsewhere/)
+    expect(lossBeats({ ...info, pickedUp: 0, at: [] })[4]!.text).toMatch(/Nobody was picked up/)
+    expect(lossBeats({ ...info, lost: 0 })[4]!.sub).toMatch(/Nobody is lost/)
+    expect(lossBeats({ ...info, pickedUp: 0, lost: 0, at: [] })[4]!.text).toMatch(/alone/)
+    expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toMatch(/empty/)
+  })
+})
+
+describe('which scene a fight plays', () => {
+  it('sunk, a draw, a surrender taken / not possible / let go / empty', () => {
+    expect(sceneKindOf('sunk', 'continue', undefined, false)).toBe('sunk')
+    expect(sceneKindOf('drawn', 'continue', undefined, false)).toBe('drawn')
+    expect(sceneKindOf('robbed', 'loot', 'take', true)).toBe('robbed')
+    expect(sceneKindOf('robbed', 'loot', 'take', false)).toBe('cargoFull')
+    expect(sceneKindOf('spared', 'loot', 'letgo', false)).toBe('spared')
+    expect(sceneKindOf('spared', 'continue', undefined, false)).toBe('noCargo')
+    expect(sceneKindOf('won', 'continue', undefined, false)).toBeUndefined()
+  })
+})

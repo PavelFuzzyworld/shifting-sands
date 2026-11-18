@@ -75,8 +75,8 @@ export const ordersOf = (ship: ShipState): number => Math.max(1, ship.ordersBase
 /** Guns that can still fire this turn. */
 export const shotsReady = (ship: ShipState): number => Math.max(0, ship.guns - ship.fired)
 
-/** A new Standoff against a pirate ship of `kind` (a hull with role 'pirate'); the player's turn, nothing spent. */
-export function newBattle(seed: number, kind: HullKind): BattleState {
+/** A new Standoff against a pirate ship of `kind` (a hull with role 'pirate'); the player's turn, nothing spent. `playerHull` = the hull the player brings (the persistent stat, slice 2; default: whole); `playerCrew` = the crew aboard (Q395: crew scattered by a lost fight are missing until found; default: all; none at all is allowed, the player still fights, with fewer Actions: ordersOf). */
+export function newBattle(seed: number, kind: HullKind, playerHull?: number, playerCrew?: number): BattleState {
   const h = HULLS[kind]
   if (h.role !== 'pirate' || !h.fight) throw new Error(`newBattle: ${kind} is not a pirate hull`)
   const P = T().player
@@ -84,6 +84,8 @@ export function newBattle(seed: number, kind: HullKind): BattleState {
     seed, rolls: 0, kind, turn: 'player', turnNo: 1, orders: 0,
     ships: { player: makeShip(P.hull, P.orders, P.morale, P.guns, P.sails, P.crew), enemy: makeShip(h.fight.hull, h.fight.orders, h.fight.morale, (h.guns?.length ?? 0) / 2, sailsOfModel(h.model), h.crew.length) },
   }
+  if (playerHull !== undefined) s.ships.player.hull = Math.max(1, Math.min(P.hull, Math.round(playerHull)))
+  if (playerCrew !== undefined) s.ships.player.crew = Math.max(0, Math.min(P.crew, Math.round(playerCrew)))
   s.orders = ordersOf(s.ships.player)
   return s
 }
@@ -107,10 +109,19 @@ export function hitChance(s: BattleState, side: Side, part: Part): number {
   return clamp(T().hit[part] + T().sailsLostHit * sailsLost(foe) - (foe.braced ? T().braceCut : 0), T().hitMin, T().hitMax)
 }
 
-/** The chance (whole %) that Hail from `side` makes the other ship surrender: the more morale and hull it has lost, the likelier. */
+/** Would `side` give up on its own turn now (the pirates' plan, `enemyPlan`)? Morale at or under `yieldMorale`, or the hull at `yieldHull` of full with morale at half or less; for the PIRATES also no crew left (Q397: a ship with
+ *  nobody to work it strikes its colours; the player's ship is never made to yield by this, its captain fights on alone). */
+export function wouldYield(s: BattleState, side: Side): boolean {
+  const me = s.ships[side], K = T()
+  return me.morale <= K.yieldMorale || (me.hull <= me.hullMax * K.yieldHull && me.morale <= me.moraleMax / 2) || (side === 'enemy' && me.crewMax > 0 && me.crew <= 0)
+}
+
+/** The chance (whole %) that Hail from `side` makes the other ship surrender: the more morale, hull and crew it has lost, the likelier; CERTAIN (100) when it would give up on its own turn anyway (Q397, Pavel 2026-11-17: two hails at
+ *  a pirate with 0 crew failed, then it surrendered at once on its own turn). */
 export function hailChance(s: BattleState, side: Side): number {
-  const foe = s.ships[otherSide(side)]
-  return clamp(Math.round(T().hailMorale * (1 - foe.morale / foe.moraleMax) + T().hailHull * (1 - foe.hull / foe.hullMax)), T().hitMin, T().hitMax)
+  const foeSide = otherSide(side), foe = s.ships[foeSide]
+  if (wouldYield(s, foeSide)) return 100
+  return clamp(Math.round(T().hailMorale * (1 - foe.morale / foe.moraleMax) + T().hailHull * (1 - foe.hull / foe.hullMax) + T().hailCrew * (foe.crewMax > 0 ? 1 - foe.crew / foe.crewMax : 0)), T().hitMin, T().hitMax)
 }
 
 export const actionCost = (a: Action): number => (a.kind === 'fire' ? T().cost.fire : a.kind === 'brace' ? T().cost.brace : a.kind === 'patch' ? T().cost.patch : a.kind === 'hail' ? T().cost.hail : 0)
@@ -196,7 +207,7 @@ function passTurn(s: BattleState, ev: BattleEvent[]): void {
  */
 export function enemyPlan(s: BattleState, side: Side = 'enemy'): Action[] {
   const me = s.ships[side], foe = s.ships[otherSide(side)], K = T(), plan: Action[] = []
-  if (me.morale <= K.yieldMorale || (me.hull <= me.hullMax * K.yieldHull && me.morale <= me.moraleMax / 2)) return [{ kind: 'yield' }]
+  if (wouldYield(s, side)) return [{ kind: 'yield' }]
   let orders = s.orders
   if (me.hull <= me.hullMax * K.braceHull && orders >= K.cost.brace + K.cost.fire) { plan.push({ kind: 'brace' }); orders -= K.cost.brace }
   const cycle: Part[] = ['hull', 'crew', 'hull', 'sails', 'gun']

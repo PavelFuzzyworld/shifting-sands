@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { SCENES, findSlope, runScene, sceneByName, sceneWind } from '../src/sim/testScenes.ts'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { SCENES, findSlope, pirateSpot, runScene, sceneByName, scenePirates, sceneStart, sceneWind } from '../src/sim/testScenes.ts'
+import { canSee, inSight, sightRange } from '../src/sim/pirates.ts'
+import { getWorld } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { forward, gradientAt, speedOf } from '../src/sim/shipPhysics.ts'
-import { heightAt, setTerrainOverride } from '../src/sim/terrain.ts'
+import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 
 // These tests cover the wind-driven model; the game itself runs powered for now (TUNING.ship.windEnabled false), see the powered tests in ship.test.ts.
 TUNING.ship.windEnabled = true
@@ -78,3 +80,30 @@ describe('test scenes', () => {
     expect(high.maxSlip).toBeGreaterThan(low.maxSlip)
   })
 })
+
+describe('the pirate scenes (Q376 slice 2)', () => {
+  const ground = (seed: number) => (x: number, z: number): number => heightAt(seed, x, z)
+  beforeEach(() => { setTerrainOverride(undefined); setPads(getWorld(1).pads) }) // (the game sets both for a scene before it asks for its start)
+  it('battle-approach: you stand on a trade lane with a stalking pirate about 150 m ahead, in sight of each other', () => {
+    const sc = scene('battle-approach'), p = scenePirates(sc, getWorld(sc.seed).routes).ships[0]!, me = sceneStart(sc)
+    expect(p.state).toBe('stalk'); expect(p.hull).toBe('pirateMedium')
+    expect(Math.hypot(p.x - me.x, p.z - me.z)).toBeLessThanOrEqual(150.5) // (150 m along the leg)
+    expect(Math.hypot(p.x - me.x, p.z - me.z)).toBeGreaterThan(100)
+    expect(canSee(ground(sc.seed), me, p, 0)).toBe(true)
+    expect(pirateSpot(sc).along).toBeGreaterThan(0)
+    expect(inSight(p)).toBe(false) // (not seen until the sight check runs)
+  })
+  it('pirate-sight: the pirate over 100 m ahead is hidden by the ground (not seen), and some way nearer along the lane it is', () => {
+    const sc = scene('pirate-sight'), routes = getWorld(sc.seed).routes, p = scenePirates(sc, routes).ships[0]!, me = sceneStart(sc)
+    expect(Math.hypot(p.x - me.x, p.z - me.z)).toBeGreaterThan(100)
+    expect(canSee(ground(sc.seed), me, p, 0)).toBe(false)
+    expect(sc.dust).toBe(1) // (dust too: even a ship that settles a few metres cannot see it from the start)
+    expect(sightRange(1)).toBeLessThan(Math.hypot(p.x - me.x, p.z - me.z))
+    const d0 = Math.hypot(p.x - me.x, p.z - me.z), clear = [10, 20, 30, 40, 50, 60, 70, 80, 90, 110].some((d) => { const q = { x: me.x + (p.x - me.x) * (d / d0), z: me.z + (p.z - me.z) * (d / d0) }; return canSee(ground(sc.seed), q, p, 0) })
+    expect(clear).toBe(true) // (some way along the lane it is in sight)
+  })
+  it('only these scenes have pirates; free sailing has its own', () => {
+    expect(SCENES.filter((s) => s.pirates).map((s) => s.name)).toEqual(['battle-approach', 'pirate-sight'])
+  })
+})
+

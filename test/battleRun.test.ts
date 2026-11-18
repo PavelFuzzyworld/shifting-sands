@@ -2,21 +2,22 @@
 import { describe, expect, it } from 'vitest'
 import { TUNING } from '../src/sim/tuning.ts'
 import { newBattle, type BattleState } from '../src/sim/battle.ts'
-import { aimable, newBattleUi, pickUi, stepUi, type UiInput } from '../src/sim/battleUi.ts'
+import { aimable, newBattleUi, pickOutcomeUi, pickUi, stepOutcomeUi, stepUi, type UiInput } from '../src/sim/battleUi.ts'
 import { SCENES, sceneBattle, sceneByName, sceneStart } from '../src/sim/testScenes.ts'
 import { applyVisual, beatLine, captionOf, newRun, partCondition, playerAct, playerEnd, reasonText, stepRun } from '../src/sim/battleRun.ts'
 
-const NO: UiInput = { part: 0, action: 0, select: false, back: false, endTurn: false }
+const NO: UiInput = { part: 0, action: 0, select: false, back: false }
 const press = (o: Partial<UiInput>): UiInput => ({ ...NO, ...o })
 
-describe('the Sighting selection', () => {
-  it('D-pad up / down cycle the parts that can be aimed at, left / right the actions', () => {
+describe('the Sighting selection (Q388: the stick aims, the D-pad walks the bottom bar, every button is chosen and then confirmed)', () => {
+  it('up / down cycle the parts that can be aimed at, left / right the bottom bar (END TURN last)', () => {
     const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
     expect(aimable(s)).toEqual(['hull', 'sails', 'gun', 'crew'])
     stepUi(ui, s, press({ part: 1 })); expect(ui.part).toBe('sails')
     stepUi(ui, s, press({ part: -1 })); stepUi(ui, s, press({ part: -1 })); expect(ui.part).toBe('crew') // (wraps)
     stepUi(ui, s, press({ action: 1 })); expect(ui.action).toBe('brace')
-    stepUi(ui, s, press({ action: -1 })); stepUi(ui, s, press({ action: -1 })); expect(ui.action).toBe('yield')
+    stepUi(ui, s, press({ action: -1 })); stepUi(ui, s, press({ action: -1 })); expect(ui.action).toBe('endTurn') // (END TURN is reachable: it wraps to the end)
+    stepUi(ui, s, press({ action: -1 })); expect(ui.action).toBe('yield')
   })
   it('a part that is gone is skipped, and the aim moves off it', () => {
     const s = newBattle(1, 'pirateSmall'), ui = newBattleUi()
@@ -25,25 +26,60 @@ describe('the Sighting selection', () => {
     ui.part = 'sails'
     stepUi(ui, s, NO); expect(ui.part).toBe('hull')
   })
-  it('Cross does the chosen action; Fire carries the aimed part; Yield asks first', () => {
+  it('Cross once chooses (arms), Cross again does it; Fire carries the aimed part', () => {
     const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
     ui.part = 'gun'
-    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'do', action: { kind: 'fire', part: 'gun' } })
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'none' }); expect(ui.armed).toBe(true)
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'do', action: { kind: 'fire', part: 'gun' } }); expect(ui.armed).toBe(false)
+  })
+  it('anything between the two presses disarms: a new target, a new button, Back', () => {
+    const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
+    stepUi(ui, s, press({ select: true })); stepUi(ui, s, press({ part: 1 })); expect(ui.armed).toBe(false)
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'none' })
+    stepUi(ui, s, press({ action: 1 })); expect(ui.armed).toBe(false)
+    stepUi(ui, s, press({ select: true })); stepUi(ui, s, press({ back: true })); expect(ui.armed).toBe(false)
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'none' })
+  })
+  it('END TURN needs two presses too (there is no one-press end of turn)', () => {
+    const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
+    ui.action = 'endTurn'
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'none' })
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'endTurn' })
+  })
+  it('Yield: the first press asks the question, the second gives up; Back closes the question', () => {
+    const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
     ui.action = 'yield'
     expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(true)
     expect(stepUi(ui, s, press({ back: true }))).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(false)
-    stepUi(ui, s, press({ select: true })); expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'do', action: { kind: 'yield' } })
-    expect(stepUi(ui, s, press({ endTurn: true }))).toEqual({ kind: 'endTurn' })
+    stepUi(ui, s, press({ select: true })); expect(ui.ask).toBe(1) // (the question starts on Fight on)
+    expect(stepUi(ui, s, press({ action: 1 }))).toEqual({ kind: 'none' }); expect(ui.ask).toBe(0)
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'do', action: { kind: 'yield' } })
   })
-  it('touch: the first tap on a label aims, the second fires; a mouse click fires at once; action buttons act at once', () => {
+  it('Q394: the D-pad skips buttons that cannot be pressed; a chosen button that runs out of actions hands on to the next usable one; a click on one is refused', () => {
     const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
-    expect(pickUi(ui, s, { kind: 'label', part: 'hull' })).toEqual({ kind: 'none' }) // (hull was already aimed, but a tap has not armed it)
+    s.orders = 1 // (Fire 2 and Patch 2 cannot be pressed; Brace 1 and Hail 1 can)
+    stepUi(ui, s, NO); expect(ui.action).toBe('brace') // (Fire was chosen: it hands on to the right)
+    stepUi(ui, s, press({ action: 1 })); expect(ui.action).toBe('hail') // (Patch skipped)
+    stepUi(ui, s, press({ action: -1 })); stepUi(ui, s, press({ action: -1 })); expect(ui.action).toBe('endTurn') // (Fire skipped, wraps)
+    expect(pickUi(ui, s, { kind: 'action', action: 'patch' })).toEqual({ kind: 'refused', action: 'patch' }); expect(ui.action).toBe('endTurn')
+    expect(pickUi(ui, s, { kind: 'label', part: 'sails' })).toEqual({ kind: 'refused', action: 'fire' }); expect(ui.part).toBe('sails')
+    s.orders = 0
+    stepUi(ui, s, press({ action: 1 })); expect(['yield', 'endTurn']).toContain(ui.action)
+  })
+  it('clicks and taps: the first on a label or a button chooses it, the second on the same one does it', () => {
+    const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
+    expect(pickUi(ui, s, { kind: 'label', part: 'hull' })).toEqual({ kind: 'none' })
     expect(pickUi(ui, s, { kind: 'label', part: 'hull' })).toEqual({ kind: 'do', action: { kind: 'fire', part: 'hull' } })
     expect(pickUi(ui, s, { kind: 'label', part: 'sails' })).toEqual({ kind: 'none' }); expect(ui.part).toBe('sails')
-    expect(pickUi(ui, s, { kind: 'label', part: 'crew' }, true)).toEqual({ kind: 'do', action: { kind: 'fire', part: 'crew' } })
+    expect(pickUi(ui, s, { kind: 'label', part: 'crew' })).toEqual({ kind: 'none' }) // (another label: chosen again, not fired)
+    expect(pickUi(ui, s, { kind: 'action', action: 'brace' })).toEqual({ kind: 'none' })
     expect(pickUi(ui, s, { kind: 'action', action: 'brace' })).toEqual({ kind: 'do', action: { kind: 'brace' } })
+    expect(pickUi(ui, s, { kind: 'action', action: 'endTurn' })).toEqual({ kind: 'none' })
+    expect(pickUi(ui, s, { kind: 'action', action: 'endTurn' })).toEqual({ kind: 'endTurn' })
     expect(pickUi(ui, s, { kind: 'action', action: 'yield' })).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(true)
+    expect(pickUi(ui, s, { kind: 'action', action: 'brace' })).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(true) // (only the question's buttons count)
     expect(pickUi(ui, s, { kind: 'no' })).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(false)
+    pickUi(ui, s, { kind: 'action', action: 'yield' }); expect(pickUi(ui, s, { kind: 'yes' })).toEqual({ kind: 'do', action: { kind: 'yield' } })
   })
 })
 
@@ -155,5 +191,42 @@ describe('the battle scenes', () => {
     applyVisual(s, { kind: 'shot', by: 'enemy', part: 'hull', gun: 0, chance: 80, hit: false, crit: false, damage: 0 })
     expect(s.ships.player.hull).toBe(12)
     for (const e of [{ kind: 'shot', by: 'player', part: 'gun', gun: 0, chance: 45, hit: true, crit: false, damage: 1, effect: 'gunSilenced' }, { kind: 'brace', by: 'player' }, { kind: 'hail', by: 'player', chance: 10, success: false }] as const) expect(beatLine(e).length).toBeGreaterThan(3)
+  })
+})
+
+describe('the two-button choices work like the bar (Q395)', () => {
+  const inp = (o: Partial<Pick<UiInput, 'action' | 'select' | 'back'>>): Pick<UiInput, 'action' | 'select' | 'back'> => ({ action: 0, select: false, back: false, ...o })
+  it('Give up question: starts on Fight on; Cross there closes it; Circle closes it; the D-pad moves to Yield and one Cross gives up', () => {
+    const s = newBattle(1, 'pirateMedium'), ui = newBattleUi()
+    const open = (): void => { ui.action = 'yield'; stepUi(ui, s, press({ select: true })); expect(ui.confirm).toBe(true); expect(ui.ask).toBe(1) }
+    open(); expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(false)
+    open(); stepUi(ui, s, press({ back: true })); expect(ui.confirm).toBe(false)
+    open(); stepUi(ui, s, press({ action: -1 })); expect(ui.ask).toBe(0)
+    expect(stepUi(ui, s, press({ select: true }))).toEqual({ kind: 'do', action: { kind: 'yield' } })
+  })
+  it('surrender screen: starts on Take their cargo; Cross chooses, a second Cross does it; the D-pad moves and disarms; Circle only steps back and never means Let them go', () => {
+    const ui = newBattleUi()
+    expect(ui.out).toEqual({ sel: 0, armed: false })
+    expect(stepOutcomeUi(ui, true, inp({ back: true }))).toBe('none')
+    expect(stepOutcomeUi(ui, true, inp({ select: true }))).toBe('none'); expect(ui.out.armed).toBe(true)
+    expect(stepOutcomeUi(ui, true, inp({ back: true }))).toBe('none'); expect(ui.out.armed).toBe(false)
+    stepOutcomeUi(ui, true, inp({ select: true })); expect(stepOutcomeUi(ui, true, inp({ select: true }))).toBe('yes')
+    expect(stepOutcomeUi(ui, true, inp({ action: 1 }))).toBe('none'); expect(ui.out).toEqual({ sel: 1, armed: false })
+    expect(stepOutcomeUi(ui, true, inp({ action: 1 }))).toBe('none'); expect(ui.out.sel).toBe(1) // (no wrap)
+    stepOutcomeUi(ui, true, inp({ select: true })); expect(stepOutcomeUi(ui, true, inp({ action: -1 }))).toBe('none'); expect(ui.out).toEqual({ sel: 0, armed: false })
+    stepOutcomeUi(ui, true, inp({ action: 1 })); stepOutcomeUi(ui, true, inp({ select: true }))
+    expect(stepOutcomeUi(ui, true, inp({ select: true }))).toBe('no')
+  })
+  it('a click or tap chooses, a second on the same button does it; another button re-chooses', () => {
+    const ui = newBattleUi()
+    expect(pickOutcomeUi(ui, true, 'no')).toBe('none'); expect(ui.out).toEqual({ sel: 1, armed: true })
+    expect(pickOutcomeUi(ui, true, 'yes')).toBe('none'); expect(ui.out).toEqual({ sel: 0, armed: true })
+    expect(pickOutcomeUi(ui, true, 'yes')).toBe('yes')
+  })
+  it('a single button: Cross or a tap accepts, Circle does nothing', () => {
+    const ui = newBattleUi()
+    expect(stepOutcomeUi(ui, false, inp({ select: true }))).toBe('yes')
+    expect(stepOutcomeUi(ui, false, inp({ back: true }))).toBe('none')
+    expect(pickOutcomeUi(ui, false, 'again')).toBe('yes')
   })
 })

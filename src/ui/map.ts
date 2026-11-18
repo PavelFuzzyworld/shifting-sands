@@ -7,7 +7,7 @@ import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, mainCo
 import { FOG_RGB, cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
 import { legendLayout, legendPanel, legendRows, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
-import { drawAboardMark, drawAnimalMark, drawCursorMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
+import { drawAboardMark, drawAnimalMark, drawCursorMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { mapIconScale, type SizeClass } from '../sim/villageSpec.ts'
@@ -35,6 +35,8 @@ export interface MapArgs {
   villages: readonly MapVillage[]
   /** Trade routes between villages that are both found (dotted white lines). */
   routes?: readonly MapRoute[]
+  /** Q376 slice 2: routes where pirates were seen (remembered, saved): a translucent red band and a warning mark. */
+  warnRoutes?: readonly MapRoute[]
   /** Stranded sailors waiting to be picked up (orange dots with a white outline). */
   stranded?: readonly { x: number; z: number }[]
   /** The explored rock villages (Q286 slice C): a stepped terracotta mark. */
@@ -51,6 +53,8 @@ export interface MapArgs {
   animals?: readonly { kind: 'herd' | 'cat'; x: number; z: number }[]
   /** Trade ships whose route is known (both villages found): an orange arrow along the heading. */
   traders?: readonly { x: number; z: number; heading: number }[]
+  /** Pirate ships in sight now or just lost from sight (Q376 slice 2): red arrows, fading out. */
+  pirates?: readonly { x: number; z: number; heading: number; alpha: number }[]
   /** The ghost ship (Q267) while it haunts the night: the minimap's white glow (no rim pointer here: the map shows the whole world). */
   ghost?: { x: number; z: number; alpha: number }
   /** The world wind (m/s vector) when wind is on, else undefined: a small blue arrow left of the north arrow. */
@@ -106,6 +110,11 @@ export function drawWorldMap(a: MapArgs): void {
       if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > mw || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue
       drawRouteSample(sx0, sy0, sx1, sy1)
     }
+  for (const r of a.warnRoutes ?? []) { // routes where pirates were seen: a red band under the route's dashes, a warning mark in the middle
+    for (const [ax, az, bx, bz] of r.dashes) { const [sx0, sy0] = worldToMap(view, mw, h, ax, az), [sx1, sy1] = worldToMap(view, mw, h, bx, bz); if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > mw || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue; drawWarnBand(sx0, sy0, sx1, sy1) }
+    const d = r.dashes[Math.floor(r.dashes.length / 2)]
+    if (d) { const [mx, my] = worldToMap(view, mw, h, (d[0] + d[2]) / 2, (d[1] + d[3]) / 2); if (mx > -20 && my > -20 && mx < mw + 20 && my < h + 20) drawWarnMark(mx, my) }
+  }
   // The trains' broadcast schedules (Q260, explored trains only): faint dots every 5 s of the next hours; the trains themselves as small rectangles.
   for (const [x, z] of a.rail?.dots ?? []) {
     const [sx, sy] = worldToMap(view, mw, h, x, z)
@@ -163,6 +172,11 @@ export function drawWorldMap(a: MapArgs): void {
     const [sx, sy] = worldToMap(view, mw, h, t.x, t.z)
     if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
     drawTraderMark(sx, sy, t.heading)
+  }
+  for (const t of a.pirates ?? []) {
+    const [sx, sy] = worldToMap(view, mw, h, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
+    drawPirateMark(sx, sy, t.heading, t.alpha)
   }
   const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // fades with the ghost, gone while it is invisible (as on the minimap)
   if (a.ghost && gk > 0) {

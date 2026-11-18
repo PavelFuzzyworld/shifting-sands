@@ -6,6 +6,7 @@ import type { EngineObject3D as EngineObject3DType, GLTFModel, GLTFObject } from
 import { Color, EngineObject3D, ParticleEmitter3D, hsl, render3D, vec2, vec3 } from 'littlejsengine'
 import type { Part, Side } from '../sim/battle.ts'
 import type { BattleRun, RunStep } from '../sim/battleRun.ts'
+import { glidePose } from '../sim/encounter.ts'
 import { gunAnchors, partAnchors, standoffPoses, type FlatPose, type Vec3 } from '../sim/battleSetup.ts'
 import { cannonArc, type Beat } from '../sim/battleShow.ts'
 import { PLAYER_CREW, crewOf, type CrewMember } from '../sim/crew.ts'
@@ -30,7 +31,9 @@ export interface SideView { pose: ShipPose; who: 'player' | HullKind; facing: 1 
 
 export interface BattleView {
   /** A Standoff starts: the pirate appears `gap` m to the player's starboard (parallel), the cannons are mounted. `playerShip` is the player's ship object (the main one). */
-  begin(kind: HullKind, playerShip: EngineObject3DType, player: ShipPose, seed: number): void
+  begin(kind: HullKind, playerShip: EngineObject3DType, player: ShipPose, seed: number, opts?: { enemy?: FlatPose; from?: FlatPose }): void
+  /** The opening: the pirate is `u` (0..1) of the way from where it was to its place (swept round the player's ship); 1 = in place. */
+  glide(u: number): void
   /** The part anchors of the pirate ship (world), for the labels. */
   anchors(): Record<Part, Vec3>
   /** The pirate ship's bow and stern points (world), for placing the labels beside it. */
@@ -67,7 +70,7 @@ interface Mounted {
 interface Fx { kind: 'flash' | 'smoke' | 'spark'; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s0: number; s1: number; col: [number, number, number]; a: number }
 
 export function buildBattleView(deps: BattleViewDeps): BattleView {
-  let live: { kind: HullKind; seed: number; playerShip: EngineObject3DType; enemy: Mounted; player: Mounted; ball: EngineObject3DType; poses: { player: ShipPose; enemy: ShipPose }; flat: { player: FlatPose; enemy: FlatPose }; enemyAnchors: Record<Part, Vec3>; playerAnchors: Record<Part, Vec3>; focus: { part: Part; pulse: number } | undefined; pirate: GLTFObject } | undefined
+  let live: { kind: HullKind; seed: number; playerShip: EngineObject3DType; enemy: Mounted; player: Mounted; ball: EngineObject3DType; poses: { player: ShipPose; enemy: ShipPose }; flat: { player: FlatPose; enemy: FlatPose }; enemyAnchors: Record<Part, Vec3>; playerAnchors: Record<Part, Vec3>; focus: { part: Part; pulse: number } | undefined; pirate: GLTFObject; /** The opening glide (src/sim/encounter.ts glidePose): where the pirate came from, if it is still gliding. */ glideFrom: FlatPose | undefined } | undefined
   let fx: Fx[] = []
   const ballEntry = deps.catalog.get('cannon-ball'), cannonEntry = deps.catalog.get('cannon')
   const PARK = vec3(0, -2000, 0)
@@ -154,13 +157,14 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
   const sunkPose = (p: ShipPose, k: { drop: number; roll: number; pitch: number }): ShipPose => ({ ...p, y: p.y - k.drop, roll: p.roll + k.roll, pitch: p.pitch + k.pitch })
 
   return {
-    begin(kind, playerShip, player, seed) {
+    begin(kind, playerShip, player, seed, opts) {
       this.end()
       const h = HULLS[kind], model = deps.shipModels.get(h.model)
       if (!model) throw new Error(`battle view: ship model ${h.model} is not loaded`)
       const flatPlayer: FlatPose = { x: player.x, z: player.z, heading: player.heading }
       const st = standoffPoses(flatPlayer)
-      const place = deps.placeAt(st.enemy, kind) // (on the ground under it: height, pitch, roll)
+      if (opts?.enemy) st.enemy = opts.enemy // (a resumed fight: where the pirate lay)
+      const place = deps.placeAt(opts?.from ?? st.enemy, kind) // (on the ground under it: height, pitch, roll; at its own pose when it is about to glide to the stage)
       const pirate = model.createObject(vec3(place.x, place.y, place.z)) as GLTFObject
       pirate.rotation3D = vec3(0, place.heading + Math.PI, 0)
       const enemy = mount(pirate, partKind), me = mount(playerShip as unknown as GLTFObject, partKind)
@@ -171,8 +175,16 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
       live = {
         kind, seed, playerShip, enemy, player: me, ball, pirate,
         poses: { player: { ...player }, enemy: place }, flat: { player: flatPlayer, enemy: st.enemy },
-        enemyAnchors: partAnchors(place, kind, -1), playerAnchors: partAnchors(player, 'player', 1), focus: undefined,
+        enemyAnchors: partAnchors(place, kind, -1), playerAnchors: partAnchors(player, 'player', 1), focus: undefined, glideFrom: opts?.from,
       }
+    },
+    glide(u) {
+      const L = live
+      if (!L || !L.glideFrom) return
+      const g = glidePose(L.glideFrom, L.flat.enemy, L.flat.player, u), place = deps.placeAt(g, L.kind)
+      L.poses.enemy = place
+      L.enemyAnchors = partAnchors(place, L.kind, -1)
+      if (u >= 1) L.glideFrom = undefined
     },
     anchors: () => live!.enemyAnchors,
     ends: () => { const L = live!, k = HULLS[L.kind].scale; return [shipPoint(L.poses.enemy, 5.3 * k, 0, 1), shipPoint(L.poses.enemy, -5.3 * k, 0, 1)] },

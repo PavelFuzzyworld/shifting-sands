@@ -6,7 +6,7 @@ import { LEGEND, MAP_ARG_KINDS, MINIMAP_ARG_KINDS, MARK_RGB, LEGEND_MAX_SHARE, l
 import { touchLayout } from '../src/input/touch.ts'
 
 // Every kind, listed once here; the `satisfies` makes a missing or extra kind a compile error.
-const MARKS = ['ship', 'village', 'villageCount', 'aboard', 'stranded', 'route', 'trader', 'trainPassenger', 'trainCargo', 'railPlan', 'outcrop', 'lighthouse', 'forestPost', 'herd', 'cat', 'ghost', 'waypoint', 'cursor', 'wind', 'north', 'edge', 'scale', 'marina'] as const satisfies readonly MarkKind[]
+const MARKS = ['ship', 'village', 'villageCount', 'aboard', 'stranded', 'route', 'trader', 'pirate', 'pirateRoute', 'trainPassenger', 'trainCargo', 'railPlan', 'outcrop', 'lighthouse', 'forestPost', 'herd', 'cat', 'ghost', 'waypoint', 'cursor', 'wind', 'north', 'edge', 'scale', 'marina'] as const satisfies readonly MarkKind[]
 const GROUNDS = ['fog', 'dunes', 'flats', 'badlands', 'green', 'rim', 'rift', 'outcropGround', 'forest', 'islandGreen', 'islandWooded', 'islandRock', 'islandSpires', 'islandMesa'] as const satisfies readonly GroundKind[]
 const OPTS = { wind: false, trainPlan: false }
 const all = { wind: true, trainPlan: true }
@@ -75,7 +75,7 @@ describe('both maps show the same marks (2026-11-15, Pavel asked)', () => {
   const drawn = (kinds: Record<string, MarkKind[] | 'none'>): Set<string> => new Set(Object.values(kinds).flatMap((v) => (v === 'none' ? [] : v)))
   const onMap = drawn(MAP_ARG_KINDS), onMini = drawn(MINIMAP_ARG_KINDS)
   // The ONLY marks one screen draws and the other does not (with the reason). Adding a mark to one map without the other fails here.
-  const MAP_ONLY = ['villageCount', 'cursor', 'scale'] // names beside the houses, the crosshair, the 200 m bar: a zoomable full-screen map only
+  const MAP_ONLY = ['villageCount', 'cursor', 'scale', 'pirateRoute'] // (pirateRoute: the warning band on the routes where pirates were seen, Q376) // names beside the houses, the crosshair, the 200 m bar: a zoomable full-screen map only
   const MINIMAP_ONLY: string[] = [] // (the rim arrows for the ghost and the waypoint are part of those marks, not separate kinds)
   it('the kinds drawn on one screen and not the other are exactly the documented allow-lists', () => {
     expect([...onMap].filter((k) => !onMini.has(k)).sort()).toEqual([...MAP_ONLY].sort())

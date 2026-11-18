@@ -1,10 +1,12 @@
 // The village menu shown while the ship lies at a dock (Q302): what a village offers, as plain data. Pure: no engine, no DOM. A minimal first version
 // (Q296 replaces the screen and these rows with the real village interaction); src/ui/villageMenu.ts draws it, src/sim/dockFlow.ts drives the selection.
+import { sleepText } from '../content/sleep.ts'
 import { shoutText } from '../content/shout.ts'
 import { logoText } from '../content/logo.ts'
 import { vesselText } from '../content/vessel.ts'
+import { battleText } from '../content/battle.ts'
 
-export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock' | 'timber' | 'task' | 'deliver' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'takeShip'
+export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock' | 'timber' | 'task' | 'deliver' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'takeShip' | 'repair' | 'sleep'
 export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
@@ -35,6 +37,10 @@ export interface VillageInfo {
   logo?: { icon: string; colour: string; editing: boolean }
   /** Q374: the player sails the dinghy (no timber, no sail logo); `takeShip` = this is the home village, where the sand ship waits (a placeholder until the story is written). */
   dinghy?: { takeShip: boolean }
+  /** Q376 slice 2: the sand ship's hull points now and when whole; the Repair row shows while it is damaged (free at any dock). */
+  hull?: { now: number; max: number }
+  /** Q400: sleep until morning; `ok` = it is dusk or night (by day the row is greyed). Undefined: no row. */
+  sleep?: { ok: boolean }
 }
 
 /** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village rows. */
@@ -64,6 +70,8 @@ export function villageRows(i: VillageInfo): VillageRow[] {
     home,
     timber,
     ...more,
+    ...(i.hull && !i.dinghy && i.hull.now < i.hull.max ? [{ id: 'repair', label: battleText('repairRow'), enabled: !i.landing, note: battleText('repairNote', { n: i.hull.now, max: i.hull.max }) } as VillageRow] : []),
+    ...(i.sleep ? [(i.sleep.ok ? { id: 'sleep', label: sleepText('row'), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) } : { id: 'sleep', label: sleepText('row'), enabled: false, note: sleepText('notTired') }) as VillageRow] : []),
     ...(i.logo && !i.dinghy ? [{ id: 'logo', label: logoText('row'), enabled: true } as VillageRow] : []),
     { id: 'trade', label: 'Trade', enabled: false, note: 'soon' },
     { id: 'talk', label: 'Talk', enabled: false, note: 'soon' },

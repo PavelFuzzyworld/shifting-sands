@@ -18,6 +18,8 @@ import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import { newBattle, type BattleState } from './battle.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
+import { canSee, pirateAt, type PirateHull, type PirateState, type Pirates } from './pirates.ts'
+import { heightAt } from './terrain.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
 import { sceneAnimals, type AnimalSceneKind } from './animals.ts'
 import { placeVillages } from './villagePlacement.ts'
@@ -28,7 +30,7 @@ import { isOpen } from './routes.ts'
 import { TUNING } from './tuning.ts'
 
 /** `home-dock`: at the home village's dock (on the lane beside the quay), facing along the wall. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming' | 'animals' | 'trains' | 'dock'
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates'
 
 export interface Scene {
   name: string
@@ -69,6 +71,8 @@ export interface Scene {
   trainDock?: { train: 0 | 1; car: number; side: 1 | -1; at: 'approach' | 'locked' }
   /** Q376: a Standoff opens on the first tick against a pirate ship of `kind` (the dice are `seed`); `start` = a prepared state: 'near-win' (the pirate's hull is nearly gone), 'near-loss' (yours is). The ship is stopped; the pirate lies parallel, TUNING.battle.gap m to starboard (src/sim/battleSetup.ts). */
   battle?: { kind: HullKind; seed: number; start?: 'near-win' | 'near-loss' }
+  /** Q376 slice 2: ONE pirate on trade route `route` (a `pirates` start), `ahead` m ahead of the player along the leg (the player faces it), `hull`, `state`; `sight`: the player stands where the pirate is in 'clear' sight, or 'hidden' by the ground (the first such spot along the leg: the sight rule). Free sailing and Utopia have their own pirates (src/sim/pirates.ts spawnPirates); a scene without this has none. */
+  pirates?: { route: number; ahead: number; hull: PirateHull; state: PirateState; sight: 'clear' | 'hidden' }
   /** The waypoint the scene starts with, in world metres (held in memory, nothing is saved): the light column / HUD hint / map marks can be looked at without placing one by hand (the highlights, Q297). */
   waypoint?: { x: number; z: number }
   /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
@@ -255,6 +259,10 @@ export const SCENES: readonly Scene[] = [
     seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-win' }, script: () => none, seconds: 20 },
   { name: 'battle-near-loss', description: 'Q376: the same Standoff, but YOUR hull is nearly gone (3 of 12): one hit on it sinks you. End the turn (or Brace, then end) and see the loss; Patch and Brace can save you.',
     seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-loss' }, script: () => none, seconds: 20 },
+  { name: 'battle-approach', description: 'Q376 slice 2: noon in the real world, you parked on a trade lane facing a pirate ship 150 m ahead that is already stalking you (it sees you: sight, not radar). It closes at its slow speed; at 35 m the Standoff starts by itself (the ship brakes, the pirate glides alongside, 28 m to starboard). Or hold Interact (Cross / E / the ENGAGE button) within 60 m to start it yourself. The pirate shows on the minimap while it is in sight.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, pirates: { route: 0, ahead: 150, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, script: () => none, seconds: 60 },
+  { name: 'pirate-sight', description: 'Q376 slice 2, the sight rule: you stand on a trade lane where a pirate ship over 100 m ahead is HIDDEN by the ground (a dune) and by the dust (a thick storm cuts the sight range to about 115 m: the sight range shrinks with dust). It is not on the minimap and does not notice you. Sail ahead a little (or teleport 40 m on) and it comes into sight: its mark appears, and after you lose it the mark fades out.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, dust: 1, pirates: { route: 0, ahead: 130, hull: 'pirateSmall', state: 'patrol', sight: 'hidden' }, script: () => none, seconds: 60 },
 ]
 
 /** Q376: the Standoff a scene opens with (undefined: none), fresh or prepared (near-win: the pirate's hull is 3, near-loss: yours is 3). */
@@ -265,6 +273,31 @@ export function sceneBattle(scene: Scene): BattleState | undefined {
   if (b.start === 'near-win') s.ships.enemy.hull = 3
   else if (b.start === 'near-loss') s.ships.player.hull = 3
   return s
+}
+
+/** Q376 slice 2: where a `pirates` scene puts the player: the first spot along a route's `out` leg (every 6 m along the whole leg; the scene's own route first, then the others) from which the pirate `ahead` m further on (or, failing that, up to 100 m further, in steps of 20) is in 'clear' sight or 'hidden' by the ground (src/sim/pirates.ts canSee, at no dust); facing along the leg. Returns the route and the distance used. */
+export function pirateSpot(scene: Scene): { x: number; z: number; heading: number; along: number; route: number; ahead: number } {
+  const p = scene.pirates!, routes = getWorld(scene.seed).routes, order = [p.route, ...routes.map((r) => r.index).filter((i) => i !== p.route)].filter((i) => routes[i]?.kind === 'trade')
+  const ground = (x: number, z: number): number => heightAt(scene.seed, x, z), m = 40 // (the whole leg is searched: a scene is not a patrol)
+  const want = p.sight === 'clear'
+  const robust = (x: number, z: number): number => ground(x, z) + (want ? 1.5 : -1.5) // (a spot that holds with the hills 1.5 m taller (clear) or lower (hidden): a ship that settles a few metres, or a pirate that moves on, must not flip it)
+  for (const ri of order) {
+    const leg = routes[ri]!.out
+    for (const extra of want ? [0] : [0, 20, 40, 60, 80, 100]) {
+      const ahead = p.ahead + extra
+      for (let s = m; s + ahead <= leg.length - m; s += 6) {
+        const [ax, az] = pointAt(leg, s), [bx, bz] = pointAt(leg, s + ahead)
+        if (canSee(robust, { x: ax, z: az }, { x: bx, z: bz }, 0) === want) { const [dx, dz] = directionAt(leg, s); return { x: ax, z: az, heading: Math.atan2(-dx, -dz), along: s, route: ri, ahead } }
+      }
+    }
+  }
+  const leg = routes[p.route]?.out ?? routes[0]!.out, at = Math.max(0, Math.min(leg.length - p.ahead - 1, m)), [x, z] = pointAt(leg, at), [dx, dz] = directionAt(leg, at)
+  return { x, z, heading: Math.atan2(-dx, -dz), along: at, route: routes[p.route] ? p.route : 0, ahead: p.ahead }
+}
+/** The pirates of a `pirates` scene: the one pirate, ahead of the player on the leg, facing the player. */
+export function scenePirates(scene: Scene, routes: readonly Route[]): Pirates {
+  const p = scene.pirates!, s = pirateSpot(scene)
+  return { ships: [pirateAt(0, routes, s.route, s.along + s.ahead, p.hull, p.state, -1)], warned: [], tick: 0 }
 }
 
 /** The time of day (seconds into the day) a scene starts at: its own, or noon. */
@@ -485,6 +518,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'stranded' ? (() => { const p = strandedSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'homecoming' ? (() => { const p = homecomingSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'dock' ? (() => { const p = dockSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'pirates' ? (() => { const p = pirateSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'animals' ? (() => { const p = animalsSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'trains' ? (() => { const p = trainsSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rift' ? (() => { const p = riftSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()

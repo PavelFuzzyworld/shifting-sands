@@ -190,3 +190,25 @@ describe('quest waypoints clear themselves (Q353)', () => {
     expect(decodeWaypoint('[1,10,-20]')).toEqual({ x: 10, z: -20 })
   })
 })
+
+describe('the scattered crew and travellers (Q395)', () => {
+  const sc = (o: Partial<NonNullable<QuestWorld['scattered']>> = {}): QuestWorld['scattered'] => ({ missing: 0, camps: [], waiting: [], ...o })
+  it('stranded crew: "Find your crew" with the nearest seen camp as the target, or disabled while none is seen', () => {
+    const seen = allQuests(base({ scattered: sc({ missing: 2, camps: [{ x: 5000, z: 0 }, { x: 1200, z: 0 }] }) })).find((r) => r.kind === 'crewFind')!
+    expect(seen).toMatchObject({ id: 'crew:find', enabled: true, target: { x: 1200, z: 0 }, note: '2 missing in the desert' })
+    const unseen = allQuests(base({ scattered: sc({ missing: 1 }) })).find((r) => r.kind === 'crewFind')!
+    expect(unseen.enabled).toBe(false); expect(unseen.target).toBeUndefined()
+  })
+  it('someone waiting at a village: "Pick up <name> at <village>" targets the village; none missing, none waiting: no such rows', () => {
+    const r = allQuests(base({ scattered: sc({ waiting: [{ key: 'c1', name: 'Mara', vi: 2 }, { key: 't4', name: 'Ada Moss', vi: 1 }] }) })).filter((q) => q.kind === 'crewPick')
+    expect(r.map((q) => q.label)).toEqual(['Pick up Mara at C', 'Pick up Ada Moss at B'])
+    expect(r[0]!.target).toEqual({ x: 2000, z: 0 })
+    expect(allQuests(base({ scattered: sc() })).some((q) => q.kind === 'crewFind' || q.kind === 'crewPick')).toBe(false)
+  })
+  it('they are listed after the timber jobs and before the rescues; the waypoint step ends when they are found', () => {
+    const q = base({ tasks: [1], scattered: sc({ missing: 1, camps: [{ x: 10, z: 0 }] }), rescue: [undefined, { lost: 2, home: 0, aboard: 1 }], timber: 1 })
+    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewFind', 'rescueBring', 'close'])
+    expect(questStepOpen(q, 'crew:find|crewFind')).toBe(true)
+    expect(questStepOpen(base(), 'crew:find|crewFind')).toBe(false)
+  })
+})

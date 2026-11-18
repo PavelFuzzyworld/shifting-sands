@@ -26,14 +26,16 @@ export interface BattleRun {
   sunk?: { side: Side; at: number }
   /** The last thing that happened, for the caption (set per beat). */
   line: string
+  /** How the outcome screen closes: 'again' (the test scenes: start over), 'continue' (one button: the world goes on) or 'loot' (Take their cargo / Let them go; src/sim/encounter.ts). */
+  ending: 'again' | 'continue' | 'loot'
 }
 
 const clone = (s: BattleState): BattleState => structuredClone(s)
 
 /** A new Standoff against a pirate ship of `kind`; `from` = a saved or prepared state (the near-win / near-loss scenes). */
-export function newRun(seed: number, kind: HullKind, from?: BattleState): BattleRun {
-  const s = from ?? newBattle(seed, kind)
-  const run: BattleRun = { s, shown: clone(s), ui: newBattleUi(), phase: s.over ? 'over' : 'aim', applied: 0, t: 0, line: '' }
+export function newRun(seed: number, kind: HullKind, from?: BattleState, playerHull?: number, playerCrew?: number): BattleRun {
+  const s = from ?? newBattle(seed, kind, playerHull, playerCrew)
+  const run: BattleRun = { s, shown: clone(s), ui: newBattleUi(), phase: s.over ? 'over' : 'aim', applied: 0, t: 0, line: '', ending: 'again' }
   normalizeUi(run.ui, s)
   return run
 }
@@ -100,7 +102,7 @@ function begin(run: BattleRun, events: BattleEvent[]): void {
   run.applied = 0
   run.line = ''
   run.ui.confirm = false
-  run.ui.armed = undefined
+  run.ui.armed = false
 }
 
 /** The player does `a` (Fire, Brace, Patch, Hail, Yield) in the Sighting; the show of what it did starts. Refused: nothing changes. */

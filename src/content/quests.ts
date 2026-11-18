@@ -3,6 +3,7 @@
 export type QuestTextId =
   | 'title' | 'close' | 'none' | 'noneNote'
   | 'timberBring' | 'timberLoad' | 'timberLoadAt' | 'timberNoDock'
+  | 'crewFind' | 'crewFindNote' | 'crewFindUnseen' | 'crewPick' | 'crewPickNote'
   | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
   | 'waypointOn' | 'more' | 'statusTimber' | 'statusAboard' | 'statusNone'
   | 'toastSet' | 'toastActive' | 'toastRemoved' | 'toastDone' | 'toastDoneTail' | 'toastMoved' | 'toastMovedTail'
@@ -16,6 +17,11 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   timberLoad: 'Load timber for {village}',
   timberLoadAt: 'at {village}',
   timberNoDock: 'no working dock found',
+  crewFind: 'Find your crew',
+  crewFindNote: '{n} missing in the desert',
+  crewFindUnseen: 'none seen yet',
+  crewPick: 'Pick up {name} at {village}',
+  crewPickNote: 'dock there to take them aboard',
   rescueBring: 'Bring {n} home to {village}',
   rescueNoDock: 'they need a dock there',
   rescueFind: "Find {village}'s lost",
@@ -36,5 +42,5 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   toastMovedTail: ' (waypoint: {village})',
 }
 
-export const questText = (id: QuestTextId, v: { button?: string; village?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>
-  QUEST_TEXT[id].replace('{button}', v.button ?? 'Quests').replace('{village}', v.village ?? 'the village').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))
+export const questText = (id: QuestTextId, v: { button?: string; village?: string; name?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>
+  QUEST_TEXT[id].replace('{button}', v.button ?? 'Quests').replace('{village}', v.village ?? 'the village').replace('{name}', v.name ?? 'someone').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))

@@ -40,7 +40,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Change music (the next piece)', works: true },
   { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: aboard, home, shout; hold 2 s: dock / train', works: true },
+  { slot: 'south', label: 'Interact: aboard, home, shout, salvage; hold 2 s: dock / train; hold: engage a pirate', works: true },
   { slot: 'rstick', label: 'Look around (R3: reset camera)', works: true },
 ]
 
@@ -62,14 +62,14 @@ const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
 }
 export const PAD_QUESTS_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => QUESTS_ROWS[c.slot] ?? c)
 
-/** During a Standoff (Q376): the Sighting owns the D-pad and the face buttons; while the shots play only Skip and Pause work. */
+/** During a Standoff (Q376, Q388): the Sighting owns the left stick (the target), the D-pad (the bottom bar) and the face buttons; every button needs Cross twice; while the shots play only Skip and Pause work. */
 const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Standoff: up / down pick the part to aim at, left / right pick the action', works: true },
-  south: { slot: 'south', label: 'Standoff: do the chosen action', works: true },
-  east: { slot: 'east', label: 'Standoff: step back (while the shots play: skip them)', works: true },
-  west: { slot: 'west', label: 'Standoff: end your turn', works: true },
+  dpad: { slot: 'dpad', label: 'Standoff: left / right walk the bottom bar (the actions and END TURN)', works: true },
+  south: { slot: 'south', label: 'Standoff: choose the button, press again to confirm (the surrender and Give up questions too: D-pad left / right moves between their two buttons; Continue / Again: one press; the scene after a fight: the next line)', works: true },
+  east: { slot: 'east', label: 'Standoff: step back from a chosen button or the Give up question (does nothing on the outcome screen; while the shots play: skip them; the scene after a fight: skip it)', works: true },
+  west: { slot: 'west', label: 'Standoff: not used (END TURN is on the bottom bar)', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
-  lstick: { slot: 'lstick', label: 'Standoff: steering is off', works: true },
+  lstick: { slot: 'lstick', label: 'Standoff: up / down pick the target on the pirate ship', works: true },
   rstick: { slot: 'rstick', label: 'Standoff: camera is off', works: true },
   r2: { slot: 'r2', label: 'Standoff: throttle is off', works: true },
   l2: { slot: 'l2', label: 'Standoff: brake is off', works: true },
@@ -79,14 +79,13 @@ const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
   share: { slot: 'share', label: 'Standoff: not used', works: true },
 }
 export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => BATTLE_ROWS[c.slot] ?? c)
-/** The Standoff's hint line on the keyboard (touch taps a part's label, taps it again to do it, and has END TURN and SKIP buttons). */
+/** The Standoff's hint line on the keyboard (touch taps a part's label or a button, then taps it again to confirm; SKIP while the shots play). */
 export const KEY_BATTLE_CONTROLS: readonly MapControl[] = [
-  { keys: 'Up / Down (W / S)', label: 'part' },
-  { keys: 'Left / Right (A / D)', label: 'action' },
-  { keys: 'Enter / Space / E', label: 'do it' },
-  { keys: 'F / Tab', label: 'end turn' },
+  { keys: 'Up / Down (W / S)', label: 'target' },
+  { keys: 'Left / Right (A / D)', label: 'action / between two buttons' },
+  { keys: 'Enter / Space / E', label: 'choose, again to confirm / next line after a fight' },
   { keys: 'Backspace', label: 'back / skip' },
-  { keys: 'Mouse', label: 'hover and click' },
+  { keys: 'Mouse', label: 'click twice' },
   { keys: 'P', label: 'pause' },
 ]
 export const battleFooter = (): string => KEY_BATTLE_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
@@ -236,7 +235,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
   { glyphs: ['key_q'], label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
-  { glyphs: ['key_e'], label: 'Interact: aboard, home, shout; hold: dock / train', works: true },
+  { glyphs: ['key_e'], label: 'Interact: aboard, home, shout, salvage; hold: dock / train / engage a pirate', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -267,13 +266,13 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Ship\'s book: quests (timber jobs, lost travellers), news, inventory, personnel, ship; the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a tab or a row of the ship\'s book', label: 'Ship\'s book: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'tap a row of the main menu (shown when the game starts)', label: 'Main menu: tap a row = select + choose (New game for a returning player: tap twice; tap another row to cancel)', short: '', works: true },
-  { action: 'battle', gesture: 'tap a part\'s label in a Standoff (tap it again to do it); the action buttons, END TURN and SKIP (while the shots play)', label: 'Standoff: tap a part to aim at it, tap again (or the action button) to do the action; END TURN ends your turn; SKIP skips the shots (buttons at least 44 px)', short: '', works: true },
+  { action: 'battle', gesture: 'tap a part\'s label or a bottom button in a Standoff (tap it again to confirm); SKIP (while the shots play); after a fight: tap = the next line, SKIP = skip the scene', label: 'Standoff: tap a part to aim at it and choose Fire, or tap an action or END TURN to choose it; tap the same one again to confirm; SKIP skips the shots (buttons at least 44 px); after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
-  { action: 'interact', gesture: 'Aboard / Home / Shout button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or shout to a village with no dock (Shout: its timber job)', short: 'Aboard / dock / train / home / shout', target: 'interact', works: true },
-  { action: 'dockHold', gesture: 'Hold the Dock / Line / Train button above the lever (Dock: only near a free dock of a found village, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
+  { action: 'interact', gesture: 'Aboard / Home / Shout / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), shout to a village with no dock (Shout: its timber job), or salvage a sunk pirate ship\'s wreck for timber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },
+  { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Engage button above the lever (Dock: only near a free dock of a found village, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading; Engage: a pirate ship in sight within 60 m)', label: 'Engaging a pirate (Q376): hold the button about a second, the ring fills, and the Standoff begins (a pirate that closes to 35 m starts one itself; the sand ship is faster, so a fight can be avoided). Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
   { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves); a row with arrows: tap its left part = back, right part = on', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },

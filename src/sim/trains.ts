@@ -80,6 +80,8 @@ export interface Plan { t0: number; pts: number[] }
 
 /** A train: its head (the front of car 0) and the state of its steering, saved. `trail` = the points the head passed, newest first, flat [x0, z0, x1, z1, ...], `trailAcc` metres since the last one. */
 export interface Train {
+  /** Q331: each village's demand when the current schedule was made (pickVillage weights the village whims by it; not saved: a reload starts uniform until the next schedule). */
+  dem?: number[]
   kind: TrainKind
   x: number
   z: number
@@ -225,6 +227,17 @@ const seen = (ctx: TrainCtx, x: number, z: number): boolean => !PLANNING && !!ct
 interface Circle { x: number; z: number; r: number }
 /** What the train being steered must also avoid: the OTHER train (its whole body along its trail and the next `predict` m of its path), set by the caller around each decision (steering is synchronous). */
 let AVOID: Circle[] = []
+/** Q331 (b) (Pavel, 2026-11-17): how much each village needs a train now: people waiting on its pier plus riders bound for it (set by stepTrains; copied to a train when its
+ *  schedule is made). A train's village whim is weighted by 1 + demandWeight x this, so trains favour the villages whose runners are left with people waiting (Rusthaven got few trips). */
+let DEMAND: number[] = []
+/** The village a whim draw `u` (0..1) picks: weighted by demand (all equal without any: the old uniform pick). Exported for tests. */
+export function pickVillage(u: number, n: number, demand: readonly number[], weight = TUNING.trains.demandWeight): number {
+  let total = 0
+  for (let i = 0; i < n; i++) total += 1 + weight * (demand[i] ?? 0)
+  let acc = 0
+  for (let i = 0; i < n; i++) { acc += (1 + weight * (demand[i] ?? 0)) / total; if (u < acc) return i }
+  return n - 1
+}
 
 /** The discs of train `o`: a car-width disc every 4 m along its whole body (head to tail along the trail) and along the next `predict` m of its present arc, so that a head sees where the other train IS and where it is going. */
 function circlesOf(o: Train, predict: number): Circle[] {
@@ -266,7 +279,7 @@ function pickWhim(ctx: TrainCtx, t: Train): void {
   for (let tries = 0; tries < 14; tries++) {
     const kind = next(t)
     let x: number, z: number
-    if (kind < 0.3) { const p = places[Math.floor(next(t) * places.length)]!, a = next(t) * Math.PI * 2; x = p.cx + p.harbor[0] * 130 + Math.cos(a) * 30; z = p.cz + p.harbor[1] * 130 + Math.sin(a) * 30 }
+    if (kind < 0.3) { const p = places[pickVillage(next(t), places.length, t.dem ?? [])]!, a = next(t) * Math.PI * 2; x = p.cx + p.harbor[0] * 130 + Math.cos(a) * 30; z = p.cz + p.harbor[1] * 130 + Math.sin(a) * 30 }
     else if (kind < 0.5) {
       const marks = [...getLighthouses(ctx.seed).map((l) => ({ x: l.x, z: l.z })), ...getOutcrops(ctx.seed).map((o) => ({ x: o.x, z: o.z }))]
       if (!marks.length) continue
@@ -427,6 +440,7 @@ export const horizonSeconds = (): number => TUNING.trains.horizonHours / 24 * TU
 const cloneTrain = (t: Train): Train => ({ ...t, trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0 })
 
 function startPlan(st: TrainsState, t: Train): void {
+  t.dem = DEMAND.slice() // (Q331: the demand the whims weigh is fixed when the schedule is made, so the schedule and the live train pick the same whims)
   t.job = { core: cloneTrain(t), t0: st.clock, pts: [], steps: 0, every: Math.max(1, Math.round(TUNING.trains.planStep * 60 / TUNING.trains.decide)), others: st.trains.filter((o) => o !== t).flatMap((o) => circlesOf(o, TUNING.trains.lookAhead / 2)) }
   t.replan = false
 }
@@ -540,6 +554,9 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
   const K = TUNING.trains
   st.clock += dt
   RUNNERS = st.runners
+  if (DEMAND.length !== ctx.world.villages.length) DEMAND = new Array<number>(ctx.world.villages.length)
+  DEMAND.fill(0)
+  for (const p of st.pass) { if (p.loc === 0) DEMAND[p.at] = (DEMAND[p.at] ?? 0) + 1; else if (p.loc === 2) DEMAND[p.dest] = (DEMAND[p.dest] ?? 0) + 1 }
   for (const t of st.trains) {
     AVOID = t.tick % K.decide === 0 ? st.trains.filter((o) => o !== t).flatMap((o) => circlesOf(o, K.lookAhead / 2)) : []
     stepTrain(ctx, t, dt)

@@ -147,19 +147,19 @@ describe('auto-dock rows (Q302)', () => {
 })
 
 describe('Standoff rows (Q376)', () => {
-  it('the battle list keeps every pad slot once and names the part, the action, Do it, back / skip and End turn; the key footer and the touch route say the same', () => {
+  it('the battle list keeps every pad slot once: the stick aims, the D-pad walks the bar, Cross chooses and confirms, no End turn button (Q388); the key footer and the touch route say the same', () => {
     expect(PAD_BATTLE_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
     const row = (slot: string) => PAD_BATTLE_CONTROLS.find((c) => c.slot === slot)!
-    expect(row('dpad').label).toMatch(/part.*action/i)
-    expect(row('south').label).toMatch(/do/i)
+    expect(row('dpad').label).toMatch(/bottom bar.*END TURN/i)
+    expect(row('south').label).toMatch(/choose.*confirm/i)
     expect(row('east').label).toMatch(/back.*skip/i)
-    expect(row('west').label).toMatch(/end your turn/i)
-    expect(row('lstick').label).toMatch(/off/i)
+    expect(row('west').label).toMatch(/not used/i)
+    expect(row('lstick').label).toMatch(/target/i)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_BATTLE_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
-    expect(battleFooter()).toMatch(/F \/ Tab: end turn/); expect(battleFooter()).toMatch(/Enter.*do it/); expect(battleFooter()).toMatch(/Backspace: back \/ skip/)
+    expect(battleFooter()).not.toMatch(/end turn/i); expect(battleFooter()).toMatch(/Enter.*choose, again to confirm/); expect(battleFooter()).toMatch(/Backspace: back \/ skip/)
     expect(KEY_BATTLE_CONTROLS.every((k) => k.keys && k.label)).toBe(true)
     const touch = TOUCH_CONTROLS.find((c) => c.action === 'battle')!
-    expect(touch.works).toBe(true); expect(touch.label).toMatch(/END TURN/); expect(touch.label).toMatch(/SKIP/); expect(touch.label).toMatch(/44/)
+    expect(touch.works).toBe(true); expect(touch.label).toMatch(/END TURN/); expect(touch.label).toMatch(/again to confirm/); expect(touch.label).toMatch(/SKIP/); expect(touch.label).toMatch(/44/)
   })
 })
 

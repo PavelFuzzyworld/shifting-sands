@@ -10,6 +10,8 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   stranded: 'Stranded traveller: pick them up',
   route: 'Trade route (both villages found)',
   trader: 'Trade ship',
+  pirate: 'Pirate ship in sight (it fades when you lose sight of it)',
+  pirateRoute: 'Route where pirates were seen',
   trainPassenger: 'Passenger train',
   trainCargo: 'Cargo train',
   railPlan: 'Where a train is going (its schedule)',

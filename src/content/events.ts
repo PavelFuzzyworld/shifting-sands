@@ -14,6 +14,9 @@ export const EVENT_TEXT: Record<EventKind, string> = {
   timberLoaded: 'Timber loaded at {village} ({n})',
   dockBuilt: 'Dock built: {village}',
   routeOpen: 'Trade route: {village} - {other}',
+  pirateSighted: 'Pirate sighted near {village}',
+  scattered: 'Scattered: {n} picked up, {of} lost',
+  crewBack: 'Crew back aboard at {village}',
 }
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
