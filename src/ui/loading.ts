@@ -1,9 +1,11 @@
 // Q372: the loading screen. Drawn by the engine each frame while startup runs (setLoadingScreen), from the step tracker in
-// src/sim/loadProgress.ts (not the engine's load count). Dunes drift and a small sail crosses the bar, so it moves even inside a long step.
+// src/sim/loadProgress.ts (not the engine's load count). Dunes drift and a small pennant (a Kenney icon) crosses the bar, so it moves even inside a long step.
 import { fontDefault, mainCanvasSize, mainContext } from 'littlejsengine'
 import { LOADING_TEXT } from '../content/menu.ts'
+import { drawIcon, preloadIcons } from './icons.ts'
 import { LOAD_STEPS, enterStep, loadFraction, newLoadState, shownFraction, stepId, stepPart } from '../sim/loadProgress.ts'
 
+preloadIcons(import.meta.env.BASE_URL) // the UI icons (Q433): the loading screen's pennant is the first one drawn
 const state = newLoadState()
 let shown = 0, last = performance.now(), stepAt = performance.now(), started = performance.now()
 const marks: { id: string; ms: number }[] = []
@@ -82,10 +84,8 @@ export function drawLoading(): void {
   x.strokeStyle = '#f3e2c0'
   x.lineWidth = 2
   x.strokeRect(left, top, barW, barH)
-  const sx = left + fw, sy = top - 3 + Math.sin(t * 3) * 1.5, s = barH * 1.6 // a little sail boat on the fill's end, bobbing
-  x.fillStyle = '#f3e2c0'
-  x.beginPath(); x.moveTo(sx - s * 0.7, sy - s * 0.15); x.lineTo(sx + s * 0.7, sy - s * 0.15); x.lineTo(sx + s * 0.45, sy); x.lineTo(sx - s * 0.45, sy); x.closePath(); x.fill()
-  x.beginPath(); x.moveTo(sx, sy - s * 0.25); x.lineTo(sx, sy - s * 1.5); x.lineTo(sx + s * 0.75, sy - s * 0.3); x.closePath(); x.fill()
+  const sx = left + fw, sy = top - 3 + Math.sin(t * 3) * 1.5, s = barH * 1.6 // a pennant riding the fill's end, bobbing (Q433: the Kenney icon)
+  drawIcon('pennant', sx + s * 0.3, sy - s * 0.75, s * 1.6, '#f3e2c0', { ctx: x })
   const ls = Math.max(14, Math.min(22, w / 40))
   x.font = `${ls}px ${fontDefault}`
   x.textBaseline = 'top'

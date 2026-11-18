@@ -1,53 +1,45 @@
 // The world map's mark drawers (Q299: moved out of src/ui/map.ts so the legend draws the very same symbols). Screen-space LittleJS draw calls. Every function takes the mark's centre (screen px)
-// and a trailing scale `k` (1 on the map, smaller in the legend); the geometry at k = 1 is exactly what the map has always drawn. Colours come from MARK_RGB (src/sim/mapLegend.ts), built once here.
-import { Color, drawEllipse, drawLine, drawPoly, drawRect, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
+// and a trailing scale `k` (1 on the map, smaller in the legend). The pictures (house, person, rock village, lighthouse, forest post, ship, waypoint, cursor, north,
+// warning) are Kenney icons (Q433, src/ui/icons.ts); dots, dashes, the train's bar, swatches and the ghost's glow stay plain geometry. Colours come from MARK_RGB (src/sim/mapLegend.ts), built once here.
+import { Color, drawEllipse, drawLine, drawRect, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
 import { MARK_RGB, rgbHex, type MarkKind } from '../sim/mapLegend.ts'
 import { BIOME_RGB, type Rgb } from '../sim/mapView.ts'
 import { animalDot, ghostGlow, tradeArrow, windArrow } from './minimap.ts'
+import { angleTo, drawIcon } from './icons.ts'
 
 const col = (c: Rgb, a = 1): Color => new Color(c[0], c[1], c[2], a)
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 const PALE = col(BIOME_RGB[1]!) // the dots are dark: drawn on a pale ground patch so they show on the dark panel
 const C = {
-  roof: col(MARK_RGB.villageRoof), wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
-  outBase: col(MARK_RGB.outcropBase), outTop: col(MARK_RGB.outcropTop), tower: col(MARK_RGB.lighthouseTower), lamp: col(MARK_RGB.lighthouseLamp),
-  pole: col(MARK_RGB.forestPole), flag: col(MARK_RGB.forestFlag), passenger: col(MARK_RGB.trainPassenger), cargo: col(MARK_RGB.trainCargo), railDot: col(MARK_RGB.railDot, 0.7),
+  wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
+  outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp),
+  flag: col(MARK_RGB.forestFlag), passenger: col(MARK_RGB.trainPassenger), cargo: col(MARK_RGB.trainCargo), railDot: col(MARK_RGB.railDot, 0.7),
   ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), route: new Color(1, 1, 1, 0.7), warn: new Color(MARK_RGB.pirate[0], MARK_RGB.pirate[1], MARK_RGB.pirate[2], 0.34), warnMark: col(MARK_RGB.pirate), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
 }
-// drawPoly's local y is flipped relative to the screen-space position (y down), as in the wind compass: `P` mirrors y.
-const P = (x: number, y: number) => vec2(x, -y)
 const R = (x: number, y: number, w: number, h: number, c: Color, k: number, cx: number, cy: number, ang = 0): void => { drawRect(vec2(cx + x * k, cy + y * k), vec2(w * k, h * k), c, ang, false, true) }
 const E = (x: number, y: number, d: number, c: Color, k: number, cx: number, cy: number): void => { drawEllipse(vec2(cx + x * k, cy + y * k), vec2(d * k, d * k), c, 0, 0, undefined, false, true) }
 
-/** A discovered village: a little house (`icon` px, already including its size class) centred at (sx, sy). */
+/** A discovered village: the Kenney house icon (Q433; `icon` px, already including its size class), white with a dark outline, centred at (sx, sy). */
 export function drawVillageIcon(sx: number, sy: number, icon: number, k = 1): void {
-  const i = icon * k
-  drawRect(vec2(sx, sy), vec2(i + 4 * k, i + 4 * k), BLACK, 0, false, true)
-  drawRect(vec2(sx, sy + k), vec2(i, i * 0.7), C.wall, 0, false, true)
-  drawPoly([P(-i * 0.65, -i * 0.35), P(i * 0.65, -i * 0.35), P(0, -i * 0.95)], C.roof, 1, BLACK, vec2(sx, sy), 0, false, true)
+  drawIcon('house', sx, sy, (icon + 6) * k, C.wall, { outline: '#000' })
 }
-/** One of a village's people is on the ship: a little person (head and body) centred at (px, py) (the map puts it beside the house). */
+/** One of a village's people is on the ship: the Kenney pawn icon (Q433), orange with a white outline, centred at (px, py) (the map puts it beside the house). */
 export function drawAboardMark(px: number, py: number, k = 1): void {
-  R(0, 6, 14, 18, WHITE, k, px, py); R(0, 6, 10, 14, C.stranded, k, px, py)
-  E(0, -8, 14, WHITE, k, px, py); E(0, -8, 9, C.stranded, k, px, py)
+  drawIcon('person', px, py, 20 * k, C.stranded, { outline: '#fff' })
 }
 /** A stranded sailor: an orange dot with a white outline. */
 export function drawStrandedMark(sx: number, sy: number, k = 1): void { E(0, 0, 20, WHITE, k, sx, sy); E(0, 0, 13, C.stranded, k, sx, sy) }
-/** A rock village: two stacked terracotta blocks with a dark outline. */
+/** A rock village: the Kenney castle-wall icon (Q433), terracotta with a dark outline. */
 export function drawOutcropMark(sx: number, sy: number, k = 1): void {
-  R(0, 4, 28, 14, BLACK, k, sx, sy); R(0, 4, 24, 10, C.outBase, k, sx, sy)
-  R(0, -6, 18, 10, BLACK, k, sx, sy); R(0, -6, 14, 6, C.outTop, k, sx, sy)
+  drawIcon('castle', sx, sy, 28 * k, C.outBase, { outline: '#000' })
 }
-/** A lighthouse: a pale tower with a dark outline, a yellow lamp and short rays. */
+/** A lighthouse: the Kenney tower icon (Q433), lamp yellow with a dark outline. */
 export function drawLighthouseMark(sx: number, sy: number, k = 1): void {
-  R(0, 4, 16, 26, BLACK, k, sx, sy); R(0, 4, 11, 22, C.tower, k, sx, sy)
-  E(0, -12, 18, BLACK, k, sx, sy); E(0, -12, 12, C.lamp, k, sx, sy)
-  R(-16, -12, 8, 3, C.lamp, k, sx, sy); R(16, -12, 8, 3, C.lamp, k, sx, sy)
+  drawIcon('tower', sx, sy, 28 * k, C.lamp, { outline: '#000' })
 }
-/** A forest post: a green pennant on a pole with a dark outline. */
+/** A forest post: the Kenney pennant icon (Q433), green with a dark outline. */
 export function drawForestPostMark(sx: number, sy: number, k = 1): void {
-  R(-1, 0, 6, 30, BLACK, k, sx, sy); R(-1, 0, 2.5, 26, C.pole, k, sx, sy)
-  drawPoly([vec2(0, 13 * k), vec2(18 * k, 6 * k), vec2(0, -k)], C.flag, 2, BLACK, vec2(sx, sy - 13 * k), 0, false, true)
+  drawIcon('pennant', sx + 2 * k, sy, 28 * k, C.flag, { outline: '#000' })
 }
 /** A train: a small rectangle along its heading `ang` (radians), the passenger one pale, the cargo one dark. */
 export function drawTrainMark(sx: number, sy: number, ang: number, kind: 'passenger' | 'cargo', k = 1): void {
@@ -55,32 +47,23 @@ export function drawTrainMark(sx: number, sy: number, ang: number, kind: 'passen
 }
 /** One dot of a train's broadcast schedule. */
 export function drawRailDot(sx: number, sy: number, k = 1): void { E(0, 0, 6, C.railDot, k, sx, sy) }
-/** The ship: an arrow along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too). */
+/** The ship: the Kenney arrow icon (Q433) along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too). */
 export function drawShipArrow(shx: number, shy: number, heading: number, k = 1): void {
-  const dx = -Math.sin(heading), dy = -Math.cos(heading), nx = -dy, ny = dx
-  const pt = (f: number, side: number) => P((dx * f + nx * side) * k, (dy * f + ny * side) * k)
-  drawPoly([pt(15, 0), pt(-10, 9), pt(-5, 0), pt(-10, -9)], C.ship, 2, BLACK, vec2(shx, shy), 0, false, true)
+  drawIcon('arrow', shx, shy, 28 * k, C.ship, { angle: angleTo(-Math.sin(heading), -Math.cos(heading)), outline: '#000' })
 }
-/** The waypoint: a cyan diamond on a pole, (wx, wy) is the foot of the pole. */
+/** The waypoint: the Kenney flag icon (Q433), cyan; (wx, wy) is the foot of its pole (the pole is at the icon's left). */
 export function drawWaypointMark(wx: number, wy: number, k = 1): void {
-  R(0, -9, 5, 30, BLACK, k, wx, wy); R(0, -9, 2, 26, C.waypoint, k, wx, wy)
-  drawPoly([P(0, 11 * k), P(10 * k, 0), P(0, -11 * k), P(-10 * k, 0)], C.waypoint, 2, BLACK, vec2(wx, wy - 26 * k), 0, false, true)
+  drawIcon('flag', wx + 9 * k, wy - 15 * k, 32 * k, C.waypoint, { outline: '#000' })
 }
-/** The map cursor: a crosshair. */
+/** The map cursor: the Kenney crosshair icon (Q433), white with a dark outline. */
 export function drawCursorMark(cx: number, cy: number, k = 1): void {
-  drawEllipse(vec2(cx, cy), vec2(34 * k, 34 * k), C.clear, 0, 7, BLACK, false, true)
-  drawEllipse(vec2(cx, cy), vec2(34 * k, 34 * k), C.clear, 0, 3, WHITE, false, true)
-  for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
-    R(dx * 28, dy * 28, dx ? 20 : 7, dy ? 20 : 7, BLACK, k, cx, cy); R(dx * 28, dy * 28, dx ? 18 : 3, dy ? 18 : 3, WHITE, k, cx, cy)
-  }
-  E(0, 0, 9, BLACK, k, cx, cy); E(0, 0, 5, WHITE, k, cx, cy)
+  drawIcon('crosshair', cx, cy, 64 * k, WHITE, { outline: '#000' })
 }
 /** A piece of a trade route: a dash from (x0, y0) to (x1, y1) (screen px). */
 export function drawRouteSample(x0: number, y0: number, x1: number, y1: number, k = 1): void { drawLine(vec2(x0, y0), vec2(x1, y1), 2 * k, C.route, vec2(), 0, false, true) }
-/** North: the arrow (and the N above it when `withN`). */
-export function drawNorthArrow(x: number, y: number, k = 1, withN = true): void {
-  drawPoly([P(0, -18 * k), P(10 * k, 14 * k), P(0, 6 * k), P(-10 * k, 14 * k)], WHITE, 2, BLACK, vec2(x, y), 0, false, true)
-  if (withN) drawTextScreen('N', vec2(x, y - 38 * k), 30 * k, WHITE, 3, BLACK, 'center')
+/** North: the Kenney compass-arrow icon with its N (Q433). `withN` is kept for the callers: the N is part of the icon either way. */
+export function drawNorthArrow(x: number, y: number, k = 1, _withN = true): void {
+  drawIcon('north', x, y - 8 * k, 44 * k, WHITE, { outline: '#000' })
 }
 
 /** A ground-colour swatch centred at (x, y): the colour with a thin pale outline. */
@@ -103,7 +86,7 @@ export function drawTraderMark(sx: number, sy: number, heading: number, k = 1): 
 export function drawPirateMark(sx: number, sy: number, heading: number, alpha = 1, k = 1): void { mini(sx, sy, k, (c) => { c.globalAlpha = Math.max(0, Math.min(1, alpha)); tradeArrow(c, 0, 0, -Math.sin(heading), -Math.cos(heading), 6, rgbHex(MARK_RGB.pirate)) }) }
 /** A route where pirates were seen (the world map): a wide translucent red band under the dashes, and a red triangle with an exclamation mark where it is drawn once (the legend's sample). */
 export function drawWarnBand(x0: number, y0: number, x1: number, y1: number, k = 1): void { drawLine(vec2(x0, y0), vec2(x1, y1), 9 * k, C.warn, vec2(), 0, false, true) }
-export function drawWarnMark(sx: number, sy: number, k = 1): void { drawPoly([P(0, 11 * k), P(10 * k, -7 * k), P(-10 * k, -7 * k)], C.warnMark, 1.5, BLACK, vec2(sx, sy), 0, false, true); drawTextScreen('!', vec2(sx, sy + 1 * k), 13 * k, WHITE, 2, BLACK, 'center') }
+export function drawWarnMark(sx: number, sy: number, k = 1): void { drawIcon('warning', sx, sy, 24 * k, C.warnMark, { outline: '#000' }) } // (Q433: the Kenney warning icon)
 /** The ghost ship's pulsing white glow; `strength` 0..1 (ghostMarkStrength), `now` in seconds. */
 export function drawGhostMark(sx: number, sy: number, now: number, strength = 1, k = 1): void { mini(sx, sy, k, (c) => ghostGlow(c, 0, 0, now, strength)) }
 /** The wind: a small blue arrow along (dx, dz) (north up, so the world vector is the screen direction). */
@@ -115,7 +98,7 @@ export function drawWindMark(sx: number, sy: number, dx: number, dz: number, k =
 /** One legend symbol centred at (x, y); `now` (seconds) animates the ghost. Exhaustive: a new MarkKind fails to compile until it has a symbol. */
 export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, now: number): void {
   switch (kind) {
-    case 'ship': drawShipArrow(x, y, Math.PI / 2, k); break // heading east: the arrow points right
+    case 'ship': drawShipArrow(x, y, -Math.PI / 2, k); break // the arrow points right (forward = (-sin, -cos): heading -pi/2 is +x on the screen)
     case 'village': drawVillageIcon(x, y, 20, k); break
     case 'villageCount': drawTextScreen('1/2', vec2(x, y), 18 * k * 1.15, WHITE, 3, BLACK, 'center'); break
     case 'aboard': drawAboardMark(x, y - 2 * k, k); break

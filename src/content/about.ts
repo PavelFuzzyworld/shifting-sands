@@ -22,7 +22,7 @@ export const ABOUT_TEXT = {
   credits: [
     'Made by Pavel Safronov, with Claude Code (Anthropic).',
     'Music: Debussy, Rêverie; Beethoven, Sonata No. 17 and "Pathétique" Sonata, slow movements; Pejačević, Gondellied; Schubert, Impromptu D 899 No. 3. Public domain; Mutopia Project scores by Stelios Samelis, Chris Sawer, Stjepan Brbot and Ph. Raynaud. Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano: FreePats Upright Piano KW soundfont (CC0).',
-    '3D models, button glyphs, menu art, the menu font and menu sounds: Kenney (kenney.nl), CC0.',
+    '3D models, button glyphs, menu art, icons, the menu font and menu sounds: Kenney (kenney.nl), CC0.',
     'Controller drawings: "Controller style 1, 3 and 5" by xUMR (OpenGameArt), CC BY 4.0.',
     'Engine: LittleJS by Frank Force (MIT).',
   ],

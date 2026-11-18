@@ -41,7 +41,7 @@ export interface MapArgs {
   stranded?: readonly { x: number; z: number }[]
   /** The explored rock villages (Q286 slice C): a stepped terracotta mark. */
   outcrops?: readonly { x: number; z: number }[]
-  /** The explored lighthouses (Q268): a pale tower with a yellow lamp and rays. */
+  /** The explored lighthouses (Q268): the Kenney tower icon (Q433). */
   lighthouses?: readonly { x: number; z: number }[]
   /** The explored trains' broadcast schedules (Q260): faint brown dots along where they will be. */
   rail?: { dots: readonly (readonly [number, number])[] }
@@ -136,7 +136,7 @@ export function drawWorldMap(a: MapArgs): void {
     drawVillageIcon(sx, sy, icon)
     if (v.logo) { const d = icon * 1.7, lx = sx - icon / 2 - d / 2 - 6; drawCircle(vec2(lx, sy), d, LOGO_DISC, 2, BLACK, false, true); drawTile(vec2(lx, sy), vec2(d * 0.85, d * 0.85), v.logo.tile, v.logo.color, 0, false, undefined, false, true) }
     drawTextScreen(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
-    if (v.rescue?.aboard) drawAboardMark(sx + icon + 10, sy - 2) // one of theirs is on your deck: a little person (head and body) beside the house
+    if (v.rescue?.aboard) drawAboardMark(sx + icon + 10, sy - 2) // one of theirs is on your deck: the Kenney pawn icon beside the house
   }
   // Stranded sailors: an orange dot with a white outline.
   for (const p of a.stranded ?? []) {
@@ -144,19 +144,19 @@ export function drawWorldMap(a: MapArgs): void {
     if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
     drawStrandedMark(sx, sy)
   }
-  // Rock villages (explored): two stacked terracotta blocks with a dark outline.
+  // Rock villages (explored): the Kenney castle-wall icon (Q433), terracotta with a dark outline.
   for (const p of a.outcrops ?? []) {
     const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
     drawOutcropMark(sx, sy)
   }
-  // Lighthouses (explored): a pale tower with a dark outline, a yellow lamp and short rays.
+  // Lighthouses (explored): the Kenney tower icon (Q433), lamp yellow with a dark outline.
   for (const p of a.lighthouses ?? []) {
     const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
     drawLighthouseMark(sx, sy)
   }
-  // Forest posts (explored): a green pennant on a pole with a dark outline.
+  // Forest posts (explored): the Kenney pennant icon (Q433), green with a dark outline.
   for (const p of a.forestPosts ?? []) {
     const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
@@ -202,7 +202,7 @@ export function drawWorldMap(a: MapArgs): void {
   drawTextScreen(`villages found ${a.villages.filter((v) => v.known).length} / ${a.villages.length}`, vec2(24, 146), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
   const foot = (a.closeRect ? TOUCH_MAP_FOOTER : mapFooter(a.padConnected)).split('\n')
   foot.forEach((t, i) => drawTextScreen(t, vec2(w / 2, h - 28 - (foot.length - 1 - i) * 26), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center', undefined, undefined, w - 24))
-  // The waypoint: a cyan diamond on a pole (drawn over the other marks), then the cursor on top of everything.
+  // The waypoint: the Kenney flag icon in cyan (drawn over the other marks), then the cursor on top of everything.
   if (a.waypoint) {
     const [wx, wy] = worldToMap(view, mw, h, a.waypoint.x, a.waypoint.z)
     if (wx > -30 && wy > -30 && wx < mw + 30 && wy < h + 30) drawWaypointMark(wx, wy)

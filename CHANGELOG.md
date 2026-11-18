@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- With the minimap off, the position and seed readout sits in the bottom-left corner of the screen (inside a phone's safe area) instead of where the minimap's disc would be (Q434; Pavel, 2026-11-18).
+
+- The map, minimap and legend marks, the Standoff's stat icons and Action bolts, the touch Pause and music buttons, the loading screen's sail and the app icon are now Kenney icons (CC0) instead of shapes drawn in code (Q433; Pavel, 2026-11-18: so the itch.io AI form can leave "Graphics" unticked). Dots, dashes, the trains' bars and the ghost's glow stay plain shapes. Fixed on the way: the legend's "Your ship" arrow pointed left; it now points right like the trade and pirate samples. The music button's speaker has sound waves when the music plays and turns red without them when it is off.
+
 ## 0.2.0 (2026-11-18)
 
 - Shouting to a village with no dock now takes the same 2 s hold of Cross / E / the Shout button as docking, with the same filling ring; a tap only reminds you to hold (Pavel, 2026-11-18).

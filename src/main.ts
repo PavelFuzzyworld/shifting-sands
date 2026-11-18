@@ -3622,7 +3622,7 @@ function gameRenderPostBody(): void {
       data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
-  if (!pause.map && !pause.paused && !cine && !docked && !battle && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, SEED, false) // Q275: the position stays when the minimap is off
+  if (!pause.map && !pause.paused && !cine && !docked && !battle && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, SEED, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
   if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, musicOn: settings.musicOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress }, showControls && touch.mode === 'play')
   }

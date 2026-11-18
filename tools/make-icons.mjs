@@ -1,15 +1,25 @@
-// Writes the app icons (public/icon-192.png, public/icon-512.png): a plain solid sand-coloured square, no artwork (placeholder until there is real art). Run: node tools/make-icons.mjs
-import { writeFileSync } from 'node:fs'
-import { deflateSync } from 'node:zlib'
+// Writes the app icons (public/icon-192.png, public/icon-512.png): a sand-coloured square with the Kenney pennant icon (board-game icons flag_triangle, CC0,
+// public/assets/ui-icons/flag_triangle.png) in white on it (Q433: no code-drawn artwork; a placeholder until Pavel picks the real icon).
+// Composed in headless Chromium (a canvas), so no image library is needed. Run: node tools/make-icons.mjs  (CHROME_PATH=<chrome-headless-shell> picks the browser)
+import { readFileSync, writeFileSync } from 'node:fs'
+import { chromium } from 'playwright'
 
-const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
-const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
-const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]) }
-function png(size, [r, g, b]) {
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: size }, () => [r, g, b]).flat())])
-  const raw = Buffer.concat(Array.from({ length: size }, () => row))
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+const ICON = new URL('../public/assets/ui-icons/flag_triangle.png', import.meta.url)
+const SAND = '#c8863a'
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
+const page = await browser.newPage()
+const src = `data:image/png;base64,${readFileSync(ICON).toString('base64')}`
+for (const size of [192, 512]) {
+  const b64 = await page.evaluate(async ([src, size, sand]) => {
+    const img = new Image(); img.src = src; await img.decode()
+    const cv = document.createElement('canvas'); cv.width = size; cv.height = size
+    const c = cv.getContext('2d')
+    c.fillStyle = sand; c.fillRect(0, 0, size, size)
+    const s = size * 0.66
+    c.drawImage(img, (size - s) / 2, (size - s) / 2, s, s)
+    return cv.toDataURL('image/png').split(',')[1]
+  }, [src, size, SAND])
+  writeFileSync(new URL(`../public/icon-${size}.png`, import.meta.url), Buffer.from(b64, 'base64'))
 }
-for (const size of [192, 512]) writeFileSync(new URL(`../public/icon-${size}.png`, import.meta.url), png(size, [0xc8, 0x86, 0x3a]))
+await browser.close()
 console.log('icons written')

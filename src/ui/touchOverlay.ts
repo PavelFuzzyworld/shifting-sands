@@ -4,6 +4,7 @@ import { Color, drawCircle, drawLine, drawRect, drawTextScreen, vec2 } from 'lit
 import type { ButtonId, Rect, TouchLayout, TouchMode, TouchView } from '../input/touch.ts'
 import { TOUCH } from '../input/touch.ts'
 import { touchCallouts } from '../input/touchCallouts.ts'
+import { drawIcon } from './icons.ts'
 import type { LanternMode } from '../sim/shipLanterns.ts'
 
 const BLACK = new Color(0, 0, 0)
@@ -14,12 +15,12 @@ export interface TouchState2 { lanterns: LanternMode; /** Music on (the speaker 
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
-  const on = id === 'lanterns' ? st.lanterns !== 'off' : true // (the speaker stays bright when muted: its red cross is the state, and it must be easy to find)
+  const on = id === 'lanterns' ? st.lanterns !== 'off' : true // (the speaker stays bright when muted: its red colour and missing sound waves are the state, and it must be easy to find)
   drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, down ? 0.75 : 0.5), 3 * scale, new Color(1, 1, 1, down ? 0.95 : on ? 0.6 : 0.3), false, true)
   const ink = new Color(1, 1, 1, down ? 1 : on ? 0.85 : 0.45)
   const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
   if (id === 'pause') {
-    for (const dx of [-0.11, 0.11]) drawRect(vec2(cx + dx * r.w, cy), vec2(0.1 * r.w, 0.34 * r.h), ink, 0, false, true)
+    drawIcon('pause', cx, cy, 0.42 * r.w, ink) // (Q433: the Kenney pause icon)
   } else if (id === 'map') label('Map', 0.26)
   else if (id === 'mapClose') label('X', 0.46)
   else if (id === 'waypoint') label('WP', 0.34)
@@ -33,23 +34,9 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'music') drawSpeaker(cx, cy, r.w * 0.62, st.musicOn ?? true, ink)
 }
 
-/** A speaker icon (the music button, touch and desktop): a box and a cone, with two sound waves when the music is on or a red cross when it is off. `size` = the icon's width in px. */
+/** The music button's icon (touch and desktop; Q433: the Kenney speaker, with sound waves, or red without them when the music is off). `size` = the icon's width in px. */
 export function drawSpeaker(cx: number, cy: number, size: number, on: boolean, ink: Color): void {
-  const u = size / 10, x0 = cx - 4 * u
-  drawRect(vec2(x0 + 0.9 * u, cy), vec2(1.8 * u, 3 * u), ink, 0, false, true) // the box
-  for (let i = 0; i < 4; i++) drawRect(vec2(x0 + 2.1 * u + i * 0.6 * u, cy), vec2(0.62 * u, (3.2 + i * 1.3) * u), ink, 0, false, true) // the cone, widening to the right
-  const lw = Math.max(1.5, 0.55 * u)
-  if (on) {
-    for (const R of [2.4, 4]) { // two arcs right of the cone
-      const pts: ReturnType<typeof vec2>[] = []
-      for (let i = 0; i <= 8; i++) { const a = -0.9 + (i / 8) * 1.8; pts.push(vec2(x0 + 4.2 * u + Math.cos(a) * R * u, cy + Math.sin(a) * R * u)) }
-      for (let i = 1; i < pts.length; i++) drawLine(pts[i - 1]!, pts[i]!, lw, ink, vec2(), 0, false, true)
-    }
-  } else {
-    const red = new Color(1, 0.35, 0.3, ink.a), c = vec2(x0 + 7.4 * u, cy), d = 1.6 * u
-    drawLine(c.add(vec2(-d, -d)), c.add(vec2(d, d)), lw * 1.3, red, vec2(), 0, false, true)
-    drawLine(c.add(vec2(-d, d)), c.add(vec2(d, -d)), lw * 1.3, red, vec2(), 0, false, true)
-  }
+  drawIcon(on ? 'musicOn' : 'musicOff', cx, cy, size * 0.85, on ? ink : new Color(1, 0.45, 0.4, ink.a))
 }
 
 export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, throttle: number, brake: number, st: TouchState2, help: boolean): void {

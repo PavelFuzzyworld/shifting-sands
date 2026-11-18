@@ -22,6 +22,14 @@ const GAME_ICONS = join(KENNEY, 'kenney_game-icons')
 // Sail logos (Q366): white icons, tinted in the game. Keep in step with LOGO_ICONS in src/sim/logos.ts (test/logos.test.ts checks every file is here).
 const LOGO_BOARD = ['crown_a', 'shield', 'sword', 'bow', 'campfire', 'flag_triangle', 'structure_tower', 'structure_church', 'resource_wheat', 'resource_apple', 'resource_lumber', 'suit_hearts', 'suit_spades', 'suit_clubs', 'suit_diamonds', 'chess_knight', 'hourglass', 'pouch', 'flask_full', 'book_open']
 const LOGO_GAME = ['star', 'gear', 'trophy', 'target', 'musicOn']
+// Q433: the UI's picture icons (map, minimap, legend, battle, touch buttons, loading screen) in place of code-drawn shapes. Keep in step with ICON_FILES in
+// src/ui/icons.ts (test/icons.test.ts checks every file is here). Copied to public/assets/ui-icons/.
+const ICON_BOARD = ['structure_house', 'pawn', 'structure_wall', 'structure_tower', 'flag_triangle', 'flag_square', 'direction_n', 'award', 'shield', 'exploding', 'pawns']
+const ICON_GAME = ['arrowUp', 'up', 'warning', 'pause', 'audioOn', 'audioOff']
+const ICON_CROSSHAIR = ['crosshair036']
+const ICON_SHOOTER = ['bolt_gold']
+const CROSSHAIR = join(KENNEY, 'kenney_crosshair-pack')
+const SHOOTER = join(KENNEY, 'kenney_space-shooter-remastered')
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -214,6 +222,12 @@ const PLATFORMER = join(KENNEY, 'kenney_new-platformer-pack-1.1')
 mkdirSync('public/assets/ui-icons', { recursive: true })
 copyFileSync(join(PLATFORMER, 'Sprites', 'Tiles', 'Default', 'hud_coin.png'), 'public/assets/ui-icons/coin.png')
 copyFileSync(join(PLATFORMER, 'License.txt'), 'public/assets/licenses/kenney-new-platformer-pack.txt')
+for (const n of ICON_BOARD) copyFileSync(join(BOARD_ICONS, 'PNG', 'Double (128px)', `${n}.png`), `public/assets/ui-icons/${n}.png`)
+for (const n of ICON_GAME) copyFileSync(join(GAME_ICONS, 'PNG', 'White', '2x', `${n}.png`), `public/assets/ui-icons/${n}.png`)
+for (const n of ICON_CROSSHAIR) copyFileSync(join(CROSSHAIR, 'PNG', 'White Retina', `${n}.png`), `public/assets/ui-icons/${n}.png`)
+for (const n of ICON_SHOOTER) copyFileSync(join(SHOOTER, 'PNG', 'Power-ups', `${n}.png`), `public/assets/ui-icons/${n}.png`)
+copyFileSync(join(CROSSHAIR, 'License.txt'), 'public/assets/licenses/kenney-crosshair-pack.txt')
+copyFileSync(join(SHOOTER, 'License.txt'), 'public/assets/licenses/kenney-space-shooter-remastered.txt')
 
 writeFileSync('docs/art-provenance.md', `# Art provenance
 
@@ -295,6 +309,12 @@ Source: \`kenney_new-platformer-pack-1.1/Sprites/Tiles/Default/\`. Files used (1
 ## Kenney Board Game Icons and Game Icons (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-board-game-icons.txt\`, \`public/assets/licenses/kenney-game-icons.txt\`.
 The sail logos (Q366, \`src/sim/logos.ts\`, \`src/render/logos.ts\`): white icons, tinted in the game, copied to \`public/assets/logos/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${LOGO_BOARD.length}): ${LOGO_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${LOGO_GAME.length}, 100 px): ${LOGO_GAME.join(', ')}.
+
+The UI's picture icons (Q433, \`src/ui/icons.ts\`: map, minimap and legend marks, battle stat icons and Actions, touch Pause and music buttons, the loading screen's sail; white icons tinted in the game, some with a drawn dark outline), copied to \`public/assets/ui-icons/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${ICON_BOARD.length}): ${ICON_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${ICON_GAME.length}): ${ICON_GAME.join(', ')}.
+
+## Kenney Crosshair Pack and Space Shooter Remastered (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-crosshair-pack.txt\`, \`public/assets/licenses/kenney-space-shooter-remastered.txt\`.
+Copied to \`public/assets/ui-icons/\` (Q433, \`src/ui/icons.ts\`): from \`kenney_crosshair-pack/PNG/White Retina/\`: ${ICON_CROSSHAIR.join(', ')} (the world map's cursor); from \`kenney_space-shooter-remastered/PNG/Power-ups/\`: ${ICON_SHOOTER.join(', ')} (a battle Action).
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:

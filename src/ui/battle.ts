@@ -1,7 +1,7 @@
 // The Standoff's screen (Q376): the part labels over the pirate ship ("SAILS 65%" with a condition bar; the aimed one is gold), the top bar (whose turn / what just happened, the Actions pips), the two ships' status lines, and the bottom
 // bar (the action buttons with their cost in Actions, END TURN; SKIP while the shots play; Again when it is over; the Yield question; the pad / key footer on a desktop). The layout is src/sim/battleLayout.ts (pure, tested); this draws it
 // and returns the label boxes so a click or a tap can be matched to a part (pickBattle).
-import { Color, drawCircle, drawLine, drawPoly, drawRect, render3D, vec2, vec3 } from 'littlejsengine'
+import { Color, drawLine, drawRect, render3D, vec2, vec3 } from 'littlejsengine'
 import { battleText, type BattleTextId } from '../content/battle.ts'
 import { battleFooter, type PadSlot } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
@@ -16,6 +16,7 @@ import { oddsNow, type Odds, type OddsRating } from '../sim/battleOdds.ts'
 import type { Rect } from '../sim/uiKit.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { drawGlyph } from './controlsOverlay.ts'
+import { drawIcon, type IconId } from './icons.ts'
 import { padGlyphId } from './glyphs.ts'
 import { drawUiText, measure } from './kit.ts'
 
@@ -58,21 +59,15 @@ const armedText = (run: BattleRun): string => (run.ui.action === 'fire' ? battle
 const actionName = (a: MenuAction): string => (a === 'yield' ? battleText('yieldFree') : battleText(a))
 const costOf = (a: MenuAction): number => (a === 'endTurn' || a === 'yield' ? 0 : actionCost({ kind: a }))
 
-/** The ACTIONS icon (Q399): a gold lightning bolt `sz` px tall centred on (cx, cy); `lit` false = a spent one (dark). The same shape is the Actions pips in the top bar and the cost on the buttons. */
+/** The ACTIONS icon (Q399): the Kenney gold bolt (Q433) `sz` px tall centred on (cx, cy); `lit` false = a spent one (dark). The same icon is the Actions pips in the top bar and the cost on the buttons. */
 export function actionIcon(cx: number, cy: number, sz: number, lit = true): void {
-  const pts: [number, number][] = [[0.24, -0.5], [-0.36, 0.1], [-0.02, 0.1], [-0.2, 0.5], [0.38, -0.12], [0.04, -0.12]]
-  drawPoly(pts.map(([x, y]) => vec2(x * sz, y * sz)), lit ? GOLD : new Color(0.25, 0.23, 0.2, 1), Math.max(1, sz * 0.05), lit ? new Color(0.3, 0.17, 0.02, 1) : EDGE, vec2(cx, cy), 0, false, true)
+  drawIcon('bolt', cx, cy, sz * 0.62, lit ? undefined : new Color(0.25, 0.23, 0.2, 1), lit ? {} : { outline: '#000' }) // (the bolt is 19x30: 0.62 of its height across)
 }
 
-/** A stat line's icon (Q388), drawn in vector shapes `sz` px across centred on (cx, cy): morale a flag, hull a boat's hull, sails a sail on its mast, guns a cannon, crew a sailor. */
+/** A stat line's Kenney icon (Q388, Q433) `sz` px across centred on (cx, cy): morale a laurel, hull a shield, sails a flag, guns a blast, crew two people. */
+const STAT_ICON: Record<Part | 'morale', IconId> = { morale: 'award', hull: 'shield', sails: 'flag', gun: 'blast', crew: 'crew' }
 function icon(kind: Part | 'morale', cx: number, cy: number, sz: number, c: Color): void {
-  const P = (pts: [number, number][]): void => drawPoly(pts.map(([x, y]) => vec2(x * sz, y * sz)), c, Math.max(1, sz * 0.08), BLACK, vec2(cx, cy), 0, false, true)
-  const R = (x: number, y: number, w: number, h: number): void => rect({ x: cx + x * sz, y: cy + y * sz, w: w * sz, h: h * sz }, c)
-  if (kind === 'morale') { R(-0.36, -0.46, 0.1, 0.92); P([[-0.26, -0.46], [0.42, -0.26], [-0.26, -0.04]]) }
-  else if (kind === 'hull') P([[-0.5, -0.12], [0.5, -0.12], [0.32, 0.34], [-0.34, 0.34]])
-  else if (kind === 'sails') { R(-0.3, -0.48, 0.08, 0.96); P([[-0.2, -0.44], [0.42, 0.3], [-0.2, 0.3]]) }
-  else if (kind === 'gun') { R(-0.1, -0.16, 0.6, 0.22); drawCircle(vec2(cx - 0.18 * sz, cy + 0.12 * sz), 0.56 * sz, c, Math.max(1, sz * 0.08), BLACK, false, true) }
-  else { drawCircle(vec2(cx, cy - 0.26 * sz), 0.4 * sz, c, Math.max(1, sz * 0.08), BLACK, false, true); P([[-0.34, 0.48], [-0.26, 0.02], [0.26, 0.02], [0.34, 0.48]]) }
+  drawIcon(STAT_ICON[kind], cx, cy, sz * 0.9, c, { outline: '#000' })
 }
 
 /** A ship's status panel (Q388, Pavel: "a line for each, and an icon for each"): the side's name, then morale, hull, sails, guns and crew, each a line with its icon, its name, a bar and the numbers. */

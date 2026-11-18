@@ -91,6 +91,9 @@ Much of it is shown on the store page.
 
 (Explodorama's note on the same policy: Q38 in `~/QUEUE.md`.)
 
+itch.io asks the same question with four boxes (Graphics, Sounds, Text & Dialog, Code); the plan to tick only Code by Dec 1
+(Pavel rewrites all text, code-drawn icons replaced by Kenney icons) is in `marketing/itch/itchio.md`. Update this section to match once done.
+
 ## 4. Images in this folder
 
 | Steam slot | Size | File | Notes |

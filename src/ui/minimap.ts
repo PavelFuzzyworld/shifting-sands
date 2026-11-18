@@ -3,7 +3,7 @@
 // explored bits, each turned into a small canvas (one pixel per cell) only when it changes. A north-up SNAPSHOT canvas (ground + fog smoothed up to the disc's scale, the world's edge, the
 // dotted trade routes) is redrawn at most TUNING.minimap.refreshHz times a second and only when something changed (needsSnapshot, src/sim/minimapView.ts).
 // Every frame is then: clip to the disc, rotate, ONE drawImage offset by how far the ship moved since the snapshot, then the rim, the upright village houses, N, the arrows and the label.
-import { Color, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
+import { Color, drawTextScreen, mainCanvasSize, mainContext, vec2 } from 'littlejsengine'
 import { FOG_RGB as FOG_UNIT, cellColors } from '../sim/mapView.ts'
 import { MARK_RGB, rgbHex } from '../sim/mapLegend.ts'
 import type { Explored } from '../sim/explored.ts'
@@ -11,6 +11,7 @@ import { ghostMarkStrength, insideDisc, needsSnapshot, positionLines, rangeOf, r
 import { TUNING } from '../sim/tuning.ts'
 import { miniIconGrow, type SizeClass } from '../sim/villageSpec.ts'
 import type { MapRoute } from './map.ts'
+import { angleTo, drawIcon, type IconId } from './icons.ts'
 
 export interface MiniPoint { x: number; z: number; heading: number }
 /** The parts that only change when a village is found (asked for only when a snapshot is redrawn). */
@@ -52,7 +53,7 @@ export interface MinimapArgs {
   rail?: { dots: readonly (readonly [number, number])[] }
   /** The trains whose fog cell is explored (Q260): a small dark rectangle along the line (the express a little lighter), only inside the disc. */
   trains?: readonly { x: number; z: number; dx: number; dz: number; kind: 'passenger' | 'cargo' }[]
-  /** The waypoint (2026-11-14): a cyan diamond with a pole inside the disc; beyond the range a small cyan arrow on the rim pointing at it. */
+  /** The waypoint (2026-11-14): a cyan flag (Kenney icon, Q433) inside the disc; beyond the range a small cyan pointer on the rim pointing at it. */
   waypoint?: { x: number; z: number } | null
   /** The explored forest posts (Q289 slice C): a small green flag, only inside the disc. */
   forestPosts?: readonly { x: number; z: number }[]
@@ -95,36 +96,20 @@ function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
 
 // The mark colours as CSS strings, built once (the same MARK_RGB the world map draws with; Q299).
 const CSS = {
-  roof: rgbHex(MARK_RGB.villageRoof), wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
+  wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
   trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
-  outBase: rgbHex(MARK_RGB.outcropBase), outTop: rgbHex(MARK_RGB.outcropTop), tower: rgbHex(MARK_RGB.lighthouseTower), lamp: rgbHex(MARK_RGB.lighthouseLamp),
-  pole: rgbHex(MARK_RGB.forestPole), flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat),
+  outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp),
+  flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat),
 }
-const arrow = (ctx: CanvasRenderingContext2D, x: number, y: number, dirX: number, dirY: number, len: number, fill: string): void => {
-  const nx = -dirY, ny = dirX
-  ctx.beginPath()
-  ctx.moveTo(x + dirX * len, y + dirY * len)
-  ctx.lineTo(x - dirX * len * 0.7 + nx * len * 0.6, y - dirY * len * 0.7 + ny * len * 0.6)
-  ctx.lineTo(x - dirX * len * 0.3, y - dirY * len * 0.3)
-  ctx.lineTo(x - dirX * len * 0.7 - nx * len * 0.6, y - dirY * len * 0.7 - ny * len * 0.6)
-  ctx.closePath()
-  ctx.fillStyle = fill; ctx.fill()
-  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.stroke()
-}
+/** A Kenney arrow icon (Q433) centred at (x, y) pointing along the screen direction (dirX, dirY), `len` px from the centre to the tip, in `fill` with a dark outline. */
+const arrow = (ctx: CanvasRenderingContext2D, x: number, y: number, dirX: number, dirY: number, len: number, fill: string, id: IconId = 'pointer'): void =>
+  drawIcon(id, x, y, len * (id === 'pointer' ? 4.4 : 2.2), fill, { angle: angleTo(dirX, dirY), outline: 'rgba(0,0,0,0.85)', ctx }) // (the pointer triangle fills only ~40% of its image's height)
 
 let villages: readonly { cx: number; cz: number; size?: SizeClass }[] = [] // from the last snapshot (a found village redraws it)
 
-/** A little house (white walls, red roof, no name) centred at (x, y) screen px: always upright, whatever way the map is turned (Pavel, 2026-11-13). */
+/** A village: the Kenney house icon (Q433), white with a dark outline, centred at (x, y) screen px: always upright, whatever way the map is turned (Pavel, 2026-11-13). */
 const house = (ctx: CanvasRenderingContext2D, x: number, y: number, grow = 0): void => {
-  ctx.save()
-  ctx.translate(x, y + 2)
-  const k = 1 + grow / 9 // (a city's house is a third bigger: Q300)
-  ctx.scale(k, k)
-  ctx.fillStyle = CSS.wall; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5
-  ctx.fillRect(-4.5, -2, 9, 7); ctx.strokeRect(-4.5, -2, 9, 7)
-  ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(0, -8); ctx.lineTo(6, -2); ctx.closePath()
-  ctx.fillStyle = CSS.roof; ctx.fill(); ctx.stroke()
-  ctx.restore()
+  drawIcon('house', x, y - 1, 13 * (1 + grow / 9), CSS.wall, { outline: '#000', ctx }) // (a city's house is a third bigger: Q300)
 }
 
 /** Redraws the north-up snapshot centred on the ship: `side` css px square, `pr` backing pixels per css px, `s` px per metre. */
@@ -230,13 +215,13 @@ export function drawMinimap(a: MinimapArgs): void {
   if (a.waypoint) waypointMark(ctx, cx, cy, r, worldToMini(a.waypoint.x, a.waypoint.z, a.ship.x, a.ship.z, theta, r, range))
   const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // the mark fades with the ghost (and is gone while it is invisible)
   if (a.ghost && gk > 0) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now, gk)
-  arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, CSS.ship)
+  arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, CSS.ship, 'arrow')
   // Wind (only when it is on): a small blue arrow inside the rim at the bottom left, pointing the way the wind blows.
   if (a.wind) {
     const m = Math.hypot(a.wind.dx, a.wind.dz)
     if (m > 0.01) {
       const wx = a.wind.dx / m, wz = a.wind.dz / m, c = Math.cos(theta), n = Math.sin(theta)
-      arrow(ctx, cx - r * 0.62, cy + r * 0.62, wx * c - wz * n, wx * n + wz * c, 6, CSS.wind)
+      arrow(ctx, cx - r * 0.62, cy + r * 0.62, wx * c - wz * n, wx * n + wz * c, 6, CSS.wind, 'arrow')
     }
   }
   // N on the rim.
@@ -249,25 +234,23 @@ export function drawMinimap(a: MinimapArgs): void {
   drawPosition(a.rect, a.ship.x, a.ship.z, a.seed, true)
 }
 
-/** Q275: where the ship is, at the bottom edge of the disc, above the range label (which carries the seed). With the minimap off (`withDisc` false) the same two lines sit at the same place without the disc, so a screenshot always carries the location. */
-export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, seed: number, withDisc: boolean): void {
+/** Q275: where the ship is, at the bottom edge of the disc, above the range label (which carries the seed). With the minimap off (`withDisc` false) the same two lines
+ *  sit in the screen's bottom-left corner instead (Q434, Pavel 2026-11-18: "put the debug info at the bottom of the screen, in the bottom left corner"), so a screenshot
+ *  always carries the location. */
+export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, seed: number, withDisc: boolean, safe?: { x: number; y: number; w: number; h: number }): void {
   const [pos, sd] = positionLines(x, z, seed), white = new Color(1, 1, 1, 0.95), black = new Color(0, 0, 0)
-  drawTextScreen(pos, vec2(cx, cy + r - 29), 13, white, 3, black, 'center')
-  if (!withDisc) drawTextScreen(sd, vec2(cx, cy + r - 13), 13, white, 3, black, 'center')
+  if (withDisc) { drawTextScreen(pos, vec2(cx, cy + r - 29), 13, white, 3, black, 'center'); return }
+  const left = (safe?.x ?? 0) + 12, bottom = (safe ? safe.y + safe.h : mainCanvasSize.y) - 12 // (inside the phone's safe area: clear of a notch)
+  drawTextScreen(pos, vec2(left, bottom - 24), 13, white, 3, black, 'left')
+  drawTextScreen(sd, vec2(left, bottom - 8), 13, white, 3, black, 'left')
 }
 
-/** The waypoint's mark: a cyan diamond on a pole inside the disc; beyond it a small cyan arrow on the rim in the waypoint's direction. */
+/** The waypoint's mark: a cyan flag (Kenney icon, Q433) inside the disc, its pole's foot at the spot; beyond it a small cyan pointer on the rim in the waypoint's direction. */
 export function waypointMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number]): void {
   const d = Math.hypot(mx, my)
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#06201a'; ctx.fillStyle = CSS.waypoint
-  if (d <= r - 8) {
-    const x = cx + mx, y = cy + my
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 9); ctx.stroke()
-    ctx.beginPath(); ctx.moveTo(x, y - 15); ctx.lineTo(x + 5, y - 9.5); ctx.lineTo(x, y - 4); ctx.lineTo(x - 5, y - 9.5); ctx.closePath(); ctx.fill(); ctx.stroke()
-    return
-  }
-  const ux = mx / d, uy = my / d, bx = cx + ux * (r - 9), by = cy + uy * (r - 9), nx = -uy, ny = ux // the arrow's tip points outward, along the direction
-  ctx.beginPath(); ctx.moveTo(bx + ux * 7, by + uy * 7); ctx.lineTo(bx - ux * 3 + nx * 6, by - uy * 3 + ny * 6); ctx.lineTo(bx - ux * 3 - nx * 6, by - uy * 3 - ny * 6); ctx.closePath(); ctx.fill(); ctx.stroke()
+  if (d <= r - 8) { drawIcon('flag', cx + mx + 4, cy + my - 7, 15, CSS.waypoint, { outline: '#06201a', ctx }); return }
+  const ux = mx / d, uy = my / d
+  drawIcon('pointer', cx + ux * (r - 9), cy + uy * (r - 9), 13, CSS.waypoint, { angle: angleTo(ux, uy), outline: '#06201a', ctx })
 }
 
 /** The ghost ship's mark: a pulsing white glow with a pale core; beyond the disc the same mark sits on the rim in the ghost's direction (dimmer and smaller), so you can steer toward it. */
@@ -283,12 +266,9 @@ function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: num
   ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fill()
 }
 
-/** A rock village (Q286 slice C): a little two-tier terracotta block with a dark outline. */
+/** A rock village (Q286 slice C): the Kenney castle-wall icon (Q433), terracotta with a dark outline. */
 export function outcropMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a1a14'; ctx.fillStyle = CSS.outBase
-  ctx.beginPath(); ctx.rect(x - 6, y - 2, 12, 6); ctx.fill(); ctx.stroke()
-  ctx.fillStyle = CSS.outTop
-  ctx.beginPath(); ctx.rect(x - 3.5, y - 6, 7, 4); ctx.fill(); ctx.stroke()
+  drawIcon('castle', x, y - 1, 14, CSS.outBase, { outline: '#2a1a14', ctx })
 }
 
 /** A herd (light brown) or a big cat group (orange-red) as a small dot with a dark outline (Q261). */
@@ -297,21 +277,14 @@ export function animalDot(ctx: CanvasRenderingContext2D, x: number, y: number, k
   ctx.fillStyle = kind === 'herd' ? CSS.herd : CSS.cat; ctx.fill()
   ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(30,20,10,0.8)'; ctx.stroke()
 }
-/** A lighthouse (Q268): a little pale tapering tower with a dark outline, a yellow lamp on top and two short rays. */
+/** A lighthouse (Q268): the Kenney tower icon (Q433), lamp yellow with a dark outline. */
 export function lighthouseMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a2418'; ctx.fillStyle = CSS.tower
-  ctx.beginPath(); ctx.moveTo(x - 4, y + 6); ctx.lineTo(x - 2.2, y - 3); ctx.lineTo(x + 2.2, y - 3); ctx.lineTo(x + 4, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke()
-  ctx.fillStyle = CSS.lamp
-  ctx.beginPath(); ctx.arc(x, y - 5.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
-  ctx.strokeStyle = CSS.lamp; ctx.lineWidth = 1.5
-  ctx.beginPath(); ctx.moveTo(x - 5, y - 5.5); ctx.lineTo(x - 8, y - 5.5); ctx.moveTo(x + 5, y - 5.5); ctx.lineTo(x + 8, y - 5.5); ctx.stroke()
+  drawIcon('tower', x, y - 1, 14, CSS.lamp, { outline: '#2a2418', ctx })
 }
 
-/** A forest post (Q289 slice C): a little pennant on a pole, light green with a dark outline. */
+/** A forest post (Q289 slice C): the Kenney pennant icon (Q433), light green with a dark outline. */
 export function forestPostMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#0f2a12'; ctx.fillStyle = CSS.flag
-  ctx.beginPath(); ctx.moveTo(x - 1, y + 6); ctx.lineTo(x - 1, y - 7); ctx.stroke()
-  ctx.beginPath(); ctx.moveTo(x - 1, y - 7); ctx.lineTo(x + 7, y - 4); ctx.lineTo(x - 1, y - 1); ctx.closePath(); ctx.fill(); ctx.stroke()
+  drawIcon('pennant', x + 1, y - 1, 14, CSS.flag, { outline: '#0f2a12', ctx })
 }
 
 /** A stranded sailor: an orange dot with a white outline (distinct from the orange trade arrows). */
@@ -320,16 +293,14 @@ export function strandedDot(ctx: CanvasRenderingContext2D, x: number, y: number)
   ctx.fillStyle = CSS.stranded; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke()
 }
 
-/** A traveller of a found village is aboard (Q280): a small orange person (body and head, white outline), as on the world map. */
+/** A traveller of a found village is aboard (Q280): the Kenney pawn icon (Q433), orange with a white outline, as on the world map. */
 export function aboardMiniMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  ctx.fillStyle = CSS.stranded; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5
-  ctx.beginPath(); ctx.rect(x - 2.5, y - 1, 5, 6); ctx.fill(); ctx.stroke()
-  ctx.beginPath(); ctx.arc(x, y - 4, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+  drawIcon('person', x, y, 9, CSS.stranded, { outline: '#fff', ctx })
 }
 
 // The legend draws the very same marks (src/ui/mapSymbols.ts).
 export { arrow as tradeArrow }
 /** The wind arrow of the minimap (blue), pointing along (dirX, dirY). */
-export const windArrow = (ctx: CanvasRenderingContext2D, x: number, y: number, dirX: number, dirY: number, len: number): void => arrow(ctx, x, y, dirX, dirY, len, CSS.wind)
+export const windArrow = (ctx: CanvasRenderingContext2D, x: number, y: number, dirX: number, dirY: number, len: number): void => arrow(ctx, x, y, dirX, dirY, len, CSS.wind, 'arrow')
 /** The ghost ship's glow at (x, y), inside the disc (`strength` 0..1, 1 = the legend's full glow; the world map passes ghostMarkStrength). */
 export const ghostGlow = (ctx: CanvasRenderingContext2D, x: number, y: number, now: number, strength = 1): void => ghostMark(ctx, x, y, 1000, [0, 0], now, strength)

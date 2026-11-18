@@ -325,6 +325,12 @@ Source: `kenney_new-platformer-pack-1.1/Sprites/Tiles/Default/`. Files used (1):
 Created/distributed by Kenney (www.kenney.nl). Licenses: `public/assets/licenses/kenney-board-game-icons.txt`, `public/assets/licenses/kenney-game-icons.txt`.
 The sail logos (Q366, `src/sim/logos.ts`, `src/render/logos.ts`): white icons, tinted in the game, copied to `public/assets/logos/`. From `kenney_board-game-icons/PNG/Double (128px)/` (20): crown_a, shield, sword, bow, campfire, flag_triangle, structure_tower, structure_church, resource_wheat, resource_apple, resource_lumber, suit_hearts, suit_spades, suit_clubs, suit_diamonds, chess_knight, hourglass, pouch, flask_full, book_open. From `kenney_game-icons/PNG/White/2x/` (5, 100 px): star, gear, trophy, target, musicOn.
 
+The UI's picture icons (Q433, `src/ui/icons.ts`: map, minimap and legend marks, battle stat icons and Actions, touch Pause and music buttons, the loading screen's sail; white icons tinted in the game, some with a drawn dark outline), copied to `public/assets/ui-icons/`. From `kenney_board-game-icons/PNG/Double (128px)/` (11): structure_house, pawn, structure_wall, structure_tower, flag_triangle, flag_square, direction_n, award, shield, exploding, pawns. From `kenney_game-icons/PNG/White/2x/` (6): arrowUp, up, warning, pause, audioOn, audioOff.
+
+## Kenney Crosshair Pack and Space Shooter Remastered (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). Licenses: `public/assets/licenses/kenney-crosshair-pack.txt`, `public/assets/licenses/kenney-space-shooter-remastered.txt`.
+Copied to `public/assets/ui-icons/` (Q433, `src/ui/icons.ts`): from `kenney_crosshair-pack/PNG/White Retina/`: crosshair036 (the world map's cursor); from `kenney_space-shooter-remastered/PNG/Power-ups/`: bolt_gold (a battle Action).
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (78), in `public/assets/ui/`:
 

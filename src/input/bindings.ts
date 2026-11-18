@@ -280,7 +280,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
   { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },
   { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
-  { action: 'toggleMusic', gesture: 'Speaker button, top right row', label: 'Music off / on (a red cross on the speaker = off; the pause menu\'s Music row sets the volume)', short: 'Music', target: 'music', works: true },
+  { action: 'toggleMusic', gesture: 'Speaker button, top right row', label: 'Music off / on (a red speaker without sound waves = off; the pause menu\'s Music row sets the volume)', short: 'Music', target: 'music', works: true },
   { action: 'nextMusic', gesture: 'no button yet (planned: stage 3; the pad has D-pad right, the keyboard C)', label: 'The next piece of music (the playlist moves on by itself at the end of each piece)', short: '', works: false },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },
