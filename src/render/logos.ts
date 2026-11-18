@@ -4,7 +4,8 @@
 // drawn as two instanced sets that copy the hull's transform, each instance with its own icon (uv rect) and colour. Decals are opaque and alpha cut (the 3D pass
 // drops texels under half alpha), so they need no sorting and shade like the sail under them.
 import type { EngineObject3D as EngineObject3DType, GLTFObject, InstancedMesh3D as InstancedMesh3DType, Vector3 } from 'littlejsengine'
-import { Color, EngineObject3D, InstancedMesh3D, Mesh, TextureInfo, TileInfo, vec2, vec3 } from 'littlejsengine'
+import { Color, EngineObject3D, InstancedMesh3D, Mesh, TextureInfo, TileInfo, buildMatrix, vec2, vec3 } from 'littlejsengine'
+import { SKIFF_MAIN, SKIFF_MAST_Z, rigMatrix } from './sailRig.ts'
 import { LOGO_COLOURS, LOGO_ICONS, type Logo } from '../sim/logos.ts'
 
 const CELL = 128, COLS = 8
@@ -107,25 +108,26 @@ export function attachPlayerLogo(ship: GLTFObject, atlas: LogoAtlas, l: Logo): P
   return { set(n) { for (const d of decals) { d.color = logoColor(n.colour); if (d.mesh) d.tileInfo = atlas.tile(n.icon) } } }
 }
 
-/** water/boat-sail-a's sail (model space): a fore-and-aft canvas at x = +-0.09, round a mast at z = 0.575 (+-0.19); the logo sits on the part aft of the mast. */
+/** water/boat-sail-a's sail (model space, normalised like the catalog mesh): a fore-and-aft canvas at x = +-0.09, round the mast at z = SKIFF_MAST_Z (0.475); the logo sits on the main, aft of the mast. */
 const SKIFF_SAIL = { x: 0.09 + LIFT, y: 2.72, z: -0.105, size: 0.75 }
 
 /** One fleet sail boat to mark: its pose (as the hull draws it) and its logo. */
-export interface FleetLogoItem { x: number; y: number; z: number; pitch: number; heading: number; roll: number; scale: number; logo: Logo }
+export interface FleetLogoItem { x: number; y: number; z: number; pitch: number; heading: number; roll: number; scale: number; logo: Logo; /** The angle its sails are turned to (Q416, src/render/sailRig.ts). */ sail: number }
 
 export interface FleetLogoView {
   update(items: readonly FleetLogoItem[]): void
   destroy(): void
 }
 
-const posTmp = vec3(), rotTmp = vec3(), scaleTmp = vec3()
+const matTmp = buildMatrix(vec3())
 
-/** The fleet's sail boats' logos: a port and a starboard set, each instance placed exactly like its hull (same transform; the decal is built in model space). */
+/** The fleet's sail boats' logos: a port and a starboard set, each instance placed exactly like the boat's main sail (src/render/sailRig.ts rigMatrix: the decal is built
+ *  in model space less the mast's z, so it swings round the mast with the sail). */
 export function buildFleetLogos(atlas: LogoAtlas, capacity: number, radius: number): FleetLogoView {
   const k = SKIFF_SAIL, half = k.size / 2
   // Viewer to port (+x, facing -x): right is -z. To starboard (-x, facing +x): right is +z.
-  const port = decalMesh((u, v) => vec3(k.x, k.y + half - v * k.size, k.z + half - u * k.size), 1, 1)
-  const star = decalMesh((u, v) => vec3(-k.x, k.y + half - v * k.size, k.z - half + u * k.size), 1, 1)
+  const port = decalMesh((u, v) => vec3(k.x, k.y + half - v * k.size, k.z - SKIFF_MAST_Z + half - u * k.size), 1, 1)
+  const star = decalMesh((u, v) => vec3(-k.x, k.y + half - v * k.size, k.z - SKIFF_MAST_Z - half + u * k.size), 1, 1)
   let cap = Math.max(8, capacity)
   const make = (m: Mesh): InstancedMesh3DType => { const s: InstancedMesh3DType = new InstancedMesh3D(m, cap, atlas.texture); s.radius = radius; s.count = 0; return s }
   let sets = [make(port), make(star)]
@@ -133,12 +135,10 @@ export function buildFleetLogos(atlas: LogoAtlas, capacity: number, radius: numb
     update(items) {
       if (items.length > cap) { cap = items.length * 2; for (const s of sets) s.destroy(); sets = [make(port), make(star)] }
       items.forEach((it, i) => {
-        posTmp.set(it.x, it.y, it.z)
-        rotTmp.set(-it.pitch, it.heading + Math.PI, it.roll)
-        scaleTmp.set(it.scale, it.scale, it.scale)
+        rigMatrix(it, it.scale, SKIFF_MAIN, it.sail, matTmp)
         const [ux, uy, uw, uh] = atlas.uv(it.logo.icon), rgb = LOGO_COLOURS[it.logo.colour]?.rgb ?? [1, 1, 1], c = [Math.fround(rgb[0]), Math.fround(rgb[1]), Math.fround(rgb[2])] as const
         for (const s of sets) {
-          s.setTransformAt(i, posTmp, rotTmp, scaleTmp)
+          s.setMatrixAt(i, matTmp)
           const d = s.colorData, o = i * 8
           if (d[o] !== c[0] || d[o + 1] !== c[1] || d[o + 2] !== c[2] || d[o + 4] !== Math.fround(ux) || d[o + 5] !== Math.fround(uy)) {
             d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 1; d[o + 4] = ux; d[o + 5] = uy; d[o + 6] = uw; d[o + 7] = uh

@@ -1,7 +1,7 @@
 // Loads the Kenney glTF models the game places as props and normalises each one: base on y = 0, centred on x and z (the
 // footprints in src/sim/modelFootprints.ts say where its box is, so the sim and the view agree). The SHIP is the exception:
 // shipView.ts hard-codes the mast pivots in the model's own space, so the ship model is loaded untouched (loadShipModel).
-import type { GLTFModel, Mesh, TextureInfo } from 'littlejsengine'
+import type { Color, GLTFModel, Mesh, TextureInfo } from 'littlejsengine'
 import { loadGLTF, vec3 } from 'littlejsengine'
 import { MODEL_FOOTPRINTS, type ModelFootprint } from '../sim/modelFootprints.ts'
 
@@ -12,6 +12,8 @@ export interface CatalogEntry {
   footprint: ModelFootprint
   /** The texture to draw this model's mesh with: the shared colormap of its own folder (the pirate kit's models share one, the Watercraft Pack's `water/` models another: the two colormaps differ), undefined for the Nature Kit's (no texture, flat material colours). Drawing an untextured mesh WITH a colormap bound would tint it by whatever the colormap holds at its (meaningless) uvs. */
   texture: TextureInfo | undefined
+  /** The model's parts (one per glTF primitive, normalised like `mesh`), for a view that moves one of them on its own (the sail boats' sail, src/render/sailRig.ts). */
+  parts: readonly { name: string; mesh: Mesh; color: Color }[]
 }
 
 export interface Catalog {
@@ -42,7 +44,7 @@ export async function loadCatalog(base: string, names: readonly string[], onLoad
     const folder = name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : ''
     if (model.textureInfo && !folderTexture.has(folder)) folderTexture.set(folder, model.textureInfo)
     if (model.textureInfo && folder === '') texture ??= model.textureInfo
-    entries.set(name, { name, mesh: model.mesh, footprint: fp, texture: model.textureInfo ? folderTexture.get(folder) : undefined })
+    entries.set(name, { name, mesh: model.mesh, footprint: fp, texture: model.textureInfo ? folderTexture.get(folder) : undefined, parts: model.parts.map((p) => ({ name: p.name, mesh: p.mesh, color: p.color })) })
   })
   return {
     texture,

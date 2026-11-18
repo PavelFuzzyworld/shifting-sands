@@ -117,6 +117,7 @@ import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
 import { registerTweakables, updateTweakables } from './dev/tweakables.ts'
 import { makeShipRig, type ShipRig } from './render/shipView.ts'
 import { attachPlayerLogo, buildFleetLogos, loadLogoAtlas, logoColor, type FleetLogoItem, type FleetLogoView, type LogoAtlas, type PlayerLogoView } from './render/logos.ts'
+import { SAIL_RIGS, makeSailRigs } from './render/sailRig.ts'
 import { LOGO_COLOURS, LOGO_ICONS, cycleLogo, defaultPlayerLogo, fixPlayerLogo, villageLogos, type Logo } from './sim/logos.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
@@ -651,11 +652,16 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
   if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && q.state !== 'engage') fleetItems.push({ id: `p${q.id}`, hull: q.hull, loaded: false, p: placementAt(SEED, q, q.hull) }) // (a pirate in a Standoff is the battle view's own object; a wreck is drawn by the wreck view)
   wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (x, z) => heightAt(SEED, x, z))
-  updateFleetLogos()
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
-  trafficView?.update(playerVessel !== 'ship' ? [...fleetItems, dinghyItem()] : fleetItems, sim.x, sim.z) // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull)
+  const drawn = playerVessel !== 'ship' ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull)
+  // Q416: every sail boat's sails swing to the wind and flap in irons or lying still (src/render/sailRig.ts); the logos ride on them.
+  for (const it of drawn) if (it && SAIL_RIGS[HULLS[it.hull].model]) sailRigs.step(it.id, it.p.heading, sceneWindFixed ?? windField(SEED, it.p.x, it.p.z, simTime), Math.hypot(it.p.vx, it.p.vz) > 0.5, simTime, dt)
+  sailRigs.sweep()
+  updateFleetLogos()
+  trafficView?.update(drawn, sim.x, sim.z, (it) => sailRigs.angle(it.id))
 }
+const sailRigs = makeSailRigs()
 /** Q376 slice 2: one tick of the pirates (src/sim/pirates.ts): they steer round the player, the traders, the skiffs, the runners, each other and the train cars; the sight rule decides what the maps show and when a band is first reported (the News tab); a stalker at the trigger range starts the Standoff. `dt` 0 = time frozen (nobody moves; the sight still runs). */
 let sightedToast = ''
 const pirateOthers: ({ x: number; z: number; heading: number; vx: number; vz: number; hull: HullKind })[] = []
@@ -683,10 +689,10 @@ function updateFleetLogos(): void {
   fleetLogoItems.length = 0
   if (!logoAtlas || !villageLogoList.length) { fleetLogos?.update(fleetLogoItems); return }
   const range = Math.min(TUNING.traffic.viewRange, CAPS.trafficViewRange), scale = HULLS.sail.scale
-  const add = (p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo }) }
-  if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(placementAt(SEED, k, 'sail'), villageLogoList[v]) }
-  if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
-  if (playerVessel === 'sailboat') add(dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
+  const add = (id: string | number, p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo, sail: sailRigs.angle(id) }) }
+  if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(`s${k.id}`, placementAt(SEED, k, 'sail'), villageLogoList[v]) }
+  if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(l.id, placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
+  if (playerVessel === 'sailboat') add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
   if (!fleetLogos && fleetLogoItems.length) fleetLogos = buildFleetLogos(logoAtlas, TUNING.skiffs.count + 8, TUNING.world.size * Math.SQRT1_2 + 30)
   fleetLogos?.update(fleetLogoItems)
 }

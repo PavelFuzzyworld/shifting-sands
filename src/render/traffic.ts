@@ -3,13 +3,14 @@
 // nothing). A vessel beyond TUNING.traffic.viewRange of the player is skipped. Instances are in world space and each set is culled by one sphere round the
 // origin, so its radius covers the whole world. A deck load rides on its hull (same yaw, pitch and roll) and shows only while the vessel `loaded`.
 import type { InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
-import { Color, InstancedMesh3D, vec3 } from 'littlejsengine'
+import { Color, InstancedMesh3D, buildMatrix, vec3 } from 'littlejsengine'
 import { HULLS, type HullKind } from '../sim/hulls.ts'
 import type { ShipPlacement } from '../sim/traffic.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { CAPS } from '../sim/quality.ts'
 import type { Catalog } from './modelCatalog.ts'
 import { buildWindowEmissiveMap } from './vesselLights.ts'
+import { SAIL_RIGS, rigMatrix, splitRig, type RigModel } from './sailRig.ts'
 
 /** One vessel to draw: its pose (from `placementAt`), what it is, and whether its deck load is aboard. `id` picks the container colour. */
 export interface FleetItem {
@@ -20,8 +21,9 @@ export interface FleetItem {
 }
 
 export interface TrafficView {
-  /** Draws the vessels (undefined entries are skipped) as seen from the player at (px, pz). */
-  update(items: readonly (FleetItem | undefined)[], px: number, pz: number): void
+  /** Draws the vessels (undefined entries are skipped) as seen from the player at (px, pz). `sailAngle` = the angle a sail boat's sails are turned to (Q416,
+   *  src/render/sailRig.ts; 0 when absent). */
+  update(items: readonly (FleetItem | undefined)[], px: number, pz: number, sailAngle?: (it: FleetItem) => number): void
   destroy(): void
 }
 
@@ -59,18 +61,26 @@ export function onNightLevel(f: (level: number) => void): () => void {
   return () => { nightAppliers.delete(g) }
 }
 
-const posTmp = vec3(), rotTmp = vec3(), scaleTmp = vec3()
+const posTmp = vec3(), rotTmp = vec3(), scaleTmp = vec3(), sailTmp = buildMatrix(vec3())
 
 export function buildTrafficView(catalog: Catalog, capacity: number): TrafficView {
   const sets = new Map<string, Slot>()
   let cap = Math.max(8, capacity)
   const radius = TUNING.world.size * Math.SQRT1_2 + 30
+  const rigs = new Map<string, RigModel>() // (Q416: a sail boat's hull is drawn without its sails; each sail is a set of its own, `${model}#sail${i}`)
+  const rigOf = (model: string): RigModel | undefined => {
+    if (!SAIL_RIGS[model]) return undefined
+    let r = rigs.get(model)
+    if (!r) rigs.set(model, (r = splitRig(catalog.get(model))))
+    return r
+  }
   const make = (model: string, room: number): Slot => {
-    const entry = catalog.get(model)
-    const mesh: InstancedMesh3DType = new InstancedMesh3D(entry.mesh, room, entry.texture)
+    const [base, sail] = model.split('#sail'), entry = catalog.get(base!), rig = rigOf(base!)
+    const geo = rig ? (sail === undefined ? rig.hull : rig.sails[Number(sail)]!.mesh) : entry.mesh
+    const mesh: InstancedMesh3DType = new InstancedMesh3D(geo, room, entry.texture)
     mesh.radius = radius
     mesh.count = 0
-    const map = model.startsWith('water/') ? buildWindowEmissiveMap(catalog, model) : undefined
+    const map = model.startsWith('water/') && sail === undefined ? buildWindowEmissiveMap(catalog, base!) : undefined
     if (map) { mesh.emissiveMap = map; mesh.emissiveMapColor = new Color(nightLevel, nightLevel, nightLevel, 1) }
     return { mesh, n: 0, tinted: model.includes('container') }
   }
@@ -92,7 +102,7 @@ export function buildTrafficView(catalog: Catalog, capacity: number): TrafficVie
   const applyNight = (): void => { for (const s of sets.values()) if (s.mesh.emissiveMap) s.mesh.emissiveMapColor = new Color(nightLevel, nightLevel, nightLevel, 1) }
   nightAppliers.add(applyNight)
   return {
-    update(items, px, pz) {
+    update(items, px, pz, sailAngle) {
       if (items.length > cap) { // more vessels than room: rebuild the sets bigger (rare)
         cap = items.length * 2
         for (const s of sets.values()) s.mesh.destroy()
@@ -106,6 +116,15 @@ export function buildTrafficView(catalog: Catalog, capacity: number): TrafficVie
         if (Math.hypot(p.x - px, p.z - pz) > range) continue
         const hull = HULLS[it.hull]
         put(setFor(hull.model), p.x, p.y, p.z, p, hull.scale)
+        const rig = rigOf(hull.model)
+        if (rig) {
+          const a = sailAngle?.(it) ?? 0
+          rig.sails.forEach((sl, i) => {
+            const s = setFor(`${hull.model}#sail${i}`)
+            if (s.n >= s.mesh.maxCount) return
+            s.mesh.setMatrixAt(s.n++, rigMatrix(p, hull.scale, sl, a, sailTmp))
+          })
+        }
         if (hull.deck && it.loaded) {
           const d = hull.deck, cp = Math.cos(p.pitch), sp = Math.sin(p.pitch)
           // forward is (-sin heading, -cos heading); a positive pitch lifts the bow

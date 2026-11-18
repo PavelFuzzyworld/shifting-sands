@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The sail boats' sails move (Q416; Pavel, 2026-11-18: "swing plus flutter, and on all sail boats, including villages'"): your sailboat's and the villages' sails swing out to the side the wind blows to, flap when the boat points into the wind or lies still, and ripple while sailing. The sail logo moves with them.
+
 - Fixed: a flat square of your sail logo followed the dinghy or the sailboat, half in the sand (Q415): the hidden sand ship's logos got their picture back when a dock was built or the logo changed.
 
 - Messages stack up instead of hiding each other (Q413 / Q414; Pavel, 2026-11-17/18): the newest just above the prompt, older ones pushed up toward the centre, dimmer and smaller; each stays long enough to read (3.5-9 s by length); at most 4 at once. Coins show as a gold coin icon instead of the word (Q412; Kenney New Platformer Pack, CC0).
