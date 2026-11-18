@@ -19,15 +19,15 @@ Mutopia's original names (as downloaded): 0052 `bwv997-03sarabande`, 0295 `pathe
 |---|---|---|---|---|---|
 | `reverie` | Debussy – Rêverie | Piano | (MuseScore, not Mutopia) | Public Domain | `scores/musescore-4157506-debussy-reverie.mxl` |
 | `beethoven-sonata17-adagio` | Beethoven – Piano Sonata No. 17, Op. 31 No. 2, 2nd mvt (Adagio) | Piano | 1510 | Public Domain | `scores/mutopia-1510-beethoven-sonata17-adagio.ly` / `.mid` |
+| `pejacevic-gondellied` | Dora Pejačević – Gondellied, Op. 4 | Piano | 1057 | Public Domain | `scores/mutopia-1057-pejacevic-gondellied.ly` / `.mid` |
+| `schubert-impromptu-d899-3` | Schubert – Impromptu in G-flat, D 899 No. 3 (Op. 90 No. 3) | Piano | 1193 | Public Domain | `scores/mutopia-1193-schubert-impromptu-d899-3.ly` / `.mid` |
+| `mendelssohn-gondellied-op19-6` | Mendelssohn – Venetianisches Gondellied, Songs Without Words Op. 19 No. 6 | Piano | 1679 | **CC BY 3.0** (credit: score by Ryan Prince, Mutopia Project; in About + README) | `scores/mutopia-1679-mendelssohn-gondellied-op19-6.ly` / `.mid` |
+| `beethoven-pathetique-adagio` | Beethoven – "Pathétique" Sonata No. 8, Op. 13, 2nd mvt (Adagio cantabile) | Piano | 295 | Public Domain | `scores/mutopia-0295-beethoven-pathetique-adagio.ly` / `.mid` |
 
 ## 2. Scores in `scores/`, not rendered yet
 
 | Piece | Instruments | Mutopia id | Licence | Score files | Needs |
 |---|---|---|---|---|---|
-| Beethoven – "Pathétique" Sonata No. 8, Op. 13, 2nd mvt (Adagio cantabile) | Piano | 295 | Public Domain | `mutopia-0295-beethoven-pathetique-adagio.ly` / `.mid` | nothing (piano) |
-| Schubert – Impromptu in G-flat, D 899 No. 3 (Op. 90 No. 3) | Piano | 1193 | Public Domain | `mutopia-1193-schubert-impromptu-d899-3.ly` / `.mid` | nothing (piano) |
-| Dora Pejačević – Gondellied, Op. 4 | Piano | 1057 | Public Domain | `mutopia-1057-pejacevic-gondellied.ly` / `.mid` | nothing (piano) |
-| Mendelssohn – Venetianisches Gondellied, Songs Without Words Op. 19 No. 6 | Piano | 1679 | **CC BY 3.0** (credit: score by Ryan Prince, Mutopia Project) | `mutopia-1679-mendelssohn-gondellied-op19-6.ly` / `.mid` | the credit line |
 | Bach – Lute Suite BWV 997: 3. Sarabande (guitar version, A minor) | Lute / guitar | 52 | Public Domain | `mutopia-0052-bach-bwv997-sarabande.ly` / `.mid` | a guitar soundfont |
 | Bach – Siciliano, Flute Sonata BWV 1031 | Flute + guitar | 1535 | Public Domain | `mutopia-1535-bach-bwv1031-siciliano.ly` / `.mid` | flute + guitar soundfont |
 | Fauré – Berceuse, from Dolly Op. 56 | Flute + guitar | 1536 | Public Domain | `mutopia-1536-faure-berceuse.ly` / `.mid` | flute + guitar soundfont |

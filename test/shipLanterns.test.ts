@@ -103,8 +103,8 @@ describe('ship lanterns', () => {
     for (let t = 0; t < 20; t += 0.1) { const f = lanternFlicker(t, 0); expect(f).toBeGreaterThan(0.8); expect(f).toBeLessThanOrEqual(1) }
     expect(lanternFlicker(1, 0)).not.toBe(lanternFlicker(1, 2.1))
   })
-  it('minimap control: V (and the touch minimap tap) cycle it in play mode (the pad has no button since Q346), not with L1 held, nor on the map or paused', () => {
-    expect(PHYSICAL.pressed.minimap).toEqual({ keys: ['KeyV'] })
+  it('minimap control: Triangle (since 2026-11-18), V and the touch minimap tap cycle it in play mode, not with L1 held, nor on the map or paused', () => {
+    expect(PHYSICAL.pressed.minimap).toEqual({ pad: 'triangle', keys: ['KeyV'] })
     expect(decide(frame(['minimap'])).cycleMinimap).toBe(true)
     expect(decide(frame([])).cycleMinimap).toBe(false)
     const dbg = decide(frame(['minimap', 'sceneFwd'], ['debug']))

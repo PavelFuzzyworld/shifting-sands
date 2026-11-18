@@ -10,11 +10,11 @@ const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode). */
-export interface TouchState2 { lanterns: LanternMode; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number }
+export interface TouchState2 { lanterns: LanternMode; /** Music on (the speaker button's face; optional, default on). */ musicOn?: boolean; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
-  const on = id === 'lanterns' ? st.lanterns !== 'off' : true
+  const on = id === 'lanterns' ? st.lanterns !== 'off' : true // (the speaker stays bright when muted: its red cross is the state, and it must be easy to find)
   drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, down ? 0.75 : 0.5), 3 * scale, new Color(1, 1, 1, down ? 0.95 : on ? 0.6 : 0.3), false, true)
   const ink = new Color(1, 1, 1, down ? 1 : on ? 0.85 : 0.45)
   const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
@@ -30,6 +30,26 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'help') label('?', 0.5)
   else if (id === 'interact') label(st.interactLabel ?? 'Aboard', 0.2)
   else if (id === 'skip') label('Skip', 0.26)
+  else if (id === 'music') drawSpeaker(cx, cy, r.w * 0.62, st.musicOn ?? true, ink)
+}
+
+/** A speaker icon (the music button, touch and desktop): a box and a cone, with two sound waves when the music is on or a red cross when it is off. `size` = the icon's width in px. */
+export function drawSpeaker(cx: number, cy: number, size: number, on: boolean, ink: Color): void {
+  const u = size / 10, x0 = cx - 4 * u
+  drawRect(vec2(x0 + 0.9 * u, cy), vec2(1.8 * u, 3 * u), ink, 0, false, true) // the box
+  for (let i = 0; i < 4; i++) drawRect(vec2(x0 + 2.1 * u + i * 0.6 * u, cy), vec2(0.62 * u, (3.2 + i * 1.3) * u), ink, 0, false, true) // the cone, widening to the right
+  const lw = Math.max(1.5, 0.55 * u)
+  if (on) {
+    for (const R of [2.4, 4]) { // two arcs right of the cone
+      const pts: ReturnType<typeof vec2>[] = []
+      for (let i = 0; i <= 8; i++) { const a = -0.9 + (i / 8) * 1.8; pts.push(vec2(x0 + 4.2 * u + Math.cos(a) * R * u, cy + Math.sin(a) * R * u)) }
+      for (let i = 1; i < pts.length; i++) drawLine(pts[i - 1]!, pts[i]!, lw, ink, vec2(), 0, false, true)
+    }
+  } else {
+    const red = new Color(1, 0.35, 0.3, ink.a), c = vec2(x0 + 7.4 * u, cy), d = 1.6 * u
+    drawLine(c.add(vec2(-d, -d)), c.add(vec2(d, d)), lw * 1.3, red, vec2(), 0, false, true)
+    drawLine(c.add(vec2(-d, d)), c.add(vec2(d, -d)), lw * 1.3, red, vec2(), 0, false, true)
+  }
 }
 
 export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, throttle: number, brake: number, st: TouchState2, help: boolean): void {
@@ -40,7 +60,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (mode === 'quests') { for (const id of ['pause', 'quests'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the Quests menu is tapped directly (Q346)
   if (mode === 'dock') { for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the village menu is tapped directly
   if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); button(l.waypoint, 'waypoint', v.down.has('waypoint'), k, st); button(l.legend, 'legend', v.down.has('legend'), k, st); return }
-  for (const id of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
+  for (const id of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help', 'music'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
   if (st.interactOn) {
     button(l.interact, 'interact', v.down.has('interact'), k, st)
     const hp = st.holdProgress ?? 0

@@ -304,3 +304,18 @@ describe('the docking scene shows at most TUNING.cine.last (Pavel, 2026-11-16: "
     if (typeof short !== 'string') { const e2 = startDocking(nd(), 0, 0, short, 0); expect(e2.type === 'dockStart' && e2.jumped).toBeFalsy() }
   })
 })
+
+describe('leave and come back after undocking (Pavel, 2026-11-18)', () => {
+  it('nearVillage: within rearmRange of any dock or dock site, beyond the dock offer and the shout range', async () => {
+    const { nearVillage } = await import('../src/sim/dockFlow.ts')
+    const { TUNING } = await import('../src/sim/tuning.ts')
+    const v = { docks: [{ x: 0, z: 0 }], sites: [{ quay: { x: 0, z: 0 } }, { quay: { x: 40, z: 0 } }] }
+    const R = TUNING.dock.rearmRange
+    expect(R).toBeGreaterThan(TUNING.dock.offerRange)
+    expect(R).toBeGreaterThan(60) // the shout range (src/sim/shout.ts SHOUT_RANGE)
+    expect(nearVillage(v, 10, 0, R)).toBe(true)
+    expect(nearVillage(v, 40 + R - 1, 0, R)).toBe(true) // (the second site still counts)
+    expect(nearVillage(v, 40 + R + 1, 0, R)).toBe(false)
+    expect(nearVillage({ docks: [], sites: [] }, 0, 0, R)).toBe(false)
+  })
+})

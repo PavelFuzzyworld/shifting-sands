@@ -18,20 +18,20 @@ describe('controls table', () => {
     expect(new Set(dslots).size).toBe(dslots.length)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_DEBUG_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
   })
-  it('pins the play rows: R2 throttle, L2 brake, R1 Quests, R3 reset camera (Q346), L1 debug mode, Triangle music, minimap only in the pause menu on the pad, rumble stopped in the pause menu, Cross interact, Square planned (no gears, no boost placeholders)', () => {
+  it('pins the play rows: R2 throttle, L2 brake, R1 Quests, R3 reset camera (Q346), L1 debug mode, D-pad right music, Triangle minimap range (2026-11-18), rumble stopped in the pause menu, Cross interact, Square planned (no gears, no boost placeholders)', () => {
     const row = (slot: string) => PAD_CONTROLS.find((c) => c.slot === slot)!
     expect(row('r2').label).toMatch(/throttle/i)
     expect(row('l2').label).toMatch(/brake/i)
     expect(row('r1').label).toMatch(/quests/i)
     expect(row('l1').label).toMatch(/debug mode/i)
-    expect(row('north').label).toMatch(/music/i) // (Pavel, 2026-11-16: Triangle / C = change music for now; the panel lives in the pause menu)
+    expect(row('dpad').label).toMatch(/music \(right\)/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
     expect(row('options').label).toMatch(/rumble.*0 % = off/i) // the controls panel says how to stop rumble (there is no Circle / X switch any more)
     expect(row('east').label).toMatch(/pause menu/i)
     expect(row('rstick').label).toMatch(/R3.*reset camera/i)
-    expect(row('dpad').label).toMatch(/minimap.*pause menu/i)
+    expect(row('north').label).toMatch(/minimap/i) // (Pavel, 2026-11-18: Triangle = minimap range)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_q') && /quests/i.test(k.label))).toBe(true)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openQuests')!.target).toBe('quests')
-    expect(row('north').label).toMatch(/music/i) // (Pavel, 2026-11-16: Triangle / C = change music for now; the panel lives in the pause menu)
+    expect(row('dpad').label).toMatch(/music \(right\)/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
     expect(KEY_CONTROLS.some((k) => /rumble.*0 % = off/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_z') && /north up/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_x'))).toBe(false) // X no longer toggles rumble

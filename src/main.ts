@@ -9,7 +9,7 @@ import { TUNING } from './sim/tuning.ts'
 import { mouseLookTurn } from './input/mouseLook.ts'
 import { gradientAt, newShip, settleAttitude, speedOf, stepShip, forward, right, type ShipState } from './sim/shipPhysics.ts'
 import { dockFrame, feasibilityJob, blockingBerths, lanePoint, offerDock, type DockFrame, planDocking, planUndocking, poseClear, poseClearOfShips, yieldBlocked, type DockOffer } from './sim/autodock.ts'
-import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, newDock, savePose, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer } from './sim/dockFlow.ts'
+import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, nearVillage, newDock, savePose, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer } from './sim/dockFlow.ts'
 import { buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild, type DockBuild } from './sim/dockBuild.ts'
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, TOUCH_LABEL, touchLabel } from './content/dock.ts'
@@ -99,7 +99,7 @@ import { extendNewest, messageLines, newMessageLog, pushMessage, stepMessages, t
 import { fitSize, fitText, hudLayout, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
-import { loadSettings, saveSettings, type Settings } from './settings.ts'
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
 import { MENU_TABS, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, markTitleSeen, saveUi, titleSeenInTab } from './mapStore.ts'
@@ -194,7 +194,7 @@ import { goFullscreen, installTilt, isFullscreen, toggleFullscreen } from './inp
 import { vibrationMs } from './input/vibrate.ts'
 import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown, touchShown, useDevice } from './input/devices.ts'
 import { installTouchDom, type TouchDom } from './input/touchDom.ts'
-import { drawTouchOverlay } from './ui/touchOverlay.ts'
+import { drawSpeaker, drawTouchOverlay } from './ui/touchOverlay.ts'
 import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
 
 /** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
@@ -312,6 +312,8 @@ let piratesOn = false
 let playerHull = hullMax()
 let encounter: { pirate: Pirate; t: number; byPlayer: boolean } | undefined
 let engageHoldT = 0
+/** Seconds Interact has been held on a shout offer (Pavel, 2026-11-18: shouting takes the same hold as docking, TUNING.dock.holdSeconds). */
+let shoutHoldT = 0
 let engageOfferNow: ReturnType<typeof engageOffer>
 let wreckOfferNow: Pirate | undefined
 let pendingFight: SavedFight | undefined
@@ -607,7 +609,9 @@ function newTraffic(sc: Scene | undefined): Traffic {
 const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.villages[vi]?.village.dockLevel ?? 0)
 /** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
-function resetDock(): void { abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; logoEditing = false; holdHintT = 0 }
+/** The village just undocked from (or shouted to and sailed on from): it offers nothing until the ship has left its bounds (TUNING.dock.rearmRange) and comes back; -1 = none (Pavel, 2026-11-18). */
+let undockLock = -1
+function resetDock(): void { undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; logoEditing = false; holdHintT = 0 }
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
 /** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
@@ -944,7 +948,7 @@ function onDockEvent(e: DockEvent): void {
     case 'docked': logoEditing = false; timberPick = 1; rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
     case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); cam.snap(); if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
-    case 'undockStart': if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } break // (only the last TUNING.cine.last seconds of the leaving are shown)
+    case 'undockStart': undockLock = dock.vi; if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } break // (only the last TUNING.cine.last seconds of the leaving are shown)
     case 'queueForce': if (world?.villages[dock.vi]) clearBerths(traffic, world.routes, dock.vi, blockingBerths(world.villages[dock.vi]!.village, dock.slot), { x: sim.x, z: sim.z }); break // (Pavel, 2026-11-17: the line took too long: the ships at the dock are moved off, the ship docks)
     case 'row':
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
@@ -991,6 +995,7 @@ function startShout(vi: number): void {
 }
 /** Q343: leaves the shout menu: back to sailing, still, where the ship lay; the player's camera distance and pitch come back. */
 function endShout(): void {
+  undockLock = dock.vi // (Sail on: the village asks to be left and come back to, like an undock)
   abortDock(dock); dock.latch = true
   if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch }
   dockCam = undefined; fovNow = undefined
@@ -2959,6 +2964,7 @@ function sourceGesture(x: number, y: number): void {
   const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length)
   if (t.kind === 'row' && pauseItems(true)[t.row] === 'source') openSource(true)
 }
+let mapFromMenu = false // the World map row opened the map this frame (Q419)
 let controlsT = 0 // seconds the Controls tab has been open (Auto alternates regular / debug by it)
 const CONTROLS_TAB = MENU_TABS.indexOf('controls') // the controls panel (pad diagram / key list) shows on this pause-menu tab only
 function readControls(): Frame {
@@ -2979,10 +2985,14 @@ function readControls(): Frame {
   const lineNow = interactNow?.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim)) // Q365: hold the button to get in line
   touch.interactOn = (interactNow?.state === 'ok' || lineNow) && !shipKin() // a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = lineNow ? TOUCH_LABEL.line : touchLabel(interactNow?.kind)
-  touch.holdProgress = interactNow?.kind === 'engage' ? Math.min(1, engageHoldT / TUNING.pirates.hold) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
+  touch.holdProgress = interactNow?.kind === 'engage' ? Math.min(1, engageHoldT / TUNING.pirates.hold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
   setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (battle || outScene) ? 'battle' : questsOpen ? 'quests' : anyCine() ? 'cinematic' : anyMenu() ? 'dock' : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
+  if (speakerShown() && !touchWidgets()) { // the desktop speaker (left of the clock): a left click = music off / on (Pavel, 2026-11-18)
+    const r = hudNow().music, over = mousePosScreen.x >= r.x && mousePosScreen.x <= r.x + r.w && mousePosScreen.y >= r.y && mousePosScreen.y <= r.y + r.h
+    if (over) { cursorWant = 'pointer'; if (mouseWasPressed(0)) { pressed.add('muteMusic'); mouseSwallow = true } } // (mouseSwallow: the click does not start a camera orbit)
+  }
   for (const c of touchOut.held) held.add(c) // the DOCK button held down (Q302)
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
@@ -3037,10 +3047,16 @@ function gameUpdateBody(): void {
   msgs = trimMessages(stepMessages(msgs, 1 / 60))
   if (act.toggleFreeze) { notify(freezeToast(toggleFreeze(freeze)), 2) } // Cross / B in debug mode
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
-  if (act.toggleControls) { // Triangle / C. Q328: the controls panel is shown in menus only, so in play on a desktop this OPENS the pause menu with the panel on; in a village menu and on touch (the '?' callouts) it flips the setting
-    if (act.mode === 'play' && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C / Triangle in play changes the music for now ("we'll find something for it, eventually")
-      const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined
-      notify(t ? `Music: ${t.title} (${t.composer})` : settings.musicOn ? 'Music starts with the first click, tap or key' : 'Music is off (pause menu: Music)', 3)
+  const changeMusic = (): void => { const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined; notify(t ? `Music: ${t.title} (${t.composer})` : settings.musicOn ? 'Music starts with the first click, tap or key' : 'Music is off (pause menu: Music)', 3) }
+  if (act.nextMusic) changeMusic() // D-pad right (Pavel, 2026-11-18: moved off Triangle)
+  if (act.toggleMusic) { // the speaker button (Pavel, 2026-11-18): like Cross on the pause menu's Music row: off / on, the volume kept (on at volume 0 restores the default)
+    const on = !settings.musicOn
+    setSettings({ ...settings, musicOn: on, musicVolume: on && settings.musicVolume === 0 ? DEFAULT_SETTINGS.musicVolume : settings.musicVolume })
+    notify(on ? 'Music on' : 'Music off', 2)
+  }
+  if (act.toggleControls) { // C / the touch '?' button. Q328: the controls panel is shown in menus only; in a village menu and on touch (the '?' callouts) it flips the setting
+    if (act.mode === 'play' && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C in play changes the music (the pad's Triangle did too until 2026-11-18: now D-pad right)
+      changeMusic()
     } else if (touchWidgets()) setSettings({ ...settings, showControls: !showControls }) // touch: the '?' button shows / hides the help callouts
   }
   if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); notify(settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up', 2) } // R3 / Z (play mode only)
@@ -3071,6 +3087,7 @@ function gameUpdateBody(): void {
     if (r.resetMap) resetEverything()
     if (r.channel) switchChannel()
     if (r.exit) exitToTitle()
+    if (r.map) { if (battle || outScene || anyCine()) notify('The map opens once this is over', 2); else { openMap(); mapFromMenu = true } } // the World map row (Q419): closing the map returns to the pause menu (toggleMap keeps pausedBeforeMap); not during a Standoff, its outcome scene or a docking scene (the map was never reachable there)
     if (r.resume) { togglePause(pause); tiltCalibrate(tilt) }
   } else if (act.togglePause) {
     togglePause(pause) // with the map open this closes the map and resumes
@@ -3081,14 +3098,15 @@ function gameUpdateBody(): void {
     openMap()
     if (pause.paused) stopRumble()
   } else if (act.closeMap) { closeMap(); tiltCalibrate(tilt) }
-  if (pause.map) updateMapView(act)
+  if (pause.map && !mapFromMenu) updateMapView(act) // (not on the frame the World map row opened it: that click would also move the map cursor)
+  mapFromMenu = false
   if (act.mode === 'quests') stepQuests(act)
   else if (act.openQuests && !anyCine()) openQuests() // R1 / Q / the QUEST button (play or the village / train menu; Q346)
   if (act.cycleLanterns) { // D-pad left / N (play mode only): auto -> on -> off
     setSettings({ ...settings, shipLanterns: nextLanternMode(settings.shipLanterns) })
     notify(`Lanterns: ${settings.shipLanterns}`, 2)
   }
-  if (act.cycleMinimap) { // V (the pad uses the pause-menu row since Q346): near -> mid -> far -> off; a tap on the minimap (touch): near -> mid -> far (never off)
+  if (act.cycleMinimap) { // Triangle / V (Triangle since 2026-11-18; from Q346 the pad had only the pause-menu row): near -> mid -> far -> off; a tap on the minimap (touch): near -> mid -> far (never off)
     const tapped = touchOut.pressed.includes('minimap')
     setSettings({ ...settings, minimap: tapped ? nextTapMode(settings.minimap) : nextMinimapMode(settings.minimap) })
     notify(`Minimap: ${settings.minimap}`, 2)
@@ -3135,16 +3153,17 @@ function gameUpdateBody(): void {
     const trainOn = trainKinematic(trainDock) // (a train lock has the ship: the village dock flow stays idle)
     if (world && dockOfferNow) { const sp = speakerOf(world.seed, dockOfferNow.vi, agentPeople[dockOfferNow.vi] ?? NO_PEOPLE, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
     const fighting = !!battle || !!encounter || !!blackout || !!outScene // (Q376: no dock, shout, train or traveller offer during a Standoff)
-    dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting ? offerDock(foundVillages(), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined
+    if (undockLock >= 0 && (!world?.villages[undockLock] || !nearVillage(world.villages[undockLock]!.village, sim.x, sim.z, TUNING.dock.rearmRange))) undockLock = -1 // out of the village's bounds: it may be docked at again on the way back
+    dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting ? offerDock(foundVillages().filter((e) => e.vi !== undockLock), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined
     if (dock.phase !== 'holding') dockOfferNow = applyAvailability(dockOfferNow, !!boarding || !!landing, dockFeasible) // busy / no way from here: said instead of 'hold to dock' (a running hold keeps its offer)
-    shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting ? shoutOffer(foundVillages(), sim) : undefined // (Q343: free sailing only; test scenes are the perfect world)
+    shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting ? shoutOffer(foundVillages().filter((e) => e.vi !== undockLock), sim) : undefined // (the village just left is skipped, so a neighbour in reach is still offered; Q343: free sailing only; test scenes are the perfect world)
     applyTrainPilot()
     const trainFree = !fighting && !kinematic(dock) && !!world && !pause.map && !boardHint && !!trainsState && trainDock.cooldown <= 0 && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') // (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer)
     const trainCand = trainFree ? trainOffer(trainsState!, sim, freeze.frozen) : undefined
     const fightOk = canFight() // (Q376 slice 2: a pirate in sight within 60 m can be engaged; a wreck within reach salvaged)
     engageOfferNow = fightOk ? engageOffer(pirates, sim) : undefined
     wreckOfferNow = fightOk ? wreckNear(pirates, sim.x, sim.z, 18) : undefined
-    interactNow = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, landHint, trainCand, shoutOfferNow, { engage: !!engageOfferNow, wreck: !!wreckOfferNow })
+    interactNow = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, undockLock >= 0 && homecomingVillage() === undockLock ? undefined : landHint, trainCand, shoutOfferNow, { engage: !!engageOfferNow, wreck: !!wreckOfferNow })
     const engageWants = interactNow?.kind === 'engage'
     const trainWants = interactNow?.kind === 'train', trainMenu = trainDock.phase === 'locked'
     const rows = trainMenu ? [] : dock.phase === 'docked' || dock.phase === 'docking' || dock.phase === 'waiting' ? dockRowsNow() : [] // (the docking's end selects the first enabled row)
@@ -3218,9 +3237,10 @@ function gameUpdateBody(): void {
   if (act.interact && interactNow?.kind === 'wreck' && wreckOfferNow) { // Q376 slice 2: a sunk pirate's wreck gives its timber once
     if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, -1)) n++; if (n > 0) { saveDockProgressNow(); savePiratesNow(); notify(`${battleText('salvaged', { n })}  ${earnCoins('salvage', TUNING.money.salvage).text}`, 3); uiPlay('select') } else { wreckOfferNow.salvaged = false; notify(battleText('cargoFull'), 3) } }
   }
-  if (act.interact && interactNow?.kind === 'shout' && shoutOfferNow && !shipKin()) { // Q343: a press shouts (no hold: nothing moves the ship)
-    if (shoutOfferNow.state === 'ok') { startShout(shoutOfferNow.vi); uiPlay('select') } else { notify(shoutText('tooFast'), 2.5) }
-  }
+  if (interactNow?.kind === 'shout' && shoutOfferNow && !shipKin() && !pause.paused) { // Q343; Pavel, 2026-11-18: HOLD Interact like docking (the ring fills over TUNING.dock.holdSeconds); a tap only reminds, too fast says so; a button still held from the menu's Sail on must be released first (dock.latch)
+    if (shoutOfferNow.state === 'ok' && act.dockHold && !dock.latch) { shoutHoldT += 1 / 60; if (shoutHoldT >= TUNING.dock.holdSeconds) { shoutHoldT = 0; startShout(shoutOfferNow.vi); uiPlay('select') } } else shoutHoldT = 0
+    if (act.interact) { if (shoutOfferNow.state !== 'ok') notify(shoutText('tooFast'), 2.5); else if (!dock.latch) { holdHintT = 1; if (!touchWidgets()) notify(shoutText('holdTap'), 1) } }
+  } else shoutHoldT = 0
   if (act.interact && interactNow?.kind === 'train' && trainOfferNow) { // the same for a train: a tap only reminds, or says why not (the hold shows the same text on the HUD)
     if (trainOfferNow.state !== 'ok') { notify(trainText(trainHint(trainOfferNow.state), { train: trainName(trainsState?.trains[trainOfferNow.train]?.kind ?? 'passenger') }), 2.5) }
     else if (trainDock.phase === 'prompt' && !trainDock.latch) { holdHintT = 1; if (!touchWidgets()) { notify(trainText('tapReminder'), 1) } }
@@ -3407,6 +3427,8 @@ function hudNow(): HudLayout {
 }
 
 /** Time of day (Q328: top right on a desktop, top left under the minimap on touch): the time, white by day, gold at dawn and dusk, blue at night, and the phase word (no day count, no date). With the debug text on the clock moves to the bottom right (above the speed). */
+/** The speaker (music off / on, Pavel 2026-11-18) is shown and clickable on a desktop in play; not in the village / train menu, not paused (the menu has the Music row), on the map, in the ship's book, a cinematic or a Standoff. Touch: the top row's button (src/ui/touchOverlay.ts). */
+function speakerShown(): boolean { return !titleUp && !pause.paused && !pause.map && !questsOpen && !anyCine() && !outScene && !battle && !anyMenu() } // (not in the village / train menu: on a desktop narrower than ~1200 px its panel covers the speaker)
 function drawClock(): void {
   const c = clockColor(dayTime), tod = wrapDay(dayTime), L = hudNow(), r = L.clock, right = !L.touch
   const x = right ? r.x + r.w : r.x, align = right ? 'right' : 'left'
@@ -3498,6 +3520,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
     if (touchWidgets()) return
     const name = shoutOfferNow && world ? world.villages[shoutOfferNow.vi]?.name : undefined, text = shoutText('hint', { village: name }), g = group(text)
     drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+    if (shoutHoldT > 0) drawHoldRing(g.gx, y, 32 * k, shoutHoldT / TUNING.dock.holdSeconds) // (the same ring as the dock's hold)
     drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
     return
   }
@@ -3587,6 +3610,11 @@ function gameRenderPostBody(): void {
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
   if (!pause.map && !touchPaused && !cine && !battle && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
+  if (speakerShown() && !touchWidgets()) { // the desktop speaker, left of the clock: a round dark button like the touch ones
+    const r = hudNow().music, cx = r.x + r.w / 2, cy = r.y + r.h / 2, over = Math.abs(mousePosScreen.x - cx) <= r.w / 2 && Math.abs(mousePosScreen.y - cy) <= r.h / 2
+    drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, over ? 0.7 : 0.5), 2.5 * hudNow().scale, new Color(1, 1, 1, over ? 0.95 : 0.6), false, true)
+    drawSpeaker(cx, cy, r.w * 0.62, settings.musicOn, new Color(1, 1, 1, over ? 1 : 0.85))
+  }
   if (!pause.map && !pause.paused && !cine && !docked && !battle && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
@@ -3596,7 +3624,7 @@ function gameRenderPostBody(): void {
   }
   if (!pause.map && !pause.paused && !cine && !docked && !battle && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, SEED, false) // Q275: the position stays when the minimap is off
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, musicOn: settings.musicOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), sel: trainDock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
@@ -3646,7 +3674,7 @@ function gameRenderPostBody(): void {
     `audio ${audio.state()}   master ${audioMasterNow.toFixed(2)}   wind ${(audioMixNow?.wind.gain ?? 0).toFixed(2)}   hiss ${(audioMixNow?.hiss.gain ?? 0).toFixed(2)}   scrape ${(audioMixNow?.scrape.gain ?? 0).toFixed(2)}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R3 reset | R1 quests | D-pad up/down zoom | D-pad left ship lanterns | Triangle controls | Options pause | touchpad map (Circle / touchpad close)  ||  hold L1 (debug): Cross freeze / unfreeze time, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, D-pad up burn, D-pad down dust, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | Q quests | N ship lanterns | Z minimap north up | C controls | P / Esc pause | M map (M / Backspace close)  ||  hold ` (debug): B freeze / unfreeze time, L ludicrous speed, [ ] scene, , . time back/forward, U burn, H dust, I info',
+    gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R3 reset | R1 quests | D-pad up/down zoom | D-pad left ship lanterns | D-pad right next music | Options pause | touchpad or Share map (Circle / touchpad / Share close) | Triangle minimap range  ||  hold L1 (debug): Cross freeze / unfreeze time, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, D-pad up burn, D-pad down dust, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | Q quests | N ship lanterns | Z minimap north up | C controls | P / Esc pause | M map (M / Backspace close)  ||  hold ` (debug): B freeze / unfreeze time, L ludicrous speed, [ ] scene, , . time back/forward, U burn, H dust, I info',
   ]
   lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
 }

@@ -50,9 +50,9 @@ export interface MenuView {
   audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', exit: 'Exit to main menu', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', exit: 'Main menu', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset' }
 export const menuLabel = (item: MenuItem, compact = false): string => (compact ? COMPACT_LABEL : LABEL)[item]
 /** A scene name shortened for a narrow column ('trade-ship-blocked' -> 'trade-ship-b..'). */
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
@@ -60,7 +60,7 @@ export const shortName = (name: string, max = 11): string => (name.length > max 
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
 export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running', panel: PanelMode = 'auto', page = 0, device: DeviceMode = 'connected', channel: Channel = THIS_CHANNEL): string {
   switch (item) {
-    case 'resume': case 'exit': return ''
+    case 'resume': case 'worldMap': case 'exit': return ''
     case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
     case 'music': { const v = !s.musicOn || s.musicVolume === 0 ? 'Off' : `${s.musicVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
     case 'strength': return s.rumbleStrength === 0 ? 'Off' : `${s.rumbleStrength}%`

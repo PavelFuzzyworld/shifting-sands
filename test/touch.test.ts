@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOUCH, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
+import { TOUCH, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, menuButtons, type Insets, type Rect } from '../src/input/touch.ts'
 import { MENU_ITEMS, MENU_TABS, aboutTextRect, maxTabRows, menuTabRect, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
@@ -417,17 +417,17 @@ describe('pause menu taps', () => {
     expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, s, items).settings.ambientOcclusion).toBe('off')
     expect(menuValue('ao', s, undefined, false)).toBe('Auto')
   })
-  it('the desktop layout (Q362): a tab strip where the title bar was, 36 x s rows for the longest tab (6: the two About rows plus 4 slots of text), the same panel on every tab', () => {
-    expect(menuLayout(1280, 720)).toMatchObject({ s: 1, colW: 560, top: 90, rowH: 36, cols: 1, gap: 0, count: 6, stripY: 38, stripH: 40 })
+  it('the desktop layout (Q362): a tab strip where the title bar was, 36 x s rows for the longest tab (7: the Game tab with World map (Q419) and Send report), the same panel on every tab', () => {
+    expect(menuLayout(1280, 720)).toMatchObject({ s: 1, colW: 560, top: 90, rowH: 36, cols: 1, gap: 0, count: 7, stripY: 38, stripH: 40 })
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
     expect(p.y + p.h).toBeLessThanOrEqual(440)
-    expect(menuItems(false)).toHaveLength(18) // the flat list: every row of every tab (Q379: + Exit to main menu)
-    expect(menuItems(false, true)).toHaveLength(19) // with the report row
+    expect(menuItems(false)).toHaveLength(19) // the flat list: every row of every tab (Q379: + Exit to main menu; Q419: + World map)
+    expect(menuItems(false, true)).toHaveLength(20) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([5, 2, 4, 5, 2])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([6, 2, 4, 5, 2])
     expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([5, 2, 3, 6, 2])
-    expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(6)
+    expect(maxTabRows(false)).toBe(7); expect(maxTabRows(true)).toBe(6) // (desktop: the Game tab with World map + Send report; touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
     const m = newMenu(), s = { ...DEFAULTS }
@@ -524,13 +524,21 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
   })
   it('the new buttons give their controls', () => {
     const l = touchLayout(800, 330, NONE, 1), s = newTouch()
-    const want: [keyof typeof l.buttons, string][] = [['resetCamera', 'resetCamera'], ['lanterns', 'lanterns'], ['help', 'controls'], ['map', 'map']]
+    const want: [keyof typeof l.buttons, string][] = [['resetCamera', 'resetCamera'], ['lanterns', 'lanterns'], ['help', 'controls'], ['map', 'map'], ['music', 'muteMusic']]
     want.forEach(([b, ctl], i) => {
       const r = l.buttons[b]
       pointerDown(s, i, r.x + 3, r.y + 3, l)
       pointerUp(s, i, r.x + 3, r.y + 3, l)
       expect(consumeTouch(s).pressed, b).toEqual([ctl])
     })
+  })
+  it('the music speaker (2026-11-18) is a button in play only: over the village menu a finger there is a menu tap, and the menus\' band ignores it', () => {
+    const l = touchLayout(800, 330, NONE, 1), s = newTouch(), r = l.buttons.music
+    setTouchMode(s, 'dock')
+    pointerDown(s, 1, r.x + 3, r.y + 3, l); pointerUp(s, 1, r.x + 3, r.y + 3, l)
+    const o = consumeTouch(s)
+    expect(o.pressed).toEqual([])
+    expect(menuButtons(l)).not.toContain(r)
   })
   it('wheelAngle: clockwise positive in portrait and landscape, upright or tilted back; flat phone has no plane', () => {
     expect(wheelAngle(90, 0, 0).angle).toBeCloseTo(0, 5)

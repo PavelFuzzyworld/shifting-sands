@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-11-18)
+
+- Shouting to a village with no dock now takes the same 2 s hold of Cross / E / the Shout button as docking, with the same filling ring; a tap only reminds you to hold (Pavel, 2026-11-18).
+- After you undock (or Sail on after a shout), that village shows no dock controls until you have sailed out of its bounds (90 m from its docks) and come back (Pavel, 2026-11-18).
+- A speaker button mutes the music (Pavel, 2026-11-18: the first complaint from a player): a round speaker left of the clock on a desktop (click it), the Music button in the top row on touch; a red cross shows the music is off, and pressing it again brings it back at the same volume.
+- The world map on every controller (Q419): Share (Xbox View, Nintendo Minus) opens and closes it, like the PlayStation touchpad press; the pause menu's Game tab has a World map row (desktop / pad), and closing the map returns to the pause menu.
+
+- Change music is now D-pad right on a controller (Pavel, 2026-11-18); Triangle cycles the minimap range (near / mid / far / off, like V). The keyboard keeps C for the music.
+
+- Four more pieces of music (Q350; Pavel, 2026-11-18: "can we add more songs to the game?"): Dora Pejačević's Gondellied Op. 4, Schubert's Impromptu D 899 No. 3, Mendelssohn's Venetian Boat Song Op. 19 No. 6 and Beethoven's "Pathétique" Adagio cantabile, solo piano, rendered with the same CC0 piano from Mutopia scores; the playlist is now six pieces (about 28 minutes). The Mendelssohn score is CC BY 3.0: its credit is in the About tab and the README. The flute / guitar scores still wait for a soundfont.
+
 - The sail boats' sails move (Q416; Pavel, 2026-11-18: "swing plus flutter, and on all sail boats, including villages'"): your sailboat's and the villages' sails swing out to the side the wind blows to, flap when the boat points into the wind or lies still, and ripple while sailing. The sail logo moves with them.
 
 - Fixed: a flat square of your sail logo followed the dinghy or the sailboat, half in the sand (Q415): the hidden sand ship's logos got their picture back when a dock was built or the logo changed.

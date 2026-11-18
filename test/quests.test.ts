@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { QUEST_ROWS_MAX, allQuests, questCap, questKey, questNextStep, questStepOpen, firstQuest, questRows, questStatus, type QuestWorld } from '../src/sim/quests.ts'
 import { TOUCH_TOP_BAND, bandGap, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
-import { consumeTouch, menuSafe, newTouch, pointerDown, pointerUp, setTouchMode, touchLayout, TOP_ROW, type Rect } from '../src/input/touch.ts'
+import { consumeTouch, menuSafe, newTouch, pointerDown, pointerUp, setTouchMode, touchLayout, TOP_ROW, type Rect, menuButtons } from '../src/input/touch.ts'
 import { PAD_CONTROLS, PAD_QUESTS_CONTROLS } from '../src/input/bindings.ts'
 import { decide } from '../src/input/controlMode.ts'
 import { decodeWaypoint, encodeWaypoint } from '../src/sim/waypoint.ts'
@@ -117,13 +117,13 @@ describe('Quests menu fits (Q346)', () => {
       const panel = { x: lay.x, y: lay.y, w: lay.w, h: lay.h }
       expect(panel.y + panel.h, `${w}x${h}`).toBeLessThanOrEqual(menuSafe(t).y + menuSafe(t).h + 0.5)
       expect(lay.rowH).toBeGreaterThanOrEqual(43)
-      for (const b of Object.values(t.buttons)) expect(hit(panel, b), `${w}x${h}`).toBe(false)
+      for (const b of menuButtons(t)) expect(hit(panel, b), `${w}x${h}`).toBe(false)
       for (const extra of [3]) { // Q354: + Older / Newer / Close (the News tab)
         const c = questCap(w, h, true, 1, menuSafe(t), extra), l2 = villageMenuLayout(w, h, c + extra, true, 1, false, menuSafe(t), true)
         expect(c, `${w}x${h} +${extra}`).toBeGreaterThanOrEqual(2)
         expect(l2.y + l2.h, `${w}x${h} +${extra}`).toBeLessThanOrEqual(menuSafe(t).y + menuSafe(t).h + 0.5)
         expect(l2.rowH).toBeGreaterThanOrEqual(43)
-        for (const b of Object.values(t.buttons)) expect(hit({ x: l2.x, y: l2.y, w: l2.w, h: l2.h }, b), `${w}x${h} +${extra}`).toBe(false)
+        for (const b of menuButtons(t)) expect(hit({ x: l2.x, y: l2.y, w: l2.w, h: l2.h }, b), `${w}x${h} +${extra}`).toBe(false)
       }
     }
   })
@@ -131,9 +131,9 @@ describe('Quests menu fits (Q346)', () => {
     expect(bandGap([{ x: 10, y: 5, w: 50, h: 50 }, { x: 400, y: 5, w: 50, h: 50 }, { x: 700, y: 5, w: 90, h: 50 }], 0, 800, 76)).toEqual({ x0: 60, x1: 400 })
     expect(bandGap([{ x: 10, y: 100, w: 50, h: 50 }], 0, 800, 76)).toEqual({ x0: 0, x1: 800 }) // (below the band: ignored)
     for (const [w, h, ins] of [[800, 330, 0], [844, 390, 47], [667, 375, 47]] as const) {
-      const t = touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }), g = bandGap(Object.values(t.buttons), t.safe.x, t.safe.x + t.safe.w, TOUCH_TOP_BAND * t.scale)
+      const t = touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }), g = bandGap(menuButtons(t), t.safe.x, t.safe.x + t.safe.w, TOUCH_TOP_BAND * t.scale)
       expect(g.x1 - g.x0, `${w}x${h}`).toBeGreaterThan(150)
-      for (const b of Object.values(t.buttons)) if (b.y < TOUCH_TOP_BAND * t.scale) expect(b.x + b.w <= g.x0 || b.x >= g.x1, `${w}x${h}`).toBe(true)
+      for (const b of menuButtons(t)) if (b.y < TOUCH_TOP_BAND * t.scale) expect(b.x + b.w <= g.x0 || b.x >= g.x1, `${w}x${h}`).toBe(true)
     }
   })
   it('Q384: the Event log row is gone (the News tab replaced it): the last row is Close', () => {

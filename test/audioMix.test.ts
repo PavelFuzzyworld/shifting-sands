@@ -119,5 +119,6 @@ describe('music playlist (Q350 first step)', () => {
     expect(stems[0]).toBe('reverie')
     expect(stems.length).toBeGreaterThanOrEqual(2)
     for (const s of stems) for (const ext of ['ogg', 'm4a']) expect(existsSync(`public/assets/music/${s}.${ext}`), `${s}.${ext}`).toBe(true)
+    for (const s of stems) expect(existsSync(`public/assets/licenses/music-${s}.txt`), `licence note for ${s}`).toBe(true)
   })
 })

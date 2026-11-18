@@ -16,12 +16,16 @@ export function touchCallouts(l: TouchLayout, minimapOn = true): Callout[] {
   // The lever: throttle and brake, to its left (above the speed readout).
   shorts('lever').forEach((t, i) => out.push({ text: t, x: l.lever.x - 8 * k, y: l.lever.y + l.lever.h * 0.28 + i * 18 * k, align: 'right', target: 'lever', size: 13 * k }))
   // Buttons: under each one (only when the row is a single line: a wrapped row has no room).
-  if (l.rows === 1) for (const t of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help'] as const) {
+  if (l.rows === 1) for (const t of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help', 'music'] as const) {
     const r = l.buttons[t]
     out.push({ text: shorts(t)[0]!, x: r.x + r.w / 2, y: r.y + r.h + 10 * k, align: 'center', target: t, size: 11 * k })
   }
   // The ABOARD button: its label to the left, level with it (the help shows it even while nobody is in reach, so the button is known before it appears).
   out.push({ text: shorts('interact')[0]!, x: l.interact.x - 8 * k, y: l.interact.y + l.interact.h / 2, align: 'right', target: 'interact', size: 13 * k })
-  if (minimapOn) out.push({ text: shorts('minimap')[0]!, x: l.minimap.x + l.minimap.w + 8 * k, y: l.minimap.y + l.minimap.h / 2, align: 'left', target: 'minimap', size: 11 * k }) // (right of the disc: under it sit the clock and the waypoint line, Q328)
+  if (minimapOn) { // right of the disc (under it sit the clock and the waypoint line, Q328); when the top row reaches the disc (six buttons, 2026-11-18) it goes on the disc's lower edge instead
+    const text = shorts('minimap')[0]!, size = 11 * k, x = l.minimap.x + l.minimap.w + 8 * k, need = text.length * size * 0.58
+    const blocked = Object.values(l.buttons).some((b) => b.x < x + need && b.x + b.w > x && b.y < l.minimap.y + l.minimap.h / 2 + size && b.y + b.h + 22 * k > l.minimap.y + l.minimap.h / 2 - size)
+    out.push(blocked ? { text, x: l.minimap.x + l.minimap.w / 2, y: l.minimap.y + l.minimap.h - 8 * k, align: 'center', target: 'minimap', size } : { text, x, y: l.minimap.y + l.minimap.h / 2, align: 'left', target: 'minimap', size })
+  }
   return out
 }

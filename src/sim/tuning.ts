@@ -268,6 +268,8 @@ export const TUNING = {
   arrival: { seconds: 7.5, tour: true },
   dock: {
     offerRange: 50, offerSpeed: 4, holdSeconds: 2,
+    /** Pavel, 2026-11-18: after undocking (or 'Sail on' after a shout) the village offers nothing (dock, shout, bring home) until the ship has been more than rearmRange m from all of its docks and dock sites (beyond the 50 m dock offer and the 60 m shout range), then comes back. */
+    rearmRange: 90,
     /** Q365, getting in line at a dock in use: the world runs queueSpeed x as fast while the ship waits (but the extra ticks stop after queueBudgetMs of an update, a slow phone runs slower; Skip: at least queueSpeed x, then on up to queueSkipMs of an update). After TUNING.cine.max real seconds in line the dock is cleared (the ships there moved off, src/sim/traffic.ts clearBerths) and the ship docks; queueMax world seconds is only the last guard (the player gets the ship back). */
     queueSpeed: 8, queueBudgetMs: 8, queueSkipMs: 12, queueMax: 240,
     turnRadii: [10, 13, 16] as number[], turnOut: [26, 32, 38] as number[],

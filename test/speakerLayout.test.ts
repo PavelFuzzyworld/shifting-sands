@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
+import { menuSafe, touchLayout, type Rect, menuButtons } from '../src/input/touch.ts'
 import { PORTRAIT_MIN_W, villageMenuLayout } from '../src/sim/villageMenu.ts'
 
 const hit = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -21,7 +21,7 @@ describe('speaker window layout (Q327)', () => {
       expect(lay.rowH).toBeGreaterThanOrEqual(44)
       expect(inside(p.win, w, h)).toBe(true); expect(inside(panel, w, h)).toBe(true)
       expect(hit(p.win, panel)).toBe(false)
-      for (const b of Object.values(t.buttons)) { expect(hit(p.win, b), `${w}x${h} win`).toBe(false); expect(hit(panel, b), `${w}x${h} panel`).toBe(false) }
+      for (const b of menuButtons(t)) { expect(hit(p.win, b), `${w}x${h} win`).toBe(false); expect(hit(panel, b), `${w}x${h} panel`).toBe(false) }
       expect(p.win.w).toBeGreaterThanOrEqual(150); expect(p.win.w).toBeLessThanOrEqual(210)
       for (const r of [p.image, p.plate]) expect(inside(r, p.win.x + p.win.w, p.win.y + p.win.h) && r.x >= p.win.x && r.y >= p.win.y).toBe(true)
       expect(hit(p.image, p.plate)).toBe(false)
@@ -49,7 +49,7 @@ describe('speaker window layout (Q327)', () => {
       expect(within(p.win), `${w}x${h} window`).toBe(true); expect(within(panel), `${w}x${h} panel`).toBe(true)
       expect(hit(p.win, panel)).toBe(false)
       expect(p.win.x + p.win.w + 8 + panel.w + p.win.x).toBeCloseTo(2 * t.safe.x + t.safe.w, 5) // the group is centred in the safe area, not the screen
-      for (const b of Object.values(t.buttons)) { expect(hit(p.win, b)).toBe(false); expect(hit(panel, b)).toBe(false) }
+      for (const b of menuButtons(t)) { expect(hit(p.win, b)).toBe(false); expect(hit(panel, b)).toBe(false) }
       const noSpeaker = villageMenuLayout(w, h, 4, true, 1, false, menuSafe(t))
       expect(noSpeaker.x + noSpeaker.w / 2).toBeCloseTo(t.safe.x + t.safe.w / 2, 5)
       expect(villageMenuLayout(w, h, 4, true, 1, true, { x: 0, y: 0, w, h })).toEqual(villageMenuLayout(w, h, 4, true, 1, true)) // (zero insets = no `safe`)

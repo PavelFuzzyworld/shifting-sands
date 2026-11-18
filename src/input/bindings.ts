@@ -31,16 +31,16 @@ export interface KeyControl {
 export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: 'Debug mode (hold)', works: true },
-  { slot: 'share', label: 'Debug info (with L1)', works: true },
-  { slot: 'dpad', label: 'Zoom (up / down), lanterns (left); minimap: pause menu', works: true },
+  { slot: 'share', label: 'World map (like the touchpad press); with L1: debug info', works: true },
+  { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right)', works: true },
   { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
   { slot: 'options', label: 'Pause menu (rumble 0 % = off there)', works: true },
-  { slot: 'north', label: 'Change music (the next piece)', works: true },
+  { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: aboard, home, shout, salvage; hold 2 s: dock / train; hold: engage a pirate', works: true },
+  { slot: 'south', label: 'Interact: aboard, home, salvage; hold 2 s: dock / train / shout; hold: engage a pirate', works: true },
   { slot: 'rstick', label: 'Look around (R3: reset camera)', works: true },
 ]
 
@@ -116,7 +116,7 @@ const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
   south: { slot: 'south', label: 'Village or train menu: choose', works: true },
   east: { slot: 'east', label: 'Village or train menu: go to Undock (then choose it); sail logo screen: go to Done', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
-  lstick: { slot: 'lstick', label: 'Docked: steering is off (choose Undock; touchpad: world map)', works: true },
+  lstick: { slot: 'lstick', label: 'Docked: steering is off (choose Undock; touchpad or Share: world map)', works: true },
   r1: { slot: 'r1', label: 'Quests (the village or train menu comes back when it closes)', works: true },
 }
 export const PAD_DOCK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => DOCK_ROWS[c.slot] ?? c)
@@ -195,7 +195,7 @@ export const menuFooter = (): string => KEY_MENU_CONTROLS.map((c) => `${c.keys}:
 /** The map screen, as footer hints: `keys` then `label` (generic names, the same for every pad family). */
 export interface MapControl { keys: string; label: string }
 export const PAD_MAP_CONTROLS: readonly MapControl[] = [
-  { keys: 'Circle / touchpad', label: 'close' },
+  { keys: 'Circle / touchpad / Share', label: 'close' },
   { keys: 'left stick', label: 'move cursor' },
   { keys: 'right stick', label: 'pan' },
   { keys: 'D-pad up / down', label: 'zoom' },
@@ -231,11 +231,12 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_p'], label: 'Pause menu (Q / E: tabs; rumble 0 % = off)', works: true },
   { glyphs: ['key_m'], label: 'World map (W A S D cursor, L legend)', works: true },
   { glyphs: ['key_c'], label: 'Change music (the next piece)', works: true },
+  { glyphs: ['mouse_click'], label: 'Click the speaker (top right, left of the clock): music off / on', works: true },
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
   { glyphs: ['key_q'], label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
-  { glyphs: ['key_e'], label: 'Interact: aboard, home, shout, salvage; hold: dock / train / engage a pirate', works: true },
+  { glyphs: ['key_e'], label: 'Interact: aboard, home, salvage; hold: dock / train / shout / engage a pirate', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -254,7 +255,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
-export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact'
+export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'music' | 'minimap' | 'interact'
 /** The touch route of every game action (Q251; every `Actions` field has a row, a test pins that) plus the touch-only settings (tilt, fullscreen). `short` = the callout text. */
 export interface TouchControl { action: keyof Actions | 'tilt' | 'fullscreen'; gesture: string; label: string; short: string; target?: TouchTarget; works: boolean }
 export const TOUCH_CONTROLS: readonly TouchControl[] = [
@@ -271,14 +272,16 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
-  { action: 'interact', gesture: 'Aboard / Home / Shout / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), shout to a village with no dock (Shout: its timber job), or salvage a sunk pirate ship\'s wreck for timber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },
-  { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Engage button above the lever (Dock: only near a free dock of a found village, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading; Engage: a pirate ship in sight within 60 m)', label: 'Engaging a pirate (Q376): hold the button about a second, the ring fills, and the Standoff begins (a pirate that closes to 35 m starts one itself; the sand ship is faster, so a fight can be avoided). Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
+  { action: 'interact', gesture: 'Aboard / Home / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or salvage a sunk pirate ship\'s wreck for timber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },
+  { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Shout / Engage button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading; Engage: a pirate ship in sight within 60 m)', label: 'Engaging a pirate (Q376): hold the button about a second, the ring fills, and the Standoff begins (a pirate that closes to 35 m starts one itself; the sand ship is faster, so a fight can be avoided). Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
   { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves); a row with arrows: tap its left part = back, right part = on', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
   { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },
   { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
+  { action: 'toggleMusic', gesture: 'Speaker button, top right row', label: 'Music off / on (a red cross on the speaker = off; the pause menu\'s Music row sets the volume)', short: 'Music', target: 'music', works: true },
+  { action: 'nextMusic', gesture: 'no button yet (planned: stage 3; the pad has D-pad right, the keyboard C)', label: 'The next piece of music (the playlist moves on by itself at the end of each piece)', short: '', works: false },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },
   { action: 'stepScene', gesture: 'debug toggle (planned: stage 3; the pause menu Scene row works now)', label: 'Previous / next test scene', short: '', works: false },

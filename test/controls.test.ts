@@ -15,8 +15,13 @@ describe('control modes', () => {
     expect(decide(frame({ paused: false, pressed: ['circle'] }))).toMatchObject({ togglePause: false, toggleControls: false })
     expect(PHYSICAL.pressed).not.toHaveProperty('rumble')
   })
-  it('play: Triangle (or C) is the panel, Z is minimap north up (no pad button since Q346), R3 resets the camera, R1 opens the Quests, the touchpad opens the map; the debug buttons do nothing', () => {
-    expect(decide(frame({ pressed: ['triangle'] })).toggleControls).toBe(true)
+  it('play: C is the panel key (music on a desktop), D-pad right = next music, Triangle = minimap range (2026-11-18), Z is minimap north up (no pad button since Q346), R3 resets the camera, R1 opens the Quests, the touchpad opens the map; the debug buttons do nothing', () => {
+    expect(decide(frame({ pressed: ['triangle'] })).toggleControls).toBe(false) // (Pavel, 2026-11-18: the music moved to D-pad right)
+    expect(decide(frame({ pressed: ['music'] }))).toMatchObject({ nextMusic: true, cycleLanterns: false })
+    expect(PHYSICAL.pressed.music).toEqual({ pad: 'dpadRight', keys: [] })
+    expect(decide(frame({ pressed: ['minimap'] })).cycleMinimap).toBe(true)
+    expect(decide(frame({ held: ['debug'], pressed: ['minimap'] })).cycleMinimap).toBe(false) // L1 + Triangle is ludicrous speed
+    expect(decide(frame({ map: true, pressed: ['minimap', 'legend'] }))).toMatchObject({ cycleMinimap: false, cycleLegend: true })
     expect(decide(frame({ pressed: ['controls'] })).toggleControls).toBe(true)
     expect(decide(frame({ pressed: ['northUp'] }))).toMatchObject({ toggleNorthUp: true, toggleControls: false })
     expect(PHYSICAL.pressed.northUp).toEqual({ keys: ['KeyZ'] })
@@ -39,8 +44,20 @@ describe('control modes', () => {
     expect(d({ pressed: ['info'] }).toggleInfo).toBe(true)
     expect(d({ pressed: ['northUp'] }).toggleNorthUp).toBe(false) // R3 is a play-mode control
     expect(d({ pressed: ['triangle'] }).toggleControls).toBe(false)
+    expect(d({ pressed: ['music', 'sceneFwd'] })).toMatchObject({ nextMusic: false, stepScene: 1 }) // with L1, D-pad right steps the scene
+    expect(decide(frame({ paused: true, pressed: ['music'] })).nextMusic).toBe(false)
     expect(d({ pressed: ['controls'] }).toggleControls).toBe(true) // C still works
     expect(d({ pressed: ['resetCamera'] }).resetCamera).toBe(false)
+  })
+  it('Share (Xbox View, Nintendo Minus) opens and closes the world map, except with L1 held (debug info); the speaker mutes in play, debug and the village menu only (Q419, 2026-11-18)', () => {
+    expect(PHYSICAL.pressed.mapAlt).toEqual({ pad: 'share', keys: [] })
+    expect(decide(frame({ pressed: ['mapAlt', 'info'] }))).toMatchObject({ openMap: true, toggleInfo: false })
+    expect(decide(frame({ held: ['debug'], pressed: ['mapAlt', 'info'] }))).toMatchObject({ openMap: false, toggleInfo: true })
+    expect(decide(frame({ dock: 'menu', pressed: ['mapAlt'] })).openMap).toBe(true)
+    expect(decide(frame({ dock: 'menu', held: ['debug'], pressed: ['mapAlt'] })).openMap).toBe(false)
+    expect(decide(frame({ map: true, pressed: ['mapAlt'] })).closeMap).toBe(true)
+    for (const o of [{}, { held: ['debug'] as Ctl[] }, { dock: 'menu' as const }]) expect(decide(frame({ ...o, pressed: ['muteMusic'] })).toggleMusic).toBe(true)
+    for (const o of [{ paused: true }, { map: true }, { quests: true }, { battle: 'aim' as const }, { dock: 'cinematic' as const }, { title: true }]) expect(decide(frame({ ...o, pressed: ['muteMusic'] })).toggleMusic).toBe(false)
   })
   it('debug (L1 / `): D-pad down / H cycles the dust; it does nothing in play, on the map, in the menu or in the report panel', () => {
     expect(decide(frame({ held: ['debug'], pressed: ['dust'] }))).toMatchObject({ mode: 'debug', cycleDust: true })
@@ -210,7 +227,7 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.mapClose?.pad).toBe('circle')
     expect(P.pressed.pause?.pad).toBe('options')
     expect(P.pressed.northUp?.pad).toBeUndefined()
-    expect(P.pressed.minimap?.pad).toBeUndefined()
+    expect(P.pressed.minimap).toEqual({ pad: 'triangle', keys: ['KeyV'] }) // (Pavel, 2026-11-18)
     expect(P.pressed.quests).toEqual({ pad: 'r1', keys: ['KeyQ'] })
     expect(P.pressed.controls?.pad).toBeUndefined()
     expect(P.pressed.resetCamera?.pad).toBe('r3')

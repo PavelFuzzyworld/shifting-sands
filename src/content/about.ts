@@ -6,6 +6,10 @@ export const SOURCE_URL = 'https://code.fuzzyworld.net/shifting-sands/'
 export const TRACKS: Record<string, { title: string; composer: string }> = {
   reverie: { title: 'Rêverie', composer: 'Claude Debussy' },
   'beethoven-sonata17-adagio': { title: 'Sonata No. 17, Adagio', composer: 'Ludwig van Beethoven' },
+  'pejacevic-gondellied': { title: 'Gondellied', composer: 'Dora Pejačević' },
+  'schubert-impromptu-d899-3': { title: 'Impromptu in G-flat', composer: 'Franz Schubert' },
+  'mendelssohn-gondellied-op19-6': { title: 'Venetian Boat Song', composer: 'Felix Mendelssohn' },
+  'beethoven-pathetique-adagio': { title: 'Pathétique, Adagio cantabile', composer: 'Ludwig van Beethoven' },
 }
 
 export const ABOUT_TEXT = {
@@ -17,7 +21,7 @@ export const ABOUT_TEXT = {
   creditsHeading: 'Credits',
   credits: [
     'Made by Pavel Safronov, with Claude Code (Anthropic).',
-    'Music: Claude Debussy, "Rêverie"; Ludwig van Beethoven, Piano Sonata No. 17, 2nd movement (Adagio), score by Stelios Samelis (Mutopia Project). All public domain, played with the FreePats Upright Piano KW soundfont (CC0).',
+    'Music: Debussy, Rêverie; Beethoven, Sonata No. 17 and "Pathétique" Sonata, slow movements; Pejačević, Gondellied; Schubert, Impromptu D 899 No. 3. Public domain; Mutopia Project scores by Stelios Samelis, Chris Sawer, Stjepan Brbot and Ph. Raynaud. Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano: FreePats Upright Piano KW soundfont (CC0).',
     '3D models, button glyphs, menu art, the menu font and menu sounds: Kenney (kenney.nl), CC0.',
     'Controller drawings: "Controller style 1, 3 and 5" by xUMR (OpenGameArt), CC BY 4.0.',
     'Engine: LittleJS by Frank Force (MIT).',
