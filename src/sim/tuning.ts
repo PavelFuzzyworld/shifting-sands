@@ -790,6 +790,21 @@ export const TUNING = {
     /** Q383, the START STORM (src/sim/startStorm.ts): while the player sails the dinghy, dust clouds everywhere within `range` m of the camera except a tunnel from the boat to the home village (half-width `near` m at the boat, the village's reach + `farExtra` at the village, `soft` m fade). One cloud per `cell` m, `size` m across, `lift` m up, drawn at `alpha` (x the tunnel's fade); it fades out over `fade` s once the sand ship is taken. */
     storm: { range: 260, cell: 12, size: 46, lift: 9, alpha: 1, near: 14, farExtra: 15, soft: 16, fade: 3 },
   },
+  /** Q405, money (src/sim/purse.ts): coins now (Pavel 2026-11-17), nothing to buy yet. What a job pays: the bounty a village pays for each of its people brought home (`bounty`), the price of one timber load sold at a dock where it was not loaded (`timberPrice`), the coins in a surrendered pirate's strongbox taken as loot (`loot`) and in a wreck salvaged (`salvage`); the share of the coins a robbery (the pirates' hail, Q404) takes with all the timber (`yieldShare`, rounded down); and the lines the purse's ledger keeps (`ledger`). A hired hand takes a cut of every income (src/sim/purse.ts splitIncome). */
+  money: { bounty: 40, timberPrice: 15, loot: 30, salvage: 20, yieldShare: 0.5, ledger: 12 },
+  sailboat: {
+    /** Q403, the sailboat (src/sim/vessel.ts; the Kenney Watercraft `boat-sail-a` at scale 2, hull `sailboat` in src/sim/hulls.ts): the vessel the player takes at the home village. Top speed (m/s), acceleration (m/s^2) and turn rate (rad/s at full stick) of the throttle's drive; the sink of the keel (m); the camera pole (m). */
+    speed: 15,
+    accel: 2.2,
+    turn: 1.35,
+    sink: 0.5,
+    cameraDistance: 26,
+    /** The two solid circles along the boat (bow +): `off` metres along the heading, one radius `radius` (m) for both. */
+    circles: [2.0, -1.4] as readonly number[],
+    radius: 1.8,
+    /** The lantern on its post at the stern (bow -3.3 = behind the helm): how far ahead of the model origin (m, negative = aft), the height of its post's foot (m), and its brightness / reach / glow as a share of the ship's lanterns. */
+    lantern: { bow: -3.3, deck: 1.0, light: 0.75, glow: 0.8 },
+  },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */
     sink: 0.8,

@@ -21,6 +21,7 @@ import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './
 import { decodeVessel, encodeVessel, vesselKey, type Vessel } from './sim/vessel.ts'
 import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
 import { battleKey, decodeFight, encodeFight, type SavedFight } from './sim/encounter.ts'
+import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
@@ -492,6 +493,17 @@ export function loadScatter(seed: number, count: number, villages: number, limit
 }
 export function saveScatter(seed: number, s: ScatterState): boolean {
   try { localStorage.setItem(scatterKey(seed), encodeScatter(s)); return true } catch { return false }
+}
+/** Q405: the player's purse (coins, hired hands, ledger) of a world seed: its own key, empty when nothing is saved or storage is unavailable. `villages` bounds the hires' villages. */
+export function loadPurse(seed: number, villages: number): Purse {
+  try { return decodePurse(localStorage.getItem(purseKey(seed)), villages) } catch { return emptyPurse() }
+}
+export function savePurse(seed: number, p: Purse): boolean {
+  try { localStorage.setItem(purseKey(seed), encodePurse(p)); return true } catch { return false }
+}
+/** Forgets the purse of a world seed (Reset everything). */
+export function clearPurse(seed: number): boolean {
+  try { localStorage.removeItem(purseKey(seed)); return true } catch { return false }
 }
 export function clearScatter(seed: number): boolean {
   try { localStorage.removeItem(scatterKey(seed)); return true } catch { return false }

@@ -3,7 +3,7 @@
 export type QuestTextId =
   | 'title' | 'close' | 'none' | 'noneNote'
   | 'timberBring' | 'timberLoad' | 'timberLoadAt' | 'timberNoDock'
-  | 'crewFind' | 'crewFindNote' | 'crewFindUnseen' | 'crewPick' | 'crewPickNote'
+  | 'crewFind' | 'crewFindNote' | 'crewFindUnseen' | 'crewPick' | 'crewPickNote' | 'travellerPickNote'
   | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
   | 'waypointOn' | 'more' | 'statusTimber' | 'statusAboard' | 'statusNone'
   | 'toastSet' | 'toastActive' | 'toastRemoved' | 'toastDone' | 'toastDoneTail' | 'toastMoved' | 'toastMovedTail'
@@ -22,6 +22,7 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   crewFindUnseen: 'none seen yet',
   crewPick: 'Pick up {name} at {village}',
   crewPickNote: 'dock there to take them aboard',
+  travellerPickNote: 'dock there: Take travellers aboard',
   rescueBring: 'Bring {n} home to {village}',
   rescueNoDock: 'they need a dock there',
   rescueFind: "Find {village}'s lost",

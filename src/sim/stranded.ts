@@ -122,7 +122,7 @@ const CANCEL_RANGE = 1.6
 /** One tick of the boarding. No boarding: the nearest boardable site is offered (`hint`) and `interact` starts it only when its state is 'ok' and the deck has room (rescued.length < JOIN_SPOTS.length). Boarding: `t` grows by dt; if the ship goes too fast or too far from the site it is CANCELLED (the traveller goes back to the camp); at boardSeconds it FINISHES (the caller appends the id; a site already rescued finishes nothing). Pure: returns the new state, the hint and the events. */
 export function stepBoarding(
   state: BoardingState | undefined, interact: boolean, ship: { x: number; z: number; vx: number; vz: number }, dt: number,
-  rescued: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'x' | 'z'>[],
+  rescued: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'x' | 'z'>[], room: number = JOIN_SPOTS.length,
 ): { state: BoardingState | undefined; hint: 'ok' | 'tooFast' | undefined; events: BoardEvent[] } {
   const T = TUNING.stranded
   if (state) {
@@ -133,7 +133,7 @@ export function stepBoarding(
     if (t >= T.boardSeconds) return { state: undefined, hint: undefined, events: [{ type: 'finished', id: state.id }] }
     return { state: { id: state.id, t }, hint: undefined, events: [] }
   }
-  if (rescued.length >= JOIN_SPOTS.length) return { state: undefined, hint: undefined, events: [] }
+  if (rescued.length >= room) return { state: undefined, hint: undefined, events: [] }
   const near = nearestBoardable(sites, new Set(rescued), ship)
   if (near?.state === 'ok' && interact) return { state: { id: near.site.id, t: 0 }, hint: undefined, events: [{ type: 'started', id: near.site.id }] }
   return { state: undefined, hint: near?.state, events: [] }
@@ -177,39 +177,45 @@ export const JOIN_SPOTS: readonly { bow: number; side: number; up: number; yaw: 
 ]
 
 /** The rescued travellers as crew members: the k-th rescued takes JOIN_SPOTS[k] with the look of their site, at crew index 3 + k (the player's own three are 0..2). */
-export function joinedCrew(seed: number, rescued: readonly number[]): CrewMember[] {
+export function joinedCrew(seed: number, rescued: readonly number[], spots: readonly { bow: number; side: number; up: number; yaw: number; pose: CrewPose }[] = JOIN_SPOTS): CrewMember[] {
   const sites = strandedSites(seed), out: CrewMember[] = []
-  rescued.slice(0, JOIN_SPOTS.length).forEach((id, k) => {
-    const site = sites[id], spot = JOIN_SPOTS[k]!
+  rescued.slice(0, spots.length).forEach((id, k) => {
+    const site = sites[id], spot = spots[k]!
     if (site) out.push({ index: 3 + k, model: site.model, bow: spot.bow, side: spot.side, up: spot.up, yaw: spot.yaw, pose: spot.pose })
   })
   return out
 }
 
 /** What is saved of the rescues (Q280): the travellers aboard the player's ship (in the order they came, they take the deck spots) and those already taken home. The two lists never share an id. */
-export interface RescueState { aboard: number[]; home: number[] }
+export interface RescueState {
+  aboard: number[]
+  home: number[]
+  /** Q403: for each traveller aboard (same order), the village they came aboard at, or -1 (a camp in the desert). Absent in an older save: every traveller then boarded at a camp. They step off at the first dock that is neither their own village's nor this one (`stepOffAt`). */
+  at?: number[]
+}
 export const emptyRescue = (): RescueState => ({ aboard: [], home: [] })
 
 /** The old (v1) key: only the list of everyone aboard. Read for migration and cleared with the v2 one. */
 export const rescuedKey = (seed: number): string => `shifting-sands:rescued:v1:seed${seed}`
 export const rescueKeyV2 = (seed: number): string => `shifting-sands:rescued:v2:seed${seed}`
-export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home })
+export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home, at: r.aboard.map((_, k) => r.at?.[k] ?? -1) })
 
 /** Reads a saved rescue state: v2 {aboard, home}, or v1 {rescued} (the old save: everyone was aboard, so they all are). Ids are integers in [0, count) with no repeats across both lists, at most JOIN_SPOTS.length aboard; anything missing or malformed gives empty lists. */
 export function decodeRescue(text: string | null, count: number): RescueState {
   if (!text) return emptyRescue()
   try {
-    const o = JSON.parse(text) as { v?: unknown; rescued?: unknown; aboard?: unknown; home?: unknown }
+    const o = JSON.parse(text) as { v?: unknown; rescued?: unknown; aboard?: unknown; home?: unknown; at?: unknown }
     if (!o) return emptyRescue()
     let aboardIn: unknown, homeIn: unknown = []
     if (o.v === 1 && Array.isArray(o.rescued)) aboardIn = o.rescued
     else if (o.v === 2 && Array.isArray(o.aboard) && Array.isArray(o.home)) { aboardIn = o.aboard; homeIn = o.home }
     else return emptyRescue()
-    const seen = new Set<number>(), aboard: number[] = [], home: number[] = []
+    const seen = new Set<number>(), aboard: number[] = [], home: number[] = [], at: number[] = []
     const ok = (id: unknown): id is number => Number.isInteger(id) && (id as number) >= 0 && (id as number) < count && !seen.has(id as number)
-    for (const id of aboardIn as unknown[]) if (ok(id) && aboard.length < JOIN_SPOTS.length) { seen.add(id); aboard.push(id) }
+    const atIn = Array.isArray(o.at) ? (o.at as unknown[]) : []
+    ;(aboardIn as unknown[]).forEach((id, k) => { if (ok(id) && aboard.length < JOIN_SPOTS.length) { seen.add(id); aboard.push(id); const a = atIn[k]; at.push(Number.isInteger(a) && (a as number) >= -1 && (a as number) < 1000 ? (a as number) : -1) } })
     for (const id of homeIn as unknown[]) if (ok(id)) { seen.add(id); home.push(id) }
-    return { aboard, home }
+    return at.some((a) => a !== -1) ? { aboard, home, at } : { aboard, home } // (`at` only when somebody boarded at a village: an older save, or only camp boardings, has none)
   } catch {
     return emptyRescue()
   }
@@ -227,6 +233,10 @@ export const tradesAt = (camps: readonly unknown[], seed: number, vi: number, st
 /** The travellers aboard that belong to village `vi`, in the order they came aboard. */
 export const aboardFor = <S extends Pick<StrandedSite, 'id' | 'home'>>(sites: readonly S[], aboard: readonly number[], vi: number): S[] =>
   aboard.map((id) => sites.find((s) => s.id === id)).filter((s): s is S => !!s && s.home === vi)
+
+/** Q403 (Pavel 2026-11-17: travellers ride in the cargo and step off at the next dock that is not their home): at the dock of village `vi`, which of the travellers aboard (`aboard`, with `at` = the village each boarded at or -1) step off: those whose own village (`home`) is not this one and who did not come aboard here. They wait at `vi` (src/sim/scatter.ts waiting) until the player takes them aboard again (the village menu's pick-up row) or someone brings them home. */
+export const stepOffAt = (sites: readonly Pick<StrandedSite, 'id' | 'home'>[], aboard: readonly number[], at: readonly number[], vi: number): number[] =>
+  aboard.filter((id, k) => { const s = sites.find((x) => x.id === id); return !!s && s.home !== vi && (at[k] ?? -1) !== vi })
 
 export type DeliverState = 'ok' | 'tooFast' | 'far'
 /** Can the ship put people ashore at this village's dock now? Within TUNING.rescue.deliverRange of the dock, at no more than pickupSpeed. */

@@ -16,10 +16,10 @@ const glbJson = (name: string): { animations?: { name: string }[]; nodes: { name
 const pose = (o: Partial<{ x: number; z: number; heading: number; pitch: number; roll: number; y: number }> = {}) => ({ x: 0, z: 0, heading: 0, pitch: 0, roll: 0, y: 0, ...o })
 
 describe('crew lists', () => {
-  it('every hull has a crew list: the ghost none, every other vessel at least one', () => {
+  it('every hull has a crew list: the ghost and the sailboat none, every other vessel at least one', () => {
     for (const k of KINDS) {
       const crew = crewOf(k, 1, 1)
-      if (k === 'ghost') expect(crew).toEqual([])
+      if (k === 'ghost' || k === 'sailboat') expect(crew).toEqual([]) // (Q403: the player's sailboat has no hull crew: its crew is the vessel class's)
       else expect(crew.length).toBeGreaterThanOrEqual(1)
     }
   })

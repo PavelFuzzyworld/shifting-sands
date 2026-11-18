@@ -82,12 +82,12 @@ import { forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
-import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, timberUsableAt, TIMBER_CAP, type DockProgress } from './sim/dockProgress.ts'
+import { sellTimber, acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, timberUsableAt, TIMBER_CAP, type DockProgress } from './sim/dockProgress.ts'
 import { shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
 import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, newExplored, reveal, type Explored } from './sim/explored.ts'
-import { JOIN_SPOTS, aboardFor, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
+import { aboardFor, stepOffAt, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
 import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, toggleMap, togglePause, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
 import { LEGEND_TOAST } from './content/legend.ts'
@@ -131,8 +131,8 @@ import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
 import { TRAIN_MODELS, census, newTrains, nearestTrain, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
-import { DINGHY_CREW, PLAYER_CREW, crewAnimation, crewOf, crewPlacement } from './sim/crew.ts'
-import { dinghyStart, parseVessel, startVessel, type Vessel as PlayerVessel } from './sim/vessel.ts'
+import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
+import { dinghyStart, migratedFrom, parseVessel, startVessel, vesselClass, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { vesselText } from './content/vessel.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, callOut, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
@@ -163,7 +163,9 @@ import { sleepText } from './content/sleep.ts'
 import { wakeSlot, clampHull, endingOf, fadeAlpha, fadeLength, fadeSwitchAt, hullAfter, hullMax, needsRepair, settle, stageFor, turnHeading, timberAfterLoss, wakeVillage, type Choice, type SavedFight, type Stage } from './sim/encounter.ts'
 import { battleText } from './content/battle.ts'
 import { CREW_ROLES } from './content/book.ts'
-import { clearFight, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
+import { clearPurse, loadPurse, savePurse, clearFight, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
+import { earn, emptyPurse, loseCoins, type IncomeKind, type Purse } from './sim/purse.ts'
+import { moneyText } from './content/money.ts'
 import { applyScatter, crewAboard, crewIndexOf, crewSites, emptyScatter, isCrewSite, scatterPeople, strayedSite, waitingAt, type ScatterResult, type ScatterState } from './sim/scatter.ts'
 import { LOSS_DARK_BEATS, beatAlpha, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats, type OutScene, type SceneSkip } from './sim/outcomeScene.ts'
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
@@ -262,8 +264,8 @@ let swingCool = 0
 /** The night lights of the NPC vessels (traders, liners, skiffs): glows and the one real light (src/render/vesselLights.ts). */
 let vesselLights: VesselLights | undefined
 let fleetItems: (FleetItem | undefined)[] = []
-/** Q374: the player's dinghy as a fleet item (the row boat the skiffs use), at the sim's pose and tilt. It is not in `fleetItems`: the map, the debug list and the crews' loop never see it as a trader. */
-const dinghyItem = (): FleetItem => ({ id: 'player', hull: 'row', loaded: false, p: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz, y: heightAt(SEED, sim.x, sim.z) - sinkNow(), pitch: sim.pitch, roll: sim.roll } })
+/** Q374 / Q403: the player's dinghy or sailboat as a fleet item (the row boat the skiffs use, or the sailboat's own hull), at the sim's pose and tilt. It is not in `fleetItems`: the map, the debug list and the crews' loop never see it as a trader. */
+const dinghyItem = (): FleetItem => ({ id: 'player', hull: vesselCls().hull ?? 'row', loaded: false, p: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz, y: heightAt(SEED, sim.x, sim.z) - sinkNow(), pitch: sim.pitch, roll: sim.roll } })
 let staticColliders: ColliderHash | undefined // the villages' and the props' hashes without the ships: what the ships steer round
 let npcPlacements: (ShipPlacement | undefined)[] = []
 /** The dotted routes of the world map (computed when first wanted). */
@@ -283,6 +285,8 @@ let discovery: Discovery = newDiscovery()
 /** The stranded travellers (Q274 slice 3, src/sim/stranded.ts): this world's camps (none without props), the site ids aboard the player's ship in order (`rescued`) and those already taken home (`homeList`; saved per seed in free sailing, scenes keep them in memory), `rescuedSet` = both (no longer at a camp), `campList` = the sites not yet home (what boarding looks at), the one walking to the hull now, the one walking to the pier now (`landing`, Q280) and what Interact would do right now (HUD hints, touch ABOARD / HOME button). */
 let strandedList: readonly StrandedSite[] = []
 let rescued: number[] = []
+/** Q403: for each traveller aboard, the village they came aboard at (absent: a camp in the desert); they do not step off where they boarded. */
+const rescuedAt = new Map<number, number>()
 let homeList: number[] = []
 let rescuedSet = new Set<number>()
 let campList: readonly StrandedSite[] = []
@@ -314,6 +318,8 @@ let sleepTarget: number | undefined, sleepFrom = 0
 let blackout: { t: number; done: boolean; sleep?: boolean; /** Q395: a loss: the black is the outcome scene's (src/sim/outcomeScene.ts sceneBlack), not the timed fade. */ loss?: boolean } | undefined
 /** Q395 (src/sim/scatter.ts): the people a lost fight scattered (saved per seed in free sailing), the outcome scene playing (a win or draw over the world, a loss over the black and then at the village), and for a loss what the wake does (decided when the fight ended: the same dice after a reload). */
 let scatter: ScatterState = emptyScatter()
+/** Q405 (src/sim/purse.ts): the player's coins, hired hands and ledger; saved with the world in free sailing (never in a scene or Utopia). */
+let purse: Purse = emptyPurse()
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
 let shipGuns: ShipGuns | undefined
 let wreckView: WreckView | undefined
@@ -536,6 +542,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   }
   strandedList = propStream && world && sc?.terrain?.biome !== 'dunes' ? strandedSites(world.seed) : [] // computed (and cached) now, not on the first frame
   scatter = persistent && world ? loadScatter(world.seed, strandedList.length, world.villages.length, TUNING.world.size / 2) : emptyScatter() // (Q395)
+  purse = persistent && world && !UTOPIA ? loadPurse(world.seed, world.villages.length) : emptyPurse() // (Q405)
   applyRescue(persistent && world ? loadRescue(world.seed, strandedList.length) : (sc && sceneRescue(sc)) || { aboard: [], home: [] })
   boarding = undefined
   boardHint = undefined
@@ -609,7 +616,7 @@ const vesselCircles: Collider[] = []
 const playerCircle: Collider = { x: 0, z: 0, r: 5, kind: 'ship', vx: 0, vz: 0 }
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
-  if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState || sim.dinghy)) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
+  if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState || playerVessel !== 'ship')) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
   trainDiscsNow = dt > 0 && trainsState ? trainDiscs(trainsState, sim.x, sim.z, T.fullRange + 150) : [] // (Q332: the trade ships and the skiffs steer round the train cars and are pushed out of them; +150 m: a ship stepped in full at the edge looks about 130 m out)
   runnersNow = trainsState ? runnerPoses(trainsState) : []
   runnersNear.length = 0
@@ -646,7 +653,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   updateFleetLogos()
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
-  trafficView?.update(sim.dinghy ? [...fleetItems, dinghyItem()] : fleetItems, sim.x, sim.z) // (Q374: the player's dinghy is drawn like any hull)
+  trafficView?.update(playerVessel !== 'ship' ? [...fleetItems, dinghyItem()] : fleetItems, sim.x, sim.z) // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull)
 }
 /** Q376 slice 2: one tick of the pirates (src/sim/pirates.ts): they steer round the player, the traders, the skiffs, the runners, each other and the train cars; the sight rule decides what the maps show and when a band is first reported (the News tab); a stalker at the trigger range starts the Standoff. `dt` 0 = time frozen (nobody moves; the sight still runs). */
 let sightedToast = ''
@@ -675,15 +682,20 @@ function updateFleetLogos(): void {
   fleetLogoItems.length = 0
   if (!logoAtlas || !villageLogoList.length) { fleetLogos?.update(fleetLogoItems); return }
   const range = Math.min(TUNING.traffic.viewRange, CAPS.trafficViewRange), scale = HULLS.sail.scale
-  const add = (p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale, logo }) }
+  const add = (p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo }) }
   if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(placementAt(SEED, k, 'sail'), villageLogoList[v]) }
   if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
+  if (playerVessel === 'sailboat') add(dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
   if (!fleetLogos && fleetLogoItems.length) fleetLogos = buildFleetLogos(logoAtlas, TUNING.skiffs.count + 8, TUNING.world.size * Math.SQRT1_2 + 30)
   fleetLogos?.update(fleetLogoItems)
 }
 /** Sets the rescue state (loaded, from a scene, or after a delivery) and what follows from it: who is still at a camp, and each village's people (the base roster plus those of its own who came home, in the order they came: villagers.ts). The agents (agents.ts) take the newcomers in at their next step. */
 function applyRescue(r: RescueState): void {
+  const fromSelf = r.aboard === rescued
   rescued = [...r.aboard]
+  if (r.at) { rescuedAt.clear(); r.aboard.forEach((id, k) => rescuedAt.set(id, r.at![k] ?? -1)) }
+  else if (!fromSelf) rescuedAt.clear() // (a fresh list from a save or a scene with no `at`: nobody boarded at a village; a list re-applied from main.ts itself is `rescued`, keep what is known)
+  for (const id of [...rescuedAt.keys()]) if (!rescued.includes(id)) rescuedAt.delete(id)
   homeList = [...r.home]
   rescuedSet = new Set([...rescued, ...homeList])
   for (const id of [...campFadeAt.keys()]) if (!rescuedSet.has(id)) campFadeAt.delete(id) // (a reset un-rescues)
@@ -706,7 +718,15 @@ function homecomingVillage(): number {
   }
   return best
 }
-const saveRescueNow = (): void => { if (persistent && world) { saveRescue(world.seed, { aboard: rescued, home: homeList }); saveScatter(world.seed, scatter) } }
+const savePurseNow = (): void => { if (persistent && world && !UTOPIA) savePurse(world.seed, purse) }
+/** Q405: coins come in (a job's pay): the hired hands take their cuts, the purse and its ledger are saved at once. Returns the text for the toast ('+25 coins'). */
+function earnCoins(kind: IncomeKind, gross: number, v = -1): { text: string; kept: number } {
+  const r = earn(purse, kind, gross, v)
+  purse = r.purse
+  savePurseNow()
+  return { kept: r.kept, text: r.payouts.some((p) => p.amount > 0) ? moneyText('earnedShared', { kept: r.kept, gross: r.gross }) : moneyText('earned', { kept: r.kept }) }
+}
+const saveRescueNow = (): void => { if (persistent && world) { saveRescue(world.seed, { aboard: rescued, home: homeList, at: rescued.map((id) => rescuedAt.get(id) ?? -1) }); saveScatter(world.seed, scatter) } }
 /** The stranded travellers, once per tick: a boarding in progress walks on and finishes (saved, toast, a pulse); otherwise the nearest one in reach is offered (HUD hint, touch button) and Interact starts the boarding. At a village's pier with one of its people aboard (Q280) the same Interact brings them home: they walk from the deck to the pier in landSeconds, then count as home (saved, toast), and a new villager moves in. */
 /** Where a traveller put ashore walks to (Q302): the seaward end of the pier of the dock the ship lies at (the pier-end spot of the home pier, moved over to that pier). */
 function landingStand(v: Village): { x: number; y: number; z: number } | undefined {
@@ -716,7 +736,7 @@ function landingStand(v: Village): { x: number; y: number; z: number } | undefin
   return { x: p.x - ox * 0.4, y: st.y, z: p.z - oz * 0.4 }
 }
 /** Q395: the crew members aboard (all three until a lost fight scatters them). */
-const aboardCrew = (): typeof PLAYER_CREW => PLAYER_CREW.filter((m) => crewAboard(scatter).includes(m.index))
+const aboardCrew = (): readonly CrewMember[] => (playerVessel === 'ship' ? PLAYER_CREW.filter((m) => crewAboard(scatter).includes(m.index)) : vesselCls().crew) // (Q403: the sailboat's and the dinghy's own crew; only the sand ship's three can be scattered)
 /** Q395: a person's name for the toasts and the quests: a traveller's own; a crew member's made-up name (src/sim/speakers.ts personName). */
 function crewName(idx: number): string { const m = PLAYER_CREW[idx], n = m && world ? personName(world.seed, `crew:${idx}`, m.model) : undefined; return n ? n.first : (CREW_ROLES[idx] ?? 'A crewmate') }
 function travellerName(id: number): string { const st = strandedList[id], n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return n ? `${n.first} ${n.last}` : 'A traveller' }
@@ -731,19 +751,52 @@ function crewBackAboard(idx: number, vi: number): void {
   addEvent({ kind: 'crewBack', v: vi })
   toast = `${crewName(idx)} is back aboard`; toastT = 3.5
 }
-/** Q395: at a dock (the village menu is up), the crew and the travellers waiting at this village come aboard (a traveller only while the deck has room). */
+/** Q395 / Q403: at a dock (the village menu is up): the travellers aboard whose home is not this village and who did not come aboard here step off and wait here (src/sim/stranded.ts stepOffAt: they ride in the cargo only until the next dock that is not their own); the crew waiting here come back aboard. Travellers waiting here come aboard again by the menu's "Take travellers aboard" row (pickUpHere). */
 function rejoinAtDock(vi: number): void {
+  if (rescued.length && world) {
+    const off = stepOffAt(strandedList, rescued, rescued.map((id) => rescuedAt.get(id) ?? -1), vi)
+    if (off.length) {
+      rescued = rescued.filter((id) => !off.includes(id))
+      scatter = { ...scatter, waiting: [...scatter.waiting.filter((x) => !off.includes(x.id)), ...off.map((id) => ({ id, vi }))] }
+      applyRescue({ aboard: rescued, home: homeList })
+      saveRescueNow()
+      addEvent({ kind: 'steppedOff', v: vi, n: off.length })
+      toast = off.length === 1 ? vesselText('steppedOff', { name: travellerName(off[0]!), village: world.villages[vi]!.name }) : vesselText('steppedOffMany', { n: off.length, village: world.villages[vi]!.name }); toastT = 3.5
+      rumblePulse(0.2, 0.3, 90)
+      dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) // (the Take travellers aboard row appears above: keep the selection in range)
+    }
+  }
   const w = waitingAt(scatter, vi)
-  if (!w.crew.length && !w.travellers.length) return
-  const room = Math.max(0, JOIN_SPOTS.length - rescued.length), tr = w.travellers.slice(0, room)
-  if (!w.crew.length && !tr.length) return // (review: a full deck and nobody else waiting: nothing moves, so no save, rumble or toast every frame)
-  scatter = { ...scatter, crewOut: scatter.crewOut.filter((c) => !w.crew.includes(c.idx)), waiting: scatter.waiting.filter((x) => !tr.includes(x.id)) }
-  for (const id of tr) { rescued.push(id); const st = strandedList[id]; if (st) addEvent({ kind: 'boarded', v: st.home }) }
+  if (!w.crew.length) return
+  scatter = { ...scatter, crewOut: scatter.crewOut.filter((c) => !w.crew.includes(c.idx)) }
   applyRescue({ aboard: rescued, home: homeList })
   saveRescueNow()
   for (const i of w.crew) crewBackAboard(i, vi)
-  if (tr.length) { toast = `${travellerName(tr[0]!)} is back aboard`; toastT = 3.5 }
   rumblePulse(0.3, 0.5, 120)
+}
+/** Q405: the village menu's "Sell timber" row: one load that was not taken here is sold for TUNING.money.timberPrice. */
+function sellTimberHere(vi: number): void {
+  if (!world || !sellTimber(dockProg, vi)) return
+  saveDockProgressNow()
+  const { kept } = earnCoins('timber', TUNING.money.timberPrice, vi)
+  addEvent({ kind: 'timberSold', v: vi, n: kept })
+  toast = moneyText('sold', { kept }); toastT = 2.5
+  uiPlay('select'); rumblePulse(0.2, 0.3, 90)
+  dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1))
+}
+/** Q403: the village menu's "Take travellers aboard (n)" row: the travellers waiting at this village come aboard again (as many as the cargo has room for). */
+function pickUpHere(vi: number): void {
+  const all = waitingAt(scatter, vi).travellers, dup = all.filter((id) => rescued.includes(id) || homeList.includes(id)) // (already aboard or home, e.g. after the stable build re-boarded them at their camp: drop them from the waiting list, never board twice)
+  const take = all.filter((id) => !dup.includes(id)).slice(0, Math.max(0, vesselCls().cargo - rescued.length))
+  if (!take.length && !dup.length) return
+  scatter = { ...scatter, waiting: scatter.waiting.filter((x) => !take.includes(x.id) && !dup.includes(x.id)) }
+  if (!take.length) { saveRescueNow(); dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)); return }
+  for (const id of take) { rescued.push(id); rescuedAt.set(id, vi); const st = strandedList[id]; if (st) addEvent({ kind: 'boarded', v: st.home }) }
+  applyRescue({ aboard: rescued, home: homeList })
+  saveRescueNow()
+  toast = take.length === 1 ? vesselText('tookAboard', { name: travellerName(take[0]!) }) : vesselText('tookAboardMany', { n: take.length }); toastT = 3
+  rumblePulse(0.3, 0.5, 120)
+  dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1))
 }
 function updateStranded(interact: boolean): void {
   const wantLand = interact || menuLanding // (the village menu's Bring travellers home row: the landings run one after another while the ship lies at the dock)
@@ -751,12 +804,12 @@ function updateStranded(interact: boolean): void {
   boardHint = undefined
   landHint = undefined
   if (!strandedList.length && !scatter.crewOut.length) return
-  if (sim.dinghy) { // Q374: the dinghy takes nobody aboard (no offer, no rescue): near a camp it says why, now and then
+  if (vesselCls().cargo === 0) { // Q374: the dinghy takes nobody aboard (no offer, no rescue): near a camp it says why, now and then
     dinghyNoteT = Math.max(0, dinghyNoteT - 1 / 60)
     if (dinghyNoteT <= 0 && stepBoarding(undefined, false, sim, 1 / 60, rescued, campList).hint) { toast = vesselText('tooSmallBoard'); toastT = 3; dinghyNoteT = 12 }
     return
   }
-  const r = stepBoarding(boarding, interact, sim, 1 / 60, rescued, campList)
+  const r = stepBoarding(boarding, interact, sim, 1 / 60, rescued, campList, vesselCls().cargo)
   boarding = r.state
   boardHint = r.hint
   for (const e of r.events) {
@@ -800,7 +853,7 @@ function updateStranded(interact: boolean): void {
       const p = villageProgress(world.seed, vi, { home: homeList }), name = world.villages[vi]!.name
       addEvent({ kind: 'home', v: vi, n: p.home, of: p.lost }) // (Q354)
       if (p.restored) addEvent({ kind: 'restored', v: vi })
-      toast = p.restored ? `${name} is whole again: trading resumes` : `Traveller is home: ${name} ${p.home}/${p.lost}`
+      toast = `${p.restored ? `${name} is whole again: trading resumes` : `Traveller is home: ${name} ${p.home}/${p.lost}`}  ${earnCoins('bounty', TUNING.money.bounty, vi).text}` // (Q405: the village's reward)
       toastT = 4
       { const v = world.villages[vi]!.village, sv = agents.villages[vi] // Q347: villagers come out to meet them, fireworks over the village (a big show when everyone is home: trading resumes)
         if (sv) callOut(sv, { v, people: agentPeople[vi] ?? [] }, 'pierEnd', 4, 25)
@@ -817,7 +870,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, timberPick, hull: playerVessel === 'ship' ? { now: playerHull, max: hullMax() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.filter((v) => v !== dock.vi).length, asked: dockProg.tasks.includes(dock.vi), usable: timberUsableAt(dockProg, dock.vi) }, ...(sim.dinghy ? { dinghy: { takeShip: dock.vi === 0 && dock.slot >= 0 } } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing } }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, timberPick, hull: playerVessel === 'ship' ? { now: playerHull, max: hullMax() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, ...(vesselCls().timberMax > 0 ? { sell: { price: TUNING.money.timberPrice } } : {}), pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: Math.max(0, vesselCls().cargo - rescued.length) } : undefined, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.filter((v) => v !== dock.vi).length, asked: dockProg.tasks.includes(dock.vi), usable: timberUsableAt(dockProg, dock.vi) }, ...(sim.dinghy ? { dinghy: { takeShip: dock.vi === 0 && dock.slot >= 0 } } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing } }) }
 }
 /** Q382: how many timber loads the village menu's Load row loads (left / right change it; back to 1 at every docking). */
 let timberPick = 1
@@ -905,6 +958,8 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'undock' && dock.frame) { onDockEvent(startUndock(dock, planUndockingNow(dock.frame), undockClear)); dockLife = 0 }
       else if (e.row === 'task' || e.row === 'deliver' || e.row === 'timber') timberRow(e.row)
       else if (e.row === 'takeShip') takeShip()
+      else if (e.row === 'pickUp') pickUpHere(dock.vi)
+      else if (e.row === 'sellTimber') sellTimberHere(dock.vi)
       else if (e.row === 'sleep') { if (!blackout && canSleep(dayTime)) blackout = { t: 0, done: false, sleep: true } } // Q400: the fade starts; the night passes under the black (sleepNow)
       else if (e.row === 'repair') { repairHull(); dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) } // Q376 slice 2: free at any dock
       else if (e.row === 'logo') { logoEditing = true; dock.menu.sel = 0 } // Q366: the logo screen
@@ -915,12 +970,12 @@ function onDockEvent(e: DockEvent): void {
     default: break
   }
 }
-/** Q374 (placeholder until the story is written): the village menu's Take the sand ship row, at the home village while the player sails the dinghy. The vessel becomes the ship (saved), at the pose the dock flow holds; the camera's pole is the ship's from here on, the lanterns and the crew follow. */
+/** Q374 / Q403 (placeholder until the story is written): the village menu's Take the sailboat row, at the home village while the player sails the dinghy. The vessel becomes the sailboat (saved), at the pose the dock flow holds; the camera's pole is the boat's from here on, the lanterns and the crew follow. */
 function takeShip(): void {
-  playerVessel = 'ship'
+  playerVessel = 'sailboat'
   saveVesselNow()
   applyVessel()
-  if (dockCam) dockCam.distance = TUNING.camera.distance // (undocking puts the player's own pole back: the ship's)
+  if (dockCam) dockCam.distance = vesselCamDistance() // (undocking puts the player's own pole back: the boat's)
   dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.id === 'undock'))
   toast = vesselText('tookShip'); toastT = 3
   rumblePulse(0.2, 0.3, 90)
@@ -1311,6 +1366,7 @@ function resolveBattle(choice?: Choice): void {
   playerHull = hullAfter(run.s)
   let took = 0
   if (st.pirate === 'robbed') { while (took < st.gain && loadTimber(dockProg, -1)) took++; if (took > 0) saveDockProgressNow() }
+  if (st.pirate === 'robbed' && took > 0) { toast = earnCoins('loot', TUNING.money.loot).text; toastT = 4 } // (Q405: the strongbox goes with the cargo)
   if (st.pirate === 'robbed' && took === 0) p.cargo = true // (review: a full hold took nothing, so the band keeps its cargo for a later surrender)
   savePiratesNow() // (with the timber just saved: a reload cannot undo the fight and take the loot twice)
   if (st.wake) { startLoss(); return } // (the world changes under the black; the fight stays saved until wakeUp, so a reload during the scene meets the loss again)
@@ -1508,7 +1564,7 @@ const logRowsNow = (): ReturnType<typeof eventRows> => { const { t, l } = bookSc
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ name: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [] })
-  return { vessel: playerVessel, timber: dockProg.timber, timberCap: TIMBER_CAP, travellers, logo, topSpeed: playerVessel === 'dinghy' ? TUNING.dinghy.speed : Math.max(...TUNING.ship.motorSpeed), hull: { now: playerHull, max: hullMax() }, crew: PLAYER_CREW.map((m) => { const c = scatter.crewOut.find((x) => x.idx === m.index); return !c ? { state: 'aboard' as const } : c.vi !== undefined ? { state: 'waiting' as const, village: world?.villages[c.vi]?.name } : { state: 'missing' as const } }), apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name }))] }
+  return { vessel: playerVessel, coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, timberCap: TIMBER_CAP, travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax() }, crew: PLAYER_CREW.map((m) => { const c = scatter.crewOut.find((x) => x.idx === m.index); return !c ? { state: 'aboard' as const } : c.vi !== undefined ? { state: 'waiting' as const, village: world?.villages[c.vi]?.name } : { state: 'missing' as const } }), apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -1730,9 +1786,9 @@ function updateCharacters(dt: number): void {
   const reqs: CharacterRequest[] = []
   const pose = { x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }
   const fight = battle && battleView ? battleView.crew(battle.run, 'player') : undefined // (Q376: the sailors still aboard, standing in the ship as it sinks)
-  for (const m of fight ? aboardCrew().slice(0, fight.members.length) : sim.dinghy ? DINGHY_CREW : aboardCrew()) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(fight?.pose ?? pose, m), clip: crewAnimation(m, 'player', feelT, swingT > 0 && !sim.dinghy), sword: m.sword, keep: true }) // (Q374: the dinghy has its one rower)
+  for (const m of fight ? aboardCrew().slice(0, fight.members.length) : aboardCrew()) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(fight?.pose ?? pose, m), clip: crewAnimation(m, 'player', feelT, swingT > 0 && playerVessel === 'ship'), sword: m.sword, keep: true }) // (Q374: the dinghy has its one rower; Q403: the sailboat's captain)
   if (battle && battleView) { const e = battleView.crew(battle.run, 'enemy'); for (const m of e.members) reqs.push({ key: `pirate:${m.index}`, model: m.model, ...crewPlacement(e.pose, m), clip: crewAnimation(m, 'pirate', battle.run.t), keep: true }) }
-  const deck = sim.dinghy ? [] : joinedCrew(SEED, rescued)
+  const deck = joinedCrew(SEED, rescued, vesselCls().joinSpots)
   deck.forEach((m, k) => { if (rescued[k] !== landing?.id) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(pose, m), clip: crewAnimation(m, 'player', feelT, false), keep: true }) }) // the rescued, on the deck (the one being put ashore walks on the pier below)
   if (landing && world) { // Q280: the traveller walking from the deck to the pier's end
     const k = rescued.indexOf(landing.id), m = deck[k], site = strandedList[landing.id], v = world.villages[landing.vi]!.village, st = landingStand(v)
@@ -1944,8 +2000,8 @@ const traderPoints: MiniPoint[] = []
 /** Every vessel that gets dust, debris and a wake: the player and the traders within 250 m (a trader's hull from its model size and scale). */
 function fxVessels(): ShipFxState[] {
   const moving = worldDt(freeze, 1) > 0 // (frozen time, the train menu or the debug freeze: nothing is moving, so nothing kicks up spray)
-  const dh = sim.dinghy ? MODEL_FOOTPRINTS[HULLS.row.model]!.size : undefined // (the dinghy's own length and width for its wake and dust)
-  const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, ...(dh ? { halfLength: dh[2] / 2 * HULLS.row.scale, halfWidth: dh[0] / 2 * HULLS.row.scale } : {}) }]
+  const hk = vesselCls().hull, dh = hk ? MODEL_FOOTPRINTS[HULLS[hk].model]!.size : undefined // (the dinghy's and the sailboat's own length and width for their wake and dust)
+  const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, ...(dh && hk ? { halfLength: dh[2] / 2 * HULLS[hk].scale, halfWidth: dh[0] / 2 * HULLS[hk].scale } : {}) }]
   for (const t of traffic.ships) {
     const H = hullOf(t), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
     if (Math.hypot(t.x - sim.x, t.z - sim.z) > 250) continue
@@ -2046,23 +2102,28 @@ const TITLE_CAM = { pitch: 0.55, distance: 75 }
 let titleYaw: { yaw: number; pitch: number; distance: number } | undefined, titleStick: -1 | 0 | 1 = 0
 let aimStick: -1 | 0 | 1 = 0 // Q388: the left stick latch of the Standoff target (one step per push)
 const savedRun = usableRun(BASE_SEED, savedRun0) // a run saved inside a rift's half-width (older saves; Q258) starts at the dock instead
-/** Q374 (src/sim/vessel.ts): the vessel the player sails, 'dinghy' or 'ship', kept with the world. `?vessel=dinghy|ship` forces one for tests and screenshots (never saved). A world saved before the dinghy keeps its ship; a brand-new world starts in the dinghy. */
+/** Q374 / Q403 (src/sim/vessel.ts): the vessel the player sails, 'dinghy', 'sailboat' or 'ship', kept with the world. `?vessel=dinghy|sailboat|ship` forces one for tests and screenshots (never saved). A world saved with the sand ship or from before the dinghy sails the sailboat; a brand-new world starts in the dinghy. */
 const VESSEL_FORCED = parseVessel(PARAMS.get('vessel'))
 /** The vessel free sailing (or a scene) starts with now: a scene sails the ship. `hasSave` = the world already had a save before this session. */
 const vesselFor = (scene: Scene | undefined, hasSave: boolean): PlayerVessel => VESSEL_FORCED ?? (scene ? 'ship' : startVessel(loadVessel(BASE_SEED), hasSave))
 let playerVessel: PlayerVessel = vesselFor(SCENE, savedRun0 !== undefined)
 /** The vessel is saved with the world (free sailing only, never a `?vessel=` override or a scene). */
 const saveVesselNow = (): void => { if (!SCENE && !VESSEL_FORCED && !UTOPIA) saveVessel(BASE_SEED, playerVessel) }
+/** Q403: a world saved with the old sand ship (or from before the dinghy) now sails the sailboat: the old crew stay behind (everyone who was scattered by a lost fight is simply gone), the travellers aboard stay as far as the boat has room. */
+const VESSEL_MIGRATED = !SCENE && !VESSEL_FORCED && !UTOPIA && migratedFrom(loadVessel(BASE_SEED), savedRun0 !== undefined)
+if (VESSEL_MIGRATED) { scatter = { ...scatter, crewOut: [] }; saveRescueNow() }
 saveVesselNow() // (a brand-new world's dinghy is kept at once: after a reload the run save exists and the world is no longer new)
 /** Where free sailing starts from nothing: the new game's dinghy at dusk out on the sand in sight of the home village, or the ship at the home dock in the morning. */
 function freshStart(): { ship: ShipState; dayTime: number } {
   if (playerVessel === 'dinghy') { const p = dinghyStart(getWorld(BASE_SEED)); const s = newShip(p.x, p.z, p.heading); s.dinghy = true; return { ship: s, dayTime: TUNING.dinghy.startTime } }
   return { ship: freeStart(), dayTime: TUNING.day.startTime }
 }
-/** How far the keel sits below the ground (m): the dinghy's hull entry, else the ship's. */
-const sinkNow = (): number => (playerVessel === 'dinghy' ? HULLS.row.sink ?? TUNING.ship.sink : TUNING.ship.sink)
+/** Q403: what the vessel the player sails is (src/sim/vessel.ts: numbers, room, spots). */
+function vesselCls(): VesselClass { return vesselClass(playerVessel) }
+/** How far the keel sits below the ground (m): the vessel's own (the dinghy's and the sailboat's hull entries, else the ship's). */
+const sinkNow = (): number => vesselCls().sink
 /** The camera pole (m) of the vessel the player sails. */
-const vesselCamDistance = (): number => (playerVessel === 'dinghy' ? TUNING.dinghy.cameraDistance : TUNING.camera.distance)
+const vesselCamDistance = (): number => vesselCls().cameraDistance
 /** Hides (or brings back) a model object and every child (the engine draws nothing for an object without a mesh). */
 const hiddenMeshes = new WeakMap<EngineObject3D, { mesh: EngineObject3D['mesh']; tile: EngineObject3D['tileInfo'] }>()
 function showDeep(o: EngineObject3D, on: boolean): void {
@@ -2072,11 +2133,13 @@ function showDeep(o: EngineObject3D, on: boolean): void {
 /** Q374: shows the vessel the player sails. The sand ship is the model in `ship` (sails, logo); the dinghy is drawn by the fleet view (updateTraffic) and `ship` stays as the invisible object the camera follows. The sim's hull and the lanterns follow too. */
 function applyVessel(): void {
   sim.dinghy = playerVessel === 'dinghy' || undefined
+  sim.sailboat = playerVessel === 'sailboat' || undefined
   if (ship) showDeep(ship, playerVessel === 'ship')
   resetShipLanterns()
 }
 const sim: ShipState = SCENE ? sceneStart(SCENE) : savedRun ? shipFromRun(savedRun) : freshStart().ship
 sim.dinghy = playerVessel === 'dinghy' || undefined
+sim.sailboat = playerVessel === 'sailboat' || undefined
 /** A scene's wind is fixed; evaluated once per scene against its start heading. */
 let sceneWindFixed: Wind | undefined = SCENE ? sceneWind(SCENE) : undefined
 const windNow = (): Wind => sceneWindFixed ?? windField(SEED, sim.x, sim.z, simTime)
@@ -2329,7 +2392,7 @@ async function gameInit(): Promise<void> {
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, currentDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawSky(); drawDustMotes(); drawStartStorm(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  render3D.onRenderTransparent = () => { drawSky(); drawDustMotes(); drawStartStorm(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias
@@ -2391,7 +2454,7 @@ async function gameInit(): Promise<void> {
   cam.manualControl = false // we turn it ourselves so vertical look can be inverted (TUNING.camera.invertY)
   { // Q313b: a reload puts the orbit camera back where it was (the run save, free sailing only; clamped, no swoop)
     const c = savedRun ? cameraFromSave(savedRun.camera, sim.heading, TUNING.camera) : undefined
-    if (c) { cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance; cam.snap() } else if (playerVessel === 'dinghy') { cam.yaw = sim.heading; cam.distance = vesselCamDistance(); cam.snap() } // (the dinghy's own pole, behind the boat: the village's lights are ahead)
+    if (c) { cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance; cam.snap() } else if (playerVessel !== 'ship') { cam.yaw = sim.heading; cam.distance = vesselCamDistance(); cam.snap() } // (the dinghy's and the sailboat's own pole, behind the boat: the village's lights are ahead)
   }
   loadingStep('terrain'); await loadingYield()
   updateChunks()
@@ -2442,6 +2505,10 @@ async function gameInit(): Promise<void> {
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
     /** Q346, for tests and screenshots: the Quests menu (open, selection, rows), open it, and set the timber jobs (villages waiting, loads aboard). */
     quests: () => { const q = questWorldNow(); return { open: questsOpen, page: BOOK_TABS[bookTab], tab: bookTab, tabs: BOOK_TABS.slice(), logPage, events: eventLog.length, sel: questSel, rows: q ? (BOOK_TABS[bookTab] === 'quests' ? questRowsNow(q).rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: r.target })) : questMenuRows(q).map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: undefined }))) : [] } }, // (Q384: the open tab's rows)
+    /** Q405, for tests and screenshots: income comes in as a job pays it (kind, gross; the purse after), and the purse now. */
+    earn: (kind: IncomeKind, gross: number) => { earnCoins(kind, gross, 0); return purse },
+    purse: () => purse,
+    loseCoins: (n: number) => { const r = loseCoins(purse, n); purse = r.purse; savePurseNow(); return r.lost },
     setBookTab: (i: number) => { const q = questWorldNow(); if (q && questsOpen) openBookTab(q, stepBookTab(0, i)) }, // (Q384: screenshots / tests switch tabs)
     addEvent: (e: LogEvent) => addEvent(e), // (Q354: screenshots / tests fill the log)
     /** Q376, for tests and screenshots: the Standoff on screen (phase, whose turn, orders, the selection, the caption, the outcome, both ships' state, the label and button rectangles, the sinking) or undefined. */
@@ -2600,7 +2667,7 @@ async function gameInit(): Promise<void> {
     /** For checks: where the ship is stopped relative to the circles. */
     topDown: () => { cam.pitch = 1.5; cam.distance = 22 },
     /** Q374, for tests and screenshots: the vessel the player sails (saved with the world) and where the new game put it, with the distance to the home village. */
-    vessel: () => { const v = world?.villages[0]?.village; return { vessel: playerVessel, dinghy: !!sim.dinghy, x: sim.x, z: sim.z, heading: sim.heading, tod: wrapDay(dayTime), homeDist: v ? Math.hypot(sim.x - v.cx, sim.z - v.cz) : -1, saved: loadVessel(BASE_SEED), camDist: cam.distance } },
+    vessel: () => { const v = world?.villages[0]?.village; return { vessel: playerVessel, dinghy: !!sim.dinghy, sailboat: !!sim.sailboat, cls: vesselCls(), x: sim.x, z: sim.z, heading: sim.heading, tod: wrapDay(dayTime), homeDist: v ? Math.hypot(sim.x - v.cx, sim.z - v.cz) : -1, saved: loadVessel(BASE_SEED), camDist: cam.distance } },
     sim: () => ({ ...sim, t: simTime, in: lastIn }),
     /** The trade ships' (and the skiffs') placements and states right now (they are simulated, not clock-driven). */
     /** For screenshots: every vessel drawn now (traders, skiffs, a scene's line-up): id, hull, position and heading. */
@@ -2719,7 +2786,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearScatter(seed)].every(Boolean) // all seventeen run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearScatter(seed), clearPurse(seed)].every(Boolean) // all eighteen run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -2925,7 +2992,7 @@ let showControlsDebug = false // debug mode held (L1 / `, in play): the collisio
 
 /** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
 function updateShipLanternsNow(dt: number): void {
-  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, daylight.night, dt, playerVessel === 'dinghy')
+  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, daylight.night, dt, playerVessel === 'dinghy' ? TUNING.dinghy.lantern : playerVessel === 'sailboat' ? TUNING.sailboat.lantern : undefined)
 }
 
 /** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
@@ -3048,7 +3115,7 @@ function gameUpdateBody(): void {
   if (battle) stepBattle(act) // (Q376)
   else if (encounter) stepEncounter() // (Q376 slice 2: the ship brakes, then the stage is set)
   if (outScene) stepOutScene(act) // (Q395)
-  else if (dock.phase === 'docked' && dock.slot >= 0 && !blackout && (scatter.crewOut.length || scatter.waiting.length)) rejoinAtDock(dock.vi) // (Q395: the crew and travellers waiting at this village come aboard)
+  else if (dock.phase === 'docked' && dock.slot >= 0 && !blackout && (scatter.crewOut.length || rescued.length)) rejoinAtDock(dock.vi) // (Q395 / Q403: the crew waiting at this village come aboard; travellers aboard may step off here)
   if (blackout && !blackout.loss) { blackout.t += 1 / 60; if (!blackout.done && blackout.t >= fadeSwitchAt()) { if (blackout.sleep) { sleepNow(); if (!blackout.done) blackout.t = fadeSwitchAt() } else wakeUp() } if (blackout && blackout.t >= fadeLength()) blackout = undefined } // (the loss: the world changes under the black)
   updateTraffic(wdt)
   lap('traffic')
@@ -3149,7 +3216,7 @@ function gameUpdateBody(): void {
     if (act.interact && !touchWidgets()) { toast = battleText('engage'); toastT = 1 } // (a tap only reminds, like the dock)
   } else engageHoldT = 0
   if (act.interact && interactNow?.kind === 'wreck' && wreckOfferNow) { // Q376 slice 2: a sunk pirate's wreck gives its timber once
-    if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, -1)) n++; if (n > 0) { saveDockProgressNow(); savePiratesNow(); toast = battleText('salvaged', { n }); toastT = 3; uiPlay('select') } else { wreckOfferNow.salvaged = false; toast = battleText('cargoFull'); toastT = 3 } }
+    if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, -1)) n++; if (n > 0) { saveDockProgressNow(); savePiratesNow(); toast = `${battleText('salvaged', { n })}  ${earnCoins('salvage', TUNING.money.salvage).text}`; toastT = 3; uiPlay('select') } else { wreckOfferNow.salvaged = false; toast = battleText('cargoFull'); toastT = 3 } }
   }
   if (act.interact && interactNow?.kind === 'shout' && shoutOfferNow && !shipKin()) { // Q343: a press shouts (no hold: nothing moves the ship)
     if (shoutOfferNow.state === 'ok') { startShout(shoutOfferNow.vi); uiPlay('select') } else { toast = shoutText('tooFast'); toastT = 2.5 }
@@ -3355,7 +3422,7 @@ function drawClock(): void {
 
 /** Speed (bottom right; Q328: knots only, one line). The gears are removed for now: R2 is the throttle. */
 function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark backing, a pale track, the yellow fill and thumb), 0 to the top gear's speed; no number
-  const L = hudNow(), b = speedBar(L.speed, speedOf(sim), sim.dinghy ? TUNING.dinghy.speed : TUNING.ship.motorSpeed[TUNING.ship.motorSpeed.length - 1]!, L.scale)
+  const L = hudNow(), b = speedBar(L.speed, speedOf(sim), vesselCls().speed, L.scale)
   const box = (r: { x: number; y: number; w: number; h: number }, c: Color): void => drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), c, 0, false, true)
   box(b.back, new Color(0.04, 0.05, 0.09, 0.38))
   box(b.track, new Color(1, 1, 1, 0.18))

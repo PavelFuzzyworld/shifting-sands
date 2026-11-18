@@ -17,6 +17,8 @@ export const EVENT_TEXT: Record<EventKind, string> = {
   pirateSighted: 'Pirate sighted near {village}',
   scattered: 'Scattered: {n} picked up, {of} lost',
   crewBack: 'Crew back aboard at {village}',
+  steppedOff: 'Stepped off at {village}: {n}',
+  timberSold: 'Timber sold at {village}: {n} coins',
 }
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {

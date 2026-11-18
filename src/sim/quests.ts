@@ -67,7 +67,7 @@ export function allQuests(q: QuestWorld): QuestRow[] {
   }
   for (const w of sc?.waiting ?? []) { // those waiting at a village: dock there
     const v = q.villages[w.vi]
-    if (v) out.push({ id: `crew:pick:${w.key}`, kind: 'crewPick', label: questText('crewPick', { name: w.name, village: v.name }), note: questText('crewPickNote'), enabled: true, target: { x: v.x, z: v.z }, village: v.name })
+    if (v) out.push({ id: `crew:pick:${w.key}`, kind: 'crewPick', label: questText('crewPick', { name: w.name, village: v.name }), note: questText(w.key.startsWith('t') ? 'travellerPickNote' : 'crewPickNote'), enabled: true, target: { x: v.x, z: v.z }, village: v.name })
   }
   q.villages.forEach((v, vi) => {
     const r = q.rescue[vi]

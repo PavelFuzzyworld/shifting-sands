@@ -30,8 +30,8 @@ export function acceptTimberTask(p: DockProgress, vi: number): boolean {
   return true
 }
 /** Loads one timber at a working dock: only while some village waits for timber and the hold has room. */
-export function loadTimber(p: DockProgress, at = -1): boolean {
-  if (!p.tasks.length || p.timber >= TIMBER_CAP) return false
+export function loadTimber(p: DockProgress, at = -1, cap = TIMBER_CAP): boolean { // (Q403: `cap` = the vessel's own room)
+  if (!p.tasks.length || p.timber >= cap) return false
   while (p.loadedAt.length < p.timber) p.loadedAt.push(-1)
   p.loadedAt.length = p.timber
   p.loadedAt.push(at)
@@ -40,6 +40,14 @@ export function loadTimber(p: DockProgress, at = -1): boolean {
 }
 /** How many of the loads aboard were NOT taken at village `vi`: only those can build a dock there. */
 export const timberUsableAt = (p: DockProgress, vi: number): number => p.timber - p.loadedAt.slice(0, p.timber).filter((a) => a === vi).length
+/** Q405: sells one load at village `vi` (a load that was NOT taken there): it leaves the hold. False when nothing aboard can be sold here. */
+export function sellTimber(p: DockProgress, vi: number): boolean {
+  if (p.timber <= 0 || timberUsableAt(p, vi) <= 0) return false
+  const k = p.loadedAt.slice(0, p.timber).findIndex((a) => a !== vi)
+  if (k >= 0) p.loadedAt.splice(k, 1) // (a load with no recorded village, e.g. from a save before loadedAt existed, is sellable anywhere: the list is just shorter)
+  p.timber--
+  return true
+}
 /** Delivers one timber to village `vi` (it asked for it, and there is timber aboard): its next dock is built (at most `max`) and the task is done. */
 export function deliverTimber(p: DockProgress, vi: number, max: number): boolean {
   if (!p.tasks.includes(vi) || timberUsableAt(p, vi) <= 0) return false // (a load taken at this very village does not count)

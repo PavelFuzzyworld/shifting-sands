@@ -6,7 +6,7 @@ import { crewPlacement, DINGHY_CREW } from '../src/sim/crew.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { decodeVessel, dinghyStart, encodeVessel, parseVessel, startVessel, vesselKey, villageInSight } from '../src/sim/vessel.ts'
+import { decodeVessel, dinghyStart, migratedFrom, vesselClass, encodeVessel, parseVessel, startVessel, vesselKey, villageInSight } from '../src/sim/vessel.ts'
 import { villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { daylightAt } from '../src/sim/daylight.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -15,6 +15,7 @@ describe('the saved vessel', () => {
   it('round-trips and rejects nothing, garbage, another version and an unknown name', () => {
     expect(decodeVessel(encodeVessel('dinghy'))).toBe('dinghy')
     expect(decodeVessel(encodeVessel('ship'))).toBe('ship')
+    expect(decodeVessel(encodeVessel('sailboat'))).toBe('sailboat')
     expect(decodeVessel(null)).toBeUndefined()
     expect(decodeVessel('')).toBeUndefined()
     expect(decodeVessel('not json')).toBeUndefined()
@@ -24,13 +25,20 @@ describe('the saved vessel', () => {
   it('is kept per world seed', () => {
     expect(vesselKey(1)).not.toBe(vesselKey(2))
   })
-  it('a saved world without the field keeps its ship, a brand-new world starts in the dinghy, a saved vessel wins', () => {
-    expect(startVessel(undefined, true)).toBe('ship')
+  it('Q403: a saved world without the field, or with the sand ship, moves to the sailboat; a brand-new world starts in the dinghy; a saved dinghy or sailboat wins', () => {
+    expect(startVessel(undefined, true)).toBe('sailboat')
     expect(startVessel(undefined, false)).toBe('dinghy')
     expect(startVessel('dinghy', true)).toBe('dinghy')
-    expect(startVessel('ship', false)).toBe('ship')
+    expect(startVessel('ship', false)).toBe('sailboat')
+    expect(startVessel('sailboat', true)).toBe('sailboat')
+    expect(migratedFrom('ship', true)).toBe(true)
+    expect(migratedFrom(undefined, true)).toBe(true)
+    expect(migratedFrom(undefined, false)).toBe(false)
+    expect(migratedFrom('dinghy', true)).toBe(false)
+    expect(migratedFrom('sailboat', true)).toBe(false)
   })
-  it('?vessel= is dinghy or ship, nothing else', () => {
+  it('?vessel= is dinghy, sailboat or ship, nothing else', () => {
+    expect(parseVessel('sailboat')).toBe('sailboat')
     expect(parseVessel('dinghy')).toBe('dinghy')
     expect(parseVessel('ship')).toBe('ship')
     expect(parseVessel('raft')).toBeUndefined()
@@ -110,5 +118,32 @@ describe('the village menu with the dinghy', () => {
     const ship = villageRows(info({}))
     expect(ship.some((r) => r.id === 'takeShip')).toBe(false)
     expect(ship.some((r) => r.id === 'logo')).toBe(true)
+  })
+})
+
+describe('the sailboat (Q403)', () => {
+  it('sits between the dinghy and the ship: speed, room, spots, no cannons', () => {
+    const d = vesselClass('dinghy'), b = vesselClass('sailboat'), s = vesselClass('ship')
+    expect([d.speed, b.speed, s.speed]).toEqual([9, 15, 28])
+    expect([d.work, b.work, s.work]).toEqual([1, 2, 3])
+    expect([d.cargo, b.cargo, s.cargo]).toEqual([0, 4, 8])
+    expect([d.guns, b.guns, s.guns]).toEqual([false, false, true])
+    expect([d.logo, b.logo, s.logo]).toEqual([false, true, true])
+    expect(b.joinSpots).toHaveLength(b.seats)
+    expect(b.crew).toHaveLength(1)
+    expect(b.crew.length + b.hireSpots.length).toBe(b.work)
+    expect(HULLS.sailboat.role).toBe('player')
+    expect(HULLS.sailboat.scale).toBe(2)
+    expect(b.hull).toBe('sailboat')
+  })
+  it('has its own two circles and physics', () => {
+    expect(hullOf({ sailboat: true })).toEqual({ radius: TUNING.sailboat.radius, offs: TUNING.sailboat.circles })
+    const w = { dx: 0, dz: 0, speed: 0 }, b = newShip(0, 0, 0); b.sailboat = true
+    for (let i = 0; i < 60 * 14; i++) stepShip(b, { steer: 0, gearDelta: 0, brake: 0, throttle: 1 }, w, 1, 1 / 60)
+    expect(speedOf(b)).toBeGreaterThan(TUNING.sailboat.speed * 0.8)
+    expect(speedOf(b)).toBeLessThanOrEqual(TUNING.sailboat.speed * 1.1 + 0.01)
+    const fast = newShip(0, 0, 0); fast.sailboat = true; fast.speedMul = 1.1
+    for (let i = 0; i < 60 * 14; i++) stepShip(fast, { steer: 0, gearDelta: 0, brake: 0, throttle: 1 }, w, 1, 1 / 60)
+    expect(speedOf(fast)).toBeGreaterThan(speedOf(b))
   })
 })

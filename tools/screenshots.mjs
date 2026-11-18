@@ -20,7 +20,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'battle' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'dinghy' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'battle' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'dinghy' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -78,7 +78,7 @@ if (names.includes('legend')) { // the map legend (Q299): the world map with the
     }
   }
 }
-if (names.includes('dinghy')) { // Q374 piece 1: a new game starts in the dinghy at dusk in sight of the home village; docked at home the menu offers the sand ship. Desktop and touch (800x330). Writes screenshots/dinghy-<start|reload|dock|ship>-<desktop|touch>.png only.
+if (names.includes('dinghy')) { // Q374 piece 1: a new game starts in the dinghy at dusk in sight of the home village; docked at home the menu offers the sailboat (Q403). Desktop and touch (800x330). Writes screenshots/dinghy-<start|reload|dock|ship>-<desktop|touch>.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     const page = await browser.newPage({ viewport }) // (a new context: empty localStorage = a brand-new player)
     const errors = []
@@ -112,6 +112,47 @@ if (names.includes('dinghy')) { // Q374 piece 1: a new game starts in the dinghy
     console.log('dinghy took the ship', label, JSON.stringify(await vessel()))
     await page.screenshot({ path: `screenshots/dinghy-ship-${label}.png` })
     console.log('dinghy', label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+}
+if (names.includes('sailboat')) { // Q403: the sailboat (the vessel taken at the home village): sailing by day, at night (its stern lantern), at the home dock (the menu's rows), loaded with four travellers (cargo close-ups, from astern and above) and with the collision circles + spots drawn. Desktop and touch (800x330). Writes screenshots/sailboat-<day|night|dock|pickup|cargo|cargo-top|circles>-<desktop|touch>.png only (dock = three travellers stepped off at the home dock, pickup = taken aboard again).
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const page = await browser.newPage({ viewport }) // (a new context: empty localStorage)
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?x=1&vessel=sailboat${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => { window.__spike.setTime(180); window.__spike.advance(0.5); window.__spike.setSpeed(8) })
+    await page.waitForTimeout(2500)
+    console.log('sailboat day', label, JSON.stringify(await page.evaluate(() => { const v = window.__spike.vessel(); return { vessel: v.vessel, sailboat: v.sailboat, speed: Math.hypot(window.__spike.sim().vx, window.__spike.sim().vz) } })))
+    await page.screenshot({ path: `screenshots/sailboat-day-${label}.png` })
+    await page.evaluate(() => { window.__spike.setTime(430); window.__spike.setLanterns('on'); window.__spike.advance(0.5) })
+    await page.waitForTimeout(2000)
+    await page.screenshot({ path: `screenshots/sailboat-night-${label}.png` })
+    await page.evaluate(() => { window.__spike.setTime(180); window.__spike.setLanterns('auto'); window.__spike.setSpeed(0); window.__spike.setRescued(4); window.__spike.advance(0.5); window.__spike.view(Math.PI - 0.5, 0.3, 11) })
+    await page.waitForTimeout(2500)
+    await page.screenshot({ path: `screenshots/sailboat-cargo-${label}.png` })
+    await page.evaluate(() => window.__spike.view(Math.PI, 1.1, 11))
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: `screenshots/sailboat-cargo-top-${label}.png` })
+    await page.evaluate(() => { window.__spike.debugView(true); window.__spike.view(Math.PI, 1.3, 14) })
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: `screenshots/sailboat-circles-${label}.png` })
+    await page.evaluate(() => { window.__spike.debugView(false); window.__spike.setRescued(3); window.__spike.view(0, 0.4, 26) }) // (three travellers aboard: at the home dock they step off, Q403)
+    const sp = await page.evaluate(() => window.__spike.dockSpots().find((d) => d.vi === 0))
+    await page.evaluate((d) => { window.__spike.teleport(d.x, d.z, d.heading); window.__spike.advance(1) }, sp)
+    await page.evaluate(() => window.__spike.dockNow())
+    for (let i = 0; i < 400; i++) { if (await page.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock().phase === 'docked' })) break }
+    await page.waitForTimeout(3000)
+    console.log('sailboat docked', label, JSON.stringify(await page.evaluate(() => ({ phase: window.__spike.dock().phase, rows: window.__spike.dockRows?.() }))))
+    await page.screenshot({ path: `screenshots/sailboat-dock-${label}.png` }) // (the travellers stepped off: toast, the Take travellers aboard row)
+    console.log('sailboat stepped off', label, JSON.stringify(await page.evaluate(() => ({ rows: window.__spike.dockRows?.().map((r) => r.id), aboard: window.__spike.stranded().rescued, waiting: window.__spike.scatter?.() }))))
+    await page.evaluate(() => window.__spike.dockRow('pickUp'))
+    await page.waitForTimeout(1200)
+    await page.screenshot({ path: `screenshots/sailboat-pickup-${label}.png` })
+    console.log('sailboat picked up', label, JSON.stringify(await page.evaluate(() => ({ aboard: window.__spike.stranded().rescued }))))
+    console.log('sailboat', label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
     await page.close()
   }
 }
@@ -522,9 +563,9 @@ if (names.includes('menu-ui')) { // the village (dock) menu skin (Q296 phase 1):
   }
   console.log('menu-ui', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('book')) { // Q384: the ship's book (the Quests menu's five tabs: Quests, News, Inventory, Personnel, Ship), desktop 1280x720 and touch 800x330 / 667x375 / 844x390, with timber aboard, a quest, a few events and travellers aboard: screenshots/book-<size>-<tab>.png only (not in the default list; replaces the Q354 event-log case)
+if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's six tabs: Quests, News, Inventory, Personnel, Purse, Ship), desktop 1280x720 and touch 800x330 / 667x375 / 844x390, with timber aboard, a quest, a few events and travellers aboard: screenshots/book-<size>-<tab>.png only (not in the default list; replaces the Q354 event-log case)
   const errors = []
-  const tabs = ['quests', 'news', 'inventory', 'personnel', 'ship']
+  const tabs = ['quests', 'news', 'inventory', 'personnel', 'purse', 'ship']
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47'], ['touch-844x390', { width: 844, height: 390 }, '&touch&insets=0,47,21,47'], ['desktop-ship', { width: 1280, height: 720 }, '&vessel=ship'], ['touch-800x330-ship', { width: 800, height: 330 }, '&touch&vessel=ship']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
     page.on('pageerror', (e) => errors.push(e.message))
@@ -536,6 +577,7 @@ if (names.includes('book')) { // Q384: the ship's book (the Quests menu's five t
       for (const e of [{ kind: 'found', v: 1 }, { kind: 'boarded', v: 1 }, { kind: 'timberTask', v: 2 }, { kind: 'timberLoaded', v: 0, n: 1 }, { kind: 'found', v: 2 }, { kind: 'dockBuilt', v: 2 }, { kind: 'routeOpen', v: 2, to: 0 }, { kind: 'home', v: 1, n: 1, of: 2 }, { kind: 'boarded', v: 1 }, { kind: 'home', v: 1, n: 2, of: 2 }, { kind: 'restored', v: 1 }]) s.addEvent(e)
       s.setTimberJobs?.([1], 2)
       s.setRescued?.(3)
+      for (const [k, g] of [['bounty', 40], ['timber', 15], ['loot', 30], ['salvage', 20]]) s.earn?.(k, g) // (Q405: the Purse tab's ledger)
       s.advance(1)
     })
     await page.keyboard.press('KeyK') // (a first gesture)

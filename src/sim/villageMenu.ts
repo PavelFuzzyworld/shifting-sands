@@ -5,8 +5,9 @@ import { shoutText } from '../content/shout.ts'
 import { logoText } from '../content/logo.ts'
 import { vesselText } from '../content/vessel.ts'
 import { battleText } from '../content/battle.ts'
+import { moneyText } from '../content/money.ts'
 
-export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock' | 'timber' | 'task' | 'deliver' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'takeShip' | 'repair' | 'sleep'
+export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock' | 'timber' | 'task' | 'deliver' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'takeShip' | 'pickUp' | 'sellTimber' | 'repair' | 'sleep'
 export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
@@ -23,6 +24,10 @@ export interface VillageInfo {
   shipped?: number
   /** How many travellers of this village are aboard the player's ship now. */
   aboardHere: number
+  /** Q403: travellers waiting at this village (stepped off here) and the room left in the cargo: the pick-up row shows while any wait. */
+  pickUp?: { n: number; room: number }
+  /** Q405: the village buys a timber load for `price` coins (a load not taken here: `timber.usable`); undefined = no row (the dinghy carries none). */
+  sell?: { price: number }
   /** A traveller is walking ashore now. */
   landing: boolean
   /** Q343: the timber job. `aboard` loads on the ship, `cap` the most it holds, `wanted` villages wait for timber; `asked` this village waits for it. */
@@ -68,8 +73,10 @@ export function villageRows(i: VillageInfo): VillageRow[] {
   return [
     ...(i.dinghy?.takeShip ? [{ id: 'takeShip', label: vesselText('takeShip'), enabled: !i.landing } as VillageRow] : []),
     home,
+    ...(i.pickUp && i.pickUp.n > 0 ? [i.pickUp.room > 0 ? { id: 'pickUp', label: vesselText('pickUp', { n: i.pickUp.n }), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) } : { id: 'pickUp', label: vesselText('pickUp', { n: i.pickUp.n }), enabled: false, note: vesselText('noRoom') }] as VillageRow[] : []),
     timber,
     ...more,
+    ...(i.sell && t.aboard > 0 ? [usable > 0 ? { id: 'sellTimber', label: moneyText('sellTimber', { n: i.sell.price }), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) } : { id: 'sellTimber', label: moneyText('sellNone'), enabled: false, note: shoutText('loadHere') }] as VillageRow[] : []),
     ...(i.hull && !i.dinghy && i.hull.now < i.hull.max ? [{ id: 'repair', label: battleText('repairRow'), enabled: !i.landing, note: battleText('repairNote', { n: i.hull.now, max: i.hull.max }) } as VillageRow] : []),
     ...(i.sleep ? [(i.sleep.ok ? { id: 'sleep', label: sleepText('row'), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) } : { id: 'sleep', label: sleepText('row'), enabled: false, note: sleepText('notTired') }) as VillageRow] : []),
     ...(i.logo && !i.dinghy ? [{ id: 'logo', label: logoText('row'), enabled: true } as VillageRow] : []),

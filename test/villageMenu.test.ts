@@ -22,6 +22,15 @@ describe('village menu rows', () => {
     expect(r[0]).toMatchObject({ label: 'Bringing them home...', enabled: false })
     expect(r.find((x) => x.id === 'undock')).toMatchObject({ enabled: false, note: 'wait for them to land' })
   })
+  it('Q403: Take travellers aboard shows only while travellers wait here; greyed with no room; held while a landing runs', () => {
+    expect(villageRows(base).map((x) => x.id)).not.toContain('pickUp')
+    expect(villageRows({ ...base, pickUp: { n: 0, room: 4 } }).map((x) => x.id)).not.toContain('pickUp')
+    const r = villageRows({ ...base, pickUp: { n: 2, room: 3 } })
+    expect(r.map((x) => x.id).slice(0, 3)).toEqual(['home', 'pickUp', 'timber'])
+    expect(r[1]).toMatchObject({ label: 'Take travellers aboard (2)', enabled: true })
+    expect(villageRows({ ...base, pickUp: { n: 2, room: 0 } })[1]).toMatchObject({ enabled: false, note: 'no room aboard' })
+    expect(villageRows({ ...base, pickUp: { n: 2, room: 3 }, landing: true })[1]).toMatchObject({ enabled: false })
+  })
   it('trade and talk say soon', () => {
     const r = villageRows(base)
     expect(r.find((x) => x.id === 'trade')).toMatchObject({ enabled: false, note: 'soon' }); expect(r.find((x) => x.id === 'talk')).toMatchObject({ enabled: false, note: 'soon' })

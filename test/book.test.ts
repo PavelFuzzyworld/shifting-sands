@@ -9,29 +9,30 @@ import { JOIN_SPOTS } from '../src/sim/stranded.ts'
 const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'ship', timber: 3, timberCap: 8, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 28, ...o })
 
 describe('tab model', () => {
-  it('five tabs in order: Quests, News, Inventory, Personnel, Ship; the last three are display-only', () => {
-    expect(BOOK_TABS).toEqual(['quests', 'news', 'inventory', 'personnel', 'ship'])
-    expect(BOOK_TABS.map(isInfoTab)).toEqual([false, false, true, true, true])
+  it('six tabs in order: Quests, News, Inventory, Personnel, Purse, Ship; the last four are display-only (Q405: Purse)', () => {
+    expect(BOOK_TABS).toEqual(['quests', 'news', 'inventory', 'personnel', 'purse', 'ship'])
+    expect(BOOK_TABS.map(isInfoTab)).toEqual([false, false, true, true, true, true])
   })
   it('switching wraps both ways', () => {
     expect(stepBookTab(0, 1)).toBe(1)
-    expect(stepBookTab(4, 1)).toBe(0)
-    expect(stepBookTab(0, -1)).toBe(4)
+    expect(stepBookTab(5, 1)).toBe(0)
+    expect(stepBookTab(0, -1)).toBe(5)
     expect(stepBookTab(2, -1)).toBe(1)
   })
   it('the selection after a switch is the first enabled row (Close on an information tab)', () => {
-    for (const tab of ['inventory', 'personnel', 'ship'] as const) { const rows = bookInfoRows(tab, info()); expect(rows[firstRowOf(rows)]!.id, tab).toBe('close') }
+    for (const tab of ['inventory', 'personnel', 'purse', 'ship'] as const) { const rows = bookInfoRows(tab, info()); expect(rows[firstRowOf(rows)]!.id, tab).toBe('close') }
   })
 })
 
 describe('information tabs', () => {
   it('Inventory: timber n of cap, travellers aboard, More goods soon (disabled), then Close', () => {
     const rows = bookInfoRows('inventory', info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] }))
-    expect(rows.map((r) => r.id)).toEqual(['timber', 'travellers', 'goods', 'close'])
-    expect(rows[0]!.note).toBe('3 of 8')
-    expect(rows[1]!.note).toBe('1')
+    expect(rows.map((r) => r.id)).toEqual(['coins', 'timber', 'travellers', 'goods', 'close'])
+    expect(rows[0]!.note).toBe('0') // (Q405: the coins first)
+    expect(rows[1]!.note).toBe('3 of 8')
+    expect(rows[2]!.note).toBe('1')
     expect(rows.filter((r) => r.enabled).map((r) => r.id)).toEqual(['close'])
-    expect(bookInfoRows('inventory', info())[1]!.note).toBe('nobody')
+    expect(bookInfoRows('inventory', info())[2]!.note).toBe('nobody')
   })
   it('Personnel: the three crew of the sand ship, the rower of the dinghy, then each traveller with their home village', () => {
     const ship = bookInfoRows('personnel', info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] }), 9)
@@ -48,21 +49,28 @@ describe('information tabs', () => {
   })
   it('Ship: the vessel, the logo names, top speed, room for travellers, the hull (Q376 slice 2: it was a soon row)', () => {
     const rows = bookInfoRows('ship', info({ hull: { now: 12, max: 12 } }))
-    expect(rows.map((r) => r.id)).toEqual(['vessel', 'logo', 'speed', 'room', 'hull', 'close'])
+    expect(rows.map((r) => r.id)).toEqual(['vessel', 'logo', 'speed', 'room', 'work', 'hull', 'close'])
     expect(rows[0]!.note).toBe('Sand ship')
     expect(rows[1]!.note).toBe('Crown, Crimson')
     expect(rows[2]!.note).toBe('28 m/s')
     expect(rows[3]!.note).toBe(String(JOIN_SPOTS.length))
-    expect(rows[4]!.note).toBe('12 of 12')
+    expect(rows[4]!.note).toBe('3') // Working spots (Q403)
+    expect(rows[5]!.note).toBe('12 of 12')
     const dinghy = bookInfoRows('ship', info({ vessel: 'dinghy', topSpeed: 9 }))
     expect(dinghy[0]!.note).toBe('Dinghy')
     expect(dinghy[3]!.note).toBe('none')
+    expect(dinghy[4]!.note).toBe('1')
     expect(travellerRoom('dinghy')).toBe(0)
+    const boat = bookInfoRows('ship', info({ vessel: 'sailboat', topSpeed: 15 }))
+    expect(boat[0]!.note).toBe('Sailboat')
+    expect(boat[3]!.note).toBe('4')
+    expect(boat[4]!.note).toBe('2')
+    expect(travellerRoom('sailboat')).toBe(4)
   })
 })
 
 describe('layout at the four sizes', () => {
-  it('the strip has five equal tabs inside the panel, none overlapping a row, each tappable', () => {
+  it('the strip has six equal tabs inside the panel, none overlapping a row, each tappable', () => {
     const sizes: [number, number, boolean, number][] = [[1280, 720, false, 0], [800, 330, true, 0], [667, 375, true, 47], [844, 390, true, 47]]
     for (const [w, h, touch, ins] of sizes) {
       const t = touch ? touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }, 1) : undefined, safe = t ? menuSafe(t) : undefined
@@ -74,7 +82,7 @@ describe('layout at the four sizes', () => {
         expect(strip.y).toBeGreaterThanOrEqual(lay.y)
         expect(strip.y + strip.h, `${w}x${h}`).toBeLessThanOrEqual(lay.status.y + 0.5) // (above the status line / block)
         const rects = bookTabRects(strip)
-        expect(rects.length).toBe(5)
+        expect(rects.length).toBe(6)
         rects.forEach((r, i) => { expect(bookTabAt(strip, r.x + r.w / 2, r.y + r.h / 2), `${w}x${h} tab ${i}`).toBe(i); expect(r.h).toBeGreaterThanOrEqual(30) })
         expect(bookTabAt(strip, strip.x - 3, strip.y + 5)).toBe(-1)
         for (const r of menuRowRects(lay, rows)) expect(r.y, `${w}x${h}`).toBeGreaterThanOrEqual(strip.y + strip.h)

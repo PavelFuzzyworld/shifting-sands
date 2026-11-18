@@ -186,7 +186,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     expect(src).toMatch(/saveRun\(world\.seed,[^\n]*playerHull\)/)
   })
   it('Reset everything clears the pirates and the saved fight', () => {
-    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearScatter\(seed\)\]\.every\(Boolean\)/)
+    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearScatter\(seed\), clearPurse\(seed\)\]\.every\(Boolean\)/)
   })
   it('a scene with a Standoff of its own keeps the Again screen (the world resolution is for free sailing only)', () => {
     expect(src).toMatch(/if \(again && b\.pirate && !SCENE\)/)
@@ -201,7 +201,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     const wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function repairHull'))
     expect(wake.indexOf('clearFight(')).toBeGreaterThan(-1)
     expect(wake.indexOf('clearFight(')).toBeLessThan(wake.indexOf('saveRunNow()'))
-    expect(src).toMatch(/saveDockProgressNow\(\); savePiratesNow\(\); toast = battleText\('salvaged'/)
+    expect(src).toMatch(/saveDockProgressNow\(\); savePiratesNow\(\); toast = `\$\{battleText\('salvaged'/)
   })
 })
 
@@ -224,7 +224,7 @@ describe('the wiring of the scatter and the scene in main.ts (Q395)', () => {
     expect([...src.matchAll(/\bsaveScatter\(/g)].length).toBe(1)
     expect(src).toMatch(/const saveRescueNow = \(\): void => \{ if \(persistent && world\) \{ saveRescue\([^\n]*saveScatter\(/)
     expect(src).toMatch(/scatter = persistent && world \? loadScatter\(/)
-    expect(src).toMatch(/clearScatter\(seed\)\]\.every\(Boolean\)/)
+    expect(src).toMatch(/clearScatter\(seed\), clearPurse\(seed\)\]\.every\(Boolean\)/)
   })
   it('a loss decides who is scattered when it starts and applies it at the wake (under the black); the Standoff takes the crew aboard', () => {
     const resolve = src.slice(src.indexOf('function startLoss'), src.indexOf('function applyLoss')), wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function stepOutScene'))

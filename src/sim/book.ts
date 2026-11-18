@@ -2,25 +2,26 @@
 // and maybe news. information that the player has available to them on the ship."): the Quests menu as five tabs: Quests (src/sim/quests.ts), News (the event log, src/sim/eventLog.ts),
 // Inventory, Personnel and Ship (this file: display-only rows). Pure: no engine, no DOM; src/main.ts gathers `BookInfo`, src/ui/villageMenu.ts draws the strip, the rows are the hub menu's.
 // Only what exists is listed (Pavel: "go ahead with the tab framework with what exists, maybe disable/skip the missing parts for now"): more goods are a disabled 'soon' row; the hull's health (Q376 slice 2) is a row of the Ship tab.
-import { BOOK_TAB_NAMES, CREW_ROLES, DINGHY_ROLE, bookText, type BookTab } from '../content/book.ts'
+import { BOOK_TAB_NAMES, CAPTAIN_ROLE, CREW_ROLES, DINGHY_ROLE, bookText, type BookTab } from '../content/book.ts'
 import { COLOUR_NAMES, ICON_NAMES } from '../content/logo.ts'
 import { questText } from '../content/quests.ts'
+import { moneyText } from '../content/money.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
 import { PLAYER_CREW } from './crew.ts'
-import { JOIN_SPOTS } from './stranded.ts'
+import { vesselClass, type Vessel } from './vessel.ts'
 
 export type { BookTab }
-export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'inventory', 'personnel', 'ship']
+export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'inventory', 'personnel', 'purse', 'ship']
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
 export const stepBookTab = (i: number, dir: number): number => (((i + dir) % BOOK_TABS.length) + BOOK_TABS.length) % BOOK_TABS.length
 /** Tabs whose rows are display-only (Close is the one row to choose). */
-export const isInfoTab = (tab: BookTab): boolean => tab === 'inventory' || tab === 'personnel' || tab === 'ship'
+export const isInfoTab = (tab: BookTab): boolean => tab === 'inventory' || tab === 'personnel' || tab === 'purse' || tab === 'ship'
 
 /** What the information tabs show, gathered by src/main.ts. */
 export interface BookInfo {
-  vessel: 'dinghy' | 'ship'
+  vessel: Vessel
   timber: number
   timberCap: number
   /** The rescued travellers aboard, in the order they came. */
@@ -33,20 +34,24 @@ export interface BookInfo {
   crew?: readonly { state: 'aboard' | 'missing' | 'waiting'; village?: string }[]
   /** Q395: the travellers scattered by a lost fight and not aboard: stranded (no village) or waiting at `village`. */
   apart?: readonly { name: string; village?: string }[]
+  /** Q405: the coins in the purse and the ledger of what came in, the newest last (src/sim/purse.ts; `village` = the village's name, if the entry has one). */
+  coins?: number
+  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'robbed'; gross: number; kept: number; village?: string }[]
   /** The sand ship's hull points now and when whole (Q376 slice 2: hit in fights, repaired free at any dock). */
   hull?: { now: number; max: number }
 }
 
-/** How many travellers the sand ship has deck room for (the dinghy takes nobody). */
-export const travellerRoom = (vessel: 'dinghy' | 'ship'): number => (vessel === 'ship' ? JOIN_SPOTS.length : 0)
+/** How many travellers the vessel has room for (the dinghy takes nobody; the sailboat 4, the sand ship 8: src/sim/vessel.ts). */
+export const travellerRoom = (vessel: Vessel): number => vesselClass(vessel).cargo
 
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
 const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabled: true })
 
 /** The rows of an information tab (display-only, greyed; then Close). `max` = the most rows the screen has room for besides Close (Personnel lists as many people as fit, then 'and n more'). */
-export function bookInfoRows(tab: 'inventory' | 'personnel' | 'ship', b: BookInfo, max = 6): MenuRow[] {
+export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo, max = 6): MenuRow[] {
   if (tab === 'inventory') {
     return [
+      info('coins', bookText('coins'), moneyText('coinsNote', { n: b.coins ?? 0 })),
       info('timber', bookText('timber'), bookText('timberNote', { n: Math.min(b.timber, b.timberCap), cap: b.timberCap })),
       info('travellers', bookText('travellers'), b.travellers.length ? bookText('travellersNote', { n: b.travellers.length }) : bookText('nobody')),
       info('goods', bookText('goods'), bookText('soon')),
@@ -54,28 +59,36 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'ship', b: BookInf
     ]
   }
   if (tab === 'personnel') {
-    const crew = b.vessel === 'ship' ? PLAYER_CREW.map((_, i) => { const c = b.crew?.[i]; return info(`crew:${i}`, CREW_ROLES[i] ?? '', !c || c.state === 'aboard' ? bookText('you') : c.state === 'missing' ? bookText('missing') : bookText('waitingAt', { village: c.village })) }) : [info('crew:0', DINGHY_ROLE, bookText('you'))]
+    const crew = b.vessel === 'ship' ? PLAYER_CREW.map((_, i) => { const c = b.crew?.[i]; return info(`crew:${i}`, CREW_ROLES[i] ?? '', !c || c.state === 'aboard' ? bookText('you') : c.state === 'missing' ? bookText('missing') : bookText('waitingAt', { village: c.village })) }) : [info('crew:0', b.vessel === 'sailboat' ? CAPTAIN_ROLE : DINGHY_ROLE, bookText('you'))]
     const folk = b.travellers.map((t, i) => info(`traveller:${i}`, t.name, bookText('from', { village: t.village })))
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
     let rows = [...crew, ...folk, ...apart]
     if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMore', { n: rows.length - keep }))] }
     return [...rows, closeRow()]
   }
+  if (tab === 'purse') { // Q405: the coins, then what came in lately (newest first; as many lines as fit, then 'and n more')
+    const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
+    let rows = [info('coins', bookText('coins'), moneyText('coinsNote', { n: b.coins ?? 0 })), ...(lines.length ? lines : [info('empty', moneyText('purseEmpty'))])]
+    if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMoreLines', { n: rows.length - keep }))] }
+    return [...rows, closeRow()]
+  }
   return [
-    info('vessel', bookText('vessel'), bookText(b.vessel === 'ship' ? 'vesselShip' : 'vesselDinghy')),
+    info('vessel', bookText('vessel'), bookText(b.vessel === 'ship' ? 'vesselShip' : b.vessel === 'sailboat' ? 'vesselSailboat' : 'vesselDinghy')),
     info('logo', bookText('logo'), bookText('logoNote', { emblem: ICON_NAMES[b.logo.icon] ?? b.logo.icon, colour: COLOUR_NAMES[b.logo.colour] ?? b.logo.colour })),
     info('speed', bookText('speed'), bookText('speedNote', { speed: Math.round(b.topSpeed) })),
     info('room', bookText('room'), travellerRoom(b.vessel) ? bookText('roomNote', { n: travellerRoom(b.vessel) }) : bookText('roomNone')),
+    info('work', bookText('work'), bookText('workNote', { n: vesselClass(b.vessel).work })),
     ...(b.vessel === 'ship' && b.hull ? [info('hull', bookText('hull'), battleText('hullNote', { n: b.hull.now, max: b.hull.max }))] : []),
     closeRow(),
   ]
 }
 
 /** The status lines over an information tab's rows (touch shows the first). */
-export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'ship', b: BookInfo): string[] {
+export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo): string[] {
   if (tab === 'inventory') return [bookText('inventoryStatus')]
+  if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
   if (tab === 'personnel') return [bookText('personnelStatus', { n: (b.vessel === 'ship' ? PLAYER_CREW.length - (b.crew ?? []).filter((c) => c.state !== 'aboard').length : 1) + b.travellers.length })]
-  return [bookText(b.vessel === 'ship' ? 'shipStatusShip' : 'shipStatusDinghy')]
+  return [bookText(b.vessel === 'ship' ? 'shipStatusShip' : b.vessel === 'sailboat' ? 'shipStatusSailboat' : 'shipStatusDinghy')]
 }
 
 /** The tab strip's rectangles (canvas px) inside `strip` (src/sim/villageMenu.ts MenuLayout.tabs): `n` equal tabs side by side. */

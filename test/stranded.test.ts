@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { inLane, isOpen, getRoutes, laneSegments } from '../src/sim/routes.ts'
-import { JOIN_SPOTS, aboardFor, boardState, boardingPose, decodeRescue, deliverState, emptyRescue, encodeRescue, joinedCrew, landingPose, lostOf, nearestBoardable, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress } from '../src/sim/stranded.ts'
+import { JOIN_SPOTS, aboardFor, stepOffAt, boardState, boardingPose, decodeRescue, deliverState, emptyRescue, encodeRescue, joinedCrew, landingPose, lostOf, nearestBoardable, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress } from '../src/sim/stranded.ts'
 import { berthedAt } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -95,6 +95,29 @@ describe('joined crew and saving', () => {
     const c = joinedCrew(1, [2, 1])
     expect(c.map((m) => m.index)).toEqual([3, 4])
     expect(c[0]).toMatchObject({ bow: JOIN_SPOTS[0]!.bow, side: JOIN_SPOTS[0]!.side })
+  })
+  it('Q403: the village each traveller boarded at is saved with them and read tolerantly; stepOffAt: off at a dock that is neither their home nor where they boarded', () => {
+    const sites = [{ id: 0, home: 2 }, { id: 1, home: 3 }, { id: 2, home: 2 }]
+    const r = decodeRescue(encodeRescue({ aboard: [1, 0], home: [], at: [4, -1] }), 8)
+    expect(r).toEqual({ aboard: [1, 0], home: [], at: [4, -1] })
+    expect(decodeRescue('{"v":2,"aboard":[1,0],"home":[],"at":[7]}', 8).at).toEqual([7, -1]) // (a short list: the rest boarded at a camp)
+    expect(decodeRescue('{"v":2,"aboard":[1,0],"home":[],"at":["x",-5]}', 8).at).toBeUndefined() // (junk: all camp)
+    expect(stepOffAt(sites, [0, 1, 2], [-1, -1, -1], 1)).toEqual([0, 1, 2]) // a village that is nobody's home: everybody steps off
+    expect(stepOffAt(sites, [0, 1, 2], [-1, -1, -1], 2)).toEqual([1]) // village 2 is home to 0 and 2: they stay for Bring home
+    expect(stepOffAt(sites, [0, 1, 2], [1, -1, 1], 1)).toEqual([1]) // 0 and 2 boarded at village 1: they do not step off there again
+    expect(stepOffAt(sites, [], [], 1)).toEqual([])
+    expect(stepOffAt(sites, [9], [-1], 1)).toEqual([]) // an unknown site
+  })
+  it('Q403: the boarding offer and the deck spots follow the vessel (room, spots)', () => {
+    const near = [{ id: 0, x: 0, z: 0 }]
+    const ship = { x: 0, z: 0, vx: 0, vz: 0 }
+    expect(stepBoarding(undefined, true, ship, 1 / 60, [1, 2, 3, 4], near, 4).state).toBeUndefined() // a full sailboat takes nobody
+    expect(stepBoarding(undefined, true, ship, 1 / 60, [1, 2, 3], near, 4).state).toBeDefined()
+    expect(stepBoarding(undefined, true, ship, 1 / 60, [1, 2, 3, 4], near).state).toBeDefined() // (the sand ship still has room: default JOIN_SPOTS)
+    const spots = [{ bow: 1, side: 2, up: 3, yaw: 0, pose: 'sit' as const }]
+    const crew = joinedCrew(1, [0, 1], spots)
+    expect(crew).toHaveLength(1)
+    expect(crew[0]).toMatchObject({ bow: 1, side: 2, up: 3, pose: 'sit' })
   })
   it('decodeRescue round trips v2, migrates v1 (all aboard) and survives junk', () => {
     expect(decodeRescue(encodeRescue({ aboard: [3, 0], home: [5] }), 8)).toEqual({ aboard: [3, 0], home: [5] })

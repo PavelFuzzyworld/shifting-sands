@@ -108,9 +108,9 @@ export function nearby(h: ColliderHash, x: number, z: number, r: number): Collid
 export const buried = (o: Collider, groundOf: ((x: number, z: number) => number) | undefined, x: number, z: number): boolean =>
   groundOf !== undefined && o.top !== undefined && groundOf(x, z) > o.top + TUNING.collision.buriedMargin
 
-/** The player's hull circles (offsets along the heading, radius): the sand ship's three (TUNING.collision), or the dinghy's one (Q374, TUNING.dinghy). */
-export const hullOf = (s: { dinghy?: boolean }): { radius: number; offs: readonly number[] } =>
-  s.dinghy ? { radius: TUNING.dinghy.radius, offs: [0] } : { radius: TUNING.collision.hullRadius, offs: [TUNING.collision.hullSpacing, 0, -TUNING.collision.hullSpacing] }
+/** The player's hull circles (offsets along the heading, radius): the sand ship's three (TUNING.collision), the dinghy's one (Q374, TUNING.dinghy) or the sailboat's two (Q403, TUNING.sailboat). */
+export const hullOf = (s: { dinghy?: boolean; sailboat?: boolean }): { radius: number; offs: readonly number[] } =>
+  s.dinghy ? { radius: TUNING.dinghy.radius, offs: [0] } : s.sailboat ? { radius: TUNING.sailboat.radius, offs: TUNING.sailboat.circles } : { radius: TUNING.collision.hullRadius, offs: [TUNING.collision.hullSpacing, 0, -TUNING.collision.hullSpacing] }
 
 /** The centres of the ship's hull circles in the world (bow, middle, stern; the dinghy: its one). */
 export function hullCentres(s: ShipState): [number, number][] {

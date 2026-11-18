@@ -58,6 +58,11 @@ describe('the pirate sighting entry (Q376 slice 2)', () => {
 })
 
 describe('the scatter entries (Q395)', () => {
+  it('Q403: "stepped off" is a kind of its own that saves, loads and reads right', () => {
+    const log: LogEvent[] = [{ kind: 'steppedOff', v: 2, n: 3 }]
+    expect(decodeEventLog(encodeEventLog(log), 5)).toEqual(log)
+    expect(eventLine(log[0]!, ['A', 'B', 'Cobalt'])).toBe('Stepped off at Cobalt: 3')
+  })
   it('"scattered" and "crew back" are kinds of their own that save, load and read right', () => {
     const log: LogEvent[] = [{ kind: 'scattered', v: 1, n: 2, of: 3 }, { kind: 'crewBack', v: 2 }]
     expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)

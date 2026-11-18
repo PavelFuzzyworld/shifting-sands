@@ -107,7 +107,7 @@ const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 const headingOf = (dx: number, dz: number): number => Math.atan2(-dx, -dz)
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
 /** The order hulls are saved in (the saved number is an index into this list: append new kinds at the END, never reorder; a test pins it). */
-export const HULL_KINDS: readonly HullKind[] = ['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost', 'canoe', 'pirateMedium', 'pirateSmall']
+export const HULL_KINDS: readonly HullKind[] = ['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost', 'canoe', 'pirateMedium', 'pirateSmall', 'sailboat']
 /** The ship's hull entry (model, speed, circles ...). */
 export const hullOf = (t: { hull: HullKind }): Hull => HULLS[t.hull]
 /** How far the hull's circles reach from the ship's middle (m). */
@@ -687,7 +687,7 @@ export function decodeTraffic(text: string | null, key: string, routes: readonly
       const [route, leg, along, x, z, heading, speed, beh, timer, hullIx] = e as number[]
       const r = routes[route!]
       if (!r || (leg !== 0 && leg !== 1) || !BEHAVIOURS[beh!] || !HULL_KINDS[hullIx!]) return undefined
-      if ((HULLS[HULL_KINDS[hullIx!]!].role === 'liner') !== (r.kind === 'liner') || HULLS[HULL_KINDS[hullIx!]!].role === 'skiff' || HULLS[HULL_KINDS[hullIx!]!].role === 'ghost' || HULLS[HULL_KINDS[hullIx!]!].role === 'pirate') return undefined // a hull that does not belong on this route: a changed table or a corrupt save
+      if ((HULLS[HULL_KINDS[hullIx!]!].role === 'liner') !== (r.kind === 'liner') || HULLS[HULL_KINDS[hullIx!]!].role === 'skiff' || HULLS[HULL_KINDS[hullIx!]!].role === 'ghost' || HULLS[HULL_KINDS[hullIx!]!].role === 'pirate' || HULLS[HULL_KINDS[hullIx!]!].role === 'player') return undefined // a hull that does not belong on this route: a changed table or a corrupt save
       const t = make(id, route!, leg === 0 ? 'out' : 'back', clamp(along!, 0, legOf(r, leg === 0 ? 'out' : 'back').length), r, HULL_KINDS[hullIx!]!)
       t.x = x!; t.z = z!; t.heading = t.chosen = heading!; t.speed = speed!; t.timer = timer!
       const [fx, fz] = forward(t.heading)
