@@ -2,6 +2,7 @@
 // `{village}`, `{other}`, `{n}` and `{of}` are filled by `eventText`. No times: the log has none (no quest is time-limited).
 // Keep each line short (about 30 characters with a long village name): on a 667 px wide phone the log page has two columns of rows.
 import type { EventKind } from '../sim/eventLog.ts'
+import { withCoin } from './money.ts'
 
 export type EventPageTextId = 'title' | 'status' | 'statusEmpty' | 'empty' | 'older' | 'newer'
 
@@ -18,7 +19,7 @@ export const EVENT_TEXT: Record<EventKind, string> = {
   scattered: 'Scattered: {n} picked up, {of} lost',
   crewBack: 'Crew back aboard at {village}',
   steppedOff: 'Stepped off at {village}: {n}',
-  timberSold: 'Timber sold at {village}: {n} coins',
+  timberSold: 'Timber sold at {village}: +{n} {coin}',
 }
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
@@ -31,6 +32,6 @@ export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
 }
 
 const fill = (s: string, v: { village?: string; other?: string; n?: number; of?: number }): string =>
-  s.replace('{village}', v.village ?? 'a village').replace('{other}', v.other ?? 'a village').replace('{n}', String(v.n ?? 0)).replace('{of}', String(v.of ?? 0))
+  withCoin(s).replace('{village}', v.village ?? 'a village').replace('{other}', v.other ?? 'a village').replace('{n}', String(v.n ?? 0)).replace('{of}', String(v.of ?? 0))
 export const eventText = (id: EventKind, v: { village?: string; other?: string; n?: number; of?: number } = {}): string => fill(EVENT_TEXT[id], v)
 export const eventPageText = (id: EventPageTextId, v: { n?: number; of?: number } = {}): string => fill(EVENT_PAGE_TEXT[id], v)

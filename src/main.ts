@@ -94,6 +94,8 @@ import { LEGEND_TOAST } from './content/legend.ts'
 import { legendPanel, nextLegendStep, resolveLegend, type LegendPage, type LegendPanel } from './sim/mapLegend.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
+import { drawUiText } from './ui/kit.ts'
+import { extendNewest, messageLines, newMessageLog, pushMessage, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
 import { fitSize, fitText, hudLayout, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
@@ -165,7 +167,7 @@ import { battleText } from './content/battle.ts'
 import { CREW_ROLES } from './content/book.ts'
 import { clearPurse, loadPurse, savePurse, clearFight, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
 import { earn, emptyPurse, loseCoins, type IncomeKind, type Purse } from './sim/purse.ts'
-import { moneyText } from './content/money.ts'
+import { COIN, moneyText } from './content/money.ts'
 import { applyScatter, crewAboard, crewIndexOf, crewSites, emptyScatter, isCrewSite, scatterPeople, strayedSite, waitingAt, type ScatterResult, type ScatterState } from './sim/scatter.ts'
 import { LOSS_DARK_BEATS, beatAlpha, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats, type OutScene, type SceneSkip } from './sim/outcomeScene.ts'
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
@@ -436,20 +438,19 @@ const saveDockProgressNow = (): boolean => UTOPIA || saveDockProgress(BASE_SEED,
 let dockProgLoaded: number | undefined
 /** Q338 dev route (debug mode): build the next dock of the village nearest the ship, or switch the perfect world on / off; the world is rebuilt round the ship (it stays where it is). */
 function devDocks(kind: 'build' | 'perfect'): void {
-  if (SCENE || !world) { toast = 'Docks: free sailing only'; toastT = 2; return }
+  if (SCENE || !world) { notify('Docks: free sailing only', 2); return }
   if (kind === 'perfect') dockProg.perfect = !dockProg.perfect
   else {
     let vi = 0, best = Infinity
     world.villages.forEach((w, i) => { const d = Math.hypot(w.village.cx - sim.x, w.village.cz - sim.z); if (d < best) { best = d; vi = i } })
     const w = world.villages[vi]!
-    if (dockProg.perfect) { toast = 'Perfect world is on (R3 / J switches it off)'; toastT = 2.5; return }
-    if (!buildDock(dockProg, vi, w.village.dockMax)) { toast = `${w.name} has all its docks (${w.village.dockMax})`; toastT = 2.5; return }
+    if (dockProg.perfect) { notify('Perfect world is on (R3 / J switches it off)', 2.5); return }
+    if (!buildDock(dockProg, vi, w.village.dockMax)) { notify(`${w.name} has all its docks (${w.village.dockMax})`, 2.5); return }
     dockProg.tasks = dockProg.tasks.filter((k) => k !== vi) // (a village waiting for timber has its dock now: the job is over)
-    toast = `${w.name}: dock ${dockProg.built[vi]} of ${w.village.dockMax} built (debug)`
+    notify(`${w.name}: dock ${dockProg.built[vi]} of ${w.village.dockMax} built (debug)`, 2.5)
   }
-  if (!saveDockProgressNow()) toast = 'Docks changed for now, but could not be saved'
-  else if (kind === 'perfect') toast = dockProg.perfect ? 'Perfect world: every dock built (debug)' : 'Docks: story progress (debug)'
-  toastT = 2.5
+  if (!saveDockProgressNow()) notify('Docks changed for now, but could not be saved', 2.5)
+  else if (kind === 'perfect') notify(dockProg.perfect ? 'Perfect world: every dock built (debug)' : 'Docks: story progress (debug)', 2.5)
   setVillage(undefined)
 }
 function setVillage(sc: Scene | undefined, buildSets = true): void {
@@ -673,7 +674,7 @@ function updatePirates(dt: number): void {
     world.villages.forEach((v, i) => { const d = Math.hypot(v.village.cx - q.x, v.village.cz - q.z); if (d < bd) { bd = d; vi = i } })
     const e: LogEvent = { kind: 'pirateSighted', v: vi }
     addEvent(e)
-    toast = sightedToast = eventLine(e, world.villages.map((v) => v.name)); toastT = 4
+    notify(sightedToast = eventLine(e, world.villages.map((v) => v.name)), 4)
   }
   if (dt > 0 && canFight()) { const t = standoffTrigger(pirates, sim); if (t) beginEncounter(t, false) } // (a stalker within 35 m)
 }
@@ -749,7 +750,7 @@ function nearestFoundVillage(): number {
 }
 function crewBackAboard(idx: number, vi: number): void {
   addEvent({ kind: 'crewBack', v: vi })
-  toast = `${crewName(idx)} is back aboard`; toastT = 3.5
+  notify(`${crewName(idx)} is back aboard`, 3.5)
 }
 /** Q395 / Q403: at a dock (the village menu is up): the travellers aboard whose home is not this village and who did not come aboard here step off and wait here (src/sim/stranded.ts stepOffAt: they ride in the cargo only until the next dock that is not their own); the crew waiting here come back aboard. Travellers waiting here come aboard again by the menu's "Take travellers aboard" row (pickUpHere). */
 function rejoinAtDock(vi: number): void {
@@ -761,7 +762,7 @@ function rejoinAtDock(vi: number): void {
       applyRescue({ aboard: rescued, home: homeList })
       saveRescueNow()
       addEvent({ kind: 'steppedOff', v: vi, n: off.length })
-      toast = off.length === 1 ? vesselText('steppedOff', { name: travellerName(off[0]!), village: world.villages[vi]!.name }) : vesselText('steppedOffMany', { n: off.length, village: world.villages[vi]!.name }); toastT = 3.5
+      notify(off.length === 1 ? vesselText('steppedOff', { name: travellerName(off[0]!), village: world.villages[vi]!.name }) : vesselText('steppedOffMany', { n: off.length, village: world.villages[vi]!.name }), 3.5)
       rumblePulse(0.2, 0.3, 90)
       dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) // (the Take travellers aboard row appears above: keep the selection in range)
     }
@@ -784,7 +785,7 @@ function pickUpHere(vi: number): void {
   for (const id of take) { rescued.push(id); rescuedAt.set(id, vi); const st = strandedList[id]; if (st) addEvent({ kind: 'boarded', v: st.home }) }
   applyRescue({ aboard: rescued, home: homeList })
   saveRescueNow()
-  toast = take.length === 1 ? vesselText('tookAboard', { name: travellerName(take[0]!) }) : vesselText('tookAboardMany', { n: take.length }); toastT = 3
+  notify(take.length === 1 ? vesselText('tookAboard', { name: travellerName(take[0]!) }) : vesselText('tookAboardMany', { n: take.length }), 3)
   rumblePulse(0.3, 0.5, 120)
   dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1))
 }
@@ -796,7 +797,7 @@ function updateStranded(interact: boolean): void {
   if (!strandedList.length && !scatter.crewOut.length) return
   if (vesselCls().cargo === 0) { // Q374: the dinghy takes nobody aboard (no offer, no rescue): near a camp it says why, now and then
     dinghyNoteT = Math.max(0, dinghyNoteT - 1 / 60)
-    if (dinghyNoteT <= 0 && stepBoarding(undefined, false, sim, 1 / 60, rescued, campList).hint) { toast = vesselText('tooSmallBoard'); toastT = 3; dinghyNoteT = 12 }
+    if (dinghyNoteT <= 0 && stepBoarding(undefined, false, sim, 1 / 60, rescued, campList).hint) { notify(vesselText('tooSmallBoard'), 3); dinghyNoteT = 12 }
     return
   }
   const r = stepBoarding(boarding, interact, sim, 1 / 60, rescued, campList, vesselCls().cargo)
@@ -819,10 +820,9 @@ function updateStranded(interact: boolean): void {
       if (scatter.strays.some((x) => x.id === e.id)) { scatter = { ...scatter, strays: scatter.strays.filter((x) => x.id !== e.id) }; applyRescue({ aboard: rescued, home: homeList }) } // (Q395: found again)
       saveRescueNow()
       { const st = strandedList[e.id]; if (st) addEvent({ kind: 'boarded', v: st.home }) } // (Q354)
-      toast = rescued.length + homeList.length >= strandedList.length ? 'Every stranded traveller is aboard' : `Traveller rescued: crew of ${aboardCrew().length + rescued.length}`
-      toastT = 3.5
+      notify(rescued.length + homeList.length >= strandedList.length ? 'Every stranded traveller is aboard' : `Traveller rescued: crew of ${aboardCrew().length + rescued.length}`, 3.5)
       rumblePulse(0.3, 0.5, 120)
-    } else if (e.type === 'cancelled') { toast = 'Too fast: they stayed behind'; toastT = 2.5; if (vig?.kind === 'board') endVig() }
+    } else if (e.type === 'cancelled') { notify('Too fast: they stayed behind', 2.5); if (vig?.kind === 'board') endVig() }
   }
   if (!world) return
   const vi = landing ? landing.vi : menuLanding ? dock.vi : homecomingVillage()
@@ -843,14 +843,13 @@ function updateStranded(interact: boolean): void {
       const p = villageProgress(world.seed, vi, { home: homeList }), name = world.villages[vi]!.name
       addEvent({ kind: 'home', v: vi, n: p.home, of: p.lost }) // (Q354)
       if (p.restored) addEvent({ kind: 'restored', v: vi })
-      toast = `${p.restored ? `${name} is whole again: trading resumes` : `Traveller is home: ${name} ${p.home}/${p.lost}`}  ${earnCoins('bounty', TUNING.money.bounty, vi).text}` // (Q405: the village's reward)
-      toastT = 4
+      notify(`${p.restored ? `${name} is whole again: trading resumes` : `Traveller is home: ${name} ${p.home}/${p.lost}`}  ${earnCoins('bounty', TUNING.money.bounty, vi).text}`, 4) // (Q405: the village's reward)
       { const v = world.villages[vi]!.village, sv = agents.villages[vi] // Q347: villagers come out to meet them, fireworks over the village (a big show when everyone is home: trading resumes)
         if (sv) callOut(sv, { v, people: agentPeople[vi] ?? [] }, 'pierEnd', 4, 25)
         fireworksAt(vi, p.restored)
         if (p.restored && vig?.kind === 'home') { vig.lines.push({ at: vig.t + 0.1, text: sceneText('restoredSay', { speaker: speakerLabel(vi, 'mayor'), village: name }) }); vig.length = Math.min(TUNING.cine.max, Math.max(vig.length, vig.t + 3)) } }
       rumblePulse(0.3, 0.5, 120)
-    } else if (e.type === 'cancelled') { toast = 'Too fast: they stayed aboard'; toastT = 2.5; if (vig?.kind === 'home') endVig() }
+    } else if (e.type === 'cancelled') { notify('Too fast: they stayed aboard', 2.5); if (vig?.kind === 'home') endVig() }
   }
 }
 /** The found villages, for the dock offer (Q302). */
@@ -930,9 +929,9 @@ function updateQueueCamera(): void {
 }
 function onDockEvent(e: DockEvent): void {
   switch (e.type) {
-    case 'planFail': toast = dockText('noPath'); toastT = 3; break
+    case 'planFail': notify(dockText('noPath'), 3); break
     case 'queueStart': queueCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; releaseAll(touch); break // Q365: in line (the player's own camera is kept for after the undocking)
-    case 'queueGiveUp': toast = dockText('lineGiveUp'); toastT = 3; if (queueCam) { cam.distance = queueCam.distance; cam.pitch = queueCam.pitch } queueCam = undefined; break
+    case 'queueGiveUp': notify(dockText('lineGiveUp'), 3); if (queueCam) { cam.distance = queueCam.distance; cam.pitch = queueCam.pitch } queueCam = undefined; break
     case 'dockStart': dockCam = queueCam ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; queueCam = undefined; dockLife = 0; releaseAll(touch)
       if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } // (the scene shows only its last TUNING.cine.last: the ship jumps there under a camera cut, a declared relocation)
       break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
@@ -966,7 +965,7 @@ function takeShip(): void {
   applyVessel()
   if (dockCam) dockCam.distance = vesselCamDistance() // (undocking puts the player's own pole back: the boat's)
   dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.id === 'undock'))
-  toast = vesselText('tookShip'); toastT = 3
+  notify(vesselText('tookShip'), 3)
   rumblePulse(0.2, 0.3, 90)
 }
 /** Q343: opens the shout form of the village menu: the ship heaves to where it is (a dock frame of its own pose, slot -1) and the menu shows the timber job. */
@@ -995,8 +994,8 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
   const w = world?.villages[dock.vi]
   if (!w || SCENE) return
   const name = w.name
-  if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { addEvent({ kind: 'timberTask', v: dock.vi }); toast = shoutText(dock.slot < 0 ? 'accepted' : 'acceptedMore', { village: name }); toastT = 3.5; activateQuest(`timber:${dock.vi}|`, toast) } }
-  else if (row === 'timber') { const want = timberCount({ aboard: dockProg.timber, cap: TIMBER_CAP }, timberPick); let n = 0; while (n < want && loadTimber(dockProg, dock.vi)) n++; if (n > 0) { addEvent({ kind: 'timberLoaded', v: dock.vi, n: dockProg.timber }); toast = shoutText('loaded', { n: dockProg.timber }); toastT = 2.5; timberPick = 1; timberScene(n) } } // (Q382: as many loads as the row says, one log each in the scene)
+  if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { addEvent({ kind: 'timberTask', v: dock.vi }); const said = shoutText(dock.slot < 0 ? 'accepted' : 'acceptedMore', { village: name }); notify(said, 3.5); activateQuest(`timber:${dock.vi}|`, said) } }
+  else if (row === 'timber') { const want = timberCount({ aboard: dockProg.timber, cap: TIMBER_CAP }, timberPick); let n = 0; while (n < want && loadTimber(dockProg, dock.vi)) n++; if (n > 0) { addEvent({ kind: 'timberLoaded', v: dock.vi, n: dockProg.timber }); notify(shoutText('loaded', { n: dockProg.timber }), 2.5); timberPick = 1; timberScene(n) } } // (Q382: as many loads as the row says, one log each in the scene)
   else {
     const vi = dock.vi, slot = w.village.docks.length, before = new Set(w.village.placements.map(pieceKey)), sp = speakerViewNow(), wasDormant = dormantRoutesNow()
     if (!deliverTimber(dockProg, vi, w.village.dockMax)) return
@@ -1020,8 +1019,8 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
       buildCam = own ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
       sim.vx = sim.vz = 0
       releaseAll(touch)
-      toast = paid.text; toastT = 3 // (the coins over the build scene's top bar)
-    } else { toast = `${shoutText('built', { village: name })} ${paid.text}`; toastT = 4 }
+      notify(paid.text, 3) // (the coins over the build scene's top bar)
+    } else { notify(`${shoutText('built', { village: name })} ${paid.text}`, 4) }
     return
   }
   saveDockProgressNow()
@@ -1176,7 +1175,7 @@ function stepBuild(skip: boolean): void {
   if (typeof plan !== 'string') { onDockEvent(startDocking(dock, b.vi, b.slot, plan, 0)); dock.bars = b.bars }
   else { // no clear way from here: put the ship at the dock (a declared relocation)
     const f = dockFrame(v, b.vi, b.slot)
-    if (!f) { toast = shoutText('built', { village: world?.villages[b.vi]?.name }); toastT = 4; dockCam = own; restoreCamera(); return }
+    if (!f) { notify(shoutText('built', { village: world?.villages[b.vi]?.name }), 4); dockCam = own; restoreCamera(); return }
     jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); cam.snap()
     onDockEvent({ type: 'docked', vi: b.vi, slot: b.slot })
   }
@@ -1202,14 +1201,14 @@ function restoreCamera(): void { if (dockCam) { cam.distance = dockCam.distance;
 /** What the game does with the train flow's events (toasts, the camera, the jump watch). */
 function onTrainEvent(e: TrainDockEvent): void {
   switch (e.type) {
-    case 'planFail': toast = trainText('noRoom'); toastT = 3; break
+    case 'planFail': notify(trainText('noRoom'), 3); break
     case 'approachStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); if (e.jumped) { jumpWatch.respawn('player'); sim.x = e.jumped.x; sim.z = e.jumped.z; sim.heading = e.jumped.heading; cam.snap() } break // (jumped: only the last TUNING.cine.last seconds are shown: the ship jumps there now under a camera cut, a declared relocation)
     case 'locked': rumblePulse(0.2, 0.3, 90); break
     case 'row': if (e.row === 'repair') repairHull(); break // Q376 slice 2: the train menu's Repair row works on the ship's hull
     case 'undockStart': dockLife = 0; break
     case 'skipped': jumpWatch.respawn('player'); cam.snap(); break // a declared relocation
     case 'undocked': sim.vx = e.vx; sim.vz = e.vz; restoreCamera(); break
-    case 'aborted': sim.vx = e.vx; sim.vz = e.vz; restoreCamera(); toast = trainText('aborted'); toastT = 3; break // (the train pulled away: the ship is free where it is)
+    case 'aborted': sim.vx = e.vx; sim.vz = e.vz; restoreCamera(); notify(trainText('aborted'), 3); break // (the train pulled away: the ship is free where it is)
     default: break
   }
 }
@@ -1325,7 +1324,7 @@ function openWorldBattle(p: Pirate, stage: Stage, from: { x: number; z: number; 
   battle = { turnFrom, run: newRun(saved ? saved.battle.seed : battleSeedOf(SEED, p), p.hull, saved?.battle, playerHull, aboardCrew().length), kind: p.hull, hits: [], layout: battleLayoutNow(), own: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, pv: undefined, pirate: p, stage, intro: from ? TUNING.pirates.glide : 0, resolving: false }
   if (from) battleView.glide(0)
   freeze.battle = true
-  toastT = 0 // (the Standoff's top bar speaks for itself: no old toast over it)
+  clearMessages() // (the Standoff's top bar speaks for itself: no old toast over it)
   stopRumble()
   saveFightNow()
   if (!saved) savePiratesNow() // (review: the band's fight counter is saved with the fight, so a reload cannot give its next fight the same dice)
@@ -1359,7 +1358,7 @@ function resolveBattle(choice?: Choice): void {
   playerHull = hullAfter(run.s)
   let took = 0
   if (st.pirate === 'robbed') { while (took < st.gain && loadTimber(dockProg, -1)) took++; if (took > 0) saveDockProgressNow() }
-  if (st.pirate === 'robbed' && took > 0) { toast = earnCoins('loot', TUNING.money.loot).text; toastT = 4 } // (Q405: the strongbox goes with the cargo)
+  if (st.pirate === 'robbed' && took > 0) { notify(earnCoins('loot', TUNING.money.loot).text, 4) } // (Q405: the strongbox goes with the cargo)
   if (st.pirate === 'robbed' && took === 0) p.cargo = true // (review: a full hold took nothing, so the band keeps its cargo for a later surrender)
   savePiratesNow() // (with the timber just saved: a reload cannot undo the fight and take the loot twice)
   if (st.wake) { startLoss(); return } // (the world changes under the black; the fight stays saved until wakeUp, so a reload during the scene meets the loss again)
@@ -1367,7 +1366,7 @@ function resolveBattle(choice?: Choice): void {
   endBattle()
   saveRunNow()
   const kind = sceneKindOf(st.pirate, ending, choice, took > 0) // Q395: the scene that says what happened (the controls are the scene's until it ends)
-  if (kind) { outScene = { s: newOutScene(winBeats(kind, took)) }; toastT = 0; stopRumble() }
+  if (kind) { outScene = { s: newOutScene(winBeats(kind, took)) }; clearMessages(); stopRumble() }
 }
 /** The village the player wakes at after a loss (the last found one with a dock, else home). */
 const wakeVillageNow = (): number => (world ? wakeVillage(discovery.found, (i) => world!.villages[i]?.village.docks.length ?? 0) : 0)
@@ -1418,7 +1417,7 @@ function stepOutScene(act: Actions): void {
   if (!skip && tap) { const r = outcomeSkipRect(mainCanvasSize.x, touchDom?.layout().scale ?? 1); skip = touch && tap.x >= r.x && tap.x <= r.x + r.w && tap.y >= r.y && tap.y <= r.y + r.h ? 'all' : 'beat' }
   if (skip) uiPlay('select')
   const r = stepOutcome(o.s, 1 / 60, skip)
-  toastT = 0 // (the scene says it all)
+  clearMessages() // (the scene says it all)
   if (r.wake) wakeUp()
   if (r.done) { outScene = undefined; blackout = undefined }
 }
@@ -1432,14 +1431,14 @@ function sleepNow(): void {
   dayTime = sleepTarget; sleepTarget = undefined
   daylight = applyDaylight(dayTime, true, currentDust(), camDistNow())
   if (blackout) blackout.done = true
-  toast = sleepText('woke', { village: world?.villages[dock.vi]?.name }); toastT = 4
+  notify(sleepText('woke', { village: world?.villages[dock.vi]?.name }), 4)
   saveRunNow()
 }
 /** Free at any dock: the hull is whole again. */
 function repairHull(): void {
   if (!needsRepair(playerHull)) return
   playerHull = hullMax()
-  toast = battleText('repaired'); toastT = 2.5
+  notify(battleText('repaired'), 2.5)
   uiPlay('select')
   saveRunNow()
 }
@@ -1477,13 +1476,13 @@ function stepBattle(act: Actions): void {
   } else if (run.phase === 'show') skip = act.battle.skip || pick === 'skip'
   else if (b.pirate && !SCENE) { // (the world's Standoff is over: Continue, or for a surrender Take their cargo / Let them go)
     run.ending = endingOf(run.s.over!, b.pirate.cargo)
-    if (!b.outcomeShown) { b.outcomeShown = true; toastT = 0 } // (the outcome in the top bar, not an old toast)
+    if (!b.outcomeShown) { b.outcomeShown = true; clearMessages() } // (the outcome in the top bar, not an old toast)
     const loot = run.ending === 'loot', hit = pick === 'again' ? 'again' : typeof pick === 'object' && (pick.kind === 'yes' || pick.kind === 'no') ? pick.kind : undefined
     const got = hit ? pickOutcomeUi(run.ui, loot, hit) : stepOutcomeUi(run.ui, loot, { action: act.battle.action, select: act.battle.select, back: act.battle.back }) // (Q395: the D-pad moves between the two buttons, Cross chooses and a second Cross does it, Circle steps back and otherwise does nothing)
     if (got !== 'none') { again = true; choice = got === 'no' ? 'letgo' : loot ? 'take' : undefined }
   } else again = act.battle.select || pick === 'again'
-  if (res.kind === 'refused') { const r = canAct(run.s, res.action === 'fire' ? { kind: 'fire', part: run.ui.part } : { kind: res.action as Exclude<MenuAction, 'endTurn'> }); if (!r.ok) { toast = reasonText(r.reason); toastT = 2.5 } uiPlay('back') }
-  else if (res.kind === 'do') { const r = playerAct(run, res.action); if (r.ok) { uiPlay('select'); saveFightNow() } else { toast = reasonText(r.reason); toastT = 2.5; uiPlay('back') } }
+  if (res.kind === 'refused') { const r = canAct(run.s, res.action === 'fire' ? { kind: 'fire', part: run.ui.part } : { kind: res.action as Exclude<MenuAction, 'endTurn'> }); if (!r.ok) { notify(reasonText(r.reason), 2.5) } uiPlay('back') }
+  else if (res.kind === 'do') { const r = playerAct(run, res.action); if (r.ok) { uiPlay('select'); saveFightNow() } else { notify(reasonText(r.reason), 2.5); uiPlay('back') } }
   else if (res.kind === 'endTurn') { playerEnd(run); uiPlay('select'); saveFightNow() }
   else if (`${run.ui.part}|${run.ui.action}|${run.ui.confirm}|${run.ui.armed}` !== before) uiPlay(run.ui.armed ? 'select' : 'move')
   if (again && b.pirate && !SCENE) { uiPlay('select'); resolveBattle(choice); return }
@@ -1582,7 +1581,8 @@ function checkQuestWaypoint(key: string): void {
   if (next?.target) setWaypointNow({ ...setWaypoint(null, next.target.x, next.target.z).wp!, quest: questKey(next) })
   else setWaypointNow(null)
   const own = next?.target ? questText('toastMoved', { village: next.village }) : questText('toastDone'), tail = next?.target ? questText('toastMovedTail', { village: next.village }) : questText('toastDoneTail')
-  if (toastT > 0.3) { toast = `${toast}${tail}`; toastT = Math.max(toastT, 3) } else { toast = own; toastT = 3 }
+  const nm = msgs.list[msgs.list.length - 1]
+  if (nm && nm.age < nm.hold - 0.3) msgs = extendNewest(msgs, `${nm.text}${tail}`, Infinity); else notify(own, 3) // (joined to the event message showing now)
 }
 /** A quest row chosen: Close closes; a quest sets the waypoint on its target (again on the same one: removes it, src/sim/waypoint.ts) and closes the menu. */
 /** Q381 (Pavel, 2026-11-17: "when a quest is taken on, and it provides a destination ... mark that quest as active (thereby adding the marker to the board) and pop-up a little hint to tell the player that their next quest comes with a destination, and they can see quest info by pressing BUTTON"):
@@ -1594,14 +1594,16 @@ function activateQuest(prefix: string, before = ''): void {
   if (!wp) return
   setWaypointNow({ ...wp, quest: questKey(r) })
   const fam = currentPadFamily(), button = touchWidgets() ? 'QUEST' : devices.last === 'pad' && fam ? padButtonName('r1', fam) : 'Q'
-  toast = `${before ? `${before}. ` : ''}${questText('toastActive', { village: r.village, button })}`; toastT = 7 // (after the job's own confirmation, in the same toast)
+  const text = `${before ? `${before}. ` : ''}${questText('toastActive', { village: r.village, button })}`
+  if (before && msgs.list[msgs.list.length - 1]?.text === before) msgs = extendNewest(msgs, text, Infinity) // (after the job's own confirmation, in the same line)
+  else notify(text, 7)
 }
 function chooseQuest(r: QuestRow): void {
   if (r.kind === 'close' || !r.target) { closeQuests(); uiPlay('back'); return }
   const key = questKey(r), mine = waypoint?.quest === key || (!!waypoint && !waypoint.quest && Math.hypot(waypoint.x - r.target.x, waypoint.z - r.target.z) <= WAYPOINT_REMOVE_R) // (this quest's own waypoint, or a map waypoint on its spot: choosing it again removes it; another quest's waypoint at the same place is taken over)
   const wp = mine ? null : setWaypoint(null, r.target.x, r.target.z).wp
   setWaypointNow(wp ? { ...wp, quest: key } : null) // (Q353: the waypoint remembers its quest step and clears itself when the step is done)
-  toast = mine ? questText('toastRemoved') : questText('toastSet', { village: r.village }); toastT = 3
+  notify(mine ? questText('toastRemoved') : questText('toastSet', { village: r.village }), 3)
   uiPlay('select')
   closeQuests()
 }
@@ -1714,7 +1716,7 @@ function startNewGame(): void {
 }
 /** A main menu row chosen: Resume plays on, New game starts over, Free roam and Race are not built yet (they unlock after the story, Q340). */
 function chooseTitleRow(id: TitleRowId): void {
-  if (id === 'freeRoam' || id === 'race') { toast = TITLE_TEXT.comingSoon; toastT = 2.5; uiPlay('back'); return }
+  if (id === 'freeRoam' || id === 'race') { notify(TITLE_TEXT.comingSoon, 2.5); uiPlay('back'); return }
   uiPlay('select')
   if (id === 'utopia') { const u = new URL(location.href); u.searchParams.set('utopia', ''); u.searchParams.set('vessel', 'ship'); u.searchParams.set('notitle', ''); location.assign(u.toString()); return } // (Q378: a local run only; the title stays up, so nothing is saved on the way out)
   if (id === 'new') startNewGame(); else leaveTitle()
@@ -2240,9 +2242,13 @@ function updateChunks(): void {
   }
 }
 
-let toast = ''
+/** Q413 / Q414 (Pavel 2026-11-17/18): the message log (src/sim/messages.ts): every short message gets its own line (no message hides another), kept long enough to be read. */
+let msgs: MessageLog = newMessageLog()
+/** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
+function notify(text: string, seconds = 0): void { msgs = pushMessage(msgs, text, seconds) }
+/** No old message over what comes next (a Standoff's bar, an outcome scene). */
+function clearMessages(): void { msgs = { ...msgs, list: [] } }
 let portraitToasted = false
-let toastT = 0
 /** Pause and world-map state (pure, src/sim/mapView.ts): the map implies pause. */
 const pause = newPauseState()
 let mapView: MapView = { cx: 0, cz: 0, zoom: 1 }
@@ -2361,8 +2367,7 @@ function loadScene(next: Scene | undefined): void {
   history.replaceState(null, '', `${location.pathname}${url.size ? `?${url}` : ''}`)
   closeMap()
   uiForget()
-  toast = next ? `Scene: ${next.name}` : 'Free sailing'
-  toastT = 2.5
+  notify(next ? `Scene: ${next.name}` : 'Free sailing', 2.5)
 }
 
 /** D-pad left / right (or [ and ]) step through free sailing and the test scenes. */
@@ -2525,7 +2530,7 @@ async function gameInit(): Promise<void> {
     battleStep: (seconds: number, skip = false) => { if (!battle) return; for (let i = 0; i < seconds * 60; i++) { const step = stepRun(battle.run, 1 / 60, skip && i === 0); battleView!.update(battle.run, 1 / 60, step, shipPoseNow()); updateBattleCamera() } },
     /** Dev: tune the Sighting camera live (TUNING.battle.cam fields). */
     battleCam: (c: Partial<typeof TUNING.battle.cam>) => Object.assign(TUNING.battle.cam, c),
-    toast: (text: string, seconds = 3) => { toast = text; toastT = seconds }, // (Q331: screenshots show where a toast goes)
+    toast: (text: string, seconds = 3) => notify(text, seconds), // (Q331: screenshots show where a toast goes)
     chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; questSel = i; const tab = BOOK_TABS[bookTab]!; if (tab === 'news') { const r = logRowsNow().rows[i]; if (r) chooseLog(r) } else if (tab === 'quests') { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } }, // (Q354: choose a Quests menu row as Cross would)
     openQuests: () => openQuests(),
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber; dockProg.loadedAt = [] },
@@ -2763,8 +2768,8 @@ function tiltGesture(x: number, y: number): void {
 }
 async function enableTilt(): Promise<void> {
   const st = (await tiltDom?.enable()) ?? 'unsupported'
-  if (st !== 'ok') { toast = st === 'denied' ? 'Tilt: permission denied' : 'Tilt: no sensor in this browser'; toastT = 3; return }
-  setTimeout(() => { if (settings.tiltSteering && !tiltDom?.got()) { toast = 'Tilt: the phone sends no motion data'; toastT = 3 } }, 1500)
+  if (st !== 'ok') { notify(st === 'denied' ? 'Tilt: permission denied' : 'Tilt: no sensor in this browser', 3); return }
+  setTimeout(() => { if (settings.tiltSteering && !tiltDom?.got()) { notify('Tilt: the phone sends no motion data', 3) } }, 1500)
 }
 /**
  * Pause menu: Reset everything (was Reset map). Forgets every save of the current seed (free sailing only; a test scene never saved): the map and discoveries, the felled palms,
@@ -2774,8 +2779,7 @@ async function enableTilt(): Promise<void> {
 function resetEverything(): void {
   if (SCENE) { // a test scene never saved anything: restart the scene (not free sailing, which would load every save again)
     loadScene(SCENE)
-    toast = 'Scene restarted'
-    toastT = 2.5
+    notify('Scene restarted', 2.5)
     return
   }
   const seed = world?.seed
@@ -2787,8 +2791,7 @@ function resetEverything(): void {
   trailsSeed = undefined // the held trails belong to the world just wiped: the rebuild below loads (nothing)
   dockProgLoaded = undefined // (the dock progression too: back to the start, home's one dock)
   loadScene(undefined)
-  toast = cleared ? 'Everything reset' : 'Reset for now, but a saved copy could not be removed'
-  toastT = 2.5
+  notify(cleared ? 'Everything reset' : 'Reset for now, but a saved copy could not be removed', 2.5)
 }
 const stopRumble = (): void => { stopLog++; haptics.stopAll(); try { if (touchShown(devices)) navigator.vibrate?.(0) } catch { /* no vibration */ } }
 /** A haptic pulse for the pad (haptics) and, while the touch widgets are the active device, the phone's vibration (Firefox Android has navigator.vibrate): min(ms, 80 x strong x strength), nothing when muted. */
@@ -2872,8 +2875,8 @@ const reportAvail = (): boolean => reportReady || debugSeen || PARAMS.has('perfr
 /** The monitor moved the level: copy the caps, apply the ones that need an action, tell the player, remember it. */
 function onPerfEvent(ev: PerfEvent): void {
   if (!perf) return
-  if (ev.kind === 'reportReady') { reportReady = true; toast = 'Performance report ready: see the pause menu'; toastT = 4; return }
-  if (applyQualityCaps()) { toast = qualityToast(ev); toastT = 3 } // (a step that changes nothing visible says nothing)
+  if (ev.kind === 'reportReady') { reportReady = true; notify('Performance report ready: see the pause menu', 4); return }
+  if (applyQualityCaps()) { notify(qualityToast(ev), 3) } // (a step that changes nothing visible says nothing)
   if (perf.mode === 'auto') { perfAutoLevel = perf.level; savePerfNow() }
 }
 /** The Quality setting changed (the pause menu row): fixed modes jump to their level and never move; auto resumes at the level it had and the monitor moves it again. */
@@ -2884,8 +2887,7 @@ function applyQualityMode(mode: QualityMode): void {
   setMode(perf, mode, sw.level, performance.now() / 1000)
   applyQualityCaps()
   if (mode === 'auto') savePerfNow()
-  toast = `Quality: ${qualityLabel(mode, perf.level).toLowerCase()}`
-  toastT = 2.5
+  notify(`Quality: ${qualityLabel(mode, perf.level).toLowerCase()}`, 2.5)
 }
 /** One reused sample and context (no per-frame allocation): filled by perfFrame at the end of every drawn frame. */
 const perfCtx: FrameCtx = { key: '', chunks: 0, propTiles: 0, chars: 0, lights: 0, torches: 0, particles: 0, ships: 0, draws: 0 }
@@ -2934,7 +2936,7 @@ function openSource(fromGesture = false): void {
   let w: Window | null = null
   try { w = window.open(SOURCE_URL, '_blank') } catch { /* blocked */ }
   if (w) w.opener = null
-  else { toast = touchWidgets() ? fillAbout(ABOUT_TEXT.blockedTouch, { url: SOURCE_URL }) : ABOUT_TEXT.padNote; toastT = 5 }
+  else { notify(touchWidgets() ? fillAbout(ABOUT_TEXT.blockedTouch, { url: SOURCE_URL }) : ABOUT_TEXT.padNote, 5) }
 }
 /** The Game tab's Version row, pressed twice (Q371): saves, then loads the other copy of the game in this tab (stable <-> upcoming). Both copies share this origin's saves. Same-tab navigation, so no pop-up blocker is involved (a pad press works too). */
 let leavingCopy = false // set by switchChannel: the page is about to go, nothing may write the open-screen record again (the hidden-tab handler would save 'paused')
@@ -2999,10 +3001,10 @@ function gameUpdateBody(): void {
   if (act.mode === 'title') stepTitleMenu(act)
   showControlsDebug = act.mode === 'debug' || forceDebugView
   if (act.mode === 'debug') debugSeen = true
-  if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); toast = TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off'; toastT = 2 } // D-pad up / U in debug mode (Q294)
+  if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); notify(TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off', 2) } // D-pad up / U in debug mode (Q294)
   if (act.buildDock) devDocks('build')
   if (act.togglePerfectDocks) devDocks('perfect')
-  if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; toast = dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`; toastT = 2 } // D-pad down / H in debug mode (Q235)
+  if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; notify(dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`, 2) } // D-pad down / H in debug mode (Q235)
   if (perfPanel?.isOpen()) { // the report panel (Cross = email link, Square = copy, Circle = close; its keys and buttons act on it directly)
     if (act.report.email) perfPanel.email(true)
     if (act.report.copy) perfPanel.copy(true)
@@ -3024,19 +3026,19 @@ function gameUpdateBody(): void {
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60) // the waypoint's light column (constant glow; its shimmer runs on its own timer)
   updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, pause.paused || titleUp ? 0 : worldDt(freeze, 1 / 60), SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
-  if (toastInBand() && toast.startsWith(ARRIVED)) toastT = 0 // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village)
-  toastT = Math.max(0, toastT - 1 / 60)
-  if (act.toggleFreeze) { toast = freezeToast(toggleFreeze(freeze)); toastT = 2 } // Cross / B in debug mode
+  if (toastInBand() && msgs.list.some((m) => m.text.startsWith(ARRIVED))) msgs = { ...msgs, list: msgs.list.filter((m) => !m.text.startsWith(ARRIVED)) } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village)
+  msgs = trimMessages(stepMessages(msgs, 1 / 60))
+  if (act.toggleFreeze) { notify(freezeToast(toggleFreeze(freeze)), 2) } // Cross / B in debug mode
   if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
   if (act.toggleControls) { // Triangle / C. Q328: the controls panel is shown in menus only, so in play on a desktop this OPENS the pause menu with the panel on; in a village menu and on touch (the '?' callouts) it flips the setting
     if (act.mode === 'play' && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C / Triangle in play changes the music for now ("we'll find something for it, eventually")
       const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined
-      toast = t ? `Music: ${t.title} (${t.composer})` : settings.musicOn ? 'Music starts with the first click, tap or key' : 'Music is off (pause menu: Music)'; toastT = 3
+      notify(t ? `Music: ${t.title} (${t.composer})` : settings.musicOn ? 'Music starts with the first click, tap or key' : 'Music is off (pause menu: Music)', 3)
     } else if (touchWidgets()) setSettings({ ...settings, showControls: !showControls }) // touch: the '?' button shows / hides the help callouts
   }
-  if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); toast = settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up'; toastT = 2 } // R3 / Z (play mode only)
+  if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); notify(settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up', 2) } // R3 / Z (play mode only)
   // Pause: Options / P / Esc (the LittleJS debug overlay was moved from Esc to F2). Nothing moves, no rumble; the controls panel is shown while paused.
-  if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; toast = 'Turn the phone sideways'; toastT = 4 } // once
+  if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; notify('Turn the phone sideways', 4) } // once
   controlsT = pause.paused && menu.tab === CONTROLS_TAB ? controlsT + 1 / 60 : 0
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
   { const items = pauseItems(); if (menu.tab !== menuTabPrev) { menuTabPrev = menu.tab; menuListPrev = items } else if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c); a tab switch (stepMenu) already chose its row
@@ -3077,21 +3079,19 @@ function gameUpdateBody(): void {
   else if (act.openQuests && !anyCine()) openQuests() // R1 / Q / the QUEST button (play or the village / train menu; Q346)
   if (act.cycleLanterns) { // D-pad left / N (play mode only): auto -> on -> off
     setSettings({ ...settings, shipLanterns: nextLanternMode(settings.shipLanterns) })
-    toast = `Lanterns: ${settings.shipLanterns}`
-    toastT = 2
+    notify(`Lanterns: ${settings.shipLanterns}`, 2)
   }
   if (act.cycleMinimap) { // V (the pad uses the pause-menu row since Q346): near -> mid -> far -> off; a tap on the minimap (touch): near -> mid -> far (never off)
     const tapped = touchOut.pressed.includes('minimap')
     setSettings({ ...settings, minimap: tapped ? nextTapMode(settings.minimap) : nextMinimapMode(settings.minimap) })
-    toast = `Minimap: ${settings.minimap}`
-    toastT = 2
+    notify(`Minimap: ${settings.minimap}`, 2)
   }
   audio.setUi(uiGain(settings, document.hidden))
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
-  if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; toast = 'Sound: click, tap or press a key to start'; toastT = 4 } // a pad press is no user gesture: say how to start it, once
+  if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen || titleUp) { updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), playerVessel === 'ship' && !battle); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
-  if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); toast = 'Waypoint reached'; toastT = 3 } // sailing within 30 m clears it
+  if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Load timber -> the village) or clears itself (checked twice a second)
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
   stepFireworks(fireworks, 1 / 60) // (Q347: real seconds, also while the world clock is frozen: a show is never left hanging)
@@ -3200,23 +3200,23 @@ function gameUpdateBody(): void {
   shipGuns?.update(shipPoseNow(), playerVessel === 'ship' && !battle) // (Q376: the sand ship's cannons stand on its deck always; a Standoff mounts its own)
   if (battle || encounter || blackout || outScene) { boardHint = undefined; landHint = undefined } else updateStranded((act.interact && (interactNow?.kind === 'board' || interactNow?.kind === 'land') && !shipKin()) || (interactNow?.kind === 'board' && takeForceInteract()))
   if (act.interact && interactNow?.kind === 'dock' && dockOfferNow) { // a tap on a usable dock only reminds (docking takes the hold); anything else says why not (the hold shows the same text on the HUD)
-    if (!freeze.frozen && canQueue(dockOfferNow, speedOf(sim))) { if (dock.phase === 'prompt' && !dock.latch) { holdHintT = 1; if (!touchWidgets()) { toast = dockText('lineTap'); toastT = 1 } } } // Q365
-    else if (dockOfferNow.state !== 'ok') { toast = dockText(dockHint(dockOfferNow)); toastT = 2.5 }
-    else if (dock.phase === 'prompt' && !dock.latch) { holdHintT = 1; if (!touchWidgets()) { toast = dockText('tapReminder'); toastT = 1 } }
+    if (!freeze.frozen && canQueue(dockOfferNow, speedOf(sim))) { if (dock.phase === 'prompt' && !dock.latch) { holdHintT = 1; if (!touchWidgets()) { notify(dockText('lineTap'), 1) } } } // Q365
+    else if (dockOfferNow.state !== 'ok') { notify(dockText(dockHint(dockOfferNow)), 2.5) }
+    else if (dock.phase === 'prompt' && !dock.latch) { holdHintT = 1; if (!touchWidgets()) { notify(dockText('tapReminder'), 1) } }
   }
   if (interactNow?.kind === 'engage' && engageOfferNow && !pause.paused) { // Q376 slice 2: Hold Interact (Cross / E / the ENGAGE button) within 60 m of a pirate in sight
     if (act.dockHold) { engageHoldT += 1 / 60; if (engageHoldT >= TUNING.pirates.hold) beginEncounter(engageOfferNow.pirate, true) } else engageHoldT = Math.max(0, engageHoldT - 2 / 60)
-    if (act.interact && !touchWidgets()) { toast = battleText('engage'); toastT = 1 } // (a tap only reminds, like the dock)
+    if (act.interact && !touchWidgets()) { notify(battleText('engage'), 1) } // (a tap only reminds, like the dock)
   } else engageHoldT = 0
   if (act.interact && interactNow?.kind === 'wreck' && wreckOfferNow) { // Q376 slice 2: a sunk pirate's wreck gives its timber once
-    if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, -1)) n++; if (n > 0) { saveDockProgressNow(); savePiratesNow(); toast = `${battleText('salvaged', { n })}  ${earnCoins('salvage', TUNING.money.salvage).text}`; toastT = 3; uiPlay('select') } else { wreckOfferNow.salvaged = false; toast = battleText('cargoFull'); toastT = 3 } }
+    if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, -1)) n++; if (n > 0) { saveDockProgressNow(); savePiratesNow(); notify(`${battleText('salvaged', { n })}  ${earnCoins('salvage', TUNING.money.salvage).text}`, 3); uiPlay('select') } else { wreckOfferNow.salvaged = false; notify(battleText('cargoFull'), 3) } }
   }
   if (act.interact && interactNow?.kind === 'shout' && shoutOfferNow && !shipKin()) { // Q343: a press shouts (no hold: nothing moves the ship)
-    if (shoutOfferNow.state === 'ok') { startShout(shoutOfferNow.vi); uiPlay('select') } else { toast = shoutText('tooFast'); toastT = 2.5 }
+    if (shoutOfferNow.state === 'ok') { startShout(shoutOfferNow.vi); uiPlay('select') } else { notify(shoutText('tooFast'), 2.5) }
   }
   if (act.interact && interactNow?.kind === 'train' && trainOfferNow) { // the same for a train: a tap only reminds, or says why not (the hold shows the same text on the HUD)
-    if (trainOfferNow.state !== 'ok') { toast = trainText(trainHint(trainOfferNow.state), { train: trainName(trainsState?.trains[trainOfferNow.train]?.kind ?? 'passenger') }); toastT = 2.5 }
-    else if (trainDock.phase === 'prompt' && !trainDock.latch) { holdHintT = 1; if (!touchWidgets()) { toast = trainText('tapReminder'); toastT = 1 } }
+    if (trainOfferNow.state !== 'ok') { notify(trainText(trainHint(trainOfferNow.state), { train: trainName(trainsState?.trains[trainOfferNow.train]?.kind ?? 'passenger') }), 2.5) }
+    else if (trainDock.phase === 'prompt' && !trainDock.latch) { holdHintT = 1; if (!touchWidgets()) { notify(trainText('tapReminder'), 1) } }
   }
   updateGardens()
   updateCharacters(1 / 60)
@@ -3291,7 +3291,7 @@ function gameUpdateBody(): void {
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
     for (const v of fresh) addEvent({ kind: 'found', v }) // (Q354)
-    if (fresh.length) { progressDirty = true; if (SCENE || !TUNING.arrival.tour) { toast = `${ARRIVED}${world.villages[fresh[0]!]!.name}`; toastT = 3.5 } else tourWant = fresh[0] } // (Q375: in free sailing the tour names the village; test scenes keep the toast)
+    if (fresh.length) { progressDirty = true; if (SCENE || !TUNING.arrival.tour) { notify(`${ARRIVED}${world.villages[fresh[0]!]!.name}`, 3.5) } else tourWant = fresh[0] } // (Q375: in free sailing the tour names the village; test scenes keep the toast)
   }
   saveT += 1 / 60
   trailSaveT += 1 / 60
@@ -3326,11 +3326,10 @@ function updateMapView(act: Actions): void {
     const before = mapPanel(), next = nextLegendStep(legendNow(), legendPart, before.parts)
     legendPart = next.part
     setSettings({ ...settings, mapLegend: next.page })
-    toast = LEGEND_TOAST[next.page]
+    notify(LEGEND_TOAST[next.page], 2)
     W = mapPanel().mapW // (the map's width changes with the panel: keep the view inside it and the cursor on the map, not under the legend)
     clampView(mapView, W, H)
     followCursor(mapView, W, H, mapCursor)
-    toastT = 2
   }
   let place = act.placeWaypoint
   let tap = touchOut.mapTap ?? (!touchWidgets() && mouseWasPressed(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null)
@@ -3342,10 +3341,9 @@ function updateMapView(act: Actions): void {
   if (place) {
     const r = setWaypoint(waypoint, mapCursor.x, mapCursor.z)
     setWaypointNow(r.wp)
-    toast = r.event === 'removed' ? 'Waypoint removed' : r.event === 'replaced' ? 'Waypoint moved' : 'Waypoint set'
-    toastT = 2
+    notify(r.event === 'removed' ? 'Waypoint removed' : r.event === 'replaced' ? 'Waypoint moved' : 'Waypoint set', 2)
   }
-  if (act.clearWaypoint && waypoint) { setWaypointNow(null); toast = 'Waypoint cleared'; toastT = 2 }
+  if (act.clearWaypoint && waypoint) { setWaypointNow(null); notify('Waypoint cleared', 2) }
 }
 
 let showDebug = false
@@ -3429,7 +3427,7 @@ function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMen
 /** What the pause menu shows this frame (the drawing and the arrow hit test, menuArrowAt, use the same view). */
 const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), about: { version: __VERSION__, build: __BUILD__, date: __BUILD_DATE__ }, items: pauseItems(), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
 /** Where a toast goes (Q328): the bottom band in play (a desktop's centre-bottom, a touch's band left of the speed); a menu on touch: the top band (toastInBand, Q331); a cinematic: the top letterbox bar; the map: the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). See messageSlot in src/sim/hudLayout.ts. */
-function toastSlot(W: number, H: number): MessageSlot {
+function toastSlot(W: number, H: number, toast: string): MessageSlot {
   const L = hudNow()
   if (pause.map) return messageSlot(L, 'map', toast)
   if (battle && !pause.paused) return messageSlot(L, 'cine', toast, battle.layout.top.h) // (Q376: the Standoff's top bar)
@@ -3515,9 +3513,39 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
 
 /** The HUD pass, then the performance monitor's burn hook (TUNING.perf.burnMs) and the end of the 'hud' phase. */
 function gameRenderPost(): void { gameRenderPostBody(); if (TUNING.perf.burnMs > 0) burn(TUNING.perf.burnMs); lap('hud') }
-/** The toast, if one is showing (after the letterbox: a toast in a docking scene sits in the top bar). */
-function drawToast(W: number, H: number): void { // (the pirate sighting's toast never covers the world map's title and legend)
-  if (toastT > 0 && !SHOT && !(pause.map && toast === sightedToast)) { const sl = toastSlot(W, H); drawTextScreen(sl.text, vec2(sl.cx, sl.cy), sl.size, new Color(1, 1, 1, Math.min(1, toastT)), sl.size < 24 ? 3 : 4, BLACK, 'center', undefined, undefined, sl.maxW) }
+/** The messages (Q414, after the letterbox). In play: a stack whose newest line sits just above the prompt slot (Pavel's choice c, 2026-11-18), the older ones pushed up toward the
+ *  centre, dimmer and smaller with age. Anywhere else (a menu, a cinematic's or Standoff's top bar, the map, the pause menu) only the newest line, at the old toast place. */
+function drawToast(W: number, H: number): void {
+  if (SHOT || !msgs.list.length) return
+  const lines = messageLines(msgs)
+  const play = !pause.map && !pause.paused && !battle && !anyCine() && !anyMenu() && !questsOpen && !titleUp
+  if (!play) {
+    const m = lines.find((l) => l.slot === 0)
+    if (!m || (pause.map && m.text === sightedToast)) return // (the pirate sighting never covers the world map's title and legend)
+    const sl = toastSlot(W, H, m.text), n = pause.map || pause.paused ? 2 : Math.max(1, sl.lines)
+    const f = fitMsg(m.text, sl.maxW, sl.size * 1.2 * n, sl.size, n) // (the map and the pause menu give a fixed size: fitted here to their width)
+    drawMsgLines(f.text, sl.cx, sl.cy, f.size, m.alpha)
+    return
+  }
+  // play: each line wraps to at most 3 rows (a long quest line stays readable), and the stack is built from the bottom by each entry's own height
+  const L = hudNow(), size = L.size.toast, yb = L.prompt.y - size * 0.1, cx = L.toast.x + L.toast.w / 2
+  const fit = lines.map((m) => { const f = fitMsg(m.text, L.toast.w, size * m.scale * 1.2 * 3, size * m.scale, 3); return { m, f, h: f.lines * f.size * 1.15 + size * 0.2 } })
+  const hOf = (slot: number): number => fit.find((e) => e.m.slot === slot)?.h ?? 0
+  for (const { m, f, h } of fit) {
+    let bottom = yb
+    if (m.slot > 0) { bottom -= (m.pos - (m.slot - 1)) * hOf(0); for (let j = 1; j < m.slot; j++) bottom -= hOf(j) } // (the newest's height slides in; the ones between are whole)
+    drawMsgLines(f.text, cx, bottom - h / 2, f.size, m.alpha)
+  }
+}
+/** Q412: fitText with the coin icon counted as two characters (it is drawn about that wide). */
+function fitMsg(text: string, w: number, h: number, max: number, lines: number): { text: string; size: number; lines: number } {
+  const r = fitText(text.replaceAll(COIN, `${COIN}\uE001`), w, h, max, lines)
+  return { text: r.text.replaceAll('\uE001', ''), size: r.size, lines: r.lines }
+}
+/** Fitted text line by line, centred on (cx, cy) (one drawUiText per line: the coin icon is placed within its own line). */
+function drawMsgLines(text: string, cx: number, cy: number, size: number, alpha: number): void {
+  const ls = text.split('\n'), lh = size * 1.15, c = new Color(1, 1, 1, alpha)
+  ls.forEach((t, i) => drawUiText(t, cx, cy + (i - (ls.length - 1) / 2) * lh, size, c, 'center', size < 24 ? 3 : 4, BLACK))
 }
 function gameRenderPostBody(): void {
   if (SHOT_CLEAN) return // (Q385: key-art backgrounds: the 3D world only, no HUD)
@@ -3566,8 +3594,8 @@ function gameRenderPostBody(): void {
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), sel: trainDock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
   else if (docked && world && !pause.map) { const info = villageInfoNow(); if (info) drawVillageMenu({ info, rows: villageRows(info), sel: dock.menu.sel, preview: info.logo?.editing && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
-  if (battle && battle.intro > 0) { battle.hits = []; if (!pause.paused && !pause.map) drawBattleIntro(battle.layout, touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, toastT > 0) } // (Q376 slice 2: the opening: bars, the word Standoff, Skip)
-  else if (battle) battle.hits = !pause.paused && !pause.map ? drawBattle({ run: battle.run, layout: battle.layout, anchors: battleView!.anchors(), ends: battleView!.ends(), family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, toastUp: toastT > 0 }) : [] // (Q376: the Standoff's bars, labels and buttons; the touch Pause button is drawn over them)
+  if (battle && battle.intro > 0) { battle.hits = []; if (!pause.paused && !pause.map) drawBattleIntro(battle.layout, touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, msgs.list.length > 0) } // (Q376 slice 2: the opening: bars, the word Standoff, Skip)
+  else if (battle) battle.hits = !pause.paused && !pause.map ? drawBattle({ run: battle.run, layout: battle.layout, anchors: battleView!.anchors(), ends: battleView!.ends(), family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, toastUp: msgs.list.length > 0 }) : [] // (Q376: the Standoff's bars, labels and buttons; the touch Pause button is drawn over them)
   if (!cine) touchUi()
   if (interactNow && !battle && !pause.paused && !pause.map && !questsOpen && !shipKin() && !tour) drawBoardHint(family)
   if (waypoint && !battle && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)

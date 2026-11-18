@@ -201,7 +201,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     const wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function repairHull'))
     expect(wake.indexOf('clearFight(')).toBeGreaterThan(-1)
     expect(wake.indexOf('clearFight(')).toBeLessThan(wake.indexOf('saveRunNow()'))
-    expect(src).toMatch(/saveDockProgressNow\(\); savePiratesNow\(\); toast = `\$\{battleText\('salvaged'/)
+    expect(src).toMatch(/saveDockProgressNow\(\); savePiratesNow\(\); notify\(`\$\{battleText\('salvaged'/)
   })
 })
 

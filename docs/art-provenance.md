@@ -315,6 +315,12 @@ Menu sounds, from `kenney_ui-pack/Sounds/` into `public/assets/sounds/` (played 
 - click-b.ogg as ui-back.ogg (and ui-back.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
 - switch-a.ogg as ui-toggle.ogg (and ui-toggle.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
 
+## Kenney New Platformer Pack 1.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-new-platformer-pack.txt`.
+Source: `kenney_new-platformer-pack-1.1/Sprites/Tiles/Default/`. Files used (1):
+
+- hud_coin.png, copied as `ui-icons/coin.png`: the coin icon drawn in place of the word "coins" (Q412, `src/ui/kit.ts`)
+
 ## Kenney Board Game Icons and Game Icons (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). Licenses: `public/assets/licenses/kenney-board-game-icons.txt`, `public/assets/licenses/kenney-game-icons.txt`.
 The sail logos (Q366, `src/sim/logos.ts`, `src/render/logos.ts`): white icons, tinted in the game, copied to `public/assets/logos/`. From `kenney_board-game-icons/PNG/Double (128px)/` (20): crown_a, shield, sword, bow, campfire, flag_triangle, structure_tower, structure_church, resource_wheat, resource_apple, resource_lumber, suit_hearts, suit_spades, suit_clubs, suit_diamonds, chess_knight, hourglass, pouch, flask_full, book_open. From `kenney_game-icons/PNG/White/2x/` (5, 100 px): star, gear, trophy, target, musicOn.

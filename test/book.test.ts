@@ -1,5 +1,6 @@
 // Q384: the ship's book (src/sim/book.ts): the tabs, the information tabs' rows, the strip's rectangles and that everything fits at the four screen sizes.
 import { describe, expect, it } from 'vitest'
+import { COIN } from '../src/content/money.ts'
 import { BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
 import { menuRowRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
@@ -28,7 +29,7 @@ describe('information tabs', () => {
   it('Inventory: timber n of cap, travellers aboard, More goods soon (disabled), then Close', () => {
     const rows = bookInfoRows('inventory', info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] }))
     expect(rows.map((r) => r.id)).toEqual(['coins', 'timber', 'travellers', 'goods', 'close'])
-    expect(rows[0]!.note).toBe('0') // (Q405: the coins first)
+    expect(rows[0]!.note).toBe(`0 ${COIN}`) // (Q405: the coins first)
     expect(rows[1]!.note).toBe('3 of 8')
     expect(rows[2]!.note).toBe('1')
     expect(rows.filter((r) => r.enabled).map((r) => r.id)).toEqual(['close'])

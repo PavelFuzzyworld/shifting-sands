@@ -1,6 +1,7 @@
 // The HUD layout (Q328): where every persistent HUD element goes, from one pure function, so a test can check them all at every screen size.
 // Pavel's rule (2026-11-15/16): NOTHING in the CENTRE of the screen during play; persistent info (minimap, clock, speed, later money / hull) in the CORNERS;
 // short-lived text (toasts, prompts, "why not" reasons) on the BOTTOM edge. Only modal menus, cinematics and help the player turns on may cover the centre.
+// EXCEPTION (Q414, Pavel 2026-11-18, choice c): the message stack starts just above the prompt slot and its older lines rise toward the centre (src/main.ts drawToast).
 //
 //   desktop : minimap top-left; clock top-right (money / hull reserved under it); speed bottom-right (knots); waypoint line under the minimap;
 //             scene line right of the minimap; prompt + toast in the bottom band, centred. Everything scales by k = clamp(min(W/1280, H/720), 1, 1.5).

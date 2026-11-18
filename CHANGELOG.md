@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Messages stack up instead of hiding each other (Q413 / Q414; Pavel, 2026-11-17/18): the newest just above the prompt, older ones pushed up toward the centre, dimmer and smaller; each stays long enough to read (3.5-9 s by length); at most 4 at once. Coins show as a gold coin icon instead of the word (Q412; Kenney New Platformer Pack, CC0).
+
 - The upgrade table (Q407; Pavel, 2026-11-17): every ship and fitting coins will buy, its rules and the pacing target are in `docs/upgrades.md` (tables generated from `src/sim/upgrades.ts`, `npm run docs:upgrades`). Design only: no shipyard in the game yet.
 
 - Timber is sold only to build a dock (Q410; Pavel, 2026-11-17: "a village can only buy timber if it's going to use it to make a dock immediately"): the Sell timber row is gone; handing over the timber that builds a dock pays 15 coins. It closes the loop where free timber loaded at one dock and sold at the next made 30 coins a hop forever.

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
 import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { COIN } from '../src/content/money.ts'
 import { villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
 
@@ -90,19 +91,19 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
   })
   it('the hand-over row shows the pay, at a shouting village and at a dock that asked for more', () => {
     const shout = villageRows({ ...base, slot: -1, shout: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
-    expect(shout).toMatchObject({ enabled: true, note: '+15 coins' })
+    expect(shout).toMatchObject({ enabled: true, note: `+15 ${COIN}` })
     const more = villageRows({ ...base, moreDocks: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
-    expect(more).toMatchObject({ enabled: true, note: '+15 coins' })
+    expect(more).toMatchObject({ enabled: true, note: `+15 ${COIN}` })
     const here = villageRows({ ...base, moreDocks: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 0 } }).find((r) => r.id === 'deliver')
     expect(here).toMatchObject({ enabled: false })
-    expect(here?.note).not.toBe('+15 coins')
+    expect(here?.note).not.toBe(`+15 ${COIN}`)
     const unpaid = villageRows({ ...base, pay: undefined, slot: -1, shout: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
     expect(unpaid?.note).toBeUndefined()
   })
   it('"timber sold" is a log kind that saves and reads right', () => {
     const log = [{ kind: 'timberSold' as const, v: 1, n: 15 }]
     expect(decodeEventLog(encodeEventLog(log), 4)).toEqual(log)
-    expect(eventLine(log[0]!, ['A', 'Brink'])).toBe('Timber sold at Brink: 15 coins')
+    expect(eventLine(log[0]!, ['A', 'Brink'])).toBe(`Timber sold at Brink: +15 ${COIN}`)
   })
 })
 
@@ -113,14 +114,14 @@ describe('the book: Inventory coins and the Purse tab', () => {
     expect(isInfoTab('purse')).toBe(true)
   })
   it('Inventory lists the coins first', () => {
-    expect(bookInfoRows('inventory', info())[0]).toMatchObject({ id: 'coins', label: 'Coins', note: '70' })
+    expect(bookInfoRows('inventory', info())[0]).toMatchObject({ id: 'coins', label: 'Coins', note: `70 ${COIN}` })
   })
   it('Purse: the coins, then the ledger newest first (the share when a hand took a cut), then Close', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))
     expect(rows.map((r) => r.label)).toEqual(['Coins', 'Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick', 'Close'])
-    expect(rows.map((r) => r.note ?? '')).toEqual(['70', '-20', '30', '30 of 40', ''])
+    expect(rows.map((r) => r.note ?? '')).toEqual([`70 ${COIN}`, `-20 ${COIN}`, `30 ${COIN}`, `30 ${COIN} of 40`, ''])
     expect(rows.slice(0, -1).every((r) => !r.enabled)).toBe(true)
-    expect(bookInfoStatus('purse', info())).toEqual(['Your purse: 70 coins'])
+    expect(bookInfoStatus('purse', info())).toEqual([`Your purse: 70 ${COIN}`])
   })
   it('Purse: an empty ledger says so; too many lines end with "and n older"', () => {
     expect(bookInfoRows('purse', info({ coins: 0 })).map((r) => r.label)).toEqual(['Coins', 'No coins earned yet', 'Close'])

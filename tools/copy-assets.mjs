@@ -209,6 +209,11 @@ for (const n of LOGO_BOARD) copyFileSync(join(BOARD_ICONS, 'PNG', 'Double (128px
 for (const n of LOGO_GAME) copyFileSync(join(GAME_ICONS, 'PNG', 'White', '2x', `${n}.png`), `public/assets/logos/${n}.png`)
 copyFileSync(join(BOARD_ICONS, 'License.txt'), 'public/assets/licenses/kenney-board-game-icons.txt')
 copyFileSync(join(GAME_ICONS, 'license.txt'), 'public/assets/licenses/kenney-game-icons.txt')
+// Q412: the coin icon (Kenney New Platformer Pack, Sprites/Tiles/Default/hud_coin.png -> ui-icons/coin.png), drawn in text where coins are named (src/ui/kit.ts).
+const PLATFORMER = join(KENNEY, 'kenney_new-platformer-pack-1.1')
+mkdirSync('public/assets/ui-icons', { recursive: true })
+copyFileSync(join(PLATFORMER, 'Sprites', 'Tiles', 'Default', 'hud_coin.png'), 'public/assets/ui-icons/coin.png')
+copyFileSync(join(PLATFORMER, 'License.txt'), 'public/assets/licenses/kenney-new-platformer-pack.txt')
 
 writeFileSync('docs/art-provenance.md', `# Art provenance
 
@@ -280,6 +285,12 @@ ${UI_KIT.map((f) => `- ${f}.png`).join('\n')}
 Menu sounds, from \`kenney_ui-pack/Sounds/\` into \`public/assets/sounds/\` (played by \`src/audio/uiSounds.ts\` / \`engine.ts\`):
 
 ${UI_SOUNDS.map(([f, t]) => `- ${f}.ogg as ${t}.ogg (and ${t}.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)`).join('\n')}
+
+## Kenney New Platformer Pack 1.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-new-platformer-pack.txt\`.
+Source: \`kenney_new-platformer-pack-1.1/Sprites/Tiles/Default/\`. Files used (1):
+
+- hud_coin.png, copied as \`ui-icons/coin.png\`: the coin icon drawn in place of the word "coins" (Q412, \`src/ui/kit.ts\`)
 
 ## Kenney Board Game Icons and Game Icons (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-board-game-icons.txt\`, \`public/assets/licenses/kenney-game-icons.txt\`.

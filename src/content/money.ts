@@ -1,25 +1,30 @@
 // PLACEHOLDER TEXT (Q304): the money (Q405): the purse's words, the toasts when coins come in and the Purse tab of the ship's book. Pavel rewrites ALL of this before launch; keep the ids, change the words.
-// `{n}`, `{kept}`, `{gross}` and `{village}` are filled by `moneyText`. Keep the lines short: a 667 px wide phone shows two columns of rows.
+// `{n}`, `{kept}`, `{gross}` and `{village}` are filled by `moneyText`; `{coin}` is the coin ICON (Q412, Pavel 2026-11-18: an icon, not the word "coins"), drawn as a picture by src/ui/kit.ts. Keep the lines short: a 667 px wide phone shows two columns of rows.
 export type MoneyTextId =
   | 'coins' | 'earned' | 'earnedShared' | 'purseStatus' | 'purseEmpty' | 'coinsNote'
   | 'bounty' | 'timber' | 'loot' | 'salvage' | 'robbed'
   | 'ledgerNote' | 'ledgerShared'
 
 export const MONEY_TEXT: Record<MoneyTextId, string> = {
-  coins: '+{kept} coins',
-  earned: '+{kept} coins',
-  earnedShared: '+{kept} coins ({gross} earned)',
-  purseStatus: 'Your purse: {n} coins',
+  coins: '+{kept} {coin}',
+  earned: '+{kept} {coin}',
+  earnedShared: '+{kept} {coin} ({gross} earned)',
+  purseStatus: 'Your purse: {n} {coin}',
   purseEmpty: 'No coins earned yet',
-  coinsNote: '{n}',
+  coinsNote: '{n} {coin}',
   bounty: 'Reward: {village}',
   timber: 'Timber sold: {village}',
   loot: 'Loot from pirates',
   salvage: 'Salvage from a wreck',
   robbed: 'Robbed by pirates',
-  ledgerNote: '{kept}',
-  ledgerShared: '{kept} of {gross}',
+  ledgerNote: '{kept} {coin}',
+  ledgerShared: '{kept} {coin} of {gross}',
 }
 
+/** Q412: the coin icon's place in a text: a private-use character that src/ui/kit.ts draws as the coin picture (Kenney New Platformer Pack `hud_coin`, CC0) and measures as one. */
+export const COIN = '\uE000'
+/** `{coin}` in a text becomes the coin icon. */
+export const withCoin = (s: string): string => s.replaceAll('{coin}', COIN)
+
 export const moneyText = (id: MoneyTextId, v: { n?: number; kept?: number; gross?: number; village?: string } = {}): string =>
-  MONEY_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{kept}', String(v.kept ?? 0)).replace('{gross}', String(v.gross ?? 0)).replace('{village}', v.village ?? 'a village')
+  withCoin(MONEY_TEXT[id]).replace('{n}', String(v.n ?? 0)).replace('{kept}', String(v.kept ?? 0)).replace('{gross}', String(v.gross ?? 0)).replace('{village}', v.village ?? 'a village')
