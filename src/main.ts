@@ -14,7 +14,7 @@ import { buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild,
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
-import { blendCam, dockCamTarget, planProgress, trainCamTarget, type CamPose } from './sim/dockCamera.ts'
+import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
 import { adjustAt, firstEnabled, menuRowRects, timberCount, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { trainRows, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
@@ -35,7 +35,7 @@ import { cloudsNear, type Cloud, type Tunnel } from './sim/startStorm.ts'
 import { drawStartStorm, setStartStorm } from './render/startStorm.ts'
 import { setLanternBoost } from './render/lanterns.ts'
 import { newArrivalTour, stepTour, titleAlpha, tourPose, villageReach, type ArrivalTour } from './sim/arrivalTour.ts'
-import { newVignette, stepVignette, swingAt, vignetteBack, vignetteLine, type Vignette, type VignetteKind } from './sim/vignette.ts'
+import { newVignette, sceneShot, secondShot, stepVignette, swingAt, vignetteBack, vignetteLine, type Vignette, type VignetteKind } from './sim/vignette.ts'
 import { launchShow, newFireworks, stepFireworks } from './sim/fireworks.ts'
 import { drawFireworks } from './render/fireworks.ts'
 import { sceneText } from './content/scenes.ts'
@@ -329,6 +329,10 @@ let outScene: { s: OutScene; loss?: ScatterResult } | undefined
 let shipGuns: ShipGuns | undefined
 let wreckView: WreckView | undefined
 let dockLife = 0
+// Q436 camera cuts (src/sim/dockCamera.ts dockShot): `camCut` = the next dock / train camera update CUTS to its target (no glide: a scene's start, a scene cut short); `ownCut` = the next free-sailing
+// update cuts behind the ship (an undocking cut short). Both act after the ship's object was moved to its new pose this frame (a snap in the event itself saw the OLD place: the jump Pavel saw).
+// `camShot` = the shot shown last ('docking:0', 'tapproach:1', ...): a new shot within the same phase is a cut too; `camFrom` = the progress when the closing shot began; `camAlt` = the docked / locked view's mirror.
+let camCut = false, ownCut = false, camShot = '', camFrom = 0, camAlt = false
 let dockOfferNow: DockOffer | undefined
 /** Q343: the village with no dock the ship can shout to (Interact), if any. */
 let shoutOfferNow: ShoutOffer | undefined
@@ -611,7 +615,7 @@ const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.vi
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
 /** The village just undocked from (or shouted to and sailed on from): it offers nothing until the ship has left its bounds (TUNING.dock.rearmRange) and comes back; -1 = none (Pavel, 2026-11-18). */
 let undockLock = -1
-function resetDock(): void { undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; logoEditing = false; holdHintT = 0 }
+function resetDock(): void { undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; logoEditing = false; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
 /** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
@@ -943,12 +947,13 @@ function onDockEvent(e: DockEvent): void {
     case 'queueStart': queueCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; releaseAll(touch); break // Q365: in line (the player's own camera is kept for after the undocking)
     case 'queueGiveUp': notify(dockText('lineGiveUp'), 3); if (queueCam) { cam.distance = queueCam.distance; cam.pitch = queueCam.pitch } queueCam = undefined; break
     case 'dockStart': dockCam = queueCam ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; queueCam = undefined; dockLife = 0; releaseAll(touch)
-      if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } // (the scene shows only its last TUNING.cine.last: the ship jumps there under a camera cut, a declared relocation)
+      camCut = true // (Q436: the scene opens on its first shot)
+      if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }) } // (the scene shows only its last TUNING.cine.last: the ship jumps there under a camera cut, a declared relocation)
       break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
     case 'docked': logoEditing = false; timberPick = 1; rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
-    case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); cam.snap(); if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
-    case 'undockStart': undockLock = dock.vi; if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); cam.snap() } break // (only the last TUNING.cine.last seconds of the leaving are shown)
+    case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); camCut = true; if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
+    case 'undockStart': undockLock = dock.vi; camCut = true; if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }) } break // (only the last TUNING.cine.last seconds of the leaving are shown)
     case 'queueForce': if (world?.villages[dock.vi]) clearBerths(traffic, world.routes, dock.vi, blockingBerths(world.villages[dock.vi]!.village, dock.slot), { x: sim.x, z: sim.z }); break // (Pavel, 2026-11-17: the line took too long: the ships at the dock are moved off, the ship docks)
     case 'row':
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
@@ -964,7 +969,7 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'logoIcon' || e.row === 'logoColour') { playerLogo = cycleLogo(playerLogo, e.row === 'logoIcon' ? 'icon' : 'colour', 1, villageLogoList); playerLogoView?.set(playerLogo); if (persistent && world) savePlayerLogo(world.seed, playerLogo) }
       else if (e.row === 'logoDone') { logoEditing = false; dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.id === 'logo')) }
       break
-    case 'undocked': logoEditing = false; sim.vx = e.vx; sim.vz = e.vz; if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
+    case 'undocked': logoEditing = false; sim.vx = e.vx; sim.vz = e.vz; if (camCut || dockShot('undocking', dockLife) === 0) { camCut = false; ownCut = true } if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
     default: break
   }
 }
@@ -1025,6 +1030,7 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
     const nv = world?.villages[vi]?.village, site = nv?.sites.find((st) => st.slot === slot), pieces = nv && site ? nv.placements.filter((p) => DOCK_MODELS.includes(p.model) && !before.has(pieceKey(p)) && Math.hypot(p.x - (site.root.x + site.quay.x) / 2, p.z - (site.root.z + site.quay.z) / 2) < 20) : [] // (only the new dock's own pieces: a rebuild also nudges other placements)
     if (nv && site && pieces.length) { // Q347: the build scene, then the ship docks there (stepBuild)
       dockBuild = newDockBuild(vi, slot, pieces, site.root)
+      sceneShotNow = 0
       buildFocus = { x: sim.x, z: sim.z }
       buildSpeaker = speakerLabel(vi, 'mechanic') || (sp ? tagSpeaker(`${sp.title} ${sp.name}`, 'mayor', vi) : '') // (Q377: the village's mechanic announces the build)
       buildCam = own ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
@@ -1038,15 +1044,22 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
 }
 /** Q347: the scene camera. Its pivot (`cam.target`) glides from where it is toward `focus` (toward the ship when `back`), and it looks at the focus from `dist` m, swung 0.6 rad off the line
  *  from the ship to the focus, on the side away from `away` (a village centre: the camera stays over the open sand). */
-function framePivot(focus: { x: number; z: number }, away: { x: number; z: number } | undefined, dist: number, pitch: number, back: boolean, swing = 0.6): void {
-  const a = Math.min(1, 2.2 / 60), gx = back ? sim.x : focus.x, gz = back ? sim.z : focus.z
+function framePivot(focus: { x: number; z: number }, away: { x: number; z: number } | undefined, dist: number, pitch: number, back: boolean, swing = 0.6, cut = false): void {
+  const a = cut ? 1 : Math.min(1, 2.2 / 60), gx = back ? sim.x : focus.x, gz = back ? sim.z : focus.z
   buildFocus.x += (gx - buildFocus.x) * a; buildFocus.z += (gz - buildFocus.z) * a
   cam.target = vec3(buildFocus.x, heightAt(SEED, buildFocus.x, buildFocus.z) + 2, buildFocus.z)
   const dx = focus.x - sim.x, dz = focus.z - sim.z, base = Math.hypot(dx, dz) > 1 ? Math.atan2(-dx, -dz) : sim.heading + Math.PI / 2
   const camAt = (y: number): number => { if (!away) return 0; const [fx, fz] = forward(y); return Math.hypot(focus.x - fx * dist - away.x, focus.z - fz * dist - away.z) }
   const yaw = camAt(base + swing) >= camAt(base - swing) ? base + swing : base - swing
-  const c = blendCam({ yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, { yaw, pitch, distance: dist }, 1 / 60)
-  cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance
+  moveCam({ yaw, pitch, distance: dist }, cut)
+}
+/** Q436: the shot an action scene / the dock-build scene showed last tick (a change is a cut). */
+let sceneShotNow: 0 | 1 = 0
+/** Q347 + Q436: frames a scene's shot `shot` (0: the scene's own framing; 1: secondShot of it), cutting when the shot changed since the last tick. */
+function frameShot(shot: 0 | 1, focus: { x: number; z: number }, away: { x: number; z: number } | undefined, dist: number, pitch: number, back: boolean, swing = 0.6): void {
+  const f = shot === 1 ? secondShot({ distance: dist, pitch, swing }) : { distance: dist, pitch, swing }, cut = shot !== sceneShotNow
+  sceneShotNow = shot
+  framePivot(focus, away, f.distance, f.pitch, back, f.swing, cut)
 }
 /** Q347: who speaks for village `vi` in a scene ("Mayor Richard Allen"); '' without one. */
 function speakerLabel(vi: number, role: SpeakerRole): string {
@@ -1103,32 +1116,34 @@ function startVig(kind: VignetteKind, o: Parameters<typeof newVignette>[1]): voi
   if (vig) endVig(true) // (a scene replaced: the pivot and the player's saved camera stay)
   else { buildFocus = { x: sim.x, z: sim.z }; vigCam = kinematic(dock) || trainKinematic(trainDock) ? undefined : { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance } }
   vig = newVignette(kind, o)
+  sceneShotNow = 0
   captionKept = '' // (no old caption from the last cinematic while the first line waits)
   sim.vx *= 0.3; sim.vz *= 0.3
   releaseAll(touch)
 }
 /** The player's own camera before a scene that started while sailing (given back at its end; a docked scene hands back to the dock camera). */
 let vigCam: CamPose | undefined
-function endVig(replaced = false): void {
+function endVig(replaced = false, skipped = false): void {
   vig = undefined
   if (vigLogs) { vigLogs.ps.destroy(); vigLogs = undefined }
   if (replaced) return
   cam.target = ship
-  if (vigCam) { cam.distance = vigCam.distance; cam.pitch = vigCam.pitch; vigCam = undefined }
+  if (vigCam) { cam.distance = vigCam.distance; cam.pitch = vigCam.pitch; vigCam = undefined; if (skipped) cutCamera({ yaw: sim.heading, pitch: cam.pitch, distance: cam.distance }) } // (Q436: Skip cuts straight behind the ship, no glide back from the focus)
+  else if (skipped) camCut = true // (docked: the dock camera cuts back to its view)
 }
 /** One tick of the action scene: the letterbox, the camera, the logs; the end. */
 function stepVig(skip: boolean): void {
   const v = vig
   if (!v) return
   v.bars = stepBars(v.bars, true, 1 / 60)
-  const done = stepVignette(v, 1 / 60, skip).done
-  framePivot(v.focus, v.away, v.distance, v.pitch, vignetteBack(v), v.swing)
+  const early = skip && v.t < v.length - 1 / 60, done = stepVignette(v, 1 / 60, skip).done
+  frameShot(skip ? sceneShotNow : sceneShot(v.t, v.length), v.focus, v.away, v.distance, v.pitch, vignetteBack(v), v.swing)
   if (vigLogs) vigLogs.logs.forEach((lg, i) => { // two logs swing from the pier onto the deck, one after the other, and go into the hold
     const u = (v.t - 0.5 - i * 0.9) / 1.2, deck = { x: sim.x, y: ship.pos3D.y + 1.6, z: sim.z }, p = swingAt(vigLogs!.from, deck, u, 9)
     const k = u <= 0 ? 0 : u < 0.12 ? u / 0.12 : u < 1 ? 1 : Math.max(0, 1 - (u - 1) / 0.3) // (appears as it is lifted, shrinks into the hold)
     vigLogs!.ps.place(lg, p.x, p.y, p.z, sim.heading + Math.PI / 2 + u * 0.6, k)
   })
-  if (done) endVig()
+  if (done) endVig(false, early)
 }
 /** Q347: the timber is loaded: two logs swing from the pier onto the deck, the storekeeper speaks. */
 function timberScene(n = 1): void {
@@ -1170,7 +1185,8 @@ function stepBuild(skip: boolean): void {
   if (ps) for (const pc of b.pieces) { const q = piecePose(b.t, pc.at); ps.pose(pc.piece, q.k, q.dy) }
   const site = v.sites.find((st) => st.slot === b.slot)
   if (site) { // the camera's pivot glides from the ship to the site's middle (back to the ship for the last 0.8 s), looking from the open side (away from the village), swung 0.6 rad off the line from the ship
-    framePivot({ x: (site.root.x + site.quay.x) / 2, z: (site.root.z + site.quay.z) / 2 }, { x: v.cx, z: v.cz }, 42, 0.45, b.t > buildLength(b) - 0.8)
+    const len = buildLength(b), shown = Math.min(len, TUNING.cine.max) // (a long build starts late: its shots split the part shown)
+    frameShot(skip ? sceneShotNow : sceneShot(b.t - (len - shown), shown), { x: (site.root.x + site.quay.x) / 2, z: (site.root.z + site.quay.z) / 2 }, { x: v.cx, z: v.cz }, 42, 0.45, b.t > buildLength(b) - 0.8)
   }
   if (!r.done) return
   if (ps) for (const pc of b.pieces) ps.show(pc.piece)
@@ -1187,7 +1203,7 @@ function stepBuild(skip: boolean): void {
   else { // no clear way from here: put the ship at the dock (a declared relocation)
     const f = dockFrame(v, b.vi, b.slot)
     if (!f) { notify(shoutText('built', { village: world?.villages[b.vi]?.name }), 4); dockCam = own; restoreCamera(); return }
-    jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); cam.snap()
+    jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); camCut = true // (Q436: the dock camera cuts to the moor next update)
     onDockEvent({ type: 'docked', vi: b.vi, slot: b.slot })
   }
   dockCam = own; dockLife = 0
@@ -1213,12 +1229,12 @@ function restoreCamera(): void { if (dockCam) { cam.distance = dockCam.distance;
 function onTrainEvent(e: TrainDockEvent): void {
   switch (e.type) {
     case 'planFail': notify(trainText('noRoom'), 3); break
-    case 'approachStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); if (e.jumped) { jumpWatch.respawn('player'); sim.x = e.jumped.x; sim.z = e.jumped.z; sim.heading = e.jumped.heading; cam.snap() } break // (jumped: only the last TUNING.cine.last seconds are shown: the ship jumps there now under a camera cut, a declared relocation)
+    case 'approachStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; camCut = true; releaseAll(touch); if (e.jumped) { jumpWatch.respawn('player'); sim.x = e.jumped.x; sim.z = e.jumped.z; sim.heading = e.jumped.heading } break // (jumped: only the last TUNING.cine.last seconds are shown: the ship jumps there now under a camera cut, a declared relocation)
     case 'locked': rumblePulse(0.2, 0.3, 90); break
     case 'row': if (e.row === 'repair') repairHull(); break // Q376 slice 2: the train menu's Repair row works on the ship's hull
     case 'undockStart': dockLife = 0; break
-    case 'skipped': jumpWatch.respawn('player'); cam.snap(); break // a declared relocation
-    case 'undocked': sim.vx = e.vx; sim.vz = e.vz; restoreCamera(); break
+    case 'skipped': jumpWatch.respawn('player'); camCut = true; break // a declared relocation (Q436: under a camera cut)
+    case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (camCut) { camCut = false; ownCut = true } restoreCamera(); break
     case 'aborted': sim.vx = e.vx; sim.vz = e.vz; restoreCamera(); notify(trainText('aborted'), 3); break // (the train pulled away: the ship is free where it is)
     default: break
   }
@@ -1270,21 +1286,44 @@ function enterSceneDock(): void {
 /** The scripted camera while the ship docks, lies at the dock and leaves (src/sim/dockCamera.ts): eased toward the target every tick. */
 function updateDockCamera(): void {
   if (trainKinematic(trainDock) && trainsState?.trains[trainDock.train]) { // Q312: on the outer side of the ship, the train beyond it (src/sim/dockCamera.ts trainCamTarget)
-    const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }, p = trainDock.path
+    const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }, p = trainDock.path, phase = trainDock.phase as TrainCamPhase
     dockLife += 1 / 60
-    const tgt = trainCamTarget(trainDock.phase as 'approach' | 'locked' | 'undocking', carFrame(trainsState.trains[trainDock.train]!, trainDock.car).h, trainDock.side, trainDock.phase !== 'locked' && p ? trainDock.t / p.T : 0, dockLife, own, sim.heading)
-    const c = blendCam({ yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, tgt, 1 / 60)
-    cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance
+    const cut = nextShot(`t${phase}`, phase === 'approach' ? dockShot(phase, dockLife) : 1, 0) // (the train undocking, 2.5 s, is one swing: no cut)
+    const at = (alt: boolean): CamPose => trainCamTarget(phase, carFrame(trainsState!.trains[trainDock.train]!, trainDock.car).h, trainDock.side, phase !== 'locked' && p ? trainDock.t / p.T : 0, dockLife, own, sim.heading, alt)
+    let tgt = at(camAlt)
+    if (cut && phase === 'locked' && !camAlt && yawGap(cam.yaw, tgt.yaw) < CUT_MIN) { camAlt = true; tgt = at(true) } // (a cut onto nearly the same view reads as a jump: the mirror view)
+    moveCam(tgt, cut)
     return
   }
   if (!dock.frame) return
-  const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }
+  const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }, f = dock.frame
   dockLife += 1 / 60
   const phase = dock.phase === 'docking' ? 'docking' : dock.phase === 'undocking' ? 'undocking' : 'docked'
-  const tgt = dockCamTarget(phase, dock.frame, dock.plan && dock.run ? planProgress(dock.plan, dock.run) : 0, dockLife, own, sim.heading)
+  const prog = dock.plan && dock.run ? planProgress(dock.plan, dock.run) : 0, cut = nextShot(phase, dockShot(phase, dockLife), prog)
+  let tgt = dockCamTarget(phase, f, prog, dockLife, own, sim.heading, camFrom, camAlt)
+  if (cut && phase === 'docked' && !camAlt && yawGap(cam.yaw, tgt.yaw) < CUT_MIN) { camAlt = true; tgt = dockCamTarget(phase, f, prog, dockLife, own, sim.heading, camFrom, true) }
+  moveCam(tgt, cut)
+}
+/** Q436: notes the shot the scripted camera shows now; true when it must CUT to it (asked for by an event, or a new shot within the same phase). `prog` = the progress, kept as where the closing shot began. */
+function nextShot(phase: string, shot: 0 | 1, prog: number): boolean {
+  const key = `${phase}:${shot}`
+  let cut = camCut
+  if (key !== camShot) {
+    if (camShot.startsWith(`${phase}:`)) cut = true
+    if (phase !== 'docked' && phase !== 'tlocked') camAlt = false
+    camFrom = shot === 1 ? prog : 0
+    camShot = key
+  }
+  camCut = false
+  return cut
+}
+/** The scripted camera toward `tgt`: eased, or at once (a cut: the pole, the ground lift and the rock pull-in start afresh at the ship's new place). */
+function moveCam(tgt: CamPose, cut: boolean): void {
+  if (cut) { cutCamera(tgt); return }
   const c = blendCam({ yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, tgt, 1 / 60)
   cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance
 }
+function cutCamera(p: CamPose): void { cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = p.distance; lift = 0; occlusion.occl = 1; cam.snap() }
 /** Q376, the Standoff: the UI scale and layout (src/sim/battleLayout.ts), the ship's pose for the view, start and end. */
 const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout().scale : Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)))
 const battleLayoutNow = (): BattleLayout => { const t = touchWidgets() && touchDom ? touchDom.layout() : undefined; return battleLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), !!t, t ? t.buttons.pause.x + t.buttons.pause.w + 8 * t.scale : 0) }
@@ -3281,6 +3320,7 @@ function gameUpdateBody(): void {
   const dpadZoom = act.mode !== 'debug' // in debug mode the D-pad up / down are the burn and dust cycles, not zoom
   const zoomOut = ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadDown)) || keyIsDown('Minus') ? 1 : 0) - ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadUp)) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer
+  if (ownCut) { ownCut = false; if (!kin) cutCamera({ yaw: sim.heading, pitch: cam.pitch, distance: cam.distance }) } // (Q436: an undocking cut short: straight behind the ship)
   if (battle) updateBattleCamera() // (Q376: the Sighting)
   else if (vig || dockBuild) { /* Q347: a scene frames the camera itself (no zoom either) */ } else if (kin) updateDockCamera()
   else if (dock.phase === 'waiting') updateQueueCamera() // Q365

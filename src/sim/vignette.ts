@@ -49,6 +49,13 @@ export function vignetteLine(v: Vignette): string {
   return s
 }
 
+/** Q436 (Pavel, 2026-11-18: "add more camera changes to the animations"): a scene of `SHOT_MIN` seconds or more CUTS halfway (no glide) to a second shot: closer, lower and more side-on
+ *  (`sceneShot`). Shot 0 or 1 at `t` of a scene `length` s long; also used by the dock-build scene. */
+export const SHOT_MIN = 3
+export const sceneShot = (t: number, length: number): 0 | 1 => length >= SHOT_MIN && t >= length / 2 ? 1 : 0
+/** The second shot's framing from the first's. */
+export const secondShot = (o: { distance: number; pitch: number; swing: number }): { distance: number; pitch: number; swing: number } => ({ distance: o.distance * 0.7, pitch: Math.max(0.15, o.pitch * 0.7), swing: Math.min(1.5, o.swing + 0.6) })
+
 /** The camera's pivot goes back to the ship now. */
 export const vignetteBack = (v: Vignette): boolean => v.t > v.length - BACK
 
