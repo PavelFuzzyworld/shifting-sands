@@ -1,10 +1,9 @@
-// Q405: the purse (coins now): splitting an income with hired hands, the ledger, robberies, the save and the village menu's sell row / the book's Purse tab.
+// Q405: the purse (coins now): splitting an income with hired hands, the ledger, robberies, the save and the timber pay on the hand-over row (Q410) / the book's Purse tab.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
 import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { newDockProgress, loadTimber, sellTimber, acceptTimberTask } from '../src/sim/dockProgress.ts'
 import { villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
 
@@ -82,35 +81,23 @@ describe('the save', () => {
   })
 })
 
-describe('selling timber', () => {
-  it('takes one load that was not loaded at this village', () => {
-    const p = newDockProgress()
-    acceptTimberTask(p, 2)
-    loadTimber(p, 1); loadTimber(p, 3)
-    expect(sellTimber(p, 1)).toBe(true) // the load from village 3 goes
-    expect(p.timber).toBe(1)
-    expect(p.loadedAt).toEqual([1])
-    expect(sellTimber(p, 1)).toBe(false) // the rest was loaded here
-    expect(sellTimber(p, 4)).toBe(true)
-    expect(p.timber).toBe(0)
-    expect(sellTimber(p, 4)).toBe(false)
+describe('selling timber (Q410: only to build a dock right away)', () => {
+  const base: VillageInfo = { name: 'Saltwick', slot: 0, slots: 2, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false, pay: 15 }
+  it('there is no plain sell row any more: a dock with timber aboard and nobody asking offers no sale', () => {
+    const rows = villageRows({ ...base, timber: { aboard: 2, cap: 2, wanted: 0, asked: false, usable: 2 } })
+    expect(rows.map((r) => String(r.id))).not.toContain('sellTimber')
+    expect(rows.some((r) => /sell/i.test(r.label))).toBe(false)
   })
-  it('sells a load with no recorded village (an old save: loadedAt shorter than the hold)', () => {
-    const p = newDockProgress()
-    p.timber = 2; p.loadedAt = []
-    expect(sellTimber(p, 1)).toBe(true)
-    expect(p.timber).toBe(1)
-    expect(sellTimber(p, 1)).toBe(true)
-    expect(p.timber).toBe(0)
-  })
-  it('the village menu offers it only with timber aboard, greyed for a load taken here', () => {
-    const base: VillageInfo = { name: 'Saltwick', slot: 0, slots: 2, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false, sell: { price: 15 } }
-    expect(villageRows({ ...base, timber: { aboard: 0, cap: 2, wanted: 0, asked: false } }).map((r) => r.id)).not.toContain('sellTimber')
-    expect(villageRows({ ...base, sell: undefined, timber: { aboard: 1, cap: 2, wanted: 0, asked: false } }).map((r) => r.id)).not.toContain('sellTimber')
-    const ok = villageRows({ ...base, timber: { aboard: 1, cap: 2, wanted: 0, asked: false, usable: 1 } }).find((r) => r.id === 'sellTimber')
-    expect(ok).toMatchObject({ label: 'Sell timber (+15)', enabled: true })
-    const here = villageRows({ ...base, timber: { aboard: 1, cap: 2, wanted: 0, asked: false, usable: 0 } }).find((r) => r.id === 'sellTimber')
+  it('the hand-over row shows the pay, at a shouting village and at a dock that asked for more', () => {
+    const shout = villageRows({ ...base, slot: -1, shout: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
+    expect(shout).toMatchObject({ enabled: true, note: '+15 coins' })
+    const more = villageRows({ ...base, moreDocks: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
+    expect(more).toMatchObject({ enabled: true, note: '+15 coins' })
+    const here = villageRows({ ...base, moreDocks: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 0 } }).find((r) => r.id === 'deliver')
     expect(here).toMatchObject({ enabled: false })
+    expect(here?.note).not.toBe('+15 coins')
+    const unpaid = villageRows({ ...base, pay: undefined, slot: -1, shout: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
+    expect(unpaid?.note).toBeUndefined()
   })
   it('"timber sold" is a log kind that saves and reads right', () => {
     const log = [{ kind: 'timberSold' as const, v: 1, n: 15 }]

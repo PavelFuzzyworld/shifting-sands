@@ -17,7 +17,7 @@ export type EventKind =
   | 'routeOpen' // a trade route opened by a dock build (v = the village built at; to = the other end)
   | 'pirateSighted' // a pirate band seen for the first time (v = the village nearest to it; Q376)
   | 'scattered' // Q395: a lost fight scattered the crew and travellers (v = the village woken at; n = how many were picked up, of = how many are stranded)
-  | 'timberSold' // Q405: timber sold at a dock (v = the village; n = the coins kept)
+  | 'timberSold' // Q405 / Q410: a village paid for the timber it built a dock with (v = the village; n = the coins kept)
   | 'steppedOff' // Q403: travellers stepped off at a dock that is not their home (v = the village; n = how many)
   | 'crewBack' // Q395: a crew member is back aboard (v = where: the village, or the nearest village for one found in the desert)
 

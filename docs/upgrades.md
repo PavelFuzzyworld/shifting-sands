@@ -1,0 +1,99 @@
+# Upgrades: what the player can buy (Q407)
+
+The official description of everything coins buy in Shifting Sands. Decided with Pavel on 2026-11-17.
+
+- **The numbers live in the code**: [`src/sim/upgrades.ts`](../src/sim/upgrades.ts) is the one table of ships, fittings and prices; the names are placeholder text in [`src/content/upgrades.ts`](../src/content/upgrades.ts) (Pavel rewrites them before launch, Q304).
+- **The tables below are generated from that file.** Change a number there, then run `npm run docs:upgrades`; `test/upgrades.test.ts` fails while this page and the code disagree.
+- **Status**: design and table only. Nothing in the game reads the table yet: there is no shipyard page, no save, and the sailboat and sand ship in `src/sim/vessel.ts` still carry their own numbers. All prices are placeholders until trade goods (Q320) exist.
+
+## The rules
+
+1. **Coins buy ships and ship fittings, nothing else.** Restoring a village is done through quests and the story; it is never bought.
+2. **Fittings are straight tracks.** Each fitting has levels 1, 2, 3 (some only 1, 2), bought in order. No branches, no slots.
+3. **Each ship caps the levels that count** ("Fitting levels that count" below). The sailboat uses level 1 of everything, the small ship level 2, the medium and large ships level 3.
+4. **Levels belong to the player, not the ship.** They move with you to every ship. On a ship the level that counts is the lower of the level you own and the ship's cap; levels above the cap are kept (dormant) and count again on a bigger ship. You may buy a level your ship cannot use yet. The Gun deck counts only on a ship with guns.
+5. **The shipyard is a village service.** It opens when the village is restored (condition tier restored or ultimate). Which ships it sells depends on the village's size; fitting level 3 is sold only in towns (L) and cities (XL).
+6. **Changing ships**: a yard sells you any ship it stocks, bigger **or smaller**. Your old ship is traded in for half its price, so changing down gives coins back. The sailboat is never sold, so once you leave it you cannot go back to it. Fittings are never refunded, because they move with you. The yard refuses the change when the people and loads aboard do not fit the new ship ("drop someone off first").
+7. **Every ship docks at every village.** Only the huge steamers in traffic cannot: they anchor off and send boats (Q409). Steamers are never the player's (maybe in a post-game mode).
+
+## People aboard
+
+| Where a person rides | Who can ride there | Their skill help |
+|---|---|---|
+| Working spot | the captain and hires | full |
+| Seat | paying passengers, travellers, a hire with no working spot | half, and no cut is taken |
+| Hold | travellers, a hire with no spot or seat; one hold unit each, shared with timber and goods | none |
+
+Paying passengers must have a seat (Berths add seats); they never ride in the hold. Smuggling people in the hold is a later idea (Q408).
+
+## Where the money comes from (planned)
+
+Today the only income is: 40 for each traveller brought home (8 camps per world, so about 320 coins in all), 15 for the timber load a village builds a dock with, and a pirate's strongbox or wreck (30 / 20; 3 bands that never return, and the sailboat cannot fight). That cannot pay for the table below, so income that repeats has to come first:
+
+| Source | Repeats | Pay (draft) | Needs |
+|---|---|---|---|
+| Trade goods (Q320): the main earner | yes | a crate costs about 20; sold blind about +2, sold where the news says it is wanted about +20 | hold |
+| Paying passengers (Q321) | yes | about 15 a passenger a hop | seats |
+| Village jobs (timber, crates) | while villages ask | 15-40 | hold |
+| Bringing travellers home (Q280) | no, about 8 a world | 40 | a seat or the hold |
+| Pirates' loot and wrecks (Q376) | limited | 30 / 20 | guns |
+
+**Timber rule (Pavel, 2026-11-17)**: a village buys timber only when it uses it to build a dock right away (selling it is the delivery). Loading stays free. This closes the loop where free timber, loaded at one dock and sold at the next, made 30 coins a hop forever while any timber job was open. Built (Q410): the hand-over row shows "+15 coins"; there is no other timber sale.
+
+Expected earnings of an average player (about 4 paid hops in an in-game day of 8 real minutes):
+
+| Ship | About this a day | Saving for the next ship |
+|---|---|---|
+| Sailboat | ~100 (+ ~80 from rescues while the camps last) | small ship: 2-3 days |
+| Small ship | ~300 | medium ship: 3-4 days |
+| Medium ship | ~500 | large ship: 4-5 days |
+| Large ship | ~800 | - |
+
+## Pacing and how it is measured
+
+Target: every ship and fitting bought in about **3 hours** of real play; with the story in between, the whole game about **6 hours** (`PACING` in the code). Two measurements (Pavel, 2026-11-17):
+
+1. **Economy simulation** (to be built): a test plays a model average player on real world seeds (hop times from the real village distances and ship speeds, half the trades informed by news, buying the next upgrade as soon as it can). It counts real minutes, not in-game days (sleeping skips about 2 minutes of every night), and fails when buying everything falls outside the target band on any seed.
+2. **Milestone log in the game** (to be built): the game counts real play time per world and stamps each milestone with it (the sailboat, each ship and fitting, each village restored, each story beat). It shows on a page of the ship's book and can go into the performance report email; nothing is sent by itself. Real play times are compared with the simulation and its average player is tuned until they agree.
+
+## The tables
+
+<!-- upgrades:tables:start (generated from src/sim/upgrades.ts: npm run docs:upgrades) -->
+### Ships
+
+| Ship | Price | Sold at (restored village, size) | Working spots | Seats | Hold | Guns per side | Fitting levels that count |
+|---|---|---|---|---|---|---|---|
+| Sailboat | given at the home village | never sold | 2 | 4 | 2 | none (cannot fight) | 1 |
+| Small ship | 300 | M and larger | 2 | 6 | 4 | 1 | 2 |
+| Medium ship | 800 | L and larger | 3 | 8 | 6 | 2 | 3 |
+| Large ship | 2000 | XL only | 4 | 12 | 8 | 3 | 3 |
+
+### Fittings
+
+| Fitting | Each level adds | Prices (level 1 / 2 / 3) | Needs |
+|---|---|---|---|
+| Hold | +1 hold | 40 / 100 / 250 | - |
+| Berths | +2 seats | 60 / 150 / 300 | - |
+| Rigging | +5 % top speed and acceleration | 50 / 120 / 300 | - |
+| Keel and rudder | +8 % turn rate | 40 / 100 / 200 | - |
+| Hull plating | +3 hull points | 60 / 150 / 350 | - |
+| Gun deck | +1 Action per turn | 100 / 250 / 500 | a ship with guns |
+| Crow's nest | +30 % sight | 50 / 120 / 250 | - |
+| Lanterns | +25 % lantern reach | 30 / 80 | - |
+| Crew cabin | +1 working spot | 100 / 250 | - |
+
+### One-offs
+
+| One-off | Unlocks | Price | Queue |
+|---|---|---|---|
+| Sand anchor and bunks | sleep anchored in the open desert | 150 | Q401 |
+| Horn | drive big cats away from a herd | 60 | Q361 |
+
+### Numbers
+
+- A traded-in ship is worth 50 % of its price.
+- Fitting levels 3 and up are sold only at shipyards of size L and larger.
+- A shipyard is open in villages of condition restored or ultimate.
+- Skill help by where a person rides: working spot 100 %, seat 50 % (no cut), hold 0 %.
+- Everything together costs 7310 coins at full prices (6760 after trading each ship in for the next); target: all of it bought in 150-210 real minutes, the whole game about 360.
+<!-- upgrades:tables:end -->

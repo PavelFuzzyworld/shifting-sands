@@ -82,7 +82,7 @@ import { forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
-import { sellTimber, acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, timberUsableAt, TIMBER_CAP, type DockProgress } from './sim/dockProgress.ts'
+import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, timberUsableAt, TIMBER_CAP, type DockProgress } from './sim/dockProgress.ts'
 import { shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
 import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
@@ -774,16 +774,6 @@ function rejoinAtDock(vi: number): void {
   for (const i of w.crew) crewBackAboard(i, vi)
   rumblePulse(0.3, 0.5, 120)
 }
-/** Q405: the village menu's "Sell timber" row: one load that was not taken here is sold for TUNING.money.timberPrice. */
-function sellTimberHere(vi: number): void {
-  if (!world || !sellTimber(dockProg, vi)) return
-  saveDockProgressNow()
-  const { kept } = earnCoins('timber', TUNING.money.timberPrice, vi)
-  addEvent({ kind: 'timberSold', v: vi, n: kept })
-  toast = moneyText('sold', { kept }); toastT = 2.5
-  uiPlay('select'); rumblePulse(0.2, 0.3, 90)
-  dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1))
-}
 /** Q403: the village menu's "Take travellers aboard (n)" row: the travellers waiting at this village come aboard again (as many as the cargo has room for). */
 function pickUpHere(vi: number): void {
   const all = waitingAt(scatter, vi).travellers, dup = all.filter((id) => rescued.includes(id) || homeList.includes(id)) // (already aboard or home, e.g. after the stable build re-boarded them at their camp: drop them from the waiting list, never board twice)
@@ -870,7 +860,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, timberPick, hull: playerVessel === 'ship' ? { now: playerHull, max: hullMax() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, ...(vesselCls().timberMax > 0 ? { sell: { price: TUNING.money.timberPrice } } : {}), pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: Math.max(0, vesselCls().cargo - rescued.length) } : undefined, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.filter((v) => v !== dock.vi).length, asked: dockProg.tasks.includes(dock.vi), usable: timberUsableAt(dockProg, dock.vi) }, ...(sim.dinghy ? { dinghy: { takeShip: dock.vi === 0 && dock.slot >= 0 } } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing } }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, timberPick, hull: playerVessel === 'ship' ? { now: playerHull, max: hullMax() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, ...(vesselCls().timberMax > 0 ? { pay: TUNING.money.timberPrice } : {}), pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: Math.max(0, vesselCls().cargo - rescued.length) } : undefined, landing: !!landing || menuLanding , timber: { aboard: dockProg.timber, cap: TIMBER_CAP, wanted: dockProg.tasks.filter((v) => v !== dock.vi).length, asked: dockProg.tasks.includes(dock.vi), usable: timberUsableAt(dockProg, dock.vi) }, ...(sim.dinghy ? { dinghy: { takeShip: dock.vi === 0 && dock.slot >= 0 } } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing } }) }
 }
 /** Q382: how many timber loads the village menu's Load row loads (left / right change it; back to 1 at every docking). */
 let timberPick = 1
@@ -959,7 +949,6 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'task' || e.row === 'deliver' || e.row === 'timber') timberRow(e.row)
       else if (e.row === 'takeShip') takeShip()
       else if (e.row === 'pickUp') pickUpHere(dock.vi)
-      else if (e.row === 'sellTimber') sellTimberHere(dock.vi)
       else if (e.row === 'sleep') { if (!blackout && canSleep(dayTime)) blackout = { t: 0, done: false, sleep: true } } // Q400: the fade starts; the night passes under the black (sleepNow)
       else if (e.row === 'repair') { repairHull(); dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) } // Q376 slice 2: free at any dock
       else if (e.row === 'logo') { logoEditing = true; dock.menu.sel = 0 } // Q366: the logo screen
@@ -1012,6 +1001,9 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
     const vi = dock.vi, slot = w.village.docks.length, before = new Set(w.village.placements.map(pieceKey)), sp = speakerViewNow(), wasDormant = dormantRoutesNow()
     if (!deliverTimber(dockProg, vi, w.village.dockMax)) return
     const opened = dormantRoutesNow(), routes = world?.routes ?? []
+    saveDockProgressNow() // (before the pay: a delivery that is not saved must not have paid)
+    const paid = earnCoins('timber', TUNING.money.timberPrice, vi) // (Q410: the village buys the load it builds the dock with; the only timber sale)
+    addEvent({ kind: 'timberSold', v: vi, n: paid.kept })
     addEvent({ kind: 'dockBuilt', v: vi }) // (Q354; then every trade route this dock opened, to villages the player has found)
     for (const o of new Set(routes.filter((_r, k) => wasDormant[k] && !opened[k]).map((r) => r.from === vi ? r.to : r.from))) if (discovery.found.includes(o)) addEvent({ kind: 'routeOpen', v: vi, to: o })
     buildRoutes = [...new Set(routes.filter((_r, k) => wasDormant[k] && !opened[k]).map((r) => r.from === vi ? r.to : r.from).filter((o) => discovery.found.includes(o)).map((o) => world!.villages[o]?.name ?? ''))].filter(Boolean) // (only villages the player has found: no spoilers); buildFired = false
@@ -1028,7 +1020,8 @@ function timberRow(row: 'task' | 'deliver' | 'timber'): void {
       buildCam = own ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
       sim.vx = sim.vz = 0
       releaseAll(touch)
-    } else { toast = shoutText('built', { village: name }); toastT = 4 }
+      toast = paid.text; toastT = 3 // (the coins over the build scene's top bar)
+    } else { toast = `${shoutText('built', { village: name })} ${paid.text}`; toastT = 4 }
     return
   }
   saveDockProgressNow()

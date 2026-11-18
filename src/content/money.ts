@@ -3,7 +3,7 @@
 export type MoneyTextId =
   | 'coins' | 'earned' | 'earnedShared' | 'purseStatus' | 'purseEmpty' | 'coinsNote'
   | 'bounty' | 'timber' | 'loot' | 'salvage' | 'robbed'
-  | 'sellTimber' | 'sellNone' | 'sold' | 'ledgerNote' | 'ledgerShared'
+  | 'ledgerNote' | 'ledgerShared'
 
 export const MONEY_TEXT: Record<MoneyTextId, string> = {
   coins: '+{kept} coins',
@@ -17,9 +17,6 @@ export const MONEY_TEXT: Record<MoneyTextId, string> = {
   loot: 'Loot from pirates',
   salvage: 'Salvage from a wreck',
   robbed: 'Robbed by pirates',
-  sellTimber: 'Sell timber (+{n})',
-  sellNone: 'Sell timber',
-  sold: 'Timber sold: +{kept} coins',
   ledgerNote: '{kept}',
   ledgerShared: '{kept} of {gross}',
 }

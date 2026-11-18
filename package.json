@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:soak": "SOAK=1 vitest run",
+    "docs:upgrades": "UPDATE_DOCS=1 vitest run test/upgrades.test.ts",
     "assets": "node tools/copy-assets.mjs",
     "deploy": "fw deploy",
     "steam:shots": "node tools/steam-shots.mjs"
