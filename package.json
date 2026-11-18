@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "test:soak": "SOAK=1 vitest run",
     "assets": "node tools/copy-assets.mjs",
-    "deploy": "fw deploy"
+    "deploy": "fw deploy",
+    "steam:shots": "node tools/steam-shots.mjs"
   },
   "license": "MIT",
   "dependencies": {

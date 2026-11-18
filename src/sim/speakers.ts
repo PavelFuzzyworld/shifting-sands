@@ -1,5 +1,5 @@
 // Speakers (Q327): the person who speaks for a village in a menu. PURE: no engine, no DOM. v1 roles: the MAYOR (shown in the dock's village menu) and the SHOPKEEPER (selected now,
-// shown on the Trade screen once it exists). A speaker is one of the village's real people (src/sim/villagers.ts, the same character model the town agent wears), chosen from the BASE
+// shown on the Trade screen once it exists); Q377 adds the MECHANIC (the docker; speaks in the dock-build scene). A speaker is one of the village's real people (src/sim/villagers.ts, the same character model the town agent wears), chosen from the BASE
 // roster only (a traveller who came home later, key `v<vi>:r<site>`, never changes who speaks), deterministic from the seed, never saved. Names come from src/content/people.ts (placeholders).
 // The portrait is an animated atlas baked from the person's model (tools/bake-portraits.mjs, src/sim/portraitAtlas.ts).
 import { FEMALE_FIRST, MALE_FIRST, ROLE_TITLE, SURNAMES } from '../content/people.ts'
@@ -8,7 +8,7 @@ import { hashString } from './rng.ts'
 import type { Villager } from './villagers.ts'
 
 /** Append-only: ids are stable. */
-export type SpeakerRole = 'mayor' | 'shopkeeper'
+export type SpeakerRole = 'mayor' | 'shopkeeper' | 'mechanic'
 export interface Speaker {
   role: SpeakerRole
   village: number
@@ -51,7 +51,9 @@ export function speakersOf(seed: number, vi: number, people: readonly Villager[]
   const diff = pool.filter((p) => p.model !== shop?.model)
   const mayor = byHash(diff.length ? diff : pool, 'mayor') ?? byHash(others.filter((p) => p.role === 'fisher'), 'mayor') ?? byHash(others, 'mayor') ?? shop
   const make = (role: SpeakerRole, p: Villager | undefined): Speaker[] => (p ? [{ role, village: vi, key: p.key, model: p.model, ...personName(seed, p.key, p.model) }] : [])
-  const out = [...make('mayor', mayor), ...make('shopkeeper', shop)]
+  const taken = new Set([mayor, shop]), free = base.filter((p) => !taken.has(p)) // Q377: the MECHANIC is the docker (the worker in overalls), else someone not already speaking for the village
+  const mechanic = free.find((p) => p.role === 'docker') ?? byHash(free, 'mechanic') ?? shop
+  const out = [...make('mayor', mayor), ...make('shopkeeper', shop), ...make('mechanic', mechanic)]
   m.set(ck, out)
   return out
 }

@@ -2,12 +2,11 @@
 // within `RANGE` m of the ship is drawn as a ring of thin boxes lying on the ground (at the ground's height at each segment, a little above it), coloured by kind;
 // the player's three hull circles are cyan, each trade ship's own hull circles blue. Cheap: opaque instanced boxes, only while the key is down, at most MAX_CIRCLES rings of 16-32 segments.
 import { Color, render3D, vec3 } from 'littlejsengine'
-import { buried, hullCentres, type Collider, type ColliderHash } from '../sim/collision.ts'
+import { buried, hullCentres, hullOf, type Collider, type ColliderHash } from '../sim/collision.ts'
 import type { ShipState } from '../sim/shipPhysics.ts'
 import { HULLS } from '../sim/hulls.ts'
 import { heightAt } from '../sim/terrain.ts'
 import type { Trader } from '../sim/traffic.ts'
-import { TUNING } from '../sim/tuning.ts'
 
 const RANGE = 120
 const MAX_CIRCLES = 260
@@ -40,7 +39,7 @@ export function drawCollisionCircles(seed: number, h: ColliderHash | undefined, 
       for (const o of layer.all) if (Math.hypot(o.x - ship.x, o.z - ship.z) < RANGE + o.r && near.length < MAX_CIRCLES && !buried(o, ground, o.x, o.z)) near.push(o) // (a buried rock is not solid: not drawn)
     for (const o of near) ring(seed, o.x, o.z, o.r, COLORS[o.kind] ?? COLORS.prop!, 0.5)
   }
-  for (const [cx, cz] of hullCentres(ship)) ring(seed, cx, cz, TUNING.collision.hullRadius, HULL, 0.9)
+  for (const [cx, cz] of hullCentres(ship)) ring(seed, cx, cz, hullOf(ship).radius, HULL, 0.9)
   for (const t of traders) { // each trade ship's guide point on its route (yellow ring) and the heading its avoidance chose (a magenta line, 24 m long)
     if (Math.hypot(t.x - ship.x, t.z - ship.z) > RANGE + 300) continue
     ring(seed, t.guideX, t.guideZ, 2, GUIDE, 1.2)

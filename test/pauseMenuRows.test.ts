@@ -68,7 +68,19 @@ describe('layoutRow (Q296 phase 6)', () => {
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 0, 'playstation')).toBe('PlayStation')
     expect(menuValue('aboutPage', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 3)).toBe('4 / 4')
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(20)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(21) // (Q379: Exit to main menu)
   })
 })
 const s1 = (s: number): number => s
+
+describe('Exit to main menu row (Q379)', () => {
+  it('is on the Game tab right after Resume; Cross exits at once, left / right do nothing', async () => {
+    const { newMenu, stepMenu } = await import('../src/sim/pauseMenu.ts')
+    const rows = menuItems(false, false, 0)
+    expect(rows.slice(0, 2)).toEqual(['resume', 'exit'])
+    const m = { ...newMenu(), sel: 1 }
+    const base = { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false } as const
+    expect(stepMenu(m, { ...base, adjust: 1 }, DEFAULT_SETTINGS, rows).exit).toBe(false)
+    expect(stepMenu(m, { ...base, select: true }, DEFAULT_SETTINGS, rows).exit).toBe(true)
+  })
+})

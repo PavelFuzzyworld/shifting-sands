@@ -5,7 +5,7 @@ export type QuestTextId =
   | 'timberBring' | 'timberLoad' | 'timberLoadAt' | 'timberNoDock'
   | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
   | 'waypointOn' | 'more' | 'statusTimber' | 'statusAboard' | 'statusNone'
-  | 'toastSet' | 'toastRemoved' | 'toastDone' | 'toastDoneTail' | 'toastMoved' | 'toastMovedTail'
+  | 'toastSet' | 'toastActive' | 'toastRemoved' | 'toastDone' | 'toastDoneTail' | 'toastMoved' | 'toastMovedTail'
 
 export const QUEST_TEXT: Record<QuestTextId, string> = {
   title: 'Quests',
@@ -27,6 +27,8 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   statusAboard: 'Travellers aboard: {n}',
   statusNone: 'Choose a quest to set a waypoint there',
   toastSet: 'Waypoint: {village}',
+  /** Q381: a quest just taken that has a destination: it becomes the active quest (its waypoint is set). {button} = the Quests button on this device. */
+  toastActive: 'New quest: {village} is marked on your map. Press {button} for quest info',
   toastRemoved: 'Waypoint removed',
   toastDone: 'Quest step done: waypoint cleared',
   toastDoneTail: ' (waypoint cleared)',
@@ -34,5 +36,5 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   toastMovedTail: ' (waypoint: {village})',
 }
 
-export const questText = (id: QuestTextId, v: { village?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>
-  QUEST_TEXT[id].replace('{village}', v.village ?? 'the village').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))
+export const questText = (id: QuestTextId, v: { button?: string; village?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>
+  QUEST_TEXT[id].replace('{button}', v.button ?? 'Quests').replace('{village}', v.village ?? 'the village').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))

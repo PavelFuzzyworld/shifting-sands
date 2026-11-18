@@ -1,0 +1,108 @@
+// Q384: the ship's book (src/sim/book.ts): the tabs, the information tabs' rows, the strip's rectangles and that everything fits at the four screen sizes.
+import { describe, expect, it } from 'vitest'
+import { BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
+import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
+import { menuRowRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
+import { menuSafe, touchLayout } from '../src/input/touch.ts'
+import { JOIN_SPOTS } from '../src/sim/stranded.ts'
+
+const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'ship', timber: 3, timberCap: 8, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 28, ...o })
+
+describe('tab model', () => {
+  it('five tabs in order: Quests, News, Inventory, Personnel, Ship; the last three are display-only', () => {
+    expect(BOOK_TABS).toEqual(['quests', 'news', 'inventory', 'personnel', 'ship'])
+    expect(BOOK_TABS.map(isInfoTab)).toEqual([false, false, true, true, true])
+  })
+  it('switching wraps both ways', () => {
+    expect(stepBookTab(0, 1)).toBe(1)
+    expect(stepBookTab(4, 1)).toBe(0)
+    expect(stepBookTab(0, -1)).toBe(4)
+    expect(stepBookTab(2, -1)).toBe(1)
+  })
+  it('the selection after a switch is the first enabled row (Close on an information tab)', () => {
+    for (const tab of ['inventory', 'personnel', 'ship'] as const) { const rows = bookInfoRows(tab, info()); expect(rows[firstRowOf(rows)]!.id, tab).toBe('close') }
+  })
+})
+
+describe('information tabs', () => {
+  it('Inventory: timber n of cap, travellers aboard, More goods soon (disabled), then Close', () => {
+    const rows = bookInfoRows('inventory', info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] }))
+    expect(rows.map((r) => r.id)).toEqual(['timber', 'travellers', 'goods', 'close'])
+    expect(rows[0]!.note).toBe('3 of 8')
+    expect(rows[1]!.note).toBe('1')
+    expect(rows.filter((r) => r.enabled).map((r) => r.id)).toEqual(['close'])
+    expect(bookInfoRows('inventory', info())[1]!.note).toBe('nobody')
+  })
+  it('Personnel: the three crew of the sand ship, the rower of the dinghy, then each traveller with their home village', () => {
+    const ship = bookInfoRows('personnel', info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] }), 9)
+    expect(ship.map((r) => r.label)).toEqual(['Helmsman', 'Deck hand', 'Sword-bearer', 'Ada Moss', 'Close'])
+    expect(ship[3]!.note).toBe('from Saltwick')
+    expect(bookInfoRows('personnel', info({ vessel: 'dinghy' })).map((r) => r.label)).toEqual(['Rower', 'Close'])
+  })
+  it('Personnel: when the people do not fit, the last row says how many more are aboard (the total is still counted)', () => {
+    const folk = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, village: 'V' }))
+    const rows = bookInfoRows('personnel', info({ travellers: folk }), 4)
+    expect(rows.length).toBe(5) // 3 people, 'and n more', Close
+    expect(rows[3]!.label).toBe('and 6 more aboard')
+    expect(bookInfoStatus('personnel', info({ travellers: folk }))[0]).toMatch(/9/) // 3 crew + 6
+  })
+  it('Ship: the vessel, the logo names, top speed, room for travellers, Hull soon (disabled)', () => {
+    const rows = bookInfoRows('ship', info())
+    expect(rows.map((r) => r.id)).toEqual(['vessel', 'logo', 'speed', 'room', 'hull', 'close'])
+    expect(rows[0]!.note).toBe('Sand ship')
+    expect(rows[1]!.note).toBe('Crown, Crimson')
+    expect(rows[2]!.note).toBe('28 m/s')
+    expect(rows[3]!.note).toBe(String(JOIN_SPOTS.length))
+    expect(rows[4]!.note).toBe('soon')
+    const dinghy = bookInfoRows('ship', info({ vessel: 'dinghy', topSpeed: 9 }))
+    expect(dinghy[0]!.note).toBe('Dinghy')
+    expect(dinghy[3]!.note).toBe('none')
+    expect(travellerRoom('dinghy')).toBe(0)
+  })
+})
+
+describe('layout at the four sizes', () => {
+  it('the strip has five equal tabs inside the panel, none overlapping a row, each tappable', () => {
+    const sizes: [number, number, boolean, number][] = [[1280, 720, false, 0], [800, 330, true, 0], [667, 375, true, 47], [844, 390, true, 47]]
+    for (const [w, h, touch, ins] of sizes) {
+      const t = touch ? touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }, 1) : undefined, safe = t ? menuSafe(t) : undefined
+      for (const rows of [2, 4, 7, 9]) {
+        const lay = villageMenuLayout(w, h, rows, touch, 1, false, safe, true), strip = lay.tabs!
+        expect(strip, `${w}x${h}`).toBeDefined()
+        expect(strip.x).toBeGreaterThanOrEqual(lay.x)
+        expect(strip.x + strip.w).toBeLessThanOrEqual(lay.x + lay.w)
+        expect(strip.y).toBeGreaterThanOrEqual(lay.y)
+        expect(strip.y + strip.h, `${w}x${h}`).toBeLessThanOrEqual(lay.status.y + 0.5) // (above the status line / block)
+        const rects = bookTabRects(strip)
+        expect(rects.length).toBe(5)
+        rects.forEach((r, i) => { expect(bookTabAt(strip, r.x + r.w / 2, r.y + r.h / 2), `${w}x${h} tab ${i}`).toBe(i); expect(r.h).toBeGreaterThanOrEqual(30) })
+        expect(bookTabAt(strip, strip.x - 3, strip.y + 5)).toBe(-1)
+        for (const r of menuRowRects(lay, rows)) expect(r.y, `${w}x${h}`).toBeGreaterThanOrEqual(strip.y + strip.h)
+        if (!touch) expect(lay.tabGlyph).toBeDefined()
+      }
+    }
+  })
+  it('on a phone every tab of the book fits below the buttons: Quests and Inventory/Personnel/Ship rows and News (+ Older / Newer / Close), rows at least 43 px, the strip never moves between tabs', () => {
+    for (const [w, h, ins] of [[800, 330, 0], [844, 390, 47], [667, 375, 47]] as const) {
+      const t = touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }, 1), safe = menuSafe(t)
+      let stripY: number | undefined
+      for (const extra of [1, 3]) {
+        const cap = questCap(w, h, true, 1, safe, extra), lay = villageMenuLayout(w, h, cap + extra, true, 1, false, safe, true)
+        expect(cap, `${w}x${h} +${extra}`).toBeGreaterThanOrEqual(2)
+        expect(lay.y + lay.h, `${w}x${h} +${extra}`).toBeLessThanOrEqual(safe.y + safe.h + 0.5)
+        expect(lay.rowH).toBeGreaterThanOrEqual(43)
+        stripY ??= lay.tabs!.y
+        expect(lay.tabs!.y, `${w}x${h}`).toBe(stripY)
+        const rows = bookInfoRows('personnel', info({ travellers: Array.from({ length: 8 }, (_, i) => ({ name: `P${i}`, village: 'V' })) }), cap)
+        expect(rows.length).toBeLessThanOrEqual(cap + 1)
+        const rects = menuRowRects(lay, rows.length)
+        rects.forEach((r, i) => expect(villageMenuPick(lay, r.x + r.w / 2, r.y + r.h / 2, rows.length)).toBe(i))
+      }
+    }
+  })
+  it('the desktop panel with the strip still fits 1280x720 with the longest tab (6 entries + Older / Newer / Close)', () => {
+    const lay = villageMenuLayout(1280, 720, QUEST_ROWS_MAX + 3, false, 1, false, undefined, true)
+    expect(lay.y + lay.h).toBeLessThanOrEqual(720)
+    expect(villageMenuLayout(1280, 720, 4, false, 1).tabs).toBeUndefined() // (the village menu has no strip)
+  })
+})

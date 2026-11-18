@@ -432,7 +432,7 @@ describe('saving the ships', () => {
 describe('the models and their hulls', () => {
   const KINDS = Object.keys(HULLS) as HullKind[]
   it('every hull model is shipped (water/), measured and has a texture; a hull is as long and wide as its model: its circles cover the length and the width', () => {
-    const shipped = readdirSync('public/assets/models/water').filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`).concat(readdirSync('public/assets/models').filter((f) => f.startsWith('nature-')).map((f) => f.slice(0, -4))) // (the canoe is a Nature Kit model)
+    const shipped = readdirSync('public/assets/models/water').filter((f) => f.endsWith('.glb')).map((f) => `water/${f.slice(0, -4)}`).concat(readdirSync('public/assets/models').filter((f) => f.startsWith('nature-') || f.startsWith('ship-pirate-')).map((f) => f.slice(0, -4))) // (the canoe is a Nature Kit model)
     for (const k of KINDS) {
       const h = HULLS[k]
       expect(shipped, k).toContain(h.model)
@@ -773,6 +773,7 @@ describe('queue and save robustness (reviewer 2026-11-13)', () => {
   })
   it('the saved hull order is pinned (append only) and a hull of the wrong role for its route is rejected', () => {
     expect(HULL_KINDS.slice(0, 11)).toEqual(['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost'])
+    expect(HULL_KINDS.slice(11)).toEqual(['canoe', 'pirateMedium', 'pirateSmall'])
     expect(HULL_KINDS).toHaveLength(Object.keys(HULLS).length)
     const w = getWorld(1), key = trafficKey(1, w.routes), tr = spawnTraffic(1, w.routes)
     const good = encodeTraffic(tr, key)

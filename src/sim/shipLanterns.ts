@@ -46,9 +46,9 @@ export function shipPoint(p: ShipPose, bow: number, side: number, height: number
 }
 
 /** The three flames, bow then middle then stern: each `post` m above its deck on the centre line. */
-export function shipLanternPositions(p: ShipPose): LanternMount[] {
+export function shipLanternPositions(p: ShipPose, mounts: readonly { bow: number; deck: number }[] = TUNING.shipLantern.mounts): LanternMount[] {
   const L = TUNING.shipLantern
-  return L.mounts.map((m) => shipPoint(p, m.bow, 0, m.deck + L.post))
+  return mounts.map((m) => shipPoint(p, m.bow, 0, m.deck + L.post))
 }
 
 /** A little flicker (0.88..1) per lantern; `phase` differs between the two so they never pulse together. */

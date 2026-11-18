@@ -264,6 +264,8 @@ export const TUNING = {
   /** Auto-dock (Q302, forward-only since Q338; src/sim/autodock.ts, src/sim/dockFlow.ts; not in the tuning panel): a dock is offered within offerRange m of its moor point at no more than offerSpeed m/s; holding Interact for holdSeconds starts the docking. The autopilot sails a Dubins curve (turn radii turnRadii m, tried in order) to a lead-in pose turnOut m BEFORE the moor on the dock's lane (either end: the shorter clear one), facing along it, and drives straight on to the moor at inSpeed (accel inAccel); curves cruise at `cruise` m/s with accel / decel m/s^2. Undocking drives straight on along the lane leadOut m (shortened to the clear part, at least leadOutMin) and hands control back at outSpeed m/s. Where no curve fits, the back-off fallback first drives backOffs m straight along the ship's own heading (either way, at backSpeed / backAccel), pauses turnPause s, then docks. A path is at most maxPath m, every hull circle keeps `clearance` m from every static collider (sampled every `sample` m); a ship in the way makes the autopilot stop (it looks yieldAhead m ahead) and after yieldTimeout s of it the scene is skipped to its end. A ship already within instantDist m / instantAngle rad of the moor pose docks at once; one on the lane before the moor (within laneTol m across, laneAngle rad of facing along it, at most the last turnOut m) drives straight on without a curve. bars = the letterbox height (share of the screen height), barSeconds = its slide time, camBlend = the cinematic camera's smoothing time constant (s). */
   /** Every cinematic's length (Pavel, 2026-11-16/17: "shorten the docking sequence to 4.5 seconds by only showing the last 4.5 seconds"; "a maximum cinematic time that forces the game forward and shows just the 'last X seconds' of the action"). A manoeuvre (docking, undocking, coming alongside a train) shows only its last `last` seconds: it starts with the ship jumped there under a camera cut (a declared relocation). No cinematic runs longer than `max` seconds: then it is forced to its end like Skip (a docking blocked by a ship, a homecoming of several people, a long dock build; waiting in line: the dock is cleared and the ship docks). */
   cine: { last: 4.5, max: 8 },
+  /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts): three shots in `seconds` (capped by cine.max). */
+  arrival: { seconds: 7.5, tour: true },
   dock: {
     offerRange: 50, offerSpeed: 4, holdSeconds: 2,
     /** Q365, getting in line at a dock in use: the world runs queueSpeed x as fast while the ship waits (but the extra ticks stop after queueBudgetMs of an update, a slow phone runs slower; Skip: at least queueSpeed x, then on up to queueSkipMs of an update). After TUNING.cine.max real seconds in line the dock is cleared (the ships there moved off, src/sim/traffic.ts clearBerths) and the ship docks; queueMax world seconds is only the last guard (the player gets the ship back). */
@@ -707,6 +709,53 @@ export const TUNING = {
     trailRefresh: 8,
     /** Play seconds between saves of the sand trails while a furrow is new (leaving a world and hiding the page save at once). */
     trailSaveInterval: 30,
+  },
+  battle: {
+    /** Q376, the Standoff (src/sim/battle.ts; placeholder numbers): the player's ship. Hull points, orders (action points) per turn, morale, guns per side, sails (hit points each in `sailHp`), crew aboard. The pirates' own numbers are `fight` in src/sim/hulls.ts. */
+    player: { hull: 12, orders: 4, morale: 10, guns: 2, sails: 2, crew: 3 },
+    /** What an action costs in orders: Fire (one gun, once per turn each), Brace (-`braceCut` % to be hit until your next turn), Patch (+`patchHull` hull, once per turn), Hail (a surrender attempt). Yield and End turn are free. */
+    cost: { fire: 2, brace: 1, patch: 2, hail: 1 },
+    /** Base chance (%) to hit each part; the hull's damage (a crit does `critDamage`; `critChance` is the share of hull hits that crit), a sail's hit points and what one hit takes off it, a lost sail's added chance (% each) to be hit, Brace's cut (%), the clamp. */
+    hit: { hull: 80, sails: 65, gun: 45, crew: 50 },
+    hullDamage: 3, critDamage: 5, critChance: 0.15,
+    sailHp: 2, sailDamage: 1, sailsLostHit: 10, braceCut: 15, hitMin: 5, hitMax: 95,
+    patchHull: 2,
+    /** Morale: each crew lost takes `crewLostMorale`, each hull hit `hullHitMorale`. Every `ordersPerCrew` crew lost takes 1 order off the turn (never below 1). */
+    crewLostMorale: 2, hullHitMorale: 1, ordersPerCrew: 2,
+    /** Hail: the surrender chance (%) = `hailMorale` x the share of morale lost + `hailHull` x the share of hull lost (clamped to `hitMin`..`hitMax`). */
+    hailMorale: 60, hailHull: 40,
+    /** The pirates' plan: they yield at morale <= `yieldMorale`, or at hull <= `yieldHull` of full and morale <= half; they brace when hull <= `braceHull` of full; they aim by the cycle in src/sim/battle.ts enemyPlan. */
+    yieldMorale: 2, yieldHull: 0.25, braceHull: 0.5,
+    /** A Standoff longer than this many turns each ends as a draw (a safety net; the plan never needs it). */
+    maxTurns: 40,
+    /** The show (src/sim/battleShow.ts): seconds per beat, a cannon ball's flight and arc height (m), the muzzle flash. */
+    show: { beat: 0.9, flight: 0.7, arc: 6, muzzle: 0.25 },
+    /** The setup (src/sim/battleSetup.ts): the two ships lie parallel this far apart (m) and the player's ship has the enemy to starboard. */
+    gap: 28,
+    /** The labels over the parts (src/sim/battleShow.ts spreadLabels): minimum screen distance (px) between two labels. */
+    labelGap: 26,
+    /** The Sighting camera (src/main.ts updateBattleCamera): turned `yawOff` rad from straight across toward the bow (so it looks over the player's stern quarter), pitch, pole length (m), the height (m) of the point it looks at, how far that point leans from the middle between the ships toward the aimed part (0..1), and the field of view (deg: narrower than the sailing camera's, so the pirate fills more of the picture). */
+    cam: { yawOff: 0.7, pitch: 0.42, distance: 32, height: 2, aimMix: 0.45, fov: 44 },
+  },
+  dinghy: {
+    /** Q374 piece 1, the dinghy (src/sim/vessel.ts; the Kenney Watercraft row boat, hull `row` in src/sim/hulls.ts, one rower): the vessel a new game starts in. Top speed (m/s, about a third of the sand ship's 28), acceleration (m/s^2), the share of the ship's turn rate, and the radius (m) of its one collision circle. */
+    speed: 9,
+    accel: 1.6,
+    turn: 1.2,
+    radius: 1.7,
+    /** The camera pole (m) the dinghy starts with (the ship's is TUNING.camera.distance). */
+    cameraDistance: 20,
+    /** The one small lantern: how far ahead of the model origin (m), the height of its post's foot (m), and its brightness / reach / glow as a share of the ship's lanterns. */
+    lantern: { bow: 1, deck: 0.45, light: 0.55, glow: 0.6 },
+    /** A new game starts this many metres from the home village (on open sand, facing it), this many seconds into the day (the sun has just set: the village's lanterns are lit), and clear of everything within `clear` m. */
+    startDist: 180, // (Q383, Pavel 2026-11-17: "put the dinghy a bit closer to the village"; was 275)
+    /** The start is chosen where the village's lights show over the dunes: the camera's height (m) and the height of a lamp above the village's ground (m) the line of sight runs between. */
+    eyeHeight: 6,
+    lampHeight: 8,
+    startTime: 352,
+    clear: 16,
+    /** Q383, the START STORM (src/sim/startStorm.ts): while the player sails the dinghy, dust clouds everywhere within `range` m of the camera except a tunnel from the boat to the home village (half-width `near` m at the boat, the village's reach + `farExtra` at the village, `soft` m fade). One cloud per `cell` m, `size` m across, `lift` m up, drawn at `alpha` (x the tunnel's fade); it fades out over `fade` s once the sand ship is taken. */
+    storm: { range: 260, cell: 12, size: 46, lift: 9, alpha: 1, near: 14, farExtra: 15, soft: 16, fade: 3 },
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */

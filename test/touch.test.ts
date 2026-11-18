@@ -422,11 +422,11 @@ describe('pause menu taps', () => {
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
     expect(p.y + p.h).toBeLessThanOrEqual(440)
-    expect(menuItems(false)).toHaveLength(17) // the flat list: every row of every tab
-    expect(menuItems(false, true)).toHaveLength(18) // with the report row
+    expect(menuItems(false)).toHaveLength(18) // the flat list: every row of every tab (Q379: + Exit to main menu)
+    expect(menuItems(false, true)).toHaveLength(19) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([4, 2, 4, 5, 2])
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([4, 2, 3, 6, 2])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([5, 2, 4, 5, 2])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([5, 2, 3, 6, 2])
     expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(6)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {

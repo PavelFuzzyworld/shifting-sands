@@ -12,3 +12,19 @@ export const PANEL_MODE_NAMES: Record<PanelMode, string> = { auto: 'Auto', regul
 /** The Controls tab's "Controller shown" row values. */
 export const DEVICE_MODE_NAMES: Record<DeviceMode, string> = { connected: 'Connected', playstation: 'PlayStation', xbox: 'Xbox', nintendo: 'Nintendo', keyboard: 'Keyboard' }
 export const PANEL_LABEL = { regular: 'Regular controls', debugPad: 'Debug controls (hold {button} in play)', debugKeys: 'Debug controls (hold ` in play)' } as const
+
+/** Q372: the loading screen's title and the line under the bar for each startup step (ids in src/sim/loadProgress.ts LOAD_STEPS). */
+export const LOADING_TEXT = {
+  title: 'Shifting Sands',
+  steps: { images: 'Unpacking the sails', ship: 'Rigging your ship', models: 'Carving the boats and houses', world: 'Building the villages', logos: 'Painting the sails', terrain: 'Shaping the dunes', settle: 'Waking the desert' },
+} as const
+
+/** Q373: the main menu (title screen; src/sim/titleMenu.ts rows, src/ui/title.ts drawing). Placeholders until Pavel rewrites them (Q304). */
+export const TITLE_TEXT = {
+  title: 'Shifting Sands',
+  rows: { resume: 'Resume', new: 'New game', freeRoam: 'Free roam', race: 'Race', utopia: 'Free sail - Utopia' },
+  /** The New game row while its confirm is pending (a returning player's saved world is erased). */
+  confirmNew: 'Press again: start over (your saved world is erased)',
+  /** Shown as a toast by the modes that are not built yet (story finished: Free roam, Race). */
+  comingSoon: 'Coming soon',
+} as const

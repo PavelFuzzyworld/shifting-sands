@@ -59,3 +59,20 @@ describe('the train menu freezes the world (Q312)', () => {
     expect(toggleFreeze(s)).toBe(true); expect(s.menu).toBe(false) // (the debug toggle leaves the menu flag alone)
   })
 })
+
+describe('a Standoff freezes the world (Q376)', () => {
+  it('the battle flag gives the world a zero step like the other two; the three are independent; it starts off', () => {
+    const s = newFreeze()
+    expect(s.battle).toBe(false)
+    s.battle = true
+    expect(worldDt(s, 1 / 60)).toBe(0)
+    s.frozen = true; s.menu = true
+    expect(worldDt(s, 1 / 60)).toBe(0)
+    s.battle = false
+    expect(worldDt(s, 1 / 60)).toBe(0) // (frozen and menu still hold it)
+    s.frozen = false; s.menu = false
+    expect(worldDt(s, 1 / 60)).toBe(1 / 60)
+    s.battle = true
+    expect(toggleFreeze(s)).toBe(true); expect(s.battle).toBe(true) // (the debug toggle leaves the battle flag alone)
+  })
+})

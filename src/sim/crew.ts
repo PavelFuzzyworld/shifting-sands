@@ -58,6 +58,9 @@ export const PLAYER_CREW: readonly CrewMember[] = [
   { index: 2, model: KNIGHT, bow: -4.7, side: -1.05, up: 3.5, yaw: 0, pose: 'idle', sword: true },
 ]
 
+/** The player in the dinghy (Q374): one rower, sitting where the row boat's hull table puts its crew (the helmsman's character, so the player looks the same in either vessel). */
+export const DINGHY_CREW: readonly CrewMember[] = HULLS.row.crew.slice(0, 1).map((c, index) => ({ index, model: CIVILIANS[2]!, bow: c.bow, side: c.side, up: c.up, yaw: c.yaw ?? 0, pose: c.pose }))
+
 /** The clips a vessel's crew can play (all exist in every character glb). Villagers also use 'walk', and stranded travellers (src/sim/stranded.ts) use 'jump' and 'walk'; both exist in every glb too but are not part of this validated list. */
 export const CREW_CLIPS: readonly string[] = ['idle', 'sit', 'drive', 'interact-right', 'pick-up', 'emote-yes', 'holding-right', 'attack-melee-right']
 

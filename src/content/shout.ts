@@ -1,6 +1,6 @@
 // PLACEHOLDER TEXT (Q304): the words of shouting at a village with no dock and of the timber job (Q343). Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{village}`, `{n}` and `{speaker}` (the mayor's title and name) are filled by `shoutText`. Q347: `buildSay` / `buildDone` are the dock-build scene's captions.
-export type ShoutTextId = 'hint' | 'tooFast' | 'status' | 'ask' | 'asked' | 'deliver' | 'deliverNone' | 'leave' | 'accepted' | 'built' | 'load' | 'loadNone' | 'loadFull' | 'loaded' | 'timberAboard' | 'buildSay' | 'buildDone' | 'askMore' | 'askedMore' | 'deliverMore' | 'acceptedMore' | 'loadHere'
+export type ShoutTextId = 'hint' | 'tooFast' | 'status' | 'ask' | 'asked' | 'deliver' | 'deliverNone' | 'leave' | 'accepted' | 'built' | 'load' | 'loadN' | 'loadNone' | 'loadFull' | 'loaded' | 'timberAboard' | 'buildSay' | 'buildDone' | 'askMore' | 'askedMore' | 'deliverMore' | 'acceptedMore' | 'loadHere'
 
 export const SHOUT_TEXT: Record<ShoutTextId, string> = {
   hint: 'Shout to {village}',
@@ -14,6 +14,7 @@ export const SHOUT_TEXT: Record<ShoutTextId, string> = {
   accepted: '{village} needs timber for its dock: load it at a working dock',
   built: '{village} rebuilt its dock: you can dock there now',
   load: 'Load timber ({n} aboard)',
+  loadN: 'Load {n} timber',
   loadNone: 'Load timber',
   loadFull: 'The hold is full of timber',
   loaded: 'Timber loaded ({n} aboard)',

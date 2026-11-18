@@ -18,21 +18,24 @@ let flames: LanternMount[] = []
 const posTmp = vec3(), colTmp = new Color(1, 0.62, 0.28, 1) // scratch, reused every frame
 
 /** Call every frame (also while paused, with dt 0: the brightness then jumps to its target) with the ship's pose, the mode, the night factor and the frame time. Moves the posts and lights and fades the brightness. */
-export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: number, dt: number): void {
-  const L = TUNING.shipLantern
+export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: number, dt: number, dinghy = false): void {
+  const L = TUNING.shipLantern, D = TUNING.dinghy.lantern
+  const mounts = dinghy ? [{ bow: D.bow, deck: D.deck }] : L.mounts // (Q374: the dinghy has one small lantern)
+  const share = dinghy ? D.light : 1
   const target = targetLanternLevel(mode, night)
   level = dt > 0 && !snapNext ? stepLanternLevel(level, target, dt) : target // paused (dt 0) or just reset: no fade, so a menu change or a time scrub shows at once
   snapNext = false
   while (lights.length < LIGHT_SLOTS_SHIP) lights.push(new Light3D(vec3(0, 0, 0), L.lightRadius, WARM, 0))
   while (posts.length < L.mounts.length) posts.push(new EngineObject3D(vec3(0, 0, 0), buildCylinder(0.14, L.post, 6), undefined, WOOD))
-  flames = shipLanternPositions(pose)
+  flames = shipLanternPositions(pose, mounts)
+  for (let i = mounts.length; i < L.mounts.length; i++) { lights[i]!.intensity = 0; posts[i]!.pos3D = vec3(0, -1000, 0) } // (the lanterns the vessel does not have)
   flames.forEach((f, i) => {
     const light = lights[i]!
     light.pos3D = vec3(f.x, f.y, f.z)
-    light.radius = L.lightRadius
-    light.intensity = L.lightIntensity * level * lanternFlicker(simClock, i * 2.1)
+    light.radius = L.lightRadius * share
+    light.intensity = L.lightIntensity * share * level * lanternFlicker(simClock, i * 2.1)
     // The post stands under the flame, tilting with the ship (shipPoint gives its centre; the post turns by the same angles as the model).
-    const c = shipPoint(pose, L.mounts[i]!.bow, 0, L.mounts[i]!.deck + L.post / 2)
+    const c = shipPoint(pose, mounts[i]!.bow, 0, mounts[i]!.deck + L.post / 2)
     posts[i]!.pos3D = vec3(c.x, c.y, c.z)
     posts[i]!.rotation3D = vec3(-pose.pitch, pose.heading + Math.PI, pose.roll)
   })
@@ -44,11 +47,11 @@ export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: num
 export const resetShipLanterns = (): void => { snapNext = true }
 
 /** Draw the three glows (call from render3D.onRenderTransparent). */
-export function drawShipLanterns(): void {
+export function drawShipLanterns(glowShare = 1): void {
   if (level <= 0.001) return
   const tex = glowTexture()
   if (!tex) return
-  const size = vec2(TUNING.shipLantern.glowSize)
+  const size = vec2(TUNING.shipLantern.glowSize * glowShare)
   const was = render3D.additive
   render3D.additive = true
   try {

@@ -1,6 +1,7 @@
 // The docking / leaving scene's screen furniture (Q302): letterbox bars that slide in from the top and bottom, a caption in the bottom bar, a Skip hint, and the
 // ring that fills while Interact is held near a dock. All screen space (LittleJS `drawRect(..., false, true)`).
-import { Color, drawLine, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { Color, drawLine, drawRect, drawTextScreen, drawTile, fontDefault, mainContext, vec2, type TileInfo } from 'littlejsengine'
+import { JOB_COLOR, parseCaption, type Job } from '../sim/speakerTag.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { drawGlyph } from './controlsOverlay.ts'
@@ -19,11 +20,42 @@ export function drawLetterbox(W: number, H: number, bars: number): void {
   drawRect(vec2(W / 2, H - h / 2), vec2(W, h), ink, 0, false, true)
 }
 
-/** The caption, centred in the bottom bar (fades in with the bar). */
-export function drawCaption(text: string, W: number, H: number, bars: number): void {
+/** A village's logo for a speaker (Q377): the icon tile and its colour. */
+export type LogoFor = (vi: number) => { tile: TileInfo; color: Color } | undefined
+/** A job's colour (Q377), `a` its opacity. */
+export const jobColor = (job: Job, a = 1): Color => { const c = JOB_COLOR[job]; return new Color(c[0], c[1], c[2], a) }
+
+/** The caption, centred in the bottom bar (fades in with the bar). A tagged speaker (src/sim/speakerTag.ts, Q377) is drawn as their village's
+ *  logo, then the name in bold in their job's colour; the rest in white. The whole line shrinks to fit (the Skip hint sits at the bar's right end). */
+export function drawCaption(text: string, W: number, H: number, bars: number, logoFor?: LogoFor): void {
   const h = barHeight(H, bars), k = smooth(bars)
   if (h < 8) return
-  drawTextScreen(text, vec2(W / 2, H - h / 2), Math.min(30, h * 0.5), new Color(1, 1, 1, k), 0, BLACK, 'center', undefined, undefined, Math.max(200, W - 2 * 210)) // (narrower than the bar: the Skip hint sits at its right end)
+  const maxW = Math.max(200, W - 2 * 210), parts = parseCaption(text)
+  if (!parts.some((p) => p.speaker)) { drawTextScreen(parts.map((p) => p.text).join(''), vec2(W / 2, H - h / 2), Math.min(30, h * 0.5), new Color(1, 1, 1, k), 0, BLACK, 'center', undefined, undefined, maxW); return }
+  const lay = (fs: number): { w: number; widths: number[] } => {
+    let w = 0
+    const widths = parts.map((p) => {
+      mainContext.font = `${p.speaker ? 'bold ' : ''}${fs}px ${fontDefault}`
+      const logo = p.speaker && logoFor?.(p.speaker.vi) ? fs * 1.25 : 0
+      const pw = mainContext.measureText(p.text).width + logo
+      w += pw
+      return pw
+    })
+    return { w, widths }
+  }
+  let fs = Math.min(30, h * 0.5), l = lay(fs)
+  if (l.w > maxW) { fs *= maxW / l.w; l = lay(fs) }
+  let x = W / 2 - l.w / 2
+  const y = H - h / 2
+  parts.forEach((p, i) => {
+    let tx = x
+    if (p.speaker) {
+      const lg = logoFor?.(p.speaker.vi)
+      if (lg) { const c = lg.color; drawTile(vec2(x + fs * 0.5, y), vec2(fs * 1.05, fs * 1.05), lg.tile, new Color(c.r, c.g, c.b, c.a * k), 0, false, undefined, false, true); tx += fs * 1.25 }
+      drawTextScreen(p.text, vec2(tx, y), fs, jobColor(p.speaker.job, k), Math.max(1, fs * 0.08), new Color(0, 0, 0, k), 'left', undefined, 'bold')
+    } else drawTextScreen(p.text, vec2(tx, y), fs, new Color(1, 1, 1, k), 0, BLACK, 'left')
+    x += l.widths[i]!
+  })
 }
 
 /** The Skip hint at the right end of the bottom bar: the east button's glyph and 'skip' (pad), 'Backspace: skip' (keys); touch draws its SKIP button instead. */

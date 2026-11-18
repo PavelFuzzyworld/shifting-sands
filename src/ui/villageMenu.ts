@@ -6,10 +6,13 @@ import { Color as ColorClass, drawCircle, drawTile, vec2 } from 'littlejsengine'
 import { dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
-import { STATUS_LINES_DESKTOP, menuRowRects, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
+import { drawGlyph } from './controlsOverlay.ts'
+import { padGlyphId } from './glyphs.ts'
+import { bookTabRects } from '../sim/book.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
-import { drawInset, drawPadFooter, drawPanel, drawRow, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
+import { drawBar, drawInset, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
 export interface HubMenuView {
@@ -31,6 +34,8 @@ export interface HubMenuView {
   footer?: { pad: Parameters<typeof drawPadFooter>[0]; keys: string }
   /** Q366: a picture to show in the status block (the sail logo on its screen): an icon tile and its tint. */
   preview?: { tile: TileInfo; color: Color }
+  /** Q384: the ship's book's tab strip (it takes the title's place): the names and the open tab. */
+  tabs?: { names: readonly string[]; sel: number }
 }
 
 export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | 'rows'> {
@@ -45,14 +50,33 @@ export function drawVillageMenu(v: VillageMenuView): void {
   drawHubMenu({ ...v, title: logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...(logo ? { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Done'], ['options', 'pause']], keys: dockFooter().replace('go to Undock', 'go to Done') } } : {}) })
 }
 
+/** Q384: the tab strip: the open tab is the pressed (flat, lit) button, the others the normal wooden ones; on a desktop the previous / next tab glyphs (L1 / R1 on a pad; the keyboard's keys are in the footer) sit at its ends. */
+function drawTabs(t: NonNullable<HubMenuView['tabs']>, lay: ReturnType<typeof villageMenuLayout>, family: PadFamily | null, touch: boolean, s: number, theme: typeof THEMES.rpg): void {
+  const gap = (touch ? 1.5 : 2.5) * s
+  const rects = bookTabRects(lay.tabs!, t.names.length).map((r0) => ({ x: r0.x + gap, y: r0.y + gap, w: r0.w - 2 * gap, h: r0.h - 2 * gap }))
+  const size = Math.min(...rects.flatMap((r, i) => [r.h * 0.5, 22 * s, (r.w * 0.88) / Math.max(1, measure(t.names[i]!, 1))])) // (one size for every name: the smallest that fits them all)
+  rects.forEach((r, i) => {
+    const on = i === t.sel
+    drawBar(on ? theme.rowFocus : theme.row, r)
+    drawUiText(t.names[i]!, r.x + r.w / 2, r.y + r.h * (on ? 0.42 : 0.46), size, on ? theme.inkFocus : theme.ink, 'center', on ? 0 : Math.max(1, 2 * s), theme.outline)
+  })
+  if (touch || !lay.tabGlyph || !family) return // (the keyboard's tab keys are named in the footer)
+  const g = lay.tabGlyph, first = lay.tabs!, gx = (lay.tabs!.x - lay.x - lay.pad) / 2 // (half the room each side of the strip)
+  drawGlyph(padGlyphId(family, 'l1'), first.x - gx, g.cy, g.size, 1)
+  drawGlyph(padGlyphId(family, 'r1'), first.x + first.w + gx, g.cy, g.size, 1)
+}
+
 export function drawHubMenu(v: HubMenuView): void {
-  const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.rows.length, v.touch, s, !!v.speaker, v.safe), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.rows.length, v.touch, s, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
-  let tsize = lay.titleSize
-  const room = lay.w - 2 * lay.pad - 20 * s, tw = measure(v.title, tsize)
-  if (tw > room) tsize *= room / tw
-  drawUiText(v.title, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
+  if (v.tabs && lay.tabs) drawTabs(v.tabs, lay, v.family, v.touch, s, theme)
+  else {
+    let tsize = lay.titleSize
+    const room = lay.w - 2 * lay.pad - 20 * s, tw = measure(v.title, tsize)
+    if (tw > room) tsize *= room / tw
+    drawUiText(v.title, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
+  }
   const lines = v.touch ? v.lines.slice(0, 1) : v.lines
   if (v.touch) lines.forEach((t) => drawUiText(t, cx, lay.status.y + lay.status.h / 2, Math.min(15 * s, 15 * s * (lay.w - 2 * lay.pad - 20 * s) / Math.max(1, measure(t, 15 * s))), theme.inkPanel, 'center', 2 * s, theme.outline))
   else {
@@ -62,7 +86,7 @@ export function drawHubMenu(v: HubMenuView): void {
       drawUiText(t, lay.status.x + 22 * s, lay.status.y + 8 * s + 11 * s + (STATUS_LINES_DESKTOP - lines.length) * 11 * s + i * 22 * s, size, theme.inkInset, 'left')
     })
   }
-  if (v.preview) { // on a cream disc at the status block's right end (touch: at the title's right), as it would sit on a sail
+  if (v.preview && !(v.tabs && v.touch)) { // (touch with tabs: the strip fills the title's place, no disc) on a cream disc at the status block's right end (touch: at the title's right), as it would sit on a sail
     const d = v.touch ? lay.titleSize * 1.6 : lay.status.h - 12 * s, px = v.touch ? lay.x + lay.w - lay.pad - d / 2 : lay.status.x + lay.status.w - d / 2 - 8 * s, py = v.touch ? lay.titleY : lay.status.y + lay.status.h / 2
     drawCircle(vec2(px, py), d, DISC, Math.max(2, d * 0.04), DISC_RIM, false, true)
     drawTile(vec2(px, py), vec2(d * 0.86, d * 0.86), v.preview.tile, v.preview.color, 0, false, undefined, false, true)
@@ -71,6 +95,7 @@ export function drawHubMenu(v: HubMenuView): void {
   menuRowRects(lay, v.rows.length).forEach((slot, i) => {
     const r = v.rows[i]!, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
+    if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
   })
   if (v.touch) return // taps: a row selects and chooses it
   const fy = lay.top + Math.ceil(v.rows.length / lay.cols) * lay.rowH + 22 * s

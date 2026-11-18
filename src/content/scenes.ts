@@ -6,7 +6,7 @@ export type SceneTextId =
   | 'shoutSay' | 'shoutCheer'
   | 'timberSay'
   | 'dockGreet' | 'undockFarewell'
-  | 'trainGreet'
+  | 'trainGreet' | 'conductor'
   | 'routeOpen'
 
 export const SCENE_TEXT: Record<SceneTextId, string> = {
@@ -17,10 +17,11 @@ export const SCENE_TEXT: Record<SceneTextId, string> = {
   restoredSay: '{speaker}: "Everyone is home. {village} trades again!"',
   shoutSay: '{speaker}: "Ahoy, the ship! We have no dock, but we have a job for you."',
   shoutCheer: 'The people of {village} come out to the gate',
-  timberSay: '{speaker}: "Two good logs. Mind the deck!"',
+  timberSay: '{speaker}: "Good timber. Mind the deck!"',
   dockGreet: '{speaker}: "Welcome to {village}!"',
   undockFarewell: '{speaker}: "Fair winds, come back soon!"',
-  trainGreet: 'Conductor: "Welcome alongside {train}!"',
+  trainGreet: '{speaker}: "Welcome alongside {train}!"',
+  conductor: 'Conductor',
   routeOpen: 'A trade route to {other} is open!',
 }
 

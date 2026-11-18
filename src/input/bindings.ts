@@ -35,7 +35,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left); minimap: pause menu', works: true },
   { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
-  { slot: 'r1', label: 'Quests: what to do next', works: true },
+  { slot: 'r1', label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
   { slot: 'options', label: 'Pause menu (rumble 0 % = off there)', works: true },
   { slot: 'north', label: 'Change music (the next piece)', works: true },
   { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
@@ -44,23 +44,60 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'rstick', label: 'Look around (R3: reset camera)', works: true },
 ]
 
-/** While the Quests menu is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
+/** While the Quests menu (the ship's book, Q384: tabs Quests, News, Inventory, Personnel, Ship) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Quests: select (up / down)', works: true },
-  south: { slot: 'south', label: 'Quests: choose (waypoint there; again: remove it; Event log: open it, turn its pages)', works: true },
-  east: { slot: 'east', label: 'Quests: close (Event log page: back)', works: true },
-  r1: { slot: 'r1', label: 'Quests: close (Event log page: back)', works: true },
-  options: { slot: 'options', label: 'Quests: close and open the pause menu', works: true },
+  dpad: { slot: 'dpad', label: 'Ship\'s book: select (up / down), previous / next tab (left / right)', works: true },
+  south: { slot: 'south', label: 'Ship\'s book: choose (a quest: waypoint there, again: remove it; News: turn its pages)', works: true },
+  east: { slot: 'east', label: 'Ship\'s book: close', works: true },
+  r1: { slot: 'r1', label: 'Ship\'s book: next tab (Quests, News, Inventory, Personnel, Ship)', works: true },
+  options: { slot: 'options', label: 'Ship\'s book: close and open the pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Quests open: steering is off', works: true },
   rstick: { slot: 'rstick', label: 'Quests open: camera is off', works: true },
   r2: { slot: 'r2', label: 'Quests open: throttle is off', works: true },
   l2: { slot: 'l2', label: 'Quests open: brake is off', works: true },
-  l1: { slot: 'l1', label: 'Quests open: debug is off', works: true },
+  l1: { slot: 'l1', label: 'Ship\'s book: previous tab', works: true },
   share: { slot: 'share', label: 'Quests open: not used', works: true },
   north: { slot: 'north', label: 'Quests open: not used', works: true },
   west: { slot: 'west', label: 'Quests open: not used', works: true },
 }
 export const PAD_QUESTS_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => QUESTS_ROWS[c.slot] ?? c)
+
+/** During a Standoff (Q376): the Sighting owns the D-pad and the face buttons; while the shots play only Skip and Pause work. */
+const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  dpad: { slot: 'dpad', label: 'Standoff: up / down pick the part to aim at, left / right pick the action', works: true },
+  south: { slot: 'south', label: 'Standoff: do the chosen action', works: true },
+  east: { slot: 'east', label: 'Standoff: step back (while the shots play: skip them)', works: true },
+  west: { slot: 'west', label: 'Standoff: end your turn', works: true },
+  options: { slot: 'options', label: 'Pause menu', works: true },
+  lstick: { slot: 'lstick', label: 'Standoff: steering is off', works: true },
+  rstick: { slot: 'rstick', label: 'Standoff: camera is off', works: true },
+  r2: { slot: 'r2', label: 'Standoff: throttle is off', works: true },
+  l2: { slot: 'l2', label: 'Standoff: brake is off', works: true },
+  l1: { slot: 'l1', label: 'Standoff: debug is off', works: true },
+  r1: { slot: 'r1', label: 'Standoff: not used', works: true },
+  north: { slot: 'north', label: 'Standoff: not used', works: true },
+  share: { slot: 'share', label: 'Standoff: not used', works: true },
+}
+export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => BATTLE_ROWS[c.slot] ?? c)
+/** The Standoff's hint line on the keyboard (touch taps a part's label, taps it again to do it, and has END TURN and SKIP buttons). */
+export const KEY_BATTLE_CONTROLS: readonly MapControl[] = [
+  { keys: 'Up / Down (W / S)', label: 'part' },
+  { keys: 'Left / Right (A / D)', label: 'action' },
+  { keys: 'Enter / Space / E', label: 'do it' },
+  { keys: 'F / Tab', label: 'end turn' },
+  { keys: 'Backspace', label: 'back / skip' },
+  { keys: 'Mouse', label: 'hover and click' },
+  { keys: 'P', label: 'pause' },
+]
+export const battleFooter = (): string => KEY_BATTLE_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
+
+/** The main menu's footer on the keyboard (Q373); the pad's glyph footer is in src/ui/title.ts. */
+export const KEY_TITLE_CONTROLS: readonly MapControl[] = [
+  { keys: 'Up / Down', label: 'select' },
+  { keys: 'Enter', label: 'choose' },
+  { keys: 'Esc', label: 'cancel' },
+]
+export const titleFooter = (): string => KEY_TITLE_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
 /** While the ship docks or leaves (Q302; the panel itself is hidden then, this list is for the README and tests): the controls are off, only Skip and Pause work. */
 const CINEMATIC_ROWS: Partial<Record<PadSlot, PadControl>> = {
@@ -100,11 +137,12 @@ export const KEY_DOCK_CONTROLS: readonly MapControl[] = [
 /** The Quests menu's footer on the keyboard (Q346). */
 export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
+  { keys: 'Left / Right / Tab', label: 'tab' },
   { keys: 'Enter', label: 'choose' },
   { keys: 'Q / Esc', label: 'close' },
 ]
-/** The Quests menu's key footer; `back` (Q354: the event log page) names the close keys 'back' (they return to the quests). */
-export const questsFooter = (back = false): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${back && c.label === 'close' ? 'back' : c.label}`).join('   ')
+/** The ship's book's key footer (Q384: it also names the tab keys). */
+export const questsFooter = (): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 export const dockFooter = (): string => KEY_DOCK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
@@ -197,7 +235,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_q'], label: 'Quests: what to do next', works: true },
+  { glyphs: ['key_q'], label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
   { glyphs: ['key_e'], label: 'Interact: aboard, home, shout; hold: dock / train', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
@@ -226,8 +264,10 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
   { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings in five tabs (Game, Sound, Controls, Display, About; the controller picture is the Controls tab on a desktop, touch has the ? callouts instead: tap a tab on the strip at the top; then tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
-  { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Quests: the list of what to do next (timber jobs, lost travellers); the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
-  { action: 'quests', gesture: 'tap a row of the Quests menu', label: 'Quests menu: tap a quest = waypoint there (again: remove it); Close closes it', short: '', works: true },
+  { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Ship\'s book: quests (timber jobs, lost travellers), news, inventory, personnel, ship; the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
+  { action: 'quests', gesture: 'tap a tab or a row of the ship\'s book', label: 'Ship\'s book: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); Close closes it', short: '', works: true },
+  { action: 'title', gesture: 'tap a row of the main menu (shown when the game starts)', label: 'Main menu: tap a row = select + choose (New game for a returning player: tap twice; tap another row to cancel)', short: '', works: true },
+  { action: 'battle', gesture: 'tap a part\'s label in a Standoff (tap it again to do it); the action buttons, END TURN and SKIP (while the shots play)', label: 'Standoff: tap a part to aim at it, tap again (or the action button) to do the action; END TURN ends your turn; SKIP skips the shots (buttons at least 44 px)', short: '', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
   { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
@@ -235,7 +275,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'interact', gesture: 'Aboard / Home / Shout button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or shout to a village with no dock (Shout: its timber job)', short: 'Aboard / dock / train / home / shout', target: 'interact', works: true },
   { action: 'dockHold', gesture: 'Hold the Dock / Line / Train button above the lever (Dock: only near a free dock of a found village, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
-  { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves)', short: '', works: true },
+  { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves); a row with arrows: tap its left part = back, right part = on', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
   { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },

@@ -16,6 +16,7 @@ import { dayMoments, todOfHour } from './daylight.ts'
 import { directionAt, pointAt, type Route } from './routes.ts'
 import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
+import { newBattle, type BattleState } from './battle.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
 import { sceneAnimals, type AnimalSceneKind } from './animals.ts'
@@ -66,6 +67,8 @@ export interface Scene {
   trains?: { at: 'runner' | 'obstacle' | 'bump' | 'behind' | 'alongside' }
   /** Q312: the lock-on scenes (with `trains.at: 'alongside'`): train `train`'s car `car` is beside the ship (14 m out on `side`: +1 = the car's left), both at the train's speed (the scene's `speed`); `at`: 'approach' = the ship is free, the prompt is up when it matches (the screenshot hooks lock it), 'locked' = the train menu is up from the first frame. */
   trainDock?: { train: 0 | 1; car: number; side: 1 | -1; at: 'approach' | 'locked' }
+  /** Q376: a Standoff opens on the first tick against a pirate ship of `kind` (the dice are `seed`); `start` = a prepared state: 'near-win' (the pirate's hull is nearly gone), 'near-loss' (yours is). The ship is stopped; the pirate lies parallel, TUNING.battle.gap m to starboard (src/sim/battleSetup.ts). */
+  battle?: { kind: HullKind; seed: number; start?: 'near-win' | 'near-loss' }
   /** The waypoint the scene starts with, in world metres (held in memory, nothing is saved): the light column / HUD hint / map marks can be looked at without placing one by hand (the highlights, Q297). */
   waypoint?: { x: number; z: number }
   /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
@@ -246,7 +249,23 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'runner' }, gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, dust: 0.6, script: () => none, seconds: 40 },
   { name: 'night-village', description: 'The home village at night under stars and a moon: glowing lanterns on the towers, the gate and the pier, and one real light over the village lights the walls. The ship is at the dock.',
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 20 },
+  { name: 'battle', description: 'Q376, the Standoff: noon on flat dunes, your ship stopped, a pirate ship (medium, two guns a side) 28 m to starboard, parallel. The Sighting opens at once: pick a part of the pirate ship (pad up / down, W / S; or tap / click its label), pick an action (left / right) and do it (Cross / Enter, or the buttons); end the turn (Square / F); the pirates answer after you. Fire (2 of your 4 orders) at the hull, sails, guns or crew; Brace, Patch, Hail (they may give up), Yield. Ends when a hull sinks or someone gives up; then Again restarts.',
+    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11 }, script: () => none, seconds: 20 },
+  { name: 'battle-near-win', description: 'Q376: the same Standoff, but the pirate ship is nearly sunk (3 of 10 hull): one hit on its hull wins. Watch the sinking.',
+    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-win' }, script: () => none, seconds: 20 },
+  { name: 'battle-near-loss', description: 'Q376: the same Standoff, but YOUR hull is nearly gone (3 of 12): one hit on it sinks you. End the turn (or Brace, then end) and see the loss; Patch and Brace can save you.',
+    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-loss' }, script: () => none, seconds: 20 },
 ]
+
+/** Q376: the Standoff a scene opens with (undefined: none), fresh or prepared (near-win: the pirate's hull is 3, near-loss: yours is 3). */
+export function sceneBattle(scene: Scene): BattleState | undefined {
+  const b = scene.battle
+  if (!b) return undefined
+  const s = newBattle(b.seed, b.kind)
+  if (b.start === 'near-win') s.ships.enemy.hull = 3
+  else if (b.start === 'near-loss') s.ships.player.hull = 3
+  return s
+}
 
 /** The time of day (seconds into the day) a scene starts at: its own, or noon. */
 export const sceneTime = (scene: Scene): number => { const t = scene.time ?? { at: 'noon' as const }; return dayMoments()[t.at] + (t.plus ?? 0) }

@@ -3,7 +3,7 @@
 // Keep each line short (about 30 characters with a long village name): on a 667 px wide phone the log page has two columns of rows.
 import type { EventKind } from '../sim/eventLog.ts'
 
-export type EventPageTextId = 'row' | 'rowNote' | 'rowEmpty' | 'title' | 'status' | 'statusEmpty' | 'empty' | 'older' | 'newer' | 'back'
+export type EventPageTextId = 'title' | 'status' | 'statusEmpty' | 'empty' | 'older' | 'newer'
 
 export const EVENT_TEXT: Record<EventKind, string> = {
   found: 'Found {village}',
@@ -17,16 +17,12 @@ export const EVENT_TEXT: Record<EventKind, string> = {
 }
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
-  row: 'Event log',
-  rowNote: '{n} events',
-  rowEmpty: 'nothing yet',
-  title: 'Event log',
+  title: 'News',
   status: 'Newest first: page {n} of {of}',
   statusEmpty: 'What you change in the world is listed here',
   empty: 'Nothing has happened yet',
   older: 'Older events',
   newer: 'Newer events',
-  back: 'Back to quests',
 }
 
 const fill = (s: string, v: { village?: string; other?: string; n?: number; of?: number }): string =>

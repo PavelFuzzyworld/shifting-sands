@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -143,6 +143,23 @@ describe('auto-dock rows (Q302)', () => {
   })
   it('every new action has a touch row', () => {
     for (const a of ['dockHold', 'skipCinematic', 'dockMenu']) expect(TOUCH_CONTROLS.some((c) => c.action === a && c.works), a).toBe(true)
+  })
+})
+
+describe('Standoff rows (Q376)', () => {
+  it('the battle list keeps every pad slot once and names the part, the action, Do it, back / skip and End turn; the key footer and the touch route say the same', () => {
+    expect(PAD_BATTLE_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
+    const row = (slot: string) => PAD_BATTLE_CONTROLS.find((c) => c.slot === slot)!
+    expect(row('dpad').label).toMatch(/part.*action/i)
+    expect(row('south').label).toMatch(/do/i)
+    expect(row('east').label).toMatch(/back.*skip/i)
+    expect(row('west').label).toMatch(/end your turn/i)
+    expect(row('lstick').label).toMatch(/off/i)
+    for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_BATTLE_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
+    expect(battleFooter()).toMatch(/F \/ Tab: end turn/); expect(battleFooter()).toMatch(/Enter.*do it/); expect(battleFooter()).toMatch(/Backspace: back \/ skip/)
+    expect(KEY_BATTLE_CONTROLS.every((k) => k.keys && k.label)).toBe(true)
+    const touch = TOUCH_CONTROLS.find((c) => c.action === 'battle')!
+    expect(touch.works).toBe(true); expect(touch.label).toMatch(/END TURN/); expect(touch.label).toMatch(/SKIP/); expect(touch.label).toMatch(/44/)
   })
 })
 

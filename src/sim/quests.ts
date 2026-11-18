@@ -8,10 +8,9 @@
 //                  (target: the village); otherwise "Find <village>'s lost", target = the nearest camp of theirs the player has SEEN (explored, not yet aboard).
 // Choosing a row with a target sets the map waypoint there (Pavel: "Set a waypoint there"); choosing it again while the waypoint is on it removes it
 // (src/sim/waypoint.ts setWaypoint: within WAYPOINT_REMOVE_R). Q353: a quest's waypoint carries its step key (questKey) and the game clears it once the step is done (questStepOpen);
-// after Load timber it moves on to the village that asked (questNextStep); the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last rows are
-// Event log (Q354: opens the log page, src/sim/eventLog.ts eventRows) and Close.
+// after Load timber it moves on to the village that asked (questNextStep); the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last row is
+// Close (the event log is the ship's book's News tab since Q384: src/sim/eventLog.ts eventRows).
 // At most QUEST_ROWS_MAX quest rows are listed (timber first, in the order asked, then rescue by distance from the ship); the status says how many more.
-import { eventPageText } from '../content/events.ts'
 import { questText } from '../content/quests.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { villageMenuLayout } from './villageMenu.ts'
@@ -30,8 +29,6 @@ export interface QuestWorld {
   camps: readonly { x: number; z: number; home: number }[]
   ship: { x: number; z: number }
   waypoint: Waypoint | null
-  /** Q354: how many entries the event log holds (undefined: no 'Event log' row, e.g. a test without one). */
-  events?: number
 }
 
 export type QuestKind = 'timberBring' | 'timberLoad' | 'rescueBring' | 'rescueFind'
@@ -40,7 +37,7 @@ export interface QuestRow extends MenuRow {
   target?: Waypoint
   /** The village the quest is about (the toast names it). */
   village?: string
-  kind?: QuestKind | 'none' | 'log' | 'close'
+  kind?: QuestKind | 'none' | 'close'
 }
 
 /** The most quest rows the menu lists (desktop: 7 rows of 48 px with Close fit a 720 px screen; touch makes two columns). */
@@ -86,15 +83,14 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const listed = [...timber, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
-  if (q.events !== undefined) rows.push({ id: 'log', kind: 'log', label: eventPageText('row'), note: q.events > 0 ? eventPageText('rowNote', { n: q.events }) : eventPageText('rowEmpty'), enabled: true }) // Q354: opens the event log page
   rows.push({ id: 'close', kind: 'close', label: questText('close'), enabled: true })
   return { rows, more: Math.max(0, timber.length + rescue.length - listed.length) }
 }
 
-/** How many quests the menu lists on this screen: QUEST_ROWS_MAX, fewer on a small touch screen where the rows (+ `extra` rows: Close, and the Event log row, Q354) would not fit below the buttons (`safe` = touch.ts menuSafe). */
-export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?: Rect, extra = 1): number {
+/** How many quests the menu lists on this screen: QUEST_ROWS_MAX, fewer on a small touch screen where the rows (+ `extra` rows: Close, or Close + Older + Newer on the News tab) would not fit below the buttons (`safe` = touch.ts menuSafe). */
+export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?: Rect, extra = 1, tabs = true): number {
   const bottom = safe ? safe.y + safe.h : h
-  for (let n = QUEST_ROWS_MAX; n > 1; n--) { const l = villageMenuLayout(w, h, n + extra, touch, scale, false, safe); if (l.y + l.h <= bottom + 0.5) return n }
+  for (let n = QUEST_ROWS_MAX; n > 1; n--) { const l = villageMenuLayout(w, h, n + extra, touch, scale, false, safe, tabs); if (l.y + l.h <= bottom + 0.5) return n }
   return 1
 }
 

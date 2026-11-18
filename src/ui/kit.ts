@@ -97,7 +97,7 @@ export function drawThree(id: string, r: Rect, scale: number, color: Color = WHI
 }
 
 /** Any bar sprite (nine, three) over `r`, scaled so its height fits `r` when it is a bar. */
-function drawBar(id: string, r: Rect): void {
+export function drawBar(id: string, r: Rect): void {
   const sp = SPRITES[id]
   if (!sp) return
   const k = r.h / sp.h
@@ -134,8 +134,8 @@ export function measure(text: string, size: number): number {
 let lastFont = '', lastSize = NaN, lastMap: Map<string, number> | undefined
 
 /** Menu text: the menu font (the device's UI font, src/ui/fonts.ts), an outline for light text on dark (lineWidth 0 for none). */
-export function drawUiText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK): void {
-  drawTextScreen(text, vec2(x, y), size, color, outline, outlineColor, align, uiFont())
+export function drawUiText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK, style = ''): void {
+  drawTextScreen(text, vec2(x, y), size, color, outline, outlineColor, align, uiFont(), style)
 }
 
 /** Several lines, `lineH` apart, the first centred on y. */

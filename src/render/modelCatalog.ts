@@ -26,9 +26,10 @@ const modelUrl = (base: string, name: string): string => `${base}assets/models/$
 export const loadShipModel = (base: string, name = 'ship-medium'): Promise<GLTFModel> => loadGLTF(modelUrl(base, name))
 
 /** Loads and normalises the named models (in parallel). */
-export async function loadCatalog(base: string, names: readonly string[]): Promise<Catalog> {
+export async function loadCatalog(base: string, names: readonly string[], onLoaded?: (done: number, total: number) => void): Promise<Catalog> {
   const unique = [...new Set(names)]
-  const models = await Promise.all(unique.map((n) => loadGLTF(modelUrl(base, n))))
+  let loaded = 0 // (Q372: the loading screen counts the models one by one)
+  const models = await Promise.all(unique.map((n) => loadGLTF(modelUrl(base, n)).then((m) => { onLoaded?.(++loaded, unique.length); return m })))
   const entries = new Map<string, CatalogEntry>()
   let texture: TextureInfo | undefined
   const folderTexture = new Map<string, TextureInfo>() // the first texture found in each folder (`water/x` is in `water`, `ship-medium` in ``)

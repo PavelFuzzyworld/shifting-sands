@@ -6,7 +6,7 @@ import { stepAoMode } from './ambientOcclusion.ts'
 import { stepMinimapMode } from './minimapView.ts'
 import { stepQualityMode } from './quality.ts'
 
-export type MenuItem = 'resume' | 'sound' | 'music' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset'
+export type MenuItem = 'resume' | 'exit' | 'sound' | 'music' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
@@ -16,7 +16,7 @@ export const ABOUT_PAGE_COUNT = 4
 export const ABOUT_TEXT_SLOTS = 4
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
-  game: ['resume', 'scene', 'channel', 'reset'], // channel: the Version row (stable / upcoming copy of the game; Q371)
+  game: ['resume', 'exit', 'scene', 'channel', 'reset'], // channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
   sound: ['sound', 'music'],
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
@@ -116,11 +116,13 @@ export interface MenuResult {
   source: boolean
   /** Switch to the other copy of the game (the Version row, confirmed; Q371). */
   channel: boolean
+  /** Exit to the main menu (Q379; the world is saved first, nothing is lost: no confirm). */
+  exit: boolean
 }
 
 /** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, channel: false }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, channel: false, exit: false }
   const n = items.length
   if (i.pickTab !== undefined || (i.tab !== undefined && i.tab !== 0 && i.pick === undefined && !i.back)) { // a tab switch: the new tab opens with its first row selected, a pending confirm is dropped
     const to = i.pickTab !== undefined ? i.pickTab : (m.tab + i.tab! + MENU_TABS.length) % MENU_TABS.length
@@ -144,6 +146,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
   if (i.move !== 0) { m.sel = (m.sel + i.move + n) % n; m.confirming = false }
   const item = items[m.sel]!
   const act = i.select ? 1 : i.adjust // Cross acts like "right" on a value row
+  if (item === 'exit') { if (i.select) r.exit = true; if (i.adjust !== 0) m.confirming = false; return r } // (Q379)
   if (item === 'reset' || item === 'channel') { // press twice: Reset everything, and the Version row (it leaves this page; Q371)
     if (i.adjust !== 0) m.confirming = false
     if (i.select) { if (m.confirming) { m.confirming = false; if (item === 'reset') r.resetMap = true; else r.channel = true } else m.confirming = true }

@@ -36,6 +36,8 @@ export interface ShipState {
   shed?: number
   /** Seconds before another hit by a trade ship counts (collision.ts): one report per contact, not one per tick while pinned. */
   shipCool?: number
+  /** Q374: the vessel is the dinghy (TUNING.dinghy: slower, quicker to turn, one small collision circle) instead of the sand ship. Absent = the ship. */
+  dinghy?: boolean
 }
 
 export interface ShipInput {
@@ -119,6 +121,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   }
   // Throttle input (powered mode): no gears; the handling gear follows the speed.
   const thr = !T.windEnabled && input.throttle !== undefined ? Math.max(0, Math.min(1, input.throttle)) : undefined
+  const topThrottle = s.dinghy ? TUNING.dinghy.speed : T.motorSpeed[T.motorSpeed.length - 1]! // (the throttle's top speed: the dinghy's own)
   const eg = thr !== undefined ? gearForSpeed(speedOf(s)) : effectiveGear(s)
   const p = shiftProgress(s)
   // Drive: blends between the two gears' power, dipping in the middle of a shift (sails being reset).
@@ -133,11 +136,11 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   const boost = !T.windEnabled && input.boost === 2 ? T.ludicrous : undefined
   const open = 1 - Math.max(0, Math.min(1, input.brake)) // the brake cuts the engine too
   const target = T.windEnabled ? sailPolar(off) * wind.speed * power
-    : thr !== undefined ? Math.max(thr * T.motorSpeed[T.motorSpeed.length - 1]!, boost ? boost.speed : 0) * open
+    : thr !== undefined ? Math.max(thr * topThrottle, boost ? boost.speed : 0) * open
     : Math.max(atGear(T.motorSpeed, eg) * dip, boost ? boost.speed : 0) * open
   let vf = s.vx * fx + s.vz * fz
   let vl = s.vx * rx + s.vz * rz
-  const accel = Math.max(thr !== undefined ? T.throttleAccel : atGear(T.accel, eg), boost ? boost.accel : 0)
+  const accel = Math.max(thr !== undefined ? (s.dinghy ? TUNING.dinghy.accel : T.throttleAccel) : atGear(T.accel, eg), boost ? boost.accel : 0)
   vf += Math.max(-(thr !== undefined ? T.throttleCoastDecel : T.maxDecel) * dt, Math.min(accel * dt, target - vf))
 
   // Slope: uphill drains, downhill adds.
@@ -158,7 +161,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   vf = Math.max(-2, vf)
   // Over the gear's top speed (after a downshift, or sliding): shed the excess at maxDecel instead of snapping to it.
   if (boost) s.boosted = true
-  const top = Math.max(atGear(T.vMax, eg), boost ? boost.speed : 0)
+  const top = Math.max(s.dinghy ? Math.min(atGear(T.vMax, eg), TUNING.dinghy.speed * 1.1) : atGear(T.vMax, eg), boost ? boost.speed : 0)
   const total = Math.hypot(vf, vl)
   if (total > top) {
     const decel = s.boosted ? Math.max(T.maxDecel, T.boostDecel) : T.maxDecel // after a boost the excess goes quickly
@@ -179,7 +182,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   // Steering is weak at rest (so a ship in irons can still be pointed away) and loses authority in high gears.
   const speed = Math.hypot(vf, vl)
-  const turn = T.turnRate * (1 / (1 + T.turnGearPenalty * eg)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed))
+  const turn = (s.dinghy ? TUNING.dinghy.turn : T.turnRate) * (1 / (1 + T.turnGearPenalty * eg)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed))
   s.heading -= input.steer * turn * dt
 
   s.x += s.vx * dt

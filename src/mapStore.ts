@@ -18,6 +18,7 @@ import type { TrailChunk, Trails } from './sim/sandTrails.ts'
 import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './sim/waypoint.ts'
 import { TUNING } from './sim/tuning.ts'
 import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './sim/logos.ts'
+import { decodeVessel, encodeVessel, vesselKey, type Vessel } from './sim/vessel.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
 
@@ -91,6 +92,23 @@ export function saveTraffic(seed: number, text: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Q373 (the main menu): is this a RETURNING player? True when a run save exists for this world seed (the ship's place and the day clock; every play session writes one, and Reset everything clears it).
+ * The one place that decides it. Read it before anything of this session can write a save (src/main.ts does, at start-up).
+ */
+export function hasSavedWorld(seed: number, limit: number): boolean {
+  return loadRun(seed, limit) !== undefined
+}
+
+/** Q373: this tab already got past the main menu (sessionStorage: it survives a reload of the tab, not a closed tab), so a reload mid-play goes straight back to play. Never throws. */
+export const TITLE_SEEN_KEY = 'shifting-sands:title-seen:v1'
+export function titleSeenInTab(): boolean {
+  try { return sessionStorage.getItem(TITLE_SEEN_KEY) === '1' } catch { return false }
+}
+export function markTitleSeen(): void {
+  try { sessionStorage.setItem(TITLE_SEEN_KEY, '1') } catch { /* no storage: the menu shows again after a reload */ }
 }
 
 /** The player's ship and the day clock from the last session in this world seed (free sailing only), or undefined. `limit` is the world's half size. */
@@ -411,6 +429,34 @@ export function savePlayerLogo(seed: number, l: Logo): boolean {
 export function clearPlayerLogo(seed: number): boolean {
   try {
     localStorage.removeItem(playerLogoKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The vessel the player sails in a world seed (Q374: the dinghy or the sand ship), or undefined when none was saved (the caller then decides by `startVessel`). */
+export function loadVessel(seed: number): Vessel | undefined {
+  try {
+    return decodeVessel(localStorage.getItem(vesselKey(seed)))
+  } catch {
+    return undefined
+  }
+}
+
+export function saveVessel(seed: number, v: Vessel): boolean {
+  try {
+    localStorage.setItem(vesselKey(seed), encodeVessel(v))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Forgets the saved vessel of a world seed (Reset everything: the next world starts in the dinghy). */
+export function clearVessel(seed: number): boolean {
+  try {
+    localStorage.removeItem(vesselKey(seed))
     return true
   } catch {
     return false

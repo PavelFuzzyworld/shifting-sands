@@ -111,15 +111,15 @@ describe('Quests menu fits (Q346)', () => {
   })
   it('the menu (questCap quests + Close) sits inside the screen, clear of every top-right button, rows at least 43 px; the cap is 6 where it fits', () => {
     for (const [w, h, ins] of [[800, 330, 0], [844, 390, 47], [667, 375, 47], [932, 430, 47]] as const) {
-      const t = touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }), cap = questCap(w, h, true, 1, menuSafe(t)), lay = villageMenuLayout(w, h, cap + 1, true, 1, false, menuSafe(t))
-      if (w !== 667) expect(cap, `${w}x${h}`).toBe(QUEST_ROWS_MAX)
+      const t = touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }), cap = questCap(w, h, true, 1, menuSafe(t)), lay = villageMenuLayout(w, h, cap + 1, true, 1, false, menuSafe(t), true)
+      if (w !== 667) expect(cap, `${w}x${h}`).toBeGreaterThanOrEqual(QUEST_ROWS_MAX - 1) // (Q384: the tab strip takes 12 px of the header: 5 quests on 800x330)
       expect(cap).toBeGreaterThanOrEqual(3)
       const panel = { x: lay.x, y: lay.y, w: lay.w, h: lay.h }
       expect(panel.y + panel.h, `${w}x${h}`).toBeLessThanOrEqual(menuSafe(t).y + menuSafe(t).h + 0.5)
       expect(lay.rowH).toBeGreaterThanOrEqual(43)
       for (const b of Object.values(t.buttons)) expect(hit(panel, b), `${w}x${h}`).toBe(false)
-      for (const extra of [2, 3]) { // Q354: + the Event log row (quests page), + Older / Newer / Back (log page)
-        const c = questCap(w, h, true, 1, menuSafe(t), extra), l2 = villageMenuLayout(w, h, c + extra, true, 1, false, menuSafe(t))
+      for (const extra of [3]) { // Q354: + Older / Newer / Close (the News tab)
+        const c = questCap(w, h, true, 1, menuSafe(t), extra), l2 = villageMenuLayout(w, h, c + extra, true, 1, false, menuSafe(t), true)
         expect(c, `${w}x${h} +${extra}`).toBeGreaterThanOrEqual(2)
         expect(l2.y + l2.h, `${w}x${h} +${extra}`).toBeLessThanOrEqual(menuSafe(t).y + menuSafe(t).h + 0.5)
         expect(l2.rowH).toBeGreaterThanOrEqual(43)
@@ -136,20 +136,19 @@ describe('Quests menu fits (Q346)', () => {
       for (const b of Object.values(t.buttons)) if (b.y < TOUCH_TOP_BAND * t.scale) expect(b.x + b.w <= g.x0 || b.x >= g.x1, `${w}x${h}`).toBe(true)
     }
   })
-  it('Q354: with an event count the Event log row sits just before Close (its note the count, or nothing yet); without one there is no such row', () => {
-    expect(questRows(base()).rows.some((r) => r.kind === 'log')).toBe(false)
-    const rows = questRows(base({ events: 4 })).rows
-    expect(rows.map((r) => r.kind).slice(-2)).toEqual(['log', 'close'])
-    expect(rows[rows.length - 2]!.note).toMatch(/4/)
-    expect(questRows(base({ events: 0 })).rows.find((r) => r.kind === 'log')!.enabled).toBe(true)
+  it('Q384: the Event log row is gone (the News tab replaced it): the last row is Close', () => {
+    const rows = questRows(base()).rows
+    expect(rows.some((r) => (r.kind as string) === 'log')).toBe(false)
+    expect(rows[rows.length - 1]!.kind).toBe('close')
   })
   it('the controls panel rows while it is open: the face buttons and R1 say what they do, nothing else claims to work', () => {
     const row = (slot: string) => PAD_QUESTS_CONTROLS.find((c) => c.slot === slot)!
     expect(PAD_QUESTS_CONTROLS.length).toBe(PAD_CONTROLS.length)
-    expect(row('r1').label).toMatch(/close/i)
+    expect(row('r1').label).toMatch(/next tab/i) // (Q384: R1 switches tabs, it no longer closes)
+    expect(row('l1').label).toMatch(/previous tab/i)
     expect(row('east').label).toMatch(/close/i)
     expect(row('south').label).toMatch(/choose/i)
-    for (const sl of ['north', 'r2', 'l2', 'rstick', 'l1', 'share', 'west', 'lstick']) expect(row(sl).label, sl).toMatch(/Quests open/)
+    for (const sl of ['north', 'r2', 'l2', 'rstick', 'share', 'west', 'lstick']) expect(row(sl).label, sl).toMatch(/Quests open/)
   })
   it('L1 + R1 in the village menu does not open it', () => {
     const f = { dock: 'menu' as const, mapOpen: false, paused: false, held: new Set(['debug' as const]), pressed: new Set(['quests' as const]), throttle: 0, brake: 0 }

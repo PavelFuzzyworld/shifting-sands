@@ -4,7 +4,7 @@
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface SliceRect { src: Rect; dst: Rect }
 /** One row of a hub menu (the village menu, the train menu): what it says, whether it can be chosen, and the small grey note at its right (disabled rows). */
-export interface MenuRow<Id extends string = string> { id: Id; label: string; enabled: boolean; note?: string }
+export interface MenuRow<Id extends string = string> { id: Id; label: string; enabled: boolean; note?: string; /** Q380: a value row: left / right (and a tap on its left / right part) step the value back / on; drawn with arrows. */ adjust?: boolean }
 
 /** `r` shrunk by `by` on every side (never below 0 wide or high). */
 export function insetRect(r: Rect, by: number): Rect {

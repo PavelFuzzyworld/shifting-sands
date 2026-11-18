@@ -108,11 +108,15 @@ export function nearby(h: ColliderHash, x: number, z: number, r: number): Collid
 export const buried = (o: Collider, groundOf: ((x: number, z: number) => number) | undefined, x: number, z: number): boolean =>
   groundOf !== undefined && o.top !== undefined && groundOf(x, z) > o.top + TUNING.collision.buriedMargin
 
-/** The centres of the ship's hull circles in the world (bow, middle, stern). */
+/** The player's hull circles (offsets along the heading, radius): the sand ship's three (TUNING.collision), or the dinghy's one (Q374, TUNING.dinghy). */
+export const hullOf = (s: { dinghy?: boolean }): { radius: number; offs: readonly number[] } =>
+  s.dinghy ? { radius: TUNING.dinghy.radius, offs: [0] } : { radius: TUNING.collision.hullRadius, offs: [TUNING.collision.hullSpacing, 0, -TUNING.collision.hullSpacing] }
+
+/** The centres of the ship's hull circles in the world (bow, middle, stern; the dinghy: its one). */
 export function hullCentres(s: ShipState): [number, number][] {
-  const { hullSpacing } = TUNING.collision
+  const { offs } = hullOf(s)
   const [fx, fz] = forward(s.heading)
-  return [hullSpacing, 0, -hullSpacing].map((o): [number, number] => [s.x + fx * o, s.z + fz * o])
+  return offs.map((o): [number, number] => [s.x + fx * o, s.z + fz * o])
 }
 
 /**
@@ -121,7 +125,7 @@ export function hullCentres(s: ShipState): [number, number][] {
  * obstacle: it is listed in `s.broken` (reset every call) for the caller to fell, and adds a share of the speed to `s.shed`.
  */
 export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf?: (x: number, z: number) => number): number {
-  const C = TUNING.collision
+  const C = TUNING.collision, H = hullOf(s)
   let impact = 0, scrape = 0 // scrape: the fastest speed ALONG a static obstacle this tick (the sliding sound, Q195)
   const [fx, fz] = forward(s.heading)
   const broken: Collider[] = []
@@ -133,13 +137,13 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
   let passes = 3
   for (let pass = 0; pass < passes; pass++) {
     let moved = false
-    for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
+    for (const off of H.offs) {
       const cx = s.x + fx * off, cz = s.z + fz * off
-      const near = nearby(h, cx, cz, C.hullRadius)
+      const near = nearby(h, cx, cz, H.radius)
       if (near.some((o) => o.kind === 'ship')) { passes = 8; near.sort((p, q) => +(p.kind === 'ship') - +(q.kind === 'ship')) } // pinned between a ship and something static: more passes, and the ship is resolved last so it wins cleanly (the static one is only overlapped by what does not fit)
       for (const o of near) {
         const dx = cx - o.x, dz = cz - o.z
-        const d = Math.hypot(dx, dz), reach = C.hullRadius + o.r
+        const d = Math.hypot(dx, dz), reach = H.radius + o.r
         if (d >= reach) continue
         if (buried(o, groundOf, cx, cz)) continue // a dune covers the rock where the hull is
         if (o.kind === 'palm' && breaks) { // a fast ship tears the palm down: no push-out, a little speed lost, once per palm
@@ -155,7 +159,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
           let bx = 0, bz = 0, deep = 0
           for (const q of near) {
             if (q.group !== o.group) continue
-            const qx = cx - q.x, qz = cz - q.z, qd = Math.hypot(qx, qz), qp = C.hullRadius + q.r - qd
+            const qx = cx - q.x, qz = cz - q.z, qd = Math.hypot(qx, qz), qp = H.radius + q.r - qd
             if (qp <= 0 || qd < 1e-6) continue
             bx += qx / qd * qp; bz += qz / qd * qp
             deep = Math.max(deep, qp)
@@ -188,11 +192,11 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
   }
   if (shipContact) { // pinned between a ship and something static: the ship has the last word, so the hull is never left inside it (the static obstacle is overlapped by what does not fit)
     for (let k = 0; k < 4; k++)
-      for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
+      for (const off of H.offs) {
         const cx = s.x + fx * off, cz = s.z + fz * off
-        for (const o of nearby(h, cx, cz, C.hullRadius)) {
+        for (const o of nearby(h, cx, cz, H.radius)) {
           if (o.kind !== 'ship') continue
-          const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz), reach = C.hullRadius + o.r
+          const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz), reach = H.radius + o.r
           if (d >= reach) continue
           const nx = d > 1e-6 ? dx / d : -fx, nz = d > 1e-6 ? dz / d : -fz
           s.x += nx * (reach - d); s.z += nz * (reach - d)
@@ -211,15 +215,15 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
 
 /** Q243: the soft zone round rocks. Per hull circle the rock circle with the smallest gap inside `molassesRange` eases the speed into it away (the deeper, the stronger). */
 function molasses(h: ColliderHash, s: ShipState, dt: number, groundOf?: (x: number, z: number) => number): void {
-  const C = TUNING.collision
+  const C = TUNING.collision, H = hullOf(s)
   const [fx, fz] = forward(s.heading)
   let tBest = 0, nx = 0, nz = 0
-  for (const off of [C.hullSpacing, 0, -C.hullSpacing]) {
+  for (const off of H.offs) {
     const cx = s.x + fx * off, cz = s.z + fz * off
-    for (const o of nearby(h, cx, cz, C.hullRadius + C.molassesRange)) {
+    for (const o of nearby(h, cx, cz, H.radius + C.molassesRange)) {
       if (o.kind !== 'rock') continue
       const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz)
-      const gap = d - C.hullRadius - o.r
+      const gap = d - H.radius - o.r
       if (gap >= C.molassesRange || d < 1e-6 || buried(o, groundOf, cx, cz)) continue
       const t = 1 - Math.max(0, gap) / C.molassesRange
       if (t > tBest) { tBest = t; nx = dx / d; nz = dz / d }

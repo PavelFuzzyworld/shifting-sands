@@ -11,6 +11,9 @@ export interface SpeakerView {
   frame: number
   title: string
   name: string
+  /** Q377: the speaker's job colour (title and name drawn bold in it) and their village's logo (drawn before the title). */
+  color?: Color
+  logo?: { tile: TileInfo; color: Color }
 }
 
 /** The portrait atlases are loaded ON DEMAND (Q316 review: all 11 at engineInit cost ~944 KB of download and ~39 MB of decoded texture, for one window shown at a time): `preloadPortrait(model)` starts the download when a docking is offered or starts, the texture is made when the image is in (a TextureInfo of our own: no engine texture slot, the other indices never move), and until then the window shows its plain inset (the layout is the same, so nothing jumps). */
@@ -51,6 +54,8 @@ export function drawSpeaker(v: SpeakerView, lay: PortraitLayout, s: number, touc
   if (tile) drawTile(vec2(Math.round(i.x + i.w / 2), Math.round(i.y + i.h / 2)), vec2(Math.round(i.w), Math.round(i.h)), tile, WHITE, 0, false, undefined, false, true)
   const p = lay.plate, room = p.w - 4 * s, ts = (touch ? 11 : 13) * s, ns = (touch ? 13 : 16) * s
   const fit = (text: string, size: number): number => { const w = measure(text, size); return w > room ? size * room / w : size }
-  drawUiText(v.title, p.x + p.w / 2, p.y + p.h * 0.28, fit(v.title, ts), theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline)
-  drawUiText(v.name, p.x + p.w / 2, p.y + p.h * 0.72, fit(v.name, ns), theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline)
+  const tf = fit(v.title, ts), ty = p.y + p.h * 0.28, lg = v.logo ? tf * 1.15 : 0
+  if (v.logo) drawTile(vec2(Math.round(p.x + p.w / 2 - measure(v.title, tf) / 2 - lg * 0.55), Math.round(ty)), vec2(lg, lg), v.logo.tile, v.logo.color, 0, false, undefined, false, true) // (Q377: the village's logo before the title)
+  drawUiText(v.title, p.x + p.w / 2 + lg * 0.1, ty, tf, v.color ?? theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline, v.color ? 'bold' : '')
+  drawUiText(v.name, p.x + p.w / 2, p.y + p.h * 0.72, fit(v.name, ns), v.color ?? theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline, v.color ? 'bold' : '')
 }
