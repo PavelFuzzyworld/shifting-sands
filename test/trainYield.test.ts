@@ -8,6 +8,7 @@ import { hullOf, spawnTraffic, stepTraffic, type Trader, type TrafficCtx } from 
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 import type { TrainDisc } from '../src/sim/trains.ts'
+import { ciTime } from './soak.ts'
 
 const FRAME = 1 / 60
 /** A straight 'train' of discs (r 2.4 m every 4 m, 91 m long: the express) at cruise speed, crossing the line ahead of a vessel: its head is `lead` m to the side of the crossing point `ahead` m in front, so that it crosses as the vessel gets there. */
@@ -58,7 +59,7 @@ describe('Q332: the trade ships give way to the trains', () => {
     expect(r.least).toBeGreaterThan(1) // (it stops clear of the cars, not against them)
     expect(r.progress).toBeGreaterThan(40) // (it waited for the train, then sailed on)
     expect(r.recovered, 'waiting for a train is not being stuck').toBe(false)
-  }, 60000)
+  }, ciTime(60000))
   it('a train coming up from BEHIND along the ship\'s track does not make it brake (standing still would be met sooner: the old level-crossing brake stopped it in front of the train)', () => {
     const { tr, ctx, s } = cruising(), v0 = s.speed, [fx, fz] = forward(s.heading), v = TUNING.trains.cruise, x0 = s.x, z0 = s.z
     const train = (t: number): TrainDisc[] => Array.from({ length: 23 }, (_, i) => { const d = -40 + v * t - i * 4; return { x: x0 + fx * d, z: z0 + fz * d, vx: fx * v, vz: fz * v, r: 2.4 } })
@@ -71,7 +72,7 @@ describe('Q332: the trade ships give way to the trains', () => {
     }
     expect(braked).toBe(false)
     expect(slowest).toBeGreaterThan(0.5 * v0)
-  }, 60000)
+  }, ciTime(60000))
   it('a ship lying inside a car is pushed clear of it', () => {
     const { tr, ctx, s } = cruising(), [fx, fz] = forward(s.heading)
     const car: TrainDisc[] = [{ x: s.x + fx * 1, z: s.z + fz * 1, vx: 0, vz: 0, r: 2.4 }]
@@ -79,7 +80,7 @@ describe('Q332: the trade ships give way to the trains', () => {
     ctx.player = { x: s.x + 300, z: s.z, vx: 0, vz: 0 }; ctx.trains = car
     stepTraffic(tr, ctx, FRAME)
     expect(gap(s.x, s.z, s.heading, hullOf(s).circles, car)).toBeGreaterThan(-0.05)
-  }, 60000)
+  }, ciTime(60000))
 })
 
 describe('Q332: the skiffs give way to the trains', () => {
@@ -103,5 +104,5 @@ describe('Q332: the skiffs give way to the trains', () => {
     }
     expect(run(false)).toBeLessThan(-0.5)
     expect(run(true)).toBeGreaterThan(1)
-  }, 60000)
+  }, ciTime(60000))
 })

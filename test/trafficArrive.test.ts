@@ -12,7 +12,7 @@ import { berthClaims, clearBerths, hullColliders, spawnAt, spawnTraffic, stepTra
 import { setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
-import { tier } from './soak.ts'
+import { tier, ciTime } from './soak.ts'
 
 const T = TUNING.traffic
 const FRAME = 1 / 60
@@ -171,7 +171,7 @@ describe('Q368: a player parked near Saltwick\'s gate dock (seed 1)', () => {
         expect(arrivals, `${name} arrivals`).toBeGreaterThanOrEqual(tier(2, 20))
         expect(worstA, `${name}: longest time an arriving ship stood within 12 m of the stop without berthing`).toBeLessThanOrEqual(name === 'ahead12' || name === 'behind20' ? 120 : 60) // (the player parked 12 m ahead of the stop or 20 m behind it sits IN the lane: the ship turns and works round it; seed 1 measured 86 s)
       } finally { setPads([]) }
-    }, 600_000)
+    }, ciTime(600_000))
 })
 
 describe('Q368: every vessel sees every other (the awareness matrix)', () => {
@@ -221,5 +221,5 @@ describe('Q368: every vessel sees every other (the awareness matrix)', () => {
       const base = overlaps(seed, vi, tier(3, 12), true).trips! // (the same world with nobody seeing anybody)
       expect(worst.trips, `the runners still make trips with the other vessels about (${base} without)`).toBeGreaterThanOrEqual(Math.max(1, Math.floor(0.6 * base)))
       for (const [k, v] of Object.entries(worst)) if (k !== 'trips') expect(v, `${k} (seed ${seed}, village ${vi})`).toBeLessThanOrEqual(0.3)
-    }, 600_000)
+    }, ciTime(600_000))
 })

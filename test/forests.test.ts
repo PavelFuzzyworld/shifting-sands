@@ -17,7 +17,7 @@ import { sceneByName } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { forestSpot, getWorld } from '../src/sim/world.ts'
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime } from './soak.ts'
 
 const BASE_SEED = 1
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -82,7 +82,7 @@ describe('forests: placement', () => {
         expect(w[3]! + w[1]!, `seed ${seed} biome at the centre`).toBeGreaterThan(0.1) // (green, or flats in the fallback pass)
       }
     }
-  }, 180_000)
+  }, ciTime(180_000))
 })
 
 describe('forests: the outline, nearness, tint', () => {
@@ -268,5 +268,5 @@ describe('forests: budget and assets', () => {
     expect(worstTris).toBeLessThanOrEqual(150_000)
     expect(worstInst).toBeLessThanOrEqual(600)
     if (SOAK) { expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own) } // (the exact maxima are a statistic of seeds 1-20)
-  }, 180_000)
+  }, ciTime(180_000))
 })

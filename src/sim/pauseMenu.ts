@@ -34,21 +34,23 @@ const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game
 const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
 /** Every list is a constant, so a list keeps its identity between frames (src/main.ts notices a change of list by that). */
 const LISTS = (rows: Record<MenuTab, readonly MenuItem[]>, report: boolean): readonly (readonly MenuItem[])[] => MENU_TABS.map((t) => (report && t === 'game' ? withReport(rows[t]) : rows[t]))
-const TAB_LISTS = { desktop: LISTS(TAB_ROWS, false), desktopReport: LISTS(TAB_ROWS, true), touch: LISTS(TOUCH_TAB_ROWS, false), touchReport: LISTS(TOUCH_TAB_ROWS, true) }
+/** Published builds have no debug mode (DEBUG_OK in main.ts), so no Controls shown row there: the panel always shows the regular controls (Pavel, 2026-11-18). */
+const PLAY_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, controls: TAB_ROWS.controls.filter((r) => r !== 'controlsView') }
+const TAB_LISTS = { desktop: LISTS(TAB_ROWS, false), desktopReport: LISTS(TAB_ROWS, true), desktopPlay: LISTS(PLAY_TAB_ROWS, false), desktopPlayReport: LISTS(PLAY_TAB_ROWS, true), touch: LISTS(TOUCH_TAB_ROWS, false), touchReport: LISTS(TOUCH_TAB_ROWS, true) }
 /** The Sound tab while music is on (Pavel, 2026-11-18): Select all / Deselect all and one check box per piece (TRACKS order), built once (the list keeps its identity). Same rows for desktop and touch. */
 const SOUND_WITH_PIECES: readonly MenuItem[] = [...TAB_ROWS.sound, 'musicAll', ...Object.keys(TRACKS).map(trackItem)]
 /** The pieces list shows only while music is on and audible (the Music row is not Off). */
 export const showPieces = (s: { musicOn: boolean; musicVolume: number }): boolean => s.musicOn && s.musicVolume > 0
 /** Two text rows under the piece list (the selected piece's score credit) on top of the longest tab. */
 export const SOUND_TEXT_SLOTS = 2
-const FLAT = { desktop: TAB_LISTS.desktop.flat(), desktopReport: TAB_LISTS.desktopReport.flat(), touch: TAB_LISTS.touch.flat(), touchReport: TAB_LISTS.touchReport.flat() }
+const FLAT = { desktop: TAB_LISTS.desktop.flat(), desktopReport: TAB_LISTS.desktopReport.flat(), desktopPlay: TAB_LISTS.desktopPlay.flat(), desktopPlayReport: TAB_LISTS.desktopPlayReport.flat(), touch: TAB_LISTS.touch.flat(), touchReport: TAB_LISTS.touchReport.flat() }
 /** All rows in tab order (a flat view of the desktop / touch menu; the game shows one tab at a time, see menuItems). */
 export const MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.desktop.flat()
 export const TOUCH_MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.touch.flat()
-/** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). */
-export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces = false): readonly MenuItem[] {
+/** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). `debug` false (a published build): no Controls shown row. */
+export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces = false, debug = true): readonly MenuItem[] {
   if (pieces && tab === MENU_TABS.indexOf('sound')) return SOUND_WITH_PIECES
-  const key = touch ? (reportReady ? 'touchReport' : 'touch') : reportReady ? 'desktopReport' : 'desktop'
+  const key = touch ? (reportReady ? 'touchReport' : 'touch') : debug ? (reportReady ? 'desktopReport' : 'desktop') : reportReady ? 'desktopPlayReport' : 'desktopPlay'
   return tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
 }
 /** The most rows any tab has (the layout is sized for it, so the panel keeps its size from tab to tab). */
@@ -58,7 +60,7 @@ export const maxTabRows = (touch: boolean): number => (touch ? MAX_ROWS.touch : 
 /** The rows the layout is sized for while `items` are shown: the longest tab, except the Sound tab's piece list, which is taller than any tab (so only that tab's panel grows, rather than every tab's: on a short touch screen the other tabs would all fall back to two columns). */
 export const layoutRows = (touch: boolean, items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? Math.max(maxTabRows(touch), SOUND_WITH_PIECES.length + SOUND_TEXT_SLOTS) : maxTabRows(touch))
 /** The tab a row lives on (a flat-list helper for tests and the screenshot tool). */
-export const tabOf = (item: MenuItem): number => item === 'musicAll' || isTrackItem(item) ? MENU_TABS.indexOf('sound') : Math.max(0, MENU_TABS.findIndex((t) => TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item)))
+export const tabOf = (item: MenuItem): number => item === 'musicAll' || isTrackItem(item) ? MENU_TABS.indexOf('sound') : Math.max(0, MENU_TABS.findIndex((t) => TAB_ROWS[t].includes(item) || TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item))) // (Q443 review: the desktop rows too: World map, Controls shown, Controller shown read tab 0 before)
 
 /** The selected row's index in `to` when the list changes from `from` (the device switched while paused: the touch list has Tilt and Fullscreen rows the desktop list lacks, and the report row comes and goes): the same ITEM stays selected; a row that has no twin (Tilt, Fullscreen) moves to the next row that does. */
 export function keepSelection(sel: number, from: readonly MenuItem[], to: readonly MenuItem[]): number {

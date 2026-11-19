@@ -66,5 +66,6 @@ export default defineConfig({
   // Workers: half the cores locally, so the machine stays usable while the tests run (vitest's default is every core but one, which flooded a 10-core Mac to a
   // load of ~70). In CI (`FUZZYWORLD_CI`, set by fw's runner) 3: the job's container has 4 CPUs and 4 GB, but the host may report more cores. vitest itself lets
   // VITEST_MAX_WORKERS=<number> override this (a number only: it parses '50%' as 50).
-  test: { testTimeout: 30000, maxWorkers: process.env.FUZZYWORLD_CI ? 3 : '50%' },
+  // The default timeout is 4x in CI (the slow TrueNAS box; the explicit timeouts get the same factor from test/soak.ts `ciTime`, Q443).
+  test: { testTimeout: process.env.FUZZYWORLD_CI ? 120000 : 30000, maxWorkers: process.env.FUZZYWORLD_CI ? 3 : '50%' },
 })

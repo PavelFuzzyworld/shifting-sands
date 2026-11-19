@@ -2141,7 +2141,7 @@ function updateGhost(dt = 1 / 60): void {
 }
 /** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
 function skiffCtx(): SkiffCtx {
-  const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed' || Math.hypot(t.x - sim.x, t.z - sim.z) <= 300).map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up)
+  const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed' || Math.hypot(t.x - sim.x, t.z - sim.z) <= TUNING.skiffs.despawn + 50).map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up; Q443: as far out as a skiff can be, not 300 m)
   return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear }
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
@@ -2484,8 +2484,8 @@ function uiRestore(): void {
   if (SCENE || !world || titleUp) return // (the main menu is up: a stale record from this tab must not open a screen under it)
   const s = loadUi(world.seed, 99)
   if (!s) return
-  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, showPieces(settings))
-  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings)).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings)); pause.paused = true; stopRumble() } else {
+  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, showPieces(settings), DEBUG_OK)
+  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK); pause.paused = true; stopRumble() } else {
     pause.paused = s.pausedBefore
     openMap()
     if (s.zoom !== undefined) mapView.zoom = s.zoom
@@ -2927,8 +2927,8 @@ const wheelStep = (): -1 | 0 | 1 => (mouseWheel > 0 ? 1 : mouseWheel < 0 ? -1 : 
 /** The pointer cursor over a clickable menu row, the normal arrow elsewhere (the canvas shows no custom cursor; only written when it changes). */
 let cursorNow = '', cursorWant = ''
 const setCursor = (c: string): void => { if (c !== cursorNow) { cursorNow = c; try { document.body.style.cursor = c } catch { /* no DOM */ } } }
-let menuListPrev = menuItems(false, false, 0), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
-const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings)) // the rows of the open tab
+let menuListPrev = menuItems(false, false, 0, false, DEBUG_OK), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
+const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings), DEBUG_OK) // the rows of the open tab
 /** Rumble strength (percent) times the tuning master gain, while the window is in front. */
 const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
 /** Makes `next` the current settings: applies them to the game and saves them when they changed. */
@@ -3837,7 +3837,7 @@ function gameRenderPostBody(): void {
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
   { const panelOpen = !!perfPanel?.isOpen() // (the report panel's own controls are listed in it: always shown while it is open)
     if (!pause.map && !touchWidgets() && !pause.paused && (debugHold || padOverlay) && !panelOpen && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold, false, undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
-    else if (!pause.map && !touchWidgets() && pause.paused && (menu.tab === CONTROLS_TAB || panelOpen)) drawControlsPanel(perfPanel?.isOpen() ? family : shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', perfPanel?.isOpen() ?? false, questsUp ? 'quests' : docked ? 'menu' : undefined) } // touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); Q362: only on the Controls tab, always (no setting gates it): the regular and the debug controls alternate every 4 s (Auto) or as picked with the Controls shown row, under a big label
+    else if (!pause.map && !touchWidgets() && pause.paused && (menu.tab === CONTROLS_TAB || panelOpen)) drawControlsPanel(perfPanel?.isOpen() ? family : shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', perfPanel?.isOpen() ?? false, questsUp ? 'quests' : docked ? 'menu' : undefined, DEBUG_OK) } // (the big 'Regular controls' / 'Debug controls' label only where debug mode exists: local runs, Pavel 2026-11-18) touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); Q362: only on the Controls tab, always (no setting gates it): the regular and the debug controls alternate every 4 s (Auto) or as picked with the Controls shown row, under a big label
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }

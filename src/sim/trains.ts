@@ -273,13 +273,28 @@ export function freeAlong(ctx: TrainCtx, x: number, z: number, h: number, omega:
   return { free, x, z, h }
 }
 
+/** Where a train goes on a village whim: 130 m out along the harbour (+ the whim's jitter `jx`, `jz`); when that is blocked, the first clear point further out (to 250 m) and turned up to 75 degrees either way round
+ *  the village. (Q443: seed 2's village 4 faces an island 42 m past the 130 m point: every whim for it was thrown away, no train ever came within its runner's reach, its people waited for ever.) */
+export function villageWhim(ctx: TrainCtx, p: { cx: number; cz: number; harbor: readonly number[] }, jx: number, jz: number, R: number): [number, number] | undefined {
+  const lim = TUNING.world.size / 2 - TUNING.world.rimWidth - 100, base = Math.atan2(p.harbor[1]!, p.harbor[0]!)
+  for (const s of [130, 170, 210, 250]) for (const turn of [0, 25, -25, 50, -50, 75, -75]) {
+    const b = base + turn * Math.PI / 180, x = p.cx + Math.cos(b) * s + jx, z = p.cz + Math.sin(b) * s + jz
+    if (Math.max(Math.abs(x), Math.abs(z)) <= lim && !blockedAt(ctx, x, z, R)) return [x, z]
+  }
+  return undefined
+}
+
 /** A destination on a whim (seeded): a village's harbour side, a landmark (a lighthouse or a rock village), or a random open spot `whimMin`..`whimMax` m away; the first that is clear. */
 function pickWhim(ctx: TrainCtx, t: Train): void {
   const K = TUNING.trains, places = placesOf(ctx.seed), R = checkRadius()
   for (let tries = 0; tries < 14; tries++) {
     const kind = next(t)
     let x: number, z: number
-    if (kind < 0.3) { const p = places[pickVillage(next(t), places.length, t.dem ?? [])]!, a = next(t) * Math.PI * 2; x = p.cx + p.harbor[0] * 130 + Math.cos(a) * 30; z = p.cz + p.harbor[1] * 130 + Math.sin(a) * 30 }
+    if (kind < 0.3) {
+      const p = places[pickVillage(next(t), places.length, t.dem ?? [])]!, a = next(t) * Math.PI * 2, q = villageWhim(ctx, p, Math.cos(a) * 30, Math.sin(a) * 30, R)
+      if (!q) continue
+      x = q[0]; z = q[1]
+    }
     else if (kind < 0.5) {
       const marks = [...getLighthouses(ctx.seed).map((l) => ({ x: l.x, z: l.z })), ...getOutcrops(ctx.seed).map((o) => ({ x: o.x, z: o.z }))]
       if (!marks.length) continue
@@ -643,7 +658,16 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
       if (r.t > K.giveUp) { r.ph = 4; r.t = 0; r.btr = -1; return } // it could not catch the train (it changed course): back with whoever is aboard
       const own = villageKeepOuts(ctx.world, K.runnerKeepOut)[r.vi]!
       if (Math.hypot(r.x - own.x, r.z - own.z) < own.r) { const E = laneEntry(dock, V.harbor, K.runnerLane); sail(ctx, r, dt, E.x, E.z, K.runnerSpeed, true) } // still in its own village's disc: out along the lane first
-      else { const aim = routeAim(ctx, r, dt, a.x, a.z, 0.5); sail(ctx, r, dt, aim[0], aim[1], K.runnerSpeed, true) }
+      else {
+        // Q443: far off it aims up to 20 m BEHIND its place (so it comes up from behind, not head-on); within 30 m it keeps station: it aims 12 m ahead (of itself, when it is ahead of its place) along the place's line (so it lies parallel
+        // to the train) and sets its speed by how far it is ahead of or behind its place (the train's speed + 1 m/s per metre behind, slower when ahead). (Before: full speed straight at the place;
+        // head-on it shot past a place 5 m away, then had it behind it and circled on its 15 m turning circle until it gave up: seed 3's village 4 never met a train.)
+        const d = Math.hypot(dx, dz), along = -dx * a.dx - dz * a.dz // (metres the runner is ahead of its place, along the train's way)
+        const near = d < 30, k = near ? -(Math.max(0, along) + 12) : Math.min(20, d * 0.6), // (near: 12 m ahead of whichever is further on, the runner or its place: a runner already ahead never aims behind itself)
+        aim = routeAim(ctx, r, dt, a.x - a.dx * k, a.z - a.dz * k, 0.5)
+        const cap = near ? Math.max(3, Math.min(K.runnerSpeed, K.cruise - along)) : K.runnerSpeed
+        sail(ctx, r, dt, aim[0], aim[1], cap, true)
+      }
       return
     }
     case 3: { // alongside: locked on, then the transfer runs its time
@@ -653,8 +677,9 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
         r.ph = 4; r.t = 0; r.btr = -1; return
       }
       const f = Math.min(1, dt * 8) // eases onto the place alongside (it arrives within catchRange of it: no pop)
-      r.x += (a.x - r.x) * f; r.z += (a.z - r.z) * f; r.heading = wrapAngle(r.heading + wrapAngle(headingTo(a.dx, a.dz) - r.heading) * f); r.v = K.cruise; r.t += dt
+      r.x += (a.x - r.x) * f; r.z += (a.z - r.z) * f; r.heading = wrapAngle(r.heading + wrapAngle(headingTo(a.dx, a.dz) - r.heading) * f); r.t += dt
       finish(ctx, r)
+      r.v = K.cruise // (after the push-out, which halves the speed of a hull heading into a solid: alongside, the runner moves with the train whatever it grazes; Q443: a run that grazed a rock read 7 m/s)
       if (r.t >= K.transferTime && !st.pass.some((p) => p.loc === 3 && p.at === r.vi)) { r.ph = 4; r.t = 0; r.btr = -1 }
       return
     }

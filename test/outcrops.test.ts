@@ -15,7 +15,7 @@ import { sceneByName } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, outcropSpot } from '../src/sim/world.ts'
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime } from './soak.ts'
 
 const BASE_SEED = 1
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -74,7 +74,7 @@ describe('outcrops: placement', () => {
         expect(Number.isFinite(o.baseY)).toBe(true)
       }
     }
-  }, 180_000)
+  }, ciTime(180_000))
 })
 
 describe('outcrops: ground, nearness, ramps', () => {
@@ -247,5 +247,5 @@ describe('outcrops: budget and assets', () => {
     expect(worstOwn).toBeLessThanOrEqual(WORST.own) // the outcrop's own instances in a tile
     expect(worstInst).toBeLessThanOrEqual(600)
     if (SOAK) { expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own) } // (the exact maxima are a statistic of seeds 1-20)
-  }, 120_000)
+  }, ciTime(120_000))
 })

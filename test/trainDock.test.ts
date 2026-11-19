@@ -11,7 +11,7 @@ import { addColliders, buildHash, type Collider } from '../src/sim/collision.ts'
 import { trainColliders } from '../src/sim/trains.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { sceneByName, sceneStart, sceneTrains } from '../src/sim/testScenes.ts'
-import { tier } from './soak.ts'
+import { tier, ciTime } from './soak.ts'
 
 const DT = 1 / 60, K = TUNING.trainDock, C = TUNING.trains.cruise
 const ROWS = trainRows({ kind: 'passenger' })
@@ -171,7 +171,7 @@ describe('train lock-on: the cinematics against the real trains (seeds 1-10; SOA
     expect(started).toBeGreaterThanOrEqual(seeds.length)
     expect(aborted / started, 'abort rate').toBeLessThanOrEqual(0.05)
     expect(early / started, 'early hand-backs').toBeLessThanOrEqual(0.1)
-  }, 240000)
+  }, ciTime(240000))
 })
 
 /** A running approach beside car 1 of the express on a good seed. */

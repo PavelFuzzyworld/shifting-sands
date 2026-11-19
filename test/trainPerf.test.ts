@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { getWorld } from '../src/sim/world.ts'
 import { makeTrainCtx } from '../src/sim/trainWorld.ts'
 import { newTrains, stepTrains } from '../src/sim/trains.ts'
-import { SOAK } from './soak.ts'
+import { SOAK, ciTime } from './soak.ts'
 
 describe('trains: steering cost', () => {
   it('stepTrains averages well under 3 ms a tick over a 40 s run (SOAK: 120 s, 3 seeds) with the player watching', () => {
@@ -20,5 +20,5 @@ describe('trains: steering cost', () => {
       const mean = times.reduce((a, b) => a + b, 0) / times.length
       expect(mean, `seed ${seed} mean ms per tick`).toBeLessThan(3)
     }
-  }, 120000)
+  }, ciTime(120000))
 })

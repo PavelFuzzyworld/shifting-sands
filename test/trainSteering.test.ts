@@ -15,7 +15,7 @@ import { buildHash, type Collider } from '../src/sim/collision.ts'
 import { newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { trainColliders } from '../src/sim/trains.ts'
 
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime } from './soak.ts'
 /** SOAK=1: seeds 1-20; else a short list that includes the forest-heavy seeds (1, 3, 4, 7) where the squeezes were seen. */
 const SEEDS = SOAK ? Array.from({ length: 20 }, (_, i) => i + 1) : [1, 3, 4, 7]
 const LONG = tier(90, 600) // s of the long run
@@ -50,7 +50,7 @@ describe('trains: they never touch anything solid', () => {
       })
       expect(worst, `seed ${seed}`).toBeGreaterThan(2.6)
     }
-  }, 240000)
+  }, ciTime(240000))
   it('a long run (600 s; 90 s without SOAK) on seed 1 never touches anything and the trains keep moving at the constant cruise speed (the head advances cruise x dt every tick)', () => {
     const ctx = ctxOf(1), st = newTrains(ctx)
     let worst = Infinity, moved = 0
@@ -68,7 +68,7 @@ describe('trains: they never touch anything solid', () => {
     })
     expect(worst).toBeGreaterThan(2.6)
     expect(moved).toBeGreaterThan((LONG - 40) * 60)
-  }, 120000)
+  }, ciTime(120000))
   it('the train steers round a big scattered rock placed dead ahead (the pieces of the real scene): the cars bend round it along the head\'s trail and never touch it', () => {
     const ctx = ctxOf(1), world = getWorld(1), centres = world.villages.map((v) => v.village)
     let rock: { x: number; z: number; r: number } | undefined
@@ -93,7 +93,7 @@ describe('trains: they never touch anything solid', () => {
       expect(headRock).toBeGreaterThan(checkRadius() - 1) // (the head's disc never touches it either)
     }
     expect(ok).toBe(true)
-  }, 120000)
+  }, ciTime(120000))
   it('a blocked head picks another whim and, stuck for stuckTime, is re-spawned at a clear spot (no turning on the spot: it never stops)', () => {
     const ctx = ctxOf(1), st = newTrains(ctx), t = st.trains[0]!
     // wall the head in with a fake blocked world by putting it where nothing is clear: inside a village's wall
@@ -142,7 +142,7 @@ describe('trains: nothing pops or jumps in view', () => {
         })
       })
     }
-  }, 240000)
+  }, ciTime(240000))
   it('a head 27 m from a big rock, aimed at it, with the player beside it, escapes in place (no jump, no re-spawn) by turning harder', () => {
     const ctx = ctxOf(1), world = getWorld(1), centres = world.villages.map((v) => v.village), K = TUNING.trains
     let rock: { x: number; z: number; r: number } | undefined
@@ -170,7 +170,7 @@ describe('trains: nothing pops or jumps in view', () => {
       if (tested >= 3) break
     }
     expect(tested).toBeGreaterThan(0)
-  }, 120000)
+  }, ciTime(120000))
   it('Pavel 2026-11-15 (a train stopped and sank in view): a head close to a big rock and aimed at it, with the player watching, never stops: it keeps moving at cruise along an arc, never sinks, and does not hit the rock', () => {
     const ctx = ctxOf(1), world = getWorld(1), centres = world.villages.map((v) => v.village), K = TUNING.trains
     let rock: { x: number; z: number; r: number } | undefined
@@ -197,7 +197,7 @@ describe('trains: nothing pops or jumps in view', () => {
     expect(worstStep, 'it never stops: every step is cruise x dt').toBeGreaterThan(K.cruise / 60 * 0.99)
     expect(sinks, 'the last resort never needed').toBe(0)
     expect(squeezes, 'the in-view drive-on tiers were used').toBeGreaterThan(0)
-  }, 120000)
+  }, ciTime(120000))
   it('boxed in with the player watching (a head inside a village wall): it never stops or sinks (Pavel 2026-11-15, second report): it keeps moving at cruise along its best arc (a counted last resort) and no relocation happens in view', () => {
     const ctx = ctxOf(1), st = newTrains(ctx), t = st.trains[0]!, v = ctx.world.villages[0]!.village, K = TUNING.trains
     t.x = v.cx; t.z = v.cz; t.trail = []; t.omega = 0
@@ -217,7 +217,7 @@ describe('trains: nothing pops or jumps in view', () => {
     expect(moved).toBe(true)
     expect(sinks).toBe(0)
     expect(lastResorts + squeezes, 'the drive-on tiers were used').toBeGreaterThan(0)
-  }, 120000)
+  }, ciTime(120000))
 })
 
 describe('trains: they avoid each other', () => {
@@ -228,7 +228,7 @@ describe('trains: they avoid each other', () => {
     let worst = Infinity
     run(st, ctx, 60, () => { worst = Math.min(worst, trainGap(st, 1)) })
     expect(worst).toBeGreaterThan(5.4)
-  }, 120000)
+  }, ciTime(120000))
   it('crossing: two trains crossing at right angles never overlap either', () => {
     const ctx = ctxOf(1), st = newTrains(ctx), c = corridor(ctx, 500)
     const mx = c.x - Math.sin(c.h) * 250, mz = c.z - Math.cos(c.h) * 250, px = Math.cos(c.h), pz = -Math.sin(c.h)
@@ -237,7 +237,7 @@ describe('trains: they avoid each other', () => {
     let worst = Infinity
     run(st, ctx, 40, () => { worst = Math.min(worst, trainGap(st, 1)) })
     expect(worst).toBeGreaterThan(5.4)
-  }, 120000)
+  }, ciTime(120000))
 })
 
 describe('trains: solid for the ship', () => {
@@ -277,7 +277,7 @@ describe('trains: solid for the ship', () => {
     const end: Collider[] = []
     trainColliders(st, ship.x, ship.z, end)
     for (const o of end) expect(Math.hypot(o.x - ship.x, o.z - ship.z)).toBeGreaterThan(o.r - 0.5)
-  }, 120000)
+  }, ciTime(120000))
 })
 
 describe('trains: they change nothing else', () => {

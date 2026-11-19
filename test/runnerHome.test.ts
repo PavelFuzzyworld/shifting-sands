@@ -9,7 +9,7 @@ import { makeTrainCtx } from '../src/sim/trainWorld.ts'
 import { setPads } from '../src/sim/terrain.ts'
 import { newTrains, runnerDock, stepTrains } from '../src/sim/trains.ts'
 import { consumeRelocation } from '../src/sim/relocations.ts'
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime } from './soak.ts'
 
 const FRAME = 1 / 60
 interface Result { relocations: number; longest: number; trips: number[]; firstTrip: number[]; villages: number }
@@ -42,12 +42,12 @@ describe('runners going home', () => {
       if (SOAK) r.firstTrip.forEach((t, vi) => expect(t, `seed ${seed} village ${vi} first trip`).toBeLessThan(600))
       else expect(Math.min(...r.firstTrip), `seed ${seed} first trip`).toBeLessThan(135)
     }
-  }, 300000)
+  }, ciTime(300000))
   it('player parked at the home village (it can never relocate), 600 s (SOAK; else 150 s): no runner stays heading home over 70 s', () => {
     const r = run(1, tier(150, 600), 4) // seed 1 village 4 was the one that circled its lane entry
     expect(r.relocations).toBe(0)
     expect(r.longest).toBeLessThan(70)
-  }, 300000)
+  }, ciTime(300000))
   it('the home-timeout relocation never happens while the runner OR its pier is in view', () => {
     const w = getWorld(1); setPads(w.pads)
     const mk = (viewer: { x: number; z: number }): { ph: number; moved: number } => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { COMPACT_LABEL, menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 import { layoutRow, rowKind, type RowParts } from '../src/sim/pauseMenuRows.ts'
-import { MENU_TABS, layoutRows, menuItems, menuLayout, menuRow } from '../src/sim/pauseMenu.ts'
+import { MENU_TABS, layoutRows, menuItems, menuLayout, menuRow, tabOf } from '../src/sim/pauseMenu.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
 import type { Rect } from '../src/sim/uiKit.ts'
@@ -84,5 +84,17 @@ describe('Exit to main menu row (Q379)', () => {
     const base = { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false } as const
     expect(stepMenu(m, { ...base, adjust: 1 }, DEFAULT_SETTINGS, rows).exit).toBe(false)
     expect(stepMenu(m, { ...base, select: true }, DEFAULT_SETTINGS, rows).exit).toBe(true)
+  })
+})
+
+describe('Controls tab in a published build (Pavel, 2026-11-18)', () => {
+  it('has no Controls shown row (no debug mode there), keeps Controller shown, and the list keeps its identity between calls', () => {
+    const c = MENU_TABS.indexOf('controls'), play = menuItems(false, false, c, false, false)
+    expect(menuItems(false, false, c)).toContain('controlsView') // (local runs: debug mode exists)
+    expect(play).not.toContain('controlsView')
+    expect(play).toContain('controllerView')
+    expect(menuItems(false, true, c, false, false)).toBe(menuItems(false, true, c, false, false))
+    expect(play).toBe(menuItems(false, false, c, false, false))
+    expect([tabOf('controlsView'), tabOf('controllerView'), tabOf('worldMap')]).toEqual([c, c, MENU_TABS.indexOf('game')]) // (desktop-only rows: tabOf used to read tab 0 for them)
   })
 })

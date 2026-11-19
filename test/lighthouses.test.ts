@@ -12,7 +12,7 @@ import { sceneByName } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, lighthouseSpot } from '../src/sim/world.ts'
-import { tier } from './soak.ts'
+import { tier, ciTime } from './soak.ts'
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 const K = TUNING.lighthouses
@@ -194,7 +194,7 @@ describe('lighthouses: props', () => {
     expect(worstModels).toBeLessThanOrEqual(29)
     expect(worstTris).toBeLessThanOrEqual(150_000)
     expect(worstInst).toBeLessThanOrEqual(600)
-  }, 60_000)
+  }, ciTime(60_000))
 })
 
 describe('lighthouses: the beam, the light and the marks', () => {

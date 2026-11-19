@@ -8,7 +8,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { anchorOf, berthOf, DOCK_SLOTS, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime, CI_SLOW } from './soak.ts'
 
 const T = TUNING.traffic, W = TUNING.world, V = TUNING.village
 const BAD = BIOMES.indexOf('badlands')
@@ -57,7 +57,7 @@ describe('routes (Q213 stage 1)', () => {
       const b = [...getRoutes(seed)]
       expect(b, `seed ${seed}`).toEqual(a)
     }
-  }, 90000) // (18 s alone; 31 s under the full suite's load, past the 30 s default: 2026-11-15)
+  }, ciTime(90000)) // (18 s alone; 31 s under the full suite's load, past the 30 s default: 2026-11-15)
   it('the legs run berth to berth: out ends at the far berth, back returns to the home berth, and the ship lies along the berth line at each end', () => {
     for (const seed of SEEDS.slice(0, 20)) {
       const r = plan(seed)[0]!
@@ -108,9 +108,9 @@ describe('routes (Q213 stage 1)', () => {
         }
       expect(gap, `seed ${seed} route ${r.index}`).toBeGreaterThanOrEqual(0.5)
     }
-  }, 180_000) // brute force over every seed's routes: ~30 s alone, over the default 30 s timeout when the machine is busy
+  }, ciTime(180_000)) // brute force over every seed's routes: ~30 s alone, over the default 30 s timeout when the machine is busy
   // CI runs on TrueNAS's 2011 i7-2700K, several times slower per core than the Mac this bound was set on (Q336): there it only catches gross regressions; the local run is the real guard.
-  const ROUTE_MS = process.env.FUZZYWORLD_CI ? 600 * 4 : 600
+  const ROUTE_MS = 600 * CI_SLOW
   it('builds routes (with the liner) in under 600 ms per seed (4x that in CI; a cold world, after one warm-up; 350 before Q300: the bigger own areas make seed 2 take about 460 ms)', () => {
     planRoutes(1)
     for (const seed of [1, 2, 3, 4, 5]) {
@@ -241,7 +241,7 @@ describe('village size and liners (Q240)', () => {
     }
     expect(planned, 'some of the checked seeds plan a liner, or the loop asserts nothing').toBeGreaterThan(0)
     if (SOAK) expect(planned / SEEDS100.length).toBeGreaterThanOrEqual(0.85) // (Q303: 0.9 before; with the classes shuffled the two largest are no longer the two farthest out, and 89 of 100 plan)
-  }, 180_000) // (100 seeds of route planning: village sizes made each plan dearer; it timed out at 30 s under load)
+  }, ciTime(180_000)) // (100 seeds of route planning: village sizes made each plan dearer; it timed out at 30 s under load)
   it('every leg of every route incl. liners keeps clear of islands (with margin) and other villages\' pads, and anchorages are clear of both (seeds 1-60; SOAK; else the quick seeds)', () => {
     for (const seed of SOME) {
       const places = placeVillages(seed), islands = getIslands(seed)

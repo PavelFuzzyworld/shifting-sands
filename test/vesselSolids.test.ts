@@ -10,8 +10,8 @@ import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { newTrains, stepTrains } from '../src/sim/trains.ts'
 import { hullColliders, spawnTraffic, stepTraffic } from '../src/sim/traffic.ts'
-import { fillSkiffs, stepSkiffs } from '../src/sim/skiffs.ts'
-import { tier } from './soak.ts'
+import { fillSkiffs, stepSkiffs, type BigShip } from '../src/sim/skiffs.ts'
+import { tier, ciTime } from './soak.ts'
 
 const TOL = 0.3
 const FRAME = 1 / 60
@@ -54,10 +54,11 @@ describe('vessels never lie in a solid (Q316)', () => {
       } finally { setPads([]) }
     }
     console.log(table.join('\n'))
-  }, 600000)
+  }, ciTime(600000))
 
-  // The baseline before phases 3 and 4 (episodes at slot berths and one skiff mooring), measured at seeds 1-10 x 600 s: traders/liners seed 2: 3, seed 4: 6; skiffs seed 1: 1.
-  const CAP: Record<string, Record<number, number>> = { traders: { 2: 3, 4: 6 }, skiffs: { 1: 1 } }
+  // The baseline before phases 3 and 4 (episodes at slot berths and skiff moorings: all 'dock', the pier ends), measured at seeds 1-10 x 600 s. Re-measured 2026-11-18 (Q443) with the skiffs wired like
+  // main.ts (they see the traders under way; the old wiring had walls and towers on seeds 1 and 8 by then): traders seed 2: 5, seed 5: 4, seed 6: 4; skiffs seed 1: 1, seed 2: 2, seed 6: 1. (First baseline, Q316: traders 2: 3, 4: 6; skiffs 1: 1.)
+  const CAP: Record<string, Record<number, number>> = { traders: { 2: 5, 5: 4, 6: 4 }, skiffs: { 1: 1, 2: 2, 6: 1 } }
   it('traders, liners and skiffs (seeds 1-10 x 600 s; SOAK; else seed 2 x 100 s): never a wall, tower, house or rift; the known pier-end and rock grazes stay within their baseline', () => {
     const seeds = tier([2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(100, 600), table: string[] = []
     for (const seed of seeds) {
@@ -66,7 +67,7 @@ describe('vessels never lie in a solid (Q316)', () => {
       try {
         const ctx = makeTrainCtx(w), hash = chained(w.hash, ctx.tileHash), tr = spawnTraffic(seed, w.routes), v0 = w.villages[0]!.village, check = makeChecker(seed, ctx)
         const player = { x: v0.berth.x + v0.harbor[0] * 60, z: v0.berth.z + v0.harbor[1] * 60, vx: 0, vz: 0 } // (parked 60 m off the home berth: the fleet is simulated at full rate around it)
-        const bigShips = (): { id: number; hull: never; x: number; z: number; heading: number; vx: number; vz: number }[] => tr.ships.filter((t) => t.behaviour === 'berthed').map((t) => ({ id: t.id, hull: t.hull as never, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz }))
+        const bigShips = (): BigShip[] => tr.ships.map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (as main.ts skiffCtx: the traders under way too, Q368; Q443: without them a skiff mooring at seed 1's village 3 drove into a departing trader and shoved it into the wall)
         const sctx = (): Parameters<typeof stepSkiffs>[1] => ({ seed, villages: w.villages.map((v) => v.village), islands: w.islands, bigShips: bigShips(), player, hash, tick: tr.tick })
         const sk = fillSkiffs(seed, sctx()), traders = blank(), skiffs = blank()
         for (let i = 0; i < secs * 60; i++) {
@@ -83,5 +84,5 @@ describe('vessels never lie in a solid (Q316)', () => {
       } finally { setPads([]) }
     }
     console.log(table.join('\n'))
-  }, 600000)
+  }, ciTime(600000))
 })

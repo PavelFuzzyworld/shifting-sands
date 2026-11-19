@@ -11,7 +11,7 @@ import { hullColliders } from '../src/sim/traffic.ts'
 import { forward, speedOf } from '../src/sim/shipPhysics.ts'
 import { DOCK_LANE } from '../src/sim/villageSpec.ts'
 import { QUAY_W } from '../src/sim/village.ts'
-import { tier } from './soak.ts'
+import { tier, ciTime } from './soak.ts'
 
 const D = TUNING.dock
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
@@ -70,7 +70,7 @@ describe('dock geometry', () => {
 })
 
 describe('planning a docking', () => {
-  it('seeds 1-30 (SOAK; else 1-3), every village, every built dock: from 21 starts on the open side at least 15 plan, each plan ends exactly on the moor (one of the two ways the ship can lie), stays within the limits and is clear; undocking is clear', () => {
+  it('seeds 1-30 (SOAK; else 1-3), every village, every built dock: from 21 starts on the open side every one where a ship can lie plans, each plan ends exactly on the moor (one of the two ways the ship can lie), stays within the limits and is clear; undocking is clear', () => {
     const fails: string[] = []
     let plans = 0, blockedUndock = 0, ms = 0
     for (let seed = 1; seed <= tier(3, 30); seed++) {
@@ -79,7 +79,7 @@ describe('planning a docking', () => {
         const v = wv.village
         for (const d of v.docks) {
           const f = dockFrame(v, wv.index, d.slot)!
-          let ok = 0
+          let ok = 0, possible = 0
           for (let k = -3; k <= 3; k++) {
             // (Q338: the starts fan out over the open side of the dock, `across` = out of the wall, 45 m from the moor)
             const ang = k * 25 * Math.PI / 180, ox = f.across[0] * Math.cos(ang) - f.across[1] * Math.sin(ang), oz = f.across[0] * Math.sin(ang) + f.across[1] * Math.cos(ang)
@@ -87,6 +87,8 @@ describe('planning a docking', () => {
             const toMoor = Math.atan2(-(f.moor.x - x), -(f.moor.z - z)) // heading that faces the moor
             for (const off of [0, 50, -50]) {
               const heading = toMoor + off * Math.PI / 180
+              if (!poseClear(sw.hash, seed, { x, z, heading })) continue // (Q443: a start where no ship can lie (in a solid, past the rim) is not a start: seed 29 village 4 slot 2 had 18 of 21 such)
+              possible++
               const t0 = performance.now()
               const plan = planDocking({ x, z, heading, speed: 3 }, f, sw.hash, seed)
               ms = Math.max(ms, performance.now() - t0)
@@ -101,7 +103,9 @@ describe('planning a docking', () => {
               // the plan's frame is the way the ship lies: the dock's own or the flipped one, and the plan ends facing along that frame's lane
               expect([wrap(f.moor.heading), wrap(f.moor.heading + Math.PI)].some((h) => Math.abs(wrap(plan.frame.moor.heading - h)) < 1e-9), tag).toBe(true)
               expect(Math.abs(wrap(end.heading - plan.frame.moor.heading)), tag).toBeLessThan(1e-9)
-              expect(plan.legs.some((l) => l.kind === 'reverse'), `${tag}: forward only`).toBe(false)
+              // forward only, unless the way straight ahead is blocked: then the back-off fallback may reverse first (Q443: seed 20 village 2 slot 1 bearing 50 off -50 starts 1 m short of a palm's clearance)
+              const [hx, hz] = [-Math.sin(heading), -Math.cos(heading)], aheadClear = pathClear(sw.hash, seed, (s) => ({ x: x + hx * s, z: z + hz * s, heading }), D.backOffs[0]!)
+              if (aheadClear) expect(plan.legs.some((l) => l.kind === 'reverse'), `${tag}: forward only`).toBe(false)
               for (const leg of plan.legs) {
                 expect(pathClear(sw.hash, seed, leg.pose, leg.length), tag).toBe(true)
                 let prev = leg.pose(0)
@@ -113,7 +117,7 @@ describe('planning a docking', () => {
               }
             }
           }
-          if (ok < 15) fails.push(`seed ${seed} village ${wv.index} slot ${d.slot}: only ${ok} of 21 start poses plan`)
+          if (ok < possible) fails.push(`seed ${seed} village ${wv.index} slot ${d.slot}: only ${ok} of the ${possible} start poses where a ship can lie plan`)
           // undocking: one straight forward run along the lane, the way the ship lay (either way), clear, ending facing along the lane
           for (const fr of [f, flipFrame(f)]) {
             const un = planUndocking(fr, sw.hash, seed), tag = `seed ${seed} v${wv.index} slot ${d.slot} ${fr === f ? 'with' : 'against'} +t`
@@ -132,7 +136,7 @@ describe('planning a docking', () => {
     expect(ms, 'slowest plan (ms)').toBeLessThan(250)
     expect(fails.filter((f) => f.includes('only')), fails.slice(0, 20).join('\n')).toEqual([])
     expect(blockedUndock).toBe(0)
-  }, 240000)
+  }, ciTime(240000))
   it('the staged feasibility job (the offer\'s availability check, 2 units a frame) gives the same yes / no as planDocking from many poses round the piers, and needs more than one step only when the direct plan fails', () => {
     const sw = staticWorld(1); let n = 0, multi = 0
     for (const [vi, wv] of sw.villages.entries()) for (const d of wv.village.docks) {
@@ -152,6 +156,14 @@ describe('planning a docking', () => {
     const plan = planDocking({ x: f.moor.x + 0.5, z: f.moor.z, heading: f.moor.heading + 0.05, speed: 0 }, f, undefined, 1) as DockPlan
     expect(plan.legs).toHaveLength(0)
     expect(planEnd(plan)).toEqual(f.moor)
+  })
+  it('Q443: a plan that backs off first lies the way its direct part chose (seed 20 village 2 slot 1, bearing 50, off -50: the back-off plan kept the dock\'s own frame, its end faced the other way)', () => {
+    const sw = staticWorld(20), wv = sw.villages.find((q) => q.index === 2)!, f = dockFrame(wv.village, 2, 1)!
+    const ang = 2 * 25 * Math.PI / 180, ox = f.across[0] * Math.cos(ang) - f.across[1] * Math.sin(ang), oz = f.across[0] * Math.sin(ang) + f.across[1] * Math.cos(ang)
+    const x = f.moor.x + ox * 45, z = f.moor.z + oz * 45, heading = Math.atan2(-(f.moor.x - x), -(f.moor.z - z)) - 50 * Math.PI / 180
+    const plan = planDocking({ x, z, heading, speed: 3 }, f, sw.hash, 20)
+    if (typeof plan === 'string') throw new Error(plan)
+    expect(Math.abs(wrap(planEnd(plan).heading - plan.frame.moor.heading))).toBeLessThan(1e-9)
   })
   it('docking plans (seeds 1-12; SOAK; else 1-4) from the moor and from 1-20 m along the lane either side of it, facing along the lane either way (Q338: it comes from either end; the new game starts at the moor facing along the wall), and ends on the moor', () => {
     for (let seed = 1; seed <= tier(4, 12); seed++) {
@@ -183,7 +195,7 @@ describe('planning a docking', () => {
     }
     expect(plans).toBeGreaterThan(tier(10, 50))
     expect(blocked, 'plain forward runs').toBeLessThan(plans)
-  }, 120000)
+  }, ciTime(120000))
   it('far away: too long', () => {
     const v = getWorld(1).villages[0]!.village, f = dockFrame(v, 0, 0)!
     expect(planDocking({ x: f.moor.x + 400 * f.out[0], z: f.moor.z + 400 * f.out[1], heading: 0, speed: 0 }, f, undefined, 1)).toBe('tooLong')

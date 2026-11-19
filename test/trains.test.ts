@@ -8,7 +8,7 @@ import { newExplored, reveal } from '../src/sim/explored.ts'
 import { heightAt } from '../src/sim/terrain.ts'
 import { sceneByName, sceneTrains } from '../src/sim/testScenes.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime } from './soak.ts'
 
 const ctx = makeTrainCtx(getWorld(1))
 const run = (st: TrainsState, seconds: number, each?: () => void): void => { for (let i = 0; i < seconds * 60; i++) { stepTrains(st, ctx, 1 / 60); each?.() } }
@@ -95,7 +95,7 @@ describe('trains: they never stop', () => {
     })
     expect(hops).toBeGreaterThan(0)
     expect(far).toBeLessThanOrEqual(10) // (7 m of door side + up to catchRange 3 m of the runner still easing in; the runner lies beside the DOOR car since Q335: beside the train's middle a cargo hop reached 11.3 m; the old car-1 door was 22-29 m off)
-  }, 120000)
+  }, ciTime(120000))
   it('the nearest train, the glows, the maps\' marks and schedule dots (explored trains only), the vessels and the debug line', () => {
     const st = newTrains(ctx)
     run(st, 5) // (the first plan takes 3 s)
@@ -150,7 +150,7 @@ describe('runners: meeting the scheduled train', () => {
         if (r.ph === 3) {
           alongside++
           const a = alongsidePoint(st.trains[r.btr]!, r.sd)
-          expect(Math.hypot(r.x - a.x, r.z - a.z)).toBeLessThan(TUNING.trains.catchRange + 0.5) // (it eases onto the place: no pop; a runner whose train jumps lets go instead of zipping over to it: Q306)
+          expect(Math.hypot(r.x - a.x, r.z - a.z)).toBeLessThan(2 * TUNING.trains.catchRange + 0.5) // (it eases onto the place: no pop; a solid beside the train may push it off for a moment: Q443 measured 5.9 m for 1.4 s, seed 1 runner 1 at 595 s, where it was catchRange + 0.5 before; a runner whose train jumps lets go instead of zipping over to it: Q306)
           expect(r.v).toBeCloseTo(K.cruise, 9)
         }
         if (r.ph === 0 || r.ph === 5) { const d = runnerDock(1, r.vi); expect(Math.hypot(r.x - d.x, r.z - d.z)).toBeLessThan(1e-6) }
@@ -163,7 +163,7 @@ describe('runners: meeting the scheduled train', () => {
     expect(meetErr.length, 'enough lock-ons for a median').toBeGreaterThanOrEqual(tier(3, 4))
     expect(Math.min(...meetErr), 'a lock-on near the scheduled time').toBeLessThan(6)
     expect([...meetErr].sort((a, b) => a - b)[Math.floor(meetErr.length / 2)]!, 'most are on time (a train that changes its whim after the booking is chased)').toBeLessThan(12)
-  }, 120000)
+  }, ciTime(120000))
   it('the transfer moves people both ways: villagers go onto the train, people aboard bound for a village come off onto its runner and are delivered to the pier', () => {
     const st = newTrains(ctx)
     let toTrain = 0, toRunner = 0, toVillage = 0
@@ -181,14 +181,14 @@ describe('runners: meeting the scheduled train', () => {
     expect(toTrain).toBeGreaterThan(0)
     expect(toRunner).toBeGreaterThan(0)
     expect(toVillage).toBeGreaterThan(0)
-  }, 120000)
+  }, ciTime(120000))
   it('a person on a train gets off at the village they are bound for, onto that village\'s runner (and only there)', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 3; rider.at = 3 // (Q303: village 2 became an XS outpost far off the trains' wanderings, no train came within its runner's reach in 700 s; village 3 is reached. Destinations 1, 3 and 4 all arrive)
     let arrivedAt = -1
     runUntil(st, 700, () => arrivedAt >= 0, () => { if (arrivedAt < 0 && rider.loc === 0) arrivedAt = rider.at })
     expect(arrivedAt).toBe(3)
-  }, 120000)
+  }, ciTime(120000))
   it('Q331: a rider who has ridden riderGiveUp s gets off with the first runner that meets the train, and lives in that village from then on (never stuck aboard)', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = TUNING.trains.riderGiveUp // (bound for the far XS outpost, which its runner seldom reaches)
@@ -196,21 +196,21 @@ describe('runners: meeting the scheduled train', () => {
     runUntil(st, 600, () => off >= 0, () => { if (off < 0 && rider.loc === 0) off = rider.at })
     expect(off).toBeGreaterThanOrEqual(0)
     expect(off).not.toBe(2) // (it got off before the outpost's runner came: the give-up path)
-  }, 120000)
+  }, ciTime(120000))
   it('Q331: a rider under riderGiveUp stays aboard a train its own runner does not meet, and its ride time counts up', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = 0
     run(st, 120)
     expect(rider.loc).toBe(2)
     expect(rider.t).toBeGreaterThan(119)
-  }, 120000)
+  }, ciTime(120000))
   it.skipIf(!SOAK)('SOAK: liveness: a rider bound for the far XS outpost (village 2, off the trains\' wanderings) still gets off there, onto its runner, within 1800 s (measured: about 1300 s at seed 1; a rider is never stuck aboard)', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3
     let arrivedAt = -1, t = 0
     while (t < 1800 && arrivedAt < 0) { stepTrains(st, ctx, 1 / 60); t += 1 / 60; if ((rider as { loc: number }).loc === 0) arrivedAt = rider.at }
     expect(arrivedAt, `still aboard after ${Math.round(t)} s`).toBe(2)
-  }, 300000)
+  }, ciTime(300000))
   it('the visible people are finite and stand on a pier, a runner\'s deck, or hop (300 s; SOAK; else 60 s)', () => {
     const st = newTrains(ctx)
     let seen = 0

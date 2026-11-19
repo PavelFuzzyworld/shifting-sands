@@ -12,7 +12,7 @@ import { HULL_KINDS, berthClaims, berthedAt, deckLoaded, decodeTraffic, dormantR
 import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime } from './soak.ts'
 
 const T = TUNING.traffic
 const CA = HULLS.cargoA, HR = CA.circles[0]!.r, HO = CA.circles[1]!.off // (the cargo-a hull the older tests use: three circles of 2.8 m at 0 and +- 5.2 m)
@@ -84,7 +84,7 @@ describe('a trade ship steers itself along its route', () => {
         }
       } finally { setPads([]) }
     }
-  }, 120_000)
+  }, ciTime(120_000))
   it('waits at each berth for waitMin..waitMax seconds standing still within 2.5 m of the berth point, facing along the berth line, then leaves the other way (it never reverses)', () => {
     for (const seed of SEEDS) {
       const r = route(seed), w = getWorld(seed)
@@ -292,7 +292,7 @@ describe('giving way and berths', () => {
         for (let j = i + 1; j < tr.ships.length; j++) expect(Math.hypot(a.x - tr.ships[j]!.x, a.z - tr.ships[j]!.z), `seed ${seed} ships ${i},${j}`).toBeGreaterThanOrEqual(25)
       }
     }
-  }, 120000)
+  }, ciTime(120000))
   it('a whole multi-route world (seeds 1, 2, 7, 12 for 10 minutes; SOAK; else seeds 1, 7 for 4 minutes): never two ships in one dock slot (at most 3 berthed at a village), no two hulls overlap, every ship makes progress', () => {
     for (const seed of tier([1, 7], [1, 2, 7, 12])) {
       const w = getWorld(seed), tr = spawnTraffic(seed, w.routes)
@@ -313,7 +313,7 @@ describe('giving way and berths', () => {
       expect(closest, `seed ${seed}`).toBeGreaterThan(2 * MIN_R)
       expect(Math.min(...trips), `seed ${seed} arrivals`).toBeGreaterThanOrEqual(1)
     }
-  }, 120000)
+  }, ciTime(120000))
   it('hull circles of two ships that overlap are pushed apart silently (none is pushed into the other, a berthed one stays)', () => {
     const { w, r } = home()
     const tr = spawnTraffic(1, w.routes), [a, b] = tr.ships as [Trader, Trader]
@@ -354,7 +354,7 @@ describe('steering round things', () => {
       expect(blocked.hits).toBe(0)
       expect(blocked.closest).toBeGreaterThan(8) // hulls 5 m and 3 m half-length apart at least, with the clearance
     } finally { setPads([]) }
-  }, 60_000)
+  }, ciTime(60_000))
   it('a ship rams a player who is in its way and cannot be steered round: the player is bumped (a hit) and never inside the hull', () => {
     const player = newShip(0, 0, 0)
     player.gear = player.fromGear = 0
@@ -524,7 +524,7 @@ describe('the hull mix (Q237)', () => {
         }
       } finally { setPads([]) }
     }
-  }, 120_000)
+  }, ciTime(120_000))
   it('a tow boat carries its deck load on the out leg and while berthed at the from end, not on the back leg or berthed at the to end; other hulls never carry one', () => {
     const w = getWorld(1), r = w.routes[0]!
     const tow = spawnAt(w.routes, { route: 0, leg: 'out', fromEnd: r.out.length - 100, hull: 'tow' }).ships[0]!
@@ -584,7 +584,7 @@ describe('liners (Q240)', () => {
       const at = both.ships.filter((t) => t.behaviour === 'berthed').map((t) => (t.leg === 'out' ? w.routes[t.route]!.from : w.routes[t.route]!.to))
       if (new Set(at).size !== at.length) throw new Error('two liners in one anchorage')
     })
-  }, 60_000)
+  }, ciTime(60_000))
 })
 
 describe('colliding with a moving ship', () => {

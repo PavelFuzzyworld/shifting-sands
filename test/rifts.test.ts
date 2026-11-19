@@ -10,7 +10,7 @@ import { getIslands, islandKeepOut } from '../src/sim/islands.ts'
 import { applyRifts, COLLIDE_HW, crackDepth, getRifts, placeRifts, riftCarve, riftColliders, riftNear, riftTint } from '../src/sim/rifts.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
-import { tier } from './soak.ts'
+import { tier, ciTime } from './soak.ts'
 
 const BASE_SEED = 1 // the game's default seed (main.ts)
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -230,7 +230,7 @@ describe('rifts: seeds 1-30 (SOAK; else 1-8) (reviewer 2026-11-13)', () => {
         expect(bio / r.x.length, `seed ${seed} biome`).toBeGreaterThanOrEqual(K.biomeShare)
       }
     }
-  }, 120_000)
+  }, ciTime(120_000))
   it('keep at least two routes a seed (the route count itself is 2-8 by seed, with or without rifts), the legs clear of rifts, and the stranded camps outside them', () => {
     for (const seed of many) {
       const routes = getRoutes(seed)
@@ -238,5 +238,5 @@ describe('rifts: seeds 1-30 (SOAK; else 1-8) (reviewer 2026-11-13)', () => {
       for (const r of routes) for (const leg of [r.out, r.back]) leg.x.forEach((x, i) => expect(riftNear(seed, x, leg.z[i]!, TUNING.traffic.islandMargin), `seed ${seed} route ${r.index}`).toBe(false))
       for (const site of strandedSites(seed)) expect(riftNear(seed, site.x, site.z, TUNING.traffic.islandMargin), `seed ${seed} site ${site.id}`).toBe(false) // (isOpen keeps them islandMargin off a rift, as the routes are)
     }
-  }, 180_000)
+  }, ciTime(180_000))
 })

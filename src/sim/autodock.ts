@@ -140,7 +140,8 @@ function backOffCandidate(ship: Pose & { speed: number }, f: DockFrame, hash: Co
   const end = line(L), sub = planDirect({ ...end, speed: 0 }, f, hash, seed)
   if (typeof sub === 'string' || L + sub.length > D.maxPath) return undefined
   const leg: PathLeg = { kind: dir < 0 ? 'reverse' : 'in', length: L, pose: line, speed: D.backSpeed, accel: D.backAccel, decel: D.backAccel, endSpeed: 0 }
-  return { frame: f, legs: [leg, ...sub.legs], pauseAfter: [D.turnPause, ...sub.pauseAfter], length: L + sub.length }
+  // (the frame is the one the direct plan picked: it may be the flipped one, the way the ship will lie; Q443: returning `f` here left the plan facing the other way)
+  return { frame: sub.frame, legs: [leg, ...sub.legs], pauseAfter: [D.turnPause, ...sub.pauseAfter], length: L + sub.length }
 }
 
 /** 'Is there a docking plan from here?' as a job that runs a little at a time (the availability check of the offer must not cost 10 ms in one frame): `step(n)` does at most `n` units of work (the direct plan, or one back-off candidate each) and returns the answer once known, else undefined. Same answer as `planDocking` gives (a string = no). */

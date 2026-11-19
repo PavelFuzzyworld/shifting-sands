@@ -9,6 +9,7 @@ import { FIT_SLACK, MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
 import { footprintCircles, layoutTile, solidPart } from '../src/sim/props.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { setPads } from '../src/sim/terrain.ts'
+import { ciTime } from './soak.ts'
 
 type V3 = [number, number, number]
 const cache = new Map<string, V3[][]>()
@@ -133,7 +134,7 @@ describe('solid kit models: the fitted circles hug the mesh silhouette (Q265)', 
     LOG(`kit models: circles outside the mesh, avg ${(sumNew / n).toFixed(3)} (old single circle ${(sumOld / n).toFixed(3)}, which also left ${(uncOld / n).toFixed(3)} of the silhouette uncovered)`)
     expect(sumNew / n).toBeLessThan(0.25)
     expect(uncOld / n, 'the old single circle left much of the mesh outside').toBeGreaterThan(0.1)
-  }, 60000)
+  }, ciTime(60000))
 })
 
 describe('rock mounds: the fitted circles hug the sand patches (Q265)', () => {
@@ -158,7 +159,7 @@ describe('rock mounds: the fitted circles hug the sand patches (Q265)', () => {
     }
     LOG(`mounds: circles outside the sand, avg ${(sumNew / n).toFixed(3)} worst ${worstNew.toFixed(3)} (old ring ${(sumOld / n).toFixed(3)})`)
     expect(sumNew / n).toBeLessThan(sumOld / n * 0.7)
-  }, 120000)
+  }, ciTime(120000))
   it('PATCH_RADII is a ground silhouette table of 144 bins that reaches the patch outline', () => {
     expect(PATCH_RADII).toHaveLength(144)
     for (const r of PATCH_RADII) { expect(r).toBeGreaterThan(2); expect(r).toBeLessThan(4.6) }
@@ -183,5 +184,5 @@ describe('rock mounds: the fitted circles hug the sand patches (Q265)', () => {
     if (process.env.FOOTPRINT_LOG) console.log(`tile build: ${(total / tiles).toFixed(2)} ms average over ${tiles} tiles, worst ${worst.toFixed(1)} ms`)
     expect(total / tiles).toBeLessThan(25)
     setPads([])
-  }, 120000)
+  }, ciTime(120000))
 })

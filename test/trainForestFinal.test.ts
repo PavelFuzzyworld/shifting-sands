@@ -6,7 +6,7 @@ import { getForests, edgeRadius, forestDistance } from '../src/sim/forests.ts'
 import { blockedAt, checkRadius, makeTrainCtx } from '../src/sim/trainWorld.ts'
 import { lastResorts, newTrains, placeTrain, resetTrainCounters, sinks, squeezes, stepTrains, tailClear } from '../src/sim/trains.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { SOAK, tier } from './soak.ts'
+import { SOAK, tier, ciTime } from './soak.ts'
 
 describe('trains: forests (Pavel 2026-11-15, second report)', () => {
   it('a head aimed at a forest edge from 150 / 90 / 50 m (SOAK; else 50 m only, the closest, and 10 s a scene instead of 20) (outline distance) at several angles, the player beside it: it never stops (every step >= 0.99 x cruise x dt), never sinks, never enters the forest', () => {
@@ -39,13 +39,13 @@ describe('trains: forests (Pavel 2026-11-15, second report)', () => {
     expect(closest, 'it stays out of the forest').toBeGreaterThan(0)
     expect(sinks, 'the sink is never needed').toBe(0)
     expect(lastResorts, 'the thin-margin last resort is never needed').toBe(0)
-  }, 600000)
+  }, ciTime(600000))
 
-  it('seeds 1-10 and 300 s each (SOAK; else seeds 1, 4, 7: 12 s each, and seed 7 watching train 0 for 125 s, the one run that squeezes (first at 108 s)) with the player watching each train in turn: no train in view ever stops or sinks (counts printed: squeezes / last resorts / sinks)', () => {
+  it('seeds 1-10 and 300 s each (SOAK; else seeds 1, 3, 4: 12 s each, and seed 3 watching train 0 for 100 s, a run that squeezes (first at 84 s; Q443: the village whim change moved the squeeze of seed 7 away)) with the player watching each train in turn: no train in view ever stops or sinks (counts printed: squeezes / last resorts / sinks)', () => {
     const K = TUNING.trains, dt = 1 / 30
     let squeezeTotal = 0, resortTotal = 0, sinkTotal = 0, worst = Infinity
-    for (const seed of tier([1, 4, 7], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])) for (const watch of [0, 1]) {
-      const secs = tier(seed === 7 && watch === 0 ? 125 : 12, 300) // (quick: only seed 7 watching train 0 ever squeezes, at 108 s; the other runs are short)
+    for (const seed of tier([1, 3, 4], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])) for (const watch of [0, 1]) {
+      const secs = tier(seed === 3 && watch === 0 ? 100 : 12, 300) // (quick: seed 3 watching train 0 squeezes at 84 s; the other runs are short)
       const ctx = makeTrainCtx(getWorld(seed)), st = newTrains(ctx), t = st.trains[watch]!
       resetTrainCounters()
       for (let i = 0; i < secs / dt; i++) {
@@ -60,7 +60,7 @@ describe('trains: forests (Pavel 2026-11-15, second report)', () => {
     console.log(`forest-run TOTAL squeezes ${squeezeTotal}, last resorts ${resortTotal}, sinks ${sinkTotal}`)
     expect(worst, 'it never stops: every step is cruise x dt').toBeGreaterThan(K.cruise * dt * 0.99)
     expect(sinkTotal).toBe(0)
-    if (!SOAK) expect(squeezeTotal, 'the quick run must reach the squeezes of seed 7, or it asserts nothing about them').toBeGreaterThan(0)
+    if (!SOAK) expect(squeezeTotal, 'the quick run must reach the squeezes of seed 3, or it asserts nothing about them').toBeGreaterThan(0)
     expect(resortTotal, 'last resorts (decisions, 1 per 0.33 s here) are rare: 77 over 20 x 300 s was measured').toBeLessThanOrEqual(tier(75, 150))
-  }, 600000)
+  }, ciTime(600000))
 })
