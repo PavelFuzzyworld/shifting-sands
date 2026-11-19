@@ -12,7 +12,7 @@ const track = TRACKS.reverie!
 
 describe('now playing title', () => {
   it('the music file reverie has a title and composer', () => {
-    expect(track).toEqual({ title: 'Rêverie', composer: 'Claude Debussy' })
+    expect(track).toMatchObject({ title: 'Rêverie', composer: 'Claude Debussy' })
   })
   it('desktop 1280x720: three lines in the upper left, left of the menu panel, the title big (64 px)', () => {
     const lay = menuLayout(1280, 720), panel = menuPanel(lay, 1280, false)

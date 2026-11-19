@@ -1,0 +1,318 @@
+// Moving dust storms (Q439): simulated agents, not a function of the clock (decisions.md Q293). Pure: no engine, no DOM.
+// A storm is a wobbly ellipse (long axis along its heading) with a full-strength core and a soft edge. It is born upwind of the player (aimed so it often reaches a still ship), drifts
+// at its own speed with its heading easing toward the wind, grows over the first share of its life, shrinks away over the last, and is removed when it is over or far away. At most one lives at a time.
+// `strength` 0..1 at a point is what the game turns into fog, tint and fast motes. The player is warned TUNING.storms.warnHours game hours (`warnSeconds`) before one reaches them; it shows on the
+// maps (an outline) only while its edge is in sight (dust cuts the range), and is gone at once when it is not. The random state is one saved xorshift32 (like src/sim/dust.ts) so a reload continues the same draws.
+import { TUNING } from './tuning.ts'
+import { hashString } from './rng.ts'
+import { compass8 } from './waypoint.ts'
+
+export interface Storm {
+  id: number
+  /** The centre (world m). */
+  x: number
+  z: number
+  /** The heading (unit vector). */
+  dx: number
+  dz: number
+  /** m/s. */
+  speed: number
+  /** The full radius (m) across its heading; along it x TUNING.storms.elong. */
+  radius: number
+  /** Seconds lived, and the whole life (s). */
+  age: number
+  life: number
+  /** Phases of the two edge waves (rad). */
+  p0: number
+  p1: number
+  /** The player has been warned about this one. */
+  warned: boolean
+  /** Where it was born (the path it uncovers finds along, Q440). */
+  bornX: number
+  bornZ: number
+}
+export interface Storms {
+  v: 1
+  list: Storm[]
+  /** Seconds until the next birth may happen. */
+  next: number
+  /** xorshift32 state, never 0. */
+  rng: number
+  nextId: number
+}
+
+const TAU = Math.PI * 2
+const smooth = (t: number): number => { const c = t <= 0 ? 0 : t >= 1 ? 1 : t; return c * c * (3 - 2 * c) }
+
+/** The next float 0..1 of the storms' own random state. */
+function draw(st: Storms): number {
+  let x = st.rng >>> 0
+  x ^= x << 13; x >>>= 0
+  x ^= x >>> 17
+  x ^= x << 5; x >>>= 0
+  st.rng = x || 1
+  return st.rng / 4294967296
+}
+const range = (st: Storms, lo: number, hi: number): number => lo + (hi - lo) * draw(st)
+
+/** Seconds of play time between a storm's birth and the next one: one every day.length / perDay s, +- gapSpread. */
+function gap(st: Storms): number {
+  const K = TUNING.storms
+  return (TUNING.day.length / K.perDay) * (1 + K.gapSpread * (2 * draw(st) - 1))
+}
+
+/** A new world's storms: none yet, the first may be born after TUNING.storms.firstDelay s; its own random state from the seed. */
+export function newStorms(seed: number): Storms {
+  return { v: 1, list: [], next: TUNING.storms.firstDelay, rng: (hashString(`${seed}:storms`) | 1) >>> 0, nextId: 1 }
+}
+
+/** The warning's lead time in seconds: warnHours game hours of the day clock. */
+export const warnSeconds = (): number => (TUNING.storms.warnHours * TUNING.day.length) / 24
+
+/** How grown a storm is, 0..1, at an age: smooth up over the first `grow` share of its life, 1, smooth down over the last `die` share. */
+function growthAt(s: Storm, age: number): number {
+  const K = TUNING.storms, t = age / s.life
+  const up = K.grow > 0 ? smooth(t / K.grow) : 1, down = K.die > 0 ? smooth((1 - t) / K.die) : 1
+  return Math.min(up, down)
+}
+export const stormGrowth = (s: Storm): number => growthAt(s, s.age)
+/** The radius now (m): half the full size when born, the full size grown. */
+export const stormRadius = (s: Storm): number => s.radius * (0.5 + 0.5 * stormGrowth(s))
+
+/** The edge's wobble factor at angle `th` (local frame). */
+const edge = (s: Storm, th: number): number => 1 + TUNING.storms.edgeNoise * (0.6 * Math.sin(3 * th + s.p0) + 0.4 * Math.sin(5 * th + s.p1))
+
+/** Strength 0..1 of storm `s` (grown to `k`, centred at cx, cz) at x, z. */
+function strengthOf(s: Storm, k: number, cx: number, cz: number, x: number, z: number): number {
+  const K = TUNING.storms, R = s.radius * (0.5 + 0.5 * k)
+  const ax = x - cx, az = z - cz
+  const u = (ax * s.dx + az * s.dz) / (R * K.elong), v = (-ax * s.dz + az * s.dx) / R
+  const h = Math.hypot(u, v)
+  if (h === 0) return k
+  const rho = h / edge(s, Math.atan2(v, u)), rc = K.core / R
+  if (rho >= 1) return 0
+  if (rho <= rc) return k
+  return k * (1 - smooth((rho - rc) / (1 - rc)))
+}
+
+/** The strongest storm's strength 0..1 at x, z (0 with no storms). */
+export function stormStrengthAt(st: Storms, x: number, z: number): number {
+  let m = 0
+  for (let i = 0; i < st.list.length; i++) {
+    const s = st.list[i]!
+    const v = strengthOf(s, growthAt(s, s.age), s.x, s.z, x, z)
+    if (v > m) m = v
+  }
+  return m
+}
+
+export interface StormCtx { wind: { dx: number; dz: number }; player: { x: number; z: number }; spawn: boolean }
+export interface StormEvents { born: Storm | undefined; died: Storm | undefined }
+const events: StormEvents = { born: undefined, died: undefined }
+
+function unit(w: { dx: number; dz: number }): void {
+  const n = Math.hypot(w.dx, w.dz)
+  if (n > 0) { ux = w.dx / n; uz = w.dz / n } else { ux = 1; uz = 0 }
+}
+let ux = 1, uz = 0 // scratch: the last unit vector from `unit` (no allocation)
+
+/** Births one storm upwind of the player: lead seconds beyond the warning, aimed within +-aim x radius sideways, its edge at least spawnClear away. */
+function birth(st: Storms, ctx: StormCtx): Storm {
+  const K = TUNING.storms
+  const speed = range(st, K.speedMin, K.speedMax), radius = range(st, K.radiusMin, K.radiusMax), life = range(st, K.lifeMin, K.lifeMax), lead = range(st, K.leadMin, K.leadMax)
+  const offset = (2 * draw(st) - 1) * K.aim * radius, p0 = draw(st) * TAU, p1 = draw(st) * TAU
+  unit(ctx.wind)
+  const D = Math.max(K.spawnClear, speed * (warnSeconds() + lead)) + radius * K.elong
+  const x = ctx.player.x - ux * D - uz * offset, z = ctx.player.z - uz * D + ux * offset
+  const s: Storm = { id: st.nextId++, x, z, dx: ux, dz: uz, speed, radius, age: 0, life, p0, p1, warned: false, bornX: x, bornZ: z }
+  st.list.push(s)
+  st.next = gap(st)
+  return s
+}
+
+/** Advances the storms by `dt` s of play time. The returned object is reused: read `born` / `died` at once. */
+export function stepStorms(st: Storms, ctx: StormCtx, dt: number): StormEvents {
+  events.born = undefined; events.died = undefined
+  if (!(dt > 0)) return events
+  const K = TUNING.storms
+  unit(ctx.wind)
+  const wx = ux, wz = uz
+  for (let i = st.list.length - 1; i >= 0; i--) {
+    const s = st.list[i]!
+    // the heading eases toward the wind, never faster than `turn` rad/s
+    const cross = s.dx * wz - s.dz * wx, dot = s.dx * wx + s.dz * wz
+    const a = Math.atan2(cross, dot), t = Math.max(-K.turn * dt, Math.min(K.turn * dt, a))
+    const c = Math.cos(t), sn = Math.sin(t)
+    const nx = s.dx * c - s.dz * sn, nz = s.dx * sn + s.dz * c, n = Math.hypot(nx, nz) || 1
+    s.dx = nx / n; s.dz = nz / n
+    s.x += s.dx * s.speed * dt; s.z += s.dz * s.speed * dt
+    s.age += dt
+    if (s.age >= s.life || Math.hypot(s.x - ctx.player.x, s.z - ctx.player.z) > K.farKill) {
+      events.died = s
+      st.list[i] = st.list[st.list.length - 1]!
+      st.list.pop()
+    }
+  }
+  st.next -= dt
+  if (K.enabled && ctx.spawn && st.next <= 0 && st.list.length === 0) events.born = birth(st, ctx)
+  return events
+}
+
+/** Seconds until strength at x, z passes 0.05 along the storms' straight paths (0 = already; Infinity = not within `horizon` s). Walks 1 s steps: call it about once a second. */
+export function stormArrival(st: Storms, x: number, z: number, horizon: number): number {
+  let best = Infinity
+  for (let i = 0; i < st.list.length; i++) best = Math.min(best, arrivalOf(st.list[i]!, x, z, horizon))
+  return best
+}
+function arrivalOf(s: Storm, x: number, z: number, horizon: number): number {
+  for (let t = 0; t <= horizon; t++) {
+    const age = s.age + t
+    if (age >= s.life) break
+    if (strengthOf(s, growthAt(s, age), s.x + s.dx * s.speed * t, s.z + s.dz * s.speed * t, x, z) > 0.05) return t
+  }
+  return Infinity
+}
+
+const warnOut: { storm: Storm; dir: string; here: boolean } = { storm: undefined as unknown as Storm, dir: 'N', here: false }
+/** The storm to warn about now: not yet warned and reaching (x, z) within warnSeconds(). Marks it warned, so it is returned once. The returned object is reused. */
+export function stormToWarn(st: Storms, x: number, z: number): { storm: Storm; dir: string; here: boolean } | undefined {
+  const w = warnSeconds()
+  for (let i = 0; i < st.list.length; i++) {
+    const s = st.list[i]!
+    if (s.warned) continue
+    const t = arrivalOf(s, x, z, w)
+    if (t > w) continue
+    s.warned = true
+    warnOut.storm = s; warnOut.dir = compass8(s.x - x, s.z - z); warnOut.here = t === 0
+    return warnOut
+  }
+  return undefined
+}
+
+/** Debug press: replaces any storm with one grown and aimed at the player, reaching them debugLead s after the warning. */
+export function spawnStormComing(st: Storms, player: { x: number; z: number }, wind: { dx: number; dz: number }): Storm {
+  const K = TUNING.storms
+  unit(wind)
+  const speed = (K.speedMin + K.speedMax) / 2, radius = (K.radiusMin + K.radiusMax) / 2, life = (K.lifeMin + K.lifeMax) / 2
+  const D = speed * (warnSeconds() + K.debugLead) + radius * K.elong
+  const x = player.x - ux * D, z = player.z - uz * D
+  const s: Storm = { id: st.nextId++, x, z, dx: ux, dz: uz, speed, radius, age: K.grow * life, life, p0: draw(st) * TAU, p1: draw(st) * TAU, warned: false, bornX: x, bornZ: z }
+  st.list.length = 0
+  st.list.push(s)
+  return s
+}
+
+/** Debug hold: replaces any storm with a grown one centred on (x, z); no warning. */
+export function spawnStormOnTop(st: Storms, x: number, z: number, wind: { dx: number; dz: number }): Storm {
+  const K = TUNING.storms
+  unit(wind)
+  const speed = (K.speedMin + K.speedMax) / 2, radius = (K.radiusMin + K.radiusMax) / 2, life = (K.lifeMin + K.lifeMax) / 2
+  const s: Storm = { id: st.nextId++, x, z, dx: ux, dz: uz, speed, radius, age: K.grow * life, life, p0: draw(st) * TAU, p1: draw(st) * TAU, warned: true, bornX: x, bornZ: z }
+  st.list.length = 0
+  st.list.push(s)
+  return s
+}
+
+/** Distance (m) from (px, pz) to the storm's edge along the line to its centre; 0 or less = inside. */
+function edgeDistance(s: Storm, px: number, pz: number): number {
+  const K = TUNING.storms, R = stormRadius(s)
+  const ax = px - s.x, az = pz - s.z
+  const u = (ax * s.dx + az * s.dz) / (R * K.elong), v = (-ax * s.dz + az * s.dx) / R
+  const h = Math.hypot(u, v)
+  if (h === 0) return -R
+  return Math.hypot(ax, az) * (1 - edge(s, Math.atan2(v, u)) / h)
+}
+
+/** Whether the player can see the storm: its edge within `sight` m, which dust (0..1) shortens by sightDust (inside counts). */
+export const stormInSight = (s: Storm, px: number, pz: number, dust: number): boolean => edgeDistance(s, px, pz) <= TUNING.storms.sight * (1 - TUNING.storms.sightDust * dust)
+
+export interface StormMark { x: number; z: number; dx: number; dz: number; pts: number[] }
+const markPool: StormMark[] = []
+const markOut: StormMark[] = []
+/** The storms in sight, with their outline (`pts` = world x, z of `TUNING.storms.outline` points on the edge). The arrays are reused: do not keep them. A storm out of sight is gone at once. */
+export function stormMarks(st: Storms, px: number, pz: number, dust: number): readonly StormMark[] {
+  const K = TUNING.storms, n = Math.max(3, Math.round(K.outline))
+  let used = 0
+  for (let i = 0; i < st.list.length; i++) {
+    const s = st.list[i]!
+    if (!stormInSight(s, px, pz, dust)) continue
+    let m = markPool[used]
+    if (!m) { m = { x: 0, z: 0, dx: 0, dz: 0, pts: [] }; markPool[used] = m }
+    m.x = s.x; m.z = s.z; m.dx = s.dx; m.dz = s.dz
+    if (m.pts.length !== 2 * n) m.pts.length = 2 * n
+    const R = stormRadius(s)
+    for (let j = 0; j < n; j++) {
+      const th = (TAU * j) / n, e = edge(s, th)
+      const u = Math.cos(th) * e * R * K.elong, v = Math.sin(th) * e * R
+      m.pts[2 * j] = s.x + s.dx * u - s.dz * v
+      m.pts[2 * j + 1] = s.z + s.dz * u + s.dx * v
+    }
+    markOut[used++] = m
+  }
+  markOut.length = used
+  return markOut
+}
+
+export interface Puff { x: number; y: number; z: number; size: number; alpha: number }
+/** Billboards on the edge of every storm the camera is outside of and within wallRange of: `count` per storm, spread over the arc that faces the camera, in a few rows above `groundY`. Fills `out` in place (objects reused), returns it trimmed to the used length. */
+export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: number, count: number, out: Puff[]): Puff[] {
+  const K = TUNING.storms
+  let used = 0
+  for (let i = 0; i < st.list.length; i++) {
+    const s = st.list[i]!
+    const d = edgeDistance(s, camX, camZ)
+    if (d <= 0 || d > K.wallRange) continue
+    const R = stormRadius(s), k = stormGrowth(s)
+    const ax = camX - s.x, az = camZ - s.z
+    const thc = Math.atan2((-ax * s.dz + az * s.dx) / R, (ax * s.dx + az * s.dz) / (R * K.elong))
+    const fade = 1 - d / K.wallRange
+    for (let j = 0; j < count; j++) {
+      const th = thc + ((j + 0.5) / count - 0.5) * Math.PI * 0.9, e = edge(s, th)
+      const u = Math.cos(th) * e * R * K.elong, v = Math.sin(th) * e * R
+      let p = out[used]
+      if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0 }; out[used] = p }
+      const row = j % 4, jitter = 0.8 + 0.4 * (((j * 2654435761) >>> 0) / 4294967296)
+      p.x = s.x + s.dx * u - s.dz * v
+      p.z = s.z + s.dz * u + s.dx * v
+      p.size = K.wallSize * jitter
+      p.y = groundY + p.size * (0.3 + 0.45 * row)
+      p.alpha = K.wallAlpha * k * Math.min(1, fade * 2)
+      used++
+    }
+  }
+  out.length = used
+  return out
+}
+
+export const stormsKey = (seed: number): string => `shifting-sands:storms:v1:seed${seed}`
+
+export const encodeStorms = (st: Storms): string => JSON.stringify([1, st.next, st.rng >>> 0, st.nextId, st.list.map((s) => [s.id, s.x, s.z, s.dx, s.dz, s.speed, s.radius, s.age, s.life, s.p0, s.p1, s.warned ? 1 : 0, s.bornX, s.bornZ])])
+
+/** Saved storms, or undefined for anything missing, malformed or of another version (the caller makes a fresh set). */
+export function decodeStorms(text: string | null | undefined): Storms | undefined {
+  if (!text) return undefined
+  try {
+    const a: unknown = JSON.parse(text)
+    if (!Array.isArray(a) || a.length !== 5 || a[0] !== 1) return undefined
+    const [, next, rng, nextId, rows] = a as unknown[]
+    if (typeof next !== 'number' || !Number.isFinite(next) || typeof rng !== 'number' || !Number.isInteger(rng) || rng <= 0 || rng > 4294967295 || typeof nextId !== 'number' || !Number.isInteger(nextId) || nextId < 1 || !Array.isArray(rows)) return undefined
+    const list: Storm[] = []
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 14 || !row.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
+      const [id, x, z, dx, dz, speed, radius, age, life, p0, p1, warned, bornX, bornZ] = row as number[]
+      const n = Math.hypot(dx!, dz!)
+      if (!Number.isInteger(id) || id! < 1 || id! >= nextId || n < 0.5 || n > 1.5 || speed! < 0 || radius! <= 0 || life! <= 0 || age! < 0 || age! > life! || (warned !== 0 && warned !== 1)) return undefined
+      list.push({ id: id!, x: x!, z: z!, dx: Math.abs(n - 1) < 1e-9 ? dx! : dx! / n, dz: Math.abs(n - 1) < 1e-9 ? dz! : dz! / n, speed: speed!, radius: radius!, age: age!, life: life!, p0: p0!, p1: p1!, warned: warned === 1, bornX: bornX!, bornZ: bornZ! })
+    }
+    if (new Set(list.map((s) => s.id)).size !== list.length) return undefined
+    return { v: 1, list, next, rng, nextId }
+  } catch { return undefined }
+}
+
+/** A test scene's storms (held in memory): one coming at the player ('coming') or one over them ('inside'). */
+export function sceneStorms(seed: number, at: 'coming' | 'inside', player: { x: number; z: number }, wind: { dx: number; dz: number }): Storms {
+  const st = newStorms(seed)
+  if (at === 'coming') spawnStormComing(st, player, wind)
+  else spawnStormOnTop(st, player.x, player.z, wind)
+  return st
+}

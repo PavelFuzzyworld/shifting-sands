@@ -9,7 +9,7 @@ export const SKILLS: readonly Skill[] = ['sailor', 'lookout', 'trader', 'stevedo
 /** A hired hand: the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts), the skill and the cut (% of every income) they were hired with, and what they have earned for themselves so far. */
 export interface Hire { vi: number; idx: number; skill: Skill; cut: number; earned: number }
 
-export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage'
+export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find'
 /** One line of the ledger: what happened (`robbed` = coins lost to pirates), the gross amount, what the player kept (negative for a robbery), and the village it concerns (-1 none). */
 export interface LedgerEntry { kind: IncomeKind | 'robbed'; gross: number; kept: number; v: number }
 export interface Payout { hire: number; amount: number }
@@ -42,7 +42,7 @@ export function loseCoins(p: Purse, n: number, v = -1): { purse: Purse; lost: nu
 /** What the pirates take of the coins on a yield: floor(coins x TUNING.money.yieldShare). */
 export const yieldCoins = (coins: number): number => Math.floor(Math.max(0, coins) * TUNING.money.yieldShare)
 
-const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed']
+const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find']
 export const encodePurse = (p: Purse): string => JSON.stringify({ v: 1, coins: p.coins, hires: p.hires.map((h) => [h.vi, h.idx, SKILLS.indexOf(h.skill), h.cut, h.earned]), ledger: p.ledger.map((e) => [KINDS.indexOf(e.kind), e.gross, e.kept, e.v]) })
 
 /** A saved purse; an empty one for anything missing, malformed or of another version. Bad hires and ledger lines are dropped one by one; numbers are clamped to sane integers. */

@@ -77,6 +77,10 @@ export interface Scene {
   waypoint?: { x: number; z: number }
   /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
   dust?: number
+  /** Q439: a dust storm is on in this scene (held in memory, nothing is saved): 'coming' = one aimed at you that arrives after the warning, 'inside' = you start in its core (`sceneStorms`, src/sim/storms.ts). */
+  storm?: { at: 'coming' | 'inside' }
+  /** Q440: the finds this scene shows (the builders are in src/sim/finds.ts): 'after' = three uncovered ahead (chest ~40 m, crate ~70 m, wreck ~110 m), 'chest' / 'wreck' = the ship is stopped near one half-buried find. */
+  finds?: 'after' | 'chest' | 'wreck'
   /** For `island` starts: which kind of island. */
   island?: 'green' | 'rock' | 'wooded' | 'spires' | 'mesa'
   /** For `biome` starts: which biome. */
@@ -263,6 +267,16 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, pirates: { route: 0, ahead: 150, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, script: () => none, seconds: 60 },
   { name: 'pirate-sight', description: 'Q376 slice 2, the sight rule: you stand on a trade lane where a pirate ship over 100 m ahead is HIDDEN by the ground (a dune) and by the dust (a thick storm cuts the sight range to about 115 m: the sight range shrinks with dust). It is not on the minimap and does not notice you. Sail ahead a little (or teleport 40 m on) and it comes into sight: its mark appears, and after you lose it the mark fades out.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, dust: 1, pirates: { route: 0, ahead: 130, hull: 'pirateSmall', state: 'patrol', sight: 'hidden' }, script: () => none, seconds: 60 },
+  { name: 'storm-coming', description: 'Q439: noon, clear air, a dust storm aimed at you: after a few seconds the warning ("A dust storm is coming from the ...", the game clock runs 2 game hours ahead of it), then its outline appears on the minimap and maps once it is in sight, then it arrives (fog, tint, fast motes). Debug L3 / G press makes another one.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, storm: { at: 'coming' }, script: () => none, seconds: 60 },
+  { name: 'storm-inside', description: 'Q439: noon, you stand in the core of a grown dust storm: thick fog, the sand tint and fast motes. Hold debug L3 / G for 1 s to make one on top of you anywhere.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, storm: { at: 'inside' }, script: () => none, seconds: 30 },
+  { name: 'storm-after', description: 'Q440: after a storm: three finds are uncovered ahead of you (a chest about 40 m, a crate about 70 m, a wreck about 110 m); gear 0, sail up and stop beside one to dig.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, finds: 'after', script: () => none, seconds: 30 },
+  { name: 'find-chest', description: 'Q440: the ship is stopped about 14 m from a half-buried chest: the dig prompt is up (hold Interact 1 s), the dig scene runs and pays coins.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, finds: 'chest', script: () => none, seconds: 30 },
+  { name: 'find-wreck', description: 'Q440: the ship is stopped about 18 m from a half-buried ship wreck: the search prompt is up (hold Interact 1 s), the search scene pays coins and timber.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, finds: 'wreck', script: () => none, seconds: 30 },
 ]
 
 /** Q376: the Standoff a scene opens with (undefined: none), fresh or prepared (near-win: the pirate's hull is 3, near-loss: yours is 3). */

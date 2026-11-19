@@ -3,14 +3,18 @@
 export const SOURCE_URL = 'https://code.fuzzyworld.net/shifting-sands/'
 
 /** The music the game can play (Q333): the file stem in public/assets/music/ -> what the pause screen shows. The order is the playlist's (one after the other, then round again). */
-export const TRACKS: Record<string, { title: string; composer: string }> = {
-  reverie: { title: 'Rêverie', composer: 'Claude Debussy' },
-  'beethoven-sonata17-adagio': { title: 'Sonata No. 17, Adagio', composer: 'Ludwig van Beethoven' },
-  'pejacevic-gondellied': { title: 'Gondellied', composer: 'Dora Pejačević' },
-  'schubert-impromptu-d899-3': { title: 'Impromptu in G-flat', composer: 'Franz Schubert' },
-  'mendelssohn-gondellied-op19-6': { title: 'Venetian Boat Song', composer: 'Felix Mendelssohn' },
-  'beethoven-pathetique-adagio': { title: 'Pathétique, Adagio cantabile', composer: 'Ludwig van Beethoven' },
+export const TRACKS: Record<string, { title: string; composer: string; score: string }> = {
+  reverie: { title: 'Rêverie', composer: 'Claude Debussy', score: 'Score: MuseScore 4157506, Public Domain' },
+  'beethoven-sonata17-adagio': { title: 'Sonata No. 17, Adagio', composer: 'Ludwig van Beethoven', score: 'Score: Stelios Samelis, Mutopia Project, Public Domain' },
+  'pejacevic-gondellied': { title: 'Gondellied', composer: 'Dora Pejačević', score: 'Score: Stjepan Brbot, Mutopia Project, Public Domain' },
+  'schubert-impromptu-d899-3': { title: 'Impromptu in G-flat', composer: 'Franz Schubert', score: 'Score: Ph. Raynaud, Mutopia Project, Public Domain' },
+  'mendelssohn-gondellied-op19-6': { title: 'Venetian Boat Song', composer: 'Felix Mendelssohn', score: 'Score: Ryan Prince, Mutopia Project, CC BY 3.0' },
+  'beethoven-pathetique-adagio': { title: 'Pathétique, Adagio cantabile', composer: 'Ludwig van Beethoven', score: 'Score: Chris Sawer, Mutopia Project, Public Domain' },
 }
+/** The credit every piece shares (the Sound tab's piece list shows it under the selected piece, with its own `score` line). */
+export const MUSIC_RENDER_CREDIT = 'Played with the FreePats "Upright Piano KW" soundfont, CC0.'
+/** The Sound tab's piece list (Pavel, 2026-11-18): the row words. */
+export const MUSIC_MENU_TEXT = { selectAll: 'Select all', deselectAll: 'Deselect all', selectAllCompact: 'Select all', deselectAllCompact: 'Deselect all' } as const
 
 export const ABOUT_TEXT = {
   nowPlaying: 'Now playing',

@@ -37,6 +37,10 @@ export interface MinimapArgs {
   traders: readonly MiniPoint[]
   /** Pirate ships in sight (Q376 slice 2: hunted by sight, not radar), or lost from sight a few seconds ago (`alpha` fades): red arrows. */
   pirates?: readonly { x: number; z: number; heading: number; alpha: number }[]
+  /** Q439: dust storms IN SIGHT only (vanish at once): centre, heading, outline as flat world x,z pairs. */
+  storms?: readonly { x: number; z: number; dx: number; dz: number; pts: readonly number[] }[]
+  /** Q440: the finds in the sand the player has SEEN (and not taken yet). */
+  finds?: readonly { x: number; z: number }[]
   /** The world wind (m/s vector) when wind is on, else undefined. */
   wind?: { dx: number; dz: number }
   /** The ghost ship (Q267) while it haunts the night: an eerie white glow, and at the rim a pointer when it is beyond the range (so it can be found). */
@@ -97,7 +101,7 @@ function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
 // The mark colours as CSS strings, built once (the same MARK_RGB the world map draws with; Q299).
 const CSS = {
   wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
-  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
+  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
   outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp),
   flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat),
 }
@@ -192,6 +196,21 @@ export function drawMinimap(a: MinimapArgs): void {
     if (Math.hypot(mx, my) > r - 5) continue
     ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, t.alpha)); arrow(ctx, cx + mx, cy + my, Math.sin(theta - t.heading), -Math.cos(theta - t.heading), 6, CSS.pirate); ctx.restore()
   }
+  if (a.storms?.length) { // dust storms in sight: clipped to the disc
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip()
+    for (const st of a.storms) {
+      const pts = st.pts, np = pts.length >> 1
+      if (np < 3) continue
+      ctx.beginPath()
+      for (let i = 0; i < np; i++) { const [mx, my] = worldToMini(pts[2 * i]!, pts[2 * i + 1]!, a.ship.x, a.ship.z, theta, r, range); if (i) ctx.lineTo(cx + mx, cy + my); else ctx.moveTo(cx + mx, cy + my) }
+      ctx.closePath(); ctx.fillStyle = CSS.stormFill; ctx.fill()
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = CSS.storm; ctx.stroke(); ctx.setLineDash([])
+      const [mx, my] = worldToMini(st.x, st.z, a.ship.x, a.ship.z, theta, r, range), [qx, qy] = worldToMini(st.x + st.dx * 8, st.z + st.dz * 8, a.ship.x, a.ship.z, theta, r, range)
+      const ex = qx - mx, ey = qy - my, em = Math.hypot(ex, ey)
+      if (em > 0.01) arrow(ctx, cx + mx, cy + my, ex / em, ey / em, 5, CSS.storm)
+    }
+    ctx.restore()
+  }
   for (const p of a.stranded ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) strandedDot(ctx, cx + mx, cy + my)
@@ -199,6 +218,10 @@ export function drawMinimap(a: MinimapArgs): void {
   for (const p of a.outcrops ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) outcropMark(ctx, cx + mx, cy + my)
+  }
+  for (const p of a.finds ?? []) {
+    const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) drawIcon('gem', cx + mx, cy + my, 11, CSS.find, { outline: '#2a2418', ctx })
   }
   for (const p of a.lighthouses ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)

@@ -48,7 +48,7 @@ function fitLabel(text: string, fs: number, room: number): number {
   return w <= room ? fs : Math.max(11, fs * room / w)
 }
 
-function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle'): void {
+function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle', label = true): void {
   const l = PAD_LAYOUTS[family]
   const margin = 190 // keeps clear of the wind compass (left) and the speed readout (right)
   const u = Math.max(0.22, Math.min((0.4 * H) / (l.height + 60), (W - 2 * margin - 2 * 200) / 1000))
@@ -64,7 +64,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
   const fs = Math.max(14, Math.min(20, 52 * u))
-  if (!report) bigLabel(debug ? PANEL_LABEL.debugPad.replace('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, W / 2, top - 40 * Math.max(0.6, u * 3), Math.max(24, Math.min(40, 80 * u)), debug)
+  if (!report && label) bigLabel(debug ? PANEL_LABEL.debugPad.replace('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, W / 2, top - 40 * Math.max(0.6, u * 3), Math.max(24, Math.min(40, 80 * u)), debug)
   for (const side of [true, false]) {
     const list = rows.filter((r) => r.left === side).sort((a, b) => a.y - b.y || (side ? a.x - b.x : b.x - a.x))
     const span = artH + 30 * u, step = Math.min(fs * 1.7, span / Math.max(1, list.length - 1)), first = top + artH / 2 - ((list.length - 1) * step) / 2
@@ -113,8 +113,8 @@ function drawKeys(W: number, H: number, debug: boolean, label = true): void {
 }
 
 /** `report`: the performance report panel is open and owns the pad (the panel then lists its buttons). `family` null = keyboard. `pressed` says whether a pad control is being used right now. `debug`: show the debug-mode controls (the Controls tab's Debug half) instead of the play ones; either way a big label names the set (not over the report panel). */
-export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle'): void {
+export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle', label = true): void {
   const W = mainCanvasSize.x, H = mainCanvasSize.y
-  if (family) drawPad(family, pressed, dpadDir, W, H, debug && !report, report, dock)
-  else drawKeys(W, H, debug && !report, !report)
+  if (family) drawPad(family, pressed, dpadDir, W, H, debug && !report, report, dock, label)
+  else drawKeys(W, H, debug && !report, !report && label)
 }

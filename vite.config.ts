@@ -43,10 +43,23 @@ function terminatorFade() {
 
 const pkgVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0'
 
+/** The dev server reads package.json's version once, at start (__VERSION__ above): restart it when package.json changes (a release bump), so a long-running `npm run dev` never shows an old version (Pavel, 2026-11-18: it still said v0.0.1 after 0.2.1). */
+function restartOnVersion(): import('vite').Plugin {
+  return {
+    name: 'restart-on-version',
+    apply: 'serve',
+    configureServer(server) {
+      const pkg = new URL('./package.json', import.meta.url).pathname
+      server.watcher.add(pkg)
+      server.watcher.on('change', (f) => { if (f === pkg) void server.restart() })
+    },
+  }
+}
+
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(buildId()), __BUILD_DATE__: JSON.stringify(buildDate()), __VERSION__: JSON.stringify(pkgVersion) },
   base: itch ? './' : undefined,
-  plugins: itch ? [terminatorFade()] : [terminatorFade(), fuzzyworld()],
+  plugins: itch ? [terminatorFade()] : [terminatorFade(), fuzzyworld(), restartOnVersion()],
   optimizeDeps: { exclude: ['littlejsengine'] }, // (dev: the engine is served as is, so the terminatorFade patch above applies to it too)
   build: { target: 'es2022', assetsInlineLimit: 0, outDir: itch ? 'dist-itch' : 'dist' },
   server: { forwardConsole: { unhandledErrors: true, logLevels: ['error', 'warn', 'info', 'log'] } },

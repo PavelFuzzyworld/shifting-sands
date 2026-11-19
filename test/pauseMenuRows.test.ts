@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { COMPACT_LABEL, menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 import { layoutRow, rowKind, type RowParts } from '../src/sim/pauseMenuRows.ts'
-import { MENU_TABS, menuItems, menuLayout, menuRow } from '../src/sim/pauseMenu.ts'
+import { MENU_TABS, layoutRows, menuItems, menuLayout, menuRow } from '../src/sim/pauseMenu.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
 import type { Rect } from '../src/sim/uiKit.ts'
@@ -52,10 +52,10 @@ describe('layoutRow (Q296 phase 6)', () => {
     }
   }
   for (const [W, H, touch] of [[1280, 720, false], [800, 330, true], [667, 375, true], [844, 390, true], [667, 300, true]] as const) it(`every real label and value fits its row, per tab, at ${W}x${H}${touch ? ' touch' : ''}`, () => {
-    const lay = menuLayout(W, H, touch, 1), compact = lay.cols >= 3
     const sets = [DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, quality: 'auto' as const, minimap: 'near' as const, ambientOcclusion: 'auto' as const, soundVolume: 100 }]
     const extra = [['auto', 'connected', 0], ['regular', 'playstation', 1], ['debug', 'nintendo', 3], ['auto', 'xbox', 2], ['auto', 'keyboard', 3]] as const // the widest values of the Controls shown, Controller shown and Page rows
-    MENU_TABS.forEach((_, tab) => menuItems(touch, true, tab).forEach((item, idx) => { // (each row at its place in ITS tab's layout)
+    MENU_TABS.flatMap((_, tab) => (tab === 1 ? [menuItems(touch, true, tab), menuItems(touch, true, tab, true)] : [menuItems(touch, true, tab)])).forEach((list) => list.forEach((item, idx) => { // (each row at its place in ITS tab's layout; the Sound tab with its piece list too)
+      const lay = menuLayout(W, H, touch, 1, layoutRows(touch, list)), compact = lay.cols >= 3
       for (const st of sets) for (const audioState of ['locked', 'running'] as const) for (const [panel, device, page] of extra) {
         const row = menuRow(lay, W, idx), val = menuValue(item, st, longest, true, true, 11, compact, audioState, panel, page, device), kind = rowKind(item)
         const p = layoutRow(kind, row.w, row.h - 2 * s1(lay.s), lay.s, menuLabel(item, compact), kind === 'toggle' ? '' : val, fake)
@@ -68,7 +68,7 @@ describe('layoutRow (Q296 phase 6)', () => {
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 0, 'playstation')).toBe('PlayStation')
     expect(menuValue('aboutPage', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 3)).toBe('4 / 4')
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(22) // (Q379: Exit to main menu; Q419: World map)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(23) // (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces)
   })
 })
 const s1 = (s: number): number => s

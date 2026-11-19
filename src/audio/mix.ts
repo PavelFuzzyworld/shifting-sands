@@ -72,6 +72,13 @@ export function nextTrack(order: readonly string[], cur: string | null): string 
   return order[(i + 1) % order.length] ?? cur ?? '' // ('' only for an empty list)
 }
 
+/** The playlist with pieces switched off (Pavel, 2026-11-18): the first ENABLED track after `cur` in `order` (wrapping round; `cur` itself last, so one enabled piece loops); null when every piece is off. */
+export function nextEnabledTrack(order: readonly string[], cur: string | null, off: readonly string[] = []): string | null {
+  const i = cur === null ? -1 : order.indexOf(cur)
+  for (let k = 1; k <= order.length; k++) { const t = order[(i + k + order.length) % order.length]!; if (!off.includes(t)) return t }
+  return null
+}
+
 /** The music bus gain (Q333): 0 when Music is off or the tab is hidden, else TUNING.audio.music x (volume / 100)^2. Independent of the Sound setting, and unlike the
  *  world's master it stays up while the game is paused and while the map is open (Pavel, 2026-11-16). */
 export function musicGain(s: { musicOn: boolean; musicVolume: number }, hidden: boolean): number {

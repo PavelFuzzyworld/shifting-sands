@@ -70,6 +70,24 @@ export function togglePause(s: PauseState): void {
   if (s.map) { s.map = false; s.paused = false } else s.paused = !s.paused
 }
 
+/** Q449: how strongly each explored cell is inked on the parchment (0..255; 0 for an unexplored cell): the share of explored cells in the 5x5 block round it, so the drawn part fades out over about two cells at its edge, as if the rest was not drawn yet. */
+export function exploredFade(bits: Uint8Array, n: number, out?: Uint8Array): Uint8Array {
+  const a = out && out.length === n * n ? out : new Uint8Array(n * n)
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i
+      if (!bits[k]) { a[k] = 0; continue }
+      let c = 0
+      for (let dj = -2; dj <= 2; dj++) {
+        const jj = j + dj
+        if (jj < 0 || jj >= n) { c += 5; continue } // (past the world's edge counts as drawn: the edge stays crisp)
+        for (let di = -2; di <= 2; di++) { const ii = i + di; c += ii < 0 || ii >= n ? 1 : bits[jj * n + ii]! }
+      }
+      a[k] = Math.round(255 * Math.max(0.12, Math.min(1, (c / 25 - 0.25) / 0.6)))
+    }
+  return a
+}
+
 export type Rgb = readonly [number, number, number]
 /** Flat map colours of the four biomes (order of BIOMES): dunes sand-orange, flats pale sand, badlands red-brown, green olive; the rim is mixed toward rock. */
 /** The fog (unexplored) colour of the world map and the minimap (Q299: one place). */

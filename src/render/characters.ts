@@ -45,6 +45,7 @@ const HOLDS: Record<string, Hold> = {
   [SWORD]: { pos: [-0.14, 0, 0], rot: [0, 0, 0], scale: 1 },
   'nature-crop_pumpkin': { pos: [-0.14, 0.04, 0.06], rot: [0, 0, 0], scale: 0.15 },
   'nature-crop_carrot': { pos: [-0.14, 0.04, 0.06], rot: [0, 0, 0], scale: 0.15 },
+  'tool-shovel': { pos: [-0.14, 0.04, 0.06], rot: [Math.PI, 0, 0], scale: 0.15 },
   crate: { pos: [-0.14, 0.04, 0.08], rot: [0, 0, 0], scale: 0.15 },
 }
 

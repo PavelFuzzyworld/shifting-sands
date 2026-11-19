@@ -36,7 +36,7 @@ export interface BookInfo {
   apart?: readonly { name: string; village?: string }[]
   /** Q405: the coins in the purse and the ledger of what came in, the newest last (src/sim/purse.ts; `village` = the village's name, if the entry has one). */
   coins?: number
-  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'robbed'; gross: number; kept: number; village?: string }[]
+  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'robbed'; gross: number; kept: number; village?: string }[]
   /** The sand ship's hull points now and when whole (Q376 slice 2: hit in fights, repaired free at any dock). */
   hull?: { now: number; max: number }
 }

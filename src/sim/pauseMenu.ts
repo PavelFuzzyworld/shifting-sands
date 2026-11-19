@@ -5,8 +5,14 @@ import { stepLanternMode } from './shipLanterns.ts'
 import { stepAoMode } from './ambientOcclusion.ts'
 import { stepMinimapMode } from './minimapView.ts'
 import { stepQualityMode } from './quality.ts'
+import { TRACKS } from '../content/about.ts'
 
-export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'sound' | 'music' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset'
+/** A piece's check box row in the Sound tab (Pavel, 2026-11-18): `track:<file stem>`. */
+export type TrackItem = `track:${string}`
+export const trackItem = (stem: string): TrackItem => `track:${stem}`
+export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
+export const trackStem = (i: TrackItem): string => i.slice(6)
+export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
@@ -29,20 +35,30 @@ const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(
 /** Every list is a constant, so a list keeps its identity between frames (src/main.ts notices a change of list by that). */
 const LISTS = (rows: Record<MenuTab, readonly MenuItem[]>, report: boolean): readonly (readonly MenuItem[])[] => MENU_TABS.map((t) => (report && t === 'game' ? withReport(rows[t]) : rows[t]))
 const TAB_LISTS = { desktop: LISTS(TAB_ROWS, false), desktopReport: LISTS(TAB_ROWS, true), touch: LISTS(TOUCH_TAB_ROWS, false), touchReport: LISTS(TOUCH_TAB_ROWS, true) }
+/** The Sound tab while music is on (Pavel, 2026-11-18): Select all / Deselect all and one check box per piece (TRACKS order), built once (the list keeps its identity). Same rows for desktop and touch. */
+const SOUND_WITH_PIECES: readonly MenuItem[] = [...TAB_ROWS.sound, 'musicAll', ...Object.keys(TRACKS).map(trackItem)]
+/** The pieces list shows only while music is on and audible (the Music row is not Off). */
+export const showPieces = (s: { musicOn: boolean; musicVolume: number }): boolean => s.musicOn && s.musicVolume > 0
+/** Two text rows under the piece list (the selected piece's score credit) on top of the longest tab. */
+export const SOUND_TEXT_SLOTS = 2
 const FLAT = { desktop: TAB_LISTS.desktop.flat(), desktopReport: TAB_LISTS.desktopReport.flat(), touch: TAB_LISTS.touch.flat(), touchReport: TAB_LISTS.touchReport.flat() }
 /** All rows in tab order (a flat view of the desktop / touch menu; the game shows one tab at a time, see menuItems). */
 export const MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.desktop.flat()
 export const TOUCH_MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.touch.flat()
 /** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). */
-export function menuItems(touch: boolean, reportReady = false, tab?: number): readonly MenuItem[] {
+export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces = false): readonly MenuItem[] {
+  if (pieces && tab === MENU_TABS.indexOf('sound')) return SOUND_WITH_PIECES
   const key = touch ? (reportReady ? 'touchReport' : 'touch') : reportReady ? 'desktopReport' : 'desktop'
   return tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
 }
 /** The most rows any tab has (the layout is sized for it, so the panel keeps its size from tab to tab). */
-const MAX_ROWS = { desktop: Math.max(...MENU_TABS.map((tab, t) => menuItems(false, true, t).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0))), touch: Math.max(...MENU_TABS.map((tab, t) => menuItems(true, true, t).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0))) }
+const tabRows = (touch: boolean, tab: MenuTab, t: number): number => menuItems(touch, true, t).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0)
+const MAX_ROWS = { desktop: Math.max(...MENU_TABS.map((tab, t) => tabRows(false, tab, t))), touch: Math.max(...MENU_TABS.map((tab, t) => tabRows(true, tab, t))) }
 export const maxTabRows = (touch: boolean): number => (touch ? MAX_ROWS.touch : MAX_ROWS.desktop) // (a constant per device: the layout asks every frame)
+/** The rows the layout is sized for while `items` are shown: the longest tab, except the Sound tab's piece list, which is taller than any tab (so only that tab's panel grows, rather than every tab's: on a short touch screen the other tabs would all fall back to two columns). */
+export const layoutRows = (touch: boolean, items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? Math.max(maxTabRows(touch), SOUND_WITH_PIECES.length + SOUND_TEXT_SLOTS) : maxTabRows(touch))
 /** The tab a row lives on (a flat-list helper for tests and the screenshot tool). */
-export const tabOf = (item: MenuItem): number => Math.max(0, MENU_TABS.findIndex((t) => TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item)))
+export const tabOf = (item: MenuItem): number => item === 'musicAll' || isTrackItem(item) ? MENU_TABS.indexOf('sound') : Math.max(0, MENU_TABS.findIndex((t) => TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item)))
 
 /** The selected row's index in `to` when the list changes from `from` (the device switched while paused: the touch list has Tilt and Fullscreen rows the desktop list lacks, and the report row comes and goes): the same ITEM stays selected; a row that has no twin (Tilt, Fullscreen) moves to the next row that does. */
 export function keepSelection(sel: number, from: readonly MenuItem[], to: readonly MenuItem[]): number {
@@ -167,6 +183,11 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
       if (i.adjust !== 0) { r.settings.musicVolume = clampMusicVolume(s.musicVolume + i.adjust * STRENGTH_STEP); if (i.adjust > 0) r.settings.musicOn = true }
       else { r.settings.musicOn = !s.musicOn; if (r.settings.musicOn && s.musicVolume === 0) r.settings.musicVolume = DEFAULT_SETTINGS.musicVolume }
       break
+    case 'musicAll': { // Select all / Deselect all (Pavel, 2026-11-18): any piece off -> all on; else all off
+      const known = Object.keys(TRACKS)
+      r.settings.musicOff = known.some((t) => s.musicOff.includes(t)) ? s.musicOff.filter((t) => !known.includes(t)) : [...new Set([...s.musicOff, ...known])]
+      break
+    }
     case 'strength': // the Rumble row: left / right in steps of 10 (0 % = Off, the one way to stop rumble); Cross switches it Off, or back to full when it is Off
       if (i.adjust !== 0) r.settings.rumbleStrength = clampStrength(s.rumbleStrength + i.adjust * STRENGTH_STEP)
       else r.settings.rumbleStrength = s.rumbleStrength > 0 ? 0 : DEFAULT_SETTINGS.rumbleStrength
@@ -185,6 +206,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'aboutPage': m.page = (m.page + (i.select ? 1 : i.adjust) + ABOUT_PAGE_COUNT) % ABOUT_PAGE_COUNT; break
     case 'source': if (i.select) r.source = true; break
     case 'scene': r.scene = i.select ? 1 : i.adjust; break
+    default: if (isTrackItem(item)) { const stem = trackStem(item); r.settings.musicOff = s.musicOff.includes(stem) ? s.musicOff.filter((t) => t !== stem) : [...s.musicOff, stem] } // a piece's check box
   }
   return r
 }

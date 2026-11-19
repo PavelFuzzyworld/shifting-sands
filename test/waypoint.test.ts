@@ -109,7 +109,7 @@ describe('map cursor', () => {
   it('the readout: coordinates, distance and direction from the ship, a found village when close, the waypoint', () => {
     const vs = [{ name: 'Saltwick', cx: 100, cz: 0, known: true }, { name: 'Hidden', cx: 105, cz: 0, known: false }, { name: 'Far', cx: 900, cz: 0, known: true }]
     const r = cursorReadout({ x: 130, z: 0 }, { x: 0, z: 0 }, vs, { x: 130, z: -90 })
-    expect(r.coord).toBe('x 130  z 0')
+    expect(r.coord).toBe('E 898  N 768') // (x 130, z 0: east / north of the south-west corner)
     expect(r.fromShip).toBe('130 m E of the ship')
     expect(r.village).toBe('near Saltwick, 30 m') // the unfound village is never named
     expect(r.waypoint).toBe('waypoint 90 m N of the cursor')

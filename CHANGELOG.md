@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-11-18)
+
+- Tap L1 (`) to show or hide the controller overlay while sailing; holding it is still debug mode in local runs (Pavel, 2026-11-18)
+
+- The published game no longer shows the "Quality lowered / raised" messages or the quality label under the clock (local runs still do) (Pavel, 2026-11-18)
+
+- The world map has no line round the world's edge any more (Pavel, 2026-11-18)
+
+- The world map's cursor names what it points at (a village, a lighthouse, open dunes, uncharted sand...) instead of showing a position (Pavel, 2026-11-18)
+
+- The map legend shows the marks AND the ground colours together on the right of the parchment (marks as rows, ground colours as a compact swatch block), with no pages on a desktop; Triangle / L / the LEGEND button now just show / hide it (a phone that cannot hold it all still steps through parts first); old saved 'marks' / 'ground' read as shown (Pavel, 2026-11-18)
+
+- Positions read "E 1150  N 820" (metres east and north of the south-west corner) instead of x / z with negative numbers (Pavel, 2026-11-18)
+
+- The world map zooms toward the map cursor (Pavel, 2026-11-18)
+
+- The world map is drawn on a parchment with brown borders: the map fills only a rectangle of it, the legend is written in ink on its right, the controls along its bottom, and the unexplored part is blank paper with the explored part fading out into it instead of black fog (Q449, Pavel 2026-11-18)
+- Hold D-pad right to turn the music off; press it again to turn it back on (Pavel, 2026-11-18)
+
+- The world map screen is restyled like the ship's book: its stats and the legend sit in the book's brown panel, and the footer shows each control as a button picture (the connected pad's coloured buttons, or the keyboard's keys) next to what it does (Q447, Pavel 2026-11-18)
+- Pause menu Sound tab, while music is on: an All pieces row (Select all / Deselect all) and a check box per piece with its composer and score credit (CC BY 3.0 for Mendelssohn's), so the player chooses what plays; the playlist, D-pad right / C and the end-of-piece step skip switched-off pieces (Pavel, 2026-11-18)
+
+- Out sailing, every Interact action now takes a 1 s hold with a filling ring: taking a traveller aboard, bringing one home, salvaging a wreck, digging a find (Pavel, 2026-11-18); fights are unchanged
+
+- Holding L1 (`) shows the controller picture (or the key list) with the debug buttons (Pavel, 2026-11-18)
+
+- Moving dust storms (Q439, slices 1-2; Pavel, 2026-11-18): about one a game day, born upwind and carried by the wind; a warning 2 game hours ahead; thick dust, fast motes and quickly filled trails inside; a dust wall seen from outside; the outline on the maps while in sight; debug L1 + L3 (` + G): press = one coming, hold = one on top of you
+
+- Finds in the sand (Q440; Pavel, 2026-11-18): half-buried chests, crates and ship wrecks in the open desert, and more uncovered after each storm; stop and tap Interact: the crew dig the chest out or search the wreck for coins and timber
+
+- Coming back to an idle game no longer finds you in a pirate fight (Q441; Pavel, 2026-11-18): after 30 s without input pirates leave you alone, after 3 minutes the game pauses itself; debug L1 + Options (` + O) switches pirates off and on
+
+- Wind dust looks like dust (Q437; Pavel, 2026-11-18): the motes are tiny specks that fade in and out over a few seconds and drift with the wind of the moment, so they no longer stop and fly back when the wind turns
+
+- Sand trails fade within half a game day (240 s instead of 900) and faster in dust (Q438; Pavel, 2026-11-18)
+
 ## 0.2.1 (2026-11-18)
 
 - Debug mode (holding L1 / `) works only in local runs; the published game has none (Pavel, 2026-11-18)

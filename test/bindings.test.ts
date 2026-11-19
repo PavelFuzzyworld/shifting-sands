@@ -24,14 +24,14 @@ describe('controls table', () => {
     expect(row('l2').label).toMatch(/brake/i)
     expect(row('r1').label).toMatch(/quests/i)
     expect(row('l1').label).toMatch(/debug mode/i)
-    expect(row('dpad').label).toMatch(/music \(right\)/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
+    expect(row('dpad').label).toMatch(/music \(right[;)]/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
     expect(row('options').label).toMatch(/rumble.*0 % = off/i) // the controls panel says how to stop rumble (there is no Circle / X switch any more)
     expect(row('east').label).toMatch(/pause menu/i)
     expect(row('rstick').label).toMatch(/R3.*reset camera/i)
     expect(row('north').label).toMatch(/minimap/i) // (Pavel, 2026-11-18: Triangle = minimap range)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_q') && /quests/i.test(k.label))).toBe(true)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openQuests')!.target).toBe('quests')
-    expect(row('dpad').label).toMatch(/music \(right\)/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
+    expect(row('dpad').label).toMatch(/music \(right[;)]/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
     expect(KEY_CONTROLS.some((k) => /rumble.*0 % = off/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_z') && /north up/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_x'))).toBe(false) // X no longer toggles rumble
@@ -45,7 +45,7 @@ describe('controls table', () => {
     for (const c of PAD_CONTROLS) expect(c.label, c.slot).not.toMatch(/gear|afterburner|ludicrous/i)
     for (const k of KEY_CONTROLS) expect(k.label).not.toMatch(/gear|afterburner|ludicrous/i)
   })
-  it('pins the debug rows: Cross freeze time, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share info; and L3 is used nowhere', () => {
+  it('pins the debug rows: Cross freeze time, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share info; and L3 only for the dust storm', () => {
     const row = (slot: string) => PAD_DEBUG_CONTROLS.find((c) => c.slot === slot)!
     expect(row('south').label).toMatch(/freeze/i)
     expect(row('north').label).toMatch(/ludicrous/i)
@@ -58,8 +58,16 @@ describe('controls table', () => {
     expect(row('dpad').label).toMatch(/dust/i)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/dust/i)
     expect(row('l1').label).toMatch(/debug/i)
-    for (const c of [...PAD_CONTROLS, ...PAD_DEBUG_CONTROLS]) expect(c.label).not.toMatch(/\bL3\b/)
+    for (const c of PAD_CONTROLS) expect(c.label).not.toMatch(/\bL3\b/)
+    expect(row('lstick').label).toMatch(/storm/i)
+    expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/storm/i)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Freeze.*Ludicrous.*scene.*Time of day.*info/i)
+  })
+  it('every map control has the pictures its footer shows (Q447): pad slots and keyboard glyph ids that exist', () => {
+    const slots = new Set(['l1', 'l2', 'r1', 'r2', 'lstick', 'rstick', 'dpad', 'south', 'east', 'west', 'north', 'share', 'options', 'dpad_up', 'dpad_down'])
+    for (const c of PAD_MAP_CONTROLS) { expect(c.glyphs.length).toBeGreaterThan(0); for (const g of c.glyphs) expect(slots.has(g), g).toBe(true) }
+    for (const c of KEY_MAP_CONTROLS) { expect(c.glyphs.length).toBeGreaterThan(0); for (const g of c.glyphs) expect(GLYPH_IDS.includes(g), g).toBe(true) }
+    expect(PAD_MAP_CONTROLS.map((c) => c.glyphs.join()).join(' ')).toMatch(/east.*lstick.*rstick.*dpad_up.*south.*west.*north/)
   })
   it('the map screen lists the cursor and the waypoint on every device (pad, keys, touch)', () => {
     const pad = PAD_MAP_CONTROLS.map((c) => `${c.keys} ${c.label}`).join(' '), key = KEY_MAP_CONTROLS.map((c) => `${c.keys} ${c.label}`).join(' ')

@@ -59,6 +59,14 @@ describe('control modes', () => {
     for (const o of [{}, { held: ['debug'] as Ctl[] }, { dock: 'menu' as const }]) expect(decide(frame({ ...o, pressed: ['muteMusic'] })).toggleMusic).toBe(true)
     for (const o of [{ paused: true }, { map: true }, { quests: true }, { battle: 'aim' as const }, { dock: 'cinematic' as const }, { title: true }]) expect(decide(frame({ ...o, pressed: ['muteMusic'] })).toggleMusic).toBe(false)
   })
+  it('debug (L1 / `): L3 / G (held) is the dust storm key; it does nothing in play, paused, on the map or in the report panel', () => {
+    expect(decide(frame({ held: ['debug', 'storm'] }))).toMatchObject({ mode: 'debug', debugStorm: true })
+    expect(decide(frame({ held: ['storm'] })).debugStorm).toBe(false)
+    expect(decide(frame({ held: ['debug'] })).debugStorm).toBe(false)
+    expect(decide(frame({ paused: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
+    expect(decide(frame({ map: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
+    expect(decide(frame({ report: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
+  })
   it('debug (L1 / `): D-pad down / H cycles the dust; it does nothing in play, on the map, in the menu or in the report panel', () => {
     expect(decide(frame({ held: ['debug'], pressed: ['dust'] }))).toMatchObject({ mode: 'debug', cycleDust: true })
     expect(decide(frame({ pressed: ['dust'] })).cycleDust).toBe(false)
@@ -213,7 +221,7 @@ describe('analog triggers and the physical button table', () => {
   it('pins the Standard Gamepad indices', () => {
     expect(PAD_BUTTON).toEqual({ cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, l3: 10, r3: 11, dpadUp: 12, dpadDown: 13, dpadLeft: 14, dpadRight: 15, touchpad: 17 })
   })
-  it('maps the physical controls to the logical ones as designed (and L3 to nothing)', () => {
+  it('maps the physical controls to the logical ones as designed (and L3 only to the debug storm)', () => {
     const P = PHYSICAL
     expect(P.held.debug).toEqual({ pad: 'l1', keys: ['Backquote'] })
     expect(P.pressed.freeze?.pad).toBe('cross')
@@ -231,7 +239,8 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.quests).toEqual({ pad: 'r1', keys: ['KeyQ'] })
     expect(P.pressed.controls?.pad).toBeUndefined()
     expect(P.pressed.resetCamera?.pad).toBe('r3')
-    for (const e of [...Object.values(P.held), ...Object.values(P.pressed)]) expect(e!.pad).not.toBe('l3')
+    for (const [c, e] of [...Object.entries(P.held), ...Object.entries(P.pressed)]) if (c !== 'storm') expect(e!.pad).not.toBe('l3')
+    expect(P.held.storm).toEqual({ pad: 'l3', keys: ['KeyG'] })
   })
 })
 

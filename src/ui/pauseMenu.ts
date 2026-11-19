@@ -4,10 +4,10 @@
 import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { ABOUT_PAGE_COUNT, MENU_TABS, aboutTextRect, menuLayout, menuPanel, menuRow, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
+import { ABOUT_PAGE_COUNT, MENU_TABS, layoutRows, SOUND_TEXT_SLOTS, isTrackItem, trackStem, aboutTextRect, menuLayout, menuPanel, menuRow, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
 import { CHANNEL_TEXT, DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES } from '../content/menu.ts'
 import { channelOf, otherChannel, type Channel } from '../sim/channel.ts'
-import { ABOUT_PAGES, ABOUT_TEXT, fillAbout } from '../content/about.ts'
+import { ABOUT_PAGES, ABOUT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, fillAbout } from '../content/about.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
@@ -50,10 +50,13 @@ export interface MenuView {
   audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', sound: 'Sound', music: 'Music', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', sound: 'Sound', music: 'Music', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset' }
-export const menuLabel = (item: MenuItem, compact = false): string => (compact ? COMPACT_LABEL : LABEL)[item]
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', sound: 'Sound', music: 'Music', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset' }
+export const menuLabel = (item: MenuItem, compact = false): string => {
+  if (isTrackItem(item)) { const t = TRACKS[trackStem(item)]; return t ? (compact ? t.title : `${t.title} - ${t.composer}`) : trackStem(item) } // (a piece: title - composer; the narrow touch layout: the title)
+  return (compact ? COMPACT_LABEL : LABEL)[item]
+}
 /** A scene name shortened for a narrow column ('trade-ship-blocked' -> 'trade-ship-b..'). */
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
 
@@ -63,6 +66,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'resume': case 'worldMap': case 'exit': return ''
     case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
     case 'music': { const v = !s.musicOn || s.musicVolume === 0 ? 'Off' : `${s.musicVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
+    case 'musicAll': { const any = Object.keys(TRACKS).some((t) => s.musicOff.includes(t)); return compact ? (any ? MUSIC_MENU_TEXT.selectAllCompact : MUSIC_MENU_TEXT.deselectAllCompact) : any ? MUSIC_MENU_TEXT.selectAll : MUSIC_MENU_TEXT.deselectAll }
     case 'strength': return s.rumbleStrength === 0 ? 'Off' : `${s.rumbleStrength}%`
     case 'invert': return s.invertY ? 'On' : 'Off'
     case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
@@ -79,6 +83,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'scene': return scene === undefined ? (compact ? 'free' : 'free sailing') : compact ? shortName(scene) : scene
     case 'channel': return confirming ? (compact ? CHANNEL_TEXT.confirmCompact : CHANNEL_TEXT.confirm).replace('{other}', CHANNEL_TEXT[otherChannel(channel)]) : CHANNEL_TEXT[channel]
     case 'reset': return confirming ? 'Press again' : ''
+    default: return '' // a piece's check box
   }
 }
 
@@ -89,7 +94,7 @@ function toggleOn(item: MenuItem, st: Settings, fullscreen: boolean): boolean {
     case 'minimapNorth': return st.minimapNorthUp
     case 'tilt': return st.tiltSteering
     case 'fullscreen': return fullscreen
-    default: return false
+    default: return isTrackItem(item) && !st.musicOff.includes(trackStem(item))
   }
 }
 /** The slider's fill 0..1 of a level row (Sound and Music read 0 when switched off). */
@@ -99,7 +104,7 @@ const levelOf = (item: MenuItem, st: Settings): number => (item === 'sound' ? (s
  *  The same row geometry as the drawing; each arrow's hit area is its square grown by `grow` x its size on every side (touch 0.6: a finger is wider than the arrow; mouse 0.25). */
 export function menuArrowAt(v: MenuView, i: number, x: number): -1 | 0 | 1 {
   const { w: W, h: H } = v, touch = v.touch === true
-  const lay = menuLayout(W, H, touch, v.scale ?? 1), compact = lay.cols >= 3, item = v.items[i]
+  const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items)), compact = lay.cols >= 3, item = v.items[i]
   if (!item) return 0
   const { s, colW, rowH } = lay, row = menuRow(lay, W, i), gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
   const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
@@ -143,10 +148,21 @@ function drawAboutText(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: b
   drawTextLines(wrapped, x0, top + titleSize * 1.3 + size * 0.7, size, size * 1.25, FOOT_THEME.inkPanel, 'left', Math.max(2, 2.5 * lay.s), kit.outline)
 }
 
+/** The Sound tab's piece list: the selected piece's score credit and the shared sound credit, in the free row after the list (Pavel, 2026-11-18: correct attribution for every piece). */
+function drawPieceCredit(v: MenuView, lay: ReturnType<typeof menuLayout>): void {
+  const n = v.items.length, last = v.items[n - 1]
+  if (!last || !isTrackItem(last)) return
+  const sel = v.items[v.menu.sel], t = sel && isTrackItem(sel) ? TRACKS[trackStem(sel)] : undefined
+  const row = menuRow(lay, v.w, n), x = row.cx - lay.colW / 2 + 12 * lay.s, room = lay.colW - 24 * lay.s, size = Math.min(lay.rowH * 0.36, 16 * lay.s)
+  const lines = [...(t ? [t.score] : []), MUSIC_RENDER_CREDIT].flatMap((l) => wrapText(l, room, (q) => measure(q, size)))
+  const shown = lines.slice(0, Math.max(1, Math.floor((SOUND_TEXT_SLOTS * lay.rowH) / (size * 1.2))))
+  drawTextLines(shown, x, row.cy - lay.rowH / 2 + size * 0.9, size, size * 1.2, FOOT_THEME.inkPanel, 'left', Math.max(2, 2 * lay.s), kit.outline)
+}
+
 export function drawPauseMenu(v: MenuView): void {
   const { w: W, h: H } = v
   const touch = v.touch === true
-  const lay = menuLayout(W, H, touch, v.scale ?? 1), compact = lay.cols >= 3
+  const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items)), compact = lay.cols >= 3
   const { s, colW, rowH, top } = lay
   drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, 0.5), 0, false, true)
   const pad = 14 * s, ps = (touch ? 0.5 : 0.7) * (touch ? (v.scale ?? 1) : s)
@@ -180,6 +196,7 @@ export function drawPauseMenu(v: MenuView): void {
     }
   })
   if (v.menu.tab === MENU_TABS.indexOf('about')) drawAboutText(v, lay, touch)
+  drawPieceCredit(v, lay)
   if (touch) return // taps: a row selects and activates it, the < / > arrows of a value row change it, the dimmed backdrop above or below the rows resumes
   // Footer inside the panel: glyphs with a short label for a pad, the same words as text for the keyboard; shrunk to the panel so it never spills out.
   const room = panelW - 2 * pad - 20 * s

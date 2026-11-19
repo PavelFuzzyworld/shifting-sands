@@ -84,8 +84,10 @@ describe('minimap snapshot rule', () => {
 
 describe('position readout (Q275)', () => {
   it('rounds to whole metres, x east and z south, and names the seed', () => {
-    expect(positionLines(-194.7, 163.6, 32)).toEqual(['x -195  z 164', 'seed 32'])
-    expect(positionLines(0.2, -0.4, 1)).toEqual(['x 0  z 0', 'seed 1'])
+    expect(positionLines(-194.7, 163.6, 32)).toEqual(['E 573  N 604', 'seed 32']) // (east / north of the south-west corner, Pavel 2026-11-18: positive only)
+    expect(positionLines(0.2, -0.4, 1)).toEqual(['E 768  N 768', 'seed 1'])
+    expect(positionLines(-768, 768, 1)[0]).toBe('E 0  N 0')
+    expect(positionLines(768, -768, 1)[0]).toBe('E 1536  N 1536')
   })
 })
 

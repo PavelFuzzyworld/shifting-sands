@@ -8,17 +8,18 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, mapLegend: 'auto' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: 'auto' })
   })
   it('round-trips', () => {
-    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, mapLegend: 'ground' as const }
+    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
-  it('map legend (Q299): old data and junk give auto (hidden on touch, marks elsewhere); the three pages are kept', () => {
+  it('map legend (Q299): old data and junk give auto (hidden on touch, marks elsewhere); on and off are kept, the old pages marks / ground read as on', () => {
     expect(decodeSettings('{}').mapLegend).toBe('auto')
     expect(decodeSettings('{"mapLegend":"sparkly"}').mapLegend).toBe('auto')
     expect(decodeSettings('{"mapLegend":7}').mapLegend).toBe('auto')
-    for (const m of ['off', 'marks', 'ground']) expect(decodeSettings(`{"mapLegend":"${m}"}`).mapLegend).toBe(m)
+    for (const m of ['off', 'on']) expect(decodeSettings(`{"mapLegend":"${m}"}`).mapLegend).toBe(m)
+    for (const m of ['marks', 'ground']) expect(decodeSettings(`{"mapLegend":"${m}"}`).mapLegend).toBe('on')
   })
   it('ambient occlusion: old data and junk give off; the three words are kept', () => {
     expect(decodeSettings('{}').ambientOcclusion).toBe('off')
@@ -88,7 +89,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, mapLegend: 'ground' as const }
+    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')

@@ -72,13 +72,13 @@ export function decodeTrails(text: string | null | undefined, maxChunks: number 
       if (!e || typeof e !== 'object') return []
       const { x, z, r, d } = e as { x?: unknown; z?: unknown; r?: unknown; d?: unknown }
       if (typeof x !== 'number' || typeof z !== 'number' || !Number.isInteger(x) || !Number.isInteger(z)) return []
-      if (typeof r !== 'number' || !(r >= 0 && r <= TUNING.fx.shipTrailLife / 255) || typeof d !== 'string' || d.length !== len) return []
+      if (typeof r !== 'number' || !(r >= 0 && r < 1e6) || typeof d !== 'string' || d.length !== len) return [] // (r above one step is clamped below: a save made with a longer shipTrailLife still loads)
       const key = `${x},${z}`
       if (seen.has(key)) return []
       seen.add(key)
       const v = unpackChunk(d, res)
       if (!v) return []
-      out.push({ cx: x, cz: z, v, agedAt: -r, lastPaint: 0, version: 1 })
+      out.push({ cx: x, cz: z, v, agedAt: -Math.min(r, TUNING.fx.shipTrailLife / 255), lastPaint: 0, version: 1 })
     }
     return out
   } catch {

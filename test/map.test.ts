@@ -4,7 +4,7 @@ import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, sc
 import { getWorld } from '../src/sim/world.ts'
 import { discover, newDiscovery } from '../src/sim/discovery.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { legendPanel } from '../src/sim/mapLegend.ts'
+import { LEGEND_MAX_SHARE, LEGEND_MAX_SHARE_SHORT, legendPanel } from '../src/sim/mapLegend.ts'
 import { KEY_CONTROLS, PAD_CONTROLS, mapFooter } from '../src/input/bindings.ts'
 
 describe('explored grid', () => {
@@ -158,8 +158,8 @@ describe('the legend never hides the map (Pavel, 2026-11-16; Q370)', () => {
   const H = 720, half = TUNING.world.size / 2
   it('the map is laid out in the width left of the legend: at any zoom and pan, no part of the world is drawn past it, and zoomed out the whole world fits there', () => {
     for (const [w, h] of [[1280, 720], [1920, 1080], [800, 330], [844, 390]] as const) {
-      const P = legendPanel(w, h, 'marks', 0, { wind: true, trainPlan: true })
-      expect(P.mapW).toBeLessThan(w); expect(P.mapW).toBeGreaterThanOrEqual(w * 0.5 - 1)
+      const P = legendPanel(w, h, 'on', 0, { wind: true, trainPlan: true })
+      expect(P.mapW).toBeLessThan(w); expect(P.mapW).toBeGreaterThanOrEqual(w * (1 - (h < 500 ? LEGEND_MAX_SHARE_SHORT : LEGEND_MAX_SHARE)) - 1)
       expect(P.mapW).toBeLessThanOrEqual(P.L!.rect.x)
       for (const zoom of [1, 2, 4]) {
         const v = clampView({ cx: 1e9, cz: 0, zoom }, P.mapW, h)

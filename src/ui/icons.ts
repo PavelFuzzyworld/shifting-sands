@@ -20,6 +20,7 @@ export const ICON_FILES = {
   warning: 'warning', // pirates seen on a route
   crosshair: 'crosshair036', // the map cursor
   award: 'award', // battle: morale
+  gem: 'suit_diamonds', // a find in the sand, once seen (Q440; map, minimap, legend)
   shield: 'shield', // battle: hull
   blast: 'exploding', // battle: guns
   crew: 'pawns', // battle: crew

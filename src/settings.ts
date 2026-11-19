@@ -34,13 +34,15 @@ export interface Settings {
   musicOn: boolean
   /** Music volume in percent, 0..100 in steps of 10 (default 50; the music gain follows (v / 100)^2). */
   musicVolume: number
+  /** The pieces switched OFF in the Sound tab's list (file stems, src/content/about.ts TRACKS; Pavel, 2026-11-18). The OFF set is stored so a piece added later plays by default. Unknown stems are kept (harmless; a removed piece comes back switched off if it returns). Old saved data has none: every piece on. */
+  musicOff: string[]
   /** The map screen's legend (Q299): hidden, the marks page or the ground colours page. 'auto' (no choice yet, the default, also for old saved data and junk) shows nothing on a touch device and the marks page elsewhere (src/sim/mapLegend.ts resolveLegend). */
   mapLegend: LegendSetting
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, mapLegend: DEFAULT_LEGEND_SETTING }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -81,6 +83,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if ('soundVolume' in r) out.soundVolume = clampVolume(r.soundVolume)
   if (typeof r.musicOn === 'boolean') out.musicOn = r.musicOn
   if ('musicVolume' in r) out.musicVolume = clampMusicVolume(r.musicVolume)
+  if (Array.isArray(r.musicOff)) out.musicOff = [...new Set(r.musicOff.filter((x): x is string => typeof x === 'string' && x !== ''))]
   if ('minimap' in r) out.minimap = parseMinimapMode(r.minimap)
   if ('ambientOcclusion' in r && r.aoV2 === true) out.ambientOcclusion = parseAoMode(r.ambientOcclusion) // (a save without the aoV2 mark keeps the new default 'off')
   if ('mapLegend' in r) out.mapLegend = parseLegendSetting(r.mapLegend)

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ANIMAL_STAMP_CAP, TRAIL_CHUNK, TRAIL_RES, advanceTrails, ageChunk, newTrails, paintAnimalTrails, paintTrails, stampSegment, trailAt, trailBytes, trailSpotOk } from '../src/sim/sandTrails.ts'
+import { ANIMAL_STAMP_CAP, TRAIL_CHUNK, TRAIL_RES, advanceTrails, ageChunk, erodeTrails, newTrails, paintAnimalTrails, paintTrails, stampSegment, trailAt, trailBytes, trailErosion, trailSpotOk } from '../src/sim/sandTrails.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const F = TUNING.fx
@@ -185,5 +185,29 @@ describe('animal trails', () => {
     a[0]!.x = 20; a[0]!.z = 0 // back in range: first sight again, no furrow drawn from the old spot
     expect(paintAnimalTrails(t, a, 0, 0)).toBe(false)
     expect(t.alast.get('a')).toMatchObject({ x: 20, z: 0 })
+  })
+})
+
+describe('sand trails: weather wear (Q438)', () => {
+  it('calm, clear air fades a furrow over shipTrailLife; dust and a storm faster', () => {
+    expect(trailErosion(0)).toBe(1)
+    expect(trailErosion(1)).toBeCloseTo(1 + F.trailErosionDust)
+    expect(trailErosion(0, 1)).toBeGreaterThan(trailErosion(1))
+    expect(F.shipTrailLife).toBeLessThanOrEqual(300) // (Pavel 2026-11-18: he never saw a trail fade at 900 s)
+  })
+  it('a chunk under a storm core is clear within a minute, one outside keeps its furrow', () => {
+    const t = newTrails()
+    stampSegment(t, 10, 10, 40, 10, 2, 1) // chunk 0,0
+    stampSegment(t, 200, 10, 230, 10, 2, 1) // chunk 2,0
+    const storm = (x: number): number => trailErosion(0, x < 96 ? 1 : 0)
+    for (let i = 0; i < 60 * 60; i++) { erodeTrails(t, 1 / 60, storm); advanceTrails(t, 1 / 60) }
+    expect(trailAt(t, 25, 10.2)).toBe(0)
+    expect(trailAt(t, 215, 10.2)).toBeGreaterThan(0.5)
+  })
+  it('erosion 1 changes nothing', () => {
+    const t = newTrails(), u = newTrails()
+    stampSegment(t, 10, 10, 40, 10, 2, 1); stampSegment(u, 10, 10, 40, 10, 2, 1)
+    for (let i = 0; i < 600; i++) { erodeTrails(t, 1 / 60, () => 1); advanceTrails(t, 1 / 60); advanceTrails(u, 1 / 60) }
+    expect(trailAt(t, 25, 10.2)).toBe(trailAt(u, 25, 10.2))
   })
 })

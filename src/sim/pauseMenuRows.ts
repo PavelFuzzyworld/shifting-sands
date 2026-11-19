@@ -2,13 +2,14 @@
 // text measure function (src/ui/kit.ts measure in the game, a fake in tests). Everything is placed inside the row with the text shrunk to fit, so a long label,
 // a long scene name or "50% (click or tap to start)" never spills out of its row. src/ui/pauseMenu.ts draws it. Coordinates are relative to the row's left / top.
 import type { Rect } from './uiKit.ts'
-import type { MenuItem } from './pauseMenu.ts'
+import { isTrackItem, type MenuItem } from './pauseMenu.ts'
 
 /** action = a label only (Reset shows its "Press again" note at the right; Version its copy's name, then the confirm note); toggle = a check box; picker = arrows round the value; level = a picker with a slider (Sound, Rumble). */
 export type RowKind = 'action' | 'toggle' | 'picker' | 'level'
 export function rowKind(item: MenuItem): RowKind {
+  if (isTrackItem(item)) return 'toggle' // a piece's check box (Sound tab)
   switch (item) {
-    case 'resume': case 'worldMap': case 'exit': case 'perfReport': case 'source': case 'channel': case 'reset': return 'action'
+    case 'resume': case 'worldMap': case 'exit': case 'perfReport': case 'source': case 'channel': case 'reset': case 'musicAll': return 'action'
     case 'invert': case 'minimapNorth': case 'tilt': case 'fullscreen': return 'toggle'
     case 'sound': case 'music': case 'strength': return 'level'
     default: return 'picker'

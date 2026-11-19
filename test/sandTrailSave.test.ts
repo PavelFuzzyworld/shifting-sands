@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decodeTrails, encodeTrails, maxTrailsText, restoreTrails, trailsKey, trailsKeyV1 } from '../src/sim/sandTrailSave.ts'
-import { TRAIL_RES, advanceTrails, ageChunk, newTrails, stampSegment, trailAt, type Trails } from '../src/sim/sandTrails.ts'
+import { TRAIL_RES, advanceTrails, ageChunk, erodeTrails, newTrails, stampSegment, trailAt, type Trails } from '../src/sim/sandTrails.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const flat = (value: number): Uint8Array => new Uint8Array(TRAIL_RES * TRAIL_RES).fill(value)
@@ -223,5 +223,32 @@ describe('sand trail save: animal furrows', () => {
     const r = newTrails()
     restoreTrails(r, back)
     expect(trailAt(r, 25, 50.1)).toBeGreaterThan(before * 0.4) // survives, weaker where the 2 x 2 mean thins the thin line
+  })
+})
+
+describe('sand trail save: weather wear (Q438)', () => {
+  it('a reload after a dusty spell matches the trails that were never reloaded', () => {
+    const t = newTrails()
+    putChunk(t, 0, 0, flat(239), 0)
+    for (let i = 0; i < 1200; i++) { erodeTrails(t, 1 / 60, () => 3); advanceTrails(t, 1 / 60) } // 20 s at x3
+    const reloaded = newTrails()
+    restoreTrails(reloaded, decodeTrails(encodeTrails(t)))
+    const at0 = [t.chunks.get('0,0')!.v[0]!, reloaded.chunks.get('0,0')!.v[0]!] // (the save rounds to its 16 levels: compare how much each fades from here)
+    for (const tr of [t, reloaded]) { for (let i = 0; i < 600; i++) { erodeTrails(tr, 1 / 60, () => 3); advanceTrails(tr, 1 / 60) }; ageChunk(tr, tr.chunks.get('0,0')!) }
+    const drop = (tr: Trails, k: number): number => at0[k]! - tr.chunks.get('0,0')!.v[0]!
+    expect(drop(t, 0)).toBeGreaterThan(20) // 10 s at x3 = 30 s of calm wear
+    expect(Math.abs(drop(reloaded, 1) - drop(t, 0))).toBeLessThanOrEqual(1)
+  })
+  it('a save made with a longer trail life still loads (the owed part is clamped)', () => {
+    const life = TUNING.fx.shipTrailLife
+    TUNING.fx.shipTrailLife = 900
+    const t = newTrails()
+    putChunk(t, 0, 0, flat(222), 0)
+    t.time = 3 // 3 s owed: more than one step at 240 s
+    const text = encodeTrails(t)
+    TUNING.fx.shipTrailLife = life
+    const back = decodeTrails(text)
+    expect(back.length).toBe(1)
+    expect(-back[0]!.agedAt).toBeLessThanOrEqual(life / 255 + 1e-9)
   })
 })

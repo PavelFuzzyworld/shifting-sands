@@ -32,17 +32,17 @@ export interface KeyControl {
 const DEBUG_LOCAL = !!import.meta.env?.DEV
 export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
-  { slot: 'l1', label: DEBUG_LOCAL ? 'Debug mode (hold; local runs only)' : 'Not used while sailing', works: true },
-  { slot: 'share', label: DEBUG_LOCAL ? 'World map (like the touchpad press); with L1: debug info' : 'World map (like the touchpad press)', works: true },
-  { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right)', works: true },
-  { slot: 'lstick', label: 'Steer (touchpad press: world map)', works: true },
+  { slot: 'l1', label: DEBUG_LOCAL ? 'Tap: show / hide this panel; hold: debug mode' : 'Tap: show / hide this panel', works: true },
+  { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: debug info' : 'World map (also the touchpad press)', works: true },
+  { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)', works: true },
+  { slot: 'lstick', label: 'Steer', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
-  { slot: 'options', label: 'Pause menu (rumble 0 % = off there)', works: true },
+  { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
   { slot: 'west', label: 'Horn / flare (planned)', works: false },
-  { slot: 'south', label: 'Interact: aboard, home, salvage; hold 2 s: dock / train / shout; hold: engage a pirate', works: true },
+  { slot: 'south', label: 'Interact, hold: 1 s take aboard / bring home / salvage / dig / engage a pirate; 2 s dock / get in line / train / shout', works: true },
   { slot: 'rstick', label: 'Look around (R3: reset camera)', works: true },
 ]
 
@@ -172,7 +172,7 @@ export const reportFooter = (): string => KEY_REPORT_CONTROLS.map((c) => `${c.ke
 
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
-  { slot: 'l1', label: 'Debug mode (held): collision circles', works: true },
+  { slot: 'l1', label: 'Debug mode (held): this panel, collision circles', works: true },
   { slot: 'south', label: 'Freeze / unfreeze time (press)', works: true },
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
@@ -181,6 +181,8 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'share', label: 'Debug info', works: true },
   { slot: 'r1', label: 'Build the next dock nearby', works: true },
   { slot: 'rstick', label: 'Perfect world on / off (R3)', works: true },
+  { slot: 'lstick', label: 'Dust storm: press L3 = one coming, hold 1 s = on top of you', works: true },
+  { slot: 'options', label: 'Pirates leave you alone on / off', works: true },
 ]
 
 /** The pause menu's footer on the keyboard (a pad shows glyphs instead, src/ui/pauseMenu.ts). */
@@ -194,28 +196,29 @@ export const KEY_MENU_CONTROLS: readonly MapControl[] = [
 ]
 export const menuFooter = (): string => KEY_MENU_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
-/** The map screen, as footer hints: `keys` then `label` (generic names, the same for every pad family). */
+/** The map screen, as footer hints: `keys` then `label` (generic names, the same for every pad family). `glyphs` = the pictures the map's footer shows before the label (Q447, like the ship's book): pad slots (`dpad_up` / `dpad_down` = the d-pad with that arm lit) or keyboard glyph ids (src/ui/glyphs.ts). */
 export interface MapControl { keys: string; label: string }
-export const PAD_MAP_CONTROLS: readonly MapControl[] = [
-  { keys: 'Circle / touchpad / Share', label: 'close' },
-  { keys: 'left stick', label: 'move cursor' },
-  { keys: 'right stick', label: 'pan' },
-  { keys: 'D-pad up / down', label: 'zoom' },
-  { keys: 'Cross', label: 'waypoint here (again: remove)' },
-  { keys: 'Square', label: 'clear waypoint' },
-  { keys: 'Triangle', label: 'legend (marks / ground / off)' },
+export interface MapGlyphControl extends MapControl { glyphs: readonly string[] }
+export const PAD_MAP_CONTROLS: readonly MapGlyphControl[] = [
+  { keys: 'Circle / touchpad / Share', label: 'close', glyphs: ['east', 'share'] },
+  { keys: 'left stick', label: 'move cursor', glyphs: ['lstick'] },
+  { keys: 'right stick', label: 'pan', glyphs: ['rstick'] },
+  { keys: 'D-pad up / down', label: 'zoom', glyphs: ['dpad_up', 'dpad_down'] },
+  { keys: 'Cross', label: 'waypoint here (again: remove)', glyphs: ['south'] },
+  { keys: 'Square', label: 'clear waypoint', glyphs: ['west'] },
+  { keys: 'Triangle', label: 'legend (show / hide)', glyphs: ['north'] },
 ]
-export const KEY_MAP_CONTROLS: readonly MapControl[] = [
-  { keys: 'M / Esc / Backspace', label: 'close' },
-  { keys: 'W A S D', label: 'move cursor (or click)' },
-  { keys: 'arrows', label: 'pan' },
-  { keys: '- / =', label: 'zoom' },
-  { keys: 'Enter / Space', label: 'waypoint here (click the cursor again: same; again: remove)' },
-  { keys: 'Delete / X', label: 'clear waypoint' },
-  { keys: 'L', label: 'legend' },
+export const KEY_MAP_CONTROLS: readonly MapGlyphControl[] = [
+  { keys: 'M / Esc / Backspace', label: 'close', glyphs: ['key_m', 'key_esc', 'key_backspace'] },
+  { keys: 'W A S D', label: 'move cursor (or click)', glyphs: ['key_w', 'key_a', 'key_s', 'key_d'] },
+  { keys: 'arrows', label: 'pan', glyphs: ['key_arrows'] },
+  { keys: '- / =', label: 'zoom', glyphs: ['key_minus', 'key_equals'] },
+  { keys: 'Enter / Space', label: 'waypoint here (again: remove)', glyphs: ['key_enter', 'key_space'] },
+  { keys: 'Delete / X', label: 'clear waypoint', glyphs: ['key_delete', 'key_x'] },
+  { keys: 'L', label: 'legend (show / hide)', glyphs: ['key_l'] },
 ]
 /** The map screen's footer in touch mode (no key or pad names). */
-export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close   Legend: what the marks mean\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
+export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close   Legend: show / hide what the marks mean\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
 /** The footer of the map screen (lines joined by a newline: the hints are many, so they are split over two lines). */
 export const mapFooter = (pad: boolean): string => {
   const parts = (pad ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS).map((c) => `${c.keys}: ${c.label}`), half = Math.ceil(parts.length / 2)
@@ -229,8 +232,8 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
   { glyphs: ['mouse_drag'], label: 'Drag with the mouse: orbit the camera', works: true },
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
-  ...(DEBUG_LOCAL ? [{ glyphs: ['key_tilde'], label: 'Debug mode (hold; not in the pause menu; local runs only)', works: true }] : []),
-  { glyphs: ['key_p'], label: 'Pause menu (Q / E: tabs; rumble 0 % = off)', works: true },
+  { glyphs: ['key_tilde'], label: DEBUG_LOCAL ? 'Tap: show / hide this list; hold: debug mode (not in the pause menu)' : 'Tap: show / hide this list', works: true },
+  { glyphs: ['key_p'], label: 'Pause menu, also Esc (Q / E: tabs; Controls tab: rumble 0 % = off)', works: true },
   { glyphs: ['key_m'], label: 'World map (W A S D cursor, L legend)', works: true },
   { glyphs: ['key_c'], label: 'Change music (the next piece)', works: true },
   { glyphs: ['mouse_click'], label: 'Click the speaker (top right, left of the clock): music off / on', works: true },
@@ -238,7 +241,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
   { glyphs: ['key_q'], label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
-  { glyphs: ['key_e'], label: 'Interact: aboard, home, salvage; hold: dock / train / shout / engage a pirate', works: true },
+  { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig / engage a pirate; 2 s dock / get in line / train / shout', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: [], label: 'Spyglass, horn / flare', works: false },
 ]
@@ -254,6 +257,8 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: [], label: 'H: dust live / clear / half / thick (cycles)', works: true },
   { glyphs: [], label: 'K: build the next dock nearby', works: true },
   { glyphs: [], label: 'J: perfect world on / off', works: true },
+  { glyphs: [], label: 'O: pirates leave you alone on / off', works: true },
+  { glyphs: [], label: 'G: dust storm (press: coming; hold 1 s: on top of you)', works: true },
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
@@ -280,8 +285,9 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves); a row with arrows: tap its left part = back, right part = on', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
-  { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: marks, then ground colours, then hidden', short: '', works: true },
+  { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: show / hide (a phone that cannot hold it all steps through its parts first)', short: '', works: true },
   { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
+  { action: 'musicHeld', gesture: 'the speaker button, top right row (the pad holds D-pad right)', label: 'Music off / on (on touch the speaker button does it)', short: '', works: true },
   { action: 'toggleMusic', gesture: 'Speaker button, top right row', label: 'Music off / on (a red speaker without sound waves = off; the pause menu\'s Music row sets the volume)', short: 'Music', target: 'music', works: true },
   { action: 'nextMusic', gesture: 'no button yet (planned: stage 3; the pad has D-pad right, the keyboard C)', label: 'The next piece of music (the playlist moves on by itself at the end of each piece)', short: '', works: false },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
@@ -294,6 +300,8 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Ludicrous speed', short: '', works: false },
   { action: 'buildDock', gesture: 'debug toggle (planned: stage 3)', label: 'Build the next dock of the nearest village (dev)', short: '', works: false },
   { action: 'togglePerfectDocks', gesture: 'debug toggle (planned: stage 3)', label: 'Perfect world (every dock built) on / off (dev)', short: '', works: false },
+  { action: 'debugStorm', gesture: 'debug toggle (planned: stage 3)', label: 'Dust storm: coming / on top of you (dev)', short: '', works: false },
+  { action: 'togglePirates', gesture: 'debug toggle (planned: stage 3)', label: 'Pirates leave you alone on / off (dev)', short: '', works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap a tab = open it; tap a row = select + activate', short: '', works: true },
   { action: 'report', gesture: 'tap Email report / Copy report / Close in the report panel (pause menu row Send performance report, shown once a report is ready)', label: 'Performance report: read it, then email it (a real mailto: link, nothing is sent by the game) or copy it', short: '', works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },

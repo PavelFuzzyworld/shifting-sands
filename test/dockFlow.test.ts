@@ -256,6 +256,20 @@ describe('hub menu helpers and the train offer (Q312)', () => {
     expect(interactOffer(undefined, undefined, undefined, { state: 'side' })).toEqual({ kind: 'train', state: 'side' })
     expect(interactOffer(undefined, undefined, undefined, { state: 'busy' })).toEqual({ kind: 'train', state: 'busy' })
   })
+  it('a find in reach (Q440): offered after the pirates and a usable dock; a find too fast for is shown only when nothing else is', () => {
+    const land = { state: 'ok' as const, count: 1 }, find = { kind: 'dig' as const, state: 'ok' as const }
+    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, undefined, find)).toEqual({ kind: 'dig', state: 'ok' })
+    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, undefined, { kind: 'search', state: 'ok' })).toEqual({ kind: 'search', state: 'ok' })
+    expect(interactOffer('ok', undefined, undefined, undefined, undefined, undefined, find)).toEqual({ kind: 'board', state: 'ok' })
+    expect(interactOffer(undefined, { state: 'ok' }, land, undefined, undefined, undefined, find)).toEqual({ kind: 'dock', state: 'ok' })
+    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, { engage: true }, find)).toEqual({ kind: 'engage', state: 'ok' })
+    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, { wreck: true }, find)).toEqual({ kind: 'wreck', state: 'ok' })
+    expect(interactOffer(undefined, undefined, land, undefined, undefined, undefined, find)).toEqual({ kind: 'dig', state: 'ok' })
+    const slow = { kind: 'dig' as const, state: 'tooFast' as const }
+    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, undefined, slow)).toEqual({ kind: 'dig', state: 'tooFast' })
+    expect(interactOffer(undefined, undefined, land, undefined, undefined, undefined, slow)).toEqual({ kind: 'land', state: 'ok', count: 1 })
+    expect(interactOffer(undefined, undefined, undefined, undefined, { state: 'ok' }, undefined, slow)).toEqual({ kind: 'shout', state: 'ok' })
+  })
 })
 
 describe('TUNING.cine (Pavel, 2026-11-17: a maximum cinematic time that shows just the last seconds)', () => {

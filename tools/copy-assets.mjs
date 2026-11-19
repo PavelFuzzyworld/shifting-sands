@@ -24,7 +24,7 @@ const LOGO_BOARD = ['crown_a', 'shield', 'sword', 'bow', 'campfire', 'flag_trian
 const LOGO_GAME = ['star', 'gear', 'trophy', 'target', 'musicOn']
 // Q433: the UI's picture icons (map, minimap, legend, battle, touch buttons, loading screen) in place of code-drawn shapes. Keep in step with ICON_FILES in
 // src/ui/icons.ts (test/icons.test.ts checks every file is here). Copied to public/assets/ui-icons/.
-const ICON_BOARD = ['structure_house', 'pawn', 'structure_wall', 'structure_tower', 'flag_triangle', 'flag_square', 'direction_n', 'award', 'shield', 'exploding', 'pawns']
+const ICON_BOARD = ['structure_house', 'pawn', 'structure_wall', 'structure_tower', 'flag_triangle', 'flag_square', 'direction_n', 'award', 'shield', 'exploding', 'pawns', 'suit_diamonds']
 const ICON_GAME = ['arrowUp', 'up', 'warning', 'pause', 'audioOn', 'audioOff']
 const ICON_CROSSHAIR = ['crosshair036']
 const ICON_SHOOTER = ['bolt_gold']

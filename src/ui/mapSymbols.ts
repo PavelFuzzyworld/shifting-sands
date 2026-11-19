@@ -10,9 +10,11 @@ import { angleTo, drawIcon } from './icons.ts'
 const col = (c: Rgb, a = 1): Color => new Color(c[0], c[1], c[2], a)
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 const PALE = col(BIOME_RGB[1]!) // the dots are dark: drawn on a pale ground patch so they show on the dark panel
+/** Q449: the world map is drawn on parchment: its edge line and scale bar are dark ink (the legend shows them so). */
+const MAP_INK = new Color(0.3, 0.18, 0.08), MAP_INK_EDGE = new Color(0.3, 0.18, 0.08, 0.7)
 const C = {
   wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
-  outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp),
+  outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp), find: col(MARK_RGB.find),
   flag: col(MARK_RGB.forestFlag), passenger: col(MARK_RGB.trainPassenger), cargo: col(MARK_RGB.trainCargo), railDot: col(MARK_RGB.railDot, 0.7),
   ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), route: new Color(1, 1, 1, 0.7), warn: new Color(MARK_RGB.pirate[0], MARK_RGB.pirate[1], MARK_RGB.pirate[2], 0.34), warnMark: col(MARK_RGB.pirate), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
 }
@@ -87,6 +89,18 @@ export function drawPirateMark(sx: number, sy: number, heading: number, alpha = 
 /** A route where pirates were seen (the world map): a wide translucent red band under the dashes, and a red triangle with an exclamation mark where it is drawn once (the legend's sample). */
 export function drawWarnBand(x0: number, y0: number, x1: number, y1: number, k = 1): void { drawLine(vec2(x0, y0), vec2(x1, y1), 9 * k, C.warn, vec2(), 0, false, true) }
 export function drawWarnMark(sx: number, sy: number, k = 1): void { drawIcon('warning', sx, sy, 24 * k, C.warnMark, { outline: '#000' }) } // (Q433: the Kenney warning icon)
+/** A find in the sand, once seen (Q440): the Kenney diamond icon in gold with a dark outline. */
+export function drawFindMark(sx: number, sy: number, k = 1): void { drawIcon('gem', sx, sy, 22 * k, C.find, { outline: '#000' }) }
+/** A dust storm (legend sample): a small tan blob with a dashed outline and an arrow along its heading (+x). */
+export function drawStormSymbol(sx: number, sy: number, k = 1): void {
+  mini(sx, sy, k, (c) => {
+    const col = rgbHex(MARK_RGB.storm)
+    c.beginPath(); c.ellipse(-3, 0, 9, 7, 0, 0, Math.PI * 2)
+    c.fillStyle = rgbHex(MARK_RGB.storm, 0.25); c.fill()
+    c.setLineDash([3, 2]); c.lineWidth = 2; c.strokeStyle = col; c.stroke(); c.setLineDash([])
+    tradeArrow(c, 6, 0, 1, 0, 5, col)
+  })
+}
 /** The ghost ship's pulsing white glow; `strength` 0..1 (ghostMarkStrength), `now` in seconds. */
 export function drawGhostMark(sx: number, sy: number, now: number, strength = 1, k = 1): void { mini(sx, sy, k, (c) => ghostGlow(c, 0, 0, now, strength)) }
 /** The wind: a small blue arrow along (dx, dz) (north up, so the world vector is the screen direction). */
@@ -107,6 +121,8 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'trader': drawTraderMark(x, y, -Math.PI / 2, k); break
     case 'pirate': drawPirateMark(x, y, -Math.PI / 2, 1, k); break
     case 'pirateRoute': drawWarnBand(x - 14 * k, y, x + 14 * k, y, k); drawRouteSample(x - 14 * k, y, x - 3 * k, y, k); drawRouteSample(x + 3 * k, y, x + 14 * k, y, k); drawWarnMark(x, y - 1 * k, k * 0.8); break
+    case 'storm': drawStormSymbol(x, y, k); break
+    case 'find': drawFindMark(x, y, k); break
     case 'trainPassenger': drawTrainMark(x, y, 0, 'passenger', k); break
     case 'trainCargo': drawTrainMark(x, y, 0, 'cargo', k); break
     case 'railPlan': drawRect(vec2(x, y), vec2(40 * k, 18 * k), PALE, 0, false, true); for (const dx of [-12, 0, 12]) drawRailDot(x + dx * k, y, k); break
@@ -120,8 +136,8 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'cursor': drawCursorMark(x, y, k * 0.75); break
     case 'wind': mini(x, y, k, (c) => windArrow(c, 0, 0, 1, 0, 6)); break
     case 'north': drawNorthArrow(x, y, k * 0.9, false); break
-    case 'edge': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 3, C.edge, vec2(), 0, false, true); break
-    case 'scale': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 5 * k, WHITE, vec2(), 0, false, true); break
+    case 'edge': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 3, MAP_INK_EDGE, vec2(), 0, false, true); break
+    case 'scale': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 5 * k, MAP_INK, vec2(), 0, false, true); break
     case 'marina': break // Q238 draws the icon when houseboats exist (the legend row is hidden until then)
     default: { const never: never = kind; void never }
   }

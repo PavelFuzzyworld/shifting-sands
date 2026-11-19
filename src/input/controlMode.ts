@@ -35,6 +35,8 @@ export type Ctl =
   | 'dust'         // pressed: D-pad down, H (debug only): cycles the dust live / 0 / 0.5 / 1 (Q235)
   | 'buildDock'    // pressed: R1, K (debug only): build the next dock of the nearest village (Q338)
   | 'perfectDocks' // pressed: R3, J (debug only): the perfect world (every dock built) on / off (Q338)
+  | 'peace'        // pressed: Options, O (debug only, so L1 + Options does not pause): pirates leave you alone on / off (Q441)
+  | 'storm'        // held: L3, G (debug only): a press = a dust storm coming, a hold of TUNING.storms.debugHold s = one on top of you (Q439; src/main.ts times it)
   | 'map'          // pressed: touchpad, M (opens the map; closes it again)
   | 'muteMusic'    // pressed: the speaker button (touch top row; desktop: a click on the speaker left of the clock): music off / on (Pavel, 2026-11-18)
   | 'mapAlt'       // pressed: Share / View (Xbox) / Minus (Nintendo): the world map for pads without a touchpad (Q419, 2026-11-18); with L1 held it is debug info
@@ -43,11 +45,12 @@ export type Ctl =
   | 'escape'       // pressed: Esc (Pavel, 2026-11-15): pause in play / debug / the docking scene, resume in the pause menu, close the map, Backspace in the village menu (go to Undock); the report panel reads its own Esc
   | 'controls'     // pressed: C, the touch "?" button (show / hide the controls panel)
   | 'triangle'     // pressed: Triangle (play mode: nothing of its own; since 2026-11-18 Triangle is the pad's 'minimap' key, it changed the music before)
+  | 'musicHold'    // HELD: D-pad right (play mode only): held TUNING.audio.musicHold s = music OFF; a short press = the next piece, or music back ON when it is off (Pavel, 2026-11-18)
   | 'music'        // pressed: D-pad right (play mode only: the next piece of music; Pavel, 2026-11-18. With L1 held D-pad right steps the scene)
   | 'circle'       // pressed: Circle (the pause menu: resume / cancel a pending Reset everything or Version confirm)
   | 'northUp'      // pressed: Z (minimap north up / heading up; play mode only; the pad has the pause-menu row only since Q346)
   | 'waypoint'     // pressed: Cross, Enter, Space, the touch WP button (the map screen only: set a waypoint at the cursor, or remove the one under it)
-  | 'legend'        // pressed: Triangle, L, the touch LEGEND button (the map screen only: cycles the legend off -> marks -> ground colours)
+  | 'legend'        // pressed: Triangle, L, the touch LEGEND button (the map screen only: shows / hides the legend)
   | 'waypointClear' // pressed: Square, Delete / X (the map screen only: clear the waypoint)
   | 'lanterns'     // pressed: D-pad left, N (the ship's lanterns auto -> on -> off; play mode only: with L1 held D-pad left steps the scene)
   | 'minimap'      // pressed: Triangle, V, a tap on the touch minimap (the minimap's range near -> mid -> far -> off; play mode only; Triangle since 2026-11-18)
@@ -97,12 +100,14 @@ export interface Actions {
   placeWaypoint: boolean
   /** Map screen: clear the waypoint (Square / Delete). */
   clearWaypoint: boolean
-  /** Map screen: cycle the legend off -> marks -> ground colours (Triangle / L / the touch LEGEND button; Q299). */
+  /** Map screen: show / hide the legend (Triangle / L / the touch LEGEND button; Q299). */
   cycleLegend: boolean
   /** Cycle the ship's lanterns auto -> on -> off (D-pad left / N; play mode only). */
   cycleLanterns: boolean
   /** The next piece of music (D-pad right; play mode only, not with L1: that steps the scene). The keyboard's C does it through toggleControls (src/main.ts). Pavel, 2026-11-18: moved off Triangle. */
   nextMusic: boolean
+  /** D-pad right held (play mode only): src/main.ts times it: a hold turns the music off, a short press is the next piece / music on (Pavel, 2026-11-18). */
+  musicHeld: boolean
   /** Music off / on (the speaker button: a touch tap or a mouse click; play, debug and the village menu). Pavel, 2026-11-18: "a very visible/easy to use ui button to mute the music". */
   toggleMusic: boolean
   /** Cycle the minimap near -> mid -> far -> off (Triangle / V; play mode only; the touch tap on the minimap steps near -> mid -> far). */
@@ -125,6 +130,10 @@ export interface Actions {
   cycleBurn: boolean
   /** Cycle the dust live / 0 / 0.5 / 1 (D-pad down / H, debug mode only; Q235). */
   cycleDust: boolean
+  /** Q439 debug: the dust storm key (L1 + L3, ` + G) is held; src/main.ts times a press (one coming) against a hold (one on top of you). */
+  debugStorm: boolean
+  /** Q441 debug: pirates leave the player alone on / off (L1 + Options, ` + O). */
+  togglePirates: boolean
   /** Build the next dock of the nearest village (R1 / K, debug mode only; Q338 dev route until tasks build them). */
   buildDock: boolean
   /** The perfect world (every dock built) on / off (R3 / J, debug mode only; Q338). */
@@ -163,10 +172,12 @@ export const PAD_BUTTON = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, 
 export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }>>; pressed: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }>> } = {
   held: {
     debug: { pad: 'l1', keys: ['Backquote'] },
+    musicHold: { pad: 'dpadRight', keys: [] },
     boost2: { pad: 'triangle', keys: ['KeyL'] },
     interactHold: { pad: 'cross', keys: ['KeyE', 'Enter'] },
     scrubBack: { pad: 'square', keys: ['Comma'] },
     scrubFwd: { pad: 'circle', keys: ['Period'] },
+    storm: { pad: 'l3', keys: ['KeyG'] },
   },
   pressed: {
     sceneBack: { pad: 'dpadLeft', keys: ['BracketLeft'] },
@@ -175,6 +186,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     info: { pad: 'share', keys: ['KeyI'] },
     burn: { pad: 'dpadUp', keys: ['KeyU'] },
     dust: { pad: 'dpadDown', keys: ['KeyH'] },
+    peace: { pad: 'options', keys: ['KeyO'] },
     buildDock: { pad: 'r1', keys: ['KeyK'] },
     perfectDocks: { pad: 'r3', keys: ['KeyJ'] },
     map: { pad: 'touchpad', keys: ['KeyM'] },
@@ -212,7 +224,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, toggleMusic: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false }, battle: { part: 0, action: 0, select: false, back: false, skip: false } }
+  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, toggleMusic: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false }, battle: { part: 0, action: 0, select: false, back: false, skip: false } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
@@ -245,11 +257,12 @@ export function decide(f: Frame): Actions {
     cycleLegend: false,
     cycleLanterns: !debug && p('lanterns'),
     nextMusic: !debug && p('music'),
+    musicHeld: !debug && h('musicHold'),
     toggleMusic: p('muteMusic'),
     cycleMinimap: !debug && p('minimap'),
     openMap: p('map') || (!debug && p('mapAlt')),
     closeMap: false,
-    togglePause: p('pause') || p('escape'),
+    togglePause: (!debug && p('pause')) || p('escape'), // (L1 + Options is the pirates' debug switch, Q441; Esc still pauses)
     toggleControls: p('controls'), // (Triangle: unbound in play since 2026-11-18, the music moved to D-pad right)
     resetCamera: !debug && p('resetCamera'),
     interact: !debug && p('interact'),
@@ -259,6 +272,8 @@ export function decide(f: Frame): Actions {
     toggleInfo: debug && p('info'),
     cycleBurn: debug && p('burn'),
     cycleDust: debug && p('dust'),
+    debugStorm: debug && h('storm'),
+    togglePirates: debug && p('peace'),
     buildDock: debug && p('buildDock'),
     togglePerfectDocks: debug && p('perfectDocks'),
     toggleFreeze: debug && p('freeze'),

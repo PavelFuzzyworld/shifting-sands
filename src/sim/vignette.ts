@@ -7,7 +7,7 @@
 // BACK seconds, the caption is the last line whose time has come. A scene never moves the ship: it only frames what the action does anyway (the walk, the landing).
 
 import { TUNING } from './tuning.ts'
-export type VignetteKind = 'board' | 'home' | 'shout' | 'timber'
+export type VignetteKind = 'board' | 'home' | 'shout' | 'timber' | 'dig' | 'search'
 export interface VigLine { at: number; text: string }
 export interface Vignette {
   kind: VignetteKind

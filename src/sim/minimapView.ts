@@ -42,7 +42,13 @@ export interface MinimapRect { cx: number; cy: number; r: number }
 export const desktopMinimapRect = (W: number, H: number, debug = false): MinimapRect => hudLayout(W, H, { debug }).minimap
 
 /** Q275: the position readout's two lines: where the ship is (whole metres, x east and z south as in the world map) and the seed, e.g. `x -194  z 164` and `seed 32`. */
-export const positionLines = (x: number, z: number, seed: number): [string, string] => [`x ${Math.round(x)}  z ${Math.round(z)}`, `seed ${seed}`]
+/** A place as the player reads it (Pavel, 2026-11-18: "rename x/z ... more colloquial ... only positive numbers"): metres EAST and NORTH of the world's south-west corner,
+ *  so both run 0 .. world size and grow the way the map reads (east = right, north = up; world z grows southward). "E 1150  N 820". */
+export function placeText(x: number, z: number): string {
+  const half = TUNING.world.size / 2, e = Math.max(0, Math.round(x + half)), n = Math.max(0, Math.round(half - z))
+  return `E ${e}  N ${n}`
+}
+export const positionLines = (x: number, z: number, seed: number): [string, string] => [placeText(x, z), `seed ${seed}`]
 
 /** What the cached snapshot was drawn for. */
 export interface SnapshotKey { range: number; fog: number; found: number; x: number; z: number; t: number }

@@ -11,12 +11,14 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   route: 'Trade route (both villages found)',
   trader: 'Trade ship',
   pirate: 'Pirate ship in sight (it fades when you lose sight of it)',
+  storm: 'Dust storm (only while in sight)',
   pirateRoute: 'Route where pirates were seen',
   trainPassenger: 'Passenger train',
   trainCargo: 'Cargo train',
   railPlan: 'Where a train is going (its schedule)',
   outcrop: 'Rock village',
   lighthouse: 'Lighthouse',
+  find: 'Find in the sand (once seen)',
   forestPost: 'Forest post',
   herd: 'Herd: cows or deer',
   cat: 'Big cats',
@@ -44,5 +46,13 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   islandMesa: 'Island: mesa',
 }
 
-/** The toast when the legend key (Triangle / L / the LEGEND button) switches page. */
-export const LEGEND_TOAST: Record<'marks' | 'ground' | 'off', string> = { marks: 'Legend: marks', ground: 'Legend: ground colours', off: 'Legend hidden' }
+/** The ground colours' short names, written beside a swatch in the legend's compact block (the full wording above is the entry's label). */
+export const GROUND_SHORT: Record<GroundKind, string> = {
+  fog: 'Unexplored', dunes: 'Dunes', flats: 'Flats', badlands: 'Badlands', green: 'Green land', rim: 'Mountains', rift: 'Rift', outcropGround: 'Rock village', forest: 'Forest',
+  islandGreen: 'Isle: grass', islandWooded: 'Isle: wooded', islandRock: 'Isle: rock', islandSpires: 'Isle: spires', islandMesa: 'Isle: mesa',
+}
+/** The legend heading and the ground block's sub-heading (the legend shows the marks and the ground colours together). */
+export const LEGEND_HEADING = { title: 'Legend', ground: 'Ground colours' } as const
+
+/** The toast when the legend key (Triangle / L / the LEGEND button) shows or hides it. */
+export const LEGEND_TOAST: Record<'on' | 'off', string> = { on: 'Legend shown', off: 'Legend hidden' }

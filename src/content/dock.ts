@@ -20,7 +20,9 @@ export const DOCK_TEXT: Record<DockTextId, string> = {
 
 /** The text of `id` with `{village}` / `{n}` / `{count}` filled (a missing village drops " at {village}"). */
 /** The words on the touch interact button (one button, six labels (SHOUT: Q343; LINE: Q365); Q304 placeholders like the rest): by what Interact would do. */
-export const TOUCH_LABEL = { board: 'Aboard', dock: 'Dock', land: 'Home', train: 'Train', shout: 'Shout', line: 'Line', engage: 'Engage', wreck: 'Salvage' } as const
+export const TOUCH_LABEL = { board: 'Aboard', dock: 'Dock', land: 'Home', train: 'Train', shout: 'Shout', line: 'Line', engage: 'Engage', wreck: 'Salvage', dig: 'Dig', search: 'Search' } as const
+/** Pavel, 2026-11-18: the out-sailing actions take a 1 s hold: their HUD prompt reads "Hold to <action>". */
+export const holdTo = (action: string): string => `Hold to ${action.charAt(0).toLowerCase()}${action.slice(1)}`
 export const touchLabel = (kind: keyof typeof TOUCH_LABEL | undefined): string => TOUCH_LABEL[kind ?? 'board']
 
 export function dockText(id: DockTextId, v: { village?: string; n?: number; count?: number } = {}): string {

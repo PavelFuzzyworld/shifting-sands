@@ -1,4 +1,4 @@
-// Long-lasting sand trails (Q285): every moving vessel presses a furrow into the sand that takes days of play time to fade.
+// Sand trails (Q285; Q438 faster + weather): every moving vessel presses a furrow into the sand that fades over TUNING.fx.shipTrailLife play seconds in calm air, faster in dust and storms.
 // One 256 x 256 byte grid (0.375 m per pixel) per terrain chunk, laid down only where a vessel went; pure, the view (src/render/sandTrails.ts) puts it on the ground.
 import { TUNING } from './tuning.ts'
 import { HULL_HALF_WIDTH, wakeStrength } from './shipFx.ts'
@@ -48,6 +48,22 @@ export function resetTrails(t: Trails): void {
 }
 
 export const advanceTrails = (t: Trails, dt: number): void => { if (dt > 0) t.time += dt }
+
+/** How fast furrows fade where the air is like this (Q438): 1 in calm, clear air; more in dust (`trailErosionDust` x the dust 0..1) and much more inside a dust storm
+ *  (`trailErosionStorm` x the storm's strength 0..1 there, Q439). A furrow lasts shipTrailLife / erosion play seconds. */
+export const trailErosion = (dust: number, storm = 0): number =>
+  1 + TUNING.fx.trailErosionDust * Math.max(0, Math.min(1, dust)) + TUNING.fx.trailErosionStorm * Math.max(0, Math.min(1, storm))
+
+/** Weather wear (Q438): each chunk fades `erosion(centre x, z)` times as fast as calm air for these `dt` play seconds. It moves the chunk's fading
+ *  clock back by dt x (erosion - 1), so the lazy fading (ageChunk), trailAt and the save (which stores the owed part of the next step) all follow
+ *  without knowing about weather. Call once per tick next to paintTrails, with the same dt. */
+export function erodeTrails(t: Trails, dt: number, erosion: (x: number, z: number) => number): void {
+  if (!(dt > 0)) return
+  for (const c of t.chunks.values()) {
+    const e = erosion((c.cx + 0.5) * TRAIL_CHUNK, (c.cz + 0.5) * TRAIL_CHUNK)
+    if (e > 1) c.agedAt -= dt * (e - 1)
+  }
+}
 
 /** Apply the fading owed so far: whole units off every pixel; removes the chunk when nothing is left. */
 export function ageChunk(t: Trails, c: TrailChunk): void {

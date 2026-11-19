@@ -20,6 +20,8 @@ import { TUNING } from './sim/tuning.ts'
 import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './sim/logos.ts'
 import { decodeVessel, encodeVessel, vesselKey, type Vessel } from './sim/vessel.ts'
 import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
+import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
+import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
 import { battleKey, decodeFight, encodeFight, type SavedFight } from './sim/encounter.ts'
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
@@ -476,6 +478,26 @@ export function savePirates(seed: number, st: Pirates): boolean {
 }
 export function clearPirates(seed: number): boolean {
   try { localStorage.removeItem(piratesKey(seed)); return true } catch { return false }
+}
+/** Q439: the dust storms of a world seed (src/sim/storms.ts). Undefined when nothing (or junk) is saved. */
+export function loadStorms(seed: number): Storms | undefined {
+  try { return decodeStorms(localStorage.getItem(stormsKey(seed))) } catch { return undefined }
+}
+export function saveStorms(seed: number, st: Storms): boolean {
+  try { localStorage.setItem(stormsKey(seed), encodeStorms(st)); return true } catch { return false }
+}
+export function clearStorms(seed: number): boolean {
+  try { localStorage.removeItem(stormsKey(seed)); return true } catch { return false }
+}
+/** Q440: the finds taken and the ones storms uncovered (src/sim/finds.ts). Empty when nothing is saved. */
+export function loadFinds(seed: number): FindsState {
+  try { return decodeFinds(localStorage.getItem(findsKey(seed))) } catch { return emptyFinds() }
+}
+export function saveFinds(seed: number, st: FindsState): boolean {
+  try { localStorage.setItem(findsKey(seed), encodeFinds(st)); return true } catch { return false }
+}
+export function clearFinds(seed: number): boolean {
+  try { localStorage.removeItem(findsKey(seed)); return true } catch { return false }
 }
 export function loadFight(seed: number, limit: number): SavedFight | undefined {
   try { return decodeFight(localStorage.getItem(battleKey(seed)), limit) } catch { return undefined }

@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { BIOMES } from '../src/sim/biomes.ts'
 import { ISLAND_RGB, BIOME_RGB, FOG_RGB, ROCK_RGB, RIFT_RGB, OUTCROP_RGB, FOREST_RGB } from '../src/sim/mapView.ts'
-import { LEGEND, MAP_ARG_KINDS, MINIMAP_ARG_KINDS, MARK_RGB, LEGEND_MAX_SHARE, legendLayout, legendPanel, legendRows, legendTop, nextLegendPage, nextLegendStep, parseLegendPage, parseLegendSetting, resolveLegend, rgbHex, type GroundKind, type MarkKind } from '../src/sim/mapLegend.ts'
+import { LEGEND, MAP_ARG_KINDS, MINIMAP_ARG_KINDS, MARK_RGB, LEGEND_MAX_SHARE, LEGEND_MAX_SHARE_SHORT, legendLayout, legendPanel, legendRows, legendTop, legendLabels, nextLegendPage, nextLegendStep, parseLegendSetting, resolveLegend, rgbHex, type GroundKind, type MarkKind } from '../src/sim/mapLegend.ts'
 import { touchLayout } from '../src/input/touch.ts'
 
 // Every kind, listed once here; the `satisfies` makes a missing or extra kind a compile error.
-const MARKS = ['ship', 'village', 'villageCount', 'aboard', 'stranded', 'route', 'trader', 'pirate', 'pirateRoute', 'trainPassenger', 'trainCargo', 'railPlan', 'outcrop', 'lighthouse', 'forestPost', 'herd', 'cat', 'ghost', 'waypoint', 'cursor', 'wind', 'north', 'edge', 'scale', 'marina'] as const satisfies readonly MarkKind[]
+const MARKS = ['ship', 'village', 'villageCount', 'aboard', 'stranded', 'route', 'trader', 'pirate', 'pirateRoute', 'storm', 'find', 'trainPassenger', 'trainCargo', 'railPlan', 'outcrop', 'lighthouse', 'forestPost', 'herd', 'cat', 'ghost', 'waypoint', 'cursor', 'wind', 'north', 'edge', 'scale', 'marina'] as const satisfies readonly MarkKind[]
 const GROUNDS = ['fog', 'dunes', 'flats', 'badlands', 'green', 'rim', 'rift', 'outcropGround', 'forest', 'islandGreen', 'islandWooded', 'islandRock', 'islandSpires', 'islandMesa'] as const satisfies readonly GroundKind[]
 const OPTS = { wind: false, trainPlan: false }
 const all = { wind: true, trainPlan: true }
@@ -21,24 +21,30 @@ describe('legend data', () => {
   })
   it('only the marina is planned, and it is hidden', () => {
     expect(LEGEND.filter((e) => e.planned).map((e) => e.id)).toEqual(['marina'])
-    for (const p of ['marks', 'ground'] as const) expect(legendRows(p, all).some((e) => e.id === 'marina')).toBe(false)
+    expect(legendRows('on', all).some((e) => e.id === 'marina')).toBe(false)
   })
   it('the wind and train-plan rows depend on their options; off has no rows', () => {
-    const ids = (o: typeof OPTS): string[] => legendRows('marks', o).map((e) => e.id)
+    const ids = (o: typeof OPTS): string[] => legendRows('on', o).map((e) => e.id)
     expect(ids(OPTS)).not.toContain('wind'); expect(ids(OPTS)).not.toContain('railPlan')
     expect(ids({ wind: true, trainPlan: false })).toContain('wind'); expect(ids({ wind: true, trainPlan: false })).not.toContain('railPlan')
     expect(ids({ wind: false, trainPlan: true })).toContain('railPlan')
     expect(legendRows('off', all)).toEqual([])
   })
-  it('cycles off -> marks -> ground -> off and parses junk to marks', () => {
-    expect(nextLegendPage('off')).toBe('marks'); expect(nextLegendPage('marks')).toBe('ground'); expect(nextLegendPage('ground')).toBe('off')
-    expect(parseLegendPage('ground')).toBe('ground'); expect(parseLegendPage('off')).toBe('off')
-    for (const v of [undefined, null, 3, 'x', {}]) expect(parseLegendPage(v)).toBe('marks')
+  it('the legend rows are the marks then the ground colours, together (2026-11-18)', () => {
+    const rows = legendRows('on', all), firstGround = rows.findIndex((e) => e.page === 'ground')
+    expect(firstGround).toBeGreaterThan(0)
+    expect(rows.slice(0, firstGround).every((e) => e.page === 'marks') && rows.slice(firstGround).every((e) => e.page === 'ground')).toBe(true)
+    expect(rows.slice(firstGround).map((e) => e.id)).toEqual([...GROUNDS])
+    for (const e of rows.slice(firstGround)) expect(e.short && e.short.length <= 13, e.id).toBeTruthy()
   })
-  it('the default is auto: hidden on a touch device, marks on desktop / pad; a saved choice is kept on both; junk parses to auto', () => {
-    expect(resolveLegend('auto', true)).toBe('off'); expect(resolveLegend('auto', false)).toBe('marks')
-    for (const p of ['off', 'marks', 'ground'] as const) for (const t of [true, false]) expect(resolveLegend(p, t)).toBe(p)
-    expect(parseLegendSetting('auto')).toBe('auto'); expect(parseLegendSetting('ground')).toBe('ground')
+  it('the legend key toggles shown <-> hidden', () => {
+    expect(nextLegendPage('off')).toBe('on'); expect(nextLegendPage('on')).toBe('off')
+  })
+  it('the default is auto: hidden on a touch device, shown on desktop / pad; a saved choice is kept on both; junk parses to auto; the OLD saved pages marks / ground decode to on', () => {
+    expect(resolveLegend('auto', true)).toBe('off'); expect(resolveLegend('auto', false)).toBe('on')
+    for (const p of ['off', 'on'] as const) for (const t of [true, false]) expect(resolveLegend(p, t)).toBe(p)
+    expect(parseLegendSetting('auto')).toBe('auto'); expect(parseLegendSetting('on')).toBe('on'); expect(parseLegendSetting('off')).toBe('off')
+    expect(parseLegendSetting('marks')).toBe('on'); expect(parseLegendSetting('ground')).toBe('on')
     for (const v of [undefined, null, 3, 'x', {}]) expect(parseLegendSetting(v)).toBe('auto')
   })
   it('every biome and island ground has a ground row whose colour IS the map exports (same reference)', () => {
@@ -89,45 +95,59 @@ describe('both maps show the same marks (2026-11-15, Pavel asked)', () => {
   })
 })
 
-describe('legend layout (a sidebar since Q370)', () => {
-  const sizes: [number, number][] = [[1920, 1080], [1280, 720], [800, 330], [844, 390], [667, 375], [568, 320], [390, 844]]
+describe('legend layout (marks and ground colours together, 2026-11-18)', () => {
+  const sizes: [number, number][] = [[1920, 1080], [1280, 720], [1024, 600], [800, 330], [844, 390], [667, 375], [568, 320], [390, 844]]
+  const layoutAt = (w: number, h: number) => {
+    const touch = h < 500, rows = legendRows('on', all), lb = legendLabels(rows)
+    const top = legendTop(touch ? touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose : undefined)
+    return { rows, touch, top, L: legendLayout(w, h, lb.marks, lb.grounds, top) }
+  }
   for (const [w, h] of sizes)
-    for (const page of ['marks', 'ground'] as const)
-      it(`fits at ${w}x${h}, ${page}`, () => {
-        const n = legendRows(page, all).length, touch = h < 500
-        const top = legendTop(touch ? touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose : undefined)
-        const L = legendLayout(w, h, legendRows(page, all).map((e) => e.label), top)
-        expect(L.parts.flat().map((r) => r.i)).toEqual([...Array(n).keys()]) // (every row once, in order)
-        expect(L.rect.w).toBeLessThanOrEqual(w * LEGEND_MAX_SHARE + 0.5) // (the map keeps at least half the screen)
-        expect(L.rect.x + L.rect.w).toBeLessThanOrEqual(w)
-        expect(L.rect.y + L.rect.h).toBeLessThanOrEqual(h - (touch ? 40 : 90))
-        if (w >= 1280) expect(L.parts.length, 'a desktop screen shows a whole page at once').toBe(1)
-        for (const part of L.parts) {
-          const sorted = [...part].sort((p, q) => p.col - q.col || p.y - q.y)
-          sorted.forEach((r, j) => {
-            const y = L.rect.y + L.header + r.y, x = L.rect.x + 8 + r.col * L.colW
-            expect(y + r.h).toBeLessThanOrEqual(L.rect.y + L.rect.h - L.foot); expect(x + L.colW).toBeLessThanOrEqual(L.rect.x + L.rect.w)
-            const prev = sorted[j - 1]
-            if (prev && prev.col === r.col) expect(r.y, 'rows do not overlap').toBeGreaterThanOrEqual(prev.y + prev.h)
-          })
-        }
-        if (touch) {
-          const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1)
-          for (const r of [t.mapClose, t.waypoint, t.legend]) expect(r.y + r.h <= L.rect.y || r.x + r.w <= L.rect.x || r.x >= L.rect.x + L.rect.w, `${w}x${h}`).toBe(true)
-        }
-      })
+    it(`fits at ${w}x${h}`, () => {
+      const { rows, touch, L } = layoutAt(w, h), n = rows.length
+      expect(L.parts.flat().map((r) => r.i).sort((a, b) => a - b)).toEqual([...Array(n).keys()]) // (every row once)
+      expect(L.rect.w).toBeLessThanOrEqual(w * (touch ? LEGEND_MAX_SHARE_SHORT : LEGEND_MAX_SHARE) + 0.5) // (the map keeps the rest)
+      expect(L.rect.x + L.rect.w).toBeLessThanOrEqual(w)
+      expect(L.rect.y + L.rect.h).toBeLessThanOrEqual(h - (touch ? 40 : 90))
+      if (!touch) expect(L.parts.length, 'a desktop screen shows the whole legend at once, no pages').toBe(1)
+      for (const part of L.parts) {
+        const sorted = [...part].sort((p, q) => p.col - q.col || p.y - q.y)
+        sorted.forEach((r, j) => {
+          const y = L.rect.y + L.header + r.y, x = L.rect.x + 8 + r.x
+          expect(y + r.h).toBeLessThanOrEqual(L.rect.y + L.rect.h - L.foot); expect(x + r.w).toBeLessThanOrEqual(L.rect.x + L.rect.w + 0.5)
+          const prev = sorted[j - 1]
+          if (prev && prev.col === r.col && !!prev.g === !!r.g) expect(r.y, 'rows do not overlap').toBeGreaterThanOrEqual(prev.y + prev.h - 0.01)
+        })
+      }
+      if (touch) {
+        const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1)
+        for (const r of [t.mapClose, t.waypoint, t.legend]) expect(r.y + r.h <= L.rect.y || r.x + r.w <= L.rect.x || r.x >= L.rect.x + L.rect.w, `${w}x${h}`).toBe(true)
+      }
+    })
+  it('the desktop legend (1280x720, 1024x600) holds the marks AND the ground colours on one page: the ground colours are a compact swatch block under the marks', () => {
+    for (const [w, h] of [[1280, 720], [1024, 600]] as const) {
+      const { rows, L } = layoutAt(w, h), first = rows.findIndex((e) => e.page === 'ground')
+      expect(L.parts.length).toBe(1)
+      const slots = L.parts[0]!, grid = slots.filter((s) => s.g)
+      expect(slots.length).toBe(rows.length); expect(grid.map((s) => s.i)).toEqual(rows.map((_, i) => i).slice(first))
+      expect(L.groundHead).toBeDefined()
+      const marksBottom = Math.max(...slots.filter((s) => !s.g).map((s) => s.y + s.h))
+      expect(Math.min(...grid.map((s) => s.y))).toBeGreaterThanOrEqual(marksBottom) // (the swatch block sits under the marks)
+      expect(L.textSize).toBeGreaterThanOrEqual(11)
+    }
+  })
   it('legendTop sits below the X button when there is one', () => { expect(legendTop({ x: 0, y: 12, w: 56, h: 56 })).toBe(80); expect(legendTop()).toBe(16) })
-  it('the parts of a split page cover every row once, in order', () => {
-    const opts = { wind: true, trainPlan: true }, rows = legendRows('marks', opts)
-    const P0 = legendPanel(800, 330, 'marks', 0, opts, touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose)
-    expect(P0.parts).toBeGreaterThan(1) // (a phone splits the marks page)
-    const seen = Array.from({ length: P0.parts }, (_, p) => legendPanel(800, 330, 'marks', p, opts, touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose).slots.map((sl) => sl.i)).flat()
+  it('a phone that cannot hold it all splits it into parts (marks, then ground colours) covering every row once, in order', () => {
+    const opts = { wind: true, trainPlan: true }, rows = legendRows('on', opts), close = touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1).mapClose
+    const P0 = legendPanel(800, 330, 'on', 0, opts, close)
+    expect(P0.parts).toBeGreaterThan(1)
+    const seen = Array.from({ length: P0.parts }, (_, p) => legendPanel(800, 330, 'on', p, opts, close).slots.map((sl) => sl.i)).flat()
     expect(seen).toEqual(rows.map((_, i) => i))
   })
-  it('the legend key steps through the parts, then the next page', () => {
-    expect(nextLegendStep('marks', 0, 2)).toEqual({ page: 'marks', part: 1 })
-    expect(nextLegendStep('marks', 1, 2)).toEqual({ page: 'ground', part: 0 })
-    expect(nextLegendStep('ground', 0, 1)).toEqual({ page: 'off', part: 0 })
-    expect(nextLegendStep('off', 0, 0)).toEqual({ page: 'marks', part: 0 })
+  it('the legend key steps through the parts of a phone legend, then hides it; a one-page legend just toggles', () => {
+    expect(nextLegendStep('on', 0, 2)).toEqual({ page: 'on', part: 1 })
+    expect(nextLegendStep('on', 1, 2)).toEqual({ page: 'off', part: 0 })
+    expect(nextLegendStep('on', 0, 1)).toEqual({ page: 'off', part: 0 })
+    expect(nextLegendStep('off', 0, 0)).toEqual({ page: 'on', part: 0 })
   })
 })

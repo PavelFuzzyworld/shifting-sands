@@ -102,6 +102,11 @@ describe('the pirate scenes (Q376 slice 2)', () => {
     const d0 = Math.hypot(p.x - me.x, p.z - me.z), clear = [10, 20, 30, 40, 50, 60, 70, 80, 90, 110].some((d) => { const q = { x: me.x + (p.x - me.x) * (d / d0), z: me.z + (p.z - me.z) * (d / d0) }; return canSee(ground(sc.seed), q, p, 0) })
     expect(clear).toBe(true) // (some way along the lane it is in sight)
   })
+  it('the storm and find scenes (Q439, Q440) are declared: storm-coming, storm-inside, storm-after, find-chest, find-wreck', () => {
+    expect(SCENES.filter((s) => s.storm).map((s) => [s.name, s.storm!.at])).toEqual([['storm-coming', 'coming'], ['storm-inside', 'inside']])
+    expect(SCENES.filter((s) => s.finds).map((s) => [s.name, s.finds])).toEqual([['storm-after', 'after'], ['find-chest', 'chest'], ['find-wreck', 'wreck']])
+    for (const n of ['storm-coming', 'storm-inside', 'storm-after', 'find-chest', 'find-wreck']) expect(scene(n)).toMatchObject({ seed: 1, world: true, props: true, dust: 0 })
+  })
   it('only these scenes have pirates; free sailing has its own', () => {
     expect(SCENES.filter((s) => s.pirates).map((s) => s.name)).toEqual(['battle-approach', 'pirate-sight'])
   })

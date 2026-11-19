@@ -4,17 +4,25 @@
 // thousand rect fills at most (only the visible explored cells are drawn). The state and maths live in src/sim.
 import type { TileInfo } from 'littlejsengine'
 import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, mainContext, vec2 } from 'littlejsengine'
-import { FOG_RGB, cellColors, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
+import { cellColors, exploredFade, scaleOf, worldToMap, type MapView } from '../sim/mapView.ts'
+import type { MapLayout, Rect } from '../sim/mapLayout.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
-import { legendLayout, legendPanel, legendRows, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
-import { drawAboardMark, drawAnimalMark, drawCursorMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
+import { LEGEND_HEADING } from '../content/legend.ts'
+import { MARK_RGB, rgbHex, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
+import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
+import { tradeArrow } from './minimap.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { mapIconScale, type SizeClass } from '../sim/villageSpec.ts'
-import { TOUCH_MAP_FOOTER, mapFooter } from '../input/bindings.ts'
+import { KEY_MAP_CONTROLS, PAD_MAP_CONTROLS, TOUCH_MAP_FOOTER, type MapGlyphControl, type PadSlot } from '../input/bindings.ts'
+import type { PadFamily } from '../input/padLayouts.ts'
+import { drawGlyph } from './controlsOverlay.ts'
+import { dpadGlyphId, padGlyphId } from './glyphs.ts'
+import { THEMES, drawInset, drawPanel, drawUiText, measure } from './kit.ts'
 import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
 import type { Waypoint } from '../sim/waypoint.ts'
 
+const CSS_STORM = rgbHex(MARK_RGB.storm), CSS_STORM_FILL = rgbHex(MARK_RGB.storm, 0.18)
 /** `rescue` (Q280): how many of the people the village lost are home (`home` of `lost`; the label then reads `Name 1/2`) and whether one of its travellers is aboard the player's ship (`aboard`: a small person mark by the house). */
 export interface MapVillage { name: string; cx: number; cz: number; /** Size class (Q300): the house icon grows with it. */ size?: SizeClass; known: boolean; rescue?: { home: number; lost: number; aboard: boolean }; /** Q366: the village's logo (icon tile + tint), drawn on a sail-coloured disc left of the house. */ logo?: { tile: TileInfo; color: Color } }
 /** A trade route to dot on the map (only given once both its villages are found): dashes in world metres, [ax, az, bx, bz]. */
@@ -22,12 +30,20 @@ export interface MapRoute { dashes: readonly (readonly [number, number, number, 
 export interface MapShip { x: number; z: number; heading: number }
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0), LOGO_DISC = new Color(0.94, 0.9, 0.82)
-const FOG = new Color(FOG_RGB[0], FOG_RGB[1], FOG_RGB[2])
+const INK = THEMES.rpg.inkInset, PAPER = new Color(0.96, 0.9, 0.76) // Q449: the ink of the parchment (dark brown, like handwriting) and its paper's colour (the text halo)
+let fadeFor: { ex: Explored; count: number; a: Uint8Array } | undefined
+/** How strongly each explored cell is inked (src/sim/mapView.ts exploredFade), rebuilt only when the explored set changes. */
+const fadeOf = (ex: Explored, count: number): Uint8Array => {
+  if (!fadeFor || fadeFor.ex !== ex || fadeFor.count !== count) fadeFor = { ex, count, a: exploredFade(ex.bits, ex.n, fadeFor?.ex.n === ex.n ? fadeFor.a : undefined) }
+  return fadeFor.a
+}
 
 // NOTE: keep every field of MapArgs (and MinimapArgs in minimap.ts) on its own line: test/mapLegend.test.ts reads the field names from the source text and checks each against MAP_ARG_KINDS (src/sim/mapLegend.ts).
 export interface MapArgs {
   w: number
   h: number
+  /** Q449: where the parchment, the map rectangle, the legend and the footer sit (src/sim/mapLayout.ts). */
+  layout: MapLayout
   view: MapView
   seed: number
   dunesOnly: boolean
@@ -55,6 +71,10 @@ export interface MapArgs {
   traders?: readonly { x: number; z: number; heading: number }[]
   /** Pirate ships in sight now or just lost from sight (Q376 slice 2): red arrows, fading out. */
   pirates?: readonly { x: number; z: number; heading: number; alpha: number }[]
+  /** Q439: dust storms IN SIGHT only (the caller drops the rest, they vanish at once): centre, heading, outline as flat world x,z pairs. */
+  storms?: readonly { x: number; z: number; dx: number; dz: number; pts: readonly number[] }[]
+  /** Q440: the finds in the sand the player has SEEN (and not taken yet): a gold diamond. */
+  finds?: readonly { x: number; z: number }[]
   /** The ghost ship (Q267) while it haunts the night: the minimap's white glow (no rim pointer here: the map shows the whole world). */
   ghost?: { x: number; z: number; alpha: number }
   /** The world wind (m/s vector) when wind is on, else undefined: a small blue arrow left of the north arrow. */
@@ -66,64 +86,61 @@ export interface MapArgs {
   /** The waypoint (a cyan marker with a pole). */
   waypoint?: Waypoint | null
   padConnected: boolean
+  /** The pad family whose buttons the footer shows (null = keyboard). */
+  family: PadFamily | null
   /** Touch mode: the X button's rect (with the legend off the north arrow moves below it; the footer names the gestures). */
   closeRect?: { x: number; y: number; w: number; h: number }
-  /** The legend panel (Q299): which page is shown ('off' draws nothing) and which optional rows apply. */
-  legend?: { page: LegendPage; /** Which part of a page that is split into parts (src/sim/mapLegend.ts legendLayout). */ part?: number; wind: boolean; trainPlan: boolean; /** Touch: canvas px per CSS px (the panel grows with it). */ scale?: number }
+  /** The legend panel (Q299): whether it is shown ('off' draws nothing) and which optional rows apply. */
+  legend?: { page: LegendPage; /** Which part when a phone's legend is split into parts (src/sim/mapLegend.ts legendLayout). */ part?: number; wind: boolean; trainPlan: boolean; /** Touch: canvas px per CSS px (the panel grows with it). */ scale?: number }
 }
 
 export function drawWorldMap(a: MapArgs): void {
-  const { w, h, view, explored: ex } = a
-  // The legend (Q370): a sidebar at the right edge; the map is laid out in the screen LEFT of it (mw wide), so the panel never covers any of it.
-  const P = a.legend ? legendPanel(w, h, a.legend.page, a.legend.part ?? 0, a.legend, a.closeRect, a.legend.scale) : undefined, mw = P ? P.mapW : w
-  const s = scaleOf(view, mw, h), half = TUNING.world.size / 2
-  drawRect(vec2(w / 2, h / 2), vec2(w, h), new Color(0.02, 0.025, 0.035), 0, false, true)
-  mainContext.save() // the world and its marks are clipped to the map's own width (left of the legend); restored before the screen's chrome
-  if (mw < w) { mainContext.beginPath(); mainContext.rect(0, 0, mw, h); mainContext.clip() }
-  // The world: dark (unexplored), then the explored cells in their ground colours, only those that are on screen.
-  const [x0, y0] = worldToMap(view, mw, h, -half, -half)
-  drawRect(vec2(x0 + half * s, y0 + half * s), vec2(2 * half * s, 2 * half * s), FOG, 0, false, true)
-  const cc = cellColors(a.seed, a.dunesOnly, ex.size, ex.cell)
+  const { view, explored: ex, layout: lay } = a
+  // Q449: the map is a rectangle on the parchment (its own coordinates start at the rectangle's corner: the canvas is translated there and clipped to it, so nothing is drawn outside).
+  const P = lay.legend, mw = lay.map.w, mh = lay.map.h
+  const s = scaleOf(view, mw, mh), half = TUNING.world.size / 2
+  const count = exploredCount(ex), pct = Math.round(100 * count / (ex.n * ex.n))
+  drawRect(vec2(a.w / 2, a.h / 2), vec2(a.w, a.h), new Color(0, 0, 0, 0.55), 0, false, true) // (the paused world dimmed behind the parchment)
+  drawParchment(lay)
+  mainContext.save()
+  mainContext.translate(lay.map.x, lay.map.y)
+  mainContext.beginPath(); mainContext.rect(0, 0, mw, mh); mainContext.clip()
+  // The world (Q449): unexplored cells are not drawn at all (the parchment shows through); the explored cells are inked in their ground colours, fading out at the edge of the explored part. Only the visible ones.
+  const [x0, y0] = worldToMap(view, mw, mh, -half, -half)
+  const cc = cellColors(a.seed, a.dunesOnly, ex.size, ex.cell), fade = fadeOf(ex, count)
   const px = ex.cell * s
   const i0 = Math.max(0, Math.floor((-x0) / px)), i1 = Math.min(ex.n - 1, Math.floor((mw - x0) / px))
-  const j0 = Math.max(0, Math.floor((-y0) / px)), j1 = Math.min(ex.n - 1, Math.floor((h - y0) / px))
+  const j0 = Math.max(0, Math.floor((-y0) / px)), j1 = Math.min(ex.n - 1, Math.floor((mh - y0) / px))
   const c = new Color()
   for (let j = j0; j <= j1; j++)
     for (let i = i0; i <= i1; i++) {
       const k = j * ex.n + i
       if (!ex.bits[k]) continue
-      c.set(cc.rgb[k * 3]!, cc.rgb[k * 3 + 1]!, cc.rgb[k * 3 + 2]!, 1)
+      c.set(cc.rgb[k * 3]!, cc.rgb[k * 3 + 1]!, cc.rgb[k * 3 + 2]!, fade[k]! / 255)
       drawRect(vec2(x0 + (i + 0.5) * px, y0 + (j + 0.5) * px), vec2(px + 0.8, px + 0.8), c, 0, false, true)
     }
-  // The world's edge.
-  const edge = new Color(1, 1, 1, 0.55)
-  const corners = [[-half, -half], [half, -half], [half, half], [-half, half]] as const
-  corners.forEach(([x, z], k) => {
-    const [bx, bz] = corners[(k + 1) % 4]!
-    const [ax, ay] = worldToMap(view, mw, h, x, z), [bxs, bys] = worldToMap(view, mw, h, bx, bz)
-    drawLine(vec2(ax, ay), vec2(bxs, bys), 3, edge, vec2(), 0, false, true)
-  })
+  // (No line round the world's edge any more: Pavel, 2026-11-18, "remove the brown borders around the map"; the parchment fades out where nothing is drawn, and the rim's cliffs are inked as ground.)
   // Trade routes between two found villages: dashes 12 m long, 12 m apart (src/sim/routes.ts legDashes).
   for (const r of a.routes ?? [])
     for (const [ax, az, bx, bz] of r.dashes) {
-      const [sx0, sy0] = worldToMap(view, mw, h, ax, az), [sx1, sy1] = worldToMap(view, mw, h, bx, bz)
-      if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > mw || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue
+      const [sx0, sy0] = worldToMap(view, mw, mh, ax, az), [sx1, sy1] = worldToMap(view, mw, mh, bx, bz)
+      if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > mw || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > mh) continue
       drawRouteSample(sx0, sy0, sx1, sy1)
     }
   for (const r of a.warnRoutes ?? []) { // routes where pirates were seen: a red band under the route's dashes, a warning mark in the middle
-    for (const [ax, az, bx, bz] of r.dashes) { const [sx0, sy0] = worldToMap(view, mw, h, ax, az), [sx1, sy1] = worldToMap(view, mw, h, bx, bz); if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > mw || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > h) continue; drawWarnBand(sx0, sy0, sx1, sy1) }
+    for (const [ax, az, bx, bz] of r.dashes) { const [sx0, sy0] = worldToMap(view, mw, mh, ax, az), [sx1, sy1] = worldToMap(view, mw, mh, bx, bz); if (Math.max(sx0, sx1) < 0 || Math.min(sx0, sx1) > mw || Math.max(sy0, sy1) < 0 || Math.min(sy0, sy1) > mh) continue; drawWarnBand(sx0, sy0, sx1, sy1) }
     const d = r.dashes[Math.floor(r.dashes.length / 2)]
-    if (d) { const [mx, my] = worldToMap(view, mw, h, (d[0] + d[2]) / 2, (d[1] + d[3]) / 2); if (mx > -20 && my > -20 && mx < mw + 20 && my < h + 20) drawWarnMark(mx, my) }
+    if (d) { const [mx, my] = worldToMap(view, mw, mh, (d[0] + d[2]) / 2, (d[1] + d[3]) / 2); if (mx > -20 && my > -20 && mx < mw + 20 && my < mh + 20) drawWarnMark(mx, my) }
   }
   // The trains' broadcast schedules (Q260, explored trains only): faint dots every 5 s of the next hours; the trains themselves as small rectangles.
   for (const [x, z] of a.rail?.dots ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, x, z)
-    if (sx < -10 || sy < -10 || sx > mw + 10 || sy > h + 10) continue
+    const [sx, sy] = worldToMap(view, mw, mh, x, z)
+    if (sx < -10 || sy < -10 || sx > mw + 10 || sy > mh + 10) continue
     drawRailDot(sx, sy)
   }
   for (const t of a.trains ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, t.x, t.z)
-    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, mh, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > mh + 20) continue
     const ang = Math.atan2(t.dz, t.dx)
     drawTrainMark(sx, sy, ang, t.kind)
   }
@@ -131,8 +148,8 @@ export function drawWorldMap(a: MapArgs): void {
   for (const v of a.villages) {
     if (!v.known) continue
     const icon = TUNING.map.iconSize * mapIconScale(v.size)
-    const [sx, sy] = worldToMap(view, mw, h, v.cx, v.cz)
-    if (sx < -100 || sy < -40 || sx > mw + 100 || sy > h + 40) continue
+    const [sx, sy] = worldToMap(view, mw, mh, v.cx, v.cz)
+    if (sx < -100 || sy < -40 || sx > mw + 100 || sy > mh + 40) continue
     drawVillageIcon(sx, sy, icon)
     if (v.logo) { const d = icon * 1.7, lx = sx - icon / 2 - d / 2 - 6; drawCircle(vec2(lx, sy), d, LOGO_DISC, 2, BLACK, false, true); drawTile(vec2(lx, sy), vec2(d * 0.85, d * 0.85), v.logo.tile, v.logo.color, 0, false, undefined, false, true) }
     drawTextScreen(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
@@ -140,102 +157,177 @@ export function drawWorldMap(a: MapArgs): void {
   }
   // Stranded sailors: an orange dot with a white outline.
   for (const p of a.stranded ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
-    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > mh + 20) continue
     drawStrandedMark(sx, sy)
   }
   // Rock villages (explored): the Kenney castle-wall icon (Q433), terracotta with a dark outline.
   for (const p of a.outcrops ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
-    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
+    const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > mh + 30) continue
     drawOutcropMark(sx, sy)
+  }
+  for (const p of a.finds ?? []) { // Q440: seen finds
+    const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > mh + 30) continue
+    drawFindMark(sx, sy)
   }
   // Lighthouses (explored): the Kenney tower icon (Q433), lamp yellow with a dark outline.
   for (const p of a.lighthouses ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
-    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
+    const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > mh + 30) continue
     drawLighthouseMark(sx, sy)
   }
   // Forest posts (explored): the Kenney pennant icon (Q433), green with a dark outline.
   for (const p of a.forestPosts ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
-    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > h + 30) continue
+    const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
+    if (sx < -30 || sy < -30 || sx > mw + 30 || sy > mh + 30) continue
     drawForestPostMark(sx, sy)
   }
   // Moving things, the same marks as the minimap (2026-11-15): herds and big cats, trade ships, the ghost (these are canvas-2D marks, drawn on top of the GL layer; the village names are drawn before them).
   for (const p of a.animals ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, p.x, p.z)
-    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > mh + 20) continue
     drawAnimalMark(sx, sy, p.kind)
   }
+  for (const st of a.storms ?? []) { // dust storms in sight: tan filled outline, dashed edge, an arrow along the heading
+    const pts = st.pts, n = pts.length >> 1
+    if (n < 3) continue
+    const c = mainContext
+    c.beginPath()
+    for (let i = 0; i < n; i++) { const [px, py] = worldToMap(view, mw, mh, pts[2 * i]!, pts[2 * i + 1]!); if (i) c.lineTo(px, py); else c.moveTo(px, py) }
+    c.closePath()
+    c.fillStyle = CSS_STORM_FILL; c.fill()
+    c.setLineDash([8, 6]); c.lineWidth = 2; c.strokeStyle = CSS_STORM; c.stroke(); c.setLineDash([])
+    const [sx, sy] = worldToMap(view, mw, mh, st.x, st.z), m = Math.hypot(st.dx, st.dz)
+    if (m > 0.01) tradeArrow(c, sx, sy, st.dx / m, st.dz / m, 9, CSS_STORM)
+  }
   for (const t of a.traders ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, t.x, t.z)
-    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, mh, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > mh + 20) continue
     drawTraderMark(sx, sy, t.heading)
   }
   for (const t of a.pirates ?? []) {
-    const [sx, sy] = worldToMap(view, mw, h, t.x, t.z)
-    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > h + 20) continue
+    const [sx, sy] = worldToMap(view, mw, mh, t.x, t.z)
+    if (sx < -20 || sy < -20 || sx > mw + 20 || sy > mh + 20) continue
     drawPirateMark(sx, sy, t.heading, t.alpha)
   }
   const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // fades with the ghost, gone while it is invisible (as on the minimap)
   if (a.ghost && gk > 0) {
-    const [sx, sy] = worldToMap(view, mw, h, a.ghost.x, a.ghost.z)
-    if (sx > -40 && sy > -40 && sx < mw + 40 && sy < h + 40) drawGhostMark(sx, sy, performance.now() / 1000, gk)
+    const [sx, sy] = worldToMap(view, mw, mh, a.ghost.x, a.ghost.z)
+    if (sx > -40 && sy > -40 && sx < mw + 40 && sy < mh + 40) drawGhostMark(sx, sy, performance.now() / 1000, gk)
   }
   // The ship: an arrow along its heading (forward = (-sin, -cos) in x, z; z grows down the screen, so that is the screen direction too).
-  const [shx, shy] = worldToMap(view, mw, h, a.ship.x, a.ship.z)
-  if (shx > -40 && shy > -40 && shx < mw + 40 && shy < h + 40) {
+  const [shx, shy] = worldToMap(view, mw, mh, a.ship.x, a.ship.z)
+  if (shx > -40 && shy > -40 && shx < mw + 40 && shy < mh + 40) {
     drawShipArrow(shx, shy, a.ship.heading)
   }
-  mainContext.restore()
-  // North: an arrow and N at the top right of the map (left of the legend); the scale bar at its bottom right.
-  const nxp = mw - 70, nyp = a.closeRect && mw === w ? Math.max(110, a.closeRect.y + a.closeRect.h + 72) : 110
-  const bar = 200 * s
+  // North: an arrow and N at the top right of the map, the scale bar at its bottom right (both inside the map rectangle).
+  const nxp = mw - 44, nyp = 52, bar = 200 * s
   drawNorthArrow(nxp, nyp)
   if (a.wind) drawWindMark(nxp - 56, nyp - 20, a.wind.dx, a.wind.dz) // (only when wind is on)
-  drawLine(vec2(mw - 40 - bar, h - 90), vec2(mw - 40, h - 90), 5, WHITE, vec2(), 0, false, true) // bottom right (the cursor readout is at the top left)
-  drawTextScreen('200 m', vec2(mw - 40 - bar / 2, h - 70), 18, WHITE, 3, BLACK, 'center')
-  const pct = Math.round(100 * exploredCount(ex) / (ex.n * ex.n))
-  drawTextScreen('World map', vec2(24, 84), 36, WHITE, 4, BLACK, 'left')
-  drawTextScreen(`${pct}% explored`, vec2(24, 120), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
-  drawTextScreen(`villages found ${a.villages.filter((v) => v.known).length} / ${a.villages.length}`, vec2(24, 146), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
-  const foot = (a.closeRect ? TOUCH_MAP_FOOTER : mapFooter(a.padConnected)).split('\n')
-  foot.forEach((t, i) => drawTextScreen(t, vec2(w / 2, h - 28 - (foot.length - 1 - i) * 26), 20, new Color(1, 1, 1, 0.85), 3, BLACK, 'center', undefined, undefined, w - 24))
+  if (bar < mw - 130) {
+    drawLine(vec2(mw - 30 - bar, mh - 38), vec2(mw - 30, mh - 38), 6, INK, vec2(), 0, false, true)
+    drawTextScreen('200 m', vec2(mw - 30 - bar / 2, mh - 18), 18, INK, 4, PAPER, 'center')
+  }
   // The waypoint: the Kenney flag icon in cyan (drawn over the other marks), then the cursor on top of everything.
   if (a.waypoint) {
-    const [wx, wy] = worldToMap(view, mw, h, a.waypoint.x, a.waypoint.z)
-    if (wx > -30 && wy > -30 && wx < mw + 30 && wy < h + 30) drawWaypointMark(wx, wy)
+    const [wx, wy] = worldToMap(view, mw, mh, a.waypoint.x, a.waypoint.z)
+    if (wx > -30 && wy > -30 && wx < mw + 30 && wy < mh + 30) drawWaypointMark(wx, wy)
   }
   if (a.cursor) {
-    const [cx, cy] = worldToMap(view, mw, h, a.cursor.x, a.cursor.z)
+    const [cx, cy] = worldToMap(view, mw, mh, a.cursor.x, a.cursor.z)
     drawCursorMark(cx, cy)
   }
-  if (a.readout) {
-    const lines = [a.readout.coord, a.readout.fromShip, a.readout.village, a.readout.waypoint].filter(Boolean)
-    const k = h < 500 ? 0.8 : 1 // a short (phone) screen: smaller, closer lines
-    lines.forEach((t, i) => drawTextScreen(t, vec2(24, (h < 500 ? 172 : 182) + i * 26 * k), (i === 0 ? 24 : 20) * k, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 3, BLACK, 'left'))
+  const lines = a.readout ? [a.readout.coord, a.readout.fromShip, a.readout.village, a.readout.waypoint].filter(Boolean) : []
+  if (lay.touch) lines.forEach((t, i) => drawTextScreen(t, vec2(8, 14 + i * 18), i === 0 ? 17 : 14, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 3, BLACK, 'left')) // (touch: the readout over the map's corner, there is no room for a strip)
+  mainContext.restore()
+  // The parchment's writing, all dark ink: the title and stats, the readout strip, the controls, the legend.
+  const found = a.villages.filter((v) => v.known).length
+  if (lay.touch) {
+    const t = lay.title, stats = [`${pct}% explored`, `villages ${found} / ${a.villages.length}`]
+    const tall = t.h >= 66 ? 3 : 2, shown = tall === 3 ? stats : [`${pct}% · ${found}/${a.villages.length} villages`], lh = Math.min(18, t.h / (shown.length + 1.6))
+    drawFit('World map', t.x + 2, t.y + lh * 0.8, lh * 1.3, t.w - 4, INK, true)
+    shown.forEach((x, i) => drawFit(x, t.x + 2, t.y + lh * (2.05 + i * 1.05), lh * 0.78, t.w - 4, INK, false))
+  } else {
+    const t = lay.title, ts = 32 * Math.min(1, lay.s + 0.15), my = t.y + t.h / 2
+    drawUiText('World map', t.x + 4, my, ts, INK, 'left', 0)
+    const sx = t.x + 4 + measure('World map', ts) + 36 * lay.s
+    drawFit(`${pct}% explored   villages found ${found} / ${a.villages.length}`, sx, my, 17 * lay.s + 2, t.x + t.w - sx, INK, false)
+    const r = lay.readout!
+    const l1 = [a.readout?.coord, a.readout?.fromShip].filter(Boolean).join('    '), l2 = [a.readout?.village, a.readout?.waypoint].filter(Boolean).join('    ')
+    drawFit(l1, r.x + 4, r.y + r.h * 0.3, 19 * lay.s + 1, r.w - 8, INK, false)
+    if (l2) drawFit(l2, r.x + 4, r.y + r.h * 0.74, 16 * lay.s + 1, r.w - 8, INK, false)
   }
-  if (P?.L && a.legend) drawLegend(a, P, a.legend)
+  if (lay.touch) TOUCH_MAP_FOOTER.split('\n').forEach((t, i) => drawTextScreen(t, vec2(lay.footer.x + lay.footer.w / 2, lay.footer.y + lay.footer.h * (i ? 0.76 : 0.26)), 13, INK, 0, PAPER, 'center', undefined, undefined, lay.footer.w))
+  else drawMapFooter(a, lay.footer)
+  // Hand-ruled lines: above the footer, and between the map and the legend.
+  const ruleC = new Color(INK.r, INK.g, INK.b, 0.45)
+  drawLine(vec2(lay.footer.x, lay.footer.y - 4), vec2(lay.footer.x + lay.footer.w, lay.footer.y - 4), 2, ruleC, vec2(), 0, false, true)
+  if (P.L) drawLegend(a, P)
 }
 
-/** The legend panel (Q299; a sidebar since Q370): an opaque column at the right edge with a header (the page, and which of all the legend's steps this is), the part's rows (symbol + label, column by column) and a hint naming the button that turns the page. */
-function drawLegend(a: MapArgs, P: LegendPanel, o: NonNullable<MapArgs['legend']>): void {
-  const L = P.L!, { rect: r, short } = L, k = (short ? 0.55 : 0.7) * L.scale, now = performance.now() / 1000
-  drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w + 2, r.h + 2), new Color(1, 1, 1, 0.5), 0, false, true)
-  drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), new Color(0.03, 0.04, 0.06), 0, false, true)
-  const hs = (short ? 14 : 18) * L.scale, ts = L.textSize
-  // Steps of the legend key: the marks' parts, then the ground's parts (the other page's part count comes from its own layout).
-  const partsOf = (page: 'marks' | 'ground'): number => (page === o.page ? P.parts : legendLayout(a.w, a.h, legendRows(page, o).map((e) => e.label), r.y, L.scale).parts.length)
-  const marks = partsOf('marks'), total = marks + partsOf('ground'), step = (o.page === 'marks' ? 0 : marks) + P.part + 1
-  drawTextScreen(`${o.page === 'marks' ? 'Legend: marks' : 'Legend: ground colours'} (${step} of ${total})`, vec2(r.x + 10, r.y + L.header / 2), hs, WHITE, 3, BLACK, 'left', undefined, undefined, r.w - 16)
-  const btn = a.closeRect ? 'Legend button' : a.padConnected ? 'Triangle' : 'L'
-  drawTextScreen(`${btn}: next page, then hide`, vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(1, 1, 1, 0.8), 2, BLACK, 'left', undefined, undefined, r.w - 16)
-  for (const sl of P.slots) {
-    const e = P.rows[sl.i]!, x = r.x + 8 + sl.col * L.colW, y = r.y + L.header + sl.y + sl.h / 2
-    if (e.page === 'ground' && e.rgb) drawGroundSwatch(e.rgb, x + L.symW / 2, y, k)
-    else drawMarkSymbol(e.id as Parameters<typeof drawMarkSymbol>[0], x + L.symW / 2, y, k, now)
-    const lines = wrapLabel(e.label, ts, L.colW - L.symW - 10), sz = lines.length > 1 ? ts * 0.84 : ts
-    lines.forEach((t, j) => drawTextScreen(t, vec2(x + L.symW + 4, y + (j - (lines.length - 1) / 2) * sz * 1.05), sz, WHITE, 2, BLACK, 'left', undefined, undefined, L.colW - L.symW - 6))
+/** Fits one line of text into `room` px (the size shrinks when it would be wider); `title` = the book's Future font, else the plain one. */
+function drawFit(t: string, x: number, y: number, size: number, room: number, color: Color, title: boolean): void {
+  if (!t || room <= 0) return
+  if (title) drawUiText(t, x, y, Math.min(size, size * room / Math.max(1, measure(t, size))), color, 'left', 0)
+  else drawTextScreen(t, vec2(x, y), size, color, 0, PAPER, 'left', undefined, undefined, room)
+}
+
+/** Q449: the parchment: the book's brown panel as the frame and the beige inset as the paper. */
+function drawParchment(l: MapLayout): void {
+  const T = THEMES.rpg, fs = l.touch ? 0.32 : 0.6 * l.s, b = Math.round(20 * fs * 0.8)
+  drawPanel(l.parch, T, fs)
+  drawInset({ x: l.parch.x + b, y: l.parch.y + b, w: l.parch.w - 2 * b, h: l.parch.h - 2 * b }, T, l.touch ? 0.3 : 0.5 * l.s)
+}
+
+/** The legend (Q299; written on the parchment's right since Q449; marks AND ground colours together since 2026-11-18): no panel, dark ink straight on the paper: a heading, the marks (symbol + label, column by column) and under them the ground colours as a compact block of swatch + short name cells.
+ *  Only a phone that cannot hold it all splits it into parts: then a header says which part and a hint line names the button that steps on. */
+function drawLegend(a: MapArgs, P: LegendPanel): void {
+  const L = P.L!, { rect: r, short } = L, ts = L.textSize, k = 0.7 * ts / 16, now = performance.now() / 1000
+  const rule = new Color(INK.r, INK.g, INK.b, 0.45)
+  drawLine(vec2(r.x - 5 * L.scale, r.y), vec2(r.x - 5 * L.scale, r.y + r.h), 2, rule, vec2(), 0, false, true) // (a ruled line between the map and the writing)
+  const hs = (short ? 14 : 18) * L.scale
+  drawFit(P.parts > 1 ? `${LEGEND_HEADING.title} (${P.part + 1} of ${P.parts})` : LEGEND_HEADING.title, r.x + 10, r.y + L.header / 2, hs, r.w - 16, INK, true)
+  if (P.parts > 1) {
+    const btn = a.closeRect ? 'Legend button' : a.family || a.padConnected ? 'Triangle' : 'L'
+    drawTextScreen(`${btn}: next part, then hide`, vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(INK.r, INK.g, INK.b, 0.8), 0, PAPER, 'left', undefined, undefined, r.w - 16)
   }
+  const x0 = r.x + 8, y0 = r.y + L.header
+  if (L.groundHead !== undefined) drawFit(LEGEND_HEADING.ground, x0 + 2, y0 + L.groundHead + ts * 0.7, ts * 1.05, r.w - 16, INK, true)
+  for (const sl of P.slots) {
+    const e = P.rows[sl.i]!, sym = sl.g ? L.gSymW : L.symW, x = x0 + sl.x, y = y0 + sl.y + sl.h / 2, label = sl.g ? (e.short ?? e.label) : e.page === 'ground' ? (e.short ?? e.label) : e.label
+    if (e.page === 'ground' && e.rgb) drawGroundSwatch(e.rgb, x + sym / 2, y, sl.g ? k * 0.8 : k)
+    else drawMarkSymbol(e.id as Parameters<typeof drawMarkSymbol>[0], x + sym / 2, y, k, now)
+    const lines = wrapLabel(label, ts, sl.w - sym - 10), sz = lines.length > 1 ? ts * 0.84 : ts
+    lines.forEach((t, j) => drawTextScreen(t, vec2(x + sym + 4, y + (j - (lines.length - 1) / 2) * sz * 1.05), sz, INK, 0, PAPER, 'left', undefined, undefined, sl.w - sym - 6))
+  }
+}
+
+/** Q447 / Q449: the map's controls as the ship's book shows its own, written on the parchment's lower part: each control's picture(s) (the connected pad's buttons, coloured face buttons, or the keyboard's keys) and its effect, over two rows, in dark ink. */
+function drawMapFooter(a: MapArgs, f: Rect): void {
+  const s = a.layout.s
+  const list: readonly MapGlyphControl[] = a.family ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS, id = (g: string): string => a.family ? (g.startsWith('dpad_') ? dpadGlyphId(a.family, g.slice(5) as 'up' | 'down') : padGlyphId(a.family, g as PadSlot)) : g
+  const split = Math.ceil(list.length / 2), rows = [list.slice(0, split), list.slice(split)], room = f.w - 20 * s
+  rows.forEach((row, ri) => {
+    const layout = (k: number) => {
+      const gs = 28 * s * k, ts = 15 * s * k, gap = 6 * s * k, space = 26 * s * k
+      const ws = row.map((c) => c.glyphs.length * gs + (c.glyphs.length - 1) * 2 * s * k + gap + measure(c.label, ts))
+      return { gs, ts, gap, space, ws, total: ws.reduce((x, y) => x + y, 0) + space * (row.length - 1), k }
+    }
+    let L = layout(1)
+    if (L.total > room) L = layout(Math.max(0.5, (room / L.total) * 0.98))
+    const y = f.y + f.h * (ri ? 0.74 : 0.28)
+    let x = f.x + f.w / 2 - L.total / 2
+    row.forEach((c, i) => {
+      c.glyphs.forEach((g, j) => {
+        const gx = x + L.gs / 2 + j * (L.gs + 2 * s * L.k), q = L.gs * 0.56 // a dark plate under each picture: the white keycaps and buttons read on the paper
+        mainContext.save(); mainContext.fillStyle = 'rgba(77,46,20,0.88)'; mainContext.beginPath(); mainContext.roundRect(gx - q, y - q, 2 * q, 2 * q, q * 0.4); mainContext.fill(); mainContext.restore()
+        drawGlyph(id(g), gx, y, L.gs, 1)
+      })
+      const gw = c.glyphs.length * L.gs + (c.glyphs.length - 1) * 2 * s * L.k
+      drawUiText(c.label, x + gw + L.gap, y, L.ts, INK, 'left', 0)
+      x += L.ws[i]! + L.space
+    })
+  })
 }
