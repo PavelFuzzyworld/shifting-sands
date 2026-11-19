@@ -13,6 +13,7 @@ import { berthClaims, hullColliders, leavingLane, spawnAt, stepTraffic, waitsFor
 import { planMakeWay } from '../src/sim/autodock.ts'
 import { villageRows } from '../src/sim/villageMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
+import { TUNING } from '../src/sim/tuning.ts'
 import { ciTime } from './soak.ts'
 
 const FRAME = 1 / 60, w1 = getWorld(1)
@@ -93,6 +94,28 @@ describe('Q443: a ship leaving a dock beside the player', () => {
       expect(aOut, 'and within 60 s').toBeLessThan(60)
       expect(bIn, 'the arriving ship berthed').toBeGreaterThan(aOut)
       expect(bIn, 'within 100 s').toBeLessThan(100)
+    })
+  }, ciTime(60_000))
+  it('a ship whose sit-outs do not free its blocker sits out at most sitOutTries times, then reverses; once 12 m on, the count clears', () => {
+    withPads(() => {
+      const P = at(0, -6.4), { tr, s: A } = leaver(-8, -1), ctx = ctxOf(P)
+      let a0: { x: number; z: number; h: number } | undefined
+      const b = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd: 25, hull: 'cargoB' }).ships[0]!; b.id = 1; tr.ships.push(b)
+      let most = 0, recAt = -1, cleared = -1, berthed = false
+      for (let i = 0; i < 150 * 60; i++) {
+        stepTraffic(tr, ctx, FRAME)
+        const t = i * FRAME
+        if (!a0 && b.sitOuts > 0) a0 = { x: A.x, z: A.z, h: A.heading } // (pinned from B's first sit-out: its sitting out never frees A)
+        if (a0 && recAt < 0) { A.x = a0.x; A.z = a0.z; A.heading = A.chosen = a0.h; A.speed = 0; A.vx = A.vz = 0; A.patienceT = Math.max(A.patienceT, 1) }
+        most = Math.max(most, b.sitOuts)
+        if (recAt < 0 && b.behaviour === 'recovering') recAt = t
+        if (b.behaviour === 'berthed') berthed = true
+        if (recAt >= 0 && cleared < 0 && !berthed && b.sitOuts === 0) cleared = t
+      }
+      console.log('Q443 cap', { most, recAt, cleared })
+      expect(most, 'sat out, but no more than sitOutTries times').toBe(TUNING.traffic.sitOutTries)
+      expect(recAt, 'then reversed').toBeGreaterThan(0)
+      expect(cleared, 'and the count cleared once it got 12 m on, before its visit ended (pin released at the reverse)').toBeGreaterThan(recAt)
     })
   }, ciTime(60_000))
 })

@@ -256,6 +256,8 @@ export const TUNING = {
     /** Q443: a ship jammed for sitOutAfter s by another ship that is itself nearly stopped may sit out sitOut s (it stands still, 'holding', so the other can go past; the arriving one yields to the leaving one, else the higher id yields). Pavel chose 5 s = 15 game minutes (TUNING.day.length is 480 s a day: a game hour is 20 s). */
     sitOutAfter: 4,
     sitOut: 5,
+    /** Q443: sit-outs per jam before the yielding ship reverses instead (seed 1, player parked 12 m ahead of Saltwick's gate stop on x86: an arriving ship sat out for ever beside a leaving ship it boxed in; 1 slowed the yield test from 26 s to 58 s). */
+    sitOutTries: 3,
     /** Ships beyond fullRange (m; a little more than viewRange, so every drawn ship moves smoothly) step once every coarseTicks ticks with the route only (no props, no avoidance, just room behind the ship ahead). */
     fullRange: 750,
     coarseTicks: 30,
