@@ -245,6 +245,17 @@ export const TUNING = {
     recoverTime: 4,
     recoverTries: 3,
     teleport: 60,
+    /** Q443, patience: a ship that is jammed (blocked within the first look-ahead sample, crawling below patienceSpeed m/s, not recovering) for patienceDelay s starts to give the others less room, over the next patienceRamp s, until it has patienceShipMin m to other ships, patiencePlayerMin m to the player's real hull (only for a ship leaving its berth, along < 60 m: an arriving ship never squeezes past the player) and patienceStaticMin m to rocks and quay (negative: the quay's scallops are 0.20-0.26 m deep; -0.1 froze the quay test). The room is restored once the ship is patienceClear m from where the jam began. */
+    patienceDelay: 2,
+    patienceRamp: 6,
+    patienceShipMin: 0,
+    patiencePlayerMin: 0.5,
+    patienceStaticMin: -0.3,
+    patienceSpeed: 0.05,
+    patienceClear: 12,
+    /** Q443: a ship jammed for sitOutAfter s by another ship that is itself nearly stopped may sit out sitOut s (it stands still, 'holding', so the other can go past; the arriving one yields to the leaving one, else the higher id yields). Pavel chose 5 s = 15 game minutes (TUNING.day.length is 480 s a day: a game hour is 20 s). */
+    sitOutAfter: 4,
+    sitOut: 5,
     /** Ships beyond fullRange (m; a little more than viewRange, so every drawn ship moves smoothly) step once every coarseTicks ticks with the route only (no props, no avoidance, just room behind the ship ahead). */
     fullRange: 750,
     coarseTicks: 30,
@@ -276,7 +287,9 @@ export const TUNING = {
     cruise: 5, accel: 1.5, decel: 1.2,
     inSpeed: 2.5, inAccel: 0.8, backSpeed: 3.5, backAccel: 1.2, turnPause: 0.8,
     leadOut: 40, leadOutMin: 20, outSpeed: 4,
-    backOffs: [3, 6, 9, 12, 16, 20, 26] as number[], maxPath: 170, clearance: 0.6, sample: 0.5,
+    backOffs: [3, 6, 9, 12, 16, 20, 26] as number[],
+    /** Q443: making way for a ship that cannot leave past the waiting player: the sideways offsets (m) from the lane's centreline tried for the player's boat (planMakeWay). */
+    makeWayOff: [8, 12, 16] as number[], maxPath: 170, clearance: 0.6, sample: 0.5,
     yieldAhead: 8, yieldTimeout: 4,
     instantDist: 2, instantAngle: 0.17, laneTol: 2, laneAngle: 0.35,
     bars: 0.11, barSeconds: 0.6, camBlend: 1.2,

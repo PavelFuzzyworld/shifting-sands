@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Trade ships no longer freeze at a dock when you park beside it (unless your boat blocks their way out); while you wait in line, your boat moves aside for a ship that cannot leave past it, then docks. (Q443)
+
 - The published game's Controls tab no longer has the "Controls shown" row or the "Regular controls" heading: they only matter where debug mode exists (local runs) (Pavel, 2026-11-18)
 
 - Every village gets train visits, also one whose harbour faces an island; a village boat that meets its train head-on now comes round and catches it instead of circling until it gives up; the automatic docking no longer ends facing the wrong way after backing off; skiffs see trade ships that are under way further out (Q443)

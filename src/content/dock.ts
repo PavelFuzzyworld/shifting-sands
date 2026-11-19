@@ -1,6 +1,6 @@
 // PLACEHOLDER TEXT (Q304): every player-facing dock hint, in one id -> text map. Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{village}` and `{n}` are filled by `dockText` (src/content/dock.ts); the ids are chosen by the pure `dockHint` (src/sim/dockHint.ts).
-export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineGiveUp'
+export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'lineGiveUp'
 
 export const DOCK_TEXT: Record<DockTextId, string> = {
   hold: 'Hold to dock at {village} (dock {n})',
@@ -15,6 +15,7 @@ export const DOCK_TEXT: Record<DockTextId, string> = {
   line: 'Dock in use: hold to get in line at {village}',
   lineTap: 'Hold to get in line',
   lineCaption: 'Waiting in line at {village}',
+  lineMakeWay: 'Making way for the ship leaving {village}', // (Q443: the boat moves aside for a ship that cannot leave past it)
   lineGiveUp: 'The dock is still in use: try again later',
 }
 

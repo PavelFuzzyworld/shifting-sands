@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dockFrame, lanePoint, planDocking, planEnd, planUndocking, type DockOffer } from '../src/sim/autodock.ts'
+import { dockFrame, lanePoint, newRun, planDocking, planEnd, planUndocking, stepRun, type DockOffer, type DockPlan } from '../src/sim/autodock.ts'
 import { abortDock, canQueue, cinematic, interactOffer, kinematic, menuStep, newDock, savePose, startUndock, stepBars, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { dockAt } from '../src/sim/dockFlow.ts'
@@ -331,5 +331,42 @@ describe('leave and come back after undocking (Pavel, 2026-11-18)', () => {
     expect(nearVillage(v, 40 + R - 1, 0, R)).toBe(true) // (the second site still counts)
     expect(nearVillage(v, 40 + R + 1, 0, R)).toBe(false)
     expect(nearVillage({ docks: [], sites: [] }, 0, 0, R)).toBe(false)
+  })
+
+  it('Q443: make-way only while in line: a prompt or idle player is never moved, a waiting one follows the plan at world speed, then stays aside (no second plan)', () => {
+    const quay = lanePoint(f, -40), plan: DockPlan = { frame: f, legs: [{ kind: 'in', length: 12, pose: (s) => ({ x: quay.x + 0 * s, z: quay.z + Math.min(s, 12), heading: f.moor.heading }), speed: 3, accel: 3, decel: 3, endSpeed: 0 }], pauseAfter: [0], length: 12 }
+    let calls = 0
+    const mk = (): DockPlan => { calls++; return plan }
+    for (const phase of ['idle', 'prompt'] as const) {
+      const s = newDock(); s.phase = phase
+      const r = stepDock(s, inp({ offer: undefined, inTheWay: true, makeWay: mk }))
+      expect(r.pose, phase).toBeUndefined(); expect(r.events, phase).toEqual([])
+    }
+    expect(calls, 'makeWay is not asked outside the line').toBe(0)
+    const s = newDock(); s.phase = 'waiting'; s.vi = 1; s.slot = 0
+    const r1 = stepDock(s, inp({ offer: undefined, inTheWay: true, makeWay: mk, worldDt: 8 * DT }))
+    expect(r1.events).toEqual([{ type: 'makeWay' }]); expect(s.makingWay).toBe(true); expect(calls).toBe(1)
+    const r2 = stepDock(s, inp({ offer: undefined, inTheWay: true, makeWay: mk, worldDt: 8 * DT }))
+    expect(r2.pose, 'moves at world speed: 8 steps of 1/60 s a frame').toBeDefined()
+    const ref = newRun(plan, 0); let want = stepRun(plan, ref, 1 / 60, false)
+    for (let k = 1; k < 8; k++) want = stepRun(plan, ref, 1 / 60, false)
+    expect(r2.pose).toMatchObject({ x: want.pose.x, z: want.pose.z })
+    expect(s.run!.s, 'eight steps, not one').toBeCloseTo(ref.s, 9)
+    let ev: string[] = []
+    for (let i = 0; i < 120 && s.makingWay; i++) ev = ev.concat(stepDock(s, inp({ offer: undefined, inTheWay: true, makeWay: mk, worldDt: 8 * DT })).events.map((e) => e.type))
+    expect(ev).toEqual(['madeWay']); expect(s.aside).toBe(true); expect(s.makingWay).toBe(false)
+    for (let i = 0; i < 30; i++) stepDock(s, inp({ offer: undefined, inTheWay: true, makeWay: mk, worldDt: 8 * DT }))
+    expect(calls, 'no second plan once aside').toBe(1); expect(s.phase).toBe('waiting')
+    // a line that is given up and joined again makes way again
+    const g = newDock(); g.phase = 'waiting'; g.vi = 1; g.slot = 0; g.aside = true
+    const ev2 = until(g, 'prompt', { offer: undefined, free: false, worldDt: 1 }, D.queueMax + 2)
+    expect(ev2).toEqual(['queueGiveUp']); expect(g.aside).toBe(false)
+    const taken = { ...offer, state: 'taken' as const }
+    stepDock(g, inp({ offer: taken })); g.latch = false
+    g.phase = 'holding'; g.hold = D.holdSeconds
+    stepDock(g, inp({ offer: taken, holdDown: true })); expect(g.phase).toBe('waiting')
+    const before = calls
+    stepDock(g, inp({ offer: undefined, inTheWay: true, makeWay: mk, worldDt: 8 * DT }))
+    expect(calls, 'asked again in the second line').toBe(before + 1)
   })
 })

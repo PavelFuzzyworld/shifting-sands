@@ -8,7 +8,7 @@ import {
 import { TUNING } from './sim/tuning.ts'
 import { mouseLookTurn } from './input/mouseLook.ts'
 import { gradientAt, newShip, settleAttitude, speedOf, stepShip, forward, right, type ShipState } from './sim/shipPhysics.ts'
-import { dockFrame, feasibilityJob, blockingBerths, lanePoint, offerDock, type DockFrame, planDocking, planUndocking, poseClear, poseClearOfShips, yieldBlocked, type DockOffer } from './sim/autodock.ts'
+import { dockFrame, feasibilityJob, blockingBerths, lanePoint, offerDock, type DockFrame, planDocking, planMakeWay, planUndocking, poseClear, poseClearOfShips, yieldBlocked, type DockOffer } from './sim/autodock.ts'
 import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, nearVillage, newDock, savePose, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer } from './sim/dockFlow.ts'
 import { buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild, type DockBuild } from './sim/dockBuild.ts'
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
@@ -66,7 +66,7 @@ import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns }
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, villageLightPos, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { addColliders, buildHash, chained, nearby, type Collider, type ColliderHash } from './sim/collision.ts'
+import { addColliders, buildHash, chained, hullOf as playerHullOf, nearby, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
@@ -186,7 +186,7 @@ import { LOSS_DARK_BEATS, beatAlpha, lossBeats, newOutScene, sceneBlack, sceneKi
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
-import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { directionAt, legDashes, pointAt, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
@@ -686,8 +686,9 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   runnersNow = trainsState ? runnerPoses(trainsState) : []
   runnersNear.length = 0
   for (const r of runnersNow) if (Math.hypot(r.x - sim.x, r.z - sim.z) <= T.fullRange + 150) runnersNear.push(r)
+  const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
   const subN = Math.max(1, Math.round(dt * 60)) // (Q400: a sleep tick is longer than a frame: the traders and skiffs are still stepped in frame-sized steps, so they cover the whole night at their own speed)
-  if (dt > 0) for (let k = 0; k < subN; k++) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'engage' && q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined }, dt / subN)
+  if (dt > 0) for (let k = 0; k < subN; k++) stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'engage' && q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined }, dt / subN)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) for (let k = 0; k < subN; k++) stepSkiffs(skiffs, skiffCtx(), dt / subN)
   if (piratesOn) updatePirates(dt)
@@ -1068,6 +1069,7 @@ function onDockEvent(e: DockEvent): void {
       break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
     case 'docked': logoEditing = false; timberPick = 1; rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
+    case 'makeWay': jumpWatch.respawn('player'); break // (Q443: the line is a time-lapse: the boat moves aside several metres a frame, a declared relocation)
     case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); camCut = true; if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
     case 'undockStart': undockLock = dock.vi; camCut = true; if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }) } break // (only the last TUNING.cine.last seconds of the leaving are shown)
     case 'queueForce': if (world?.villages[dock.vi]) clearBerths(traffic, world.routes, dock.vi, blockingBerths(world.villages[dock.vi]!.village, dock.slot), { x: sim.x, z: sim.z }); break // (Pavel, 2026-11-17: the line took too long: the ships at the dock are moved off, the ship docks)
@@ -1283,7 +1285,7 @@ function fireworksAt(vi: number, big: boolean): void {
 const dormantRoutesNow = (): boolean[] => { const routes = world?.routes ?? [], d = dormantRoute((vi) => dockLevelOf(dockProg, vi, DOCK_SLOTS)); return routes.map((r) => d(r)) }
 /** Q347: the docking scene's caption: the place first, then the mayor's welcome (second half); leaving: the place, then the farewell. */
 function dockCaption(name: string): string {
-  if (dock.phase === 'waiting') return dockText('lineCaption', { village: name }) // Q365
+  if (dock.phase === 'waiting') return dockText(dock.makingWay ? 'lineMakeWay' : 'lineCaption', { village: name }) // Q365
   const u = dock.plan && dock.run ? planProgress(dock.plan, dock.run) : 0, sp = speakerLabel(dock.vi, 'mayor')
   if (dock.phase === 'undocking') return u > 0.35 && sp ? sceneText('undockFarewell', { speaker: sp, village: name }) : `Leaving ${name}`
   return u > 0.5 && sp ? sceneText('dockGreet', { speaker: sp, village: name }) : `Docking at ${name}, dock ${dock.slot + 1}`
@@ -3398,10 +3400,15 @@ function gameUpdateBody(): void {
       offer: trainWants || engageWants || (dockOfferNow?.state === 'taken' && (interactNow?.kind !== 'dock' || freeze.frozen)) ? undefined : dockOfferNow, holdDown: act.dockHold && !pause.paused && !trainWants && !engageWants, busy: !!boarding || !!landing || trainOn, skip: skipNow && !trainOn, rows, // (Q365: a 'taken' dock is held to get in line only while the button means it: not while it means Bring home; and not while the time is frozen, the line could never end)
       menu: menuIn,
       plan: () => dock.phase === 'waiting' ? dockPlanFor(dock.vi, dock.slot) : dockOfferNow ? dockPlanFor(dockOfferNow.vi, dockOfferNow.slot) : 'blocked',
+      inTheWay: dock.phase === 'waiting' && !!world && !!waitsForPlayer(traffic, world.routes, dock.vi),
+      makeWay: () => { // Q443: a ship leaving this dock cannot get past the waiting boat: move the boat aside
+        const t = world ? waitsForPlayer(traffic, world.routes, dock.vi) : undefined, f = t && world?.villages[dock.vi] ? dockFrame(world.villages[dock.vi]!.village, dock.vi, dock.slot) : undefined
+        return t && f && world ? planMakeWay({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, [...hullColliders(t, t.hull), ...shipsNear(sim.x, sim.z)], [...leavingLane(t, world.routes), ...shipsNear(sim.x, sim.z)], staticColliders, SEED) : undefined
+      },
       free: dock.phase === 'waiting' && queueFreeNow(), worldDt: wdt + queued, moorFrame: () => world?.villages[dock.vi] ? dockFrame(world.villages[dock.vi]!.village, dock.vi, dock.slot) : undefined,
       endClear: (p) => poseClearOfShips(p, shipsNear(p.x, p.z)),
       unplan: () => planUndockingNow(dock.frame!),
-      blocked: cinematic(dock) && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,
+      blocked: cinematic(dock) && !dock.makingWay && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,
     })
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: menuIn })
     if (dr.pose) applyDockPose(dr.pose)

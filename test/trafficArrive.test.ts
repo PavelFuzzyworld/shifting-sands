@@ -1,7 +1,7 @@
 // Q368: ships that stuck at a dock for ever ("The dock is in use"), hulls that overlapped, vessels that did not see each other.
 // This file: the arrival timeout, the occupied berth, the parked-player soak (the SOAK tier is the 40-minute probe on the bad spots) and the awareness matrix.
 import { describe, expect, it } from 'vitest'
-import { layered } from '../src/sim/collision.ts'
+import { hullOf as playerHullOf, layered } from '../src/sim/collision.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { directionAt, pointAt } from '../src/sim/routes.ts'
 import { right } from '../src/sim/axes.ts'
@@ -21,10 +21,12 @@ const run = (tr: Traffic, ctx: TrafficCtx, seconds: number, each?: (t: number) =
   for (let i = 0; i < Math.round(seconds / FRAME); i++) { stepTraffic(tr, ctx, FRAME); each?.(i * FRAME) }
 }
 /** A world context with the props round (x, z) in the hash, like the game's. */
-function ctxAt(seed: number, p?: { x: number; z: number }): TrafficCtx {
+/** The player's real hull circles (collision.ts `hullOf`, the sand ship's three) for a context with a heading. */
+const PLAYER_CIRCLES = playerHullOf({}).offs.map((off) => ({ off, r: playerHullOf({}).radius }))
+function ctxAt(seed: number, p?: { x: number; z: number; heading?: number }): TrafficCtx {
   const w = getWorld(seed), props = newPropStream(seed, w.villages.map((v) => v.village))
   updatePropStream(props, p?.x ?? 0, p?.z ?? 0, Infinity)
-  return { seed, routes: w.routes, hash: layered(w.hash, props.hash), player: p ? { x: p.x, z: p.z, vx: 0, vz: 0 } : undefined, dockLevel: (vi) => w.villages[vi]!.village.docks.length }
+  return { seed, routes: w.routes, hash: layered(w.hash, props.hash), player: p ? { x: p.x, z: p.z, vx: 0, vz: 0, ...(p.heading !== undefined ? { heading: p.heading, circles: PLAYER_CIRCLES } : {}) } : undefined, dockLevel: (vi) => w.villages[vi]!.village.docks.length }
 }
 
 describe('Q368: arriving at a berth', () => {
@@ -154,7 +156,7 @@ describe('Q368: a player parked near Saltwick\'s gate dock (seed 1)', () => {
     it(`${name}: trade ships keep arriving (>= ${tier(2, 20)} in ${minutes} min) and no arriving ship stays non-berthed within 12 m of its stop for over 60 s (a ship leaving a berth that the parked player blocks is not counted)`, () => {
       setPads(w1.pads)
       try {
-        const p = SPOTS[name]!, tr = spawnTraffic(1, w1.routes), ctx = ctxAt(1, { x: p[0], z: p[1] })
+        const p = SPOTS[name]!, tr = spawnTraffic(1, w1.routes), ctx = ctxAt(1, { x: p[0], z: p[1], heading: B.heading })
         const was = tr.ships.map((t) => t.behaviour === 'berthed'), nearA = tr.ships.map(() => 0)
         let arrivals = 0, worstA = 0
         const trade = tr.ships.map((t) => w1.routes[t.route]!.kind === 'trade')

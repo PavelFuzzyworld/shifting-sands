@@ -207,20 +207,53 @@ export function planUndocking(f: DockFrame, hash: ColliderHash | undefined, seed
 }
 
 /** Is the hull clear of every ship circle at `p`? (The end pose of a cinematic, checked before the ship is moved there at once.) */
-export function poseClearOfShips(p: Pose, ships: readonly Circle[]): boolean {
+export function poseClearOfShips(p: Pose, ships: readonly Circle[], clearance: number = TUNING.dock.clearance): boolean {
   for (const [cx, cz] of hullAt(p)) for (const o of ships) {
-    const rr = TUNING.collision.hullRadius + o.r + TUNING.dock.clearance
+    const rr = TUNING.collision.hullRadius + o.r + clearance
     if ((cx - o.x) ** 2 + (cz - o.z) ** 2 < rr * rr) return false
   }
   return true
 }
 
 /** Is the hull clear of the ship circles all along a path of `length` m (sampled every `sample` m)? */
-export function clearOfShips(pose: (s: number) => Pose, length: number, ships: readonly Circle[]): boolean {
+export function clearOfShips(pose: (s: number) => Pose, length: number, ships: readonly Circle[], clearance: number = TUNING.dock.clearance): boolean {
   if (!ships.length) return true
   const n = Math.max(1, Math.ceil(length / TUNING.dock.sample - 1e-9))
-  for (let i = 0; i <= n; i++) if (!poseClearOfShips(pose(Math.min(length, (i / n) * length)), ships)) return false
+  for (let i = 0; i <= n; i++) if (!poseClearOfShips(pose(Math.min(length, (i / n) * length)), ships, clearance)) return false
   return true
+}
+
+/**
+ * Q443: the plan to move the waiting player's boat aside for a ship that cannot leave the dock past it: the shortest clear path (a Dubins curve, or a straight line along the ship's own heading either way; stops at the end)
+ * to a pose `makeWayOff` m off the lane's centreline (the open side), near where the ship is along the lane (shifted by 0, -10, +10 m), lying either way. The path must be clear of the static colliders and, with no margin, of `keepPath`
+ * (the leaving ship's hull and the other vessels near); the end pose must be clear of `keepEnd` (the leaving ship's lane and every ship near). Undefined: boxed in.
+ */
+export function planMakeWay(ship: Pose & { speed: number }, f: DockFrame, keepPath: readonly Circle[], keepEnd: readonly Circle[], hash: ColliderHash | undefined, seed: number): DockPlan | undefined {
+  const D = TUNING.dock, s0 = (ship.x - f.moor.x) * f.out[0] + (ship.z - f.moor.z) * f.out[1]
+  const start = { x: ship.x, z: ship.z, theta: thetaOf(ship.heading) }
+  const cand: { len: number; leg: PathLeg }[] = []
+  for (const off of D.makeWayOff) for (const ds of [0, -10, 10]) for (const fr of [f, flipFrame(f)]) {
+    const lp = lanePoint(fr, s0 + ds), end: Pose = { x: lp.x + f.across[0] * off, z: lp.z + f.across[1] * off, heading: fr.moor.heading }
+    if (!poseClear(hash, seed, end) || !poseClearOfShips(end, keepEnd)) continue
+    const T = { x: end.x, z: end.z, theta: thetaOf(end.heading) }
+    for (const r of D.turnRadii) for (const path of dubinsAll(start, T, r)) cand.push({ len: path.length, leg: curveLeg(path, D.cruise, 0) })
+  }
+  // straight lines along the ship's own heading, either way, that end clear and well off the lane's centreline
+  const [sfx, sfz] = forward(ship.heading)
+  for (const L of D.backOffs) for (const dir of [-1, 1] as const) {
+    const pose = (q: number): Pose => ({ x: ship.x + sfx * dir * Math.min(q, L), z: ship.z + sfz * dir * Math.min(q, L), heading: ship.heading }), e = pose(L)
+    const lat = (e.x - f.moor.x) * f.across[0] + (e.z - f.moor.z) * f.across[1]
+    if (lat >= D.makeWayOff[0]! - 2 && poseClear(hash, seed, e) && poseClearOfShips(e, keepEnd)) cand.push({ len: L, leg: { kind: dir < 0 ? 'reverse' : 'in', length: L, pose, speed: D.backSpeed, accel: D.backAccel, decel: D.backAccel, endSpeed: 0 } })
+  }
+  // (the boats may already touch or overlap a little where the leaving ship swung against the player: the path may not come closer than they are now)
+  const start0 = Math.min(0, ...hullAt(ship).flatMap(([cx, cz]) => keepPath.map((o) => Math.hypot(cx - o.x, cz - o.z) - TUNING.collision.hullRadius - o.r))) - 0.02
+  cand.sort((a, b) => a.len - b.len)
+  for (const c of cand) {
+    if (c.len > D.maxPath) break
+    if (!pathClear(hash, seed, c.leg.pose, c.leg.length) || !clearOfShips(c.leg.pose, c.leg.length, keepPath, start0)) continue
+    return { frame: f, legs: [c.leg], pauseAfter: [0], length: c.len }
+  }
+  return undefined
 }
 
 /** The pose a finished plan leaves the ship in. */

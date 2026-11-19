@@ -30,8 +30,11 @@ export interface DockState {
   /** The letterbox, 0..1 (eased toward 1 while a cinematic plays; the drawing applies smoothstep). */
   bars: number
   menu: { sel: number }
+  /** Q443, waiting only: the boat is moving aside for a ship that cannot leave past it (plan / run are the way), and has moved aside (no second plan). */
+  makingWay: boolean
+  aside: boolean
 }
-export const newDock = (): DockState => ({ phase: 'idle', vi: -1, slot: -1, hold: 0, wait: 0, sceneT: 0, latch: false, bars: 0, menu: { sel: 0 } })
+export const newDock = (): DockState => ({ phase: 'idle', vi: -1, slot: -1, hold: 0, wait: 0, sceneT: 0, latch: false, bars: 0, menu: { sel: 0 }, makingWay: false, aside: false })
 
 export interface DockInput {
   offer: DockOffer | undefined
@@ -55,6 +58,10 @@ export interface DockInput {
   moorFrame?: () => DockFrame | undefined
   /** Q365, waiting only: the world seconds that passed this tick (the time-lapse runs the world faster than `dt`). Omitted: `dt`. */
   worldDt?: number
+  /** Q443, waiting only: a ship leaving the dock has been held up by this boat for its whole patience. Only then, and only while in line, is the boat moved (a sailing or parked player never is). */
+  inTheWay?: boolean
+  /** Q443: the way aside for the boat (autodock.ts `planMakeWay`), or undefined when there is none. */
+  makeWay?: () => DockPlan | undefined
 }
 /** What the player did on a hub menu this tick: moved the selection, chose (select), went back (= to the Undock row), or tapped / clicked row `pick`. */
 export interface MenuInput { move: -1 | 0 | 1; select: boolean; back: boolean; pick?: number }
@@ -82,6 +89,7 @@ export type DockEvent =
   | { type: 'dockStart'; vi: number; slot: number; jumped?: Pose } | { type: 'docked'; vi: number; slot: number }
   | { type: 'row'; row: VillageRow['id'] } | { type: 'refused'; row: VillageRow['id'] } | { type: 'undockStart'; jumped?: Pose } | { type: 'undocked'; vx: number; vz: number }
   | { type: 'skipped' } | { type: 'yieldTimeout' }
+  | { type: 'makeWay' } | { type: 'madeWay' }
   | { type: 'queueStart'; vi: number; slot: number } | { type: 'queueGiveUp' } | { type: 'queueForce' } | { type: 'timeUp' }
 export interface DockPose { x: number; z: number; heading: number; vx: number; vz: number }
 
@@ -90,7 +98,7 @@ export const cinematic = (s: DockState): boolean => s.phase === 'docking' || s.p
 
 /** Any phase -> idle at once: bars 0, plan and run cleared, the ship stays where it is. */
 export function abortDock(s: DockState): void {
-  s.phase = 'idle'; s.vi = s.slot = -1; s.hold = 0; s.wait = 0; s.sceneT = 0; s.latch = false; s.frame = undefined; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = 0
+  s.phase = 'idle'; s.vi = s.slot = -1; s.hold = 0; s.wait = 0; s.sceneT = 0; s.latch = false; s.frame = undefined; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = 0; s.makingWay = s.aside = false
 }
 
 /** The pose to save: docking / docked = the moor, undocking = the lead-out point (both still); otherwise the sim pose (the caller then saves the real velocity). */
@@ -110,7 +118,7 @@ export function startUndock(s: DockState, plan: DockPlan, clear: (p: Pose) => bo
 
 /** Starts the docking at once (the hold is skipped): the plan runs from the ship's speed. Used by the state machine when the hold is done, and by the test / screenshot hooks. */
 export function startDocking(s: DockState, vi: number, slot: number, plan: DockPlan, speed: number): DockEvent {
-  s.vi = vi; s.slot = slot; s.hold = 0; s.sceneT = 0; s.phase = 'docking'; s.plan = plan; s.frame = plan.frame
+  s.vi = vi; s.slot = slot; s.hold = 0; s.sceneT = 0; s.makingWay = s.aside = false; s.phase = 'docking'; s.plan = plan; s.frame = plan.frame
   s.run = newRun(plan, Math.max(0, Math.min(TUNING.dock.cruise, speed)))
   const jumped = skipToLast(plan, s.run, TUNING.cine.last) // (Pavel, 2026-11-16: "shorten the docking sequence to 4.5 seconds by only showing the last 4.5 seconds")
   return jumped ? { type: 'dockStart', vi, slot, jumped } : { type: 'dockStart', vi, slot }
@@ -129,7 +137,7 @@ export function skipToLast(plan: DockPlan, run: PathRun, keep: number): Pose | u
 
 /** Puts the ship straight into the docked state at `frame` (a scene that starts at the dock menu, the screenshot hook). */
 export function dockAt(s: DockState, frame: DockFrame, rows: readonly VillageRow[]): void {
-  s.vi = frame.vi; s.slot = frame.slot; s.hold = 0; s.phase = 'docked'; s.frame = frame; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = firstEnabled(rows)
+  s.vi = frame.vi; s.slot = frame.slot; s.hold = 0; s.makingWay = s.aside = false; s.phase = 'docked'; s.frame = frame; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = firstEnabled(rows)
 }
 
 export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events: DockEvent[] } {
@@ -157,7 +165,7 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
         break
       }
       s.hold += i.dt
-      if (s.hold >= D.holdSeconds && o.state === 'taken') { s.hold = 0; s.wait = 0; s.sceneT = 0; s.phase = 'waiting'; ev.push({ type: 'queueStart', vi: s.vi, slot: s.slot }); break } // Q365: in line
+      if (s.hold >= D.holdSeconds && o.state === 'taken') { s.hold = 0; s.wait = 0; s.sceneT = 0; s.makingWay = s.aside = false; s.plan = undefined; s.run = undefined; s.phase = 'waiting'; ev.push({ type: 'queueStart', vi: s.vi, slot: s.slot }); break } // Q365: in line
       if (s.hold >= D.holdSeconds) {
         const p = i.plan() // fresh pose
         s.hold = 0
@@ -171,6 +179,18 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
       s.hold = Math.max(0, s.hold - i.dt) // (the hold timer is reused: the next plan try after a failed one, a full plan is costly)
       const before = s.sceneT
       s.sceneT += i.dt
+      if (s.makingWay && s.plan && s.run) { // Q443: the boat moves aside for the ship it blocks, at world speed (the line is a time-lapse)
+        let r = stepRun(s.plan, s.run, 1 / 60, false)
+        for (let k = 1, n = Math.round((i.worldDt ?? i.dt) * 60); k < n && !r.done; k++) r = stepRun(s.plan, s.run, 1 / 60, false)
+        pose = { ...r.pose, vx: r.vx, vz: r.vz }
+        if (r.done || s.run.blockedT >= D.yieldTimeout) { s.makingWay = false; s.aside = true; s.plan = undefined; s.run = undefined; pose = { ...r.pose, vx: 0, vz: 0 }; ev.push({ type: 'madeWay' }) }
+        break
+      }
+      if (i.inTheWay && !s.aside) {
+        const p = i.makeWay?.()
+        if (p) { s.plan = p; s.run = newRun(p, 0); s.makingWay = true; ev.push({ type: 'makeWay' }); break }
+        s.aside = true // (no way aside: the line goes on as before, the dock's own timeouts clear it)
+      }
       if (!i.free && s.sceneT >= TUNING.cine.max && Math.floor(s.sceneT) !== Math.floor(before)) ev.push({ type: 'queueForce' }) // (Pavel, 2026-11-17: taking too long: the game clears the dock, once a second until it is free)
       if (i.free && s.hold <= 0) {
         const p = i.plan()
@@ -179,7 +199,7 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
         const f = s.sceneT >= TUNING.cine.max ? i.moorFrame?.() : undefined
         if (f) { const bars = s.bars; dockAt(s, f, i.rows); s.bars = bars; pose = moorPose(); ev.push({ type: 'timeUp' }, { type: 'docked', vi: s.vi, slot: s.slot }); break } // (free but no way in, past the cap: forced to the moor like a skipped docking)
       }
-      if (s.wait >= D.queueMax) { s.phase = 'prompt'; s.wait = 0; s.latch = true; ev.push({ type: 'queueGiveUp' }) }
+      if (s.wait >= D.queueMax) { s.phase = 'prompt'; s.wait = 0; s.latch = true; s.makingWay = s.aside = false; s.plan = undefined; s.run = undefined; ev.push({ type: 'queueGiveUp' }) }
       break
     }
     case 'docking': {

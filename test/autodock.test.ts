@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockingBerths, clearOfShips, dockFrame, feasibilityJob, flipFrame, lanePoint, newRun, offerDock, hullAt, pathClear, planDocking, planEnd, planUndocking, poseClear, poseClearOfShips, stepRun, TRADE_REACH, yieldBlocked, type DockPlan, type PathLeg } from '../src/sim/autodock.ts'
+import { blockingBerths, clearOfShips, dockFrame, feasibilityJob, flipFrame, lanePoint, newRun, offerDock, hullAt, pathClear, planDocking, planEnd, planMakeWay, planUndocking, poseClear, poseClearOfShips, stepRun, TRADE_REACH, yieldBlocked, type DockPlan, type PathLeg } from '../src/sim/autodock.ts'
 import { chained, type ColliderHash } from '../src/sim/collision.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
@@ -381,5 +381,30 @@ describe('poseClear (Q312): the body of pathClear\'s loop', () => {
     expect(poseClear(hash, 1, { x: rim + 5, z: 0, heading: 0 })).toBe(false) // (the rim)
     expect(pathClear(hash, 1, (s) => ({ x: rim - 10 + s, z: 0, heading: 0 }), 30)).toBe(false)
     expect(hullAt({ x: 10, z: 5, heading: 0 })).toHaveLength(3)
+  })
+})
+
+describe('planMakeWay (Q443): the waiting boat moves aside for a ship leaving the dock', () => {
+  const f = dockFrame(getWorld(1).villages[1]!.village, 1, 0)!
+  const ship = (a: number) => { const q = lanePoint(f, 4); return { x: q.x - f.across[0] * a, z: q.z - f.across[1] * a, heading: f.moor.heading, speed: 0 } } // (a m to the open-water side of the lane's centreline, facing along it)
+  const lat = (p: { x: number; z: number }): number => Math.abs((p.x - f.moor.x) * f.across[0] + (p.z - f.moor.z) * f.across[1])
+  it('with nothing in the way it ends clear of every keep-end circle and well off the lane\'s centreline, in the open side, and stops there', () => {
+    const me = { ...ship(-5) }, keepEnd = [{ x: f.moor.x, z: f.moor.z, r: 3 }]
+    const plan = planMakeWay(me, f, [{ x: f.moor.x, z: f.moor.z, r: 3 }], keepEnd, undefined, 1)!
+    expect(plan).toBeDefined()
+    const e = planEnd(plan)
+    expect(poseClearOfShips(e, keepEnd)).toBe(true)
+    expect(lat(e)).toBeGreaterThanOrEqual(D.makeWayOff[0]! - 2)
+    expect(plan.legs[0]!.endSpeed).toBe(0)
+    expect(plan.legs).toHaveLength(1)
+  })
+  it('an end pose that lies in a keep-end circle is never chosen: the plan ends elsewhere, and with every end covered there is none (boxed in)', () => {
+    const me = { ...ship(-5) }, first = planEnd(planMakeWay(me, f, [], [], undefined, 1)!)
+    const block = [{ x: first.x, z: first.z, r: 6 }]
+    const second = planMakeWay(me, f, [], block, undefined, 1)!
+    expect(poseClearOfShips(planEnd(second), block)).toBe(true)
+    expect(Math.hypot(planEnd(second).x - first.x, planEnd(second).z - first.z)).toBeGreaterThan(1)
+    const all = [{ x: me.x, z: me.z, r: 120 }]
+    expect(planMakeWay(me, f, [], all, undefined, 1)).toBeUndefined()
   })
 })
