@@ -7,6 +7,7 @@ import type { Collider } from './collision.ts'
 import type { Garden } from './gardens.ts'
 import { TUNING } from './tuning.ts'
 import type { Bed, Placed, Village } from './village.ts'
+import { SPEAR_MODEL } from './villageSpots.ts'
 
 export type VillageTier = 'ruined' | 'degraded' | 'restored' | 'ultimate'
 export const TIERS: readonly VillageTier[] = ['ruined', 'degraded', 'restored', 'ultimate']
@@ -19,7 +20,7 @@ export interface VillageCondition {
   breaches: number
   /** Inner towers standing in full; the others are stumps (base and one middle piece, no lantern). */
   innerTowers: number
-  /** Corner towers have their roofs, pennants and lanterns. */
+  /** Corner towers have their tops, with the firepit, the pennant and the guard's post (false: a broken-off stump of base and two middles). */
   cornerRoofs: boolean
   /** Houses that have a roof (the rest are open to the sky and nobody sleeps there: their beds are gone). */
   housesRoofed: number
@@ -88,7 +89,7 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
   if (sites.length) {
     for (const p of placements) if (/platform-dock|flag-high|nature-log|^crate$/.test(p.model) && gone(p.x, p.z)) drop.add(p)
     for (const k of colliders) if (k.kind === 'dock' && gone(k.x, k.z)) dropC.add(k)
-    for (const l of lanterns) if (gone(l.x, l.z)) dropL.add(l)
+    for (const p of placements) if (p.model === SPEAR_MODEL && p.dock !== undefined && p.dock >= docks) drop.add(p) // (Q486: the quay's torch spears go with their dock, by their `dock` tag, not by distance: a side gate's wall torches stand 2.6 m from the pier line and stay; the lights under a dropped spear go below)
     if (docks === 0) for (const s of spots) if (s.kind === 'pierEnd') dropS.add(s.id)
   }
 
@@ -109,16 +110,22 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
     rubble.push({ model: 'nature-stone_largeB', x: centre.x, y: TUNING.village.baseHeight, z: centre.z, yaw: n, scale: 0.8 })
   }
 
-  // Corner towers: no roofs, pennants or lanterns. Inner towers beyond the standing ones are stumps.
+  // Corner towers without their tops (Q483: the crenellated top, its firepit, its fire and its guard, the pennant, and the highest middle piece: a broken-off stump of base and two middles). Inner towers beyond the standing ones are stumps.
   const atCorner = (x: number, z: number): boolean => spec.corners.some(([a, b]) => near(x, z, a, b, 0.01))
+  let guards = v.guards
   if (!c.cornerRoofs) {
-    for (const p of placements) if ((p.model === 'tower-roof' && atCorner(p.x, p.z)) || p.model === 'flag-pennant') drop.add(p)
+    for (const [a, b] of spec.corners) {
+      const stack = placements.filter((p) => p.model.startsWith('tower-') && near(p.x, p.z, a, b, 0.01)).sort((p, q) => p.y - q.y)
+      for (const p of stack.slice(-2)) drop.add(p) // (the top and the highest middle)
+    }
+    for (const p of placements) if (p.model === 'flag-pennant' || (p.model === 'nature-campfire_stones' && atCorner(p.x, p.z))) drop.add(p)
     for (const l of lanterns) if (atCorner(l.x, l.z)) dropL.add(l)
+    guards = []
   }
   spec.towers.forEach(([a, b], i) => {
     if (i < c.innerTowers) return
     let middles = 0
-    for (const p of placements) if (p.model.startsWith('tower-') && near(p.x, p.z, a, b, 0.01)) { if (p.model === 'tower-base' || (p.model === 'tower-middle' && middles++ === 0)) continue; drop.add(p) }
+    for (const p of placements) if ((p.model.startsWith('tower-') || p.model === 'nature-campfire_stones') && near(p.x, p.z, a, b, 0.01)) { if (p.model === 'tower-base' || (p.model === 'tower-middle' && middles++ === 0)) continue; drop.add(p) }
     for (const l of lanterns) if (near(l.x, l.z, a, b, 0.01)) dropL.add(l)
   })
 
@@ -133,7 +140,7 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
     if (i < c.stalls) return
     dropS.add(s.id); if (customers[i]) dropS.add(customers[i]!.id)
     for (const p of placements) if ((p.model === 'nature-tent_detailedOpen' || p.model.startsWith('shop/display')) && Math.hypot(p.x - s.x, p.z - s.z) < 2.4) drop.add(p)
-    for (const l of lanterns) if (Math.hypot(l.x - s.x, l.z - s.z) < 1.6) dropL.add(l)
+    for (const p of placements) if (p.model === SPEAR_MODEL && p.dock === undefined && Math.hypot(p.x - s.x, p.z - s.z) < 2.0) drop.add(p) // (the stall's own torch spear at its front corner, 1.75 m from the keeper's spot)
   })
 
   // Garden: cells beyond `gardenCells` are bare earth (no dirt row, no plot spot, no crops).
@@ -146,6 +153,9 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
     garden = c.gardenCells > 0 ? { ...garden, cells: garden.cells.slice(0, c.gardenCells), dirt: garden.dirt.slice(0, c.gardenCells) } : undefined // (no cell left: no garden for the agents to tend; the fence stays, round bare earth)
   }
 
+  // A fire stands on its holder: the light under every dropped torch spear goes with it.
+  for (const p of drop) if (p.model === SPEAR_MODEL) for (const l of lanterns) if (Math.hypot(l.x - p.x, l.z - p.z) < 0.01) dropL.add(l)
+
   // Apply the removals, then renumber the spots (ids are indices) and everything that points at them.
   placements = placements.filter((p) => !drop.has(p)).concat(rubble)
   colliders = colliders.filter((k) => !dropC.has(k)).concat(rubbleC)
@@ -154,7 +164,7 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
   spots = spots.filter((s) => !dropS.has(s.id)).map((s, i) => { remap.set(s.id, i); return { ...s, id: i } })
   beds = beds.map((b, i) => ({ ...b, id: i, ...(b.spot !== undefined ? { spot: remap.get(b.spot) ?? b.spot } : {}) }))
   if (garden) garden = { ...garden, cells: garden.cells.map((cell) => ({ ...cell, spot: remap.get(cell.spot) ?? cell.spot })) }
-  const out: Village = { ...v, placements, colliders, lanterns, spots, beds, dockLevel: docks, docks: v.docks.slice(0, docks), sites: sites.map((st) => ({ ...st, built: st.slot < docks })), people: peopleOf(v, c) }
+  const out: Village = { ...v, placements, colliders, lanterns, guards, spots, beds, dockLevel: docks, docks: v.docks.slice(0, docks), sites: sites.map((st) => ({ ...st, built: st.slot < docks })), people: peopleOf(v, c) }
   delete out.garden
   if (garden) out.garden = garden
   return out

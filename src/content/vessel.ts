@@ -6,7 +6,7 @@ export const VESSEL_TEXT: Record<VesselTextId, string> = {
   // Q403: travellers ride in the cargo and step off at the next dock that is not their home; the village menu's row takes them aboard again
   pickUp: 'Take travellers aboard ({n})',
   noRoom: 'no room aboard',
-  holdFull: 'Hold full: toss timber in the ship\'s book',
+  holdFull: 'Hold full: toss lumber in the ship\'s book',
   tookAboard: '{name} is aboard again',
   tookAboardMany: '{n} travellers are aboard again',
   steppedOff: '{name} stepped off at {village}',

@@ -5,7 +5,7 @@ export type QuestTextId =
   | 'timberBring' | 'timberCut' | 'timberCutAt' | 'timberNoForest'
   | 'crewFind' | 'crewFindNote' | 'crewFindUnseen' | 'crewPick' | 'crewPickNote' | 'travellerPickNote'
   | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
-  | 'waypointOn' | 'more' | 'statusTimber' | 'statusAboard' | 'statusNone'
+  | 'waypointOn' | 'more' | 'statusTimber' | 'statusTimberFull' | 'statusAboard' | 'statusNone'
   | 'toastSet' | 'toastActive' | 'toastRemoved' | 'toastDone' | 'toastDoneTail' | 'toastMoved' | 'toastMovedTail'
 
 export const QUEST_TEXT: Record<QuestTextId, string> = {
@@ -13,9 +13,9 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   close: 'Close',
   none: 'No quests yet',
   noneNote: 'shout to a village with no dock',
-  timberBring: 'Bring timber to {village}',
-  timberCut: 'Cut timber for {village}',
-  timberCutAt: 'felled trees give timber: sail through them fast',
+  timberBring: 'Bring lumber to {village}',
+  timberCut: 'Cut lumber for {village}',
+  timberCutAt: 'felled trees give lumber: sail through them fast',
   timberNoForest: 'no forest or log known',
   crewFind: 'Find your crew',
   crewFindNote: '{n} missing in the desert',
@@ -30,7 +30,8 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   rescueUnseen: 'none seen yet',
   waypointOn: 'waypoint set',
   more: '{n} more not shown',
-  statusTimber: 'Timber aboard: {n} of {cap}',
+  statusTimber: 'Lumber aboard: {n}', // (Q494, Pavel 2026-11-20: no "n of cap": it read like a fixed maximum)
+  statusTimberFull: 'Lumber aboard: {n} (hold full)',
   statusAboard: 'Travellers aboard: {n}',
   statusNone: 'Choose a quest to set a waypoint there',
   toastSet: 'Waypoint: {village}',

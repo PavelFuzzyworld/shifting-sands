@@ -372,7 +372,7 @@ describe('islands: Nature Kit vegetation on the green islands (Q241 stage 1)', (
     const keys = new Set(getIslands(1).flatMap((o) => islandProps(o).map((p) => `${p.model},${p.x},${p.z}`)))
     for (const c of strandedSites(1)) for (const q of c.camp) keys.add(`${q.model},${q.x},${q.z}`) // the stranded camps' fire stones are not an island's
     for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++)
-      for (const p of layoutTile(1, tx, tz, centres).props) if (p.model.startsWith('nature-')) expect(keys.has(`${p.model},${p.x},${p.z}`), `${p.model} is an island prop`).toBe(true)
+      for (const p of layoutTile(1, tx, tz, centres).props) if (p.model.startsWith('nature-') && p.kind !== 'lighthouse') expect(keys.has(`${p.model},${p.x},${p.z}`), `${p.model} is an island prop`).toBe(true)
   })
   it('kit trees and boulders of one island hold no two on top of each other (scaled spacing circles), and kitTreeProps is non-empty', () => {
     expect(kitTreeProps(1).length).toBeGreaterThan(0)

@@ -124,7 +124,7 @@ export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined 
 export function questStatus(q: QuestWorld, more: number): string[] {
   const aboard = q.rescue.reduce((n, r) => n + (r?.aboard ?? 0), 0)
   const out = [questText('statusNone')]
-  if (q.timber > 0 || q.tasks.length) out.push(questText('statusTimber', { n: q.timber, cap: q.timberCap }))
+  if (q.timber > 0 || q.tasks.length) out.push(questText(q.timber > 0 && q.timber >= q.timberCap ? 'statusTimberFull' : 'statusTimber', { n: q.timber }))
   if (aboard > 0) out.push(questText('statusAboard', { n: aboard }))
   if (more > 0) out.push(questText('more', { n: more }))
   return out

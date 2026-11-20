@@ -10,10 +10,12 @@ export const CIVILIANS: readonly string[] = ['chars/character-male-a', 'chars/ch
 export const WORKER = 'chars/character-worker'
 export const KNIGHT = 'chars/character-knight'
 export const SWORD = 'chars/weapon-sword'
+/** Q483: the guards' spear (Mini Characters weapon-spear, CC0): held upright with a flame at its tip, a fire torch. */
+export const SPEAR = 'chars/weapon-spear'
 /** What the villagers carry in the hand (Q292): the garden's pumpkin and carrot (src/sim/gardens.ts `harvestModel`) and the crate the docker loads onto a berthed ship. Loaded by the character view, hung on the arm. */
 export const HELD_MODELS: readonly string[] = ['nature-crop_pumpkin', 'nature-crop_carrot', 'crate', 'tool-shovel']
 /** Every character model file the game loads (characters, then the sword and the held things). */
-export const CHARACTER_FILES: readonly string[] = [...CIVILIANS, WORKER, KNIGHT, SWORD, ...HELD_MODELS]
+export const CHARACTER_FILES: readonly string[] = [...CIVILIANS, WORKER, KNIGHT, SWORD, SPEAR, ...HELD_MODELS]
 
 export interface CrewMember {
   /** Index in the vessel's crew list (with the vessel's key it keys the member's timing and look). */

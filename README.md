@@ -15,7 +15,7 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 - 🏠 **A new start.** You wake docked at the home village with no memory of the storm that brought you; the mayor talks to you and gives you a sailboat to find some answers.
 - ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, lighthouses, and a day that turns into night every 8 minutes.
 - 🧍 **Bring people home.** Stranded travellers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
-- 🏘️ **Rebuild the villages.** Carry timber to build new docks, and watch the trade ships come and go.
+- 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go.
 - 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a Standoff: a turn-based fight where you aim at its sails, crew, guns or hull.
 - 🗺️ **Explore.** Dig up finds half-buried in the sand, ride out dust storms, and mark the map with a waypoint.
 

@@ -89,7 +89,7 @@ const FOREST_MODELS = ['tree', 'tree-high', 'rocks-high', 'rocks-low', 'rocks-ra
 // Cube Pets 1.0 (Q261: the animals, src/sim/animals.ts): copied as animals/<name>.glb with their OWN animals/Textures/colormap.png. Not skinned: node hierarchies with node animations (static, idle, walk, run, eat, dance, gesture-positive, gesture-negative).
 const ANIMAL_MODELS = ['animal-cow', 'animal-deer', 'animal-lion', 'animal-tiger', 'animal-fish']
 
-const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'shield-round']
+const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'weapon-spear', 'shield-round']
 
 mkdirSync('public/assets/models', { recursive: true })
 mkdirSync('public/assets/licenses', { recursive: true })
@@ -310,7 +310,7 @@ Source: \`kenney_new-platformer-pack-1.1/Sprites/Tiles/Default/\`. Files used (1
 Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-board-game-icons.txt\`, \`public/assets/licenses/kenney-game-icons.txt\`.
 The sail logos (Q366, \`src/sim/logos.ts\`, \`src/render/logos.ts\`): white icons, tinted in the game, copied to \`public/assets/logos/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${LOGO_BOARD.length}): ${LOGO_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${LOGO_GAME.length}, 100 px): ${LOGO_GAME.join(', ')}.
 
-The UI's picture icons (Q433, \`src/ui/icons.ts\`: map, minimap and legend marks, battle stat icons and Actions, touch Pause and music buttons, the loading screen's sail; white icons tinted in the game, some with a drawn dark outline), copied to \`public/assets/ui-icons/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${ICON_BOARD.length}): ${ICON_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${ICON_GAME.length}): ${ICON_GAME.join(', ')}.
+The UI's picture icons (Q433, \`src/ui/icons.ts\`: map, minimap and legend marks, battle stat icons and Actions, touch Pause button, the loading screen's sail; white icons tinted in the game, some with a drawn dark outline), copied to \`public/assets/ui-icons/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${ICON_BOARD.length}): ${ICON_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${ICON_GAME.length}): ${ICON_GAME.join(', ')}.
 
 ## Kenney Crosshair Pack and Space Shooter Remastered (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-crosshair-pack.txt\`, \`public/assets/licenses/kenney-space-shooter-remastered.txt\`.

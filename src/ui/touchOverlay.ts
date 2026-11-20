@@ -11,7 +11,7 @@ const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode). */
-export interface TouchState2 { lanterns: LanternMode; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number }
+export interface TouchState2 { lanterns: LanternMode; tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -39,7 +39,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (mode === 'cinematic') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.buttons.map, 'skip', v.down.has('skip'), k, st); return } // docking / leaving: Pause and Skip only
   if (mode === 'battle') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); return } // a Standoff: Pause only; the labels and buttons are tapped directly (Q376)
   if (mode === 'quests') { for (const id of ['pause', 'quests'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the Quests menu is tapped directly (Q346)
-  if (mode === 'talk') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.buttons.map, 'skip', v.down.has('skip'), k, st); button(l.buttons.help, 'help', v.down.has('help'), k, st); return } // a conversation: Pause, Skip (show all the text) and Help; the talk itself is tapped directly (Q469)
+  if (mode === 'talk') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); if (st.talkSkip !== false) button(l.buttons.map, 'skip', v.down.has('skip'), k, st); button(l.buttons.help, 'help', v.down.has('help'), k, st); return } // a conversation: Pause, Skip (show all the text) and Help; the talk itself is tapped directly (Q469)
   if (mode === 'dock') { for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the village menu is tapped directly
   if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); button(l.waypoint, 'waypoint', v.down.has('waypoint'), k, st); button(l.legend, 'legend', v.down.has('legend'), k, st); return }
   for (const id of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)

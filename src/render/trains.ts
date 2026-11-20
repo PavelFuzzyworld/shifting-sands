@@ -11,6 +11,7 @@ import type { Catalog } from './modelCatalog.ts'
 import { glowTexture } from './sky.ts'
 import { containerTint, onNightLevel } from './traffic.ts'
 import { buildWindowEmissiveMap } from './vesselLights.ts'
+import { submitTorches } from './torches.ts'
 
 export interface TrainView {
   /** Moves every car, load and coupling to its pose (call once per frame). */
@@ -88,6 +89,7 @@ const posTmp = vec3(), sizeTmp = vec2(1), colHead = new Color(1, 0.96, 0.82, 1)
 export function updateTrainGlows(st: TrainsState | undefined, seed: number | undefined, night: number): void {
   level = lanternLevel(night)
   glows = st && seed !== undefined && level > 0 ? trainGlows(st, seed) : []
+  submitTorches('train', glows, level, 0) // (Q484: the headlamps burn: a real flame on each, in the hull's bow or stern that holds it)
 }
 
 /** Draws the glows (call from render3D.onRenderTransparent, with the lanterns). */

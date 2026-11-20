@@ -9,8 +9,9 @@ import { TUNING } from '../sim/tuning.ts'
 import { CAPS } from '../sim/quality.ts'
 import { selectTorches, type TorchCandidate } from '../sim/torches.ts'
 
-export type TorchSource = 'village' | 'ship' | 'vessel'
-const SOURCES: readonly TorchSource[] = ['village', 'ship', 'vessel']
+/** Q484: every fire in the game is a real flame: the villages' (towers, gates, quays, guards' spears), the player's ship and boats, the NPC vessels' lamps, the lighthouses' big fires and the trains' headlamps. The pool (TUNING.torch.max, the quality caps) is shared: more sources never cost more emitters, only the nearest burn. */
+export type TorchSource = 'village' | 'ship' | 'vessel' | 'lighthouse' | 'train'
+const SOURCES: readonly TorchSource[] = ['village', 'ship', 'vessel', 'lighthouse', 'train']
 const STRIDE = 100000 // candidate id = source index * STRIDE + index in the source's list
 
 interface Submission { pts: readonly { x: number; y: number; z: number }[]; level: number; dy: number }

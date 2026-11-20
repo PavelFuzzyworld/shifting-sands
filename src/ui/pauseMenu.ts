@@ -11,6 +11,7 @@ import { ABOUT_PAGES, ABOUT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, 
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
+import { updateReady, updateSummary } from '../dev/updateNotice.ts'
 import type { Settings } from '../settings.ts'
 import { qualityLabel } from '../sim/quality.ts'
 import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawTextLines, drawUiText, measure, THEMES } from './kit.ts'
@@ -50,9 +51,9 @@ export interface MenuView {
   audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', sound: 'Sound', music: 'Music', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', sound: 'Sound', music: 'Music', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything', reload: 'Reload page to pick up new changes' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', sound: 'Sound', music: 'Music', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', sound: 'Sound', music: 'Music', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset', reload: 'Reload page' }
 export const menuLabel = (item: MenuItem, compact = false): string => {
   if (isTrackItem(item)) { const t = TRACKS[trackStem(item)]; return t ? (compact ? t.title : `${t.title} - ${t.composer}`) : trackStem(item) } // (a piece: title - composer; the narrow touch layout: the title)
   return (compact ? COMPACT_LABEL : LABEL)[item]
@@ -83,6 +84,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'scene': return scene === undefined ? (compact ? 'free' : 'free sailing') : compact ? shortName(scene) : scene
     case 'channel': return confirming ? (compact ? CHANNEL_TEXT.confirmCompact : CHANNEL_TEXT.confirm).replace('{other}', CHANNEL_TEXT[otherChannel(channel)]) : CHANNEL_TEXT[channel]
     case 'reset': return confirming ? 'Press again' : ''
+    case 'reload': return updateReady() ? updateSummary(true) : '' // Q495: the banner's information (files changed, time since the page loaded)
     default: return '' // a piece's check box
   }
 }
@@ -107,7 +109,7 @@ export function menuArrowAt(v: MenuView, i: number, x: number): -1 | 0 | 1 {
   const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items)), compact = lay.cols >= 3, item = v.items[i]
   if (!item) return 0
   const { s, colW, rowH } = lay, row = menuRow(lay, W, i), gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
-  const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
+  const val = menuValue(item, v.settings, v.scene, v.menu.confirming && i === v.menu.sel, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
   const kind = rowKind(item), parts = layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, measure)
   const grow = touch ? 0.6 : 0.25
   const on = (a: { x: number; w: number } | undefined): boolean => !!a && x >= rect.x + a.x - a.w * grow && x <= rect.x + a.x + a.w * (1 + grow) // (x only: the caller already found the row under the point)
@@ -171,14 +173,14 @@ export function drawPauseMenu(v: MenuView): void {
   drawPanel(panel, kit, ps, PANEL_TINT)
   drawTabStrip(v, lay, touch)
   v.items.forEach((item, i) => {
-    const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = (item === 'reset' || item === 'channel') && v.menu.confirming
+    const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = (item === 'reset' || item === 'channel') && v.menu.confirming && sel // (Q491: only the row being confirmed, the selected one; both used to turn red)
     const gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
     const sprite = confirming ? kit.rowPressed : sel ? kit.rowFocus : kit.panel
     drawNine(sprite, rect, rect.h / 64)
     const deep = confirming || sel // the coloured buttons have a drop shadow at the bottom: text sits above it
     const cy = rect.y + (rect.h * (deep ? 1 - kit.shadow : 1)) / 2
     const ink = confirming ? WHITE : sel ? kit.inkFocus : kit.inkInset, outline = confirming ? Math.max(2, 2 * s) : 0
-    const val = menuValue(item, v.settings, v.scene, v.menu.confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
+    const val = menuValue(item, v.settings, v.scene, confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
     const kind = rowKind(item), parts = layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, measure)
     drawUiText(menuLabel(item, compact), rect.x + parts.label.x, cy, parts.label.size, ink, 'left', outline, kit.outline)
     if (parts.value) drawUiText(val, rect.x + parts.value.x, cy, parts.value.size, ink, parts.value.right ? 'right' : 'center', outline, kit.outline)

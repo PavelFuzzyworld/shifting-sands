@@ -7,10 +7,10 @@ export const SHOUT_TEXT: Record<ShoutTextId, string> = {
   holdTap: 'Hold to shout',
   tooFast: 'Slow down to shout',
   status: 'No dock: you shout up to the wall',
-  ask: 'We will rebuild our dock: bring us timber',
+  ask: 'We will rebuild our dock: bring us lumber',
   built: '{village} rebuilt its dock: you can dock there now',
-  timberAboard: 'Timber aboard: {n}',
-  buildSay: '{speaker}: "Timber! Everyone to the wall: we build our dock!"',
+  timberAboard: 'Lumber aboard: {n}',
+  buildSay: '{speaker}: "Lumber! Everyone to the wall: we build our dock!"',
   buildDone: '{village} has a dock again',
 }
 

@@ -10,7 +10,7 @@ export const SHIP_NAMES: Record<ShipClassId, string> = {
 }
 
 export const FITTING_TEXT: Record<FittingId, { name: string; about: string }> = {
-  hold: { name: 'Hold', about: 'More room below deck for timber, goods and people.' },
+  hold: { name: 'Hold', about: 'More room below deck for lumber, goods and people.' },
   berths: { name: 'Berths', about: 'More seats: paying passengers need one, travellers ride in one.' },
   rigging: { name: 'Rigging', about: 'Better sails: a higher top speed and quicker acceleration.' },
   keel: { name: 'Keel and rudder', about: 'Turns tighter.' },

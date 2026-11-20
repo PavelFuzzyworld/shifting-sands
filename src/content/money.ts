@@ -13,7 +13,7 @@ export const MONEY_TEXT: Record<MoneyTextId, string> = {
   purseEmpty: 'No coins earned yet',
   coinsNote: '{n} {coin}',
   bounty: 'Reward: {village}',
-  timber: 'Timber sold: {village}',
+  timber: 'Lumber sold: {village}',
   loot: 'Loot from pirates',
   salvage: 'Salvage from a wreck',
   find: 'Found in the sand',

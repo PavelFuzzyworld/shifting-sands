@@ -67,7 +67,8 @@ describe('quest rows (Q346)', () => {
   })
   it('status: timber aboard and travellers aboard are counted', () => {
     const t = questStatus(base({ tasks: [1], timber: 1, rescue: [undefined, { lost: 3, home: 0, aboard: 2 }] }), 0).join(' | ')
-    expect(t).toMatch(/Timber aboard: 1 of 2/)
+    expect(t).toMatch(/Lumber aboard: 1(?! of)/) // (Q494: no 'n of cap')
+    expect(questStatus(base({ tasks: [1], timber: 2 }), 0).join(' | ')).toMatch(/Lumber aboard: 2 \(hold full\)/)
     expect(t).toMatch(/Travellers aboard: 2/)
   })
   it('a tap on a row of the menu picks it (the same layout the drawing uses)', () => {

@@ -21,14 +21,14 @@ describe('village dressing (Q277)', () => {
     for (const m of DRESSING_MODELS) expect(MODEL_FOOTPRINTS[m], m).toBeDefined()
     for (const s of SEEDS) {
       const v = layoutVillage(s)
-      const plain = new Set(['castle-wall', 'castle-gate', 'tower-base', 'tower-middle', 'tower-middle-windows', 'tower-roof', 'tower-watch', 'structure', 'structure-roof', 'structure-platform', 'structure-platform-dock', 'structure-platform-dock-small', 'flag-high', 'barrel', 'crate', 'chest', 'nature-path_wood', 'nature-path_woodCorner', 'nature-path_woodEnd'])
+      const plain = new Set(['castle-wall', 'castle-gate', 'tower-base', 'tower-middle', 'tower-middle-windows', 'tower-top', 'chars/weapon-spear', 'tower-watch', 'structure', 'structure-roof', 'structure-platform', 'structure-platform-dock', 'structure-platform-dock-small', 'flag-high', 'barrel', 'crate', 'chest', 'nature-path_wood', 'nature-path_woodCorner', 'nature-path_woodEnd'])
       for (const p of v.placements) expect(plain.has(p.model) || dressModels.has(p.model), p.model).toBe(true)
     }
   })
   it('keeps the distinct models per village at most 35 (draw calls), seeds 1-60 (Q290: the structure-platform is one new model; Q291: the bed and the floor mat are two more; Q292: the garden fence, corner, gate and dirt row are four more; its crops are instanced apart from the village)', () => {
     let max = 0
     for (const s of SEEDS) max = Math.max(max, new Set(layoutVillage(s).placements.map((p) => p.model)).size)
-    expect(max).toBe(27) // (re-pinned for Q338 (dock rework): 28 -> 27, the home hamlet has one dock, so fewer flag/lamp variants; same models otherwise)
+    expect(max).toBe(28) // (Q483 / Q486: the tower top and the quay torches' spear replace the roof: 27 -> 28; re-pinned for Q338 (dock rework): 28 -> 27, the home hamlet has one dock, so fewer flag/lamp variants; same models otherwise)
     // older note: (2026-11-14: the boats, canoe, cart and bottle crates outside the gate, and the barrel, crate and chest, were removed: 7 fewer models)
   })
   it('lights at least 11 lanterns (Q338: the home village has one dock with two quay lamps instead of three docks with six; 11-14 over seeds 1-60), and every unused house slot is a stall with a keeper and a customer spot', () => {

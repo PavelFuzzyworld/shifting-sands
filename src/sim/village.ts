@@ -11,7 +11,7 @@ import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { gardenOf, type Garden } from './gardens.ts'
 import { dressingOf } from './villageDressing.ts'
-import { faceOf, HOUSE_SCALE, platformAt, type Deck, type Spot, type SpotKind } from './villageSpots.ts'
+import { cornerOut, faceOf, SPEAR_MODEL, SPEAR_SCALE, spearFirePoint, HOUSE_SCALE, platformAt, type Deck, type Spot, type SpotKind } from './villageSpots.ts'
 import { dockSides, DOCK_LANE, DOCKS_BY_SIZE, insideInset, LEGACY_SPEC, wallDistances, type DockSide, type SizeClass, type VillageSpec, type WallShape } from './villageSpec.ts'
 
 export interface Placed {
@@ -25,6 +25,8 @@ export interface Placed {
   scale?: number
   /** Per-instance colour multiplier (r, g, b) on top of the model's base tint, read by src/render/propSets.ts: the village floor's paths and dust (Q266). */
   tint?: readonly [number, number, number]
+  /** Q486: the dock slot a torch spear belongs to (it goes with that dock when the dock is broken: src/sim/villageCondition.ts). */
+  dock?: number
   /** Built invisible (scaled to nothing) until `PropSets.show` reveals it: the stump under a standing tree (Q272). */
   hidden?: boolean
 }
@@ -42,6 +44,9 @@ export interface Bed {
   model: string
   spot?: number
 }
+
+/** A guard's standing place on a corner tower (Q483): feet at (x, y, z), looking along engine rotY `face`. */
+export interface GuardPost { x: number; y: number; z: number; face: number }
 
 export interface Village {
   /** Centre of the village and of its flat pad. */
@@ -62,8 +67,10 @@ export interface Village {
   spec: VillageSpec
   placements: Placed[]
   colliders: Collider[]
-  /** Lantern positions (world x, y, z): the corner towers and the central tower, both sides of the gate, the pier. Lit at dusk and night (src/render/lanterns.ts). */
-  lanterns: { x: number; y: number; z: number }[]
+  /** Fire points (world x, y, z; the flame burns 0.4 m above `y`): the corner towers' and the inner towers' firepits, a wall torch on each side of every gate (`stick` = where its stick is fixed to the wall: src/render/wallTorches.ts draws the stick and its bracket from there to the flame) and a torch on a spear stuck upright (a placement under the point, flame on its tip) at each end of a quay, at each stall's front corner and beside the garden gate; the camp fire's flame sits on its stones. Every flame has a holder (Q484, Q486): nothing hovers (test/village.test.ts checks each point's height against its holder). Lit at dusk and night (src/render/lanterns.ts). */
+  lanterns: { x: number; y: number; z: number; stick?: { x: number; y: number; z: number } }[]
+  /** Q483: where a guard stands, one per corner tower (on the tower top's floor beside the firepit, `face` = the way he looks: out over the wall), the corner nearest the gate first (`guardPosts`). A village's DEFENCE (src/sim/villageDefence.ts) decides how many are manned. A tower without its top (a ruined village) has none. */
+  guards: GuardPost[]
   /** Mean height of the structural lanterns (towers, gate, pier), before the dressing's low stall and camp-fire glows: where the village's one real light hangs (`villageLightPos`); it must not drop when the dressing adds lamps. */
   lightY: number
   /** Where the ship ties up at the gate dock (slot 0): position and sim heading (along the wall, +a). The player's start; always defined, even when slot 0 is not built. */
@@ -127,7 +134,7 @@ const DOCK_DECK = 0.83
 const DOCK_DECK_Y = 0.05
 const SITE_SUNK: readonly (readonly [number, number, number])[] = [[PIER_W[3], 0.4, 0.32], [QUAY_W, -2.9, -0.22], [QUAY_W + 0.4, 4.6, 0.5]] // (none exactly on a built tile's spot: the dock-build scene tells new pieces by model + x + z)
 /** Every model a dock or a dock site can place (built or not): the model catalog loads them all, whatever the dock levels of the world it is built from (Q338 review: a perfect-world start never placed the site models, and a later progression world threw 'not in the catalog'). */
-export const DOCK_MODELS: readonly string[] = ['structure-platform-dock', 'flag-high']
+export const DOCK_MODELS: readonly string[] = ['structure-platform-dock', 'flag-high', SPEAR_MODEL] // (the quay's torch spears are dock pieces: the build scene raises them with the tiles)
 
 /** The berth of a dock side (local frame of the village, see `dockSides`): the lane point beside the quay's middle, heading +t, lead points BERTH_LEAD back and on. Slot 0's is exactly `berthOf`. Pure geometry. */
 export function sideBerth(cx: number, cz: number, harbor: readonly [number, number], side: DockSide): Berth {
@@ -189,6 +196,14 @@ export const HOME = { cx: TUNING.world.homeX, cz: TUNING.world.homeZ, harbor: [M
 
 /** The beds (Q291): the Nature Kit bed is 0.335 x 0.747 m, drawn at the characters' scale (TUNING.characters.scale = 2, so a sleeper lies about as long as the bed). Two to a house, side by side along the house's own Z axis, `BED_SIDE` m either side of the middle of the house. */
 const BED_SCALE = 2, BED_SIDE = 0.55
+// Towers and fire (Q483, Q484). The floor heights are measured from the models' triangles (the horizontal faces near the middle): tower-top's floor lies 2.015 m up its 2.785 m (the merlons rise 0.77 above it), tower-watch's room floor 1.4 m up its 2.785 m.
+const CORNER_MIDDLES = 3, TOWER_TOP_FLOOR = 2.015, TOWER_WATCH_FLOOR = 1.4
+/** The firepit's scale on a corner tower's top (0.54 m x 2.3 = 1.24 m across) and in a watch room (1.8: 0.97 m, the room is 2 m wide); the flame starts this far (m) above the pit's floor. */
+const CORNER_FIRE = 2.3, WATCH_FIRE = 1.8, FIREPIT_FLAME = 0.15
+/** A guard stands this far (m) from the tower's middle, out toward the wall's outside (the pit is 0.62 m from the middle at most). */
+const GUARD_OFF = 0.85
+/** The torch poles: how high (m) the flame point stands over the ground at the gate and over a quay's deck. */
+const GATE_TORCH_Y = 2.4, GATE_TORCH_SIDE = 2.6, WALL_FACE = 1.4, STICK_OUT = 0.6, STICK_RISE = 0.45 // (the wall is 2.8 m thick: its outside face is 1.4 m out from the wall line; the gate's opening is 4 m, so 2.6 m from its middle is on the wall beside it)
 const height = (model: string): number => MODEL_FOOTPRINTS[model]!.size[1]
 
 /** Yaw that turns a model's +X axis to point along (dx, dz). */
@@ -287,8 +302,26 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     decks.push(p.deck)
     return p.deck
   }
-  const lanterns: { x: number; y: number; z: number }[] = []
-  const lamp = (a: number, b: number, y: number): void => { const [x, z] = at(a, b); lanterns.push({ x, y, z }) }
+  const lanterns: { x: number; y: number; z: number; stick?: { x: number; y: number; z: number } }[] = []
+  const lamp = (a: number, b: number, y: number, stick?: readonly [number, number, number]): void => { // (`stick`: the local (a, b, y) where the torch's stick is fixed to the wall)
+    const [x, z] = at(a, b)
+    if (!stick) { lanterns.push({ x, y, z }); return }
+    const [sx, sz] = at(stick[0], stick[1])
+    lanterns.push({ x, y, z, stick: { x: sx, y: stick[2], z: sz } })
+  }
+  /** Q486: a torch on each side of an entrance, on the wall's OUTSIDE face: a stick fixed to the wall (at `GATE_TORCH_Y`) leaning out and up, the flame at its tip. `m` is the gate's middle on the wall line, `t` along the wall, `n` outward (local unit vectors). */
+  const gateTorches = (m: readonly [number, number], t: readonly [number, number], n: readonly [number, number]): void => {
+    for (const side of [-GATE_TORCH_SIDE, GATE_TORCH_SIDE]) {
+      const wa = m[0] + t[0] * side + n[0] * WALL_FACE, wb = m[1] + t[1] * side + n[1] * WALL_FACE
+      lamp(wa + n[0] * STICK_OUT, wb + n[1] * STICK_OUT, y0 + GATE_TORCH_Y + STICK_RISE - 0.3, [wa, wb, y0 + GATE_TORCH_Y])
+    }
+  }
+  /** Q483: a firepit (the Nature Kit's campfire_stones, scaled) with its base on `floor` at local (a, b), and the fire point over it: the flame (0.4 m over the point) starts a hand above the stones. */
+  const firepit = (a: number, b: number, floor: number, scale: number): void => {
+    const [x, z] = at(a, b)
+    placements.push({ model: 'nature-campfire_stones', x, y: floor - (MODEL_FOOTPRINTS['nature-campfire_stones']?.min[1] ?? 0) * scale, z, yaw: 0, scale })
+    lamp(a, b, floor + FIREPIT_FLAME - 0.4)
+  }
   const solid = (a: number, b: number, r: number, kind: Collider['kind']): void => {
     const [x, z] = at(a, b)
     colliders.push({ x, z, r, kind })
@@ -332,10 +365,13 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   for (const a of [-1.7, 1.7]) solid(a, front, 1.3, 'wall') // the gate's two sides: the opening is too narrow for the hull anyway
   for (const sd of sideGates) { // every side dock's own gate, where its pier meets the wall (built or still a broken site: the hole is part of the wall)
     put('castle-gate', sd.m[0], sd.m[1], worldYaw(sd.t[0], sd.t[1]))
+    gateTorches(sd.m, sd.t, sd.n)
     for (const k of [-1.7, 1.7]) solid(sd.m[0] + sd.t[0] * k, sd.m[1] + sd.t[1] * k, 1.3, 'wall')
   }
 
-  // Corner towers (one on every vertex of the wall), four pieces stacked (base, middle, windows, roof: 9.4 m, the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), on the sand (no platform).
+  // Corner towers (one on every vertex of the wall): a base, three middle pieces (each plain or with windows, drawn from the tower's OWN stream so the layout's draws stay as they were) and the crenellated top, 10.8 m (the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), on the sand (no platform). Q483: a firepit burns in the top's floor (replacing the roof and the floating flame), and a guard may stand beside it (`guardPosts`).
+  const towerRng = stream(seed, 'village:towers')
+  const guards: { post: GuardPost; gate: number }[] = []
   spec.corners.forEach(([a, b], i) => {
     let yaw = Math.floor(rng() * 4) * Math.PI / 2 // (one draw per tower, as ever)
     if (!spec.legacy) { // an angle that is not a right one (hexagon, octagon): the tower turns to the corner's bisector, so its square body hides the joint of the two walls
@@ -345,9 +381,12 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
       if (Math.abs(e1[0] * e2[0] + e1[1] * e2[1]) > 1e-6) { const ox = e1[1] + e2[1], oy = -e1[0] - e2[0]; yaw = worldYaw(ox, oy) } // outward normals (e.b, -e.a) of the two edges, summed
     }
     let y = put('tower-base', a, b, yaw, y0)
-    y = put('tower-middle', a, b, yaw, y)
-    y = put('tower-middle-windows', a, b, yaw, y)
-    lamp(a, b, put('tower-roof', a, b, yaw, y) + 0.5)
+    for (let k = 0; k < CORNER_MIDDLES; k++) y = put(towerRng() < 0.5 ? 'tower-middle' : 'tower-middle-windows', a, b, yaw, y)
+    const floor = y + TOWER_TOP_FLOOR
+    put('tower-top', a, b, yaw, y)
+    firepit(a, b, floor, CORNER_FIRE)
+    const [oa, ob] = cornerOut(spec.corners, i), [gx0, gz0] = at(a + oa * GUARD_OFF, b + ob * GUARD_OFF), [wx, wz] = at(oa, ob), [cx0, cz0] = at(0, 0)
+    guards.push({ post: { x: gx0, y: floor, z: gz0, face: faceOf(wx - cx0, wz - cz0) }, gate: Math.hypot(a, b - front) })
     solid(a, b, 2.2, 'tower')
   })
   // The inner towers (Q290; one, or two in the big villages): one base at the bottom only, then middle and windows levels alternating, crowned by a watch (taller than the corner towers' 9.4 m). Like the corner towers they stand on the sand, with no platform (Pavel 2026-11-14).
@@ -355,10 +394,11 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     let y = y0
     y = put('tower-base', ta, tb, 0, y)
     for (const m of ['tower-middle', 'tower-middle-windows', 'tower-middle', 'tower-middle-windows'] as const) y = put(m, ta, tb, 0, y)
-    lamp(ta, tb, put('tower-watch', ta, tb, 0, y) + 0.5)
+    put('tower-watch', ta, tb, 0, y)
+    firepit(ta, tb, y + TOWER_WATCH_FLOOR, WATCH_FIRE) // (Q483: the fire burns in the watch room, on its floor)
     solid(ta, tb, 1.85, 'tower')
   }
-  for (const a of [-3.2, 3.2]) lamp(a, front + 1.6, y0 + 3.6)
+  gateTorches([0, front], [1, 0], [0, 1]) // (Q484 / Q486: wall torches at each side of the gate; the side docks' gates get theirs below, with their pieces)
 
   // The way a house's door faces (a unit step in a or b): toward the walkway column (a = 0), or along b when the house sits on it.
   const doorDir = (a: number, b: number): [number, number] => { const sa = Math.abs(a) > 0.5 ? -Math.sign(a) : 0; return [sa, sa === 0 ? -Math.sign(b || 1) : 0] }
@@ -414,7 +454,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
       for (const w of PIER_W) tile(w, 0, pierYaw)
       for (const sAlong of QUAY_S) tile(QUAY_W, sAlong, quayYaw)
       { const [a, b] = sideAt(sd, QUAY_W - 0.8, 0.9), [x, z] = at(a, b); to.push({ model: 'flag-high', x, y: deckTop, z, yaw: quayYaw }) }
-      for (const sAlong of [QUAY_S[0] - 0.9, QUAY_S[4] + 0.9]) { const [a, b] = sideAt(sd, QUAY_W - 0.9, sAlong); lamp(a, b, deckTop + 1.8) }
+      for (const sAlong of [QUAY_S[0] - 0.9, QUAY_S[4] + 0.9]) { const [a, b] = sideAt(sd, QUAY_W - 0.9, sAlong); const [x, z] = at(a, b); to.push({ model: SPEAR_MODEL, x, y: deckTop, z, yaw: 0, scale: SPEAR_SCALE, dock: sd.slot }); lamp(a, b, spearFirePoint(deckTop)) } // (Q486: the quay's torch is a spear stuck upright in the deck, the flame on its tip)
     } else {
       const tint = TUNING.village.brokenDockTint
       for (const w of PIER_W.slice(0, SITE_TILES)) { tile(w, 0, pierYaw); to[to.length - 1]!.tint = tint }
@@ -478,7 +518,11 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
       spots.push(s)
     }
     walk.push(garden.target)
-    lanterns.push({ x: garden.gate.x + garden.gate.dx * 0.5 + garden.gate.dz * 1.2, y: garden.y + 1.3, z: garden.gate.z + garden.gate.dz * 0.5 - garden.gate.dx * 1.2 }) // a lamp beside the gate
+    { // a torch beside the gate (Q486: a spear stuck upright in the ground, the flame on its tip: no flame hovers)
+      const x = garden.gate.x + garden.gate.dx * 0.5 + garden.gate.dz * 1.2, z = garden.gate.z + garden.gate.dz * 0.5 - garden.gate.dx * 1.2
+      placements.push({ model: SPEAR_MODEL, x, y: garden.y, z, yaw: 0, scale: SPEAR_SCALE })
+      lanterns.push({ x, y: spearFirePoint(garden.y), z })
+    }
   }
   placements.unshift(...floorOf(seed, at, y0, alongA, housePos, walk, spec)) // first, as it always was
 
@@ -493,7 +537,7 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     return { slot: sd.slot, pier: { x: px, z: pz }, x: berth.x, z: berth.z, heading: berth.heading, berth }
   })
   const home = berthOf(cx, cz, harbor, front)
-  return { cx, cz, harbor, houses, size: spec.size, shape: spec.shape, front, padExtra: spec.padExtra, bounds: spec.bounds, spec: spec.legacy ? { ...spec, houses } : spec, placements, colliders, lanterns, lightY, dock: { x: home.x, z: home.z, heading: home.heading }, dockMax, dockLevel: built, docks, sites, gate: { x: gx, z: gz }, berth: home, spots, beds, decks, ...(garden ? { garden } : {}) }
+  return { cx, cz, harbor, houses, size: spec.size, shape: spec.shape, front, padExtra: spec.padExtra, bounds: spec.bounds, spec: spec.legacy ? { ...spec, houses } : spec, placements, colliders, lanterns, guards: guards.sort((p, q) => p.gate - q.gate).map((g) => g.post), lightY, dock: { x: home.x, z: home.z, heading: home.heading }, dockMax, dockLevel: built, docks, sites, gate: { x: gx, z: gz }, berth: home, spots, beds, decks, ...(garden ? { garden } : {}) }
 }
 
 /** The home village for a seed. */

@@ -12,7 +12,7 @@ export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset'
+export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
@@ -22,20 +22,20 @@ export const ABOUT_PAGE_COUNT = 4
 export const ABOUT_TEXT_SLOTS = 4
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
-  game: ['resume', 'worldMap', 'exit', 'scene', 'channel', 'reset'], // worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
+  game: ['resume', 'worldMap', 'exit', 'scene', 'reload', 'channel', 'reset'], // reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
   sound: ['sound', 'music'],
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
   about: ['aboutPage', 'source'],
 }
 /** (No panel on touch: no Controls shown / Controller shown rows there; no World map row either: touch has its Map button, and a 7th row would push the phone menu to two columns.) */
-const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game: TAB_ROWS.game.filter((r) => r !== 'worldMap'), controls: ['strength', 'invert', 'tilt'], display: [...TAB_ROWS.display, 'fullscreen'] }
+const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game: TAB_ROWS.game.filter((r) => r !== 'worldMap' && r !== 'reload'), controls: ['strength', 'invert', 'tilt'], display: [...TAB_ROWS.display, 'fullscreen'] }
 /** The Game tab with 'Send performance report' before Reset everything: shown only once the monitor has a report ready (or ?perfreport). */
 const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
 /** Every list is a constant, so a list keeps its identity between frames (src/main.ts notices a change of list by that). */
 const LISTS = (rows: Record<MenuTab, readonly MenuItem[]>, report: boolean): readonly (readonly MenuItem[])[] => MENU_TABS.map((t) => (report && t === 'game' ? withReport(rows[t]) : rows[t]))
 /** Published builds have no debug mode (DEBUG_OK in main.ts), so no Controls shown row there: the panel always shows the regular controls (Pavel, 2026-11-18). */
-const PLAY_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, controls: TAB_ROWS.controls.filter((r) => r !== 'controlsView') }
+const PLAY_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game: TAB_ROWS.game.filter((r) => r !== 'reload'), controls: TAB_ROWS.controls.filter((r) => r !== 'controlsView') }
 const TAB_LISTS = { desktop: LISTS(TAB_ROWS, false), desktopReport: LISTS(TAB_ROWS, true), desktopPlay: LISTS(PLAY_TAB_ROWS, false), desktopPlayReport: LISTS(PLAY_TAB_ROWS, true), touch: LISTS(TOUCH_TAB_ROWS, false), touchReport: LISTS(TOUCH_TAB_ROWS, true) }
 /** The Sound tab while music is on (Pavel, 2026-11-18): Select all / Deselect all and one check box per piece (TRACKS order), built once (the list keeps its identity). Same rows for desktop and touch. */
 const SOUND_WITH_PIECES: readonly MenuItem[] = [...TAB_ROWS.sound, 'musicAll', ...Object.keys(TRACKS).map(trackItem)]
@@ -48,17 +48,26 @@ const FLAT = { desktop: TAB_LISTS.desktop.flat(), desktopReport: TAB_LISTS.deskt
 export const MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.desktop.flat()
 export const TOUCH_MENU_ITEMS: readonly MenuItem[] = TAB_LISTS.touch.flat()
 /** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). `debug` false (a published build): no Controls shown row. */
-export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces = false, debug = true): readonly MenuItem[] {
+export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces = false, debug = true, reload = true): readonly MenuItem[] {
   if (pieces && tab === MENU_TABS.indexOf('sound')) return SOUND_WITH_PIECES
   const key = touch ? (reportReady ? 'touchReport' : 'touch') : debug ? (reportReady ? 'desktopReport' : 'desktop') : reportReady ? 'desktopPlayReport' : 'desktopPlay'
-  return tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
+  const l = tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
+  return reload ? l : withoutReload(l)
+}
+/** Q495 (Pavel, 2026-11-20: the Reload row "should be disabled (or not appear) if there are no new changes"): `menuItems(..., reload = false)` leaves the dev Reload page row out. The trimmed copy is made once per list, so it keeps its identity between frames like every other list. */
+const NO_RELOAD = new WeakMap<readonly MenuItem[], readonly MenuItem[]>()
+function withoutReload(l: readonly MenuItem[]): readonly MenuItem[] {
+  if (!l.includes('reload')) return l
+  let t = NO_RELOAD.get(l)
+  if (!t) { t = l.filter((r) => r !== 'reload'); NO_RELOAD.set(l, t) }
+  return t
 }
 /** The most rows any tab has (the layout is sized for it, so the panel keeps its size from tab to tab). */
-const tabRows = (touch: boolean, tab: MenuTab, t: number): number => menuItems(touch, true, t).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0)
+const tabRows = (touch: boolean, tab: MenuTab, t: number): number => menuItems(touch, true, t, false, false).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0) // (sized for the PUBLISHED lists: the dev-only Reload page row (Q490) must not make the players' panel taller; a dev Game tab is one row longer, see layoutRows)
 const MAX_ROWS = { desktop: Math.max(...MENU_TABS.map((tab, t) => tabRows(false, tab, t))), touch: Math.max(...MENU_TABS.map((tab, t) => tabRows(true, tab, t))) }
 export const maxTabRows = (touch: boolean): number => (touch ? MAX_ROWS.touch : MAX_ROWS.desktop) // (a constant per device: the layout asks every frame)
 /** The rows the layout is sized for while `items` are shown: the longest tab, except the Sound tab's piece list, which is taller than any tab (so only that tab's panel grows, rather than every tab's: on a short touch screen the other tabs would all fall back to two columns). */
-export const layoutRows = (touch: boolean, items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? Math.max(maxTabRows(touch), SOUND_WITH_PIECES.length + SOUND_TEXT_SLOTS) : maxTabRows(touch))
+export const layoutRows = (touch: boolean, items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? Math.max(maxTabRows(touch), SOUND_WITH_PIECES.length + SOUND_TEXT_SLOTS) : Math.max(maxTabRows(touch), items.length)) // (items.length: a dev Game tab with both Reload page and Send report is 8 rows)
 /** The tab a row lives on (a flat-list helper for tests and the screenshot tool). */
 export const tabOf = (item: MenuItem): number => item === 'musicAll' || isTrackItem(item) ? MENU_TABS.indexOf('sound') : Math.max(0, MENU_TABS.findIndex((t) => TAB_ROWS[t].includes(item) || TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item))) // (Q443 review: the desktop rows too: World map, Controls shown, Controller shown read tab 0 before)
 
@@ -134,6 +143,8 @@ export interface MenuResult {
   source: boolean
   /** Switch to the other copy of the game (the Version row, confirmed; Q371). */
   channel: boolean
+  /** Q490 (dev only): Reload page was chosen: the page reloads to pick up the code changed since it loaded. */
+  reload: boolean
   /** Exit to the main menu (Q379; the world is saved first, nothing is lost: no confirm). */
   exit: boolean
   /** The World map row (Q419): open the map; closing it comes back to this menu. */
@@ -142,7 +153,7 @@ export interface MenuResult {
 
 /** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, channel: false, exit: false, map: false }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, channel: false, reload: false, exit: false, map: false }
   const n = items.length
   if (i.pickTab !== undefined || (i.tab !== undefined && i.tab !== 0 && i.pick === undefined && !i.back)) { // a tab switch: the new tab opens with its first row selected, a pending confirm is dropped
     const to = i.pickTab !== undefined ? i.pickTab : (m.tab + i.tab! + MENU_TABS.length) % MENU_TABS.length
@@ -177,6 +188,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
   switch (item) {
     case 'resume': if (i.select) r.resume = true; break
     case 'worldMap': if (i.select) r.map = true; break
+    case 'reload': if (i.select) r.reload = true; break
     case 'sound': // left / right: the volume in steps of 10 (raising it switches sound on; 0 reads as Off); Cross toggles on / off and keeps the volume (switching on at 0 restores the default)
       if (i.adjust !== 0) { r.settings.soundVolume = clampVolume(s.soundVolume + i.adjust * STRENGTH_STEP); if (i.adjust > 0) r.settings.soundOn = true }
       else { r.settings.soundOn = !s.soundOn; if (r.settings.soundOn && s.soundVolume === 0) r.settings.soundVolume = DEFAULT_SETTINGS.soundVolume }

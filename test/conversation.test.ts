@@ -4,7 +4,7 @@ import { decide, type Ctl } from '../src/input/controlMode.ts'
 import { newTouch, pointerDown, pointerUp, consumeTouch, setTouchMode, touchLayout, menuSafe } from '../src/input/touch.ts'
 import { PAD_CONTROLS, PAD_TALK_CONTROLS, TOUCH_CONTROLS, talkFooter } from '../src/input/bindings.ts'
 import { decodeDockProgress, encodeDockProgress, markVisited, newDockProgress } from '../src/sim/dockProgress.ts'
-import { lineOf, newTalk, nodeOf, shownText, stepTalk, talkProblems, type Talk } from '../src/sim/conversation.ts'
+import { canShowAll, lineOf, newTalk, nodeOf, shownText, stepTalk, talkProblems, type Talk } from '../src/sim/conversation.ts'
 import { talkLayout, textRoom } from '../src/sim/talkLayout.ts'
 import { welcomeTalk } from '../src/sim/talks.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -185,6 +185,16 @@ describe('the conversation controls', () => {
     expect(talkFooter()).toMatch(/Enter.*next/); expect(talkFooter()).toMatch(/Backspace: show all/); expect(talkFooter()).toMatch(/click/)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'talk')).toMatchObject({ works: true })
   })
+  it('Q488: show all is offered only while it would change something (a line still typing, not yet in fast mode)', () => {
+    const st = newTalk(welcomeTalk(0, 'Saltwick', true))
+    expect(canShowAll(st)).toBe(true)
+    stepTalk(st, { confirm: true, skip: false }, 1 / 60) // the line is shown whole: show all would do nothing visible
+    expect(canShowAll(st)).toBe(false)
+    const st2 = newTalk(welcomeTalk(0, 'Saltwick', true))
+    stepTalk(st2, { confirm: false, skip: true }, 1 / 60) // fast mode: every later line appears whole
+    expect(canShowAll(st2)).toBe(false)
+    expect(talkFooter(false)).not.toMatch(/show all/); expect(talkFooter(false)).toMatch(/Enter.*next/)
+  })
   it('touch: a tap anywhere is a menu tap (confirm); Skip and Pause keep buttons', () => {
     const l = touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1), s = newTouch()
     setTouchMode(s, 'talk')
@@ -196,5 +206,17 @@ describe('the conversation controls', () => {
     const p = l.buttons.pause
     pointerDown(s, 3, p.x + 5, p.y + 5, l); pointerUp(s, 3, p.x + 5, p.y + 5, l)
     expect(consumeTouch(s).pressed).toEqual(['pause'])
+    s.skipOn = false // Q488: show all not offered: the SKIP corner is a plain tap (confirm) like anywhere else
+    pointerDown(s, 4, b.x + 5, b.y + 5, l); pointerUp(s, 4, b.x + 5, b.y + 5, l)
+    const out = consumeTouch(s)
+    expect(out.pressed).toEqual([]); expect(out.menuTap).toEqual({ x: b.x + 5, y: b.y + 5 })
+  })
+  it('Q488: a skip while show all is not offered (a line already shown whole) is ignored: the later lines still type', () => {
+    const st = newTalk(welcomeTalk(0, 'Saltwick', true))
+    stepTalk(st, { confirm: true, skip: false }, 1 / 60) // the first line whole: phase read
+    stepTalk(st, { confirm: false, skip: true }, 1 / 60)
+    expect(st.fast).toBe(false)
+    stepTalk(st, { confirm: true, skip: false }, 1 / 60) // the next line types again
+    expect(st.phase).toBe('typing'); expect(canShowAll(st)).toBe(true)
   })
 })

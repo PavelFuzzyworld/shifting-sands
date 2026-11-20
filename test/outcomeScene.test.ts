@@ -28,7 +28,7 @@ describe('a win scene (over the world)', () => {
   })
   it('the words say what happened (and the loot count)', () => {
     expect(winBeats('sunk')[0]!.text).toMatch(/goes down/)
-    expect(winBeats('robbed', 2)[0]!.sub).toMatch(/2 timber/)
+    expect(winBeats('robbed', 2)[0]!.sub).toMatch(/2 lumber/)
     expect(winBeats('spared')[0]!.sub).toMatch(/let them go/i)
     expect(winBeats('cargoFull')[0]!.sub).toMatch(/full/i)
     expect(winBeats('drawn')[0]!.text.length).toBeGreaterThan(5)
@@ -44,7 +44,7 @@ describe('a loss scene (black, then the village)', () => {
   const beats = lossBeats(info)
   it('has 3 lines over the black, then 2 at the village', () => {
     expect(beats.length).toBe(5); expect(LOSS_DARK_BEATS).toBe(3)
-    expect(beats[0]!.text).toMatch(/overrun/i); expect(beats[1]!.text).toMatch(/timber/i); expect(beats[2]!.text).toMatch(/scattered/i)
+    expect(beats[0]!.text).toMatch(/overrun/i); expect(beats[1]!.text).toMatch(/lumber/i); expect(beats[2]!.text).toMatch(/scattered/i)
     expect(beats[3]!.text).toMatch(/Dune/); expect(beats[3]!.sub).toMatch(/dragged into port/)
     expect(beats[4]!.text).toMatch(/2 of your people.*Dune and Reed/); expect(beats[4]!.sub).toMatch(/3 are lost in the desert/)
   })

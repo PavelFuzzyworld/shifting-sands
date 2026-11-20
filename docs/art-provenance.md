@@ -190,7 +190,7 @@ The images in `public/assets/portraits/` are renders of the CC0 Kenney Mini Char
 
 ## Kenney Mini Characters (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-characters.txt`.
-Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name>.glb` beside its own `chars/Textures/colormap.png` (rigged, 32 animations). Files used (14), in `public/assets/models/chars/`:
+Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name>.glb` beside its own `chars/Textures/colormap.png` (rigged, 32 animations). Files used (15), in `public/assets/models/chars/`:
 
 - chars/character-male-a.glb
 - chars/character-male-b.glb
@@ -205,6 +205,7 @@ Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name
 - chars/character-worker.glb
 - chars/character-knight.glb
 - chars/weapon-sword.glb
+- chars/weapon-spear.glb
 - chars/shield-round.glb
 
 ## Kenney Mini Arena (CC0 1.0)

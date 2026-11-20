@@ -10,12 +10,12 @@ export const FIND_TEXT: Record<FindTextId, string> = {
   digSay: 'Something is under the sand. Dig!',
   searchSay: 'Careful on the old planks...',
   gotChest: 'You dug out a chest',
-  gotCrate: 'You dug out a crate: {t} timber',
-  gotWreck: 'You searched the wreck: {t} timber',
+  gotCrate: 'You dug out a crate: {t} lumber',
+  gotWreck: 'You searched the wreck: {t} lumber',
   gotCrateNoTimber: 'You dug out a crate',
   gotWreckNoTimber: 'You searched the wreck',
-  holdFull: 'The hold is full: the timber stays in the sand',
-  tooSmallTimber: 'This boat has no room for timber: it stays in the sand',
+  holdFull: 'The hold is full: the lumber stays in the sand',
+  tooSmallTimber: 'This boat has no room for lumber: it stays in the sand',
 }
 
 /** The text of `id` with `{n}` / `{t}` filled (the coins are added by the caller, with the purse's own words and icon: src/content/money.ts). */

@@ -56,10 +56,27 @@ function restartOnVersion(): import('vite').Plugin {
   }
 }
 
+/** No surprise reloads (Pavel, 2026-11-20: "the constant reloads of the page make testing impossible while agents code"): a changed source file no longer reloads the
+ *  page. The modules are still invalidated (Vite does that before this hook), so the next load gets the new code; the hook drops the update and tells the page
+ *  'shift:update-ready' instead, and src/dev/updateNotice.ts shows a "New version ready" banner the player can choose to reload from. Only the browser (client)
+ *  environment and only files the page really uses (modules matched); index.html and a server restart (vite.config.ts, package.json) still reload as before. */
+function holdReloads(): import('vite').Plugin {
+  return {
+    name: 'hold-reloads',
+    apply: 'serve',
+    enforce: 'post',
+    hotUpdate({ file, modules }) {
+      if (this.environment.name !== 'client' || !modules.length) return
+      this.environment.hot.send({ type: 'custom', event: 'shift:update-ready', data: { file: file.split('/').slice(-2).join('/') } })
+      return []
+    },
+  }
+}
+
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(buildId()), __BUILD_DATE__: JSON.stringify(buildDate()), __VERSION__: JSON.stringify(pkgVersion) },
   base: itch ? './' : undefined,
-  plugins: itch ? [terminatorFade()] : [terminatorFade(), fuzzyworld(), restartOnVersion()],
+  plugins: itch ? [terminatorFade()] : [terminatorFade(), fuzzyworld(), restartOnVersion(), holdReloads()],
   optimizeDeps: { exclude: ['littlejsengine'] }, // (dev: the engine is served as is, so the terminatorFade patch above applies to it too)
   build: { target: 'es2022', assetsInlineLimit: 0, outDir: itch ? 'dist-itch' : 'dist' },
   server: { forwardConsole: { unhandledErrors: true, logLevels: ['error', 'warn', 'info', 'log'] } },

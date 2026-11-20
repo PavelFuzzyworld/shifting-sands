@@ -7,7 +7,7 @@ import { LIGHT_SLOTS_VILLAGE, litVillages, villageLightPos, type LampVillage } f
 import { glowTexture } from './sky.ts'
 import { flushTorches, submitTorches } from './torches.ts'
 
-export interface LanternPoint { x: number; y: number; z: number }
+export interface LanternPoint { x: number; y: number; z: number; /** Where a wall torch's stick is fixed (src/render/wallTorches.ts). */ stick?: { x: number; y: number; z: number } }
 
 const WARM = hsl(0.09, 0.9, 0.6)
 let lights: Light3D[] = []

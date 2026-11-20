@@ -31,17 +31,17 @@ describe('information tabs', () => {
     const b = info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] })
     const rows = bookInfoRows('inventory', b)
     expect(rows.map((r) => r.id)).toEqual(['timber', 'travellers', 'coins', 'close'])
-    expect(rows.map((r) => r.label)).toEqual(['Timber x3', 'Travellers x1', 'Coins', 'Close'])
+    expect(rows.map((r) => r.label)).toEqual(['Lumber x3', 'Travellers x1', 'Coins', 'Close'])
     expect(rows.map((r) => r.note ?? '')).toEqual(['2 each', '1 each', 'no room needed', ''])
     expect(rows.filter((r) => r.enabled).map((r) => r.id)).toEqual(['timber', 'close'])
     expect(bookInfoStatus('inventory', b)).toEqual(['Hold: 7 of 12']) // 3 loads x 2 + 1 traveller
     expect(bookInfoRows('inventory', info({ timber: 0 })).find((r) => r.id === 'timber')!.enabled).toBe(false)
   })
   it('Inventory: the toss question replaces the timber row until it is answered (pad: Cross; other devices: choose)', () => {
-    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'Cross' } }))[0]).toMatchObject({ id: 'timber', label: 'Toss one timber overboard? Cross again', enabled: true })
-    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'A' } }))[0]!.label).toBe('Toss one timber overboard? A again') // (the player's own pad: Xbox A, Switch B, ...)
-    expect(bookInfoRows('inventory', info({ tossAsk: {} }))[0]!.label).toBe('Toss one timber overboard? Choose again')
-    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'Cross' }, timber: 0 }))[0]!.label).toBe('Timber x0') // (nothing left to toss: no question)
+    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'Cross' } }))[0]).toMatchObject({ id: 'timber', label: 'Toss one load of lumber overboard? Cross again', enabled: true })
+    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'A' } }))[0]!.label).toBe('Toss one load of lumber overboard? A again') // (the player's own pad: Xbox A, Switch B, ...)
+    expect(bookInfoRows('inventory', info({ tossAsk: {} }))[0]!.label).toBe('Toss one load of lumber overboard? Choose again')
+    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'Cross' }, timber: 0 }))[0]!.label).toBe('Lumber x0') // (nothing left to toss: no question)
   })
   it('Inventory: an overfull hold (a sand-ship save moved to the sailboat) says so instead of a plain "11 of 8"', () => {
     const b = info({ vessel: 'sailboat', holdCap: 8, timber: 4, travellers: [{ name: 'A', village: 'X' }, { name: 'B', village: 'X' }, { name: 'C', village: 'X' }] })

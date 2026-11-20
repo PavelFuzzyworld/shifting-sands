@@ -4,7 +4,7 @@
 // Whatever a character holds (the sword-bearer's sword, a villager's harvested crop or crate: `hold`) is one more object that hangs on the right arm joint every frame (a few per model, made when first needed).
 import type { GLTFModel, GLTFObject as GLTFObjectType } from 'littlejsengine'
 import { Matrix4, loadGLTF, vec3 } from 'littlejsengine'
-import { CHARACTER_FILES, SWORD, type CrewClip } from '../sim/crew.ts'
+import { CHARACTER_FILES, SPEAR, SWORD, type CrewClip } from '../sim/crew.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { CAPS } from '../sim/quality.ts'
 import { SlotPool, selectNearest } from './characterPool.ts'
@@ -35,6 +35,8 @@ export interface CharacterView {
   update(reqs: readonly CharacterRequest[], cx: number, cz: number): void
   /** How many characters are drawn now. */
   alive(): number
+  /** Was the character with this key drawn by the last `update` (it was near enough and inside the cap)? */
+  drawn(key: string): boolean
   destroy(): void
 }
 
@@ -43,6 +45,7 @@ const PARKED_Y = -5000
 interface Hold { pos: readonly [number, number, number]; rot: readonly [number, number, number]; scale: number }
 const HOLDS: Record<string, Hold> = {
   [SWORD]: { pos: [-0.14, 0, 0], rot: [0, 0, 0], scale: 1 },
+  [SPEAR]: { pos: [-0.14, -0.12, 0], rot: [0, 0, 0], scale: 1 }, // (Q483: the guards' torch spear: held by its lower part, the tip 0.48 up: the flame burns there)
   'nature-crop_pumpkin': { pos: [-0.14, 0.04, 0.06], rot: [0, 0, 0], scale: 0.15 },
   'nature-crop_carrot': { pos: [-0.14, 0.04, 0.06], rot: [0, 0, 0], scale: 0.15 },
   'tool-shovel': { pos: [-0.14, 0.04, 0.06], rot: [Math.PI, 0, 0], scale: 0.15 },
@@ -98,6 +101,7 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>, opts:
     return m
   }
   let drawn = 0
+  let drawnKeys = new Set<string>()
   return {
     update(reqs, cx, cz) {
       const C = TUNING.characters
@@ -125,8 +129,10 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>, opts:
       }
       for (const [model, list] of held) for (let n = heldUsed.get(model) ?? 0; n < list.length; n++) heldHome(list[n]!) // (the unused ones go back below the world)
       drawn = used.length
+      drawnKeys = new Set(used.map((u) => u.req.key))
     },
     alive: () => drawn,
+    drawn: (key) => drawnKeys.has(key),
     destroy() {
       pool.destroy()
       for (const list of held.values()) for (const o of list) o.destroy()

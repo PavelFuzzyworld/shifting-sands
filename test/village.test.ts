@@ -9,6 +9,7 @@ import { forward, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { runScene, sceneByName, SCENES } from '../src/sim/testScenes.ts'
 import { windAt } from '../src/sim/wind.ts'
+import { sizesWorld } from '../src/sim/world.ts'
 
 // These tests cover the wind-driven model; the game itself runs powered for now (TUNING.ship.windEnabled false), see the powered tests in ship.test.ts.
 TUNING.ship.windEnabled = true
@@ -18,7 +19,7 @@ afterEach(() => setPads([]))
 describe('model footprints', () => {
   it('cover every shipped model, and every model the village uses', () => {
     const glbs = (dir: string, prefix = ''): string[] => readdirSync(dir).filter((f) => f.endsWith('.glb')).map((f) => prefix + f.slice(0, -4))
-    const shipped = [...glbs('public/assets/models'), ...glbs('public/assets/models/water', 'water/'), ...glbs('public/assets/models/shop', 'shop/'), ...glbs('public/assets/models/arena', 'arena/'), ...glbs('public/assets/models/forest', 'forest/'), ...glbs('public/assets/models/animals', 'animals/')].sort() // water/ = the Watercraft Pack, shop/ = the Mini Shop kit (own colormaps)
+    const shipped = [...glbs('public/assets/models'), ...glbs('public/assets/models/water', 'water/'), ...glbs('public/assets/models/shop', 'shop/'), ...glbs('public/assets/models/arena', 'arena/'), ...glbs('public/assets/models/forest', 'forest/'), ...glbs('public/assets/models/animals', 'animals/'), 'chars/weapon-spear'].sort() // water/ = the Watercraft Pack, shop/ = the Mini Shop kit (own colormaps)
     expect(Object.keys(MODEL_FOOTPRINTS).sort()).toEqual(shipped)
     for (const p of homeVillage(1).placements) expect(MODEL_FOOTPRINTS[p.model], p.model).toBeDefined()
   })
@@ -53,13 +54,44 @@ describe('home village layout', () => {
   })
   it('the central tower is a level taller than the corner towers, and its lantern sits on top (Q263, Q290: built from stacked pieces, one base at the bottom)', () => {
     const v = layoutVillage(1), top = (m: string) => Math.max(...v.placements.filter((p) => p.model === m).map((p) => p.y + MODEL_FOOTPRINTS[m]!.size[1]))
-    expect(top('tower-watch')).toBeGreaterThan(top('tower-roof') + 2)
-    expect(top('tower-watch')).toBeLessThan(top('tower-roof') + 5)
+    expect(top('tower-watch')).toBeGreaterThan(top('tower-top') + 1) // (Q483: the corner towers are base + 3 middles + top, 10.8 m; the watch stands on base + 4 middles: 12.8 m)
+    expect(top('tower-watch')).toBeLessThan(top('tower-top') + 5)
     const lamps = v.lanterns.map((l) => l.y)
-    expect(Math.max(...lamps)).toBeCloseTo(top('tower-watch') + 0.5, 6)
+    expect(Math.max(...lamps)).toBeCloseTo(top('tower-watch') - 2.785 + 1.4 + 0.15 - 0.4, 6) // (Q483: the watch's fire burns in the room: on its floor 1.4 m up the piece, the flame 0.15 above the pit, the point 0.4 under the flame)
     const centre = v.placements.filter((p) => p.model.startsWith('tower-') && Math.abs(p.x - v.cx) < 0.01 && Math.abs(p.z - v.cz) < 0.01)
     expect(centre.filter((p) => p.model === 'tower-base')).toHaveLength(1) // the base is at the bottom only (Q290)
     expect(centre.map((p) => p.model)).toEqual(['tower-base', 'tower-middle', 'tower-middle-windows', 'tower-middle', 'tower-middle-windows', 'tower-watch'])
+  })
+  it('Q483: a corner tower is a base, three middles (plain or windowed) and a top with a firepit on its floor and a fire over it; the guard post is beside it', () => {
+    const v = layoutVillage(1), corner = (a: number, b: number): [number, number] => { const [hx, hz] = v.harbor; return [v.cx + a * -hz + b * hx, v.cz + a * hx + b * hz] }
+    for (const [a, b] of v.spec.corners) {
+      const [x, z] = corner(a, b), stack = v.placements.filter((p) => Math.hypot(p.x - x, p.z - z) < 0.01).sort((p, q) => p.y - q.y)
+      const models = stack.map((p) => p.model)
+      expect(models[0]).toBe('tower-base'); expect(models[4]).toBe('tower-top'); expect(models[5]).toBe('nature-campfire_stones')
+      for (const m of models.slice(1, 4)) expect(['tower-middle', 'tower-middle-windows']).toContain(m)
+      const top = stack[4]!, pit = stack[5]!, fire = v.lanterns.find((l) => Math.hypot(l.x - x, l.z - z) < 0.01)!
+      expect(pit.y).toBeGreaterThan(top.y + 2.0); expect(pit.y).toBeLessThan(top.y + 2.2) // on the floor, 2.015 m up the top
+      expect(fire.y + 0.4).toBeGreaterThan(pit.y); expect(fire.y + 0.4).toBeLessThan(pit.y + 0.5) // the flame starts just over the stones
+    }
+    expect(v.guards).toHaveLength(4)
+    for (const g of v.guards) expect(Math.min(...v.spec.corners.map(([a, b]) => Math.hypot(g.x - corner(a, b)[0], g.z - corner(a, b)[1])))).toBeCloseTo(0.85, 6)
+  })
+  it('Q484 / Q486: every entrance has a wall torch on each side (outside face, a stick from the wall), the quay torches stand on spears, nothing hovers', () => {
+    const sized = sizesWorld(1).villages.map((w) => w.village) // (every size class and wall shape: side-dock gates, stalls, gardens)
+    for (const [seed, v] of [...[1, 2, 3].map((s) => [s, layoutVillage(s)] as const), ...sized.map((w, i) => [100 + i, w] as const)]) {
+      const sticks = v.lanterns.filter((l) => l.stick)
+      expect(sticks).toHaveLength(2 * v.placements.filter((p) => p.model === 'castle-gate').length) // a pair at the gate and at every side dock's gate
+      for (const l of sticks) { expect(l.stick!.y).toBeLessThan(l.y); expect(Math.hypot(l.stick!.x - l.x, l.stick!.z - l.z)).toBeGreaterThan(0.3) }
+      const spears = v.placements.filter((p) => p.model === 'chars/weapon-spear' && p.dock !== undefined) // (the quay's; the stalls' and the garden's have no dock tag)
+      expect(spears.length).toBe(2 * v.docks.length)
+      for (const s of spears) expect(v.lanterns.some((l) => Math.hypot(l.x - s.x, l.z - s.z) < 0.01 && l.y > s.y + 1)).toBe(true)
+      for (const l of v.lanterns.filter((q) => !q.stick)) { // every other fire burns on a holder: its flame (0.4 m over the point) starts between the holder's top and 0.45 m above it (a firepit's stones, a spear's tip)
+        const flame = l.y + 0.4
+        const holders = v.placements.filter((p) => (p.model === 'nature-campfire_stones' || p.model === 'chars/weapon-spear') && Math.hypot(p.x - l.x, p.z - l.z) < 0.5)
+        const tops = holders.map((p) => p.y + MODEL_FOOTPRINTS[p.model]!.max[1] * (p.scale ?? 1))
+        expect(tops.some((t) => flame >= t - 0.05 && flame <= t + 0.45), `seed ${seed} fire at ${l.x.toFixed(1)},${l.z.toFixed(1)} flame ${flame.toFixed(2)} holder tops ${tops.map((t) => t.toFixed(2))}`).toBe(true)
+      }
+    }
   })
   it('has walls, a gate, 4 corner towers, a central tower and 4-6 houses with roofs', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
@@ -68,8 +100,9 @@ describe('home village layout', () => {
       expect(count('castle-gate')).toBe(1)
       expect(count('castle-wall')).toBeGreaterThan(40)
       expect(count('tower-base')).toBe(5) // 4 corners + the central tower's extra level
-      expect(count('tower-middle-windows')).toBe(6) // 4 corner towers + the central tower's two (Q290)
-      expect(count('tower-roof')).toBe(4)
+      expect(count('tower-middle') + count('tower-middle-windows')).toBe(4 * 3 + 4) // 4 corner towers' three random middles each + the central tower's four (Q290, Q483)
+      expect(count('tower-top')).toBe(4)
+      expect(count('tower-roof')).toBe(0)
       expect(count('tower-watch')).toBe(1)
       expect(count('structure-platform')).toBe(count('structure') + count('nature-tent_detailedOpen')) // every house and each stall stands on one; the walls, corner towers and central tower stand on the sand (Pavel 2026-11-14)
       expect(count('structure')).toBeGreaterThanOrEqual(4)
@@ -125,9 +158,9 @@ describe('village floor (Q266)', () => {
       expect(rest.length).toBe(v.placements.length - v.placements.filter(isFloor).length)
       expect(rest.filter((p) => p.model.startsWith('tower') || p.model === 'structure').length).toBeGreaterThanOrEqual(10)
     }
-    // snapshot for seed 1 (taken from the layout before the floor change: towers' yaws and the houses' places)
-    const snap = layoutVillage(1).placements.filter((p) => p.model === 'structure' || p.model === 'tower-roof').map((p) => [p.model, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2)])
-    expect(snap).toEqual([['tower-roof', -19, 305.57, 4.71], ['tower-roof', 5.57, 319, 1.57], ['tower-roof', -5.57, 281, 3.14], ['tower-roof', 19, 294.43, 0], ['structure', 10.46, 295.86, 1.57], ['structure', -2.47, 289.09, 3.14], ['structure', 6.92, 303.66, 0], ['structure', -10.83, 302.89, 3.14], ['structure', 3.67, 311.56, 1.57], ['structure', -3.6, 307.39, 4.71]])
+    // snapshot for seed 1 (taken from the layout before the floor change; Q483 swapped the roof for the top, same yaws: proof that the towers' own stream left the layout's draws alone: towers' yaws and the houses' places)
+    const snap = layoutVillage(1).placements.filter((p) => p.model === 'structure' || p.model === 'tower-top').map((p) => [p.model, +p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2)])
+    expect(snap).toEqual([['tower-top', -19, 305.57, 4.71], ['tower-top', 5.57, 319, 1.57], ['tower-top', -5.57, 281, 3.14], ['tower-top', 19, 294.43, 0], ['structure', 10.46, 295.86, 1.57], ['structure', -2.47, 289.09, 3.14], ['structure', 6.92, 303.66, 0], ['structure', -10.83, 302.89, 3.14], ['structure', 3.67, 311.56, 1.57], ['structure', -3.6, 307.39, 4.71]])
   })
   it('keeps every tile inside the walls (plus a tile) and uses several models, yaws and tints', () => {
     const v = homeVillage(1)

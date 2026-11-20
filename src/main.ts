@@ -10,7 +10,7 @@ import { mouseLookTurn } from './input/mouseLook.ts'
 import { gradientAt, newShip, settleAttitude, speedOf, stepShip, forward, right, type ShipState } from './sim/shipPhysics.ts'
 import { dockFrame, feasibilityJob, blockingBerths, lanePoint, offerDock, type DockFrame, planDocking, planMakeWay, planUndocking, poseClear, poseClearOfShips, yieldBlocked, type DockOffer } from './sim/autodock.ts'
 import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, nearVillage, newDock, savePose, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer, type MenuInput as DockMenuInput } from './sim/dockFlow.ts'
-import { buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild, type DockBuild } from './sim/dockBuild.ts'
+import { BUILD, buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild, type DockBuild } from './sim/dockBuild.ts'
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
@@ -23,7 +23,7 @@ import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
 import { drawTalk } from './ui/conversation.ts'
-import { lineOf, newTalk, nodeOf, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
+import { canShowAll, lineOf, newTalk, nodeOf, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
 import { askTalk, homeRewardTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
 import { dialAt, heldDir, holdOff, newDial, stepDial, type Dir } from './sim/dial.ts'
 import { addHome, afterPickUp, armTimberReward, categoryEmpty, eventApplies, landCanStart, landWait, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, takeTimberReward, type HomeAcc, type Screen, type TimberReward, type VisitEvent, type VisitFacts } from './sim/visit.ts'
@@ -60,7 +60,8 @@ import { setForestInteriorKeep } from './sim/forests.ts'
 import { holdCap, roomFor, timberCapFor, type HoldContents } from './sim/hold.ts'
 import { tossOne, tossStep, type TossEvent } from './sim/toss.ts'
 import { dropLog, fellOutcome, logYaw, pickupRoom, pickUpLogs, type Log } from './sim/logs.ts'
-import { timberText } from './content/timber.ts'
+import { timberGot } from './content/timber.ts'
+import { setWallTorches } from './render/wallTorches.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
 import { drawHighlights, updateHighlights } from './render/highlights.ts'
 import { buildHighlights, type Highlight } from './sim/highlights.ts'
@@ -142,7 +143,7 @@ import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
 import { TRAIN_MODELS, census, newTrains, nearestTrain, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
-import { PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
+import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
 import { introLost, introPendingFor } from './sim/story.ts'
 import { migratedFrom, parseVessel, startVessel, vesselClass, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { vesselText } from './content/vessel.ts'
@@ -152,6 +153,8 @@ import { ofKind, standsOf, villagersOf, type Villager } from './sim/villagers.ts
 import { cropPlacements, stageOf } from './sim/gardens.ts'
 import { DOCK_MODELS, DOCK_SLOTS, nearestDock, nearestPier, type Placed, type Village } from './sim/village.ts'
 import type { SizeClass } from './sim/villageSpec.ts'
+import { defenceOf, guardFlame, guardsOf } from './sim/villageDefence.ts'
+import { SPEAR_MODEL } from './sim/villageSpots.ts'
 import { DRESSING_MODELS } from './sim/villageDressing.ts'
 import { fillSkiffs, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
 import type { Vessel } from './sim/vesselLights.ts'
@@ -215,6 +218,7 @@ import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown
 import { installTouchDom, type TouchDom } from './input/touchDom.ts'
 import { drawTouchOverlay } from './ui/touchOverlay.ts'
 import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
+import { updateReady } from './dev/updateNotice.ts' // (dev server only: a "New version ready" banner instead of automatic reloads; Q495: the pause menu's Reload row only while it is true)
 
 /** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
 const FORCE_PAD = new URLSearchParams(location.search).get('pad')
@@ -463,6 +467,42 @@ function dockPlanFor(vi: number, slot: number): ReturnType<typeof planDocking> {
 const dockFeasibleStart = (vi: number, slot: number): ReturnType<typeof feasibilityJob> => { const f = world?.villages[vi] ? dockFrame(world.villages[vi]!.village, vi, slot) : undefined; return f ? feasibilityJob({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : { step: () => false } }
 const dockFeasible = (o: DockOffer): boolean => feasibleStaged(dockFeas, sim, o.vi, o.slot, 1 / 60, dockFeasibleStart, 2) // at most 2 units of planning per frame (a failing check used to cost up to 10 ms in one)
 const fireGlows: LanternPoint[] = []
+/** Q483: the flames of the village guards' spears this frame (made by updateCharacters, lit with the village lanterns). */
+const guardFlames: LanternPoint[] = []
+/** The fire points of this frame, in one reused buffer: the villages' (less a new dock's torch spears the build scene has not raised yet: no flame in the air before its holder lands), the camps' fires and the guards' torches. */
+const fireAll: LanternPoint[] = []
+const lampsNow = (): LanternPoint[] => {
+  const b = dockBuild
+  if (!b && !fireGlows.length && !guardFlames.length) return lanternPoints
+  fireAll.length = 0
+  for (const l of lanternPoints) if (!b || !b.pieces.some((q) => q.piece.model === SPEAR_MODEL && b.t < q.at + BUILD.pop && Math.hypot(q.piece.x - l.x, q.piece.z - l.z) < 0.01)) fireAll.push(l)
+  for (const f of fireGlows) fireAll.push(f)
+  for (const g of guardFlames) fireAll.push(g)
+  return fireAll
+}
+const guardPicks: { key: string; flame: LanternPoint }[] = []
+/** Per village: the guards at the defence they were made for (the sim's lists are rebuilt only when the village object or its defence changes, not every frame). */
+const guardCache = new Map<number, { v: Village; def: number; seed: number; list: { key: string; model: string; post: { x: number; y: number; z: number; face: number }; flame: LanternPoint }[] }>()
+const guardsNow = (vi: number, v: Village): { key: string; model: string; post: { x: number; y: number; z: number; face: number }; flame: LanternPoint }[] => {
+  const def = defenceNow(vi), seed = world!.seed, hit = guardCache.get(vi)
+  if (hit && hit.v === v && hit.def === def && hit.seed === seed) return hit.list
+  const list = guardsOf(seed, vi, v, def).map((g) => ({ ...g, flame: guardFlame(g.post) }))
+  guardCache.set(vi, { v, def, seed, list })
+  return list
+}
+/** Q483: village `vi`'s defence (src/sim/villageDefence.ts): a scene forces its own (`Scene.defence`, or the test hook), the perfect world (Utopia, the debug view) mans every tower, free sailing counts the docks the player built there and the people brought home. */
+let defenceForce: number | undefined
+const defenceCache = new Map<number, { sig: string; def: number }>()
+const defenceNow = (vi: number): number => {
+  if (defenceForce !== undefined) return defenceForce
+  if (SCENE?.defence !== undefined) return SCENE.defence
+  if (dockProg.perfect) return 99
+  const sig = `${dockProg.built[vi] ?? ''}|${homeList.length}|${world?.seed ?? 0}`, hit = defenceCache.get(vi) // (the rescue count is looked up only when the docks or the people home changed)
+  if (hit && hit.sig === sig) return hit.def
+  const def = defenceOf(vi, dockProg.built[vi], world ? villageProgress(world.seed, vi, { home: homeList }).home : 0)
+  defenceCache.set(vi, { sig, def })
+  return def
+}
 /** Fog of war for the world map. Free sailing saves and restores it (with `discovery`) in localStorage per world seed (src/mapStore.ts); test scenes start fresh and never save. */
 let explored: Explored = newExplored()
 let weather: Weather = newWeather(1) // the dust weather (Q235): saved per seed in free sailing; a scene uses its own fixed `dust` (default 0)
@@ -552,6 +592,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   villageSets.clear()
   aliveVillages = new Set()
   lanternPoints = []
+  setWallTorches([])
   lanternVillages = []
   for (const ps of propSets.values()) ps.destroy()
   propSets.clear()
@@ -1195,7 +1236,7 @@ function onDockEvent(e: DockEvent): void {
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn') visitScreen = e.row // Q471: a category of the village dial
       else if (e.row === 'back') visitScreen = 'top' // (the dial's Back, down inside a category: the touch route; Circle / Backspace / Esc do the same)
-      else if (e.row === 'news') { const w = world?.villages[dock.vi], i = villageInfoNow(); if (w && i) queueTalk(dock.vi, newsTalk(dock.vi, w.name, statusLines({ ...i, logo: undefined }))) } // Q472: the mayor reads out today's status lines
+      else if (e.row === 'news') { const w = world?.villages[dock.vi], i = villageInfoNow(); if (w && i) queueTalk(dock.vi, newsTalk(dock.vi, w.name, statusLines({ ...i, logo: undefined, timber: undefined }))) } // Q472: the mayor reads out today's status lines (Q489, Pavel 2026-11-20: not the timber in the player's hold: that is not village news)
       else if (e.row === 'undock' && dock.slot < 0) endShout() // (Q343: Sail on: the ship was only hove to)
       else if (e.row === 'undock' && dock.frame) { onDockEvent(startUndock(dock, planUndockingNow(dock.frame), undockClear)); dockLife = 0 }
       else if (e.row === 'task') timberRow('task')
@@ -2091,12 +2132,18 @@ function updateCharacters(dt: number): void {
     if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30) continue
     for (const m of crewOf(it.hull, it.id, SEED)) reqs.push({ key: `${it.id}:${m.index}`, model: m.model, ...crewPlacement(it.p, m), clip: crewAnimation(m, it.id, simTime) })
   }
+  guardFlames.length = 0
+  guardPicks.length = 0
   if (world) { // the villagers (Q274 slice 2, agents Q293): only of the villages whose centre is near the camera; the view keeps the nearest 24 of crews and villagers together
     const tod = ghostClock()
     for (let vi = 0; vi < world.villages.length; vi++) {
       const v = world.villages[vi]!.village, sv = agents.villages[vi]
       if (!sv || Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > range + 60) continue
       const people = agentPeople[vi]!
+      for (const g of guardsNow(vi, v)) { // Q483: the corner towers' guards stand still beside their firepits, each holding a spear with a flame at its tip (the flame is offered to the torch pool with the village's lights)
+        reqs.push({ key: g.key, model: g.model, x: g.post.x, y: g.post.y, z: g.post.z, rotX: 0, rotY: g.post.face, rotZ: 0, clip: { name: 'holding-right', loop: true }, hold: SPEAR })
+        guardPicks.push({ key: g.key, flame: g.flame })
+      }
       const poses = sv.agents.slice(0, people.length).map((a, i) => agentPose(a, people[i]!, v, tod, sv.acc)) // (acc: the part of a tick not run yet, walked in advance so the view is smooth)
       for (const q of poses) { // sleepers inside a house are drawn like everybody else: the house is an open pavilion under a flat slab (Q291)
         if (!q.visible) continue
@@ -2119,6 +2166,7 @@ function updateCharacters(dt: number): void {
     reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: q.rotX, rotY: q.rotY, rotZ: q.rotZ, clip: q.clip })
   }
   characterView.update(reqs, cam3.x, cam3.z)
+  for (const q of guardPicks) if (characterView.drawn(q.key)) guardFlames.push(q.flame) // (a guard the view left out, past its cap or range, burns no torch)
 }
 /** Builds the animals' views for this world when they are wanted and the models are in (called when the world is set and when the models finish loading). */
 function ensureAnimalViews(): void {
@@ -2331,7 +2379,7 @@ function giveTimber(fallen: readonly { x: number; z: number }[]): void {
   const cap = timberCapNow(), { loaded, drops } = fellOutcome(fallen, cap, dockProg.timber)
   let n = 0
   for (let i = 0; i < loaded; i++) if (loadTimber(dockProg, cap)) n++
-  if (n > 0) { saveTimberNow(); notify(timberText('aboard', { n: dockProg.timber, cap }), 2) } // (the hold and the felled map are saved together: a crash inside the 2 s debounce cannot give the timber twice)
+  if (n > 0) { saveTimberNow(); notify(timberGot(n, dockProg.timber, cap), 2) } // (Q492: '+1 lumber (4)'; the hold and the felled map are saved together: a crash inside the 2 s debounce cannot give the timber twice)
   if (drops.length) {
     for (const f of drops) dropLog(logs, f.x, f.z)
     saveFelledNow(); saveLogsNow(); refreshLogView()
@@ -2387,7 +2435,7 @@ function pickUpLogsNow(sailing: boolean): void {
   if (!n) return
   saveTimberNow(); saveLogsNow(); refreshLogView()
   uiPlay('select')
-  notify(timberText('aboard', { n: dockProg.timber, cap }), 2)
+  notify(timberGot(n, dockProg.timber, cap), 2) // Q492: '+1 lumber (4)'
 }
 /** Counts the regrow clocks (playing only); tiles holding a regrown palm are released and laid out again by updatePropSets. */
 function tickRegrow(dt: number): void {
@@ -2415,6 +2463,7 @@ function updateVillageSets(): void {
   if (changed) { // rebuilt only when the set of alive villages changes
     lanternVillages = [...aliveVillages].map((i) => world!.villages[i]!.village)
     lanternPoints = lanternVillages.flatMap((v) => v.lanterns)
+    setWallTorches(lanternPoints)
   }
 }
 /** Free sailing starts at the home village's dock, facing out to sea. */
@@ -2658,8 +2707,8 @@ function uiRestore(): void {
   if (SCENE || !world || titleUp) return // (the main menu is up: a stale record from this tab must not open a screen under it)
   const s = loadUi(world.seed, 99)
   if (!s) return
-  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, showPieces(settings), DEBUG_OK)
-  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK); pause.paused = true; stopRumble() } else {
+  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, showPieces(settings), DEBUG_OK, updateReady())
+  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady()).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady()); pause.paused = true; stopRumble() } else {
     pause.paused = s.pausedBefore
     openMap()
     if (s.zoom !== undefined) mapView.zoom = s.zoom
@@ -2916,6 +2965,8 @@ async function gameInit(): Promise<void> {
     setMinimap: (mode: 'off' | 'near' | 'mid' | 'far', northUp = false) => setSettings({ ...settings, minimap: mode, minimapNorthUp: northUp }),
     exploreAll: (r: number) => { reveal(explored, sim.x, sim.z, r); fogVersion++; world?.villages.forEach((_, i) => { if (!discovery.found.includes(i)) discovery.found.push(i) }) },
     /** For screenshots and checks: the ship's lanterns mode (auto / on / off) and a settle so the fade has finished. */
+    /** Q483: forces every village's defence (the guards in the corner towers); undefined gives the real one back. The pad's route is the perfect-world toggle (R3 / J): every tower manned. */
+    setDefence: (n?: number) => { defenceForce = n },
     setLanterns: (m: 'auto' | 'on' | 'off') => { setSettings({ ...settings, shipLanterns: m }); for (let i = 0; i < 300; i++) updateShipLanternsNow(1 / 60) },
     /** For screenshots: look straight down on the ship. */
     /** For checks: the drawn chunk mesh's height at (x, z) against the exact `heightAt` there, and the prop tiles' palm foot heights near it. */
@@ -3115,8 +3166,8 @@ const wheelStep = (): -1 | 0 | 1 => (mouseWheel > 0 ? 1 : mouseWheel < 0 ? -1 : 
 /** The pointer cursor over a clickable menu row, the normal arrow elsewhere (the canvas shows no custom cursor; only written when it changes). */
 let cursorNow = '', cursorWant = ''
 const setCursor = (c: string): void => { if (c !== cursorNow) { cursorNow = c; try { document.body.style.cursor = c } catch { /* no DOM */ } } }
-let menuListPrev = menuItems(false, false, 0, false, DEBUG_OK), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
-const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings), DEBUG_OK) // the rows of the open tab
+let menuListPrev = menuItems(false, false, 0, false, DEBUG_OK, updateReady()), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
+const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady()) // the rows of the open tab
 /** Rumble strength (percent) times the tuning master gain, while the window is in front. */
 const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
 /** Makes `next` the current settings: applies them to the game and saves them when they changed. */
@@ -3354,6 +3405,7 @@ function readControls(): Frame {
   if (padActive(padWatch, pad && gp ? gp.id : null, gp?.axes ?? [], gp?.buttons.map((b) => b.pressed) ?? [])) useDevice(devices, 'pad', touch)
   touch.minimapOn = settings.minimap !== 'off'
   const lineNow = interactNow?.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim)) // Q365: hold the button to get in line
+  touch.skipOn = !talk || canShowAll(talk) // Q488: the conversation's SKIP button only while show all is offered
   touch.interactOn = (interactNow?.state === 'ok' || lineNow) && !shipKin() // a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = lineNow ? TOUCH_LABEL.line : touchLabel(interactNow?.kind)
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'engage' ? Math.min(1, engageHoldT / TUNING.pirates.hold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
@@ -3419,7 +3471,7 @@ function gameUpdateBody(): void {
   lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
   for (const s of campList) if (!rescuedSet.has(s.id) && s.camp[0] && Math.hypot(s.x - sim.x, s.z - sim.z) < 600) { const f = s.camp[0]; fireGlows.push({ x: f.x, y: s.y + 0.3, z: f.z }) } // an unrescued camp's fire is a night signal; a rescued one stays cold
-  updateLanterns(fireGlows.length ? [...lanternPoints, ...fireGlows] : lanternPoints, lanternVillages, sim.x, sim.z, daylight.night)
+  updateLanterns(lampsNow(), lanternVillages, sim.x, sim.z, daylight.night)
   setNightLevel(lanternLevel(daylight.night)) // the fleet's lit windows
   vesselLights?.update(lightVessels(), sim.x, sim.z, daylight.night)
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60) // the waypoint's light column (constant glow; its shimmer runs on its own timer)
@@ -3465,6 +3517,7 @@ function gameUpdateBody(): void {
     if (r.scene !== 0) stepScene(r.scene)
     if (r.resetMap) resetEverything()
     if (r.channel) switchChannel()
+    if (r.reload) location.reload() // Q490 (dev only): pick up the code changed since the page loaded
     if (r.exit) exitToTitle()
     if (r.map) { if (battle || outScene || anyCine()) notify('The map opens once this is over', 2); else { openMap(); mapFromMenu = true } } // the World map row (Q419): closing the map returns to the pause menu (toggleMap keeps pausedBeforeMap); not during a Standoff, its outcome scene or a docking scene (the map was never reachable there)
     if (r.resume) { togglePause(pause); tiltCalibrate(tilt) }
@@ -4067,7 +4120,7 @@ function gameRenderPostBody(): void {
   }
   if (!pause.map && !pause.paused && !cine && !docked && !battle && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, SEED, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), sel: trainDock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }

@@ -71,6 +71,8 @@ export interface Scene {
   visit?: 'events'
   /** Q471: the Harbour master has something to do (the sand ship's hull damaged, a traveller waiting at the pier). */
   harbour?: boolean
+  /** Q483: every village's DEFENCE in this scene (held in memory: the guards in the corner towers, src/sim/villageDefence.ts). Default 0 (no guards); the dev route `defence` in the test hook overrides it. */
+  defence?: number
   /** Q473: the vessel the scene sails (default: the sand ship; `?vessel=` still overrides). */
   vessel?: Vessel
   /** Q473: loads of timber aboard at the start (default 0; held in memory only). */
@@ -285,6 +287,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'runner' }, gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, dust: 0.6, script: () => none, seconds: 40 },
   { name: 'night-village', description: 'The home village at night under stars and a moon: glowing lanterns on the towers, the gate and the pier, and one real light over the village lights the walls. The ship is at the dock.',
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 20 },
+  { name: 'village-guards', description: 'Q483: the home village at midnight with its defence forced high: every corner tower is manned by a guard (a villager beside the firepit, holding a spear with a flame at its tip), the inner tower\'s watch fire burns, the gate and quay torches are lit. The ship is at the dock.',
+    seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, defence: 9, script: () => none, seconds: 20 },
   { name: 'battle', description: 'Q376, the Standoff: noon on flat dunes, your ship stopped, a pirate ship (medium, two guns a side) 28 m to starboard, parallel. The Sighting opens at once: pick a part of the pirate ship (pad up / down, W / S; or tap / click its label), pick an action (left / right) and do it (Cross / Enter, or the buttons); end the turn (Square / F); the pirates answer after you. Fire (2 of your 4 orders) at the hull, sails, guns or crew; Brace, Patch, Hail (they may give up), Yield. Ends when a hull sinks or someone gives up; then Again restarts.',
     seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11 }, script: () => none, seconds: 20 },
   { name: 'battle-near-win', description: 'Q376: the same Standoff, but the pirate ship is nearly sunk (3 of 10 hull): one hit on its hull wins. Watch the sinking.',

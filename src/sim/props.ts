@@ -15,7 +15,7 @@ import { riftNear } from './rifts.ts'
 import { ARENA_MODELS, FOREST_MODELS } from './kenneyPacks.ts'
 import { forestNear, forestPropsInTile } from './forests.ts'
 import { outcropNear, outcropPropsInTile } from './outcrops.ts'
-import { LIGHTHOUSE_PIECES, lighthousePropsInTile, mesaTowers, outcropTowers, underMesaTower, underTower } from './lighthouses.ts'
+import { LIGHTHOUSE_FIRE, LIGHTHOUSE_PIECES, lighthousePropsInTile, mesaTowers, outcropTowers, underMesaTower, underTower } from './lighthouses.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
@@ -45,7 +45,7 @@ const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
   arena: ARENA_MODELS,
   forest: FOREST_MODELS,
   // Q268: a lighthouse's tower pieces (pirate kit, top-level folder): exact y, never scattered
-  lighthouse: LIGHTHOUSE_PIECES,
+  lighthouse: [...LIGHTHOUSE_PIECES, LIGHTHOUSE_FIRE],
   kitCliff: [MESA_MODELS.block, MESA_MODELS.face, MESA_MODELS.faceStone, MESA_MODELS.wall, MESA_MODELS.wallStone, MESA_MODELS.fall, MESA_MODELS.fallTop, MESA_MODELS.cave, MESA_MODELS.caveStone, MESA_MODELS.steps, MESA_MODELS.river, MESA_MODELS.pool, MESA_MODELS.rock, MESA_MODELS.stoneA],
 }
 /** Placement order: large first. */

@@ -101,7 +101,7 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
   it('"timber sold" is a log kind that saves and reads right', () => {
     const log = [{ kind: 'timberSold' as const, v: 1, n: 15 }]
     expect(decodeEventLog(encodeEventLog(log), 4)).toEqual(log)
-    expect(eventLine(log[0]!, ['A', 'Brink'])).toBe(`Timber sold at Brink: +15 ${COIN}`)
+    expect(eventLine(log[0]!, ['A', 'Brink'])).toBe(`Lumber sold at Brink: +15 ${COIN}`)
   })
 })
 

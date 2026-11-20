@@ -1,0 +1,22 @@
+// Q490 / Q495 (dev server only): the pause menu's Reload page row appears only once the code changed, and says how many files and how long ago the page loaded.
+import { describe, expect, it } from 'vitest'
+import { loadedAgo, updateReady, updateSummary } from '../src/dev/updateNotice.ts'
+import { menuItems } from '../src/sim/pauseMenu.ts'
+
+describe('dev reload row (Q490, Q495)', () => {
+  it('the Game tab has the Reload row only while there are new changes (and keeps the list identity)', () => {
+    expect(menuItems(false, false, 0, false, true, true)).toContain('reload')
+    const off = menuItems(false, false, 0, false, true, false)
+    expect(off).not.toContain('reload'); expect(off).toContain('channel')
+    expect(menuItems(false, false, 0, false, true, false)).toBe(off) // (the same list object every frame)
+    expect(menuItems(false, true, undefined, false, true, false)).not.toContain('reload')
+    expect(menuItems(false, false, 0, false, false, true)).not.toContain('reload') // (a published desktop build never has it)
+  })
+  it('the time since the page loaded, short', () => {
+    expect(loadedAgo(40_000)).toBe('40 s'); expect(loadedAgo(12 * 60_000 + 5_000)).toBe('12 min'); expect(loadedAgo(125 * 60_000)).toBe('2 h 5 min')
+  })
+  it('nothing changed in a test run: no update, and the summary counts 0 files', () => {
+    expect(updateReady()).toBe(false)
+    expect(updateSummary(true, 90_000)).toBe('0 files, 1 min ago'); expect(updateSummary(false, 90_000)).toBe('0 files changed, loaded 1 min ago')
+  })
+})

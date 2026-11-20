@@ -3,7 +3,7 @@ import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_NPC, LIGHT_SLOT
 import { newExplored, reveal } from '../src/sim/explored.ts'
 import { getIslands, islandProps, MESA_MODELS } from '../src/sim/islands.ts'
 import { buildHash } from '../src/sim/collision.ts'
-import { beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
+import { LIGHTHOUSE_FIRE, beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
 import { walkGraphOf } from '../src/sim/inhabitants.ts'
 import { MODEL_FOOTPRINTS, MODEL_TRIS } from '../src/sim/modelFootprints.ts'
 import { getOutcrops, outcropGround, outcropProps } from '../src/sim/outcrops.ts'
@@ -130,9 +130,9 @@ describe('lighthouses: placement', () => {
 describe('lighthouses: props', () => {
   it('four pieces stacked from the base, no gap, kind lighthouse, an exact y; the piece models are loaded', () => {
     const l = getLighthouses(1)[0]!, ps = lighthouseProps(l)
-    expect(ps.map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES])
+    expect(ps.map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES, LIGHTHOUSE_FIRE]) // (Q484: the lamp room's firepit follows the pieces)
     let y = l.baseY
-    for (const p of ps) { expect(p.kind).toBe('lighthouse'); expect(p.y).toBeCloseTo(y, 9); expect(p.scale).toBe(K.scale); y += MODEL_FOOTPRINTS[p.model]!.size[1] * K.scale }
+    for (const p of ps.slice(0, LIGHTHOUSE_PIECES.length)) { expect(p.kind).toBe('lighthouse'); expect(p.y).toBeCloseTo(y, 9); expect(p.scale).toBe(K.scale); y += MODEL_FOOTPRINTS[p.model]!.size[1] * K.scale }
     expect(y - l.baseY).toBeCloseTo(towerHeight(), 9)
     for (const m of LIGHTHOUSE_PIECES) expect(PROP_MODELS).toContain(m)
     const lamp = lampPos(l)
@@ -147,10 +147,10 @@ describe('lighthouses: props', () => {
   })
   it('lighthousePropsInTile hands each piece to the tile of its middle, and layoutTile draws them', () => {
     const l = getLighthouses(1)[0]!, T = TUNING.props.tile, tx = Math.floor(l.x / T), tz = Math.floor(l.z / T)
-    expect(lighthousePropsInTile(1, tx, tz).length).toBe(LIGHTHOUSE_PIECES.length)
+    expect(lighthousePropsInTile(1, tx, tz).length).toBe(LIGHTHOUSE_PIECES.length + 1)
     expect(lighthousePropsInTile(1, tx + 1, tz).length).toBe(0)
     const t = layoutTile(1, tx, tz, placeVillages(1))
-    expect(t.props.filter((p) => p.kind === 'lighthouse').map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES])
+    expect(t.props.filter((p) => p.kind === 'lighthouse').map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES, LIGHTHOUSE_FIRE])
   })
   it('on an outcrop the people\'s walk graph keeps out of the tower\'s footprint and still has enough nodes for everybody', () => {
     let n = 0
@@ -187,7 +187,7 @@ describe('lighthouses: props', () => {
           K.count = 0; resetLighthouseCache()
           const b = layoutTile(s, Math.floor(l.x / T), Math.floor(l.z / T), centres)
           K.count = 2; resetLighthouseCache()
-          expect(all.length, `seed ${s}`).toBeLessThanOrEqual(b.props.length + b.mounds.length + b.stumps.size + LIGHTHOUSE_PIECES.length)
+          expect(all.length, `seed ${s}`).toBeLessThanOrEqual(b.props.length + b.mounds.length + b.stumps.size + LIGHTHOUSE_PIECES.length + 1)
         } else worstInst = Math.max(worstInst, all.length)
       }
     }

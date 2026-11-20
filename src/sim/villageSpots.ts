@@ -2,6 +2,7 @@
 // layout builds the spots, the dressing adds more, the villager schedules (src/sim/villagers.ts) pick among them. Also the
 // raised platforms every village structure stands on (Q290: `platformAt`).
 import type { Collider } from './collision.ts'
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import type { Placed } from './village.ts'
 import type { VillageSpec } from './villageSpec.ts'
 
@@ -24,6 +25,22 @@ const PLATFORM_HALF_X = 1.25, PLATFORM_HALF_Z = 1.2565
 /** Scale per structure: the platform's half sizes cover the structure's footprint plus a margin (a house's door spot lies on the deck). */
 export const HOUSE_SCALE = 1.4 // 3.5 m square under a 2.5 m house, set 0.3 m toward its door (a porch): the deck edge is 2.05 m from the house centre on the door side (0.3 + 1.75) and 1.45 m at the back
 export const STALL_SCALE = 1.56 // 3.9 m square under the 3.5 m awning (its keeper stands on the deck)
+
+/** Q486: the torch on a spear (Mini Characters `weapon-spear`, CC0) stuck upright in the ground, a deck or a stall's floor: its scale, its height (m) and the fire point that puts the flame (0.4 m over the point) on its tip. The quay's, the stalls' and the garden gate's lights are such torches. */
+export const SPEAR_MODEL = 'chars/weapon-spear'
+export const SPEAR_SCALE = 3
+export const spearHeight = (): number => (MODEL_FOOTPRINTS[SPEAR_MODEL]?.size[1] ?? 0.6) * SPEAR_SCALE
+export const spearFirePoint = (floor: number): number => floor + spearHeight() - 0.3
+
+/** The corner tower's stack from the bottom (the middles may be plain or windowed: both are 2 m; Q483): the height of the whole is where the pennant goes. */
+export const CORNER_STACK: readonly string[] = ['tower-base', 'tower-middle', 'tower-middle', 'tower-middle', 'tower-top']
+
+/** The unit local direction from the middle of a village's corners out through corner `i` (the way its tower looks out; the pennant and the guard stand toward it). */
+export function cornerOut(corners: readonly (readonly [number, number])[], i: number): [number, number] {
+  const n = corners.length || 1, ma = corners.reduce((s, c) => s + c[0], 0) / n, mb = corners.reduce((s, c) => s + c[1], 0) / n
+  const c = corners[i] ?? [0, 0], da = c[0] - ma, db = c[1] - mb, d = Math.hypot(da, db) || 1
+  return [da / d, db / d]
+}
 
 /** Local frame point to world [x, z]. */
 export type AtFn = (a: number, b: number) => [number, number]

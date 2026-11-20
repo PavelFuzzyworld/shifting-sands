@@ -11,15 +11,15 @@ export const EVENT_TEXT: Record<EventKind, string> = {
   boarded: 'Aboard: a traveller of {village}',
   home: 'Home: a traveller of {village} {n}/{of}',
   restored: '{village} is whole again',
-  timberTask: 'Timber promised: {village}',
-  timberLoaded: 'Timber loaded at {village} ({n})',
+  timberTask: 'Lumber promised: {village}',
+  timberLoaded: 'Lumber loaded at {village} ({n})',
   dockBuilt: 'Dock built: {village}',
   routeOpen: 'Trade route: {village} - {other}',
   pirateSighted: 'Pirate sighted near {village}',
   scattered: 'Scattered: {n} picked up, {of} lost',
   crewBack: 'Crew back aboard at {village}',
   steppedOff: 'Stepped off at {village}: {n}',
-  timberSold: 'Timber sold at {village}: +{n} {coin}',
+  timberSold: 'Lumber sold at {village}: +{n} {coin}',
 }
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {

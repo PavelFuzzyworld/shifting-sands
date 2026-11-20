@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- "Lumber" everywhere the player reads it (quests, the mayor, the ship's book, toasts, battles, finds, the event log, the controls panel); "timber" is gone from the game's words (Q494, Pavel 2026-11-20). The ship's book status says "Lumber aboard: n", with "(hold full)" when full, no more "n of cap". Code names keep `timber`.
+
+- Lumber: taking timber aboard (a felled tree or a picked-up log) now says "+1 lumber (4)": what you got, then the new count; "+1 lumber (4, hold full)" when the hold is full (Q492, Pavel 2026-11-20: "4 of 4" looked like a fixed maximum).
+
+- Conversations: the "show all" hint (Circle, Backspace, the touch SKIP button) appears only while a line is still typing, and works only then; on a line already shown whole it seemed to do nothing (it only switched the LATER lines to appear whole) (Q488, Pavel 2026-11-20). While it is not offered, a tap on the touch SKIP corner is a plain tap (next). The mayor's News no longer mentions the timber in your hold: that is not village news (Q489).
+
+- Dev server: changing the code no longer reloads the page; a "New version ready" banner appears instead, and you choose when to reload: click it, or the pause menu's dev-only row "Reload page to pick up new changes", which appears only once something changed and says how many files and how long ago the page loaded (Q487, Q490, Q495, Pavel 2026-11-20).
+
+- Pause menu: pressing Version once no longer turns Reset everything red too (and the other way round); only the row waiting for its second press is red (Q491).
+
+- Fire everywhere, towers and guards (Q483-Q486, Pavel 2026-11-20): corner towers are taller (base, three middles each plain or windowed at random, and the crenellated top) with a firepit and a real fire in the top's floor instead of a roof and a floating flame; an inner tower's lamp is now a fire inside the watch room; a village's DEFENCE (docks you built there + its people you brought home) mans its corner towers, nearest the gate first, with guards holding a spear that is a fire torch (`src/sim/villageDefence.ts`, scene `village-guards`; perfect world mans all). Every light now has a holder and none hovers: the quay's, the stalls' and the garden gate's lights are spears stuck upright (the flame on the tip; the camp fire's flame sits on its stones), every entrance (the gate and each side dock's gate) has a wall torch on each side, a lighthouse's lamp room holds a big fire (beam and far beacon kept), the trains' headlamps are flames, and the sailboat's lantern moved to the masthead, the tip of the sail (the dinghy keeps its own). New torch sources `lighthouse` and `train` share the same flame cap. New CC0 model `chars/weapon-spear` (Kenney Mini Characters). Tests: `test/villageDefence.test.ts`; village, lighthouse and snapshot tests updated on purpose.
+
 - Docks reach the village: each pier now starts inside its gate, the walkway inside the walls runs out to meet it, and the docks sit low, level with the walkways (they were about a metre higher) (Pavel, 2026-11-20).
 
 - Every dock now has its own gate in the village wall: the second and third docks of the bigger villages no longer run into a solid wall (Pavel, 2026-11-20).

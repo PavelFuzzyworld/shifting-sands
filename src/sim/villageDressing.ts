@@ -7,7 +7,7 @@ import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 import { insideInset } from './villageSpec.ts'
-import { faceOf, platformAt, STALL_SCALE, type DressCtx, type Dressing, type SpotKind } from './villageSpots.ts'
+import { CORNER_STACK, cornerOut, faceOf, platformAt, SPEAR_MODEL, SPEAR_SCALE, spearFirePoint, STALL_SCALE, type DressCtx, type Dressing, type SpotKind } from './villageSpots.ts'
 
 /** Every distinct model the dressing may place (the catalog loader needs them). `nature-pot_large` is copied as a spare, not placed. */
 export const DRESSING_MODELS: readonly string[] = [
@@ -18,11 +18,12 @@ export const DRESSING_MODELS: readonly string[] = [
 ]
 
 /** Model scales, judged by eye (the Mini Shop and Nature Kit models are much smaller than the pirate kit's). */
+/** How far (m) from a corner tower's middle its pennant's pole stands: the top's merlons (measured from its triangles) have flat tops 1.24-1.42 m from the middle at every multiple of 45 degrees (the crenels lie between), so 1.33 m at a quarter turn from the outward direction (a diagonal for a square corner, an axis for a turned one) is on solid stone. */
+const PENNANT_OFF = 1.33
 const S = { mat: 2, awning: 4, display: 2, log: 3, fire: 3, pennant: 1.5 } as const
 /** The nature models' base sits 0.05 below their origin (see MODEL_FOOTPRINTS min y): lift them so it rests on the ground. */
 const lift = (model: string, scale: number): number => -(MODEL_FOOTPRINTS[model]?.min[1] ?? 0) * scale
 
-const TOWER_TIP = ['tower-base', 'tower-middle', 'tower-middle-windows', 'tower-roof'] // the stack of a corner tower
 
 export function dressingOf(ctx: DressCtx): Dressing {
   const rng = stream(ctx.seed, 'village:dress')
@@ -67,16 +68,17 @@ export function dressingOf(ctx: DressCtx): Dressing {
 
   const spec = ctx.spec
   // Pennants on the corner tower roofs, one per tower (the towers stand on the sand).
-  const tip = y0 + TOWER_TIP.reduce((h, m) => h + (MODEL_FOOTPRINTS[m]?.size[1] ?? 0), 0)
+  const tip = y0 + CORNER_STACK.reduce((h, m) => h + (MODEL_FOOTPRINTS[m]?.size[1] ?? 0), 0)
   // The catalog centres every model's box on x and z, but the pennant's pole is at the model's origin, far from the box's middle (the flag streams out to +x): shift the instance so the POLE stands on the roof's tip.
   const fp = MODEL_FOOTPRINTS['flag-pennant']!, fcx = (fp.min[0]! + fp.max[0]!) / 2 * S.pennant, fcz = (fp.min[2]! + fp.max[2]!) / 2 * S.pennant
-  for (const [a, b] of spec.corners) {
-    const yaw = rng() * Math.PI * 2
-    place('flag-pennant', a, b, yaw, S.pennant, tip)
+  // (Q483: the top has a firepit in its middle and a guard beside it, so the pennant stands on a merlon of the rim, PENNANT_OFF from the tower's middle, a quarter turn to the guard's left of the outward direction.)
+  spec.corners.forEach(([a, b], i) => {
+    const yaw = rng() * Math.PI * 2, [oa, ob] = cornerOut(spec.corners, i)
+    place('flag-pennant', a - ob * PENNANT_OFF, b + oa * PENNANT_OFF, yaw, S.pennant, tip) // (on the guard's LEFT: his torch is on his right, so the pole never stands in its flame)
     const q = out.placements[out.placements.length - 1]! // model +X is world (cos yaw, -sin yaw), +Z is (sin yaw, cos yaw)
     q.x += fcx * Math.cos(yaw) + fcz * Math.sin(yaw)
     q.z += -fcx * Math.sin(yaw) + fcz * Math.cos(yaw)
-  }
+  })
 
   // Stalls: every unused house slot (at most `spec.stallCap`: the biggest villages have the most). The awning opens toward the walkway (a = 0), or toward +b for the slot on it. A keeper stands
   // under the front edge, on the stall's platform (Q290), the displays (two models, fruit or bread) beside, the customer in front on the pad. The solid circle sits at the back so no spot is inside it.
@@ -103,7 +105,11 @@ export function dressingOf(ctx: DressCtx): Dressing {
     }
     spot('stall', ...c(1.0), da, db, top)
     spot('customer', ...c(2.7), -da, -db)
-    lamp(sa, sb, top + 2.4)
+    { // Q486: a torch at the stall's front corner: a spear stuck upright in the deck (the awning's lamp used to hang above its peak), the flame on its tip
+      const [a, b] = c(1.7, 1.6)
+      place(SPEAR_MODEL, a, b, 0, SPEAR_SCALE, top)
+      lamp(a, b, spearFirePoint(top))
+    }
   }
 
   // Campfire with log benches beside the plaza (0, 4 at the home village), off the walkway: try both sides, keep the first that fits.
@@ -135,7 +141,7 @@ export function dressingOf(ctx: DressCtx): Dressing {
   if (camp) {
     place('nature-campfire_stones', camp.fa, camp.fb, camp.yaw, S.fire)
     solid(camp.fa, camp.fb, 0.5)
-    lamp(camp.fa, camp.fb, y0 + 1.0)
+    lamp(camp.fa, camp.fb, y0 + 0.05) // (Q486: the flame, 0.4 m over the point, starts a hand over the stones: they stand 0.23 m high)
     for (const [a, b, ang] of camp.logs) {
       place('nature-log', a, b, yawToward(Math.cos(ang), -Math.sin(ang)), S.log) // lies along the tangent
       solid(a, b, 0.9, false)

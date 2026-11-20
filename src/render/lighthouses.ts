@@ -6,8 +6,9 @@ import { Color, Light3D, render3D, vec2, vec3 } from 'littlejsengine'
 import { TUNING } from '../sim/tuning.ts'
 import { CAPS } from '../sim/quality.ts'
 import { currentDaylight, currentDustLevel, glowTexture } from './sky.ts'
-import { beaconScale, beamAngle, beamOn, easeVisibility, facingFlash, lampHidden, lampPos, lighthouseVisibility, nearestLitLighthouse, type Lighthouse } from '../sim/lighthouses.ts'
+import { beaconScale, beamAngle, beamOn, easeVisibility, facingFlash, firePos, lampHidden, lampPos, lighthouseVisibility, nearestLitLighthouse, type Lighthouse } from '../sim/lighthouses.ts'
 import type { ColliderHash } from '../sim/collision.ts'
+import { submitTorches } from './torches.ts'
 
 /** The nearest lit lighthouse gets the real light only within this distance (m). */
 const LAMP_RANGE = 600
@@ -39,6 +40,7 @@ export function updateLighthouses(all: readonly Lighthouse[], x: number, z: numb
   level = beamOn(night) ? Math.min(1, (night - TUNING.lighthouses.nightOn) / 0.2) : 0
   const K = TUNING.lighthouses
   if (!light) light = new Light3D(vec3(0, 0, 0), K.poolRadius, lightCol, 0)
+  submitTorches('lighthouse', level > 0 ? all.filter((l) => l.lit).map(firePos) : [], level, 0) // (Q484: the lamp room's big fire is a real flame; the torch pool keeps the nearest few)
   const near = level > 0 && CAPS.lighthouseLight ? nearestLitLighthouse(all, x, z, LAMP_RANGE) : undefined
   if (!near) { light.intensity = 0; return }
   const a = beamAngle(near, t), px = near.x + Math.cos(a) * K.poolDist, pz = near.z + Math.sin(a) * K.poolDist

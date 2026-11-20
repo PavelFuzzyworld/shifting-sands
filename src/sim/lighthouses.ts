@@ -37,6 +37,9 @@ export interface Lighthouse {
 export const LIGHTHOUSE_PIECES: readonly string[] = ['tower-base', 'tower-middle-windows', 'tower-top', 'tower-roof']
 /** Index of the lamp room in LIGHTHOUSE_PIECES. */
 const LAMP_PIECE = 2
+/** Q484: the lamp room holds a big fire: the Nature Kit's campfire_stones at this scale (0.54 m x 4.5 = 2.4 m across; the room is 5 m wide inside its battlements) on the floor of the crenellated top, which lies 2.015 m up the model's 2.785 m (measured from its triangles, like village.ts's tower floors). */
+export const LIGHTHOUSE_FIRE = 'nature-campfire_stones'
+const FIRE_SCALE = 4.5, LAMP_FLOOR = 2.015
 
 const pieceHeight = (m: string): number => MODEL_FOOTPRINTS[m]!.size[1] * TUNING.lighthouses.scale
 /** The tower's height (m). */
@@ -148,6 +151,7 @@ export function lighthouseProps(l: Lighthouse): IslandProp[] {
     out.push({ model, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: s, y })
     y += pieceHeight(model)
   }
+  out.push({ model: LIGHTHOUSE_FIRE, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: FIRE_SCALE, y: lampFloor(l) - (MODEL_FOOTPRINTS[LIGHTHOUSE_FIRE]?.min[1] ?? 0) * FIRE_SCALE }) // (the firepit: after the pieces, so the tower's own stack is unchanged)
   if (l.source === 'outcrop') { const p = out[0]!; p.circles = [{ x: l.x, z: l.z, r: towerHalf() - 0.2 }]; p.top = y; p.group = 0x7c1d + l.id }
   return out
 }
@@ -172,11 +176,17 @@ export function lighthousePropsInTile(seed: number, tx: number, tz: number): rea
 /** The lighthouse standing on outcrop `index`, if any (its walk graph keeps clear of the tower). */
 export const lighthouseOnOutcrop = (seed: number, index: number): Lighthouse | undefined => getLighthouses(seed).find((l) => l.source === 'outcrop' && l.ref === index)
 
-/** The lamp room's middle (where the light and the beam start). */
-export function lampPos(l: Lighthouse): { x: number; y: number; z: number } {
+/** The height of the lamp room's floor (m): the firepit stands on it. */
+export function lampFloor(l: Lighthouse): number {
   let y = l.baseY
   for (let i = 0; i < LAMP_PIECE; i++) y += pieceHeight(LIGHTHOUSE_PIECES[i]!)
-  return { x: l.x, y: y + pieceHeight(LIGHTHOUSE_PIECES[LAMP_PIECE]!) * 0.55, z: l.z }
+  return y + LAMP_FLOOR * TUNING.lighthouses.scale
+}
+/** Where the big fire's flame starts (just above the pit's stones; the torch pool's point, src/render/lighthouses.ts). */
+export const firePos = (l: Lighthouse): { x: number; y: number; z: number } => ({ x: l.x, y: lampFloor(l) + 0.35, z: l.z })
+/** The fire's middle (where the light and the beam start): a metre over the lamp room's floor. */
+export function lampPos(l: Lighthouse): { x: number; y: number; z: number } {
+  return { x: l.x, y: lampFloor(l) + 1.0, z: l.z }
 }
 
 let marksCache: { list: readonly Lighthouse[]; ex: Explored; mask: number; marks: { x: number; z: number }[] } | undefined

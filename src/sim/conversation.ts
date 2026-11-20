@@ -90,10 +90,13 @@ function settle(s: TalkState): void {
   if (s.phase === 'typing' && (s.fast || lineOf(s).length === 0)) { s.shown = lineOf(s).length; s.phase = 'read' }
 }
 
+/** Is `skip` (show all) offered now? Only while a line is still typing and the talk is not in fast mode yet (Q488, Pavel 2026-11-20: "keep, hide when useless"). The footers show it only then, and stepTalk IGNORES a skip at any other time, so what is shown and what it does always agree (before, a skip on a line already shown whole silently switched the later lines to fast mode). */
+export const canShowAll = (s: TalkState): boolean => s.phase === 'typing' && !s.fast
+
 /** One step of dt seconds. */
 export function stepTalk(s: TalkState, inp: TalkInput, dt: number): TalkResult {
   const res: TalkResult = { typed: 0 }
-  if (inp.skip && !s.fast) { s.fast = true; settle(s); return res } // (the step that shows the rest of the text does nothing else: a Cross in the same step must not also skip the line)
+  if (inp.skip && canShowAll(s)) { s.fast = true; settle(s); return res } // (the step that shows the rest of the text does nothing else: a Cross in the same step must not also skip the line)
   const n = nodeOf(s)
   if (s.phase === 'typing') {
     const len = lineOf(s).length, before = Math.floor(s.shown)

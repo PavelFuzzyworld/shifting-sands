@@ -4,12 +4,13 @@
 import type { PadFamily } from '../input/padLayouts.ts'
 import { talkFooter } from '../input/bindings.ts'
 import { talkText } from '../content/talk.ts'
-import { lineOf, nodeOf, type TalkState } from '../sim/conversation.ts'
+import { canShowAll, lineOf, nodeOf, type TalkState } from '../sim/conversation.ts'
 import { talkLayout, textRoom, type TalkLayout } from '../sim/talkLayout.ts'
 import { wrapText, type Rect } from '../sim/uiKit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
+import type { PadSlot } from '../input/bindings.ts'
 import { drawInset, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 export interface TalkView {
@@ -54,8 +55,9 @@ export function drawTalk(v: TalkView): TalkLayout {
   }
   if (lay.footer && !v.touch) {
     const f = lay.footer
-    if (v.family) drawPadFooter([['south', st.phase === 'typing' ? talkText('finish') : st.phase === 'choose' ? talkText('reply') : talkText('next')], ['east', talkText('showAll')], ['options', talkText('pause')]], v.family, f.cx, f.y, s, theme, f.room)
-    else drawTextFooter(talkFooter(), f.cx, f.y, s, theme, f.room)
+    const all = canShowAll(st) // (Q488: 'show all' only while it would change something)
+    if (v.family) drawPadFooter([['south', st.phase === 'typing' ? talkText('finish') : st.phase === 'choose' ? talkText('reply') : talkText('next')], ...(all ? [['east', talkText('showAll')] as [PadSlot, string]] : []), ['options', talkText('pause')]], v.family, f.cx, f.y, s, theme, f.room)
+    else drawTextFooter(talkFooter(all), f.cx, f.y, s, theme, f.room)
   }
   return lay
 }

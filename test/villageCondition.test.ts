@@ -69,10 +69,24 @@ describe('applyCondition: the lower tiers', () => {
       const here = w.placements.filter((p) => p.model.startsWith('tower-') && Math.hypot(loc(w, p.x, p.z)[0] - a, loc(w, p.x, p.z)[1] - b) < 0.01).map((p) => p.model)
       expect(here).toEqual(['tower-base', 'tower-middle'])
     }
-    expect(w.placements.filter((p) => p.model === 'tower-roof').length).toBe(0)
+    expect(w.placements.filter((p) => p.model === 'tower-top' || p.model === 'tower-roof').length).toBe(0) // (Q483: the top goes, with its firepit, fire and guard post, and the highest middle piece)
+    expect(w.placements.filter((p) => p.model === 'nature-campfire_stones' && big.spec.corners.concat(big.spec.towers).some(([a, b]) => Math.hypot(loc(w, p.x, p.z)[0] - a, loc(w, p.x, p.z)[1] - b) < 0.01)).length).toBe(0)
+    expect(w.guards.length).toBe(0)
+    for (const [a, b] of big.spec.corners) expect(w.placements.filter((p) => p.model.startsWith('tower-') && Math.hypot(loc(w, p.x, p.z)[0] - a, loc(w, p.x, p.z)[1] - b) < 0.01).length).toBe(3) // (base and two middles)
     const full = applyCondition(big, conditionFor('restored', big))
     expect(full.placements.filter((p) => p.model === 'tower-watch').length).toBe(big.spec.towers.length)
-    expect(full.placements.filter((p) => p.model === 'tower-roof').length).toBe(big.spec.corners.length)
+    expect(full.placements.filter((p) => p.model === 'tower-top').length).toBe(big.spec.corners.length)
+    expect(full.guards.length).toBe(big.spec.corners.length)
+  })
+
+  it('Q486: a degraded or restored village keeps every gate\'s wall torches (a ruined one is dark) (a side gate\'s stand 2.6 m from its pier line, but belong to the gate, not the dock); the quay spears and their fires go with the broken docks, a stall\'s with the stall', () => {
+    for (const { tag, v } of villages) for (const tier of ['ruined', 'degraded', 'restored'] as const) {
+      const w = applyCondition(v, conditionFor(tier, v)), t = `${tag} ${tier}`
+      expect(w.lanterns.filter((l) => l.stick).length, t).toBe(tier === 'ruined' ? 0 : v.lanterns.filter((l) => l.stick).length) // (a ruined village has no lights at all: `lights: false`)
+      const docks = Math.min(conditionFor(tier, v).docks, v.docks.length)
+      expect(w.placements.filter((p) => p.model === 'chars/weapon-spear' && p.dock !== undefined).length, t).toBe(2 * docks)
+      for (const l of w.lanterns.filter((q) => !q.stick && q.y > 0)) expect(w.placements.some((p) => (p.model === 'chars/weapon-spear' || p.model === 'nature-campfire_stones') && Math.hypot(p.x - l.x, p.z - l.z) < 0.5), `${t}: a fire with no holder`).toBe(true)
+    }
   })
 
   it('a breach takes out at least two adjacent wall pieces and puts rubble in the gap: the ship is stopped, a person walks through', () => {

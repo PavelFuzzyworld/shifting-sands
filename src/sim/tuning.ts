@@ -837,8 +837,8 @@ export const TUNING = {
     /** The two solid circles along the boat (bow +): `off` metres along the heading, one radius `radius` (m) for both. */
     circles: [2.0, -1.4] as readonly number[],
     radius: 1.8,
-    /** The lantern on its post at the stern (bow -3.3 = behind the helm): how far ahead of the model origin (m, negative = aft), the height of its post's foot (m), and its brightness / reach / glow as a share of the ship's lanterns. */
-    lantern: { bow: -3.3, deck: 1.0, light: 0.75, glow: 0.8 },
+    /** The lantern (Q485, Pavel 2026-11-20: "to the top of the sailboat, at the very tip of the sail"): at the masthead, no post (`post` 0: the mast is its holder). The mast's tip is measured from the model (boat-sail-a, scale 2): the mast stands at z 0.475 (src/render/sailRig.ts SKIFF_MAST_Z: the catalog centres the model on its footprint, z-centre 0.1, so the sail node's 0.575 becomes 0.475) x 2 = 0.95 m ahead of the model origin, 4.739 x 2 = 9.48 m up; the flame stands there. `bow`: how far ahead of the model origin (m, negative = aft), `deck`: the flame's height (m), and its brightness / reach / glow as a share of the ship's lanterns. */
+    lantern: { bow: 0.95, deck: 9.45, post: 0, light: 0.75, glow: 0.8 },
   },
   ship: {
     /** How far the keel sits below the ground surface (m): the hull is partly buried in the sand (Pavel, 2026-11-10). */
