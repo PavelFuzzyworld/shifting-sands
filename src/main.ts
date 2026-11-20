@@ -186,7 +186,7 @@ import { LOSS_DARK_BEATS, beatAlpha, lossBeats, newOutScene, sceneBlack, sceneKi
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
-import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, placementAt, shipCount, spawnTraffic, stepTraffic, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, spawnTraffic, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { directionAt, legDashes, pointAt, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
@@ -3415,6 +3415,7 @@ function gameUpdateBody(): void {
     else if (tr.pose) applyDockPose(tr.pose)
     else if (!trainKinematic(trainDock)) stepShip(sim, vig || dockBuild || battle || encounter || tour || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
     for (const e of dr.events) onDockEvent(e)
+    if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
     if (dr.events.some((e) => e.type === 'row')) uiPlay('select')
     else if (dock.phase === 'docked' && dockPhaseBefore === 'docked') uiPlay(act.dockMenu.back ? 'back' : menuSel.sel !== dockSelBefore ? 'move' : null) // the village menu's clips

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.3.1 (2026-11-19)
+
+- When your parked boat blocks a trade ship leaving its dock, after about 10 s the ship hails you once to make way; arriving ships take another dock or wait outside instead of jamming behind it, and it leaves as soon as you move (nothing moves a boat that is not docking). (Q455)
 - Trade ships no longer freeze at a dock when you park beside it (unless your boat blocks their way out); while you wait in line, your boat moves aside for a ship that cannot leave past it, then docks. (Q443)
 
 - The published game's Controls tab no longer has the "Controls shown" row or the "Regular controls" heading: they only matter where debug mode exists (local runs) (Pavel, 2026-11-18)

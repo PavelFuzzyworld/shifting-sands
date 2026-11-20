@@ -258,6 +258,8 @@ export const TUNING = {
     sitOut: 5,
     /** Q443: sit-outs per jam before the yielding ship reverses instead (seed 1, player parked 12 m ahead of Saltwick's gate stop on x86: an arriving ship sat out for ever beside a leaving ship it boxed in; 1 slowed the yield test from 26 s to 58 s). */
     sitOutTries: 3,
+    /** Q455: seconds the player's parked boat has held a ship leaving its berth (counted once its patience is spent) before the ship hails the player ONCE per hold ('The ship leaving X asks you to make way'). Never while the player is in line to dock. While held, arriving ships treat the held ship's slot as taken. */
+    hailAfter: 10,
     /** Ships beyond fullRange (m; a little more than viewRange, so every drawn ship moves smoothly) step once every coarseTicks ticks with the route only (no props, no avoidance, just room behind the ship ahead). */
     fullRange: 750,
     coarseTicks: 30,

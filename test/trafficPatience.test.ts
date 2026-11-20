@@ -9,7 +9,7 @@ import { hullOf as playerHullOf, layered, nearby } from '../src/sim/collision.ts
 import { HULLS } from '../src/sim/hulls.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
-import { berthClaims, hullColliders, leavingLane, spawnAt, stepTraffic, waitsForPlayer, type Trader, type TrafficCtx } from '../src/sim/traffic.ts'
+import { berthClaims, heldByPlayer, hullColliders, takeHail, leavingLane, spawnAt, stepTraffic, waitsForPlayer, type Trader, type TrafficCtx } from '../src/sim/traffic.ts'
 import { planMakeWay } from '../src/sim/autodock.ts'
 import { villageRows } from '../src/sim/villageMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -155,6 +155,80 @@ describe('Q443: the player in line to dock makes way for a ship that cannot leav
       const lat = madeWayPose ? Math.abs((madeWayPose.x - B.x) * ax + (madeWayPose.z - B.z) * az) : 0
       expect(lat, 'moved aside at least 6 m off the lane centreline').toBeGreaterThanOrEqual(6)
       expect(minGap, 'the hulls never overlap (to within 5 cm), the whole run').toBeGreaterThan(-0.05)
+    })
+  }, ciTime(120_000))
+})
+
+describe('Q455: a parked player holds a leaving ship: it hails once, arrivals avoid its slot, it leaves when the player moves', () => {
+  /** Saltwick's cargo ship ready to leave, the player parked IN its lane (12 m along, 5 m across), real circles. */
+  const hold = (): { tr: ReturnType<typeof spawnAt>; s: Trader; P: P } => {
+    const tr = spawnAt(w1.routes, { route: 1, leg: 'out', fromEnd: 1e9, berthed: 3 }), P = at(12, -5)
+    return { tr, s: tr.ships[0]!, P }
+  }
+  it('hails exactly once, after hailAfter s of being held and not before; never while in line or in a cinematic; the held ship does not leave', () => {
+    withPads(() => {
+      const { tr, s, P } = hold(), ctx = ctxOf(P)
+      let run = 0, gapT = 0, hails = 0, runAtHail = -1, held = false, early = false, atEarly = false
+      for (let i = 0; i < 90 * 60; i++) {
+        stepTraffic(tr, ctx, FRAME)
+        if (heldByPlayer(s, w1.routes)) { run += FRAME; gapT = 0; held = true } else if ((gapT += FRAME) > 3.5) run = 0 // (the test's own count of the seconds held; a brief flicker of the predicate does not end an episode)
+        if (takeHail(tr, w1.routes, true) || takeHail(tr, w1.routes, false, true)) early = true // (in line / in a cinematic: never hails, never consumes it)
+        if (run < TUNING.traffic.hailAfter - 0.1 && takeHail(tr, w1.routes, false)) atEarly = true
+        if (takeHail(tr, w1.routes, false)) { hails++; runAtHail = run }
+      }
+      console.log('Q455 a', { runAtHail, hails, along: s.along })
+      expect(held, 'the ship was held by the player').toBe(true)
+      expect(s.along, 'and never got out').toBeLessThan(10)
+      expect(early, 'no hail while in line or in a cinematic').toBe(false)
+      expect(atEarly, 'no hail before hailAfter').toBe(false)
+      expect(hails, 'exactly one hail in the episode').toBe(1)
+      expect(runAtHail, 'hailed after hailAfter s of being held').toBeGreaterThanOrEqual(TUNING.traffic.hailAfter - 0.1)
+      expect(runAtHail, 'and not much later').toBeLessThan(TUNING.traffic.hailAfter + 1)
+    })
+  }, ciTime(60_000))
+  it('when the player moves 400 m away the ship leaves within 30 s and is no longer held; a second hold of the same ship hails again', () => {
+    withPads(() => {
+      const { tr, s, P } = hold(), near = ctxOf(P), far = ctxOf({ x: B.x + fx * 400, z: B.z + fz * 400 })
+      let hails = 0, i = 0
+      for (; i < 60 * 60; i++) { stepTraffic(tr, near, FRAME); if (takeHail(tr, w1.routes, false)) hails++ }
+      expect(hails, 'first episode hailed').toBe(1)
+      expect(heldByPlayer(s, w1.routes), 'held before the player moves').toBe(true)
+      const home = { x: s.x, z: s.z, heading: s.heading } // (where it lay: the held ship's own pose)
+      let out = -1
+      for (let k = 0; k < 40 * 60 && out < 0; k++) { stepTraffic(tr, far, FRAME); if (s.along > 20) out = k * FRAME; if (takeHail(tr, w1.routes, false)) hails++ }
+      console.log('Q455 b', { out, hails, held: heldByPlayer(s, w1.routes) })
+      expect(out, 'the ship left once the player moved').toBeGreaterThan(0)
+      expect(out, 'within 30 s').toBeLessThan(30)
+      expect(heldByPlayer(s, w1.routes), 'no longer held').toBe(false)
+      expect(hails, 'no more hails while it left').toBe(1)
+      // the same ship back at its berth (as if called back) with the player back in its lane: a new hold, a new hail
+      s.x = home.x; s.z = home.z; s.heading = s.chosen = home.heading; s.speed = 0; s.vx = s.vz = 0; s.yawRate = 0; s.along = 0; s.stuckAlong = 0; s.stuckT = 0; s.behaviour = 'departing'
+      for (let k = 0; k < 70 * 60; k++) { stepTraffic(tr, near, FRAME); if (takeHail(tr, w1.routes, false)) hails++ }
+      console.log('Q455 b2', { hails, held: heldByPlayer(s, w1.routes) })
+      expect(hails, 'the second hold of the same ship hailed exactly once more').toBe(2)
+    })
+  }, ciTime(60_000))
+  it('an arriving ship does not take the held ship\'s slot nor stand jammed within 12 m of it', () => {
+    withPads(() => {
+      const { tr, s, P } = hold(), ctx = ctxOf(P)
+      for (let i = 0; i < 40 * 60; i++) stepTraffic(tr, ctx, FRAME) // (held by now)
+      expect(heldByPlayer(s, w1.routes), 'held').toBe(true)
+      const b = spawnAt(w1.routes, { route: 4, leg: 'back', fromEnd: 60, hull: 'cargoB' }).ships[0]!; b.id = 1; tr.ships.push(b)
+      let nearest = Infinity, jam = 0, berthedNear = false
+      for (let i = 0; i < 60 * 60; i++) {
+        stepTraffic(tr, ctx, FRAME)
+        const d = Math.hypot(b.x - s.x, b.z - s.z); nearest = Math.min(nearest, d)
+        if (d < 12 && b.hitT <= 3 && Math.abs(b.speed) < 0.05) jam += FRAME
+        if (b.behaviour === 'berthed' && d < 12) berthedNear = true
+      }
+      // the player moves 400 m away: the held ship leaves and the arriving ship berths, within a bound
+      const far = ctxOf({ x: B.x + fx * 400, z: B.z + fz * 400 }); let bIn = -1
+      for (let i = 0; i < 90 * 60 && bIn < 0; i++) { stepTraffic(tr, far, FRAME); if (b.behaviour === 'berthed') bIn = i * FRAME }
+      console.log('Q455 c', { nearest, jam, berthedNear, bBeh: b.behaviour, bDock: b.dock, bIn })
+      expect(bIn, 'the arriving ship berths once the player has moved away').toBeGreaterThan(0)
+      expect(bIn, 'within 30 s (measured 13.8 s)').toBeLessThan(30)
+      expect(berthedNear, 'it never berthed on top of the held ship').toBe(false)
+      expect(jam, 'never stood jammed within 12 m of the held ship').toBeLessThan(1)
     })
   }, ciTime(120_000))
 })
