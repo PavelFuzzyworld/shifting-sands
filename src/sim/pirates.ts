@@ -16,10 +16,11 @@ import { TUNING } from './tuning.ts'
 import { noteRelocation } from './relocations.ts'
 import { chooseArc, headingToward, pushOut, turnTo, type Solid } from './vesselSteer.ts'
 
-export type PirateHull = 'pirateSmall' | 'pirateMedium'
+export type PirateHull = 'pirateSmall' | 'pirateMedium' | 'pirateLarge'
 export type PirateState = 'patrol' | 'stalk' | 'engage' | 'fled' | 'beaten'
 export const PIRATE_STATES: readonly PirateState[] = ['patrol', 'stalk', 'engage', 'fled', 'beaten']
-const PIRATE_HULLS: readonly PirateHull[] = ['pirateMedium', 'pirateSmall']
+/** The pirate hulls in SAVE order (the saved number is an index: append only). Worlds spawn only the first two (spawn below picks index 0 / 1): pirateLarge (Q497) waits for a player who owns a T4 and appears in the test scenes only. */
+const PIRATE_HULLS: readonly PirateHull[] = ['pirateMedium', 'pirateSmall', 'pirateLarge']
 
 export interface Pirate extends ShipPose {
   /** The band: the index it was spawned with (never reused; the key of its dice). */
@@ -249,7 +250,7 @@ function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number): void {
     if (p.seenT >= K.vanish && st.tick > K.sightEvery && dPl > K.vanishDist) { vanish(p, leg, pl); return } // (review: seenT is not saved, so right after a load (tick 0) it says nothing until the sight check has looked once)
   }
   // where it is heading
-  let ax: number, az: number, cap = h.speed * 0.7
+  let ax: number, az: number, cap = K.patrolSpeed
   if (p.state === 'stalk' && pl) { ax = pl.x + pl.vx * 1.2; az = pl.z + pl.vz * 1.2; cap = h.speed }
   else if (p.state === 'fled' && pl) { const dx = p.x - pl.x, dz = p.z - pl.z, l = Math.hypot(dx, dz) || 1; ax = p.x + dx / l * 150; az = p.z + dz / l * 150; cap = h.speed }
   else {

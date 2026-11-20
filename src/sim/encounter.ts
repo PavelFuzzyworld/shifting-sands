@@ -4,15 +4,16 @@
 import { decodeBattle, encodeBattle, type BattleState, type Outcome } from './battle.ts'
 import type { FlatPose } from './battleSetup.ts'
 import { TUNING } from './tuning.ts'
+import { isShipTier, tierOf, type Vessel } from './vessel.ts'
 
 // ---------- the player's hull ----------
 
-/** The player's full hull (TUNING.battle.player.hull). */
-export const hullMax = (): number => TUNING.battle.player.hull
+/** The player's full hull: its tier's `hull` (TUNING.tiers, Q497; the sand ship = T3 = 12, the default and the answer for the unarmed vessels too, so sailing the sailboat never clobbers a saved hull). */
+export const hullMax = (vessel: Vessel = 'ship'): number => tierOf(isShipTier(vessel) ? vessel : 'ship').hull
 /** A hull value kept inside 1..max (a saved or carried one; a missing one is whole). The hull never sits at 0 outside a fight: a ship that reaches 0 loses the fight and wakes repaired. */
-export const clampHull = (h: number | undefined): number => (h === undefined || !Number.isFinite(h) ? hullMax() : Math.max(1, Math.min(hullMax(), Math.round(h))))
+export const clampHull = (h: number | undefined, vessel: Vessel = 'ship'): number => (h === undefined || !Number.isFinite(h) ? hullMax(vessel) : Math.max(1, Math.min(hullMax(vessel), Math.round(h))))
 /** Is the hull damaged? */
-export const needsRepair = (h: number): boolean => h < hullMax()
+export const needsRepair = (h: number, vessel: Vessel = 'ship'): boolean => h < hullMax(vessel)
 
 // ---------- the stage ----------
 
@@ -60,7 +61,7 @@ export function settle(o: Outcome, choice?: Choice): Settle {
   return choice === 'take' ? { pirate: 'robbed', gain: TUNING.pirates.cargo, lose: false, wake: false } : { pirate: 'spared', gain: 0, lose: false, wake: false }
 }
 /** The player's hull after a fight: the fight's own (patching counts), at least 1; after a loss the hull is whole again (the player wakes repaired). */
-export const hullAfter = (s: BattleState): number => (s.over?.winner === 'enemy' ? hullMax() : clampHull(s.ships.player.hull))
+export const hullAfter = (s: BattleState): number => (s.over?.winner === 'enemy' ? hullMax(s.vessel) : clampHull(s.ships.player.hull, s.vessel))
 
 /** The village the player wakes at after a loss: the last FOUND village (in the order found) that has a dock, else village 0. `docks(vi)` = how many docks it has built. */
 export function wakeVillage(found: readonly number[], docks: (vi: number) => number): number {

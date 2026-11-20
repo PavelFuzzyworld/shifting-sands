@@ -40,6 +40,8 @@ export interface ShipState {
   dinghy?: boolean
   /** Q403: the vessel is the sailboat (TUNING.sailboat). Absent = the ship (or the dinghy, when `dinghy` is set). */
   sailboat?: boolean
+  /** Q497: the vessel is the small or the large sand ship (TUNING.tiers: its own top speed, and its hull circles are stretched to its length). Absent = the medium ship (T3), or the dinghy / sailboat when their flag is set. */
+  tier?: 'shipSmall' | 'shipLarge'
   /** Q403: a hire's skill: multiplies the top speed and the acceleration (1 = none). */
   speedMul?: number
 }
@@ -56,7 +58,7 @@ export interface ShipInput {
   brake: number
   /** Held boost: 0 none, 2 ludicrous speed (a missing value means 0; 1 was the afterburner, removed 2026-11-13). */
   boost?: number
-  /** 0..1 throttle (R2 / Up arrow). When present (powered mode) it replaces the gears: the target speed is throttle x the old gear 4 motor speed, and handling follows the speed (a "virtual gear", see `gearForSpeed`). Absent = the gears drive, as the scenes' scripts and the older tests do. */
+  /** 0..1 throttle (R2 / Up arrow). When present (powered mode) it replaces the gears: the target speed is throttle x the vessel's tier speed (TUNING.tiers), and handling follows the speed (a "virtual gear", see `gearForSpeed`). Absent = the gears drive, as the scenes' scripts and the older tests do. */
   throttle?: number
 }
 
@@ -129,7 +131,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   // Throttle input (powered mode): no gears; the handling gear follows the speed.
   const thr = !T.windEnabled && input.throttle !== undefined ? Math.max(0, Math.min(1, input.throttle)) : undefined
   const V = smallOf(s), mul = s.speedMul ?? 1
-  const topThrottle = (V ? V.speed : T.motorSpeed[T.motorSpeed.length - 1]!) * mul // (the throttle's top speed: the small vessel's own)
+  const topThrottle = (V ? V.speed : TUNING.tiers[s.tier ?? 'ship'].speed) * mul // (the throttle's top speed: the vessel's own, TUNING.tiers; Q497 it is no longer the old gear 4 motor speed, 28 m/s)
   const eg = thr !== undefined ? gearForSpeed(speedOf(s)) : effectiveGear(s)
   const p = shiftProgress(s)
   // Drive: blends between the two gears' power, dipping in the middle of a shift (sails being reset).

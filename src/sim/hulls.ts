@@ -1,6 +1,8 @@
 // The hull table (Q237/Q214/Q240): what kinds of vessel exist and what each one is (model, size, speed, solid circles, lamps, role). Pure data.
+import { TUNING } from './tuning.ts'
+import type { Vessel } from './vessel.ts'
 // FROZEN INTERFACE: other modules (traffic.ts, render, skiffs, ghost, lights) depend on these names. The numeric values may be tuned.
-export type HullKind = 'cargoA' | 'cargoB' | 'tow' | 'tug' | 'liner' | 'linerSmall' | 'row' | 'speed' | 'fishing' | 'sail' | 'ghost' | 'canoe' | 'pirateMedium' | 'pirateSmall' | 'sailboat'
+export type HullKind = 'cargoA' | 'cargoB' | 'tow' | 'tug' | 'liner' | 'linerSmall' | 'row' | 'speed' | 'fishing' | 'sail' | 'ghost' | 'canoe' | 'pirateMedium' | 'pirateSmall' | 'sailboat' | 'pirateLarge'
 /** How a crew member behaves (src/sim/crew.ts picks the animation): sit / drive = a held seated pose, idle = standing, work = standing with interact / pick-up now and then, fish = idle with an occasional interact, chat = idle with an occasional nod. */
 export type CrewPose = 'sit' | 'drive' | 'idle' | 'work' | 'fish' | 'chat'
 /** 'pirate' (Q376): fights only inside a Standoff (src/sim/battle.ts); never in traffic, skiffs or saved traffic. 'player' (Q403): the player's sailboat only (drawn from the sim, never in traffic). */
@@ -30,7 +32,7 @@ export interface Hull {
   crew: { bow: number; side: number; up: number; pose: CrewPose; yaw?: number }[]
   /** Q376: the guns on deck, in ship-local metres like the crew (side + = to the right); `yaw` = the firing direction turned from the bow (rad, + = to the left: a port gun is +PI/2, a starboard gun -PI/2). */
   guns?: { bow: number; side: number; up: number; yaw: number }[]
-  /** Q376: the fight stats a pirate brings to a Standoff (the player's are TUNING.battle.player): hull points, orders per turn, morale. */
+  /** Q376: the fight stats a pirate brings to a Standoff (the player's come from the tier table, TUNING.tiers): hull points, orders per turn, morale. */
   fight?: { hull: number; orders: number; morale: number }
 }
 
@@ -40,8 +42,11 @@ const gunRows = (n: number, from: number, to: number, side: number, up: number):
   const rows = (s: number, yaw: number) => Array.from({ length: n }, (_, i) => ({ bow: n === 1 ? (from + to) / 2 : from + (to - from) * i / (n - 1), side: s * side, up, yaw }))
   return [...rows(1, -PI_2), ...rows(-1, PI_2)]
 }
-/** Q376: the player's guns (ship-medium: main deck 2.3 m up, 2 per side between the masts), the same row format as a hull's `guns`. */
-export const PLAYER_GUNS = gunRows(2, -2, 2, 1.7, 2.3)
+/** Q376 / Q497: the player's guns for a vessel, the same row format as a hull's `guns`: the sailboat and the dinghy none; every model has ONE gun spot per side, the GAP in the side rail where it drops to the deck (measured from the models with tools/rail-scan.py, Pavel 2026-11-20: small and medium bow -0.9..-0.2, large -2.2..-1.4, the same on the pirate models and both sides): bow -0.55 on the small and medium, -1.8 on the large, on the gap's sill 2.1 m up (gunsPerSide of the tier table, TUNING.tiers). */
+export function playerGuns(v: Vessel): { bow: number; side: number; up: number; yaw: number }[] {
+  const n = TUNING.tiers[v === 'dinghy' ? 'sailboat' : v].gunsPerSide
+  return v === 'shipSmall' ? gunRows(n, -0.55, -0.55, 1.7, 2.1) : v === 'shipLarge' ? gunRows(n, -1.8, -1.8, 1.7, 2.1) : v === 'ship' ? gunRows(n, -0.55, -0.55, 1.7, 2.1) : []
+}
 
 export const HULLS: Record<HullKind, Hull> = {
   cargoA: { model: 'water/ship-cargo-a', scale: 1.5, tilt: 0.5, speed: 8, ease: 40, maxYawRate: 0.6, circles: [{ off: 0, r: 2.8 }, { off: 5.2, r: 2.8 }, { off: -5.2, r: 2.8 }], role: 'trade', lamps: [{ bow: 6, side: 0, up: 5 }, { bow: -6, side: 0, up: 5 }], crew: [{ bow: 2.2, side: 1, up: 1.66, pose: 'work' }, { bow: 2.4, side: -1, up: 1.66, pose: 'chat' }, { bow: 4.3, side: 1.1, up: 3.62, pose: 'chat' }] },
@@ -57,10 +62,12 @@ export const HULLS: Record<HullKind, Hull> = {
   // Q273: the Nature Kit canoe (untextured, glTF material colours), paddled by one seated person; 4 m long at scale 3.5 (the villages' shore canoe size)
   canoe: { model: 'nature-canoe', scale: 3.5, speed: 2.5, ease: 8, maxYawRate: 1.1, circles: [{ off: 0.9, r: 0.9 }, { off: -0.9, r: 0.9 }], role: 'skiff', sink: 0.1, lamps: [{ bow: 1.6, side: 0, up: 0.9 }], crew: [{ bow: -0.2, side: 0, up: 0.3, pose: 'sit' }] },
   // Q376: the Pirate Kit ships (public/assets/models/ship-pirate-*.glb: the same node layout as the player's ship-medium / ship-small). They never sail in traffic: a Standoff poses them (src/sim/battleSetup.ts).
-  pirateMedium: { model: 'ship-pirate-medium', scale: 1, speed: 5, ease: 10, maxYawRate: 0.5, circles: [{ off: 0, r: 2.4 }, { off: 3, r: 2.4 }, { off: -3, r: 2.4 }], role: 'pirate', lamps: [{ bow: 4.4, side: 0, up: 3 }, { bow: -5, side: 0, up: 3.6 }], crew: [{ bow: -4.7, side: 1.05, up: 3.5, pose: 'drive' }, { bow: -2.9, side: 0.4, up: 3.5, pose: 'work' }, { bow: -4.7, side: -1.05, up: 3.5, pose: 'idle' }], guns: gunRows(2, -2, 2, 1.7, 2.3), fight: { hull: 10, orders: 4, morale: 8 } },
-  pirateSmall: { model: 'ship-pirate-small', scale: 1, speed: 5.5, ease: 10, maxYawRate: 0.6, circles: [{ off: 0, r: 2.4 }, { off: 2.2, r: 2.4 }, { off: -2.2, r: 2.4 }], role: 'pirate', lamps: [{ bow: 3.6, side: 0, up: 3 }], crew: [{ bow: -3.4, side: 0.9, up: 3.5, pose: 'drive' }, { bow: -1.5, side: -0.5, up: 2.3, pose: 'work' }], guns: gunRows(1, 0, 0, 1.7, 2.3), fight: { hull: 6, orders: 3, morale: 6 } },
+  pirateMedium: { model: 'ship-pirate-medium', scale: 1, speed: 12, ease: 10, maxYawRate: 0.5, circles: [{ off: 0, r: 2.4 }, { off: 3, r: 2.4 }, { off: -3, r: 2.4 }], role: 'pirate', lamps: [{ bow: 4.4, side: 0, up: 3 }, { bow: -5, side: 0, up: 3.6 }], crew: [{ bow: -4.7, side: 1.05, up: 3.5, pose: 'drive' }, { bow: -2.9, side: 0.4, up: 3.5, pose: 'work' }, { bow: -4.7, side: -1.05, up: 3.5, pose: 'idle' }], guns: gunRows(1, -0.55, -0.55, 1.7, 2.1), fight: { hull: 10, orders: 4, morale: 8 } },
+  pirateSmall: { model: 'ship-pirate-small', scale: 1, speed: 13, ease: 10, maxYawRate: 0.6, circles: [{ off: 0, r: 2.4 }, { off: 2.2, r: 2.4 }, { off: -2.2, r: 2.4 }], role: 'pirate', lamps: [{ bow: 3.6, side: 0, up: 3 }], crew: [{ bow: -3.4, side: 0.9, up: 3.5, pose: 'drive' }, { bow: -1.5, side: -0.5, up: 2.3, pose: 'work' }], guns: gunRows(1, -0.55, -0.55, 1.7, 2.1), fight: { hull: 6, orders: 3, morale: 6 } },
   // Q403: the player's sailboat (the shipped boat-sail-a at scale 2; the speed and circles mirror TUNING.sailboat). Crew spots are in src/sim/vessel.ts (the boat's class), not here: the player's crew is not a hull crew.
   sailboat: { model: 'water/boat-sail-a', scale: 2, speed: 15, ease: 10, maxYawRate: 1.35, circles: [{ off: 2.0, r: 1.8 }, { off: -1.4, r: 1.8 }], role: 'player', sink: 0.5, lamps: [{ bow: -3.3, side: 0, up: 2.3 }], crew: [] },
+  // Q497: the large pirate (ship-pirate-large: the player's ship-large, 13.1 m long, one gun a side like every model). It does NOT spawn in worlds yet (only once the player owns a T4: the test scenes use it) and never sails in traffic. Crew spots: pirateMedium's, bow x 1.236 (13.1 / 10.6), plus a fourth deck hand.
+  pirateLarge: { model: 'ship-pirate-large', scale: 1, speed: 11, ease: 10, maxYawRate: 0.45, circles: [{ off: 0, r: 2.4 }, { off: 3.7, r: 2.4 }, { off: -3.7, r: 2.4 }, { off: 6.4, r: 2.2 }, { off: -6.4, r: 2.2 }], role: 'pirate', lamps: [{ bow: 5.4, side: 0, up: 3 }, { bow: -6.2, side: 0, up: 3.6 }], crew: [{ bow: -5.8, side: 1.05, up: 3.5, pose: 'drive' }, { bow: -3.6, side: 0.4, up: 3.5, pose: 'work' }, { bow: -5.8, side: -1.05, up: 3.5, pose: 'idle' }, { bow: -1.2, side: 1.0, up: 2.3, pose: 'chat' }], guns: gunRows(1, -1.8, -1.8, 1.7, 2.1), fight: { hull: 14, orders: 4, morale: 10 } },
   ghost: { model: 'water/ship-small-ghost', scale: 1.5, speed: 2, ease: 10, maxYawRate: 0.2, circles: [], role: 'ghost', lamps: [], crew: [] },
 }
 

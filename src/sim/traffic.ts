@@ -120,7 +120,7 @@ const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 const headingOf = (dx: number, dz: number): number => Math.atan2(-dx, -dz)
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
 /** The order hulls are saved in (the saved number is an index into this list: append new kinds at the END, never reorder; a test pins it). */
-export const HULL_KINDS: readonly HullKind[] = ['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost', 'canoe', 'pirateMedium', 'pirateSmall', 'sailboat']
+export const HULL_KINDS: readonly HullKind[] = ['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost', 'canoe', 'pirateMedium', 'pirateSmall', 'sailboat', 'pirateLarge']
 /** The ship's hull entry (model, speed, circles ...). */
 export const hullOf = (t: { hull: HullKind }): Hull => HULLS[t.hull]
 /** How far the hull's circles reach from the ship's middle (m). */

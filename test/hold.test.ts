@@ -6,9 +6,9 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { vesselClass } from '../src/sim/vessel.ts'
 
 describe('the hold', () => {
-  it('the tuning: dinghy 0, sailboat 8, sand ship 12 units; a traveller 1, a load of timber 2', () => {
-    expect(TUNING.hold).toEqual({ cap: { dinghy: 0, sailboat: 8, ship: 12 }, size: { traveller: 1, timber: 2 } })
-    expect([holdCap('dinghy'), holdCap('sailboat'), holdCap('ship')]).toEqual([0, 8, 12])
+  it('the tuning: dinghy 0, sailboat 8, small 10, sand ship 12, large 16 units; a traveller 1, a load of timber 2', () => {
+    expect(TUNING.hold).toEqual({ cap: { dinghy: 0 }, size: { traveller: 1, timber: 2 } })
+    expect([holdCap('dinghy'), holdCap('sailboat'), holdCap('shipSmall'), holdCap('ship'), holdCap('shipLarge')]).toEqual([0, 8, 10, 12, 16])
     expect([holdSize('traveller'), holdSize('timber')]).toEqual([1, 2])
   })
   it('used = travellers x 1 + timber x 2 (coins and finds take no room: they are not in it)', () => {

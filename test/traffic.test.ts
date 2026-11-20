@@ -773,7 +773,7 @@ describe('queue and save robustness (reviewer 2026-11-13)', () => {
   })
   it('the saved hull order is pinned (append only) and a hull of the wrong role for its route is rejected', () => {
     expect(HULL_KINDS.slice(0, 11)).toEqual(['cargoA', 'cargoB', 'tow', 'tug', 'liner', 'linerSmall', 'row', 'speed', 'fishing', 'sail', 'ghost'])
-    expect(HULL_KINDS.slice(11)).toEqual(['canoe', 'pirateMedium', 'pirateSmall', 'sailboat'])
+    expect(HULL_KINDS.slice(11)).toEqual(['canoe', 'pirateMedium', 'pirateSmall', 'sailboat', 'pirateLarge'])
     expect(HULL_KINDS).toHaveLength(Object.keys(HULLS).length)
     const w = getWorld(1), key = trafficKey(1, w.routes), tr = spawnTraffic(1, w.routes)
     const good = encodeTraffic(tr, key)

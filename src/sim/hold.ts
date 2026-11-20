@@ -1,4 +1,4 @@
-// The hold (Q474, Pavel 2026-11-19): ONE shared hold per vessel (TUNING.hold.cap: dinghy 0, sailboat 8, sand ship 12 units). A traveller takes TUNING.hold.size.traveller (1) unit, a load of
+// The hold (Q474, Pavel 2026-11-19): ONE shared hold per vessel (the tier table's `hold`, TUNING.tiers: dinghy 0, sailboat 8, small ship 10, sand ship 12, large ship 16 units). A traveller takes TUNING.hold.size.traveller (1) unit, a load of
 // timber TUNING.hold.size.timber (2); travellers are also limited by the vessel's seats. Coins and finds take no room. `roomFor` is the one question every pick-up asks (travellers boarding,
 // timber from trees, logs, finds, wrecks, a pirate's cargo, the dock progress decoder). Pure: no engine, no DOM.
 import { TUNING } from './tuning.ts'
@@ -9,7 +9,7 @@ export type HoldKind = 'traveller' | 'timber'
 export interface HoldContents { travellers: number; timber: number }
 
 /** The hold's size in units for a vessel. */
-export const holdCap = (vessel: Vessel): number => TUNING.hold.cap[vessel]
+export const holdCap = (vessel: Vessel): number => (vessel === 'dinghy' ? TUNING.hold.cap.dinghy : TUNING.tiers[vessel].hold)
 /** Units a thing of `kind` takes. */
 export const holdSize = (kind: HoldKind): number => TUNING.hold.size[kind]
 /** Units used by `c`. */

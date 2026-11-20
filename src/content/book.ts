@@ -8,7 +8,7 @@ export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news:
 export type BookTextId =
   | 'inventoryStatus' | 'coins' | 'noRoomNeeded' | 'timber' | 'travellers' | 'each' | 'tossAsk' | 'tossAskOther' | 'inventoryOver'
   | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'you' | 'missing' | 'waitingAt'
-  | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNone' | 'hull'
+  | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNone' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
   inventoryStatus: 'Hold: {n} of {cap}',
@@ -31,10 +31,14 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   shipStatusDinghy: 'Your dinghy',
   shipStatusSailboat: 'Your sailboat',
   shipStatusShip: 'Your sand ship',
+  shipStatusShipSmall: 'Your small sand ship',
+  shipStatusShipLarge: 'Your large sand ship',
   vessel: 'Vessel',
   vesselDinghy: 'Dinghy',
   vesselSailboat: 'Sailboat',
   vesselShip: 'Sand ship',
+  vesselShipSmall: 'Small sand ship',
+  vesselShipLarge: 'Large sand ship',
   logo: 'Sail logo',
   logoNote: '{emblem}, {colour}',
   speed: 'Top speed',
@@ -50,8 +54,8 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
 export const bookText = (id: BookTextId, v: { n?: number; cap?: number; size?: number; button?: string; village?: string; emblem?: string; colour?: string; speed?: number } = {}): string =>
   BOOK_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{size}', String(v.size ?? 0)).replace('{button}', v.button ?? 'Choose').replace('{village}', v.village ?? 'a village').replace('{emblem}', v.emblem ?? '').replace('{colour}', v.colour ?? '').replace('{speed}', String(v.speed ?? 0))
 
-/** The three fixed crew's roles, in `PLAYER_CREW` order (src/sim/crew.ts). */
-export const CREW_ROLES: readonly string[] = ['Helmsman', 'Deck hand', 'Sword-bearer']
+/** The fixed crew's roles, in `CREW_MODELS` order (src/sim/crew.ts): the medium ship's three, and the large ship's fourth (Q497). */
+export const CREW_ROLES: readonly string[] = ['Helmsman', 'Deck hand', 'Sword-bearer', 'Gunner']
 export const DINGHY_ROLE = 'Rower'
 /** The sailboat's captain: you (Q403). */
 export const CAPTAIN_ROLE = 'Captain'

@@ -8,8 +8,7 @@ import { questText } from '../content/quests.ts'
 import { moneyText } from '../content/money.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
-import { PLAYER_CREW } from './crew.ts'
-import { vesselClass, type Vessel } from './vessel.ts'
+import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
 import { holdSize, holdUsed } from './hold.ts'
 
 export type { BookTab }
@@ -63,7 +62,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     ]
   }
   if (tab === 'personnel') {
-    const crew = b.vessel === 'ship' ? PLAYER_CREW.map((_, i) => { const c = b.crew?.[i]; return info(`crew:${i}`, CREW_ROLES[i] ?? '', !c || c.state === 'aboard' ? bookText('you') : c.state === 'missing' ? bookText('missing') : bookText('waitingAt', { village: c.village })) }) : [info('crew:0', b.vessel === 'sailboat' ? CAPTAIN_ROLE : DINGHY_ROLE, bookText('you'))]
+    const crew = isShipTier(b.vessel) ? vesselClass(b.vessel).crew.map((_, i) => { const c = b.crew?.[i]; return info(`crew:${i}`, CREW_ROLES[i] ?? '', !c || c.state === 'aboard' ? bookText('you') : c.state === 'missing' ? bookText('missing') : bookText('waitingAt', { village: c.village })) }) : [info('crew:0', b.vessel === 'sailboat' ? CAPTAIN_ROLE : DINGHY_ROLE, bookText('you'))]
     const folk = b.travellers.map((t, i) => info(`traveller:${i}`, t.name, bookText('from', { village: t.village })))
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
     let rows = [...crew, ...folk, ...apart]
@@ -77,12 +76,12 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     return [...rows, closeRow()]
   }
   return [
-    info('vessel', bookText('vessel'), bookText(b.vessel === 'ship' ? 'vesselShip' : b.vessel === 'sailboat' ? 'vesselSailboat' : 'vesselDinghy')),
+    info('vessel', bookText('vessel'), bookText(b.vessel === 'ship' ? 'vesselShip' : b.vessel === 'shipSmall' ? 'vesselShipSmall' : b.vessel === 'shipLarge' ? 'vesselShipLarge' : b.vessel === 'sailboat' ? 'vesselSailboat' : 'vesselDinghy')),
     info('logo', bookText('logo'), bookText('logoNote', { emblem: ICON_NAMES[b.logo.icon] ?? b.logo.icon, colour: COLOUR_NAMES[b.logo.colour] ?? b.logo.colour })),
     info('speed', bookText('speed'), bookText('speedNote', { speed: Math.round(b.topSpeed) })),
     info('room', bookText('room'), travellerRoom(b.vessel) ? bookText('roomNote', { n: travellerRoom(b.vessel) }) : bookText('roomNone')),
     info('work', bookText('work'), bookText('workNote', { n: vesselClass(b.vessel).work })),
-    ...(b.vessel === 'ship' && b.hull ? [info('hull', bookText('hull'), battleText('hullNote', { n: b.hull.now, max: b.hull.max }))] : []),
+    ...(isShipTier(b.vessel) && b.hull ? [info('hull', bookText('hull'), battleText('hullNote', { n: b.hull.now, max: b.hull.max }))] : []),
     closeRow(),
   ]
 }
@@ -91,8 +90,8 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
 export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo): string[] {
   if (tab === 'inventory') { const used = holdUsed({ travellers: b.travellers.length, timber: b.timber }); return [bookText(used > b.holdCap ? 'inventoryOver' : 'inventoryStatus', { n: used, cap: b.holdCap })] } // (an overfull hold, e.g. a sand-ship save moved to the sailboat: nothing new fits until something goes)
   if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
-  if (tab === 'personnel') return [bookText('personnelStatus', { n: (b.vessel === 'ship' ? PLAYER_CREW.length - (b.crew ?? []).filter((c) => c.state !== 'aboard').length : 1) + b.travellers.length })]
-  return [bookText(b.vessel === 'ship' ? 'shipStatusShip' : b.vessel === 'sailboat' ? 'shipStatusSailboat' : 'shipStatusDinghy')]
+  if (tab === 'personnel') return [bookText('personnelStatus', { n: (isShipTier(b.vessel) ? vesselClass(b.vessel).crew.length - (b.crew ?? []).filter((c) => c.state !== 'aboard').length : 1) + b.travellers.length })]
+  return [bookText(b.vessel === 'ship' ? 'shipStatusShip' : b.vessel === 'shipSmall' ? 'shipStatusShipSmall' : b.vessel === 'shipLarge' ? 'shipStatusShipLarge' : b.vessel === 'sailboat' ? 'shipStatusSailboat' : 'shipStatusDinghy')]
 }
 
 /** The tab strip's rectangles (canvas px) inside `strip` (src/sim/villageMenu.ts MenuLayout.tabs): `n` equal tabs side by side. */

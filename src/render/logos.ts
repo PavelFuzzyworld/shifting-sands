@@ -7,6 +7,7 @@ import type { EngineObject3D as EngineObject3DType, GLTFObject, InstancedMesh3D 
 import { Color, EngineObject3D, InstancedMesh3D, Mesh, TextureInfo, TileInfo, buildMatrix, vec2, vec3 } from 'littlejsengine'
 import { SKIFF_MAIN, SKIFF_MAST_Z, rigMatrix } from './sailRig.ts'
 import { LOGO_COLOURS, LOGO_ICONS, type Logo } from '../sim/logos.ts'
+import { MODEL_FOOTPRINTS } from '../sim/modelFootprints.ts'
 
 const CELL = 128, COLS = 8
 const ROWS = Math.ceil(LOGO_ICONS.length / COLS)
@@ -74,23 +75,25 @@ const profile = (pts: readonly (readonly [number, number])[], y: number): number
   return pts[pts.length - 1]![1]
 }
 
-/** ship-medium's square sails, in model space (the glTF node's translation added to the vertices read from the file): the canvas is flat across x and bellies
- *  toward the bow (+z); `aft`/`fore` are its two faces as [y, z] points, `size` the logo's side (m), `y` its centre height. */
-const SHIP_SAILS: Record<string, { ty: number; tz: number; aft: [number, number][]; fore: [number, number][]; y: number; size: number }> = {
-  'sail-a': { ty: 3.139, tz: 0.667, aft: [[0.39, 0.09], [1.39, 0.58], [2.36, 0.74], [3.34, 0.58], [4.33, 0.09]], fore: [[0.33, 0.22], [1.3, 0.91], [2.36, 1.07], [3.42, 0.91], [4.1, 0.21]], y: 2.36, size: 2.6 },
-  'sail-b': { ty: 4.547, tz: -4.007, aft: [[0.37, 0.12], [1.1, 0.49], [1.81, 0.61], [2.52, 0.49], [3.25, 0.12]], fore: [[0.55, 0.21], [1.04, 0.74], [1.81, 0.86], [2.59, 0.74], [3.08, 0.21]], y: 1.81, size: 2.0 },
+/** The square sails of the ship models (ship-small has sail-a, ship-medium and -large sail-a and sail-b), in model space (the glTF node's translation added to the vertices read from the file): the canvas is flat across x and bellies
+ *  toward the bow (+z); `aft`/`fore` are its two faces as [y, z] points, `y` its centre height and `size` the logo's side (m). The sail's own translation (ty, tz) comes from the model's node (src/sim/modelFootprints.ts): the sails are the same shape on every ship. */
+const SHIP_SAILS: Record<string, { aft: [number, number][]; fore: [number, number][]; y: number; size: number }> = {
+  'sail-a': { aft: [[0.39, 0.09], [1.39, 0.58], [2.36, 0.74], [3.34, 0.58], [4.33, 0.09]], fore: [[0.33, 0.22], [1.3, 0.91], [2.36, 1.07], [3.42, 0.91], [4.1, 0.21]], y: 2.36, size: 2.6 },
+  'sail-b': { aft: [[0.37, 0.12], [1.1, 0.49], [1.81, 0.61], [2.52, 0.49], [3.25, 0.12]], fore: [[0.55, 0.21], [1.04, 0.74], [1.81, 0.86], [2.59, 0.74], [3.08, 0.21]], y: 1.81, size: 2.0 },
 }
 /** The gap (m) between a decal and the canvas. */
 const LIFT = 0.04
 
 export interface PlayerLogoView { set(l: Logo): void }
 
-/** Decals on both faces of the player's two sails, children of the sail parts. */
-export function attachPlayerLogo(ship: GLTFObject, atlas: LogoAtlas, l: Logo): PlayerLogoView {
+/** Decals on both faces of the player's sails (one on ship-small, two on the others), children of the sail parts; `model` = which ship model it is (Q497 tiers). */
+export function attachPlayerLogo(ship: GLTFObject, atlas: LogoAtlas, l: Logo, model = 'ship-medium'): PlayerLogoView {
   const decals: EngineObject3DType[] = []
+  const nodes = MODEL_FOOTPRINTS[model]?.nodes ?? []
   ship.model.parts.forEach((p, i) => {
-    const s = SHIP_SAILS[p.name]
-    if (!s) return
+    const sail = SHIP_SAILS[p.name], t = nodes.find((n) => n.name === p.name)?.t
+    if (!sail || !t) return
+    const s = { ...sail, ty: t[1]!, tz: t[2]! }
     const part = ship.parts[i] as EngineObject3DType
     const h = s.size, half = h / 2
     // Seen from astern (viewer at -z, facing +z) the viewer's right is -x; from ahead it is +x.

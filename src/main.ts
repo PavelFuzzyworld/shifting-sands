@@ -43,7 +43,7 @@ import { launchShow, newFireworks, stepFireworks } from './sim/fireworks.ts'
 import { drawFireworks } from './render/fireworks.ts'
 import { sceneText } from './content/scenes.ts'
 import { gustAt, windField } from './sim/wind.ts'
-import { SCENES, sceneBattle, scenePirates, sceneByName, sceneLineup, sceneRescue, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
+import { MENU_SCENES, SCENES, sceneBattle, scenePirates, sceneByName, sceneLineup, sceneRescue, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
 import { clockColor, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { timeWords } from './sim/clock.ts'
 import { TIME_WORDS } from './content/clock.ts'
@@ -73,7 +73,7 @@ import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns }
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { addColliders, buildHash, chained, hullOf as playerHullOf, nearby, type Collider, type ColliderHash } from './sim/collision.ts'
+import { addColliders, buildHash, chained, hullOf as playerHullOf, nearby, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
@@ -143,9 +143,9 @@ import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
 import { TRAIN_MODELS, census, newTrains, nearestTrain, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
-import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
+import { SPEAR, PLAYER_CREW, CREW_MODELS, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
 import { introLost, introPendingFor } from './sim/story.ts'
-import { migratedFrom, parseVessel, startVessel, vesselClass, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
+import { isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { vesselText } from './content/vessel.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, callOut, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
@@ -453,6 +453,8 @@ let logoAtlas: LogoAtlas | undefined
 let villageLogoList: Logo[] = []
 let playerLogo: Logo = { icon: 0, colour: 0 }
 let playerLogoView: PlayerLogoView | undefined
+/** Q497: the player's ship objects, one per ship tier (ship-small, ship-medium, ship-large), built once the models are in; `ship` / `rig` / `playerLogoView` follow the one the player sails (applyVessel). */
+const shipSet: Partial<Record<'shipSmall' | 'ship' | 'shipLarge', { obj: EngineObject3D; rig: ShipRig; logo: PlayerLogoView }>> = {}
 let fleetLogos: FleetLogoView | undefined
 let logoEditing = false
 const fleetLogoItems: FleetLogoItem[] = []
@@ -768,7 +770,7 @@ const vesselCircles: Collider[] = []
 const playerCircle: Collider = { x: 0, z: 0, r: 5, kind: 'ship', vx: 0, vz: 0 }
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
-  if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState || playerVessel !== 'ship')) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
+  if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState || !isShipTier(playerVessel))) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
   trainDiscsNow = dt > 0 && trainsState ? trainDiscs(trainsState, sim.x, sim.z, T.fullRange + 150) : [] // (Q332: the trade ships and the skiffs steer round the train cars and are pushed out of them; +150 m: a ship stepped in full at the edge looks about 130 m out)
   runnersNow = trainsState ? runnerPoses(trainsState) : []
   runnersNear.length = 0
@@ -807,7 +809,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (x, z) => heightAt(SEED, x, z))
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
-  const drawn = playerVessel !== 'ship' ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull)
+  const drawn = !isShipTier(playerVessel) ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull)
   // Q416: every sail boat's sails swing to the wind and flap in irons or lying still (src/render/sailRig.ts); the logos ride on them.
   for (const it of drawn) if (it && SAIL_RIGS[HULLS[it.hull].model]) sailRigs.step(it.id, it.p.heading, sceneWindFixed ?? windField(SEED, it.p.x, it.p.z, simTime), Math.hypot(it.p.vx, it.p.vz) > 0.5, simTime, dt)
   sailRigs.sweep()
@@ -817,9 +819,11 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
 const sailRigs = makeSailRigs()
 /** Q376 slice 2: one tick of the pirates (src/sim/pirates.ts): they steer round the player, the traders, the skiffs, the runners, each other and the train cars; the sight rule decides what the maps show and when a band is first reported (the News tab); a stalker at the trigger range starts the Standoff. `dt` 0 = time frozen (nobody moves; the sight still runs). */
 let sightedToast = ''
-/** Q441: the last moment of any input (src/sim/afk.ts), and the debug switch "pirates leave you alone" (L1 + Options / ` + O; never saved). */
+/** Q441: the last moment of any input (src/sim/afk.ts), and the debug switch "pirates leave you alone" (L1 + Options / ` + O; Q508: kept across reloads and scene changes, PEACE_KEY below). */
 const afk = newAfk(performance.now() / 1000)
-let piratePeace = false
+/** Q508 (Pavel, 2026-11-20: "if i set 'pirates don't bug me', please have that propagate despite reloads or scene changes"): kept in localStorage (a dev setting, never in the published game's saves; Reset everything leaves it). */
+const PEACE_KEY = 'shifting-sands:dev:piratePeace'
+let piratePeace = ((): boolean => { try { return import.meta.env.DEV && localStorage.getItem(PEACE_KEY) === '1' } catch { return false } })()
 for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'] as const) window.addEventListener(ev, () => noteActive(afk, performance.now() / 1000), { passive: true, capture: true })
 const afkIdle = (): number => idleFor(afk, performance.now() / 1000)
 /** Pirates leave the player alone: the debug switch, or (free sailing only) the player has been away for TUNING.afk.pirateIdle s. */
@@ -905,9 +909,9 @@ function landingStand(v: Village): { x: number; y: number; z: number } | undefin
   return { x: p.x - ox * 0.4, y: st.y, z: p.z - oz * 0.4 }
 }
 /** Q395: the crew members aboard (all three until a lost fight scatters them). */
-const aboardCrew = (): readonly CrewMember[] => (playerVessel === 'ship' ? PLAYER_CREW.filter((m) => crewAboard(scatter).includes(m.index)) : vesselCls().crew) // (Q403: the sailboat's and the dinghy's own crew; only the sand ship's three can be scattered)
+const aboardCrew = (): readonly CrewMember[] => (isShipTier(playerVessel) ? vesselCls().crew.filter((m) => crewAboard(scatter, vesselCls().crew.length).includes(m.index)) : vesselCls().crew) // (Q403: the sailboat's and the dinghy's own crew; only the sand ship's three can be scattered)
 /** Q395: a person's name for the toasts and the quests: a traveller's own; a crew member's made-up name (src/sim/speakers.ts personName). */
-function crewName(idx: number): string { const m = PLAYER_CREW[idx], n = m && world ? personName(world.seed, `crew:${idx}`, m.model) : undefined; return n ? n.first : (CREW_ROLES[idx] ?? 'A crewmate') }
+function crewName(idx: number): string { const model = CREW_MODELS[idx], n = model && world ? personName(world.seed, `crew:${idx}`, model) : undefined; return n ? n.first : (CREW_ROLES[idx] ?? 'A crewmate') }
 function travellerName(id: number): string { const st = strandedList[id], n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return n ? `${n.first} ${n.last}` : 'A traveller' }
 /** The found village nearest to the ship (for the news line of a crew member found in the desert). */
 function nearestFoundVillage(): number {
@@ -1030,7 +1034,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: playerVessel === 'ship' ? { now: playerHull, max: hullMax() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing } }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel) } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing } }) }
 }
 /** Q380: left / right (or a tap on a row's arrows) on a value row of the village menu: the logo's Emblem / Colour step back or on. */
 function adjustDockRow(id: VillageRowId, dir: -1 | 1): void {
@@ -1473,7 +1477,7 @@ let skipRequest = false // the skipDock hook (screenshots, tests)
 const takeSkip = (): boolean => { const s = skipRequest; skipRequest = false; return s }
 /** The train menu's rows (Q312) for the train the ship is locked to (the Express's until a lock is running). */
 const trainKindNow = (): 'passenger' | 'cargo' => trainsState?.trains[trainDock.train]?.kind ?? 'passenger'
-const trainRowsNow = (): TrainRow[] => trainRows({ kind: trainKindNow(), hull: playerVessel === 'ship' ? { now: playerHull, max: hullMax() } : undefined })
+const trainRowsNow = (): TrainRow[] => trainRows({ kind: trainKindNow(), hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel) } : undefined })
 function trainInfoNow(): TrainInfo | undefined {
   const t = trainsState?.trains[trainDock.train]
   return trainsState && t ? { kind: t.kind, aboard: trainsState.pass.filter((p) => p.loc === 2 && p.tr === trainDock.train).length } : undefined
@@ -1527,7 +1531,7 @@ function lockNow(train: number, car: number, side: 1 | -1): void {
   const rows = trainRows({ kind: trainsState.trains[train]!.kind })
   jumpWatch.respawn('player')
   const p = lockAt(trainDock, trainsState, train, car, side, rows)
-  applyDockPose(p); dockCam = { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }; dockLife = 0; trainPilot = undefined; freeze.menu = true; cam?.snap()
+  applyDockPose(p); dockCam = { yaw: sim.heading, pitch: 0.4, distance: dockPole() }; dockLife = 0; trainPilot = undefined; freeze.menu = true; cam?.snap()
 }
 /** Q475: a new game starts DOCKED at the home village's first dock in the sailboat, the dock flow in its 'docked' phase (like a scene that starts docked): the mayor's intro conversation, then the village dial. */
 function enterIntroDock(): void {
@@ -1538,7 +1542,7 @@ function enterIntroDock(): void {
   applyDockPose({ ...f.moor, vx: 0, vz: 0 })
   cam?.snap()
   dock.menu.sel = 0
-  dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: TUNING.camera.distance }
+  dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
   holdOff(dialSt); visitScreen = 'top'; visitQ = []; pendingTalks = []
   talk = newTalk(introTalk(0, w.name))
 }
@@ -1550,13 +1554,13 @@ function enterSceneDock(): void {
   if (!f) return
   dockAt(dock, f, [])
   dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled))
-  dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: TUNING.camera.distance }
+  dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
   holdOff(dialSt); visitScreen = 'top'; visitQ = []; pendingTalks = []
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
   if (SCENE?.talk === 'welcome') talk = newTalk(welcomeTalk(d!.village, world!.villages[d!.village]!.name, true)) // (Q470: the conversation scene: the first-visit welcome)
   if (SCENE?.visit === 'events') visitQ = ['land', 'deliver'] // (Q472: the one-off events run after the welcome, before the dial)
   if (SCENE?.harbour && world) { // (Q471: the Harbour master has something to do: the sand ship's hull is damaged and a traveller waits at this village's pier)
-    if (playerVessel === 'ship') playerHull = Math.max(1, hullMax() - 3)
+    if (isShipTier(playerVessel)) playerHull = Math.max(1, hullMax(playerVessel) - 3)
     const st = strandedList.find((c) => c.home !== d!.village)
     if (st) scatter = { ...scatter, waiting: [...scatter.waiting.filter((x) => x.id !== st.id), { id: st.id, vi: d!.village }] }
   }
@@ -1564,7 +1568,7 @@ function enterSceneDock(): void {
 /** The scripted camera while the ship docks, lies at the dock and leaves (src/sim/dockCamera.ts): eased toward the target every tick. */
 function updateDockCamera(): void {
   if (trainKinematic(trainDock) && trainsState?.trains[trainDock.train]) { // Q312: on the outer side of the ship, the train beyond it (src/sim/dockCamera.ts trainCamTarget)
-    const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }, p = trainDock.path, phase = trainDock.phase as TrainCamPhase
+    const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: dockPole() }, p = trainDock.path, phase = trainDock.phase as TrainCamPhase
     dockLife += 1 / 60
     const cut = nextShot(`t${phase}`, phase === 'approach' ? dockShot(phase, dockLife) : 1, 0) // (the train undocking, 2.5 s, is one swing: no cut)
     const at = (alt: boolean): CamPose => trainCamTarget(phase, carFrame(trainsState!.trains[trainDock.train]!, trainDock.car).h, trainDock.side, phase !== 'locked' && p ? trainDock.t / p.T : 0, dockLife, own, sim.heading, alt)
@@ -1574,7 +1578,7 @@ function updateDockCamera(): void {
     return
   }
   if (!dock.frame) return
-  const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: TUNING.camera.distance }, f = dock.frame
+  const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: dockPole() }, f = dock.frame
   dockLife += 1 / 60
   const phase = dock.phase === 'docking' ? 'docking' : dock.phase === 'undocking' ? 'undocking' : 'docked'
   const prog = dock.plan && dock.run ? planProgress(dock.plan, dock.run) : 0, cut = nextShot(phase, dockShot(phase, dockLife), prog)
@@ -1607,11 +1611,11 @@ const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout(
 const battleLayoutNow = (): BattleLayout => { const t = touchWidgets() && touchDom ? touchDom.layout() : undefined; return battleLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), !!t, t ? t.buttons.pause.x + t.buttons.pause.w + 8 * t.scale : 0) }
 const shipPoseNow = (): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => ({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y })
 function startBattle(): void {
-  const st = SCENE ? sceneBattle(SCENE) : undefined
-  if (!st || !battleView || playerVessel !== 'ship') return // (a Standoff never starts in the dinghy)
+  const st = SCENE ? sceneBattle(SCENE, playerVessel) : undefined // (the vessel really sailed: `?vessel=` overrides the scene's own)
+  if (!st || !battleView || !vesselCls().guns) return // (a Standoff never starts in an unarmed vessel: the dinghy, the sailboat)
   battleStarted = true
-  battleView.begin(st.kind, ship, shipPoseNow(), st.seed)
-  battle = { turnFrom: sim.heading, run: newRun(st.seed, st.kind, st), kind: st.kind, hits: [], layout: battleLayoutNow(), own: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, pv: undefined, intro: 0, resolving: false }
+  battleView.begin(st.kind, ship, shipPoseNow(), st.seed, { vessel: playerVessel })
+  battle = { turnFrom: sim.heading, run: newRun(st.seed, st.kind, st, undefined, undefined, playerVessel), kind: st.kind, hits: [], layout: battleLayoutNow(), own: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, pv: undefined, intro: 0, resolving: false }
   freeze.battle = true
   stopRumble()
 }
@@ -1621,7 +1625,7 @@ function endBattle(): void {
 }
 /** Q376 slice 2: may a Standoff start now (and may pirates notice the player)? The sand ship (the dinghy is ignored: pirates keep patrolling past it and no fight can start), free of the docks, trains, scenes, menus and the map. */
 function canFight(): boolean {
-  return !!world && piratesOn && playerVessel === 'ship' && !battle && !encounter && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu()
+  return !!world && piratesOn && vesselCls().guns && !battle && !encounter && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu()
     && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding')
 }
 /** A pirate closed to the trigger range, or the player held Interact to engage it: the world holds still and the ship brakes, then the stage is set (`stepEncounter`). */
@@ -1648,8 +1652,8 @@ function openWorldBattle(p: Pirate, stage: Stage, from: { x: number; z: number; 
   if (saved) p.state = 'engage'; else beginEngage(p)
   battleStarted = true
   const turnFrom = from ? sim.heading : stage.player.heading
-  battleView.begin(p.hull, ship, { ...shipPoseNow(), heading: stage.player.heading }, saved ? saved.battle.seed : battleSeedOf(SEED, p), { enemy: stage.enemy, from }) // (the view's anchors are the turned ship's: the player's ship turns into place during the opening)
-  battle = { turnFrom, run: newRun(saved ? saved.battle.seed : battleSeedOf(SEED, p), p.hull, saved?.battle, playerHull, aboardCrew().length), kind: p.hull, hits: [], layout: battleLayoutNow(), own: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, pv: undefined, pirate: p, stage, intro: from ? TUNING.pirates.glide : 0, resolving: false }
+  battleView.begin(p.hull, ship, { ...shipPoseNow(), heading: stage.player.heading }, saved ? saved.battle.seed : battleSeedOf(SEED, p), { enemy: stage.enemy, from, vessel: playerVessel }) // (the view's anchors are the turned ship's: the player's ship turns into place during the opening)
+  battle = { turnFrom, run: newRun(saved ? saved.battle.seed : battleSeedOf(SEED, p), p.hull, saved?.battle, playerHull, aboardCrew().length, playerVessel), kind: p.hull, hits: [], layout: battleLayoutNow(), own: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, pv: undefined, pirate: p, stage, intro: from ? TUNING.pirates.glide : 0, resolving: false }
   if (from) battleView.glide(0)
   freeze.battle = true
   clearMessages() // (the Standoff's top bar speaks for itself: no old toast over it)
@@ -1668,7 +1672,7 @@ function resumeFight(): void {
   pendingFight = undefined
   if (!f || !world || !persistent) return
   const p = pirates.ships.find((q) => q.id === f.pirate)
-  if (!p || p.state === 'beaten' || playerVessel !== 'ship') { clearFight(world.seed); return }
+  if (!p || p.state === 'beaten' || !vesselCls().guns || f.battle.vessel !== playerVessel) { clearFight(world.seed); return }
   sim.x = f.stage.player.x; sim.z = f.stage.player.z; sim.heading = f.stage.player.heading; sim.vx = sim.vz = 0
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z); ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
   cam.snap()
@@ -1704,7 +1708,7 @@ function startLoss(): void {
   const wakeVi = wakeVillageNow()
   const every = w ? w.villages.map((_, vi) => vi).filter((vi) => (vi === 0 || discovery.found.includes(vi)) && w.villages[vi]!.village.docks.length > 0) : []
   const places = every.some((vi) => vi !== wakeVi) ? every.filter((vi) => vi !== wakeVi) : every // (nobody is "picked up" to the very dock the player wakes at, who would just be aboard again: unless it is the only village there is)
-  const res = scatterPeople(w?.seed ?? SEED, scatter.fights, { x: sim.x, z: sim.z, crew: crewAboard(scatter), travellers: rescued.map((id) => ({ id, home: strandedList[id]?.home ?? 0 })), places }, campList.filter((c) => !rescuedSet.has(c.id)))
+  const res = scatterPeople(w?.seed ?? SEED, scatter.fights, { x: sim.x, z: sim.z, crew: crewAboard(scatter, vesselCls().crew.length), travellers: rescued.map((id) => ({ id, home: strandedList[id]?.home ?? 0 })), places }, campList.filter((c) => !rescuedSet.has(c.id)))
   const vi = wakeVi
   outScene = { s: newOutScene(lossBeats({ hadTimber: dockProg.timber > 0, village: w?.villages[vi]?.name ?? 'the village', pickedUp: res.pickedUp, lost: res.lost, at: res.at.map((v) => w?.villages[v]?.name ?? 'a village') }), LOSS_DARK_BEATS), loss: res }
   blackout = { t: 0, done: false, loss: true }
@@ -1731,10 +1735,10 @@ function wakeUp(): void {
   if (blackout) blackout.done = true
   dockProg.timber = timberAfterLoss()
   saveDockProgressNow()
-  playerHull = hullMax()
+  playerHull = hullMax(playerVessel)
   const vi = wakeVillageNow(), v = world?.villages[vi], f = v ? dockFrame(v.village, vi, wakeSlot(v.village.docks.map((d) => d.slot), berthClaims(traffic, world!.routes, vi))) : undefined // (a built dock no trade ship holds)
   applyLoss(sc?.loss, vi)
-  if (f) { jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: TUNING.camera.distance }; cam.snap() }
+  if (f) { jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap() }
   saveRunNow()
 }
 /** Q395: one tick of the outcome scene: the next line (Cross / Enter / E / Space, a tap or click), or all of it (Circle / Backspace, the SKIP button); the loss's wake happens when its black lines are done. */
@@ -1764,8 +1768,8 @@ function sleepNow(): void {
 }
 /** Free at any dock: the hull is whole again. */
 function repairHull(): void {
-  if (!needsRepair(playerHull)) return
-  playerHull = hullMax()
+  if (!needsRepair(playerHull, playerVessel)) return
+  playerHull = hullMax(playerVessel)
   notify(battleText('repaired'), 2.5)
   uiPlay('select')
   saveRunNow()
@@ -1898,7 +1902,7 @@ const logRowsNow = (): ReturnType<typeof eventRows> => { const { t, l } = bookSc
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ name: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [{ name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), ...(tossAsk ? { tossAsk: (devices.last === 'pad' || !!FORCE_PAD) && !touchWidgets() && currentPadFamily() ? { button: padButtonName('south', currentPadFamily()!) } : {} } : {}), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax() }, crew: PLAYER_CREW.map((m) => { const c = scatter.crewOut.find((x) => x.idx === m.index); return !c ? { state: 'aboard' as const } : c.vi !== undefined ? { state: 'waiting' as const, village: world?.villages[c.vi]?.name } : { state: 'missing' as const } }), apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name }))] }
+  return { vessel: playerVessel, coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), ...(tossAsk ? { tossAsk: (devices.last === 'pad' || !!FORCE_PAD) && !touchWidgets() && currentPadFamily() ? { button: padButtonName('south', currentPadFamily()!) } : {} } : {}), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, crew: vesselCls().crew.map((m) => { const c = scatter.crewOut.find((x) => x.idx === m.index); return !c ? { state: 'aboard' as const } : c.vi !== undefined ? { state: 'waiting' as const, village: world?.villages[c.vi]?.name } : { state: 'missing' as const } }), apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -2112,9 +2116,9 @@ function updateCharacters(dt: number): void {
   const pose = { x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }
   const fight = battle && battleView ? battleView.crew(battle.run, 'player') : undefined // (Q376: the sailors still aboard, standing in the ship as it sinks)
   const dig = digRun
-  for (const m of fight ? aboardCrew().slice(0, fight.members.length) : aboardCrew()) if (dig && dig.walkers.includes(m)) { const w = digWalkerPose(dig, dig.walkers.indexOf(m), pose, (x, z) => heightAt(SEED, x, z)); reqs.push({ key: `player:${m.index}`, model: m.model, x: w.x, y: w.y, z: w.z, rotX: 0, rotY: w.rotY, rotZ: 0, clip: w.clip, hold: w.hold, keep: true }) } else reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(fight?.pose ?? pose, m), clip: crewAnimation(m, 'player', feelT, swingT > 0 && playerVessel === 'ship'), sword: m.sword, keep: true }) // (Q374: the dinghy has its one rower; Q403: the sailboat's captain)
+  for (const m of fight ? aboardCrew().slice(0, fight.members.length) : aboardCrew()) if (dig && dig.walkers.includes(m)) { const w = digWalkerPose(dig, dig.walkers.indexOf(m), pose, (x, z) => heightAt(SEED, x, z)); reqs.push({ key: `player:${m.index}`, model: m.model, x: w.x, y: w.y, z: w.z, rotX: 0, rotY: w.rotY, rotZ: 0, clip: w.clip, hold: w.hold, keep: true }) } else reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(fight?.pose ?? pose, m), clip: crewAnimation(m, 'player', feelT, swingT > 0 && isShipTier(playerVessel)), sword: m.sword, keep: true }) // (Q374: the dinghy has its one rower; Q403: the sailboat's captain)
   if (battle && battleView) { const e = battleView.crew(battle.run, 'enemy'); for (const m of e.members) reqs.push({ key: `pirate:${m.index}`, model: m.model, ...crewPlacement(e.pose, m), clip: crewAnimation(m, 'pirate', battle.run.t), keep: true }) }
-  const deck = joinedCrew(SEED, rescued, vesselCls().joinSpots)
+  const deck = joinedCrew(SEED, rescued, vesselCls().joinSpots, Math.max(PLAYER_CREW.length, vesselCls().crew.length))
   deck.forEach((m, k) => { if (rescued[k] !== landing?.id) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(pose, m), clip: crewAnimation(m, 'player', feelT, false), keep: true }) }) // the rescued, on the deck (the one being put ashore walks on the pier below)
   if (landing && world) { // Q280: the traveller walking from the deck to the pier's end
     const k = rescued.indexOf(landing.id), m = deck[k], site = strandedList[landing.id], v = world.villages[landing.vi]!.village, st = landingStand(v)
@@ -2333,8 +2337,8 @@ const traderPoints: MiniPoint[] = []
 /** Every vessel that gets dust, debris and a wake: the player and the traders within 250 m (a trader's hull from its model size and scale). */
 function fxVessels(): ShipFxState[] {
   const moving = worldDt(freeze, 1) > 0 // (frozen time, the train menu or the debug freeze: nothing is moving, so nothing kicks up spray)
-  const hk = vesselCls().hull, dh = hk ? MODEL_FOOTPRINTS[HULLS[hk].model]!.size : undefined // (the dinghy's and the sailboat's own length and width for their wake and dust)
-  const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, ...(dh && hk ? { halfLength: dh[2] / 2 * HULLS[hk].scale, halfWidth: dh[0] / 2 * HULLS[hk].scale } : {}) }]
+  const hk = vesselCls().hull, dh = hk ? MODEL_FOOTPRINTS[HULLS[hk].model]!.size : playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? MODEL_FOOTPRINTS[TUNING.tiers[playerVessel].model]!.size : undefined // (the dinghy's and the sailboat's own length and width for their wake and dust)
+  const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, ...(dh ? { halfLength: dh[2] / 2 * (hk ? HULLS[hk].scale : 1), halfWidth: dh[0] / 2 * (hk ? HULLS[hk].scale : 1) } : {}) }]
   for (const t of traffic.ships) {
     const H = hullOf(t), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
     if (Math.hypot(t.x - sim.x, t.z - sim.z) > 250) continue
@@ -2524,6 +2528,8 @@ const timberCapNow = (): number => timberCapFor(holdNow(), playerVessel)
 const sinkNow = (): number => vesselCls().sink
 /** The camera pole (m) of the vessel the player sails. */
 const vesselCamDistance = (): number => vesselCls().cameraDistance
+/** The camera pole of the docking and train-lock cameras: the sand ships' own (Q497: stretched with the hull); the others keep the ship's TUNING.camera.distance. */
+const dockPole = (): number => (isShipTier(playerVessel) ? vesselCls().cameraDistance : TUNING.camera.distance)
 /** Hides (or brings back) a model object and every child (the engine draws nothing for an object without a mesh). */
 const hiddenMeshes = new WeakMap<EngineObject3D, { mesh: EngineObject3D['mesh']; tile: EngineObject3D['tileInfo'] }>()
 function showDeep(o: EngineObject3D, on: boolean): void {
@@ -2534,13 +2540,22 @@ function showDeep(o: EngineObject3D, on: boolean): void {
 function applyVessel(): void {
   sim.dinghy = playerVessel === 'dinghy' || undefined
   sim.sailboat = playerVessel === 'sailboat' || undefined
-  if (ship) showDeep(ship, playerVessel === 'ship')
-  if (playerVessel === 'ship') playerLogoView?.set(playerLogo) // (a logo changed while the ship was hidden: showDeep brought back the old tile)
+  sim.tier = playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? playerVessel : undefined
+  setPlayerTier(sim.tier)
+  const want = isShipTier(playerVessel) ? shipSet[playerVessel] : undefined
+  if (want && want.obj !== ship) { // (Q497: another ship tier: its object takes over where the old one stood, and the camera follows it)
+    want.obj.pos3D = ship.pos3D.copy(); want.obj.rotation3D = ship.rotation3D.copy()
+    ship = want.obj; rig = want.rig; playerLogoView = want.logo
+    if (cam) cam.target = ship
+  }
+  for (const e of Object.values(shipSet)) showDeep(e.obj, e.obj === ship && isShipTier(playerVessel))
+  if (isShipTier(playerVessel)) playerLogoView?.set(playerLogo) // (a logo changed while the ship was hidden: showDeep brought back the old tile)
   resetShipLanterns()
 }
 const sim: ShipState = SCENE ? sceneStart(SCENE) : savedRun ? shipFromRun(savedRun) : freshStart().ship
 sim.dinghy = playerVessel === 'dinghy' || undefined
 sim.sailboat = playerVessel === 'sailboat' || undefined
+sim.tier = playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? playerVessel : undefined
 /** A scene's wind is fixed; evaluated once per scene against its start heading. */
 let sceneWindFixed: Wind | undefined = SCENE ? sceneWind(SCENE) : undefined
 const windNow = (): Wind => sceneWindFixed ?? windField(SEED, sim.x, sim.z, simTime)
@@ -2742,7 +2757,7 @@ function loadScene(next: Scene | undefined): void {
   const fresh = next ? undefined : freshStart(), savedUsable = next ? undefined : usableRun(BASE_SEED, loadRun(BASE_SEED, TUNING.world.size / 2))
   const resume = fresh ? freeSailingStart(savedUsable, fresh.ship, fresh.dayTime) : undefined // back to free sailing: the run the visit saved (a reset clears it first), unless it lies in a rift; else the new game's start
   Object.assign(sim, next ? sceneStart(next) : resume!.ship)
-  playerHull = next || !persistent ? hullMax() : clampHull(savedUsable?.hull) // (Q376 slice 2)
+  playerHull = next || !persistent ? hullMax(playerVessel) : clampHull(savedUsable?.hull, playerVessel) // (Q376 slice 2)
   pendingFight = !next && persistent && world ? loadFight(world.seed, TUNING.world.size / 2) : undefined
   applyVessel()
   lift = 0
@@ -2781,10 +2796,10 @@ function loadScene(next: Scene | undefined): void {
   notify(next ? `Scene: ${next.name}` : 'Free sailing', 2.5)
 }
 
-/** D-pad left / right (or [ and ]) step through free sailing and the test scenes. */
+/** The pause menu's Scene row (or [ and ] in debug mode) steps through free sailing and the short MENU_SCENES list (Pavel, 2026-11-20); any other scene loads by `?scene=`. From a scene not in the list, the step starts at free sailing. */
 function stepScene(dir: number): void {
-  const cycle: (Scene | undefined)[] = [undefined, ...SCENES]
-  const i = cycle.indexOf(SCENE)
+  const cycle: (Scene | undefined)[] = [undefined, ...MENU_SCENES]
+  const i = Math.max(0, cycle.indexOf(SCENE)) // (a scene outside the list counts as free sailing)
   loadScene(cycle[(i + dir + cycle.length) % cycle.length])
 }
 
@@ -2812,8 +2827,8 @@ async function gameInit(): Promise<void> {
 
   const base = import.meta.env.BASE_URL
   loadingStep('ship')
-  const model = await loadShipModel(base)
-  const pirateModels = new Map(await Promise.all((['pirateMedium', 'pirateSmall'] as const).map(async (k) => [HULLS[k].model, await loadShipModel(base, HULLS[k].model)] as const))) // (Q376: untouched, so the pirate's sails and flags are separate nodes)
+  const shipModels = { shipSmall: await loadShipModel(base, TUNING.tiers.shipSmall.model), ship: await loadShipModel(base, TUNING.tiers.ship.model), shipLarge: await loadShipModel(base, TUNING.tiers.shipLarge.model) } // (Q497: one object per tier, only the vessel the player sails is shown)
+  const pirateModels = new Map(await Promise.all((['pirateMedium', 'pirateSmall', 'pirateLarge'] as const).map(async (k) => [HULLS[k].model, await loadShipModel(base, HULLS[k].model)] as const))) // (Q376: untouched, so the pirate's sails and flags are separate nodes)
   loadingStep('models')
   catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, ...DOCK_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, 'cannon', 'cannon-ball', 'ship-wreck', 'chest', 'crate', ...ANIMAL_MODELS, ...TRAIN_MODELS])], (n, of) => loadingPart(n / of))
   loadingStep('world'); await loadingYield()
@@ -2825,15 +2840,16 @@ async function gameInit(): Promise<void> {
   void loadAnimalModels(base).then((models) => { animalModels = models; ensureAnimalViews() }) // in the background, like the characters
   void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
-  if (!SCENE && persistent && world) { playerHull = clampHull(savedRun?.hull); pendingFight = loadFight(world.seed, TUNING.world.size / 2) } // (Q376 slice 2: the hull and a fight in progress come back with the run)
+  if (!SCENE && persistent && world) { playerHull = clampHull(savedRun?.hull, playerVessel); pendingFight = loadFight(world.seed, TUNING.world.size / 2) } // (Q376 slice 2: the hull and a fight in progress come back with the run)
   enterSceneDock()
   palmDebris(sim.x, heightAt(SEED, sim.x, sim.z), sim.z, true) // warm-up: the first real burst must not pay the first-use cost (class set-up, shader) mid-game
-  const shipObj = model.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0))
-  ship = shipObj as unknown as EngineObject3D
-  rig = makeShipRig(shipObj)
+  const shipObjs = { shipSmall: shipModels.shipSmall.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0)), ship: shipModels.ship.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0)), shipLarge: shipModels.shipLarge.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0)) }
+  ship = (isShipTier(playerVessel) ? shipObjs[playerVessel] : shipObjs.ship) as unknown as EngineObject3D // (the one the camera follows: when the player sails the dinghy or the sailboat it is the invisible medium ship)
   loadingStep('logos'); await loadingYield()
   logoAtlas = await loadLogoAtlas(base)
-  playerLogoView = attachPlayerLogo(shipObj, logoAtlas, playerLogo)
+  for (const k of ['shipSmall', 'ship', 'shipLarge'] as const) shipSet[k] = { obj: shipObjs[k] as unknown as EngineObject3D, rig: makeShipRig(shipObjs[k], TUNING.tiers[k].model), logo: attachPlayerLogo(shipObjs[k], logoAtlas, playerLogo, TUNING.tiers[k].model) }
+  rig = shipSet[isShipTier(playerVessel) ? playerVessel : 'ship']!.rig
+  playerLogoView = shipSet[isShipTier(playerVessel) ? playerVessel : 'ship']!.logo
   applyVessel() // (Q374: the dinghy hides the ship's model)
   shipFx = makeShipFx({ groundAt: (x, z) => heightAt(SEED, x, z), colorAt: groundColorAt })
   trailView = makeSandTrailsView(trails)
@@ -2864,7 +2880,7 @@ async function gameInit(): Promise<void> {
   cam.manualControl = false // we turn it ourselves so vertical look can be inverted (TUNING.camera.invertY)
   { // Q313b: a reload puts the orbit camera back where it was (the run save, free sailing only; clamped, no swoop)
     const c = savedRun ? cameraFromSave(savedRun.camera, sim.heading, TUNING.camera) : undefined
-    if (c) { cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance; cam.snap() } else if (playerVessel !== 'ship') { cam.yaw = sim.heading; cam.distance = vesselCamDistance(); cam.snap() } // (the dinghy's and the sailboat's own pole, behind the boat: the village's lights are ahead)
+    if (c) { cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance; cam.snap() } else { if (!isShipTier(playerVessel)) cam.yaw = sim.heading; cam.distance = vesselCamDistance(); cam.snap() } // (the dinghy's and the sailboat's own pole, behind the boat: the village's lights are ahead)
   }
   loadingStep('terrain'); await loadingYield()
   updateChunks()
@@ -2924,13 +2940,13 @@ async function gameInit(): Promise<void> {
     /** Q376, for tests and screenshots: the Standoff on screen (phase, whose turn, orders, the selection, the caption, the outcome, both ships' state, the label and button rectangles, the sinking) or undefined. */
     battle: () => (battle ? { phase: battle.run.phase, turn: battle.run.s.turn, turnNo: battle.run.s.turnNo, orders: battle.run.s.orders, ui: { ...battle.run.ui }, caption: captionOf(battle.run), over: battle.run.s.over, shown: battle.run.shown.ships, ships: battle.run.s.ships, labels: battle.hits.map((h) => ({ part: h.part, ...h.rect })), buttons: [...battle.layout.actions.map((q) => ({ id: q.id, ...q.rect })), { id: 'skip', ...battle.layout.skip }, { id: 'again', ...battle.layout.again }, { id: 'yes', ...battle.layout.yes }, { id: 'no', ...battle.layout.no }], sunk: battle.run.sunk, t: battle.run.t, frozen: freeze.battle, intro: battle.intro, ending: battle.run.ending, world: !!battle.pirate, resolving: battle.resolving } : undefined),
     /** Q376 slice 2, for screenshots and checks: the pirates (state, place, sight), the routes warned about, the marks the maps show, the player's hull, and whether a Standoff or its opening is on. */
-    pirates: () => ({ on: piratesOn, ships: pirates.ships.map((p) => ({ id: p.id, hull: p.hull, state: p.state, route: p.route, dir: p.dir, along: Math.round(p.along), x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, heading: p.heading, speed: p.speed, seenT: p.seenT, sighted: p.sighted, hold: p.hold, fights: p.fights, cargo: p.cargo, salvaged: p.salvaged })), warned: [...pirates.warned], marks: piratePoints(), hull: playerHull, encounter: !!encounter, battle: !!battle, blackout: blackout ? { t: blackout.t, done: blackout.done } : undefined, can: canFight(), why: { world: !!world, on: piratesOn, ship: playerVessel === 'ship', battle: !!battle, enc: !!encounter, black: !!blackout, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, build: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), dock: dock.phase, train: trainDock.phase }, engageOffer: engageOfferNow ? { id: engageOfferNow.pirate.id, dist: engageOfferNow.dist } : undefined, wreckOffer: wreckOfferNow?.id, interact: interactNow?.kind, timber: dockProg.timber }),
+    pirates: () => ({ on: piratesOn, ships: pirates.ships.map((p) => ({ id: p.id, hull: p.hull, state: p.state, route: p.route, dir: p.dir, along: Math.round(p.along), x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, heading: p.heading, speed: p.speed, seenT: p.seenT, sighted: p.sighted, hold: p.hold, fights: p.fights, cargo: p.cargo, salvaged: p.salvaged })), warned: [...pirates.warned], marks: piratePoints(), hull: playerHull, encounter: !!encounter, battle: !!battle, blackout: blackout ? { t: blackout.t, done: blackout.done } : undefined, can: canFight(), why: { world: !!world, on: piratesOn, ship: vesselCls().guns, battle: !!battle, enc: !!encounter, black: !!blackout, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, build: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), dock: dock.phase, train: trainDock.phase }, engageOffer: engageOfferNow ? { id: engageOfferNow.pirate.id, dist: engageOfferNow.dist } : undefined, wreckOffer: wreckOfferNow?.id, interact: interactNow?.kind, timber: dockProg.timber }),
     /** Q376 slice 2, for screenshots: puts pirate `i` at (x, z) facing `heading` in `state` (it stays where it is put until stepped), or sets the player's hull. */
     placePirate: (i: number, x: number, z: number, heading: number, state: Pirate['state'] = 'patrol') => { const p = pirates.ships[i]; if (!p) return false; p.x = x; p.z = z; p.heading = heading; p.state = state; p.speed = 0; p.vx = p.vz = 0; p.hold = 0; if (state === 'stalk') p.timer = TUNING.pirates.stalkMax; noteRelocation(p); return true },
     /** Q376 slice 2, for screenshots: changes a side's numbers in the running Standoff (e.g. the pirate's hull or morale) so an ending can be reached quickly. */
     battleTweak: (side: 'player' | 'enemy', f: Partial<{ hull: number; morale: number; guns: number; crew: number }>) => { if (!battle) return false; Object.assign(battle.run.s.ships[side], f); Object.assign(battle.run.shown.ships[side], f); return true },
     routePoint: (route: number, along: number) => { const r = world?.routes[route]; if (!r) return undefined; const [x, z] = pointAt(r.out, along), [dx, dz] = directionAt(r.out, along); return { x, z, heading: Math.atan2(-dx, -dz) } },
-    setHull: (n: number) => { playerHull = clampHull(n); return playerHull },
+    setHull: (n: number) => { playerHull = clampHull(n, playerVessel); return playerHull },
     /** Q395, for tests and screenshots: who is scattered where, the crew aboard, and the outcome scene on (its beat, clock, black and the line's opacity). `setRescued` (below) puts travellers aboard. */
     scatter: () => ({ state: scatter, crewAboard: aboardCrew().length, rescued: [...rescued], home: [...homeList], camps: campList.map((c) => ({ id: c.id, x: Math.round(c.x), z: Math.round(c.z) })) }),
     /** Q395, for screenshots: plays the scene of a win or draw now (kind: sunk, robbed, cargoFull, spared, noCargo, drawn). */
@@ -3002,7 +3018,7 @@ async function gameInit(): Promise<void> {
     dockedNow: (vi?: number, slot?: number, events = false): boolean => {
       const o = vi === undefined ? dockOfferNow : { vi, slot: slot ?? 0 }, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
       if (!f) return false
-      jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: TUNING.camera.distance }; cam.snap()
+      jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap()
       openVisit(f.vi, false); if (!events) visitQ = [] // (Q471 / Q472: the dial on its top screen; `events`: the one-off events run first, as after a real docking)
       return true
     },
@@ -3428,7 +3444,7 @@ let showControlsDebug = false // debug mode held (L1 / `, in play): the collisio
 
 /** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
 function updateShipLanternsNow(dt: number): void {
-  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, daylight.night, dt, playerVessel === 'dinghy' ? TUNING.dinghy.lantern : playerVessel === 'sailboat' ? TUNING.sailboat.lantern : undefined)
+  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, daylight.night, dt, playerVessel === 'dinghy' ? TUNING.dinghy.lantern : playerVessel === 'sailboat' ? TUNING.sailboat.lantern : undefined, shipLanternMounts(playerVessel))
 }
 
 /** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
@@ -3442,7 +3458,7 @@ function gameUpdateBody(): void {
   if (!SCENE && !titleUp && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
   const act = decide(readControls())
   if (act.mode === 'title') stepTitleMenu(act)
-  if (act.togglePirates) { piratePeace = !piratePeace; notify(piratePeace ? 'Pirates leave you alone (debug)' : 'Pirates hunt again (debug)', 2) } // L1 + Options / ` + O (Q441)
+  if (act.togglePirates) { piratePeace = !piratePeace; try { if (piratePeace) localStorage.setItem(PEACE_KEY, '1'); else localStorage.removeItem(PEACE_KEY) } catch { /* blocked storage: this session only */ } notify(piratePeace ? 'Pirates leave you alone (debug)' : 'Pirates hunt again (debug)', 2) } // L1 + Options / ` + O (Q441)
   debugHold = act.mode === 'debug' && l1T > TUNING.input.l1Tap
   showControlsDebug = debugHold || forceDebugView // (only once it is a HOLD: a tap is the overlay toggle and must not flash the debug view)
   // Pavel, 2026-11-18: a TAP of L1 (`) while sailing turns the controller overlay on / off (every build); HOLDING it is debug mode (local runs only). A tap = released within
@@ -3548,7 +3564,7 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
-  if (pause.paused || questsOpen || titleUp) { updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), playerVessel === 'ship' && !battle); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused || questsOpen || titleUp) { updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !battle, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
@@ -3697,7 +3713,7 @@ function gameUpdateBody(): void {
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z)
   if (battle) { const k = battleView!.sinkOf(battle.run, 'player'); ship.pos3D = vec3(sim.x, ship.pos3D.y - k.drop, sim.z); ship.rotation3D = vec3(-sim.pitch + k.pitch, sim.heading + Math.PI, sim.roll + k.roll) } // (a sinking ship drops and tips)
   updateShipLanternsNow(1 / 60)
-  shipGuns?.update(shipPoseNow(), playerVessel === 'ship' && !battle) // (Q376: the sand ship's cannons stand on its deck always; a Standoff mounts its own)
+  shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !battle, playerVessel) // (Q376: the sand ship's cannons stand on its deck always; a Standoff mounts its own)
   // Pavel, 2026-11-18: every out-sailing action that a tap used to do (take aboard, bring home, salvage, dig / search) now needs Interact HELD TUNING.dock.actionHold s (the ring fills); one action per hold (release to do the next). Fights are not affected.
   { const k = interactNow?.kind, ok = (k === 'board' || k === 'land') ? interactNow?.state === 'ok' : k === 'wreck' ? !!wreckOfferNow : (k === 'dig' || k === 'search') ? findOfferNow?.state === 'ok' : false
     if (ok && act.dockHold && !actLatch && !pause.paused && !shipKin()) { if (actHoldKind !== k) { actHoldKind = k ?? ''; actHoldT = 0 } actHoldT += 1 / 60 } else { actHoldT = 0; actHoldKind = '' }

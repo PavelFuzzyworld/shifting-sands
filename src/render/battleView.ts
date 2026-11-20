@@ -9,11 +9,12 @@ import type { BattleRun, RunStep } from '../sim/battleRun.ts'
 import { glidePose } from '../sim/encounter.ts'
 import { gunAnchors, partAnchors, standoffPoses, type FlatPose, type Vec3 } from '../sim/battleSetup.ts'
 import { cannonArc, type Beat } from '../sim/battleShow.ts'
-import { PLAYER_CREW, crewOf, type CrewMember } from '../sim/crew.ts'
-import { HULLS, PLAYER_GUNS, type HullKind } from '../sim/hulls.ts'
+import { crewOf, type CrewMember } from '../sim/crew.ts'
+import { HULLS, playerGuns, type HullKind } from '../sim/hulls.ts'
 import { MODEL_FOOTPRINTS } from '../sim/modelFootprints.ts'
 import { shipPoint, type ShipPose } from '../sim/shipLanterns.ts'
 import { TUNING } from '../sim/tuning.ts'
+import { vesselClass, type Vessel } from '../sim/vessel.ts'
 import type { Catalog } from './modelCatalog.ts'
 import { glowTexture } from './sky.ts'
 
@@ -30,8 +31,8 @@ export interface BattleViewDeps {
 export interface SideView { pose: ShipPose; who: 'player' | HullKind; facing: 1 | -1 }
 
 export interface BattleView {
-  /** A Standoff starts: the pirate appears `gap` m to the player's starboard (parallel), the cannons are mounted. `playerShip` is the player's ship object (the main one). */
-  begin(kind: HullKind, playerShip: EngineObject3DType, player: ShipPose, seed: number, opts?: { enemy?: FlatPose; from?: FlatPose }): void
+  /** A Standoff starts: the pirate appears `gap` m to the player's starboard (parallel), the cannons are mounted. `playerShip` is the player's ship object (the main one) and `vessel` which ship it is (its guns, crew and model: Q497 tiers; default the medium one). */
+  begin(kind: HullKind, playerShip: EngineObject3DType, player: ShipPose, seed: number, opts?: { enemy?: FlatPose; from?: FlatPose; vessel?: Vessel }): void
   /** The opening: the pirate is `u` (0..1) of the way from where it was to its place (swept round the player's ship); 1 = in place. */
   glide(u: number): void
   /** The part anchors of the pirate ship (world), for the labels. */
@@ -70,7 +71,7 @@ interface Mounted {
 interface Fx { kind: 'flash' | 'smoke' | 'spark'; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s0: number; s1: number; col: [number, number, number]; a: number }
 
 export function buildBattleView(deps: BattleViewDeps): BattleView {
-  let live: { kind: HullKind; seed: number; playerShip: EngineObject3DType; enemy: Mounted; player: Mounted; ball: EngineObject3DType; poses: { player: ShipPose; enemy: ShipPose }; flat: { player: FlatPose; enemy: FlatPose }; enemyAnchors: Record<Part, Vec3>; playerAnchors: Record<Part, Vec3>; focus: { part: Part; pulse: number } | undefined; pirate: GLTFObject; /** The opening glide (src/sim/encounter.ts glidePose): where the pirate came from, if it is still gliding. */ glideFrom: FlatPose | undefined } | undefined
+  let live: { kind: HullKind; vessel: Vessel; seed: number; playerShip: EngineObject3DType; enemy: Mounted; player: Mounted; ball: EngineObject3DType; poses: { player: ShipPose; enemy: ShipPose }; flat: { player: FlatPose; enemy: FlatPose }; enemyAnchors: Record<Part, Vec3>; playerAnchors: Record<Part, Vec3>; focus: { part: Part; pulse: number } | undefined; pirate: GLTFObject; /** The opening glide (src/sim/encounter.ts glidePose): where the pirate came from, if it is still gliding. */ glideFrom: FlatPose | undefined } | undefined
   let fx: Fx[] = []
   const ballEntry = deps.catalog.get('cannon-ball'), cannonEntry = deps.catalog.get('cannon')
   const PARK = vec3(0, -2000, 0)
@@ -96,8 +97,8 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
   const partKind = (name: string): 'hull' | 'sails' | 'other' => (name.startsWith('sail') ? 'sails' : name.startsWith('flag') ? 'other' : 'hull')
 
   /** The cannons of one side of a ship, standing on the deck facing the enemy (the model's barrel points along +Z: the gun's yaw turns it). */
-  function mountCannons(m: Mounted, who: 'player' | HullKind, facing: 1 | -1): void {
-    const rows = who === 'player' ? PLAYER_GUNS : HULLS[who].guns ?? []
+  function mountCannons(m: Mounted, who: 'player' | HullKind, facing: 1 | -1, vessel: Vessel): void {
+    const rows = who === 'player' ? playerGuns(vessel) : HULLS[who].guns ?? []
     for (let i = rows.filter((q) => Math.sign(q.side) === facing).length; i > 0; i--) {
       const o = new EngineObject3D(vec3(0, PARK.y, 0), cannonEntry.mesh, cannonEntry.texture)
       o.castShadow = true
@@ -110,7 +111,7 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
   }
 
   const placeCannons = (m: Mounted, side: SideView, silenced: number): void => {
-    const rows = (side.who === 'player' ? PLAYER_GUNS : HULLS[side.who].guns ?? []).filter((q) => Math.sign(q.side) === side.facing), k = side.who === 'player' ? 1 : HULLS[side.who].scale
+    const rows = (side.who === 'player' ? playerGuns(live?.vessel ?? 'ship') : HULLS[side.who].guns ?? []).filter((q) => Math.sign(q.side) === side.facing), k = side.who === 'player' ? 1 : HULLS[side.who].scale
     m.cannons.forEach((o, i) => {
       const g = rows[i]!, p = shipPoint(side.pose, g.bow * k, g.side * k, g.up * k), out = i >= m.cannons.length - silenced
       o.pos3D = vec3(p.x, p.y, p.z)
@@ -139,7 +140,7 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
     if (!live || b.event.kind !== 'shot') return undefined
     const e = b.event, byPlayer = e.by === 'player'
     const shooter = byPlayer ? { pose: live.poses.player, who: 'player' as const, facing: 1 as const } : { pose: live.poses.enemy, who: live.kind, facing: -1 as const }
-    const guns = gunAnchors(shooter.pose, shooter.who, shooter.facing)
+    const guns = gunAnchors(shooter.pose, shooter.who, shooter.facing, live.vessel)
     const from = guns[Math.min(e.gun, guns.length - 1)] ?? shooter.pose
     const anchors = byPlayer ? live.enemyAnchors : live.playerAnchors
     const aim = anchors[e.part]
@@ -168,14 +169,15 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
       const pirate = model.createObject(vec3(place.x, place.y, place.z)) as GLTFObject
       pirate.rotation3D = vec3(0, place.heading + Math.PI, 0)
       const enemy = mount(pirate, partKind), me = mount(playerShip as unknown as GLTFObject, partKind)
-      mountCannons(enemy, kind, -1)
-      mountCannons(me, 'player', 1)
+      const vessel = opts?.vessel ?? 'ship'
+      mountCannons(enemy, kind, -1, vessel)
+      mountCannons(me, 'player', 1, vessel)
       const ball = new EngineObject3D(vec3(0, PARK.y, 0), ballEntry.mesh, ballEntry.texture)
       ball.castShadow = true
       live = {
-        kind, seed, playerShip, enemy, player: me, ball, pirate,
+        kind, vessel, seed, playerShip, enemy, player: me, ball, pirate,
         poses: { player: { ...player }, enemy: place }, flat: { player: flatPlayer, enemy: st.enemy },
-        enemyAnchors: partAnchors(place, kind, -1), playerAnchors: partAnchors(player, 'player', 1), focus: undefined, glideFrom: opts?.from,
+        enemyAnchors: partAnchors(place, kind, -1), playerAnchors: partAnchors(player, 'player', 1, vessel), focus: undefined, glideFrom: opts?.from,
       }
     },
     glide(u) {
@@ -200,9 +202,9 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
       L.pirate.rotation3D = vec3(-e.pitch, e.heading + Math.PI, e.roll)
       // sails and flags: the sails brace a little and breathe; a lost sail is gone
       const t = run.t
-      const pivots = new Map(MODEL_FOOTPRINTS[HULLS[L.kind].model]?.nodes.map((n) => [n.name, n.t?.[2] ?? 0]) ?? [])
+      const nodes = MODEL_FOOTPRINTS[HULLS[L.kind].model]?.nodes ?? [], pivots = new Map(nodes.map((n) => [n.name, n.t?.[2] ?? 0]))
       L.pirate.model.parts.forEach((part, i) => {
-        const tt = L.enemy.tints[i], z = pivots.get(part.name)
+        const tt = L.enemy.tints[i], z = nodes[i]?.name === part.name ? (nodes[i]!.t?.[2] ?? 0) : pivots.get(part.name) // (by index first: ship-pirate-large names three flags alike)
         if (!tt || z === undefined || tt.kind === 'hull') return
         const a = part.name.startsWith('sail') ? 0.32 + Math.sin(t * 1.3 + i) * 0.04 : Math.sin(t * 7 + i * 2) * 0.12 + 0.3
         tt.o.rotation3D = vec3(0, a, 0)
@@ -276,7 +278,7 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
     crew(run, side) {
       if (!live) return { members: [], pose: { x: 0, z: 0, heading: 0, pitch: 0, roll: 0, y: 0 } }
       const s = run.shown.ships[side], sk = sinkOf(run, side)
-      if (side === 'player') return { members: PLAYER_CREW.slice(0, s.crew), pose: sunkPose(live.poses.player, sk) }
+      if (side === 'player') return { members: vesselClass(live.vessel).crew.slice(0, s.crew), pose: sunkPose(live.poses.player, sk) }
       return { members: crewOf(live.kind, 'battle', live.seed).slice(0, s.crew), pose: sunkPose(live.poses.enemy, sk) }
     },
     sinkOf,

@@ -45,7 +45,7 @@ describe('the saved vessel', () => {
 
 describe('the dinghy', () => {
   it('is about a third of the ship\'s speed, with the row boat\'s hull and one small circle', () => {
-    expect(TUNING.dinghy.speed).toBeLessThanOrEqual(TUNING.ship.motorSpeed[TUNING.ship.motorSpeed.length - 1]! / 3)
+    expect(TUNING.dinghy.speed).toBeLessThan(TUNING.tiers.ship.speed)
     expect(TUNING.dinghy.radius).toBeLessThan(TUNING.collision.hullRadius)
     expect(HULLS.row.model).toBe('water/boat-row-small')
     expect(hullOf({ dinghy: true })).toEqual({ radius: TUNING.dinghy.radius, offs: [0] })
@@ -59,7 +59,7 @@ describe('the dinghy', () => {
     for (let i = 0; i < 60 * 12; i++) { stepShip(d, { steer: 0, gearDelta: 0, brake: 0, throttle: 1 }, wind, 1, 1 / 60); stepShip(s, { steer: 0, gearDelta: 0, brake: 0, throttle: 1 }, wind, 1, 1 / 60) }
     expect(speedOf(d)).toBeGreaterThan(TUNING.dinghy.speed * 0.8)
     expect(speedOf(d)).toBeLessThanOrEqual(TUNING.dinghy.speed * 1.1 + 0.01)
-    expect(speedOf(s)).toBeGreaterThan(speedOf(d) * 2)
+    expect(speedOf(s)).toBeGreaterThan(speedOf(d) * 1.5) // (Q497: the ship's top speed is 15 m/s now, it was 28)
     const h0 = d.heading
     for (let i = 0; i < 60; i++) stepShip(d, { steer: 1, gearDelta: 0, brake: 0, throttle: 0.5 }, wind, 1, 1 / 60)
     expect(Math.abs(d.heading - h0)).toBeGreaterThan(0.5)
@@ -83,7 +83,7 @@ describe('the dinghy', () => {
 describe('the sailboat (Q403)', () => {
   it('sits between the dinghy and the ship: speed, room, spots, no cannons', () => {
     const d = vesselClass('dinghy'), b = vesselClass('sailboat'), s = vesselClass('ship')
-    expect([d.speed, b.speed, s.speed]).toEqual([9, 15, 28])
+    expect([d.speed, b.speed, s.speed]).toEqual([9, 15, 15])
     expect([d.work, b.work, s.work]).toEqual([1, 2, 3])
     expect([d.cargo, b.cargo, s.cargo]).toEqual([0, 4, 8])
     expect([d.guns, b.guns, s.guns]).toEqual([false, false, true])

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { SCENES, findSlope, pirateSpot, runScene, sceneByName, scenePirates, sceneStart, sceneWind } from '../src/sim/testScenes.ts'
+import { MENU_SCENES, MENU_SCENE_NAMES, SCENES, findSlope, pirateSpot, runScene, sceneByName, scenePirates, sceneStart, sceneWind } from '../src/sim/testScenes.ts'
 import { canSee, inSight, sightRange } from '../src/sim/pirates.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -108,7 +108,13 @@ describe('the pirate scenes (Q376 slice 2)', () => {
     for (const n of ['storm-coming', 'storm-inside', 'storm-after', 'find-chest', 'find-wreck']) expect(scene(n)).toMatchObject({ seed: 1, world: true, props: true, dust: 0 })
   })
   it('only these scenes have pirates; free sailing has its own', () => {
-    expect(SCENES.filter((s) => s.pirates).map((s) => s.name)).toEqual(['battle-approach', 'pirate-sight'])
+    expect(SCENES.filter((s) => s.pirates).map((s) => s.name)).toEqual(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large', 'battle-approach', 'pirate-sight'])
+  })
+  it('the pause menu steps through a short list (Pavel, 2026-11-20): the three ship tiers (Pavel took the battle scenes out of the menu), each a real scene', () => {
+    expect(MENU_SCENE_NAMES).toEqual(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large'])
+    for (const [i, n] of MENU_SCENE_NAMES.entries()) expect(MENU_SCENES[i]).toBe(sceneByName(n))
+    expect(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large'].map((n) => scene(n).vessel)).toEqual(['sailboat', 'shipSmall', 'ship', 'shipLarge'])
+    for (const n of ['sail-small', 'sail-medium', 'sail-large']) expect(scene(n)).toMatchObject({ world: true, props: true, pirates: { state: 'stalk' } })
   })
 })
 

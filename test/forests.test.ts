@@ -242,7 +242,7 @@ describe('forests: props, the ring, the ship', () => {
     expect(slow.broken).toBe(0)
     expect(slow.maxDepth).toBeLessThan(-0.2) // never inside the outline (the circles reach 0.5 m beyond it)
     expect(slow.hit).toBeGreaterThan(0) // and it did arrive at the edge (the circles stopped it)
-    const fast = run(30, 20)
+    const fast = run(30, 28) // (Q497: the ship's own top speed is 15 m/s now, it was 28: this is a ship carried in at 28 m/s, e.g. down a dune; at 15 m/s it fells the edge trees but the ring holds it at the outline)
     expect(fast.broken).toBeGreaterThan(0)
     expect(fast.maxDepth).toBeGreaterThan(slow.maxDepth + 0.5) // it went further in (every tree torn down costs it speed, so it need not get through the ring)
     // the camera: a pole from beside the ship to the far side, below the canopy, is pulled in; the same pole 30 m above it is not

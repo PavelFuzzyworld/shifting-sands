@@ -1,17 +1,29 @@
 // Q374 / Q403 / Q475: the vessel the player sails, kept with the world. Every game sails the SAILBOAT (the shipped boat-sail-a at scale 2: carries travellers, no cannons, cannot fight);
 // a new game starts DOCKED at the home village in it (Q475 supersedes Q374 piece 1's dinghy start and Q383's start storm). A world saved with the old sand SHIP or the dinghy is moved to the sailboat
-// (migratedFrom: the ship). The dinghy and the sand ship stay in the code for the scenes and `?vessel=` (a Standoff needs the ship).
+// (migratedFrom: the ship). The dinghy and the sand ships (Q497 tiers: small, medium = the id `ship`, large) stay in the code for the scenes and `?vessel=` (a Standoff needs an armed ship).
 // Pure: no engine, no DOM. The storage calls are in src/mapStore.ts; the drawing and wiring are in src/main.ts.
-import { CIVILIANS, DINGHY_CREW, PLAYER_CREW, type CrewMember } from './crew.ts'
-import type { CrewPose, HullKind } from './hulls.ts'
+import { CIVILIANS, DINGHY_CREW, LARGE_CREW_MODEL, PLAYER_CREW, type CrewMember } from './crew.ts'
+import { HULLS, type CrewPose, type HullKind } from './hulls.ts'
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { JOIN_SPOTS } from './stranded.ts'
 import { TUNING } from './tuning.ts'
 
-export type Vessel = 'dinghy' | 'sailboat' | 'ship'
-export const VESSELS: readonly Vessel[] = ['dinghy', 'sailboat', 'ship']
+/** The vessels (Q497 tiers: T1 'sailboat', T2 'shipSmall', T3 'ship' = ship-medium (the id stays so old saves decode), T4 'shipLarge'; the dinghy is the test row boat). */
+export type Vessel = 'dinghy' | 'sailboat' | 'shipSmall' | 'ship' | 'shipLarge'
+export const VESSELS: readonly Vessel[] = ['dinghy', 'sailboat', 'shipSmall', 'ship', 'shipLarge']
+/** The vessels with a tier (T1..T4: a row in TUNING.tiers). */
+export type TierVessel = Exclude<Vessel, 'dinghy'>
+/** One row of the tier table (TUNING.tiers, documented there) with its vessel id. */
+export interface ShipTier { id: TierVessel; tier: number; model: string; speed: number; hull: number; gunsPerSide: number; work: number; seats: number; hold: number; reload: number; coolRate: number }
+/** The tier table, T1 first (built from TUNING.tiers at the call: the tuning panel and the tests may change it). */
+export const shipTiers = (): ShipTier[] => (['sailboat', 'shipSmall', 'ship', 'shipLarge'] as const).map((id) => ({ id, ...TUNING.tiers[id] }))
+/** The tier row of a vessel (the dinghy has none). */
+export const tierOf = (v: TierVessel): ShipTier => ({ id: v, ...TUNING.tiers[v] })
+/** Is the vessel one of the sand ships (T2, T3 or T4: the armed ones, drawn from the ship models)? */
+export const isShipTier = (v: Vessel): v is 'shipSmall' | 'ship' | 'shipLarge' => v === 'shipSmall' || v === 'ship' || v === 'shipLarge'
 export const vesselKey = (seed: number): string => `shifting-sands:vessel:v1:seed${seed}`
 export const encodeVessel = (v: Vessel): string => JSON.stringify([1, v])
-const isVessel = (v: unknown): v is Vessel => v === 'dinghy' || v === 'sailboat' || v === 'ship'
+export const isVessel = (v: unknown): v is Vessel => typeof v === 'string' && (VESSELS as readonly string[]).includes(v)
 /** The saved vessel, or undefined for nothing / unreadable / another version / an unknown name. */
 export function decodeVessel(text: string | null | undefined): Vessel | undefined {
   if (!text) return undefined
@@ -22,7 +34,7 @@ export function decodeVessel(text: string | null | undefined): Vessel | undefine
     return undefined
   }
 }
-/** The `?vessel=` URL override for tests and screenshots (never saved): 'dinghy', 'sailboat' or 'ship', anything else is no override. */
+/** The `?vessel=` URL override for tests and screenshots (never saved): 'dinghy', 'sailboat', 'shipSmall', 'ship' or 'shipLarge', anything else is no override. */
 export const parseVessel = (v: string | null | undefined): Vessel | undefined => (isVessel(v) ? v : undefined)
 
 /** The vessel a world starts with (Q403, Q475): always the SAILBOAT. The saved sand ship (or a world with a save from before the dinghy), a saved dinghy, and a brand-new world all sail it; `saved` and `worldHasSave` stay in the signature for the callers. */
@@ -36,6 +48,8 @@ export interface Spot { bow: number; side: number; up: number; yaw: number; pose
 /** What a vessel is (Q403): its numbers (from TUNING), what it carries and where people stand. `work` = working spots (the captain's and the hires': 1 / 2 / 3), `seats` = places for travellers, `cargo` = how many travellers it carries (seats; the shared hold, src/sim/hold.ts, limits them and the timber too), `guns` = it can fight (cannons, Standoffs, pirates' notice), `logo` = it has a sail to mark. */
 export interface VesselClass {
   id: Vessel
+  /** The tier, 1 (sailboat) .. 4 (large ship); 0 = the dinghy. */
+  tier: number
   speed: number
   accel: number
   turn: number
@@ -67,10 +81,35 @@ const SAILBOAT_SEATS: readonly Spot[] = [
 ]
 const asMember = (s: Spot, index: number, model: string): CrewMember => ({ index, model, bow: s.bow, side: s.side, up: s.up, yaw: s.yaw, pose: s.pose })
 
+/** Ship-local spots scaled along the ship (the small and large ships are the medium one stretched: only `bow` scales, the deck heights are the same). */
+const stretch = <T extends { bow: number }>(spots: readonly T[], k: number): T[] => spots.map((s) => ({ ...s, bow: Math.round(s.bow * k * 100) / 100 }))
+const lengthOf = (model: string): number => MODEL_FOOTPRINTS[model]!.size[2]!
+/** The large ship is the medium hull with a middle section added: the stern group (castle) sits 1.35 m further aft, the bow group 1.25 m forward and what lies between 1.0 m aft (the masts moved -1.35 / -1.0 / bow flag +1.25 in ship-large). Its spots shift by group instead of stretching. */
+const largeBow = (b: number): number => Math.round((b >= 2 ? b + 1.25 : b <= -2.4 ? b - 1.35 : b - 1.0) * 100) / 100
+const shiftLarge = <T extends { bow: number }>(spots: readonly T[]): T[] => spots.map((s) => ({ ...s, bow: largeBow(s.bow) }))
+/** The length of each ship relative to the medium one (8.8 / 10.6 and 13.1 / 10.6 m), by which the medium's crew and seat spots are stretched. */
+const LENGTH_K: Record<'shipSmall' | 'ship' | 'shipLarge', number> = { shipSmall: lengthOf('ship-small') / lengthOf('ship-medium'), ship: 1, shipLarge: lengthOf('ship-large') / lengthOf('ship-medium') }
+const SMALL_CREW: readonly CrewMember[] = [
+  { ...PLAYER_CREW[0]!, bow: HULLS.pirateSmall.crew[0]!.bow, side: HULLS.pirateSmall.crew[0]!.side, up: HULLS.pirateSmall.crew[0]!.up }, // (the stern castle of the small ship: where its pirate steers)
+  { ...PLAYER_CREW[1]!, bow: -1.5, side: -0.5, up: 2.3 }, // (the deck hand, the same person as the medium ship's index 1: scatter and the names keep them)
+]
+const LARGE_CREW: readonly CrewMember[] = [
+  ...shiftLarge(PLAYER_CREW),
+  { index: 3, model: LARGE_CREW_MODEL, bow: -2.2, side: 1.0, up: 2.3, yaw: 0, pose: 'work' },
+]
+const LARGE_EXTRA_SEATS: readonly Spot[] = [{ bow: 1.4, side: 1.3, up: 2.3, yaw: 0, pose: 'idle' }, { bow: 1.4, side: -1.3, up: 2.3, yaw: 0, pose: 'sit' }]
+/** The small ship's four seats: aft and forward of its amidships cannon (0, +-1.7), by the mast (-0.63). */
+const SMALL_SEATS: readonly Spot[] = [{ bow: -2.0, side: 1.3, up: 2.3, yaw: 0, pose: 'work' }, { bow: -2.0, side: -1.3, up: 2.3, yaw: 0, pose: 'chat' }, { bow: 1.7, side: 1.3, up: 2.3, yaw: 0, pose: 'sit' }, { bow: 1.7, side: -1.3, up: 2.3, yaw: 0, pose: 'chat' }]
+/** Where the three lanterns hang on each ship (the medium ship's bow / middle / stern posts, TUNING.shipLantern.mounts, stretched along the ship). */
+export const shipLanternMounts = (v: Vessel): readonly { bow: number; deck: number }[] => v === 'shipLarge' ? shiftLarge(TUNING.shipLantern.mounts) : stretch(TUNING.shipLantern.mounts, v === 'shipSmall' ? LENGTH_K.shipSmall : 1)
+const spotOf = (m: CrewMember): Spot => ({ bow: m.bow, side: m.side, up: m.up, yaw: m.yaw, pose: m.pose })
+
 /** The class of a vessel (read from TUNING at the call). */
 export function vesselClass(v: Vessel): VesselClass {
-  if (v === 'dinghy') { const D = TUNING.dinghy; return { id: v, speed: D.speed, accel: D.accel, turn: D.turn, sink: 0.2, cameraDistance: D.cameraDistance, hull: 'row', work: 1, seats: 0, cargo: 0, guns: false, logo: false, crew: DINGHY_CREW, hireSpots: [], joinSpots: [] } }
-  if (v === 'sailboat') { const B = TUNING.sailboat; return { id: v, speed: B.speed, accel: B.accel, turn: B.turn, sink: B.sink, cameraDistance: B.cameraDistance, hull: 'sailboat', work: 2, seats: SAILBOAT_SEATS.length, cargo: SAILBOAT_SEATS.length, guns: false, logo: true, crew: [asMember(SAILBOAT_CAPTAIN, 0, CIVILIANS[2]!)], hireSpots: [SAILBOAT_HIRE], joinSpots: SAILBOAT_SEATS } }
-  const T = TUNING.ship
-  return { id: v, speed: T.motorSpeed[T.motorSpeed.length - 1]!, accel: T.throttleAccel, turn: T.turnRate, sink: T.sink, cameraDistance: TUNING.camera.distance, work: PLAYER_CREW.length, seats: JOIN_SPOTS.length, cargo: JOIN_SPOTS.length, guns: true, logo: true, crew: PLAYER_CREW, hireSpots: PLAYER_CREW.slice(1).map((m) => ({ bow: m.bow, side: m.side, up: m.up, yaw: m.yaw, pose: m.pose })), joinSpots: JOIN_SPOTS }
+  if (v === 'dinghy') { const D = TUNING.dinghy; return { id: v, tier: 0, speed: D.speed, accel: D.accel, turn: D.turn, sink: 0.2, cameraDistance: D.cameraDistance, hull: 'row', work: 1, seats: 0, cargo: 0, guns: false, logo: false, crew: DINGHY_CREW, hireSpots: [], joinSpots: [] } }
+  if (v === 'sailboat') { const B = TUNING.sailboat; return { id: v, tier: 1, speed: B.speed, accel: B.accel, turn: B.turn, sink: B.sink, cameraDistance: B.cameraDistance, hull: 'sailboat', work: TUNING.tiers.sailboat.work, seats: SAILBOAT_SEATS.length, cargo: SAILBOAT_SEATS.length, guns: false, logo: true, crew: [asMember(SAILBOAT_CAPTAIN, 0, CIVILIANS[2]!)], hireSpots: [SAILBOAT_HIRE], joinSpots: SAILBOAT_SEATS } }
+  const T = TUNING.ship, row = tierOf(v), k = LENGTH_K[v]
+  const crew = v === 'shipSmall' ? SMALL_CREW : v === 'shipLarge' ? LARGE_CREW : PLAYER_CREW
+  const join: readonly Spot[] = v === 'shipSmall' ? SMALL_SEATS : v === 'shipLarge' ? [...shiftLarge(JOIN_SPOTS), ...LARGE_EXTRA_SEATS] : JOIN_SPOTS
+  return { id: v, tier: row.tier, speed: row.speed, accel: T.throttleAccel, turn: T.turnRate, sink: T.sink, cameraDistance: Math.round(TUNING.camera.distance * (v === 'ship' ? 1 : k) * 10) / 10, work: row.work, seats: row.seats, cargo: row.seats, guns: row.gunsPerSide > 0, logo: true, crew, hireSpots: crew.slice(1).map(spotOf), joinSpots: join }
 }

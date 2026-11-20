@@ -2,7 +2,7 @@
 // crunches are one-shot nodes; only the menu clicks (Q296) are files (Kenney UI Pack .ogg, src/audio/uiSounds.ts), and the music (Q333, an <audio> element on its own bus). The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
 // first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
 import { TUNING } from '../sim/tuning.ts'
-import { nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
+import { decodeMusicResume, encodeMusicResume, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
 import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
 
 export type AudioState = 'locked' | 'running' | 'off'
@@ -38,6 +38,11 @@ interface Voices {
   engine: { gain: GainNode; osc: OscillatorNode }
   train: { gain: GainNode; filter: BiquadFilterNode }
 }
+
+/** Q507: the reload-resume text of the music (sessionStorage: per tab, survives a reload, not a new tab). Storage may be blocked: then nothing is kept. */
+const MUSIC_RESUME_KEY = 'shifting-sands:music:v1'
+const readResume = (): string | null => { try { return sessionStorage.getItem(MUSIC_RESUME_KEY) } catch { return null } }
+const writeResume = (text: string): void => { try { sessionStorage.setItem(MUSIC_RESUME_KEY, text) } catch { /* blocked storage: nothing kept */ } }
 
 /** The file stem of a music URL ('…/assets/music/reverie.ogg' -> 'reverie'), or null. */
 const stemOf = (src: string): string | null => /([\w-]+)\.(ogg|m4a)$/.exec(src)?.[1] ?? null
@@ -128,11 +133,19 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       const el = new Audio()
       musicExt = el.canPlayType('audio/ogg; codecs=opus') ? 'ogg' : 'm4a'
       const load = (stem: string): void => { el.src = `${base}assets/music/${stem}.${musicExt}` }
-      const first = nextEnabledTrack(playlist, null, musicOff) ?? playlist[0] ?? 'reverie'
+      // Q507: a reload goes on with the same piece from where it was (kept per tab in sessionStorage, like the open pause menu, Q313)
+      const resume = decodeMusicResume(readResume(), playlist, musicOff)
+      const first = resume?.stem ?? nextEnabledTrack(playlist, null, musicOff) ?? playlist[0] ?? 'reverie'
       load(first)
       el.preload = 'auto'
+      if (resume && resume.t > 0) el.addEventListener('loadedmetadata', () => { if (stemOf(el.src) === resume.stem && resume.t < (el.duration || Infinity) - 1) el.currentTime = resume.t }, { once: true })
+      let savedAt = -1
+      const keep = (): void => { const stem = stemOf(el.src); if (stem) writeResume(encodeMusicResume(stem, el.currentTime || 0)) }
+      el.addEventListener('timeupdate', () => { const t = Math.floor(el.currentTime / 2); if (t !== savedAt) { savedAt = t; keep() } }) // (every 2 s of play)
+      el.addEventListener('emptied', () => { savedAt = -1 }) // (a new piece: its first save comes at once)
+      window.addEventListener('pagehide', keep)
       // the playlist (Q350 first step): at the end of a piece the next one starts on the same element (no new gesture needed), round and round
-      el.addEventListener('ended', () => { const t = nextEnabledTrack(playlist, stemOf(el.src), musicOff); if (t) load(t); if (wantMusic > 0) playMusic() })
+      el.addEventListener('ended', () => { const t = nextEnabledTrack(playlist, stemOf(el.src), musicOff); if (t) { load(t); keep() } if (wantMusic > 0) playMusic() }) // (keep: a reload right after the end goes on with the NEXT piece)
       // an .ogg that fails (older iOS Safari) switches the whole playlist to the .m4a files
       el.addEventListener('error', () => { if (musicExt === 'ogg') { musicExt = 'm4a'; load(stemOf(el.src) ?? first); if (wantMusic > 0) playMusic() } })
       c.createMediaElementSource(el).connect(musicBus!)

@@ -11,7 +11,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 
 describe('the player\'s hull', () => {
   it('starts whole, is clamped into 1..max, and a missing or junk value is whole', () => {
-    expect(hullMax()).toBe(TUNING.battle.player.hull)
+    expect(hullMax()).toBe(TUNING.tiers.ship.hull)
     expect(clampHull(undefined)).toBe(hullMax()); expect(clampHull(NaN)).toBe(hullMax())
     expect(clampHull(5)).toBe(5); expect(clampHull(0)).toBe(1); expect(clampHull(-3)).toBe(1); expect(clampHull(999)).toBe(hullMax()); expect(clampHull(6.4)).toBe(6)
     expect(needsRepair(hullMax())).toBe(false); expect(needsRepair(hullMax() - 1)).toBe(true)
@@ -207,11 +207,11 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
 
 describe('the crew in a Standoff (Q395)', () => {
   it('the player\'s crew is the crew aboard: fewer crew means fewer Actions (never under 1), none at all still fights', () => {
-    expect(newBattle(1, 'pirateMedium').ships.player.crew).toBe(TUNING.battle.player.crew)
+    expect(newBattle(1, 'pirateMedium').ships.player.crew).toBe(TUNING.tiers.ship.work)
     const two = newBattle(1, 'pirateMedium', undefined, 2), none = newBattle(1, 'pirateMedium', undefined, 0)
-    expect(two.ships.player.crew).toBe(2); expect(two.ships.player.crewMax).toBe(TUNING.battle.player.crew)
+    expect(two.ships.player.crew).toBe(2); expect(two.ships.player.crewMax).toBe(TUNING.tiers.ship.work)
     expect(none.ships.player.crew).toBe(0); expect(none.orders).toBeGreaterThanOrEqual(1); expect(none.orders).toBeLessThanOrEqual(newBattle(1, 'pirateMedium').orders)
-    expect(newBattle(1, 'pirateMedium', undefined, 99).ships.player.crew).toBe(TUNING.battle.player.crew)
+    expect(newBattle(1, 'pirateMedium', undefined, 99).ships.player.crew).toBe(TUNING.tiers.ship.work)
     expect(newRun(1, 'pirateMedium', undefined, undefined, 1).s.ships.player.crew).toBe(1)
     const r = newRun(1, 'pirateMedium', undefined, undefined, 0)
     expect(playerAct(r, { kind: 'fire', part: 'hull' }).ok).toBe(true) // (the fight is played with nobody aboard)
@@ -230,6 +230,6 @@ describe('the wiring of the scatter and the scene in main.ts (Q395)', () => {
     const resolve = src.slice(src.indexOf('function startLoss'), src.indexOf('function applyLoss')), wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function stepOutScene'))
     expect(resolve).toMatch(/scatterPeople\(/)
     expect(wake).toMatch(/applyLoss\(sc\?\.loss/)
-    expect(src).toMatch(/newRun\([^\n]*playerHull, aboardCrew\(\)\.length\)/)
+    expect(src).toMatch(/newRun\([^\n]*playerHull, aboardCrew\(\)\.length, playerVessel\)/)
   })
 })

@@ -11,7 +11,7 @@ import { heightAt } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
 import type { StrandedSite } from './stranded.ts'
-import { PLAYER_CREW } from './crew.ts'
+import { CREW_MODELS, PLAYER_CREW } from './crew.ts'
 
 /** Crew member k as a pseudo camp site has id CREW_SITE_BASE + k (travellers' ids are small: 0..count-1). */
 export const CREW_SITE_BASE = 1000
@@ -36,7 +36,8 @@ export const emptyScatter = (): ScatterState => ({ fights: 0, crewOut: [], stray
 export const scatterKey = (seed: number): string => `shifting-sands:scatter:v1:seed${seed}`
 
 /** The crew indices that are aboard. */
-export const crewAboard = (s: Pick<ScatterState, 'crewOut'>): number[] => PLAYER_CREW.map((m) => m.index).filter((i) => !s.crewOut.some((c) => c.idx === i))
+/** The indexes of the crew aboard: the first `count` crew of the vessel (3 by default; Q497: the small ship has 2, the large 4) that are not scattered. */
+export const crewAboard = (s: Pick<ScatterState, 'crewOut'>, count: number = PLAYER_CREW.length): number[] => Array.from({ length: count }, (_, i) => i).filter((i) => !s.crewOut.some((c) => c.idx === i))
 
 export interface ScatterInput {
   /** Where the fight was. */
@@ -124,7 +125,7 @@ export function strayedSite(seed: number, base: StrandedSite, s: Stray): Strande
 }
 /** The pseudo camp site of a stranded crew member. */
 export function crewSite(seed: number, c: CrewOut & { desert: Desert }): StrandedSite {
-  return { id: CREW_SITE_BASE + c.idx, x: c.desert.x, y: heightAt(seed, c.desert.x, c.desert.z), z: c.desert.z, face: c.desert.face, model: PLAYER_CREW[c.idx]?.model ?? PLAYER_CREW[0]!.model, camp: [], home: 0 }
+  return { id: CREW_SITE_BASE + c.idx, x: c.desert.x, y: heightAt(seed, c.desert.x, c.desert.z), z: c.desert.z, face: c.desert.face, model: CREW_MODELS[c.idx] ?? CREW_MODELS[0]!, camp: [], home: 0 }
 }
 /** The camp list's extra sites for a scatter state: the strays (their base sites moved) are made by the caller with `strayedSite`; the stranded crew are made here. */
 export const crewSites = (seed: number, s: Pick<ScatterState, 'crewOut'>): StrandedSite[] =>
@@ -151,7 +152,7 @@ export function decodeScatter(text: string | null | undefined, count: number, vi
     const int = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) < hi
     const crewOut: CrewOut[] = [], strays: Stray[] = [], waiting: Waiting[] = [], seenC = new Set<number>(), seenT = new Set<number>()
     for (const c of o.crew as unknown[]) {
-      if (!Array.isArray(c) || !int(c[0], 0, PLAYER_CREW.length) || seenC.has(c[0])) continue
+      if (!Array.isArray(c) || !int(c[0], 0, CREW_MODELS.length) || seenC.has(c[0])) continue
       if (c.length === 2 && int(c[1], 0, villages)) { seenC.add(c[0]); crewOut.push({ idx: c[0], vi: c[1] }) }
       else if (c.length === 4 && c.slice(1).every(num) && Math.abs(c[1]) <= limit && Math.abs(c[2]) <= limit) { seenC.add(c[0]); crewOut.push({ idx: c[0], desert: { x: c[1], z: c[2], face: c[3] } }) }
     }

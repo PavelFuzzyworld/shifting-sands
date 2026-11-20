@@ -179,12 +179,12 @@ export const JOIN_SPOTS: readonly { bow: number; side: number; up: number; yaw: 
   { bow: -3.3, side: -1.3, up: 3.5, yaw: 0, pose: 'idle' },
 ]
 
-/** The rescued travellers as crew members: the k-th rescued takes JOIN_SPOTS[k] with the look of their site, at crew index 3 + k (the player's own three are 0..2). */
-export function joinedCrew(seed: number, rescued: readonly number[], spots: readonly { bow: number; side: number; up: number; yaw: number; pose: CrewPose }[] = JOIN_SPOTS): CrewMember[] {
+/** The rescued travellers as crew members: the k-th rescued takes JOIN_SPOTS[k] with the look of their site, at crew index `base` + k (the player's own crew are 0..base-1: three, or four on the large ship). */
+export function joinedCrew(seed: number, rescued: readonly number[], spots: readonly { bow: number; side: number; up: number; yaw: number; pose: CrewPose }[] = JOIN_SPOTS, base = 3): CrewMember[] {
   const sites = strandedSites(seed), out: CrewMember[] = []
   rescued.slice(0, spots.length).forEach((id, k) => {
     const site = sites[id], spot = spots[k]!
-    if (site) out.push({ index: 3 + k, model: site.model, bow: spot.bow, side: spot.side, up: spot.up, yaw: spot.yaw, pose: spot.pose })
+    if (site) out.push({ index: base + k, model: site.model, bow: spot.bow, side: spot.side, up: spot.up, yaw: spot.yaw, pose: spot.pose })
   })
   return out
 }

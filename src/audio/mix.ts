@@ -79,6 +79,19 @@ export function nextEnabledTrack(order: readonly string[], cur: string | null, o
   return null
 }
 
+/** Q507 (Pavel, 2026-11-20: "when reloading, keep the music playing the same song, and resume from the last played position"): the piece and position (s) kept for a reload, as stored text. */
+export const encodeMusicResume = (stem: string, t: number): string => JSON.stringify({ v: 1, stem, t: Math.max(0, Math.round(t * 10) / 10) })
+/** The piece and position to start with after a reload: the saved one when it is still in `order` and not switched off, else null (start the playlist as usual). */
+export function decodeMusicResume(text: string | null | undefined, order: readonly string[], off: readonly string[] = []): { stem: string; t: number } | null {
+  if (!text) return null
+  try {
+    const o = JSON.parse(text) as { v?: unknown; stem?: unknown; t?: unknown }
+    if (o.v !== 1 || typeof o.stem !== 'string' || typeof o.t !== 'number' || !Number.isFinite(o.t) || o.t < 0) return null
+    if (!order.includes(o.stem) || off.includes(o.stem)) return null
+    return { stem: o.stem, t: o.t }
+  } catch { return null }
+}
+
 /** The music bus gain (Q333): 0 when Music is off or the tab is hidden, else TUNING.audio.music x (volume / 100)^2. Independent of the Sound setting, and unlike the
  *  world's master it stays up while the game is paused and while the map is open (Pavel, 2026-11-16). */
 export function musicGain(s: { musicOn: boolean; musicVolume: number }, hidden: boolean): number {

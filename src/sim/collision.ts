@@ -2,6 +2,7 @@
 // Everything solid (wall pieces, towers, houses, docks, barrels, later rocks) is a circle on the ground plane. The ship's
 // hull is three circles along its length. A hit pushes the ship out, takes the speed that went into the obstacle (with a
 // little bounce) and sheds a share of the rest (TUNING.collision); the strength of the hit is reported for rumble.
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { TUNING } from './tuning.ts'
 import { forward } from './axes.ts'
 import type { ShipState } from './shipPhysics.ts'
@@ -109,8 +110,18 @@ export const buried = (o: Collider, groundOf: ((x: number, z: number) => number)
   groundOf !== undefined && o.top !== undefined && groundOf(x, z) > o.top + TUNING.collision.buriedMargin
 
 /** The player's hull circles (offsets along the heading, radius): the sand ship's three (TUNING.collision), the dinghy's one (Q374, TUNING.dinghy) or the sailboat's two (Q403, TUNING.sailboat). */
-export const hullOf = (s: { dinghy?: boolean; sailboat?: boolean }): { radius: number; offs: readonly number[] } =>
-  s.dinghy ? { radius: TUNING.dinghy.radius, offs: [0] } : s.sailboat ? { radius: TUNING.sailboat.radius, offs: TUNING.sailboat.circles } : { radius: TUNING.collision.hullRadius, offs: [TUNING.collision.hullSpacing, 0, -TUNING.collision.hullSpacing] }
+export const hullOf = (s: { dinghy?: boolean; sailboat?: boolean; tier?: 'shipSmall' | 'shipLarge' }): { radius: number; offs: readonly number[] } => {
+  if (s.dinghy) return { radius: TUNING.dinghy.radius, offs: [0] }
+  if (s.sailboat) return { radius: TUNING.sailboat.radius, offs: TUNING.sailboat.circles }
+  const k = s.tier ? MODEL_FOOTPRINTS[TUNING.tiers[s.tier].model]!.size[2]! / MODEL_FOOTPRINTS['ship-medium']!.size[2]! : 1 // (Q497: the small and large ships' circles are the medium one's, stretched to their length)
+  return { radius: TUNING.collision.hullRadius, offs: [TUNING.collision.hullSpacing * k, 0, -TUNING.collision.hullSpacing * k] }
+}
+
+/** Q497: the ship tier the player sails (set by main.ts when the vessel changes): the docking planners (autodock.ts hullAt, which the train lock uses too) have poses without a vessel, so they ask for the player's stretched circles here. */
+let playerTier: 'shipSmall' | 'shipLarge' | undefined
+export const setPlayerTier = (t: 'shipSmall' | 'shipLarge' | undefined): void => { playerTier = t }
+/** The offsets of the player's sand-ship hull circles along its heading (bow, middle, stern), stretched for the small and large ships. */
+export const playerShipOffs = (): readonly number[] => hullOf({ tier: playerTier }).offs
 
 /** The centres of the ship's hull circles in the world (bow, middle, stern; the dinghy: its one). */
 export function hullCentres(s: ShipState): [number, number][] {

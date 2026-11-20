@@ -67,6 +67,13 @@ export const TUNING = {
     /** A lantern is lit when the night factor (0 day .. 1 night, daylight.ts) is above this, and fully lit at lit + 0.2. */
     litAt: 0.15,
   },
+  /** Q497, the ship tiers (src/sim/vessel.ts SHIP_TIERS; docs/gameplay.md "Ship tiers"): ONE row per vessel the player can sail, T1 the sailboat .. T4 the large ship ('ship' is T3: the id stays so saves decode). `tier` 1..4; `model` the model it is drawn from; `speed` the top speed (m/s) at full throttle (the sailboat's equals TUNING.sailboat.speed); `hull` hull points in a Standoff (the sailboat has none: it cannot fight); `gunsPerSide` cannons on each side (0 = unarmed: pirates ignore it); `work` working spots (the captain and the hires; also the default crew of the ships); `seats` places for travellers; `hold` the shared hold in units (src/sim/hold.ts); `reload` seconds a cannon battery (one side) takes to reload; `coolRate` a multiplier on the DURATION of every equipment cooldown (Brace / Patch / Hail and later equipment; 0.5 = they recover twice as fast). Pavel 2026-11-20: reload and cooldown are twice as fast on the T4 as on the T3 (4 s and 0.5 against 8 s and 1: it fires twice as often); the T2's 10 s and 1.25 are Claude's proposal, pending Pavel. Nothing reads either yet (the real-time fight, Q497 stage 1; unused by the turn-based Standoff). Guns: every model has ONE gun spot per side (a notch in the waist), so `gunsPerSide` is 1 for T2-T4. Pirates: `fight` and `speed` in src/sim/hulls.ts. Invariants (test/tiers.test.ts): T2 and T3 outrun every pirate; T4 is slower than every whole pirate but faster than any pirate that has lost a sail. */
+  tiers: {
+    sailboat: { tier: 1, model: 'water/boat-sail-a', speed: 15, hull: 0, gunsPerSide: 0, work: 2, seats: 4, hold: 8, reload: 0, coolRate: 1 },
+    shipSmall: { tier: 2, model: 'ship-small', speed: 17, hull: 9, gunsPerSide: 1, work: 2, seats: 4, hold: 10, reload: 10, coolRate: 1.25 },
+    ship: { tier: 3, model: 'ship-medium', speed: 15, hull: 12, gunsPerSide: 1, work: 3, seats: 8, hold: 12, reload: 8, coolRate: 1 },
+    shipLarge: { tier: 4, model: 'ship-large', speed: 10, hull: 18, gunsPerSide: 1, work: 4, seats: 10, hold: 16, reload: 4, coolRate: 0.5 },
+  },
   shipLantern: {
     /** The ship's three lanterns (src/sim/shipLanterns.ts), all on the centre line, each a real Light3D (LIGHT_SLOTS_SHIP = 3 slots) with this radius (m) and brightness, and a glow billboard of glowSize m. `mounts`: bow = metres ahead of the model origin (negative = aft), deck = the height (m above the keel) of the deck the post stands on; from the ship-medium model: the bowsprit deck at z 4.4 is 3.0 m up, the main deck 2.1-2.3 m (z -1.6 is clear of both masts at z -4.0 and 0.67), the stern castle floor 3.5 m at z -5.0 (the hull runs z -5.3 .. 5.3). The flame is `post` m above the deck. fadeTime (s) is how long a switch or dusk takes to fade. */
     lightRadius: 32,
@@ -351,8 +358,8 @@ export const TUNING = {
   },
   /** Q473: lumber logs lying where a tree fell with no room for its timber (src/sim/logs.ts): a safety cap only (Pavel 2026-11-19: logs stay until picked up; 500 guards against a runaway save; the oldest is forgotten past it), the metres from the ship's middle at which one is picked up, and its drawn scale (Nature Kit log, 0.71 m long at 1). */
   logs: { max: 500, reach: 4, scale: 6 },
-  /** Q474 (src/sim/hold.ts): the ONE shared hold: how many units each vessel holds (`cap`; the dinghy none) and what a traveller / a load of timber takes (`size`). Travellers are also limited by the vessel's seats; coins and finds take no room. */
-  hold: { cap: { dinghy: 0, sailboat: 8, ship: 12 }, size: { traveller: 1, timber: 2 } },
+  /** Q474 (src/sim/hold.ts): the ONE shared hold: how many units each vessel holds (`cap.dinghy`: none; the ships' are `hold` in `tiers`) and what a traveller / a load of timber takes (`size`). Travellers are also limited by the vessel's seats; coins and finds take no room. */
+  hold: { cap: { dinghy: 0 }, size: { traveller: 1, timber: 2 } },
   islands: {
     /** Islands in the desert (Q215): fixed by the seed, always there. How many (inclusive range), plateau radius (m) and height (m). Not in the T panel (placement is deterministic from the seed). */
     countMin: 8,
@@ -747,8 +754,10 @@ export const TUNING = {
     trailSaveInterval: 30,
   },
   battle: {
-    /** Q376, the Standoff (src/sim/battle.ts; placeholder numbers): the player's ship. Hull points, orders (action points) per turn, morale, guns per side, sails (hit points each in `sailHp`), crew aboard. The pirates' own numbers are `fight` in src/sim/hulls.ts. */
-    player: { hull: 12, orders: 4, morale: 10, guns: 2, sails: 2, crew: 3 },
+    /** Q376, the Standoff (src/sim/battle.ts; placeholder numbers): the player's orders (action points) per turn and morale; the rest of the player's ship (hull, guns per side, crew, sails from its model) is its tier's row in `tiers` below (Q497). The pirates' own numbers are `fight` in src/sim/hulls.ts. */
+    playerOrders: 4, playerMorale: 10,
+    /** Q497, lost sails slow a ship: its top speed is x (1 - `sailSlow` x sails lost / sails), for pirates and the player alike (src/sim/battle.ts speedMul). */
+    sailSlow: 0.4,
     /** What an action costs in orders: Fire (one gun, once per turn each), Brace (-`braceCut` % to be hit until your next turn), Patch (+`patchHull` hull, once per turn), Hail (a surrender attempt). Yield and End turn are free. */
     cost: { fire: 2, brace: 1, patch: 2, hail: 1 },
     /** Base chance (%) to hit each part; the hull's damage (a crit does `critDamage`; `critChance` is the share of hull hits that crit), a sail's hit points and what one hit takes off it, a lost sail's added chance (% each) to be hit, Brace's cut (%), the clamp. */
@@ -789,6 +798,8 @@ export const TUNING = {
   pirates: {
     /** Q376 slice 2, the pirates (src/sim/pirates.ts; placeholder numbers): how many bands (one pirate ship each) a world has (at most one per trade route), how far (m) from a leg's ends they keep (the harbours), the pursuit guide distance (m). */
     bands: 3,
+    /** Q497: a patrolling pirate's pace (m/s), kept at the old 3.5-4 (it was 0.7 x the 5 / 5.5 m/s hull speed; the hulls' speeds are now 11-13 for the chase, so the patrol no longer follows them). */
+    patrolSpeed: 3.7,
     endMargin: 170,
     /** Pirates farther than this from the player step along their leg only (no props near them to steer round: the collision hash only holds what is near the player). */
     full: 600,
@@ -845,12 +856,12 @@ export const TUNING = {
     sink: 0.8,
     /** Wind drives the ship (sail polar). OFF for now (Pavel, 2026-11-10): the ship is a powered boat and the gear sets its speed. Wind code and tests stay for later. */
     windEnabled: false,
-    /** Powered mode: target speed (m/s) per gear 0..4 (gear 0 = engine idle: the ship slows to a stop at maxDecel). Kept just under vMax. */
+    /** Powered mode, GEAR input only (the scenes' scripts and the older tests; the throttle's top speed is the vessel's tier speed, `tiers` below, Q497): target speed (m/s) per gear 0..4 (gear 0 = engine idle: the ship slows to a stop at maxDecel). Kept just under vMax; `gearForSpeed` also uses it to turn a speed into handling. */
     motorSpeed: [0, 8.5, 14, 20, 28] as readonly number[],
     /** Hold-to-boost (Pavel, 2026-11-10): Triangle / L = ludicrous speed (the Cross / B afterburner was replaced by the time freeze, 2026-11-13), only while debug mode is held (L1 or `; rebound in the controls rework). Each overrides the gear's target speed, top speed and acceleration while held (any gear; the brake still cuts the engine). `boostDecel`: how fast the ship sheds speed above the normal top speed (vMax gear 4) after letting go. */
     ludicrous: { speed: 90, accel: 14 },
     boostDecel: 10,
-    /** Throttle (R2 / Up arrow; the gears are removed for now, 2026-11-10): the engine's acceleration toward the throttle's speed (m/s^2), and how fast the ship slows when the throttle is eased off (m/s^2, on top of the rolling drag; the brake, L2, is much stronger: `brakeDrag`). The throttle's top speed is the old gear 4 motor speed (`motorSpeed[4]`, 28 m/s). */
+    /** Throttle (R2 / Up arrow; the gears are removed for now, 2026-11-10): the engine's acceleration toward the throttle's speed (m/s^2), and how fast the ship slows when the throttle is eased off (m/s^2, on top of the rolling drag; the brake, L2, is much stronger: `brakeDrag`). The throttle's top speed is the vessel's tier speed (`tiers`, Q497: 17 / 15 / 10 m/s; it was the gear 4 motor speed, 28 m/s). */
     throttleAccel: 3,
     throttleCoastDecel: 2.5,
     /** Seconds a gear change takes, one at a time (further requests are ignored until it is done). */

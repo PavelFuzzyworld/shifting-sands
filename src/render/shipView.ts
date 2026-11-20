@@ -3,21 +3,20 @@
 // sail-b, flag-a/b/c), each baked into model space, so each part is turned about its own mast with a child transform.
 import type { EngineObject3D, GLTFObject } from 'littlejsengine'
 import { vec3 } from 'littlejsengine'
+import { MODEL_FOOTPRINTS } from '../sim/modelFootprints.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { flagAngle, sailBrace } from '../sim/sails.ts'
 
-/** Mast z (model space, bow = +Z) of each movable part, from the node translations in ship-medium.glb. */
-const PIVOT_Z: Record<string, number> = {
-  'sail-a': 0.6666, 'sail-b': -4.0073,
-  'flag-a': 2.9653, 'flag-b': 0.6802, 'flag-c': -4.0073,
-}
+/** Mast z (model space, bow = +Z) of each movable part of a ship model (ship-small / -medium / -large: Q497), from the node translations in the glb (src/sim/modelFootprints.ts). */
+const pivotsOf = (model: string): Record<string, number> => Object.fromEntries((MODEL_FOOTPRINTS[model]?.nodes ?? []).filter((n) => n.t && (n.name.startsWith('sail') || n.name.startsWith('flag'))).map((n) => [n.name, n.t![2]!]))
 
 export interface ShipRig {
   /** `ahead`/`side`: wind direction in the ship's frame (see sim/sails.ts); `dt` seconds; `time` seconds since start. */
   update(ahead: number, side: number, dt: number, time: number): void
 }
 
-export function makeShipRig(ship: GLTFObject): ShipRig {
+export function makeShipRig(ship: GLTFObject, model = 'ship-medium'): ShipRig {
+  const PIVOT_Z = pivotsOf(model)
   const parts = ship.model.parts.map((p, i) => ({ name: p.name, obj: ship.parts[i] as EngineObject3D, z: PIVOT_Z[p.name] }))
   const sails = parts.filter((p) => p.name.startsWith('sail') && p.z !== undefined)
   const flags = parts.filter((p) => p.name.startsWith('flag') && p.z !== undefined)

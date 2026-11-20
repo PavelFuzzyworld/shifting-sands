@@ -18,9 +18,9 @@ let flames: LanternMount[] = []
 const posTmp = vec3(), colTmp = new Color(1, 0.62, 0.28, 1) // scratch, reused every frame
 
 /** Call every frame (also while paused, with dt 0: the brightness then jumps to its target) with the ship's pose, the mode, the night factor and the frame time. Moves the posts and lights and fades the brightness. */
-export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: number, dt: number, small?: { bow: number; deck: number; light: number; post?: number }): void {
+export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: number, dt: number, small?: { bow: number; deck: number; light: number; post?: number }, shipMounts?: readonly { bow: number; deck: number }[]): void {
   const L = TUNING.shipLantern
-  const mounts: readonly { bow: number; deck: number; post?: number }[] = small ? [{ bow: small.bow, deck: small.deck, ...(small.post !== undefined ? { post: small.post } : {}) }] : L.mounts // (Q374 / Q403: the dinghy and the sailboat have one small lantern: TUNING.dinghy.lantern / TUNING.sailboat.lantern)
+  const mounts: readonly { bow: number; deck: number; post?: number }[] = small ? [{ bow: small.bow, deck: small.deck, ...(small.post !== undefined ? { post: small.post } : {}) }] : shipMounts ?? L.mounts // (Q374 / Q403: the dinghy and the sailboat have one small lantern: TUNING.dinghy.lantern / TUNING.sailboat.lantern)
   const share = small ? small.light : 1
   const target = targetLanternLevel(mode, night)
   level = dt > 0 && !snapNext ? stepLanternLevel(level, target, dt) : target // paused (dt 0) or just reset: no fade, so a menu change or a time scrub shows at once

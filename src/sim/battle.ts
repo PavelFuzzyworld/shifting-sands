@@ -8,6 +8,7 @@ import { HULLS, type HullKind } from './hulls.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { hashString, mulberry32 } from './rng.ts'
 import { TUNING } from './tuning.ts'
+import { isShipTier, isVessel, tierOf, type Vessel } from './vessel.ts'
 
 export type Side = 'player' | 'enemy'
 /** What a shot can aim at (slice 1): the hull (hits sink the ship), the sails (lost sails make the ship easier to hit), the guns (one is silenced), the crew (one goes overboard: fewer orders, lower morale). */
@@ -40,6 +41,8 @@ export interface BattleState {
   rolls: number
   /** The pirate's hull kind. */
   kind: HullKind
+  /** Q497: the player's vessel (an armed tier: shipSmall, ship or shipLarge): its tier row gives the player's hull, guns, sails (its model's) and crew. */
+  vessel: Vessel
   /** Whose turn it is, which turn (1 = the first round; it counts rounds, the player's turn starts each), the orders the side to move has left. */
   turn: Side
   turnNo: number
@@ -76,19 +79,25 @@ export const ordersOf = (ship: ShipState): number => Math.max(1, ship.ordersBase
 export const shotsReady = (ship: ShipState): number => Math.max(0, ship.guns - ship.fired)
 
 /** A new Standoff against a pirate ship of `kind` (a hull with role 'pirate'); the player's turn, nothing spent. `playerHull` = the hull the player brings (the persistent stat, slice 2; default: whole); `playerCrew` = the crew aboard (Q395: crew scattered by a lost fight are missing until found; default: all; none at all is allowed, the player still fights, with fewer Actions: ordersOf). */
-export function newBattle(seed: number, kind: HullKind, playerHull?: number, playerCrew?: number): BattleState {
+export function newBattle(seed: number, kind: HullKind, playerHull?: number, playerCrew?: number, vessel: Vessel = 'ship'): BattleState {
   const h = HULLS[kind]
   if (h.role !== 'pirate' || !h.fight) throw new Error(`newBattle: ${kind} is not a pirate hull`)
-  const P = T().player
+  if (!isShipTier(vessel)) throw new Error(`newBattle: ${vessel} cannot fight`)
+  const P = tierOf(vessel), K = T()
   const s: BattleState = {
-    seed, rolls: 0, kind, turn: 'player', turnNo: 1, orders: 0,
-    ships: { player: makeShip(P.hull, P.orders, P.morale, P.guns, P.sails, P.crew), enemy: makeShip(h.fight.hull, h.fight.orders, h.fight.morale, (h.guns?.length ?? 0) / 2, sailsOfModel(h.model), h.crew.length) },
+    seed, rolls: 0, kind, vessel, turn: 'player', turnNo: 1, orders: 0,
+    ships: { player: makeShip(P.hull, K.playerOrders, K.playerMorale, P.gunsPerSide, sailsOfModel(P.model), P.work), enemy: makeShip(h.fight.hull, h.fight.orders, h.fight.morale, (h.guns?.length ?? 0) / 2, sailsOfModel(h.model), h.crew.length) },
   }
   if (playerHull !== undefined) s.ships.player.hull = Math.max(1, Math.min(P.hull, Math.round(playerHull)))
-  if (playerCrew !== undefined) s.ships.player.crew = Math.max(0, Math.min(P.crew, Math.round(playerCrew)))
+  if (playerCrew !== undefined) s.ships.player.crew = Math.max(0, Math.min(P.work, Math.round(playerCrew)))
   s.orders = ordersOf(s.ships.player)
   return s
 }
+
+/** Q497: the share of its top speed a ship keeps with `lost` of its `sails` gone: 1 - sailSlow x lost / sails (TUNING.battle.sailSlow 0.4: one of two sails gone = 0.8, every sail gone = 0.6). For pirates and the player alike. */
+export const speedMul = (lost: number, sails: number): number => 1 - T().sailSlow * Math.max(0, Math.min(lost, sails)) / Math.max(1, sails)
+/** The number of sails a ship model has (its `sail-*` nodes, at least 1). */
+export const sailsOfHull = (model: string): number => sailsOfModel(model)
 
 /** The next number in [0, 1) of the fight's dice (deterministic from the seed and the count). */
 export function roll(s: BattleState): number { return mulberry32(hashString(`${s.seed}:${s.rolls++}`))() }
@@ -241,7 +250,7 @@ export function endPlayerTurn(s: BattleState): BattleEvent[] {
 
 /** The Standoff saved as text (slice 2 keeps it under shifting-sands:battle:v1:seed<N> at the player's turn). */
 export const encodeBattle = (s: BattleState): string =>
-  JSON.stringify({ v: 1, seed: s.seed, rolls: s.rolls, kind: s.kind, turn: s.turn === 'player' ? 0 : 1, turnNo: s.turnNo, orders: s.orders, over: s.over ? [s.over.winner === null ? 2 : s.over.winner === 'player' ? 0 : 1, ['sunk', 'yielded', 'drawn'].indexOf(s.over.how)] : 0, ships: [s.ships.player, s.ships.enemy].map((k) => [k.hull, k.hullMax, k.sailHp, k.guns, k.gunsMax, k.fired, k.crew, k.crewMax, k.morale, k.moraleMax, k.ordersBase, k.braced ? 1 : 0, k.patched ? 1 : 0]) })
+  JSON.stringify({ v: 1, seed: s.seed, rolls: s.rolls, kind: s.kind, vs: s.vessel, turn: s.turn === 'player' ? 0 : 1, turnNo: s.turnNo, orders: s.orders, over: s.over ? [s.over.winner === null ? 2 : s.over.winner === 'player' ? 0 : 1, ['sunk', 'yielded', 'drawn'].indexOf(s.over.how)] : 0, ships: [s.ships.player, s.ships.enemy].map((k) => [k.hull, k.hullMax, k.sailHp, k.guns, k.gunsMax, k.fired, k.crew, k.crewMax, k.morale, k.moraleMax, k.ordersBase, k.braced ? 1 : 0, k.patched ? 1 : 0]) })
 
 const isInt = (n: unknown, lo = 0, hi = 1e6): n is number => typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi
 /** Reads a saved Standoff; undefined for anything that is not exactly one (bad JSON, a wrong shape, a hull that is not a pirate, values out of range). */
@@ -262,7 +271,9 @@ export function decodeBattle(text: string | null | undefined): BattleState | und
       if (!Array.isArray(o.over) || !isInt(o.over[0], 0, 2) || !isInt(o.over[1], 0, 2)) return undefined
       over = { winner: o.over[0] === 2 ? null : o.over[0] === 0 ? 'player' : 'enemy', how: (['sunk', 'yielded', 'drawn'] as const)[o.over[1]]! }
     }
-    const s: BattleState = { seed: o.seed, rolls: o.rolls, kind: o.kind as HullKind, turn: o.turn === 0 ? 'player' : 'enemy', turnNo: o.turnNo, orders: o.orders, ships: { player: ships[0], enemy: ships[1] } }
+    const vessel = o.vs === undefined ? 'ship' : o.vs // (a save from before the tiers: the sand ship)
+    if (!isVessel(vessel) || !isShipTier(vessel)) return undefined
+    const s: BattleState = { seed: o.seed, rolls: o.rolls, kind: o.kind as HullKind, vessel, turn: o.turn === 0 ? 'player' : 'enemy', turnNo: o.turnNo, orders: o.orders, ships: { player: ships[0], enemy: ships[1] } }
     if (over) s.over = over
     return s
   } catch { return undefined }

@@ -4,6 +4,7 @@
 import type { BattleTextId } from '../content/battle.ts'
 import { battleText } from '../content/battle.ts'
 import { applyAction, endPlayerTurn, newBattle, otherSide, type Action, type BattleEvent, type BattleState, type Outcome, type Part, type Reason, type Side } from './battle.ts'
+import type { Vessel } from './vessel.ts'
 import { newBattleUi, normalizeUi, type BattleUi } from './battleUi.ts'
 import { newShow, showDone, stepShow, type Beat, type Show } from './battleShow.ts'
 import type { HullKind } from './hulls.ts'
@@ -33,8 +34,8 @@ export interface BattleRun {
 const clone = (s: BattleState): BattleState => structuredClone(s)
 
 /** A new Standoff against a pirate ship of `kind`; `from` = a saved or prepared state (the near-win / near-loss scenes). */
-export function newRun(seed: number, kind: HullKind, from?: BattleState, playerHull?: number, playerCrew?: number): BattleRun {
-  const s = from ?? newBattle(seed, kind, playerHull, playerCrew)
+export function newRun(seed: number, kind: HullKind, from?: BattleState, playerHull?: number, playerCrew?: number, vessel?: Vessel): BattleRun {
+  const s = from ?? newBattle(seed, kind, playerHull, playerCrew, vessel)
   const run: BattleRun = { s, shown: clone(s), ui: newBattleUi(), phase: s.over ? 'over' : 'aim', applied: 0, t: 0, line: '', ending: 'again' }
   normalizeUi(run.ui, s)
   return run

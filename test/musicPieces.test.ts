@@ -1,6 +1,6 @@
 // The Sound tab's piece list (Pavel, 2026-11-18): the playlist with pieces switched off, the saved off-set, the rows, Select all / Deselect all.
 import { describe, expect, it } from 'vitest'
-import { nextEnabledTrack } from '../src/audio/mix.ts'
+import { decodeMusicResume, encodeMusicResume, nextEnabledTrack } from '../src/audio/mix.ts'
 import { TRACKS } from '../src/content/about.ts'
 import { DEFAULT_SETTINGS, decodeSettings, encodeSettings } from '../src/settings.ts'
 import { MENU_TABS, layoutRows, maxTabRows, menuItems, newMenu, showPieces, stepMenu, trackItem, type MenuInput } from '../src/sim/pauseMenu.ts'
@@ -81,5 +81,20 @@ describe('toggling pieces', () => {
     expect(menuValue('musicAll', some, undefined, false)).toBe('Select all')
     expect(press('musicAll', some).musicOff).toEqual([])
     expect(press('musicAll', all).musicOff).toEqual([])
+  })
+})
+
+describe('music resumes after a reload (Q507)', () => {
+  const order = ['a', 'b', 'c']
+  it('round-trips the piece and position (tenths of a second)', () => {
+    expect(decodeMusicResume(encodeMusicResume('b', 83.456), order)).toEqual({ stem: 'b', t: 83.5 })
+  })
+  it('starts the playlist as usual for nothing, junk, another version, a piece no longer in the list, or one switched off', () => {
+    expect(decodeMusicResume(null, order)).toBeNull()
+    expect(decodeMusicResume('not json', order)).toBeNull()
+    expect(decodeMusicResume(JSON.stringify({ v: 2, stem: 'a', t: 1 }), order)).toBeNull()
+    expect(decodeMusicResume(JSON.stringify({ v: 1, stem: 'a', t: -1 }), order)).toBeNull()
+    expect(decodeMusicResume(encodeMusicResume('gone', 10), order)).toBeNull()
+    expect(decodeMusicResume(encodeMusicResume('c', 10), order, ['c'])).toBeNull()
   })
 })

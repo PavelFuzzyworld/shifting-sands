@@ -25,7 +25,7 @@ export interface DockProgress {
 
 export const newDockProgress = (): DockProgress => ({ built: [], perfect: false, tasks: [], timber: 0, visited: [] })
 /** Q474: the most loads of timber any vessel's hold can take (the save decoder's clamp; the hold itself, src/sim/hold.ts, decides what fits now). */
-export const MAX_TIMBER = Math.floor(Math.max(...Object.values(TUNING.hold.cap)) / TUNING.hold.size.timber)
+export const MAX_TIMBER = Math.floor(Math.max(...Object.values(TUNING.tiers).map((t) => t.hold)) / TUNING.hold.size.timber)
 
 /** Does this run keep free-sailing saves (the dock progression, the felled trees, the logs)? Never a test scene (it would write its blank in-memory state over the real save) and never Utopia (nothing of it is saved). */
 export const savesFreeSailing = (scene: boolean, utopia: boolean): boolean => !scene && !utopia

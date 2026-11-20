@@ -169,10 +169,10 @@ describe('throttle and brake (the gears are removed for now)', () => {
     for (let i = 0; i < seconds * 60; i++) stepShip(s, { steer: 0, gearDelta: 0, brake, boost, throttle: thr }, { dx: 0, dz: 0, speed: 0 }, 1, 1 / 60)
     return s
   }
-  it('maps the throttle to a target speed: full = the old gear 4 motor speed, half = half of it, none = coast to a stop', () => {
-    const top = TUNING.ship.motorSpeed[4]!
+  it('maps the throttle to a target speed: full = the ship tier speed (Q497: the medium ship, 15 m/s), half = half of it, none = coast to a stop', () => {
+    const top = TUNING.tiers.ship.speed
     expect(speedOf(run(1, 60))).toBeGreaterThan(top - 3)
-    expect(speedOf(run(1, 60))).toBeLessThanOrEqual(TUNING.ship.vMax[4]! + 0.01)
+    expect(speedOf(run(1, 60))).toBeLessThanOrEqual(top + 0.01)
     expect(speedOf(run(0.5, 60))).toBeGreaterThan(top / 2 - 4)
     expect(speedOf(run(0.5, 60))).toBeLessThan(top / 2 + 4)
     expect(speedOf(run(0, 5))).toBe(0)
@@ -182,7 +182,7 @@ describe('throttle and brake (the gears are removed for now)', () => {
     const v0 = speedOf(fast)
     const coast = run(0, 2, 0, 0, structuredClone(fast))
     expect(speedOf(coast)).toBeLessThan(v0 - 3) // decelerates
-    expect(speedOf(coast)).toBeGreaterThan(v0 * 0.7) // but gently
+    expect(speedOf(coast)).toBeGreaterThan(v0 * 0.5) // but gently (Q497: the top speed is 15 m/s now, so the same 2.5 m/s^2 coast-down is a bigger share of it than at 28)
     const braked = run(0, 2, 1, 0, structuredClone(fast))
     expect(speedOf(braked)).toBeLessThan(speedOf(coast) / 2)
     const half = run(0, 1, 0.5, 0, structuredClone(fast))

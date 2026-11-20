@@ -60,6 +60,10 @@ export const PLAYER_CREW: readonly CrewMember[] = [
   { index: 2, model: KNIGHT, bow: -4.7, side: -1.05, up: 3.5, yaw: 0, pose: 'idle', sword: true },
 ]
 
+/** Q497: the models of the player's crew by index: the three fixed crew, then the large ship's fourth (a deck hand). Scattered crew (src/sim/scatter.ts) and the names keep these looks on every ship. */
+export const LARGE_CREW_MODEL = CIVILIANS[6]!
+export const CREW_MODELS: readonly string[] = [...PLAYER_CREW.map((m) => m.model), LARGE_CREW_MODEL]
+
 /** The player in the dinghy (Q374): one rower, sitting where the row boat's hull table puts its crew (the helmsman's character, so the player looks the same in either vessel). */
 export const DINGHY_CREW: readonly CrewMember[] = HULLS.row.crew.slice(0, 1).map((c, index) => ({ index, model: CIVILIANS[2]!, bow: c.bow, side: c.side, up: c.up, yaw: c.yaw ?? 0, pose: c.pose }))
 

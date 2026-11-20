@@ -13,12 +13,12 @@ const seedWhere = (part: Part, hit: boolean, setup: (s: BattleState) => void = (
 }
 
 describe('a new Standoff', () => {
-  it('starts on the player\'s turn with the tuned stats: player 12 hull / 4 orders / 10 morale / 2 guns per side, medium pirate 10 / 4 / 8, small pirate fewer', () => {
+  it('starts on the player\'s turn with the tuned stats: player 12 hull / 4 orders / 10 morale / 1 gun per side (Q497: one gun spot per side), medium pirate 10 / 4 / 8, small pirate fewer', () => {
     const s = newBattle(1, 'pirateMedium')
     expect(s.turn).toBe('player'); expect(s.turnNo).toBe(1); expect(s.orders).toBe(4); expect(s.over).toBeUndefined()
-    expect(s.ships.player).toMatchObject({ hull: 12, hullMax: 12, morale: 10, gunsMax: 2, guns: 2, crew: 3, ordersBase: 4 })
+    expect(s.ships.player).toMatchObject({ hull: 12, hullMax: 12, morale: 10, gunsMax: 1, guns: 1, crew: 3, ordersBase: 4 })
     expect(s.ships.player.sailHp).toEqual([TUNING.battle.sailHp, TUNING.battle.sailHp])
-    expect(s.ships.enemy).toMatchObject({ hull: 10, morale: 8, gunsMax: 2, crew: 3, ordersBase: 4 })
+    expect(s.ships.enemy).toMatchObject({ hull: 10, morale: 8, gunsMax: 1, crew: 3, ordersBase: 4 })
     expect(s.ships.enemy.sailHp).toHaveLength(2)
     const sm = newBattle(1, 'pirateSmall')
     expect(sm.ships.enemy.gunsMax).toBe(1); expect(sm.ships.enemy.crew).toBe(2); expect(sm.ships.enemy.sailHp).toHaveLength(1); expect(sm.ships.enemy.hull).toBeLessThan(10)
@@ -27,7 +27,7 @@ describe('a new Standoff', () => {
     expect(() => newBattle(1, 'cargoA')).toThrow()
   })
   it('every number is in TUNING.battle and every word in the content file', () => {
-    expect(TUNING.battle.player).toMatchObject({ hull: 12, orders: 4, morale: 10, guns: 2 })
+    expect(TUNING.battle).toMatchObject({ playerOrders: 4, playerMorale: 10, sailSlow: 0.4 }); expect(TUNING.tiers.ship).toMatchObject({ hull: 12, gunsPerSide: 1, work: 3 }) // (the player's ship is its tier's row, Q497)
     expect(BATTLE_TEXT.title).toBe('Standoff'); expect(BATTLE_TEXT.sighting).toBe('Sighting'); expect(BATTLE_TEXT.orders).toBe('Actions'); expect(BATTLE_TEXT.yieldFree).toBe('Yield (free)') // (Q399)
     expect(battleText('chance', { part: BATTLE_TEXT.partSails, pct: 64 })).toBe('SAILS 64%')
   })
@@ -49,11 +49,12 @@ describe('turn order and orders', () => {
     expect(canAct(s, { kind: 'brace' }, 'enemy')).toEqual({ ok: false, reason: 'notYourTurn' })
     expect(s.rolls).toBe(0)
   })
-  it('Fire costs 2 orders and each gun fires once a turn: two shots on 4 orders, then no gun / no orders', () => {
+  it('Fire costs 2 orders and each gun fires once a turn: one gun = one shot a turn (Q497), then no gun; with 3 guns set up explicitly the orders run out first', () => {
     const s = newBattle(3, 'pirateMedium')
-    expect(fire(s, 'hull').ok).toBe(true); expect(s.orders).toBe(2); expect(shotsReady(s.ships.player)).toBe(1)
-    expect(fire(s, 'hull').ok).toBe(true); expect(s.orders).toBe(0)
+    expect(fire(s, 'hull').ok).toBe(true); expect(s.orders).toBe(2); expect(shotsReady(s.ships.player)).toBe(0)
     expect(fire(s, 'hull')).toMatchObject({ ok: false, reason: 'noGun', events: [] })
+    const u = newBattle(3, 'pirateMedium'); u.ships.player.guns = 2; u.ships.player.gunsMax = 2
+    expect(fire(u, 'hull').ok).toBe(true); expect(fire(u, 'hull').ok).toBe(true); expect(u.orders).toBe(0)
     const t = newBattle(3, 'pirateMedium'); t.ships.player.guns = 3 as number; t.ships.player.gunsMax = 3; t.orders = 3
     fire(t, 'hull'); expect(fire(t, 'hull')).toMatchObject({ ok: false, reason: 'noOrders' })
   })
@@ -117,7 +118,7 @@ describe('the parts and the chances', () => {
   })
   it('a gun hit silences one gun; a crew hit sends one overboard (-2 morale) and every 2 lost crew take an order off the next turn', () => {
     const g = newBattle(seedWhere('gun', true), 'pirateMedium')
-    expect(shots(fire(g, 'gun').events)[0]).toMatchObject({ hit: true, effect: 'gunSilenced' }); expect(g.ships.enemy.guns).toBe(1)
+    expect(shots(fire(g, 'gun').events)[0]).toMatchObject({ hit: true, effect: 'gunSilenced' }); expect(g.ships.enemy.guns).toBe(0) // (one gun a side: the only one)
     const c = newBattle(seedWhere('crew', true), 'pirateMedium')
     expect(shots(fire(c, 'crew').events)[0]).toMatchObject({ hit: true, effect: 'crewOverboard' }); expect(c.ships.enemy.crew).toBe(2); expect(c.ships.enemy.morale).toBe(6)
     expect(ordersOf(c.ships.enemy)).toBe(4); c.ships.enemy.crew = 1; expect(ordersOf(c.ships.enemy)).toBe(3); c.ships.enemy.crew = 0; expect(ordersOf(c.ships.enemy)).toBe(3)
@@ -172,7 +173,7 @@ describe('Brace, Hail, Yield', () => {
   })
   it('the pirates yield when their morale is gone (and not before), and brace when the hull is half gone', () => {
     const s = newBattle(1, 'pirateMedium'); s.turn = 'enemy'; s.orders = 4
-    expect(enemyPlan(s).every((a) => a.kind === 'fire')).toBe(true); expect(enemyPlan(s)).toHaveLength(2)
+    expect(enemyPlan(s).every((a) => a.kind === 'fire')).toBe(true); expect(enemyPlan(s)).toHaveLength(1) // (one gun, one shot)
     s.ships.enemy.hull = 5; expect(enemyPlan(s)[0]).toEqual({ kind: 'brace' })
     s.ships.enemy.morale = 2; expect(enemyPlan(s)).toEqual([{ kind: 'yield' }])
     const t = newBattle(1, 'pirateMedium'); t.turn = 'enemy'; t.ships.enemy.hull = 2; t.ships.enemy.morale = 8

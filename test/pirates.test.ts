@@ -37,8 +37,8 @@ describe('the pirates: spawn', () => {
     expect(JSON.stringify(spawnPirates(2, w2.routes).ships.map((p) => [p.route, p.along]))).not.toBe(JSON.stringify(spawnPirates(1, w.routes).ships.map((p) => [p.route, p.along])))
     expect(spawnPirates(1, []).ships).toEqual([])
   })
-  it('pirates are slower than the sand ship at its lowest throttle step, so a fight can always be avoided', () => {
-    for (const k of ['pirateSmall', 'pirateMedium'] as const) expect(HULLS[k].speed).toBeLessThan(TUNING.ship.motorSpeed[1]!)
+  it('Q497: the pirates are slower than the small and the medium ships (17 / 15 m/s), so a fight can always be avoided by sailing away (test/tiers.test.ts has the whole set)', () => {
+    for (const k of ['pirateSmall', 'pirateMedium'] as const) expect(HULLS[k].speed).toBeLessThan(TUNING.tiers.ship.speed)
   })
 })
 

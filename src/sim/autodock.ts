@@ -4,7 +4,7 @@
 // path), then drives straight on to the stop. Undocking drives straight on `leadOut` m and hands control back. Every path is checked against the static colliders before it starts
 // (`pathClear`); other ships are handled at run time by yielding (`yieldBlocked`).
 // All headings are the game's psi (forward = (-sin psi, -cos psi)).
-import { buried, nearby, type ColliderHash } from './collision.ts'
+import { buried, nearby, playerShipOffs, type ColliderHash } from './collision.ts'
 import { dubinsAll, dubinsPose, psiOf, thetaOf, type DubinsPath } from './dubins.ts'
 import { HULLS } from './hulls.ts'
 import { heightAt } from './terrain.ts'
@@ -73,8 +73,8 @@ export type PlanFail = 'blocked' | 'tooLong'
 
 /** The centres of the three hull circles of a ship at `p`. */
 export function hullAt(p: Pose): [number, number][] {
-  const [fx, fz] = forward(p.heading), sp = TUNING.collision.hullSpacing
-  return [sp, 0, -sp].map((o): [number, number] => [p.x + fx * o, p.z + fz * o])
+  const [fx, fz] = forward(p.heading)
+  return playerShipOffs().map((o): [number, number] => [p.x + fx * o, p.z + fz * o])
 }
 
 /** Is the hull at `p` clear of the world's rim and of every static collider (the body of `pathClear`'s loop; ships are ignored, palms are solid, buried rocks do not count)? */

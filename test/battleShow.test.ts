@@ -46,10 +46,10 @@ describe('part anchors', () => {
     for (const p of PARTS) { expect(b[p].x - a[p].x).toBeCloseTo(50, 9); expect(b[p].y).toBeCloseTo(a[p].y, 9) }
     expect(a.hull).toEqual(shipPoint(pose(), 0, 2, 1.2))
   })
-  it('the muzzles: one per gun on the facing side (2 on the medium, 1 on the small, 2 on the player\'s ship), none on the far side', () => {
-    expect(gunAnchors(pose(), 'pirateMedium', 1)).toHaveLength(2); expect(gunAnchors(pose(), 'pirateMedium', -1)).toHaveLength(2)
+  it('the muzzles: one per gun on the facing side (Q497: one gun spot per side on every ship), none on the far side', () => {
+    expect(gunAnchors(pose(), 'pirateMedium', 1)).toHaveLength(1); expect(gunAnchors(pose(), 'pirateMedium', -1)).toHaveLength(1)
     expect(gunAnchors(pose(), 'pirateSmall', 1)).toHaveLength(1)
-    expect(gunAnchors(pose(), 'player', 1)).toHaveLength(2)
+    expect(gunAnchors(pose(), 'player', 1)).toHaveLength(1)
     expect(gunAnchors(pose(), 'player', 1).map((g) => g.x)).not.toEqual(gunAnchors(pose(), 'player', -1).map((g) => g.x))
   })
 })
