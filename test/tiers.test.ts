@@ -70,8 +70,8 @@ describe('the tier table (TUNING.tiers)', () => {
 
 describe('the vessel ids', () => {
   it('an old save with "ship" decodes (T3 keeps the id); the new ids round-trip; junk is rejected', () => {
-    expect(decodeVessel('[1,"ship"]')).toBe('ship')
-    for (const v of VESSELS) expect(decodeVessel(encodeVessel(v))).toBe(v)
+    expect(decodeVessel('[1,"ship"]')).toEqual({ v: 'ship', picked: false })
+    for (const v of VESSELS) expect(decodeVessel(encodeVessel(v))).toEqual({ v, picked: true })
     expect(decodeVessel('[1,"shipHuge"]')).toBeUndefined()
   })
   it('?vessel= accepts shipSmall and shipLarge', () => {

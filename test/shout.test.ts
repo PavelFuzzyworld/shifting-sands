@@ -37,9 +37,9 @@ describe('the shout offer', () => {
 describe('the shout dial and the timber ask (Q471 / Q472)', () => {
   const base: VillageInfo = { name: 'X', slot: -1, slots: 0, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0 }
   const t = (aboard: number, asked: boolean) => ({ aboard, asked })
-  it('shout: the top screen is Mayor (up) and Sail on (down); the Mayor asks for timber (greyed "waiting" once asked) and tells the news', () => {
-    expect(screenChoices('top', { ...base, shout: true, timber: t(0, false) }).map((c) => [c.id, c.dir, c.enabled])).toEqual([['mayor', 'up', true], ['undock', 'down', true]])
-    expect(screenChoices('mayor', { ...base, shout: true, timber: t(0, false) }).map((c) => [c.id, c.dir, c.enabled])).toEqual([['task', 'up', true], ['news', 'left', true], ['back', 'down', true]])
+  it('shout: the top screen is Mayor (up) only (Circle sails on); the Mayor asks for timber (greyed "waiting" once asked) and tells the news', () => {
+    expect(screenChoices('top', { ...base, shout: true, timber: t(0, false) }).map((c) => [c.id, c.dir, c.enabled])).toEqual([['mayor', 'up', true]]) // (2026-11-20: Circle sails on)
+    expect(screenChoices('mayor', { ...base, shout: true, timber: t(0, false) }).map((c) => [c.id, c.dir, c.enabled])).toEqual([['task', 'up', true], ['news', 'left', true]])
     expect(screenChoices('mayor', { ...base, shout: true, timber: t(0, true) }).find((c) => c.id === 'task')).toMatchObject({ enabled: false, note: 'waiting' })
     expect(statusLines({ ...base, shout: true, timber: t(1, true) }).length).toBeGreaterThan(0)
   })
@@ -51,6 +51,6 @@ describe('the shout dial and the timber ask (Q471 / Q472)', () => {
     expect(ask(false)).toEqual([['task', true]])
     expect(ask(true)).toEqual([['task', false]])
     expect(ask(false, false)).toEqual([])
-    expect(screenChoices('mayor', { ...base, slot: 0, slots: 1, timber: t(0, false) }).map((r) => r.id)).toEqual(['news', 'back'])
+    expect(screenChoices('mayor', { ...base, slot: 0, slots: 1, timber: t(0, false) }).map((r) => r.id)).toEqual(['news'])
   })
 })

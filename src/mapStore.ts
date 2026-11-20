@@ -20,7 +20,7 @@ import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './si
 import { TUNING } from './sim/tuning.ts'
 import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './sim/logos.ts'
 import { decodeStory, encodeStory, storyKey, type StoryFlags } from './sim/story.ts'
-import { decodeVessel, encodeVessel, vesselKey, type Vessel } from './sim/vessel.ts'
+import { decodeVessel, encodeVessel, vesselKey, type SavedVessel, type Vessel } from './sim/vessel.ts'
 import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
 import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
@@ -474,8 +474,8 @@ export function clearPlayerLogo(seed: number): boolean {
   }
 }
 
-/** The vessel the player sails in a world seed (Q475: the sailboat; older saves the dinghy or the sand ship), or undefined when none was saved (the caller then decides by `startVessel`). */
-export function loadVessel(seed: number): Vessel | undefined {
+/** The vessel the player sails in a world seed (Q505: the tier picked at a dock, `picked`; format-1 saves: the sailboat, the dinghy or the sand ship), or undefined when none was saved (the caller then decides by `startVessel`). */
+export function loadVessel(seed: number): SavedVessel | undefined {
   try {
     return decodeVessel(localStorage.getItem(vesselKey(seed)))
   } catch {

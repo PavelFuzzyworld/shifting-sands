@@ -1,5 +1,6 @@
 // PLACEHOLDER TEXT (Q304): the player's vessel (Q374 / Q403): the sailboat every game sails (the mayor gives it in the intro, src/content/talk.ts) and the dinghy's one note. Pavel rewrites ALL of this before launch; keep the ids, change the words.
 export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'holdFull' | 'tookAboard' | 'tookAboardMany' | 'steppedOff' | 'steppedOffMany'
+  | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsDone' | 'shipsCurrent' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsSeats' | 'letGo' | 'letGoMany'
 
 export const VESSEL_TEXT: Record<VesselTextId, string> = {
   tooSmallBoard: 'Your dinghy is too small to take anyone aboard',
@@ -11,8 +12,26 @@ export const VESSEL_TEXT: Record<VesselTextId, string> = {
   tookAboardMany: '{n} travellers are aboard again',
   steppedOff: '{name} stepped off at {village}',
   steppedOffMany: '{n} travellers stepped off at {village}',
+  // Q505: the Harbour master's ship switch, free at every dock for now (real prices come with Q498, dock limits with Q506)
+  shipsRow: 'Ships',
+  shipsTitle: 'Limited time only, 100% off',
+  shipsDeal: 'Every ship is free: try them all',
+  shipsYours: 'You sail: {name}',
+  shipsAboard: 'Aboard: {n} travellers, hold {used} / {cap}',
+  shipsRule: 'Switch up or down at any dock',
+  shipsDone: 'Done',
+  shipsCurrent: 'your ship',
+  shipsNote: '{speed} m/s, hold {cap}',
+  shipsNoteGuns: '{speed} m/s, hold {cap}, guns',
+  shipsHold: 'Hold too full: {used} / {cap}',
+  shipsSeats: 'Too many travellers: {n} / {cap} seats',
+  letGo: 'Your hand heads home to {village}',
+  letGoMany: '{n} hands head home',
 }
 
+/** Q505: the ship names on the Ships screen, T1 first. */
+export const TIER_NAMES: Record<'sailboat' | 'shipSmall' | 'ship' | 'shipLarge', string> = { sailboat: 'Sailboat', shipSmall: 'Small ship', ship: 'Medium ship', shipLarge: 'Large ship' }
+
 /** The text of `id` with `{n}`, `{name}` and `{village}` filled. */
-export const vesselText = (id: VesselTextId, v: { n?: number; name?: string; village?: string } = {}): string =>
-  VESSEL_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{name}', v.name ?? 'A traveller').replace('{village}', v.village ?? 'a village')
+export const vesselText = (id: VesselTextId, v: { n?: number; name?: string; village?: string; used?: number; cap?: number; speed?: number; seats?: number } = {}): string =>
+  VESSEL_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{name}', v.name ?? 'A traveller').replace('{village}', v.village ?? 'a village').replace('{used}', String(v.used ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{speed}', String(v.speed ?? 0)).replace('{seats}', String(v.seats ?? 0))

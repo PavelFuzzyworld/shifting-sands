@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Free ships, "Limited time only, 100% off" (Q505, Pavel 2026-11-20): at any dock the Harbour master's Ships list offers all four ships (sailboat, small, medium, large) for free; switch up or down. A ship too small for what is aboard is greyed with the reason ("Too many travellers: 6 / 4 seats", "Hold too full: 11 / 8"). The new ship arrives fully repaired with your sail logo and is kept after a reload. While you sail the large ship a large pirate band roams; it leaves (out of sight) when you take a smaller ship.
+
+- Village dial (Pavel, 2026-11-20): every direction is an action now; Circle (Backspace; on touch the round Sail / Back / Done button in the top row) backs up a level and sets sail on the top screen, so the dial no longer has Back or Set sail choices. The travellers waiting at a village are taken aboard at the Inn (they wait at the bar). On the sail logo list Circle is Done at once.
+
 - "Lumber" everywhere the player reads it (quests, the mayor, the ship's book, toasts, battles, finds, the event log, the controls panel); "timber" is gone from the game's words (Q494, Pavel 2026-11-20). The ship's book status says "Lumber aboard: n", with "(hold full)" when full, no more "n of cap". Code names keep `timber`.
 
 - Lumber: taking timber aboard (a felled tree or a picked-up log) now says "+1 lumber (4)": what you got, then the new count; "+1 lumber (4, hold full)" when the hold is full (Q492, Pavel 2026-11-20: "4 of 4" looked like a fixed maximum).

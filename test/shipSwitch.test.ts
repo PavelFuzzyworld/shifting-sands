@@ -1,0 +1,95 @@
+// Q505 "Limited time only, 100% off": every tier free at every dock; a ship too small is greyed with the reason; hires without a working spot are let go; the large pirate band follows a T4.
+import { describe, expect, it } from 'vitest'
+import { dockTiers, hiresAfterSwitch, shipOffers, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
+import { shipRows, shipRowId, tierOfRow, villageRows, statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { LARGE_BAND_ID, decodePirates, pirateAt, encodePirates, spawnPirates, syncLargeBand } from '../src/sim/pirates.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+import type { Route } from '../src/sim/routes.ts'
+
+const empty = { travellers: 0, timber: 0 }
+
+describe('Q505 ship switching', () => {
+  it('every dock offers all four tiers, T1 first', () => {
+    expect(dockTiers()).toEqual(['sailboat', 'shipSmall', 'ship', 'shipLarge'])
+    expect(TIER_ORDER.map((v) => TUNING.tiers[v].tier)).toEqual([1, 2, 3, 4])
+  })
+  it('the ship sailed now cannot be taken again; any other fits an empty hold, up or down', () => {
+    expect(switchBlock('ship', 'ship', empty)).toEqual({ why: 'current' })
+    for (const to of TIER_ORDER) if (to !== 'ship') expect(switchBlock('ship', to, empty)).toBeUndefined()
+  })
+  it('too many travellers for the seats: greyed with "n / seats"; seats are checked before the hold', () => {
+    const seats = TUNING.tiers.sailboat.seats
+    expect(switchBlock('shipLarge', 'sailboat', { travellers: seats + 2, timber: 0 })).toEqual({ why: 'seats', n: seats + 2, cap: seats })
+  })
+  it('a hold too full: greyed with "used / cap" in hold units', () => {
+    const cap = TUNING.tiers.sailboat.hold, loads = Math.ceil((cap + 1) / TUNING.hold.size.timber)
+    expect(switchBlock('shipLarge', 'sailboat', { travellers: 0, timber: loads })).toEqual({ why: 'hold', n: loads * TUNING.hold.size.timber, cap })
+    expect(switchBlock('shipLarge', 'shipLarge', { travellers: 0, timber: loads })?.why).toBe('current')
+  })
+  it('the rows: T-number and name, a note with the numbers or the reason (also on a greyed row), then Done', () => {
+    const rows = shipRows({ current: 'sailboat', offers: shipOffers('sailboat', { travellers: 0, timber: 5 }), travellers: 0, used: 10, cap: 8, editing: true })
+    expect(rows.map((r) => r.id)).toEqual(['shipT1', 'shipT2', 'shipT3', 'shipT4', 'shipsDone'])
+    expect(rows[0]).toMatchObject({ label: 'T1 Sailboat', enabled: false, note: 'your ship' })
+    expect(rows[1]).toMatchObject({ enabled: true }); expect(rows[1]!.note).toContain('guns')
+    expect(shipRows({ current: 'shipLarge', offers: shipOffers('shipLarge', { travellers: 0, timber: 6 }), travellers: 0, used: 12, cap: 16, editing: true })[0]).toMatchObject({ enabled: false, note: `Hold too full: 12 / ${TUNING.tiers.sailboat.hold}` })
+    expect(shipRows({ current: 'shipLarge', offers: shipOffers('shipLarge', { travellers: 6, timber: 0 }), travellers: 6, used: 6, cap: 16, editing: true })[0]).toMatchObject({ enabled: false, note: `Too many travellers: 6 / ${TUNING.tiers.sailboat.seats} seats` })
+    for (const v of TIER_ORDER) expect(tierOfRow(shipRowId(v))).toBe(v)
+    expect(tierOfRow('shipsDone')).toBeUndefined()
+  })
+  it('the village screen shows the Ships list while it is open, with the deal on the status block', () => {
+    const base: VillageInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, ships: { current: 'ship', offers: shipOffers('ship', empty), travellers: 0, used: 0, cap: 12, editing: true } }
+    expect(villageRows(base).at(-1)!.id).toBe('shipsDone')
+    expect(statusLines(base)[1]).toBe('You sail: Medium ship')
+    expect(villageRows({ ...base, ships: { ...base.ships!, editing: false } })).toEqual([])
+  })
+  it('hires without a working spot are let go, the newest first (the captain takes a spot)', () => {
+    const h = ['a', 'b', 'c']
+    expect(hiresAfterSwitch(h, 'shipLarge')).toEqual({ keep: ['a', 'b', 'c'], letGo: [] })
+    expect(hiresAfterSwitch(h, 'ship')).toEqual({ keep: ['a', 'b'], letGo: ['c'] })
+    expect(hiresAfterSwitch(h, 'sailboat')).toEqual({ keep: ['a'], letGo: ['b', 'c'] })
+  })
+})
+
+describe('Q505 the large pirate band follows a T4', () => {
+  // two long straight trade routes far apart (a Leg: points x / z with the running length s)
+  const n = 101, mk = (index: number, x0: number) => ({ index, kind: 'trade', out: { x: Array(n).fill(x0), z: Array.from({ length: n }, (_, i) => i * 10), s: Array.from({ length: n }, (_, i) => i * 10), length: 1000 } }) as unknown as Route
+  const routes = [mk(0, 0), mk(1, 3000)]
+  it('only while sailing a T4', () => {
+    expect(wantsLargeBand('shipLarge')).toBe(true)
+    for (const v of ['sailboat', 'shipSmall', 'ship', 'dinghy']) expect(wantsLargeBand(v)).toBe(false)
+  })
+  it('appears out of sight, leaves only once unseen for seenFade s, never in a Standoff', () => {
+    const real = spawnPirates(7, [])
+    expect(real.ships).toEqual([])
+    const st = { ships: [], warned: [], tick: 0 } as ReturnType<typeof spawnPirates>
+    const player = { x: 0, z: 500 } // (on route 0's middle: the band must go to route 1)
+    expect(syncLargeBand(st, 7, routes, true, player)).toBe('added')
+    const p = st.ships[0]!
+    expect(p).toMatchObject({ id: LARGE_BAND_ID, hull: 'pirateLarge', route: 1 })
+    expect(Math.hypot(p.x - player.x, p.z - player.z)).toBeGreaterThan(TUNING.pirates.sight * 1.5)
+    expect(syncLargeBand(st, 7, routes, true, player)).toBeUndefined() // (one at a time)
+    expect(decodePirates(encodePirates(st), routes, 5000)!.ships[0]).toMatchObject({ id: LARGE_BAND_ID, hull: 'pirateLarge', route: 1 }) // (the save keeps it)
+    p.seenT = 0
+    expect(syncLargeBand(st, 7, routes, false, player)).toBeUndefined() // (in sight: it gives up the hunt, keeps away)
+    expect(p.state).toBe('fled')
+    p.state = 'engage'; p.seenT = Infinity
+    expect(syncLargeBand(st, 7, routes, false, player)).toBeUndefined() // (never in a Standoff)
+    p.state = 'fled'; p.seenT = TUNING.pirates.seenFade
+    st.tick = 0
+    expect(syncLargeBand(st, 7, routes, false, player)).toBeUndefined() // (just loaded: the sight checks have not run yet, it may be in plain view)
+    st.tick = TUNING.pirates.sightEvery + 1
+    expect(syncLargeBand(st, 7, routes, false, player)).toBe('removed')
+    expect(st.ships).toEqual([])
+  })
+  it('waits when every route\'s patrol point is within reach of the player; prefers a route no other band patrols', () => {
+    const st = { ships: [], warned: [], tick: 0 } as ReturnType<typeof spawnPirates>
+    expect(syncLargeBand(st, 7, routes, true, { x: 1500, z: 500 }, 5000)).toBeUndefined()
+    expect(st.ships).toEqual([])
+    const st2 = { ships: [pirateAt(0, routes, 1, 500, 'pirateSmall')], warned: [], tick: 0 } as ReturnType<typeof spawnPirates> // (a regular band on route 1)
+    expect(syncLargeBand(st2, 7, routes, true, { x: 9000, z: 9000 })).toBe('added')
+    expect(st2.ships.find((q) => q.hull === 'pirateLarge')!.route).toBe(0)
+    const st3 = { ships: [pirateAt(0, routes, 0, 500, 'pirateSmall')], warned: [], tick: 0 } as ReturnType<typeof spawnPirates> // (and the other way round: whatever the shuffle)
+    syncLargeBand(st3, 7, routes, true, { x: 9000, z: 9000 })
+    expect(st3.ships.find((q) => q.hull === 'pirateLarge')!.route).toBe(1)
+  })
+})

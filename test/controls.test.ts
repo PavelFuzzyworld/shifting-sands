@@ -330,6 +330,7 @@ describe('Esc (Pavel, 2026-11-15)', () => {
     expect(decide(frame({ paused: true, pressed: ['pause'] }))).toMatchObject({ menu: { back: true, escape: false } })
     expect(decide(frame({ map: true, pressed: ['escape'] }))).toMatchObject({ mode: 'map', closeMap: true })
     expect(decide(frame({ dock: 'menu', pressed: ['escape'] }))).toMatchObject({ mode: 'dock', togglePause: false, dockMenu: { back: true } })
+    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] }))).toMatchObject({ mode: 'dock', dockMenu: { back: true, circleBack: true } }) // (2026-11-20: the touch Back / Sail button is Circle: back a level, set sail on top)
   })
   it('the report panel owns it (it closes itself)', () => {
     expect(decide(frame({ report: true, pressed: ['escape'] }))).toMatchObject({ mode: 'report', togglePause: false, closeMap: false })

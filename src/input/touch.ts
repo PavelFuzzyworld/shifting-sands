@@ -22,7 +22,7 @@ import { hudLayout } from '../sim/hudLayout.ts'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'skip'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'skip' | 'dockBack'
 /** The top-right buttons, rightmost first. */
 export const TOP_ROW: readonly ButtonId[] = ['map', 'quests', 'resetCamera', 'lanterns', 'help']
 
@@ -147,20 +147,22 @@ export interface TouchState {
   interactOn: boolean
   /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else). The game sets it every frame. */
   skipOn: boolean
+  /** The village screen's Back / Sail / Done button (Circle, 2026-11-20) is shown: only while it does something (the dial or a list up; not the train menu or a landing). */
+  dockBackOn: boolean
   /** What the interact button says (the game sets it every frame): ABOARD (take a traveller), DOCK (hold to dock) or HOME (bring one home). */
   interactLabel: string
   /** 0..1: how far the dock hold has come (the game sets it every frame); the overlay draws a ring round the button. */
   holdProgress: number
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, skipOn: true, interactLabel: 'ABOARD', holdProgress: 0 })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, skipOn: true, dockBackOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', skip: 'skip' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', skip: 'skip', dockBack: 'mapClose' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
-  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['help', l.buttons.help]]
+  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ...(s.dockBackOn ? [['dockBack', l.buttons.resetCamera] as [ButtonId, Rect]] : []), ['help', l.buttons.help]] // (2026-11-20: the dial has no Back / Set sail choice: this button is Circle (it sends the map's close, which the dock reads as Circle))
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
   if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint], ['legend', l.legend]]

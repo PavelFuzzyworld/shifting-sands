@@ -105,6 +105,36 @@ export function spawnPirates(seed: number, routes: readonly Route[]): Pirates {
   return { ships, warned: [], tick: 0 }
 }
 
+/** Q505: the id of the large band (pirateLarge). Above any spawned band's index (bands are 0 .. TUNING.pirates.bands - 1), so its dice never collide with theirs. */
+export const LARGE_BAND_ID = 1000
+/**
+ * Q505 (Pavel, 2026-11-20): a large pirate band is out only while the player sails a T4 (`want`). Called every pirate step. With `want` and no large band: one is placed on a usable trade route's
+ * patrol, at a point beyond `clear` m from the player (it never appears in sight; when no route has such a point it waits for the next call). Without `want`: a large band leaves, but only while
+ * nobody has seen it for `seenFade` s (its minimap mark is gone too; Infinity = never seen since the load) and it is not in a Standoff; until then it gives up the hunt and keeps away (state 'fled'). A wreck of it goes the same way. Returns what changed.
+ */
+export function syncLargeBand(st: Pirates, seed: number, routes: readonly Route[], want: boolean, player: { x: number; z: number }, clear = T().sight * 1.5): 'added' | 'removed' | undefined {
+  const i = st.ships.findIndex((p) => p.hull === 'pirateLarge')
+  if (want) {
+    if (i >= 0) return undefined
+    const K = T(), rng = stream(seed, 'pirate:large'), usable = routes.filter((r) => r.kind === 'trade' && r.out.length > 2 * K.endMargin + 80)
+    for (let k = usable.length - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); [usable[k], usable[j]] = [usable[j]!, usable[k]!] }
+    const taken = new Set(st.ships.map((q) => q.route)) // (a route another band patrols comes last: two hulls must not start on top of each other)
+    for (const r of [...usable.filter((u) => !taken.has(u.index)), ...usable.filter((u) => taken.has(u.index))]) {
+      const leg = r.out, along = K.endMargin + (leg.length - 2 * K.endMargin) * 0.5, [x, z] = pointAt(leg, along)
+      if (Math.hypot(x - player.x, z - player.z) <= clear) continue
+      st.ships.push(blank(LARGE_BAND_ID, 'pirateLarge', r.index, rng() < 0.5 ? 1 : -1, along, leg))
+      return 'added'
+    }
+    return undefined
+  }
+  if (i < 0) return undefined
+  const p = st.ships[i]!
+  if (p.state === 'engage') return undefined
+  if (p.seenT >= T().seenFade && st.tick > T().sightEvery) { st.ships.splice(i, 1); return 'removed' } // (after a load every seenT is Infinity until the first sight checks have run: wait for them, like the vanish rule) // (sight is checked every few ticks: a small seenT may still be a ship in view)
+  if (p.state === 'patrol' || p.state === 'stalk') { p.state = 'fled'; p.timer = T().fled; p.hold = T().holdOff }
+  return undefined
+}
+
 /** A pirate of a test scene: on route `route` at `along` m, going `dir`, in `state`, with the hull `hull`. */
 export function pirateAt(id: number, routes: readonly Route[], route: number, along: number, hull: PirateHull, state: PirateState = 'patrol', dir: 1 | -1 = 1): Pirate {
   const p = blank(id, hull, route, dir, along, routes[route]!.out)

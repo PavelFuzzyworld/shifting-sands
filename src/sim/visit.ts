@@ -3,9 +3,10 @@
 //   1. The welcome conversation (src/sim/talks.ts welcomeTalk).
 //   2. The ONE-OFF EVENTS, run by themselves as conversations before the dial: travellers of this village aboard are brought home (they walk ashore, then a reward conversation with the coins
 //      actually earned); timber asked for and aboard is handed over (the dock-build scene, then a reward conversation). `visitEvents` says which apply; the game checks each again when its turn comes.
-//   3. The DIAL (src/sim/dial.ts): the top screen has the village's categories on the four D-pad directions; a category opens its own dial with up to three choices. `screenChoices` builds them.
-//      Top: Mayor up, Harbour master left, Inn right, Set sail down. Mayor: ask for timber for a new dock (up), news of the village (left). Harbour master: repair the hull (up), sail logo (left),
-//      take waiting travellers aboard (right). Inn: sleep (up). Inside a category DOWN is Back (as Set sail is down on the top screen). The shout form (no dock): Mayor up, Sail on down; its Mayor asks for timber.
+//   3. The DIAL (src/sim/dial.ts): every screen has up to FOUR choices, one per D-pad direction, all of them actions (Pavel, 2026-11-20): CIRCLE (Backspace, the touch Back button) backs up a level,
+//      and on the top screen it sets sail (the only Set sail: no Set sail choice on the dial). `screenChoices` builds them.
+//      Top: Mayor up, Harbour master left, Inn right. Mayor: ask for timber for a new dock (up), news of the village (left). Harbour master: repair the hull (up), sail logo (left),
+//      ships (right, Q505: switch to any tier, 100% off). Inn: sleep (up), take waiting travellers aboard (right: the travellers wait at the bar). The shout form (no dock): Mayor up (asks for timber); Circle sails on.
 import { battleText } from '../content/battle.ts'
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
@@ -60,21 +61,18 @@ export const visitEvents = (f: VisitFacts): VisitEvent[] => (['land', 'deliver']
 
 const choice = (id: VillageRowId, label: string, dir: DialChoice['dir'], enabled = true, note?: string): DialChoice & { id: VillageRowId } => ({ id, label, dir, enabled, ...(note !== undefined ? { note } : {}) })
 
-/** The choices of one screen of the dial (at most four, one per direction). A category with nothing enabled is shown greyed in its place, with the note of its first choice (or a note that it is empty). Inside a category the DOWN direction is always Back (like Set sail on the top screen: touch has no Circle key, and every input reaches a direction). */
-export function screenChoices(screen: Screen, i: VillageInfo): (DialChoice & { id: VillageRowId })[] {
-  const own = categoryChoices(screen, i)
-  return screen === 'top' ? own : [...own, choice('back', villageText('back'), 'down')]
-}
-/** What a screen offers WITHOUT the Back choice (`screenChoices` adds it): the top's four categories, or a category's own choices. A category with none is empty. */
+/** The choices of one screen of the dial (at most four, one per direction, all actions: Back and Set sail are Circle / the touch Back button, not choices). A category with nothing enabled is shown greyed in its place, with the note of its first choice (or a note that it is empty). */
+export const screenChoices = (screen: Screen, i: VillageInfo): (DialChoice & { id: VillageRowId })[] => categoryChoices(screen, i)
+/** What a screen offers: the top's categories, or a category's own choices. A category with none is empty. */
 export function categoryChoices(screen: Screen, i: VillageInfo): (DialChoice & { id: VillageRowId })[] {
   if (screen === 'top') {
-    if (i.shout) return [choice('mayor', villageText('mayor'), 'up'), choice('undock', villageText('sailOn'), 'down')]
+    if (i.shout) return [choice('mayor', villageText('mayor'), 'up')]
     const grey = (cat: 'harbour' | 'inn'): { enabled: boolean; note?: string } => {
       const cs = categoryChoices(cat, i)
       return cs.some((c) => c.enabled) ? { enabled: true } : { enabled: false, note: cs[0]?.note ?? villageText('footNothing') }
     }
     const h = grey('harbour'), n = grey('inn')
-    return [choice('mayor', villageText('mayor'), 'up'), choice('harbour', villageText('harbour'), 'left', h.enabled, h.note), choice('inn', villageText('inn'), 'right', n.enabled, n.note), choice('undock', villageText('sail'), 'down')]
+    return [choice('mayor', villageText('mayor'), 'up'), choice('harbour', villageText('harbour'), 'left', h.enabled, h.note), choice('inn', villageText('inn'), 'right', n.enabled, n.note)]
   }
   const asked = !!i.timber?.asked
   if (screen === 'mayor') {
@@ -86,11 +84,14 @@ export function categoryChoices(screen: Screen, i: VillageInfo): (DialChoice & {
     const out: (DialChoice & { id: VillageRowId })[] = []
     if (i.hull && !i.dinghy && i.hull.now < i.hull.max) out.push(choice('repair', battleText('repairRow'), 'up', true, battleText('repairNote', { n: i.hull.now, max: i.hull.max })))
     if (i.logo && !i.dinghy) out.push(choice('logo', logoText('row'), 'left'))
-    if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right') : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right', false, vesselText('noRoom')))
+    if (i.ships) out.push(choice('ships', vesselText('shipsRow'), 'right')) // (Q505)
     return out
   }
-  // inn
-  return i.sleep ? [i.sleep.ok ? choice('sleep', sleepText('row'), 'up') : choice('sleep', sleepText('row'), 'up', false, sleepText('notTired'))] : []
+  // inn (Pavel, 2026-11-20: the travellers wait at the bar)
+  const out: (DialChoice & { id: VillageRowId })[] = []
+  if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), 'up') : choice('sleep', sleepText('row'), 'up', false, sleepText('notTired')))
+  if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right') : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right', false, vesselText('noRoom')))
+  return out
 }
 
 /** True when a category has nothing of its own left (its last choice was used up): the game goes back to the top. */

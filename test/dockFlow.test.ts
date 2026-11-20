@@ -202,16 +202,21 @@ describe('dock flow', () => {
 
 type DockEvent2 = { type: string }
 
-describe('Q366: Back on the sail logo screen', () => {
-  it('goes to Done on the logo rows, and still to Undock on any other list', () => {
+describe('Q366 / 2026-11-20: Back (Circle) on a list screen', () => {
+  it('is Done at once on the logo and Ships lists, and still goes to Undock on any other list', () => {
     const back = { move: 0 as const, select: false, back: true }
     const logoInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: true } }
-    const logoRows = villageRows(logoInfo), plain = rowsFor(0) // (the village screen has no list rows since Q471: any other list, e.g. the train menu's, goes to Undock)
+    const shipsInfo = { ...logoInfo, logo: undefined, ships: { current: 'sailboat' as const, offers: [{ id: 'sailboat' as const, block: { why: 'current' as const } }, { id: 'ship' as const }], travellers: 0, used: 0, cap: 8, editing: true } }
+    const plain = rowsFor(0) // (the village screen has no list rows since Q471: any other list, e.g. the train menu's, goes to Undock)
+    for (const [info, done] of [[logoInfo, 'logoDone'], [shipsInfo, 'shipsDone']] as const) {
+      const rows = villageRows(info), s = newDock()
+      dockAt(s, f, rows)
+      s.menu.sel = 0
+      const ev = stepDock(s, inp({ rows, menu: back }))
+      expect(JSON.stringify(ev)).toContain(`"row":"${done}"`)
+    }
     const s = newDock()
-    dockAt(s, f, logoRows)
-    s.menu.sel = 0
-    stepDock(s, inp({ rows: logoRows, menu: back }))
-    expect(logoRows[s.menu.sel]!.id).toBe('logoDone')
+    dockAt(s, f, plain)
     s.menu.sel = 0
     stepDock(s, inp({ rows: plain, menu: back }))
     expect(plain[s.menu.sel]!.id).toBe('undock')

@@ -9,6 +9,7 @@ import { type MenuRow, type Rect } from '../sim/uiKit.ts'
 import { DIAL_ROWS, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageDialRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
 import { villageText } from '../content/village.ts'
+import { vesselText } from '../content/vessel.ts'
 import type { Screen } from '../sim/visit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
@@ -54,9 +55,10 @@ export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | '
 const DISC = new ColorClass(0.94, 0.9, 0.82), DISC_RIM = new ColorClass(0.35, 0.23, 0.13)
 
 export function drawVillageMenu(v: VillageMenuView): void {
-  const logo = !!v.info.logo?.editing && !v.info.shout // (Q366: the logo screen: Back goes to Done)
-  const top = (v.screen ?? 'top') === 'top', dialFoot = v.dial ? { footer: { pad: [['dpad', villageText('footHold')], ['east', villageText(top ? 'footSail' : 'footBack')], ['options', villageText('footPause')]] as Parameters<typeof drawPadFooter>[0], keys: dialFooter(top) } } : {}
-  drawHubMenu({ ...v, sel: v.sel ?? 0, title: logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...dialFoot, ...(logo ? { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Done'], ['options', 'pause']], keys: dockFooter().replace('go to Undock', 'go to Done') } } : {}) })
+  const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366 / Q505: the list screens: Circle is Done at once)
+  const top = (v.screen ?? 'top') === 'top', dialFoot = v.dial ? { footer: { pad: [['dpad', villageText('footHold')], ['east', villageText(top ? (v.info.shout ? 'footSailOn' : 'footSail') : 'footBack')], ['options', villageText('footPause')]] as Parameters<typeof drawPadFooter>[0], keys: dialFooter(top, !!v.info.shout) } } : {}
+  const listFoot = { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'done'], ['options', 'pause']] as Parameters<typeof drawPadFooter>[0], keys: dockFooter().replace('go to Undock', 'done') } }
+  drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...dialFoot, ...(logo || ships ? listFoot : {}) })
 }
 
 /** Q384: the tab strip: the open tab is the pressed (flat, lit) button, the others the normal wooden ones; on a desktop the previous / next tab glyphs (L1 / R1 on a pad; the keyboard's keys are in the footer) sit at its ends. */

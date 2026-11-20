@@ -22,14 +22,16 @@ export const tierOf = (v: TierVessel): ShipTier => ({ id: v, ...TUNING.tiers[v] 
 /** Is the vessel one of the sand ships (T2, T3 or T4: the armed ones, drawn from the ship models)? */
 export const isShipTier = (v: Vessel): v is 'shipSmall' | 'ship' | 'shipLarge' => v === 'shipSmall' || v === 'ship' || v === 'shipLarge'
 export const vesselKey = (seed: number): string => `shifting-sands:vessel:v1:seed${seed}`
-export const encodeVessel = (v: Vessel): string => JSON.stringify([1, v])
+/** A saved vessel: `picked` = saved since Q505 (format 2: the player may sail any tier, chosen at a dock) and kept as it is; format 1 (before Q505) is only read for the move to the sailboat. */
+export interface SavedVessel { v: Vessel; picked: boolean }
+export const encodeVessel = (v: Vessel): string => JSON.stringify([2, v])
 export const isVessel = (v: unknown): v is Vessel => typeof v === 'string' && (VESSELS as readonly string[]).includes(v)
 /** The saved vessel, or undefined for nothing / unreadable / another version / an unknown name. */
-export function decodeVessel(text: string | null | undefined): Vessel | undefined {
+export function decodeVessel(text: string | null | undefined): SavedVessel | undefined {
   if (!text) return undefined
   try {
     const a: unknown = JSON.parse(text)
-    return Array.isArray(a) && a[0] === 1 && isVessel(a[1]) ? a[1] : undefined
+    return Array.isArray(a) && (a[0] === 1 || a[0] === 2) && isVessel(a[1]) ? { v: a[1], picked: a[0] === 2 } : undefined
   } catch {
     return undefined
   }
@@ -37,10 +39,11 @@ export function decodeVessel(text: string | null | undefined): Vessel | undefine
 /** The `?vessel=` URL override for tests and screenshots (never saved): 'dinghy', 'sailboat', 'shipSmall', 'ship' or 'shipLarge', anything else is no override. */
 export const parseVessel = (v: string | null | undefined): Vessel | undefined => (isVessel(v) ? v : undefined)
 
-/** The vessel a world starts with (Q403, Q475): always the SAILBOAT. The saved sand ship (or a world with a save from before the dinghy), a saved dinghy, and a brand-new world all sail it; `saved` and `worldHasSave` stay in the signature for the callers. */
-export const startVessel = (_saved: Vessel | undefined, _worldHasSave: boolean): Vessel => 'sailboat'
-/** Does `startVessel` move this player from the sand ship to the sailboat (the old crew then stay behind; main.ts clears them)? */
-export const migratedFrom = (saved: Vessel | undefined, worldHasSave: boolean): boolean => saved === 'ship' || (saved === undefined && worldHasSave)
+/** The vessel a world starts with (Q403, Q475, Q505): a ship the player PICKED at a dock (format 2) is sailed again; anything else (a brand-new world, a format-1 save of the sand ship, the dinghy
+ * or the sailboat, a save from before the dinghy) sails the SAILBOAT. A picked dinghy (never offered at a dock) sails the sailboat too. */
+export const startVessel = (saved: SavedVessel | undefined, _worldHasSave: boolean): Vessel => (saved?.picked && saved.v !== 'dinghy' ? saved.v : 'sailboat')
+/** Does `startVessel` move this player from the old sand ship to the sailboat (the old crew then stay behind; main.ts clears them)? Only a format-1 save (from before Q505) of the ship, or a world saved before the vessel was. */
+export const migratedFrom = (saved: SavedVessel | undefined, worldHasSave: boolean): boolean => saved ? !saved.picked && saved.v === 'ship' : worldHasSave
 
 /** A spot where someone stands or sits on the vessel (ship-local metres like the hull table: bow +, side + = starboard, up = the feet / seat above the keel; `yaw` turns from facing the bow). */
 export interface Spot { bow: number; side: number; up: number; yaw: number; pose: CrewPose }

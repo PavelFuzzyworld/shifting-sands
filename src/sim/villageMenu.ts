@@ -4,10 +4,17 @@
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
 import { villageText } from '../content/village.ts'
+import { TIER_NAMES, vesselText } from '../content/vessel.ts'
+import { TIER_ORDER, type ShipOffer } from './shipSwitch.ts'
+import { tierOf, type TierVessel } from './vessel.ts'
 import { dialRects, type Dir } from './dial.ts'
 
 /** What a dial choice or list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'pickUp' | 'repair' | 'sleep'
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId | 'shipsDone'
+/** Q505: the Ships screen's tier rows (T1..T4, in TIER_ORDER). */
+export type ShipRowId = 'shipT1' | 'shipT2' | 'shipT3' | 'shipT4'
+export const shipRowId = (v: TierVessel): ShipRowId => `shipT${TIER_ORDER.indexOf(v) + 1}` as ShipRowId
+export const tierOfRow = (id: string): TierVessel | undefined => { const m = /^shipT([1-4])$/.exec(id); return m ? TIER_ORDER[Number(m[1]) - 1] : undefined }
 export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
@@ -40,6 +47,18 @@ export interface VillageInfo {
   hull?: { now: number; max: number }
   /** Q400: sleep until morning; `ok` = it is dusk or night (by day the choice is greyed). Undefined: no choice. */
   sleep?: { ok: boolean }
+  /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the menu shows the Ships list. */
+  ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
+}
+
+/** Q505: the Ships screen's rows: one per tier offered (the note says its numbers, or why it cannot be taken: always readable, also on a greyed row), then Done. */
+export function shipRows(sh: NonNullable<VillageInfo['ships']>): VillageRow[] {
+  const rows: VillageRow[] = sh.offers.map((o) => {
+    const t = tierOf(o.id), b = o.block
+    const note = !b ? vesselText(t.gunsPerSide > 0 ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold }) : b.why === 'current' ? vesselText('shipsCurrent') : b.why === 'hold' ? vesselText('shipsHold', { used: b.n, cap: b.cap }) : vesselText('shipsSeats', { n: b.n, cap: b.cap })
+    return { id: shipRowId(o.id), label: `T${t.tier} ${TIER_NAMES[o.id]}`, enabled: !b, note }
+  })
+  return [...rows, { id: 'shipsDone', label: vesselText('shipsDone'), enabled: true }]
 }
 
 /** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village dial. */
@@ -50,9 +69,10 @@ export const logoRows = (l: { icon: string; colour: string }): VillageRow[] => [
 ]
 
 /** The LIST rows of the village screen: only the sail logo screen is a list now (Q471); the dial's choices are `screenChoices` in src/sim/visit.ts. */
-export const villageRows = (i: VillageInfo): VillageRow[] => (i.logo?.editing && !i.shout ? logoRows(i.logo) : [])
+export const villageRows = (i: VillageInfo): VillageRow[] => (i.shout ? [] : i.ships?.editing ? shipRows(i.ships) : i.logo?.editing ? logoRows(i.logo) : [])
 
 export function statusLines(i: VillageInfo): string[] {
+  if (i.ships?.editing && !i.shout) { const c = i.ships.current; return [vesselText('shipsDeal'), vesselText('shipsYours', { name: c === 'dinghy' ? 'Dinghy' : TIER_NAMES[c] }), vesselText('shipsAboard', { n: i.ships.travellers, used: i.ships.used, cap: i.ships.cap }), vesselText('shipsRule')] }
   if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
   if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])]
   const out = [villageText('statusDock', { slot: i.slot + 1, slots: i.slots }), villageText('statusPeople', { n: i.people }), i.lost === 0 ? villageText('statusNoLost') : villageText('statusHome', { n: i.home, lost: i.lost }), i.trading ? villageText('statusTrading') : villageText('statusNoTrade')]

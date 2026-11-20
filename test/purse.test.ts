@@ -89,7 +89,7 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
     const rows = screenChoices('mayor', { ...base, timber: { aboard: 2, asked: false } })
     expect(rows.map((r) => String(r.id))).not.toContain('sellTimber')
     expect(rows.some((r) => /sell/i.test(r.label))).toBe(false)
-    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 2, asked: false } }).map((r) => r.id)).toEqual(['task', 'news', 'back'])
+    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 2, asked: false } }).map((r) => r.id)).toEqual(['task', 'news'])
   })
   it('the hand-over is automatic (Q472): the visit runs it when timber was asked for, is aboard and a dock can be built; the pay is said in the reward conversation, not on a row', () => {
     const f = { aboardHere: 0, asked: true, timber: 1, canBuild: true }

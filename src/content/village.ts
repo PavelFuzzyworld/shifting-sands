@@ -3,12 +3,12 @@
 // Pavel rewrites ALL of this before launch; keep the ids, change the words. `{village}`, `{n}`, `{slot}`, `{slots}`, `{lost}` are filled by `villageText`.
 export type VillageTextId =
   // the top screen's four categories (and the shout form's two)
-  | 'mayor' | 'harbour' | 'inn' | 'sail' | 'sailOn' | 'back'
+  | 'mayor' | 'harbour' | 'inn' | 'touchSail' | 'touchSailOn' | 'touchBack' | 'touchDone'
   // the Mayor's choices
   | 'ask' | 'askWaiting' | 'news' | 'waiting'
   // the Harbour master's choices (the repair, logo and boarding rows' own words are in battle.ts, logo.ts and vessel.ts)
   // the dial's footer labels (the pad shows glyphs, the keyboard's list is `dockFooter()` in src/input/bindings.ts)
-  | 'footHold' | 'footBack' | 'footSail' | 'footPause' | 'footNothing'
+  | 'footHold' | 'footBack' | 'footSail' | 'footSailOn' | 'footPause' | 'footNothing'
   // status lines
   | 'statusDock' | 'statusPeople' | 'statusNoLost' | 'statusHome' | 'statusTrading' | 'statusNoTrade' | 'statusGoods'
   // the conversations
@@ -19,9 +19,11 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   mayor: 'Mayor',
   harbour: 'Harbour master',
   inn: 'Inn',
-  sail: 'Set sail',
-  sailOn: 'Sail on',
-  back: 'Back',
+  // the touch button that is Circle (2026-11-20: the dial has no Back / Set sail choices): short, it sits in a round button
+  touchSail: 'Sail',
+  touchDone: 'Done',
+  touchSailOn: 'Sail on',
+  touchBack: 'Back',
   ask: 'Ask for lumber for a new dock',
   askWaiting: 'Ask for lumber for a new dock',
   news: 'News of {village}',
@@ -29,6 +31,7 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   footHold: 'hold to choose',
   footBack: 'back',
   footSail: 'set sail',
+  footSailOn: 'sail on',
   footPause: 'pause',
   footNothing: 'nothing here yet',
   statusDock: 'Dock {slot} of {slots}',

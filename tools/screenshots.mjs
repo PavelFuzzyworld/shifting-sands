@@ -962,7 +962,7 @@ if (names.includes('dial')) { // Q471 / Q472: the village dial (top, held with t
     await page.waitForTimeout(500)
     console.log('dial early release', label, JSON.stringify(await page.evaluate(() => { const v = window.__spike.visit(); return { screen: v.screen, hull: window.__spike.dock().phase } })))
     if (!touch) { await page.keyboard.press('Backspace'); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // Circle goes back
-    else { await press(page, 'down'); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 120000, polling: 50 }); await lift(page, 'down') } // (touch has no Circle: the dial's own Back, DOWN inside a category)
+    else { await page.evaluate(() => window.__spike.dockRow('back')); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // (touch has no Circle: the round Back button in the top row; 2026-11-20: the dial has no Back choice)
     await page.waitForTimeout(400)
     if (label !== 'pad') {
       await press(page, 'up'); await page.waitForFunction(() => window.__spike.visit().screen === 'mayor', null, { timeout: 120000, polling: 50 }); await lift(page, 'up'); await page.waitForTimeout(800)

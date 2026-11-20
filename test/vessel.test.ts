@@ -8,31 +8,40 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { decodeVessel, migratedFrom, vesselClass, encodeVessel, parseVessel, startVessel, vesselKey } from '../src/sim/vessel.ts'
 
 describe('the saved vessel', () => {
-  it('round-trips and rejects nothing, garbage, another version and an unknown name', () => {
-    expect(decodeVessel(encodeVessel('dinghy'))).toBe('dinghy')
-    expect(decodeVessel(encodeVessel('ship'))).toBe('ship')
-    expect(decodeVessel(encodeVessel('sailboat'))).toBe('sailboat')
+  const v1 = (v: string): string => JSON.stringify([1, v])
+  it('round-trips (Q505: format 2 = picked at a dock) and rejects nothing, garbage, another version and an unknown name', () => {
+    expect(decodeVessel(encodeVessel('dinghy'))).toEqual({ v: 'dinghy', picked: true })
+    expect(decodeVessel(encodeVessel('ship'))).toEqual({ v: 'ship', picked: true })
+    expect(decodeVessel(encodeVessel('shipLarge'))).toEqual({ v: 'shipLarge', picked: true })
+    expect(decodeVessel(v1('sailboat'))).toEqual({ v: 'sailboat', picked: false })
     expect(decodeVessel(null)).toBeUndefined()
     expect(decodeVessel('')).toBeUndefined()
     expect(decodeVessel('not json')).toBeUndefined()
-    expect(decodeVessel(JSON.stringify([2, 'ship']))).toBeUndefined()
+    expect(decodeVessel(JSON.stringify([3, 'ship']))).toBeUndefined()
     expect(decodeVessel(JSON.stringify([1, 'raft']))).toBeUndefined()
   })
   it('is kept per world seed', () => {
     expect(vesselKey(1)).not.toBe(vesselKey(2))
   })
-  it('Q475: every world sails the sailboat: a brand-new one, a saved dinghy, the sand ship, a world without the field', () => {
+  it('Q475: a format-1 save, a brand-new world and a world without the field sail the sailboat; only the old sand ship (or no field) is migrated', () => {
+    const d = (t: string) => decodeVessel(t)
     expect(startVessel(undefined, true)).toBe('sailboat')
     expect(startVessel(undefined, false)).toBe('sailboat')
-    expect(startVessel('dinghy', true)).toBe('sailboat')
-    expect(startVessel('dinghy', false)).toBe('sailboat')
-    expect(startVessel('ship', false)).toBe('sailboat')
-    expect(startVessel('sailboat', true)).toBe('sailboat')
-    expect(migratedFrom('ship', true)).toBe(true)
+    expect(startVessel(d(v1('dinghy')), true)).toBe('sailboat')
+    expect(startVessel(d(v1('ship')), false)).toBe('sailboat')
+    expect(startVessel(d(v1('sailboat')), true)).toBe('sailboat')
+    expect(migratedFrom(d(v1('ship')), true)).toBe(true)
     expect(migratedFrom(undefined, true)).toBe(true)
     expect(migratedFrom(undefined, false)).toBe(false)
-    expect(migratedFrom('dinghy', true)).toBe(false)
-    expect(migratedFrom('sailboat', true)).toBe(false)
+    expect(migratedFrom(d(v1('dinghy')), true)).toBe(false)
+    expect(migratedFrom(d(v1('sailboat')), true)).toBe(false)
+  })
+  it('Q505: a ship picked at a dock (format 2) is sailed again and never migrated; a picked dinghy sails the sailboat', () => {
+    for (const v of ['sailboat', 'shipSmall', 'ship', 'shipLarge'] as const) {
+      expect(startVessel(decodeVessel(encodeVessel(v)), true)).toBe(v)
+      expect(migratedFrom(decodeVessel(encodeVessel(v)), true)).toBe(false)
+    }
+    expect(startVessel(decodeVessel(encodeVessel('dinghy')), true)).toBe('sailboat')
   })
   it('?vessel= is dinghy, sailboat or ship, nothing else', () => {
     expect(parseVessel('sailboat')).toBe('sailboat')

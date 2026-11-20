@@ -468,6 +468,15 @@ describe('pause menu taps', () => {
     pointerUp(s, 3, 100, 100, L)
     expect(consumeTouch(s).menuTap).toBeNull()
   })
+  it('2026-11-20: the village screen\'s round Back / Sail / Done button (the resetCamera slot) sends mapClose (the dock reads it as Circle), only while dockBackOn', () => {
+    const s = newTouch(), r = L.buttons.resetCamera, cx = r.x + r.w / 2, cy = r.y + r.h / 2
+    setTouchMode(s, 'dock')
+    pointerDown(s, 1, cx, cy, L); pointerUp(s, 1, cx, cy, L)
+    expect(consumeTouch(s).pressed).not.toContain('mapClose') // (off: the train menu, a landing)
+    s.dockBackOn = true
+    pointerDown(s, 2, cx, cy, L); pointerUp(s, 2, cx, cy, L)
+    expect(consumeTouch(s).pressed).toContain('mapClose')
+  })
   it('Q471: a dial pick spends the finger: its lift gives no menuTap (it cannot land on the logo list the pick opened) and it is no longer a hold; a later finger still taps', () => {
     const s = newTouch()
     setTouchMode(s, 'dock')
