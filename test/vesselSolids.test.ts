@@ -1,7 +1,7 @@
 // The invariant of Q316: no NPC vessel's hull ever lies inside a solid thing (walls, towers, houses, piers and docks, rifts, rocks, palms, forests, a lighthouse's tower...). Counted per vessel class over a long
 // run on several seeds as violating TICKS and EPISODES (a vessel that goes from clear to overlapping by more than 0.3 m), by kind. The runners must have none (phase 1 of Q316: src/sim/vesselSteer.ts);
 // the traders, liners and skiffs must never touch a wall, tower, house or rift, and their remaining pier-end and rock grazes are capped at the baseline measured before phases 3 and 4 (they only go down).
-// The ghost is exempt (supernatural). Fast tier always; the soak tier (SOAK=1: seeds 1-10 x 600 s) per README "Testing".
+// The ghost is exempt (supernatural). Fast tier always; the soak tier (SOAK=1: seeds 1-10 x 600 s) per docs/develop.md.
 import { describe, expect, it } from 'vitest'
 import { getWorld } from '../src/sim/world.ts'
 import { makeTrainCtx, solidsNear } from '../src/sim/trainWorld.ts'

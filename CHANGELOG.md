@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- README reworked (Pavel, 2026-11-19: "too crammed ... break it up and add some screenshots"): a short front page with screenshots (`docs/images/`), the main controls and links; the detailed notes moved unchanged into `docs/controls.md`, `docs/world.md`, `docs/traffic.md`, `docs/gameplay.md` and `docs/develop.md`, with headings and shorter paragraphs.
+
 ## 0.3.1 (2026-11-19)
 
 - When your parked boat blocks a trade ship leaving its dock, after about 10 s the ship hails you once to make way; arriving ships take another dock or wait outside instead of jamming behind it, and it leaves as soon as you move (nothing moves a boat that is not docking). (Q455)
