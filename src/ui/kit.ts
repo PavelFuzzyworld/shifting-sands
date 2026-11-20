@@ -1,7 +1,7 @@
 // The UI toolkit's drawing (Q296), engine screen-space canvas drawing (drawTile / drawTextScreen), not DOM. The maths (rectangles, slices, wrapping, picking)
 // is in src/sim/uiKit.ts; the sprites are listed in src/ui/uiSprites.ts. Two themes: `rpg` (Kenney UI Pack RPG Expansion: brown panel, beige inset, wooden buttons)
 // and `kit` (Kenney UI Pack: flat rounded blue / yellow / red buttons). All coordinates are canvas pixels; `s` = canvas pixels per CSS pixel.
-import { Color, TileInfo, drawTextScreen, drawTile, mainContext, textureInfos, vec2 } from 'littlejsengine'
+import { Color, TileInfo, drawContext, drawTextScreen, mainContext, textureInfos, vec2 } from 'littlejsengine'
 import { COIN } from '../content/money.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { nineSliceRects, threeSliceRects, wrapText, type Rect, type SliceRect } from '../sim/uiKit.ts'
@@ -69,10 +69,41 @@ function piece(id: string, r: Rect): TileInfo | undefined {
   return made
 }
 
+type Img = CanvasImageSource & { width: number; height: number }
+const tinted = new Map<string, Img>() // (image + tint rgb -> a tinted copy; a handful: the pause panel's grey-blue, the pointers' ink)
+/** `img` multiplied by the colour's rgb (alpha is applied when drawing), made once per image and colour. */
+function tintedImage(img: Img, color: Color): Img {
+  if (color.r === 1 && color.g === 1 && color.b === 1) return img
+  const key = `${(img as HTMLImageElement).src ?? ''}|${img.width}x${img.height}|${color.r.toFixed(3)},${color.g.toFixed(3)},${color.b.toFixed(3)}`, hit = tinted.get(key)
+  if (hit) return hit
+  if (tinted.size > 64) tinted.clear() // (a colour that keeps changing must not grow it without end)
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height
+  const cx = cv.getContext('2d')!
+  cx.drawImage(img, 0, 0)
+  const d = cx.getImageData(0, 0, cv.width, cv.height), px = d.data
+  const k = (v: number): number => Math.max(0, Math.min(1, v)), r = k(color.r), g = k(color.g), b = k(color.b) // (as the engine's tint: rgb multiplied, clamped)
+  for (let i = 0; i < px.length; i += 4) { px[i] = px[i]! * r; px[i + 1] = px[i + 1]! * g; px[i + 2] = px[i + 2]! * b }
+  cx.putImageData(d, 0, 0)
+  tinted.set(key, cv)
+  return cv
+}
+
+/** Draws one piece STRAIGHT with drawImage at its whole-pixel screen rectangle, no transform (Pavel, 2026-11-20: lines all over every panel and row in Firefox, none in Chrome.
+ *  drawTile's Canvas 2D path draws a 1 x 1 image stretched by a scale transform, half a pixel off, and Firefox rasterises that with seams inside and between the pieces).
+ *  A tinted piece (the pause panel, the pointers) is drawn from a tinted copy of the image (`tintedImage`), the same way. */
 function drawPiece(id: string, p: SliceRect, color: Color): void {
   if (p.dst.w <= 0 || p.dst.h <= 0 || p.src.w <= 0 || p.src.h <= 0) return
   const t = piece(id, p.src)
-  if (t) drawTile(vec2(p.dst.x + p.dst.w / 2, p.dst.y + p.dst.h / 2), vec2(p.dst.w, p.dst.h), t, color, 0, false, undefined, false, true)
+  const img = t?.textureInfo.image as Img | undefined
+  if (!t || !img) return
+  const c = drawContext
+  if (!c) return // (headless: no canvas)
+  const a = c.globalAlpha, sm = c.imageSmoothingEnabled
+  const x0 = Math.round(p.dst.x), y0 = Math.round(p.dst.y), x1 = Math.round(p.dst.x + p.dst.w), y1 = Math.round(p.dst.y + p.dst.h) // (whole pixels: neighbouring pieces share an edge exactly, even the sliders' fractional ones)
+  if (x1 <= x0 || y1 <= y0) return
+  c.globalAlpha = color.a; c.imageSmoothingEnabled = false // (as drawTile drew them: the textures are pixelated)
+  c.drawImage(tintedImage(img, color), p.src.x, p.src.y, p.src.w, p.src.h, x0, y0, x1 - x0, y1 - y0)
+  c.globalAlpha = a; c.imageSmoothingEnabled = sm
 }
 
 /** A whole sprite centred at (cx, cy), `w` by `h` (omit h for its aspect ratio). */

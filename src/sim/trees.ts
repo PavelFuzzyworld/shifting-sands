@@ -29,6 +29,20 @@ export interface FallenProp {
   z: number
   /** The stump that now shows where the tree stood (the view reveals it). */
   stump?: PropPlacement
+  /** Q473: the stump was not in the tile's built sets (a forest tree's): the view builds the tile's small set of revealed stumps again (`PropTile.revealed`) instead of showing it. */
+  rebuild?: boolean
+}
+
+/** The stump a felled tree leaves: the tile's ready one (hidden until now), or a forest tree's lazy one, which joins the tile's drawn stumps. */
+function stumpOf(t: PropTile, prop: PropPlacement): { stump?: PropPlacement; lazy: boolean } {
+  const ready = t.stumps.get(prop)
+  if (ready) return { stump: ready, lazy: false }
+  const lazy = t.lazyStumps.get(prop)
+  if (!lazy) return { lazy: false }
+  t.lazyStumps.delete(prop)
+  t.stumps.set(prop, lazy)
+  t.revealed.push(lazy)
+  return { stump: lazy, lazy: true }
 }
 
 /**
@@ -50,9 +64,9 @@ export function fell(st: PropStream, felled: Felled, colliders: readonly Collide
       t.colliders.splice(i, 1)
       t.solidProps.splice(i, 1)
       t.props.splice(t.props.indexOf(prop), 1)
-      const stump = t.stumps.get(prop)
+      const { stump, lazy } = stumpOf(t, prop)
       if (stump) stump.hidden = false
-      out.push({ prop, tileKey: t.key, x: c.x, z: c.z, stump })
+      out.push({ prop, tileKey: t.key, x: c.x, z: c.z, stump, ...(lazy ? { rebuild: true } : {}) })
       gone.push(c)
       break
     }
@@ -70,8 +84,8 @@ export function applyFelled(t: PropTile, felled: ReadonlyMap<string, number>): v
     t.props.splice(t.props.indexOf(prop), 1)
     t.colliders.splice(i, 1)
     t.solidProps.splice(i, 1)
-    const stump = t.stumps.get(prop)
-    if (stump) stump.hidden = false // the stump of a tree that is still down
+    const { stump } = stumpOf(t, prop)
+    if (stump) stump.hidden = false // the stump of a tree that is still down (a forest tree's joins the drawn ones: this runs before the tile's sets are built)
   }
 }
 

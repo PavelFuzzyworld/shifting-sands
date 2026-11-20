@@ -246,9 +246,15 @@ export function freeFraction(h: ColliderHash, sx: number, sy: number, sz: number
   const dx = cx - sx, dz = cz - sz, a = dx * dx + dz * dz
   if (a < 1e-9) return 1
   let best = 1
-  for (let layer: ColliderHash | undefined = h; layer; layer = layer.extra)
-    for (const o of layer.all) {
-      if ((o.r < minRadius && !o.occludes) || o.kind === 'palm' || o.kind === 'ship' || o.kind === 'rift') continue // a rift's circles are a hole in the ground, not a wall: they never pull the camera in // Q241 stage 3: the mesa's cube circles are 3 m but flagged `occludes`
+  // Only the colliders whose cells touch the pole's box (grown by the margin) can matter: not every collider of every live tile (Q473: forests hold hundreds more).
+  const seen = new Set<Collider>()
+  for (let layer: ColliderHash | undefined = h; layer; layer = layer.extra) {
+    const x0 = Math.floor((Math.min(sx, cx) - margin) / layer.cell), x1 = Math.floor((Math.max(sx, cx) + margin) / layer.cell)
+    const z0 = Math.floor((Math.min(sz, cz) - margin) / layer.cell), z1 = Math.floor((Math.max(sz, cz) + margin) / layer.cell)
+    for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) for (const o of layer.cells.get(key(ix, iz)) ?? []) seen.add(o)
+  }
+  for (const o of seen) {
+      if (!o.occludes && (o.kind === 'palm' || o.r < minRadius) || o.kind === 'ship' || o.kind === 'rift') continue // (Q473: a forest's edge trees are 'palm' colliders flagged `occludes`) a rift's circles are a hole in the ground, not a wall: they never pull the camera in // Q241 stage 3: the mesa's cube circles are 3 m but flagged `occludes`
       const fx = sx - o.x, fz = sz - o.z, R = o.r + margin
       const b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R
       const disc = b * b - 4 * a * c

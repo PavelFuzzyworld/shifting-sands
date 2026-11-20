@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { canSleep, wakeTime } from '../src/sim/sleep.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
+import type { VillageInfo } from '../src/sim/villageMenu.ts'
+import { screenChoices } from '../src/sim/visit.ts'
 
 const L = TUNING.day.length, W = TUNING.sleep.wakeAt
 describe('sleep until morning', () => {
@@ -16,12 +17,14 @@ describe('sleep until morning', () => {
     expect(wakeTime(L * 2 + W)).toBe(L * 3 + W)
     for (const t of [0, 13, 373, 479, 960.5]) expect(wakeTime(t)).toBeGreaterThan(t)
   })
-  it('the village menu has the row at a dock (greyed by day, never in the shout form)', () => {
-    const base: VillageInfo = { name: 'X', slot: 0, slots: 1, people: 3, aboardHere: 0, landing: false } as VillageInfo
-    const night = villageRows({ ...base, sleep: { ok: true } }).find((r) => r.id === 'sleep')!
+  it('the Inn has the choice at a dock (greyed by day with a note, the Inn itself greyed on the top screen; never in the shout form)', () => {
+    const base: VillageInfo = { name: 'X', slot: 0, slots: 1, people: 3, aboardHere: 0 } as VillageInfo
+    const night = screenChoices('inn', { ...base, sleep: { ok: true } }).find((r) => r.id === 'sleep')!
     expect(night.enabled).toBe(true)
-    const day = villageRows({ ...base, sleep: { ok: false } }).find((r) => r.id === 'sleep')!
+    const day = screenChoices('inn', { ...base, sleep: { ok: false } }).find((r) => r.id === 'sleep')!
     expect(day.enabled).toBe(false); expect(day.note).toBeTruthy()
-    expect(villageRows({ ...base, shout: true, sleep: { ok: true } }).some((r) => r.id === 'sleep')).toBe(false)
+    expect(screenChoices('top', { ...base, sleep: { ok: false } }).find((r) => r.id === 'inn')).toMatchObject({ enabled: false, note: day.note })
+    expect(screenChoices('top', { ...base, sleep: { ok: true } }).find((r) => r.id === 'inn')).toMatchObject({ enabled: true })
+    expect(screenChoices('top', { ...base, shout: true, sleep: { ok: true } }).some((r) => r.id === 'inn')).toBe(false)
   })
 })

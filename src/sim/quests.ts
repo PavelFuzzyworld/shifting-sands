@@ -3,12 +3,12 @@
 //
 // Two kinds of quest today:
 //   timber (Q343): a village the player shouted to waits for timber. With timber aboard the row says "Bring timber to <village>" (target: that village);
-//                  without, "Load timber for <village>", target = the nearest FOUND village with a built dock (where the Load timber row is).
+//                  without, "Cut timber for <village>" (Q473), target = the nearest explored forest edge or dropped lumber log (`timberSpots`).
 //   rescue (Q274/Q280): every FOUND village that lost people and does not have all of them home. With some of them aboard: "Bring <n> home to <village>"
 //                  (target: the village); otherwise "Find <village>'s lost", target = the nearest camp of theirs the player has SEEN (explored, not yet aboard).
 // Choosing a row with a target sets the map waypoint there (Pavel: "Set a waypoint there"); choosing it again while the waypoint is on it removes it
 // (src/sim/waypoint.ts setWaypoint: within WAYPOINT_REMOVE_R). Q353: a quest's waypoint carries its step key (questKey) and the game clears it once the step is done (questStepOpen);
-// after Load timber it moves on to the village that asked (questNextStep); the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last row is
+// after Cut timber it moves on to the village that asked (questNextStep); the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last row is
 // Close (the event log is the ship's book's News tab since Q384: src/sim/eventLog.ts eventRows).
 // At most QUEST_ROWS_MAX quest rows are listed (timber first, in the order asked, then rescue by distance from the ship); the status says how many more.
 import { questText } from '../content/quests.ts'
@@ -23,6 +23,8 @@ export interface QuestWorld {
   tasks: readonly number[]
   timber: number
   timberCap: number
+  /** Q473: where timber can be cut or picked up: the nearest point of each forest's edge and every dropped lumber log. Empty / absent: nowhere known (the timberCut quest is greyed). */
+  timberSpots?: readonly { x: number; z: number }[]
   /** Per village index: its lost people, how many are home, how many are aboard now (undefined = it lost nobody). */
   rescue: readonly ({ lost: number; home: number; aboard: number } | undefined)[]
   /** Camps the player has seen whose traveller is not aboard or home yet, with their home village. */
@@ -33,7 +35,7 @@ export interface QuestWorld {
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberLoad' | 'rescueBring' | 'rescueFind' | 'crewFind' | 'crewPick'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewFind' | 'crewPick'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
@@ -50,15 +52,14 @@ const dist = (a: { x: number; z: number }, b: { x: number; z: number }): number 
 /** Every quest, uncapped and unsorted within its kind (timber in the order asked, rescue in village order). */
 export function allQuests(q: QuestWorld): QuestRow[] {
   const out: QuestRow[] = []
-  const working = q.villages.map((v, vi) => ({ v, vi })).filter(({ v }) => v.found && v.docks > 0)
   for (const vi of q.tasks) {
     const v = q.villages[vi]
     if (!v) continue
     if (q.timber > 0) { out.push({ id: `timber:${vi}`, kind: 'timberBring', label: questText('timberBring', { village: v.name }), enabled: true, target: { x: v.x, z: v.z }, village: v.name }); continue }
-    const near = working.filter((w) => w.vi !== vi).sort((a, b) => dist(a.v, q.ship) - dist(b.v, q.ship))[0]
-    out.push(near
-      ? { id: `timber:${vi}`, kind: 'timberLoad', label: questText('timberLoad', { village: v.name }), note: questText('timberLoadAt', { village: near.v.name }), enabled: true, target: { x: near.v.x, z: near.v.z }, village: near.v.name }
-      : { id: `timber:${vi}`, kind: 'timberLoad', label: questText('timberLoad', { village: v.name }), note: questText('timberNoDock'), enabled: false })
+    const spot = [...(q.timberSpots ?? [])].sort((a, b) => dist(a, q.ship) - dist(b, q.ship))[0] // (Q473: timber is cut from trees: the nearest forest edge or lumber log)
+    out.push(spot
+      ? { id: `timber:${vi}`, kind: 'timberCut', label: questText('timberCut', { village: v.name }), note: questText('timberCutAt'), enabled: true, target: { x: spot.x, z: spot.z }, village: v.name }
+      : { id: `timber:${vi}`, kind: 'timberCut', label: questText('timberCut', { village: v.name }), note: questText('timberNoForest'), enabled: false })
   }
   const sc = q.scattered
   if (sc && sc.missing > 0) { // Q395: the crew stranded in the desert
@@ -88,7 +89,7 @@ export function allQuests(q: QuestWorld): QuestRow[] {
 /** The menu: the quests (timber first, then rescue nearest first; at most QUEST_ROWS_MAX), the waypoint note on the row it points at, then Close. `more` = quests left out. */
 export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow[]; more: number } {
   const all = allQuests(q)
-  const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberLoad')
+  const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
   const crew = all.filter((r) => r.kind === 'crewFind' || r.kind === 'crewPick')
@@ -106,16 +107,16 @@ export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?:
   return 1
 }
 
-/** Q353: the key a quest-set waypoint remembers: the quest and its step (`timber:3|timberLoad`). A new step of the same quest (the timber loaded, the traveller landed) is another key. */
+/** Q353: the key a quest-set waypoint remembers: the quest and its step (`timber:3|timberCut`). A new step of the same quest (the timber loaded, the traveller landed) is another key. */
 export const questKey = (r: Pick<QuestRow, 'id' | 'kind'>): string => `${r.id}|${r.kind ?? ''}`
 /** Q353: is the quest step `key` still open (some current quest has that key)? A waypoint set for a step that is done clears itself. */
 export const questStepOpen = (q: QuestWorld, key: string): boolean => allQuests(q).some((r) => questKey(r) === key)
 
 /** Q353 (Pavel, 2026-11-16: "after timber is loaded, the quest waypoint should move on to the village that needs it"): the step a done step's waypoint moves on to.
- *  Only the timber job does this: 'Load timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard). Any other done step: undefined (the waypoint clears). */
+ *  Only the timber job does this: 'Cut timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard). Any other done step: undefined (the waypoint clears). */
 export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined {
   const [id, kind] = key.split('|')
-  if (kind !== 'timberLoad') return undefined
+  if (kind !== 'timberCut') return undefined
   return allQuests(q).find((r) => r.id === id && r.kind === 'timberBring' && r.target)
 }
 

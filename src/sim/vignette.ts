@@ -2,12 +2,11 @@
 //   board  : a stranded traveller is taken aboard: the camera close on the camp and the ship, the traveller's line.
 //   home   : a traveller is brought home: the camera on the pier, the mayor's line, villagers come out to meet them (src/sim/agents.ts callOut), fireworks over the village.
 //   shout  : shouting at a village with no dock: the camera on the wall, villagers at the gate cheer, the mayor's line; then the shout menu.
-//   timber : timber loaded at a dock: two logs swing from the pier onto the deck, the storekeeper's line; then the village menu again.
 // Pure: no engine, no DOM. src/main.ts runs one at a time: the letterbox, the controls off (Skip ends it), the camera's pivot glides to `focus` and back to the ship for the last
 // BACK seconds, the caption is the last line whose time has come. A scene never moves the ship: it only frames what the action does anyway (the walk, the landing).
 
 import { TUNING } from './tuning.ts'
-export type VignetteKind = 'board' | 'home' | 'shout' | 'timber' | 'dig' | 'search'
+export type VignetteKind = 'board' | 'home' | 'shout' | 'dig' | 'search'
 export interface VigLine { at: number; text: string }
 export interface Vignette {
   kind: VignetteKind

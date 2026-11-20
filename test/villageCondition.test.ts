@@ -41,8 +41,8 @@ describe('applyCondition: the lower tiers', () => {
       const c = conditionFor(tier, v), w = applyCondition(v, c), t = `${tag} ${tier}`
       expect(w, t).not.toBe(v)
       expect(w.dockLevel, t).toBe(c.docks); expect(w.docks.length, t).toBe(c.docks)
-      // Q338: a dock is 5 pier tiles + 5 quay tiles; a removed one leaves nothing (no partly built look: that is for sites never built), a kept one is whole.
-      expect(w.placements.filter((p) => p.model === 'structure-platform-dock').length, `${t} dock tiles`).toBe(10 * c.docks)
+      // Q338: a dock is 5 pier tiles + 5 quay tiles (+ 2 from its gate, 2026-11-20); a removed one leaves nothing (no partly built look: that is for sites never built), a kept one is whole.
+      expect(w.placements.filter((p) => p.model === 'structure-platform-dock').length, `${t} dock tiles`).toBe(12 * c.docks) // (2 from the gate, 5 pier, 5 quay)
       expect(w.placements.filter((p) => /^nature-log/.test(p.model)).length, `${t} no site logs`).toBe(v.placements.filter((p) => /^nature-log/.test(p.model)).length)
       expect(w.sites.filter((q) => q.built).length, `${t} built sites`).toBe(c.docks)
       expect(w.placements.filter((p) => p.model === 'structure-roof').length, t).toBe(c.housesRoofed)
@@ -94,6 +94,12 @@ describe('applyCondition: the lower tiers', () => {
     }
   })
 
+  it('a breach never lands in a side dock\'s gate (review 2026-11-20): its rubble stays clear of the 4 m opening', () => {
+    for (const { tag, v } of villages) for (const tier of ['ruined', 'degraded'] as VillageTier[]) {
+      const w = applyCondition(v, conditionFor(tier, v))
+      for (const st of v.sites.filter((q) => q.slot > 0)) for (const k of w.colliders.filter((c) => c.kind === 'rock')) expect(Math.hypot(k.x - st.root.x, k.z - st.root.z) - k.r, `${tag} ${tier} slot ${st.slot}`).toBeGreaterThan(2)
+    }
+  })
   it('a ruined village still works: every remaining spot is reachable from the gate by a real path, docks 0 leaves no pier, no dock collider and no berth in `docks`', () => {
     for (const { tag, v } of villages) {
       const w = applyCondition(v, conditionFor('ruined', v)), gate = w.spots.find((s) => s.kind === 'gate')!

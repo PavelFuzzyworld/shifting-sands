@@ -12,7 +12,7 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 
 ## What you do
 
-- 🌫️ **Start small.** You set out in a dinghy through a dust storm and find your way to the home village.
+- 🏠 **A new start.** You wake docked at the home village with no memory of the storm that brought you; the mayor talks to you and gives you a sailboat to find some answers.
 - ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, lighthouses, and a day that turns into night every 8 minutes.
 - 🧍 **Bring people home.** Stranded travellers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
 - 🏘️ **Rebuild the villages.** Carry timber to build new docks, and watch the trade ships come and go.
@@ -29,8 +29,8 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 | The Standoff against a pirate ship | Docked: the village menu |
 | ![A lighthouse sweeping its beam at night](docs/images/lighthouse.jpg) | ![The first view of a newly found village](docs/images/village-tour.jpg) |
 | A lighthouse at night | Finding a new village |
-| ![The world map, drawn on parchment, with its legend](docs/images/world-map.jpg) | ![The dinghy at the start, in the dust storm](docs/images/start-storm.jpg) |
-| The world map | The start: a dinghy in the storm |
+| ![The world map, drawn on parchment, with its legend](docs/images/world-map.jpg) | ![The mayor's opening conversation at the home village](docs/images/new-game.jpg) |
+| The world map | The start: the mayor's intro |
 
 ## Controls
 
@@ -70,7 +70,7 @@ The detailed notes on each part of the game:
 | [docs/controls.md](docs/controls.md) | Every control, with the details behind each one |
 | [docs/world.md](docs/world.md) | Villages, rock villages, lighthouses, people, animals, sound, the minimap, ship effects, day and night, weather, dust storms, finds |
 | [docs/traffic.md](docs/traffic.md) | Trade ships, liners, skiffs, the ghost ship, docks and berthing, sail logos, the trains of the Ridge Line |
-| [docs/gameplay.md](docs/gameplay.md) | Menus, the dinghy start, the sailboat and coins, the Standoff and pirates, docking and scenes, messages, screen layout |
+| [docs/gameplay.md](docs/gameplay.md) | Menus, the new game's start, the sailboat and coins, the Standoff and pirates, docking and scenes, messages, screen layout |
 | [docs/develop.md](docs/develop.md) | Commands, tools, versions and releases, the performance monitor, test scenes, source layout |
 | [docs/upgrades.md](docs/upgrades.md) | What coins will buy, and the pacing target |
 | [decisions.md](decisions.md) | What has been decided and measured, and why |

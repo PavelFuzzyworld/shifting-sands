@@ -35,8 +35,8 @@ describe('portrait animation (Q327)', () => {
     const s = newPortrait(0); react(s, 'yes', 1); react(s, 'no', 1.1)
     expect(clipOf(portraitFrame(s, 1.1))).toBe('no')
   })
-  it('rows: enabled ones nod (Undock does nothing), refused ones shake the head', () => {
-    expect(reactionFor('home', 'row')).toBe('yes'); expect(reactionFor('undock', 'row')).toBeUndefined()
-    expect(reactionFor('trade', 'refused')).toBe('no'); expect(reactionFor('undock', 'refused')).toBe('no')
+  it('dial choices and rows: enabled ones nod (Undock does nothing), refused ones shake the head', () => {
+    expect(reactionFor('mayor', 'row')).toBe('yes'); expect(reactionFor('undock', 'row')).toBeUndefined()
+    expect(reactionFor('inn', 'refused')).toBe('no'); expect(reactionFor('undock', 'refused')).toBe('no')
   })
 })

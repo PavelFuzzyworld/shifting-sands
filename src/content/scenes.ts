@@ -2,10 +2,9 @@
 // `{speaker}` (title and name, or "A traveller from <village>"), `{village}`, `{other}` (the far end of a trade route), `{train}` and `{n}` are filled by `sceneText`.
 export type SceneTextId =
   | 'boardSay' | 'traveller'
-  | 'homeSay' | 'homeCheer' | 'restoredSay'
+  | 'homeSay' | 'homeCheer'
   | 'shoutSay' | 'shoutCheer'
-  | 'timberSay'
-  | 'dockGreet' | 'undockFarewell'
+  | 'undockFarewell'
   | 'trainGreet' | 'conductor'
   | 'routeOpen'
 
@@ -14,11 +13,8 @@ export const SCENE_TEXT: Record<SceneTextId, string> = {
   boardSay: '{speaker}: "Thank you, I thought nobody would come!"',
   homeSay: '{speaker}: "Welcome home! We never stopped hoping."',
   homeCheer: '{village} cheers its traveller home',
-  restoredSay: '{speaker}: "Everyone is home. {village} trades again!"',
   shoutSay: '{speaker}: "Ahoy, the ship! We have no dock, but we have a job for you."',
   shoutCheer: 'The people of {village} come out to the gate',
-  timberSay: '{speaker}: "Good timber. Mind the deck!"',
-  dockGreet: '{speaker}: "Welcome to {village}!"',
   undockFarewell: '{speaker}: "Fair winds, come back soon!"',
   trainGreet: '{speaker}: "Welcome alongside {train}!"',
   conductor: 'Conductor',

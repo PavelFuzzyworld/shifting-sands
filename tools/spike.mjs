@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 
 const server = await createServer({ server: { port: 5199 }, logLevel: 'error' })
 await server.listen()
-const url = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1`
+const url = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1&nointro`
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 const errors = []

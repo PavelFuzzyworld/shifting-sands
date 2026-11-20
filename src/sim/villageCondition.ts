@@ -73,7 +73,7 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
   const dropL = new Set<{ x: number; y: number; z: number }>()
   const dropS = new Set<number>()
 
-  // Docks (Q338): a dock part is a pier or quay tile, a flag, a site's logs or crate, or a lamp, within 2.5 m of a site's pier line (root to quay middle) or quay line (QUAY_S either side). A slot not working loses all of them (no partly built look here: that is the layout's `dockLevel`).
+  // Docks (Q338): a dock part is a pier or quay tile (a broken site's too), a flag, or a lamp, within 2.5 m of a site's pier line (root to quay middle) or quay line (QUAY_S either side). A slot not working loses all of them (no partly built look here: that is the layout's `dockLevel`).
   const docks = Math.min(c.docks, v.docks.length)
   const sites = v.sites ?? []
   const seg = (x: number, z: number, p: { x: number; z: number }, q: { x: number; z: number }): number => { const dx = q.x - p.x, dz = q.z - p.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / l2)); return Math.hypot(x - p.x - t * dx, z - p.z - t * dz) }
@@ -92,9 +92,9 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
     if (docks === 0) for (const s of spots) if (s.kind === 'pierEnd') dropS.add(s.id)
   }
 
-  // Breaches: n gaps spread round the wall (never at the gate): three adjacent wall pieces out, two rubble colliders in the gap with a way between them.
+  // Breaches: n gaps spread round the wall (never at the gate, nor at a side dock's gate): three adjacent wall pieces out, two rubble colliders in the gap with a way between them.
   const rubble: Placed[] = [], rubbleC: Collider[] = []
-  const ring = colliders.filter((k) => k.kind === 'wall' && k.r === 1.4 && loc(k.x, k.z)[1] < spec.front - 1).sort((p, q) => Math.atan2(loc(p.x, p.z)[1], loc(p.x, p.z)[0]) - Math.atan2(loc(q.x, q.z)[1], loc(q.x, q.z)[0]))
+  const ring = colliders.filter((k) => k.kind === 'wall' && k.r === 1.4 && loc(k.x, k.z)[1] < spec.front - 1 && !sites.some((st) => st.slot > 0 && Math.hypot(k.x - st.root.x, k.z - st.root.z) < 6)) // (never at a side dock's gate either, 2026-11-20: a breach centre 6 m off keeps its pieces and rubble out of the 4 m opening).sort((p, q) => Math.atan2(loc(p.x, p.z)[1], loc(p.x, p.z)[0]) - Math.atan2(loc(q.x, q.z)[1], loc(q.x, q.z)[0]))
   for (let n = 0; n < c.breaches && ring.length >= 8; n++) {
     const centre = ring[Math.floor(((n + 0.5) / c.breaches) * ring.length)]!, [ca, cb] = loc(centre.x, centre.z)
     const hit = ring.filter((k) => { const [a, b] = loc(k.x, k.z); return Math.hypot(a - ca, b - cb) < 2.6 })

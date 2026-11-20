@@ -4,6 +4,7 @@ import { agentsStorageKey, agentsStorageKeyV1, decodeAgents, type WorldAgents } 
 import { decodeTraffic, trafficStorageKey, type Traffic } from './sim/traffic.ts'
 import type { Route } from './sim/routes.ts'
 import { decodeFelled, encodeFelled, felledKey, type Felled } from './sim/trees.ts'
+import { decodeLogs, encodeLogs, logsKey, type Log } from './sim/logs.ts'
 import { decodeWeather, encodeWeather, weatherKey, type Weather } from './sim/dust.ts'
 import { decodeTrains, encodeTrains, trainsKey, type TrainsState } from './sim/trains.ts'
 import type { TrainCtx } from './sim/trainWorld.ts'
@@ -18,6 +19,7 @@ import type { TrailChunk, Trails } from './sim/sandTrails.ts'
 import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './sim/waypoint.ts'
 import { TUNING } from './sim/tuning.ts'
 import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './sim/logos.ts'
+import { decodeStory, encodeStory, storyKey, type StoryFlags } from './sim/story.ts'
 import { decodeVessel, encodeVessel, vesselKey, type Vessel } from './sim/vessel.ts'
 import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
@@ -76,6 +78,33 @@ export function saveFelled(seed: number, felled: ReadonlyMap<string, number>): b
 export function clearFelled(seed: number): boolean {
   try {
     localStorage.removeItem(felledKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The lumber logs lying in a world seed (Q473, src/sim/logs.ts), kept apart from the felled palms. Empty when nothing is saved or storage is unavailable. */
+export function loadLogs(seed: number): Log[] {
+  try {
+    return decodeLogs(localStorage.getItem(logsKey(seed)))
+  } catch {
+    return []
+  }
+}
+
+export function saveLogs(seed: number, logs: readonly Log[]): boolean {
+  try {
+    localStorage.setItem(logsKey(seed), encodeLogs(logs))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function clearLogs(seed: number): boolean {
+  try {
+    localStorage.removeItem(logsKey(seed))
     return true
   } catch {
     return false
@@ -377,6 +406,10 @@ export function saveUi(s: UiState | undefined): void {
 export function loadDockProgress(seed: number): DockProgress {
   try { return decodeDockProgress(localStorage.getItem(dockProgressKey(seed))) } catch { return newDockProgress() }
 }
+/** Is there a dock progression save for this seed (Q470: an old world played before it existed has none)? */
+export function hasDockProgress(seed: number): boolean {
+  try { return localStorage.getItem(dockProgressKey(seed)) !== null } catch { return false }
+}
 export function saveDockProgress(seed: number, p: DockProgress): boolean {
   try { localStorage.setItem(dockProgressKey(seed), encodeDockProgress(p)); return true } catch { return false }
 }
@@ -441,7 +474,7 @@ export function clearPlayerLogo(seed: number): boolean {
   }
 }
 
-/** The vessel the player sails in a world seed (Q374: the dinghy or the sand ship), or undefined when none was saved (the caller then decides by `startVessel`). */
+/** The vessel the player sails in a world seed (Q475: the sailboat; older saves the dinghy or the sand ship), or undefined when none was saved (the caller then decides by `startVessel`). */
 export function loadVessel(seed: number): Vessel | undefined {
   try {
     return decodeVessel(localStorage.getItem(vesselKey(seed)))
@@ -459,7 +492,7 @@ export function saveVessel(seed: number, v: Vessel): boolean {
   }
 }
 
-/** Forgets the saved vessel of a world seed (Reset everything: the next world starts in the dinghy). */
+/** Forgets the saved vessel of a world seed (Reset everything). */
 export function clearVessel(seed: number): boolean {
   try {
     localStorage.removeItem(vesselKey(seed))
@@ -529,4 +562,30 @@ export function clearPurse(seed: number): boolean {
 }
 export function clearScatter(seed: number): boolean {
   try { localStorage.removeItem(scatterKey(seed)); return true } catch { return false }
+}
+
+/** Q475: the story flags of a world seed (src/sim/story.ts), or undefined when none was saved. */
+export function loadStory(seed: number): StoryFlags | undefined {
+  try {
+    return decodeStory(localStorage.getItem(storyKey(seed)))
+  } catch {
+    return undefined
+  }
+}
+export function saveStory(seed: number, s: StoryFlags): boolean {
+  try {
+    localStorage.setItem(storyKey(seed), encodeStory(s))
+    return true
+  } catch {
+    return false
+  }
+}
+/** Forgets the story flags of a world seed (Reset everything / New game: the intro plays again). */
+export function clearStory(seed: number): boolean {
+  try {
+    localStorage.removeItem(storyKey(seed))
+    return true
+  } catch {
+    return false
+  }
 }

@@ -10,6 +10,8 @@ import { decodeFelled, encodeFelled, fell, felledKey, regrow, treeKey, type Fell
 import { crunchPulse } from '../src/input/shipHaptics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
+import { getForests } from '../src/sim/forests.ts'
+import { placeVillages } from '../src/sim/villagePlacement.ts'
 
 afterEach(() => { setPads([]); setTerrainOverride(undefined) })
 
@@ -152,6 +154,33 @@ describe('breakable palms: felling and regrowing', () => {
     const st3 = newPropStream(1, centres)
     updatePropStream(st3, x, z, Infinity)
     expect([...st3.tiles.get(`${tx},${tz}`)!.stumps.values()].some((p) => !p.hidden)).toBe(false)
+  })
+  it('Q473: a forest tree is felled like a palm; its stump is made on demand (no hidden instance a tile) and joins the drawn ones, also in a tile laid out again', () => {
+    const q = getForests(1)[0]!, T = TUNING.props.tile, centres = placeVillages(1)
+    const st = newPropStream(1, centres)
+    updatePropStream(st, q.x, q.z, Infinity)
+    const forestTree = (t: typeof st.tiles extends Map<string, infer V> ? V : never) => t.colliders.find((k, i) => k.kind === 'palm' && t.solidProps[i]!.kind === 'forest')
+    const tile = [...st.tiles.values()].find((t) => forestTree(t))!
+    const c = forestTree(tile)!
+    const tree = tile.solidProps[tile.colliders.indexOf(c)]!
+    expect(tile.stumps.has(tree)).toBe(false)
+    expect(tile.lazyStumps.get(tree)!.model).toBe(STUMP_MODEL)
+    const felled: Felled = new Map()
+    const out = fell(st, felled, [c])
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ rebuild: true, tileKey: tile.key })
+    expect(tile.stumps.get(tree)).toBe(out[0]!.stump)
+    expect(tile.revealed).toEqual([out[0]!.stump]) // the view draws it as the tile's small set
+    expect(tile.lazyStumps.has(tree)).toBe(false)
+    expect(tile.props).not.toContain(tree)
+    // the same tile laid out again with the felled map: the stump is among the drawn ones, hidden = false
+    const st2 = newPropStream(1, centres)
+    updatePropStream(st2, (tile.tx + 0.5) * T, (tile.tz + 0.5) * T, Infinity, felled)
+    const shown = [...st2.tiles.get(tile.key)!.stumps.values()]
+    expect(shown.filter((p) => !p.hidden).map((p) => treeKey(p))).toEqual([treeKey(c)])
+    // regrowing far away puts it back
+    const rel = regrow(st2, felled, TUNING.trees.regrowTime + 1, q.x + 5000, q.z)
+    expect(rel.map((t) => t.key)).toContain(tile.key)
   })
   it('only palms are felled', () => {
     const st = newPropStream(1, [])

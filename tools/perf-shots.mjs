@@ -15,7 +15,7 @@ const open = async (viewport, query) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => { navigator.getGamepads = () => [] })
-  await page.goto(`${base}?x=1${query}`)
+  await page.goto(`${base}?x=1&nointro${query}`)
   await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
   await page.evaluate(() => window.__spike.setControls(false))
   await page.waitForTimeout(1500)

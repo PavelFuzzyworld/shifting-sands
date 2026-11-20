@@ -2,7 +2,7 @@
 // `{village}`, `{n}`, `{home}`, `{lost}` and `{cap}` are filled by `questText`.
 export type QuestTextId =
   | 'title' | 'close' | 'none' | 'noneNote'
-  | 'timberBring' | 'timberLoad' | 'timberLoadAt' | 'timberNoDock'
+  | 'timberBring' | 'timberCut' | 'timberCutAt' | 'timberNoForest'
   | 'crewFind' | 'crewFindNote' | 'crewFindUnseen' | 'crewPick' | 'crewPickNote' | 'travellerPickNote'
   | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
   | 'waypointOn' | 'more' | 'statusTimber' | 'statusAboard' | 'statusNone'
@@ -14,9 +14,9 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   none: 'No quests yet',
   noneNote: 'shout to a village with no dock',
   timberBring: 'Bring timber to {village}',
-  timberLoad: 'Load timber for {village}',
-  timberLoadAt: 'at {village}',
-  timberNoDock: 'no working dock found',
+  timberCut: 'Cut timber for {village}',
+  timberCutAt: 'felled trees give timber: sail through them fast',
+  timberNoForest: 'no forest or log known',
   crewFind: 'Find your crew',
   crewFindNote: '{n} missing in the desert',
   crewFindUnseen: 'none seen yet',

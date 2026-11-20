@@ -16,7 +16,7 @@ export function touchCallouts(l: TouchLayout, minimapOn = true): Callout[] {
   // The lever: throttle and brake, to its left (above the speed readout).
   shorts('lever').forEach((t, i) => out.push({ text: t, x: l.lever.x - 8 * k, y: l.lever.y + l.lever.h * 0.28 + i * 18 * k, align: 'right', target: 'lever', size: 13 * k }))
   // Buttons: under each one (only when the row is a single line: a wrapped row has no room).
-  if (l.rows === 1) for (const t of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help', 'music'] as const) {
+  if (l.rows === 1) for (const t of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help'] as const) {
     const r = l.buttons[t]
     out.push({ text: shorts(t)[0]!, x: r.x + r.w / 2, y: r.y + r.h + 10 * k, align: 'center', target: t, size: 11 * k })
   }

@@ -9,9 +9,9 @@
 //   map tap  : a single finger that lands and lifts on the map without moving (tapSlop) is a TAP (TouchOut.mapTap): the game moves the map cursor there (a second tap on the cursor sets the waypoint).
 //   interact : the ABOARD / DOCK / HOME / TRAIN button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302; hold to come alongside a train, Q312).
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
-//   music    : the speaker at the left end of the top-right row (Pavel, 2026-11-18): music off / on; in play only (not over the village / train / Quests menus).
-//   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on the village menu (TouchOut.menuTap).
+//   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the train menu, the sail logo screen) or a PRESS AND HOLD on the village dial (TouchOut.menuHold, Q471: the game finds the button under the finger and counts 0.6 s).
 //   battle   : a Standoff (Q376): Pause keeps its button, any other finger is a tap on the Standoff's labels and buttons (TouchOut.menuTap; src/sim/battleLayout.ts).
+//   talk     : a conversation (Q469): Pause, Skip (shows the rest of the talk's text at once) and Help keep their buttons, any other finger is a tap = the next line / the reply (TouchOut.menuTap).
 //   quests   : the Quests menu (Q346): Pause and QUEST (closes it) keep their buttons, any other finger is a tap on its rows (TouchOut.menuTap).
 //   minimap  : a round disc beside Pause at the top left (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
 // Every finger gets ONE role at pointerdown (hit-test order: button, lever, steer zone, look) until it lifts or is cancelled.
@@ -21,10 +21,10 @@ import { hudLayout } from '../sim/hudLayout.ts'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
-export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle'
-export type ButtonId = 'pause' | 'music' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'skip'
+export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'skip'
 /** The top-right buttons, rightmost first. */
-export const TOP_ROW: readonly ButtonId[] = ['map', 'quests', 'resetCamera', 'lanterns', 'help', 'music'] // (music: the speaker, music off / on; Pavel, 2026-11-18)
+export const TOP_ROW: readonly ButtonId[] = ['map', 'quests', 'resetCamera', 'lanterns', 'help']
 
 /** Sizes in CSS pixels. */
 export const TOUCH = { tapSlop: 14, button: 56, margin: 12, leverW: 70, leverH: 220, notch: 0.78, steerRadius: 60, steerDead: 0.08, steerZone: 0.4, steerTop: 0.25, minTarget: 44, minimap: 140 } as const
@@ -49,7 +49,7 @@ export interface TouchLayout {
   minimap: Rect
   /** The ABOARD button (Ctl 'interact'): directly above the lever, right-aligned, outside it. Not in `buttons` (it only exists while someone is in reach). */
   interact: Rect
-  /** Pause, and the top-right row (map, quests, resetCamera, lanterns, help, music; mapClose = map's place). */
+  /** Pause, and the top-right row (map, quests, resetCamera, lanterns, help; mapClose = map's place). */
   buttons: Record<Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'skip'>, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
@@ -101,8 +101,8 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   }
 }
 
-/** The buttons that stay up over a touch menu (village, train, Quests): all but the music speaker, which is shown in play only (2026-11-18). */
-export const menuButtons = (l: Pick<TouchLayout, 'buttons'>): Rect[] => Object.entries(l.buttons).filter(([id]) => id !== 'music').map(([, r]) => r)
+/** The buttons that stay up over a touch menu (village, train, Quests): all of them. */
+export const menuButtons = (l: Pick<TouchLayout, 'buttons'>): Rect[] => Object.values(l.buttons)
 
 /** The rectangle the touch menus (village, train, Quests) lay out in (src/sim/villageMenu.ts villageMenuLayout `safe`): the safe area, with its top moved down when the top-right
  *  buttons wrapped to more rows than the menus' one-row top band (TOUCH_TOP_BAND) leaves room for (Q346: five buttons wrap on a narrow screen with notch insets). One row = the safe area itself. */
@@ -119,7 +119,7 @@ export function touchHud(l: TouchLayout): { clock: Rect; speed: Rect; speedCx: n
 
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
 
-type Role = 'steer' | 'lever' | 'look' | 'button' | 'menu'
+type Role = 'steer' | 'lever' | 'look' | 'button' | 'menu' | 'spent'
 interface Finger { role: Role; x: number; y: number; ox: number; oy: number; button?: ButtonId; /** A second free finger was down at some point (a pinch: never a tap). */ multi?: boolean }
 
 export interface TouchState {
@@ -154,9 +154,10 @@ export interface TouchState {
 export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', music: 'muteMusic', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', skip: 'skip' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', skip: 'skip' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
+  if (s.mode === 'talk') return [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]]
   if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['help', l.buttons.help]]
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
@@ -194,7 +195,7 @@ export function pointerDown(s: TouchState, id: number, x: number, y: number, l: 
   if (s.mode === 'menu') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // a tap counts when the finger lifts, near where it landed
   const hit = buttonsFor(s, l).find(([, r]) => inside(r, x, y))
   if (hit) { s.fingers.set(id, { role: 'button', x, y, ox: x, oy: y, button: hit[0] }); return }
-  if (s.mode === 'dock' || s.mode === 'quests' || s.mode === 'battle') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // the village menu or the Quests menu (Q346): a tap on a row
+  if (s.mode === 'dock' || s.mode === 'quests' || s.mode === 'battle' || s.mode === 'talk') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // the village menu or the Quests menu (Q346): a tap on a row
   if (s.mode === 'cinematic') return // controls are off: nothing else takes a finger
   const has = (role: Role): boolean => [...s.fingers.values()].some((f) => f.role === role)
   if (s.mode === 'play' && !has('lever') && inside(l.lever, x, y)) { s.fingers.set(id, { role: 'lever', x, y, ox: x, oy: y }); setLever(s, l, y); return }
@@ -240,6 +241,11 @@ export function pointerUp(s: TouchState, id: number, x: number, y: number, l: To
   }
 }
 
+/** Q471: the village dial just took a pick from the finger that is still down: that finger is spent (its lift gives no tap, so it cannot land on the list screen the pick opened, e.g. the sail logo rows). */
+export function spendMenuFingers(s: TouchState): void {
+  for (const f of s.fingers.values()) if (f.role === 'menu') f.role = 'spent'
+}
+
 export function pointerCancel(s: TouchState, id: number): void {
   const f = s.fingers.get(id)
   if (!f) return
@@ -269,14 +275,17 @@ export interface TouchOut {
   mapZoomY: number
   /** Pause menu: a tap since the last read (canvas pixels). */
   menuTap: { x: number; y: number } | null
+  /** Q471: where the first menu finger that is still DOWN is now (canvas px): the village dial is picked by press and hold. Null when no menu finger is down. */
+  menuHold: { x: number; y: number } | null
   /** Map screen: a tap since the last read (canvas pixels). */
   mapTap: { x: number; y: number } | null
 }
 
 /** What the fingers did since the last call; clears the taps and the deltas (the continuous values stay). */
 export function consumeTouch(s: TouchState): TouchOut {
+  const menuFinger = [...s.fingers.values()].find((f) => f.role === 'menu')
   const held: Ctl[] = [...s.fingers.values()].some((f) => f.role === 'button' && f.button === 'interact') ? ['interactHold'] : []
-  const o: TouchOut = { steer: s.steer, throttle: s.throttle, brake: s.brake, lookDx: s.lookDx, lookDy: s.lookDy, zoom: s.zoom, held, pressed: s.pressed, mapPanDx: s.mapPanDx, mapPanDy: s.mapPanDy, mapZoom: s.mapZoom, mapZoomX: s.mapZoomX, mapZoomY: s.mapZoomY, menuTap: s.menuTap, mapTap: s.mapTap }
+  const o: TouchOut = { steer: s.steer, throttle: s.throttle, brake: s.brake, lookDx: s.lookDx, lookDy: s.lookDy, zoom: s.zoom, held, pressed: s.pressed, mapPanDx: s.mapPanDx, mapPanDy: s.mapPanDy, mapZoom: s.mapZoom, mapZoomX: s.mapZoomX, mapZoomY: s.mapZoomY, menuTap: s.menuTap, menuHold: menuFinger ? { x: menuFinger.x, y: menuFinger.y } : null, mapTap: s.mapTap }
   s.lookDx = s.lookDy = s.mapPanDx = s.mapPanDy = 0
   s.zoom = s.mapZoom = 1
   s.pressed = []

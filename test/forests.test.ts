@@ -154,22 +154,61 @@ describe('forests: props, the ring, the ship', () => {
       expect(tilesOf(q).reduce((n, t) => n + forestPropsInTile(seed, t.tx, t.tz).length, 0)).toBe(ps.length)
     }
   })
-  it('the edge ring: a tree every ~4 m, each trunk inside its own circle, the circles reaching 1 m beyond the outline, one group, as high as the canopy; trees inside carry no circle', () => {
+  it('Q473 fellable trees: the edge ring (a tree every ~4 m) and the interior carry one circle AT their trunk (K.trunkR), no group; the edge circles are as high as the canopy and pull the camera in; the posts\' trees are not fellable', () => {
     for (const q of getForests(seed)) {
-      const ps = forestProps(q), ring = ps.filter((p) => p.circles)
+      const ps = forestProps(q), fell = ps.filter((p) => p.fellable), ring = fell.filter((p) => p.occludes)
       expect(ring.length).toBeGreaterThan(q.rMax)
-      expect(new Set(ring.map((p) => p.group)).size).toBe(1)
-      for (const p of ring) {
+      for (const p of fell) {
         expect(p.circles!.length).toBe(1)
         const c = p.circles![0]!
-        expect(c.r).toBe(K.circleR)
-        expect(Math.hypot(p.x - c.x, p.z - c.z), 'trunk inside its circle').toBeLessThan(c.r)
-        expect(forestDepth(q, c.x, c.z)).toBeGreaterThan(2.3); expect(forestDepth(q, c.x, c.z)).toBeLessThan(3.7) // 3 m in (the chords differ a little from the sector's)
+        expect(c.r).toBe(K.trunkR)
+        expect(c.x).toBe(p.x); expect(c.z).toBe(p.z) // at the trunk
+        expect(p.group).toBeUndefined()
+        expect(p.model === 'forest/tree' || p.model === 'forest/tree-high').toBe(true)
+      }
+      for (const p of ring) {
+        expect(forestDepth(q, p.x, p.z)).toBeGreaterThan(1.3); expect(forestDepth(q, p.x, p.z)).toBeLessThan(2.7) // 2 m in (the chords differ a little from the sector's)
         expect(p.top! - heightAt(seed, p.x, p.z)).toBeCloseTo(K.canopy, 0)
       }
-      const interior = ps.filter((p) => !p.circles && (p.model === 'forest/tree' || p.model === 'forest/tree-high'))
+      const interior = fell.filter((p) => !p.occludes)
       expect(interior.length).toBeGreaterThan(ring.length)
+      // the posts' trees (and the boulders, the undergrowth, the timber pieces) carry no circle and are not fellable
+      // everything that blocks a ship that has felled its way in stays SOLID: boulders, platforms, the post trees (not fellable), a ladder's foot
+      const SOLID = ['forest/rocks-high', 'forest/rocks-low', 'forest/stones', 'forest/building-platform']
+      for (const p of ps.filter((x) => SOLID.includes(x.model))) { expect(p.circles?.length, `${p.model} solid`).toBe(1); expect(p.circles![0]!.r).toBeGreaterThan(0.5); expect(p.fellable).toBeUndefined() }
+      expect(ps.filter((p) => !p.fellable && p.circles && !SOLID.includes(p.model) && p.model !== 'forest/ladder' && p.model !== 'forest/tree' && p.model !== 'forest/tree-high')).toEqual([])
+      for (const post of q.posts.filter((p) => p.kind !== 'ledge')) {
+        const mast = ps.filter((p) => (p.model === 'forest/tree' || p.model === 'forest/tree-high') && Math.hypot(p.x - post.x, p.z - post.z) < 4)
+        expect(mast.length, `post ${post.id} has its own tree`).toBeGreaterThan(0)
+        for (const t of mast) expect(t.fellable, 'a post tree stays').toBeUndefined()
+      }
     }
+  })
+  it('Q473 the tile builds fellable trees as \'palm\' colliders with a stump each, inside their own tile; boulders and posts are rocks (next test)', () => {
+    const centres = placeVillages(seed), q = getForests(seed)[0]!
+    let palms = 0
+    for (const { tx, tz } of tilesOf(q)) {
+      const t = layoutTile(seed, tx, tz, centres), T = TUNING.props.tile
+      for (const c of t.colliders) if (c.kind === 'palm' && forestNear(seed, c.x, c.z, 3)) { palms++; expect(Math.floor(c.x / T)).toBe(tx); expect(Math.floor(c.z / T)).toBe(tz); expect(c.r).toBe(K.trunkR) }
+      t.solidProps.forEach((prop, i) => { if (prop.kind === 'forest' && t.colliders[i]!.kind === 'palm') expect(t.lazyStumps.has(prop), 'a stump ready, not drawn').toBe(true) })
+      expect(t.stumps.size, 'only the scatter palms\' stumps are drawn ones').toBe(t.solidProps.filter((p) => p.kind !== 'forest' && t.stumps.has(p)).length)
+    }
+    expect(palms).toBeGreaterThan(q.rMax)
+  })
+  it('Q473 review: the tile builds the boulders, post trees and platforms as \'rock\' colliders that a fast ship does not tear down', () => {
+    const centres = placeVillages(seed), q = getForests(seed)[0]!
+    let rocks = 0, postTrees = 0
+    for (const { tx, tz } of tilesOf(q)) {
+      const t = layoutTile(seed, tx, tz, centres)
+      t.solidProps.forEach((p, i) => {
+        if (p.kind !== 'forest') return
+        const c = t.colliders[i]!
+        if (/rocks|stones|platform|ladder/.test(p.model)) { expect(c.kind, p.model).toBe('rock'); rocks++ }
+        else if (c.kind === 'rock') postTrees++ // a tree that is a rock: a post's
+      })
+    }
+    expect(rocks).toBeGreaterThan(q.posts.length)
+    expect(postTrees).toBeGreaterThan(0)
   })
   it('no scatter prop stands in a forest and no camp inside one', () => {
     const centres = placeVillages(seed)
@@ -179,36 +218,78 @@ describe('forests: props, the ring, the ship', () => {
     }
     for (const s of SEEDS) for (const site of strandedSites(s)) expect(forestNear(s, site.x, site.z, 0), `seed ${s} site ${site.id}`).toBe(false)
   })
-  it('a ship at 20 m/s into the edge bounces: it stays outside the outline and feels an impact; the ring pulls the camera in below the canopy and not above it', () => {
+  it('Q473: below the break speed the edge still blocks: a ship at 2.9 m/s bounces, stays outside the outline and fells nothing; at 20 m/s it tears trees down and gets in; the ring pulls the camera in below the canopy and not above it', () => {
     const w = getWorld(seed), q = getForests(seed)[0]!, a = Math.atan2(q.posts[0]!.z - q.z, q.posts[0]!.x - q.x)
     const ex = Math.cos(a), ez = Math.sin(a), r = edgeRadius(q, a)
-    const sx = q.x + ex * (r + 40), sz = q.z + ez * (r + 40)
-    const ps = newPropStream(seed, placeVillages(seed))
-    updatePropStream(ps, sx, sz, Infinity)
-    updatePropStream(ps, q.x, q.z, Infinity)
-    const hash = layered(w.hash, ps.hash)
-    const ship = newShip(sx, sz, Math.atan2(ex, ez))
-    ship.vx = -ex * 20; ship.vz = -ez * 20
-    let hit = 0, maxDepth = -Infinity
-    for (let k = 0; k < 60 * 6; k++) {
-      stepShip(ship, { steer: 0, gearDelta: 0, brake: 0 }, { dx: 1, dz: 0, speed: 0 }, seed, 1 / 60, hash)
-      hit = Math.max(hit, ship.impact)
-      maxDepth = Math.max(maxDepth, forestDepth(q, ship.x, ship.z))
+    const run = (start: number, speed: number): { hit: number; broken: number; maxDepth: number } => {
+      const sx = q.x + ex * (r + start), sz = q.z + ez * (r + start)
+      const ps = newPropStream(seed, placeVillages(seed))
+      updatePropStream(ps, sx, sz, Infinity)
+      updatePropStream(ps, q.x, q.z, Infinity)
+      const hash = layered(w.hash, ps.hash)
+      const ship = newShip(sx, sz, Math.atan2(ex, ez))
+      ship.vx = -ex * speed; ship.vz = -ez * speed
+      let hit = 0, maxDepth = -Infinity, broken = 0
+      for (let k = 0; k < 60 * 6; k++) {
+        stepShip(ship, { steer: 0, gearDelta: 0, brake: 0, throttle: speed < 6 ? 0 : 1 }, { dx: 1, dz: 0, speed: 0 }, seed, 1 / 60, hash)
+        hit = Math.max(hit, ship.impact)
+        broken += ship.broken?.length ?? 0
+        maxDepth = Math.max(maxDepth, forestDepth(q, ship.x, ship.z))
+      }
+      return { hit, broken, maxDepth }
     }
-    expect(hit).toBeGreaterThan(0)
-    expect(maxDepth).toBeLessThan(-0.5) // never inside the outline (the circles reach 1 m beyond it)
-    expect(maxDepth).toBeGreaterThan(-12) // and it did arrive at the edge
+    const slow = run(3, TUNING.trees.breakSpeed - 0.1)
+    expect(slow.broken).toBe(0)
+    expect(slow.maxDepth).toBeLessThan(-0.2) // never inside the outline (the circles reach 0.5 m beyond it)
+    expect(slow.hit).toBeGreaterThan(0) // and it did arrive at the edge (the circles stopped it)
+    const fast = run(30, 20)
+    expect(fast.broken).toBeGreaterThan(0)
+    expect(fast.maxDepth).toBeGreaterThan(slow.maxDepth + 0.5) // it went further in (every tree torn down costs it speed, so it need not get through the ring)
     // the camera: a pole from beside the ship to the far side, below the canopy, is pulled in; the same pole 30 m above it is not
-    const h2 = buildHash([]); addColliders(h2, forestProps(q).flatMap((p) => (p.circles ?? []).map((c) => ({ x: c.x, z: c.z, r: c.r, kind: 'rock' as const, top: p.top, group: p.group, occludes: true }))))
+    const h2 = buildHash([]); addColliders(h2, forestProps(q).flatMap((p) => (p.circles ?? []).map((c) => ({ x: c.x, z: c.z, r: c.r, kind: 'palm' as const, top: p.top, occludes: p.occludes }))))
     const g = heightAt(seed, q.x, q.z), ax = q.x + ex * (r + 20), az = q.z + ez * (r + 20), bx = q.x - ex * (r + 20), bz = q.z - ez * (r + 20)
     expect(freeFraction(h2, ax, g + 2, az, bx, g + 2, bz, 0, 0)).toBeLessThan(1)
     expect(freeFraction(h2, ax, g + 30, az, bx, g + 30, bz, 0, 0)).toBe(1)
   })
+  it('freeFraction (spatial hash, Q473) gives the same answer as a full scan over every collider, for random poles round and through a forest', () => {
+    const q = getForests(seed)[0]!, cols = forestProps(q).flatMap((p) => (p.circles ?? []).map((c) => ({ x: c.x, z: c.z, r: c.r, kind: 'palm' as const, top: p.top, occludes: p.occludes })))
+    expect(cols.length).toBeGreaterThan(50) // (a forest holds hundreds of circles: the hash has something to skip)
+    const hash = buildHash([]); addColliders(hash, cols)
+    // the reference: the old full scan (every collider, the same per-collider rules as src/sim/collision.ts freeFraction)
+    const scan = (sx: number, sy: number, sz: number, cx: number, cy: number, cz: number, minRadius: number, margin: number): number => {
+      const dx = cx - sx, dz = cz - sz, a = dx * dx + dz * dz
+      if (a < 1e-9) return 1
+      let best = 1
+      for (const o of cols) {
+        if (!o.occludes && (o.kind === 'palm' || o.r < minRadius)) continue
+        const fx = sx - o.x, fz = sz - o.z, R = o.r + margin, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R, disc = b * b - 4 * a * c
+        if (disc < 0) continue
+        const sq = Math.sqrt(disc), t0 = (-b - sq) / (2 * a), t1 = (-b + sq) / (2 * a)
+        if (t1 < 0 || t0 > 1) continue
+        const t = Math.max(0, t0)
+        if (o.top !== undefined && sy + (cy - sy) * t > o.top) continue
+        best = Math.min(best, t)
+      }
+      return best
+    }
+    let state = 12345 // (a small deterministic generator: no Math.random)
+    const rnd = (): number => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296 }
+    const g = heightAt(seed, q.x, q.z), span = q.rMax + 30
+    let blocked = 0
+    for (let i = 0; i < 300; i++) {
+      const sx = q.x + (rnd() * 2 - 1) * span, sz = q.z + (rnd() * 2 - 1) * span, cx = sx + (rnd() * 2 - 1) * 70, cz = sz + (rnd() * 2 - 1) * 70
+      const sy = g + rnd() * 25, cy = g + rnd() * 25, minR = [0, 1, 3][i % 3]!, margin = [0, 1, 2][(i >> 1) % 3]!
+      const want = scan(sx, sy, sz, cx, cy, cz, minR, margin), got = freeFraction(hash, sx, sy, sz, cx, cy, cz, minR, margin)
+      expect(got, `pole ${i}`).toBeCloseTo(want, 12)
+      if (want < 1) blocked++
+    }
+    expect(blocked, 'some poles are pulled in (the test is not vacuous)').toBeGreaterThan(10)
+  })
   it('thinning: keeping every 2nd interior tree halves them and leaves the ring, the boulders, the undergrowth and the posts alone', () => {
     const q = getForests(seed)[0]!, full = forestProps(q, 1), half = forestProps(q, 2)
-    const trees = (l: typeof full): number => l.filter((p) => !p.circles && (p.model === 'forest/tree' || p.model === 'forest/tree-high')).length
+    const trees = (l: typeof full): number => l.filter((p) => !p.occludes && (p.model === 'forest/tree' || p.model === 'forest/tree-high')).length
     expect(trees(half)).toBeLessThan(trees(full) * 0.6); expect(trees(half)).toBeGreaterThan(trees(full) * 0.4)
-    expect(half.filter((p) => p.circles).length).toBe(full.filter((p) => p.circles).length)
+    expect(half.filter((p) => p.occludes).length).toBe(full.filter((p) => p.occludes).length) // (the edge ring)
     expect(half.filter((p) => p.model.includes('rocks') || p.model.includes('plant') || p.model.includes('grass')).length).toBe(full.filter((p) => p.model.includes('rocks') || p.model.includes('plant') || p.model.includes('grass')).length)
     setForestInteriorKeep(3)
     expect(K.interiorKeep).toBe(3)
@@ -225,7 +306,7 @@ describe('forests: props, the ring, the ship', () => {
         const d = forestDepth(q, p.x, p.z)
         expect(d, `seed ${s} post ${p.id}`).toBeGreaterThan(K.postDepthMin - 1.5); expect(d).toBeLessThan(K.postDepthMax + 1.5)
         expect(p.y - heightAt(s, p.x, p.z)).toBeGreaterThan(5); expect(Number.isFinite(p.face)).toBe(true)
-        const trees = ps.filter((t) => !t.circles && (t.model === 'forest/tree' || t.model === 'forest/tree-high') && Math.hypot(t.x - p.x, t.z - p.z) < K.clearing - 0.5).length
+        const trees = ps.filter((t) => !t.fellable && (t.model === 'forest/tree' || t.model === 'forest/tree-high') && Math.hypot(t.x - p.x, t.z - p.z) < K.clearing - 0.5).length
         expect(trees, `seed ${s} post ${p.id} clearing`).toBe(p.kind === 'lookout' ? 1 : p.kind === 'treehouse' ? 2 : 0) // (only the post's own trees)
         const near = (m: string): number => ps.filter((t) => t.model === m && Math.hypot(t.x - p.x, t.z - p.z) < 8).length
         if (p.kind === 'lookout') { expect(near('forest/building-roof')).toBeGreaterThanOrEqual(1); expect(near('forest/ladder')).toBeGreaterThanOrEqual(3); expect(near('forest/flag')).toBeGreaterThanOrEqual(1) }

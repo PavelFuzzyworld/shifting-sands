@@ -88,9 +88,9 @@ describe('the ends of a Standoff', () => {
   it('the timber after the ends: robbed cargo is loaded into the hold up to its cap; a loss empties it', () => {
     const p = newDockProgress()
     let n = 0
-    while (n < TUNING.pirates.cargo && loadTimber(p, -1)) n++
+    while (n < TUNING.pirates.cargo && loadTimber(p, 2)) n++
     expect(p.timber).toBe(Math.min(n, 2))
-    p.timber = timberAfterLoss(); p.loadedAt = []
+    p.timber = timberAfterLoss()
     expect(p.timber).toBe(0)
   })
   it('a played fight ends in exactly one of these outcomes (the rules agree with the table)', () => {
@@ -186,7 +186,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     expect(src).toMatch(/saveRun\(world\.seed,[^\n]*playerHull\)/)
   })
   it('Reset everything clears the pirates and the saved fight', () => {
-    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearStorms\(seed\), clearFinds\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
+    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
   })
   it('a scene with a Standoff of its own keeps the Again screen (the world resolution is for free sailing only)', () => {
     expect(src).toMatch(/if \(again && b\.pirate && !SCENE\)/)
@@ -224,7 +224,7 @@ describe('the wiring of the scatter and the scene in main.ts (Q395)', () => {
     expect([...src.matchAll(/\bsaveScatter\(/g)].length).toBe(1)
     expect(src).toMatch(/const saveRescueNow = \(\): void => \{ if \(persistent && world\) \{ saveRescue\([^\n]*saveScatter\(/)
     expect(src).toMatch(/scatter = persistent && world \? loadScatter\(/)
-    expect(src).toMatch(/clearScatter\(seed\), clearPurse\(seed\), clearStorms\(seed\), clearFinds\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
+    expect(src).toMatch(/clearScatter\(seed\), clearPurse\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
   })
   it('a loss decides who is scattered when it starts and applies it at the wake (under the black); the Standoff takes the crew aboard', () => {
     const resolve = src.slice(src.indexOf('function startLoss'), src.indexOf('function applyLoss')), wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function stepOutScene'))

@@ -1,7 +1,7 @@
 // Forest regions (Q289): irregular wooded patches of Kenney Mini Forest trees, boulders and undergrowth standing on the natural ground, fixed by the seed. Slices A (placement, the ring of solid circles,
 // the clearance hooks, ground tint, edge trees), B (the interior, boulders, undergrowth, the thinning hook for the quality ladder) and C (the posts: lookout, ledge, treehouse; their people are src/sim/forestFolk.ts).
 // Like the outcrops (outcrops.ts) and the mesas (islands.ts) the props carry their exact height and their own circles and are streamed through `layoutTile` (`forestPropsInTile`); the ground itself is NOT changed
-// (so nothing in `heightAt` depends on a forest and the route planner never meets one). Only the outer ring is solid: the ship slides along it (one group, so the hit blends the normals) and never gets inside.
+// (so nothing in `heightAt` depends on a forest and the route planner never meets one). Q473: every tree of the edge ring and the interior (not the posts' trees) is FELLABLE: one circle at its trunk, a 'palm' collider (trees.ts): below TUNING.trees.breakSpeed the ring blocks like a wall, a faster ship tears trees down (timber, or a lumber log when the hold is full, logs.ts). Q473 (review): everything that must not be sailed through stays SOLID as 'rock' circles: the boulders, the posts' trees (the lookout's mast, the treehouse's two), the posts' platforms and the foot of their ladders, so a ship that has felled its way in cannot pass through them.
 // Pure; imports no terrain write path (terrain.ts does not import this).
 //
 // Shape: 72 vertices 5 degrees apart at radius R (1 + .18 sin(2t + p1) + .10 sin(3t + p2) + .05 sin(5t + p3)); the outline is the polygon through them (counter-clockwise in x, z), so "inside" is one cross product
@@ -12,6 +12,7 @@ import { getOutcrops } from './outcrops.ts'
 import { getRifts, riftNear } from './rifts.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { hashString, mulberry32, stream } from './rng.ts'
+import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { heightAt } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
@@ -231,7 +232,6 @@ const PIECE = 2
 /** Every prop of one forest (the edge ring with its circles, the interior, the posts). Deterministic from the forest alone; `keep` thins the interior trees (see TUNING.forests.interiorKeep). */
 export function forestProps(f: Forest, keep = TUNING.forests.interiorKeep): IslandProp[] {
   const K = TUNING.forests, out: IslandProp[] = []
-  const group = hashString(`forest-group,${f.propSeed}`)
   const rng = stream(f.propSeed, 'forest-props')
   const ground = (x: number, z: number): number => heightAt(f.seed, x, z)
   const low = (x: number, z: number, q: number): number => Math.min(ground(x, z), ground(x + q, z), ground(x - q, z), ground(x, z + q), ground(x, z - q))
@@ -242,10 +242,20 @@ export function forestProps(f: Forest, keep = TUNING.forests.interiorKeep): Isla
   }
   /** A tree stands with its foot sunk 0.1 m into the lowest ground round the trunk. */
   const tree = (x: number, z: number, high: boolean, scale: number, yaw: number): IslandProp => put(high ? FOREST.treeHigh : FOREST.tree, x, z, low(x, z, 0.4) - 0.1, yaw, scale)
+  /** Q473: a tree of the edge ring or the interior can be felled: one solid circle at its trunk (a 'palm' collider that a fast ship tears down), no group. The posts' trees stay as they are. */
+  const fellable = (t: IslandProp): IslandProp => { t.circles = [{ x: t.x, z: t.z, r: K.trunkR }]; t.fellable = true; return t }
+  /** Q473: a solid that stays: one 'rock' circle at the prop (r = 0.45 of the model's wider side x scale, `r` given for a trunk), as high as the model; small ones do not pull the camera in. */
+  const solid = (p: IslandProp, r?: number, top?: number): IslandProp => {
+    const fp = MODEL_FOOTPRINTS[p.model]!, k = p.scale ?? 1
+    p.circles = [{ x: p.x, z: p.z, r: r ?? 0.45 * Math.max(fp.size[0], fp.size[2]) * k }]
+    p.top = top ?? (p.y ?? 0) + fp.max[1] * k
+    p.occludes = false
+    return p
+  }
   /** A boulder: rocks-high is centred on its origin (-0.5..0.5), the others stand on it; sunk a little into the lowest ground under it. */
   const boulder = (x: number, z: number, scale: number, pick: number, yaw: number): IslandProp => {
     const g = low(x, z, Math.min(2, scale * 0.3))
-    return pick < 0.45 ? put(FOREST.rocksHigh, x, z, g + 0.35 * scale, yaw, scale) : pick < 0.8 ? put(FOREST.rocksLow, x, z, g - 0.1 * scale, yaw, scale) : put(FOREST.stones, x, z, g - 0.05 * scale, yaw, scale)
+    return solid(pick < 0.45 ? put(FOREST.rocksHigh, x, z, g + 0.35 * scale, yaw, scale) : pick < 0.8 ? put(FOREST.rocksLow, x, z, g - 0.1 * scale, yaw, scale) : put(FOREST.stones, x, z, g - 0.05 * scale, yaw, scale))
   }
   // THE EDGE: a slot every edgeStep metres along the outline (the leftover carries over the vertices). Each slot has a tree 2 m inside the outline carrying one circle 3 m inside it (so the ring's circles reach 1 m beyond the outline), and sometimes a boulder beside it.
   let carry = 0
@@ -255,9 +265,8 @@ export function forestProps(f: Forest, keep = TUNING.forests.interiorKeep): Isla
     for (; s < len; s += K.edgeStep) {
       const cx = x0 + tx * s, cz = z0 + tz * s
       const a = rng(), b = rng(), c = rng(), d = rng(), e = rng()
-      const t = tree(cx - nx * 2, cz - nz * 2, a < 0.3, 3.5 + b * 1.5, c * TAU)
-      t.circles = [{ x: cx - nx * 3, z: cz - nz * 3, r: K.circleR }]
-      t.top = ground(cx, cz) + K.canopy; t.group = group
+      const t = fellable(tree(cx - nx * 2, cz - nz * 2, a < 0.3, 3.5 + b * 1.5, c * TAU))
+      t.top = ground(cx, cz) + K.canopy; t.occludes = true // (the camera is pulled in below the canopy, as with the old ring)
       if (d < K.edgeBoulders) {
         const sc = 3 + e * 4, off = 0.45 * sc // the boulder's outer side stays about on the outline: the ship stops at the circles, 1 m beyond it
         boulder(cx - nx * off + tx * (K.edgeStep / 2), cz - nz * off + tz * (K.edgeStep / 2), sc, rng(), rng() * TAU)
@@ -276,7 +285,7 @@ export function forestProps(f: Forest, keep = TUNING.forests.interiorKeep): Isla
       if (forestDepth(f, x, z) < K.edgeBand || (x - f.x) ** 2 + (z - f.z) ** 2 > f.rMax * f.rMax) continue
       if (f.posts.some((p) => Math.hypot(p.x - x, p.z - z) < K.clearing)) continue
       if (kind < K.interiorBoulders) boulder(x, z, 4 + sc * 4, pick, yaw)
-      else if (counter++ % Math.max(1, Math.round(keep)) === 0) tree(x, z, high < 0.4, 4 + sc * 2, yaw)
+      else if (counter++ % Math.max(1, Math.round(keep)) === 0) fellable(tree(x, z, high < 0.4, 4 + sc * 2, yaw))
       if (under < K.undergrowth) {
         const gx = x + (ux - 0.5) * s * 0.8, gz = z + (uz - 0.5) * s * 0.8
         if (forestDepth(f, gx, gz) >= K.edgeBand && !f.posts.some((p) => Math.hypot(p.x - gx, p.z - gz) < K.clearing))
@@ -284,20 +293,21 @@ export function forestProps(f: Forest, keep = TUNING.forests.interiorKeep): Isla
       }
     }
   // THE POSTS.
-  for (const p of f.posts) postProps(p, put, ground, tree, boulder)
+  const postTree = (x: number, z: number, high: boolean, scale: number, yaw: number): IslandProp => solid(tree(x, z, high, scale, yaw), K.trunkR, undefined) // (the post's own trees are solid, not fellable)
+  for (const p of f.posts) postProps(p, put, ground, postTree, boulder, solid)
   return out
 }
 
 /** The pieces of a post. `face` points out over the edge (atan2(dx, dz)): out = (sin face, cos face). */
-function postProps(p: ForestPost, put: (model: string, x: number, z: number, y: number, yaw: number, scale: number) => IslandProp, ground: (x: number, z: number) => number, tree: (x: number, z: number, high: boolean, scale: number, yaw: number) => IslandProp, boulder: (x: number, z: number, scale: number, pick: number, yaw: number) => IslandProp): void {
+function postProps(p: ForestPost, put: (model: string, x: number, z: number, y: number, yaw: number, scale: number) => IslandProp, ground: (x: number, z: number) => number, tree: (x: number, z: number, high: boolean, scale: number, yaw: number) => IslandProp, boulder: (x: number, z: number, scale: number, pick: number, yaw: number) => IslandProp, solid: (p: IslandProp, r?: number, top?: number) => IslandProp): void {
   const ox = Math.sin(p.face), oz = Math.cos(p.face), tx = -oz, tz = ox // out, and along the edge
   const g = ground(p.x, p.z), yawOut = Math.atan2(ox, oz) // a model's +Z (its front) then points out
   const yawAlong = Math.atan2(-tz, tx) // a model's +X points along the edge
-  const ladder = (lx: number, lz: number, base: number, top: number): void => { for (let y = base; y < top - 1e-6; y += PIECE) put(FOREST.ladder, lx, lz, y, yawOut, PIECE) }
+  const ladder = (lx: number, lz: number, base: number, top: number): void => { for (let y = base; y < top - 1e-6; y += PIECE) { const l = put(FOREST.ladder, lx, lz, y, yawOut, PIECE); if (y === base) solid(l, 0.6, base + 2.5) } }
   if (p.kind === 'lookout') {
     // a tall tree as the mast, a platform 8 m up beside it with a roof and a flag, a ladder up its front
     tree(p.x - tx * 1.9, p.z - tz * 1.9, true, 7, p.face)
-    put(FOREST.platform, p.x, p.z, p.y - 0.5 * PIECE, yawOut, PIECE)
+    solid(put(FOREST.platform, p.x, p.z, p.y - 0.5 * PIECE, yawOut, PIECE), 1.1, p.y)
     put(FOREST.roof, p.x, p.z, p.y, yawOut, PIECE)
     put(FOREST.flag, p.x + tx * 1.1, p.z + tz * 1.1, p.y + 1.05 * PIECE, yawOut, PIECE)
     ladder(p.x + ox * 1.3, p.z + oz * 1.3, g, p.y - 0.5 * PIECE)
@@ -306,8 +316,8 @@ function postProps(p: ForestPost, put: (model: string, x: number, z: number, y: 
     const gap = 5.2, bx = p.x + tx * gap, bz = p.z + tz * gap
     tree(p.x - ox * 1.9, p.z - oz * 1.9, true, 6, p.face)
     tree(bx - ox * 1.9, bz - oz * 1.9, false, 6, p.face + 1)
-    put(FOREST.platform, p.x, p.z, p.y - 0.5 * PIECE, yawOut, PIECE)
-    put(FOREST.platform, bx, bz, p.y - 0.5 * PIECE, yawOut, PIECE)
+    solid(put(FOREST.platform, p.x, p.z, p.y - 0.5 * PIECE, yawOut, PIECE), 1.1, p.y)
+    solid(put(FOREST.platform, bx, bz, p.y - 0.5 * PIECE, yawOut, PIECE), 1.1, p.y)
     put(FOREST.bridge, p.x + tx * gap / 2, p.z + tz * gap / 2, p.y - 0.47 * 2.5, yawAlong, 2.5)
     put(FOREST.roof, bx, bz, p.y, yawOut, PIECE)
     ladder(p.x + ox * 1.3, p.z + oz * 1.3, g, p.y - 0.5 * PIECE)

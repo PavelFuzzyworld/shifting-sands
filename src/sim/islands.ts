@@ -53,6 +53,9 @@ export interface IslandProp {
   /** Ready-made solid circles (world x, z, radius), as high as `top`, all of one `group`: the mesa's bottom-tier cubes carry the circles along their outer faces. */
   circles?: { x: number; z: number; r: number }[]
   top?: number
+  /** Q473: a forest tree that a fast ship fells: its one circle becomes a 'palm' collider (with a stump), not a rock's. `occludes`: the circle pulls the camera in below `top`. */
+  fellable?: boolean
+  occludes?: boolean
   group?: number
   /** The first spire placed in a cluster on a spires island (the cluster's main one, drawn before its smaller companions; every cluster has one if it fits). Q268: the lighthouse stands on the FIRST such spire in placement order (the first cluster's at the island's middle, or the next cluster's if that one could not be placed); it is not necessarily the island's tallest. */
   main?: boolean

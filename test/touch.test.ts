@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOUCH, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, menuButtons, type Insets, type Rect } from '../src/input/touch.ts'
+import { TOUCH, spendMenuFingers, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
 import { MENU_ITEMS, MENU_TABS, aboutTextRect, maxTabRows, menuTabRect, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
@@ -467,6 +467,34 @@ describe('pause menu taps', () => {
     pointerUp(s, 3, 100, 100, L)
     expect(consumeTouch(s).menuTap).toBeNull()
   })
+  it('Q471: a dial pick spends the finger: its lift gives no menuTap (it cannot land on the logo list the pick opened) and it is no longer a hold; a later finger still taps', () => {
+    const s = newTouch()
+    setTouchMode(s, 'dock')
+    pointerDown(s, 1, 300, 150, L)
+    expect(consumeTouch(s).menuHold).toEqual({ x: 300, y: 150 })
+    spendMenuFingers(s) // (the dial picked while the finger is still down)
+    expect(consumeTouch(s).menuHold).toBeNull()
+    pointerUp(s, 1, 300, 150, L)
+    expect(consumeTouch(s).menuTap).toBeNull()
+    pointerDown(s, 2, 320, 200, L); pointerUp(s, 2, 320, 200, L)
+    expect(consumeTouch(s).menuTap).toEqual({ x: 320, y: 200 })
+  })
+  it('Q471: a finger that is DOWN in the dock menu is reported as menuHold (where it is now); lifting it clears it; the first finger counts; the tap still arrives on lift', () => {
+    const s = newTouch()
+    setTouchMode(s, 'dock')
+    expect(consumeTouch(s).menuHold).toBeNull()
+    pointerDown(s, 1, 300, 150, L)
+    expect(consumeTouch(s).menuHold).toEqual({ x: 300, y: 150 })
+    pointerMove(s, 1, 310, 160, L)
+    expect(consumeTouch(s).menuHold).toEqual({ x: 310, y: 160 }) // (a finger sliding off a button cancels it: the game hit-tests the new place)
+    pointerDown(s, 2, 320, 200, L)
+    expect(consumeTouch(s).menuHold).toEqual({ x: 310, y: 160 }) // (the first finger)
+    pointerUp(s, 1, 310, 160, L)
+    expect(consumeTouch(s).menuHold).toEqual({ x: 320, y: 200 })
+    pointerUp(s, 2, 320, 200, L)
+    expect(consumeTouch(s).menuHold).toBeNull()
+  })
+
 })
 
 describe('devices and merging', () => {
@@ -524,21 +552,13 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
   })
   it('the new buttons give their controls', () => {
     const l = touchLayout(800, 330, NONE, 1), s = newTouch()
-    const want: [keyof typeof l.buttons, string][] = [['resetCamera', 'resetCamera'], ['lanterns', 'lanterns'], ['help', 'controls'], ['map', 'map'], ['music', 'muteMusic']]
+    const want: [keyof typeof l.buttons, string][] = [['resetCamera', 'resetCamera'], ['lanterns', 'lanterns'], ['help', 'controls'], ['map', 'map']]
     want.forEach(([b, ctl], i) => {
       const r = l.buttons[b]
       pointerDown(s, i, r.x + 3, r.y + 3, l)
       pointerUp(s, i, r.x + 3, r.y + 3, l)
       expect(consumeTouch(s).pressed, b).toEqual([ctl])
     })
-  })
-  it('the music speaker (2026-11-18) is a button in play only: over the village menu a finger there is a menu tap, and the menus\' band ignores it', () => {
-    const l = touchLayout(800, 330, NONE, 1), s = newTouch(), r = l.buttons.music
-    setTouchMode(s, 'dock')
-    pointerDown(s, 1, r.x + 3, r.y + 3, l); pointerUp(s, 1, r.x + 3, r.y + 3, l)
-    const o = consumeTouch(s)
-    expect(o.pressed).toEqual([])
-    expect(menuButtons(l)).not.toContain(r)
   })
   it('wheelAngle: clockwise positive in portrait and landscape, upright or tilted back; flat phone has no plane', () => {
     expect(wheelAngle(90, 0, 0).angle).toBeCloseTo(0, 5)

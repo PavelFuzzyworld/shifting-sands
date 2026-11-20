@@ -3,7 +3,7 @@
 // "soon"; a control that is being pressed lights up. Keyboard play gets a compact key list instead.
 // Drawing: CC BY 4.0 by xUMR (see padLayouts.ts); glyphs: Kenney Input Prompts (CC0).
 import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, fontDefault, mainCanvasSize, mainContext, textureInfos, tile, vec2 } from 'littlejsengine'
-import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_BATTLE_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_DOCK_CONTROLS, PAD_QUESTS_CONTROLS, PAD_REPORT_CONTROLS, padButtonName, type PadSlot } from '../input/bindings.ts'
+import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_BATTLE_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_DOCK_CONTROLS, PAD_QUESTS_CONTROLS, PAD_REPORT_CONTROLS, PAD_TALK_CONTROLS, padButtonName, type PadSlot } from '../input/bindings.ts'
 import { PANEL_LABEL } from '../content/menu.ts'
 import { PAD_LAYOUTS, type PadFamily, type PadLayout } from '../input/padLayouts.ts'
 import { dpadGlyphId, glyphTexture, padGlyphId, type DpadDir } from './glyphs.ts'
@@ -48,7 +48,7 @@ function fitLabel(text: string, fs: number, room: number): number {
   return w <= room ? fs : Math.max(11, fs * room / w)
 }
 
-function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle', label = true): void {
+function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle' | 'talk', label = true): void {
   const l = PAD_LAYOUTS[family]
   const margin = 190 // keeps clear of the wind compass (left) and the speed readout (right)
   const u = Math.max(0.22, Math.min((0.4 * H) / (l.height + 60), (W - 2 * margin - 2 * 200) / 1000))
@@ -59,7 +59,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
   const art = glyphTexture(`art:${family}`)
   if (art >= 0) drawTile(vec2(left + artW / 2, top + artH / 2), vec2(artW, artH), tile(0, textureInfos[art]!.size, art), new Color(1, 1, 1, 0.95), 0, false, undefined, false, true)
   const px = (x: number) => left + x * u, py = (y: number) => top + y * u
-  const rows = (debug ? PAD_DEBUG_CONTROLS : report ? PAD_REPORT_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : dock === 'quests' ? PAD_QUESTS_CONTROLS : dock === 'battle' ? PAD_BATTLE_CONTROLS : PAD_CONTROLS).map((c) => {
+  const rows = (debug ? PAD_DEBUG_CONTROLS : report ? PAD_REPORT_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : dock === 'talk' ? PAD_TALK_CONTROLS : dock === 'quests' ? PAD_QUESTS_CONTROLS : dock === 'battle' ? PAD_BATTLE_CONTROLS : PAD_CONTROLS).map((c) => {
     const p = place(l, c.slot)
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
@@ -113,7 +113,7 @@ function drawKeys(W: number, H: number, debug: boolean, label = true): void {
 }
 
 /** `report`: the performance report panel is open and owns the pad (the panel then lists its buttons). `family` null = keyboard. `pressed` says whether a pad control is being used right now. `debug`: show the debug-mode controls (the Controls tab's Debug half) instead of the play ones; either way a big label names the set (not over the report panel). */
-export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle', label = true): void {
+export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle' | 'talk', label = true): void {
   const W = mainCanvasSize.x, H = mainCanvasSize.y
   if (family) drawPad(family, pressed, dpadDir, W, H, debug && !report, report, dock, label)
   else drawKeys(W, H, debug && !report, !report && label)

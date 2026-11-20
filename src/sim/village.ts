@@ -117,10 +117,17 @@ export interface DockSite {
 export const DOCK_SLOTS = 3
 /** The dock's parts, in metres out from its wall (w) and along it (s): five pier tiles, the quay row of five tiles (12.5 m: a cargo hull is 15.8 m long, the player's 10.6), the lane at DOCK_LANE (22: the cargo hull's side, r 2.8, is 0.95 m clear of the quay tiles' circles). */
 export const PIER_W = [4.5, 7, 9.5, 12, 14.5] as const, QUAY_W = 17, QUAY_S = [-5, -2.5, 0, 2.5, 5] as const
-/** A partly built site: the first two pier tiles stand; logs and a crate lie where the rest will go. */
+/** A site never built is a BROKEN DOCK (Pavel, 2026-11-20: piles of lumber at a site the village then asks timber for looked wrong): the first SITE_TILES pier tiles still stand, weathered; past a gap a few more planks lie sunk in the sand, askew (SITE_SUNK: [w, s along, yaw off]; s 0 = on the pier's line, else on the quay's); the rest is gone. */
 const SITE_TILES = 2
+/** The pier's tiles from the wall to PIER_W[0] (Pavel, 2026-11-20: "extend the planks from the dock so they reach the walls"): one through the dock's gate (its inner end 1.75 m inside the wall line, where the village's walkway meets it) and one between the gate and the first pier tile. Every dock and every broken site has them. */
+export const PIER_IN = [-0.5, 2] as const
+/** The deck of a structure-platform-dock tile: its LOWEST plank tops are this high in the model (m; measured from the glb's flat faces: plank tops 0.83-0.93, their undersides 0.70, the rails 1.11, the posts 1.31). Every plank stands at least DOCK_DECK_Y above the pad, so none sinks into the sand. */
+const DOCK_DECK = 0.83
+/** The dock's deck stands this high above the village pad (Pavel, 2026-11-20: the docks were 1.1 m above the walkways inside the walls; they are lowered to meet them): a hair above the walkway planks (pad + 0.02) so a plank under the pier's inner end never shows through. */
+const DOCK_DECK_Y = 0.05
+const SITE_SUNK: readonly (readonly [number, number, number])[] = [[PIER_W[3], 0.4, 0.32], [QUAY_W, -2.9, -0.22], [QUAY_W + 0.4, 4.6, 0.5]] // (none exactly on a built tile's spot: the dock-build scene tells new pieces by model + x + z)
 /** Every model a dock or a dock site can place (built or not): the model catalog loads them all, whatever the dock levels of the world it is built from (Q338 review: a perfect-world start never placed the site models, and a later progression world threw 'not in the catalog'). */
-export const DOCK_MODELS: readonly string[] = ['structure-platform-dock', 'flag-high', 'nature-log_stack', 'nature-log', 'crate']
+export const DOCK_MODELS: readonly string[] = ['structure-platform-dock', 'flag-high']
 
 /** The berth of a dock side (local frame of the village, see `dockSides`): the lane point beside the quay's middle, heading +t, lead points BERTH_LEAD back and on. Slot 0's is exactly `berthOf`. Pure geometry. */
 export function sideBerth(cx: number, cz: number, harbor: readonly [number, number], side: DockSide): Berth {
@@ -287,7 +294,8 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
     colliders.push({ x, z, r, kind })
   }
 
-  // Walls: pieces every 2 m between the corner towers; the harbor wall has the gate in the middle instead.
+  // Walls: pieces every 2 m between the corner towers; the harbor wall has the gate in the middle instead, and every side dock's wall a gate of its own (`sideGates`).
+  const sideGates = spec.legacy ? [] : dockSides(spec.poly, front, DOCKS_BY_SIZE[spec.size]).slice(1)
   const alongA = yawFor(rx, rz), alongB = yawFor(hx, hz)
   const worldYaw = (da: number, db: number): number => yawFor(da * rx + db * hx, da * rz + db * hz) // yaw of a model whose +X runs along local direction (da, db)
   // Walls and corner towers stand on the sand, with no platform (Pavel 2026-11-14: platforms are for the buildings inside the walls).
@@ -302,13 +310,14 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
       if (Math.abs(k) >= 3) { put('castle-wall', k, 14, alongA); solid(k, 14, 1.4, 'wall') }
     }
   } else {
-    // Any polygon: each edge is cut into runs (the gate wall loses the gate's 4 m, |a| < 2, and nothing more), and a run of length L gets ceil(L / 2) pieces spread evenly over the whole run (pitch <= 2 m, so the 2 m pieces overlap and never gap), each turned along its edge.
+    // Any polygon: each edge is cut into runs (the gate wall loses the gate's 4 m, |a| < 2, and nothing more; a side dock's wall loses 4 m at its middle for that dock's own gate, Pavel 2026-11-20: "each dock should correspond to a hole in the wall"), and a run of length L gets ceil(L / 2) pieces spread evenly over the whole run (pitch <= 2 m, so the 2 m pieces overlap and never gap), each turned along its edge.
     // (Until 2026-11-15 the whole |a| < 3 was left out: 6 m for the 4 m gate, a 1 m gap either side of it; Pavel's report on Hollow Anchor.)
     spec.poly.forEach(([a0, b0], i) => {
       const [a1, b1] = spec.poly[(i + 1) % spec.poly.length]!, len = Math.hypot(a1 - a0, b1 - b0), da = (a1 - a0) / len, db = (b1 - b0) / len
       const yaw = worldYaw(da, db), onGate = Math.abs(b0 - front) < 1e-9 && Math.abs(b1 - front) < 1e-9
       let runs: [number, number][] = [[0, len]]
       if (onGate) { const t0 = Math.min((-2 - a0) / da, (2 - a0) / da), t1 = Math.max((-2 - a0) / da, (2 - a0) / da); runs = ([[0, t0], [t1, len]] as [number, number][]).filter((r) => r[1] - r[0] > 0.5) } // (a sliver of less than 0.5 m beside the gate is covered by the neighbouring piece's overlap: it gets no piece of its own)
+      else if (sideGates.some((sd) => Math.abs(sd.m[0] - (a0 + a1) / 2) < 1e-6 && Math.abs(sd.m[1] - (b0 + b1) / 2) < 1e-6)) runs = ([[0, len / 2 - 2], [len / 2 + 2, len]] as [number, number][]).filter((r) => r[1] - r[0] > 0.5) // (a side dock's gate: the edge's middle)
       for (const [s, e] of runs) {
         const n = Math.ceil((e - s) / 2 - 1e-9)
         for (let k = 0; k < n; k++) {
@@ -321,6 +330,10 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   }
   put('castle-gate', 0, front, alongA)
   for (const a of [-1.7, 1.7]) solid(a, front, 1.3, 'wall') // the gate's two sides: the opening is too narrow for the hull anyway
+  for (const sd of sideGates) { // every side dock's own gate, where its pier meets the wall (built or still a broken site: the hole is part of the wall)
+    put('castle-gate', sd.m[0], sd.m[1], worldYaw(sd.t[0], sd.t[1]))
+    for (const k of [-1.7, 1.7]) solid(sd.m[0] + sd.t[0] * k, sd.m[1] + sd.t[1] * k, 1.3, 'wall')
+  }
 
   // Corner towers (one on every vertex of the wall), four pieces stacked (base, middle, windows, roof: 9.4 m, the wall is 4.4 m; Q263: the hat roofs used to sit right on the wall tops), on the sand (no platform).
   spec.corners.forEach(([a, b], i) => {
@@ -385,31 +398,27 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   })
 
   // The docks (Q338): one per wall side (slot 0 out of the gate, 1 and 2 on the side walls), each a pier of PIER_W tiles out of the wall and a quay row parallel to it, a flag at the junction and a lamp at each end of the quay.
-  // A site not yet built has its first SITE_TILES pier tiles and a pile of logs and a crate on the sand. Slot 0 is laid here (where the home pier always was), the others after the dressing, so the base layout is the same at any level.
+  // A site not yet built is a broken dock (SITE_SUNK): its first SITE_TILES pier tiles, weathered, and a few sunk, askew planks. Slot 0 is laid here (where the home pier always was), the others after the dressing, so the base layout is the same at any level.
   // (The barrels, crate and chest that stood outside the gate were removed 2026-11-14: they blocked ships and did nothing.)
   const dockMax = DOCKS_BY_SIZE[spec.size]
   const built = Math.max(0, Math.min(dockMax, Math.floor(dockLevel)))
   const sides = dockSides(spec.poly, front, dockMax)
   const sideAt = (sd: DockSide, w: number, sAlong: number): [number, number] => [sd.m[0] + sd.n[0] * w + sd.t[0] * sAlong, sd.m[1] + sd.n[1] * w + sd.t[1] * sAlong]
-  const deckTop = y0 + height('structure-platform-dock')
+  const deckTop = y0 + DOCK_DECK_Y, tileY = deckTop - DOCK_DECK // (the deck level with the walkways inside the walls; the tile's feet are in the sand)
   /** Lays dock side `sd` (built or as a site) into `to`. Its circles are 'dock' colliders. */
   const dockAt = (sd: DockSide, isBuilt: boolean, to: Placed[]): void => {
     const pierYaw = worldYaw(sd.t[0], sd.t[1]), quayYaw = worldYaw(sd.n[0], sd.n[1])
-    const tile = (w: number, sAlong: number, yaw: number): void => { const [a, b] = sideAt(sd, w, sAlong), [x, z] = at(a, b); to.push({ model: 'structure-platform-dock', x, y: y0, z, yaw }); solid(a, b, 1.25, 'dock') }
-    const thing = (model: string, w: number, sAlong: number, yaw: number, scale: number, r: number): void => { const [a, b] = sideAt(sd, w, sAlong), [x, z] = at(a, b); to.push({ model, x, y: y0, z, yaw, scale }); if (r > 0) solid(a, b, r, 'dock') }
+    const tile = (w: number, sAlong: number, yaw: number, hit = true): void => { const [a, b] = sideAt(sd, w, sAlong), [x, z] = at(a, b); to.push({ model: 'structure-platform-dock', x, y: tileY, z, yaw }); if (hit) solid(a, b, 1.25, 'dock') }
+    for (const w of PIER_IN) { tile(w, 0, pierYaw, w > 0); if (!isBuilt) to[to.length - 1]!.tint = TUNING.village.brokenDockTint } // (from inside the gate out to the first pier tile; the one in the gate has no circle: the gate's sides and the wall stand there)
     if (isBuilt) {
       for (const w of PIER_W) tile(w, 0, pierYaw)
       for (const sAlong of QUAY_S) tile(QUAY_W, sAlong, quayYaw)
       { const [a, b] = sideAt(sd, QUAY_W - 0.8, 0.9), [x, z] = at(a, b); to.push({ model: 'flag-high', x, y: deckTop, z, yaw: quayYaw }) }
       for (const sAlong of [QUAY_S[0] - 0.9, QUAY_S[4] + 0.9]) { const [a, b] = sideAt(sd, QUAY_W - 0.9, sAlong); lamp(a, b, deckTop + 1.8) }
     } else {
-      for (const w of PIER_W.slice(0, SITE_TILES)) tile(w, 0, pierYaw)
-      // The building materials: two log stacks where the pier goes on, two loose logs along the quay's line, a crate (Nature Kit logs at scale 6: a stack is 2.5 x 4.3 m).
-      thing('nature-log_stack', PIER_W[SITE_TILES]!, 0, quayYaw, 6, 1.4)
-      thing('nature-log_stack', QUAY_W - 1, -3.5, pierYaw, 6, 1.4)
-      thing('nature-log', QUAY_W - 0.5, 2.5, pierYaw + 0.15, 6, 0)
-      thing('nature-log', QUAY_W + 0.3, 4.2, pierYaw - 0.1, 6, 0)
-      thing('crate', PIER_W[SITE_TILES - 1]! + 0.4, 2.4, quayYaw + 0.4, 1, 0.8)
+      const tint = TUNING.village.brokenDockTint
+      for (const w of PIER_W.slice(0, SITE_TILES)) { tile(w, 0, pierYaw); to[to.length - 1]!.tint = tint }
+      for (const [w, sAlong, off] of SITE_SUNK) { tile(w, sAlong, (sAlong === 0 || w < QUAY_W ? pierYaw : quayYaw) + off, false); const p = to[to.length - 1]!; p.y = tileY - TUNING.village.brokenDockSink; p.tint = tint } // (loose planks lying in the sand: no circle, a ship runs over them)
     }
   }
   dockAt(sides[0]!, built > 0, placements)
@@ -432,7 +441,8 @@ export function layoutVillage(seed: number, cx = HOME.cx, cz = HOME.cz, harbor: 
   if (built > 0) for (const da of [-0.6, 0.6]) spot('pierEnd', da, front + QUAY_W + 0.6, pierTop, 0, 1) // (on the gate dock's quay, by the ship's side; none while it is not built: nobody fishes from a missing quay)
   for (const a of [10.5, -5]) spot('cargo', a, 20.2 + D, y0, 0, -1) // (beside the gate dock's pier, which runs out along a = 0; the docker works there)
   // The garden (Q292): in a free house slot (or anywhere inside the walls that fits), clear of everything so far and of the walkway (which gets a branch to its gate). The dressing is laid round it: its fence circles are colliders for it, and the stalls use the other free slots.
-  const walkBase: [number, number][] = built > 0 ? [[0, front + PIER_W[0]]] : [] // the gate dock's pier root (the side docks' walkways round the outside of the wall: Q338 phase 5)
+  const walkBase: [number, number][] = [...(built > 0 ? [[0, front + PIER_W[0]]] as [number, number][] : []), // the gate dock's pier root
+    ...sideGates.map((sd): [number, number] => [sd.m[0] - sd.n[0] * 1.6, sd.m[1] - sd.n[1] * 1.6])] // (2026-11-20: and the inside of every side dock's gate, so the walkway meets that dock's pier; the side docks' villagers still walk round the outside of the wall: Q338 phase 5)
   const garden = gardenOf({
     at, y0, slots: spec.gardenAt ? [[spec.gardenAt[0], spec.gardenAt[1]], ...slots.slice(houses)] : slots.slice(houses), colliders, decks, keepOut: spots, cols: spec.garden.cols, rows: spec.garden.rows,
     scan: spec.legacy ? undefined : scanPoints(spec),

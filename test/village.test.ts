@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
-import { BERTH_LEAD, DOCK_SLOTS, HOME, QUAY_W, berthOf, floorOf, homeVillage, layoutSeed, layoutVillage, nearestDock } from '../src/sim/village.ts'
+import { BERTH_LEAD, DOCK_SLOTS, HOME, QUAY_W, berthOf, floorOf, homeVillage, layoutSeed, layoutVillage, nearestDock, PIER_IN } from '../src/sim/village.ts'
 import { CLASS_TABLE, DOCKS_BY_SIZE, DOCK_LANE, SIZE_CLASSES, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
 import { setPads, heightAt } from '../src/sim/terrain.ts'
 import { buildHash, hullCentres, nearby } from '../src/sim/collision.ts'
@@ -81,7 +81,7 @@ describe('home village layout', () => {
     const v = homeVillage(1)
     const [hx, hz] = v.harbor
     const b = (x: number, z: number) => (x - v.cx) * hx + (z - v.cz) * hz // distance out along the harbor direction
-    for (const p of v.placements.filter((q) => /dock|flag(?!-pennant)|barrel|crate|chest/.test(q.model))) expect(b(p.x, p.z), p.model).toBeGreaterThan(16)
+    for (const p of v.placements.filter((q) => /dock|flag(?!-pennant)|barrel|crate|chest/.test(q.model))) expect(b(p.x, p.z), p.model).toBeGreaterThan(p.model === 'structure-platform-dock' ? 14 + PIER_IN[0] - 0.01 : 16) // (2026-11-20: the pier's first tile starts in the gate)
     expect(b(v.dock.x, v.dock.z)).toBeGreaterThan(20)
     // Q338: the moor lies along the wall (heading +a, across the harbor direction), the ship beside the quay on the lane.
     const [fx, fz] = forward(v.dock.heading)
@@ -346,7 +346,7 @@ describe('dock slots (Q338: one dock per wall side, 1-3 by size class, upgradabl
   it('each dock has its own pier and quay inside the pad, clear of houses, stalls, walls and the other docks; the moors are beside the quays, one lane per wall side', () => {
     for (const s of SEEDS30) for (const { size, shape } of everyClass) {
       const v = big(size, shape, s), tag = `seed ${s} ${size} ${shape}`, solids = v.colliders.filter((c) => c.kind !== 'dock'), piers = v.colliders.filter((c) => c.kind === 'dock')
-      expect(piers, tag).toHaveLength(10 * v.docks.length) // 5 pier tiles + 5 quay tiles each
+      expect(piers, tag).toHaveLength(11 * v.docks.length) // 5 pier tiles + 5 quay tiles each, and the tile between the gate and the pier (the one IN the gate has no circle)
       for (const p of v.placements.filter((q) => /platform-dock|flag-high/.test(q.model))) expect(Math.hypot(p.x - v.cx, p.z - v.cz), `${tag} ${p.model}`).toBeLessThan(TUNING.village.padRadius + v.padExtra)
       for (const c of piers) for (const o of solids) expect(Math.hypot(c.x - o.x, c.z - o.z), `${tag} pier vs ${o.kind}`).toBeGreaterThanOrEqual(c.r + o.r)
       for (const d of v.docks) {
@@ -388,7 +388,7 @@ describe('dock slots (Q338: one dock per wall side, 1-3 by size class, upgradabl
       expect(v.placements.filter((p) => /^(barrel|crate|chest|crate-bottles|boat-row-small|nature-canoe|shop\/hand-truck)$/.test(p.model))).toHaveLength(0)
     }
   })
-  it('dock levels 0..dockMax: only the built slots have a dock; every unbuilt site shows partly built (2 pier tiles, 2 log stacks, 2 logs, a crate: solid dock circles); the default is the perfect world', () => {
+  it('dock levels 0..dockMax: only the built slots have a dock; every unbuilt site is a broken dock (the 2 tiles from its gate, 2 weathered pier tiles + 3 loose, askew ones lying in the sand; no lumber or crate lying there); the default is the perfect world', () => {
     const logs = (v: ReturnType<typeof layoutVillage>): number => v.placements.filter((p) => /^nature-log/.test(p.model)).length
     const pierCount = (v: ReturnType<typeof layoutVillage>): number => v.colliders.filter((c) => c.kind === 'dock').length
     for (const { size, shape } of everyClass) {
@@ -397,9 +397,11 @@ describe('dock slots (Q338: one dock per wall side, 1-3 by size class, upgradabl
         const v = big(size, shape, 1, lv), tag = `${size} ${shape} level ${lv}`
         expect(v.dockLevel, tag).toBe(lv); expect(v.docks, tag).toHaveLength(lv)
         expect(v.sites.map((q) => q.built), tag).toEqual(Array.from({ length: max }, (_, i) => i < lv))
-        expect(pierCount(v), tag).toBe(lv * 10 + (max - lv) * 5) // a dock: 10 circles; a site: 2 tiles + 2 stacks + the crate
-        expect(logs(v) - logs(big(size, shape)), `${tag} (the dressing has logs of its own: compare with the perfect world)`).toBe((max - lv) * 4) // two stacks and two loose logs per site
-        expect(v.placements.filter((p) => p.model === 'crate').length - big(size, shape).placements.filter((p) => p.model === 'crate').length, tag).toBe(max - lv)
+        expect(pierCount(v), tag).toBe(lv * 11 + (max - lv) * 3) // a dock: 11 circles; a site: 1 (to the wall) + 2 standing tiles (the tile in the gate and the 3 loose ones lying in the sand have none)
+        for (const p of v.placements.filter((q) => q.model === 'structure-platform-dock')) expect(p.y + 0.83, `${tag}: every dock plank top above the sand`).toBeGreaterThan(TUNING.village.baseHeight) // (review 2026-11-20: the sunk ones were buried)
+        expect(logs(v) - logs(big(size, shape)), `${tag} (the dressing has logs of its own: compare with the perfect world)`).toBe(0) // (2026-11-20: no building materials at a site: the village asks for timber)
+        expect(v.placements.filter((p) => p.model === 'crate').length - big(size, shape).placements.filter((p) => p.model === 'crate').length, tag).toBe(0)
+        expect(v.placements.filter((p) => p.model === 'structure-platform-dock' && p.tint).length, `${tag} weathered site planks`).toBe((max - lv) * 7)
         expect(v.dock, tag).toEqual(big(size, shape).dock) // the free-sailing start is geometry, always defined
       }
       expect(big(size, shape, 1, 99).dockLevel).toBe(max) // clamped to the maximum

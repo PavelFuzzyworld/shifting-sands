@@ -3,15 +3,18 @@
 // pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
 import type { Color, TileInfo } from 'littlejsengine'
 import { Color as ColorClass, drawCircle, drawTile, vec2 } from 'littlejsengine'
-import { dockFooter } from '../input/bindings.ts'
+import { dialFooter, dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
-import { STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { DIAL_ROWS, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageDialRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
+import { villageText } from '../content/village.ts'
+import type { Screen } from '../sim/visit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { bookTabRects } from '../sim/book.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
+import { drawDial, type DialView } from './dial.ts'
 import { drawBar, drawInset, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
@@ -36,18 +39,24 @@ export interface HubMenuView {
   preview?: { tile: TileInfo; color: Color }
   /** Q384: the ship's book's tab strip (it takes the title's place): the names and the open tab. */
   tabs?: { names: readonly string[]; sel: number }
+  /** Q471: the village dial instead of the rows (`rows` is ignored; the layout has the dial's three row slots). */
+  dial?: Omit<DialView, 'rects' | 'scale' | 'family'>
 }
 
-export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | 'rows'> {
+export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | 'rows' | 'sel'> {
   info: VillageInfo
   rows: readonly VillageRow[]
+  sel?: number
+  /** Q471: the screen the dial shows (its footer says set sail on the top, back inside a category). */
+  screen?: Screen
 }
 
 const DISC = new ColorClass(0.94, 0.9, 0.82), DISC_RIM = new ColorClass(0.35, 0.23, 0.13)
 
 export function drawVillageMenu(v: VillageMenuView): void {
   const logo = !!v.info.logo?.editing && !v.info.shout // (Q366: the logo screen: Back goes to Done)
-  drawHubMenu({ ...v, title: logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...(logo ? { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Done'], ['options', 'pause']], keys: dockFooter().replace('go to Undock', 'go to Done') } } : {}) })
+  const top = (v.screen ?? 'top') === 'top', dialFoot = v.dial ? { footer: { pad: [['dpad', villageText('footHold')], ['east', villageText(top ? 'footSail' : 'footBack')], ['options', villageText('footPause')]] as Parameters<typeof drawPadFooter>[0], keys: dialFooter(top) } } : {}
+  drawHubMenu({ ...v, sel: v.sel ?? 0, title: logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...dialFoot, ...(logo ? { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Done'], ['options', 'pause']], keys: dockFooter().replace('go to Undock', 'go to Done') } } : {}) })
 }
 
 /** Q384: the tab strip: the open tab is the pressed (flat, lit) button, the others the normal wooden ones; on a desktop the previous / next tab glyphs (L1 / R1 on a pad; the keyboard's keys are in the footer) sit at its ends. */
@@ -67,7 +76,7 @@ function drawTabs(t: NonNullable<HubMenuView['tabs']>, lay: ReturnType<typeof vi
 }
 
 export function drawHubMenu(v: HubMenuView): void {
-  const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.rows.length, v.touch, s, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.dial ? DIAL_ROWS : v.rows.length, v.touch, s, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
   if (v.tabs && lay.tabs) drawTabs(v.tabs, lay, v.family, v.touch, s, theme)
@@ -92,13 +101,14 @@ export function drawHubMenu(v: HubMenuView): void {
     drawTile(vec2(px, py), vec2(d * 0.86, d * 0.86), v.preview.tile, v.preview.color, 0, false, undefined, false, true)
   }
   const gap = (v.touch ? 1 : 2) * s
-  menuRowRects(lay, v.rows.length).forEach((slot, i) => {
+  if (v.dial) drawDial({ ...v.dial, family: v.family, rects: villageDialRects(v.w, v.h, v.touch, s, !!v.speaker, v.safe), scale: s })
+  else menuRowRects(lay, v.rows.length).forEach((slot, i) => {
     const r = v.rows[i]!, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
   })
   if (v.touch) return // taps: a row selects and chooses it
-  const fy = lay.top + Math.ceil(v.rows.length / lay.cols) * lay.rowH + 22 * s
+  const fy = lay.top + Math.ceil((v.dial ? DIAL_ROWS : v.rows.length) / lay.cols) * lay.rowH + 22 * s
   if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
   else drawTextFooter(v.footer?.keys ?? dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }

@@ -78,12 +78,12 @@ describe('villagers: standing places and the ground', () => {
       expect(ofKind(v, 'door').length).toBe(v.houses)
     }
   })
-  it('the ground is the floor, rises to the pier top over the pier, and never goes below the floor', () => {
+  it('the ground is the floor, level with the pier top (2026-11-20: the docks were lowered to the walkways), and never goes below the floor', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const v = layoutVillage(seed), pad = v.spots.find(s => s.kind === 'plaza')!.y + 0.02, end = v.spots.find(s => s.kind === 'pierEnd')!
       expect(groundAt(v, v.spots.find(s => s.kind === 'plaza')!.x, v.spots.find(s => s.kind === 'plaza')!.z)).toBeCloseTo(pad, 6)
       expect(groundAt(v, end.x, end.z)).toBeCloseTo(end.y, 6)
-      expect(end.y).toBeGreaterThan(pad + 0.1)
+      expect(end.y).toBeGreaterThanOrEqual(pad); expect(end.y).toBeLessThan(pad + 0.05) // (the deck a hair above the walkway planks)
       for (let i = 0; i < 200; i++) expect(groundAt(v, v.cx + Math.sin(i) * 15, v.cz + Math.cos(i * 1.7) * 15)).toBeGreaterThanOrEqual(pad - 1e-9)
     }
   })

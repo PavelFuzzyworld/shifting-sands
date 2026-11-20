@@ -82,6 +82,10 @@ export interface PropTile {
   solidProps: PropPlacement[]
   /** Q272: each tree's stump (tree prop -> stump prop). Not in `props` (so nothing counts it as a prop); drawn with them, built `hidden`; `fell` / `applyFelled` (trees.ts) reveal it. */
   stumps: Map<PropPlacement, PropPlacement>
+  /** Q473: the stumps of the forests' fellable trees, made ready but NOT in `stumps` (hundreds of hidden instances a tile would double the tile's instance count): `fell` / `applyFelled` move a stump to `stumps` when its tree goes down, and the view draws them as the tile's small `revealed` set. */
+  lazyStumps: Map<PropPlacement, PropPlacement>
+  /** Q473: the lazy stumps that have been revealed (also in `stumps`): the view draws them as one small set of their own, so a felled forest tree never rebuilds the tile's big set. */
+  revealed: PropPlacement[]
 }
 
 /** Radius (m) of the circle a prop keeps to itself: no two props' circles overlap. Half the larger side of the model's box (a kit boulder's or tent's fitted circles may reach a little further: see `spacing` in islands.ts). */
@@ -157,6 +161,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const colliders: Collider[] = []
   const solidProps: PropPlacement[] = []
   const stumps = new Map<PropPlacement, PropPlacement>()
+  const lazyStumps = new Map<PropPlacement, PropPlacement>()
   const taken: { x: number; z: number; r: number }[] = []
   const w = [0, 0, 0, 0]
   const camps = plainDunes() ? [] : strandedSites(seed) // Q274: a camp's clearing has no scattered rock or palm; its props are laid out below
@@ -195,8 +200,13 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       placed.y = Math.max(y, placed.moundTop - 0.5 * m.lastStep) // on the top platform, a little sunk in it (never lower than on bare ground)
     }
     props.push(placed)
-    if (ip?.circles) { // the mesa's face circles (islands.ts): ready-made, all as high as the mesa's top, one group
-      for (const c of ip.circles) { solidProps.push(placed); colliders.push({ x: c.x, z: c.z, r: c.r, kind: 'rock', top: ip.top, group: ip.group, occludes: true }) }
+    if (ip?.circles && ip.fellable) { // Q473: a forest tree: its trunk circle is a 'palm' collider (felled by a fast ship, regrows) and leaves a stump
+      const c = ip.circles[0]!
+      solidProps.push(placed)
+      colliders.push({ x: c.x, z: c.z, r: c.r, kind: 'palm', ...(ip.top !== undefined ? { top: ip.top } : {}), ...(ip.occludes ? { occludes: true } : {}) })
+      lazyStumps.set(placed, { model: STUMP_MODEL, x: c.x, y: placed.y, z: c.z, yaw, kind: 'kitDecor', scale: k * TUNING.forests.stumpScale })
+    } else if (ip?.circles) { // the mesa's face circles (islands.ts): ready-made, all as high as the mesa's top, one group
+      for (const c of ip.circles) { solidProps.push(placed); colliders.push({ x: c.x, z: c.z, r: c.r, kind: 'rock', top: ip.top, group: ip.group, occludes: ip.occludes ?? true }) } // (the mesa's face circles pull the camera in; a forest's small solids say `occludes: false`)
     } else if (solid) {
       const group = hashString(`${model},${x},${z}`)
       if (scale && sandRock) // a big rock: the circles that hug its mound's outline (mounds.ts), all as high as the rock's top
@@ -245,7 +255,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   if (!plainDunes()) { const towers = outcropTowers(seed); for (const p of [...outcropPropsInTile(seed, tx, tz).filter((q) => !underTower(towers, q)), ...forestPropsInTile(seed, tx, tz), ...lighthousePropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.
   for (const c of camps) for (const p of c.camp) if (Math.floor(p.x / T) === tx && Math.floor(p.z / T) === tz) commit(p.model, 'kitDecor', p.x, p.z, p.yaw, p.scale)
-  return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps }
+  return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps, lazyStumps, revealed: [] }
 }
 
 /** The tiles alive around the ship and the colliders of their solid props. */

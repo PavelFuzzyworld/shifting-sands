@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
 await server.listen()
-const url = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1`
+const url = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1&nointro`
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const errors = []
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
@@ -29,6 +29,7 @@ for (let i = 0; i < 600; i++) { const d = await page.evaluate(() => window.__spi
 console.log('dock', JSON.stringify(await page.evaluate(() => { const d = window.__spike.dock(); return { phase: d.phase, vi: d.vi, slot: d.slot } })))
 await page.screenshot({ path: `screenshots/q347-${shots[3][0]}.png` })
 for (let i = 0; i < 900; i++) { const d = await page.evaluate(() => window.__spike.dock()); if (d.phase === 'docked') break; await page.waitForTimeout(200) }
+await page.evaluate(() => window.__spike.endTalk()) // (Q470: the welcome conversation is over)
 await page.waitForTimeout(1500)
 console.log('dock', JSON.stringify(await page.evaluate(() => { const d = window.__spike.dock(); return { phase: d.phase, vi: d.vi, slot: d.slot } })))
 await page.screenshot({ path: `screenshots/q347-${shots[4][0]}.png` })

@@ -27,16 +27,16 @@ describe('quest rows (Q346)', () => {
     expect(more).toBe(0)
     expect(firstQuest(rows)).toBe(1)
   })
-  it('timber without timber aboard: load it at the nearest found village with a dock (not the asking one); with timber aboard: bring it to the village', () => {
-    const load = questRows(base({ tasks: [1] })).rows[0]!
-    expect(load).toMatchObject({ kind: 'timberLoad', enabled: true, target: { x: 0, z: 0 }, village: 'A' })
-    expect(load.label).toMatch(/B/)
-    expect(questRows(base({ tasks: [1], timber: 1 })).rows[0]).toMatchObject({ kind: 'timberBring', enabled: true, target: { x: 1000, z: 0 }, village: 'B' })
+  it('Q473 timber without timber aboard: cut it, the waypoint at the NEAREST forest edge or dropped log; with timber aboard: bring it to the village', () => {
+    const spots = [{ x: 5000, z: 0 }, { x: 700, z: 40 }, { x: -2000, z: 0 }]
+    const cut = questRows(base({ tasks: [1], timberSpots: spots })).rows[0]!
+    expect(cut).toMatchObject({ kind: 'timberCut', enabled: true, target: { x: 700, z: 40 }, village: 'B' })
+    expect(cut.label).toMatch(/B/)
+    expect(questRows(base({ tasks: [1], timber: 1, timberSpots: spots })).rows[0]).toMatchObject({ kind: 'timberBring', enabled: true, target: { x: 1000, z: 0 }, village: 'B' })
   })
-  it('timber with no working dock found anywhere: the row is disabled with a note', () => {
-    const w = base({ tasks: [1] })
-    const v = w.villages.map((x) => ({ ...x, docks: 0 }))
-    expect(questRows({ ...w, villages: v }).rows[0]).toMatchObject({ kind: 'timberLoad', enabled: false })
+  it('timber with no forest or log known: the row is disabled with a note', () => {
+    expect(questRows(base({ tasks: [1] })).rows[0]).toMatchObject({ kind: 'timberCut', enabled: false })
+    expect(questRows(base({ tasks: [1], timberSpots: [] })).rows[0]).toMatchObject({ kind: 'timberCut', enabled: false })
   })
   it('rescue: only found villages with people still lost; aboard = bring home (village), else find them (nearest seen camp) or disabled when none is seen', () => {
     const rescue = [{ lost: 2, home: 2, aboard: 0 }, { lost: 3, home: 1, aboard: 1 }, { lost: 2, home: 0, aboard: 0 }, { lost: 4, home: 0, aboard: 0 }]
@@ -62,8 +62,8 @@ describe('quest rows (Q346)', () => {
   it('the row the waypoint points at says so (choosing it again removes the waypoint: setWaypoint within WAYPOINT_REMOVE_R)', () => {
     const rows = questRows(base({ tasks: [1], timber: 1, waypoint: { x: 1005, z: 0 } })).rows
     expect(rows[0]!.note).toMatch(/waypoint/)
-    const load = questRows(base({ tasks: [1], waypoint: { x: 0, z: 0 } })).rows[0]!
-    expect(load.note).toMatch(/at A.*waypoint/) // the row's own note stays
+    const load = questRows(base({ tasks: [1], timberSpots: [{ x: 0, z: 0 }], waypoint: { x: 0, z: 0 } })).rows[0]!
+    expect(load.note).toMatch(/trees.*waypoint/) // the row's own note stays
   })
   it('status: timber aboard and travellers aboard are counted', () => {
     const t = questStatus(base({ tasks: [1], timber: 1, rescue: [undefined, { lost: 3, home: 0, aboard: 2 }] }), 0).join(' | ')
@@ -165,7 +165,7 @@ describe('quest waypoints clear themselves (Q353)', () => {
     expect(questStepOpen(aboard, key)).toBe(true)
     expect(questStepOpen(base({ rescue: [undefined, { lost: 2, home: 1, aboard: 0 }] }), key)).toBe(false) // landed: now a find step
     expect(questStepOpen(base({ rescue: [undefined, { lost: 2, home: 2, aboard: 0 }] }), key)).toBe(false) // everyone home
-    const load = questKey(questRows(base({ tasks: [1] })).rows[0]!)
+    const load = questKey(questRows(base({ tasks: [1], timberSpots: [{ x: 1, z: 1 }] })).rows[0]!)
     expect(questStepOpen(base({ tasks: [1], ship: { x: 5000, z: 0 } }), load)).toBe(true) // the same step wherever the ship is
     expect(questStepOpen(base({ tasks: [1], timber: 1 }), load)).toBe(false) // timber loaded: the next step
   })
@@ -176,16 +176,16 @@ describe('quest waypoints clear themselves (Q353)', () => {
     expect(rows.find((r) => r.id === 'timber:1')!.note ?? '').not.toMatch(/waypoint/)
     expect(questRows({ ...w, waypoint: { x: 1000, z: 0 } }).rows.filter((r) => /waypoint/.test(r.note ?? '')).length).toBe(2) // a map waypoint there: both by distance
   })
-  it('Load timber done -> the waypoint moves on to the village that asked (Bring timber); other done steps move nowhere', () => {
-    const load = questKey(questRows(base({ tasks: [1] })).rows[0]!)
+  it('Cut timber done -> the waypoint moves on to the village that asked (Bring timber); other done steps move nowhere', () => {
+    const load = questKey(questRows(base({ tasks: [1], timberSpots: [{ x: 1, z: 1 }] })).rows[0]!)
     const next = questNextStep(base({ tasks: [1], timber: 1 }), load)!
     expect(next).toMatchObject({ kind: 'timberBring', target: { x: 1000, z: 0 }, village: 'B' })
     expect(questNextStep(base({ tasks: [], timber: 1 }), load)).toBeUndefined() // the job is gone
-    expect(questNextStep(base({ tasks: [1, 2], timber: 1 }), 'timber:2|timberLoad')).toMatchObject({ village: 'C', target: { x: 2000, z: 0 } }) // two villages wait: its own one
+    expect(questNextStep(base({ tasks: [1, 2], timber: 1 }), 'timber:2|timberCut')).toMatchObject({ village: 'C', target: { x: 2000, z: 0 } }) // two villages wait: its own one
     expect(questNextStep(base({ rescue: [undefined, { lost: 2, home: 1, aboard: 0 }] }), 'rescue:1|rescueBring')).toBeUndefined()
   })
   it('the waypoint save keeps its quest step; old saves (no step) still load', () => {
-    expect(decodeWaypoint(encodeWaypoint({ x: 10, z: -20, quest: 'timber:2|timberLoad' }))).toEqual({ x: 10, z: -20, quest: 'timber:2|timberLoad' })
+    expect(decodeWaypoint(encodeWaypoint({ x: 10, z: -20, quest: 'timber:2|timberCut' }))).toEqual({ x: 10, z: -20, quest: 'timber:2|timberCut' })
     expect(decodeWaypoint(encodeWaypoint({ x: 10, z: -20 }))).toEqual({ x: 10, z: -20 })
     expect(decodeWaypoint('[1,10,-20]')).toEqual({ x: 10, z: -20 })
   })

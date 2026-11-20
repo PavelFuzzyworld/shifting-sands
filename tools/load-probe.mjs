@@ -13,7 +13,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 await page.addInitScript(() => { navigator.getGamepads = () => [] })
 const t0 = Date.now()
-await page.goto(`${base}?x=1`)
+await page.goto(`${base}?x=1&nointro`)
 const shots = []
 while (!(await page.evaluate(() => !!window.__spike?.loadMarks)) || shots.length < 1) {
   const ms = Date.now() - t0

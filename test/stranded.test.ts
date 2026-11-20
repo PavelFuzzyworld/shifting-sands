@@ -269,3 +269,23 @@ describe('stepBoarding', () => {
     expect(stepBoarding(undefined, true, still, 1 / 60, full, [site])).toMatchObject({ state: undefined, hint: undefined, events: [] })
   })
 })
+
+describe('stepBoarding with a full hold (Q474)', () => {
+  const ship = { x: 101, z: 50, vx: 0, vz: 0 }
+  const traveller = { id: 2, x: 100, z: 50 }, crew = { id: 1001, x: 100, z: 50 }
+  it('a full hold refuses a traveller (no start, no offer) but says it is full while one stands in reach', () => {
+    const r = stepBoarding(undefined, true, ship, 1 / 60, [5, 6], [traveller], 2)
+    expect(r).toMatchObject({ state: undefined, hint: undefined, events: [], full: true })
+  })
+  it('no traveller in reach: nothing is said', () => {
+    expect(stepBoarding(undefined, true, { ...ship, x: 400 }, 1 / 60, [5, 6], [traveller], 2).full).toBeUndefined()
+  })
+  it('a crew member coming back from their camp takes no hold space: still offered and boarded with a full hold', () => {
+    expect(stepBoarding(undefined, false, ship, 1 / 60, [5, 6], [crew], 2)).toMatchObject({ hint: 'ok' })
+    expect(stepBoarding(undefined, true, ship, 1 / 60, [5, 6], [crew], 2)).toMatchObject({ state: { id: 1001, t: 0 }, events: [{ type: 'started', id: 1001 }] })
+    expect(stepBoarding(undefined, true, ship, 1 / 60, [5, 6], [crew], 2).full).toBeUndefined()
+  })
+  it('with both in reach and a full hold only the crew member is offered', () => {
+    expect(stepBoarding(undefined, true, ship, 1 / 60, [5, 6], [traveller, crew], 2)).toMatchObject({ state: { id: 1001, t: 0 } })
+  })
+})

@@ -1,25 +1,25 @@
 // PLACEHOLDER TEXT (Q304): the ship's book (Q384), the tabbed menu the Quests button opens: its tab names and the words of the Inventory, Personnel and Ship tabs.
 // (The Quests and News tabs keep their words in src/content/quests.ts and src/content/events.ts.) Pavel rewrites ALL of this before launch; keep the ids, change the words.
-// `{n}`, `{cap}`, `{village}`, `{emblem}`, `{colour}` and `{speed}` are filled by `bookText`. Keep the lines short: a 667 px wide phone shows two columns of rows.
+// `{n}`, `{cap}`, `{size}`, `{village}`, `{emblem}`, `{colour}` and `{speed}` are filled by `bookText`. Keep the lines short: a 667 px wide phone shows two columns of rows.
 export type BookTab = 'quests' | 'news' | 'inventory' | 'personnel' | 'purse' | 'ship'
 
 export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'News', inventory: 'Inventory', personnel: 'Personnel', purse: 'Purse', ship: 'Ship' }
 
 export type BookTextId =
-  | 'inventoryStatus' | 'coins' | 'timber' | 'timberNote' | 'travellers' | 'travellersNote' | 'nobody' | 'goods' | 'soon'
+  | 'inventoryStatus' | 'coins' | 'noRoomNeeded' | 'timber' | 'travellers' | 'each' | 'tossAsk' | 'tossAskOther' | 'inventoryOver'
   | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'you' | 'missing' | 'waitingAt'
   | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNone' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
-  inventoryStatus: 'What you carry',
+  inventoryStatus: 'Hold: {n} of {cap}',
+  inventoryOver: 'Hold: {n} of {cap}: over capacity, nothing new fits',
   coins: 'Coins',
-  timber: 'Timber',
-  timberNote: '{n} of {cap}',
-  travellers: 'Travellers aboard',
-  travellersNote: '{n}',
-  nobody: 'nobody',
-  goods: 'More goods',
-  soon: 'soon',
+  noRoomNeeded: 'no room needed',
+  timber: 'Timber x{n}',
+  travellers: 'Travellers x{n}',
+  each: '{size} each',
+  tossAsk: 'Toss one timber overboard? {button} again',
+  tossAskOther: 'Toss one timber overboard? Choose again',
   personnelStatus: 'Who is aboard: {n}',
   personnelNone: 'Nobody else yet',
   from: 'from {village}',
@@ -47,8 +47,8 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   workNote: '{n}',
 }
 
-export const bookText = (id: BookTextId, v: { n?: number; cap?: number; village?: string; emblem?: string; colour?: string; speed?: number } = {}): string =>
-  BOOK_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{village}', v.village ?? 'a village').replace('{emblem}', v.emblem ?? '').replace('{colour}', v.colour ?? '').replace('{speed}', String(v.speed ?? 0))
+export const bookText = (id: BookTextId, v: { n?: number; cap?: number; size?: number; button?: string; village?: string; emblem?: string; colour?: string; speed?: number } = {}): string =>
+  BOOK_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{size}', String(v.size ?? 0)).replace('{button}', v.button ?? 'Choose').replace('{village}', v.village ?? 'a village').replace('{emblem}', v.emblem ?? '').replace('{colour}', v.colour ?? '').replace('{speed}', String(v.speed ?? 0))
 
 /** The three fixed crew's roles, in `PLAYER_CREW` order (src/sim/crew.ts). */
 export const CREW_ROLES: readonly string[] = ['Helmsman', 'Deck hand', 'Sword-bearer']

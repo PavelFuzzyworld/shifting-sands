@@ -33,8 +33,6 @@ export interface HudLayout {
   clockExtra: HudRect
   /** Reserved for money / hull (Q319-322): nothing is drawn there yet. */
   status: HudRect
-  /** The music mute button, a speaker icon (Pavel, 2026-11-18: "a very visible / easy to use ui button to mute the music"). Desktop: left of the clock (a mouse click); touch: the top row's Music button. */
-  music: HudRect
   /** One line in knots, centre-aligned in this rect. */
   speed: HudRect
   /** 'Waypoint 420 m NE', left-aligned. */
@@ -87,7 +85,7 @@ export function hudLayout(w: number, h: number, o: HudOptions = {}): HudLayout {
   const toast: HudRect = { x: centre.x, y: h - 44 * k, w: centre.w, h: 38 * k }
   const prompt: HudRect = { x: centre.x, y: toast.y - 2 * k - 72 * k, w: centre.w, h: 72 * k }
   return {
-    touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, music: { x: clock.x - 52 * k, y: clock.y + 6 * k, w: 44 * k, h: 44 * k }, speed, waypoint, scene, prompt, toast,
+    touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
     topBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, cineBand: { x: centre.x, y: 0, w: centre.w, h: 36 * k },
     size: { clockTime: Math.min(36 * k, fitSize(CLOCK_CHARS, 150 * k, 36 * k, 1)), clockPhase: 18 * k, speed: 30 * k, waypoint: 24 * k, scene: 17 * k, toast: 32 * k, prompt: 30 * k, extra: 16 * k },
   }
@@ -111,9 +109,9 @@ function touchHud(t: HudTouchInput): HudLayout {
   const cg = bandGap([t.buttons.pause!, t.buttons.map!], s.x, s.x + s.w, Infinity)
   const lowest = Math.max(s.y + M + 56 * k, ...Object.values(t.buttons).map((b) => b.y + b.h))
   const centre: HudRect = { x: s.x + 0.3 * s.w, y: lowest, w: 0.4 * s.w, h: s.y + 0.8 * s.h - lowest }
-  const band = TOUCH_TOP_BAND * k, g = bandGap(Object.entries(t.buttons).filter(([id]) => id !== 'music').map(([, b]) => b), s.x, s.x + s.w, band), pad = 8 * k // (the music speaker is not shown over a menu, 2026-11-18)
+  const band = TOUCH_TOP_BAND * k, g = bandGap(Object.entries(t.buttons).map(([, b]) => b), s.x, s.x + s.w, band), pad = 8 * k
   return {
-    touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, music: t.buttons.music ?? { x: 0, y: 0, w: 0, h: 0 }, speed, waypoint, scene, prompt, toast,
+    touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
     topBand: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k }, cineBand: { x: cg.x0 + pad, y: 0, w: Math.max(40, cg.x1 - cg.x0 - 2 * pad), h: 28 * k },
     size: { clockTime: Math.min(26 * k, fitSize(CLOCK_CHARS, clock.w, 26 * k, 1)), clockPhase: 15 * k, speed: 28 * k, waypoint: 16 * k, scene: 13 * k, toast: 20 * k, prompt: 18 * k, extra: 12 * k },
   }

@@ -49,8 +49,8 @@ export const PAD_CONTROLS: readonly PadControl[] = [
 /** While the Quests menu (the ship's book, Q384: tabs Quests, News, Inventory, Personnel, Ship) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Ship\'s book: select (up / down), previous / next tab (left / right)', works: true },
-  south: { slot: 'south', label: 'Ship\'s book: choose (a quest: waypoint there, again: remove it; News: turn its pages)', works: true },
-  east: { slot: 'east', label: 'Ship\'s book: close', works: true },
+  south: { slot: 'south', label: 'Ship\'s book: choose (a quest: waypoint there, again: remove it; News: turn its pages; Inventory: toss one load of timber, it asks first: Cross again)', works: true },
+  east: { slot: 'east', label: 'Ship\'s book: close (first cancels a toss question)', works: true },
   r1: { slot: 'r1', label: 'Ship\'s book: next tab (Quests, News, Inventory, Personnel, Ship)', works: true },
   options: { slot: 'options', label: 'Ship\'s book: close and open the pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Quests open: steering is off', works: true },
@@ -114,14 +114,33 @@ export const PAD_CINEMATIC_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c
 
 /** While the ship lies at a dock (Q302): the village menu owns the D-pad and the face buttons. */
 const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Village or train menu: select (up / down)', works: true },
-  south: { slot: 'south', label: 'Village or train menu: choose', works: true },
-  east: { slot: 'east', label: 'Village or train menu: go to Undock (then choose it); sail logo screen: go to Done', works: true },
+  dpad: { slot: 'dpad', label: 'Village dial: HOLD a direction (0.6 s, the ring fills) to choose; train menu and sail logo screen: select (up / down)', works: true },
+  south: { slot: 'south', label: 'Village dial: not used (hold the D-pad); train menu and sail logo screen: choose', works: true },
+  east: { slot: 'east', label: 'Village dial: back (on the top screen: set sail); train menu: go to Undock; sail logo screen: Done', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
-  lstick: { slot: 'lstick', label: 'Docked: steering is off (choose Undock; touchpad or Share: world map)', works: true },
+  lstick: { slot: 'lstick', label: 'Docked: steering is off (hold Set sail; touchpad or Share: world map)', works: true },
   r1: { slot: 'r1', label: 'Quests (the village or train menu comes back when it closes)', works: true },
 }
 export const PAD_DOCK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => DOCK_ROWS[c.slot] ?? c)
+
+/** While a conversation is up (Q469; the docking welcome): Cross is next / finish the line / reply, Circle shows all the text at once (it never skips a line or the reply), Options pauses; everything else is off. */
+const TALK_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  south: { slot: 'south', label: 'Conversation: finish the line, next line, then reply', works: true },
+  east: { slot: 'east', label: 'Conversation: show all the text at once (never skips a line or your reply)', works: true },
+  options: { slot: 'options', label: 'Pause menu', works: true },
+  dpad: { slot: 'dpad', label: 'Conversation: not used', works: true },
+  lstick: { slot: 'lstick', label: 'Conversation: steering is off', works: true },
+  r1: { slot: 'r1', label: 'Quests (the conversation comes back when it closes)', works: true },
+}
+export const PAD_TALK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => TALK_ROWS[c.slot] ?? c)
+/** The conversation's hint line on the keyboard (a pad shows glyphs, touch taps and has its SKIP button). */
+export const KEY_TALK_CONTROLS: readonly MapControl[] = [
+  { keys: 'Enter / Space / E', label: 'next' },
+  { keys: 'Backspace', label: 'show all' },
+  { keys: 'Mouse', label: 'click' },
+  { keys: 'P / Esc', label: 'pause' },
+]
+export const talkFooter = (): string => KEY_TALK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
 /** The docking scene's and the village menu's hint lines on the keyboard (a pad shows the lists above; touch has its SKIP button and taps). */
 export const KEY_CINEMATIC_CONTROLS: readonly MapControl[] = [
@@ -135,12 +154,20 @@ export const KEY_DOCK_CONTROLS: readonly MapControl[] = [
   { keys: 'Mouse', label: 'click' },
   { keys: 'P', label: 'pause' },
 ]
+/** The village DIAL's hint line on the keyboard (Q471): hold a direction to choose; Backspace is back (on the top screen: set sail; Esc is back inside a category, nothing on the top screen). */
+export const KEY_DIAL_CONTROLS = (top: boolean): readonly MapControl[] => [
+  { keys: 'Arrows / WASD', label: 'hold to choose' },
+  { keys: top ? 'Backspace' : 'Backspace / Esc', label: top ? 'set sail' : 'back' },
+  { keys: 'Mouse', label: 'hold the click' },
+  { keys: 'P', label: 'pause' },
+]
+export const dialFooter = (top: boolean): string => KEY_DIAL_CONTROLS(top).map((c) => `${c.keys}: ${c.label}`).join('   ')
 /** The Quests menu's footer on the keyboard (Q346). */
 export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
   { keys: 'Left / Right / Tab', label: 'tab' },
-  { keys: 'Enter', label: 'choose' },
-  { keys: 'Q / Esc', label: 'close' },
+  { keys: 'Enter', label: 'choose (toss: twice)' },
+  { keys: 'Q / Esc', label: 'close / cancel toss' },
 ]
 /** The ship's book's key footer (Q384: it also names the tab keys). */
 export const questsFooter = (): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
@@ -262,7 +289,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
-export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'music' | 'minimap' | 'interact'
+export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact'
 /** The touch route of every game action (Q251; every `Actions` field has a row, a test pins that) plus the touch-only settings (tilt, fullscreen). `short` = the callout text. */
 export interface TouchControl { action: keyof Actions | 'tilt' | 'fullscreen'; gesture: string; label: string; short: string; target?: TouchTarget; works: boolean }
 export const TOUCH_CONTROLS: readonly TouchControl[] = [
@@ -272,7 +299,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings in five tabs (Game, Sound, Controls, Display, About; the controller picture is the Controls tab on a desktop, touch has the ? callouts instead: tap a tab on the strip at the top; then tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
   { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Ship\'s book: quests (timber jobs, lost travellers), news, inventory, personnel, ship; the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
-  { action: 'quests', gesture: 'tap a tab or a row of the ship\'s book', label: 'Ship\'s book: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); Close closes it', short: '', works: true },
+  { action: 'quests', gesture: 'tap a tab or a row of the ship\'s book', label: 'Ship\'s book: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on Inventory tap the timber row to toss one load (tap again to confirm, tap a greyed row to cancel); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'tap a row of the main menu (shown when the game starts)', label: 'Main menu: tap a row = select + choose (New game for a returning player: tap twice; tap another row to cancel)', short: '', works: true },
   { action: 'battle', gesture: 'tap a part\'s label or a bottom button in a Standoff (tap it again to confirm); SKIP (while the shots play); after a fight: tap = the next line, SKIP = skip the scene', label: 'Standoff: tap a part to aim at it and choose Fire, or tap an action or END TURN to choose it; tap the same one again to confirm; SKIP skips the shots (buttons at least 44 px); after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
@@ -282,13 +309,13 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'interact', gesture: 'Aboard / Home / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or salvage a sunk pirate ship\'s wreck for timber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },
   { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Shout / Engage button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading; Engage: a pirate ship in sight within 60 m)', label: 'Engaging a pirate (Q376): hold the button about a second, the ring fills, and the Standoff begins (a pirate that closes to 35 m starts one itself; the sand ship is faster, so a fight can be avoided). Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
-  { action: 'dockMenu', gesture: 'tap a row of the village menu', label: 'Village or train menu: tap = select + choose (Undock leaves); a row with arrows: tap its left part = back, right part = on', short: '', works: true },
+  { action: 'talk', gesture: 'tap the conversation (next line, then your reply); the SKIP button shows all the text at once', label: 'Conversation: a tap finishes the line being typed, then goes to the next line, then picks your reply; Skip shows the rest of the text at once (it never skips your reply)', short: '', works: true },
+  { action: 'dockMenu', gesture: 'press and HOLD a choice of the village dial (about half a second)', label: 'Village dial: press and hold a button until its ring fills (let go early to cancel); train menu and sail logo screen: tap a row = select + choose; a row with arrows: tap its left part = back, right part = on', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
   { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: show / hide (a phone that cannot hold it all steps through its parts first)', short: '', works: true },
   { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
-  { action: 'musicHeld', gesture: 'the speaker button, top right row (the pad holds D-pad right)', label: 'Music off / on (on touch the speaker button does it)', short: '', works: true },
-  { action: 'toggleMusic', gesture: 'Speaker button, top right row', label: 'Music off / on (a red speaker without sound waves = off; the pause menu\'s Music row sets the volume)', short: 'Music', target: 'music', works: true },
+  { action: 'musicHeld', gesture: 'pad: hold D-pad right (a tap = the next piece)', label: 'Music off / on (hold D-pad right; the pause menu\'s Music row also sets it)', short: '', works: true },
   { action: 'nextMusic', gesture: 'no button yet (planned: stage 3; the pad has D-pad right, the keyboard C)', label: 'The next piece of music (the playlist moves on by itself at the end of each piece)', short: '', works: false },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
   { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },

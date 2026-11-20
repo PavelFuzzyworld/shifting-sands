@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 
 const server = await createServer({ server: { port: 5196 }, logLevel: 'error' })
 await server.listen()
-const url = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1`
+const url = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1&nointro`
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const errors = []
 const only = process.argv.slice(2)
@@ -21,7 +21,7 @@ async function fresh() {
   return page
 }
 const waitVig = async (page, t) => { for (let i = 0; i < 900; i++) { const v = await page.evaluate(() => window.__spike.vig()); if (!v || v.t >= t) return v; await page.waitForTimeout(150) } }
-for (const kind of ['board', 'home', 'shout', 'timber', 'fireworks']) {
+for (const kind of ['board', 'home', 'shout', 'fireworks']) {
   if (only.length && !only.includes(kind)) continue
   const page = await fresh()
   if (kind === 'fireworks') {
@@ -36,7 +36,7 @@ for (const kind of ['board', 'home', 'shout', 'timber', 'fireworks']) {
   for (let i = 0; i < 60 && !(await page.evaluate(() => window.__spike.vig())); i++) await page.waitForTimeout(150) // (boarding waits for the offer)
   let v = await waitVig(page, 0.05)
   console.log(kind, 'started', ok, JSON.stringify(v))
-  v = await waitVig(page, kind === 'home' ? 2.2 : kind === 'timber' ? 1.3 : kind === 'board' ? 0.7 : 1.9)
+  v = await waitVig(page, kind === 'home' ? 2.2 : kind === 'board' ? 0.7 : 1.9)
   console.log(kind, JSON.stringify(v), JSON.stringify(await page.evaluate(() => window.__spike.fireworks())))
   await page.screenshot({ path: `screenshots/q347b-${kind}.png` })
   if (kind === 'home') { for (let i = 0; i < 300; i++) { const f = await page.evaluate(() => window.__spike.fireworks()); if (f.sparks > 100) break; await page.waitForTimeout(150) } ; await page.screenshot({ path: 'screenshots/q347b-home-fireworks.png' }) }

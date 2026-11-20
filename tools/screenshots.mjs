@@ -11,6 +11,10 @@ const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
 await server.listen()
 const base = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}` // the port vite really got: 5197 is taken by a concurrent run, vite then moves on, and the old fixed URL pointed at the OTHER run's server (which dies when that run ends)
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })
+if (!names.includes('intro')) { // Q475: a new world starts docked with the mayor's intro: every other group expects to land in play, so its pages carry ?nointro
+  const newPage = browser.newPage.bind(browser)
+  browser.newPage = async (...a) => { const page = await newPage(...a), goto = page.goto.bind(page); page.goto = (url, o) => goto(typeof url === 'string' && url.startsWith(base) ? `${url}${url.includes('?') ? '&' : '?'}nointro` : url, o); return page }
+}
 mkdirSync('screenshots/scenes', { recursive: true })
 // Every scene in src/sim/testScenes.ts, unless names are given on the command line.
 const all = [...readFileSync('src/sim/testScenes.ts', 'utf8').matchAll(/^\s*\{ name: '([\w-]+)'/gm)].map((m) => m[1])
@@ -20,7 +24,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'battle' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'dinghy' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'battle' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -78,42 +82,49 @@ if (names.includes('legend')) { // the map legend (Q299): the world map with the
     }
   }
 }
-if (names.includes('dinghy')) { // Q374 piece 1: a new game starts in the dinghy at dusk in sight of the home village; docked at home the menu offers the sailboat (Q403). Desktop and touch (800x330). Writes screenshots/dinghy-<start|reload|dock|ship>-<desktop|touch>.png only.
-  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
-    const page = await browser.newPage({ viewport }) // (a new context: empty localStorage = a brand-new player)
-    const errors = []
+if (names.includes('intro')) { // Q475: a NEW GAME (an empty browser): docked at the home village in the sailboat with the mayor's intro conversation (typing; a reload before the reply plays it again), then the reply opens the village dial; a reload after that does not replay it. Desktop (keyboard), pad (PlayStation glyphs) and touch 800x330 (taps). Writes screenshots/intro-<talk|reload|dial|after>-<desktop|pad|touch>.png and intro-scene-<desktop|touch>.png (the new-game scene).
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 }) // (a new context: empty localStorage = a brand-new player)
     page.on('pageerror', (e) => errors.push(e.message))
     await page.addInitScript(() => { navigator.getGamepads = () => [] })
-    const vessel = () => page.evaluate(() => window.__spike.vessel())
+    const talk = () => page.evaluate(() => window.__spike.talk())
+    const confirm = async () => { if (label === 'touch') await page.mouse.click(viewport.width / 2, viewport.height * 0.7); else await page.keyboard.press('Enter'); await page.waitForTimeout(350) }
     await page.goto(`${base}?x=1${query}`)
     await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
-    await page.evaluate(() => window.__spike.advance(0.5))
-    await page.waitForTimeout(2500)
-    console.log('dinghy start', label, JSON.stringify(await vessel()))
-    await page.screenshot({ path: `screenshots/dinghy-start-${label}.png` })
-    await page.evaluate(() => window.__spike.advance(20)) // (the run is saved as it goes)
+    await page.waitForFunction(() => { const t = window.__spike.talk(); return t && t.shown >= 20 }, null, { timeout: 60000 })
+    console.log('intro talk', label, JSON.stringify(await talk()), JSON.stringify(await page.evaluate(() => ({ ...window.__spike.vessel(), dock: window.__spike.dock().phase }))))
+    await page.screenshot({ path: `screenshots/intro-talk-${label}.png` })
+    await page.evaluate(() => window.__spike.advance(30)); await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    await page.goto(`${base}?x=1${query}`) // a reload before the reply: the intro plays again from its first line
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForFunction(() => window.__spike.talk()?.line === 0, null, { timeout: 60000 })
+    console.log('intro reload', label, JSON.stringify(await talk()))
+    await page.screenshot({ path: `screenshots/intro-reload-${label}.png` })
+    for (let i = 0; i < 30 && (await talk())?.phase !== 'choose'; i++) await confirm()
+    await confirm() // the reply
+    await page.waitForTimeout(1500)
+    console.log('intro reply', label, JSON.stringify(await talk()), JSON.stringify(await page.evaluate(() => window.__spike.visit())))
+    await page.screenshot({ path: `screenshots/intro-dial-${label}.png` })
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
-    await page.goto(`${base}?x=1${query}`) // a reload: still the dinghy (the world now has a save, but the vessel is saved with it)
+    await page.goto(`${base}?x=1${query}`) // after the reply: no intro
     await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
     await page.waitForTimeout(1500)
-    console.log('dinghy reload', label, JSON.stringify(await vessel()))
-    await page.screenshot({ path: `screenshots/dinghy-reload-${label}.png` })
-    const sp = await page.evaluate(() => window.__spike.dockSpots().find((d) => d.vi === 0))
-    await page.evaluate((d) => { window.__spike.teleport(d.x, d.z, d.heading); window.__spike.advance(1) }, sp)
-    await page.waitForTimeout(800)
-    console.log('dinghy dock offer', label, JSON.stringify(await page.evaluate(() => window.__spike.dock())))
-    await page.evaluate(() => window.__spike.dockNow()) // (the hold itself is the real route, tested in the dock case)
-    for (let i = 0; i < 400; i++) { if (await page.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock().phase === 'docked' })) break }
-    await page.waitForTimeout(3000)
-    console.log('dinghy docked', label, JSON.stringify(await page.evaluate(() => ({ ...window.__spike.dock(), vessel: window.__spike.vessel().vessel }))))
-    await page.screenshot({ path: `screenshots/dinghy-dock-${label}.png` })
-    await page.evaluate(() => window.__spike.dockRow('takeShip'))
-    await page.waitForTimeout(2500)
-    console.log('dinghy took the ship', label, JSON.stringify(await vessel()))
-    await page.screenshot({ path: `screenshots/dinghy-ship-${label}.png` })
-    console.log('dinghy', label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    console.log('intro after reload', label, JSON.stringify(await talk()), JSON.stringify(await page.evaluate(() => window.__spike.vessel().vessel)))
+    await page.screenshot({ path: `screenshots/intro-after-${label}.png` })
     await page.close()
   }
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=new-game${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForFunction(() => { const t = window.__spike.talk(); return t && t.shown >= 20 }, null, { timeout: 60000 })
+    await page.screenshot({ path: `screenshots/intro-scene-${label}.png` })
+    await page.close()
+  }
+  console.log('intro', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('sailboat')) { // Q403: the sailboat (the vessel taken at the home village): sailing by day, at night (its stern lantern), at the home dock (the menu's rows), loaded with four travellers (cargo close-ups, from astern and above) and with the collision circles + spots drawn. Desktop and touch (800x330). Writes screenshots/sailboat-<day|night|dock|pickup|cargo|cargo-top|circles>-<desktop|touch>.png only (dock = three travellers stepped off at the home dock, pickup = taken aboard again).
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
@@ -145,9 +156,10 @@ if (names.includes('sailboat')) { // Q403: the sailboat (the vessel taken at the
     await page.evaluate(() => window.__spike.dockNow())
     for (let i = 0; i < 400; i++) { if (await page.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock().phase === 'docked' })) break }
     await page.waitForTimeout(3000)
-    console.log('sailboat docked', label, JSON.stringify(await page.evaluate(() => ({ phase: window.__spike.dock().phase, rows: window.__spike.dockRows?.() }))))
+    await page.evaluate(() => window.__spike.endTalk()) // (Q470)
+    console.log('sailboat docked', label, JSON.stringify(await page.evaluate(() => ({ phase: window.__spike.dock().phase, choices: window.__spike.visit().choices }))))
     await page.screenshot({ path: `screenshots/sailboat-dock-${label}.png` }) // (the travellers stepped off: toast, the Take travellers aboard row)
-    console.log('sailboat stepped off', label, JSON.stringify(await page.evaluate(() => ({ rows: window.__spike.dockRows?.().map((r) => r.id), aboard: window.__spike.stranded().rescued, waiting: window.__spike.scatter?.() }))))
+    console.log('sailboat stepped off', label, JSON.stringify(await page.evaluate(() => ({ choices: window.__spike.visit().choices.map((r) => r.id), aboard: window.__spike.stranded().rescued, waiting: window.__spike.scatter?.() }))))
     await page.evaluate(() => window.__spike.dockRow('pickUp'))
     await page.waitForTimeout(1200)
     await page.screenshot({ path: `screenshots/sailboat-pickup-${label}.png` })
@@ -513,9 +525,7 @@ if (names.includes('homecoming') || names.includes('homecoming-whole')) { // hom
     await page.keyboard.press('KeyM')
     await page.evaluate(() => { window.__spike.setControls(false); const h = window.__spike.homecoming(), p = window.__spike.shipPos(), q = h.piers[1]; window.__spike.focus((p.x + q.x) / 2, p.y + 2.5, (p.z + q.z) / 2); window.__spike.view(0.5, 0.3, 24) }) // from behind the ship: the deck, the pier and the village beyond
     await page.waitForTimeout(800)
-    await page.evaluate(() => window.__spike.dockedNow()) // Q302: a free dock is offered here now, so Interact only docks: put the ship straight into the village menu, whose first row is 'Bring travellers home (1)'
-    await page.waitForTimeout(500)
-    await page.keyboard.press('Enter')
+    await page.evaluate(() => window.__spike.dockedNow(undefined, undefined, true)) // Q302: a free dock is offered here now, so Interact only docks: put the ship straight into the village (Q472: the traveller aboard is brought home by itself, no menu row)
     await page.waitForTimeout(450)
     console.log('homecoming landing', JSON.stringify(await page.evaluate(() => window.__spike.homecoming().landing)))
     await page.screenshot({ path: 'screenshots/homecoming-walk.png' })
@@ -590,6 +600,31 @@ if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's
       await page.screenshot({ path: `screenshots/book-${label}-${tab}.png` })
       console.log('book', label, tab, JSON.stringify(await page.evaluate(() => { const q = window.__spike.quests(); return { tab: q.page, sel: q.sel, rows: q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}`) } })))
     }
+    await page.close()
+  }
+  // Q474: the Inventory tab in the sailboat (hold 4 of 8: 1 load of timber + 2 travellers) and the toss question on the timber row, desktop, pad and touch 800x330: screenshots/book-toss-<size>-<inventory|ask>.png; the second choose tosses (the hold shrinks, a log lies behind)
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1&vessel=sailboat${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => { const s = window.__spike; s.setTimberJobs?.([], 1); s.setRescued?.(2); s.earn?.('bounty', 40); s.advance(1) })
+    await page.keyboard.press('KeyK')
+    await page.evaluate(() => window.__spike.openQuests?.())
+    await page.waitForTimeout(500)
+    await page.evaluate(() => window.__spike.setBookTab?.(2))
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `screenshots/book-toss-${label}-inventory.png` })
+    const rows = () => page.evaluate(() => { const q = window.__spike.quests(); return q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}`) })
+    console.log('toss', label, 'before', JSON.stringify(await rows()))
+    await page.evaluate(() => window.__spike.chooseQuestRow?.(0))
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `screenshots/book-toss-${label}-ask.png` })
+    console.log('toss', label, 'ask', JSON.stringify(await rows()))
+    await page.evaluate(() => window.__spike.chooseQuestRow?.(0))
+    await page.waitForTimeout(300)
+    console.log('toss', label, 'after', JSON.stringify(await rows()), JSON.stringify(await page.evaluate(() => window.__spike.timber?.())))
     await page.close()
   }
   console.log('book', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
@@ -805,11 +840,12 @@ if (names.includes('dock')) { // auto-dock (Q302): the prompt, the hold ring, th
   await page.screenshot({ path: 'screenshots/dock-cinematic-b.png' })
   await until(page, (d) => d.phase === 'docked')
   await page.waitForTimeout(3500)
-  console.log('dock docked', JSON.stringify(await state(page)))
+  console.log('dock docked', JSON.stringify(await state(page)), JSON.stringify(await page.evaluate(() => window.__spike.talk())))
+  await page.screenshot({ path: 'screenshots/dock-welcome.png' }) // (Q470: the mayor's welcome opens after the docking scene)
+  for (let i = 0; i < 6 && (await page.evaluate(() => window.__spike.talk())); i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250) } // (Cross: finish line, next line, ... reply, done)
+  await page.waitForTimeout(800)
   await page.screenshot({ path: 'screenshots/dock-menu.png' })
-  await page.keyboard.press('Backspace') // Circle: the selection goes to Undock
-  await page.waitForTimeout(400)
-  await page.keyboard.press('Enter') // choose it
+  await page.keyboard.press('Backspace') // Circle on the dial's top screen: set sail (Q471)
   await page.waitForFunction(() => window.__spike.dock().phase === 'undocking', null, { timeout: 60000 })
   await until(page, (d) => d.phase === 'undocking' && d.s > 8)
   await page.waitForTimeout(3000)
@@ -844,6 +880,154 @@ if (names.includes('dock')) { // auto-dock (Q302): the prompt, the hold ring, th
   await touchMenu.screenshot({ path: 'screenshots/dock-touch-menu.png' })
   await touchMenu.close()
   console.log('dock', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('talk')) { // Q469 / Q470: the conversation (the mayor's welcome after docking): typing, a finished line, the reply, Circle (all the text at once), and the village menu after it; desktop (keyboard and PlayStation footer) and touch 800x330 (taps): screenshots/talk-*.png
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const open = async () => {
+      const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.addInitScript(() => { navigator.getGamepads = () => [] })
+      await page.goto(`${base}?scene=talk-welcome${query}`)
+      await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+      return page
+    }
+    const talk = (page) => page.evaluate(() => window.__spike.talk())
+    const confirm = async (page) => { if (label === 'touch') await page.mouse.click(viewport.width / 2, viewport.height * 0.7); else await page.keyboard.press('Enter'); await page.waitForTimeout(350) }
+    let page = await open()
+    await page.waitForFunction(() => { const t = window.__spike.talk(); return t && t.shown >= 14 }, null, { timeout: 60000 })
+    await page.screenshot({ path: `screenshots/talk-typing-${label}.png` })
+    console.log('talk typing', label, JSON.stringify(await talk(page)))
+    await confirm(page) // Cross: finish the line (a second press would go on)
+    await page.waitForFunction(() => window.__spike.talk()?.phase === 'read', null, { timeout: 20000 })
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: `screenshots/talk-read-${label}.png` })
+    console.log('talk read', label, JSON.stringify(await talk(page)))
+    await confirm(page); await confirm(page) // next line, finish it
+    await page.waitForTimeout(400)
+    await confirm(page) // the reply
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: `screenshots/talk-reply-${label}.png` })
+    console.log('talk reply', label, JSON.stringify(await talk(page)))
+    await confirm(page) // the reply is chosen: the village menu
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: `screenshots/talk-menu-${label}.png` })
+    console.log('talk done', label, JSON.stringify(await talk(page)), JSON.stringify(await page.evaluate(() => window.__spike.dock().phase)))
+    await page.close()
+    if (label !== 'pad') { // Circle: all the text at once (never the reply)
+      page = await open()
+      await page.waitForFunction(() => window.__spike.talk()?.shown >= 3, null, { timeout: 60000 })
+      await page.keyboard.press('Backspace')
+      await page.waitForTimeout(700)
+      await page.screenshot({ path: `screenshots/talk-all-${label}.png` })
+      console.log('talk circle', label, JSON.stringify(await talk(page)))
+      await page.close()
+    }
+  }
+  console.log('talk', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('dial')) { // Q471 / Q472: the village dial (top, held with the ring filling, the Harbour master, the Mayor's news), the shout dial and the homecoming at the dock (welcome, landing, reward conversation); desktop (keyboard), pad (PlayStation glyphs, the same keys) and touch 800x330 (press and hold): screenshots/dial-*.png
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const touch = label === 'touch'
+    const open = async (scene) => {
+      const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('framenavigated', (f) => console.log('NAV', label, f.url().slice(-60)))
+      await page.addInitScript(() => { navigator.getGamepads = () => [] })
+      await page.goto(`${base}?scene=${scene}${query}`)
+      await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+      await page.evaluate(() => window.__spike.advance(1))
+      await page.waitForTimeout(touch ? 1800 : 1200)
+      return page
+    }
+    const visit = (page) => page.evaluate(() => window.__spike.visit())
+    const KEYS = { up: 'ArrowUp', left: 'ArrowLeft', right: 'ArrowRight', down: 'ArrowDown' }
+    // Holds a direction (keyboard; touch: a finger / the mouse on that button) for `ms`, releases when `release` (else leaves it down).
+    const press = async (page, dir) => { if (touch) { const r = await page.evaluate((d) => window.__spike.dialRect(d), dir); await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down() } else await page.keyboard.down(KEYS[dir]) }
+    const lift = async (page, dir) => { if (touch) await page.mouse.up(); else await page.keyboard.up(KEYS[dir]) }
+    // (headless rendering is slow: the sim does not keep real time, so every wait is on the game's own state, never on milliseconds)
+    const holdUntil = async (page, dir, pred, arg) => { await press(page, dir); await page.waitForFunction(pred, arg, { timeout: 120000, polling: 50 }); await lift(page, dir) }
+    let page = await open('village-harbour')
+    await page.screenshot({ path: `screenshots/dial-top-${label}.png` })
+    console.log('dial top', label, JSON.stringify(await visit(page)))
+    await press(page, 'left'); await page.waitForFunction(() => window.__spike.visit().progress >= 0.35, null, { timeout: 120000, polling: 30 })
+    await page.screenshot({ path: `screenshots/dial-hold-${label}.png` })
+    console.log('dial hold', label, JSON.stringify(await visit(page)))
+    await page.waitForFunction(() => window.__spike.visit().screen === 'harbour', null, { timeout: 120000, polling: 50 })
+    await lift(page, 'left'); await page.waitForTimeout(800)
+    console.log('dial harbour', label, JSON.stringify(await visit(page)))
+    await page.screenshot({ path: `screenshots/dial-harbour-${label}.png` })
+    await holdUntil(page, 'up', () => window.__spike.visit().progress >= 0.1) // (early release: the Repair choice is not picked)
+    await page.waitForTimeout(500)
+    console.log('dial early release', label, JSON.stringify(await page.evaluate(() => { const v = window.__spike.visit(); return { screen: v.screen, hull: window.__spike.dock().phase } })))
+    if (!touch) { await page.keyboard.press('Backspace'); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // Circle goes back
+    else { await press(page, 'down'); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 120000, polling: 50 }); await lift(page, 'down') } // (touch has no Circle: the dial's own Back, DOWN inside a category)
+    await page.waitForTimeout(400)
+    if (label !== 'pad') {
+      await press(page, 'up'); await page.waitForFunction(() => window.__spike.visit().screen === 'mayor', null, { timeout: 120000, polling: 50 }); await lift(page, 'up'); await page.waitForTimeout(800)
+      await page.screenshot({ path: `screenshots/dial-mayor-${label}.png` }); console.log('dial mayor', label, JSON.stringify(await visit(page)))
+    }
+    await page.close()
+    // the shout form
+    page = await browser.newPage({ viewport, deviceScaleFactor: 1 }) // (free sailing: a test scene's world has every dock built, so no village shouts)
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?seed=1${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
+    await page.waitForTimeout(3000)
+    await page.evaluate(() => window.__spike.exploreAll(6000))
+    console.log('dial shout start', label, await page.evaluate(() => window.__spike.sceneNow('shout', 1)))
+    await page.waitForFunction(() => { const v = window.__spike.visit(); return v.dialUp }, null, { timeout: 180000, polling: 100 })
+    await page.waitForTimeout(500)
+    console.log('dial shout', label, JSON.stringify(await visit(page)))
+    await page.screenshot({ path: `screenshots/dial-shout-${label}.png` })
+    await page.close()
+    // the homecoming at the dock: welcome, the traveller brought home by itself, the reward conversation, the dial
+    page = await open('homecoming-dock')
+    const confirm = async () => { if (touch) await page.mouse.click(viewport.width / 2, viewport.height * 0.7); else await page.keyboard.press('Enter'); await page.waitForTimeout(350) }
+    for (let i = 0; i < 8 && (await visit(page)).talk === 'welcome'; i++) await confirm()
+    await page.waitForTimeout(600)
+    console.log('dial after welcome', label, JSON.stringify(await visit(page)))
+    if (label === 'desktop') { await page.waitForTimeout(900); await page.screenshot({ path: 'screenshots/dial-landing-desktop.png' }) }
+    await page.waitForFunction(() => window.__spike.visit().talk === 'homeReward', null, { timeout: 120000 })
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: `screenshots/dial-reward-${label}.png` })
+    console.log('dial reward', label, JSON.stringify(await visit(page)))
+    for (let i = 0; i < 8 && (await visit(page)).talk; i++) await confirm()
+    await page.waitForTimeout(800)
+    console.log('dial after reward', label, JSON.stringify(await visit(page)))
+    await page.screenshot({ path: `screenshots/dial-after-${label}.png` })
+    await page.close()
+  }
+  console.log('dial', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('timber')) { // Q473: timber from felled trees and lumber logs: the sailboat through the palm grove (timber aboard), into the forest edge (trees fall, timber then logs), with a full hold (logs on the ground) and picking a log up again; screenshots/timber-*.png
+  const errors = []
+  for (const [name, adv, view, label] of [['timber-palms', 9, [0.5, 0.35, 28], 'palms'], ['timber-forest', 5, [2.7, 0.55, 30], 'forest'], ['timber-full', 5, [2.7, 0.55, 30], 'full']]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${name}&auto`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate((a) => window.__spike.advance(a), adv)
+    await page.evaluate((v) => window.__spike.view(...v), view)
+    await page.waitForTimeout(2500)
+    console.log(name, JSON.stringify(await page.evaluate(() => window.__spike.timber())))
+    await page.screenshot({ path: `screenshots/timber-${label}.png` })
+    if (name === 'timber-full') { // sail back over a log with room: it is picked up (a toast, the log is gone)
+      const before = await page.evaluate(() => window.__spike.timber())
+      const l = before.logs[0]
+      if (l) {
+        await page.evaluate((p) => { window.__spike.setTimber(0); window.__spike.teleport(p.x, p.z, 0); window.__spike.advance(0.5) }, l)
+        await page.waitForTimeout(1200)
+        console.log('timber-pickup', JSON.stringify(await page.evaluate(() => window.__spike.timber())))
+        await page.screenshot({ path: 'screenshots/timber-pickup.png' })
+      }
+    }
+    await page.close()
+  }
+  console.log('timber', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('train-dock')) { // locking onto a train (Q312): the prompt (and the match reason), the hold ring, the approach (two frames), the train menu (desktop, the freight, touch 800x330), the frozen world, the touch prompt and the undocking: screenshots/train-dock-*.png (not in the default list)
   const errors = []

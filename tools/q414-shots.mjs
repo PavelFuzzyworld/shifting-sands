@@ -13,7 +13,7 @@ for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }
   const page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
-  await page.goto(`http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1${query}`)
+  await page.goto(`http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}?seed=1&nointro${query}`)
   await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
   const say = (t) => page.evaluate((x) => window.__spike.toast(x, 3), t)
   await say('Arrived at Saltwick'); await page.waitForTimeout(700)

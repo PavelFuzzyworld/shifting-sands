@@ -1,45 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
-import { firstEnabled, moveSel, statusLines, villageMenuLayout, villageMenuPick, villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { DIRS, dialAt } from '../src/sim/dial.ts'
+import { statusLines, villageDialRects, villageMenuLayout, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
-const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0, landing: false }
-
-describe('village menu rows', () => {
-  it('nobody aboard: home is disabled, undock is the first enabled row', () => {
-    const r = villageRows(base)
-    expect(r.map((x) => x.id)).toEqual(['home', 'timber', 'trade', 'talk', 'undock']) // (Q343: Load timber after Bring travellers home)
-    expect(r.map((x) => x.enabled)).toEqual([false, false, false, false, true]) // (timber: nobody waits for it)
-    expect(firstEnabled(r)).toBe(4)
-  })
-  it('two of this village aboard: Bring travellers home (2) is live and first', () => {
-    const r = villageRows({ ...base, aboardHere: 2 })
-    expect(r[0]).toMatchObject({ label: 'Bring travellers home (2)', enabled: true })
-    expect(firstEnabled(r)).toBe(0)
-  })
-  it('a landing in progress: home reads Bringing them home..., undock is disabled with a note', () => {
-    const r = villageRows({ ...base, aboardHere: 2, landing: true })
-    expect(r[0]).toMatchObject({ label: 'Bringing them home...', enabled: false })
-    expect(r.find((x) => x.id === 'undock')).toMatchObject({ enabled: false, note: 'wait for them to land' })
-  })
-  it('Q403: Take travellers aboard shows only while travellers wait here; greyed with no room; held while a landing runs', () => {
-    expect(villageRows(base).map((x) => x.id)).not.toContain('pickUp')
-    expect(villageRows({ ...base, pickUp: { n: 0, room: 4 } }).map((x) => x.id)).not.toContain('pickUp')
-    const r = villageRows({ ...base, pickUp: { n: 2, room: 3 } })
-    expect(r.map((x) => x.id).slice(0, 3)).toEqual(['home', 'pickUp', 'timber'])
-    expect(r[1]).toMatchObject({ label: 'Take travellers aboard (2)', enabled: true })
-    expect(villageRows({ ...base, pickUp: { n: 2, room: 0 } })[1]).toMatchObject({ enabled: false, note: 'no room aboard' })
-    expect(villageRows({ ...base, pickUp: { n: 2, room: 3 }, landing: true })[1]).toMatchObject({ enabled: false })
-  })
-  it('trade and talk say soon', () => {
-    const r = villageRows(base)
-    expect(r.find((x) => x.id === 'trade')).toMatchObject({ enabled: false, note: 'soon' }); expect(r.find((x) => x.id === 'talk')).toMatchObject({ enabled: false, note: 'soon' })
-  })
-  it('moveSel skips disabled rows and wraps', () => {
-    const r = villageRows({ ...base, aboardHere: 1 }) // home and undock enabled
-    expect(moveSel(r, 0, 1)).toBe(4); expect(moveSel(r, 4, 1)).toBe(0); expect(moveSel(r, 0, -1)).toBe(4)
-  })
-})
+const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
 describe('village status lines', () => {
   it('slot, people, lost / home, trading, goods', () => {
@@ -82,33 +47,27 @@ describe('village menu layout vs the touch buttons (Q296)', () => {
   })
 })
 
-describe('Build another dock rows (Q362 review)', () => {
-  const t = (aboard: number, asked: boolean, usable?: number, wanted = 0) => ({ aboard, cap: 2, wanted, asked, ...(usable === undefined ? {} : { usable }) })
-  const more = (i: Partial<VillageInfo>) => villageRows({ ...base, moreDocks: true, ...i }).find((r) => r.id === 'task' || r.id === 'deliver')!
-  it('both rows wait while a traveller is landing, like Undock', () => {
-    expect(more({ timber: t(0, false) })).toMatchObject({ id: 'task', enabled: true })
-    expect(more({ timber: t(0, false), landing: true })).toMatchObject({ id: 'task', enabled: false, note: 'wait for them to land' })
-    expect(more({ timber: t(1, true), landing: true })).toMatchObject({ id: 'deliver', enabled: false, note: 'wait for them to land' })
-    expect(more({ timber: t(1, true) })).toMatchObject({ id: 'deliver', enabled: true })
+describe('the village dial layout (Q471)', () => {
+  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  it('four buttons in a diamond, none overlapping, each at least 44 CSS px high on touch (800x330, 667x375, 2x canvas) and inside the screen', () => {
+    for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
+      const r = villageDialRects(w, h, true, scale, true), list = [r.up, r.left, r.right, r.down]
+      for (const b of list) { expect(b.h, `${w}x${h}`).toBeGreaterThanOrEqual(44 * scale - 0.01); expect(b.w).toBeGreaterThan(80 * scale); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h) }
+      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(hit(list[i]!, list[j]!), `${i} ${j}`).toBe(false)
+      expect(r.up.y).toBeLessThan(r.left.y); expect(r.left.y).toBeLessThan(r.down.y); expect(r.left.x).toBeLessThan(r.right.x)
+    }
   })
-  it('timber taken at this very village cannot build its dock: the row is disabled with "bring it from another dock"', () => {
-    expect(more({ timber: t(1, true, 0) })).toMatchObject({ id: 'deliver', enabled: false, note: 'bring it from another dock' })
-    expect(more({ timber: t(2, true, 1) })).toMatchObject({ id: 'deliver', enabled: true })
+  it('the dial panel misses the touch Pause, Map and ? buttons and keeps clear of a notch (safe area)', () => {
+    const t = touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageDialRects(800, 330, true, 1, true)
+    for (const b of [t.pause, t.map, t.buttons.help]) for (const d of [r.up, r.left, r.right, r.down]) expect(hit(d, b)).toBe(false)
+    const safe = { x: 44, y: 0, w: 712, h: 330 }, rs = villageDialRects(800, 330, true, 1, true, safe)
+    for (const d of [rs.up, rs.left, rs.right, rs.down]) { expect(d.x).toBeGreaterThanOrEqual(safe.x); expect(d.x + d.w).toBeLessThanOrEqual(safe.x + safe.w) }
   })
-  it('the Load row at the only village that waits says to bring it from another dock, not that nobody needs it', () => {
-    const load = (i: Partial<VillageInfo>) => villageRows({ ...base, ...i }).find((r) => r.id === 'timber')!
-    expect(load({ timber: t(0, true, undefined, 0) })).toMatchObject({ enabled: false, note: 'bring it from another dock' })
-    expect(load({ timber: t(0, false, undefined, 0) })).toMatchObject({ enabled: false, note: 'nobody needs it' })
-  })
-})
-
-describe('the Repair the hull row (Q376 slice 2)', () => {
-  it('shows only while the sand ship\'s hull is damaged, enabled, with the hull in its note; not in the dinghy; not while a traveller lands', () => {
-    expect(villageRows(base).map((r) => r.id)).not.toContain('repair')
-    expect(villageRows({ ...base, hull: { now: 12, max: 12 } }).map((r) => r.id)).not.toContain('repair')
-    const r = villageRows({ ...base, hull: { now: 9, max: 12 } }).find((x) => x.id === 'repair')!
-    expect(r).toMatchObject({ enabled: true, label: 'Repair the hull', note: '9/12' })
-    expect(villageRows({ ...base, hull: { now: 9, max: 12 }, dinghy: { takeShip: false } }).map((x) => x.id)).not.toContain('repair')
-    expect(villageRows({ ...base, hull: { now: 9, max: 12 }, landing: true }).find((x) => x.id === 'repair')!.enabled).toBe(false)
+  it('desktop: the dial fits 1280x720 and 1920x1080 and the hit test finds the buttons', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
+      const r = villageDialRects(w, h, false, 1, true)
+      for (const d of DIRS) { const b = r[d]; expect(b.y + b.h).toBeLessThanOrEqual(h); expect(dialAt(r, b.x + b.w / 2, b.y + b.h / 2)).toBe(d) }
+      expect(dialAt(r, 3, 3)).toBeUndefined()
+    }
   })
 })

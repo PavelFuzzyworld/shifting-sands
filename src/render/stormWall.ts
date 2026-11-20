@@ -1,5 +1,5 @@
 // Q439: the wall of a dust storm seen from outside (src/sim/storms.ts says where the puffs are): big soft billboards of the glow texture, NOT additive (dust, not light),
-// tinted like the dust in this light. Like src/render/startStorm.ts but with its own list (the dinghy start storm keeps its own). No allocation per frame: the puffs are copied into preallocated arrays.
+// tinted like the dust in this light. Its own list of puffs. No allocation per frame: the puffs are copied into preallocated arrays.
 import { Color, render3D, vec2, vec3 } from 'littlejsengine'
 import { glowTexture } from './sky.ts'
 

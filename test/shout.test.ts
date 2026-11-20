@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { shoutFrame, shoutOffer, SHOUT_RANGE } from '../src/sim/shout.ts'
 import { layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { makeSpec } from '../src/sim/villageSpec.ts'
-import { villageRows, statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { screenChoices } from '../src/sim/visit.ts'
 import { interactOffer } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -33,27 +34,23 @@ describe('the shout offer', () => {
   })
 })
 
-describe('the shout menu and the timber row', () => {
-  const base: VillageInfo = { name: 'X', slot: -1, slots: 0, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false }
-  const t = (aboard: number, wanted: number, asked: boolean) => ({ aboard, cap: 2, wanted, asked })
-  it('shout: take the job, then hand over timber only with timber aboard; Sail on always', () => {
-    const fresh = villageRows({ ...base, shout: true, timber: t(0, 0, false) })
-    expect(fresh.map((r) => [r.id, r.enabled])).toEqual([['task', true], ['deliver', false], ['undock', true]])
-    expect(villageRows({ ...base, shout: true, timber: t(0, 1, true) }).map((r) => r.enabled)).toEqual([false, false, true])
-    expect(villageRows({ ...base, shout: true, timber: t(1, 1, true) }).map((r) => r.enabled)).toEqual([false, true, true])
-    expect(statusLines({ ...base, shout: true, timber: t(1, 1, true) }).length).toBeGreaterThan(0)
+describe('the shout dial and the timber ask (Q471 / Q472)', () => {
+  const base: VillageInfo = { name: 'X', slot: -1, slots: 0, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0 }
+  const t = (aboard: number, asked: boolean) => ({ aboard, asked })
+  it('shout: the top screen is Mayor (up) and Sail on (down); the Mayor asks for timber (greyed "waiting" once asked) and tells the news', () => {
+    expect(screenChoices('top', { ...base, shout: true, timber: t(0, false) }).map((c) => [c.id, c.dir, c.enabled])).toEqual([['mayor', 'up', true], ['undock', 'down', true]])
+    expect(screenChoices('mayor', { ...base, shout: true, timber: t(0, false) }).map((c) => [c.id, c.dir, c.enabled])).toEqual([['task', 'up', true], ['news', 'left', true], ['back', 'down', true]])
+    expect(screenChoices('mayor', { ...base, shout: true, timber: t(0, true) }).find((c) => c.id === 'task')).toMatchObject({ enabled: false, note: 'waiting' })
+    expect(statusLines({ ...base, shout: true, timber: t(1, true) }).length).toBeGreaterThan(0)
   })
-  it('docked: Load timber only while a village waits and the hold has room', () => {
-    const row = (aboard: number, wanted: number) => villageRows({ ...base, slot: 0, slots: 1, timber: t(aboard, wanted, false) }).find((r) => r.id === 'timber')!
-    expect(row(0, 0).enabled).toBe(false)
-    expect(row(0, 1).enabled).toBe(true)
-    expect(row(2, 1).enabled).toBe(false)
+  it('docked: there is no Load timber choice (Q473: timber comes from felled trees)', () => {
+    expect(screenChoices('mayor', { ...base, slot: 0, slots: 1, timber: t(0, false) }).map((r) => String(r.id))).not.toContain('timber')
   })
-  it('docked at a village with unbuilt dock sites (Pavel, 2026-11-16, Saltwick 1 of 3): ask for timber for another dock, then hand it over with timber aboard; none without free sites', () => {
-    const rows = (aboard: number, asked: boolean, moreDocks = true) => villageRows({ ...base, slot: 0, slots: 1, moreDocks, timber: t(aboard, 0, asked) }).filter((r) => r.id === 'task' || r.id === 'deliver').map((r) => [r.id, r.enabled])
-    expect(rows(0, false)).toEqual([['task', true]])
-    expect(rows(0, true)).toEqual([['deliver', false]])
-    expect(rows(1, true)).toEqual([['deliver', true]])
-    expect(rows(1, true, false)).toEqual([])
+  it('docked at a village with unbuilt dock sites (Pavel, 2026-11-16, Saltwick 1 of 3): the Mayor offers to ask for timber for another dock (greyed once asked); none without free sites; the news is always there', () => {
+    const ask = (asked: boolean, moreDocks = true) => screenChoices('mayor', { ...base, slot: 0, slots: 1, moreDocks, timber: t(0, asked) }).filter((r) => r.id === 'task').map((r) => [r.id, r.enabled])
+    expect(ask(false)).toEqual([['task', true]])
+    expect(ask(true)).toEqual([['task', false]])
+    expect(ask(false, false)).toEqual([])
+    expect(screenChoices('mayor', { ...base, slot: 0, slots: 1, timber: t(0, false) }).map((r) => r.id)).toEqual(['news', 'back'])
   })
 })

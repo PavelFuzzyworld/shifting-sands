@@ -1,0 +1,65 @@
+// Q475: the story flag codec and the rule for when the intro plays.
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { newTalk, stepTalk } from '../src/sim/conversation.ts'
+import { introTalk } from '../src/sim/talks.ts'
+import { decodeStory, encodeStory, introLost, introPendingFor, storyKey } from '../src/sim/story.ts'
+
+describe('the story flag', () => {
+  it('has a versioned key per seed', () => { expect(storyKey(7)).toBe('shifting-sands:story:v1:seed7') })
+  it('round-trips', () => {
+    expect(decodeStory(encodeStory({ intro: true }))).toEqual({ intro: true })
+    expect(decodeStory(encodeStory({ intro: false }))).toEqual({ intro: false })
+  })
+  it('refuses nothing, junk, another version and wrong types', () => {
+    for (const t of [null, undefined, '', 'x', '[]', 'null', '{"v":2,"intro":true}', '{"v":1,"intro":"yes"}', '{"v":1}']) expect(decodeStory(t as string | null | undefined), String(t)).toBeUndefined()
+  })
+  it('plays the intro in a brand-new world, not in one with a run save and no story key, and follows a saved flag', () => {
+    expect(introPendingFor(undefined, false)).toBe(true)
+    expect(introPendingFor(undefined, true)).toBe(false)
+    expect(introPendingFor({ intro: true }, true)).toBe(false)
+    expect(introPendingFor({ intro: false }, true)).toBe(true)
+    expect(introPendingFor({ intro: false }, false)).toBe(true)
+  })
+})
+
+describe('the intro rules', () => {
+  it('a save still in the old dinghy phase plays the intro; a sailboat or ship save does not', () => {
+    expect(introPendingFor(undefined, true, 'dinghy')).toBe(true)
+    expect(introPendingFor(undefined, true, 'sailboat')).toBe(false)
+    expect(introPendingFor(undefined, true, 'ship')).toBe(false)
+    expect(introPendingFor({ intro: true }, true, 'dinghy')).toBe(false)
+  })
+  it('only the intro talk finishes the intro when it is dropped', () => {
+    expect(introLost('intro')).toBe(true)
+    expect(introLost('welcome')).toBe(false)
+  })
+})
+
+describe('the intro conversation', () => {
+  it('is the mayor of the home village with several lines and ONE reply that marks the intro done', () => {
+    const t = introTalk(0, 'Home'), n = t.nodes[t.start]!
+    expect(n.speaker).toEqual({ role: 'mayor', vi: 0 })
+    expect(n.lines.length).toBeGreaterThanOrEqual(3)
+    expect(n.choices).toHaveLength(1)
+    expect(n.choices[0]!.act).toBe('introDone')
+  })
+  it('ends only when the reply is chosen, with the introDone act', () => {
+    const s = newTalk(introTalk(0, 'Home'))
+    let done: ReturnType<typeof stepTalk>['done']
+    for (let i = 0; i < 400 && !done; i++) done = stepTalk(s, { confirm: i % 5 === 0, skip: false }, 1 / 60).done
+    expect(done?.act).toBe('introDone')
+  })
+})
+
+describe('the wiring in main.ts', () => {
+  const src = readFileSync('src/main.ts', 'utf8')
+  it('no run is saved before the intro reply, the reply saves the flag, and the start is docked (no dinghy start, no storm)', () => {
+    expect(src).toMatch(/if \(!persistent \|\| !world \|\| titleUp \|\| introPending\) return/)
+    expect(src).toMatch(/function finishIntro\(\)[^}]*saveStory\(world\.seed, \{ intro: true \}\)/)
+    expect(src).toMatch(/if \(!SCENE && introPending\) \{ enterIntroDock\(\); return \}/)
+    expect(src).toMatch(/function saveMap\([^)]*\): void \{\n  if \(introPending\) return/)
+    expect(src).toMatch(/const NO_INTRO = import\.meta\.env\.DEV && PARAMS\.has\('nointro'\)/)
+    expect(src).not.toMatch(/dinghyStart|updateStorm|drawHomeBeacon|takeShip/)
+  })
+})

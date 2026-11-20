@@ -11,7 +11,7 @@ for (const [name, viewport, query, kind, part] of [['pad-ps', D, '&pad=playstati
   const page = await browser.newPage({ viewport })
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`))
   await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
-  await page.goto(`${base}?x=1${query}`)
+  await page.goto(`${base}?x=1&nointro${query}`)
   await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
   await page.evaluate(([k, p]) => { const s = window.__spike; s.exploreAll(500); s.setLegend(k, p); s.showMap(); s.setCursor(150, 380) }, [kind, part])
   await page.waitForTimeout(2200)

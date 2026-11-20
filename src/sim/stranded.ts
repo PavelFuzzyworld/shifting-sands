@@ -10,6 +10,7 @@ import type { ShipPose } from './traffic.ts'
 import { heightAt } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
+import { isCrewSite } from './scatter.ts'
 
 export interface CampProp { model: string; x: number; z: number; yaw: number; scale: number }
 /** `home` (Q280): the village (index >= 1, never the player's home 0) the traveller belongs to and must be taken back to. */
@@ -123,7 +124,7 @@ const CANCEL_RANGE = 1.6
 export function stepBoarding(
   state: BoardingState | undefined, interact: boolean, ship: { x: number; z: number; vx: number; vz: number }, dt: number,
   rescued: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'x' | 'z'>[], room: number = JOIN_SPOTS.length,
-): { state: BoardingState | undefined; hint: 'ok' | 'tooFast' | undefined; events: BoardEvent[] } {
+): { state: BoardingState | undefined; hint: 'ok' | 'tooFast' | undefined; events: BoardEvent[]; full?: boolean } {
   const T = TUNING.stranded
   if (state) {
     const site = sites.find((s) => s.id === state.id)
@@ -133,8 +134,10 @@ export function stepBoarding(
     if (t >= T.boardSeconds) return { state: undefined, hint: undefined, events: [{ type: 'finished', id: state.id }] }
     return { state: { id: state.id, t }, hint: undefined, events: [] }
   }
-  if (rescued.length >= room) return { state: undefined, hint: undefined, events: [] }
-  const near = nearestBoardable(sites, new Set(rescued), ship)
+  const set = new Set(rescued), full = rescued.length >= room
+  // Q474: a full hold stops TRAVELLERS only (`full: true` when one stands in reach: the HUD says why); a crew member coming back from their camp takes no hold space and is still offered.
+  const near = nearestBoardable(full ? sites.filter((s) => isCrewSite(s.id)) : sites, set, ship)
+  if (full && !near) return { state: undefined, hint: undefined, events: [], ...(nearestBoardable(sites, set, ship) ? { full: true } : {}) }
   if (near?.state === 'ok' && interact) return { state: { id: near.site.id, t: 0 }, hint: undefined, events: [{ type: 'started', id: near.site.id }] }
   return { state: undefined, hint: near?.state, events: [] }
 }

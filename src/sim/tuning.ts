@@ -185,6 +185,9 @@ export const TUNING = {
     padBlend: 30,
     /** Colour multiplier (r, g, b) on the village floor's path_wood tiles, so their top reads as wood like the dock's planks instead of a clipped pale pink. */
     floorTint: [0.7, 0.52, 0.44] as readonly [number, number, number],
+    /** A dock site never built is a broken dock (src/sim/village.ts SITE_SUNK, 2026-11-20): its planks are tinted this grey, sun-bleached wood, and the loose ones lie this much (m) lower than the standing ones (the standing deck is already at sand level, 2026-11-20: more than about 0.05 buries them). */
+    brokenDockTint: [0.68, 0.64, 0.58] as readonly [number, number, number],
+    brokenDockSink: 0.04,
     /** Floor variants (Q266), multipliers on floorTint: the walkway (gate to tower and houses) is clean and light, the rest weathered, the corners and wall edges dusty sand. floorDustWall / floorDustCorner: how far (m) the dust reaches in from a wall / corner; floorPatch: chance of a short-plank patch on a weathered tile. */
     floorPathTint: [1.4, 1.55, 1.6] as readonly [number, number, number],
     floorWeatherTint: [0.8, 0.76, 0.78] as readonly [number, number, number],
@@ -279,6 +282,10 @@ export const TUNING = {
   /** Auto-dock (Q302, forward-only since Q338; src/sim/autodock.ts, src/sim/dockFlow.ts; not in the tuning panel): a dock is offered within offerRange m of its moor point at no more than offerSpeed m/s; holding Interact for holdSeconds starts the docking. actionHold (Pavel 2026-11-18): the other out-sailing Interact actions that used to take a tap (take aboard, bring home, salvage a wreck, dig / search a find) need Interact HELD this long (s); fights are not affected. The autopilot sails a Dubins curve (turn radii turnRadii m, tried in order) to a lead-in pose turnOut m BEFORE the moor on the dock's lane (either end: the shorter clear one), facing along it, and drives straight on to the moor at inSpeed (accel inAccel); curves cruise at `cruise` m/s with accel / decel m/s^2. Undocking drives straight on along the lane leadOut m (shortened to the clear part, at least leadOutMin) and hands control back at outSpeed m/s. Where no curve fits, the back-off fallback first drives backOffs m straight along the ship's own heading (either way, at backSpeed / backAccel), pauses turnPause s, then docks. A path is at most maxPath m, every hull circle keeps `clearance` m from every static collider (sampled every `sample` m); a ship in the way makes the autopilot stop (it looks yieldAhead m ahead) and after yieldTimeout s of it the scene is skipped to its end. A ship already within instantDist m / instantAngle rad of the moor pose docks at once; one on the lane before the moor (within laneTol m across, laneAngle rad of facing along it, at most the last turnOut m) drives straight on without a curve. bars = the letterbox height (share of the screen height), barSeconds = its slide time, camBlend = the cinematic camera's smoothing time constant (s). */
   /** Every cinematic's length (Pavel, 2026-11-16/17: "shorten the docking sequence to 4.5 seconds by only showing the last 4.5 seconds"; "a maximum cinematic time that forces the game forward and shows just the 'last X seconds' of the action"). A manoeuvre (docking, undocking, coming alongside a train) shows only its last `last` seconds: it starts with the ship jumped there under a camera cut (a declared relocation). No cinematic runs longer than `max` seconds: then it is forced to its end like Skip (a docking blocked by a ship, a homecoming of several people, a long dock build; waiting in line: the dock is cleared and the ship docks). Q436: a manoeuvre opens with a shot of `cut` seconds and then CUTS (no glide) to its closing shot (src/sim/dockCamera.ts dockShot); a scene cut short (Skip, `max`, a blocked ship) cuts too. */
   cine: { last: 5, max: 8, cut: 2 }, // (last: 5 s since 2026-11-17, Pavel: "5 is good"; was 4.5)
+  /** Q469 (conversations, src/sim/conversation.ts): `cps` characters typed per second, `blipEvery` one typing blip sound per this many characters. */
+  talk: { cps: 45, blipEvery: 3 },
+  /** Q471 (the village dial, src/sim/dial.ts): a choice is picked by HOLDING its D-pad direction (arrow / WASD key, press on touch, mouse button) for `hold` seconds while a ring fills; letting go early cancels. */
+  dial: { hold: 0.6 },
   /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts): three shots in `seconds` (capped by cine.max). */
   arrival: { seconds: 7.5, tour: true },
   dock: {
@@ -339,7 +346,13 @@ export const TUNING = {
     regrowTime: 480,
     /** The ship must be farther than this (m) from a palm's spot for it to grow back. */
     regrowDistance: 40,
+    /** Q473: loads of timber one felled tree gives (the hold must have room; else a lumber log drops, src/sim/logs.ts). */
+    timber: 1,
   },
+  /** Q473: lumber logs lying where a tree fell with no room for its timber (src/sim/logs.ts): a safety cap only (Pavel 2026-11-19: logs stay until picked up; 500 guards against a runaway save; the oldest is forgotten past it), the metres from the ship's middle at which one is picked up, and its drawn scale (Nature Kit log, 0.71 m long at 1). */
+  logs: { max: 500, reach: 4, scale: 6 },
+  /** Q474 (src/sim/hold.ts): the ONE shared hold: how many units each vessel holds (`cap`; the dinghy none) and what a traveller / a load of timber takes (`size`). Travellers are also limited by the vessel's seats; coins and finds take no room. */
+  hold: { cap: { dinghy: 0, sailboat: 8, ship: 12 }, size: { traveller: 1, timber: 2 } },
   islands: {
     /** Islands in the desert (Q215): fixed by the seed, always there. How many (inclusive range), plateau radius (m) and height (m). Not in the T panel (placement is deterministic from the seed). */
     countMin: 8,
@@ -533,9 +546,11 @@ export const TUNING = {
     laneClear: 40,
     outcropClear: 60,
     spacing: 80,
-    /** The edge: a tree every `edgeStep` m along the outline (2 m inside it) and a solid circle of radius `circleR` m 3 m inside it for each (so the ring reaches 1 m beyond the outline: the ship slides along it); `canopy` is the circles' height (m: the camera is pulled in below it, not above). Trees inside have no collider. */
+    /** The edge: a tree every `edgeStep` m along the outline (2 m inside it), each with a solid circle at its trunk (`trunkR`, below; Q473: the ring's circles reach 0.5 m beyond the outline and a slow ship slides along them, a fast one fells them); `canopy` is the edge circles' height (m: the camera is pulled in below it, not above). */
     edgeStep: 4,
-    circleR: 4,
+    /** Q473: every tree that can be felled (the edge ring and the interior; not the posts' trees) carries one solid circle of this radius (m) at its trunk, torn down by a fast ship like any palm; `stumpScale` scales the stump it leaves (Nature Kit stump, by the tree's own scale). */
+    trunkR: 2.5,
+    stumpScale: 0.9,
     canopy: 9,
     /** The inside: a tree about every `treeSpacing` m (a jittered grid), none within `edgeBand` m of the edge ring nor `clearing` m of a post. `interiorKeep` THINS the interior trees (keeps every k-th; 1 = all): the hook for the quality ladder (Q294), see `setForestInteriorKeep`. Boulders: this share of the edge slots has one beside it, this share of the interior cells is a boulder instead of a tree; `undergrowth` is the share of cells with a plant or grass patch. */
     treeSpacing: 8,
@@ -800,7 +815,7 @@ export const TUNING = {
     scene: { win: 3.6, beat: 2.6, wake: 3.4, fadeText: 0.45, debounce: 0.35 },
   },
   dinghy: {
-    /** Q374 piece 1, the dinghy (src/sim/vessel.ts; the Kenney Watercraft row boat, hull `row` in src/sim/hulls.ts, one rower): the vessel a new game starts in. Top speed (m/s, about a third of the sand ship's 28), acceleration (m/s^2), the share of the ship's turn rate, and the radius (m) of its one collision circle. */
+    /** Q374 piece 1, the dinghy (src/sim/vessel.ts; the Kenney Watercraft row boat, hull `row` in src/sim/hulls.ts, one rower): the row boat kept for tests, scenes and `?vessel=dinghy` (Q475: no game starts in it). Top speed (m/s, about a third of the sand ship's 28), acceleration (m/s^2), the share of the ship's turn rate, and the radius (m) of its one collision circle. */
     speed: 9,
     accel: 1.6,
     turn: 1.2,
@@ -809,15 +824,6 @@ export const TUNING = {
     cameraDistance: 20,
     /** The one small lantern: how far ahead of the model origin (m), the height of its post's foot (m), and its brightness / reach / glow as a share of the ship's lanterns. */
     lantern: { bow: 1, deck: 0.45, light: 0.55, glow: 0.6 },
-    /** A new game starts this many metres from the home village (on open sand, facing it), this many seconds into the day (the sun has just set: the village's lanterns are lit), and clear of everything within `clear` m. */
-    startDist: 180, // (Q383, Pavel 2026-11-17: "put the dinghy a bit closer to the village"; was 275)
-    /** The start is chosen where the village's lights show over the dunes: the camera's height (m) and the height of a lamp above the village's ground (m) the line of sight runs between. */
-    eyeHeight: 6,
-    lampHeight: 8,
-    startTime: 352,
-    clear: 16,
-    /** Q383, the START STORM (src/sim/startStorm.ts): while the player sails the dinghy, dust clouds everywhere within `range` m of the camera except a tunnel from the boat to the home village (half-width `near` m at the boat, the village's reach + `farExtra` at the village, `soft` m fade). One cloud per `cell` m, `size` m across, `lift` m up, drawn at `alpha` (x the tunnel's fade); it fades out over `fade` s once the sand ship is taken. */
-    storm: { range: 260, cell: 12, size: 46, lift: 9, alpha: 1, near: 14, farExtra: 15, soft: 16, fade: 3 },
   },
   /** Q405, money (src/sim/purse.ts): coins now (Pavel 2026-11-17), nothing to buy yet. What a job pays: the bounty a village pays for each of its people brought home (`bounty`), what a village pays for the timber load it builds a dock with (`timberPrice`; Q410: the only timber sale, a village buys timber only to build a dock right away), the coins in a surrendered pirate's strongbox taken as loot (`loot`) and in a wreck salvaged (`salvage`); the share of the coins a robbery (the pirates' hail, Q404) takes with all the timber (`yieldShare`, rounded down); and the lines the purse's ledger keeps (`ledger`). A hired hand takes a cut of every income (src/sim/purse.ts splitIncome). */
   money: { bounty: 40, timberPrice: 15, loot: 30, salvage: 20, yieldShare: 0.5, ledger: 12 },

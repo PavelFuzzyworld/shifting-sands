@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import { dialProblems } from '../src/sim/dial.ts'
+import { homeRewardTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
+import { talkProblems } from '../src/sim/conversation.ts'
+import { addHome, afterPickUp, armTimberReward, categoryChoices, categoryEmpty, eventApplies, landCanStart, landWait, newTimberReward, takeTimberReward, parentScreen, screenChoices, visitEvents, SCREEN_ROLE, type Screen } from '../src/sim/visit.ts'
+import type { VillageInfo } from '../src/sim/villageMenu.ts'
+
+const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
+const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
+const SCREENS: Screen[] = ['top', 'mayor', 'harbour', 'inn']
+const pairs = (cs: ReturnType<typeof screenChoices>) => cs.map((c) => [c.id, c.dir, c.enabled])
+
+describe('the village dial screens (Q471 / Q472)', () => {
+  it('top: Mayor up, Harbour master left, Inn right, Set sail down', () => {
+    expect(pairs(screenChoices('top', full))).toEqual([['mayor', 'up', true], ['harbour', 'left', true], ['inn', 'right', true], ['undock', 'down', true]])
+  })
+  it('the Mayor: ask for timber for a new dock (up; greyed "waiting" once asked; hidden without unbuilt docks), always the news (left); down is Back', () => {
+    expect(pairs(screenChoices('mayor', full))).toEqual([['task', 'up', true], ['news', 'left', true], ['back', 'down', true]])
+    expect(screenChoices('mayor', { ...full, timber: { aboard: 0, asked: true } })[0]).toMatchObject({ id: 'task', enabled: false, note: 'waiting' })
+    expect(pairs(screenChoices('mayor', { ...full, moreDocks: false }))).toEqual([['news', 'left', true], ['back', 'down', true]])
+    expect(screenChoices('mayor', full).find((c) => c.id === 'news')!.label).toContain('Saltwick')
+  })
+  it('the Harbour master: repair (ship, damaged), sail logo, take waiting travellers aboard', () => {
+    expect(pairs(screenChoices('harbour', full))).toEqual([['repair', 'up', true], ['logo', 'left', true], ['pickUp', 'right', true], ['back', 'down', true]])
+    expect(screenChoices('harbour', full)[0]).toMatchObject({ note: '9/12' })
+    expect(screenChoices('harbour', { ...full, hull: { now: 12, max: 12 } }).map((c) => c.id)).toEqual(['logo', 'pickUp', 'back'])
+    expect(screenChoices('harbour', { ...full, hull: undefined }).some((c) => c.id === 'repair')).toBe(false)
+    expect(screenChoices('harbour', { ...full, dinghy: true as const }).some((c) => c.id === 'repair' || c.id === 'logo')).toBe(false) // (the dinghy: no repair, no logo)
+    expect(screenChoices('harbour', { ...full, pickUp: { n: 0, room: 3 } }).some((c) => c.id === 'pickUp')).toBe(false)
+    expect(screenChoices('harbour', { ...full, pickUp: { n: 2, room: 0 } }).find((c) => c.id === 'pickUp')).toMatchObject({ enabled: false, note: 'no room aboard' })
+  })
+  it('the Inn: sleep (greyed by day with a note; then the Inn is greyed on the top screen, in place)', () => {
+    expect(pairs(screenChoices('inn', full))).toEqual([['sleep', 'up', true], ['back', 'down', true]])
+    const day = { ...full, sleep: { ok: false } }
+    expect(screenChoices('inn', day)[0]).toMatchObject({ enabled: false, note: expect.any(String) })
+    expect(screenChoices('top', { ...full, sleep: { ok: false }, shout: false }).find((c) => c.id === 'inn')!.note).toBe(screenChoices('inn', day)[0]!.note)
+    expect(screenChoices('top', day).find((c) => c.id === 'inn')).toMatchObject({ dir: 'right', enabled: false, note: screenChoices('inn', day)[0]!.note })
+  })
+  it('a category with nothing in it is greyed in place with a note (the Harbour master with no job)', () => {
+    const none = { ...base, timber: { aboard: 0, asked: false } }
+    expect(categoryChoices('harbour', none)).toEqual([]); expect(categoryEmpty('harbour', none)).toBe(true); expect(categoryEmpty('harbour', full)).toBe(false); expect(categoryEmpty('top', none)).toBe(false)
+    expect(pairs(screenChoices('harbour', none))).toEqual([['back', 'down', true]]) // (inside it only Back is left: the game goes back to the top by itself)
+    expect(screenChoices('top', none).find((c) => c.id === 'harbour')).toMatchObject({ enabled: false, dir: 'left', note: expect.any(String) })
+  })
+  it('the shout form (no dock): Mayor up and Sail on down only', () => {
+    const shout = { ...base, slot: -1, shout: true }
+    expect(pairs(screenChoices('top', shout))).toEqual([['mayor', 'up', true], ['undock', 'down', true]])
+    expect(categoryChoices('harbour', shout)).toEqual([]); expect(categoryChoices('inn', shout)).toEqual([])
+  })
+  it('every screen is a valid dial (<= 4 choices, one per direction) in every situation', () => {
+    for (const info of [base, full, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) expect(dialProblems(screenChoices(s, info)), `${s}`).toEqual([])
+  })
+  it('no choice has hard-coded Trade / Talk "soon" rows any more', () => {
+    for (const s of SCREENS) expect(screenChoices(s, full).some((c) => /soon|trade|talk/i.test(c.label + (c.note ?? '')))).toBe(false)
+  })
+  it('Circle goes from a category to the top, the top has no parent; each screen has a portrait role', () => {
+    expect(parentScreen('harbour')).toBe('top'); expect(parentScreen('top')).toBeUndefined()
+    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper' })
+  })
+})
+
+describe('the one-off events of a visit (Q472)', () => {
+  const f = { aboardHere: 0, asked: false, timber: 0, canBuild: true }
+  it('travellers of this village aboard are brought home first, then asked-for timber is handed over', () => {
+    expect(visitEvents({ ...f, aboardHere: 2, asked: true, timber: 1 })).toEqual(['land', 'deliver'])
+    expect(visitEvents(f)).toEqual([])
+    expect(visitEvents({ ...f, asked: true, timber: 1 })).toEqual(['deliver'])
+  })
+  it('timber is handed over only when asked for, aboard, and a dock can be built', () => {
+    expect(eventApplies('deliver', { ...f, asked: true, timber: 0 })).toBe(false)
+    expect(eventApplies('deliver', { ...f, asked: false, timber: 2 })).toBe(false)
+    expect(eventApplies('deliver', { ...f, asked: true, timber: 2, canBuild: false })).toBe(false)
+    expect(eventApplies('land', { ...f, aboardHere: 1 })).toBe(true)
+  })
+})
+
+describe('the visit conversations (Q472)', () => {
+  it('all build valid Talks with one reply and the coins / village in the words', () => {
+    const talks = [welcomeTalk(1, 'Saltwick', true), homeRewardTalk(1, 'Saltwick', '25 COIN', false), homeRewardTalk(1, 'Saltwick', '25 COIN', true), timberRewardTalk(1, 'Saltwick', '40 COIN'), askTalk(1, 'Saltwick', true), askTalk(1, 'Saltwick', false), newsTalk(1, 'Saltwick', ['People: 3'])]
+    for (const t of talks) { expect(talkProblems(t)).toEqual([]); expect(t.nodes[t.start]!.choices).toHaveLength(1); expect(t.nodes[t.start]!.speaker.role).toBe('mayor') }
+    const lines = (t: typeof talks[0]) => t.nodes[t.start]!.lines.join(' ')
+    expect(lines(talks[1]!)).toContain('25 COIN'); expect(lines(talks[1]!)).not.toMatch(/whole/i)
+    expect(lines(talks[2]!)).toMatch(/whole/i)
+    expect(lines(talks[3]!)).toContain('40 COIN'); expect(lines(talks[3]!)).toContain('Saltwick')
+    expect(lines(talks[6]!)).toContain('People: 3')
+  })
+})
+
+describe('the visit queue helpers (Q472 review)', () => {
+  it('travellers brought home add up: the count, the coins actually earned, and whether the village is whole', () => {
+    const a = addHome(addHome(undefined, 12, false), 30, true)
+    expect(a).toEqual({ n: 2, coins: 42, restored: true })
+    expect(addHome(addHome(undefined, 5, true), 5, false).restored).toBe(true)
+    const t = homeRewardTalk(1, 'Saltwick', `${a.coins} COIN`, a.restored)
+    expect(t.nodes[t.start]!.lines.join(' ')).toContain('42 COIN'); expect(t.nodes[t.start]!.lines.join(' ')).toMatch(/whole/i)
+  })
+  it('taking travellers aboard queues the landing once', () => {
+    expect(afterPickUp(['deliver'])).toEqual(['deliver', 'land'])
+    expect(afterPickUp(['land', 'deliver'])).toEqual(['land', 'deliver'])
+    expect(afterPickUp([])).toEqual(['land'])
+  })
+  it('a landing that cannot start is skipped (cargo 0, a boarding offer up) and gives up after 4 s', () => {
+    expect(landCanStart(0, false)).toBe(false); expect(landCanStart(8, true)).toBe(false); expect(landCanStart(8, false)).toBe(true)
+    expect(eventApplies('land', { aboardHere: 1, asked: false, timber: 0, canBuild: false, landOk: false })).toBe(false)
+    expect(visitEvents({ aboardHere: 1, asked: false, timber: 0, canBuild: false, landOk: landCanStart(0, false) })).toEqual([])
+    let w = 0, gave = false
+    for (let i = 0; i < 60 * 5 && !gave; i++) { const r = landWait(w, true, 1 / 60); w = r.waited; gave = r.giveUp }
+    expect(gave).toBe(true); expect(w).toBe(0)
+    expect(landWait(3, false, 1).waited).toBe(0) // (a landing that is going ahead resets it)
+  })
+  it('the timber reward plays on the docking right after the build; later, or at another village, it is stale (a toast)', () => {
+    const r0 = newTimberReward(2, 40)
+    expect(takeTimberReward(r0, 2, 100).talk).toBe(r0) // (still in the build scene)
+    const r = armTimberReward(r0, 100)
+    expect(takeTimberReward(r, 2, 120).talk).toMatchObject({ vi: 2, coins: 40 })
+    expect(takeTimberReward(r, 2, 131).stale).toMatchObject({ coins: 40 })
+    expect(takeTimberReward(r, 3, 110).stale).toBeDefined()
+    expect(takeTimberReward(undefined, 2, 0)).toEqual({})
+  })
+})

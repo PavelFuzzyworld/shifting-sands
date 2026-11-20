@@ -1,13 +1,13 @@
-// The village menu shown while the ship lies at a dock (Q302): what a village offers, as plain data. Pure: no engine, no DOM. A minimal first version
-// (Q296 replaces the screen and these rows with the real village interaction); src/ui/villageMenu.ts draws it, src/sim/dockFlow.ts drives the selection.
-import { sleepText } from '../content/sleep.ts'
-import { shoutText } from '../content/shout.ts'
+// The village screen shown while the ship lies at a dock (Q302, reworked Q471 / Q472): what a village is, as plain data, and the panel's layout. Pure: no engine, no DOM.
+// Since Q471 the village menu is a DIAL of up to four choices on the D-pad directions (src/sim/visit.ts builds the choices, src/sim/dial.ts runs the hold, src/ui/dial.ts draws it); the only LIST
+// left here is the sail logo screen (`logoRows`, Emblem / Colour / Done). The words are in src/content/village.ts.
 import { logoText } from '../content/logo.ts'
-import { vesselText } from '../content/vessel.ts'
-import { battleText } from '../content/battle.ts'
-import { moneyText } from '../content/money.ts'
+import { shoutText } from '../content/shout.ts'
+import { villageText } from '../content/village.ts'
+import { dialRects, type Dir } from './dial.ts'
 
-export type VillageRowId = 'home' | 'trade' | 'talk' | 'undock' | 'timber' | 'task' | 'deliver' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'takeShip' | 'pickUp' | 'repair' | 'sleep'
+/** What a dial choice or list row does (the game's `onDockEvent` 'row' event carries it). */
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'pickUp' | 'repair' | 'sleep'
 export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
@@ -22,79 +22,46 @@ export interface VillageInfo {
   /** The goods in the village's store and the ones shipped (Q292); undefined when the village has no garden. */
   goods?: number
   shipped?: number
-  /** How many travellers of this village are aboard the player's ship now. */
+  /** How many travellers of this village are aboard the player's ship now (they are brought home automatically when the visit starts). */
   aboardHere: number
-  /** Q403: travellers waiting at this village (stepped off here) and the room left in the cargo: the pick-up row shows while any wait. */
+  /** Q403: travellers waiting at this village (stepped off here) and the room left in the cargo: the Harbour master's pick-up choice shows while any wait. */
   pickUp?: { n: number; room: number }
-  /** Q405 / Q410: what the village pays (coins) for the timber load it builds a dock with: shown on the enabled hand-over row. A village buys timber ONLY to build a dock right away (Pavel 2026-11-17): there is no other timber sale. */
-  pay?: number
-  /** A traveller is walking ashore now. */
-  landing: boolean
-  /** Q343: the timber job. `aboard` loads on the ship, `cap` the most it holds, `wanted` villages wait for timber; `asked` this village waits for it. */
-  /** Q382: how many timber loads the Load row loads now (left / right change it; clamped by timberCount). */
-  timberPick?: number
-  timber?: { aboard: number; cap: number; wanted: number; asked: boolean; /** Loads aboard that were not taken at THIS village (default: all of them); only those build its dock. */ usable?: number }
-  /** Docked at a village that has unbuilt dock sites (fewer docks than its size allows, Q338): it can ask for timber for the next one (Pavel, 2026-11-16: Saltwick had 1 built and 2 unbuilt docks and no way to build them). */
+  /** Q343: the timber job. `aboard` is the timber on the ship, `asked` this village waits for timber (Q473: timber is cut from trees, not loaded at a village). */
+  timber?: { aboard: number; asked: boolean }
+  /** Docked at a village that has unbuilt dock sites (fewer docks than its size allows, Q338): the Mayor can be asked for timber for the next one. */
   moreDocks?: boolean
   /** Q343: the menu is the SHOUT form (no dock: the ship lies off the village, slot -1). */
   shout?: boolean
   /** Q366: the player's sail logo (icon and colour ids, src/sim/logos.ts); `editing` = the menu shows the logo screen (Emblem, Colour, Done) instead. */
   logo?: { icon: string; colour: string; editing: boolean }
-  /** Q374: the player sails the dinghy (no timber, no sail logo); `takeShip` = this is the home village, where the sand ship waits (a placeholder until the story is written). */
-  dinghy?: { takeShip: boolean }
-  /** Q376 slice 2: the sand ship's hull points now and when whole; the Repair row shows while it is damaged (free at any dock). */
+  /** Q374: the player sails the dinghy (no timber, no sail logo; only scenes and `?vessel=dinghy`). */
+  dinghy?: true
+  /** Q376 slice 2: the sand ship's hull points now and when whole; the Harbour master's repair choice shows while it is damaged (free at any dock). */
   hull?: { now: number; max: number }
-  /** Q400: sleep until morning; `ok` = it is dusk or night (by day the row is greyed). Undefined: no row. */
+  /** Q400: sleep until morning; `ok` = it is dusk or night (by day the choice is greyed). Undefined: no choice. */
   sleep?: { ok: boolean }
 }
 
-/** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village rows. */
-/** Q382 (Pavel, 2026-11-17: "it's really strange to push a button that says 'load 1 timber', then to have 2 large pieces of wood be thrown into my ship ... allow player to change the X in 'load X timber' by clicking arrows"): how many loads the Load row loads: the pick, 1 by default, at most the room in the hold. */
-export const timberCount = (t: { aboard: number; cap: number }, pick = 1): number => Math.max(1, Math.min(t.cap - t.aboard, Math.round(pick)))
+/** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village dial. */
 export const logoRows = (l: { icon: string; colour: string }): VillageRow[] => [
   { id: 'logoIcon', label: logoText('icon', l), enabled: true, adjust: true },
   { id: 'logoColour', label: logoText('colour', l), enabled: true, adjust: true },
   { id: 'logoDone', label: logoText('done'), enabled: true },
 ]
 
-/** The menu rows, top to bottom. */
-export function villageRows(i: VillageInfo): VillageRow[] {
-  const t = i.timber ?? { aboard: 0, cap: 0, wanted: 0, asked: false }
-  if (i.shout) return [ // (no dock: the job, the delivery, sail on)
-    t.asked ? { id: 'task', label: shoutText('asked'), enabled: false } : { id: 'task', label: shoutText('ask'), enabled: true },
-    t.asked && t.aboard > 0 ? { id: 'deliver', label: shoutText('deliver', { n: t.aboard }), enabled: true, ...(i.pay ? { note: moneyText('coins', { kept: i.pay }) } : {}) } : { id: 'deliver', label: shoutText('deliverNone'), enabled: false, note: t.asked ? 'none aboard' : 'ask first' },
-    { id: 'undock', label: shoutText('leave'), enabled: true },
-  ]
-  if (i.logo?.editing) return logoRows(i.logo)
-  const timber: VillageRow = i.dinghy ? { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: false, note: vesselText('tooSmallTimber') } : t.wanted === 0 ? { id: 'timber', label: shoutText('loadNone'), enabled: false, note: t.asked ? shoutText('loadHere') : 'nobody needs it' } : t.aboard >= t.cap ? { id: 'timber', label: shoutText('load', { n: t.aboard }), enabled: false, note: 'hold full' } : { id: 'timber', label: shoutText('loadN', { n: timberCount(t, i.timberPick) }), enabled: true, adjust: t.cap - t.aboard > 1 } // (Q382: 'Load 2 timber', left / right choose how many)
-  const usable = t.usable ?? t.aboard, wait = 'wait for them to land' // (a traveller walking ashore holds the menu, like Undock)
-  const more: VillageRow[] = !i.moreDocks ? [] : !t.asked ? [{ id: 'task', label: shoutText('askMore'), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) }] : t.aboard > 0 ? [{ id: 'deliver', label: shoutText('deliverMore', { n: t.aboard }), enabled: usable > 0 && !i.landing, ...(i.landing ? { note: wait } : usable > 0 ? (i.pay ? { note: moneyText('coins', { kept: i.pay }) } : {}) : { note: shoutText('loadHere') }) }] : [{ id: 'deliver', label: shoutText('askedMore'), enabled: false, note: shoutText('loadHere') }]
-  const home: VillageRow = i.landing ? { id: 'home', label: 'Bringing them home...', enabled: false } : i.aboardHere > 0 ? { id: 'home', label: `Bring travellers home (${i.aboardHere})`, enabled: true } : { id: 'home', label: 'Bring travellers home', enabled: false, note: 'nobody aboard' }
-  return [
-    ...(i.dinghy?.takeShip ? [{ id: 'takeShip', label: vesselText('takeShip'), enabled: !i.landing } as VillageRow] : []),
-    home,
-    ...(i.pickUp && i.pickUp.n > 0 ? [i.pickUp.room > 0 ? { id: 'pickUp', label: vesselText('pickUp', { n: i.pickUp.n }), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) } : { id: 'pickUp', label: vesselText('pickUp', { n: i.pickUp.n }), enabled: false, note: vesselText('noRoom') }] as VillageRow[] : []),
-    timber,
-    ...more,
-    ...(i.hull && !i.dinghy && i.hull.now < i.hull.max ? [{ id: 'repair', label: battleText('repairRow'), enabled: !i.landing, note: battleText('repairNote', { n: i.hull.now, max: i.hull.max }) } as VillageRow] : []),
-    ...(i.sleep ? [(i.sleep.ok ? { id: 'sleep', label: sleepText('row'), enabled: !i.landing, ...(i.landing ? { note: wait } : {}) } : { id: 'sleep', label: sleepText('row'), enabled: false, note: sleepText('notTired') }) as VillageRow] : []),
-    ...(i.logo && !i.dinghy ? [{ id: 'logo', label: logoText('row'), enabled: true } as VillageRow] : []),
-    { id: 'trade', label: 'Trade', enabled: false, note: 'soon' },
-    { id: 'talk', label: 'Talk', enabled: false, note: 'soon' },
-    i.landing ? { id: 'undock', label: 'Undock', enabled: false, note: 'wait for them to land' } : { id: 'undock', label: 'Undock', enabled: true },
-  ]
-}
+/** The LIST rows of the village screen: only the sail logo screen is a list now (Q471); the dial's choices are `screenChoices` in src/sim/visit.ts. */
+export const villageRows = (i: VillageInfo): VillageRow[] => (i.logo?.editing && !i.shout ? logoRows(i.logo) : [])
 
 export function statusLines(i: VillageInfo): string[] {
   if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
-  if (i.shout) return [shoutText('status'), `People: ${i.people}`, ...(i.timber ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])]
-  const out = [`Dock ${i.slot + 1} of ${i.slots}`, `People: ${i.people}`, i.lost === 0 ? 'Nobody from here is lost' : `Home again: ${i.home} of ${i.lost} lost`, i.trading ? 'Trading' : 'No trade until everyone is home']
-  if (i.goods !== undefined) out.push(`Goods in store: ${i.goods} (shipped ${i.shipped ?? 0})`)
+  if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])]
+  const out = [villageText('statusDock', { slot: i.slot + 1, slots: i.slots }), villageText('statusPeople', { n: i.people }), i.lost === 0 ? villageText('statusNoLost') : villageText('statusHome', { n: i.home, lost: i.lost }), i.trading ? villageText('statusTrading') : villageText('statusNoTrade')]
+  if (i.goods !== undefined) out.push(villageText('statusGoods', { n: i.goods, shipped: i.shipped ?? 0 }))
   if (i.timber && i.timber.aboard > 0) out.push(shoutText('timberAboard', { n: i.timber.aboard }))
   return out
 }
 
-/** The first enabled row (the one selected when the menu opens): 'home' when someone of this village is aboard, otherwise 'undock'. */
+/** The first enabled row (the one selected when a list menu opens). */
 export const firstEnabled = (rows: readonly VillageRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))
 import type { MenuRow, Rect } from './uiKit.ts'
 export { moveSel } from './uiKit.ts'
@@ -194,4 +161,12 @@ export function bandGap(rects: readonly Rect[], x0: number, x1: number, bottom: 
   let best = { x0, x1: x0 }, at = x0
   for (const [a, b] of [...cuts, [x1, x1] as const]) { if (a - at > best.x1 - best.x0) best = { x0: at, x1: a }; at = Math.max(at, b) }
   return best
+}
+
+/** The village dial's panel (src/ui/villageMenu.ts, Q471): three row slots (up / left+right / down) under the status block. */
+export const DIAL_ROWS = 3
+/** Where the dial's four buttons are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel). */
+export function villageDialRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect): Record<Dir, Rect> {
+  const lay = villageMenuLayout(w, h, DIAL_ROWS, touch, scale, speaker, safe)
+  return dialRects(menuRowRects(lay, DIAL_ROWS) as [Rect, Rect, Rect])
 }

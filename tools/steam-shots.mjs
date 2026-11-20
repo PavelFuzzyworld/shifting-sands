@@ -18,8 +18,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 
 // Each shot: the URL query, what to do once the game is up (in the page), and how long to let it settle (ms). `view` = [yaw round from behind the ship, pitch, distance].
 const SHOTS = [
-  { name: '01-start-storm', query: '?vessel=dinghy&notitle', fresh: true, settle: 3000 },
-  { name: '02-village-tour', query: '?notitle&vessel=ship', settle: 1500, run: () => window.__spike.arrivalTour(1), after: 2600 },
+  { name: '01-new-game', query: '?scene=new-game', settle: 6000 },
+  { name: '02-village-tour', query: '?notitle&nointro&vessel=ship', settle: 1500, run: () => window.__spike.arrivalTour(1), after: 2600 },
   { name: '03-standoff', query: '?scene=battle', settle: 3500 },
   { name: '04-harbor-noon', query: '?scene=fleet-harbor&auto', settle: 2500, run: () => { window.__spike.advance(10); window.__spike.view(2.4, 0.38, 70) }, after: 2500 },
   { name: '05-village-night', query: '?scene=night-village', settle: 2500, run: () => window.__spike.view(Math.PI, 0.32, 55), after: 2500 },

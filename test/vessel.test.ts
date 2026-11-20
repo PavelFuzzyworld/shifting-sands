@@ -1,15 +1,11 @@
-// Q374 piece 1: the dinghy start. The vessel save, which vessel a world starts with, the dinghy's numbers and physics, its start pose, the village menu's rows.
+// Q374 / Q403 / Q475: the vessel save, which vessel a world starts with (always the sailboat), the dinghy's and the sailboat's numbers and physics.
 import { describe, expect, it } from 'vitest'
 import { hullOf, nearby, buildHash, resolveShip } from '../src/sim/collision.ts'
-import { forward } from '../src/sim/axes.ts'
 import { crewPlacement, DINGHY_CREW } from '../src/sim/crew.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { decodeVessel, dinghyStart, migratedFrom, vesselClass, encodeVessel, parseVessel, startVessel, vesselKey, villageInSight } from '../src/sim/vessel.ts'
-import { villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
-import { daylightAt } from '../src/sim/daylight.ts'
-import { getWorld } from '../src/sim/world.ts'
+import { decodeVessel, migratedFrom, vesselClass, encodeVessel, parseVessel, startVessel, vesselKey } from '../src/sim/vessel.ts'
 
 describe('the saved vessel', () => {
   it('round-trips and rejects nothing, garbage, another version and an unknown name', () => {
@@ -25,10 +21,11 @@ describe('the saved vessel', () => {
   it('is kept per world seed', () => {
     expect(vesselKey(1)).not.toBe(vesselKey(2))
   })
-  it('Q403: a saved world without the field, or with the sand ship, moves to the sailboat; a brand-new world starts in the dinghy; a saved dinghy or sailboat wins', () => {
+  it('Q475: every world sails the sailboat: a brand-new one, a saved dinghy, the sand ship, a world without the field', () => {
     expect(startVessel(undefined, true)).toBe('sailboat')
-    expect(startVessel(undefined, false)).toBe('dinghy')
-    expect(startVessel('dinghy', true)).toBe('dinghy')
+    expect(startVessel(undefined, false)).toBe('sailboat')
+    expect(startVessel('dinghy', true)).toBe('sailboat')
+    expect(startVessel('dinghy', false)).toBe('sailboat')
     expect(startVessel('ship', false)).toBe('sailboat')
     expect(startVessel('sailboat', true)).toBe('sailboat')
     expect(migratedFrom('ship', true)).toBe(true)
@@ -80,44 +77,6 @@ describe('the dinghy', () => {
     expect(DINGHY_CREW[0]!.pose).toBe('sit')
     const p = crewPlacement({ x: 5, z: 6, heading: 0, pitch: 0, roll: 0, y: 0 }, DINGHY_CREW[0]!)
     expect(Math.hypot(p.x - 5, p.z - 6)).toBeLessThan(1)
-  })
-})
-
-describe('the new game\'s start', () => {
-  it('is just after sunset, so the village\'s lanterns are lit', () => {
-    const d = daylightAt(TUNING.dinghy.startTime)
-    expect(TUNING.dinghy.startTime).toBeGreaterThan((TUNING.day.duskStart + TUNING.day.nightStart) / 2)
-    expect(d.night).toBeGreaterThan(0.3)
-  })
-  for (const seed of [1, 2, 3, 7, 42]) {
-    it(`seed ${seed}: about ${TUNING.dinghy.startDist} m from the home village, clear of every collider, facing it`, () => {
-      const w = getWorld(seed), v = w.villages[0]!.village, p = dinghyStart(w)
-      const dist = Math.hypot(p.x - v.cx, p.z - v.cz)
-      expect(dist).toBeGreaterThan(TUNING.dinghy.startDist - 100)
-      expect(dist).toBeLessThan(TUNING.dinghy.startDist + 100)
-      const [fx, fz] = forward(p.heading)
-      expect(fx * (v.cx - p.x) / dist + fz * (v.cz - p.z) / dist).toBeGreaterThan(0.999)
-      for (const c of nearby(w.hash, p.x, p.z, TUNING.dinghy.clear)) expect(Math.hypot(c.x - p.x, c.z - p.z), `collider at ${c.x},${c.z}`).toBeGreaterThan(c.r + TUNING.dinghy.clear - 1)
-      expect(villageInSight(seed, p.x, p.z, v.cx, v.cz), 'the village\'s lights show over the dunes').toBe(true)
-      expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(TUNING.world.size / 2 - TUNING.world.rimWidth)
-    })
-  }
-})
-
-describe('the village menu with the dinghy', () => {
-  const info = (over: Partial<VillageInfo>): VillageInfo => ({ name: 'Home', slot: 0, slots: 1, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false, logo: { icon: 'crown_a', colour: 'gold', editing: false }, ...over })
-  it('offers the sand ship at the home village first, no timber loading, no sail logo', () => {
-    const rows = villageRows(info({ dinghy: { takeShip: true } }))
-    expect(rows[0]!.id).toBe('takeShip')
-    expect(rows[0]!.enabled).toBe(true)
-    expect(rows.find((r) => r.id === 'timber')!.enabled).toBe(false)
-    expect(rows.some((r) => r.id === 'logo')).toBe(false)
-  })
-  it('offers no ship elsewhere, and nothing changes with the ship', () => {
-    expect(villageRows(info({ dinghy: { takeShip: false } })).some((r) => r.id === 'takeShip')).toBe(false)
-    const ship = villageRows(info({}))
-    expect(ship.some((r) => r.id === 'takeShip')).toBe(false)
-    expect(ship.some((r) => r.id === 'logo')).toBe(true)
   })
 })
 

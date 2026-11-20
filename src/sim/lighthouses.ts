@@ -281,7 +281,7 @@ function colliderBlocks(seed: number, hash: ColliderHash, cx: number, cy: number
   for (let i = 0; i <= n; i++) {
     const t = i / n
     for (const o of nearby(hash, cx + dx * t, cz + dz * t, STEP / 2 + 1)) {
-      if ((o.r < 1.5 && !o.occludes) || o.kind === 'palm' || o.kind === 'ship' || o.kind === 'rift') continue
+      if ((o.r < 1.5 && !o.occludes) || (o.kind === 'palm' && !o.occludes) || o.kind === 'ship' || o.kind === 'rift') continue // (Q473: a forest's edge trees are 'palm' colliders flagged `occludes`, like collision.ts freeFraction)
       if (Math.hypot(o.x - lamp.x, o.z - lamp.z) < OWN_RADIUS) continue
       if (rayHitsBelow(seed, o, cx, cy, cz, dx, dy, dz, a)) return true
     }

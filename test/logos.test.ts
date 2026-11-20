@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { COLOUR_NAMES, ICON_NAMES } from '../src/content/logo.ts'
 import { logoRows, statusLines, villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { screenChoices } from '../src/sim/visit.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { LOGO_COLOURS, LOGO_ICONS, cycleLogo, decodePlayerLogo, defaultPlayerLogo, encodePlayerLogo, fixPlayerLogo, playerColours, playerIcons, villageLogos } from '../src/sim/logos.ts'
 
@@ -57,7 +58,7 @@ describe('sail logos', () => {
   })
 
   it('the logo screen: its status lines (not on the shout form)', () => {
-    const info: VillageInfo = { name: 'V', slot: 0, slots: 1, people: 3, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false, logo: { icon: 'star', colour: 'teal', editing: true } }
+    const info: VillageInfo = { name: 'V', slot: 0, slots: 1, people: 3, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: true } }
     expect(statusLines(info).join(' ')).toContain('Star')
     expect(statusLines(info).join(' ')).toContain('Teal')
     expect(statusLines({ ...info, slot: -1, shout: true }).join(' ')).not.toContain('Star')
@@ -68,10 +69,11 @@ describe('sail logos', () => {
     for (const c of LOGO_COLOURS) expect(COLOUR_NAMES[c.id], c.id).toBeTruthy()
   })
 
-  it('the village menu has the logo row at a dock (not when shouting); the logo screen has Emblem, Colour, Done', () => {
-    const base: VillageInfo = { name: 'V', slot: 0, slots: 1, people: 3, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false, logo: { icon: 'star', colour: 'teal', editing: false } }
-    expect(villageRows(base).some((r) => r.id === 'logo' && r.enabled)).toBe(true)
-    expect(villageRows({ ...base, slot: -1, shout: true }).some((r) => r.id === 'logo')).toBe(false)
+  it('the Harbour master has the logo choice at a dock (not when shouting); the logo screen (a list) has Emblem, Colour, Done', () => {
+    const base: VillageInfo = { name: 'V', slot: 0, slots: 1, people: 3, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: false } }
+    expect(screenChoices('harbour', base).some((r) => r.id === 'logo' && r.enabled && r.dir === 'left')).toBe(true)
+    expect(screenChoices('harbour', { ...base, slot: -1, shout: true }).some((r) => r.id === 'logo')).toBe(false)
+    expect(villageRows(base)).toEqual([]) // (no list rows: the dial has the choices)
     expect(villageRows({ ...base, logo: { icon: 'star', colour: 'teal', editing: true } }).map((r) => r.id)).toEqual(['logoIcon', 'logoColour', 'logoDone'])
     expect(logoRows({ icon: 'star', colour: 'teal' })[0]!.label).toContain('Star')
   })

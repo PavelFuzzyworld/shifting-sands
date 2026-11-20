@@ -1,10 +1,12 @@
 // Dock progression (Q338, Pavel 2026-11-16): how many docks each village has built. Pure: no engine, no DOM; the game (src/main.ts) keeps it in localStorage per seed.
 //
-// The first task (Q343, Pavel 2026-11-16): at a village with no dock the player SHOUTS from the ship (src/sim/shout.ts) and takes on the job of bringing TIMBER; timber is loaded at a village whose dock works (its village menu),
-// and delivered by shouting again: that builds the village's first dock. `tasks` are the villages waiting for timber, `timber` the loads aboard.
+// The first task (Q343, Pavel 2026-11-16): at a village with no dock the player SHOUTS from the ship (src/sim/shout.ts) and takes on the job of bringing TIMBER; since Q473 (Pavel, 2026-11-19) timber is NOT loaded at villages: felling a tree gives one load
+// if the hold has room (else a lumber log drops, src/sim/logs.ts), and a load is delivered by shouting again: that builds the village's first dock. `tasks` are the villages waiting for timber, `timber` the loads aboard.
 // The story starts with the world wrecked: every village at 0 docks, except the home hamlet, which has its one dock (Pavel: at 0 docks the player cannot stop at all, so the start needs one place to stop).
 // Tasks will raise a village's count 1, 2, ... up to its size's maximum (DOCKS_BY_SIZE); until they exist a dev route in debug mode builds the next dock of the nearest village.
 // `perfect` is the full world (every dock of every village built): the intro fly-over, the post-game (Q339, Q340) and a debug view. Tests and test scenes always use the perfect world.
+
+import { TUNING } from './tuning.ts'
 
 export interface DockProgress {
   /** Built docks per village index (missing = the start value: 1 for the home village, 0 for the others). */
@@ -15,13 +17,38 @@ export interface DockProgress {
   tasks: number[]
   /** Loads of timber aboard the player's ship. */
   timber: number
-  /** Where each load was taken (village index), in load order; a load without an entry (an old save, a test hook) counts as taken anywhere (-1). "Bring it from another dock": a village's own timber never builds its own dock. */
-  loadedAt: number[]
+  /** Q470: villages (indices) the player has docked at: the welcome conversation is longer the first time. */
+  visited: number[]
+  /** Set by the decoder when the save had NO `visited` list (an older save, not a new game's empty one): the game then calls `migrateVisited` with the discovered villages. Never saved. */
+  visitedMissing?: boolean
 }
 
-export const newDockProgress = (): DockProgress => ({ built: [], perfect: false, tasks: [], timber: 0, loadedAt: [] })
-/** Most loads of timber the ship carries (Q343; placeholder until the hold of Q319-Q322). */
-export const TIMBER_CAP = 2
+export const newDockProgress = (): DockProgress => ({ built: [], perfect: false, tasks: [], timber: 0, visited: [] })
+/** Q474: the most loads of timber any vessel's hold can take (the save decoder's clamp; the hold itself, src/sim/hold.ts, decides what fits now). */
+export const MAX_TIMBER = Math.floor(Math.max(...Object.values(TUNING.hold.cap)) / TUNING.hold.size.timber)
+
+/** Does this run keep free-sailing saves (the dock progression, the felled trees, the logs)? Never a test scene (it would write its blank in-memory state over the real save) and never Utopia (nothing of it is saved). */
+export const savesFreeSailing = (scene: boolean, utopia: boolean): boolean => !scene && !utopia
+
+/** A world that was already played before the dock progression existed has a run (or map) save but NO dock save: its discovered villages count as visited too (`migrateVisited` follows). A brand-new game (no world save) is left alone: its first docking is a first visit. */
+export function flagLegacyVisited(p: DockProgress, hadDockSave: boolean, hadWorldSave: boolean): void {
+  if (!hadDockSave && hadWorldSave) p.visitedMissing = true
+}
+
+/** An older save has no `visited` list: every village already discovered counts as visited (the short welcome, Pavel 2026-11-19). Only when the decoder flagged the list missing; then the flag is cleared. Returns whether it changed anything. */
+export function migrateVisited(p: DockProgress, found: readonly number[]): boolean {
+  if (!p.visitedMissing) return false
+  delete p.visitedMissing
+  p.visited = [...new Set([...p.visited, ...found])]
+  return true
+}
+
+/** Q470: the player docks at village `vi`: true the FIRST time (the welcome has two lines then). */
+export function markVisited(p: DockProgress, vi: number): boolean {
+  if (p.visited.includes(vi)) return false
+  p.visited.push(vi)
+  return true
+}
 
 /** The village takes on the timber job (shouting, Q343): it waits for one load. False when it already asked. */
 export function acceptTimberTask(p: DockProgress, vi: number): boolean {
@@ -29,23 +56,16 @@ export function acceptTimberTask(p: DockProgress, vi: number): boolean {
   p.tasks.push(vi)
   return true
 }
-/** Loads one timber at a working dock: only while some village waits for timber and the hold has room. */
-export function loadTimber(p: DockProgress, at = -1, cap = TIMBER_CAP): boolean { // (Q403: `cap` = the vessel's own room)
-  if (!p.tasks.length || p.timber >= cap) return false
-  while (p.loadedAt.length < p.timber) p.loadedAt.push(-1)
-  p.loadedAt.length = p.timber
-  p.loadedAt.push(at)
+/** Loads one timber (Q473: from a felled tree or a lumber log; no job needed, a village may ask later): only while the hold has room (`cap` = the most loads the hold takes now (src/sim/hold.ts timberCapFor, Q474)). */
+export function loadTimber(p: DockProgress, cap: number): boolean {
+  if (p.timber >= cap) return false
   p.timber++
   return true
 }
-/** How many of the loads aboard were NOT taken at village `vi`: only those can build a dock there. */
-export const timberUsableAt = (p: DockProgress, vi: number): number => p.timber - p.loadedAt.slice(0, p.timber).filter((a) => a === vi).length
 /** Delivers one timber to village `vi` (it asked for it, and there is timber aboard): its next dock is built (at most `max`) and the task is done. */
 export function deliverTimber(p: DockProgress, vi: number, max: number): boolean {
-  if (!p.tasks.includes(vi) || timberUsableAt(p, vi) <= 0) return false // (a load taken at this very village does not count)
+  if (!p.tasks.includes(vi) || p.timber <= 0) return false
   if (!buildDock(p, vi, max)) return false
-  const k = p.loadedAt.slice(0, p.timber).findIndex((a) => a !== vi)
-  if (k >= 0) p.loadedAt.splice(k, 1)
   p.timber--
   p.tasks = p.tasks.filter((k) => k !== vi)
   return true
@@ -72,19 +92,20 @@ export function buildDock(p: DockProgress, vi: number, max: number): boolean {
 export const dockProgressKey = (seed: number): string => `shifting-sands:docks:v1:seed${seed}`
 
 export function encodeDockProgress(p: DockProgress): string {
-  return JSON.stringify({ v: 1, built: p.built, perfect: p.perfect, tasks: p.tasks, timber: p.timber, loadedAt: p.loadedAt })
+  return JSON.stringify({ v: 1, built: p.built, perfect: p.perfect, tasks: p.tasks, timber: p.timber, visited: p.visited })
 }
 
 /** Anything unreadable or of another version gives the start state. */
 export function decodeDockProgress(text: string | null): DockProgress {
   if (!text) return newDockProgress()
   try {
-    const o = JSON.parse(text) as { v?: number; built?: unknown; perfect?: unknown; tasks?: unknown; timber?: unknown; loadedAt?: unknown }
+    const o = JSON.parse(text) as { v?: number; built?: unknown; perfect?: unknown; tasks?: unknown; timber?: unknown; visited?: unknown }
     if (o.v !== 1 || !Array.isArray(o.built)) return newDockProgress()
     const int = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0)
     const built = o.built.map(int)
     const tasks = Array.isArray(o.tasks) ? [...new Set(o.tasks.map(int))] : []
-    const timber = Math.min(TIMBER_CAP, int(o.timber)), at = Array.isArray(o.loadedAt) ? o.loadedAt.slice(0, timber).map((n) => (typeof n === 'number' && Number.isFinite(n) ? Math.floor(n) : -1)) : [] // (an old save has no loadedAt: its loads count as taken anywhere)
-    return { built, perfect: o.perfect === true, tasks, timber, loadedAt: at }
+    const timber = Math.min(MAX_TIMBER, int(o.timber)) // (an older save's loadedAt is ignored: Q473 dropped "own timber never builds own dock")
+    const visited = Array.isArray(o.visited) ? [...new Set(o.visited.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0))] : [] // (an older save has none: the next docking is a first visit again)
+    return { built, perfect: o.perfect === true, tasks, timber, visited, ...(Array.isArray(o.visited) ? {} : { visitedMissing: true }) }
   } catch { return newDockProgress() }
 }

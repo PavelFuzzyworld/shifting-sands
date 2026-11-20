@@ -12,7 +12,7 @@ for (const [label, viewport, query] of [...(process.env.SKIP_DESKTOP ? [] : [['d
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => { navigator.getGamepads = () => [] })
-  await page.goto(`${base}?x=1${query}`)
+  await page.goto(`${base}?x=1&nointro${query}`)
   await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
   await page.evaluate(() => window.__spike.advance(1))
   await page.keyboard.press('KeyP')

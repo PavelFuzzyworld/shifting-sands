@@ -4,7 +4,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { buildWorld } from '../src/sim/world.ts'
 import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from '../src/sim/village.ts'
 import { pathBetween, walkBlockers } from '../src/sim/villagePaths.ts'
-import { CLASS_TABLE, DOCKS_BY_SIZE, DOCK_LANE, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
+import { CLASS_TABLE, DOCKS_BY_SIZE, DOCK_LANE, dockSides, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
 import type { Deck } from '../src/sim/villageSpots.ts'
 
 const HARBOR: readonly [number, number] = [0, 1]
@@ -72,7 +72,7 @@ describe('villages of every class and shape (Q300)', () => {
       for (const q of v.placements) expect(Math.hypot(q.x - v.cx, q.z - v.cz), `${c.tag} seed ${s} ${q.model}`).toBeLessThan(pad)
       for (const q of v.colliders) expect(Math.hypot(q.x - v.cx, q.z - v.cz) + q.r, `${c.tag} seed ${s} ${q.kind}`).toBeLessThan(pad)
       // (a side dock's pier is beyond its own wall, not the gate wall: the gate dock's pier is the one that must lie beyond the gate wall)
-      for (const q of v.colliders.filter((p) => p.kind === 'dock' && Math.abs(loc(p.x - v.cx, p.z - v.cz)[0]) < 1.5)) expect(loc(q.x - v.cx, q.z - v.cz)[1], `${c.tag} seed ${s}: gate pier beyond the gate wall`).toBeGreaterThan(v.front + 2)
+      for (const q of v.colliders.filter((p) => p.kind === 'dock' && Math.abs(loc(p.x - v.cx, p.z - v.cz)[0]) < 1.5)) expect(loc(q.x - v.cx, q.z - v.cz)[1], `${c.tag} seed ${s}: gate pier beyond the gate wall`).toBeGreaterThan(v.front + 1.5) // (its circles start at the tile between the gate and the pier: 2 m out)
       expect(loc(v.docks[0]!.berth.x - v.cx, v.docks[0]!.berth.z - v.cz)[1], `${c.tag} the gate dock's berth is the old berth line`).toBeCloseTo(v.front + 22, 6)
       for (const d of v.docks) {
         const site = v.sites[d.slot]!
@@ -132,13 +132,13 @@ describe('villages of every class and shape (Q300)', () => {
     expect(max).toBeGreaterThan(1.3) // (the real maximum so far: 1.65)
   })
 
-  it('have walls that close: every edge is covered end to end by wall pieces and by wall colliders, except the gate\'s 4 m (seeds 1-60, every class and shape; Pavel 2026-11-15, Hollow Anchor)', () => {
+  it('have walls that close: every edge is covered end to end by wall pieces and by wall colliders, except the 4 m gate of each dock (the main gate, and each side dock\'s own gate at its edge\'s middle: Pavel 2026-11-20) (seeds 1-60, every class and shape; Pavel 2026-11-15, Hollow Anchor)', () => {
     /** The uncovered stretches (m) along the polygon's edges for points (local a, b) that each cover `half` metres either way along their edge; the gate wall's gate gap is returned separately. */
     const uncovered = (v: Village, pts: [number, number][], half: number): { open: number[]; gate: number[] } => {
       const out = { open: [] as number[], gate: [] as number[] }
       v.spec.poly.forEach(([a0, b0], i) => {
         const [a1, b1] = v.spec.poly[(i + 1) % v.spec.poly.length]!, len = Math.hypot(a1 - a0, b1 - b0), da = (a1 - a0) / len, db = (b1 - b0) / len
-        const onGate = Math.abs(b0 - v.front) < 1e-9 && Math.abs(b1 - v.front) < 1e-9
+        const onGate = (Math.abs(b0 - v.front) < 1e-9 && Math.abs(b1 - v.front) < 1e-9) || dockSides(v.spec.poly, v.front, v.sites.length).slice(1).some((sd) => Math.abs(sd.m[0] - (a0 + a1) / 2) < 1e-6 && Math.abs(sd.m[1] - (b0 + b1) / 2) < 1e-6)
         const iv: [number, number][] = []
         for (const [a, b] of pts) { const t = (a - a0) * da + (b - b0) * db; if (Math.abs(-(a - a0) * db + (b - b0) * da) < 0.05 && t > -3 && t < len + 3) iv.push([t - half, t + half]) }
         iv.sort((p, q) => p[0] - q[0])
@@ -156,8 +156,9 @@ describe('villages of every class and shape (Q300)', () => {
       ] as const) {
         const u = uncovered(v, pts as [number, number][], half)
         expect(u.open, `${c.tag} seed ${s} ${what}: gaps away from the gate`).toEqual([])
-        expect(u.gate.length, `${c.tag} seed ${s} ${what}: one opening at the gate`).toBe(1)
-        expect(u.gate[0]!, `${c.tag} seed ${s} ${what}: the opening is the gate's width, no more`).toBeLessThanOrEqual(4.05)
+        expect(u.gate.length, `${c.tag} seed ${s} ${what}: one opening per dock`).toBe(v.sites.length)
+        for (const g of u.gate) expect(g, `${c.tag} seed ${s} ${what}: an opening is a gate's width, no more`).toBeLessThanOrEqual(4.05)
+        expect(v.placements.filter((p) => p.model === 'castle-gate').length, `${c.tag} seed ${s}: a gate in each opening`).toBe(v.sites.length)
       }
     }
   })

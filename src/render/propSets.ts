@@ -43,8 +43,8 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
       where.set(p, { set, index: i })
       reach = Math.max(reach, Math.hypot(p.x, p.y, p.z) + (p.scale ?? 1) * meshRadius) // the set is culled by one sphere round the origin: a scaled instance reaches `scale` times further
     })
-    const tint = tintOf(name)
-    if (tint) list.forEach((p, i) => set.setColorAt(i, p.tint ? new Color(Math.min(1, tint.r * p.tint[0]), Math.min(1, tint.g * p.tint[1]), Math.min(1, tint.b * p.tint[2])) : tint))
+    const tint = tintOf(name) // (a model with no base tint still takes a per-instance one: the broken dock's planks)
+    if (tint || list.some((p) => p.tint)) { const base = tint ?? new Color(1, 1, 1); list.forEach((p, i) => set.setColorAt(i, p.tint ? new Color(Math.min(1, base.r * p.tint[0]), Math.min(1, base.g * p.tint[1]), Math.min(1, base.b * p.tint[2])) : base)) }
     set.radius = reach
     sets.push(set)
   }

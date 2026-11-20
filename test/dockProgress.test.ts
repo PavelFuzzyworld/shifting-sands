@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 // Q338 / Q343: the dock progression (src/sim/dockProgress.ts): the start (home 1, others 0), building, the perfect world, the timber job, and the save format.
 import { describe, expect, it } from 'vitest'
-import { acceptTimberTask, buildDock, decodeDockProgress, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, timberUsableAt, TIMBER_CAP } from '../src/sim/dockProgress.ts'
+import { flagLegacyVisited, savesFreeSailing, migrateVisited, acceptTimberTask, buildDock, decodeDockProgress, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, newDockProgress, MAX_TIMBER } from '../src/sim/dockProgress.ts'
 
 describe('dock progression', () => {
   it('starts with the home village at 1 dock and the others at 0; the perfect world builds all of them', () => {
@@ -18,33 +19,33 @@ describe('dock progression', () => {
     expect(dockLevelOf(p, 3, 3)).toBe(2)
     expect(buildDock(p, 0, 1)).toBe(false) // (the home hamlet has its one dock already)
   })
-  it('the timber job: ask, load (only while someone waits, up to the cap), deliver (builds the dock, ends the task)', () => {
+  it('the timber job: ask, load (Q473: from trees, no job needed, up to the cap), deliver (builds the dock, ends the task)', () => {
     const p = newDockProgress()
-    expect(loadTimber(p)).toBe(false) // nobody needs timber yet
     expect(deliverTimber(p, 2, 2)).toBe(false) // not asked
     expect(acceptTimberTask(p, 2)).toBe(true)
     expect(acceptTimberTask(p, 2)).toBe(false) // asked once
     expect(deliverTimber(p, 2, 2)).toBe(false) // none aboard
-    for (let i = 0; i < TIMBER_CAP; i++) expect(loadTimber(p)).toBe(true)
-    expect(loadTimber(p)).toBe(false) // hold full
+    expect(loadTimber(p, 0)).toBe(false) // a cap of 0: the dinghy
+    for (let i = 0; i < 2; i++) expect(loadTimber(p, 2)).toBe(true)
+    expect(loadTimber(p, 2)).toBe(false) // hold full
     expect(deliverTimber(p, 2, 2)).toBe(true)
     expect(dockLevelOf(p, 2, 3)).toBe(1)
-    expect(p.timber).toBe(TIMBER_CAP - 1)
+    expect(p.timber).toBe(1)
     expect(p.tasks).toEqual([])
     expect(deliverTimber(p, 2, 2)).toBe(false) // the task is done
   })
   it('a village at its maximum takes no timber (nothing is lost)', () => {
     const p = newDockProgress()
-    acceptTimberTask(p, 0); loadTimber(p)
+    acceptTimberTask(p, 0); loadTimber(p, 2)
     expect(deliverTimber(p, 0, 1)).toBe(false)
     expect(p.timber).toBe(1)
   })
   it('round-trips the save; anything unreadable or of another version is the start state; numbers are cleaned', () => {
     const p = newDockProgress()
-    buildDock(p, 2, 3); acceptTimberTask(p, 4); loadTimber(p); p.perfect = true
+    buildDock(p, 2, 3); acceptTimberTask(p, 4); loadTimber(p, 2); p.perfect = true
     expect(decodeDockProgress(encodeDockProgress(p))).toEqual(p)
     for (const bad of [null, '', '{', '{"v":2,"built":[]}', '{"v":1}']) expect(decodeDockProgress(bad)).toEqual(newDockProgress())
-    expect(decodeDockProgress('{"v":1,"built":[1,-3,2.7,"x"],"tasks":[4,4,-1],"timber":99}')).toEqual({ built: [1, 0, 2, 0], perfect: false, tasks: [4, 0], timber: TIMBER_CAP, loadedAt: [] })
+    expect(decodeDockProgress('{"v":1,"built":[1,-3,2.7,"x"],"tasks":[4,4,-1],"timber":99}')).toEqual({ built: [1, 0, 2, 0], perfect: false, tasks: [4, 0], timber: MAX_TIMBER, visited: [], visitedMissing: true })
   })
 })
 
@@ -65,25 +66,54 @@ describe('dock models in the catalog (Q338 review)', () => {
   })
 })
 
-describe('bring it from another dock (Q362 review)', () => {
-  it('timber loaded at village A does not build A\'s dock; timber loaded at B does, and the load is spent', () => {
+describe('timber without a job (Q473)', () => {
+  it('timber can be loaded before any village asks; it builds the first village that asks, wherever it came from (no "own timber" rule any more)', () => {
     const p = newDockProgress()
-    acceptTimberTask(p, 0); acceptTimberTask(p, 1)
-    expect(loadTimber(p, 0)).toBe(true) // taken at village 0 (for village 1's job)
-    expect(timberUsableAt(p, 0)).toBe(0); expect(timberUsableAt(p, 1)).toBe(1)
-    expect(deliverTimber(p, 0, 3)).toBe(false) // not at the village it came from
-    expect(p.timber).toBe(1); expect(p.tasks).toContain(0)
-    expect(loadTimber(p, 1)).toBe(true)
-    expect(timberUsableAt(p, 0)).toBe(1) // the load from village 1 counts at village 0
+    expect(loadTimber(p, 2)).toBe(true)
+    expect(p.tasks).toEqual([])
+    acceptTimberTask(p, 0)
     expect(deliverTimber(p, 0, 3)).toBe(true)
-    expect(p.timber).toBe(1); expect(p.loadedAt).toEqual([0]) // the load from 1 was spent, the one from 0 stays
+    expect(p.timber).toBe(0)
   })
-  it('the save keeps where loads were taken; an old save without it counts them as taken anywhere', () => {
-    const p = newDockProgress(); acceptTimberTask(p, 2); loadTimber(p, 0)
-    const back = decodeDockProgress(encodeDockProgress(p))
-    expect(back.loadedAt).toEqual([0]); expect(timberUsableAt(back, 0)).toBe(0)
-    const old = decodeDockProgress(JSON.stringify({ v: 1, built: [1], perfect: false, tasks: [0], timber: 2 }))
-    expect(old.loadedAt).toEqual([]); expect(timberUsableAt(old, 0)).toBe(2)
+  it('an old save\'s loadedAt is ignored and no longer written', () => {
+    const old = decodeDockProgress(JSON.stringify({ v: 1, built: [1], perfect: false, tasks: [0], timber: 2, loadedAt: [0, 0] }))
+    expect(old.timber).toBe(2); expect('loadedAt' in old).toBe(false)
     expect(deliverTimber(old, 0, 3)).toBe(true)
+    expect(encodeDockProgress(old)).not.toContain('loadedAt')
+  })
+})
+
+describe('visited villages of an older save (Q470)', () => {
+  it('a save with no visited list counts every discovered village as visited, once; an empty list from a new save stays empty', () => {
+    const old = decodeDockProgress(JSON.stringify({ v: 1, built: [1], perfect: false, tasks: [], timber: 0 }))
+    expect(old.visitedMissing).toBe(true)
+    expect(migrateVisited(old, [0, 3, 3])).toBe(true)
+    expect(old.visited).toEqual([0, 3]); expect('visitedMissing' in old).toBe(false)
+    expect(migrateVisited(old, [5])).toBe(false); expect(old.visited).toEqual([0, 3])
+    const fresh = decodeDockProgress(encodeDockProgress(newDockProgress()))
+    expect(fresh.visited).toEqual([]); expect(migrateVisited(fresh, [0, 1])).toBe(false); expect(fresh.visited).toEqual([])
+    expect(encodeDockProgress(old)).not.toContain('visitedMissing')
+  })
+})
+
+describe('legacy worlds and the save guard (Q470, Q473 review)', () => {
+  it('a world with a run save but no dock save counts its discovered villages as visited; a brand-new game, or one with a dock save, does not', () => {
+    const legacy = decodeDockProgress(null)
+    flagLegacyVisited(legacy, false, true)
+    expect(migrateVisited(legacy, [0, 2])).toBe(true); expect(legacy.visited).toEqual([0, 2])
+    const fresh = decodeDockProgress(null); flagLegacyVisited(fresh, false, false)
+    expect(migrateVisited(fresh, [0])).toBe(false); expect(fresh.visited).toEqual([])
+    const had = decodeDockProgress(encodeDockProgress(newDockProgress())); flagLegacyVisited(had, true, true)
+    expect(migrateVisited(had, [0])).toBe(false)
+  })
+  it('only free sailing keeps the dock, felled and log saves: never a test scene, never Utopia', () => {
+    expect(savesFreeSailing(false, false)).toBe(true)
+    expect(savesFreeSailing(true, false)).toBe(false)
+    expect(savesFreeSailing(false, true)).toBe(false)
+  })
+  it('main.ts writes the free-sailing saves only behind that guard', () => {
+    const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
+    expect(src).toMatch(/const saveDockProgressNow = \(\): boolean => !savesFreeSailing\(!!SCENE, UTOPIA\) \|\|/)
+    for (const call of ['saveFelled(', 'saveLogs(']) for (const line of src.split('\n').filter((l) => l.includes(call) && !l.includes('import '))) expect(line, call).toMatch(/persistent/)
   })
 })

@@ -5,7 +5,8 @@ import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } fro
 import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { COIN } from '../src/content/money.ts'
-import { villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
+import type { VillageInfo } from '../src/sim/villageMenu.ts'
+import { screenChoices, visitEvents } from '../src/sim/visit.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
 
 const hire = (cut: number, vi = 1, idx = 0): Hire => ({ vi, idx, skill: 'sailor', cut, earned: 0 })
@@ -83,22 +84,19 @@ describe('the save', () => {
 })
 
 describe('selling timber (Q410: only to build a dock right away)', () => {
-  const base: VillageInfo = { name: 'Saltwick', slot: 0, slots: 2, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0, landing: false, pay: 15 }
-  it('there is no plain sell row any more: a dock with timber aboard and nobody asking offers no sale', () => {
-    const rows = villageRows({ ...base, timber: { aboard: 2, cap: 2, wanted: 0, asked: false, usable: 2 } })
+  const base: VillageInfo = { name: 'Saltwick', slot: 0, slots: 2, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0 }
+  it('there is no plain sell choice: a dock with timber aboard and nobody asking offers no sale (the mayor has only the ask and the news)', () => {
+    const rows = screenChoices('mayor', { ...base, timber: { aboard: 2, asked: false } })
     expect(rows.map((r) => String(r.id))).not.toContain('sellTimber')
     expect(rows.some((r) => /sell/i.test(r.label))).toBe(false)
+    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 2, asked: false } }).map((r) => r.id)).toEqual(['task', 'news', 'back'])
   })
-  it('the hand-over row shows the pay, at a shouting village and at a dock that asked for more', () => {
-    const shout = villageRows({ ...base, slot: -1, shout: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
-    expect(shout).toMatchObject({ enabled: true, note: `+15 ${COIN}` })
-    const more = villageRows({ ...base, moreDocks: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
-    expect(more).toMatchObject({ enabled: true, note: `+15 ${COIN}` })
-    const here = villageRows({ ...base, moreDocks: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 0 } }).find((r) => r.id === 'deliver')
-    expect(here).toMatchObject({ enabled: false })
-    expect(here?.note).not.toBe(`+15 ${COIN}`)
-    const unpaid = villageRows({ ...base, pay: undefined, slot: -1, shout: true, timber: { aboard: 1, cap: 2, wanted: 1, asked: true, usable: 1 } }).find((r) => r.id === 'deliver')
-    expect(unpaid?.note).toBeUndefined()
+  it('the hand-over is automatic (Q472): the visit runs it when timber was asked for, is aboard and a dock can be built; the pay is said in the reward conversation, not on a row', () => {
+    const f = { aboardHere: 0, asked: true, timber: 1, canBuild: true }
+    expect(visitEvents(f)).toEqual(['deliver'])
+    expect(visitEvents({ ...f, timber: 0 })).toEqual([])
+    expect(visitEvents({ ...f, asked: false })).toEqual([])
+    expect(visitEvents({ ...f, canBuild: false })).toEqual([])
   })
   it('"timber sold" is a log kind that saves and reads right', () => {
     const log = [{ kind: 'timberSold' as const, v: 1, n: 15 }]
@@ -108,13 +106,13 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
 })
 
 describe('the book: Inventory coins and the Purse tab', () => {
-  const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'sailboat', timber: 0, timberCap: 2, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 15, coins: 70, ...o })
+  const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'sailboat', timber: 0, holdCap: 8, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 15, coins: 70, ...o })
   it('Purse sits between Personnel and Ship and is an info tab', () => {
     expect(BOOK_TABS).toEqual(['quests', 'news', 'inventory', 'personnel', 'purse', 'ship'])
     expect(isInfoTab('purse')).toBe(true)
   })
-  it('Inventory lists the coins first', () => {
-    expect(bookInfoRows('inventory', info())[0]).toMatchObject({ id: 'coins', label: 'Coins', note: `70 ${COIN}` })
+  it('Inventory lists the coins as taking no room (the count is on the Purse tab)', () => {
+    expect(bookInfoRows('inventory', info()).find((r) => r.id === 'coins')).toMatchObject({ label: 'Coins', note: 'no room needed' })
   })
   it('Purse: the coins, then the ledger newest first (the share when a hand took a cut), then Close', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))

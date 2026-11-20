@@ -1,7 +1,7 @@
 // The ship's book (Q384, Pavel 2026-11-17: "the quest menu needs to be expanded just like the main menu. we need an inventory section, and a personnel section, and ship info,
 // and maybe news. information that the player has available to them on the ship."): the Quests menu as five tabs: Quests (src/sim/quests.ts), News (the event log, src/sim/eventLog.ts),
 // Inventory, Personnel and Ship (this file: display-only rows). Pure: no engine, no DOM; src/main.ts gathers `BookInfo`, src/ui/villageMenu.ts draws the strip, the rows are the hub menu's.
-// Only what exists is listed (Pavel: "go ahead with the tab framework with what exists, maybe disable/skip the missing parts for now"): more goods are a disabled 'soon' row; the hull's health (Q376 slice 2) is a row of the Ship tab.
+// Only what exists is listed (Pavel: "go ahead with the tab framework with what exists, maybe disable/skip the missing parts for now"): the hull's health (Q376 slice 2) is a row of the Ship tab.
 import { BOOK_TAB_NAMES, CAPTAIN_ROLE, CREW_ROLES, DINGHY_ROLE, bookText, type BookTab } from '../content/book.ts'
 import { COLOUR_NAMES, ICON_NAMES } from '../content/logo.ts'
 import { questText } from '../content/quests.ts'
@@ -10,6 +10,7 @@ import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
 import { PLAYER_CREW } from './crew.ts'
 import { vesselClass, type Vessel } from './vessel.ts'
+import { holdSize, holdUsed } from './hold.ts'
 
 export type { BookTab }
 export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'inventory', 'personnel', 'purse', 'ship']
@@ -23,7 +24,10 @@ export const isInfoTab = (tab: BookTab): boolean => tab === 'inventory' || tab =
 export interface BookInfo {
   vessel: Vessel
   timber: number
-  timberCap: number
+  /** Q474: the hold's size in units (src/sim/hold.ts): the Inventory tab's status line reads 'Hold: used of cap'. */
+  holdCap: number
+  /** Q474: the first choose on the timber row asked "Toss one timber overboard?": the row now reads the question. `button` = the pad's choose button's name for the player's pad ("Cross"; undefined on keyboard, mouse and touch: the row says "Choose again"). */
+  tossAsk?: { button?: string }
   /** The rescued travellers aboard, in the order they came. */
   travellers: readonly { name: string; village: string }[]
   /** The sail logo: icon and colour ids (src/sim/logos.ts). */
@@ -51,10 +55,10 @@ const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabl
 export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo, max = 6): MenuRow[] {
   if (tab === 'inventory') {
     return [
-      info('coins', bookText('coins'), moneyText('coinsNote', { n: b.coins ?? 0 })),
-      info('timber', bookText('timber'), bookText('timberNote', { n: Math.min(b.timber, b.timberCap), cap: b.timberCap })),
-      info('travellers', bookText('travellers'), b.travellers.length ? bookText('travellersNote', { n: b.travellers.length }) : bookText('nobody')),
-      info('goods', bookText('goods'), bookText('soon')),
+      // Q474: timber can be tossed (a choosable row while there is any: the first choose asks, the second tosses); travellers cannot; coins take no room.
+      b.tossAsk && b.timber > 0 ? info('timber', b.tossAsk.button ? bookText('tossAsk', { button: b.tossAsk.button }) : bookText('tossAskOther'), undefined, true) : info('timber', bookText('timber', { n: b.timber }), bookText('each', { size: holdSize('timber') }), b.timber > 0),
+      info('travellers', bookText('travellers', { n: b.travellers.length }), bookText('each', { size: holdSize('traveller') })),
+      info('coins', bookText('coins'), bookText('noRoomNeeded')),
       closeRow(),
     ]
   }
@@ -85,7 +89,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
 
 /** The status lines over an information tab's rows (touch shows the first). */
 export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo): string[] {
-  if (tab === 'inventory') return [bookText('inventoryStatus')]
+  if (tab === 'inventory') { const used = holdUsed({ travellers: b.travellers.length, timber: b.timber }); return [bookText(used > b.holdCap ? 'inventoryOver' : 'inventoryStatus', { n: used, cap: b.holdCap })] } // (an overfull hold, e.g. a sand-ship save moved to the sailboat: nothing new fits until something goes)
   if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
   if (tab === 'personnel') return [bookText('personnelStatus', { n: (b.vessel === 'ship' ? PLAYER_CREW.length - (b.crew ?? []).filter((c) => c.state !== 'aboard').length : 1) + b.travellers.length })]
   return [bookText(b.vessel === 'ship' ? 'shipStatusShip' : b.vessel === 'sailboat' ? 'shipStatusSailboat' : 'shipStatusDinghy')]
@@ -102,5 +106,5 @@ export function bookTabAt(strip: Rect | undefined, x: number, y: number, n = BOO
   return bookTabRects(strip, n).findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
 }
 
-/** The selection after a switch of tabs: Quests and News start on their first enabled row (Close when none), the information tabs on Close (their rows are display-only). */
+/** The selection after a switch of tabs: Quests and News start on their first enabled row (Close when none), the information tabs on Close (their rows are display-only), except the Inventory's timber row (Q474: choosable while there is timber to toss). */
 export const firstRowOf = (rows: readonly MenuRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))

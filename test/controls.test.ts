@@ -49,15 +49,13 @@ describe('control modes', () => {
     expect(d({ pressed: ['controls'] }).toggleControls).toBe(true) // C still works
     expect(d({ pressed: ['resetCamera'] }).resetCamera).toBe(false)
   })
-  it('Share (Xbox View, Nintendo Minus) opens and closes the world map, except with L1 held (debug info); the speaker mutes in play, debug and the village menu only (Q419, 2026-11-18)', () => {
+  it('Share (Xbox View, Nintendo Minus) opens and closes the world map, except with L1 held (debug info)', () => {
     expect(PHYSICAL.pressed.mapAlt).toEqual({ pad: 'share', keys: [] })
     expect(decide(frame({ pressed: ['mapAlt', 'info'] }))).toMatchObject({ openMap: true, toggleInfo: false })
     expect(decide(frame({ held: ['debug'], pressed: ['mapAlt', 'info'] }))).toMatchObject({ openMap: false, toggleInfo: true })
     expect(decide(frame({ dock: 'menu', pressed: ['mapAlt'] })).openMap).toBe(true)
     expect(decide(frame({ dock: 'menu', held: ['debug'], pressed: ['mapAlt'] })).openMap).toBe(false)
     expect(decide(frame({ map: true, pressed: ['mapAlt'] })).closeMap).toBe(true)
-    for (const o of [{}, { held: ['debug'] as Ctl[] }, { dock: 'menu' as const }]) expect(decide(frame({ ...o, pressed: ['muteMusic'] })).toggleMusic).toBe(true)
-    for (const o of [{ paused: true }, { map: true }, { quests: true }, { battle: 'aim' as const }, { dock: 'cinematic' as const }, { title: true }]) expect(decide(frame({ ...o, pressed: ['muteMusic'] })).toggleMusic).toBe(false)
   })
   it('debug (L1 / `): L3 / G (held) is the dust storm key; it does nothing in play, paused, on the map or in the report panel', () => {
     expect(decide(frame({ held: ['debug', 'storm'] }))).toMatchObject({ mode: 'debug', debugStorm: true })
@@ -293,6 +291,27 @@ describe('auto-dock controls (Q302)', () => {
     expect(decide(frame({ dock: 'menu', paused: true, pressed: ['pause'] })).mode).toBe('menu') // the pause menu beats the village menu
     expect(decide(frame({ dock: 'menu', map: true })).mode).toBe('map')
     expect(decide(frame({ dock: 'cinematic', paused: true })).mode).toBe('menu')
+  })
+})
+
+describe('the village dial controls (Q471)', () => {
+  it('the four directions are HELD controls (D-pad, arrows, WASD) and reach the dial as held flags; Cross does not pick', () => {
+    expect(PHYSICAL.held.dialUp).toEqual({ pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] })
+    expect(PHYSICAL.held.dialDown).toEqual({ pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] })
+    expect(PHYSICAL.held.dialLeft).toEqual({ pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] })
+    expect(PHYSICAL.held.dialRight).toEqual({ pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] })
+    expect(decide(frame({ dock: 'menu', held: ['dialUp', 'dialLeft'] })).dockMenu.dial).toEqual({ up: true, down: false, left: true, right: false })
+    expect(decide(frame({ dock: 'menu' })).dockMenu.dial).toEqual({ up: false, down: false, left: false, right: false })
+  })
+  it('Circle / Backspace is circleBack (set sail on the top screen, back inside a category); Esc is back only: the game ignores it on the top screen', () => {
+    expect(decide(frame({ dock: 'menu', pressed: ['circle'] })).dockMenu).toMatchObject({ back: true, circleBack: true })
+    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] })).dockMenu).toMatchObject({ back: true, circleBack: true })
+    expect(decide(frame({ dock: 'menu', pressed: ['escape'] })).dockMenu).toMatchObject({ back: true, circleBack: false })
+  })
+  it('the dial controls are off in a conversation, the pause menu and play', () => {
+    expect(decide(frame({ dock: 'menu', held: ['dialUp'] })).mode).toBe('dock')
+    expect(decide({ ...frame({ dock: 'menu', held: ['dialUp'] }), talk: true }).dockMenu.dial).toBeUndefined()
+    expect(decide(frame({ held: ['dialUp'] })).dockMenu.dial).toBeUndefined()
   })
 })
 
