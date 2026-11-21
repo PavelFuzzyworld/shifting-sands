@@ -28,8 +28,10 @@ const ICON_BOARD = ['structure_house', 'pawn', 'structure_wall', 'structure_towe
 const ICON_GAME = ['arrowUp', 'up', 'warning', 'pause', 'audioOn', 'audioOff']
 const ICON_CROSSHAIR = ['crosshair036']
 const ICON_SHOOTER = ['bolt_gold']
+const ICON_CURSOR = ['steps'] // (Pavel 2026-11-20: the speed bar's thumb is the footsteps icon)
 const CROSSHAIR = join(KENNEY, 'kenney_crosshair-pack')
 const SHOOTER = join(KENNEY, 'kenney_space-shooter-remastered')
+const CURSOR = join(KENNEY, 'kenney_cursor-pack')
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -180,9 +182,9 @@ const RPG_UI = [
   'iconCheck_bronze', 'iconCircle_brown', 'iconCross_brown', 'cursorSword_gold',
 ]
 const UI_KIT = [
-  'Grey/button_square_depth_flat', 'Blue/button_rectangle_depth_flat', 'Extra/input_rectangle', 'Yellow/button_rectangle_depth_flat', 'Red/button_rectangle_depth_flat',
-  'Grey/arrow_basic_w_small', 'Grey/arrow_basic_e_small', 'Grey/check_square_grey_checkmark', 'Grey/check_square_grey', 'Grey/slide_horizontal_grey',
-  'Blue/slide_horizontal_color', 'Blue/slide_hangle', 'Extra/divider',
+  'Grey/button_square_depth_flat', 'Extra/input_rectangle', 'Yellow/button_rectangle_depth_flat', 'Red/button_rectangle_depth_flat',
+  'Grey/arrow_basic_w_small', 'Grey/arrow_basic_e_small', 'Yellow/check_square_color_checkmark', 'Grey/check_square_grey', 'Grey/slide_horizontal_grey',
+  'Yellow/slide_horizontal_color', 'Yellow/slide_hangle', 'Grey/slide_horizontal_grey_section', 'Yellow/slide_horizontal_color_section', 'Extra/divider', // (Q527: the menu in the game's own gold and sand: the pack's yellow set, tinted sand in the drawing)
 ]
 // Menu sounds (Q296 phase 6): Kenney UI Pack Sounds/<from>.ogg -> public/assets/sounds/<to>.ogg (src/audio/uiSounds.ts names them).
 const UI_SOUNDS = [['tap-a', 'ui-move'], ['click-a', 'ui-select'], ['click-b', 'ui-back'], ['switch-a', 'ui-toggle']]
@@ -226,6 +228,8 @@ for (const n of ICON_BOARD) copyFileSync(join(BOARD_ICONS, 'PNG', 'Double (128px
 for (const n of ICON_GAME) copyFileSync(join(GAME_ICONS, 'PNG', 'White', '2x', `${n}.png`), `public/assets/ui-icons/${n}.png`)
 for (const n of ICON_CROSSHAIR) copyFileSync(join(CROSSHAIR, 'PNG', 'White Retina', `${n}.png`), `public/assets/ui-icons/${n}.png`)
 for (const n of ICON_SHOOTER) copyFileSync(join(SHOOTER, 'PNG', 'Power-ups', `${n}.png`), `public/assets/ui-icons/${n}.png`)
+for (const n of ICON_CURSOR) copyFileSync(join(CURSOR, 'PNG', 'Basic', 'Double', `${n}.png`), `public/assets/ui-icons/${n}.png`)
+copyFileSync(join(CURSOR, 'License.txt'), 'public/assets/licenses/kenney-cursor-pack.txt')
 copyFileSync(join(CROSSHAIR, 'License.txt'), 'public/assets/licenses/kenney-crosshair-pack.txt')
 copyFileSync(join(SHOOTER, 'License.txt'), 'public/assets/licenses/kenney-space-shooter-remastered.txt')
 
@@ -315,6 +319,9 @@ The UI's picture icons (Q433, \`src/ui/icons.ts\`: map, minimap and legend marks
 ## Kenney Crosshair Pack and Space Shooter Remastered (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-crosshair-pack.txt\`, \`public/assets/licenses/kenney-space-shooter-remastered.txt\`.
 Copied to \`public/assets/ui-icons/\` (Q433, \`src/ui/icons.ts\`): from \`kenney_crosshair-pack/PNG/White Retina/\`: ${ICON_CROSSHAIR.join(', ')} (the world map's cursor); from \`kenney_space-shooter-remastered/PNG/Power-ups/\`: ${ICON_SHOOTER.join(', ')} (a battle Action).
+
+## Kenney Cursor Pack 1.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-cursor-pack.txt\`. Copied to \`public/assets/ui-icons/\` (\`src/ui/icons.ts\`): from \`kenney_cursor-pack/PNG/Basic/Double/\`: ${ICON_CURSOR.join(', ')} (the speed bar's thumb, Pavel 2026-11-20).
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:

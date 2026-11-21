@@ -17,6 +17,7 @@ import { TUNING } from './tuning.ts'
 import { anchorOf, berthOf, type Berth } from './village.ts'
 import type { VillageSpec } from './villageSpec.ts'
 import { placeVillages } from './villagePlacement.ts'
+import { inCutOff } from './pirateLine.ts'
 
 /** A polyline with cumulative lengths: point i is (x[i], z[i]), s[i] metres from the first. */
 export interface Leg {
@@ -82,6 +83,7 @@ function clearAt(o: Obstacles, a: number, b: number, x: number, z: number, slack
   if (Math.max(Math.abs(x), Math.abs(z)) > W.size / 2 - W.rimWidth - 2 * T.islandMargin - slack) return false
   for (const i of o.islands) if (Math.hypot(i.x - x, i.z - z) < i.r + T.islandMargin + slack) return false
   if (riftNear(o.seed, x, z, T.islandMargin + slack)) return false // a rift (Q258): the routes go round
+  if (inCutOff(o.seed, x, z)) return false // Q518: the pirate line's cut-off region: no trade route enters it
   for (let k = 0; k < o.villages.length; k++) {
     const v = o.villages[k]!, own = k === a || k === b
     if (Math.hypot(v.x - x, v.z - z) < (own ? v.own + Math.min(slack, 10) : V.padRadius + v.extra + V.padBlend + T.islandMargin + slack)) return false
@@ -112,6 +114,9 @@ export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack
   }
   return badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
 }
+
+/** Q518 (Pavel, 2026-11-20: "block all npc boats from going into that region"): `isOpen` for a NPC BOAT (traders, skiffs, the ghost, the pirates): also not inside the pirate line's cut-off region (src/sim/pirateLine.ts). Everything else that reads `isOpen` (camps, finds, pastures, animals, trains) is unchanged. */
+export const isOpenBoat = (seed: number, x: number, z: number, a = -1, b = -1, slack = 0): boolean => isOpen(seed, x, z, a, b, slack) && !inCutOff(seed, x, z)
 
 export const buildLeg = (xs: number[], zs: number[]): Leg => {
   const s = [0]

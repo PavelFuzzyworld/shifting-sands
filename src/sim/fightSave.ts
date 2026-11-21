@@ -1,6 +1,6 @@
 // Q497, the saved fight and what the end of a fight does to the world, PURE (no engine, no DOM). The save (key battle:v2:seed<N>, v1 saves are dropped) holds every ship's pose and speed next to the fight's own text (src/sim/fight.ts
-// `encodeFight`), written after every action, shot, landing and every `saveEvery` s, so a reload neither escapes a fight nor re-rolls a shot. `settleAll` turns a finished fight into per-ship results (the pirate's fate, the timber that
-// changes hands, whether the player wakes at a village) for any number of ships. src/sim/encounter.ts keeps the turn-based Standoff's versions until the switch (batch 2) and the player's hull helpers used here.
+// `encodeFight`), written every `saveEvery` s of fight time and on every event (a shot fired or landed, an action, the end), so a reload neither escapes a fight nor re-rolls a shot. `settleAll` turns a finished fight into per-ship results (the pirate's fate, the timber that
+// changes hands, whether the player wakes at a village) for any number of ships. src/sim/encounter.ts keeps the player's hull helpers used here.
 import { decodeFightState, encodeFight, type Fight, type FightShip, type Outcome, type ShipId } from './fight.ts'
 import { clampHull, hullMax, type Choice } from './encounter.ts'
 import { TUNING } from './tuning.ts'
@@ -8,6 +8,12 @@ import { TUNING } from './tuning.ts'
 /** The player's team label (the team whose loss wakes the player at a village). */
 export const PLAYER_TEAM = 'player'
 export const fightKey = (seed: number): string => `shifting-sands:battle:v2:seed${seed}`
+/** Q518: a loss that has begun but not yet reached its wake (the black scene), for a loss with no fight to keep saved (a line ship catching an unarmed boat): set when it begins, cleared at the wake, so a reload during the scene meets the loss again. */
+export const lossKey = (seed: number): string => `shifting-sands:loss:v1:seed${seed}`
+export const LOSS_PENDING = '1'
+export const lossPendingOf = (text: string | null | undefined): boolean => text === LOSS_PENDING
+/** Review 2026-11-20: should a saved loss marker begin its loss again on load? Only in free sailing of the real world (not in a test scene) and with no saved fight (that one is resumed instead, and its own loss follows): anything else is a stale marker, which the caller clears. */
+export const lossReplays = (pending: boolean, inScene: boolean, fightSaved: boolean): boolean => pending && !inScene && !fightSaved
 
 /** Where a ship was and how it moved (the pirates also need their yaw rate to resume turning). */
 export interface SavedShip { id: ShipId; x: number; z: number; heading: number; vx: number; vz: number; yawRate: number }
@@ -44,10 +50,14 @@ export interface Settlement {
   ships: Record<ShipId, ShipResult>
   /** Timber the player gains (cargo taken) in total, whether the player lost the fight (timber gone, wakes at a village), whether the player's ships got away. */
   gain: number; lose: boolean; wake: boolean; escaped: boolean
+  /** Pavel 2026-11-20: the player YIELDED (struck their colours): a loss without the wake: the pirates take the lumber and a share of the coins and let the ship go, damage and all (`yieldedOf`). */
+  yielded: boolean
 }
+/** Did the player's side lose by striking its colours (Yield) rather than by being sunk / burned? */
+export const yieldedOf = (f: Fight): boolean => !!f.over && f.over.winner !== null && f.over.winner !== PLAYER_TEAM && f.ships.some((s) => s.side === PLAYER_TEAM && s.status === 'struck')
 /** The player's ships' hull after the fight: the fight's own (patching counts), at least 1; after a loss whole again (the player wakes repaired). Keyed by ship id. */
 export function hullsAfter(f: Fight): Record<ShipId, number> {
-  const lost = f.over?.winner !== null && f.over?.winner !== undefined && f.over.winner !== PLAYER_TEAM
+  const lost = f.over?.winner !== null && f.over?.winner !== undefined && f.over.winner !== PLAYER_TEAM && !yieldedOf(f) // (a yield keeps the ship as the fight left it)
   return Object.fromEntries(f.ships.filter((s) => s.side === PLAYER_TEAM).map((s) => [s.id, lost ? hullMax(s.vessel) : clampHull(s.stats.hull, s.vessel)]))
 }
 /** The screen an outcome ends in: a win by surrender asks what to do with the cargo (only when some struck pirate still has some: `hasCargo`); anything else is one button. */
@@ -67,7 +77,8 @@ export function settleAll(f: Fight, choices: Record<ShipId, Choice> = {}): Settl
     gain += ships[s.id]!.gain
   }
   const escaped = o.how === 'escaped' && f.ships.some((s) => s.side === PLAYER_TEAM && s.status === 'escaped')
-  return { ships, gain, lose, wake: lose, escaped }
+  const yielded = lose && yieldedOf(f)
+  return { ships, gain, lose, wake: lose && !yielded, escaped, yielded }
 }
 function resultOf(s: FightShip, o: Outcome, choice?: Choice): ShipResult {
   if (s.status === 'sunk') return { pirate: 'sunk', gain: 0 }

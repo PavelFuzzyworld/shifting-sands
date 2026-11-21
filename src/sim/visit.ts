@@ -14,6 +14,7 @@ import { sleepText } from '../content/sleep.ts'
 import { vesselText } from '../content/vessel.ts'
 import { villageText } from '../content/village.ts'
 import type { DialChoice } from './dial.ts'
+import { repairOffer } from './encounter.ts'
 import type { VillageInfo, VillageRowId } from './villageMenu.ts'
 
 export type Screen = 'top' | 'mayor' | 'harbour' | 'inn'
@@ -82,7 +83,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): (DialChoice & {
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'harbour') {
     const out: (DialChoice & { id: VillageRowId })[] = []
-    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) out.push(choice('repair', battleText('repairRow'), 'up', true, battleText('repairNote', { n: i.hull.now, max: i.hull.max })))
+    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins); out.push(choice('repair', battleText('repairRow'), 'up', o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
     if (i.logo && !i.dinghy) out.push(choice('logo', logoText('row'), 'left'))
     if (i.ships) out.push(choice('ships', vesselText('shipsRow'), 'right')) // (Q505)
     return out

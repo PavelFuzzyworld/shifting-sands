@@ -1,6 +1,7 @@
 // Q395: the outcome scene's state machine (src/sim/outcomeScene.ts): the timing of the lines, skipping one at a time or all, the wake, the black, and the words.
 import { describe, expect, it } from 'vitest'
 import { LOSS_DARK_BEATS, beatAlpha, beatLength, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats } from '../src/sim/outcomeScene.ts'
+import { outcomeText } from '../src/content/outcome.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const run = (s: ReturnType<typeof newOutScene>, seconds: number): { wakes: number; done: boolean } => {
@@ -45,11 +46,12 @@ describe('a loss scene (black, then the village)', () => {
   it('has 3 lines over the black, then 2 at the village', () => {
     expect(beats.length).toBe(5); expect(LOSS_DARK_BEATS).toBe(3)
     expect(beats[0]!.text).toMatch(/overrun/i); expect(beats[1]!.text).toMatch(/lumber/i); expect(beats[2]!.text).toMatch(/scattered/i)
-    expect(beats[3]!.text).toMatch(/Dune/); expect(beats[3]!.sub).toMatch(/dragged into port/)
+    expect(beats[3]!.text).toMatch(/Dune/); expect(beats[3]!.sub).toMatch(/ship is lost/)
     expect(beats[4]!.text).toMatch(/2 of your people.*Dune and Reed/); expect(beats[4]!.sub).toMatch(/3 are lost in the desert/)
   })
-  it('does not claim the ship is gone for good (only the cinematic says it: the rules repair it)', () => {
-    for (const b of beats) expect(`${b.text} ${b.sub ?? ''}`).not.toMatch(/gone for good|destroyed|lost forever|sunk/i)
+  it('says the ship is lost (Pavel 2026-11-20: you wake in a sailboat, the ship destroyed, nothing mends it for free)', () => {
+    expect(beats.map((b) => `${b.text} ${b.sub ?? ''}`).join(' ')).toMatch(/ship is lost/i)
+    for (const b of beats) expect(`${b.text} ${b.sub ?? ''}`).not.toMatch(/mended|repaired/i)
   })
   it('the black fades in, the world changes ONCE after the 3 black lines, then the black goes and the 2 lines show', () => {
     const s = newOutScene(beats, LOSS_DARK_BEATS)
@@ -101,6 +103,14 @@ describe('a loss scene (black, then the village)', () => {
   })
 })
 
+describe('a yield scene', () => {
+  it('with coins taken: the lumber and the coin icon; without: just the lumber', () => {
+    const some = winBeats('yielded', 25)[0]!, none = winBeats('yielded', 0)[0]!
+    expect(some.text).toMatch(/colours/); expect(some.sub).toContain('25 \uE000'); expect(some.sub).not.toMatch(/\{|coins/)
+    expect(none.sub).toBe(outcomeText('yieldedNone')); expect(none.sub).not.toMatch(/\uE000|\d/)
+  })
+})
+
 describe('the summary line', () => {
   it('names up to two villages, then "and elsewhere"; says nobody when nobody was picked up or lost', () => {
     expect(lossBeats({ ...info, at: ['A', 'B', 'C'] })[4]!.text).toMatch(/A, B and elsewhere/)
@@ -120,5 +130,13 @@ describe('which scene a fight plays', () => {
     expect(sceneKindOf('spared', 'loot', 'letgo', false)).toBe('spared')
     expect(sceneKindOf('spared', 'continue', undefined, false)).toBe('noCargo')
     expect(sceneKindOf('won', 'continue', undefined, false)).toBeUndefined()
+  })
+})
+
+describe('a full hold still patches the hull from the pirate\'s lumber (Pavel 2026-11-20)', () => {
+  it('the cargo-full scene says the repair when there was one, and the old line when not', async () => {
+    const { winBeats } = await import('../src/sim/outcomeScene.ts')
+    expect(winBeats('cargoFull', 0, { a: 6, b: 10, d: 4 })[0]!.sub).toMatch(/stays on the sand.*patch your hull: \+4 \(6 → 10\)/)
+    expect(winBeats('cargoFull', 0)[0]!.sub).toMatch(/stays on the sand/)
   })
 })

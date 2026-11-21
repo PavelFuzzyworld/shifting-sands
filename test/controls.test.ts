@@ -370,20 +370,19 @@ describe('Quests menu mode (Q346)', () => {
 
 describe('targeting panel mode (Q497)', () => {
   const b = (o: NonNullable<Parameters<typeof frame>[0]>): Frame => frame({ ...o, battle: o.battle ?? 'aim' })
-  const NONE = { target: undefined, act: undefined, ammo: false, select: false, hold: false, back: false, close: false, skip: false }
-  it('the physical routes: Square / F = aim, Triangle / R = ammunition, Cross / Enter / Space HELD = do; the stick pushes and W A S D are the target (aim*), the D-pad and the arrow keys the actions (act*); no End turn', () => {
+  const NONE = { target: undefined, act: undefined, select: false, hold: false, back: false, close: false, skip: false }
+  it('the physical routes: Square / F = aim, Cross / Enter / Space HELD = do; the stick pushes and W A S D are the target (aim*), the D-pad and the arrow keys the actions (act*); no End turn', () => {
     expect(Object.keys(PHYSICAL.pressed)).not.toContain('endTurn')
-    expect(PHYSICAL.pressed.aim).toEqual({ pad: 'square', keys: ['KeyF'] }); expect(PHYSICAL.pressed.aimAmmo).toEqual({ pad: 'triangle', keys: ['KeyR'] }); expect(PHYSICAL.held.doHold).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
+    expect(PHYSICAL.pressed.aim).toEqual({ pad: 'square', keys: ['KeyF'] }); expect(Object.keys(PHYSICAL.pressed)).not.toContain('aimAmmo'); expect(PHYSICAL.held.doHold).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
     expect(PHYSICAL.pressed.aimUp).toEqual({ keys: ['KeyW'] }); expect(PHYSICAL.pressed.aimDown).toEqual({ keys: ['KeyS'] }); expect(PHYSICAL.pressed.aimLeft).toEqual({ keys: ['KeyA'] }); expect(PHYSICAL.pressed.aimRight).toEqual({ keys: ['KeyD'] })
     expect(PHYSICAL.pressed.actUp).toEqual({ pad: 'dpadUp', keys: ['ArrowUp'] }); expect(PHYSICAL.pressed.actRight).toEqual({ pad: 'dpadRight', keys: ['ArrowRight'] })
     for (const [c, e] of Object.entries(PHYSICAL.pressed)) if (c !== 'tabNext') expect(e!.keys, c).not.toContain('Tab')
   })
-  it('aim: the stick / WASD (aim*) move over the labels, the D-pad / arrows (act*) step the strip, Triangle the ammunition, Cross pressed = select and held = hold, Circle / Backspace back, Square / F close, Options pauses; L1 / R1 do nothing', () => {
+  it('aim: the stick / WASD (aim*) move over the labels, the D-pad / arrows (act*) step the strip, left / right on Cannons the ammunition (aimAmmo is gone), Cross pressed = select and held = hold, Circle / Backspace back, Square / F close, Options pauses; L1 / R1 do nothing', () => {
     expect(decide(b({ pressed: ['aimDown'] })).battle).toEqual({ ...NONE, target: 'down' })
     expect(decide(b({ pressed: ['aimUp'] })).battle.target).toBe('up'); expect(decide(b({ pressed: ['aimLeft'] })).battle.target).toBe('left'); expect(decide(b({ pressed: ['aimRight'] })).battle.target).toBe('right')
     expect(decide(b({ pressed: ['actDown'] })).battle).toEqual({ ...NONE, act: 'down' }); expect(decide(b({ pressed: ['actUp'] })).battle.act).toBe('up'); expect(decide(b({ pressed: ['actLeft'] })).battle.act).toBe('left'); expect(decide(b({ pressed: ['actRight'] })).battle.act).toBe('right')
     expect(decide(b({ pressed: ['menuUp', 'menuLeft', 'tabNext', 'tabPrev'] })).battle).toEqual(NONE) // (the menu keys and the shoulder buttons mean nothing in the panel)
-    expect(decide(b({ pressed: ['aimAmmo'] })).battle.ammo).toBe(true)
     expect(decide(b({ pressed: ['menuSelect'] })).battle.select).toBe(true); expect(decide(b({ held: ['doHold'] })).battle.hold).toBe(true)
     for (const c of ['circle', 'mapClose', 'skip'] as Ctl[]) expect(decide(b({ pressed: [c] })).battle.back, c).toBe(true)
     expect(decide(b({ pressed: ['aim'] })).battle.close).toBe(true)

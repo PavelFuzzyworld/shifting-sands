@@ -27,7 +27,6 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   cursor: 'Map cursor (map)',
   wind: 'Wind direction',
   north: 'North',
-  edge: 'Edge of the world',
   scale: '200 m (map)',
   marina: 'Marina: houseboats',
   fog: 'Not explored yet',

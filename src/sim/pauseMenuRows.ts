@@ -4,7 +4,7 @@
 import type { Rect } from './uiKit.ts'
 import { isTrackItem, type MenuItem } from './pauseMenu.ts'
 
-/** action = a label only (Reset shows its "Press again" note at the right; Version its copy's name, then the confirm note); toggle = a check box; picker = arrows round the value; level = a picker with a slider (Sound, Rumble). */
+/** action = a label only (Reset shows its "Press again" note at the right; Version its copy's name, then the confirm note); toggle = a check box; picker = arrows round the value; level = a picker with a slider (Sound, Rumble); a picker with `steps` (its option count, Q527) also has a stepped slider when there is room. */
 export type RowKind = 'action' | 'toggle' | 'picker' | 'level'
 export function rowKind(item: MenuItem): RowKind {
   if (isTrackItem(item)) return 'toggle' // a piece's check box (Sound tab)
@@ -31,7 +31,7 @@ const FLOOR = 0.3 // text never shrinks below 30 % of its size
 export const ROW_TEXT_MAX = 22 // design px: the row's text size on a 1280 x 720 screen
 
 /** Lays out one row of `w` x `h` canvas px (`s` = the menu scale). A picker's text shrinks in steps: label and value together down to 80 %, then the value alone down to 60 %, then both, so labels stay the same size from row to row where they can; a slider takes only the room that is left. */
-export function layoutRow(kind: RowKind, w: number, h: number, s: number, label: string, value: string, measure: (text: string, size: number) => number): RowParts {
+export function layoutRow(kind: RowKind, w: number, h: number, s: number, label: string, value: string, measure: (text: string, size: number) => number, steps = 0, widest = value): RowParts {
   const padL = Math.min(h * 0.5, 16 * s), padR = padL * 0.9, inner = w - padL - padR
   const size0 = Math.min(h * 0.62, ROW_TEXT_MAX * s), cy = h / 2
   const aw = Math.min(h * 0.46, size0 * 1.25), gapA = h * 0.16, gapL = Math.min(h * 0.4, 18 * s), box = Math.min(h * 0.62, size0 * 1.5)
@@ -49,13 +49,14 @@ export function layoutRow(kind: RowKind, w: number, h: number, s: number, label:
     return { label: { x: padL, size }, ...(showValue ? { value: { x: w - padR, size, right: true } } : {}) }
   }
   // picker / level: [label] .. [slider] [< value >]
-  const minVal = (kind === 'level' ? 0.16 : 0.12) * inner, sliderWant = kind === 'level' ? Math.min(130 * s, 0.3 * inner) : 0, minSlider = 40 * s
-  const fixed = (l: number, v: number): number => measure(label, l) + gapL + Math.max(minVal, measure(value, v)) + 2 * (aw + gapA)
+  const minVal = (kind === 'level' ? 0.16 : 0.12) * inner, sliderWant = kind === 'level' ? Math.min(130 * s, 0.3 * inner) : steps >= 2 ? Math.min(96 * s, 0.22 * inner) : 0, minSlider = Math.max(70 * s, 64)
+  // (Pavel 2026-11-20: the value's room is sized for the WIDEST value the row can show (`widest`), so the slider and arrows never move when the value changes: a click on a slider used to shift it under the pointer and flicker between values)
+  const fixed = (l: number, v: number): number => measure(label, l) + gapL + Math.max(minVal, measure(widest, v), measure(value, v)) + 2 * (aw + gapA)
   let l = size0, v = size0
   for (let k = 1; fixed(l, v) > inner && k > 0.8; ) { k *= 0.95; l = v = size0 * k }
   for (let k = l / size0; fixed(l, v) > inner && k > 0.6; ) { k *= 0.95; v = size0 * k }
   while (fixed(l, v) > inner && l > size0 * FLOOR) { l *= 0.95; v *= 0.95 }
-  const valW = Math.max(minVal, measure(value, v)), groupW = valW + 2 * (aw + gapA), gx = w - padR - groupW
+  const valW = Math.max(minVal, measure(widest, v), measure(value, v)), groupW = valW + 2 * (aw + gapA), gx = w - padR - groupW
   const parts: RowParts = {
     label: { x: padL, size: l },
     value: { x: gx + aw + gapA + valW / 2, size: v, right: false },
@@ -63,6 +64,6 @@ export function layoutRow(kind: RowKind, w: number, h: number, s: number, label:
     arrowR: { x: gx + groupW - aw, y: cy - aw / 2, w: aw, h: aw },
   }
   const room = gx - gapL - (padL + measure(label, l) + gapL), slider = Math.min(sliderWant, room)
-  if (kind === 'level' && slider >= minSlider) { const sh = Math.max(5, h * 0.34); parts.slider = { x: gx - gapL - slider, y: cy - sh / 2, w: slider, h: sh } }
+  if ((kind === 'level' || steps >= 2) && slider >= Math.max(minSlider, steps * 16 * s)) { const sh = Math.max(5, h * 0.34); parts.slider = { x: gx - gapL - slider, y: cy - sh / 2, w: slider, h: sh } }
   return parts
 }

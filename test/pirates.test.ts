@@ -19,12 +19,12 @@ const offLeg = (st: Pirates, i: number): number => { const p = st.ships[i]!, leg
 
 describe('the pirates: spawn', () => {
   it('a world has up to TUNING.pirates.bands bands, one per trade route, on legs long enough for a patrol, and the spawn is deterministic', () => {
-    const a = spawnPirates(1, w.routes), b = spawnPirates(1, w.routes)
-    expect(a.ships.length).toBeGreaterThan(0)
-    expect(a.ships.length).toBeLessThanOrEqual(TUNING.pirates.bands)
+    const a = spawnPirates(1, w.routes), b = spawnPirates(1, w.routes), bands = a.ships.filter((p) => !p.leg) // (Q518: the pirate line's ships come after the route bands: test/pirateLine.test.ts)
+    expect(bands.length).toBeGreaterThan(0)
+    expect(bands.length).toBeLessThanOrEqual(TUNING.pirates.bands)
     expect(JSON.stringify(a.ships.map((p) => [p.id, p.hull, p.route, p.dir, p.along, p.x, p.z]))).toBe(JSON.stringify(b.ships.map((p) => [p.id, p.hull, p.route, p.dir, p.along, p.x, p.z])))
-    expect(new Set(a.ships.map((p) => p.route)).size).toBe(a.ships.length)
-    for (const p of a.ships) {
+    expect(new Set(bands.map((p) => p.route)).size).toBe(bands.length)
+    for (const p of bands) {
       const r = w.routes[p.route]!
       expect(r.kind).toBe('trade')
       expect(p.along).toBeGreaterThanOrEqual(TUNING.pirates.endMargin)
@@ -36,7 +36,8 @@ describe('the pirates: spawn', () => {
   it('another seed gives other pirates; a world with no route has none', () => {
     const w2 = getWorld(2)
     expect(JSON.stringify(spawnPirates(2, w2.routes).ships.map((p) => [p.route, p.along]))).not.toBe(JSON.stringify(spawnPirates(1, w.routes).ships.map((p) => [p.route, p.along])))
-    expect(spawnPirates(1, []).ships).toEqual([])
+    expect(spawnPirates(1, []).ships.filter((p) => !p.leg)).toEqual([])
+    expect(spawnPirates(2, getWorld(2).routes).ships.filter((p) => p.leg)).toEqual([]) // (no line in another seed)
   })
   it('Q497: the pirates are slower than the small and the medium ships (17 / 15 m/s), so a fight can always be avoided by sailing away (test/tiers.test.ts has the whole set)', () => {
     for (const k of ['pirateSmall', 'pirateMedium'] as const) expect(HULLS[k].speed).toBeLessThan(TUNING.tiers.ship.speed)
@@ -220,7 +221,7 @@ describe('the pirates: the save', () => {
     st.ships[0]!.sighted = true; st.ships[0]!.fights = 2; st.ships[0]!.cargo = false
     st.ships[1] && (st.ships[1].state = 'beaten', st.ships[1].salvaged = true)
     for (let i = 0; i < 600; i++) stepPirates(st, ctxOf(), FRAME)
-    const back = decodePirates(encodePirates(st), w.routes, 1e5)!
+    const back = decodePirates(encodePirates(st), w.routes, 1e5, 1)!
     expect(back).toBeDefined()
     expect(back.warned).toEqual(st.warned)
     expect(back.ships).toHaveLength(st.ships.length)
@@ -234,11 +235,11 @@ describe('the pirates: the save', () => {
   it('a pirate saved in a Standoff comes back patrolling (the fight has its own save)', () => {
     const st: Pirates = { ships: [pirateAt(0, w.routes, 0, 400, 'pirateMedium')], warned: [], tick: 0 }
     beginEngage(st.ships[0]!)
-    expect(decodePirates(encodePirates(st), w.routes, 1e5)!.ships[0]!.state).toBe('patrol')
+    expect(decodePirates(encodePirates(st), w.routes, 1e5, 1)!.ships[0]!.state).toBe('patrol')
   })
   it('rejects anything that is not a save of this world: nothing, junk, another version, a route that is not there, a place outside the world, repeated bands', () => {
     const good = encodePirates(spawnPirates(1, w.routes)), a = JSON.parse(good) as unknown[]
-    expect(decodePirates(good, w.routes, 1e5)).toBeDefined()
+    expect(decodePirates(good, w.routes, 1e5, 1)).toBeDefined()
     for (const bad of [null, undefined, '', 'x', '{}', '[2,[]]', '[1]', JSON.stringify([1, [], [0, 0, 999, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]]), JSON.stringify([1, [], [0, 0, 0, 1, 0, 1e9, 0, 0, 0, 0, 0, 0, 1, 0, 0]]), JSON.stringify([1, [], [0, 0, 0, 1, 0, 0, 0, 0, 9, 0, 0, 0, 1, 0, 0]]), JSON.stringify([1, [], a[2], a[2]])]) expect(decodePirates(bad as string | null | undefined, w.routes, 1e5), String(bad)).toBeUndefined()
     expect(decodePirates(good, [], 1e5)).toBeUndefined() // (no such route in a world without routes)
   })

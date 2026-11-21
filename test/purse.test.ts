@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
-import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
+import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, repairQuote, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { COIN } from '../src/content/money.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
@@ -59,6 +59,26 @@ describe('earn and loseCoins', () => {
     expect(yieldCoins(75)).toBe(37)
     expect(yieldCoins(0)).toBe(0)
     expect(yieldCoins(1)).toBe(0)
+  })
+})
+
+describe('paying for a hull repair (Pavel 2026-11-20)', () => {
+  it('repairQuote: all of it, only what the coins pay for, nothing, and an already whole hull', () => {
+    expect(repairQuote(9, 12, 100, 5)).toEqual({ points: 3, cost: 15, full: true })
+    expect(repairQuote(5, 12, 12, 5)).toEqual({ points: 2, cost: 10, full: false })
+    expect(repairQuote(5, 12, 0, 5)).toEqual({ points: 0, cost: 0, full: false })
+    expect(repairQuote(5, 12, 4, 5)).toEqual({ points: 0, cost: 0, full: false })
+    expect(repairQuote(12, 12, 50, 5)).toEqual({ points: 0, cost: 0, full: true })
+    expect(TUNING.money.repairPoint).toBe(5)
+  })
+  it('spend takes the coins, never more than the purse holds, and writes a ledger line that survives a save', () => {
+    const p = earn(emptyPurse(), 'bounty', 40, 1).purse
+    const r = spend(p, 'repair', 15, 1)
+    expect(r.paid).toBe(15); expect(r.purse.coins).toBe(25)
+    expect(r.purse.ledger.at(-1)).toEqual({ kind: 'repair', gross: 15, kept: -15, v: 1 })
+    expect(decodePurse(encodePurse(r.purse))).toEqual(r.purse)
+    expect(spend(p, 'repair', 999).paid).toBe(40)
+    expect(spend(emptyPurse(), 'repair', 5)).toEqual({ purse: emptyPurse(), paid: 0 })
   })
 })
 

@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 mkdirSync('screenshots/q497', { recursive: true })
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
@@ -22,7 +23,7 @@ const open = async (query, viewport = { width: 1280, height: 720 }) => {
 }
 const fightInfo = (page) => page.evaluate(() => { const f = window.__spike.fight(); return f ? { on: f.on, aim: f.aim, mode: f.mode, t: Math.round(f.t * 10) / 10, over: f.over?.how, entry: f.ui?.entry, target: f.ui?.target, labels: f.labels.length, flying: f.flying, ships: f.ships.map((s) => `${s.id}:${s.stats.hull}/${s.stats.hullMax} r${s.reload.toFixed(1)} fire ${s.fire ?? '-'}`) } : null })
 const abeam = (page) => page.evaluate(() => { const p = window.__spike.pirates().ships[0]; window.__spike.teleport(p.x - 30, p.z, 0, false); window.__spike.placePirate(0, p.x, p.z, 0, 'stalk') }) // (the pirate 30 m to starboard, same heading: a broadside; the panel stays open and frozen)
-const shot = (page, name) => page.screenshot({ path: `screenshots/q497/${name}.png` })
+const shot = (page, name) => page.screenshot({ path: shotPath(`screenshots/q497/${name}.png`) })
 
 { // desktop
   const page = await open('scene=battle&seed=1')
@@ -30,7 +31,7 @@ const shot = (page, name) => page.screenshot({ path: `screenshots/q497/${name}.p
   await page.waitForTimeout(800)
   console.log('open', JSON.stringify(await fightInfo(page)))
   await shot(page, 'desktop-panel')
-  // hold Enter: fire
+  // hold Enter: the focused row's ring fills, then the cannons fire
   // (the headless browser runs the game at a few frames a second: the 0.6 s hold takes a while; poll for its effect)
   await page.keyboard.down('Enter'); await page.waitForFunction(() => (window.__spike.fight()?.ui?.hold ?? 0) > 0.25, null, { timeout: 90000 })
   await shot(page, 'desktop-hold-half')
@@ -50,8 +51,8 @@ const shot = (page, name) => page.screenshot({ path: `screenshots/q497/${name}.p
   await shot(page, 'desktop-out-of-zone')
   await page.evaluate(() => { const m = window.__spike.sim(); window.__spike.placePirate(0, m.x + Math.cos(m.heading) * 30, m.z - Math.sin(m.heading) * 30, m.heading, 'engage') })
   await page.waitForTimeout(500)
-  // the cannons are reloading: Triangle / T switches the ammunition, the D-pad (arrows) steps to Yield, a press opens its question
-  await page.keyboard.press('r'); await page.waitForTimeout(300)
+  // the cannons are reloading: Left / Right on Cannons switch the ammunition, the D-pad (arrows) steps to Yield, a press opens its question
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300)
   for (let i = 0; i < 6 && (await page.evaluate(() => window.__spike.fight().ui.entry)) !== 'yield'; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400) }
   await page.keyboard.down('Enter'); await page.waitForTimeout(500); await page.keyboard.up('Enter'); await page.waitForTimeout(500)
   console.log('yield question', JSON.stringify(await page.evaluate(() => { const u = window.__spike.fight().ui; return { entry: u.entry, confirm: u.confirm, ammo: u.ammo } })))

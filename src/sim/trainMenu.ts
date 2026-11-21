@@ -3,6 +3,7 @@
 // Repair / Smuggle; every row says 'soon' (Q296 phases 2 and 4 bring the real talk and trade) except Undock. src/ui/trainMenu.ts draws it with the village menu's panel; src/sim/trainDock.ts drives the selection.
 import { battleText } from '../content/battle.ts'
 import { TRAIN_TEXT, trainName, trainText } from '../content/trains.ts'
+import { repairOffer } from './encounter.ts'
 import type { MenuRow } from './uiKit.ts'
 import type { TrainKind } from './trains.ts'
 
@@ -13,8 +14,8 @@ export interface TrainInfo {
   /** People aboard the train now. */
   aboard: number
 }
-/** Q376 slice 2: with the ship's hull (points now and when whole) the Repair row works: free, while the hull is damaged. */
-export interface TrainHull { now: number; max: number }
+/** Q376 slice 2: with the ship's hull (points now and when whole) the Repair row works while the hull is damaged: it costs coins (`coins` = the purse; src/sim/encounter.ts `repairOffer`). */
+export interface TrainHull { now: number; max: number; coins: number }
 
 const soon = (id: TrainRowId, label: string): TrainRow => ({ id, label, enabled: false, note: TRAIN_TEXT.noteSoon })
 
@@ -22,7 +23,7 @@ const soon = (id: TrainRowId, label: string): TrainRow => ({ id, label, enabled:
 export function trainRows(i: Pick<TrainInfo, 'kind'> & { hull?: TrainHull }): TrainRow[] {
   const T = TRAIN_TEXT
   const own = i.kind === 'passenger' ? [soon('talk', T.rowTalk), soon('passengers', T.rowPassengers), soon('trade', T.rowTrade)] : [soon('trade', T.rowTrade), soon('cargo', T.rowCargo), soon('talk', T.rowTalk)]
-  const repair: TrainRow = !i.hull ? soon('repair', T.rowRepair) : i.hull.now < i.hull.max ? { id: 'repair', label: T.rowRepair, enabled: true, note: battleText('repairNote', { n: i.hull.now, max: i.hull.max }) } : { id: 'repair', label: T.rowRepair, enabled: false, note: battleText('hullWhole') }
+  const repair: TrainRow = !i.hull ? soon('repair', T.rowRepair) : i.hull.now < i.hull.max ? { id: 'repair', label: T.rowRepair, ...repairOffer(i.hull.now, i.hull.max, i.hull.coins) } : { id: 'repair', label: T.rowRepair, enabled: false, note: battleText('hullWhole') }
   const rows = [...own, repair, soon('smuggle', T.rowSmuggle)]
   return [...rows, { id: 'undock', label: T.rowUndock, enabled: true }]
 }

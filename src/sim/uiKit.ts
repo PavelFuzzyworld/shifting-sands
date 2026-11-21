@@ -96,3 +96,27 @@ export function sliderPieces(r: Rect, f: number, src: { w: number; h: number } =
   const k = Math.max(0, Math.min(1, f))
   return { track: bar(r.x, r.x + r.w), fill: k > 0 ? bar(r.x, r.x + d + k * (r.w - d)) : [] }
 }
+
+/** Q527: the pack's SLIDER as in its sample: a track with round end caps (`r.h` tall), a filled part from the left end to the handle, and the pentagon HANDLE (24 x 32 source, drawn `HANDLE_K` x the track's height) whose centre runs from the left cap's centre (0) to the right cap's centre (1). A stepped slider (`steps` >= 2) also has a dot at every step between the caps (`on` = the handle has passed it). */
+export const HANDLE_K = 2.2
+export interface HandleSlider { track: SliceRect[]; fill: SliceRect[]; handle: Rect; dots: { x: number; y: number; d: number; on: boolean }[] }
+export function handleSliderParts(r: Rect, f: number, steps = 0, src: { w: number; h: number } = { w: 96, h: 16 }, cap = 16): HandleSlider {
+  const k = Math.max(0, Math.min(1, f)), d = r.h, travel = Math.max(0, r.w - d), hx = r.x + d / 2 + k * travel, cy = r.y + r.h / 2
+  const hh = r.h * HANDLE_K, hw = hh * 0.75
+  const bars = sliderPieces(r, 1, src, cap), fillBar = sliderPieces({ x: r.x, y: r.y, w: Math.max(d, hx + d / 2 - r.x), h: r.h }, 1, src, cap).track
+  const dots = steps >= 2 ? Array.from({ length: steps - 2 }, (_, j) => { const t = (j + 1) / (steps - 1); return { x: r.x + d / 2 + t * travel, y: cy, d, on: t <= k + 1e-9 } }) : []
+  return { track: bars.track, fill: fillBar, handle: { x: hx - hw / 2, y: cy - hh / 2, w: hw, h: hh }, dots }
+}
+/** Where along a slider track (0..1) the point x is: the handle's centre follows the pointer between the end caps' centres. */
+export function sliderFrac(r: Rect, x: number): number {
+  const d = r.h, travel = r.w - d
+  return travel <= 0 ? 0 : Math.max(0, Math.min(1, (x - r.x - d / 2) / travel))
+}
+/** The step (0..steps-1) nearest to a position along a slider, and the position of a step. */
+export const stepFromFrac = (f: number, steps: number): number => Math.max(0, Math.min(steps - 1, Math.round(Math.max(0, Math.min(1, f)) * (steps - 1))))
+export const fracOfStep = (i: number, steps: number): number => (steps <= 1 ? 0 : Math.max(0, Math.min(1, i / (steps - 1))))
+/** The area that grabs a slider: the track grown to the handle's width at each end and to the full height of its row (`rowTop`, `rowH`), so a finger or a mouse need not hit the thin track. */
+export function sliderGrab(r: Rect, rowTop: number, rowH: number): Rect {
+  const hw = r.h * HANDLE_K * 0.75
+  return { x: r.x - hw / 2, y: rowTop, w: r.w + hw, h: rowH }
+}

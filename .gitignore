@@ -14,3 +14,6 @@ PLAN.md
 
 # screen recordings Pavel drops in for review (never commit)
 *.mov
+
+# Screenshots are local only (Pavel 2026-11-20)
+screenshots/

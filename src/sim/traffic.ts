@@ -12,7 +12,7 @@ import { buried, nearby, type Collider, type ColliderHash } from './collision.ts
 import { HULLS, type Hull, type HullKind } from './hulls.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
-import { directionAt, isOpen, pointAt, type Leg, type Route } from './routes.ts'
+import { directionAt, isOpenBoat as isOpen, pointAt, type Leg, type Route } from './routes.ts' // (Q518: NPC boats also keep out of the pirate line's cut-off region)
 import { heightAt } from './terrain.ts'
 import { noteRelocation } from './relocations.ts'
 /** Dock slots a trade ship may use (Q338 phase 4, interim): only the gate dock (slot 0), whose lane is the routes' berth line. The side docks get traders when the routes have per-dock legs (phase 5); until then `dock` is always 0 and the slot logic below (from the old row of berths on one line) is inert. */

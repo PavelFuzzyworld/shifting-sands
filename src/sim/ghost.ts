@@ -7,7 +7,7 @@
 // (`banished`) and returns, somewhere else, with the next one. `ghostView` reads the state for the renderer (alpha: the night fade times the distance fade times the haunt's time fade in/out). Pure.
 import { dayMoments, daylightAt } from './daylight.ts'
 import { stream } from './rng.ts'
-import { isOpen } from './routes.ts'
+import { isOpenBoat as isOpen } from './routes.ts' // (Q518: NPC boats also keep out of the pirate line's cut-off region)
 import { placementAt } from './traffic.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'

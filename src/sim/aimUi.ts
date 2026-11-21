@@ -1,5 +1,5 @@
-// Q497, the targeting panel's selection, PURE (no engine, no DOM): which ship and part are aimed at (the pad walks the labels by screen position, src/sim/aimGrid.ts), which strip entry is chosen (Cannons, Brace, Patch, Hail, Yield: L1 / R1 or Q / E
-// step through them and SKIP greyed ones; Triangle cycles the cannons' ammunition), and the DO: FIRE / DO is a HOLD of Cross (Pavel 2026-11-20: a fill like the Interact hold; mouse / touch: hold the DO button), not a press. Yield keeps its
+// Q497, the targeting panel's selection, PURE (no engine, no DOM): which ship and part are aimed at (the pad walks the labels by screen position, src/sim/aimGrid.ts), which strip entry is chosen (Cannons, Brace, Patch, Hail, Yield: the D-pad / arrow keys step
+// through them and SKIP greyed ones; the left stick / W A S D walk the labels; L1 / R1 are unused; with Cannons in focus the D-pad / arrow keys left / right step the ammunition round and round), and the DO: FIRE / DO is a HOLD of Cross (Pavel 2026-11-20: a ring on the focused row fills like the Interact hold; mouse / touch: press and hold a row), not a press. Yield keeps its
 // "Give up the fight?" question (a press opens it; Left / Right choose, Cross does the highlighted one). Circle / Square close the panel. The caller runs the returned action through `act` (src/sim/fight.ts).
 import type { Part } from './battle.ts'
 import { canDo, foesOf, shipOf, targetShips, type Can, type Fight, type FightAction, type Poses, type ShipId } from './fight.ts'
@@ -26,13 +26,13 @@ export interface AimUi {
   out: { sel: 0 | 1; armed: boolean }
 }
 /** `fightOn` false = the panel is open on a pirate before any shot: Brace, Patch and Yield have nothing to do yet (refused with 'noFight'). */
-export interface AimCtx { f: Fight; poses: Poses; grid: readonly GridSlot[]; fightOn?: boolean; /** The strip's columns (1 on a desktop, 2 on touch: the D-pad then moves in all four directions). */ cols?: 1 | 2 }
+export interface AimCtx { f: Fight; poses: Poses; grid: readonly GridSlot[]; /** The player's coins (the Yield description says what a yield would cost). */ coins?: number; fightOn?: boolean; /** The strip's columns (1 on a desktop, 2 on touch: the D-pad then moves in all four directions). */ cols?: 1 | 2 }
 
-/** What the player pressed this frame (Pavel 2026-11-20): `target` = the left stick / W A S D (a screen direction over the target labels), `act` = the D-pad / arrow keys (the action strip: up / down step it, greyed entries skipped; left / right too on a two-column strip), `ammo` = Triangle, `select` = Cross just pressed, `hold` = Cross is down, `back` = Circle, `close` = Square / F. */
-export interface UiInput { target?: Dir; act?: Dir; ammo: boolean; select: boolean; hold: boolean; back: boolean; close: boolean }
-export const NO_INPUT: UiInput = { ammo: false, select: false, hold: false, back: false, close: false }
-/** What a click or tap hit. 'do' is the DO button (the caller feeds the pointer's holding it as `hold`). */
-export type AimPick = { kind: 'entry'; entry: EntryId } | { kind: 'label'; ship: ShipId; part: Part } | { kind: 'do' } | { kind: 'close' } | { kind: 'yes' } | { kind: 'no' }
+/** What the player pressed this frame (Pavel 2026-11-20): `target` = the left stick / W A S D (a screen direction over the target labels), `act` = the D-pad / arrow keys (the action strip: up / down step it, greyed entries skipped; left / right too on a two-column strip; on Cannons left / right change the ammunition), `select` = Cross just pressed, `hold` = Cross is down, `back` = Circle, `close` = Square / F. */
+export interface UiInput { target?: Dir; act?: Dir; select: boolean; hold: boolean; back: boolean; close: boolean }
+export const NO_INPUT: UiInput = { select: false, hold: false, back: false, close: false }
+/** What a click or tap hit. 'ammo' is one of the Cannons row's arrows (dir -1 = left). Holding a row is the caller's `hold` (it picks the row first). */
+export type AimPick = { kind: 'entry'; entry: EntryId } | { kind: 'label'; ship: ShipId; part: Part } | { kind: 'ammo'; dir: -1 | 1 } | { kind: 'close' } | { kind: 'yes' } | { kind: 'no' }
 /** What the caller has to do: nothing, run an action, close the panel, or say a chosen entry cannot be used now (a sound only: the reason is on its row). */
 export type UiResult = { kind: 'none' } | { kind: 'do'; action: FightAction } | { kind: 'close' } | { kind: 'refused'; entry: EntryId }
 const NONE: UiResult = { kind: 'none' }
@@ -64,10 +64,10 @@ function firstTarget(f: Fight, actor: ShipId, poses: Poses): ShipId | undefined 
   return [...pool].sort((a, b) => d(a.id) - d(b.id))[0]?.id
 }
 
-/** A fresh panel for `actor`: the nearest foe's hull aimed at, the first usable entry chosen (else Yield's neighbour: the first entry). */
-export function newAimUi(ctx: AimCtx, actor: ShipId = 'you:0'): AimUi {
+/** A fresh panel for `actor` (`ammo` = the ammunition the player chose last: it sticks from one opening to the next): the nearest foe's hull aimed at, the first usable entry chosen (else Yield's neighbour: the first entry). */
+export function newAimUi(ctx: AimCtx, actor: ShipId = 'you:0', ammo: Ammo = 'round'): AimUi {
   const ship = firstTarget(ctx.f, actor, ctx.poses) ?? actor
-  const ui: AimUi = { actor, target: { ship, part: 'hull' }, entry: 'cannons', ammo: 'round', confirm: false, ask: 1, hold: 0, latch: false, out: { sel: 0, armed: false } }
+  const ui: AimUi = { actor, target: { ship, part: 'hull' }, entry: 'cannons', ammo, confirm: false, ask: 1, hold: 0, latch: false, out: { sel: 0, armed: false } }
   const strip = stripOf(ctx.f, actor)
   ui.entry = strip.find((e) => e !== 'yield' && usable(ctx, ui, e)) ?? strip[0] ?? 'yield'
   return ui
@@ -84,7 +84,10 @@ export function normalizeUi(ui: AimUi, ctx: AimCtx): void {
   if (ui.confirm && ui.entry !== 'yield') ui.confirm = false
 }
 
-/** The entry the D-pad lands on: one column: up / previous, down / next (wrapping), greyed entries skipped; two columns: up / down move by a row, left / right by one cell, in that direction until a usable entry (no wrap); the same entry when none is. */
+/** The ammunition `dir` steps from `a`, round and round (left on the first goes to the last, right on the last to the first). */
+export const stepAmmo = (a: Ammo, dir: -1 | 1): Ammo => AMMOS[wrap(AMMOS.indexOf(a) + dir, AMMOS.length)]!
+
+/** The entry the D-pad lands on: one column: up / previous, down / next (wrapping), greyed entries skipped; two columns (Cannons, when on the strip, has a row of its own; the rest stand two by two): up / down move by a row, left / right by one cell, until a usable entry (no wrap); the same entry when none is. Left / right on Cannons are the ammunition's, not a move. */
 function stepEntry(ctx: AimCtx, ui: AimUi, dir: Dir): EntryId {
   const strip = stripOf(ctx.f, ui.actor), n = strip.length, i0 = strip.indexOf(ui.entry), cols = ctx.cols ?? 1
   if (cols === 1) {
@@ -93,10 +96,16 @@ function stepEntry(ctx: AimCtx, ui: AimUi, dir: Dir): EntryId {
     for (let k = 1; k <= n; k++) { const e = strip[wrap(i0 + d * k, n)]!; if (usable(ctx, ui, e)) return e }
     return ui.entry
   }
-  const step = dir === 'up' ? -2 : dir === 'down' ? 2 : dir === 'left' ? -1 : 1
-  for (let i = i0 + step; i >= 0 && i < n; i += step) {
-    if (dir === 'left' && i % 2 === 1) break // (the row's left end)
-    if (dir === 'right' && i % 2 === 0) break
+  const off = strip[0] === 'cannons' ? 1 : 0
+  const row = (i: number): number => (i < off ? i : off + ((i - off) >> 1)), col = (i: number): number => (i < off ? 0 : (i - off) & 1)
+  const at = (r: number, c: number): number => (r < off ? r : off + (r - off) * 2 + c)
+  if (i0 < off && (dir === 'left' || dir === 'right')) return ui.entry
+  const c = col(i0)
+  if (dir === 'left' || dir === 'right') { const i = at(row(i0), dir === 'left' ? 0 : 1); return i !== i0 && i < n && usable(ctx, ui, strip[i]!) ? strip[i]! : ui.entry }
+  const d = dir === 'down' ? 1 : -1
+  for (let r = row(i0) + d; r >= 0; r += d) {
+    const i = at(r, c)
+    if (i >= n) break
     if (usable(ctx, ui, strip[i]!)) return strip[i]!
   }
   return ui.entry
@@ -123,8 +132,8 @@ export function stepUi(ui: AimUi, ctx: AimCtx, inp: UiInput, dt: number): UiResu
     return NONE
   }
   if (inp.back || inp.close) { idle(ui); ui.latch = inp.hold; return { kind: 'close' } }
-  if (inp.act) ui.entry = stepEntry(ctx, ui, inp.act)
-  if (inp.ammo) ui.ammo = AMMOS[(AMMOS.indexOf(ui.ammo) + 1) % AMMOS.length]!
+  if ((inp.act === 'left' || inp.act === 'right') && ui.entry === 'cannons') ui.ammo = stepAmmo(ui.ammo, inp.act === 'left' ? -1 : 1)
+  else if (inp.act) ui.entry = stepEntry(ctx, ui, inp.act)
   if (inp.target && needsTarget(ui.entry)) ui.target = neighbour(ctx.grid, ui.target, inp.target, goneSlot(ctx))
   if (!inp.hold) { idle(ui); ui.latch = false; return NONE }
   if (ui.latch) return NONE
@@ -136,17 +145,17 @@ export function stepUi(ui: AimUi, ctx: AimCtx, inp: UiInput, dt: number): UiResu
   return NONE
 }
 
-/** A click or a tap: a strip entry chooses it (the chosen Cannons again: the other ammunition; a greyed one is refused and not chosen; Yield opens its question), a label aims there (and picks Cannons when the chosen entry takes no target and Cannons can be used), Yes / No answer the question, X closes. The DO button is the caller's hold. */
+/** A click or a tap: a strip entry chooses it (a greyed one is refused and not chosen; Yield opens its question), an ammunition arrow steps the ammunition (and chooses Cannons when it can be used), a label aims there (and picks Cannons when the chosen entry takes no target and Cannons can be used), Yes / No answer the question, X closes. Holding a row is the caller's `hold` (it picks the row first). */
 export function pickUi(ui: AimUi, ctx: AimCtx, pick: AimPick): UiResult {
   normalizeUi(ui, ctx)
   if (pick.kind === 'close') return { kind: 'close' }
   if (pick.kind === 'yes') { if (!ui.confirm) return NONE; disarm(ui); return { kind: 'do', action: { ship: ui.actor, kind: 'yield' } } }
   if (pick.kind === 'no') { disarm(ui); return NONE }
-  if (ui.confirm || pick.kind === 'do') return NONE
+  if (ui.confirm) return NONE
+  if (pick.kind === 'ammo') { ui.ammo = stepAmmo(ui.ammo, pick.dir); if (stripOf(ctx.f, ui.actor).includes('cannons') && usable(ctx, ui, 'cannons')) { ui.entry = 'cannons'; idle(ui) } return NONE }
   if (pick.kind === 'entry') {
     if (pick.entry === 'yield') { if (!usable(ctx, ui, 'yield')) return { kind: 'refused', entry: 'yield' }; ui.entry = 'yield'; ui.confirm = true; ui.ask = 1; return NONE }
     if (!usable(ctx, ui, pick.entry)) return { kind: 'refused', entry: pick.entry }
-    if (pick.entry === 'cannons' && ui.entry === 'cannons') ui.ammo = AMMOS[(AMMOS.indexOf(ui.ammo) + 1) % AMMOS.length]! // (a second tap / click on the chosen Cannons switches the ammunition: Triangle's job on touch and mouse)
     ui.entry = pick.entry; idle(ui)
     return NONE
   }

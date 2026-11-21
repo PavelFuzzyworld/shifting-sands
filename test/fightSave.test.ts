@@ -1,7 +1,7 @@
 // Q497: the saved fight and the settlement of a finished fight (src/sim/fightSave.ts).
 import { describe, expect, it } from 'vitest'
 import { act, newDuel, newFight, pirateShip, playerShip, shipOf, stepFight, type Fight, type Poses } from '../src/sim/fight.ts'
-import { decodeSaved, encodeSaved, endingOfFight, fightKey, hullsAfter, settleAll, type SavedFight } from '../src/sim/fightSave.ts'
+import { decodeSaved, encodeSaved, endingOfFight, fightKey, hullsAfter, LOSS_PENDING, lossKey, lossPendingOf, lossReplays, settleAll, type SavedFight } from '../src/sim/fightSave.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const P: Poses = { 'you:0': { x: 0, z: 0, heading: 0 }, 'pir:0': { x: 30, z: 0, heading: 0 }, 'pir:1': { x: -30, z: 0, heading: 0 } }
@@ -10,6 +10,17 @@ const over = (f: Fight, winner: string | null, how: 'sunk' | 'yielded' | 'drawn'
 
 describe('the save', () => {
   it('the key is battle:v2:seed<N>', () => { expect(fightKey(7)).toBe('shifting-sands:battle:v2:seed7') })
+  it('Q518: the pending-loss marker (a loss with no fight behind it, so a reload during the black scene meets it again) has its own key per seed and reads only its own value', () => {
+    expect(lossKey(7)).toBe('shifting-sands:loss:v1:seed7'); expect(lossKey(7)).not.toBe(lossKey(8))
+    expect(lossPendingOf(LOSS_PENDING)).toBe(true)
+    for (const v of [null, undefined, '', '0', 'true']) expect(lossPendingOf(v)).toBe(false)
+  })
+  it('review: a saved loss marker replays only in free sailing with no saved fight; anything else is stale', () => {
+    expect(lossReplays(true, false, false)).toBe(true)
+    expect(lossReplays(true, true, false)).toBe(false) // (a test scene)
+    expect(lossReplays(true, false, true)).toBe(false) // (a saved fight is resumed, and its own loss follows)
+    expect(lossReplays(false, false, false)).toBe(false)
+  })
   it('round-trips the fight with every ship\'s pose, speed and yaw rate (to 0.01)', () => {
     const f = newDuel(3, 'pirateMedium'); act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'chain', target: 'pir:0', part: 'sails' }, P)
     const text = encodeSaved(saved(f)), back = decodeSaved(text, 1000)!

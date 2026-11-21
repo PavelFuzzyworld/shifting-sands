@@ -4,6 +4,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 mkdirSync('screenshots/logos', { recursive: true })
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
@@ -32,7 +33,7 @@ const open = async (query, viewport = { width: 1280, height: 720 }) => {
   for (const [label, yaw] of [['skiff-a', 0.3], ['skiff-b', 1.9], ['skiff-c', 3.4], ['skiff-d', 5.0]]) {
     await page.evaluate(([b, y]) => { window.__spike.focus(b.x, b.y + 3, b.z); window.__spike.view(y, 0.15, 9) }, [boat, yaw])
     await page.waitForTimeout(2000)
-    await page.screenshot({ path: `screenshots/logos/${label}.png` })
+    await page.screenshot({ path: shotPath(`screenshots/logos/${label}.png`) })
   }
   await page.context().close()
 }
@@ -45,14 +46,14 @@ if (process.env.ONLY_SKIFF) { await browser.close(); await server.close(); proce
   await page.waitForTimeout(3000)
   console.log('docked', await page.evaluate(() => window.__spike.dockedNow(0, 0)))
   await page.waitForTimeout(1500)
-  await page.screenshot({ path: 'screenshots/logos/menu.png' })
+  await page.screenshot({ path: shotPath('screenshots/logos/menu.png') })
   await page.evaluate(() => window.__spike.dockRow('logo'))
   await page.waitForTimeout(800)
-  await page.screenshot({ path: 'screenshots/logos/logo-screen.png' })
+  await page.screenshot({ path: shotPath('screenshots/logos/logo-screen.png') })
   const before = await page.evaluate(() => window.__spike.logos())
   await page.evaluate(() => { window.__spike.dockRow('logoIcon'); window.__spike.dockRow('logoIcon'); window.__spike.dockRow('logoColour') })
   await page.waitForTimeout(800)
-  await page.screenshot({ path: 'screenshots/logos/logo-stepped.png' })
+  await page.screenshot({ path: shotPath('screenshots/logos/logo-stepped.png') })
   const after = await page.evaluate(() => window.__spike.logos())
   console.log('logos', JSON.stringify(before), '->', JSON.stringify(after.player))
   await page.context().close()
@@ -65,7 +66,7 @@ if (process.env.ONLY_SKIFF) { await browser.close(); await server.close(); proce
   await page.evaluate(() => window.__spike.dockedNow(0, 0))
   await page.evaluate(() => window.__spike.dockRow('logo'))
   await page.waitForTimeout(1200)
-  await page.screenshot({ path: 'screenshots/logos/logo-screen-touch.png' })
+  await page.screenshot({ path: shotPath('screenshots/logos/logo-screen-touch.png') })
   await page.context().close()
 }
 
@@ -75,7 +76,7 @@ if (process.env.ONLY_SKIFF) { await browser.close(); await server.close(); proce
   await page.waitForTimeout(3000)
   await page.evaluate(() => { window.__spike.exploreAll(4000); window.__spike.showMap(true) })
   await page.waitForTimeout(1500)
-  await page.screenshot({ path: 'screenshots/logos/map.png' })
+  await page.screenshot({ path: shotPath('screenshots/logos/map.png') })
   await page.context().close()
 }
 

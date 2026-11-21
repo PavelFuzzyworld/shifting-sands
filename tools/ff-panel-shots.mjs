@@ -2,6 +2,7 @@
 // Needs Playwright's Firefox: npx playwright install firefox
 import { createServer } from 'vite'
 import { chromium, firefox } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5211, host: '127.0.0.1', strictPort: true }, logLevel: 'error' })
 await server.listen()
@@ -16,7 +17,7 @@ for (const dpr of [1.25, 2]) for (const which of ['menu', 'sound', 'book', 'map'
   const page = await ctx.newPage()
   page.on('pageerror', (e) => console.log('pageerror', e.message)); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console', m.text()) })
   await page.goto(which === 'title' ? url.replace('&notitle', '&title') : which === 'talk' || which === 'dial' ? talkUrl : url)
-  try { await page.waitForFunction(() => window.__spike, null, { timeout: 60000 }) } catch { await page.screenshot({ path: `screenshots/firefox-stuck.png` }); console.log('stuck', await page.evaluate(() => { const c = document.createElement('canvas'); return { gl2: !!c.getContext('webgl2'), title: document.title, body: document.body.innerText.slice(0, 300) } })); process.exit(1) }
+  try { await page.waitForFunction(() => window.__spike, null, { timeout: 60000 }) } catch { await page.screenshot({ path: shotPath(`screenshots/firefox-stuck.png`) }); console.log('stuck', await page.evaluate(() => { const c = document.createElement('canvas'); return { gl2: !!c.getContext('webgl2'), title: document.title, body: document.body.innerText.slice(0, 300) } })); process.exit(1) }
   await page.waitForTimeout(4000)
   const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await page.keyboard.press(k); await page.waitForTimeout(700) } }
   if (which === 'menu') await key('Escape')
@@ -25,7 +26,7 @@ for (const dpr of [1.25, 2]) for (const which of ['menu', 'sound', 'book', 'map'
   else if (which === 'map') await key('KeyM')
   else if (which === 'dial') { await page.waitForTimeout(3000); await key('Backspace'); await key('Enter', 12) } // (through the intro conversation to the village dial)
   await page.waitForTimeout(2500)
-  await page.screenshot({ path: `screenshots/${name}-${which}-dpr${dpr}.png` })
+  await page.screenshot({ path: shotPath(`screenshots/${name}-${which}-dpr${dpr}.png`) })
   await ctx.close()
 }
 await browser.close()

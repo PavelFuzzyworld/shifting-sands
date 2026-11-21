@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EVENT_LOG_MAX, decodeEventLog, encodeEventLog, eventLine, eventPage, eventRows, eventStatus, logEvent, type LogEvent } from '../src/sim/eventLog.ts'
+import { EVENT_LOG_MAX, decodeEventLog, encodeEventLog, eventLine, eventPage, eventRows, eventStatus, logEvent, openAfterAdd, type LogEvent } from '../src/sim/eventLog.ts'
 import { EVENT_TEXT } from '../src/content/events.ts'
 
 const names = ['Home', 'Sandhaven', 'Dry Wells']
@@ -68,5 +68,23 @@ describe('the scatter entries (Q395)', () => {
     expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)
     expect(eventLine(log[0]!, ['A', 'Dry Wells', 'C'])).toBe('Scattered: 2 picked up, 3 lost')
     expect(eventLine(log[1]!, ['A', 'B', 'Dry Wells'])).toBe('Crew back aboard at Dry Wells')
+  })
+})
+
+describe('the open News group follows its entry when the log is full (review 2026-11-20)', () => {
+  it('below the cap the index stays; at the cap each new entry shifts it down by one, and the dropped entry closes', () => {
+    expect(openAfterAdd(5, 10)).toBe(5)
+    expect(openAfterAdd(undefined, EVENT_LOG_MAX)).toBeUndefined()
+    expect(openAfterAdd(5, EVENT_LOG_MAX - 1)).toBe(5) // (299 + 1 = 300: nothing dropped)
+    expect(openAfterAdd(5, EVENT_LOG_MAX)).toBe(4)
+    expect(openAfterAdd(0, EVENT_LOG_MAX)).toBeUndefined()
+  })
+  it('opening the same fight group after the log has rolled still names the same entry', () => {
+    let log: LogEvent[] = []
+    for (let i = 0; i < EVENT_LOG_MAX; i++) log = logEvent(log, { kind: i === 100 ? 'fight' : 'found', v: i, n: 0 } as unknown as LogEvent)
+    let open: number | undefined = 100
+    const v0 = log[open]!.v
+    for (let k = 0; k < 7; k++) { open = openAfterAdd(open, log.length); log = logEvent(log, { kind: 'found', v: 999 } as unknown as LogEvent) }
+    expect(log[open!]!.v).toBe(v0)
   })
 })

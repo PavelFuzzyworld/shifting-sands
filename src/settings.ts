@@ -5,6 +5,7 @@ import { DEFAULT_LEGEND_SETTING, parseLegendSetting, type LegendSetting } from '
 import { DEFAULT_MINIMAP_MODE, parseMinimapMode, type MinimapMode } from './sim/minimapView.ts'
 import { DEFAULT_AO_MODE, parseAoMode, type AoMode } from './sim/ambientOcclusion.ts'
 import { DEFAULT_QUALITY_MODE, parseQualityMode, type QualityMode } from './sim/quality.ts'
+import { AMMOS, type Ammo } from './sim/weapons.ts'
 import { DEFAULT_LANTERN_MODE, parseLanternMode, type LanternMode } from './sim/shipLanterns.ts'
 
 export interface Settings {
@@ -38,11 +39,13 @@ export interface Settings {
   musicOff: string[]
   /** The map screen's legend (Q299): hidden, the marks page or the ground colours page. 'auto' (no choice yet, the default, also for old saved data and junk) shows nothing on a touch device and the marks page elsewhere (src/sim/mapLegend.ts resolveLegend). */
   mapLegend: LegendSetting
+  /** The cannons' ammunition chosen last in the targeting panel (Pavel 2026-11-20): the panel opens with it, also after a reload. Anything not in AMMOS (old data, junk) gives 'round'. */
+  cannonAmmo: Ammo
 }
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -61,6 +64,9 @@ export function clampMusicVolume(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_SETTINGS.musicVolume
   return clampVolume(v)
 }
+
+/** A saved ammunition: one of AMMOS, else 'round'. */
+export const parseAmmo = (v: unknown): Ammo => (AMMOS as readonly unknown[]).includes(v) ? (v as Ammo) : 'round'
 
 /** `aoV2` marks settings saved after ambient occlusion became off by default (2026-11-14): an older save's stored AO value was never a choice (the whole object is written), so it is reset once to the new default. */
 export const encodeSettings = (s: Settings): string => JSON.stringify({ ...s, aoV2: true })
@@ -87,6 +93,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if ('minimap' in r) out.minimap = parseMinimapMode(r.minimap)
   if ('ambientOcclusion' in r && r.aoV2 === true) out.ambientOcclusion = parseAoMode(r.ambientOcclusion) // (a save without the aoV2 mark keeps the new default 'off')
   if ('mapLegend' in r) out.mapLegend = parseLegendSetting(r.mapLegend)
+  if ('cannonAmmo' in r) out.cannonAmmo = parseAmmo(r.cannonAmmo)
   if ('quality' in r) out.quality = parseQualityMode(r.quality)
   if ('shipLanterns' in r) out.shipLanterns = parseLanternMode(r.shipLanterns)
   return out

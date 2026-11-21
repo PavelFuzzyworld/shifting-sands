@@ -1,12 +1,15 @@
-// Q492 (Pavel, 2026-11-20): the lumber toast says the gain first and the new count at the end, never "n of cap".
+// Pavel 2026-11-20: a felled tree with no room aboard says so (src/content/timber.ts timberLeft).
 import { describe, expect, it } from 'vitest'
-import { timberGot } from '../src/content/timber.ts'
+import { timberGot, timberLeft } from '../src/content/timber.ts'
 
-describe('lumber toast (Q492)', () => {
-  it('reads "+gain lumber (count)", with "hold full" only when the hold is full', () => {
-    expect(timberGot(1, 3, 4)).toBe('+1 lumber (3)')
-    expect(timberGot(1, 4, 4)).toBe('+1 lumber (4, hold full)')
-    expect(timberGot(2, 2, 6)).toBe('+2 lumber (2)')
-    expect(timberGot(1, 3, 4)).not.toMatch(/ of /)
+describe('the hold-full toast for felled trees', () => {
+  it('one tree and several trees', () => {
+    expect(timberLeft(1)).toMatch(/no room aboard/); expect(timberLeft(1)).toMatch(/log stays/)
+    expect(timberLeft(3)).toMatch(/^3 trees felled/)
+  })
+  it('Q492: what a pickup says: the gain and the hold, "hold full" at the cap, never " of "', () => {
+    expect(timberGot(1, 3, 6)).toBe('+1 lumber (3)')
+    expect(timberGot(2, 6, 6)).toMatch(/hold full/)
+    for (const t of [timberGot(1, 3, 6), timberGot(2, 6, 6)]) expect(t).not.toContain(' of ')
   })
 })

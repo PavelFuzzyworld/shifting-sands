@@ -49,17 +49,19 @@ export const SPRITES: Record<string, UiSprite> = {
   // Kenney UI Pack theme (flat, rounded)
   'kit.panel': kit('extra-input_rectangle', 192, 64, { slice: [16, 16, 16, 16] }),
   'kit.inset': kit('extra-input_rectangle', 192, 64, { slice: [16, 16, 16, 16] }),
-  'kit.row': kit('blue-button_rectangle_depth_flat', 192, 64, { slice: [16, 16, 16, 20] }),
+  'kit.row': kit('yellow-button_rectangle_depth_flat', 192, 64, { slice: [16, 16, 16, 20] }),
   'kit.rowFocus': kit('yellow-button_rectangle_depth_flat', 192, 64, { slice: [16, 16, 16, 20] }),
   'kit.rowPressed': kit('red-button_rectangle_depth_flat', 192, 64, { slice: [16, 16, 16, 20] }),
   'kit.rowOff': kit('grey-button_square_depth_flat', 64, 64, { slice: [16, 16, 16, 20] }),
   'kit.arrowW': kit('grey-arrow_basic_w_small', 24, 24),
   'kit.arrowE': kit('grey-arrow_basic_e_small', 24, 24),
-  'kit.checkOn': kit('grey-check_square_grey_checkmark', 32, 32),
+  'kit.checkOn': kit('yellow-check_square_color_checkmark', 32, 32),
   'kit.checkOff': kit('grey-check_square_grey', 32, 32),
   'kit.slider': kit('grey-slide_horizontal_grey', 96, 16, { three: [8, 8] }),
-  'kit.sliderFill': kit('blue-slide_horizontal_color', 96, 16, { three: [8, 8] }),
-  'kit.handle': kit('blue-slide_hangle', 24, 32),
+  'kit.sliderFill': kit('yellow-slide_horizontal_color', 96, 16, { three: [8, 8] }),
+  'kit.handle': kit('yellow-slide_hangle', 24, 32), // the pentagon handle (Q527)
+  'kit.dot': kit('grey-slide_horizontal_grey_section', 16, 16), // a stepped slider's steps ahead of the handle, and those it has passed
+  'kit.dotOn': kit('yellow-slide_horizontal_color_section', 16, 16),
   'kit.divider': kit('extra-divider', 64, 4),
   // Q412: the coin icon (Kenney New Platformer Pack hud_coin, CC0), drawn in text in place of the word "coins" (src/ui/kit.ts drawUiText)
   'icon.coin': { path: 'ui-icons/coin.png', w: 64, h: 64 },

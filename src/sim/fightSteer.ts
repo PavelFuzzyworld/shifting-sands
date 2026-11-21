@@ -1,4 +1,4 @@
-// Q497, the pirates' side of a real-time fight, PURE helper functions on the pirate state (src/sim/pirates.ts wires them into its stepping in batch 2): where a fighting pirate aims its bow (`fightAim`: bring the ready battery's beam to bear on the target
+// Q497, the pirates' side of a real-time fight, PURE helper functions on the pirate state (src/sim/pirates.ts steps the engaged pirate with them): where a fighting pirate aims its bow (`fightAim`: bring its beam to bear on the target
 // at a fighting range, back away when too close, close in when too far), which stalkers start a fight (`fightTrigger`) and which pirate Square can aim at (`aimTarget`). The shots themselves are decided in src/sim/fight.ts (`sideChoice`).
 import { forward } from './axes.ts'
 import { wrapAngle, type Pose2 } from './fightGeometry.ts'
@@ -24,10 +24,10 @@ export function fightAim(p: Pose2, target: { x: number; z: number; vx?: number; 
   return { ax: p.x + fx * LEAD, az: p.z + fz * LEAD, cap }
 }
 
-/** The pirates that start a fight now: stalkers in sight within `TUNING.pirates.fightTrigger` m that are not on hold, nearest first. */
+/** The pirates that start a fight now: stalkers in sight (a LINE ship's hunt needs none: Q518) within `TUNING.pirates.fightTrigger` m that are not on hold, nearest first. */
 export function fightTrigger(st: Pirates, player: { x: number; z: number }): Pirate[] {
   return st.ships
-    .filter((p) => p.state === 'stalk' && p.hold <= 0 && inSight(p) && Math.hypot(p.x - player.x, p.z - player.z) <= TUNING.pirates.fightTrigger)
+    .filter((p) => p.state === 'stalk' && p.hold <= 0 && (inSight(p) || !!p.leg) && Math.hypot(p.x - player.x, p.z - player.z) <= TUNING.pirates.fightTrigger)
     .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))
 }
 /** The pirate Square aims at: the nearest in sight within `range` m (default `TUNING.battle.aimRange`) that is patrolling, stalking or already fighting (never one that fled or is a wreck, Q398). */

@@ -1,6 +1,8 @@
-// The world side of a fight, pure (Q376 slice 2, kept by Q497): the player's hull health (a persistent stat, repaired free at a dock), where the player wakes after a loss (`wakeVillage`, `wakeSlot`) and the black fade of a loss
+// The world side of a fight, pure (Q376 slice 2, kept by Q497): the player's hull health (a persistent stat, repaired at a dock for coins since Pavel 2026-11-20: `repairOffer`; a loss destroys the ship instead), where the player wakes after a loss (`wakeVillage`, `wakeSlot`) and the black fade of a loss
 // or a sleep. What a finished fight does (the pirate's fate, the timber, the save) is src/sim/fightSave.ts; the fight itself src/sim/fight.ts. Words are in src/content/battle.ts.
 import { TUNING } from './tuning.ts'
+import { repairText } from '../content/battle.ts'
+import { repairQuote } from './purse.ts'
 import { isShipTier, tierOf, type Vessel } from './vessel.ts'
 
 // ---------- the player's hull ----------
@@ -12,6 +14,13 @@ export const clampHull = (h: number | undefined, vessel: Vessel = 'ship'): numbe
 /** Is the hull damaged? */
 export const needsRepair = (h: number, vessel: Vessel = 'ship'): boolean => h < hullMax(vessel)
 
+/** The Repair row's offer at a dock (Pavel 2026-11-20: "repairing the hull at a village should cost money"; TUNING.money.repairPoint, a placeholder number): the hull is `now` of `max`, the purse holds `coins`. Enabled when the coins pay for at least one point; the note says the price (all of it, or the part the coins cover), or why not (the greyed reason). */
+export function repairOffer(now: number, max: number, coins: number): { enabled: boolean; note: string } {
+  const per = TUNING.money.repairPoint, q = repairQuote(now, max, coins, per)
+  if (q.points === 0) return { enabled: false, note: repairText('poor', { per }) }
+  return { enabled: true, note: q.full ? repairText('price', { n: now, max, cost: q.cost }) : repairText('partPrice', { pts: q.points, gap: max - now, cost: q.cost }) }
+}
+
 // ---------- the ends ----------
 
 export type Choice = 'take' | 'letgo'
@@ -20,6 +29,11 @@ export function wakeVillage(found: readonly number[], docks: (vi: number) => num
   for (let i = found.length - 1; i >= 0; i--) if (docks(found[i]!) > 0) return found[i]!
   return 0
 }
+
+/** Pavel 2026-11-20: a lost fight acts like a restart for the PLAYER: you wake at the first village (village 0, where the game starts) in a sailboat, your ship destroyed and your hired hands gone home; coins and the world's progress are kept (no permadeath). `docks(vi)` = how many docks a village has built: when the first village has none yet, the last found village with a dock (`wakeVillage`). */
+export const lossWakeVillage = (found: readonly number[], docks: (vi: number) => number): number => (docks(0) > 0 ? 0 : wakeVillage(found, docks))
+/** The vessel the player wakes in after a loss. */
+export const LOSS_VESSEL = 'sailboat' as const
 
 /** The dock slot the player wakes at: the first built slot no trade ship claims, else the first one (`slots` = the village's built dock slots, `claimed` = berthClaims). */
 export const wakeSlot = (slots: readonly number[], claimed: ReadonlySet<number>): number => slots.find((s) => !claimed.has(s)) ?? slots[0] ?? 0

@@ -1,5 +1,5 @@
-// Q497, the weapons and equipment of a fight, PURE data (no engine, no DOM). One strip entry per weapon (Pavel 2026-11-20): `cannons` (round / chain shot by Triangle, infinite ammo); the cannon battery of each side keeps ONE reload timer
-// shared by both ammunitions. Brace, Patch, Hail and Yield are entries too (equipment with cooldowns, kept per ship in src/sim/fight.ts). The numbers are TUNING.battle (cannon, chain, aspect, cool); a getter builds the table so tests and the
+// Q497, the weapons and equipment of a fight, PURE data (no engine, no DOM). One strip entry per weapon (Pavel 2026-11-20): `cannons` (round / chain shot, changed with D-pad left / right or the arrows on the Cannons row; infinite ammo); the cannons keep ONE reload timer
+// (one action, either side: no port / starboard) shared by both ammunitions. Brace, Patch, Hail and Yield are entries too (equipment with cooldowns, kept per ship in src/sim/fight.ts). The numbers are TUNING.battle (cannon, chain, aspect, cool); a getter builds the table so tests and the
 // tuning panel can change them. Which of a ship's gun rows face which side comes from the hull table (pirates) or the player's tier (src/sim/hulls.ts playerGuns).
 import type { BattleTextId } from '../content/battle.ts'
 import type { Part } from './battle.ts'

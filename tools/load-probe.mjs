@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const out = process.argv[2] ?? 'screenshots/loading'
 mkdirSync(out, { recursive: true })
@@ -18,7 +19,7 @@ const shots = []
 while (!(await page.evaluate(() => !!window.__spike?.loadMarks)) || shots.length < 1) {
   const ms = Date.now() - t0
   if (ms > 60000) break
-  if (ms > 800 && (!shots.length || ms - shots[shots.length - 1] > 1500)) { await page.screenshot({ path: `${out}/load-${String(ms).padStart(5, '0')}.png` }); shots.push(ms) }
+  if (ms > 800 && (!shots.length || ms - shots[shots.length - 1] > 1500)) { await page.screenshot({ path: shotPath(`${out}/load-${String(ms).padStart(5, '0')}.png`) }); shots.push(ms) }
   await page.waitForTimeout(100)
 }
 console.log('game ready after', Date.now() - t0, 'ms; shots at', shots.join(', '))

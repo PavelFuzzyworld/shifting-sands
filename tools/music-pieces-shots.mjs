@@ -2,6 +2,7 @@
 // Run: CHROME_PATH=<headless chrome> node tools/music-pieces-shots.mjs
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5198 }, logLevel: 'error' })
 await server.listen()
@@ -19,16 +20,16 @@ for (const [label, viewport, query] of [...(process.env.SKIP_DESKTOP ? [] : [['d
   await page.waitForTimeout(400)
   await page.evaluate(() => window.__spike.setTab(1))
   await page.waitForTimeout(300)
-  await page.screenshot({ timeout: 180000, path: `screenshots/music-pieces-${label}-music-on.png` })
+  await page.screenshot({ timeout: 180000, path: shotPath(`screenshots/music-pieces-${label}-music-on.png`) })
   for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(80) } // Music -> All pieces -> piece 1 (Reverie)
   await page.keyboard.press('Enter') // Reverie off
   await page.waitForTimeout(300)
-  await page.screenshot({ timeout: 180000, path: `screenshots/music-pieces-${label}-one-off.png` })
+  await page.screenshot({ timeout: 180000, path: shotPath(`screenshots/music-pieces-${label}-one-off.png`) })
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter') // Select all (one off) -> all on
   await page.waitForTimeout(100)
   await page.keyboard.press('Enter') // Deselect all
   await page.waitForTimeout(300)
-  await page.screenshot({ timeout: 180000, path: `screenshots/music-pieces-${label}-all-off.png` })
+  await page.screenshot({ timeout: 180000, path: shotPath(`screenshots/music-pieces-${label}-all-off.png`) })
   await page.close()
 }
 console.log('errors', errors.length, errors.slice(0, 5))

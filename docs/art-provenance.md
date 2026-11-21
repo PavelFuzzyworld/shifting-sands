@@ -293,20 +293,21 @@ Source: `kenney_ui-pack-rpg-expansion/PNG/`, copied to `public/assets/ui-rpg/`. 
 
 ## Kenney UI Pack (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-ui-pack.txt`.
-Source: `kenney_ui-pack/PNG/<Colour>/Default/`, each copied as `ui-kit/<colour>-<name>.png` (the second menu theme, Q296). (Its font Kenney Future was the menu font until 2026-11-16; it has capitals only and is no longer shipped.) Files used (13):
+Source: `kenney_ui-pack/PNG/<Colour>/Default/`, each copied as `ui-kit/<colour>-<name>.png` (the second menu theme, Q296). (Its font Kenney Future was the menu font until 2026-11-16; it has capitals only and is no longer shipped.) Files used (14):
 
 - Grey/button_square_depth_flat.png
-- Blue/button_rectangle_depth_flat.png
 - Extra/input_rectangle.png
 - Yellow/button_rectangle_depth_flat.png
 - Red/button_rectangle_depth_flat.png
 - Grey/arrow_basic_w_small.png
 - Grey/arrow_basic_e_small.png
-- Grey/check_square_grey_checkmark.png
+- Yellow/check_square_color_checkmark.png
 - Grey/check_square_grey.png
 - Grey/slide_horizontal_grey.png
-- Blue/slide_horizontal_color.png
-- Blue/slide_hangle.png
+- Yellow/slide_horizontal_color.png
+- Yellow/slide_hangle.png
+- Grey/slide_horizontal_grey_section.png
+- Yellow/slide_horizontal_color_section.png
 - Extra/divider.png
 
 Menu sounds, from `kenney_ui-pack/Sounds/` into `public/assets/sounds/` (played by `src/audio/uiSounds.ts` / `engine.ts`):
@@ -332,8 +333,11 @@ The UI's picture icons (Q433, `src/ui/icons.ts`: map, minimap and legend marks, 
 Created/distributed by Kenney (www.kenney.nl). Licenses: `public/assets/licenses/kenney-crosshair-pack.txt`, `public/assets/licenses/kenney-space-shooter-remastered.txt`.
 Copied to `public/assets/ui-icons/` (Q433, `src/ui/icons.ts`): from `kenney_crosshair-pack/PNG/White Retina/`: crosshair036 (the world map's cursor); from `kenney_space-shooter-remastered/PNG/Power-ups/`: bolt_gold (a battle Action).
 
+## Kenney Cursor Pack 1.1 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-cursor-pack.txt`. Copied to `public/assets/ui-icons/` (`src/ui/icons.ts`): from `kenney_cursor-pack/PNG/Basic/Double/`: steps (the speed bar's thumb, Pavel 2026-11-20).
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
-License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (87), in `public/assets/ui/`:
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (88), in `public/assets/ui/`:
 
 - playstation_trigger_l1.png
 - playstation_trigger_l2.png
@@ -400,6 +404,7 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 - keyboard_period.png
 - keyboard_p.png
 - keyboard_e.png
+- keyboard_f.png
 - keyboard_q.png
 - keyboard_escape.png
 - keyboard_backspace.png

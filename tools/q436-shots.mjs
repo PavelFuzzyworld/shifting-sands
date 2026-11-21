@@ -3,6 +3,7 @@
 // around the cut, so a jump would show as a slow glide in the numbers. -> screenshots/q436-*.png. Run: CHROME_PATH=<headless chrome> node tools/q436-shots.mjs
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
 await server.listen()
@@ -17,7 +18,7 @@ await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
 await page.evaluate(() => window.__spike.advance(1))
 await page.waitForTimeout(1000)
 const d = () => page.evaluate(() => { const x = window.__spike.dock(); return { phase: x.phase, cam: Object.fromEntries(Object.entries(x.cam).map(([k, v]) => [k, +v.toFixed(2)])), sim: { x: +x.sim.x.toFixed(1), z: +x.sim.z.toFixed(1) } } })
-const shot = async (name) => { console.log(name, JSON.stringify(await d())); await page.screenshot({ path: `screenshots/q436-${name}.png` }) }
+const shot = async (name) => { console.log(name, JSON.stringify(await d())); await page.screenshot({ path: shotPath(`screenshots/q436-${name}.png`) }) }
 
 // 1) docking: the opening shot, then the closing one after the cut
 console.log('dockNow', await page.evaluate(() => window.__spike.dockNow()))

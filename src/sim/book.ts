@@ -39,8 +39,8 @@ export interface BookInfo {
   apart?: readonly { name: string; village?: string }[]
   /** Q405: the coins in the purse and the ledger of what came in, the newest last (src/sim/purse.ts; `village` = the village's name, if the entry has one). */
   coins?: number
-  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'robbed'; gross: number; kept: number; village?: string }[]
-  /** The sand ship's hull points now and when whole (Q376 slice 2: hit in fights, repaired free at any dock). */
+  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'robbed' | 'repair'; gross: number; kept: number; village?: string }[]
+  /** The sand ship's hull points now and when whole (Q376 slice 2: hit in fights, repaired at a dock for coins). */
   hull?: { now: number; max: number }
 }
 
@@ -70,7 +70,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     return [...rows, closeRow()]
   }
   if (tab === 'purse') { // Q405: the coins, then what came in lately (newest first; as many lines as fit, then 'and n more')
-    const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
+    const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
     let rows = [info('coins', bookText('coins'), moneyText('coinsNote', { n: b.coins ?? 0 })), ...(lines.length ? lines : [info('empty', moneyText('purseEmpty'))])]
     if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMoreLines', { n: rows.length - keep }))] }
     return [...rows, closeRow()]

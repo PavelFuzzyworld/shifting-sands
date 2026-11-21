@@ -5,7 +5,7 @@ import type { Vessel } from './vessel.ts'
 export type HullKind = 'cargoA' | 'cargoB' | 'tow' | 'tug' | 'liner' | 'linerSmall' | 'row' | 'speed' | 'fishing' | 'sail' | 'ghost' | 'canoe' | 'pirateMedium' | 'pirateSmall' | 'sailboat' | 'pirateLarge'
 /** How a crew member behaves (src/sim/crew.ts picks the animation): sit / drive = a held seated pose, idle = standing, work = standing with interact / pick-up now and then, fish = idle with an occasional interact, chat = idle with an occasional nod. */
 export type CrewPose = 'sit' | 'drive' | 'idle' | 'work' | 'fish' | 'chat'
-/** 'pirate' (Q376): fights only inside a Standoff (src/sim/battle.ts); never in traffic, skiffs or saved traffic. 'player' (Q403): the player's sailboat only (drawn from the sim, never in traffic). */
+/** 'pirate' (Q376): fights only in a real-time fight (src/sim/fight.ts); never in traffic, skiffs or saved traffic. 'player' (Q403): the player's sailboat only (drawn from the sim, never in traffic). */
 export type HullRole = 'trade' | 'liner' | 'skiff' | 'ghost' | 'pirate' | 'player'
 
 export interface Hull {
@@ -61,7 +61,7 @@ export const HULLS: Record<HullKind, Hull> = {
   sail: { model: 'water/boat-sail-a', scale: 1.5, speed: 6, ease: 10, maxYawRate: 0.9, circles: [{ off: 0, r: 1.7 }], role: 'skiff', sink: 0.4, lamps: [{ bow: 1, side: 0, up: 1.5 }], crew: [{ bow: -2.3, side: 0, up: 1.3, pose: 'sit' }] },
   // Q273: the Nature Kit canoe (untextured, glTF material colours), paddled by one seated person; 4 m long at scale 3.5 (the villages' shore canoe size)
   canoe: { model: 'nature-canoe', scale: 3.5, speed: 2.5, ease: 8, maxYawRate: 1.1, circles: [{ off: 0.9, r: 0.9 }, { off: -0.9, r: 0.9 }], role: 'skiff', sink: 0.1, lamps: [{ bow: 1.6, side: 0, up: 0.9 }], crew: [{ bow: -0.2, side: 0, up: 0.3, pose: 'sit' }] },
-  // Q376: the Pirate Kit ships (public/assets/models/ship-pirate-*.glb: the same node layout as the player's ship-medium / ship-small). They never sail in traffic: a Standoff poses them (src/sim/battleSetup.ts).
+  // Q376: the Pirate Kit ships (public/assets/models/ship-pirate-*.glb: the same node layout as the player's ship-medium / ship-small). They never sail in traffic: a fight places them (src/sim/battleSetup.ts).
   pirateMedium: { model: 'ship-pirate-medium', scale: 1, speed: 12, ease: 10, maxYawRate: 0.5, circles: [{ off: 0, r: 2.4 }, { off: 3, r: 2.4 }, { off: -3, r: 2.4 }], role: 'pirate', lamps: [{ bow: 4.4, side: 0, up: 3 }, { bow: -5, side: 0, up: 3.6 }], crew: [{ bow: -4.7, side: 1.05, up: 3.5, pose: 'drive' }, { bow: -2.9, side: 0.4, up: 3.5, pose: 'work' }, { bow: -4.7, side: -1.05, up: 3.5, pose: 'idle' }], guns: gunRows(1, -0.55, -0.55, 1.7, 2.1), fight: { hull: 10, morale: 8, reload: 10 } },
   pirateSmall: { model: 'ship-pirate-small', scale: 1, speed: 13, ease: 10, maxYawRate: 0.6, circles: [{ off: 0, r: 2.4 }, { off: 2.2, r: 2.4 }, { off: -2.2, r: 2.4 }], role: 'pirate', lamps: [{ bow: 3.6, side: 0, up: 3 }], crew: [{ bow: -3.4, side: 0.9, up: 3.5, pose: 'drive' }, { bow: -1.5, side: -0.5, up: 2.3, pose: 'work' }], guns: gunRows(1, -0.55, -0.55, 1.7, 2.1), fight: { hull: 6, morale: 6, reload: 9 } },
   // Q403: the player's sailboat (the shipped boat-sail-a at scale 2; the speed and circles mirror TUNING.sailboat). Crew spots are in src/sim/vessel.ts (the boat's class), not here: the player's crew is not a hull crew.

@@ -53,6 +53,23 @@ export function tossSpot(x: number, z: number, heading: number, hullReach: numbe
   return { x, z } // nowhere free round the ship: the log lies where the ship is
 }
 
+/**
+ * Q525 (review 2026-11-20): where the lumber that does not fit the hold lands beside a hulk at (hx, hz): up to `n` spots on a ring `wreckR + TUNING.logs.reach + 2` m (then wider rings) round it, starting on the side toward the ship (px, pz), each 2.5 m or more from the others
+ * and `free` (not inside a collider, not on the rim). Far enough out that the hulk's solid circle never covers a log, and a ship (its middle held at least a hull's reach off the hulk) can still come within `TUNING.logs.reach` of it. Fewer than `n` when there is no room.
+ */
+export function hulkLogSpots(hx: number, hz: number, px: number, pz: number, n: number, wreckR: number, free: (x: number, z: number) => boolean = () => true): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [], base = Math.atan2(pz - hz, px - hx), r0 = wreckR + TUNING.logs.reach + 2
+  for (const r of [r0, r0 + 4, r0 + 8]) {
+    const step = 3 / r
+    for (let k = 0; k * step <= Math.PI && out.length < n; k++) for (const sgn of k === 0 ? [1] : [1, -1]) {
+      if (out.length >= n) break
+      const a = base + sgn * k * step, x = hx + Math.cos(a) * r, z = hz + Math.sin(a) * r
+      if (free(x, z) && out.every((o) => Math.hypot(o.x - x, o.z - z) >= 2.5)) out.push({ x, z })
+    }
+  }
+  return out
+}
+
 /** The log nearest (x, z), or undefined. */
 export function nearestLog(logs: readonly Log[], x: number, z: number): Log | undefined {
   let best: Log | undefined, bd = Infinity

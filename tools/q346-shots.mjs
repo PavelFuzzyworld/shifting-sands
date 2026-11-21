@@ -1,6 +1,7 @@
 // Q346 screenshots: the Quests menu on desktop (keyboard) and touch; checks that Q opens it, Enter sets the waypoint and closes it, R1-free keys.
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5198 }, logLevel: 'error' })
 await server.listen()
@@ -27,28 +28,28 @@ let page = await open({ width: 1280, height: 720 }, false)
 await page.keyboard.press('KeyQ'); await step(page)
 let q = await page.evaluate(() => window.__spike.quests())
 console.log('desktop open', JSON.stringify(q))
-await page.screenshot({ path: 'screenshots/q346-1-quests-desktop.png' })
+await page.screenshot({ path: shotPath('screenshots/q346-1-quests-desktop.png') })
 await page.keyboard.press('ArrowDown'); await step(page, 300)
 const sel = (await page.evaluate(() => window.__spike.quests())).sel
 await page.keyboard.press('ArrowUp'); await step(page, 300)
 await page.keyboard.press('Enter'); await step(page)
 q = await page.evaluate(() => ({ q: window.__spike.quests(), wp: window.__spike.waypoint() }))
 console.log('after Enter: open', q.q.open, 'sel after down', sel, 'waypoint', JSON.stringify(q.wp.waypoint), q.wp.hint)
-await page.screenshot({ path: 'screenshots/q346-2-waypoint-set.png' })
+await page.screenshot({ path: shotPath('screenshots/q346-2-waypoint-set.png') })
 await page.keyboard.press('KeyQ'); await step(page)
-await page.screenshot({ path: 'screenshots/q346-3-waypoint-note.png' })
+await page.screenshot({ path: shotPath('screenshots/q346-3-waypoint-note.png') })
 await page.keyboard.press('Escape'); await step(page)
 console.log('after Esc open', (await page.evaluate(() => window.__spike.quests())).open)
 await page.keyboard.press('KeyC'); await step(page) // the controls panel (keyboard rows include Q)
-await page.screenshot({ path: 'screenshots/q346-4-keys-panel.png' })
+await page.screenshot({ path: shotPath('screenshots/q346-4-keys-panel.png') })
 await page.context().close()
 
 // Touch, phone landscape
 page = await open({ width: 844, height: 390 }, true)
 await page.touchscreen.tap(420, 300); await step(page)
-await page.screenshot({ path: 'screenshots/q346-5-touch-play.png' })
+await page.screenshot({ path: shotPath('screenshots/q346-5-touch-play.png') })
 await page.evaluate(() => window.__spike.openQuests()); await step(page)
-await page.screenshot({ path: 'screenshots/q346-6-touch-quests.png' })
+await page.screenshot({ path: shotPath('screenshots/q346-6-touch-quests.png') })
 console.log('touch open', (await page.evaluate(() => window.__spike.quests())).open)
 await page.context().close()
 

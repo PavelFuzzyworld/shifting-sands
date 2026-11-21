@@ -27,6 +27,7 @@ export const ICON_FILES = {
   bolt: 'bolt_gold', // battle: an Action (coloured: drawn untinted)
   pause: 'pause', // the touch Pause button
   musicOn: 'audioOn', // the music button: a speaker with sound waves (Pavel, Q420: "just a speaker icon")
+  steps: 'steps', // the speed bar's thumb (Kenney Cursor Pack; Pavel 2026-11-20)
   musicOff: 'audioOff', // ... and without them (drawn red) when the music is off
 } as const
 export type IconId = keyof typeof ICON_FILES

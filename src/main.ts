@@ -30,7 +30,8 @@ import { addHome, afterPickUp, armTimberReward, categoryEmpty, eventApplies, lan
 import { BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, firstQuest, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
-import { eventLine, eventRows, eventStatus, logEvent, type LogEvent } from './sim/eventLog.ts'
+import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
+import { OUTCOME_ONGOING, actText, addLanded, groupAddAct, groupAddShot, newGroup, newVolleys, packGroup, reportOfShot, shotText, takeVolleys, unpackGroup, type ActId, type FightGroup } from './sim/shotReport.ts'
 import { eventPageText } from './content/events.ts'
 import { moveSel } from './sim/uiKit.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
@@ -59,8 +60,8 @@ import { torchesOn } from './render/torches.ts'
 import { setForestInteriorKeep } from './sim/forests.ts'
 import { holdCap, holdUsed, roomFor, timberCapFor, type HoldContents } from './sim/hold.ts'
 import { tossOne, tossStep, type TossEvent } from './sim/toss.ts'
-import { dropLog, fellOutcome, logYaw, pickupRoom, pickUpLogs, type Log } from './sim/logs.ts'
-import { timberGot } from './content/timber.ts'
+import { dropLog, fellOutcome, hulkLogSpots, logYaw, pickupRoom, pickUpLogs, type Log } from './sim/logs.ts'
+import { timberGot, timberLeft } from './content/timber.ts'
 import { setWallTorches } from './render/wallTorches.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
 import { drawHighlights, updateHighlights } from './render/highlights.ts'
@@ -102,15 +103,16 @@ import { LEGEND_TOAST } from './content/legend.ts'
 import { nextLegendStep, resolveLegend, type LegendPage } from './sim/mapLegend.ts'
 import { inRect, mapLayout, toMap, type MapLayout } from './sim/mapLayout.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
+import { drawIcon } from './ui/icons.ts'
 import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
 import { drawUiText } from './ui/kit.ts'
 import { extendNewest, messageLines, newMessageLog, pushMessage, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
-import { fitSize, fitText, hudLayout, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
+import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
 import { MENU_TABS, layoutRows, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
-import { THIS_CHANNEL, drawPauseMenu, menuArrowAt } from './ui/pauseMenu.ts'
+import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, markTitleSeen, saveUi, titleSeenInTab } from './mapStore.ts'
 import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout, titleRows, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
@@ -168,10 +170,11 @@ import { advanceTrails, erodeTrails, newTrails, paintAnimalTrails, paintTrails, 
 import { restoreTrails } from './sim/sandTrailSave.ts'
 import { FLEET_MODELS, HULLS, type HullKind } from './sim/hulls.ts'
 import { newAimUi, stripOf, pickOutcome, pickUi, stepOutcome as stepAimOutcome, stepUi as stepAimUi, type AimCtx, type AimUi, type UiInput, type UiResult } from './sim/aimUi.ts'
-import { aimLayout, onDo, pickAim, type AimLayout } from './sim/aimLayout.ts'
+import { aimLayout, pickAim, rowAt, type AimLayout } from './sim/aimLayout.ts'
 import { buildGrid, shipBoxOf, type GridSlot } from './sim/aimGrid.ts'
-import { act as doFightAction, newFight, pirateShip, playerShip, saveDue, shipOf, speedMulOf, stepFight, type Fight, type FightAction, type FightEvent, type Poses } from './sim/fight.ts'
-import { PLAYER_TEAM, endingOfFight, hullsAfter, settleAll, type SavedFight } from './sim/fightSave.ts'
+import { act as doFightAction, newFight, outcomeId, pirateShip, playerShip, saveDue, shipOf, speedMulOf, stepFight, type Fight, type FightAction, type FightEvent, type Poses } from './sim/fight.ts'
+import { PLAYER_TEAM, endingOfFight, lossReplays, settleAll, type SavedFight } from './sim/fightSave.ts'
+import { aimTakesInput, beginResolve, hullKept, mayDo, otherPiratesMayHunt } from './sim/fightFlow.ts'
 import { aimTarget, fightTrigger } from './sim/fightSteer.ts'
 import { targetsOf } from './sim/fightRules.ts'
 import { buildBattleView, type BattleView } from './render/battleView.ts'
@@ -182,8 +185,9 @@ import type { Part } from './sim/battle.ts'
 import { drawAim, drawFightHud } from './ui/aim.ts'
 import { buildShipGuns, type ShipGuns } from './render/shipGuns.ts'
 import { buildWreckView, type WreckView } from './render/wrecks.ts'
-import { WRECK_R, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, spawnPirates, syncLargeBand, stepPirates, updateSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
-import { newStorms, sceneStorms, stormInSight, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormStrengthAt, stormToWarn, stormWallPuffs, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { isLineBand } from './sim/pirateLine.ts'
+import { WRECK_R, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormStrengthAt, stormToWarn, stormWallPuffs, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { stormText } from './content/storms.ts'
 import { describeAt } from './sim/mapDescribe.ts'
 import { describeText } from './content/mapDescribe.ts'
@@ -193,12 +197,12 @@ import { buildFindView, type FindView } from './render/finds.ts'
 import { findText } from './content/finds.ts'
 import { canSleep, wakeTime } from './sim/sleep.ts'
 import { sleepText } from './content/sleep.ts'
-import { wakeSlot, clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, wakeVillage, type Choice } from './sim/encounter.ts'
-import { battleText } from './content/battle.ts'
+import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, type Choice } from './sim/encounter.ts'
+import { battleText, repairText } from './content/battle.ts'
 import { CREW_ROLES } from './content/book.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
-import { clearPurse, loadPurse, savePurse, clearFight, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
-import { earn, emptyPurse, loseCoins, type IncomeKind, type Purse } from './sim/purse.ts'
+import { clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
+import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, spend, type IncomeKind, type Purse } from './sim/purse.ts'
 import { COIN, moneyText } from './content/money.ts'
 import { applyScatter, crewAboard, crewIndexOf, crewSites, emptyScatter, isCrewSite, scatterPeople, strayedSite, waitingAt, type ScatterResult, type ScatterState } from './sim/scatter.ts'
 import { LOSS_DARK_BEATS, beatAlpha, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats, type OutScene, type SceneSkip } from './sim/outcomeScene.ts'
@@ -345,19 +349,19 @@ let landHint: LandingHint | undefined
 const dock = newDock()
 let dockCam: CamPose | undefined
 /** Q497, the real-time fight (src/sim/fight.ts): `fight` from the moment the targeting panel opens on a pirate or a fight starts. `on` = the fight is on (a stalker closed to the trigger, or the first action was done: until then the pirate patrols or stalks as before and closing the panel drops the fight). While it is on the world runs and the pirate steers itself (src/sim/fightSteer.ts); `aim` = the panel is open (Square / F / the AIM button): the world stands still (freeze.battle; controlMode 'battle'). `over` ends in the outcome panel (aim.mode 'outcome') or, for an escape, in a toast. The picture is src/render/battleView.ts, the panel src/ui/aim.ts. A scene with `battle` opens one on its first tick (`fightStarted` once per load). */
-interface AimState { ui: AimUi; layout: AimLayout; /** The labels' grid (src/sim/aimGrid.ts): built when the panel is first drawn after the camera cut, again on a resize. */ grid: GridSlot[]; gridFor: string; gridN: number; own: CamPose; mode: 'aim' | 'outcome'; ending: 'continue' | 'loot' | 'again'; /** The DO button is held by the mouse / a finger. */ doDown: boolean }
+interface AimState { ui: AimUi; layout: AimLayout; /** The labels' grid (src/sim/aimGrid.ts): worked out from every frame's picture (the camera is cut, so it only moves with a ship or a resize). */ grid: GridSlot[]; own: CamPose; mode: 'aim' | 'outcome'; ending: 'continue' | 'loot' | 'again'; /** The strip row a press began on and is still held (a hold on a row does its action once the ring is full), whether the pointer was down last tick, and whether the held row is being held now (its ring fills). */ held?: EntryId; down: boolean; doDown: boolean; /** A touch press that was refused (a greyed row): its lift is no tap, or the refusal would sound twice. */ refusedDown?: boolean }
 let fight: { f: Fight; pirate: Pirate; on: boolean; aim?: AimState; resolving: boolean; outcomeShown?: boolean } | undefined
 let fightStarted = false
 /** The pirate Square can aim at now (in sight within TUNING.battle.aimRange: src/sim/fightSteer.ts aimTarget), set every tick. */
 let aimNow: Pirate | undefined
 let battleView: BattleView | undefined
-/** Q376 slice 2, the pirates in the world (src/sim/pirates.ts: simulated agents on the trade routes, hunting by SIGHT), the player's hull points (a persistent stat: hit in fights, repaired free at a dock; saved with the run), the braking before a Standoff, the Hold-to-engage timer and offers, the fight to resume after a reload, the fade of a loss. */
+/** Q376 slice 2, the pirates in the world (src/sim/pirates.ts: simulated agents on the trade routes, hunting by SIGHT), the player's hull points (a persistent stat: hit in fights, repaired at a dock for coins; saved with the run), the fight in progress and the fight to resume after a reload, the fade of a loss. */
 let pirates: Pirates = { ships: [], warned: [], tick: 0 }
 let piratesOn = false
 /** Q439: the moving dust storms (src/sim/storms.ts): free sailing and Utopia have them; a scene only the one it asks for (built at the first tick, when the ship's start is known). stormHere = the storm strength 0..1 at the ship. */
 let storms: Storms = newStorms(0)
 let stormsOn = false
-let stormsPending: 'coming' | 'inside' | undefined
+let stormsPending: 'coming' | 'inside' | 'region' | undefined
 let stormHere = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 const stormPuffs: Puff[] = []
 /** Q440: the half-buried finds (src/sim/finds.ts): the seed's fixed scatter plus what storms uncovered, minus the taken. findList is rebuilt (and findsVersion bumped) whenever that changes; findCols = their colliders (rebuilt with the list). digRun = the dig / search scene playing. */
@@ -392,6 +396,8 @@ let playerHull = hullMax()
 let shoutHoldT = 0
 let wreckOfferNow: Pirate | undefined
 let pendingFight: SavedFight | undefined
+/** Q518: a loss with no fight behind it was under its black scene when the page went (a line ship caught an unarmed boat): it begins again once the world is up. */
+let pendingLoss = false
 /** The loss, or sleeping at a dock (Q400, `sleep`): a black fade (src/sim/encounter.ts fadeAlpha); `done` = the world already changed under it. */
 /** Q400: the morning a sleep runs to and the clock it started at (set at the black's middle; module-level near `blackout` so endBattle can clear it at any time). */
 let sleepTarget: number | undefined, sleepFrom = 0
@@ -664,10 +670,11 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   trainsState = undefined
   if (trainCtx && world && (sc ? !!sc.trains : true)) trainsState = (sc ? sceneTrains(sc) : persistent ? loadTrains(world.seed, trainCtx) : undefined) ?? newTrains(trainCtx) // free sailing carries on from the save, a scene forces its own state
   ensureTrainViews()
-  piratesOn = !!world && (sc ? !!sc.pirates : true) // Q376 slice 2: free sailing and Utopia have pirates; a scene only the one it asks for
-  pirates = !piratesOn || !world ? { ships: [], warned: [], tick: 0 } : sc ? scenePirates(sc, world.routes) : (persistent ? loadPirates(world.seed, world.routes, TUNING.world.size / 2) : undefined) ?? spawnPirates(world.seed, world.routes) // free sailing carries on from the save; Utopia and the scenes keep theirs in memory only
+  piratesOn = !!world && (sc ? !!sc.pirates || !!sc.line : true) // Q376 slice 2: free sailing and Utopia have pirates; a scene only the one it asks for
+  pirates = !piratesOn || !world ? { ships: [], warned: [], tick: 0 } : sc ? scenePirates(sc, world.routes) : (persistent ? loadPirates(world.seed, world.routes, TUNING.world.size / 2, world.seed) : undefined) ?? spawnPirates(world.seed, world.routes) // free sailing carries on from the save; Utopia and the scenes keep theirs in memory only
   stormsOn = !!world && TUNING.storms.enabled && (sc ? !!sc.storm : true)
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
+  if (world && stormsOn && !sc) withRegion(storms, world.seed) // Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
   stormsPending = sc?.storm?.at; stormHere = 0; stormWarnT = 0
   findsOn = !!world && TUNING.finds.enabled && (sc ? !!sc.finds : true)
   finds = persistent && world && !sc ? loadFinds(world.seed) : emptyFinds(); findsPending = sc?.finds
@@ -829,7 +836,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   trafficView?.update(drawn, sim.x, sim.z, (it) => sailRigs.angle(it.id))
 }
 const sailRigs = makeSailRigs()
-/** Q376 slice 2: one tick of the pirates (src/sim/pirates.ts): they steer round the player, the traders, the skiffs, the runners, each other and the train cars; the sight rule decides what the maps show and when a band is first reported (the News tab); a stalker at the trigger range starts the Standoff. `dt` 0 = time frozen (nobody moves; the sight still runs). */
+/** Q376 slice 2: one tick of the pirates (src/sim/pirates.ts): they steer round the player, the traders, the skiffs, the runners, each other and the train cars; the sight rule decides what the maps show and when a band is first reported (the News tab); a stalker at the trigger range starts the fight (other pirates do not hunt while one is on). `dt` 0 = time frozen (nobody moves; the sight still runs). */
 let sightedToast = ''
 /** Q441: the last moment of any input (src/sim/afk.ts), and the debug switch "pirates leave you alone" (L1 + Options / ` + O; Q508: kept across reloads and scene changes, PEACE_KEY below). */
 const afk = newAfk(performance.now() / 1000)
@@ -851,7 +858,7 @@ function updatePirates(dt: number): void {
     if (skiffsOn) for (const k of skiffs.skiffs) pirateOthers.push(k)
     for (const r of runnersNear) pirateOthers.push(r)
     if (!SCENE && !UTOPIA) syncLargeBand(pirates, world.seed, world.routes, wantsLargeBand(playerVessel), sim) // (Q505: the large band is out only while the player sails a T4)
-    stepPirates(pirates, { seed: SEED, routes: world.routes, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hunt: canFight() && !piratesCalm(), hash: staticColliders, ships: pirateOthers, trains: trainDiscsNow, fight: pirateFightCtx() }, dt)
+    stepPirates(pirates, { seed: SEED, routes: world.routes, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hunt: otherPiratesMayHunt(canFight(), piratesCalm(), !!fight), huntLine: otherPiratesMayHunt(canMeet(), piratesCalm(), !!fight), hash: staticColliders, ships: pirateOthers, trains: trainDiscsNow, fight: pirateFightCtx() }, dt)
   }
   const res = updateSight(pirates, sim, (x, z) => heightAt(SEED, x, z), localDust(), dt)
   for (const q of res.fresh) {
@@ -862,6 +869,7 @@ function updatePirates(dt: number): void {
     notify(sightedToast = eventLine(e, world.villages.map((v) => v.name)), 4)
   }
   if (dt > 0 && !fight && canFight() && !piratesCalm()) { const t = fightTrigger(pirates, sim)[0]; if (t) { makeFight(t, battleSeedOf(SEED, t)); beginFight() } } // (Q497: a stalker in sight within 70 m starts a real-time fight; nothing freezes)
+  else if (dt > 0 && !fight && canMeet() && !canFight() && !piratesCalm()) { const t = fightTrigger(pirates, sim).find((q) => isLineBand(q.id)); if (t) seizedByLine(t) } // (Q518: a line ship that closes on a vessel with no guns catches it)
 }
 /** Q366: the fleet's sail boats carry their village's logo (a skiff's village: the one it set out from, else the one it is going to; none: a blank sail). In a scene's line-up every sail boat gets a village logo in turn, to show them. */
 function updateFleetLogos(): void {
@@ -1047,7 +1055,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel) } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow()), travellers: rescued.length, used: holdUsed(holdNow()), cap: holdCap(playerVessel), editing: shipsEditing } }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow()), travellers: rescued.length, used: holdUsed(holdNow()), cap: holdCap(playerVessel), editing: shipsEditing } }) }
 }
 /** The touch Back button's word on the village screen (2026-11-20: it is Circle): Sail on the dial's top screen (Sail on in the shout form), Done on a list, Back inside a category. */
 const touchDockBack = (): string | undefined => (dock.phase !== 'docked' || trainDock.phase === 'locked' ? undefined : logoEditing || shipsEditing ? villageText('touchDone') : !dialUp() ? undefined : villageText(visitScreen !== 'top' ? 'touchBack' : dock.slot < 0 ? 'touchSailOn' : 'touchSail')) // (undefined: no button: the train menu, a landing, a scene)
@@ -1273,7 +1281,7 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'task') timberRow('task')
       else if (e.row === 'pickUp') { pickUpHere(dock.vi); visitQ = afterPickUp(visitQ) } // (travellers of THIS village taken aboard here are brought home next)
       else if (e.row === 'sleep') { if (!blackout && canSleep(dayTime)) blackout = { t: 0, done: false, sleep: true } } // Q400: the fade starts; the night passes under the black (sleepNow)
-      else if (e.row === 'repair') { repairHull(); dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) } // Q376 slice 2: free at any dock
+      else if (e.row === 'repair') { repairHull(); dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) } // Q376 slice 2: at any dock, for coins (Pavel 2026-11-20)
       else if (e.row === 'logo') { logoEditing = true; dock.menu.sel = 0 } // Q366: the logo screen
       else if (e.row === 'logoIcon' || e.row === 'logoColour') { playerLogo = cycleLogo(playerLogo, e.row === 'logoIcon' ? 'icon' : 'colour', 1, villageLogoList); playerLogoView?.set(playerLogo); if (persistent && world) savePlayerLogo(world.seed, playerLogo) }
       else if (e.row === 'logoDone') { logoEditing = false; dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.id === 'logo')) }
@@ -1507,7 +1515,7 @@ let skipRequest = false // the skipDock hook (screenshots, tests)
 const takeSkip = (): boolean => { const s = skipRequest; skipRequest = false; return s }
 /** The train menu's rows (Q312) for the train the ship is locked to (the Express's until a lock is running). */
 const trainKindNow = (): 'passenger' | 'cargo' => trainsState?.trains[trainDock.train]?.kind ?? 'passenger'
-const trainRowsNow = (): TrainRow[] => trainRows({ kind: trainKindNow(), hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel) } : undefined })
+const trainRowsNow = (): TrainRow[] => trainRows({ kind: trainKindNow(), hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins } : undefined })
 function trainInfoNow(): TrainInfo | undefined {
   const t = trainsState?.trains[trainDock.train]
   return trainsState && t ? { kind: t.kind, aboard: trainsState.pass.filter((p) => p.loc === 2 && p.tr === trainDock.train).length } : undefined
@@ -1648,6 +1656,7 @@ const piratePoseNow = (p: Pirate): ShipPose => placementAt(SEED, p, p.hull)
 function makeFight(p: Pirate, seed: number, f?: Fight): void {
   if (!battleView || !vesselCls().guns) return
   const fi = f ?? newFight(seed, [playerShip(playerVessel, { hull: playerHull, crew: aboardCrew().length }), pirateShip(p.hull, p.id)])
+  fi.dust = localDust() // (a reloaded fight starts at 0: the first shot and the labels' odds must see the dust)
   fight = { f: fi, pirate: p, on: false, resolving: false }
   battleView.begin(p.hull, ship, shipPoseNow(), piratePoseNow(p), fi.seed, { vessel: playerVessel, enemyId: pirateShipId(p) })
 }
@@ -1656,6 +1665,9 @@ function beginFight(): void {
   const F = fight
   if (!F || F.on) return
   F.on = true
+  volleys = newVolleys()
+  eventLog = eventLog.map((x) => (x.kind === 'fight' && x.n === OUTCOME_ONGOING ? { ...x, n: 4, d: [4, ...(x.d ?? []).slice(1)] } : x)) // (a fight left unfinished, e.g. by leaving the world, reads as drawn)
+  updateGroup(F.f, () => {})
   beginEngage(F.pirate)
   abortDock(dock); abortTrainDock(trainDock)
   stopRumble()
@@ -1671,7 +1683,8 @@ function openAim(p: Pirate): void {
   clearMessages() // (the panel speaks for itself: no old toast over it)
   stopRumble()
   const poses = fightPoses(F), ctx: AimCtx = { f: F.f, poses, grid: [], fightOn: F.on }
-  F.aim = { ui: newAimUi(ctx), layout: aimLayoutNow(stripOf(F.f, 'you:0'), F.f.ships.length), grid: [], gridFor: '', gridN: 0, own: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, mode: F.f.over ? 'outcome' : 'aim', ending: 'continue', doDown: false }
+  aimOrbit = { yaw: 0, pitch: 0 } // (each opening starts from the panel's own framing)
+  F.aim = { ui: newAimUi(ctx, 'you:0', settings.cannonAmmo), layout: aimLayoutNow(stripOf(F.f, 'you:0'), F.f.ships.length), grid: [], own: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, mode: F.f.over ? 'outcome' : 'aim', ending: 'continue', down: false, doDown: false }
   if (F.f.over) F.aim.ending = endingOfFight(F.f, () => F.pirate.cargo)
   updateAimCamera()
 }
@@ -1688,12 +1701,21 @@ function closeAim(): void {
 /** The fight ends (resolved, escaped, or the scene left): the picture goes, the world runs again. Also clears the loss fade and any outcome scene (every way into another world ends a fight). */
 function endBattle(): void {
   if (fight) { battleView?.end(); playerLogoView?.set(playerLogo); if (fight.aim) { cam.target = ship; cam.yaw = fight.aim.own.yaw; cam.pitch = fight.aim.own.pitch; cam.distance = fight.aim.own.distance } }
+  if (persistent && world) clearLossPending(world.seed) // (the loss scene is abandoned with the rest: a stale marker would start a loss out of nowhere after a reload)
   fight = undefined; fightStarted = false; blackout = undefined; outScene = undefined; freeze.battle = false; sleepTarget = undefined // (review: a sleep cut short by Reset everything / Exit / a scene must not leave its target behind)
 }
-/** May a pirate be aimed at now (and may pirates notice the player)? The sand ship (the dinghy is ignored: pirates keep patrolling past it), free of the docks, trains, scenes, menus and the map. A fight already on does not stop it (the panel opens on it). */
-function canFight(): boolean {
-  return !!world && piratesOn && vesselCls().guns && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu()
+/** Q518: the sailboat and the dinghy cannot fight, but the pirate line's ships still meet them: the same free-of-docks-and-menus rules as `canFight` without the guns. */
+function canMeet(): boolean {
+  return !!world && piratesOn && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu()
     && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding')
+}
+/** May a pirate be aimed at now (and may pirates notice the player)? The sand ship (the dinghy is ignored: pirates keep patrolling past it), free of the docks, trains, scenes, menus and the map. A fight already on does not stop it (the panel opens on it). */
+function canFight(): boolean { return canMeet() && vesselCls().guns }
+/** Q518: a line ship closed on a vessel that cannot fight (the sailboat, the dinghy): there is no fight to have, so it simply catches it: the same end as a lost fight (the timber is taken, everyone aboard is scattered, the player wakes at a village), the ship goes on patrolling its beat. */
+function seizedByLine(p: Pirate): void {
+  endEngage(p, 'won'); savePiratesNow()
+  if (persistent && world) saveLossPending(world.seed) // (no fight stays saved for a reload to meet again, so the loss itself is marked until the wake)
+  startLoss()
 }
 /** The fight in progress is saved (free sailing only) after every action, shot and landing and every `saveEvery` s: a reload neither escapes it nor re-rolls a shot. */
 function saveFightNow(): void {
@@ -1721,21 +1743,38 @@ function resumeFight(): void {
 /** The pirates are saved at once when something changed hands with them (loot, a wreck's timber, the end of a fight), not only with the periodic save. */
 function savePiratesNow(): void { if (persistent && world && piratesOn) savePirates(world.seed, pirates) }
 function resolveBattle(choice?: Choice): void {
-  const F = fight!, f = F.f, p = F.pirate, pid = pirateShipId(p), st = settleAll(f, { [pid]: choice ?? 'letgo' }), r = st.ships[pid]!, ending = endingOfFight(f, () => p.cargo)
-  F.resolving = true
+  const F = fight!
+  if (!beginResolve(F)) return // (once: a loss keeps the fight and its panel until the wake, so a Cross press or a tap meanwhile must not settle it, or restart the loss scene, again)
+  const f = F.f, p = F.pirate, pid = pirateShipId(p), st = settleAll(f, { [pid]: choice ?? 'letgo' }), r = st.ships[pid]!, ending = endingOfFight(f, () => p.cargo)
   endEngage(p, r.pirate)
-  playerHull = hullsAfter(f)['you:0'] ?? playerHull
+  playerHull = hullKept(f, playerHull)
   let took = 0
   if (r.pirate === 'robbed') { while (took < st.gain && loadTimber(dockProg, timberCapNow())) took++; if (took > 0) saveDockProgressNow() }
-  if (r.pirate === 'robbed' && took > 0) { notify(earnCoins('loot', TUNING.money.loot).text, 4) } // (Q405: the strongbox goes with the cargo)
-  if (r.pirate === 'robbed' && took === 0) p.cargo = true // (review: a full hold took nothing, so the band keeps its cargo for a later surrender)
+  if (r.pirate === 'robbed' && took < st.gain) { for (const q of hulkLogSpots(p.x, p.z, sim.x, sim.z, st.gain - took, WRECK_R, (x, z) => rimRise(x, z) <= 0 && !fishSolid(x, z))) dropLog(logs, q.x, q.z); saveLogsNow(); refreshLogView() } // (Pavel 2026-11-20: a full hold leaves the cargo where it appeared: lumber logs on the sand by the hulk, to fetch later)
+  if (r.pirate === 'robbed') { notify(earnCoins('loot', TUNING.money.loot).text, 4) } // (Q405: the strongbox goes with the cargo; Pavel 2026-11-20: "sure, coins can always be picked up": also with a full hold, where the lumber stays on the sand)
+  let mend: { a: number; b: number; d: number } | undefined
+  if (r.pirate === 'robbed') { // Q525: the stores go with the cargo: the hull is patched and the pirate is left a stripped hulk (Pavel 2026-11-20: also with a full hold: the lumber that does not fit goes into the repair)
+    stripHulk(p)
+    if (isShipTier(playerVessel)) {
+      const rep = repairedHull(playerHull, hullMax(playerVessel), TUNING.pirates.stripRepair)
+      if (rep.healed > 0) { mend = { a: playerHull, b: rep.hull, d: rep.healed }; playerHull = rep.hull; const me = shipOf(f, 'you:0'); if (me) me.stats.hull = rep.hull; updateGroup(f, (g) => groupAddAct(g, 'strip', mend!.a * 1000 + mend!.b), undefined, true) }
+    }
+  }
   savePiratesNow() // (with the timber just saved: a reload cannot undo the fight and take the loot twice)
   if (st.wake) { startLoss(); return } // (the world changes under the black; the fight stays saved until wakeUp, so a reload during the scene meets the loss again)
+  if (st.yielded) { // Pavel 2026-11-20: a yield costs the lumber and a share of the coins (TUNING.money.yieldShare), the ship sails on as the fight left it (the hull just kept), crew, hires and travellers stay aboard
+    dockProg.timber = timberAfterLoss(); saveDockProgressNow()
+    const lost = loseCoins(purse, yieldCoins(purse.coins)); purse = lost.purse; savePurseNow()
+    if (persistent && world) clearFight(world.seed)
+    endBattle(); saveRunNow()
+    outScene = { s: newOutScene(winBeats('yielded', lost.lost)) }; clearMessages(); stopRumble()
+    return
+  }
   if (persistent && world) clearFight(world.seed)
   endBattle()
   saveRunNow()
   const kind = r.pirate === 'escaped' ? undefined : sceneKindOf(r.pirate, ending, choice, took > 0) // Q395: the scene that says what happened (the controls are the scene's until it ends)
-  if (kind) { outScene = { s: newOutScene(winBeats(kind, took)) }; clearMessages(); stopRumble() }
+  if (kind) { outScene = { s: newOutScene(winBeats(kind, took, mend)) }; clearMessages(); stopRumble() } // (Q525: `mend` = the hull the pirate's stores patched, said in the scene)
 }
 /** The fight is over (`f.over`): an escape ends in a toast and the pirate falls back to patrolling (60 s hold); anything else opens the outcome panel (the picture goes on: the sinking). */
 function fightOver(): void {
@@ -1743,8 +1782,10 @@ function fightOver(): void {
   if (o.how === 'escaped' && !SCENE) {
     notify(battleText('escaped'), 3)
     endEngage(F.pirate, 'escaped'); savePiratesNow()
+    playerHull = hullKept(F.f, playerHull) // (the hull stays as the fight left it: the damage, and a Patch, survive the escape)
     if (persistent && world) clearFight(world.seed)
     endBattle()
+    saveRunNow()
     return
   }
   if (!F.aim) openAim(F.pirate)
@@ -1756,17 +1797,19 @@ function fightOver(): void {
 /** One thing the player chose in the panel: the first shot or hail starts the fight; Brace, Patch and Yield need one already. The shots roll their dice now; the panel closes and the world runs on while the balls fly. */
 function doAimAction(action: FightAction): void {
   const F = fight!
-  if (!F.on && (action.kind === 'brace' || action.kind === 'patch' || action.kind === 'yield')) { uiPlay('back'); return }
+  F.f.dust = localDust() // (a fight made or reloaded since the last step has no dust yet)
+  if (!mayDo(F.on, F.f, action, fightPoses(F))) { uiPlay('back'); return } // (checked first: a refused press does not begin the fight)
   if (!F.on) beginFight()
   const r = doFightAction(F.f, action, fightPoses(F))
   if (!r.ok) { uiPlay('back'); return }
   uiPlay('select')
   pendingEvents.push(...r.events)
+  reportFightEvents(F.f, r.events)
   saveFightNow()
   if (F.f.over) fightOver(); else closeAim()
 }
-/** The village the player wakes at after a loss (the last found one with a dock, else home). */
-const wakeVillageNow = (): number => (world ? wakeVillage(discovery.found, (i) => world!.villages[i]?.village.docks.length ?? 0) : 0)
+/** The village the player wakes at after a loss (Pavel 2026-11-20: the first village, like a restart; the last found one with a dock while the first has none). */
+const wakeVillageNow = (): number => (world ? lossWakeVillage(discovery.found, (i) => world!.villages[i]?.village.docks.length ?? 0) : 0)
 /** Q395: the loss begins: who was picked up and who is stranded is decided now (the dice come from the world seed, the loss counter and the person: a reload during the scene decides the same), the outcome scene plays over the black and the world changes at its wake. */
 function startLoss(): void {
   const w = world
@@ -1791,15 +1834,17 @@ function applyLoss(r: ScatterResult | undefined, vi: number): void {
   addEvent({ kind: 'scattered', v: vi, n: r.pickedUp, of: r.lost })
   for (const id of r.home) { const st = strandedList[id]; if (!st) continue; const p = villageProgress(world.seed, st.home, { home: homeList }); addEvent({ kind: 'home', v: st.home, n: p.home, of: p.lost }); if (p.restored) addEvent({ kind: 'restored', v: st.home }) }
 }
-/** Under the black of a loss: the pirates take the timber, the people aboard are scattered (Q395), the hull is whole again, and the player wakes docked at the last found village with a dock. */
+/** Under the black of a loss: the pirates take the timber, the people aboard are scattered (Q395), the ship is destroyed and the hired hands go home (Pavel 2026-11-20: like a restart; coins and the world are kept), and the player wakes docked at the first village in a sailboat. */
 function wakeUp(): void {
   const sc = outScene, bo = blackout
-  if (persistent && world) clearFight(world.seed)
+  if (persistent && world) { clearFight(world.seed); clearLossPending(world.seed) }
   endBattle()
-  outScene = sc; blackout = bo // (the scene goes on over the village: endBattle clears them with the Standoff)
+  outScene = sc; blackout = bo // (the scene goes on over the village: endBattle clears them with the fight)
   if (blackout) blackout.done = true
   dockProg.timber = timberAfterLoss()
   saveDockProgressNow()
+  if (purse.hires.length) { const n = purse.hires.length, home = purse.hires[0]!.vi; purse = { ...purse, hires: [] }; savePurseNow(); notify(n === 1 ? vesselText('letGo', { village: world?.villages[home]?.name }) : vesselText('letGoMany', { n }), 4) } // (hires are not built yet, Q403 phase 6: their walk home comes with them)
+  playerVessel = LOSS_VESSEL; applyVessel(); saveVesselNow()
   playerHull = hullMax(playerVessel)
   const vi = wakeVillageNow(), v = world?.villages[vi], f = v ? dockFrame(v.village, vi, wakeSlot(v.village.docks.map((d) => d.slot), berthClaims(traffic, world!.routes, vi))) : undefined // (a built dock no trade ship holds)
   applyLoss(sc?.loss, vi)
@@ -1831,38 +1876,48 @@ function sleepNow(): void {
   notify(sleepText('woke', { village: world?.villages[dock.vi]?.name }), 4)
   saveRunNow()
 }
-/** Free at any dock: the hull is whole again. */
+/** At any dock, for coins (Pavel 2026-11-20: "repairing the hull at a village should cost money"; TUNING.money.repairPoint per point): mends as many points as the purse pays for. Scenes and Utopia use the same in-memory purse as `earnCoins` (they just never save it), so a scene starts with 0 coins and the row is greyed there until the `earn` test hook adds some. A lost fight destroys the ship instead (wakeUp, not this). */
 function repairHull(): void {
   if (!needsRepair(playerHull, playerVessel)) return
-  playerHull = hullMax(playerVessel)
-  notify(battleText('repaired'), 2.5)
-  uiPlay('select')
+  const q = repairQuote(playerHull, hullMax(playerVessel), purse.coins, TUNING.money.repairPoint)
+  if (q.points === 0) return // (the row is greyed with its reason; a stray call does nothing)
+  purse = spend(purse, 'repair', q.cost, dock.vi).purse
+  playerHull += q.points
+  savePurseNow()
+  notify(repairText(q.full ? 'mended' : 'partlyMended', { cost: q.cost, pts: q.points }), 2.5)
+  uiPlay('select') // (there is no coin sound; earning plays none either)
   saveRunNow()
 }
 let pendingEvents: FightEvent[] = []
-/** One tick of the panel: the pad / keys, the mouse and the fingers (taps, and the DO button held), then the picture. */
+/** One tick of the panel: the pad / keys, the mouse and the fingers (taps, and a row held), then the picture. */
 function stepAim(act: Actions): void {
   const F = fight!, A = F.aim!, f = F.f
+  if (!aimTakesInput(F)) { battleView!.setPoses(shipPoseNow(), piratePoseNow(F.pirate)); battleView!.update(f, 1 / 60, pendingEvents, undefined); pendingEvents = []; return } // (a loss scene is playing over the black: the panel stays up behind it, the picture goes on, but nothing is read)
+  f.dust = localDust()
   A.layout = aimLayoutNow(stripOf(f, 'you:0'), f.ships.length)
-  const touch = touchWidgets(), click = !touch && mouseWasPressed(0), tapAt = touch ? touchOut.menuTap : click ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
+  const touch = touchWidgets(), click = !touch && mouseWasPressed(0)
+  let tapAt = touch ? touchOut.menuTap : click ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
   if (click) mouseSwallow = true
   const poses = fightPoses(F), ctx: AimCtx = { f, poses, grid: A.grid, fightOn: F.on, cols: A.layout.touch ? 2 : 1 }
   const loot = A.ending === 'loot'
   const pickAt = (x: number, y: number): ReturnType<typeof pickAim> => pickAim(A.layout, A.grid, A.mode, A.ui.confirm, x, y, loot)
   A.doDown = false
+  let hold: { x: number; y: number } | null = null, pick: ReturnType<typeof pickAim> | undefined
   if (A.mode === 'aim') {
-    const hold = touch ? touchOut.menuHold : mouseIsDown(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
-    A.doDown = !!hold && onDo(A.layout, hold.x, hold.y) && (touch || !mouseSwallow || mouseDownOnDo)
-    if (!touch && mouseWasPressed(0) && onDo(A.layout, mousePosScreen.x, mousePosScreen.y)) mouseDownOnDo = true
-    if (!mouseIsDown(0)) mouseDownOnDo = false
+    hold = touch ? touchOut.menuHold : mouseIsDown(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
+    const pressed = touch ? !!hold && !A.down : click, wasHeld = A.held
+    A.down = !!hold
+    if (!hold) { A.held = undefined; if (touch && A.refusedDown && tapAt) tapAt = null; A.refusedDown = false } // (a refused press is not picked again on its lift)
+    else if (pressed) { const h = A.ui.confirm ? undefined : pickAt(hold.x, hold.y); A.held = typeof h === 'object' && h.kind === 'entry' ? h.entry : undefined; if (touch && A.held) tapAt = null }
+    if (touch && wasHeld && tapAt) tapAt = null // (the lift of a finger that held a row is no tap: it was picked when it went down)
     if (!touch && mouseMoved()) { // the mouse: hovering a label aims at it
       const h = pickAt(mousePosScreen.x, mousePosScreen.y)
       if (h && typeof h === 'object' && h.kind === 'label' && !A.ui.confirm && A.ui.entry === 'cannons') { const sh = shipOf(f, h.ship); if (sh && sh.status === 'in' && targetsOf(sh.stats).includes(h.part)) A.ui.target = { ship: h.ship, part: h.part } }
       cursorWant = h ? 'pointer' : ''
     }
-  }
+    pick = tapAt ? pickAt(tapAt.x, tapAt.y) : A.held && touch && hold && pressed ? { kind: 'entry', entry: A.held } : undefined
+  } else pick = tapAt ? pickAt(tapAt.x, tapAt.y) : undefined
   const before = `${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.confirm}|${A.ui.ask}`
-  const pick = tapAt ? pickAt(tapAt.x, tapAt.y) : undefined
   if (A.mode === 'outcome') {
     const hit = pick === 'again' ? 'again' : typeof pick === 'object' && (pick.kind === 'yes' || pick.kind === 'no') ? pick.kind : undefined
     const got = hit ? pickOutcome(A.ui, loot, hit) : stepAimOutcome(A.ui, loot, { move: act.battle.act ?? act.battle.target, select: act.battle.select, back: act.battle.back })
@@ -1873,20 +1928,68 @@ function stepAim(act: Actions): void {
       return
     }
   } else {
-    const inp: UiInput = { target: act.battle.target, act: act.battle.act, ammo: act.battle.ammo, select: act.battle.select, hold: act.battle.hold || A.doDown, back: act.battle.back, close: act.battle.close }
-    let res: UiResult = stepAimUi(A.ui, ctx, inp, 1 / 60)
-    if (res.kind === 'none' && pick && typeof pick === 'object') res = pickUi(A.ui, ctx, pick)
+    // a press on a row picks it BEFORE the hold is read, so the hold does that row's action
+    let res: UiResult = pick && typeof pick === 'object' ? pickUi(A.ui, ctx, pick) : { kind: 'none' }
+    if (res.kind === 'refused') { A.held = undefined; A.refusedDown = !!hold } // (one refusal; the press must be released and made again)
+    A.doDown = !!hold && !!A.held && A.held === A.ui.entry && !A.ui.confirm && rowAt(A.layout, hold.x, hold.y) === A.held
+    if (res.kind === 'none') {
+      const inp: UiInput = { target: act.battle.target, act: act.battle.act, select: act.battle.select, hold: act.battle.hold || A.doDown, back: act.battle.back, close: act.battle.close }
+      res = stepAimUi(A.ui, ctx, inp, 1 / 60)
+    }
     if (res.kind === 'refused') uiPlay('back')
     else if (res.kind === 'close') { uiPlay('back'); closeAim(); return }
     else if (res.kind === 'do') { doAimAction(res.action); return }
     else if (`${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.confirm}|${A.ui.ask}` !== before) uiPlay('move')
+    if (A.ui.ammo !== settings.cannonAmmo) setSettings({ ...settings, cannonAmmo: A.ui.ammo }) // (kept across panels, fights and reloads)
   }
   updateAimCamera()
   battleView!.setPoses(shipPoseNow(), piratePoseNow(F.pirate))
   battleView!.update(f, 1 / 60, pendingEvents, A.mode === 'aim' && A.ui.entry === 'cannons' && !A.ui.confirm ? A.ui.target.part : undefined)
   pendingEvents = []
 }
-let mouseDownOnDo = false
+/** Pavel 2026-11-20: what a fight's events DID, said as toasts and kept in the log (src/sim/shotReport.ts): the balls that land together are one volley, one toast and one News entry; Brace, Patch, Hail, the start and the end too. `ev` are events just made by `act` or `stepFight` (each once). */
+let volleys = newVolleys()
+const nearestVillageNow = (): number => { let vi = 0, bd = Infinity; world?.villages.forEach((v, i) => { const d = Math.hypot(v.village.cx - sim.x, v.village.cz - sim.z); if (d < bd) { bd = d; vi = i } }); return vi }
+/** The News entry of the fight in progress: ONE battle group for the whole fight (Pavel 2026-11-20), found again after a reload as the newest 'fight' entry still ongoing; made when there is none. `change` adds to it; the hulls are read from the fight. */
+function updateGroup(f: Fight, change: (g: FightGroup) => void, outcome?: number, finished = false): void {
+  const hullOf = (id: string): number => shipOf(f, id)?.stats.hull ?? 0, foe = f.ships.find((s) => s.side !== 'player')?.id ?? ''
+  let i = -1
+  for (let k = eventLog.length - 1; k >= 0 && i < 0; k--) if (eventLog[k]!.kind === 'fight' && (finished || eventLog[k]!.n === OUTCOME_ONGOING)) i = k // (`finished`: the newest group, the one that just ended: the stripped hulk's repair line goes into it)
+  const g = (i >= 0 ? unpackGroup(eventLog[i]!.d) : undefined) ?? newGroup(hullOf(foe), hullOf('you:0'))
+  change(g)
+  g.theirHull = hullOf(foe); g.yourHull = hullOf('you:0')
+  if (outcome !== undefined) g.outcome = outcome
+  const e: LogEvent = { kind: 'fight', v: i >= 0 ? eventLog[i]!.v : nearestVillageNow(), n: g.outcome, d: packGroup(g) }
+  if (i < 0) addEvent(e)
+  else { eventLog = eventLog.map((x, k) => (k === i ? e : x)); if (persistent && world) saveEvents(world.seed, eventLog) }
+}
+function sayVolleys(f: Fight, force: boolean): void {
+  for (const r of takeVolleys(volleys, f.t, force)) {
+    notify(shotText(r), 0)
+    updateGroup(f, (g) => groupAddShot(g, r))
+  }
+}
+function reportFightEvents(f: Fight, ev: readonly FightEvent[]): void {
+  for (const e of ev) {
+    if (e.kind === 'landed') {
+      const by = shipOf(f, e.shot.from)?.side === 'player' ? 'you' : 'them'
+      addLanded(volleys, `${e.shot.from}|${e.shot.to}|${e.shot.part}`, reportOfShot(e.shot, by, e.before, e.after, e.moraleLost), f.t)
+    } else if (e.kind === 'brace' || e.kind === 'patch') {
+      const you = shipOf(f, e.by)?.side === 'player', hull = shipOf(f, e.by)?.stats.hull ?? 0
+      const id: ActId = e.kind === 'brace' ? (you ? 'braceYou' : 'braceThem') : (you ? 'patchYou' : 'patchThem')
+      notify(actText(id, { a: hull - (e.kind === 'patch' ? e.healed : 0), b: hull }), 0)
+      updateGroup(f, (g) => groupAddAct(g, id, e.kind === 'patch' ? (hull - e.healed) * 1000 + hull : 0))
+    } else if (e.kind === 'hail' && shipOf(f, e.by)?.side === 'player') {
+      const id: ActId = e.success ? 'hailWon' : 'hailRefused'
+      notify(actText(id, { pct: e.chance }), 0)
+      updateGroup(f, (g) => groupAddAct(g, id, Math.round(e.chance)))
+    } else if (e.kind === 'end') {
+      sayVolleys(f, true)
+      updateGroup(f, () => {}, Math.max(0, OUTCOME_IDS.indexOf(outcomeId(e.outcome))))
+    }
+  }
+  sayVolleys(f, !!f.over)
+}
 /** One tick of a fight that is ON while the panel is closed: the rules step with the world's time and the ships' poses, their events feed the picture, the sounds and the save; a finished fight opens the outcome (or the escape's toast). */
 function stepFightLive(wdt: number): void {
   const F = fight
@@ -1894,7 +1997,7 @@ function stepFightLive(wdt: number): void {
   const f = F.f, poses = fightPoses(F)
   let ev: FightEvent[] = pendingEvents
   pendingEvents = []
-  if (F.on && wdt > 0 && !F.resolving) ev = [...ev, ...stepFight(f, wdt, poses, { dust: localDust() })]
+  if (F.on && wdt > 0 && !F.resolving) { const made = stepFight(f, wdt, poses, { dust: localDust() }); reportFightEvents(f, made); ev = [...ev, ...made] }
   battleView!.setPoses(shipPoseNow(), piratePoseNow(F.pirate))
   battleView!.update(f, 1 / 60, ev, undefined)
   let save = F.on && saveDue(f)
@@ -1912,24 +2015,31 @@ const pirateFightCtx = (): PirateCtx['fight'] => {
   const me = shipOf(F.f, pirateShipId(F.pirate))
   return me ? { pirate: F.pirate.id, target: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, speedMul: speedMulOf(me) } : undefined
 }
+/** Pavel 2026-11-20: the right stick turns the targeting panel's camera round its framing (yaw, and pitch within `orbitPitch`); reset each time the panel opens. */
+let aimOrbit = { yaw: 0, pitch: 0 }
 /** The panel's camera: where the camera stands is across the two ships from the player's side, turned a little toward the player's bow, pulled back by how far apart they are. Cut, not blended: the label grid is made once for this picture. */
 function updateAimCamera(): void {
   const F = fight!, C = TUNING.battle.cam, E = F.pirate
   const dx = E.x - sim.x, dz = E.z - sim.z, d = Math.hypot(dx, dz), gapK = Math.max(1, d / 28)
   const mx = (sim.x + E.x) / 2, mz = (sim.z + E.z) / 2, hd = Math.atan2(-dx, -dz), toward = Math.atan2(Math.sin(sim.heading - hd), Math.cos(sim.heading - hd))
-  const yaw = hd + (toward >= 0 ? 1 : -1) * C.yawOff, distance = C.distance * gapK ** 1.3
+  const st = gamepadStick(1), sk = TUNING.camera.stickSpeed / 60
+  if (Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone) {
+    aimOrbit.yaw += -st.x * sk
+    aimOrbit.pitch = Math.max(C.orbitPitch[0] - C.pitch, Math.min(C.orbitPitch[1] - C.pitch, aimOrbit.pitch + (TUNING.camera.invertY ? 1 : -1) * st.y * sk))
+  }
+  const yaw = hd + (toward >= 0 ? 1 : -1) * C.yawOff + aimOrbit.yaw, distance = C.distance * gapK ** 1.3
   // the parchment covers the left of the screen: the two ships are framed in the free stage, so the look-at point moves left of them by the share of the picture the stage's centre lies right of the middle
   const A = F.aim, W = mainCanvasSize.x, H = mainCanvasSize.y, stageCx = A ? A.layout.stage.x + A.layout.stage.w / 2 : W / 2
   const shift = (stageCx - W / 2) / W * 2 * distance * Math.tan(C.fov * Math.PI / 360) * (W / H), [rx, rz] = right(yaw)
   const tx = mx - rx * shift, tz = mz - rz * shift
   cam.target = vec3(tx, heightAt(SEED, mx, mz) + C.height, tz)
-  cutCamera({ yaw, pitch: C.pitch, distance })
+  cutCamera({ yaw, pitch: C.pitch + aimOrbit.pitch, distance })
 }
 /** Q497: the cannons' zones on the sand (src/render/cannonZones.ts): the player's in gold and the pirate's in dim red, during a fight, in the targeting view and while a pirate is within Square's reach. */
 function drawCannonZonesNow(): void {
   const F = fight, target = F ? F.pirate : aimNow
   if (!target || pause.paused || pause.map || titleUp || outScene || F?.f.over || !vesselCls().guns) return
-  drawCannonZones(SEED, [{ x: sim.x, z: sim.z, heading: sim.heading, side: 'player' }, { x: target.x, z: target.z, heading: target.heading, side: 'foe' }])
+  drawCannonZones(SEED, [{ id: 'you:0', x: sim.x, z: sim.z, heading: sim.heading, side: 'player' }, { id: pirateShipId(target), x: target.x, z: target.z, heading: target.heading, side: 'foe' }])
 }
 /** Where the fight HUD's block stands (src/ui/aim.ts drawFightHud): bottom centre, between the left edge and the speed readout (toasts go to the top meanwhile). */
 function fightHudBox(): { bottom: number; left: number; right: number } {
@@ -1964,9 +2074,10 @@ let questsOpen = false, questSel = 0, questCheckT = 0, bookTab = 0
 /** Q474: the Inventory's timber row has asked "Toss one timber overboard?": the next choose tosses it; moving, another tab, Circle (back) or closing the book cancels. */
 let tossAsk = false
 /** Q354: the event log (src/sim/eventLog.ts), shown on the News tab (`logPage` = 0 for the newest entries). */
-let eventLog: LogEvent[] = [], logPage = 0
+let eventLog: LogEvent[] = [], logPage = 0, logOpen: number | undefined // (logOpen: the battle group opened on the News tab, by its index in the log)
 /** Q354: a world-changing event happened: it goes at the end of the log, saved at once in free sailing (a scene's log stays in memory). */
 function addEvent(e: LogEvent): void {
+  logOpen = openAfterAdd(logOpen, eventLog.length) // (the open group is an index: past the log's cap each new entry shifts them)
   eventLog = logEvent(eventLog, e)
   if (persistent && world) saveEvents(world.seed, eventLog)
 }
@@ -1997,7 +2108,7 @@ function openQuests(): void {
   const q = questWorldNow()
   if (!q || questsOpen) return
   questsOpen = true
-  bookTab = 0; logPage = 0
+  bookTab = 0; logPage = 0; logOpen = undefined
   questSel = firstQuest(questRowsNow(q).rows)
   stopRumble()
   uiPlay('select')
@@ -2010,7 +2121,7 @@ const bookScreen = (): { t: boolean; l: ReturnType<NonNullable<typeof touchDom>[
 /** The quest list for this screen (fewer rows on a small touch screen, src/sim/quests.ts questCap). */
 const questRowsNow = (q: QuestWorld): ReturnType<typeof questRows> => { const { t, l } = bookScreen(); return questRows(q, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 1)) } // (1 extra row: Close)
 /** Q354: the News tab's rows for this screen: as many entries as fit with Older, Newer and Close (questCap with 3 extra rows). */
-const logRowsNow = (): ReturnType<typeof eventRows> => { const { t, l } = bookScreen(); return eventRows(eventLog, world?.villages.map((v) => v.name) ?? [], logPage, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 3)) }
+const logRowsNow = (): ReturnType<typeof eventRows> => { const { t, l } = bookScreen(); return eventRows(eventLog, world?.villages.map((v) => v.name) ?? [], logPage, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 3), logOpen) }
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
@@ -2029,7 +2140,7 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
 const questsLayout = (rows: number) => { const { t, l } = bookScreen(); return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined, true) }
 /** Q384: open tab `i` (the selection goes to its first enabled row: Close on the information tabs). */
 function openBookTab(q: QuestWorld, i: number): void {
-  bookTab = i; logPage = 0; tossEvent('tab')
+  bookTab = i; logPage = 0; logOpen = undefined; tossEvent('tab')
   questSel = firstRowOf(questMenuRows(q))
 }
 /** Q353: the quest waypoint's step `key` is done: it moves on to the next step (Cut timber -> Bring timber, questNextStep) or clears; the toast is added to an event toast showing now. */
@@ -2107,6 +2218,13 @@ function stepQuests(act: Actions): void {
 /** Q354: a row of the News tab chosen: Older / Newer turn the page (the same row stays selected when it is still there), Close closes the book; an entry does nothing. */
 function chooseLog(r: ReturnType<typeof eventRows>['rows'][number]): void {
   if (r.kind === 'close') { closeQuests(); uiPlay('back'); return }
+  if (r.kind === 'group') { // a battle group opens (its lines follow it) or closes: the selection stays on its row
+    logOpen = logOpen === r.index ? undefined : r.index
+    const rows = logRowsNow().rows, same = rows.findIndex((o) => o.id === r.id)
+    if (same >= 0) questSel = same
+    uiPlay('select')
+    return
+  }
   if (r.kind !== 'older' && r.kind !== 'newer') return
   logPage += r.kind === 'older' ? 1 : -1
   const rows = logRowsNow().rows, same = rows.findIndex((o) => o.kind === r.kind)
@@ -2480,7 +2598,7 @@ function cursorDescription(): string {
     seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: (x, z) => isExplored(explored, Math.floor((x + half) / cell), Math.floor((z + half) / cell)),
     ship: sim, waypoint, villages: world ? world.villages.map((v, i) => ({ name: v.name, x: v.village.cx, z: v.village.cz, known: discovery.found.includes(i) })) : [],
     lighthouses: lighthouseMarks(), outcrops: outcropMarks(), forestPosts: forestMarks(), finds: findsOn ? findMarks : [], stranded: strandedMarks(), traders: minimapTraders(), pirates: piratePoints(),
-    storm: stormsOn && stormPoints().length ? (() => { const seen = { ...storms, list: storms.list.filter((t) => stormInSight(t, sim.x, sim.z, currentDust())) }; return (x: number, z: number) => stormStrengthAt(seen, x, z) })() : undefined, // (storms IN SIGHT only)
+    storm: stormsOn && stormPoints().length ? (() => { const seen = stormsInSight(storms, sim.x, sim.z, currentDust()); return (x: number, z: number) => stormStrengthAt(seen, x, z) })() : undefined, // (storms IN SIGHT only)
     mPerPx: 1 / scaleOf(mapView, lay.map.w, lay.map.h),
   })
   return describeText(d.id, { name: d.name })
@@ -2500,6 +2618,7 @@ function giveTimber(fallen: readonly { x: number; z: number }[]): void {
   if (drops.length) {
     for (const f of drops) dropLog(logs, f.x, f.z)
     saveFelledNow(); saveLogsNow(); refreshLogView()
+    notify(timberLeft(drops.length), 2.5) // (Pavel 2026-11-20: say why the felled tree's log was not taken)
   }
 }
 /** Fells the palms the hull tore down this tick: the colliders and instances go, a burst of debris, the player feels a crunch, and the save is due. */
@@ -2786,7 +2905,7 @@ function updateChunks(): void {
 let msgs: MessageLog = newMessageLog()
 /** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
 function notify(text: string, seconds = 0): void { msgs = pushMessage(msgs, text, seconds) }
-/** No old message over what comes next (a Standoff's bar, an outcome scene). */
+/** No old message over what comes next (the fight panel, an outcome scene). */
 function clearMessages(): void { msgs = { ...msgs, list: [] } }
 let portraitToasted = false
 /** Pause and world-map state (pure, src/sim/mapView.ts): the map implies pause. */
@@ -2855,7 +2974,7 @@ const occlusion = newOcclusion() // share of the camera pole left after the occl
 let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
 function loadScene(next: Scene | undefined): void {
   closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. Reset everything from a pause that came while it was open)
-  endBattle() // (Q376: every way into another world ends the Standoff and lets the time run again)
+  endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
   if (dockBuild || vig || tour) cam.target = ship
   tour = undefined; tourWant = undefined; tourCam = undefined // (Q375: no old village's tour in a new world)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
@@ -2955,7 +3074,7 @@ async function gameInit(): Promise<void> {
   void loadAnimalModels(base).then((models) => { animalModels = models; ensureAnimalViews() }) // in the background, like the characters
   void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
-  if (!SCENE && persistent && world) { playerHull = clampHull(savedRun?.hull, playerVessel); pendingFight = loadFight(world.seed, TUNING.world.size / 2) } // (Q376 slice 2: the hull and a fight in progress come back with the run)
+  if (!SCENE && persistent && world) { playerHull = clampHull(savedRun?.hull, playerVessel); pendingFight = loadFight(world.seed, TUNING.world.size / 2); const marked = loadLossPending(world.seed); pendingLoss = lossReplays(marked, !!SCENE, !!pendingFight); if (marked && !pendingLoss) clearLossPending(world.seed) } // (Q376 slice 2: the hull and a fight in progress come back with the run)
   enterSceneDock()
   palmDebris(sim.x, heightAt(SEED, sim.x, sim.z), sim.z, true) // warm-up: the first real burst must not pay the first-use cost (class set-up, shader) mid-game
   const shipObjs = { shipSmall: shipModels.shipSmall.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0)), ship: shipModels.ship.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0)), shipLarge: shipModels.shipLarge.createObject(vec3(0, heightAt(SEED, 0, 0) - TUNING.ship.sink, 0)) }
@@ -3053,8 +3172,8 @@ async function gameInit(): Promise<void> {
     setBookTab: (i: number) => { const q = questWorldNow(); if (q && questsOpen) openBookTab(q, stepBookTab(0, i)) }, // (Q384: screenshots / tests switch tabs)
     addEvent: (e: LogEvent) => addEvent(e), // (Q354: screenshots / tests fill the log)
     /** Q497, for tests and screenshots: the fight (on, panel open, mode, the selection, fight time, each ship's stats and timers, the balls in flight, the outcome, the label grid and the panel's rectangles) or undefined. */
-    fight: () => (fight ? { on: fight.on, aim: !!fight.aim, mode: fight.aim?.mode, ui: fight.aim ? { ...fight.aim.ui, out: { ...fight.aim.ui.out } } : undefined, t: fight.f.t, over: fight.f.over, ships: fight.f.ships.map((s) => ({ id: s.id, side: s.side, status: s.status, stats: s.stats, reload: s.reload, cool: { ...s.cool }, fire: s.fire, braceLeft: s.braceLeft })), flying: fight.f.flying.length, labels: (fight.aim?.grid ?? []).map((g) => ({ ship: g.ship, part: g.part, id: g.id, ...g.rect, hit: g.hit })), layout: fight.aim ? { parch: fight.aim.layout.parch, close: fight.aim.layout.close, strip: fight.aim.layout.strip.map((q) => ({ id: q.id, ...q.rect })), doBtn: fight.aim.layout.doBtn, odds: fight.aim.layout.odds, yes: fight.aim.layout.yes, no: fight.aim.layout.no, again: fight.aim.layout.again, stage: fight.aim.layout.stage } : undefined } : undefined),
-    /** Q376 slice 2, for screenshots and checks: the pirates (state, place, sight), the routes warned about, the marks the maps show, the player's hull, and whether a Standoff or its opening is on. */
+    fight: () => (fight ? { on: fight.on, aim: !!fight.aim, mode: fight.aim?.mode, ui: fight.aim ? { ...fight.aim.ui, out: { ...fight.aim.ui.out } } : undefined, t: fight.f.t, over: fight.f.over, ships: fight.f.ships.map((s) => ({ id: s.id, side: s.side, status: s.status, stats: s.stats, reload: s.reload, cool: { ...s.cool }, fire: s.fire, braceLeft: s.braceLeft })), flying: fight.f.flying.length, labels: (fight.aim?.grid ?? []).map((g) => ({ ship: g.ship, part: g.part, id: g.id, ...g.rect, hit: g.hit })), layout: fight.aim ? { parch: fight.aim.layout.parch, close: fight.aim.layout.close, strip: fight.aim.layout.strip.map((q) => ({ id: q.id, ...q.rect })), ammo: fight.aim.layout.ammo, odds: fight.aim.layout.odds, yes: fight.aim.layout.yes, no: fight.aim.layout.no, again: fight.aim.layout.again, stage: fight.aim.layout.stage } : undefined } : undefined),
+    /** Q376 slice 2, for screenshots and checks: the pirates (state, place, sight), the routes warned about, the marks the maps show, the player's hull, and whether a fight is on. */
     pirates: () => ({ on: piratesOn, ships: pirates.ships.map((p) => ({ id: p.id, hull: p.hull, state: p.state, route: p.route, dir: p.dir, along: Math.round(p.along), x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, heading: p.heading, speed: p.speed, seenT: p.seenT, sighted: p.sighted, hold: p.hold, fights: p.fights, cargo: p.cargo, salvaged: p.salvaged })), warned: [...pirates.warned], marks: piratePoints(), hull: playerHull, fight: !!fight, aim: !!fight?.aim, blackout: blackout ? { t: blackout.t, done: blackout.done } : undefined, can: canFight(), why: { world: !!world, on: piratesOn, ship: vesselCls().guns, fight: !!fight, black: !!blackout, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, build: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), dock: dock.phase, train: trainDock.phase }, aimNow: aimNow?.id, wreckOffer: wreckOfferNow?.id, interact: interactNow?.kind, timber: dockProg.timber }),
     /** Q376 slice 2, for screenshots: puts pirate `i` at (x, z) facing `heading` in `state` (it stays where it is put until stepped), or sets the player's hull. */
     placePirate: (i: number, x: number, z: number, heading: number, state: Pirate['state'] = 'patrol') => { const p = pirates.ships[i]; if (!p) return false; p.x = x; p.z = z; p.heading = heading; p.state = state; p.speed = 0; p.vx = p.vz = 0; p.hold = 0; if (state === 'stalk') p.timer = TUNING.pirates.stalkMax; noteRelocation(p); return true },
@@ -3068,10 +3187,12 @@ async function gameInit(): Promise<void> {
     /** Q497, for screenshots: opens the targeting panel on pirate `i` (as Square would, wherever it is). */
     aimAt: (i: number) => { const p = pirates.ships[i]; if (!p || !battleView) return false; openAim(p); return !!fight },
     closeAimNow: () => { closeAim(); return !fight?.aim },
+    /** Q525, for screenshots: settles the finished fight as the outcome panel would (a test scene's panel offers only Again, so Take / Let go cannot be chosen there). */
+    resolveFightNow: (choice: Choice) => { if (!fight?.f.over) return false; resolveBattle(choice); return true },
     /** Q497, for screenshots: changes a ship's numbers in the running fight (e.g. the pirate's hull or morale) so an ending can be reached quickly. */
     fightTweak: (id: string, f: Partial<{ hull: number; morale: number; crew: number; fire: number | undefined }>) => { const s = fight && shipOf(fight.f, id); if (!s) return false; const { fire, ...rest } = f; Object.assign(s.stats, rest); if ('fire' in f) s.fire = fire; return true },
     /** Q497, for screenshots: runs `seconds` of fight time at once with the ships where they lie (the panel may stay open: the world is frozen but the rules and the picture run). */
-    fightAdvance: (seconds: number) => { const F = fight; if (!F || !battleView) return false; for (let i = 0; i < seconds * 60 && !F.f.over; i++) { const ev = stepFight(F.f, 1 / 60, fightPoses(F), { dust: localDust() }); battleView.update(F.f, 1 / 60, [...pendingEvents, ...ev], F.aim?.mode === 'aim' ? F.aim.ui.target.part : undefined); pendingEvents = [] } if (F.f.over && !F.aim) fightOver(); return true },
+    fightAdvance: (seconds: number) => { const F = fight; if (!F || !battleView) return false; for (let i = 0; i < seconds * 60 && !F.f.over; i++) { const ev = stepFight(F.f, 1 / 60, fightPoses(F), { dust: localDust() }); reportFightEvents(F.f, ev); battleView.update(F.f, 1 / 60, [...pendingEvents, ...ev], F.aim?.mode === 'aim' ? F.aim.ui.target.part : undefined); pendingEvents = [] } if (F.f.over && !F.aim) fightOver(); return true },
     sightCheck: (x: number, z: number) => ({ canSee: canSeeAt(x, z) }),
     /** Dev: tune the Sighting camera live (TUNING.battle.cam fields). */
     battleCam: (c: Partial<typeof TUNING.battle.cam>) => Object.assign(TUNING.battle.cam, c),
@@ -3243,7 +3364,7 @@ async function gameInit(): Promise<void> {
     /** For screenshots and checks (Q235): the dust override (0..1; no argument = live weather) and the dust level now. */
     setDust: (d?: number) => { dustOverride = d; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
     dust: () => ({ now: currentDust(), override: dustOverride, weather: { ...weather }, motes: dustMoteCount(), storm: stormHere, local: localDust() }),
-    storms: () => ({ on: stormsOn, here: stormHere, list: storms.list.map((t) => ({ ...t })), next: storms.next }),
+    storms: () => ({ on: stormsOn, here: stormHere, region: !!storms.region, puffs: stormPuffs.length, puff0: stormPuffs[0] ? { ...stormPuffs[0] } : null, strengthAt: (x: number, z: number) => stormStrengthAt(storms, x, z), list: storms.list.map((t) => ({ ...t })), next: storms.next }),
     spawnStorm: (kind: 'coming' | 'top') => { if (!stormsOn) return false; if (kind === 'top') spawnStormOnTop(storms, sim.x, sim.z, windNow()); else spawnStormComing(storms, sim, windNow()); return true },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
     advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), menu: { move: 0, select: false, back: false } }) : undefined; if (tr?.pose) applyDockPose(tr.pose); if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), rows: dock.phase === 'docked' || dock.phase === 'docking' ? dockRowsNow() : [], menu: { move: 0, select: false, back: false }, plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
@@ -3345,7 +3466,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearScatter(seed), clearPurse(seed), clearStorms(seed), clearFinds(seed), clearStory(seed)].every(Boolean) // all twenty-two run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearStorms(seed), clearFinds(seed), clearStory(seed)].every(Boolean) // all twenty-three run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -3572,6 +3693,7 @@ function gameUpdateBody(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   uiRestore()
   if (!fight && !fightStarted && SCENE?.battle && battleView && !titleUp && pirates.ships[0]) { const p = pirates.ships[0], f = sceneFight(SCENE, playerVessel, p.id); if (f) { fightStarted = true; const [rx, rz] = right(sim.heading); p.x = sim.x + rx * 30; p.z = sim.z + rz * 30; p.heading = sim.heading; p.speed = 0; p.vx = p.vz = 0; noteRelocation(p); makeFight(p, f.seed, f); openAim(p) } } // (side-on: the pirate 30 m to starboard, the same heading: the cannons face it and the first thing to do is fire) } // (Q497: a scene with `battle` opens the panel on its pirate on the first tick: nothing is on until a shot or hail)
+  if (pendingLoss && !blackout && !outScene && !titleUp && !SCENE && world) { pendingLoss = false; startLoss() } // (Q518: the loss a reload cut short begins again)
   if (pendingFight && !fight && battleView && !titleUp && !SCENE) resumeFight() // (Q376 slice 2: a fight saved before a reload starts again where it was)
   if (padsActive(navigator.getGamepads?.() ?? [])) noteActive(afk, performance.now() / 1000)
   if (!SCENE && !titleUp && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
@@ -3600,7 +3722,7 @@ function gameUpdateBody(): void {
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false, localDust(), camDistNow())
-  if (stormsOn && storms.list.length) { const c = render3D.camera.pos; setStormWall(stormWallPuffs(storms, c.x, c.z, heightAt(SEED, sim.x, sim.z), Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs), daylight.fog, 1 - stormHere) } else setStormWall(stormPuffs, daylight.fog, 0) // Q439: the storm seen from outside
+  if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; setStormWall(stormWallPuffs(storms, c.x, c.z, heightAt(SEED, sim.x, sim.z), Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs), daylight.fog, 1 - stormHere) } else setStormWall(stormPuffs, daylight.fog, 0) // Q439: the storm seen from outside
   { const w = windNow(); updateDustMotes(pause.paused || titleUp ? 0 : 1 / 60, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, w.speed * (1 + TUNING.storms.moteWind * stormHere), localDust(), daylight.fog, Math.min(1, Math.max(daylight.fog[0], daylight.fog[1], daylight.fog[2]))) }
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
   lapSkip() // (the input and menu work above belongs to no phase)
@@ -3641,7 +3763,13 @@ function gameUpdateBody(): void {
     if (mouseClick) mouseSwallow = true // (this click must not leak into play: orbit)
     const wheel = mouseOn ? wheelStep() : 0
     const tapX = mouseClick && mt ? mousePosScreen.x : touchOut.menuTap?.x ?? 0
-    const menuIn: MenuInput = tap?.kind === 'tab' ? { ...act.menu, pickTab: tap.tab } : tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows change the value, Pavel 2026-11-16)
+    // Q527: a slider (Sound, Music, Rumble and the stepped rows): a click or tap on it sets the value there, and a mouse drag follows the pointer until the button is let go (touch has taps only)
+    const tapY = mouseClick && mt ? mousePosScreen.y : touchOut.menuTap?.y ?? 0
+    if (!mouseOn || !mouseIsDown(0)) menuSliderDrag = -1
+    const grab = tap?.kind === 'row' ? menuSliderAt(pauseView(), tap.row, tapX, tapY) : undefined
+    if (mouseClick && tap?.kind === 'row' && grab !== undefined) menuSliderDrag = tap.row
+    const dragFrac = menuSliderDrag >= 0 && !(mouseClick && tap?.kind === 'row') ? menuSliderAt(pauseView(), menuSliderDrag, mousePosScreen.x, mousePosScreen.y, true) : undefined
+    const menuIn: MenuInput = tap?.kind === 'tab' ? { ...act.menu, pickTab: tap.tab } : tap && tap.kind === 'row' && grab !== undefined ? { ...act.menu, pick: tap.row, pickSide: 0, pickFrac: grab } : tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : dragFrac !== undefined ? { ...act.menu, pick: menuSliderDrag, pickSide: 0, pickFrac: dragFrac } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows and the slider change the value, Pavel 2026-11-16)
     const r = stepMenu(menu, menuIn, settings, pauseItems())
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))
@@ -3849,7 +3977,7 @@ function gameUpdateBody(): void {
   }
   if ((interactNow?.kind === 'dig' || interactNow?.kind === 'search') && findOfferNow && !pause.paused) { if (act.interact && findOfferNow.state === 'tooFast') notify(findText('tooFast'), 2.5); else if (actDone) startFind(findOfferNow.find) } // Q440 (a 1 s hold)
   if (actDone && interactNow?.kind === 'wreck' && wreckOfferNow) { // (a 1 s hold, Pavel 2026-11-18) // Q376 slice 2: a sunk pirate's wreck gives its timber once
-    if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, timberCapNow())) n++; if (n > 0) { saveDockProgressNow(); savePiratesNow(); notify(`${battleText('salvaged', { n })}  ${earnCoins('salvage', TUNING.money.salvage).text}`, 3); uiPlay('select') } else { wreckOfferNow.salvaged = false; notify(battleText('cargoFull'), 3) } }
+    if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, timberCapNow())) n++; if (n > 0) { const rep = isShipTier(playerVessel) ? repairedHull(playerHull, hullMax(playerVessel), TUNING.pirates.salvageRepair) : { hull: playerHull, healed: 0 }; const mended = rep.healed > 0 ? `  ${battleText('salvageMend', { d: rep.healed, a: playerHull, b: rep.hull })}` : ''; playerHull = rep.hull; saveDockProgressNow(); savePiratesNow(); saveRunNow(); notify(`${battleText('salvaged', { n })}${mended}  ${earnCoins('salvage', TUNING.money.salvage).text}`, 3); uiPlay('select') } else { wreckOfferNow.salvaged = false; notify(battleText('cargoFull'), 3) } }
   }
   if (interactNow?.kind === 'shout' && shoutOfferNow && !shipKin() && !pause.paused) { // Q343; Pavel, 2026-11-18: HOLD Interact like docking (the ring fills over TUNING.dock.holdSeconds); a tap only reminds, too fast says so; a button still held from the menu's Sail on must be released first (dock.latch)
     if (shoutOfferNow.state === 'ok' && act.dockHold && !dock.latch) { shoutHoldT += 1 / 60; if (shoutHoldT >= TUNING.dock.holdSeconds) { shoutHoldT = 0; startShout(shoutOfferNow.vi); uiPlay('select') } } else shoutHoldT = 0
@@ -4071,12 +4199,24 @@ function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark 
   box(b.back, new Color(0.04, 0.05, 0.09, 0.38))
   box(b.track, new Color(1, 1, 1, 0.18))
   if (b.f > 0) box(b.fill, new Color(1, 0.85, 0.3, 0.75))
-  box(b.thumb, new Color(1, 0.85, 0.3, 0.95))
+  drawIcon('steps', b.thumb.x + b.thumb.w / 2, b.thumb.y + b.thumb.h / 2, Math.max(b.thumb.h, b.back.h) * 0.95, new Color(1, 0.85, 0.3, 1), { outline: '#2a1a05' }) // (Pavel 2026-11-20: footsteps instead of a plain bar)
+  // the hull above it (Pavel 2026-11-20): in a fight the fight's own number (it changes with every hit), else the saved one; a vessel with no hull (the sailboat, the dinghy) shows none
+  const max = isShipTier(playerVessel) ? hullMax(playerVessel) : 0
+  if (max <= 0) return
+  const live = fight?.f ? shipOf(fight.f, 'you:0') : undefined, hull = live ? live.stats.hull : playerHull, hmax = live ? live.stats.hullMax : max
+  const h = hullBar(L.speed, hull, hmax, L.scale), col = h.f > 0.5 ? new Color(0.35, 0.75, 0.3, 0.9) : h.f > 0.25 ? new Color(1, 0.75, 0.2, 0.9) : new Color(0.95, 0.3, 0.2, 0.95)
+  box(h.back, new Color(0.04, 0.05, 0.09, 0.38))
+  drawIcon('shield', h.icon.x, h.icon.y, h.icon.size, new Color(1, 1, 1, 0.9))
+  box(h.track, new Color(1, 1, 1, 0.18))
+  if (h.f > 0) box(h.fill, col)
+  drawTextScreen(`${hull}/${hmax}`, vec2(h.text.x, h.text.y), h.text.size, new Color(1, 1, 1, 0.95), 3, BLACK, 'right')
 }
 
 /** Q331: on touch an open village / train / Quests menu fills the screen from the top band to the bottom (800x330: its rows reach the last pixels), so a toast at the bottom printed over its rows (e.g. 'Arrived at X' over Undock). Then the toast goes into the top band instead, between the corner buttons, smaller (toastBandSize); the menu starts below that band. */
 const ARRIVED = 'Arrived at '
 function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMenu() || questsOpen) && !pause.paused && !pause.map }
+/** Q527: the row whose slider the mouse is dragging (-1 = none). */
+let menuSliderDrag = -1
 /** What the pause menu shows this frame (the drawing and the arrow hit test, menuArrowAt, use the same view). */
 const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), about: { version: __VERSION__, build: __BUILD__, date: __BUILD_DATE__ }, items: pauseItems(), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
 /** Where a toast goes (Q328): the bottom band in play (a desktop's centre-bottom, a touch's band left of the speed); a menu on touch: the top band (toastInBand, Q331); a cinematic: the top letterbox bar; the map: the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). See messageSlot in src/sim/hudLayout.ts. */
@@ -4085,7 +4225,7 @@ function toastSlot(W: number, H: number, toast: string): MessageSlot {
   if (pause.map) return messageSlot(L, 'map', toast)
   if (talkUp()) return messageSlot(L, 'map', toast) // (Q469: a conversation fills the bottom: toasts go to the top, like on the map)
   if (anyCine()) return messageSlot(L, 'cine', toast, barHeight(H, barsNow()))
-  if (fight?.on && !fight.aim && !pause.paused) return messageSlot(L, 'map', toast) // Q497: the fight's HUD block stands at the bottom: a toast goes to the top, like on the map
+  if (fight?.on && !fight.aim && !pause.paused && !questsOpen) return messageSlot(L, 'fight', toast) // Q497: the fight's HUD block stands at the bottom: a toast goes to the top, like on the map; Q525: on touch the 'map' spot lies over the top buttons (Help / Lamp / Cam), so it goes into the free band between the minimap and the first button (fightBand)
   if (fight?.aim && !pause.paused) { const st = fight.aim.layout.stage, k = battleScale(); return { cx: st.x + st.w / 2, cy: H - 22 * k, maxW: st.w - 16 * k, text: toast, size: (touchWidgets() ? 20 : 28) * k, lines: 1 } } // Q497: the targeting panel covers the left: a toast goes along the bottom of the free stage, never over the parchment
   if (pause.paused) {
     if (touchWidgets() && touchDom) return { cx: W / 2, cy: Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2), maxW: W, text: toast, size: 34, lines: 1 }
@@ -4172,7 +4312,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
 /** The HUD pass, then the performance monitor's burn hook (TUNING.perf.burnMs) and the end of the 'hud' phase. */
 function gameRenderPost(): void { gameRenderPostBody(); if (TUNING.perf.burnMs > 0) burn(TUNING.perf.burnMs); lap('hud') }
 /** The messages (Q414, after the letterbox). In play: a stack whose newest line sits just above the prompt slot (Pavel's choice c, 2026-11-18), the older ones pushed up toward the
- *  centre, dimmer and smaller with age. Anywhere else (a menu, a cinematic's or Standoff's top bar, the map, the pause menu) only the newest line, at the old toast place. */
+ *  centre, dimmer and smaller with age. Anywhere else (a menu, a cinematic's top bar, the map, the pause menu) only the newest line, at the old toast place. */
 function drawToast(W: number, H: number): void {
   if (SHOT || !msgs.list.length) return
   const lines = messageLines(msgs)
@@ -4258,10 +4398,10 @@ function gameRenderPostBody(): void {
     const F = fight, burn = (text: string, p: { x: number; y: number; z: number }): void => { const sp = render3D.worldToScreen(vec3(p.x, p.y, p.z)); if (sp) drawTextScreen(text, vec2(sp.x, sp.y), Math.max(14, 20 * battleScale()), new Color(1, 0.55, 0.2), 4, BLACK, 'center') } // (Q497: the fire's countdown over the burning ship)
     for (const sh of F.f.ships) if (sh.fire !== undefined && sh.status === 'in' && battleView) burn(battleText('burnLeft', { n: Math.ceil(sh.fire) }), sh.id === 'you:0' ? { x: sim.x, y: ship.pos3D.y + 9, z: sim.z } : { ...battleView.ends()[2], y: battleView.ends()[2].y + 5 })
     if (F.aim) {
-      const A = F.aim, key = `${W}x${H}:${F.f.ships.map((q) => q.status + q.stats.sailHp.join('') + q.stats.crew + q.stats.guns.port + q.stats.guns.starboard).join()}`
-      if (A.mode === 'aim') { A.grid = buildAimGrid(F, A); A.gridFor = key } // (worked out from this frame's picture: with the camera cut and the ships still, every frame gives the same grid; it moves with a ship that is moved or a screen that is resized)
-      drawAim({ f: F.f, ui: A.ui, ctx: { f: F.f, poses: fightPoses(F), grid: A.grid, fightOn: F.on }, layout: A.layout, mode: A.mode, ending: A.ending, family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, doDown: A.doDown || A.ui.hold > 0 })
-    } else if (F.on && vesselCls().guns) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
+      const A = F.aim
+      if (A.mode === 'aim') A.grid = buildAimGrid(F, A) // (worked out from this frame's picture: it moves with a ship that is moved or a screen that is resized)
+      drawAim({ f: F.f, ui: A.ui, ctx: { f: F.f, poses: fightPoses(F), grid: A.grid, fightOn: F.on, coins: purse.coins }, layout: A.layout, mode: A.mode, ending: A.ending, family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, doDown: A.doDown || A.ui.hold > 0 })
+    } else if (F.on && vesselCls().guns && !questsOpen) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
   if (!cine) touchUi()
   if ((interactNow || boardFull) && !fight && !pause.paused && !pause.map && !questsOpen && !shipKin() && !tour) drawBoardHint(family)

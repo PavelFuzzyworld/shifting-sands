@@ -151,7 +151,7 @@ describe('the large pirate (pirateLarge)', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const w = getWorld(seed)
       expect(spawnTraffic(seed, w.routes).ships.some((t) => t.hull === 'pirateLarge'), `traffic ${seed}`).toBe(false)
-      expect(spawnPirates(seed, w.routes).ships.some((p) => p.hull === 'pirateLarge'), `pirates ${seed}`).toBe(false)
+      expect(spawnPirates(seed, w.routes).ships.some((p) => p.hull === 'pirateLarge' && !p.leg), `pirates ${seed}`).toBe(false) // (Q518: the pirate line's ships are pirateLarge, always out in seed 1)
     }
   })
 })

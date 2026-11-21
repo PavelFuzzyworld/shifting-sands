@@ -283,7 +283,7 @@ function drawLegend(a: MapArgs, P: LegendPanel): void {
   const L = P.L!, { rect: r, short } = L, ts = L.textSize, k = 0.7 * ts / 16, now = performance.now() / 1000
   const rule = new Color(INK.r, INK.g, INK.b, 0.45)
   drawLine(vec2(r.x - 5 * L.scale, r.y), vec2(r.x - 5 * L.scale, r.y + r.h), 2, rule, vec2(), 0, false, true) // (a ruled line between the map and the writing)
-  const hs = (short ? 14 : 18) * L.scale
+  const hs = short ? 14 * L.scale : Math.max(18 * L.scale, ts * 1.15) // (the heading keeps above the labels as they grow, Pavel 2026-11-20)
   drawFit(P.parts > 1 ? `${LEGEND_HEADING.title} (${P.part + 1} of ${P.parts})` : LEGEND_HEADING.title, r.x + 10, r.y + L.header / 2, hs, r.w - 16, INK, true)
   if (P.parts > 1) {
     const btn = a.closeRect ? 'Legend button' : a.family || a.padConnected ? 'Triangle' : 'L'

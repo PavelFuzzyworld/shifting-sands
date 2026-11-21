@@ -6,7 +6,7 @@ import { addHome, afterPickUp, armTimberReward, categoryChoices, categoryEmpty, 
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
-const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
+const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12, coins: 100 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
 const SCREENS: Screen[] = ['top', 'mayor', 'harbour', 'inn']
 const ships = { current: 'sailboat' as const, offers: [], travellers: 0, used: 0, cap: 8, editing: false }
 const pairs = (cs: ReturnType<typeof screenChoices>) => cs.map((c) => [c.id, c.dir, c.enabled])
@@ -25,8 +25,11 @@ describe('the village dial screens (Q471 / Q472)', () => {
   })
   it('the Harbour master: repair (ship, damaged) up, sail logo left, Ships right (Q505)', () => {
     expect(pairs(screenChoices('harbour', fullS))).toEqual([['repair', 'up', true], ['logo', 'left', true], ['ships', 'right', true]])
-    expect(screenChoices('harbour', full)[0]).toMatchObject({ note: '9/12' })
-    expect(screenChoices('harbour', { ...fullS, hull: { now: 12, max: 12 } }).map((c) => c.id)).toEqual(['logo', 'ships'])
+    expect(screenChoices('harbour', full)[0]).toMatchObject({ note: expect.stringContaining('9/12: 15') }) // (3 points x 5 coins, all affordable)
+    expect(screenChoices('harbour', { ...full, hull: { now: 5, max: 12, coins: 12 } })[0]).toMatchObject({ enabled: true, note: expect.stringContaining('2 of 7 for 10') }) // (only 2 points pay)
+    expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 4 } })[0]).toMatchObject({ id: 'repair', enabled: false, note: expect.stringContaining('Not enough: 5') }) // (less than one point: greyed, with the reason)
+    expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 0 } })[0]).toMatchObject({ enabled: false })
+    expect(screenChoices('harbour', { ...fullS, hull: { now: 12, max: 12, coins: 100 } }).map((c) => c.id)).toEqual(['logo', 'ships'])
     expect(screenChoices('harbour', { ...full, hull: undefined }).some((c) => c.id === 'repair')).toBe(false)
     expect(screenChoices('harbour', { ...full, dinghy: true as const }).some((c) => c.id === 'repair' || c.id === 'logo')).toBe(false) // (the dinghy: no repair, no logo)
     expect(screenChoices('harbour', full).some((c) => c.id === 'pickUp')).toBe(false) // (the travellers wait at the Inn now)

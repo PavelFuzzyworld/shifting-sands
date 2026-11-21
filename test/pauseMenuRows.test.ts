@@ -98,3 +98,12 @@ describe('Controls tab in a published build (Pavel, 2026-11-18)', () => {
     expect([tabOf('controlsView'), tabOf('controllerView'), tabOf('worldMap')]).toEqual([c, c, MENU_TABS.indexOf('game')]) // (desktop-only rows: tabOf used to read tab 0 for them)
   })
 })
+
+describe('a stepped row keeps its slider still when its value changes (Pavel 2026-11-20: a click flickered between values)', () => {
+  it('the slider and arrows sit in the same place for a short and a long value when sized for the widest', () => {
+    const m = (t: string, size: number): number => t.length * size * 0.55
+    const widest = 'Keyboard and controller'
+    const a = layoutRow('picker', 560, 30, 1, 'Controller shown', 'Auto', m, 4, widest), b = layoutRow('picker', 560, 30, 1, 'Controller shown', widest, m, 4, widest)
+    expect(a.slider).toEqual(b.slider); expect(a.arrowL).toEqual(b.arrowL); expect(a.value!.x).toBe(b.value!.x)
+  })
+})

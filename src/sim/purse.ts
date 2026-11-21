@@ -1,5 +1,5 @@
 // Q405 (Pavel 2026-11-17: "coins now"): the player's money. Coins come from jobs (a traveller brought home, timber sold, a pirate's strongbox, a wreck) and are kept in a purse with a short ledger of what came in. A
-// hired hand (Q403 phase 6: a villager who joins the crew) takes a cut of every income: `splitIncome` shares it out, the player keeps the rest. Nothing costs coins yet. Pure: no engine, no DOM; saved per world seed
+// hired hand (Q403 phase 6: a villager who joins the crew) takes a cut of every income: `splitIncome` shares it out, the player keeps the rest. A hull repair at a dock costs coins (`spend`, `repairQuote`; Pavel 2026-11-20); nothing else does yet. Pure: no engine, no DOM; saved per world seed
 // (src/mapStore.ts) under its own key, not with the run: Utopia and the test scenes never touch it, Reset everything clears it. Names come from the villager at display time, never from here.
 import { TUNING } from './tuning.ts'
 
@@ -10,8 +10,8 @@ export const SKILLS: readonly Skill[] = ['sailor', 'lookout', 'trader', 'stevedo
 export interface Hire { vi: number; idx: number; skill: Skill; cut: number; earned: number }
 
 export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find'
-/** One line of the ledger: what happened (`robbed` = coins lost to pirates), the gross amount, what the player kept (negative for a robbery), and the village it concerns (-1 none). */
-export interface LedgerEntry { kind: IncomeKind | 'robbed'; gross: number; kept: number; v: number }
+/** One line of the ledger: what happened (`robbed` = coins lost to pirates, `repair` = coins paid for a hull repair), the gross amount, what the player kept (negative for a robbery or a payment), and the village it concerns (-1 none). */
+export interface LedgerEntry { kind: IncomeKind | 'robbed' | 'repair'; gross: number; kept: number; v: number }
 export interface Payout { hire: number; amount: number }
 export interface Purse { coins: number; hires: Hire[]; ledger: LedgerEntry[] }
 
@@ -39,10 +39,24 @@ export function loseCoins(p: Purse, n: number, v = -1): { purse: Purse; lost: nu
   return { purse: { ...p, coins: p.coins - lost, ledger: [...p.ledger, { kind: 'robbed' as const, gross: lost, kept: -lost, v }].slice(-TUNING.money.ledger) }, lost }
 }
 
+/** Pays `n` coins (never more than the purse holds) for `kind` (a hull repair): the ledger notes it (gross n, kept -n). Returns the new purse and what was really paid. */
+export function spend(p: Purse, kind: 'repair', n: number, v = -1): { purse: Purse; paid: number } {
+  const paid = Math.max(0, Math.min(p.coins, Math.floor(n)))
+  if (paid === 0) return { purse: p, paid }
+  return { purse: { ...p, coins: p.coins - paid, ledger: [...p.ledger, { kind, gross: paid, kept: -paid, v }].slice(-TUNING.money.ledger) }, paid }
+}
+
+/** A hull repair at a dock (the hull is `now` of `max`, the purse holds `coins`, a point costs `perPoint`): how many points the coins mend (up to the whole hull), what they cost, and whether that makes the hull whole. */
+export function repairQuote(now: number, max: number, coins: number, perPoint: number): { points: number; cost: number; full: boolean } {
+  const gap = Math.max(0, Math.floor(max) - Math.floor(now)), per = Math.max(1, Math.floor(perPoint))
+  const points = Math.min(gap, Math.floor(Math.max(0, coins) / per))
+  return { points, cost: points * per, full: points === gap }
+}
+
 /** What the pirates take of the coins on a yield: floor(coins x TUNING.money.yieldShare). */
 export const yieldCoins = (coins: number): number => Math.floor(Math.max(0, coins) * TUNING.money.yieldShare)
 
-const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find']
+const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find', 'repair']
 export const encodePurse = (p: Purse): string => JSON.stringify({ v: 1, coins: p.coins, hires: p.hires.map((h) => [h.vi, h.idx, SKILLS.indexOf(h.skill), h.cut, h.earned]), ledger: p.ledger.map((e) => [KINDS.indexOf(e.kind), e.gross, e.kept, e.v]) })
 
 /** A saved purse; an empty one for anything missing, malformed or of another version. Bad hires and ledger lines are dropped one by one; numbers are clamped to sane integers. */

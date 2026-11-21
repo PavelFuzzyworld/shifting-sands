@@ -6,7 +6,9 @@ import { withCoin } from './money.ts'
 
 export type EventPageTextId = 'title' | 'status' | 'statusEmpty' | 'empty' | 'older' | 'newer'
 
-export const EVENT_TEXT: Record<EventKind, string> = {
+/** A fight's entry (one battle group) is worded by src/content/battle.ts (SHOT_TEXT): it has no line here. */
+export type FightEventKind = 'fight'
+export const EVENT_TEXT: Record<Exclude<EventKind, FightEventKind>, string> = {
   found: 'Found {village}',
   boarded: 'Aboard: a traveller of {village}',
   home: 'Home: a traveller of {village} {n}/{of}',
@@ -33,5 +35,5 @@ export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
 
 const fill = (s: string, v: { village?: string; other?: string; n?: number; of?: number }): string =>
   withCoin(s).replace('{village}', v.village ?? 'a village').replace('{other}', v.other ?? 'a village').replace('{n}', String(v.n ?? 0)).replace('{of}', String(v.of ?? 0))
-export const eventText = (id: EventKind, v: { village?: string; other?: string; n?: number; of?: number } = {}): string => fill(EVENT_TEXT[id], v)
+export const eventText = (id: Exclude<EventKind, FightEventKind>, v: { village?: string; other?: string; n?: number; of?: number } = {}): string => fill(EVENT_TEXT[id], v)
 export const eventPageText = (id: EventPageTextId, v: { n?: number; of?: number } = {}): string => fill(EVENT_PAGE_TEXT[id], v)

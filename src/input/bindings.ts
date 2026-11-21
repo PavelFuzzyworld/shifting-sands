@@ -64,31 +64,31 @@ const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
 }
 export const PAD_QUESTS_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => QUESTS_ROWS[c.slot] ?? c)
 
-/** The targeting panel (Q497; replaces the Standoff's bottom bar): it owns the D-pad, the left stick, the shoulder buttons and the face buttons; the world stands still; FIRE / DO is a HOLD of Cross. */
+/** The targeting panel (Q497; replaces the Standoff's bottom bar): it owns the D-pad, the left stick, the shoulder buttons and the face buttons; the world stands still; FIRE / DO is a HOLD of Cross (a ring fills on the chosen row). */
 const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Targeting: choose the action: up / down step Cannons, Brace, Patch, Hail, Yield (greyed ones are skipped; left / right too on the two-column layout)', works: true },
+  dpad: { slot: 'dpad', label: 'Targeting: choose the action: up / down step Cannons, Brace, Patch, Hail, Yield (greyed ones are skipped; left / right too on the two-column layout); left / right on Cannons change its ammunition (round shot / chain shot, round and round)', works: true },
   lstick: { slot: 'lstick', label: 'Targeting: move between the target labels on the pirate ship (a push = one step)', works: true },
   l1: { slot: 'l1', label: 'Targeting: not used', works: true },
   r1: { slot: 'r1', label: 'Targeting: not used', works: true },
-  south: { slot: 'south', label: 'Targeting: HOLD to fire / do the chosen entry (the fill shows the hold; Yield asks first: D-pad left / right, Cross; outcome screens: press)', works: true },
+  south: { slot: 'south', label: 'Targeting: HOLD to fire / do the chosen entry (the ring on its row fills while you hold; Yield asks first: D-pad left / right, Cross; outcome screens: press)', works: true },
   east: { slot: 'east', label: 'Targeting: close and resume (with the Yield question up: Fight on; the scene after a fight: skip it)', works: true },
   west: { slot: 'west', label: 'Targeting: close and resume', works: true },
-  north: { slot: 'north', label: 'Targeting: cycle the cannons\' ammunition (round shot / chain shot)', works: true },
+  north: { slot: 'north', label: 'Targeting: not used', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
-  rstick: { slot: 'rstick', label: 'Targeting: camera is off', works: true },
+  rstick: { slot: 'rstick', label: 'Targeting: turn the camera round the ships', works: true },
   r2: { slot: 'r2', label: 'Targeting: throttle is off (the world is frozen)', works: true },
   l2: { slot: 'l2', label: 'Targeting: brake is off', works: true },
   share: { slot: 'share', label: 'Targeting: not used', works: true },
 }
 export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => BATTLE_ROWS[c.slot] ?? c)
-/** The targeting panel's hint line on the keyboard (touch: tap a label or an entry, hold the DO button; X closes). */
+/** The targeting panel's hint line on the keyboard (touch: tap a label or an entry, press and hold an entry to do it; X closes). */
 export const KEY_BATTLE_CONTROLS: readonly MapControl[] = [
   { keys: 'W A S D', label: 'target label' },
-  { keys: 'Arrow keys', label: 'weapon / action' },
-  { keys: 'R', label: 'ammunition' },
-  { keys: 'Hold Enter / Space', label: 'fire / do' },
+  { keys: 'Up / Down', label: 'action' },
+  { keys: 'Left / Right', label: 'ammunition' },
+  { keys: 'Hold Enter / Space', label: 'do it' },
   { keys: 'Backspace / F', label: 'close' },
-  { keys: 'Mouse', label: 'click a label or entry, hold DO' },
+  { keys: 'Mouse', label: 'click a label or entry, hold an entry to do it' },
   { keys: 'P', label: 'pause' },
 ]
 export const battleFooter = (): string => KEY_BATTLE_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
@@ -304,7 +304,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Ship\'s book: quests (lumber jobs, lost travellers), news, inventory, personnel, ship; the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a tab or a row of the ship\'s book', label: 'Ship\'s book: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on Inventory tap the lumber row to toss one load (tap again to confirm, tap a greyed row to cancel); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'tap a row of the main menu (shown when the game starts)', label: 'Main menu: tap a row = select + choose (New game for a returning player: tap twice; tap another row to cancel)', short: '', works: true },
-  { action: 'battle', gesture: 'tap a part\'s label or an entry of the strip, HOLD the DO button; X closes; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap an entry (Cannons, Brace, Patch, Hail, Yield) to choose it, tap the Cannons entry again to switch round shot / chain shot, and HOLD the DO button until its fill is full to do it (Yield asks first); X closes and the world resumes (buttons at least 44 px); after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
+  { action: 'battle', gesture: 'tap a part\'s label or an entry of the strip, press and HOLD an entry; X closes; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap an entry (Cannons, Brace, Patch, Hail, Yield) to choose it, tap an arrow on the Cannons row to switch round shot / chain shot (round and round), and press and HOLD an entry until the ring on its row is full to do it (Yield asks first); X closes and the world resumes (buttons at least 44 px); after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment', short: 'Aim', target: 'aim', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },

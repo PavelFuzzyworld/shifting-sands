@@ -1,10 +1,11 @@
 // The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of Reset everything. Pure: the game applies the
 // returned events (src/main.ts) and draws it (src/ui/pauseMenu.ts). Controls come from `decide` (src/input/controlMode.ts, mode 'menu').
 import { STRENGTH_STEP, clampStrength, clampVolume, clampMusicVolume, DEFAULT_SETTINGS, type Settings } from '../settings.ts'
-import { stepLanternMode } from './shipLanterns.ts'
-import { stepAoMode } from './ambientOcclusion.ts'
-import { stepMinimapMode } from './minimapView.ts'
-import { stepQualityMode } from './quality.ts'
+import { LANTERN_MODES, stepLanternMode } from './shipLanterns.ts'
+import { AO_MODES, stepAoMode } from './ambientOcclusion.ts'
+import { MINIMAP_MODES, stepMinimapMode } from './minimapView.ts'
+import { QUALITY_MODES, stepQualityMode } from './quality.ts'
+import { stepFromFrac } from './uiKit.ts'
 import { TRACKS } from '../content/about.ts'
 
 /** A piece's check box row in the Sound tab (Pavel, 2026-11-18): `track:<file stem>`. */
@@ -125,6 +126,8 @@ export interface MenuInput {
   pick?: number
   /** With `pick`: which half of the row was tapped (-1 left, +1 right); only value rows (strength, lanterns, scene) use it, the others toggle / activate. */
   pickSide?: -1 | 0 | 1
+  /** A click, drag or tap on a row's SLIDER (Q527): where along its track, 0..1 (src/sim/uiKit.ts sliderFrac). With `pick`: a level row (Sound, Music, Rumble) takes that volume (steps of 10), a stepped row (`stepCount`) the nearest step. */
+  pickFrac?: number
   /** A click or tap on the tab strip: the tab's index. Handled before everything else. */
   pickTab?: number
 }
@@ -166,6 +169,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     if (i.pick !== m.sel) m.confirming = false
     m.sel = i.pick
     const row = items[m.sel]!
+    if (i.pickFrac !== undefined && (LEVEL_ROWS.has(row) || stepCount(row) >= 2)) { setByFrac(row, i.pickFrac, r.settings, m); return r } // (the slider: the value follows the pointer)
     if (VALUE_ROWS.has(row) && !i.pickSide) return r // (Pavel, 2026-11-16: on a value row only the arrows change the value; a tap or click anywhere else on it only selects it)
     return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide!, select: false, back: false } : { move: 0, adjust: 0, select: true, back: false }, s, items)
   }
@@ -223,6 +227,52 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     default: if (isTrackItem(item)) { const stem = trackStem(item); r.settings.musicOff = s.musicOff.includes(stem) ? s.musicOff.filter((t) => t !== stem) : [...s.musicOff, stem] } // a piece's check box
   }
   return r
+}
+
+/** Q527: the rows with a continuous slider (volumes in steps of 10), and the number of steps of a row with a stepped one (0 = none): its options, in the order the arrows go through them. */
+export const LEVEL_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength'])
+export function stepCount(item: MenuItem): number {
+  switch (item) {
+    case 'lanterns': return LANTERN_MODES.length
+    case 'minimap': return MINIMAP_MODES.length
+    case 'ao': return AO_MODES.length
+    case 'quality': return QUALITY_MODES.length
+    case 'controlsView': return PANEL_MODES.length
+    case 'controllerView': return DEVICE_MODES.length
+    default: return 0
+  }
+}
+/** The step a stepped row is on now. */
+export function stepIndex(item: MenuItem, s: Settings, m: MenuState): number {
+  switch (item) {
+    case 'lanterns': return LANTERN_MODES.indexOf(s.shipLanterns)
+    case 'minimap': return MINIMAP_MODES.indexOf(s.minimap)
+    case 'ao': return AO_MODES.indexOf(s.ambientOcclusion)
+    case 'quality': return QUALITY_MODES.indexOf(s.quality)
+    case 'controlsView': return PANEL_MODES.indexOf(m.panel)
+    case 'controllerView': return DEVICE_MODES.indexOf(m.device)
+    default: return 0
+  }
+}
+/** Every (settings, menu) a stepped row can show, one per step (for sizing its value text: the widest decides the row's layout); a level row: none. */
+export function stepStates(item: MenuItem, st: Settings, m: MenuState): { s: Settings; m: MenuState }[] {
+  const n = stepCount(item)
+  return Array.from({ length: n >= 2 ? n : 0 }, (_, k) => { const s2 = { ...st }, m2 = { ...m }; setByFrac(item, n > 1 ? k / (n - 1) : 0, s2, m2); return { s: s2, m: m2 } })
+}
+/** A slider row set to the position `f` (0..1) of its track: a volume or the nearest step. Raising a volume switches its sound on (as the right arrow does). */
+function setByFrac(item: MenuItem, f: number, st: Settings, m: MenuState): void {
+  const n = stepCount(item), step = n >= 2 ? stepFromFrac(f, n) : 0, v = Math.round(Math.max(0, Math.min(1, f)) * 100 / STRENGTH_STEP) * STRENGTH_STEP
+  switch (item) {
+    case 'sound': st.soundVolume = clampVolume(v); if (v > 0) st.soundOn = true; break
+    case 'music': st.musicVolume = clampMusicVolume(v); if (v > 0) st.musicOn = true; break
+    case 'strength': st.rumbleStrength = clampStrength(v); break
+    case 'lanterns': st.shipLanterns = LANTERN_MODES[step]!; break
+    case 'minimap': st.minimap = MINIMAP_MODES[step]!; break
+    case 'ao': st.ambientOcclusion = AO_MODES[step]!; break
+    case 'quality': st.quality = QUALITY_MODES[step]!; break
+    case 'controlsView': m.panel = PANEL_MODES[step]!; break
+    case 'controllerView': m.device = DEVICE_MODES[step]!; break
+  }
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */

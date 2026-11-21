@@ -1,6 +1,6 @@
 // Q497: the label grid (src/sim/aimGrid.ts): compass slots round a ship's screen box, the part -> slot assignment, and the pad's move between labels by screen position.
 import { describe, expect, it } from 'vitest'
-import { assignSlots, buildGrid, clampInto, neighbour, shipBoxOf, slotRects, SLOTS, type Dir, type GridShip, type GridSlot, type Pt } from '../src/sim/aimGrid.ts'
+import { freeSpot, assignSlots, buildGrid, clampInto, neighbour, shipBoxOf, slotRects, SLOTS, type Dir, type GridShip, type GridSlot, type Pt } from '../src/sim/aimGrid.ts'
 import { PARTS, type Part } from '../src/sim/battle.ts'
 import { aimLayout } from '../src/sim/aimLayout.ts'
 import type { Rect } from '../src/sim/uiKit.ts'
@@ -114,5 +114,25 @@ describe('the pad: neighbour', () => {
     const mk = (ship: string, part: Part, x: number, y: number): GridSlot => ({ ship, part, id: 'n', rect: { x: x - 5, y: y - 5, w: 10, h: 10 }, hit: { x: x - 5, y: y - 5, w: 10, h: 10 }, anchor: { x, y }, gone: false })
     const s = [mk('a', 'hull', 0, 0), mk('b', 'hull', 50, 0), mk('a', 'crew', 50, 0), mk('a', 'sails', 50, 0)]
     expect(neighbour(s, { ship: 'a', part: 'hull' }, 'right')).toEqual({ ship: 'a', part: 'sails' })
+  })
+})
+
+describe('labels never overlap (Pavel 2026-11-20)', () => {
+  it('a narrow ship box (narrower than a label) gives labels that keep clear of each other', () => {
+    const stage = { x: 400, y: 0, w: 880, h: 720 }, chip = { w: 120, h: 28 }, gap = 6
+    for (const bw of [20, 40, 60, 90, 140]) {
+      const box = { x: 800, y: 300, w: bw, h: 160 }, c = { x: 800 + bw / 2, y: 380 }
+      const anchors = { hull: { x: c.x + 5, y: c.y + 60 }, sails: { x: c.x, y: c.y - 70 }, gun: { x: c.x - 4, y: c.y + 55 }, crew: { x: c.x - 3, y: c.y - 60 } }
+      const g = buildGrid([{ ship: 'pir:0', box, anchors, gone: { hull: false, sails: false, gun: false, crew: false } }], stage, chip, gap)
+      expect(g.length).toBe(4)
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const a = g[i]!.rect, b = g[j]!.rect; expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h, `box ${bw}: ${g[i]!.part} / ${g[j]!.part}`).toBe(false) }
+      for (const s of g) { expect(s.rect.x).toBeGreaterThanOrEqual(stage.x); expect(s.rect.x + s.rect.w).toBeLessThanOrEqual(stage.x + stage.w) }
+    }
+  })
+  it('freeSpot keeps a clear rectangle where it is and moves a touching one by the least', () => {
+    const stage = { x: 0, y: 0, w: 1000, h: 1000 }, r = { x: 100, y: 100, w: 100, h: 20 }
+    expect(freeSpot(r, [{ x: 400, y: 400, w: 100, h: 20 }], stage, 4)).toEqual(r)
+    const m = freeSpot(r, [{ x: 150, y: 100, w: 100, h: 20 }], stage, 4)
+    expect(m).not.toEqual(r); expect(Math.abs(m.y - r.y) + Math.abs(m.x - r.x)).toBeLessThanOrEqual(104)
   })
 })

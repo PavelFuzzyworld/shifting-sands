@@ -74,7 +74,7 @@ export function sceneBlack(s: OutScene): number {
 }
 
 /** How the outcome of a fight reads, for the choice of beats (src/sim/fightSave.ts settleAll: the pirate's fate). */
-export type SceneKind = 'sunk' | 'robbed' | 'cargoFull' | 'spared' | 'noCargo' | 'drawn'
+export type SceneKind = 'sunk' | 'robbed' | 'cargoFull' | 'spared' | 'noCargo' | 'drawn' | 'yielded'
 
 /** Which kind of win / draw scene a finished fight plays: sunk, a surrender (took the cargo - or could not: the hold was full -, let them go, or they had none), a draw. `ending` and `choice` as in encounter.ts. */
 export function sceneKindOf(pirate: 'sunk' | 'robbed' | 'spared' | 'drawn' | 'won', ending: Ending, choice: 'take' | 'letgo' | undefined, took: boolean): SceneKind | undefined {
@@ -85,15 +85,16 @@ export function sceneKindOf(pirate: 'sunk' | 'robbed' | 'spared' | 'drawn' | 'wo
   return undefined
 }
 
-/** The beats of a win or draw scene (`n` = the timber taken). */
-export function winBeats(kind: SceneKind, n = 0): OutBeat[] {
+/** The beats of a win or draw scene (`n` = the timber taken, `mend` = the hull points the stores mended). */
+export function winBeats(kind: SceneKind, n = 0, mend?: { a: number; b: number; d: number }): OutBeat[] {
   switch (kind) {
     case 'sunk': return [{ text: outcomeText('sunk'), sub: outcomeText('sunkSub') }]
-    case 'robbed': return [{ text: outcomeText('surrender'), sub: outcomeText('robbedSub', { n }) }]
-    case 'cargoFull': return [{ text: outcomeText('surrender'), sub: outcomeText('fullSub') }]
+    case 'robbed': return [{ text: outcomeText('surrender'), sub: mend ? outcomeText('robbedMendSub', { n, ...mend }) : outcomeText('robbedSub', { n }) }] // (Q525: `mend` = the hull the pirate's stores patched)
+    case 'cargoFull': return [{ text: outcomeText('surrender'), sub: mend ? outcomeText('fullMendSub', mend) : outcomeText('fullSub') }] // (Pavel 2026-11-20: a full hold leaves their lumber on the sand by the hulk; the stores still patch the hull)
     case 'spared': return [{ text: outcomeText('surrender'), sub: outcomeText('sparedSub') }]
     case 'noCargo': return [{ text: outcomeText('surrender'), sub: outcomeText('noCargoSub') }]
     case 'drawn': return [{ text: outcomeText('drawn'), sub: outcomeText('drawnSub') }]
+    case 'yielded': return [{ text: outcomeText('yielded'), sub: n > 0 ? outcomeText('yieldedSub', { n }) : outcomeText('yieldedNone') }] // (`n` = the coins taken)
   }
 }
 

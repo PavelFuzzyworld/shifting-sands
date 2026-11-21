@@ -24,7 +24,7 @@ import { decodeVessel, encodeVessel, vesselKey, type SavedVessel, type Vessel } 
 import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
 import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
-import { decodeSaved, encodeSaved, fightKey, type SavedFight } from './sim/fightSave.ts'
+import { decodeSaved, encodeSaved, fightKey, LOSS_PENDING, lossKey, lossPendingOf, type SavedFight } from './sim/fightSave.ts'
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
@@ -503,8 +503,8 @@ export function clearVessel(seed: number): boolean {
 }
 
 /** Q376 slice 2: the pirates of a world (src/sim/pirates.ts), the fight in progress (src/sim/fightSave.ts, key battle:v2): one key each per seed. */
-export function loadPirates(seed: number, routes: readonly Route[], limit: number): Pirates | undefined {
-  try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit) } catch { return undefined }
+export function loadPirates(seed: number, routes: readonly Route[], limit: number, lineSeed?: number): Pirates | undefined {
+  try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit, lineSeed) } catch { return undefined }
 }
 export function savePirates(seed: number, st: Pirates): boolean {
   try { localStorage.setItem(piratesKey(seed), encodePirates(st)); return true } catch { return false }
@@ -540,6 +540,16 @@ export function saveFight(seed: number, f: SavedFight): boolean {
 }
 export function clearFight(seed: number): boolean {
   try { localStorage.removeItem(fightKey(seed)); return true } catch { return false }
+}
+/** Q518: a loss still under its black scene (src/sim/fightSave.ts lossKey). */
+export function loadLossPending(seed: number): boolean {
+  try { return lossPendingOf(localStorage.getItem(lossKey(seed))) } catch { return false }
+}
+export function saveLossPending(seed: number): boolean {
+  try { localStorage.setItem(lossKey(seed), LOSS_PENDING); return true } catch { return false }
+}
+export function clearLossPending(seed: number): boolean {
+  try { localStorage.removeItem(lossKey(seed)); return true } catch { return false }
 }
 
 /** Q395: the people a lost fight scattered (src/sim/scatter.ts), one key per seed. Empty when nothing is saved. */

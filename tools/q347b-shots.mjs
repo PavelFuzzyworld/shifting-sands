@@ -1,6 +1,7 @@
 // Q347 slice 2 screenshots: each action scene in a fresh page (board, home + fireworks, shout, timber) and a big fireworks show.
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5196 }, logLevel: 'error' })
 await server.listen()
@@ -28,7 +29,7 @@ for (const kind of ['board', 'home', 'shout', 'fireworks']) {
     await page.evaluate(() => { window.__spike.fireworksNow(0, true); window.__spike.fireworksView(0) })
     for (let i = 0; i < 300; i++) { const f = await page.evaluate(() => window.__spike.fireworks()); if (f.sparks > 300) break; await page.waitForTimeout(150) }
     console.log(kind, JSON.stringify(await page.evaluate(() => window.__spike.fireworks())))
-    await page.screenshot({ path: 'screenshots/q347b-fireworks.png' })
+    await page.screenshot({ path: shotPath('screenshots/q347b-fireworks.png') })
     await page.evaluate(() => window.__spike.setTime ? window.__spike.setTime(22 * 3600) : 0)
     await page.context().close(); continue
   }
@@ -38,11 +39,11 @@ for (const kind of ['board', 'home', 'shout', 'fireworks']) {
   console.log(kind, 'started', ok, JSON.stringify(v))
   v = await waitVig(page, kind === 'home' ? 2.2 : kind === 'board' ? 0.7 : 1.9)
   console.log(kind, JSON.stringify(v), JSON.stringify(await page.evaluate(() => window.__spike.fireworks())))
-  await page.screenshot({ path: `screenshots/q347b-${kind}.png` })
-  if (kind === 'home') { for (let i = 0; i < 300; i++) { const f = await page.evaluate(() => window.__spike.fireworks()); if (f.sparks > 100) break; await page.waitForTimeout(150) } ; await page.screenshot({ path: 'screenshots/q347b-home-fireworks.png' }) }
+  await page.screenshot({ path: shotPath(`screenshots/q347b-${kind}.png`) })
+  if (kind === 'home') { for (let i = 0; i < 300; i++) { const f = await page.evaluate(() => window.__spike.fireworks()); if (f.sparks > 100) break; await page.waitForTimeout(150) } ; await page.screenshot({ path: shotPath('screenshots/q347b-home-fireworks.png') }) }
   for (let i = 0; i < 300 && await page.evaluate(() => !!window.__spike.vig()); i++) await page.waitForTimeout(150)
   await page.waitForTimeout(1500)
-  await page.screenshot({ path: `screenshots/q347b-${kind}-after.png` })
+  await page.screenshot({ path: shotPath(`screenshots/q347b-${kind}-after.png`) })
   console.log(kind, 'after dock', JSON.stringify(await page.evaluate(() => { const d = window.__spike.dock(); return { phase: d.phase, slot: d.slot } })))
   await page.context().close()
 }

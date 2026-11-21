@@ -2,6 +2,7 @@
 // prints fps / chunk count / console errors, and writes screenshots/s0-spike.png.
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5199 }, logLevel: 'error' })
 await server.listen()
@@ -17,6 +18,6 @@ await page.waitForTimeout(6000)
 const info = await page.evaluate(() => ({ chunks: window.__spike.chunks(), fps: window.__spike.fps(), pos: window.__spike.shipPos() }))
 console.log(JSON.stringify(info), `\nerrors: ${errors.length}`)
 errors.slice(0, 10).forEach((e) => console.log(' ', e))
-await page.screenshot({ path: 'screenshots/s0-spike.png' })
+await page.screenshot({ path: shotPath('screenshots/s0-spike.png') })
 await browser.close()
 await server.close()

@@ -103,7 +103,7 @@ describe('the pirate scenes (Q376 slice 2)', () => {
     expect(clear).toBe(true) // (some way along the lane it is in sight)
   })
   it('the storm and find scenes (Q439, Q440) are declared: storm-coming, storm-inside, storm-after, find-chest, find-wreck', () => {
-    expect(SCENES.filter((s) => s.storm).map((s) => [s.name, s.storm!.at])).toEqual([['storm-coming', 'coming'], ['storm-inside', 'inside']])
+    expect(SCENES.filter((s) => s.storm).map((s) => [s.name, s.storm!.at])).toEqual([['pirate-line', 'region'], ['storm-coming', 'coming'], ['storm-inside', 'inside']])
     expect(SCENES.filter((s) => s.finds).map((s) => [s.name, s.finds])).toEqual([['storm-after', 'after'], ['find-chest', 'chest'], ['find-wreck', 'wreck']])
     for (const n of ['storm-coming', 'storm-inside', 'storm-after', 'find-chest', 'find-wreck']) expect(scene(n)).toMatchObject({ seed: 1, world: true, props: true, dust: 0 })
   })

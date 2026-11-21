@@ -1,6 +1,7 @@
 // Broken dock screenshots (2026-11-20): an unbuilt dock site is a broken dock (no lumber piles), and every dock has its own gate in the wall. Free sailing, seed 1, the camera beside the first unbuilt site.
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5198 }, logLevel: 'error' })
 await server.listen()
@@ -27,11 +28,11 @@ for (const st of open.slice(0, 2)) {
   await page.waitForTimeout(3000)
   await page.keyboard.press('Backspace') // (a first sight of the village plays its cinematic)
   await page.waitForTimeout(2500)
-  await page.screenshot({ path: `screenshots/${wantBuilt ? 'dock-gate' : 'broken-dock'}-${++n}.png` })
+  await page.screenshot({ path: shotPath(`screenshots/${wantBuilt ? 'dock-gate' : 'broken-dock'}-${++n}.png`) })
   // and from above, the ship beside the wall: the pier through the gate meeting the walkway inside
   await page.evaluate(([x, z, h]) => { window.__spike.teleport(x, z, h, false); window.__spike.topDown() }, [st.root.x + st.out[0] * 7 + st.along[0] * 9, st.root.z + st.out[1] * 7 + st.along[1] * 9, Math.atan2(st.along[0], st.along[1])])
   await page.waitForTimeout(2500)
-  await page.screenshot({ path: `screenshots/${wantBuilt ? 'dock-gate' : 'broken-dock'}-${n}-above.png` })
+  await page.screenshot({ path: shotPath(`screenshots/${wantBuilt ? 'dock-gate' : 'broken-dock'}-${n}-above.png`) })
 }
 console.log(errors.length ? errors.join('\n') : 'no errors')
 await browser.close(); await server.close()

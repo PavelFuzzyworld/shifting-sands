@@ -1,13 +1,13 @@
 // Q497, the real-time sea fight: N ships, each with its own stats and timers, and a hostility list (who is fighting whom: no fixed two sides). PURE (no engine, no DOM): the caller (src/main.ts) steps it with the ships' world poses; the pirates
 // steer themselves (src/sim/fightSteer.ts) and decide their shots here (`sideChoice`: deterministic, no dice). Every shot rolls its dice when FIRED (one stream: mulberry32 of "seed:count", so a saved fight cannot re-roll) and does its damage
-// when it LANDS (distance / ball speed later). Equipment owns its timers: each side's cannon battery has one reload shared by round and chain shot; Brace, Patch and Hail have cooldowns. Every reload / cooldown / speed is the ship's tier
+// when it LANDS (distance / ball speed later). Equipment owns its timers: the cannons are ONE action with one reload (either side, shared by round and chain shot; Pavel 2026-11-20: no port / starboard); Brace, Patch and Hail have cooldowns. Every reload / cooldown / speed is the ship's tier
 // number x its skill multiplier (all 1 until Q406). A ship whose hull reaches 0 CATCHES FIRE and is lost `TUNING.battle.burn` s later unless Patch puts it out (the countdown only runs in live time: the aiming pause freezes it).
 // A ship leaves the fight sunk, struck (surrendered) or escaped (more than `escape` m from every foe). The fight ends when no two hostile ships are left in it. Saved as v2 text (`encodeFight` / `decodeFightState`).
 import type { BattleTextId } from '../content/battle.ts'
 import { battleText } from '../content/battle.ts'
 import { speedMul, sailsOfHull, type Part } from './battle.ts'
 import { geoOf, sideToward, zoneCheck, type Geo, type Pose2 } from './fightGeometry.ts'
-import { applyShot, cloneStats, gunsTotal, hailChance, hitChance, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
+import { applyShot, cloneStats, gunsTotal, partPoints, hailChance, hitChance, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
 import { HULLS, type HullKind } from './hulls.ts'
 import { hashString, mulberry32 } from './rng.ts'
 import { TUNING } from './tuning.ts'
@@ -36,6 +36,8 @@ export interface FightShip {
   skills: Skills
   /** Seconds left before the cannons can fire again (0 = ready): ONE timer, shared by round and chain shot (Pavel 2026-11-20: no sides). */
   reload: number
+  /** The reload the last shot started (s): the HUD's bar fills from empty to full over it for either ammunition. Not saved (a resumed fight falls back to `cannonTotal`). */
+  reloadTotal?: number
   cool: Cooldowns
   /** Seconds of Brace left. */
   braceLeft: number
@@ -73,7 +75,8 @@ export type FightAction =
   | { ship: ShipId; kind: 'brace' } | { ship: ShipId; kind: 'patch' } | { ship: ShipId; kind: 'yield' }
 export type Reason = 'reloading' | 'outOfRange' | 'tooAhead' | 'tooAstern' | 'noGun' | 'noTarget' | 'cooling' | 'full' | 'noFight' | 'notIn' | 'over'
 export type FightEvent =
-  | { kind: 'fired'; shot: Shot } | { kind: 'landed'; shot: Shot }
+  | { kind: 'fired'; shot: Shot }
+  | { kind: 'landed'; shot: Shot; before: number; after: number; moraleLost: number } // (landed: the part's points just before and after the ball, and the morale it cost; told, never saved)
   | { kind: 'brace' | 'yield'; by: ShipId } | { kind: 'patch'; by: ShipId; healed: number }
   | { kind: 'hail'; by: ShipId; target: ShipId; chance: number; success: boolean }
   | { kind: 'fire' | 'fireOut' | 'sunk' | 'struck' | 'escaped'; ship: ShipId }
@@ -142,6 +145,10 @@ export const targetShips = (f: Fight, id: ShipId): FightShip[] => f.ships.filter
 const crewLostShare = (s: ShipStats): number => (s.crewMax > 0 ? (s.crewMax - s.crew) / s.crewMax : 0)
 /** Seconds a battery of `ship` takes to reload after `ammo`: its tier's / hull's reload x the ammunition x (1 + crewReload x share of crew lost) x the Fighter skill. */
 export const reloadOf = (ship: FightShip, ammo: Ammo = 'round'): number => ship.baseReload * ammoDef(ammo).reloadMul * (1 + B().crewReload * crewLostShare(ship.stats)) * skillMuls(ship.skills).reload
+/** The cannons' whole reload for the bar: the last shot's own (chain shot takes longer than round), else the round's; never under what is left (a resumed fight, crew lost meanwhile). */
+export const cannonTotal = (ship: FightShip): number => Math.max(ship.reloadTotal ?? reloadOf(ship, 'round'), ship.reload)
+/** The cannons' bar: 1 when ready, else the share of the last shot's reload that has passed (0 just after the shot), always within 0..1. */
+export const cannonShare = (ship: FightShip): number => ship.reload <= 0 ? 1 : Math.max(0, Math.min(1, 1 - ship.reload / Math.max(0.01, cannonTotal(ship))))
 /** Seconds of cooldown after Brace / Patch / Hail: the base x the tier's `coolRate` x the Engineer skill. */
 export const coolOf = (ship: FightShip, kind: keyof Cooldowns): number => B().cool[kind] * ship.coolRate * skillMuls(ship.skills).cool
 /** The share of its top speed a ship keeps: sails lost (src/sim/battle.ts speedMul) x the Pilot skill. */
@@ -241,7 +248,7 @@ export function act(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): { o
       f.flying.push(shot)
       ev.push({ kind: 'fired', shot })
     }
-    me.reload = reloadOf(me, a.ammo)
+    me.reload = me.reloadTotal = reloadOf(me, a.ammo)
     me.aiShots++
   }
   return { ok: true, events: ev }
@@ -322,8 +329,9 @@ export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?
   for (const shot of landed) {
     const t = shipOf(f, shot.to)
     if (!t) continue
+    const before = partPoints(t.stats, shot.part), morale = t.stats.morale
     const fire = applyShot(t.stats, shot)
-    ev.push({ kind: 'landed', shot })
+    ev.push({ kind: 'landed', shot, before, after: partPoints(t.stats, shot.part), moraleLost: morale - t.stats.morale })
     if (fire && t.status === 'in' && t.fire === undefined) { t.fire = B().burn; ev.push({ kind: 'fire', ship: t.id }) }
   }
   for (const s of f.ships) if (s.status === 'in' && s.fire !== undefined && s.fire <= 0) leave(f, s, 'sunk', ev)

@@ -1,6 +1,6 @@
 // Q497, the per-ship rules of a fight, PURE (no engine, no DOM): a ship's stats, the chance a shot hits a part (position, range, dust, ammunition), the dice of a shot (`resolveShot`, rolled when it is FIRED) and what it does
-// when it LANDS (`applyShot`), hail and strike. No sides here: every function takes the ship it concerns, so fights of any number of ships can be built on it (src/sim/fight.ts). Replaces the turn-based src/sim/battle.ts rules
-// (kept until the switch; this file reuses its `Part`, `PARTS`, `speedMul` and `sailsOfHull`).
+// when it LANDS (`applyShot`), hail and strike. No sides here: every function takes the ship it concerns, so fights of any number of ships can be built on it (src/sim/fight.ts). Replaced the turn-based Standoff's rules (deleted); this file
+// reuses src/sim/battle.ts's `Part`, `PARTS`, `speedMul` and `sailsOfHull`.
 import { sailsOfHull, type Part } from './battle.ts'
 import type { Facing, Geo } from './fightGeometry.ts'
 import { broadside, rangeFactor } from './fightGeometry.ts'
@@ -41,6 +41,8 @@ export const makeStats = (hull: number, morale: number, guns: Guns, sails: numbe
   ({ hull, hullMax: hull, sailHp: Array.from({ length: sails }, () => B().sailHp), guns: { ...guns }, gunsMax: { ...guns }, crew, crewMax: crew, morale, moraleMax: morale, braced: false })
 export const cloneStats = (s: ShipStats): ShipStats => ({ ...s, sailHp: [...s.sailHp], guns: { ...s.guns }, gunsMax: { ...s.gunsMax } })
 export { sailsOfHull }
+/** What a part is worth in points (the numbers a fight's messages tell): hull points, the sails' points together, guns standing, crew aboard. */
+export const partPoints = (s: ShipStats, part: Part): number => part === 'hull' ? s.hull : part === 'sails' ? s.sailHp.reduce((a, b) => a + b, 0) : part === 'gun' ? s.guns.port + s.guns.starboard : s.crew
 /** Sails of this ship that are gone. */
 export const sailsGone = (s: Pick<ShipStats, 'sailHp'>): number => s.sailHp.filter((h) => h <= 0).length
 export const gunsTotal = (s: ShipStats): number => s.guns.port + s.guns.starboard

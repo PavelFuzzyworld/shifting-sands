@@ -1,11 +1,15 @@
 // Moving dust storms (Q439): simulated agents, not a function of the clock (decisions.md Q293). Pure: no engine, no DOM.
 // A storm is a wobbly ellipse (long axis along its heading) with a full-strength core and a soft edge. It is born upwind of the player (aimed so it often reaches a still ship), drifts
 // at its own speed with its heading easing toward the wind, grows over the first share of its life, shrinks away over the last, and is removed when it is over or far away. At most one lives at a time.
+// Q518 (Pavel, 2026-11-20: "can this zone have a perpetual sand storm here?"): besides these, `Storms.region` is ONE perpetual storm that fills the pirate line's cut-off region (src/sim/pirateLine.ts): it never moves,
+// grows, dies or is warned about, is not in `list` (so it never counts against the one-at-a-time birth rule, is never removed by `farKill` and is never saved: it is a fixed fact of the seed), has strength 0 on the line growing to 1
+// `STORM_EDGE` m inside it, and is seen from outside as a wall of puffs along the line. Every reader below takes it into account.
 // `strength` 0..1 at a point is what the game turns into fog, tint and fast motes. The player is warned TUNING.storms.warnHours game hours (`warnSeconds`) before one reaches them; it shows on the
 // maps (an outline) only while its edge is in sight (dust cuts the range), and is gone at once when it is not. The random state is one saved xorshift32 (like src/sim/dust.ts) so a reload continues the same draws.
 import { TUNING } from './tuning.ts'
 import { hashString } from './rng.ts'
 import { compass8 } from './waypoint.ts'
+import { cutOffRegion, inRegion, linePoint, nearestOnLine, regionDepth, regionStormStrength, type Region } from './pirateLine.ts'
 
 export interface Storm {
   id: number
@@ -39,7 +43,12 @@ export interface Storms {
   /** xorshift32 state, never 0. */
   rng: number
   nextId: number
+  /** Q518: the perpetual storm over the cut-off region (not saved, not in `list`; set by `withRegion` for a world that has one). */
+  region?: Region
 }
+
+/** Gives `st` the perpetual storm of `seed`'s cut-off region (none for a seed without a line). Returns `st`. */
+export function withRegion(st: Storms, seed: number): Storms { st.region = cutOffRegion(seed); return st }
 
 const TAU = Math.PI * 2
 const smooth = (t: number): number => { const c = t <= 0 ? 0 : t >= 1 ? 1 : t; return c * c * (3 - 2 * c) }
@@ -97,7 +106,7 @@ function strengthOf(s: Storm, k: number, cx: number, cz: number, x: number, z: n
 
 /** The strongest storm's strength 0..1 at x, z (0 with no storms). */
 export function stormStrengthAt(st: Storms, x: number, z: number): number {
-  let m = 0
+  let m = st.region ? regionStormStrength(st.region, x, z) : 0
   for (let i = 0; i < st.list.length; i++) {
     const s = st.list[i]!
     const v = strengthOf(s, growthAt(s, s.age), s.x, s.z, x, z)
@@ -226,6 +235,11 @@ function edgeDistance(s: Storm, px: number, pz: number): number {
 /** Whether the player can see the storm: its edge within `sight` m, which dust (0..1) shortens by sightDust (inside counts). */
 export const stormInSight = (s: Storm, px: number, pz: number, dust: number): boolean => edgeDistance(s, px, pz) <= TUNING.storms.sight * (1 - TUNING.storms.sightDust * dust)
 
+/** Q518: whether the player can see the perpetual storm: the line (its edge) within `sight` m, which dust shortens by sightDust (inside counts). */
+export const regionInSight = (r: Region, px: number, pz: number, dust: number): boolean => -regionDepth(r, px, pz) <= TUNING.storms.sight * (1 - TUNING.storms.sightDust * dust)
+/** The storms IN SIGHT only, as a `Storms` (the map cursor reads the ground's strength from it: a storm out of sight is not named). */
+export const stormsInSight = (st: Storms, px: number, pz: number, dust: number): Storms => ({ ...st, list: st.list.filter((s) => stormInSight(s, px, pz, dust)), region: st.region && regionInSight(st.region, px, pz, dust) ? st.region : undefined })
+
 export interface StormMark { x: number; z: number; dx: number; dz: number; pts: number[] }
 const markPool: StormMark[] = []
 const markOut: StormMark[] = []
@@ -247,6 +261,15 @@ export function stormMarks(st: Storms, px: number, pz: number, dust: number): re
       m.pts[2 * j] = s.x + s.dx * u - s.dz * v
       m.pts[2 * j + 1] = s.z + s.dz * u + s.dx * v
     }
+    markOut[used++] = m
+  }
+  if (st.region && regionInSight(st.region, px, pz, dust)) { // Q518: the perpetual storm's outline is the region's: the line and the world's corner
+    const poly = st.region.polygon
+    let m = markPool[used]
+    if (!m) { m = { x: 0, z: 0, dx: 0, dz: 0, pts: [] }; markPool[used] = m }
+    m.x = (st.region.box.x0 + st.region.box.x1) / 2; m.z = (st.region.box.z0 + st.region.box.z1) / 2; m.dx = 1; m.dz = 0
+    if (m.pts.length !== 2 * poly.length) m.pts.length = 2 * poly.length
+    for (let j = 0; j < poly.length; j++) { m.pts[2 * j] = poly[j]![0]; m.pts[2 * j + 1] = poly[j]![1] }
     markOut[used++] = m
   }
   markOut.length = used
@@ -280,8 +303,30 @@ export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: 
       used++
     }
   }
+  if (st.region) used = regionPuffs(st.region, camX, camZ, groundY, count, out, used)
   out.length = used
   return out
+}
+
+/** Q518: the perpetual storm's wall seen from outside: `count` puffs (a normal storm's number: the same frame cost) spread over the stretch of the line nearest the camera, pushed `wallSize` / 3 m into the region, in the same rows. */
+function regionPuffs(r: Region, camX: number, camZ: number, groundY: number, count: number, out: Puff[], from: number): number {
+  const K = TUNING.storms, near = nearestOnLine(r, camX, camZ)
+  if (inRegion(r, camX, camZ) || near.d > K.wallRange) return from
+  const span = Math.min(r.length, count * 22), fade = 1 - near.d / K.wallRange
+  let used = from
+  for (let j = 0; j < count; j++) {
+    const s = Math.max(0, Math.min(r.length, near.s + ((j + 0.5) / count - 0.5) * span)), [lx, lz] = linePoint(r, s), [ax, az] = linePoint(r, Math.max(0, s - 6)), [bx, bz] = linePoint(r, Math.min(r.length, s + 6))
+    const tl = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / tl, nz = (bx - ax) / tl, inward = inRegion(r, lx + nx * 8, lz + nz * 8) ? 1 : -1
+    let p = out[used]
+    if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0 }; out[used] = p }
+    const row = j % 4, jitter = 0.8 + 0.4 * (((j * 2654435761) >>> 0) / 4294967296)
+    p.x = lx + nx * inward * K.wallSize / 3; p.z = lz + nz * inward * K.wallSize / 3
+    p.size = K.wallSize * jitter
+    p.y = groundY + p.size * (0.3 + 0.45 * row)
+    p.alpha = K.wallAlpha * Math.min(1, fade * 2)
+    used++
+  }
+  return used
 }
 
 export const stormsKey = (seed: number): string => `shifting-sands:storms:v1:seed${seed}`
@@ -310,9 +355,10 @@ export function decodeStorms(text: string | null | undefined): Storms | undefine
 }
 
 /** A test scene's storms (held in memory): one coming at the player ('coming') or one over them ('inside'). */
-export function sceneStorms(seed: number, at: 'coming' | 'inside', player: { x: number; z: number }, wind: { dx: number; dz: number }): Storms {
+export function sceneStorms(seed: number, at: 'coming' | 'inside' | 'region', player: { x: number; z: number }, wind: { dx: number; dz: number }): Storms {
   const st = newStorms(seed)
-  if (at === 'coming') spawnStormComing(st, player, wind)
+  if (at === 'region') withRegion(st, seed) // (Q518: only the perpetual storm of the cut-off region)
+  else if (at === 'coming') spawnStormComing(st, player, wind)
   else spawnStormOnTop(st, player.x, player.z, wind)
   return st
 }

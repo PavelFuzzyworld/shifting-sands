@@ -2,7 +2,7 @@
 // `{n}`, `{kept}`, `{gross}` and `{village}` are filled by `moneyText`; `{coin}` is the coin ICON (Q412, Pavel 2026-11-18: an icon, not the word "coins"), drawn as a picture by src/ui/kit.ts. Keep the lines short: a 667 px wide phone shows two columns of rows.
 export type MoneyTextId =
   | 'coins' | 'earned' | 'earnedShared' | 'purseStatus' | 'purseEmpty' | 'coinsNote'
-  | 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'robbed'
+  | 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'robbed' | 'repair'
   | 'ledgerNote' | 'ledgerShared'
 
 export const MONEY_TEXT: Record<MoneyTextId, string> = {
@@ -18,6 +18,7 @@ export const MONEY_TEXT: Record<MoneyTextId, string> = {
   salvage: 'Salvage from a wreck',
   find: 'Found in the sand',
   robbed: 'Robbed by pirates',
+  repair: 'Hull repairs',
   ledgerNote: '{kept} {coin}',
   ledgerShared: '{kept} {coin} of {gross}',
 }

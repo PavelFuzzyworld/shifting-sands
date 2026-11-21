@@ -11,7 +11,7 @@ const col = (c: Rgb, a = 1): Color => new Color(c[0], c[1], c[2], a)
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 const PALE = col(BIOME_RGB[1]!) // the dots are dark: drawn on a pale ground patch so they show on the dark panel
 /** Q449: the world map is drawn on parchment: its edge line and scale bar are dark ink (the legend shows them so). */
-const MAP_INK = new Color(0.3, 0.18, 0.08), MAP_INK_EDGE = new Color(0.3, 0.18, 0.08, 0.7)
+const MAP_INK = new Color(0.3, 0.18, 0.08)
 const C = {
   wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
   outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp), find: col(MARK_RGB.find),
@@ -133,10 +133,9 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'cat': drawAnimalMark(x, y, 'cat', k); break
     case 'ghost': drawGhostMark(x, y, now, 1, k); break
     case 'waypoint': drawWaypointMark(x, y + 12 * k, k); break
-    case 'cursor': drawCursorMark(x, y, k * 0.75); break
+    case 'cursor': drawCursorMark(x, y, k * 0.45); break // (Pavel 2026-11-20: the cursor and North overlapped their neighbours: each symbol fits its row, about 1.26 x the text size)
     case 'wind': mini(x, y, k, (c) => windArrow(c, 0, 0, 1, 0, 6)); break
-    case 'north': drawNorthArrow(x, y, k * 0.9, false); break
-    case 'edge': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 3, MAP_INK_EDGE, vec2(), 0, false, true); break
+    case 'north': drawNorthArrow(x, y + 8 * k * 0.65, k * 0.65, false); break // (centred in its row: the arrow is drawn 8 k above its point)
     case 'scale': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 5 * k, MAP_INK, vec2(), 0, false, true); break
     case 'marina': break // Q238 draws the icon when houseboats exist (the legend row is hidden until then)
     default: { const never: never = kind; void never }

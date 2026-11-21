@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearLogs, loadLogs, saveLogs } from '../src/mapStore.ts'
-import { decodeLogs, dropLog, encodeLogs, fellOutcome, pickupRoom, logsKey, logYaw, nearestLog, pickUpLogs, timberFromFelled, type Log } from '../src/sim/logs.ts'
+import { decodeLogs, dropLog, encodeLogs, fellOutcome, hulkLogSpots, pickupRoom, logsKey, logYaw, nearestLog, pickUpLogs, timberFromFelled, type Log } from '../src/sim/logs.ts'
 import { sceneByName } from '../src/sim/testScenes.ts'
 import { roomFor } from '../src/sim/hold.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -107,5 +107,30 @@ describe('the timber scenes (Q473)', () => {
     expect(sceneByName('timber-full')!.timber).toBe(roomFor('timber', { travellers: 0, timber: 0 }, 'sailboat')) // (a full sailboat hold: 4 loads, Q474)
     expect(sceneByName('timber-forest')!.timber).toBeUndefined()
     expect(sceneByName('forest')!.vessel).toBeUndefined() // (the older scenes still sail the sand ship)
+  })
+})
+
+describe('the lumber a full hold leaves beside a hulk (Q525 review)', () => {
+  const WRECK_R = 3.6, HULL_GAP = 5.8 // (pirates.ts WRECK_R; the nearest a ship's middle comes to the hulk's middle)
+  it('every log is outside the hulk, free, apart from the others, and within a ship\'s pickup reach from some legal ship spot', () => {
+    for (const [px, pz] of [[20, 0], [-5, 12], [0, 0]] as const) {
+      const spots = hulkLogSpots(100, 50, 100 + px, 50 + pz, 4, WRECK_R)
+      expect(spots).toHaveLength(4)
+      spots.forEach((s, i) => {
+        const d = Math.hypot(s.x - 100, s.z - 50)
+        expect(d).toBeGreaterThanOrEqual(WRECK_R + TUNING.logs.reach)
+        // a ship's middle on the line hulk -> log, as near the log as the hull allows, is within reach of it
+        const m = Math.max(HULL_GAP, d - TUNING.logs.reach + 0.5)
+        expect(d - m).toBeLessThanOrEqual(TUNING.logs.reach)
+        for (const o of spots.slice(i + 1)) expect(Math.hypot(o.x - s.x, o.z - s.z)).toBeGreaterThanOrEqual(2.5)
+      })
+    }
+  })
+  it('it faces the ship, skips blocked ground, and gives fewer when there is no room', () => {
+    const toward = hulkLogSpots(0, 0, 50, 0, 1, WRECK_R)[0]!
+    expect(toward.x).toBeGreaterThan(0); expect(Math.abs(toward.z)).toBeLessThan(0.01)
+    const free = (x: number): boolean => x < 0 // (only the west side is free)
+    for (const s of hulkLogSpots(0, 0, 50, 0, 3, WRECK_R, (x) => free(x))) expect(s.x).toBeLessThan(0)
+    expect(hulkLogSpots(0, 0, 50, 0, 3, WRECK_R, () => false)).toEqual([])
   })
 })

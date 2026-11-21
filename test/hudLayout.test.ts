@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLOCK_CHARS, desktopScale, fitText, hudLayout, messageSlot, speedLabel, textWidth, type HudLayout, type HudRect } from '../src/sim/hudLayout.ts'
+import { hullBar, CLOCK_CHARS, desktopScale, fitText, hudLayout, messageSlot, speedLabel, textWidth, type HudLayout, type HudRect } from '../src/sim/hudLayout.ts'
 import { touchLayout, type Insets } from '../src/input/touch.ts'
 import { villageMenuLayout, TOUCH_TOP_BAND } from '../src/sim/villageMenu.ts'
 import { DOCK_TEXT, dockText } from '../src/content/dock.ts'
@@ -165,4 +165,30 @@ describe('Q364 the speed bar', () => {
     expect(full.fill.w).toBeCloseTo(full.track.w, 6)
     for (const b of [half, full]) for (const q of [b.back, b.track, b.fill]) { expect(q.x).toBeGreaterThanOrEqual(r.x - 0.01); expect(q.x + q.w).toBeLessThanOrEqual(r.x + r.w + 0.01); expect(q.y).toBeGreaterThanOrEqual(r.y); expect(q.y + q.h).toBeLessThanOrEqual(r.y + r.h) }
   })
+})
+
+describe('the hull bar above the speed bar (Pavel 2026-11-20)', () => {
+  it('sits right above the speed bar, as wide, its parts inside it; the fill follows hull / max', () => {
+    const speed = { x: 1100, y: 660, w: 150, h: 44 }, h = hullBar(speed, 9, 12, 1)
+    expect(h.back.x).toBe(speed.x); expect(h.back.w).toBe(speed.w); expect(h.back.y + h.back.h).toBeLessThanOrEqual(speed.y + speed.h * 0.2)
+    expect(h.track.x).toBeGreaterThan(h.icon.x); expect(h.track.x + h.track.w).toBeLessThan(h.text.x); expect(h.track.w).toBeGreaterThan(0)
+    expect(h.f).toBeCloseTo(0.75); expect(h.fill.w).toBeCloseTo(h.track.w * 0.75)
+    expect(hullBar(speed, 0, 12).fill.w).toBe(0); expect(hullBar(speed, 5, 0).f).toBe(0)
+  })
+})
+
+// Q525: a fight's toast on touch goes into the top band between the minimap and the first button there: it covers no button, the minimap or the clock.
+describe('the fight toast on touch', () => {
+  for (const t of TOUCH) {
+    it(`${t.w}x${t.h} @${t.dpr}: the slot clears every button and the minimap and the toast fits in it`, () => {
+      const { l, tl } = touchOf(t), text = 'They hit your hull hard -5 (12 → 7)', sl = messageSlot(l, 'fight', text)
+      const mm: HudRect = { x: l.minimap.cx - l.minimap.r, y: l.minimap.cy - l.minimap.r, w: 2 * l.minimap.r, h: 2 * l.minimap.r }
+      const box: HudRect = { x: sl.cx - sl.maxW / 2, y: sl.cy - (sl.lines * sl.size) / 2, w: sl.maxW, h: sl.lines * sl.size }
+      for (const [name, b] of Object.entries(tl.buttons)) expect(overlap(box, b), name).toBe(false)
+      expect(overlap(box, mm)).toBe(false)
+      expect(textWidth(text.length, sl.size) / sl.lines).toBeLessThanOrEqual(sl.maxW * 1.15)
+      expect(box.y).toBeGreaterThanOrEqual(l.safe.y - 1e-9)
+    })
+  }
+  it('desktop: the same spot as the map\'s', () => { const l = hudLayout(1280, 720); expect(messageSlot(l, 'fight', 'x')).toEqual(messageSlot(l, 'map', 'x')) })
 })

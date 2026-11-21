@@ -3,6 +3,7 @@
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q416-shots.mjs
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5199 }, logLevel: 'error' })
 await server.listen()
@@ -26,7 +27,7 @@ const open = async (query) => {
   for (const [label, yaw, pitch, dist] of [['behind', 0.5, 0.25, 14], ['above', 0.5, 1.0, 16], ['side', Math.PI / 2, 0.15, 14], ['side-later', Math.PI / 2, 0.15, 14]]) {
     await page.evaluate(([y, p, d]) => window.__spike.view(y, p, d), [yaw, pitch, dist])
     await page.waitForTimeout(label === 'side-later' ? 400 : 2000)
-    await page.screenshot({ path: `screenshots/q416-sailboat-${label}.png` })
+    await page.screenshot({ path: shotPath(`screenshots/q416-sailboat-${label}.png`) })
   }
   await page.context().close()
 }
@@ -37,7 +38,7 @@ const open = async (query) => {
   const boat = (await page.evaluate(() => window.__spike.fleet())).find((f) => f.hull === 'sail')
   await page.evaluate((b) => { window.__spike.focus(b.x, b.y + 3, b.z); window.__spike.view(1.9, 0.5, 10) }, boat)
   await page.waitForTimeout(2000)
-  await page.screenshot({ path: 'screenshots/q416-skiff.png' })
+  await page.screenshot({ path: shotPath('screenshots/q416-skiff.png') })
   await page.context().close()
 }
 console.log(errors.length ? errors.join('\n') : 'no errors')

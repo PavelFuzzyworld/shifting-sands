@@ -1,8 +1,8 @@
-// Q497: the targeting panel's selection (src/sim/aimUi.ts): the label pad, L1 / R1 over the strip (greyed entries skipped), Triangle's ammunition, the HOLD that does, the Yield question, close, taps, the outcome screens.
+// Q497: the targeting panel's selection (src/sim/aimUi.ts): the label pad, L1 / R1 over the strip (greyed entries skipped), left / right's ammunition (round and round), the HOLD that does, the Yield question, close, taps, the outcome screens.
 import { describe, expect, it } from 'vitest'
 import { aimLayout } from '../src/sim/aimLayout.ts'
 import { buildGrid, type GridShip } from '../src/sim/aimGrid.ts'
-import { NO_INPUT, entryAction, entryState, holdShare, newAimUi, normalizeUi, pickOutcome, pickUi, stepOutcome, stepUi, stripOf, usable, type AimCtx, type AimUi, type UiInput } from '../src/sim/aimUi.ts'
+import { NO_INPUT, entryAction, entryState, holdShare, newAimUi, normalizeUi, pickOutcome, pickUi, stepAmmo, stepOutcome, stepUi, stripOf, usable, type AimCtx, type AimUi, type UiInput } from '../src/sim/aimUi.ts'
 import { act, newDuel, newFight, pirateShip, playerShip, shipOf, stepFight, type Fight, type Poses } from '../src/sim/fight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import type { Part } from '../src/sim/battle.ts'
@@ -21,6 +21,9 @@ describe('opening', () => {
   it('aims at the nearest foe\'s hull with the cannons chosen (the first usable entry), round shot, nothing held', () => {
     const { ui } = setup()
     expect(ui).toMatchObject({ actor: 'you:0', target: { ship: 'pir:0', part: 'hull' }, entry: 'cannons', ammo: 'round', confirm: false, hold: 0 })
+  })
+  it('the ammunition given at opening is kept (the panel opens with the last one chosen)', () => {
+    const f = newDuel(1, 'pirateMedium'), c = ctxOf(f); expect(newAimUi(c, 'you:0', 'chain').ammo).toBe('chain'); expect(newAimUi(c).ammo).toBe('round')
   })
   it('with the cannons reloading the first usable entry is Brace; the strip lists the entries in order', () => {
     const f = newDuel(1, 'pirateMedium'); act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, P)
@@ -47,10 +50,16 @@ describe('the strip: the D-pad (up / down) skips greyed entries', () => {
     expect(ui.entry).toBe('yield'); stepUi(ui, c, inp({ act: 'down' }), dt); expect(ui.entry).toBe('brace')
     shipOf(f, 'you:0')!.stats.hull = 4; stepUi(ui, c, inp({ act: 'down' }), dt); expect(ui.entry).toBe('patch')
   })
-  it('Triangle cycles the ammunition (round, chain, round) and the fire action carries it', () => {
+  it('left / right on Cannons step the ammunition round and round (round, chain, round) and the fire action carries it; the row stays', () => {
     const { ui, c } = setup()
-    stepUi(ui, c, inp({ ammo: true }), dt); expect(ui.ammo).toBe('chain'); expect(entryAction(ui, 'cannons')).toMatchObject({ kind: 'fire', ammo: 'chain', part: 'hull', target: 'pir:0' })
-    stepUi(ui, c, inp({ ammo: true }), dt); expect(ui.ammo).toBe('round')
+    stepUi(ui, c, inp({ act: 'right' }), dt); expect(ui.ammo).toBe('chain'); expect(ui.entry).toBe('cannons'); expect(entryAction(ui, 'cannons')).toMatchObject({ kind: 'fire', ammo: 'chain', part: 'hull', target: 'pir:0' })
+    stepUi(ui, c, inp({ act: 'right' }), dt); expect(ui.ammo).toBe('round')
+    stepUi(ui, c, inp({ act: 'left' }), dt); expect(ui.ammo).toBe('chain'); stepUi(ui, c, inp({ act: 'left' }), dt); expect(ui.ammo).toBe('round')
+    expect(stepAmmo('round', -1)).toBe('chain'); expect(stepAmmo('chain', 1)).toBe('round')
+  })
+  it('left / right on any other row change nothing (one column)', () => {
+    const { ui, c } = setup(); stepUi(ui, c, inp({ act: 'down' }), dt); expect(ui.entry).toBe('brace')
+    stepUi(ui, c, inp({ act: 'right' }), dt); stepUi(ui, c, inp({ act: 'left' }), dt); expect(ui.entry).toBe('brace'); expect(ui.ammo).toBe('round')
   })
 })
 
@@ -143,11 +152,11 @@ describe('taps and clicks', () => {
     ui.entry = 'yield'; ui.confirm = true; pickUi(ui, c, { kind: 'no' }); expect(ui.confirm).toBe(false)
     expect(f.over).toBeUndefined()
   })
-  it('a label aims there (and switches to the cannons when an action was chosen); a gone part or another ship\'s missing part is ignored; X closes; DO does nothing by itself', () => {
+  it('a label aims there (and switches to the cannons when an action was chosen); a gone part or another ship\'s missing part is ignored; X closes; an ammunition arrow steps the ammunition', () => {
     const { f, c, ui } = setup(); ui.entry = 'brace'
     expect(pickUi(ui, c, { kind: 'label', ship: 'pir:0', part: 'crew' })).toEqual({ kind: 'none' }); expect(ui.target).toEqual({ ship: 'pir:0', part: 'crew' }); expect(ui.entry).toBe('cannons')
     shipOf(f, 'pir:0')!.stats.crew = 0; pickUi(ui, c, { kind: 'label', ship: 'pir:0', part: 'crew' } as { kind: 'label'; ship: string; part: Part }); expect(ui.target.part).toBe('hull') // (normalised away)
-    expect(pickUi(ui, c, { kind: 'close' })).toEqual({ kind: 'close' }); expect(pickUi(ui, c, { kind: 'do' })).toEqual({ kind: 'none' })
+    expect(pickUi(ui, c, { kind: 'close' })).toEqual({ kind: 'close' }); ui.entry = 'brace'; expect(pickUi(ui, c, { kind: 'ammo', dir: 1 })).toEqual({ kind: 'none' }); expect(ui.ammo).toBe('chain'); expect(ui.entry).toBe('cannons'); pickUi(ui, c, { kind: 'ammo', dir: 1 }); expect(ui.ammo).toBe('round'); pickUi(ui, c, { kind: 'ammo', dir: -1 }); expect(ui.ammo).toBe('chain'); pickUi(ui, c, { kind: 'entry', entry: 'cannons' }); expect(ui.ammo).toBe('chain') // (a second click on Cannons no longer switches)
   })
 })
 
@@ -176,24 +185,42 @@ describe('a fight on the panel end to end', () => {
   })
 })
 
-describe('the D-pad on a two-column strip (touch layout): all four directions move in the grid', () => {
-  it('right / left within a row, up / down by a row, greyed entries skipped, no wrap; one column ignores left / right', () => {
+describe('the D-pad on a two-column strip (touch layout): Cannons has its own row', () => {
+  it('down / up by rows, left / right within a row, greyed entries skipped, no wrap; left / right on Cannons are the ammunition; one column ignores left / right', () => {
     const { f, c, ui } = setup(); const c2 = { ...c, cols: 2 as const }
     shipOf(f, 'you:0')!.stats.hull = 4 // (Patch usable now)
-    // order: cannons brace / patch hail / yield
+    // rows: cannons / brace patch / hail yield
     expect(ui.entry).toBe('cannons')
-    stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('brace')
-    stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('brace') // (the row's right end)
-    stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('hail')
-    stepUi(ui, c2, inp({ act: 'left' }), dt); expect(ui.entry).toBe('patch')
-    stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('cannons')
-    stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('cannons') // (no wrap)
-    stepUi(ui, c2, inp({ act: 'down' }), dt); stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('yield')
+    stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('cannons'); expect(ui.ammo).toBe('chain'); stepUi(ui, c2, inp({ act: 'left' }), dt); expect(ui.ammo).toBe('round')
+    stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('brace')
+    stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('patch')
+    stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('patch') // (the row's right end)
+    stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('yield')
+    stepUi(ui, c2, inp({ act: 'left' }), dt); expect(ui.entry).toBe('hail')
+    stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('hail') // (no wrap)
+    stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('brace')
+    stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('cannons'); stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('cannons')
+    shipOf(f, 'you:0')!.stats.hull = shipOf(f, 'you:0')!.stats.hullMax // (Patch greyed again)
+    stepUi(ui, c2, inp({ act: 'down' }), dt); stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('brace') // (Patch is skipped)
     const u1 = newAimUi(c); stepUi(u1, c, inp({ act: 'right' }), dt); expect(u1.entry).toBe('cannons')
   })
   it('the target labels follow the stick (target), not the D-pad: an act direction never changes the aimed part', () => {
     const { c, ui } = setup(), was = { ...ui.target }
     for (const d of ['up', 'down', 'left', 'right'] as const) stepUi(ui, c, inp({ act: d }), dt)
     expect(ui.target).toEqual(was)
+  })
+})
+
+describe('press and hold on a row (the caller picks the row, then holds)', () => {
+  it('a pick of a row then the hold does THAT row\'s action; a quick pick alone only selects', () => {
+    const { c, ui } = setup()
+    expect(pickUi(ui, c, { kind: 'entry', entry: 'hail' })).toEqual({ kind: 'none' }); expect(ui.entry).toBe('hail')
+    expect(stepUi(ui, c, inp(), dt)).toEqual({ kind: 'none' }) // (released at once: nothing done)
+    pickUi(ui, c, { kind: 'entry', entry: 'brace' })
+    const d = holdFor(ui, c, 1).find((r) => r.kind === 'do'); expect(d).toEqual({ kind: 'do', action: { ship: 'you:0', kind: 'brace' } })
+  })
+  it('a greyed row is refused by the pick and not chosen (the hold then acts on the old row only if the caller lets it)', () => {
+    const { c, ui } = setup()
+    expect(pickUi(ui, c, { kind: 'entry', entry: 'patch' })).toEqual({ kind: 'refused', entry: 'patch' }); expect(ui.entry).toBe('cannons')
   })
 })

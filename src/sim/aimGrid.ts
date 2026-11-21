@@ -1,6 +1,6 @@
-// Q497, the targeting labels' GRID, PURE (no engine, no DOM; src/ui/battle.ts draws it): each enemy ship gets eight compass slots (n ne e se s sw w nw) round its screen box; a label per part (hull, sails, guns, crew) stands in the slot nearest
+// Q497, the targeting labels' GRID, PURE (no engine, no DOM; src/ui/aim.ts draws it): each enemy ship gets eight compass slots (n ne e se s sw w nw) round its screen box; a label per part (hull, sails, guns, crew) stands in the slot nearest
 // the direction of the part from the box's middle, with a leader line to the part. The pad / keys move between labels by SCREEN position (`neighbour`: the nearest label strictly further in the pressed direction), so left / right / up / down always
-// go where they say. The grid is worked out once when the panel opens (the camera cuts there: nothing moves) and again only when the screen is resized.
+// go where they say. The grid is worked out from every frame's picture while aiming (the camera is cut, so it only moves with a ship or a resized screen).
 import { PARTS, type Part } from './battle.ts'
 import type { Rect } from './uiKit.ts'
 
@@ -57,7 +57,18 @@ export interface GridShip {
 }
 export interface GridSlot { ship: string; part: Part; id: SlotId; rect: Rect; /** The area a tap counts in (padded to the minimum touch target). */ hit: Rect; anchor: Pt; gone: boolean }
 
-/** The grid for all enemy ships: for each, slots round its box (the stage's edges and the other ships' boxes and the labels already placed keep slots off), a slot per part; a label that has no clear slot is moved into the stage. `chip` = a label's size, `minTarget` = the touch hit size (0 = none). */
+/** Pavel 2026-11-20: labels never overlap. `r` if it keeps `gap` px clear of every `placed` label, else the nearest position (steps of half a label's width + gap across, a label's height + gap up / down) inside `stage` that does; `r` itself when nothing is free. */
+export function freeSpot(r: Rect, placed: readonly Rect[], stage: Rect, gap: number): Rect {
+  const grown = (q: Rect): Rect => ({ x: q.x - gap, y: q.y - gap, w: q.w + 2 * gap, h: q.h + 2 * gap })
+  const clear = (q: Rect): boolean => !placed.some((p) => overlap(q, grown(p)))
+  if (clear(r)) return r
+  const sx = (r.w + gap) / 2, sy = r.h + gap, tries: { q: Rect; d: number }[] = []
+  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const q = { ...r, x: r.x + i * sx, y: r.y + j * sy }; if (inside(q, stage) && clear(q)) tries.push({ q, d: Math.hypot(i * sx, j * sy) }) }
+  tries.sort((a, b) => a.d - b.d)
+  return tries[0]?.q ?? r
+}
+
+/** The grid for all enemy ships: for each, slots round its box (the stage's edges and the other ships' boxes and the labels already placed keep slots off), a slot per part; a label that has no clear slot is moved into the stage, and one that would touch a label already placed moves to the nearest free spot (`freeSpot`). `chip` = a label's size, `minTarget` = the touch hit size (0 = none). */
 export function buildGrid(ships: readonly GridShip[], stage: Rect, chip: { w: number; h: number }, gap: number, minTarget = 0): GridSlot[] {
   const out: GridSlot[] = []
   for (const s of ships) {
@@ -66,7 +77,7 @@ export function buildGrid(ships: readonly GridShip[], stage: Rect, chip: { w: nu
     for (const part of PARTS) {
       const id = slot[part]
       if (!id) continue
-      const rect = clampInto(rects.find((r) => r.id === id)!.rect, stage), cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2, hw = Math.max(rect.w, minTarget), hh = Math.max(rect.h, minTarget)
+      const rect = freeSpot(clampInto(rects.find((r) => r.id === id)!.rect, stage), out.map((o) => o.rect), stage, gap), cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2, hw = Math.max(rect.w, minTarget), hh = Math.max(rect.h, minTarget)
       out.push({ ship: s.ship, part, id, rect, hit: { x: cx - hw / 2, y: cy - hh / 2, w: hw, h: hh }, anchor: s.anchors[part], gone: s.gone[part] })
     }
   }

@@ -2,6 +2,7 @@
 // -> screenshots/q414-messages-<desktop|touch>.png. Run: CHROME_PATH=<headless chrome> node tools/q414-shots.mjs
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
 await server.listen()
@@ -20,7 +21,7 @@ for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }
   await say('Saltwick needs timber for its dock: load it at a working dock. New quest: Saltwick is marked on your map. Press R1 for quest info'); await page.waitForTimeout(700)
   await say('Pirate sighted near Saltwick'); await page.waitForTimeout(700)
   await say('Traveller is home: Saltwick 2/3  +40 '); await page.waitForTimeout(900)
-  await page.screenshot({ path: `screenshots/q414-messages-${label}.png` })
+  await page.screenshot({ path: shotPath(`screenshots/q414-messages-${label}.png`) })
   await ctx.close()
 }
 console.log(`errors: ${errors.length}`); errors.slice(0, 5).forEach((e) => console.log(' ', e))

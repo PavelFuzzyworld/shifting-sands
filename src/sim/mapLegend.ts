@@ -20,7 +20,7 @@ export const nextLegendPage = (p: LegendPage): LegendPage => (p === 'off' ? 'on'
 
 export type MarkKind =
   | 'ship' | 'village' | 'villageCount' | 'aboard' | 'stranded' | 'route' | 'trader' | 'pirate' | 'pirateRoute' | 'storm' | 'trainPassenger' | 'trainCargo' | 'railPlan'
-  | 'outcrop' | 'lighthouse' | 'forestPost' | 'herd' | 'cat' | 'ghost' | 'waypoint' | 'cursor' | 'wind' | 'north' | 'edge' | 'scale' | 'marina' | 'find'
+  | 'outcrop' | 'lighthouse' | 'forestPost' | 'herd' | 'cat' | 'ghost' | 'waypoint' | 'cursor' | 'wind' | 'north' | 'scale' | 'marina' | 'find'
 export type GroundKind =
   | 'fog' | 'dunes' | 'flats' | 'badlands' | 'green' | 'rim' | 'rift' | 'outcropGround' | 'forest'
   | 'islandGreen' | 'islandWooded' | 'islandRock' | 'islandSpires' | 'islandMesa'
@@ -83,7 +83,6 @@ export const LEGEND: readonly LegendEntry[] = [
   m('cursor', LEGEND_TEXT.cursor, 'map'),
   m('wind', LEGEND_TEXT.wind, 'both', { when: 'wind' }),
   m('north', LEGEND_TEXT.north, 'both'),
-  m('edge', LEGEND_TEXT.edge, 'both'),
   m('scale', LEGEND_TEXT.scale, 'map'),
   m('marina', LEGEND_TEXT.marina, 'both', { planned: true }), // Q238 sets planned false when it draws the icon
   g('fog', LEGEND_TEXT.fog, FOG_RGB),
@@ -159,7 +158,7 @@ export function legendLayout(w: number, h: number, labels: readonly string[], gr
   const bottom = bottomAt ?? h - (short ? 64 : 110) * Math.min(1, k)
   const share = short ? LEGEND_MAX_SHARE_SHORT : LEGEND_MAX_SHARE
   const maxW = w * share, room = maxW - 2 * pad, total = bottom - top - header - pad
-  const tiers = (short ? [12, 11, 10] : [16, 15, 14, 13, 12, 11]).map((t) => t * k)
+  const tiers = (short ? [12, 11, 10] : [22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11]).map((t) => t * k) // (Pavel 2026-11-20: larger on a desktop: up to 22 px where the room allows)
   const maxShort = Math.max(0, ...grounds.map((t) => t.length))
   const sizes = (ts: number) => ({ ts, symW: ts * (short ? 2.5 : 2.25), gSymW: ts * 1.6, rowH: ts * 1.45, gRow: ts * 1.4, colMin: ts * (short ? 15 : 15.6), colMax: ts * (short ? 21 : 21) })
   const pack = (labs: readonly string[], base: number, ts: number, symW: number, rowH: number, cols: number, colW: number, avail: number, lead: number): LegendSlot[][] => {
@@ -219,11 +218,11 @@ export const nextLegendStep = (page: LegendPage, part: number, parts: number): {
 export const MAP_ARG_KINDS: Record<string, MarkKind[] | 'none'> = {
   w: 'none', h: 'none', view: 'none', seed: 'none', dunesOnly: 'none', explored: 'none',
   villages: ['village', 'villageCount', 'aboard'], routes: ['route'], stranded: ['stranded'], outcrops: ['outcrop'], lighthouses: ['lighthouse'],
-  rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], forestPosts: ['forestPost'], animals: ['herd', 'cat'], traders: ['trader'], pirates: ['pirate'], warnRoutes: ['pirateRoute'], storms: ['storm'], finds: ['find'], ghost: ['ghost'], wind: ['wind'], ship: ['ship', 'north', 'edge', 'scale'],
+  rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], forestPosts: ['forestPost'], animals: ['herd', 'cat'], traders: ['trader'], pirates: ['pirate'], warnRoutes: ['pirateRoute'], storms: ['storm'], finds: ['find'], ghost: ['ghost'], wind: ['wind'], ship: ['ship', 'north', 'scale'],
   cursor: ['cursor'], readout: 'none', waypoint: ['waypoint'], padConnected: 'none', family: 'none', closeRect: 'none', legend: 'none', layout: 'none',
 }
 export const MINIMAP_ARG_KINDS: Record<string, MarkKind[] | 'none'> = {
   rect: 'none', mode: 'none', northUp: ['north'], seed: 'none', dunesOnly: 'none', explored: 'none', fogVersion: 'none', found: 'none',
-  ship: ['ship'], now: 'none', data: ['village', 'route', 'edge'], traders: ['trader'], pirates: ['pirate'], storms: ['storm'], finds: ['find'], wind: ['wind'], ghost: ['ghost'], stranded: ['stranded'], homeBound: ['aboard'],
+  ship: ['ship'], now: 'none', data: ['village', 'route'], traders: ['trader'], pirates: ['pirate'], storms: ['storm'], finds: ['find'], wind: ['wind'], ghost: ['ghost'], stranded: ['stranded'], homeBound: ['aboard'],
   outcrops: ['outcrop'], lighthouses: ['lighthouse'], rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], waypoint: ['waypoint'], forestPosts: ['forestPost'], animals: ['herd', 'cat'],
 }

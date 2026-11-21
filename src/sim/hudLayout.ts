@@ -45,6 +45,8 @@ export interface HudLayout {
   toast: HudRect
   /** Touch only: the top band between the corner buttons where the toast goes while a menu fills the screen (Q331). */
   topBand: HudRect
+  /** Q525, touch only: the top band's free stretch while the minimap shows (between the minimap and the first button right of it), where a fight's toasts go (the 'map' spot lay over Help / Lamp / Cam). Desktop: the 'map' spot is clear, so this equals `topBand`. */
+  fightBand: HudRect
   /** The top letterbox bar's free stretch for a toast during a cinematic: desktop the whole width, touch between Pause and SKIP (the only buttons then). */
   cineBand: HudRect
   /** Font sizes (px). */
@@ -86,7 +88,7 @@ export function hudLayout(w: number, h: number, o: HudOptions = {}): HudLayout {
   const prompt: HudRect = { x: centre.x, y: toast.y - 2 * k - 72 * k, w: centre.w, h: 72 * k }
   return {
     touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
-    topBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, cineBand: { x: centre.x, y: 0, w: centre.w, h: 36 * k },
+    topBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, fightBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, cineBand: { x: centre.x, y: 0, w: centre.w, h: 36 * k },
     size: { clockTime: Math.min(36 * k, fitSize(CLOCK_CHARS, 150 * k, 36 * k, 1)), clockPhase: 18 * k, speed: 30 * k, waypoint: 24 * k, scene: 17 * k, toast: 32 * k, prompt: 30 * k, extra: 16 * k },
   }
 }
@@ -110,9 +112,10 @@ function touchHud(t: HudTouchInput): HudLayout {
   const lowest = Math.max(s.y + M + 56 * k, ...Object.values(t.buttons).map((b) => b.y + b.h))
   const centre: HudRect = { x: s.x + 0.3 * s.w, y: lowest, w: 0.4 * s.w, h: s.y + 0.8 * s.h - lowest }
   const band = TOUCH_TOP_BAND * k, g = bandGap(Object.entries(t.buttons).map(([, b]) => b), s.x, s.x + s.w, band), pad = 8 * k
+  const fg = bandGap(Object.entries(t.buttons).map(([, b]) => b), mm.x + mm.w + pad, s.x + s.w, band) // (Q525: right of the minimap, left of the first button there)
   return {
     touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
-    topBand: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k }, cineBand: { x: cg.x0 + pad, y: 0, w: Math.max(40, cg.x1 - cg.x0 - 2 * pad), h: 28 * k },
+    topBand: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k }, fightBand: { x: fg.x0, y: band / 2 - 22 * k, w: Math.max(40, fg.x1 - fg.x0 - pad), h: 44 * k }, cineBand: { x: cg.x0 + pad, y: 0, w: Math.max(40, cg.x1 - cg.x0 - 2 * pad), h: 28 * k },
     size: { clockTime: Math.min(26 * k, fitSize(CLOCK_CHARS, clock.w, 26 * k, 1)), clockPhase: 15 * k, speed: 28 * k, waypoint: 16 * k, scene: 13 * k, toast: 20 * k, prompt: 18 * k, extra: 12 * k },
   }
 }
@@ -154,7 +157,7 @@ function breakLines(words: string[], n: number): string[] {
   return [words.join(' ')]
 }
 
-export type MessageMode = 'play' | 'hub' | 'cine' | 'map'
+export type MessageMode = 'play' | 'hub' | 'cine' | 'map' | 'fight'
 export interface MessageSlot extends FittedText { cx: number; cy: number; /** Room for the text (px). */ maxW: number }
 
 /** Where a toast goes and how it is laid out. Play: the bottom band (desktop and touch). Hub (a village / train / Quests menu open): desktop the bottom band (the menu is clear of it), touch the top band between the buttons (the menu fills down to the bottom, Q331).
@@ -168,7 +171,18 @@ export function messageSlot(l: HudLayout, mode: MessageMode, text: string, barH 
     return { ...mk({ x: band.x, y: Math.max(0, barH / 2 - h / 2), w: band.w, h }, l.touch ? 20 * k : 30 * k), cy: Math.max(barH / 2, 14 * k) }
   }
   if (mode === 'hub' && l.touch) return mk(l.topBand, 22 * k)
+  if (mode === 'fight') return l.touch ? mk(l.fightBand, 20 * k) : messageSlot(l, 'map', text) // (Q525)
   return mk(l.toast, l.size.toast)
+}
+
+/** Pavel 2026-11-20: the player's HULL just above the speed bar (same width): a shield icon at the left, the bar, the numbers ("9/12") at the right. `f` = hull / max (0..1). */
+export function hullBar(speed: HudRect, hull: number, max: number, k = 1): { back: HudRect; icon: { x: number; y: number; size: number }; track: HudRect; fill: HudRect; text: { x: number; y: number; size: number }; f: number } {
+  const f = Math.max(0, Math.min(1, max > 0 ? hull / max : 0)), h = 22 * k, pad = 6 * k
+  const back = { x: speed.x, y: speed.y + speed.h * 0.2 - h - 3 * k, w: speed.w, h }
+  const icon = { x: back.x + pad + 7 * k, y: back.y + h / 2, size: 15 * k }
+  const textW = 38 * k, th = Math.max(4, 6 * k)
+  const track = { x: icon.x + 11 * k, y: back.y + h / 2 - th / 2, w: Math.max(4, back.x + back.w - pad - textW - (icon.x + 11 * k)), h: th }
+  return { back, icon, track, fill: { ...track, w: track.w * f }, text: { x: back.x + back.w - pad, y: back.y + h / 2, size: 14 * k }, f }
 }
 
 /** Q364 (Pavel, 2026-11-16: "replace the speed text indicator with a visual of some kind. let's start with a bar similar to the mobile speed control"): the speed bar in rect `r`

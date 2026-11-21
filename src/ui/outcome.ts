@@ -7,6 +7,7 @@ import { beatAlpha, sceneBlack, type OutScene } from '../sim/outcomeScene.ts'
 import type { Rect } from '../sim/uiKit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
+import { drawUiText } from './kit.ts'
 
 const BLACK = new Color(0, 0, 0)
 
@@ -45,7 +46,7 @@ export function drawOutcome(s: OutScene, W: number, H: number, o: { touch: boole
     const white = new Color(1, 1, 1, a), edge = new Color(0, 0, 0, 0.55 * a)
     L.big.forEach((t, k) => drawTextScreen(t, vec2(W / 2, top + L.bigSize * (0.55 + 1.12 * k)), L.bigSize, white, L.bigSize * 0.06, edge, 'center'))
     const y0 = top + L.big.length * L.bigSize * 1.12 + L.smallSize * 0.9
-    L.small.forEach((t, k) => drawTextScreen(t, vec2(W / 2, y0 + L.smallSize * 1.2 * k), L.smallSize, new Color(1, 0.93, 0.75, a), L.smallSize * 0.08, edge, 'center'))
+    L.small.forEach((t, k) => drawUiText(t, W / 2, y0 + L.smallSize * 1.2 * k, L.smallSize, new Color(1, 0.93, 0.75, a), 'center', L.smallSize * 0.08, edge)) // (drawUiText draws the {coin} icon of a yield's line)
   }
   const k = Math.min(1, s.clock / 1.2)
   if (o.touch) {

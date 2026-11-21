@@ -6,7 +6,7 @@ import { LEGEND, MAP_ARG_KINDS, MINIMAP_ARG_KINDS, MARK_RGB, LEGEND_MAX_SHARE, L
 import { touchLayout } from '../src/input/touch.ts'
 
 // Every kind, listed once here; the `satisfies` makes a missing or extra kind a compile error.
-const MARKS = ['ship', 'village', 'villageCount', 'aboard', 'stranded', 'route', 'trader', 'pirate', 'pirateRoute', 'storm', 'find', 'trainPassenger', 'trainCargo', 'railPlan', 'outcrop', 'lighthouse', 'forestPost', 'herd', 'cat', 'ghost', 'waypoint', 'cursor', 'wind', 'north', 'edge', 'scale', 'marina'] as const satisfies readonly MarkKind[]
+const MARKS = ['ship', 'village', 'villageCount', 'aboard', 'stranded', 'route', 'trader', 'pirate', 'pirateRoute', 'storm', 'find', 'trainPassenger', 'trainCargo', 'railPlan', 'outcrop', 'lighthouse', 'forestPost', 'herd', 'cat', 'ghost', 'waypoint', 'cursor', 'wind', 'north', 'scale', 'marina'] as const satisfies readonly MarkKind[]
 const GROUNDS = ['fog', 'dunes', 'flats', 'badlands', 'green', 'rim', 'rift', 'outcropGround', 'forest', 'islandGreen', 'islandWooded', 'islandRock', 'islandSpires', 'islandMesa'] as const satisfies readonly GroundKind[]
 const OPTS = { wind: false, trainPlan: false }
 const all = { wind: true, trainPlan: true }

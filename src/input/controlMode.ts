@@ -19,7 +19,7 @@
 //           Q384: L1 / R1 (Shift+Tab / Tab or E, D-pad or arrows left / right) switch tabs (R1 no longer closes it); Circle (Backspace, Esc, Q, the touch QUEST button) closes it, Options / P close it and open the pause menu. Nothing else works.
 //   title : the main menu (Q373; shown when the game starts, the world stands still behind it): D-pad up / down (Up / Down, W / S) select a row, Cross (Enter / Space) chooses, Circle (Backspace, Esc) cancels a pending New game confirm; the mouse hovers / clicks and a touch taps a row.
 //           It owns every control (like 'quests'): Options / P, the map, Triangle, R1 and the sticks do nothing until a row is chosen.
-//   battle: the targeting panel (Q497; the world stands still while it is open, order title, report, map, quests, paused, THEN battle, then dock) or the outcome scene. Frame.battle 'aim' = the panel: the left stick / W A S D move over the target labels, the D-pad / arrow keys step the strip (Cannons, Brace, Patch, Hail, Yield; Pavel 2026-11-20), Triangle (R) cycles the ammunition, Cross / Enter / Space HELD does the chosen entry, Circle / Backspace back, Square / F close; 'scene' = the outcome scene's Skip / next line.
+//   battle: the targeting panel (Q497; the world stands still while it is open, order title, report, map, quests, paused, THEN battle, then dock) or the outcome scene. Frame.battle 'aim' = the panel: the left stick / W A S D move over the target labels, the D-pad / arrow keys step the strip (Cannons, Brace, Patch, Hail, Yield; Pavel 2026-11-20), left / right on Cannons step the ammunition round and round, Cross / Enter / Space HELD does the chosen entry, Circle / Backspace back, Square / F close; 'scene' = the outcome scene's Skip / next line.
 //   dock  : the village DIAL while docked (Q471, Pavel 2026-11-19; supersedes the Q302 list menu): up to four choices on the D-pad directions (Up / Down / Left / Right, W / A / S / D), each picked by HOLDING its direction 0.6 s while a ring fills (src/sim/dial.ts);
 //           Cross (Enter / Space) does nothing on it; Circle (Backspace) on the top screen sets sail, inside a category it goes back (Esc: back inside a category, NOTHING on the top screen, supersedes the Q302 Esc-goes-to-Undock rule);
 //           Options / P pause, touchpad / M the map, Triangle / C the controls panel. The train menu and the sail logo screen are still LISTS: D-pad up / down select, Cross chooses, Circle / Esc go to Undock / Done.
@@ -65,7 +65,6 @@ export type Ctl =
   | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD / HOME button (play mode only; in debug Cross freezes time)
   | 'interactHold' // HELD: Cross, E, Enter, the touch DOCK button (play mode only): hold near a free dock to dock (Q302)
   | 'aim'          // pressed: Square, F (play mode: opens the targeting panel with a pirate in reach, Q497; in the panel: closes it)
-  | 'aimAmmo'      // pressed: Triangle, R (the targeting panel: round shot / chain shot)
   | 'doHold'       // HELD: Cross, Enter, Space (the targeting panel: FIRE / DO is a hold, Q497)
   | 'aimLeft' | 'aimRight' // pressed: the left stick left / right (one step per push, src/main.ts readControls), A / D (the panel's target labels)
   | 'actUp' | 'actDown' | 'actLeft' | 'actRight' // pressed: the D-pad, the arrow keys (the targeting panel: the action strip; Pavel 2026-11-20)
@@ -82,7 +81,7 @@ export interface Frame {
   quests?: boolean
   /** The game is paused (Options / P) and the map is closed: Circle resumes. Optional, default false. */
   paused?: boolean
-  /** A Standoff is on (Q376): 'aim' = the Sighting (the player chooses), 'show' = the shots play. It owns the controls (mode 'battle') after the pause menu, before the dock. Optional, default none. */
+  /** The fight's panel (Q497): 'aim' = the targeting panel, 'scene' = the outcome scene. It owns the controls (mode 'battle') after the pause menu, before the dock. Optional, default none. */
   battle?: 'aim' | 'scene'
   /** The auto-dock state (Q302): 'cinematic' while the ship docks or leaves (controls off), 'menu' while it lies at the dock (the village menu). Optional, default none. */
   dock?: 'cinematic' | 'menu'
@@ -162,8 +161,8 @@ export interface Actions {
   brake: number
   /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P / Esc; `circle` = Circle alone; `escape` = Esc alone (Circle and Esc step back from a pending Reset confirm; Options and P always resume). */
   menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; tab: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean; escape: boolean }
-  /** A Standoff's input (only filled in 'battle' mode; Q376). `part` = the left stick / Up, Down (-1 up, +1 down), `action` = the D-pad left / right (the bottom bar), `select` = Cross / Enter (choose, then confirm), `back` = Circle / Backspace (in 'aim'), `skip` = Circle / Backspace (in 'show': skips the playback). */
-  battle: { target: 'up' | 'down' | 'left' | 'right' | undefined; act: 'up' | 'down' | 'left' | 'right' | undefined; ammo: boolean; select: boolean; hold: boolean; back: boolean; close: boolean; skip: boolean }
+  /** The targeting panel's input (only filled in 'battle' mode; Q497). `target` = the left stick / W A S D (the labels), `act` = the D-pad / arrow keys (the action strip), `select` = Cross / Enter, `hold` = Cross / Enter / Space held (do), `back` = Circle / Backspace, `close` = Square / F, `skip` = the outcome scene's skip. */
+  battle: { target: 'up' | 'down' | 'left' | 'right' | undefined; act: 'up' | 'down' | 'left' | 'right' | undefined; select: boolean; hold: boolean; back: boolean; close: boolean; skip: boolean }
   /** Q497: Square / F in play mode: open the targeting panel (the game decides whether a pirate is in reach). */
   openAim: boolean
   /** The report panel's input (only filled in 'report' mode): Cross email, Square copy, Circle close. */
@@ -228,7 +227,6 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     interact: { pad: 'cross', keys: ['KeyE', 'Enter'] },
     skip: { pad: 'circle', keys: ['Backspace'] },
     aim: { pad: 'square', keys: ['KeyF'] },
-    aimAmmo: { pad: 'triangle', keys: ['KeyR'] },
     aimUp: { keys: ['KeyW'] }, // (+ the left stick, src/main.ts: the panel's target labels)
     aimDown: { keys: ['KeyS'] },
     aimLeft: { keys: ['KeyA'] },
@@ -251,7 +249,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false }, battle: { target: undefined, act: undefined, ammo: false, select: false, hold: false, back: false, close: false, skip: false }, openAim: false, talk: { confirm: false, skip: false } }
+  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false }, battle: { target: undefined, act: undefined, select: false, hold: false, back: false, close: false, skip: false }, openAim: false, talk: { confirm: false, skip: false } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
   if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
@@ -269,9 +267,9 @@ export function decide(f: Frame): Actions {
   }
   const h = (c: Ctl): boolean => f.held.has(c), p = (c: Ctl): boolean => f.pressed.has(c)
   if (f.battle === 'scene') return { ...off, mode: 'battle', battle: { ...off.battle, skip: p('skip') || p('mapClose'), select: p('menuSelect') || p('interact') }, togglePause: p('pause') || p('escape') } // Q395: the scene after a Standoff (src/sim/outcomeScene.ts): Cross / Enter / E / Space = the next line, Circle / Backspace = skip it all, Pause
-  if (f.battle === 'aim') { // Q497, the targeting panel: its own controls, nothing else (not even L1). Move = the D-pad / arrows / WASD / left stick over the labels; L1 / R1 (Q / E) the strip; Triangle (T) the ammunition; Cross (Enter / Space) held = FIRE / DO; Circle / Backspace back; Square / F close.
+  if (f.battle === 'aim') { // Q497, the targeting panel: its own controls, nothing else (not even L1). The left stick / W A S D move over the labels; the D-pad / arrow keys step the strip; L1 / R1 are unused; left / right on Cannons the ammunition; Cross (Enter / Space) held = FIRE / DO; Circle / Backspace back; Square / F close.
     const dirs = (u: Ctl, d: Ctl, l: Ctl, r: Ctl) => (p(u) ? 'up' : p(d) ? 'down' : p(l) ? 'left' : p(r) ? 'right' : undefined) as 'up' | 'down' | 'left' | 'right' | undefined
-    return { ...off, mode: 'battle', togglePause: p('pause') || p('escape'), battle: { target: dirs('aimUp', 'aimDown', 'aimLeft', 'aimRight'), act: dirs('actUp', 'actDown', 'actLeft', 'actRight'), ammo: p('aimAmmo'), select: p('menuSelect'), hold: h('doHold'), back: p('circle') || p('mapClose') || p('skip'), close: p('aim'), skip: false } }
+    return { ...off, mode: 'battle', togglePause: p('pause') || p('escape'), battle: { target: dirs('aimUp', 'aimDown', 'aimLeft', 'aimRight'), act: dirs('actUp', 'actDown', 'actLeft', 'actRight'), select: p('menuSelect'), hold: h('doHold'), back: p('circle') || p('mapClose') || p('skip'), close: p('aim'), skip: false } }
   }
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
   if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip') } } // a conversation (Q469)

@@ -39,7 +39,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   const k = l.scale
   if (mode === 'menu') return // the pause menu is tapped directly
   if (mode === 'cinematic') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.buttons.map, 'skip', v.down.has('skip'), k, st); return } // docking / leaving: Pause and Skip only
-  if (mode === 'battle') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); return } // the targeting panel (Q497): Pause only; the labels, entries and the DO button are tapped directly
+  if (mode === 'battle') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); return } // the targeting panel (Q497): Pause only; the labels and the strip's rows are tapped directly (a hold on a row does its action)
   if (mode === 'quests') { for (const id of ['pause', 'quests'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the Quests menu is tapped directly (Q346)
   if (mode === 'talk') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); if (st.talkSkip !== false) button(l.buttons.map, 'skip', v.down.has('skip'), k, st); button(l.buttons.help, 'help', v.down.has('help'), k, st); return } // a conversation: Pause, Skip (show all the text) and Help; the talk itself is tapped directly (Q469)
   if (mode === 'dock') { for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); if (st.dockBack) button(l.buttons.resetCamera, 'dockBack', v.down.has('dockBack'), k, st); return } // the village menu is tapped directly

@@ -1,10 +1,10 @@
-// Q376 slice 2 / Q497: the world side of a fight (src/sim/encounter.ts): the player's hull as a persistent stat (carried into a fight, kept, repaired free at a dock), where the player wakes after a loss, the fade, and the wiring of the fight in main.ts.
+// Q376 slice 2 / Q497: the world side of a fight (src/sim/encounter.ts): the player's hull as a persistent stat (carried into a fight, kept, repaired for coins at a dock), where the player wakes after a loss, the fade, and the wiring of the fight in main.ts.
 // What a finished fight does and its save are tested in test/fightSave.test.ts, the fight itself in test/fight.test.ts.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { newDuel, shipOf } from '../src/sim/fight.ts'
 import { hullsAfter } from '../src/sim/fightSave.ts'
-import { clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, wakeSlot, wakeVillage } from '../src/sim/encounter.ts'
+import { clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, wakeSlot, wakeVillage, lossWakeVillage, LOSS_VESSEL, repairOffer } from '../src/sim/encounter.ts'
 import { loadTimber, newDockProgress } from '../src/sim/dockProgress.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -86,7 +86,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     expect(src).toMatch(/saveRun\(world\.seed,[^\n]*playerHull\)/)
   })
   it('Reset everything clears the pirates and the saved fight', () => {
-    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
+    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearLossPending\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
   })
   it('a scene with a fight of its own keeps the Again screen (the world resolution is for free sailing only)', () => {
     expect(src).toMatch(/if \(SCENE\) \{ loadScene\(SCENE\); return \}/)
@@ -101,7 +101,12 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     const wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function repairHull'))
     expect(wake.indexOf('clearFight(')).toBeGreaterThan(-1)
     expect(wake.indexOf('clearFight(')).toBeLessThan(wake.indexOf('saveRunNow()'))
-    expect(src).toMatch(/saveDockProgressNow\(\); savePiratesNow\(\); notify\(`\$\{battleText\('salvaged'/)
+    // Q518: a line ship's catch has no fight to keep saved: the loss itself is marked until the wake, and a reload starts it again
+    const seized = src.slice(src.indexOf('function seizedByLine'), src.indexOf('function saveFightNow'))
+    expect(seized.indexOf('saveLossPending(')).toBeGreaterThan(-1); expect(seized.indexOf('saveLossPending(')).toBeLessThan(seized.indexOf('startLoss()'))
+    expect(wake).toMatch(/clearLossPending\(/); expect(src).toMatch(/loadLossPending\(world\.seed\)[^\n]*pendingLoss = lossReplays\(/); expect(src.slice(src.indexOf('function endBattle'), src.indexOf('function canMeet'))).toMatch(/clearLossPending\(/); expect(src).toMatch(/if \(pendingLoss && .*startLoss\(\)/)
+    expect(src).toMatch(/if \(r\.pirate === 'robbed'\) \{ notify\(earnCoins\('loot'/) // (Pavel 2026-11-20: the strongbox coins come aboard even with a full hold)
+    expect(src).toMatch(/saveDockProgressNow\(\); savePiratesNow\(\); saveRunNow\(\); notify\(`\$\{battleText\('salvaged'/)
   })
 })
 
@@ -131,8 +136,36 @@ describe('an unarmed vessel has no cannon zone, no Aim hint and no Square (Q497,
   it('every way into the fight screens is gated by vesselCls().guns in main.ts: the aim target (canFight), the sand zones, both HUD draws, a new fight', () => {
     expect(src.slice(src.indexOf('function canFight'), src.indexOf('function canFight') + 200)).toMatch(/vesselCls\(\)\.guns/)
     expect(src.slice(src.indexOf('function drawCannonZonesNow'), src.indexOf('function drawCannonZonesNow') + 500)).toMatch(/!vesselCls\(\)\.guns/)
-    expect(src).toMatch(/F\.on && vesselCls\(\)\.guns\) drawFightHud/); expect(src).toMatch(/aimNow && vesselCls\(\)\.guns && !touchWidgets\(\)/)
+    expect(src).toMatch(/F\.on && vesselCls\(\)\.guns && !questsOpen\) drawFightHud/); expect(src).toMatch(/aimNow && vesselCls\(\)\.guns && !touchWidgets\(\)/)
     expect(src.slice(src.indexOf('function makeFight'), src.indexOf('function makeFight') + 200)).toMatch(/!vesselCls\(\)\.guns/)
     expect(src).toMatch(/touch\.aimOn = !!aimNow/) // (aimNow is only set while canFight(): no AIM button either)
+  })
+})
+
+describe('a lost fight acts like a restart for the player (Pavel 2026-11-20)', () => {
+  it('wakes at the first village (0) when it has a dock, else the last found village with one; in a sailboat', () => {
+    expect(lossWakeVillage([0, 2, 4], () => 1)).toBe(0)
+    const docks = [0, 1, 1, 0, 1]
+    expect(lossWakeVillage([0, 2, 4], (i) => docks[i]!)).toBe(4)
+    expect(LOSS_VESSEL).toBe('sailboat')
+  })
+})
+
+describe('the Repair row\'s offer (Pavel 2026-11-20: repairing costs coins)', () => {
+  const per = TUNING.money.repairPoint
+  it('the whole price when the coins cover every missing point (the boundary: exactly enough)', () => {
+    const o = repairOffer(9, 12, 3 * per)
+    expect(o.enabled).toBe(true)
+    expect(o.note).toContain('9/12'); expect(o.note).toContain(`${3 * per}`); expect(o.note).not.toMatch(/ of /)
+    expect(repairOffer(9, 12, 3 * per + 99).note).toBe(o.note) // (more coins: the same price)
+  })
+  it('a partial price one coin short of the whole: the points the coins cover, of the gap', () => {
+    const o = repairOffer(9, 12, 3 * per - 1)
+    expect(o.enabled).toBe(true)
+    expect(o.note).toContain('2 of 3'); expect(o.note).toContain(`${2 * per}`)
+  })
+  it('not enough for one point: disabled, says the price of a point', () => {
+    const o = repairOffer(9, 12, per - 1)
+    expect(o.enabled).toBe(false); expect(o.note).toContain(`${per}`)
   })
 })

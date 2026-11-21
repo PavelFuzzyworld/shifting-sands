@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { shotPath } from './shotPath.mjs'
 
 const server = await createServer({ server: { port: 5198 }, logLevel: 'error' })
 await server.listen()
@@ -25,12 +26,12 @@ for (const [label, viewport, query] of [['menu-desktop', { width: 1280, height: 
   const { page, errors } = await open(viewport, query)
   if (query.includes('touch')) { const b = touchLayout(viewport.width, viewport.height, { top: 0, right: 0, bottom: 0, left: 0 }, 1).pause; await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2) } else await page.keyboard.press('KeyP')
   await page.waitForTimeout(2500)
-  await page.screenshot({ path: `screenshots/perf-${label}.png` })
+  await page.screenshot({ path: shotPath(`screenshots/perf-${label}.png`) })
   console.log(label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok', JSON.stringify(await page.evaluate(() => window.__spike.map())))
   if (label === 'menu-desktop') { // the report panel over the menu
     await page.evaluate(() => window.__spike.openReport())
     await page.waitForTimeout(800)
-    await page.screenshot({ path: 'screenshots/perf-report-panel.png' })
+    await page.screenshot({ path: shotPath('screenshots/perf-report-panel.png') })
     console.log('panel', await page.evaluate(() => ({ text: document.querySelector('#perf-panel pre').textContent.length, href: document.querySelector('#perf-panel a').href.slice(0, 60), open: document.querySelector('#perf-panel').classList.contains('open') })))
     await page.keyboard.press('Backspace')
     await page.waitForTimeout(1500)
@@ -42,7 +43,7 @@ for (const [label, viewport, query] of [['menu-desktop', { width: 1280, height: 
   const { page, errors } = await open({ width: 667, height: 375 }, '&touch&perfreport')
   await page.evaluate(() => window.__spike.openReport())
   await page.waitForTimeout(800)
-  await page.screenshot({ path: 'screenshots/perf-report-panel-touch.png' })
+  await page.screenshot({ path: shotPath('screenshots/perf-report-panel-touch.png') })
   console.log('panel touch', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
 }
@@ -50,7 +51,7 @@ for (const [label, viewport, query] of [['hud', { width: 1280, height: 720 }, ''
   const { page, errors } = await open(viewport, query)
   await page.evaluate(() => window.__spike.setQualityLevel(5))
   await page.waitForTimeout(2000)
-  await page.screenshot({ path: `screenshots/perf-${label}.png` })
+  await page.screenshot({ path: shotPath(`screenshots/perf-${label}.png`) })
   console.log(label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok', JSON.stringify(await page.evaluate(() => window.__spike.quality())))
   await page.close()
 }
