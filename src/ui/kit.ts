@@ -8,10 +8,16 @@ import { nineSliceRects, threeSliceRects, wrapText, type Rect, type SliceRect } 
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { uiFont } from './fonts.ts'
+import { glyphSlotOf, hasIcons, splitIcons } from '../sim/inlineGlyphs.ts'
 import { SPRITES, uiTexture } from './uiSprites.ts'
 import type { PadSlot } from '../input/bindings.ts'
 /** Q412: a coin icon's width in text, as a share of the text size. */
 const COIN_W = 1.2
+const GLYPH_W = 1.5 // (Q545: a pad button picture inside a line, as wide as 1.5 x the text size)
+/** Q545: the pad family whose button pictures inline glyphs show (null: none is connected; the glyph's slot is then left blank). Set by the game before drawing. */
+let inlineFamily: PadFamily | null = null
+export const setInlinePadFamily = (f: PadFamily | null): void => { inlineFamily = f }
+const iconW = (p: string, size: number): number => (p === COIN ? size * COIN_W : glyphSlotOf(p) ? size * GLYPH_W : -1)
 
 const BLACK = new Color(0, 0, 0)
 const WHITE = new Color(1, 1, 1)
@@ -146,7 +152,7 @@ const widths = new Map<string, Map<string, number>>() // font|size -> text -> wi
 
 /** Width in canvas pixels of `text` at `size` in the menu font. */
 export function measure(text: string, size: number): number {
-  if (text.includes(COIN)) { const parts = text.split(COIN); return parts.reduce((w, p) => w + (p ? measure(p, size) : 0), 0) + (parts.length - 1) * size * COIN_W } // (Q412: each coin icon is COIN_W of the size wide)
+  if (hasIcons(text)) return splitIcons(text).reduce((w, p) => { const iw = iconW(p, size); return w + (iw >= 0 ? iw : measure(p, size)) }, 0) // (Q412: each coin icon is COIN_W of the size wide; Q545: a pad glyph GLYPH_W)
   const font = uiFont()
   let m: Map<string, number>
   if (font === lastFont && size === lastSize && lastMap) m = lastMap // (the same font and size as the last call: no key string)
@@ -170,13 +176,15 @@ let lastFont = '', lastSize = NaN, lastMap: Map<string, number> | undefined
 
 /** Menu text: the menu font (the device's UI font, src/ui/fonts.ts), an outline for light text on dark (lineWidth 0 for none). */
 export function drawUiText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK, style = ''): void {
-  if (text.includes(COIN)) { // Q412: the text around each coin icon, left to right, with the coin picture between
-    const parts = text.split(COIN), total = measure(text, size), tint = new Color(1, 1, 1, color.a)
+  if (hasIcons(text)) { // Q412: the text around each coin icon, left to right, with the coin picture between; Q545: pad button pictures the same way
+    const total = measure(text, size), tint = new Color(1, 1, 1, color.a)
     let cx = align === 'left' ? x : align === 'right' ? x - total : x - total / 2
-    parts.forEach((p, i) => {
-      if (p) { drawTextScreen(p, vec2(cx, y), size, color, outline, outlineColor, 'left', uiFont(), style); cx += measure(p, size) }
-      if (i < parts.length - 1) { drawSprite('icon.coin', cx + (size * COIN_W) / 2, y, size * 1.35, undefined, tint); cx += size * COIN_W } // (the picture has a clear margin: drawn larger than its slot)
-    })
+    for (const p of splitIcons(text)) {
+      const slot = glyphSlotOf(p)
+      if (p === COIN) { drawSprite('icon.coin', cx + (size * COIN_W) / 2, y, size * 1.35, undefined, tint); cx += size * COIN_W } // (the picture has a clear margin: drawn larger than its slot)
+      else if (slot) { if (inlineFamily) drawGlyph(padGlyphId(inlineFamily, slot), cx + (size * GLYPH_W) / 2, y, size * 1.45, color.a); cx += size * GLYPH_W }
+      else { drawTextScreen(p, vec2(cx, y), size, color, outline, outlineColor, 'left', uiFont(), style); cx += measure(p, size) }
+    }
     return
   }
   drawTextScreen(text, vec2(x, y), size, color, outline, outlineColor, align, uiFont(), style)

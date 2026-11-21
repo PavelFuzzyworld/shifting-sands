@@ -36,7 +36,7 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
   statusNone: 'Choose a quest to set a waypoint there',
   toastSet: 'Waypoint: {village}',
   /** Q381: a quest just taken that has a destination: it becomes the active quest (its waypoint is set). {button} = the Quests button on this device. */
-  toastActive: 'New quest: {village} is marked on your map. Press {button} for quest info',
+  toastActive: 'New quest: {village} is marked on your map. Press {button} for the Logbook',
   toastRemoved: 'Waypoint removed',
   toastDone: 'Quest step done: waypoint cleared',
   toastDoneTail: ' (waypoint cleared)',
@@ -45,4 +45,4 @@ export const QUEST_TEXT: Record<QuestTextId, string> = {
 }
 
 export const questText = (id: QuestTextId, v: { button?: string; village?: string; name?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>
-  QUEST_TEXT[id].replace('{button}', v.button ?? 'Quests').replace('{village}', v.village ?? 'the village').replace('{name}', v.name ?? 'someone').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))
+  QUEST_TEXT[id].replace('{button}', v.button ?? 'Logbook').replace('{village}', v.village ?? 'the village').replace('{name}', v.name ?? 'someone').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))

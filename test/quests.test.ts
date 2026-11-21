@@ -149,7 +149,7 @@ describe('Quests menu fits (Q346)', () => {
     expect(row('l1').label).toMatch(/previous tab/i)
     expect(row('east').label).toMatch(/close/i)
     expect(row('south').label).toMatch(/choose/i)
-    for (const sl of ['north', 'r2', 'l2', 'rstick', 'share', 'west', 'lstick']) expect(row(sl).label, sl).toMatch(/Quests open/)
+    for (const sl of ['north', 'r2', 'l2', 'rstick', 'share', 'west', 'lstick']) expect(row(sl).label, sl).toMatch(/Logbook open/)
   })
   it('L1 + R1 in the village menu does not open it', () => {
     const f = { dock: 'menu' as const, mapOpen: false, paused: false, held: new Set(['debug' as const]), pressed: new Set(['quests' as const]), throttle: 0, brake: 0 }

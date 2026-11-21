@@ -71,8 +71,8 @@ export function crunchFor(now: number, state: { lastT: number }): { gain: number
 }
 
 /** The master gain: 0 when sound is off, the tab is hidden, the game is paused or the map is open (world sounds stop); else the perceptual curve (volume / 100) squared. */
-export function masterGain(s: { soundOn: boolean; soundVolume: number }, paused: boolean, mapOpen: boolean, hidden: boolean): number {
-  if (!s.soundOn || hidden || paused || mapOpen) return 0
+export function masterGain(s: { soundOn: boolean; soundVolume: number; allSound?: boolean }, paused: boolean, mapOpen: boolean, hidden: boolean): number {
+  if (s.allSound === false || !s.soundOn || hidden || paused || mapOpen) return 0
   return TUNING.audio.master * (clamp01(s.soundVolume / 100)) ** 2
 }
 
@@ -104,7 +104,7 @@ export function decodeMusicResume(text: string | null | undefined, order: readon
 
 /** The music bus gain (Q333): 0 when Music is off or the tab is hidden, else TUNING.audio.music x (volume / 100)^2. Independent of the Sound setting, and unlike the
  *  world's master it stays up while the game is paused and while the map is open (Pavel, 2026-11-16). */
-export function musicGain(s: { musicOn: boolean; musicVolume: number }, hidden: boolean): number {
-  if (!s.musicOn || hidden) return 0
+export function musicGain(s: { musicOn: boolean; musicVolume: number; allSound?: boolean }, hidden: boolean): number {
+  if (s.allSound === false || !s.musicOn || hidden) return 0
   return TUNING.audio.music * clamp01(s.musicVolume / 100) ** 2
 }

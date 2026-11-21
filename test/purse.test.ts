@@ -6,7 +6,7 @@ import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, repair
 import { TUNING } from '../src/sim/tuning.ts'
 import { COIN } from '../src/content/money.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
-import { screenChoices, visitEvents } from '../src/sim/visit.ts'
+import { screenChoices } from '../src/sim/visit.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
 
 const hire = (cut: number, vi = 1, idx = 0): Hire => ({ vi, idx, skill: 'sailor', cut, earned: 0 })
@@ -111,12 +111,8 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
     expect(rows.some((r) => /sell/i.test(r.label))).toBe(false)
     expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 2, asked: false } }).map((r) => r.id)).toEqual(['task', 'news'])
   })
-  it('the hand-over is automatic (Q472): the visit runs it when timber was asked for, is aboard and a dock can be built; the pay is said in the reward conversation, not on a row', () => {
-    const f = { aboardHere: 0, asked: true, timber: 1, canBuild: true }
-    expect(visitEvents(f)).toEqual(['deliver'])
-    expect(visitEvents({ ...f, timber: 0 })).toEqual([])
-    expect(visitEvents({ ...f, asked: false })).toEqual([])
-    expect(visitEvents({ ...f, canBuild: false })).toEqual([])
+  it('the hand-over is the player\'s choice (Q546, was automatic in Q472): the Mayor offers it when timber was asked for, is aboard and a dock can be built; nothing runs by itself', () => {
+    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 1, asked: true } }).map((r) => r.id)).toEqual(['handOver', 'news'])
   })
   it('"timber sold" is a log kind that saves and reads right', () => {
     const log = [{ kind: 'timberSold' as const, v: 1, n: 15 }]
@@ -137,7 +133,7 @@ describe('the book: Inventory coins and the Purse tab', () => {
   it('Purse: the coins, then the ledger newest first (the share when a hand took a cut), then Close', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))
     expect(rows.map((r) => r.label)).toEqual(['Coins', 'Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick', 'Close'])
-    expect(rows.map((r) => r.note ?? '')).toEqual([`70 ${COIN}`, `-20 ${COIN}`, `30 ${COIN}`, `30 ${COIN} of 40`, ''])
+    expect(rows.map((r) => r.note ?? '')).toEqual([`70\u00a0${COIN}`, `-20 ${COIN}`, `30 ${COIN}`, `30 ${COIN} of 40`, ''])
     expect(rows.slice(0, -1).every((r) => !r.enabled)).toBe(true)
     expect(bookInfoStatus('purse', info())).toEqual([`Your purse: 70 ${COIN}`])
   })

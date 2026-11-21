@@ -88,3 +88,13 @@ describe('the open News group follows its entry when the log is full (review 202
     expect(log[open!]!.v).toBe(v0)
   })
 })
+
+describe('Q550 ownWayHome entry', () => {
+  it('saves and reads back, and has a line', () => {
+    const log: LogEvent[] = [{ kind: 'ownWayHome', v: 1, n: 2, of: 3 }]
+    expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)
+    expect(eventLine(log[0]!, names)).toMatch(/Sandhaven/)
+    expect(EVENT_TEXT.ownWayHome).toBeDefined()
+  })
+})
+

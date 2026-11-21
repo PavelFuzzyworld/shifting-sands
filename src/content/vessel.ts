@@ -1,5 +1,5 @@
 // PLACEHOLDER TEXT (Q304): the player's vessel (Q374 / Q403): the sailboat every game sails (the mayor gives it in the intro, src/content/talk.ts) and the dinghy's one note. Pavel rewrites ALL of this before launch; keep the ids, change the words.
-export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'holdFull' | 'tookAboard' | 'tookAboardMany' | 'steppedOff' | 'steppedOffMany'
+export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'holdFull' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome'
   | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsDone' | 'shipsCurrent' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsSeats' | 'letGo' | 'letGoMany'
 
 export const VESSEL_TEXT: Record<VesselTextId, string> = {
@@ -7,11 +7,10 @@ export const VESSEL_TEXT: Record<VesselTextId, string> = {
   // Q403: travellers ride in the cargo and step off at the next dock that is not their home; the village menu's row takes them aboard again
   pickUp: 'Take travellers aboard ({n})',
   noRoom: 'no room aboard',
-  holdFull: 'Hold full: toss lumber in the ship\'s book',
+  holdFull: 'Hold full: toss lumber in the Logbook',
   tookAboard: '{name} is aboard again',
   tookAboardMany: '{n} travellers are aboard again',
-  steppedOff: '{name} stepped off at {village}',
-  steppedOffMany: '{n} travellers stepped off at {village}',
+  ownWayHome: '{name} made it home to {village}', // Q550: a traveller finished their own way home on the traders
   // Q505: the Harbour master's ship switch, free at every dock for now (real prices come with Q498, dock limits with Q506)
   shipsRow: 'Ships',
   shipsTitle: 'Limited time only, 100% off',

@@ -1,11 +1,12 @@
 // A visit to a village (Q471 / Q472, Pavel 2026-11-19): what happens between docking and setting sail. PURE: no engine, no DOM; the words are in src/content/village.ts, the game (src/main.ts) runs it.
 //
 //   1. The welcome conversation (src/sim/talks.ts welcomeTalk).
-//   2. The ONE-OFF EVENTS, run by themselves as conversations before the dial: travellers of this village aboard are brought home (they walk ashore, then a reward conversation with the coins
-//      actually earned); timber asked for and aboard is handed over (the dock-build scene, then a reward conversation). `visitEvents` says which apply; the game checks each again when its turn comes.
+//   2. Travellers of this village aboard are home at once (Q549, Pavel 2026-11-21: no walk ashore; one MESSAGE pops up first, before the welcome, with who is back and the coins earned;
+//      the game does it, src/main.ts homeAtDock). Timber is NEVER handed over by itself (Q546, Pavel 2026-11-21: "let's not
+//      automatically do anything like completing a quest"): once the village has asked and lumber is aboard, the Mayor's screen offers "I've got your lumber right here" (up).
 //   3. The DIAL (src/sim/dial.ts): every screen has up to FOUR choices, one per D-pad direction, all of them actions (Pavel, 2026-11-20): CIRCLE (Backspace, the touch Back button) backs up a level,
 //      and on the top screen it sets sail (the only Set sail: no Set sail choice on the dial). `screenChoices` builds them.
-//      Top: Mayor up, Harbour master left, Inn right. Mayor: ask for timber for a new dock (up), news of the village (left). Harbour master: repair the hull (up), sail logo (left),
+//      Top: Mayor up, Harbour master left, Inn right. Mayor: ask for timber for a new dock (up; once asked and with lumber aboard: hand it over, Q546), news of the village (left). Harbour master: repair the hull (up), sail logo (left),
 //      ships (right, Q505: switch to any tier, 100% off). Inn: sleep (up), take waiting travellers aboard (right: the travellers wait at the bar). The shout form (no dock): Mayor up (asks for timber); Circle sails on.
 import { battleText } from '../content/battle.ts'
 import { logoText } from '../content/logo.ts'
@@ -18,35 +19,6 @@ import { repairOffer } from './encounter.ts'
 import type { VillageInfo, VillageRowId } from './villageMenu.ts'
 
 export type Screen = 'top' | 'mayor' | 'harbour' | 'inn'
-export type VisitEvent = 'land' | 'deliver'
-
-/** What decides whether a one-off event applies now. */
-export interface VisitFacts {
-  /** Travellers of this village aboard. */
-  aboardHere: number
-  /** The village waits for timber (asked), the timber aboard, and whether it has a dock to build (unbuilt sites, or the shout form). */
-  asked: boolean
-  timber: number
-  canBuild: boolean
-  /** The landing can start now (default true): not while a boarding offer is up, and never when the vessel takes nobody aboard (cargo 0): the walk ashore would never begin and the visit would wait for it for ever. */
-  landOk?: boolean
-}
-/** Does the event apply now? */
-export const eventApplies = (e: VisitEvent, f: VisitFacts): boolean => (e === 'land' ? f.aboardHere > 0 && f.landOk !== false : f.asked && f.timber > 0 && f.canBuild)
-/** Can the walk ashore start: the vessel takes people (`cargo` > 0) and no boarding offer is up (that one has the Interact button first). */
-export const landCanStart = (cargo: number, boardOffered: boolean): boolean => cargo > 0 && !boardOffered
-/** A landing the visit started must begin within `max` seconds: `waited` is the seconds spent waiting for it (`active` = still waiting). Returns the new wait and whether to give up (the visit goes on). */
-export function landWait(waited: number, active: boolean, dt: number, max = 4): { waited: number; giveUp: boolean } {
-  if (!active) return { waited: 0, giveUp: false }
-  const w = waited + dt
-  return w >= max ? { waited: 0, giveUp: true } : { waited: w, giveUp: false }
-}
-
-/** The travellers brought home in one visit and the coins actually earned for them (the reward conversation says them). */
-export interface HomeAcc { n: number; coins: number; restored: boolean }
-export const addHome = (acc: HomeAcc | undefined, kept: number, restored: boolean): HomeAcc => ({ n: (acc?.n ?? 0) + 1, coins: (acc?.coins ?? 0) + kept, restored: !!acc?.restored || restored })
-/** After "Take travellers aboard": the travellers of this village among them are brought home next (once). */
-export const afterPickUp = (q: readonly VisitEvent[]): VisitEvent[] => (q.includes('land') ? [...q] : [...q, 'land'])
 
 /** The coins paid for timber that built a dock: the mayor's thanks is a conversation after the ship docks again (the build scene runs first, `deadline` = Infinity until it ends, then `window` s). A docking that never comes must not leave it for a later visit. */
 export interface TimberReward { vi: number; coins: number; deadline: number }
@@ -57,9 +29,6 @@ export function takeTimberReward(r: TimberReward | undefined, vi: number, now: n
   if (!r) return {}
   return r.vi === vi && now <= r.deadline ? { talk: r } : { stale: r }
 }
-/** The one-off events a docking opens with, in order (each is checked again by `eventApplies` when its turn comes). */
-export const visitEvents = (f: VisitFacts): VisitEvent[] => (['land', 'deliver'] as const).filter((e) => eventApplies(e, f))
-
 const choice = (id: VillageRowId, label: string, dir: DialChoice['dir'], enabled = true, note?: string): DialChoice & { id: VillageRowId } => ({ id, label, dir, enabled, ...(note !== undefined ? { note } : {}) })
 
 /** The choices of one screen of the dial (at most four, one per direction, all actions: Back and Set sail are Circle / the touch Back button, not choices). A category with nothing enabled is shown greyed in its place, with the note of its first choice (or a note that it is empty). */
@@ -77,7 +46,9 @@ export function categoryChoices(screen: Screen, i: VillageInfo): (DialChoice & {
   }
   const asked = !!i.timber?.asked
   if (screen === 'mayor') {
-    const ask = i.shout ? (asked ? choice('task', shoutText('ask'), 'up', false, villageText('waiting')) : choice('task', shoutText('ask'), 'up')) : !i.moreDocks ? undefined : asked ? choice('task', villageText('askWaiting'), 'up', false, villageText('waiting')) : choice('task', villageText('ask'), 'up')
+    const canBuild = !!i.shout || !!i.moreDocks, lumber = (i.timber?.aboard ?? 0) > 0
+    const ask = asked && canBuild && lumber ? choice('handOver', villageText('handOver'), 'up') // (Q546: the player hands the lumber over; nothing completes by itself)
+      : i.shout ? (asked ? choice('task', shoutText('ask'), 'up', false, villageText('waiting')) : choice('task', shoutText('ask'), 'up')) : !i.moreDocks ? undefined : asked ? choice('task', villageText('askWaiting'), 'up', false, villageText('waiting')) : choice('task', villageText('ask'), 'up')
     return [...(ask ? [ask] : []), choice('news', villageText('news', { village: i.name }), 'left')]
   }
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)

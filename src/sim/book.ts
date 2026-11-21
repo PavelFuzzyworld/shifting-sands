@@ -35,8 +35,8 @@ export interface BookInfo {
   topSpeed: number
   /** Q395: where each of the three crew is: aboard (the default: all aboard), 'missing' (stranded in the desert) or 'waiting' at `village`. */
   crew?: readonly { state: 'aboard' | 'missing' | 'waiting'; village?: string }[]
-  /** Q395: the travellers scattered by a lost fight and not aboard: stranded (no village) or waiting at `village`. */
-  apart?: readonly { name: string; village?: string }[]
+  /** Q395: the travellers scattered by a lost fight or stepped off and not aboard: stranded (no village), waiting at `village`, or (Q550) riding a trade ship to `riding`. */
+  apart?: readonly { name: string; village?: string; /** Q550: riding a trade ship bound for this village (their own way home). */ riding?: string }[]
   /** Q405: the coins in the purse and the ledger of what came in, the newest last (src/sim/purse.ts; `village` = the village's name, if the entry has one). */
   coins?: number
   ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'robbed' | 'repair'; gross: number; kept: number; village?: string }[]
@@ -64,7 +64,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
   if (tab === 'personnel') {
     const crew = isShipTier(b.vessel) ? vesselClass(b.vessel).crew.map((_, i) => { const c = b.crew?.[i]; return info(`crew:${i}`, CREW_ROLES[i] ?? '', !c || c.state === 'aboard' ? bookText('you') : c.state === 'missing' ? bookText('missing') : bookText('waitingAt', { village: c.village })) }) : [info('crew:0', b.vessel === 'sailboat' ? CAPTAIN_ROLE : DINGHY_ROLE, bookText('you'))]
     const folk = b.travellers.map((t, i) => info(`traveller:${i}`, t.name, bookText('from', { village: t.village })))
-    const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
+    const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
     let rows = [...crew, ...folk, ...apart]
     if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMore', { n: rows.length - keep }))] }
     return [...rows, closeRow()]

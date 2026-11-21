@@ -35,7 +35,7 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   badlands: 'Badlands',
   green: 'Green land',
   rim: "Mountains at the world's edge",
-  rift: 'Rift (a deep canyon)',
+  rift: 'Rift (a deep canyon full of fog)',
   outcropGround: 'Rock village ground',
   forest: 'Forest',
   islandGreen: 'Island: grass',

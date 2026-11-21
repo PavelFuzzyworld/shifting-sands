@@ -40,8 +40,8 @@ describe('musicOff setting', () => {
 describe('Sound tab rows', () => {
   it('music off: Sound, Music; music on: + Select all and one check box per piece, in TRACKS order', () => {
     for (const touch of [false, true]) {
-      expect(menuItems(touch, false, SOUND)).toEqual(['sound', 'music'])
-      expect(menuItems(touch, false, SOUND, true)).toEqual(['sound', 'music', 'musicAll', ...stems.map(trackItem)])
+      expect(menuItems(touch, false, SOUND)).toEqual(['allSound', 'sound', 'musicOn', 'music']) // (Q561: the two check boxes)
+      expect(menuItems(touch, false, SOUND, true)).toEqual(['allSound', 'sound', 'musicOn', 'music', 'musicAll', ...stems.map(trackItem)])
       expect(menuItems(touch, false, SOUND, true)).toBe(menuItems(touch, true, SOUND, true)) // constant lists
       expect(menuItems(touch, false, SOUND)).toBe(menuItems(touch, false, SOUND))
       expect(menuItems(touch, false, 0, true)).toBe(menuItems(touch, false, 0)) // other tabs ignore the flag

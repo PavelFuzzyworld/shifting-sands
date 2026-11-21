@@ -11,7 +11,7 @@ export const MONEY_TEXT: Record<MoneyTextId, string> = {
   earnedShared: '+{kept} {coin} ({gross} earned)',
   purseStatus: 'Your purse: {n} {coin}',
   purseEmpty: 'No coins earned yet',
-  coinsNote: '{n} {coin}',
+  coinsNote: '{n}\u00a0{coin}', // (a no-break space: the number and the coin icon never wrap apart, Q549)
   bounty: 'Reward: {village}',
   timber: 'Lumber sold: {village}',
   loot: 'Loot from pirates',

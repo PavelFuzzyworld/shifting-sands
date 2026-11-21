@@ -21,10 +21,10 @@ export interface TalkLayout {
   pad: number
 }
 
-export function talkLayout(w: number, h: number, touch: boolean, scale = 1, safe?: Rect): TalkLayout {
-  const s = scale, gap = (touch ? 8 : 12) * s
+export function talkLayout(w: number, h: number, touch: boolean, scale = 1, safe?: Rect, speaker = true): TalkLayout {
+  const s = scale, gap = speaker ? (touch ? 8 : 12) * s : 0
   const sx = touch && safe ? safe.x : 0, sw = touch && safe ? safe.w : w, sy = touch && safe ? safe.y : 0, sb = touch && safe ? safe.y + safe.h : h
-  const ww = touch ? Math.max(150 * s, Math.min(210 * s, 0.24 * w)) : w >= PORTRAIT_MIN_W * s ? 232 * s : Math.max(150 * s, 0.25 * w)
+  const ww = !speaker ? 0 : touch ? Math.max(150 * s, Math.min(210 * s, 0.24 * w)) : w >= PORTRAIT_MIN_W * s ? 232 * s : Math.max(150 * s, 0.25 * w)
   const pw = touch ? Math.min(640 * s, sw - 2 * 12 * s - ww - gap) : Math.min(520 * s, w - 2 * 12 * s - ww - gap)
   const x0 = sx + (sw - (ww + gap + pw)) / 2, px = x0 + ww + gap
   const ph = touch ? Math.min(250 * s, sb - (sy + TOUCH_TOP_BAND * s) - 8 * s) : Math.min(300 * s, h - 2 * 16 * s)

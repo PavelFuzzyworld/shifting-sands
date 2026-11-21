@@ -25,8 +25,8 @@ export function uiSoundFor(kind: UiSound, now: number, st: UiSoundState): string
 }
 
 /** The menu clips' gain: 0 when Sound is Off or the tab is hidden, else follows the Sound volume like the world's sound (volume squared). Unlike the world's master it stays up while the game is paused (the pause menu is where it is heard). */
-export function uiGain(s: { soundOn: boolean; soundVolume: number }, hidden: boolean): number {
-  if (!s.soundOn || hidden) return 0
+export function uiGain(s: { soundOn: boolean; soundVolume: number; allSound?: boolean }, hidden: boolean): number {
+  if (s.allSound === false || !s.soundOn || hidden) return 0
   return UI_LEVEL * Math.max(0, Math.min(1, s.soundVolume / 100)) ** 2
 }
 

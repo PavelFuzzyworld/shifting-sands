@@ -1,6 +1,6 @@
 // The minimap (Q212): a round disc with the player's ship at the centre, heading up (or north up). Drawn with plain canvas 2D on LittleJS's mainContext.
 // CHEAP on purpose (it runs on phones): no ground-height calls. The ground comes from the world map's cached cell colours (src/sim/mapView.ts cellColors) and the fog from the
-// explored bits, each turned into a small canvas (one pixel per cell) only when it changes. A north-up SNAPSHOT canvas (ground + fog smoothed up to the disc's scale, the world's edge, the
+// explored bits, each turned into a small canvas (one pixel per cell) only when it changes. A north-up SNAPSHOT canvas (ground + fog smoothed up to the disc's scale, the
 // dotted trade routes) is redrawn at most TUNING.minimap.refreshHz times a second and only when something changed (needsSnapshot, src/sim/minimapView.ts).
 // Every frame is then: clip to the disc, rotate, ONE drawImage offset by how far the ship moved since the snapshot, then the rim, the upright village houses, N, the arrows and the label.
 import { Color, drawTextScreen, mainCanvasSize, mainContext, vec2 } from 'littlejsengine'
@@ -130,8 +130,7 @@ function drawSnapshot(a: MinimapArgs, side: number, pr: number, range: number): 
   const ext = ex.n * ex.cell
   ctx.drawImage(groundCanvas(cellColors(a.seed, a.dunesOnly, ex.size, ex.cell)), -half, -half, ext, ext)
   ctx.drawImage(fogCanvas(ex, a.fogVersion), -half, -half, ext, ext) // the fog's soft edge comes from the smoothing
-  ctx.lineWidth = 2 / s; ctx.strokeStyle = 'rgba(255,255,255,0.55)'
-  ctx.strokeRect(-half, -half, ex.size, ex.size)
+  // (Q562, Pavel 2026-11-21: no white line round the world's edge any more)
   const reach = range * 1.6, near = (x: number, z: number): boolean => Math.abs(x - a.ship.x) < reach && Math.abs(z - a.ship.z) < reach
   const d = a.data()
   ctx.lineWidth = 1.6 / s; ctx.strokeStyle = 'rgba(255,255,255,0.75)'

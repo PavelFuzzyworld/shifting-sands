@@ -2,6 +2,8 @@
 // conversations, the Mayor's news and the shout here; they all reuse the same engine.
 import { talkText } from '../content/talk.ts'
 import { villageText } from '../content/village.ts'
+import { sailTipsText } from '../content/sailTips.ts'
+import { padGlyphChar } from './inlineGlyphs.ts'
 import type { Talk } from './conversation.ts'
 
 /** The welcome after docking (every docking, once the docking scene is over): the mayor says three lines on the first visit to a village, one after that; the player's one reply ends the talk. */
@@ -12,9 +14,17 @@ export function welcomeTalk(vi: number, village: string, firstVisit: boolean): T
 
 const one = (id: string, vi: number, lines: readonly string[], reply: string): Talk => ({ start: id, nodes: { [id]: { id, speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'ok', label: reply }] } } })
 
-/** Q472: the mayor's reward after travellers were brought home: thanks and the coins actually earned (`coins` is the text with the coin icon, e.g. "25 {coin}"), one more line when the village is whole again. */
-export function homeRewardTalk(vi: number, village: string, coins: string, restored: boolean): Talk {
-  return one('homeReward', vi, [villageText('homeReward1', { village, n: coins }), ...(restored ? [villageText('homeRewardWhole', { village })] : [])], villageText('homeReply'))
+/** "A", "A and B", "A, B and C". */
+const joinNames = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+/** Q550 (Pavel 2026-11-21): the MESSAGE (like Q549's) when travellers from other villages step off at `village`: they will find their own way home. No coins. */
+export function stepOffMessageTalk(vi: number, village: string, names: readonly string[]): Talk {
+  return { start: 'stepOff', nodes: { stepOff: { id: 'stepOff', speaker: { role: 'mayor', vi }, lines: [villageText(names.length <= 1 ? 'stepOff' : 'stepOffMany', { who: joinNames(names), village })], choices: [{ id: 'ok', label: villageText('homeBackReply') }], message: true } } }
+}
+/** Q549: the MESSAGE (no speaker window) that pops up first when the ship docks at a village with its people aboard: who is back home, the coins earned (`coins`, the text with the coin icon), one more line when the village is whole again. `names` = the travellers' names (one or more). */
+export function homeMessageTalk(vi: number, village: string, names: readonly string[], coins: string, restored: boolean): Talk {
+  const who = joinNames(names)
+  const lines = [villageText(names.length <= 1 ? 'homeBack' : 'homeBackMany', { who, village, n: coins }), ...(restored ? [villageText('homeBackWhole', { village })] : [])]
+  return { start: 'homeBack', nodes: { homeBack: { id: 'homeBack', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'ok', label: villageText('homeBackReply') }], message: true } } }
 }
 /** Q472: the thanks after the asked-for timber was handed over (the dock was built) and the coins paid. */
 export function timberRewardTalk(vi: number, village: string, coins: string): Talk {
@@ -33,4 +43,16 @@ export function newsTalk(vi: number, village: string, lines: readonly string[]):
 export function introTalk(vi: number, village: string): Talk {
   const lines = [talkText('introLine1', { village }), talkText('introLine2', { village }), talkText('introLine3', { village }), talkText('introLine4', { village })]
   return { start: 'intro', nodes: { intro: { id: 'intro', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'intro', label: talkText('introReply'), act: 'introDone' }] } } }
+}
+
+/** Q545: the buttons the first-sail tips name, on the player's device: a pad = the button pictures (inline glyphs; a PlayStation pad's map is the touchpad, named), keys = the key in quotes, touch = the button's name. */
+export function sailTipsButtons(device: { pad?: 'playstation' | 'xbox' | 'nintendo'; touch?: boolean }): { controls: string; logbook: string; map: string } {
+  if (device.touch) return { controls: sailTipsText('touchControls'), logbook: sailTipsText('touchLogbook'), map: sailTipsText('touchMap') }
+  if (device.pad) return { controls: padGlyphChar('l1'), logbook: padGlyphChar('r1'), map: device.pad === 'playstation' ? sailTipsText('padMapPs') : padGlyphChar('share') }
+  return { controls: sailTipsText('keyControls'), logbook: sailTipsText('keyLogbook'), map: sailTipsText('keyMap') }
+}
+/** Q545 (Pavel 2026-11-21): the first-sail tips, a MESSAGE box shown once, the first time the player sets sail: the controls, the Logbook, the map, pirates and small sailboats. Its reply sets sail (act 'sailTips'). */
+export function sailTipsTalk(vi: number, buttons: { controls: string; logbook: string; map: string }): Talk {
+  const lines = [sailTipsText('intro'), sailTipsText('controls', buttons), sailTipsText('logbook', buttons), sailTipsText('map', buttons), sailTipsText('pirates')]
+  return { start: 'sailTips', nodes: { sailTips: { id: 'sailTips', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'sail', label: sailTipsText('reply'), act: 'sailTips' }], message: true } } }
 }

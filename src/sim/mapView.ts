@@ -94,8 +94,8 @@ export type Rgb = readonly [number, number, number]
 export const FOG_RGB: Rgb = [0.07, 0.08, 0.1]
 export const BIOME_RGB: readonly Rgb[] = [[0.93, 0.68, 0.36], [0.92, 0.83, 0.62], [0.66, 0.29, 0.17], [0.42, 0.55, 0.24]]
 export const ROCK_RGB: Rgb = [0.30, 0.22, 0.2]
-/** A rift's floor on the maps (Q258): near-black red-brown. */
-export const RIFT_RGB: Rgb = [0.12, 0.07, 0.06]
+/** A rift on the maps (Q258; Q564, Pavel 2026-11-21: WHITE, to match the fog that fills it, Q563; was a near-black red-brown scar). */
+export const RIFT_RGB: Rgb = [0.93, 0.94, 0.96]
 /** A rock village's ground on the maps (Q286): terracotta. */
 export const OUTCROP_RGB: Rgb = [0.88, 0.66, 0.55]
 /** A forest's floor on the maps (Q289): dark leaf green. */
@@ -132,10 +132,10 @@ export function cellColors(seed: number, dunesOnly = false, size = TUNING.world.
         for (let k = 0; k < BIOMES.length; k++) { r += w[k]! * BIOME_RGB[k]![0]; g += w[k]! * BIOME_RGB[k]![1]; b += w[k]! * BIOME_RGB[k]![2] }
         const isl = islandAt(seed, x, z)
         if (isl) { const tint = isl.weight ** 3, c = ISLAND_RGB[isl.kind]; r += (c[0] - r) * tint; g += (c[1] - g) * tint; b += (c[2] - b) * tint }
-        // A rift (Q258): the largest carve share at the cell's centre and 4 points 8 m round it darkens the cell, so a 20 m cell still shows a thin lip.
+        // A rift (Q258): the largest carve share at the cell's centre and 4 points 8 m round it whitens the cell (the fog, Q564), so a 20 m cell still shows a thin lip.
         let rs = riftCarve(seed, x, z).share
         for (const [ox, oz] of RIFT_PROBES) rs = Math.max(rs, riftCarve(seed, x + ox, z + oz).share)
-        if (rs > 0) { const f = rs * 0.85; r += (RIFT_RGB[0] - r) * f; g += (RIFT_RGB[1] - g) * f; b += (RIFT_RGB[2] - b) * f }
+        if (rs > 0) { const f = rs * 0.92; r += (RIFT_RGB[0] - r) * f; g += (RIFT_RGB[1] - g) * f; b += (RIFT_RGB[2] - b) * f }
         const ow = outcropWeight(seed, x, z) // a rock village (Q286): terracotta from the base up
         if (ow > 0.05) { const f = Math.min(1, ow * 1.4) * 0.9; r += (OUTCROP_RGB[0] - r) * f; g += (OUTCROP_RGB[1] - g) * f; b += (OUTCROP_RGB[2] - b) * f }
         const fw = forestWeight(seed, x, z) // a forest (Q289): dark leaf green inside the outline

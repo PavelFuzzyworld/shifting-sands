@@ -13,7 +13,7 @@ export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset' | 'reload'
+export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
@@ -24,7 +24,7 @@ export const ABOUT_TEXT_SLOTS = 4
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
   game: ['resume', 'worldMap', 'exit', 'scene', 'reload', 'channel', 'reset'], // reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
-  sound: ['sound', 'music'],
+  sound: ['allSound', 'sound', 'musicOn', 'music'], // (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
   about: ['aboutPage', 'source'],
@@ -211,6 +211,8 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
       else r.settings.rumbleStrength = s.rumbleStrength > 0 ? 0 : DEFAULT_SETTINGS.rumbleStrength
       break
     case 'invert': r.settings.invertY = !s.invertY; break
+    case 'allSound': r.settings.allSound = !s.allSound; break // (Q561)
+    case 'musicOn': r.settings.musicOn = !s.musicOn; if (r.settings.musicOn && s.musicVolume === 0) r.settings.musicVolume = DEFAULT_SETTINGS.musicVolume; break // (Q561: like Cross on the Music row)
     case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, i.select ? 1 : i.adjust); break
     case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, i.select ? 1 : i.adjust); break
     case 'minimapNorth': r.settings.minimapNorthUp = !s.minimapNorthUp; break

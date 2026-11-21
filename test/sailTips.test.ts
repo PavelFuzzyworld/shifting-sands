@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { sailTipsButtons, sailTipsTalk } from '../src/sim/talks.ts'
+import { talkProblems } from '../src/sim/conversation.ts'
+import { glyphSlotOf, padGlyphChar, splitIcons } from '../src/sim/inlineGlyphs.ts'
+import { decodeStory, encodeStory } from '../src/sim/story.ts'
+import { COIN } from '../src/content/money.ts'
+
+describe('the first-sail tips (Q545)', () => {
+  it('a message box (no speaker window) whose reply sets sail, naming the controls, the Logbook, the map and the pirates', () => {
+    const t = sailTipsTalk(0, sailTipsButtons({})), n = t.nodes[t.start]!
+    expect(talkProblems(t)).toEqual([]); expect(n.message).toBe(true)
+    expect(n.choices).toEqual([{ id: 'sail', label: 'Set sail', act: 'sailTips' }])
+    const all = n.lines.join(' ')
+    expect(all).toMatch(/Logbook/); expect(all).toMatch(/map/); expect(all).toMatch(/[Pp]irates/)
+    expect(n.lines.every((l) => !/\{\w+\}/.test(l))).toBe(true) // (every placeholder filled)
+  })
+  it('names the buttons per device: pad pictures (the touchpad named on a PlayStation pad), keys, touch buttons', () => {
+    expect(sailTipsButtons({ pad: 'xbox' })).toEqual({ controls: padGlyphChar('l1'), logbook: padGlyphChar('r1'), map: padGlyphChar('share') })
+    expect(sailTipsButtons({ pad: 'playstation' }).map).toBe('The touchpad')
+    expect(sailTipsButtons({})).toEqual({ controls: 'The ` key', logbook: 'Q', map: 'M' })
+    expect(sailTipsButtons({ touch: true }).logbook).toBe('The Book button')
+    const l = sailTipsTalk(0, sailTipsButtons({ pad: 'xbox' })).nodes.sailTips!.lines[1]!
+    expect(l.startsWith(padGlyphChar('l1'))).toBe(true)
+  })
+  it('is shown once: the story flag saves and reads back; old saves have none', () => {
+    expect(decodeStory(encodeStory({ intro: true, sailTips: true }))).toEqual({ intro: true, sailTips: true })
+    expect(decodeStory(encodeStory({ intro: true }))).toEqual({ intro: true })
+    expect(decodeStory(JSON.stringify({ v: 1, intro: true, sailTips: 'yes' }))).toEqual({ intro: true })
+  })
+})
+
+describe('inline pad glyphs (Q545)', () => {
+  it('each slot has its own character, read back; other characters are not glyphs', () => {
+    expect(glyphSlotOf(padGlyphChar('r1'))).toBe('r1'); expect(glyphSlotOf(padGlyphChar('options'))).toBe('options')
+    expect(padGlyphChar('l1')).not.toBe(padGlyphChar('r1'))
+    expect(glyphSlotOf('a')).toBeUndefined(); expect(glyphSlotOf(COIN)).toBeUndefined()
+  })
+  it('text splits into plain runs and single icons (coin and glyphs), in order', () => {
+    expect(splitIcons(`${padGlyphChar('l1')} shows 40 ${COIN}.`)).toEqual([padGlyphChar('l1'), ' shows 40 ', COIN, '.'])
+    expect(splitIcons('plain')).toEqual(['plain'])
+  })
+})

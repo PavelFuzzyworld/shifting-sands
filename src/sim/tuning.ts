@@ -482,6 +482,17 @@ export const TUNING = {
     lipShare: 0.2,
     lipHeight: 0.6,
     taper: 60,
+    /** The white fog that fills a rift (Q563, src/sim/riftFog.ts, src/render/riftFog.ts): `fogLayers` stacked translucent ribbons, the top `fogTop` m below the lip and `fogStep` m apart down toward the floor, each as wide as the wall at its height; `fogAlpha` = a layer's opacity (the deeper, the denser: the bottom layer is `fogDeep` x the top one's); `fogEdge` = the share of it kept at a ribbon's rim (soft edges); `fogColor` white before the scene's light; `fogTile` m of ground per texture tile of the soft cloud texture, `fogDrift` m/s it slides along the canyon; `fogRange` m from the camera beyond which it is not drawn. */
+    fogLayers: 5,
+    fogTop: 1.6,
+    fogStep: 2.4,
+    fogAlpha: 0.6,
+    fogDeep: 1.5,
+    fogEdge: 0.25,
+    fogColor: [0.97, 0.98, 1] as readonly number[],
+    fogTile: 45,
+    fogDrift: 0.7,
+    fogRange: 1400,
     /** Only in these biomes (the mean weight along the path must reach biomeShare). */
     biomes: ['badlands', 'flats'] as readonly string[],
     biomeShare: 0.6,

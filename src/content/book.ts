@@ -3,11 +3,11 @@
 // `{n}`, `{cap}`, `{size}`, `{village}`, `{emblem}`, `{colour}` and `{speed}` are filled by `bookText`. Keep the lines short: a 667 px wide phone shows two columns of rows.
 export type BookTab = 'quests' | 'news' | 'inventory' | 'personnel' | 'purse' | 'ship'
 
-export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'News', inventory: 'Inventory', personnel: 'Personnel', purse: 'Purse', ship: 'Ship' }
+export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'Log', inventory: 'Inventory', personnel: 'Personnel', purse: 'Purse', ship: 'Ship' }
 
 export type BookTextId =
   | 'inventoryStatus' | 'coins' | 'noRoomNeeded' | 'timber' | 'travellers' | 'each' | 'tossAsk' | 'tossAskOther' | 'inventoryOver'
-  | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'you' | 'missing' | 'waitingAt'
+  | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'you' | 'missing' | 'waitingAt' | 'riding'
   | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNone' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
@@ -28,6 +28,7 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   you: 'you',
   missing: 'missing in the desert',
   waitingAt: 'waiting at {village}',
+  riding: 'on a trade ship to {village}', // Q550
   shipStatusDinghy: 'Your dinghy',
   shipStatusSailboat: 'Your sailboat',
   shipStatusShip: 'Your sand ship',

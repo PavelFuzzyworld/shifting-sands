@@ -139,6 +139,13 @@ describe('the Ship tab\'s hull (Q376 slice 2)', () => {
   })
 })
 
+describe('Personnel: a rider (Q550)', () => {
+  it('a traveller riding a trader is listed as on a trade ship to the village', () => {
+    const rows = bookInfoRows('personnel', info({ apart: [{ name: 'Emma Perez', riding: 'Saltwick' }] }), 9)
+    expect(rows.find((r) => r.label === 'Emma Perez')?.note).toBe('on a trade ship to Saltwick')
+  })
+})
+
 describe('Personnel after a lost fight (Q395)', () => {
   it('a crew member who is missing or waiting at a village says so, and is not counted aboard; scattered travellers are listed after the others', () => {
     const b = info({ crew: [{ state: 'aboard' }, { state: 'missing' }, { state: 'waiting', village: 'Reed' }], travellers: [{ name: 'Ada Moss', village: 'Saltwick' }], apart: [{ name: 'Bo Lee' }, { name: 'Cy Fox', village: 'Dune' }] })

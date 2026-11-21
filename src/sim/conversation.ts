@@ -31,6 +31,8 @@ export interface TalkNode {
   speaker: { role: SpeakerRole; vi: number; title?: string }
   lines: readonly string[]
   choices: readonly TalkChoice[]
+  /** Q549: a plain MESSAGE (no speaker window: the panel alone, centred); `speaker` still names the village it belongs to. */
+  message?: boolean
 }
 export interface Talk { start: string; nodes: Readonly<Record<string, TalkNode>> }
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { dialProblems } from '../src/sim/dial.ts'
-import { homeRewardTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
+import { stepOffMessageTalk, homeMessageTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
-import { addHome, afterPickUp, armTimberReward, categoryChoices, categoryEmpty, eventApplies, landCanStart, landWait, newTimberReward, takeTimberReward, parentScreen, screenChoices, visitEvents, SCREEN_ROLE, type Screen } from '../src/sim/visit.ts'
+import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, type Screen } from '../src/sim/visit.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
@@ -70,55 +70,38 @@ describe('the village dial screens (Q471 / Q472)', () => {
   })
 })
 
-describe('the one-off events of a visit (Q472)', () => {
-  const f = { aboardHere: 0, asked: false, timber: 0, canBuild: true }
-  it('travellers of this village aboard are brought home first, then asked-for timber is handed over', () => {
-    expect(visitEvents({ ...f, aboardHere: 2, asked: true, timber: 1 })).toEqual(['land', 'deliver'])
-    expect(visitEvents(f)).toEqual([])
-    expect(visitEvents({ ...f, asked: true, timber: 1 })).toEqual(['deliver'])
+describe('the lumber hand-over is the player\'s choice (Q546)', () => {
+  const base: VillageInfo = { name: 'Saltwick', slot: 0, slots: 1, people: 5, lost: 0, home: 0, trading: true, aboardHere: 0, moreDocks: true }
+  const up = (i: VillageInfo) => screenChoices('mayor', i).find((c) => c.dir === 'up')
+  it('not asked yet: the ask, even with lumber aboard (taking the job hands nothing over)', () => {
+    expect(up({ ...base, timber: { aboard: 3, asked: false } })?.id).toBe('task')
   })
-  it('timber is handed over only when asked for, aboard, and a dock can be built', () => {
-    expect(eventApplies('deliver', { ...f, asked: true, timber: 0 })).toBe(false)
-    expect(eventApplies('deliver', { ...f, asked: false, timber: 2 })).toBe(false)
-    expect(eventApplies('deliver', { ...f, asked: true, timber: 2, canBuild: false })).toBe(false)
-    expect(eventApplies('land', { ...f, aboardHere: 1 })).toBe(true)
+  it('asked and lumber aboard: "I\'ve got your lumber right here" (enabled), docked or shouting', () => {
+    const c = up({ ...base, timber: { aboard: 1, asked: true } })
+    expect(c?.id).toBe('handOver'); expect(c?.enabled).toBe(true); expect(c?.label).toMatch(/lumber right here/)
+    const { moreDocks: _m, ...noDock } = base
+    expect(up({ ...noDock, shout: true, timber: { aboard: 1, asked: true } })?.id).toBe('handOver')
+  })
+  it('asked, no lumber aboard: the ask stays greyed "waiting"', () => {
+    const c = up({ ...base, timber: { aboard: 0, asked: true } })
+    expect(c?.id).toBe('task'); expect(c?.enabled).toBe(false)
+  })
+  it('no dock left to build: no hand-over', () => {
+    expect(up({ ...base, moreDocks: false, timber: { aboard: 2, asked: true } })).toBeUndefined()
   })
 })
 
 describe('the visit conversations (Q472)', () => {
   it('all build valid Talks with one reply and the coins / village in the words', () => {
-    const talks = [welcomeTalk(1, 'Saltwick', true), homeRewardTalk(1, 'Saltwick', '25 COIN', false), homeRewardTalk(1, 'Saltwick', '25 COIN', true), timberRewardTalk(1, 'Saltwick', '40 COIN'), askTalk(1, 'Saltwick', true), askTalk(1, 'Saltwick', false), newsTalk(1, 'Saltwick', ['People: 3'])]
+    const talks = [welcomeTalk(1, 'Saltwick', true), timberRewardTalk(1, 'Saltwick', '40 COIN'), askTalk(1, 'Saltwick', true), askTalk(1, 'Saltwick', false), newsTalk(1, 'Saltwick', ['People: 3'])]
     for (const t of talks) { expect(talkProblems(t)).toEqual([]); expect(t.nodes[t.start]!.choices).toHaveLength(1); expect(t.nodes[t.start]!.speaker.role).toBe('mayor') }
     const lines = (t: typeof talks[0]) => t.nodes[t.start]!.lines.join(' ')
-    expect(lines(talks[1]!)).toContain('25 COIN'); expect(lines(talks[1]!)).not.toMatch(/whole/i)
-    expect(lines(talks[2]!)).toMatch(/whole/i)
-    expect(lines(talks[3]!)).toContain('40 COIN'); expect(lines(talks[3]!)).toContain('Saltwick')
-    expect(lines(talks[6]!)).toContain('People: 3')
+    expect(lines(talks[1]!)).toContain('40 COIN'); expect(lines(talks[1]!)).toContain('Saltwick')
+    expect(lines(talks[4]!)).toContain('People: 3')
   })
 })
 
-describe('the visit queue helpers (Q472 review)', () => {
-  it('travellers brought home add up: the count, the coins actually earned, and whether the village is whole', () => {
-    const a = addHome(addHome(undefined, 12, false), 30, true)
-    expect(a).toEqual({ n: 2, coins: 42, restored: true })
-    expect(addHome(addHome(undefined, 5, true), 5, false).restored).toBe(true)
-    const t = homeRewardTalk(1, 'Saltwick', `${a.coins} COIN`, a.restored)
-    expect(t.nodes[t.start]!.lines.join(' ')).toContain('42 COIN'); expect(t.nodes[t.start]!.lines.join(' ')).toMatch(/whole/i)
-  })
-  it('taking travellers aboard queues the landing once', () => {
-    expect(afterPickUp(['deliver'])).toEqual(['deliver', 'land'])
-    expect(afterPickUp(['land', 'deliver'])).toEqual(['land', 'deliver'])
-    expect(afterPickUp([])).toEqual(['land'])
-  })
-  it('a landing that cannot start is skipped (cargo 0, a boarding offer up) and gives up after 4 s', () => {
-    expect(landCanStart(0, false)).toBe(false); expect(landCanStart(8, true)).toBe(false); expect(landCanStart(8, false)).toBe(true)
-    expect(eventApplies('land', { aboardHere: 1, asked: false, timber: 0, canBuild: false, landOk: false })).toBe(false)
-    expect(visitEvents({ aboardHere: 1, asked: false, timber: 0, canBuild: false, landOk: landCanStart(0, false) })).toEqual([])
-    let w = 0, gave = false
-    for (let i = 0; i < 60 * 5 && !gave; i++) { const r = landWait(w, true, 1 / 60); w = r.waited; gave = r.giveUp }
-    expect(gave).toBe(true); expect(w).toBe(0)
-    expect(landWait(3, false, 1).waited).toBe(0) // (a landing that is going ahead resets it)
-  })
+describe('the timber reward (Q472 review)', () => {
   it('the timber reward plays on the docking right after the build; later, or at another village, it is stale (a toast)', () => {
     const r0 = newTimberReward(2, 40)
     expect(takeTimberReward(r0, 2, 100).talk).toBe(r0) // (still in the build scene)
@@ -127,5 +110,30 @@ describe('the visit queue helpers (Q472 review)', () => {
     expect(takeTimberReward(r, 2, 131).stale).toMatchObject({ coins: 40 })
     expect(takeTimberReward(r, 3, 110).stale).toBeDefined()
     expect(takeTimberReward(undefined, 2, 0)).toEqual({})
+  })
+})
+
+describe('the step-off message (Q550)', () => {
+  it('is a MESSAGE: one name, or several, will find their own way home; no coins', () => {
+    const one = stepOffMessageTalk(1, 'Saltwick', ['Emma Perez']), n = one.nodes[one.start]!
+    expect(talkProblems(one)).toEqual([]); expect(n.message).toBe(true)
+    expect(n.lines).toEqual(['Emma Perez will find their own way home from Saltwick.'])
+    expect(stepOffMessageTalk(1, 'Saltwick', ['A', 'B', 'C']).nodes.stepOff!.lines[0]).toBe('A, B and C will find their own way home from Saltwick.')
+  })
+})
+
+describe('the back-home message (Q549)', () => {
+  it('is a MESSAGE (no speaker window) naming who is back, the village and the coins; one more line when the village is whole', () => {
+    const one = homeMessageTalk(1, 'Saltwick', ['Ann Smith'], '40 COIN', false), n1 = one.nodes[one.start]!
+    expect(talkProblems(one)).toEqual([]); expect(n1.message).toBe(true)
+    expect(n1.lines).toEqual(['Ann Smith is back home in Saltwick. +40 COIN'])
+    const many = homeMessageTalk(1, 'Saltwick', ['Ann Smith', 'Bo Lee', 'Cy Park'], '120 COIN', true), n3 = many.nodes[many.start]!
+    expect(n3.lines[0]).toBe('Ann Smith, Bo Lee and Cy Park are back home in Saltwick. +120 COIN')
+    expect(n3.lines[1]).toMatch(/whole/)
+  })
+  it('the layout without a speaker centres the panel', async () => {
+    const { talkLayout } = await import('../src/sim/talkLayout.ts')
+    const l = talkLayout(1280, 720, false, 1, undefined, false)
+    expect(Math.abs(l.panel.x + l.panel.w / 2 - 640)).toBeLessThan(1)
   })
 })

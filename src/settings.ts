@@ -27,6 +27,8 @@ export interface Settings {
   ambientOcclusion: AoMode
   /** Quality (Q294): auto (the performance monitor lowers and raises it) or fixed high / medium / low. Old saved data has none and gets 'auto'. */
   quality: QualityMode
+  /** Q561 (Pavel 2026-11-21): ALL SOUND on / off, the pause menu's All sound check box: off silences everything (the world, the menu clicks and the music); the rows below keep their values. Old saved data has none and gets on. */
+  allSound: boolean
   /** Sound on (Q195); the volume below is kept while it is off. Old saved data has none and gets on. */
   soundOn: boolean
   /** Sound volume in percent, 0..100 in steps of 10 (default 60; the master gain follows (v / 100)^2). */
@@ -45,7 +47,7 @@ export interface Settings {
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -85,6 +87,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if (typeof r.showControls === 'boolean') out.showControls = r.showControls
   if (typeof r.tiltSteering === 'boolean') out.tiltSteering = r.tiltSteering
   if (typeof r.minimapNorthUp === 'boolean') out.minimapNorthUp = r.minimapNorthUp
+  if (typeof r.allSound === 'boolean') out.allSound = r.allSound
   if (typeof r.soundOn === 'boolean') out.soundOn = r.soundOn
   if ('soundVolume' in r) out.soundVolume = clampVolume(r.soundVolume)
   if (typeof r.musicOn === 'boolean') out.musicOn = r.musicOn

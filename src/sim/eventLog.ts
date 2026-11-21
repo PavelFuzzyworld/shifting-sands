@@ -22,6 +22,7 @@ export type EventKind =
   | 'timberSold' // Q405 / Q410: a village paid for the timber it built a dock with (v = the village; n = the coins kept)
   | 'steppedOff' // Q403: travellers stepped off at a dock that is not their home (v = the village; n = how many)
   | 'crewBack' // Q395: a crew member is back aboard (v = where: the village, or the nearest village for one found in the desert)
+  | 'ownWayHome' // Q550: a traveller who stepped off elsewhere made it home on the traders, with no help from the player (v = their village; n = home now, of = lost in all)
   | 'fight' // Pavel 2026-11-20: a whole fight with pirates is ONE entry, a battle group (v = the village nearest to it; n = how it ended, an index of OUTCOME_IDS, or OUTCOME_ONGOING; d = the totals and the volleys inside, src/sim/shotReport.ts packGroup)
 
 export interface LogEvent { kind: EventKind; v: number; n?: number; of?: number; to?: number; /** A battle group's numbers (kind 'fight'). */ d?: number[] }
@@ -29,7 +30,7 @@ export interface LogEvent { kind: EventKind; v: number; n?: number; of?: number;
 /** The most entries kept (the oldest are dropped): a save stays small (~20 bytes an entry). */
 export const EVENT_LOG_MAX = 300
 
-const KINDS: readonly EventKind[] = ['found', 'boarded', 'home', 'restored', 'timberTask', 'timberLoaded', 'dockBuilt', 'routeOpen', 'pirateSighted', 'scattered', 'crewBack', 'steppedOff', 'timberSold', 'fight']
+const KINDS: readonly EventKind[] = ['found', 'boarded', 'home', 'restored', 'timberTask', 'timberLoaded', 'dockBuilt', 'routeOpen', 'pirateSighted', 'scattered', 'crewBack', 'steppedOff', 'timberSold', 'fight', 'ownWayHome']
 
 /** Adds `e` at the end (a new array; the oldest dropped past EVENT_LOG_MAX). */
 export function logEvent(log: readonly LogEvent[], e: LogEvent): LogEvent[] {

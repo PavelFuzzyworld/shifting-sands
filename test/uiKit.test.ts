@@ -41,6 +41,11 @@ describe('nine-slice', () => {
 })
 
 describe('wrapText', () => {
+  it('keeps words joined by a no-break space together (Q549: "40\u00a0COIN")', () => {
+    const m = (t: string): number => t.length * 10
+    expect(wrapText('earned 40\u00a0COIN today', 100, m)).toEqual(['earned', '40\u00a0COIN', 'today'])
+    expect(wrapText('earned 40 COIN today', 100, m)).toEqual(['earned 40', 'COIN today'])
+  })
   it('no line is wider than maxW, every word is kept, in order', () => {
     const text = 'the quick brown fox jumps over the lazy dog'
     const lines = wrapText(text, 100, m10)

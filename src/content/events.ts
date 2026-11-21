@@ -21,11 +21,12 @@ export const EVENT_TEXT: Record<Exclude<EventKind, FightEventKind>, string> = {
   scattered: 'Scattered: {n} picked up, {of} lost',
   crewBack: 'Crew back aboard at {village}',
   steppedOff: 'Stepped off at {village}: {n}',
+  ownWayHome: 'Made it home on their own: {village} {n}/{of}',
   timberSold: 'Lumber sold at {village}: +{n} {coin}',
 }
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
-  title: 'News',
+  title: 'Log',
   status: 'Newest first: page {n} of {of}',
   statusEmpty: 'What you change in the world is listed here',
   empty: 'Nothing has happened yet',

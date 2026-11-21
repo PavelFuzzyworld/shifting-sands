@@ -55,7 +55,7 @@ Expected earnings of an average player (about 4 paid hops in an in-game day of 8
 Target: every ship and fitting bought in about **3 hours** of real play; with the story in between, the whole game about **6 hours** (`PACING` in the code). Two measurements (Pavel, 2026-11-17):
 
 1. **Economy simulation** (to be built): a test plays a model average player on real world seeds (hop times from the real village distances and ship speeds, half the trades informed by news, buying the next upgrade as soon as it can). It counts real minutes, not in-game days (sleeping skips about 2 minutes of every night), and fails when buying everything falls outside the target band on any seed.
-2. **Milestone log in the game** (to be built): the game counts real play time per world and stamps each milestone with it (the sailboat, each ship and fitting, each village restored, each story beat). It shows on a page of the ship's book and can go into the performance report email; nothing is sent by itself. Real play times are compared with the simulation and its average player is tuned until they agree.
+2. **Milestone log in the game** (to be built): the game counts real play time per world and stamps each milestone with it (the sailboat, each ship and fitting, each village restored, each story beat). It shows on a page of the Logbook and can go into the performance report email; nothing is sent by itself. Real play times are compared with the simulation and its average player is tuned until they agree.
 
 ## The tables
 

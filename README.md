@@ -45,7 +45,7 @@ The main controls. **[docs/controls.md](docs/controls.md)** has every control, i
 | Camera back behind the ship | R3 | R | Camera button |
 | Interact (take aboard, dock, dig, ...) | Cross (hold) | E or Enter (hold) | the button that appears |
 | World map | touchpad press | M | Map button |
-| Ship's book (quests and more) | R1 | Q | QUEST button |
+| Logbook (quests and more) | R1 | Q | QUEST button |
 | Pause menu | Options | P or Esc | Pause button |
 | Zoom | D-pad up / down | `=` / `-`, mouse wheel | pinch |
 | Ship lanterns (auto / on / off) | D-pad left | N | Lamp button |

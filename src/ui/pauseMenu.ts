@@ -55,9 +55,9 @@ export interface MenuView {
   audioState?: 'locked' | 'running' | 'off'
 }
 
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', sound: 'Sound', music: 'Music', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything', reload: 'Reload page to pick up new changes' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send performance report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset everything', reload: 'Reload page to pick up new changes' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', sound: 'Sound', music: 'Music', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset', reload: 'Reload page' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: 'Send report', aboutPage: 'Page', source: ABOUT_TEXT.source, channel: CHANNEL_TEXT.label, reset: 'Reset', reload: 'Reload page' }
 export const menuLabel = (item: MenuItem, compact = false): string => {
   if (isTrackItem(item)) { const t = TRACKS[trackStem(item)]; return t ? (compact ? t.title : `${t.title} - ${t.composer}`) : trackStem(item) } // (a piece: title - composer; the narrow touch layout: the title)
   return (compact ? COMPACT_LABEL : LABEL)[item]
@@ -74,6 +74,8 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'musicAll': { const any = Object.keys(TRACKS).some((t) => s.musicOff.includes(t)); return compact ? (any ? MUSIC_MENU_TEXT.selectAllCompact : MUSIC_MENU_TEXT.deselectAllCompact) : any ? MUSIC_MENU_TEXT.selectAll : MUSIC_MENU_TEXT.deselectAll }
     case 'strength': return s.rumbleStrength === 0 ? 'Off' : `${s.rumbleStrength}%`
     case 'invert': return s.invertY ? 'On' : 'Off'
+    case 'allSound': return s.allSound ? 'On' : 'Off'
+    case 'musicOn': return s.musicOn ? 'On' : 'Off'
     case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
     case 'minimap': return s.minimap === 'off' ? 'Off' : s.minimap === 'near' ? (compact ? 'Near' : 'Near (150 m)') : s.minimap === 'mid' ? (compact ? 'Mid' : 'Mid (300 m)') : compact ? 'Far' : 'Far (600 m)'
     case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
@@ -97,6 +99,8 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
 function toggleOn(item: MenuItem, st: Settings, fullscreen: boolean): boolean {
   switch (item) {
     case 'invert': return st.invertY
+    case 'allSound': return st.allSound
+    case 'musicOn': return st.musicOn
     case 'minimapNorth': return st.minimapNorthUp
     case 'tilt': return st.tiltSteering
     case 'fullscreen': return fullscreen

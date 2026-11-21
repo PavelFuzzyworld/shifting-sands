@@ -10,7 +10,7 @@ import { tierOf, type TierVessel } from './vessel.ts'
 import { dialRects, type Dir } from './dial.ts'
 
 /** What a dial choice or list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId | 'shipsDone'
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId | 'shipsDone'
 /** Q505: the Ships screen's tier rows (T1..T4, in TIER_ORDER). */
 export type ShipRowId = 'shipT1' | 'shipT2' | 'shipT3' | 'shipT4'
 export const shipRowId = (v: TierVessel): ShipRowId => `shipT${TIER_ORDER.indexOf(v) + 1}` as ShipRowId

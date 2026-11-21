@@ -4,7 +4,8 @@
 
 import type { Actions } from './controlMode.ts'
 
-export type PadSlot = 'l1' | 'l2' | 'r1' | 'r2' | 'lstick' | 'rstick' | 'dpad' | 'south' | 'east' | 'west' | 'north' | 'share' | 'options'
+import type { PadSlot } from '../sim/inlineGlyphs.ts'
+export type { PadSlot }
 
 /** The name printed on a button of each pad family (Pavel, 2026-11-16: "the lines aren't enough to communicate which key does what": the controls panel names the button in front of each label). */
 const PAD_NAMES: Record<'playstation' | 'xbox' | 'nintendo', Record<PadSlot, string>> = {
@@ -37,7 +38,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)', works: true },
   { slot: 'lstick', label: 'Steer', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
-  { slot: 'r1', label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
+  { slot: 'r1', label: 'Logbook: quests, log, inventory, crew, ship', works: true },
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
@@ -48,19 +49,19 @@ export const PAD_CONTROLS: readonly PadControl[] = [
 
 /** While the Quests menu (the ship's book, Q384: tabs Quests, News, Inventory, Personnel, Ship) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Ship\'s book: select (up / down), previous / next tab (left / right)', works: true },
-  south: { slot: 'south', label: 'Ship\'s book: choose (a quest: waypoint there, again: remove it; News: turn its pages; Inventory: toss one load of lumber, it asks first: Cross again)', works: true },
-  east: { slot: 'east', label: 'Ship\'s book: close (first cancels a toss question)', works: true },
-  r1: { slot: 'r1', label: 'Ship\'s book: next tab (Quests, News, Inventory, Personnel, Ship)', works: true },
-  options: { slot: 'options', label: 'Ship\'s book: close and open the pause menu', works: true },
-  lstick: { slot: 'lstick', label: 'Quests open: steering is off', works: true },
-  rstick: { slot: 'rstick', label: 'Quests open: camera is off', works: true },
-  r2: { slot: 'r2', label: 'Quests open: throttle is off', works: true },
-  l2: { slot: 'l2', label: 'Quests open: brake is off', works: true },
-  l1: { slot: 'l1', label: 'Ship\'s book: previous tab', works: true },
-  share: { slot: 'share', label: 'Quests open: not used', works: true },
-  north: { slot: 'north', label: 'Quests open: not used', works: true },
-  west: { slot: 'west', label: 'Quests open: not used', works: true },
+  dpad: { slot: 'dpad', label: 'Logbook: select (up / down), previous / next tab (left / right)', works: true },
+  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: turn its pages; Inventory: toss one load of lumber, it asks first: Cross again)', works: true },
+  east: { slot: 'east', label: 'Logbook: close (first cancels a toss question)', works: true },
+  r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Inventory, Personnel, Ship)', works: true },
+  options: { slot: 'options', label: 'Logbook: close and open the pause menu', works: true },
+  lstick: { slot: 'lstick', label: 'Logbook open: steering is off', works: true },
+  rstick: { slot: 'rstick', label: 'Logbook open: camera is off', works: true },
+  r2: { slot: 'r2', label: 'Logbook open: throttle is off', works: true },
+  l2: { slot: 'l2', label: 'Logbook open: brake is off', works: true },
+  l1: { slot: 'l1', label: 'Logbook: previous tab', works: true },
+  share: { slot: 'share', label: 'Logbook open: not used', works: true },
+  north: { slot: 'north', label: 'Logbook open: not used', works: true },
+  west: { slot: 'west', label: 'Logbook open: not used', works: true },
 }
 export const PAD_QUESTS_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => QUESTS_ROWS[c.slot] ?? c)
 
@@ -120,7 +121,7 @@ const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
   east: { slot: 'east', label: 'Village dial: back (on the top screen: set sail); train menu: go to Undock; sail logo and Ships lists: Done', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Docked: steering is off (Circle: set sail; touchpad or Share: world map)', works: true },
-  r1: { slot: 'r1', label: 'Quests (the village or train menu comes back when it closes)', works: true },
+  r1: { slot: 'r1', label: 'Logbook (the village or train menu comes back when it closes)', works: true },
 }
 export const PAD_DOCK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => DOCK_ROWS[c.slot] ?? c)
 
@@ -131,7 +132,7 @@ const TALK_ROWS: Partial<Record<PadSlot, PadControl>> = {
   options: { slot: 'options', label: 'Pause menu', works: true },
   dpad: { slot: 'dpad', label: 'Conversation: not used', works: true },
   lstick: { slot: 'lstick', label: 'Conversation: steering is off', works: true },
-  r1: { slot: 'r1', label: 'Quests (the conversation comes back when it closes)', works: true },
+  r1: { slot: 'r1', label: 'Logbook (the conversation comes back when it closes)', works: true },
 }
 export const PAD_TALK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => TALK_ROWS[c.slot] ?? c)
 /** The conversation's hint line on the keyboard (a pad shows glyphs, touch taps and has its SKIP button). */
@@ -201,7 +202,7 @@ export const reportFooter = (): string => KEY_REPORT_CONTROLS.map((c) => `${c.ke
 
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
-  { slot: 'l1', label: 'Debug mode (held): this panel, collision circles', works: true },
+  { slot: 'l1', label: 'Debug mode (held): this panel, collision circles; + touchpad: maps fully revealed / as discovered (also on the map)', works: true }, // (Q565)
   { slot: 'south', label: 'Freeze / unfreeze time (press)', works: true },
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
@@ -269,7 +270,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_q'], label: 'Ship\'s book: quests, news, inventory, crew, ship', works: true },
+  { glyphs: ['key_q'], label: 'Logbook: quests, log, inventory, crew, ship', works: true },
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train / shout', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
@@ -289,6 +290,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: [], label: 'J: perfect world on / off', works: true },
   { glyphs: [], label: 'O: pirates leave you alone on / off', works: true },
   { glyphs: [], label: 'G: dust storm (press: coming; hold 1 s: on top of you)', works: true },
+  { glyphs: [], label: 'M: maps fully revealed / as discovered (also on the map)', works: true }, // Q565
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
@@ -301,8 +303,8 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
   { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings in five tabs (Game, Sound, Controls, Display, About; the controller picture is the Controls tab on a desktop, touch has the ? callouts instead: tap a tab on the strip at the top; then tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
-  { action: 'openQuests', gesture: 'Quest button, top right row', label: 'Ship\'s book: quests (lumber jobs, lost travellers), news, inventory, personnel, ship; the world stands still while it is open', short: 'Quests', target: 'quests', works: true },
-  { action: 'quests', gesture: 'tap a tab or a row of the ship\'s book', label: 'Ship\'s book: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on Inventory tap the lumber row to toss one load (tap again to confirm, tap a greyed row to cancel); Close closes it', short: '', works: true },
+  { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, inventory, personnel, ship; the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
+  { action: 'quests', gesture: 'tap a tab or a row of the Logbook', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on Inventory tap the lumber row to toss one load (tap again to confirm, tap a greyed row to cancel); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'tap a row of the main menu (shown when the game starts)', label: 'Main menu: tap a row = select + choose (New game for a returning player: tap twice; tap another row to cancel)', short: '', works: true },
   { action: 'battle', gesture: 'tap a part\'s label or an entry of the strip, press and HOLD an entry; X closes; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap an entry (Cannons, Brace, Patch, Hail, Yield) to choose it, tap an arrow on the Cannons row to switch round shot / chain shot (round and round), and press and HOLD an entry until the ring on its row is full to do it (Yield asks first); X closes and the world resumes (buttons at least 44 px); after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment', short: 'Aim', target: 'aim', works: true },
@@ -331,6 +333,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'boost', gesture: 'debug toggle (planned: stage 3)', label: 'Ludicrous speed', short: '', works: false },
   { action: 'buildDock', gesture: 'debug toggle (planned: stage 3)', label: 'Build the next dock of the nearest village (dev)', short: '', works: false },
   { action: 'togglePerfectDocks', gesture: 'debug toggle (planned: stage 3)', label: 'Perfect world (every dock built) on / off (dev)', short: '', works: false },
+  { action: 'toggleMapReveal', gesture: 'debug toggle (planned: stage 3)', label: 'Maps fully revealed / as discovered (dev, Q565)', short: '', works: false },
   { action: 'debugStorm', gesture: 'debug toggle (planned: stage 3)', label: 'Dust storm: coming / on top of you (dev)', short: '', works: false },
   { action: 'togglePirates', gesture: 'debug toggle (planned: stage 3)', label: 'Pirates leave you alone on / off (dev)', short: '', works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap a tab = open it; tap a row = select + activate', short: '', works: true },

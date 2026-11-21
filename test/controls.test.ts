@@ -49,6 +49,13 @@ describe('control modes', () => {
     expect(d({ pressed: ['controls'] }).toggleControls).toBe(true) // C still works
     expect(d({ pressed: ['resetCamera'] }).resetCamera).toBe(false)
   })
+  it('L1 + touchpad / ` + M toggles the maps between fully revealed and as discovered (Q565, debug only), in play and on the map, instead of opening / closing it', () => {
+    expect(PHYSICAL.pressed.mapReveal).toEqual({ pad: 'touchpad', keys: ['KeyM'] })
+    expect(decide(frame({ pressed: ['map', 'mapReveal'] }))).toMatchObject({ openMap: true, toggleMapReveal: false })
+    expect(decide(frame({ held: ['debug'], pressed: ['map', 'mapReveal'] }))).toMatchObject({ openMap: false, toggleMapReveal: true })
+    expect(decide(frame({ map: true, pressed: ['map', 'mapReveal'] }))).toMatchObject({ closeMap: true, toggleMapReveal: false })
+    expect(decide(frame({ map: true, held: ['debug'], pressed: ['map', 'mapReveal'] }))).toMatchObject({ closeMap: false, toggleMapReveal: true })
+  })
   it('Share (Xbox View, Nintendo Minus) opens and closes the world map, except with L1 held (debug info)', () => {
     expect(PHYSICAL.pressed.mapAlt).toEqual({ pad: 'share', keys: [] })
     expect(decide(frame({ pressed: ['mapAlt', 'info'] }))).toMatchObject({ openMap: true, toggleInfo: false })

@@ -157,9 +157,9 @@ if (names.includes('sailboat')) { // Q403: the sailboat (the vessel taken at the
     await page.evaluate(() => window.__spike.dockNow())
     for (let i = 0; i < 400; i++) { if (await page.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock().phase === 'docked' })) break }
     await page.waitForTimeout(3000)
-    await page.evaluate(() => window.__spike.endTalk()) // (Q470)
+    for (let i = 0; i < 8 && await page.evaluate(() => window.__spike.talk() !== null); i++) { await page.evaluate(() => window.__spike.endTalk()); await page.waitForTimeout(400) } // (Q470, Q549, Q550: the step-off message, then the welcome: end them all so the dial is shot)
     console.log('sailboat docked', label, JSON.stringify(await page.evaluate(() => ({ phase: window.__spike.dock().phase, choices: window.__spike.visit().choices }))))
-    await page.screenshot({ path: shotPath(`screenshots/sailboat-dock-${label}.png`) }) // (the travellers stepped off: toast, the Take travellers aboard row)
+    await page.screenshot({ path: shotPath(`screenshots/sailboat-dock-${label}.png`) }) // (the dial: the travellers stepped off, the Take travellers aboard row)
     console.log('sailboat stepped off', label, JSON.stringify(await page.evaluate(() => ({ choices: window.__spike.visit().choices.map((r) => r.id), aboard: window.__spike.stranded().rescued, waiting: window.__spike.scatter?.() }))))
     await page.evaluate(() => window.__spike.dockRow('pickUp'))
     await page.waitForTimeout(1200)
@@ -819,20 +819,16 @@ if (names.includes('dial')) { // Q471 / Q472: the village dial (top, held with t
     console.log('dial shout', label, JSON.stringify(await visit(page)))
     await page.screenshot({ path: shotPath(`screenshots/dial-shout-${label}.png`) })
     await page.close()
-    // the homecoming at the dock: welcome, the traveller brought home by itself, the reward conversation, the dial
+    // the homecoming at the dock (Q549): the 'back home' message first, then the welcome, then the dial
     page = await open('homecoming-dock')
     const confirm = async () => { if (touch) await page.mouse.click(viewport.width / 2, viewport.height * 0.7); else await page.keyboard.press('Enter'); await page.waitForTimeout(350) }
-    for (let i = 0; i < 8 && (await visit(page)).talk === 'welcome'; i++) await confirm()
-    await page.waitForTimeout(600)
-    console.log('dial after welcome', label, JSON.stringify(await visit(page)))
-    if (label === 'desktop') { await page.waitForTimeout(900); await page.screenshot({ path: shotPath('screenshots/dial-landing-desktop.png') }) }
-    await page.waitForFunction(() => window.__spike.visit().talk === 'homeReward', null, { timeout: 120000 })
+    await page.waitForFunction(() => window.__spike.visit().talk === 'homeBack', null, { timeout: 30000 })
     await page.waitForTimeout(1500)
     await page.screenshot({ path: shotPath(`screenshots/dial-reward-${label}.png`) })
-    console.log('dial reward', label, JSON.stringify(await visit(page)))
-    for (let i = 0; i < 8 && (await visit(page)).talk; i++) await confirm()
+    console.log('dial home message', label, JSON.stringify(await visit(page)))
+    for (let i = 0; i < 12 && (await visit(page)).talk; i++) await confirm() // (the message, then the welcome)
     await page.waitForTimeout(800)
-    console.log('dial after reward', label, JSON.stringify(await visit(page)))
+    console.log('dial after talks', label, JSON.stringify(await visit(page)))
     await page.screenshot({ path: shotPath(`screenshots/dial-after-${label}.png`) })
     await page.close()
   }

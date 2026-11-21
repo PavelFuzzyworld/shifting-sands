@@ -137,3 +137,22 @@ describe('the save', () => {
     expect(s.waiting).toEqual([{ id: 4, vi: 1 }]) // (id 1 is already stranded; village 99 is out of range)
   })
 })
+
+describe('Q550 riders in the save', () => {
+  const dec = (o: object): ReturnType<typeof decodeScatter> => decodeScatter(JSON.stringify(o), 10, 4, 5000)
+  it('round-trips, and a save with nobody riding writes no ride key', () => {
+    const s = { ...emptyScatter(), waiting: [{ id: 2, vi: 1 }], riding: [{ id: 3, ship: 8, route: 2, from: 1, to: 2 }] }
+    expect(decodeScatter(encodeScatter(s), 10, 4, 5000)).toEqual(s)
+    expect(encodeScatter(emptyScatter())).not.toContain('ride')
+  })
+  it('an old save (no ride) decodes with nobody riding; malformed and duplicate riders are dropped', () => {
+    expect(dec({ v: 1, n: 0, crew: [], stray: [], wait: [] }).riding).toEqual([])
+    const s = dec({ v: 1, n: 0, crew: [], stray: [], wait: [[2, 1]], ride: [[2, 8, 2, 1, 2], [3, 8, 2, 1, 2], [4, 8, 2, 9, 2], [5, 8, 2, 1, 1], [6, -1, 2, 1, 2], 'x', [3, 9, 9, 0, 1]] })
+    expect(s.riding).toEqual([{ id: 3, ship: 8, route: 2, from: 1, to: 2 }])
+  })
+  it('a new scattering takes the people out of riding', () => {
+    const s = applyScatter({ ...emptyScatter(), riding: [{ id: 3, ship: 8, route: 2, from: 1, to: 2 }] }, { crewOut: [], strays: [{ id: 3, x: 1, z: 1, face: 0 }], waiting: [], home: [], pickedUp: 0, lost: 1, at: [] })
+    expect(s.riding).toEqual([])
+  })
+})
+

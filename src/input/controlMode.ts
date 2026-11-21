@@ -36,6 +36,7 @@ export type Ctl =
   | 'burn'         // pressed: D-pad up, U (debug only): cycles the performance test burn 0 / 8 / 16 / 32 ms a frame
   | 'dust'         // pressed: D-pad down, H (debug only): cycles the dust live / 0 / 0.5 / 1 (Q235)
   | 'buildDock'    // pressed: R1, K (debug only): build the next dock of the nearest village (Q338)
+  | 'mapReveal'    // pressed: touchpad, M (debug only, Q565): the maps fully revealed / as discovered
   | 'perfectDocks' // pressed: R3, J (debug only): the perfect world (every dock built) on / off (Q338)
   | 'peace'        // pressed: Options, O (debug only, so L1 + Options does not pause): pirates leave you alone on / off (Q441)
   | 'storm'        // held: L3, G (debug only): a press = a dust storm coming, a hold of TUNING.storms.debugHold s = one on top of you (Q439; src/main.ts times it)
@@ -120,6 +121,8 @@ export interface Actions {
   /** Cycle the minimap near -> mid -> far -> off (Triangle / V; play mode only; the touch tap on the minimap steps near -> mid -> far). */
   cycleMinimap: boolean
   openMap: boolean
+  /** Q565: L1 + touchpad / ` + M: the maps fully revealed / as discovered (debug only; also on the map screen). */
+  toggleMapReveal: boolean
   closeMap: boolean
   togglePause: boolean
   toggleControls: boolean
@@ -207,6 +210,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     peace: { pad: 'options', keys: ['KeyO'] },
     buildDock: { pad: 'r1', keys: ['KeyK'] },
     perfectDocks: { pad: 'r3', keys: ['KeyJ'] },
+    mapReveal: { pad: 'touchpad', keys: ['KeyM'] }, // (Q565: with L1 / ` held)
     map: { pad: 'touchpad', keys: ['KeyM'] },
     mapAlt: { pad: 'share', keys: [] }, // (Q419: Xbox and Nintendo pads have no touchpad button)
     mapClose: { pad: 'circle', keys: ['Backspace'] }, // (Esc closes the map too, as the 'escape' control; F2 is the LittleJS debug overlay)
@@ -249,10 +253,10 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false }, battle: { target: undefined, act: undefined, select: false, hold: false, back: false, close: false, skip: false }, openAim: false, talk: { confirm: false, skip: false } }
+  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0, select: false, back: false }, toggleInfo: false, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, report: { email: false, copy: false, close: false }, battle: { target: undefined, act: undefined, select: false, hold: false, back: false, close: false, skip: false }, openAim: false, talk: { confirm: false, skip: false } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.report) return { ...off, mode: 'report', togglePause: false, report: { email: f.pressed.has('reportEmail'), copy: f.pressed.has('reportCopy'), close: f.pressed.has('reportClose') } } // the panel owns everything (the pause menu and the map are not reachable behind it)
-  if (f.mapOpen) return { ...off, mode: 'map', closeMap: f.pressed.has('mapClose') || f.pressed.has('map') || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
+  if (f.mapOpen) return { ...off, mode: 'map', toggleMapReveal: f.held.has('debug') && f.pressed.has('mapReveal'), closeMap: f.pressed.has('mapClose') || (f.pressed.has('map') && !f.held.has('debug')) || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { // the ship's book (Q346, tabs Q384): its own controls, nothing else (not even L1)
     const q = (c: Ctl): number => (f.pressed.has(c) ? 1 : 0)
     const closeQ = q('quests') && !q('tabNext') // the Q key and the touch QUEST button close it; the pad's R1 is 'quests' AND 'tabNext' (it is next tab here), so it does not
@@ -288,7 +292,7 @@ export function decide(f: Frame): Actions {
     musicHeld: !debug && h('musicHold'),
    
     cycleMinimap: !debug && p('minimap'),
-    openMap: p('map') || (!debug && p('mapAlt')),
+    openMap: !debug && p('map') || (!debug && p('mapAlt')), // (Q565: with L1 held the touchpad toggles the reveal instead)
     closeMap: false,
     togglePause: (!debug && p('pause')) || p('escape'), // (L1 + Options is the pirates' debug switch, Q441; Esc still pauses)
     toggleControls: p('controls'), // (Triangle: unbound in play since 2026-11-18, the music moved to D-pad right)
@@ -304,6 +308,7 @@ export function decide(f: Frame): Actions {
     togglePirates: debug && p('peace'),
     buildDock: debug && p('buildDock'),
     togglePerfectDocks: debug && p('perfectDocks'),
+    toggleMapReveal: debug && p('mapReveal'),
     toggleFreeze: debug && p('freeze'),
     stepScene: debug ? ((p('sceneFwd') ? 1 : 0) - (p('sceneBack') ? 1 : 0)) as -1 | 0 | 1 : 0,
     scrub: debug ? ((h('scrubFwd') ? 1 : 0) - (h('scrubBack') ? 1 : 0)) as -1 | 0 | 1 : 0,

@@ -25,7 +25,7 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'mapClose') label('X', 0.46)
   else if (id === 'waypoint') label('WP', 0.34)
   else if (id === 'legend') label('Legend', 0.2)
-  else if (id === 'quests') label('Quest', 0.2)
+  else if (id === 'quests') label('Book', 0.24) // (Q548: short like 'Cam' / 'Lamp'; the caption under it says Logbook)
   else if (id === 'resetCamera') label('Cam', 0.26)
   else if (id === 'lanterns') { label('Lamp', 0.24, -0.1 * r.h); label(st.lanterns[0]!.toUpperCase() + st.lanterns.slice(1), 0.2, 0.2 * r.h) }
   else if (id === 'help') label('?', 0.5)

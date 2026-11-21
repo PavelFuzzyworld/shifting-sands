@@ -15,7 +15,8 @@ import { drawInset, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFoote
 
 export interface TalkView {
   state: TalkState
-  speaker: SpeakerView
+  /** The speaker's window; undefined for a MESSAGE node (Q549: no window, the panel centred). */
+  speaker?: SpeakerView
   /** null = keyboard. */
   family: PadFamily | null
   w: number
@@ -36,8 +37,9 @@ export function fitLines(text: string, lay: TalkLayout): { lines: string[]; size
 }
 
 export function drawTalk(v: TalkView): TalkLayout {
-  const s = v.scale ?? 1, lay = talkLayout(v.w, v.h, v.touch, s, v.safe), theme = THEMES.rpg, st = v.state, node = nodeOf(st)
-  drawSpeaker(v.speaker, lay.portrait, s, v.touch)
+  const st = v.state, node = nodeOf(st), withSpeaker = !node.message && !!v.speaker
+  const s = v.scale ?? 1, lay = talkLayout(v.w, v.h, v.touch, s, v.safe, withSpeaker), theme = THEMES.rpg
+  if (withSpeaker) drawSpeaker(v.speaker!, lay.portrait, s, v.touch)
   drawPanel(lay.panel, theme, s * (v.touch ? 0.6 : 0.8))
   drawInset(lay.text, theme, s * 0.6)
   // the line, wrapped whole, revealed in proportion to the typing (so words never jump lines while they appear)

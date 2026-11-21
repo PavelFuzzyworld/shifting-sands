@@ -8,10 +8,10 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
   })
   it('round-trips', () => {
-    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('the cannons\' ammunition (Pavel 2026-11-20): chain survives a round trip; old data and junk give round', () => {
@@ -93,7 +93,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -268,8 +268,8 @@ describe('sound settings (Q195)', () => {
     expect(decodeSettings('{"soundOn":false,"soundVolume":37}')).toMatchObject({ soundOn: false, soundVolume: 40 })
     expect(clampVolume(250)).toBe(100); expect(clampVolume(-4)).toBe(0)
   })
-  it('the Sound row is the first row of the Sound tab (Q362), Resume the first of the Game tab, in the desktop and touch lists', () => {
-    for (const touch of [false, true]) { expect(menuItems(touch, false, 0)[0]).toBe('resume'); expect(menuItems(touch, false, 1)[0]).toBe('sound') }
+  it('All sound is the first row of the Sound tab (Q561; was Sound, Q362), Resume the first of the Game tab, in the desktop and touch lists', () => {
+    for (const touch of [false, true]) { expect(menuItems(touch, false, 0)[0]).toBe('resume'); expect(menuItems(touch, false, 1)[0]).toBe('allSound') }
   })
   it('left / right change the volume by 10; raising switches sound on; Cross toggles on / off and keeps the volume', () => {
     const m: MenuState = { sel: MENU_ITEMS.indexOf('sound'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
@@ -294,7 +294,7 @@ describe('sound settings (Q195)', () => {
     expect(decodeSettings('{"musicOn":"no","musicVolume":"loud"}')).toMatchObject({ musicOn: true, musicVolume: 50 })
     expect(decodeSettings('{"musicOn":false,"musicVolume":73}')).toMatchObject({ musicOn: false, musicVolume: 70 })
     expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 20 }))).toMatchObject({ musicOn: false, musicVolume: 20 })
-    for (const touch of [false, true]) expect(menuItems(touch, false, 1)).toEqual(['sound', 'music']) // (the Sound tab: Sound, then Music)
+    for (const touch of [false, true]) expect(menuItems(touch, false, 1)).toEqual(['allSound', 'sound', 'musicOn', 'music']) // (the Sound tab: All sound, Sound, Music on, Music; Q561)
     const m: MenuState = { sel: MENU_ITEMS.indexOf('music'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
     expect(press(m, { adjust: 1 }).settings.musicVolume).toBe(60)
     expect(press(m, { adjust: -1 }).settings).toMatchObject({ musicVolume: 40, soundVolume: 60 })
@@ -319,5 +319,33 @@ describe('sound settings (Q195)', () => {
     expect(decodeSettings('{"ambientOcclusion":"on"}').ambientOcclusion).toBe('off')
     const saved = encodeSettings({ ...DEFAULT_SETTINGS, ambientOcclusion: 'on' })
     expect(decodeSettings(saved).ambientOcclusion).toBe('on')
+  })
+})
+
+describe('All sound and Music on (Q561)', () => {
+  it('old saved data has no All sound and gets it on; junk is ignored', () => {
+    expect(decodeSettings('{"soundOn":true}').allSound).toBe(true)
+    expect(decodeSettings('{"allSound":"no"}').allSound).toBe(true)
+    expect(decodeSettings('{"allSound":false}').allSound).toBe(false)
+  })
+})
+describe('All sound silences everything (Q561)', () => {
+  it('the world, the music and the menu clicks are 0 while All sound is off, and keep their levels otherwise', async () => {
+    const { masterGain, musicGain } = await import('../src/audio/mix.ts')
+    const { uiGain } = await import('../src/audio/uiSounds.ts')
+    const on = { ...DEFAULT_SETTINGS }, off = { ...DEFAULT_SETTINGS, allSound: false }
+    expect(masterGain(off, false, false, false)).toBe(0); expect(musicGain(off, false)).toBe(0); expect(uiGain(off, false)).toBe(0)
+    expect(masterGain(on, false, false, false)).toBeGreaterThan(0); expect(musicGain(on, false)).toBeGreaterThan(0); expect(uiGain(on, false)).toBeGreaterThan(0)
+  })
+})
+
+describe('the All sound and Music on check boxes (Q561)', () => {
+  const press = (m: MenuState, input: Partial<MenuInput>, st = DEFAULT_SETTINGS, items = MENU_ITEMS) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, ...input }, st, items)
+  it('Cross toggles them; Music on switched on at volume 0 restores the default volume', () => {
+    const at = (item: 'allSound' | 'musicOn'): MenuState => ({ sel: MENU_ITEMS.indexOf(item), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+    expect(press(at('allSound'), { select: true }).settings.allSound).toBe(false)
+    expect(press(at('allSound'), { select: true }, { ...DEFAULT_SETTINGS, allSound: false }).settings.allSound).toBe(true)
+    expect(press(at('musicOn'), { select: true }).settings.musicOn).toBe(false)
+    expect(press(at('musicOn'), { select: true }, { ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 50 })
   })
 })

@@ -24,6 +24,8 @@ export interface CrewOut { idx: number; desert?: Desert; vi?: number }
 /** A traveller stranded again: the same site id at a new place. */
 export interface Stray { id: number; x: number; z: number; face: number }
 export interface Waiting { id: number; vi: number }
+/** Q550: a traveller riding a trade ship (route `route`, ship `ship`) from village `from` toward `to` on their own way home (src/sim/ownWayHome.ts). */
+export interface Riding { id: number; ship: number; route: number; from: number; to: number }
 
 export interface ScatterState {
   /** Losses so far (the dice of the next scattering come from it). */
@@ -31,8 +33,10 @@ export interface ScatterState {
   crewOut: CrewOut[]
   strays: Stray[]
   waiting: Waiting[]
+  /** Q550: the travellers riding the traders toward home. */
+  riding: Riding[]
 }
-export const emptyScatter = (): ScatterState => ({ fights: 0, crewOut: [], strays: [], waiting: [] })
+export const emptyScatter = (): ScatterState => ({ fights: 0, crewOut: [], strays: [], waiting: [], riding: [] })
 export const scatterKey = (seed: number): string => `shifting-sands:scatter:v1:seed${seed}`
 
 /** The crew indices that are aboard. */
@@ -112,6 +116,7 @@ export function applyScatter(s: ScatterState, r: ScatterResult): ScatterState {
     crewOut: [...s.crewOut.filter((c) => !r.crewOut.some((n) => n.idx === c.idx)), ...r.crewOut],
     strays: [...s.strays.filter((x) => !ids.has(x.id)), ...r.strays],
     waiting: [...s.waiting.filter((x) => !ids.has(x.id)), ...r.waiting],
+    riding: s.riding.filter((x) => !ids.has(x.id)),
   }
 }
 
@@ -134,23 +139,24 @@ export const crewSites = (seed: number, s: Pick<ScatterState, 'crewOut'>): Stran
 // ---------- the save ----------
 
 const r1 = (v: number): number => Math.round(v * 10) / 10
-/** The save text: {v:1, n, crew:[[idx, x, z, face] | [idx, vi]], stray:[[id, x, z, face]], wait:[[id, vi]]}. */
+/** The save text: {v:1, n, crew:[[idx, x, z, face] | [idx, vi]], stray:[[id, x, z, face]], wait:[[id, vi]], ride?:[[id, ship, route, from, to]]} (`ride` is left out when nobody rides; Q550: an older save has none). */
 export const encodeScatter = (s: ScatterState): string => JSON.stringify({
   v: 1, n: s.fights,
   crew: s.crewOut.map((c) => (c.desert ? [c.idx, r1(c.desert.x), r1(c.desert.z), r1(c.desert.face)] : [c.idx, c.vi ?? 0])),
   stray: s.strays.map((x) => [x.id, r1(x.x), r1(x.z), r1(x.face)]),
   wait: s.waiting.map((w) => [w.id, w.vi]),
+  ...(s.riding.length ? { ride: s.riding.map((r) => [r.id, r.ship, r.route, r.from, r.to]) } : {}),
 })
 
 /** A saved state, or an empty one for anything missing or malformed. Ids and villages are range checked (`count` travellers, `villages`), places must lie inside the world (`limit` = half its size), and no one is in two places. */
 export function decodeScatter(text: string | null | undefined, count: number, villages: number, limit: number): ScatterState {
   if (!text) return emptyScatter()
   try {
-    const o = JSON.parse(text) as { v?: unknown; n?: unknown; crew?: unknown; stray?: unknown; wait?: unknown }
+    const o = JSON.parse(text) as { v?: unknown; n?: unknown; crew?: unknown; stray?: unknown; wait?: unknown; ride?: unknown }
     if (!o || o.v !== 1 || !Array.isArray(o.crew) || !Array.isArray(o.stray) || !Array.isArray(o.wait)) return emptyScatter()
     const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
     const int = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) < hi
-    const crewOut: CrewOut[] = [], strays: Stray[] = [], waiting: Waiting[] = [], seenC = new Set<number>(), seenT = new Set<number>()
+    const crewOut: CrewOut[] = [], strays: Stray[] = [], waiting: Waiting[] = [], riding: Riding[] = [], seenC = new Set<number>(), seenT = new Set<number>()
     for (const c of o.crew as unknown[]) {
       if (!Array.isArray(c) || !int(c[0], 0, CREW_MODELS.length) || seenC.has(c[0])) continue
       if (c.length === 2 && int(c[1], 0, villages)) { seenC.add(c[0]); crewOut.push({ idx: c[0], vi: c[1] }) }
@@ -164,7 +170,11 @@ export function decodeScatter(text: string | null | undefined, count: number, vi
       if (!Array.isArray(w) || w.length !== 2 || !int(w[0], 0, count) || seenT.has(w[0]) || !int(w[1], 0, villages)) continue
       seenT.add(w[0]); waiting.push({ id: w[0], vi: w[1] })
     }
-    return { fights: int(o.n, 0, 1e6) ? (o.n as number) : 0, crewOut, strays, waiting }
+    if (Array.isArray(o.ride)) for (const r of o.ride as unknown[]) {
+      if (!Array.isArray(r) || r.length !== 5 || !int(r[0], 0, count) || seenT.has(r[0]) || !int(r[1], 0, 1e6) || !int(r[2], 0, 1e6) || !int(r[3], 0, villages) || !int(r[4], 0, villages) || r[3] === r[4]) continue
+      seenT.add(r[0]); riding.push({ id: r[0], ship: r[1], route: r[2], from: r[3], to: r[4] })
+    }
+    return { fights: int(o.n, 0, 1e6) ? (o.n as number) : 0, crewOut, strays, waiting, riding }
   } catch {
     return emptyScatter()
   }

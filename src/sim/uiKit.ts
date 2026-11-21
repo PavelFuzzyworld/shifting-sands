@@ -40,7 +40,7 @@ export function wrapText(text: string, maxW: number, measure: (s: string) => num
   for (const para of text.split('\n')) {
     let line = ''
     const flush = (): void => { if (line !== '') out.push(line); line = '' }
-    for (const word of para.split(/\s+/).filter((w) => w !== '')) {
+    for (const word of para.split(/[^\S\u00a0]+/).filter((w) => w !== '')) { // (a no-break space keeps its words together: '40\u00a0{coin}', Q549)
       if (line !== '' && measure(`${line} ${word}`) <= maxW) { line = `${line} ${word}`; continue }
       flush()
       let rest = word
