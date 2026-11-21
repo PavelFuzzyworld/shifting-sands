@@ -168,7 +168,7 @@ describe('rock mounds: the fitted circles hug the sand patches (Q265)', () => {
     for (let s = 4.01; s <= 6; s += 0.37) for (const m of MODELS) void moundOf(m, s).circlesFor(1) // warm-up
     const t0 = performance.now(); let k = 0
     for (let s = 6.01; s <= 14; s += 0.37) for (const m of MODELS) { moundOf(m, s).circlesFor(s); k++ }
-    expect((performance.now() - t0) / k).toBeLessThan(8)
+    expect((performance.now() - t0) / k).toBeLessThan(ciTime(8)) // (2026-11-21: 8.5 ms on the loaded TrueNAS CI runner failed a deploy-check; the slow box gets the CI factor like the other wall-clock bounds)
   })
   it('a full tile build stays cheap (seeds 1-3, 6 x 6 tiles round the origin and every tile of the rock islands): under 25 ms a tile after warm-up on average', () => {
     let total = 0, tiles = 0, worst = 0

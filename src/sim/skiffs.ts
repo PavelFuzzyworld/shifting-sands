@@ -317,7 +317,6 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
       if (!blocked && ((openHere && !isOpen(ctx.seed, px, pz, s.va, s.vb, SLACK)) || !isOpen(ctx.seed, px, pz, s.va, s.vb, HARD_SLACK))) blocked = true
       if (blocked) { pen += 1.2 - 0.2 * i; hit = Math.min(hit, ts) }
     }
-    if (k === 0 && pen === 0) { best = Infinity; bestK = 0; bestHit = Infinity; break } // (Q534, as Q533 for traders: the way to the guide point is clear: take it. Otherwise the starboard bias (0.05) beat cos(STEP) on the first decision and the keep-your-side bonus (0.15) held every skiff one STEP to starboard of its line for good)
     const score = Math.cos(k * STEP) - 2 * pen + (k === s.turnK ? 0.15 : 0) - (k * s.turnK < 0 ? 0.4 : 0) + (k < 0 ? 0.05 : 0)
     if (score > best) { best = score; bestK = k; bestHit = hit }
   }

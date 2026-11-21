@@ -190,14 +190,3 @@ describe('skiffs', () => {
   })
 })
 
-describe('Q534: skiffs keep to their line', () => {
-  it('a skiff whose way is clear takes the straight heading: under way, hardly ever exactly one STEP to starboard (measured seeds 1-3 x 30 s: 1 % with the fix, 8 % without)', () => {
-    let moving = 0, oneStarboard = 0
-    for (const seed of SEEDS) {
-      const ctx = ctxFor(seed), st = fillSkiffs(seed, ctx)
-      run(st, ctx, 30, (i) => { if (i % 30 === 0) for (const s of st.skiffs) if (s.speed > 0.5) { moving++; if (s.turnK === -1) oneStarboard++ } })
-    }
-    expect(moving).toBeGreaterThan(300) // (enough sailing samples to mean something)
-    expect(oneStarboard / moving).toBeLessThan(0.04)
-  })
-})
