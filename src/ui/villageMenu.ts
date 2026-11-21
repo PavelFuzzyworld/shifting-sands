@@ -82,7 +82,8 @@ function drawTabs(t: NonNullable<HubMenuView['tabs']>, lay: ReturnType<typeof vi
 }
 
 export function drawHubMenu(v: HubMenuView): void {
-  const s = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lay = villageMenuLayout(v.w, v.h, v.dial ? DIAL_ROWS : nslots, v.touch, s, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s0 = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lay = villageMenuLayout(v.w, v.h, v.dial ? DIAL_ROWS : nslots, v.touch, s0, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s = s0 * (lay.fit ?? 1) // (Q579: a short desktop window shrinks the panel and everything drawn in it)
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
   if (v.tabs && lay.tabs) drawTabs(v.tabs, lay, v.family, v.touch, s, theme)
@@ -107,7 +108,7 @@ export function drawHubMenu(v: HubMenuView): void {
     drawTile(vec2(px, py), vec2(d * 0.86, d * 0.86), v.preview.tile, v.preview.color, 0, false, undefined, false, true)
   }
   const gap = (v.touch ? 1 : 2) * s
-  if (v.dial) drawDial({ ...v.dial, family: v.family, rects: villageDialRects(v.w, v.h, v.touch, s, !!v.speaker, v.safe), scale: s })
+  if (v.dial) drawDial({ ...v.dial, family: v.family, rects: villageDialRects(v.w, v.h, v.touch, s0, !!v.speaker, v.safe), scale: s })
   else if (v.page) {
     const pg = v.page
     drawInset(pg.text, theme, s * 0.6)

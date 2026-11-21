@@ -99,7 +99,15 @@ export interface MenuLayout {
   /** Q384: the tab strip's rectangle (the ship's book, `tabs` = true; it takes the title's place; desktop: room at both ends for the L1 / R1 glyphs, `tabGlyph` = their size and centre y). */
   tabs?: Rect
   tabGlyph?: { size: number; cy: number }
+  /** Desktop only (Q579): the factor 0.6..1 the whole panel (sizes, text) was shrunk by so it fits a short screen; 1 (or absent) = full size. The drawing multiplies its scale by it. */
+  fit?: number
 }
+/** The smallest factor a desktop panel is shrunk by on a short screen (Q579); below it the Logbook's lists page instead (src/sim/quests.ts questCap). The menus that cannot page (the dial, the Ships list, the train menu) may shrink further, to DESKTOP_FIT_HARD. */
+export const DESKTOP_FIT_MIN = 0.75
+export const DESKTOP_FIT_HARD = 0.6
+const DESKTOP_TOP = 14, DESKTOP_BOTTOM = 8
+/** Q579: the factor (`min`..1) a desktop panel of `rows` rows is shrunk by to fit a screen `h` high. Its full-size height is top margin 14, header 196, `rows` rows of 48, footer 44 (x `scale`), with 8 kept free under it. 1 where it fits at full size (1280x720 with up to 9 rows), less on a short screen, down to `min`. */
+export const desktopFit = (h: number, rows: number, scale = 1, min = DESKTOP_FIT_MIN): number => Math.max(min, Math.min(1, (h - DESKTOP_TOP - DESKTOP_BOTTOM) / ((196 + 44 + 48 * rows) * scale)))
 /** Status lines the desktop inset has room for. */
 export const STATUS_LINES_DESKTOP = 5
 /** The top band touch play keeps free for the Pause / Map / Help row (CSS px: margin 12 + button 56 + 8). */
@@ -110,20 +118,21 @@ export const PORTRAIT_MIN_W = 792
  * The village menu panel (Q296 reskin of Q302). Desktop: 520 px wide at the top (the controls panel takes the bottom): border padding, the village name,
  * an inset with up to five status lines, `rows` rows of 48 px, a footer. Touch: 70 % of the width, centred in the space BELOW the top button row
  * (Pause, Map and '?' keep their places), the name and one status line, rows of 44..56 CSS px as the height allows. `top` is the y of the first row;
- * the rows are contiguous (a tap anywhere in a slot picks it). `scale` = canvas pixels per CSS pixel.
+ * the rows are contiguous (a tap anywhere in a slot picks it). `scale` = canvas pixels per CSS pixel. Q579: a desktop panel too tall for a short screen is shrunk as a whole (`fit`, see `desktopFit`); touch is not.
  */
 /** With `safe` (touch only, CSS px scaled to canvas px like everything: the touch layout's safe-area rectangle) the panel, the window and the top band sit inside it. With `speaker` (Q327) the speaker's window sits beside the panel and `portrait` is set; Desktop: the window is 232 wide and the panel 520, 12 apart, centred as a group, and the window is left out below `PORTRAIT_MIN_W` (792) wide. Touch: the window is a left column under the top band, clamp(24 % of the width, 150..210 CSS px) wide, as tall as the panel, with the panel to its right. */
 export function villageMenuLayout(w: number, h: number, rows: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, tabs = false): MenuLayout {
-  const s = scale
+  const fit = touch ? 1 : desktopFit(h, rows, scale, tabs ? DESKTOP_FIT_MIN : DESKTOP_FIT_HARD), s = scale * fit // (desktop, Q579: a short screen shrinks the whole panel, down to DESKTOP_FIT_MIN for the tabbed Logbook and DESKTOP_FIT_HARD for the other menus)
   const gap = (touch ? 8 : 12) * s
   const sx = touch && safe ? safe.x : 0, sw = touch && safe ? safe.w : w, sy = touch && safe ? safe.y : 0, sb = touch && safe ? safe.y + safe.h : h // (touch: everything sits inside the safe area, the notch's and the rounded corners' insets)
   let pw = touch ? 0.7 * sw : tabs ? Math.max(520, Math.min(720, sw - 24)) : 520, x = sx + (sw - pw) / 2, ww = 0 // (desktop Logbook: up to 720 px wide (Pavel, 2026-11-21: with seven tabs the names were ~10 px at 520; they can be quite a bit larger), never wider than the screen less 12 px a side, never narrower than the other menus)
   if (speaker) {
     if (touch) { ww = Math.max(150 * s, Math.min(210 * s, 0.24 * w)); pw = Math.min(pw, sw - 2 * 12 * s - ww - gap) }
-    else if (w >= PORTRAIT_MIN_W * s) ww = 232 * s
+    else if (w >= PORTRAIT_MIN_W * scale) ww = 232 * s
     if (ww > 0) x = sx + (sw - (ww + gap + pw)) / 2 + ww + gap
   }
   const place = (base: MenuLayout): MenuLayout => {
+    if (!touch) base.fit = fit
     if (ww <= 0) return base
     const wx = x - gap - ww, pad = (touch ? 6 : 14) * s, plateH = (touch ? 34 : 44) * s, ph = touch ? base.h : 330 * s
     const win = { x: wx, y: base.y, w: ww, h: ph }, box = { x: wx + pad, y: base.y + pad, w: ww - 2 * pad, h: ph - 2 * pad - plateH - 4 * s }
@@ -138,7 +147,7 @@ export function villageMenuLayout(w: number, h: number, rows: number, touch: boo
     const y = band + (tabs ? 0 : Math.max(0, (avail - ph) / 2)) // (the book's tab strip stays put from tab to tab: the panel hangs from the top band)
     return place({ x, y, w: pw, h: ph, rowH, cols, top: y + header, header, pad, titleY: y + pad + 13 * s, titleSize: 24 * s, status: { x: x + 20 * s, y: y + pad + (tabs ? 38 : 26) * s, w: pw - 40 * s, h: 18 * s }, ...(tabs ? { tabs: { x: x + pad, y: y + pad - 2 * s, w: pw - 2 * pad, h: 36 * s } } : {}) })
   }
-  const pad = 22 * s, rowH = 48 * s, y = 14, header = 196 * s, foot = 44 * s, ph = header + rows * rowH + foot
+  const pad = 22 * s, rowH = 48 * s, y = DESKTOP_TOP, header = 196 * s, foot = 44 * s, ph = header + rows * rowH + foot
   const gw = 34 * s // (the book's strip leaves this much at each end for the previous / next tab glyphs)
   return place({ x, y, w: pw, h: ph, rowH, cols: 1, top: y + header, header, pad, titleY: y + 40 * s, titleSize: 30 * s, status: { x: x + pad, y: y + 66 * s, w: pw - 2 * pad, h: STATUS_LINES_DESKTOP * 22 * s + 16 * s }, ...(tabs ? { tabs: { x: x + pad + gw, y: y + 16 * s, w: pw - 2 * pad - 2 * gw, h: 40 * s }, tabGlyph: { size: 28 * s, cy: y + 36 * s } } : {}) })
 }

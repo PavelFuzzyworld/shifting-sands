@@ -2315,7 +2315,7 @@ const almanacPer = (): number => { const { t, l } = bookScreen(); return questCa
 const almanacRowsNow = (): ReturnType<typeof almanacRows> => almanacRows(almanac, almanacPage, almanacPer())
 /** Q544: an opened entry laid out in the list page's slots (the panel keeps its size): its text pages, the page shown, the lines of it, the button rectangles. */
 function almanacPageNow(id: AlmanacId, page: number): { pages: string[][]; page: number; lines: string[]; rects: ReturnType<typeof almanacPageRects>; body: Rect; picture?: { rect: Rect; tile: TileInfo }; m: ReturnType<typeof almanacTextMetrics>; touch: boolean } {
-  const { t, l } = bookScreen(), sc = l?.scale ?? 1, slots = almanacPer() + 3, lay = questsLayout(slots), m = almanacTextMetrics(t, sc), text = almanacPageRects(lay, slots, 1).text
+  const { t, l } = bookScreen(), slots = almanacPer() + 3, lay = questsLayout(slots), sc = (l?.scale ?? 1) * (lay.fit ?? 1), m = almanacTextMetrics(t, sc), text = almanacPageRects(lay, slots, 1).text
   const tile = almanacPictureTile(id), pl = almanacPictureLayout(text, t, sc, !!tile) // (Q576: the entry's picture beside the text; none yet = the text takes the whole width)
   const pages = almanacPages(ALMANAC_TEXT[id].text, pl.body.w - 2 * m.padX, almanacLinesFit(pl.body, t, sc), (x) => measure(x, m.size)), p = Math.max(0, Math.min(page, pages.length - 1))
   return { pages, page: p, lines: pages[p]!, rects: almanacPageRects(lay, slots, pages.length > 1 ? 2 : 1), body: pl.body, ...(pl.picture && tile ? { picture: { rect: pl.picture, tile } } : {}), m, touch: t }
@@ -4179,7 +4179,7 @@ function gameUpdateBody(): void {
     const dockSelBefore = menuSel.sel, dockPhaseBefore = dock.phase, trainPhaseBefore = trainDock.phase // (a selection that changes on the frame docking ends is the menu opening, not a move)
     let mtap = -1 // the mouse on the hub menu (desktop): hover selects an enabled row, a left click chooses it, the wheel moves
     if (act.mode === 'dock' && !touchWidgets() && !pause.paused && !dialMode) {
-      const hov = villageMenuPick(villageMenuLayout(W, H, menuRows.length, false, 1, hasSpeaker), mousePosScreen.x, mousePosScreen.y, menuRows.length)
+      const hov = villageMenuPick(villageMenuLayout(W, H, menuRows.length, false, touchDom?.layout().scale ?? 1, hasSpeaker), mousePosScreen.x, mousePosScreen.y, menuRows.length)
       if (mouseMoved()) menuSel.sel = villageHover(menuRows, menuSel.sel, hov)
       if (mouseWasPressed(0) && hov >= 0) { mtap = hov; mouseSwallow = true }
       cursorWant = hov >= 0 && menuRows[hov]!.enabled ? 'pointer' : ''
@@ -4217,7 +4217,7 @@ function gameUpdateBody(): void {
     } else { holdOff(dialSt); dialHeld = undefined; dialShow = { held: undefined, progress: 0 } }
     if (blackout) { menuIn = { move: 0, select: false, back: false }; act.dockMenu.adjust = 0 } // (Q400: nothing is chosen while the screen is black)
     if (dock.phase === 'docked' && !trainMenu) { // Q380 / Q382: value rows: left / right, or a tap / click on the row's arrows, change the value (a tap elsewhere on the row still chooses it)
-      const at = tap >= 0 ? { k: tap, x: touchOut.menuTap!.x, lay: villageMenuLayout(W, H, menuRows.length, true, touchDom!.layout().scale, hasSpeaker, menuSafe(touchDom!.layout())), grow: 0.6 } : mtap >= 0 ? { k: mtap, x: mousePosScreen.x, lay: villageMenuLayout(W, H, menuRows.length, false, 1, hasSpeaker), grow: 0.25 } : undefined
+      const at = tap >= 0 ? { k: tap, x: touchOut.menuTap!.x, lay: villageMenuLayout(W, H, menuRows.length, true, touchDom!.layout().scale, hasSpeaker, menuSafe(touchDom!.layout())), grow: 0.6 } : mtap >= 0 ? { k: mtap, x: mousePosScreen.x, lay: villageMenuLayout(W, H, menuRows.length, false, touchDom?.layout().scale ?? 1, hasSpeaker), grow: 0.25 } : undefined
       const ar = at && rows[at.k]?.adjust && rows[at.k]!.enabled ? adjustAt(menuRowRects(at.lay, rows.length)[at.k]!, at.x, at.grow) : 0
       if (ar !== 0 && at) { menuSel.sel = at.k; adjustDockRow(rows[at.k]!.id, ar); menuIn = { ...act.dockMenu } }
       else if (act.dockMenu.adjust && rows[menuSel.sel]?.adjust && rows[menuSel.sel]!.enabled) adjustDockRow(rows[menuSel.sel]!.id, act.dockMenu.adjust)

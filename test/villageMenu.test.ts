@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
 import { DIRS, dialAt } from '../src/sim/dial.ts'
-import { statusLines, villageDialRects, villageMenuLayout, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
+import { menuRowRects, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, DIAL_ROWS, desktopFit, statusLines, villageDialRects, villageMenuLayout, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
@@ -76,5 +77,42 @@ describe('the village dial layout (Q471)', () => {
       for (const d of DIRS) { const b = r[d]; expect(b.y + b.h).toBeLessThanOrEqual(h); expect(dialAt(r, b.x + b.w / 2, b.y + b.h / 2)).toBe(d) }
       expect(dialAt(r, 3, 3)).toBeUndefined()
     }
+  })
+})
+
+describe('desktop panels on short windows (Q579)', () => {
+  const sizes: [number, number][] = [[852, 393], [800, 600], [1280, 720]]
+  it('the Logbook with the most rows (and its footer) lies inside the screen at 852x393, 800x600 and 1280x720', () => {
+    for (const [w, h] of sizes) for (const extra of [1, 3]) {
+      const per = questCap(w, h, false, 1, undefined, extra), rows = per + extra, lay = villageMenuLayout(w, h, rows, false, 1, false, undefined, true)
+      const footY = lay.top + rows * lay.rowH + 22 * (lay.fit ?? 1) // (the key footer's line, src/ui/villageMenu.ts)
+      expect(lay.y, `${w}x${h} +${extra}`).toBeGreaterThanOrEqual(0)
+      expect(lay.y + lay.h, `${w}x${h} +${extra} bottom`).toBeLessThanOrEqual(h)
+      expect(footY, `${w}x${h} +${extra} footer`).toBeLessThanOrEqual(lay.y + lay.h)
+      expect(lay.tabs!.y + lay.tabs!.h).toBeLessThan(lay.top)
+      expect(lay.x).toBeGreaterThanOrEqual(0); expect(lay.x + lay.w).toBeLessThanOrEqual(w)
+    }
+  })
+  it('the other desktop menus (dial, Ships list, train menu, with the speaker window) fit too', () => {
+    for (const [w, h] of sizes) for (const rows of [DIAL_ROWS, 4, 5, 6]) {
+      const lay = villageMenuLayout(w, h, rows, false, 1, true)
+      expect(lay.y + lay.h, `${w}x${h} ${rows} rows`).toBeLessThanOrEqual(h)
+      if (lay.portrait) { expect(lay.portrait.win.y + lay.portrait.win.h).toBeLessThanOrEqual(h); expect(lay.portrait.win.x).toBeGreaterThanOrEqual(0) }
+    }
+  })
+  it('the 1280x720 look is unchanged (full size up to the Logbook\'s nine rows), a short window shrinks it but never below the floor', () => {
+    for (const rows of [1, 3, 5, QUEST_ROWS_MAX + 3]) { const l = villageMenuLayout(1280, 720, rows, false, 1, false, undefined, true); expect(l.fit).toBe(1); expect(l.rowH).toBe(48); expect(l.header).toBe(196) }
+    const short = villageMenuLayout(852, 393, 5, false, 1)
+    expect(short.fit!).toBeLessThan(1); expect(short.fit!).toBeGreaterThanOrEqual(DESKTOP_FIT_MIN)
+    expect(desktopFit(100, 9)).toBe(DESKTOP_FIT_MIN); expect(villageMenuLayout(100, 100, 9, false, 1).fit).toBe(DESKTOP_FIT_HARD)
+    expect(villageMenuLayout(852, 393, 5, true, 1).fit).toBeUndefined() // (touch has its own sizing)
+  })
+  it('every row slot of a shrunk panel picks itself, and the 1280x720 questCap is unchanged', () => {
+    for (const speaker of [false, true]) for (const rows of [3, 5, 6, 9]) {
+      const lay = villageMenuLayout(852, 393, rows, false, 1, speaker)
+      menuRowRects(lay, rows).forEach((r, i) => expect(villageMenuPick(lay, r.x + r.w / 2, r.y + r.h / 2, rows), `${rows} rows, slot ${i}`).toBe(i))
+    }
+    expect(questCap(1280, 720, false, 1, undefined, 1)).toBe(QUEST_ROWS_MAX)
+    expect(questCap(1280, 720, false, 1, undefined, 3)).toBe(QUEST_ROWS_MAX)
   })
 })

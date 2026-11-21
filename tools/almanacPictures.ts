@@ -25,19 +25,19 @@ export interface Staging {
 const NEAREST_PIRATE = `const q = s.sim(); const a = s.pirates().ships.sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]; f = [a.x, s.shipPos().y, a.z]`
 /** THE STAGING, one row per Almanac entry. Tweak a row, then `npm run bake:almanac -- <id>` and look at screenshots/almanac/ (or the review page). */
 export const STAGING: Record<AlmanacId, Staging> = {
-  villages: { scene: 'village-home', adv: 0, tod: 200, view: [2.2, 0.3, 70] }, // the walls and houses from above, the dock outside
+  villages: { scene: 'village-home', adv: 0, tod: 200, view: [2.2, 0.3, 70], wait: 5000 }, // the walls and houses from above, the dock outside
   pirates: { scene: 'battle-approach', adv: 2, tod: 280, view: [1.57, 0.25, 35], js: NEAREST_PIRATE }, // a black-sailed pirate with its cargo, dusk
-  pirateLine: { scene: 'pirate-line', adv: 2, tod: 235, view: [1.57, 0.12, 32], js: NEAREST_PIRATE }, // the line of big pirate ships on the horizon
+  pirateLine: { scene: 'pirate-line', adv: 2, tod: 190, view: [0, 0.16, 75], wait: 600, js: `const q = s.sim(); for (let i = 0; i < Math.min(5, s.pirates().ships.length); i++) s.placePirate(i, q.x - 85 - Math.abs(i - 2) * 6, q.z + (i - 2) * 38, -1.57, 'patrol'); f = [q.x - 85, s.shipPos().y + 3, q.z]` }, // the five ships of the line drawn up abreast ahead of us (they are moved near: the world only streams the ground round the ship)
   trains: { scene: 'train-runner', adv: 12, tod: 230, view: [-1.57, 0.25, 60], js: `const t = s.trains().trains[0]; f = [t.x, s.shipPos().y, t.z]` }, // the express crossing the dunes
   traders: { scene: 'fleet-harbor', adv: 6, tod: 210, view: [3.9, 0.2, 35], js: `const l = s.fleet().filter((x) => x.hull !== 'liner')[0]; f = [l.x, s.shipPos().y, l.z]` }, // a tug at the dock
-  liners: { scene: 'liner-anchorage', adv: 40, tod: 220, view: [2.4, 0.15, 70], js: `const l = s.fleet().find((x) => x.hull === 'liner'); f = [l.x, s.shipPos().y, l.z]` }, // the liner at its anchorage
-  skiffs: { scene: 'skiffs', adv: 6, tod: 210, view: [1.2, 0.3, 25] }, // a skiff beside the pier
+  liners: { scene: 'liner-anchorage', adv: 40, tod: 220, view: [2.4, 0.15, 40], js: `const l = s.fleet().find((x) => x.hull === 'liner'); f = [l.x, s.shipPos().y + 4, l.z]` }, // the liner at its anchorage, close
+  skiffs: { scene: 'skiffs', adv: 6, tod: 210, view: [1.2, 0.25, 14], js: `const q = s.sim(); const k = s.fleet().filter((x) => ['sail', 'fishing', 'row', 'speed', 'canoe'].includes(x.hull)).sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]; if (k) f = [k.x, k.y, k.z]` }, // the nearest skiff by itself (a fishing boat off the village wall)
   ghost: { scene: 'ghost-ship', adv: 5, view: [2.4, 0.2, 35], js: `const g = s.ghostNow(); if (g) f = [g.x, s.shipPos().y, g.z]` }, // the pale ship at midnight
   cats: { scene: 'cat-fight', adv: 7, tod: 235, view: [3.14, 0.12, 9], js: `const q = s.sim(); const a = s.animals().cats.filter((c) => Math.hypot(c.x - q.x, c.z - q.z) < 300)[0]; f = [a.x, s.shipPos().y, a.z]` }, // lions, the ship far behind
   herds: { scene: 'herd', adv: 4, tod: 235, view: [3.14, 0.1, 12], js: `const q = s.sim(); const h = s.animals().herds.sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]; f = [h.x, s.shipPos().y, h.z]` }, // cows grazing
-  sandfish: { scene: 'sandfish', adv: 8, tod: 235, view: [2, 0.15, 16] }, // fish leaping beside the bow in a cloud of dust
-  storms: { scene: 'storm-inside', adv: 6, tod: 230, view: [0, 0.1, 30], js: 's.setDust(0.9)', wait: 5000 }, // the ship in the storm's dust
-  finds: { scene: 'find-chest', adv: 3, view: [3.14, 0.35, 9], js: `const q = s.sim(); const c = s.findsNow().sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]; f = [c.x, s.shipPos().y, c.z]` }, // a chest half buried in the sand
+  sandfish: { scene: 'sandfish', adv: 8, tod: 235, view: [2.4, 0.2, 9], wait: 150, js: `let best = 0; for (let n = 0; n < 3000; n++) { s.advance(0.05); const lf = (s.animals().fish || []).filter((x) => x.leap >= 0.15); if (lf.length > best || (best === 0 && lf.length)) { best = lf.length; f = [lf.reduce((a, x) => a + x.x, 0) / lf.length, s.shipPos().y + 1, lf.reduce((a, x) => a + x.z, 0) / lf.length] } if (best >= 3) break }` }, // the school: the sim is stepped until three fish are in the air at once (or the most there are), the camera holds on their middle
+  storms: { scene: 'storm-inside', adv: 6, tod: 260, view: [0, 0.15, 25], js: 's.setDust(0.7)', wait: 5000 }, // the ship in the dust: the villages and the liner on the horizon are swallowed (the wall seen from outside is only a faint haze against the sky, it does not read in a picture)
+  finds: { scene: 'find-chest', adv: 3, view: [0.9, 0.3, 3.5], js: `const q = s.sim(); const c = s.findsNow().sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]; f = [c.x, s.groundCheck(c.x, c.z).exact + 0.4, c.z]` }, // a chest half buried in the sand, close, from the side so the ship stays behind the camera (the focus is set on the ground there)
 }
 
 /** The picture size, and the size the blank check looks at (a small copy). */

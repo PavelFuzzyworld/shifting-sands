@@ -4,9 +4,10 @@
 // exist, or a nearly blank image fails the run (exit 1, naming the entry). A contact sheet of all of them goes to screenshots/almanac/ (dated name) each run.
 // The renders are of the game's own CC0 Kenney models (docs/art-provenance.md). Headless Chrome: CHROME_PATH, else Playwright's own, else the cached headless shell. In fw CI (FUZZYWORLD_CI) the bake
 // is SKIPPED with a warning (no Chrome there): the build then ships without pictures and the Almanac shows its text full width.
-// Run: node tools/bake-almanac.mjs [id ...]   (ids = bake only those)   Env: ALMANAC_OUT=<dir> (default .almanac), ALMANAC_Q=<jpeg quality 0-1, default 0.78>
+// Run: node tools/bake-almanac.mjs [id ...]   (ids = bake only those)   Env: ALMANAC_OUT=<dir> (default .almanac), ALMANAC_Q=<jpeg quality 0-1, default 0.78>,
+// ALMANAC_JOBS=<headless browsers at once; default half the CPU cores, at most 4, never more than there are pictures>
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
 import { execSync } from 'node:child_process'
 import { createServer } from 'vite'
@@ -46,8 +47,18 @@ const ids = process.argv.slice(2).length ? process.argv.slice(2) : all
 for (const id of ids) if (!STAGING[id]) { console.error(`bake-almanac: unknown entry '${id}' (known: ${all.join(', ')})`); await server.close(); process.exit(1) }
 mkdirSync(out, { recursive: true })
 const base = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}`
-const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-const composer = await browser.newPage()
+{ // (warm the dev server: four cold page loads at once can hit Vite's dependency optimizer reload and fail)
+  const w = await fetch(base).catch(() => undefined); await w?.text()
+  await server.warmupRequest?.('/src/main.ts').catch(() => {}); await fetch(`${base}src/main.ts`).then((r) => r.text()).catch(() => {})
+}
+const jobs = Math.max(1, Math.min(ids.length, Math.floor(Number(process.env.ALMANAC_JOBS)) || Math.min(4, Math.max(1, Math.floor(cpus().length / 2))))) // (one page at a time is slow under software GL: a pool of browsers, each rendering one scene)
+const launchArgs = { executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
+const launched = await Promise.allSettled(Array.from({ length: jobs + 1 }, () => chromium.launch(launchArgs))) // (the last one only converts the shots, so a crashed renderer is not blamed for the conversions)
+const browsers = launched.filter((r) => r.status === 'fulfilled').map((r) => r.value)
+const closeAll = () => Promise.allSettled(browsers.map((b) => b.close()))
+if (browsers.length < jobs + 1) { console.error(`bake-almanac: could not start ${jobs + 1} headless browsers (${launched.find((r) => r.status === 'rejected')?.reason?.message})`); await closeAll(); await server.close(); process.exit(1) }
+const composerBrowser = browsers.pop()
+const composer = await composerBrowser.newPage()
 await composer.setContent('<canvas id="c"></canvas>')
 /** PNG buffer -> { jpeg: Buffer (PICTURE size), px: RGBA of a small copy } through a page canvas (no image library, the same on every platform). */
 const convert = async (png) => {
@@ -66,14 +77,16 @@ const done = []
 const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
 let stamps = {}
 try { stamps = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).pictures ?? {} } catch { /* first bake */ } // (per picture: when it was last baked, so a partial bake does not claim the old ones are new)
-for (const id of ids) {
-  const st = STAGING[id], fail = (m) => problems.push(`${id} (${st.scene}): ${m}`)
-  if (!sceneByName(st.scene)) { fail(`the scene '${st.scene}' does not exist (src/sim/testScenes.ts)`); continue }
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+/** Stage, shoot and check one entry in `browser`. Returns its problems (messages) and, when it got as far as a picture, { id, title, jpeg }; a good picture is written and stamped, a broken one is not (it is still on the contact sheet). */
+async function bakeOne(browser, id) {
+  const st = STAGING[id], problems = [], fail = (m) => problems.push(`${id} (${st.scene}): ${m}`)
+  if (!sceneByName(st.scene)) { fail(`the scene '${st.scene}' does not exist (src/sim/testScenes.ts)`); return { problems } }
   const errs = []
-  page.on('pageerror', (e) => errs.push(`page error: ${e.message}`))
-  page.on('console', (m) => { if (m.type() === 'error') errs.push(`console error: ${m.text()}`) })
+  let item, page
   try {
+    page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errs.push(`page error: ${e.message}`))
+    page.on('console', (m) => { if (m.type() === 'error') errs.push(`console error: ${m.text()}`) })
     await page.addInitScript(() => { navigator.getGamepads = () => [] })
     await page.goto(`${base}?scene=${st.scene}&auto&nointro&shot=clean`) // (?shot=clean: nothing over the world; ?shot: no messages)
     await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
@@ -85,21 +98,27 @@ for (const id of ids) {
     if (f) await page.evaluate((p) => window.__spike.focus(...p), f)
     if (st.view) await page.evaluate((v) => window.__spike.view(...v), st.view)
     await page.waitForTimeout(st.wait ?? 2500)
-    const { jpeg, px } = await convert(await page.screenshot())
+    const { jpeg, px } = await convert(await page.screenshot()).catch((e) => { throw new Error(`convert failed: ${e.message}`) })
     if (errs.length) fail(errs.slice(0, 3).join(' | '))
     const blank = blankReason(px)
     if (blank) fail(blank)
     if (!errs.length && !blank) { writeFileSync(join(out, `${id}.jpg`), jpeg); stamps[id] = stamp } // (review fix: a broken picture never replaces the last good one; it is still on the contact sheet to look at)
-    done.push({ id, title: ALMANAC_TEXT[id].title + (errs.length || blank ? ' (BROKEN, not kept)' : ''), jpeg })
+    item = { id, title: ALMANAC_TEXT[id].title + (errs.length || blank ? ' (BROKEN, not kept)' : ''), jpeg }
     console.log(id.padEnd(11), st.scene.padEnd(16), `${Math.round(jpeg.length / 1024)} KB`)
   } catch (e) { fail(`the scene failed to stage: ${e.message}`) }
-  await page.close()
+  await page?.close().catch(() => {})
+  return { problems, item }
 }
+try {
+const results = new Map()
+const queue = [...ids]
+await Promise.all(browsers.map(async (browser) => { for (let id = queue.shift(); id !== undefined; id = queue.shift()) results.set(id, await bakeOne(browser, id)) }))
+for (const id of ids) { const r = results.get(id); problems.push(...r.problems); if (r.item) done.push(r.item) } // (in table order, whatever finished first)
 // the manifest (the review page shows it) and a contact sheet of what was baked now (screenshots/almanac/, dated)
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 let build = 'unknown'
 try { build = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() + (execSync('git status --porcelain', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() ? '-dirty' : '') } catch { /* no git */ }
-const haveAll = all.every((id) => existsSync(join(out, `${id}.jpg`)))
+var haveAll = all.every((id) => existsSync(join(out, `${id}.jpg`)))
 writeFileSync(join(out, 'manifest.json'), JSON.stringify({ version, build, baked: stamp, pictures: stamps }))
 for (const id of all) if (!done.some((d) => d.id === id) && existsSync(join(out, `${id}.jpg`))) done.push({ id, title: ALMANAC_TEXT[id].title, jpeg: readFileSync(join(out, `${id}.jpg`)), old: true }) // (a partial bake: the sheet shows every picture there is)
 done.sort((a, b) => all.indexOf(a.id) - all.indexOf(b.id))
@@ -120,12 +139,14 @@ if (done.length) {
   writeFileSync(sheetFile, Buffer.from(sheet, 'base64'))
   console.log(`contact sheet: ${sheetFile}`)
 }
-await browser.close()
-await server.close()
+} finally {
+  await Promise.allSettled([closeAll(), composerBrowser.close()])
+  await server.close()
+}
 const secs = ((Date.now() - t0) / 1000).toFixed(1)
 if (problems.length) {
   console.error(`\nbake-almanac: ${problems.length} picture(s) BROKEN (fix the staging in tools/almanacPictures.ts, or the scene):`)
   for (const p of problems) console.error(`  - ${p}`)
   process.exit(1)
 }
-console.log(`bake-almanac: ${done.filter((d) => !d.old).length} picture(s) baked in ${secs} s${haveAll ? '' : ' (not every entry has a picture yet)'}; total ${Math.round(done.reduce((n, d) => n + d.jpeg.length, 0) / 1024)} KB`)
+console.log(`bake-almanac: ${done.filter((d) => !d.old).length} picture(s) baked in ${secs} s (${jobs} browser${jobs > 1 ? 's' : ''} at once)${haveAll ? '' : ' (not every entry has a picture yet)'}; total ${Math.round(done.reduce((n, d) => n + d.jpeg.length, 0) / 1024)} KB`)
