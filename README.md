@@ -8,7 +8,9 @@ A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**). B
 
 **▶ Play it in the browser: [apps.fuzzyworld.net/shifting-sands](https://apps.fuzzyworld.net/shifting-sands/)**
 
-Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+Version **0.4.0** (2026-11-20).
+
+📓 **[Developer diary](https://apps.fuzzyworld.net/shifting-sands/releases/)**: every release, with pictures of what changed and why. The full list of changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## What you do
 
@@ -18,6 +20,7 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 - 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go.
 - 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a fight in real time: both ships keep sailing and shooting, and you press Square to pause and aim at its sails, crew, guns or hull (the cannons only reach where they point: you see the zones on the sand).
 - 🗺️ **Explore.** Dig up finds half-buried in the sand, ride out dust storms, and mark the map with a waypoint.
+- 📖 **Fill the Almanac.** Everything you meet, from big cats to the ghost ship, gets an entry with a picture in your Logbook.
 
 ## Screenshots
 
@@ -31,6 +34,8 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 | A lighthouse at night | Finding a new village |
 | ![The world map, drawn on parchment, with its legend](docs/images/world-map.jpg) | ![The mayor's opening conversation at the home village](docs/images/new-game.jpg) |
 | The world map | The start: the mayor's intro |
+| ![The Almanac in the Logbook, open at the big cats entry with its picture](docs/images/almanac.jpg) | ![The game on a phone: the minimap, four buttons and the throttle lever](docs/images/phone.jpg) |
+| The Almanac: an entry for everything you meet | On a phone: a clean screen, help on the ? button |
 
 ## Controls
 
@@ -43,9 +48,10 @@ The main controls. **[docs/controls.md](docs/controls.md)** has every control, i
 | Brake | L2 | Down / S / Space | the lever below the notch |
 | Look around | right stick | drag with the mouse | drag on a free area |
 | Camera back behind the ship | R3 | R | - |
+| Help labels for every control | - | - | ? button |
 | Interact (take aboard, dock, dig, ...) | Cross (hold) | E or Enter (hold) | the button that appears |
 | World map | touchpad press | M | Map button |
-| Logbook (quests and more) | R1 | Q | QUEST button |
+| Logbook (quests, Almanac and more) | R1 | Q | Book button |
 | Pause menu | Options | P or Esc | Pause button |
 | Zoom | D-pad up / down | `=` / `-`, mouse wheel | pinch |
 | Ship lanterns (auto / on / off) | D-pad left | N | pause menu, Display tab |

@@ -45,9 +45,9 @@ export interface HudLayout {
   toast: HudRect
   /** Touch only: the top band between the corner buttons where the toast goes while a menu fills the screen (Q331). */
   topBand: HudRect
-  /** Q525, touch only: the top band's free stretch while the minimap shows (between the minimap and the first button right of it), where a fight's toasts go (the 'map' spot lay over Help / Lamp / Cam). Desktop: the 'map' spot is clear, so this equals `topBand`. */
+  /** Q525, touch only: the top band's free stretch while the minimap shows (between the minimap and the first button right of it), where a fight's toasts go (the 'map' spot lay over the top-right buttons). Desktop: the 'map' spot is clear, so this equals `topBand`. */
   fightBand: HudRect
-  /** The top letterbox bar's free stretch for a toast during a cinematic: desktop the whole width, touch between Pause and SKIP (the only buttons then). */
+  /** The top letterbox bar's free stretch for a toast during a cinematic: desktop the whole width, touch from the left edge to SKIP (Q578: Pause sits right of SKIP, in the corner). */
   cineBand: HudRect
   /** Font sizes (px). */
   size: { clockTime: number; clockPhase: number; speed: number; waypoint: number; scene: number; toast: number; prompt: number; extra: number }

@@ -81,7 +81,7 @@ function holdReloads(): import('vite').Plugin {
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(buildId()), __BUILD_DATE__: JSON.stringify(buildDate()), __VERSION__: JSON.stringify(pkgVersion) },
   base: itch ? './' : undefined,
-  plugins: itch ? [terminatorFade(), almanacPictures(almanacDir)] : [terminatorFade(), fuzzyworld(), restartOnVersion(), holdReloads(), diary(fileURLToPath(new URL('./docs/releases', import.meta.url))), almanacPictures(almanacDir)], // (Q574: the developer diary at releases/; not in the itch build: the game links to the web copy)
+  plugins: itch ? [terminatorFade(), almanacPictures(almanacDir, { review: false })] : [terminatorFade(), fuzzyworld(), restartOnVersion(), holdReloads(), diary(fileURLToPath(new URL('./docs/releases', import.meta.url))), almanacPictures(almanacDir)], // (Q574: the developer diary at releases/; not in the itch build: the game links to the web copy)
   optimizeDeps: { exclude: ['littlejsengine'] }, // (dev: the engine is served as is, so the terminatorFade patch above applies to it too)
   build: { target: 'es2022', assetsInlineLimit: 0, outDir: itch ? 'dist-itch' : 'dist' },
   server: { forwardConsole: { unhandledErrors: true, logLevels: ['error', 'warn', 'info', 'log'] } },

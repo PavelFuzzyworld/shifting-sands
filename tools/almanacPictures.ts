@@ -69,13 +69,13 @@ export function pictureAssets(files: readonly string[], ids: readonly string[] =
   return ids.filter((id) => files.includes(`${id}.jpg`)).map((id) => ({ id, file: `${id}.jpg`, fileName: pictureFileName(id) }))
 }
 
-export interface Manifest { version: string; build: string; baked: string }
+export interface Manifest { version: string; build: string; baked: string; /** When each picture was last baked (a partial bake keeps the older ones' stamps). */ pictures?: Record<string, string> }
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** The review page `almanac-pictures/`: every entry's title and picture (or a note that it is missing), the game version and when it was baked. The pictures are at `../assets/almanac/`. */
 export function renderReview(have: ReadonlySet<string>, m: Manifest | undefined): string {
-  const cards = (Object.keys(STAGING) as AlmanacId[]).map((id) => `<figure><h2>${esc(ALMANAC_TEXT[id].title)} <small>${esc(id)}</small></h2>${have.has(id) ? `<img src="../${pictureFileName(id)}" width="640" height="400" alt="${esc(ALMANAC_TEXT[id].title)}">` : '<p class="miss">No picture baked.</p>'}<figcaption>scene <code>${esc(STAGING[id].scene)}</code></figcaption></figure>`).join('\n')
-  const meta = m ? `Version ${esc(m.version)} (build ${esc(m.build)}), baked ${esc(m.baked)}.` : 'Not baked (run <code>npm run bake:almanac</code>).'
+  const cards = (Object.keys(STAGING) as AlmanacId[]).map((id) => `<figure><h2>${esc(ALMANAC_TEXT[id].title)} <small>${esc(id)}</small></h2>${have.has(id) ? `<img src="../${pictureFileName(id)}" width="640" height="400" alt="${esc(ALMANAC_TEXT[id].title)}">` : '<p class="miss">No picture baked.</p>'}<figcaption>scene <code>${esc(STAGING[id].scene)}</code>${m?.pictures?.[id] ? `, baked ${esc(m.pictures[id]!)}` : ''}</figcaption></figure>`).join('\n')
+  const meta = m ? `Version ${esc(m.version)} (build ${esc(m.build)}), last bake ${esc(m.baked)}.` : 'Not baked (run <code>npm run bake:almanac</code>).'
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shifting Sands Almanac pictures</title><style>
 body{margin:0;background:#1d1a16;color:#eadfc8;font:16px/1.5 system-ui,sans-serif}main{max-width:1400px;margin:0 auto;padding:16px}a{color:#e8b04a}
@@ -90,7 +90,8 @@ ${cards}
 export const readManifest = (dir: string): Manifest | undefined => { try { return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as Manifest } catch { return undefined } }
 
 /** The Vite plugin: emits the baked pictures at assets/almanac/<id>.jpg and the review page almanac-pictures/index.html into the build, and serves both from `dir` in dev. A missing picture is not an error here (the game then shows its text full width; the bake is what fails the build). */
-export function almanacPictures(dir: string): Plugin {
+export function almanacPictures(dir: string, opts: { review?: boolean } = {}): Plugin {
+  const review = opts.review ?? true // (the itch build ships the pictures only, not the review page)
   let base = '/'
   const have = (): string[] => Object.keys(STAGING).filter((id) => existsSync(join(dir, `${id}.jpg`)))
   return {
@@ -99,7 +100,7 @@ export function almanacPictures(dir: string): Plugin {
     generateBundle() {
       const all = pictureAssets(have().map((id) => `${id}.jpg`))
       for (const p of all) this.emitFile({ type: 'asset', fileName: p.fileName, source: readFileSync(join(dir, p.file)) })
-      this.emitFile({ type: 'asset', fileName: 'almanac-pictures/index.html', source: renderReview(new Set(all.map((p) => p.id)), readManifest(dir)) })
+      if (review) this.emitFile({ type: 'asset', fileName: 'almanac-pictures/index.html', source: renderReview(new Set(all.map((p) => p.id)), readManifest(dir)) })
       if (all.length < Object.keys(STAGING).length) this.warn(`shift-almanac-pictures: ${all.length} of ${Object.keys(STAGING).length} pictures baked (npm run bake:almanac)`)
     },
     configureServer(server) {

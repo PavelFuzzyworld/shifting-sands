@@ -63,6 +63,9 @@ const convert = async (png) => {
 }
 const problems = []
 const done = []
+const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+let stamps = {}
+try { stamps = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).pictures ?? {} } catch { /* first bake */ } // (per picture: when it was last baked, so a partial bake does not claim the old ones are new)
 for (const id of ids) {
   const st = STAGING[id], fail = (m) => problems.push(`${id} (${st.scene}): ${m}`)
   if (!sceneByName(st.scene)) { fail(`the scene '${st.scene}' does not exist (src/sim/testScenes.ts)`); continue }
@@ -86,8 +89,8 @@ for (const id of ids) {
     if (errs.length) fail(errs.slice(0, 3).join(' | '))
     const blank = blankReason(px)
     if (blank) fail(blank)
-    writeFileSync(join(out, `${id}.jpg`), jpeg)
-    done.push({ id, title: ALMANAC_TEXT[id].title, jpeg })
+    if (!errs.length && !blank) { writeFileSync(join(out, `${id}.jpg`), jpeg); stamps[id] = stamp } // (review fix: a broken picture never replaces the last good one; it is still on the contact sheet to look at)
+    done.push({ id, title: ALMANAC_TEXT[id].title + (errs.length || blank ? ' (BROKEN, not kept)' : ''), jpeg })
     console.log(id.padEnd(11), st.scene.padEnd(16), `${Math.round(jpeg.length / 1024)} KB`)
   } catch (e) { fail(`the scene failed to stage: ${e.message}`) }
   await page.close()
@@ -97,7 +100,7 @@ const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 let build = 'unknown'
 try { build = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() + (execSync('git status --porcelain', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() ? '-dirty' : '') } catch { /* no git */ }
 const haveAll = all.every((id) => existsSync(join(out, `${id}.jpg`)))
-writeFileSync(join(out, 'manifest.json'), JSON.stringify({ version, build, baked: new Date().toISOString().slice(0, 16).replace('T', ' ') }))
+writeFileSync(join(out, 'manifest.json'), JSON.stringify({ version, build, baked: stamp, pictures: stamps }))
 for (const id of all) if (!done.some((d) => d.id === id) && existsSync(join(out, `${id}.jpg`))) done.push({ id, title: ALMANAC_TEXT[id].title, jpeg: readFileSync(join(out, `${id}.jpg`)), old: true }) // (a partial bake: the sheet shows every picture there is)
 done.sort((a, b) => all.indexOf(a.id) - all.indexOf(b.id))
 if (done.length) {

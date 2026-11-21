@@ -114,7 +114,7 @@ import { extendNewest, messageLines, newMessageLog, noticeShowing, pushMessage, 
 import { ALMANAC_ORDER, almanacLinesFit, almanacPictureLayout, almanacPagePick, almanacPageRects, almanacPages, almanacRows, almanacStatus, almanacTextMetrics, backfill, emptyAlmanac, firstNewInSight, markRead, unlock, type AlmanacId, type AlmanacState } from './sim/almanac.ts'
 import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
 import type { Rect } from './sim/uiKit.ts'
-import { almanacPictureTile } from './ui/almanacPicture.ts'
+import { almanacPictureTile, preloadAlmanacPicture } from './ui/almanacPicture.ts'
 import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
@@ -1486,6 +1486,7 @@ function unlockAlmanac(id: AlmanacId, notice = false): void {
   const n = unlock(almanac, id)
   if (!n) return
   almanac = n
+  preloadAlmanacPicture(id) // (ready by the time its notice opens it)
   saveAlmanacNow()
   if (notice && (!SCENE || SCENE.almanac)) almanacPending.push(id)
 }
@@ -2287,6 +2288,7 @@ function openQuests(): void {
   const q = questWorldNow()
   if (!q || questsOpen) return
   questsOpen = true
+  for (const id of almanac.unlocked) preloadAlmanacPicture(id) // (review fix: the pictures load before an entry opens, so its text does not wrap full width first and re-wrap a moment later)
   bookTab = 0; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined
   questSel = firstQuest(questRowsNow(q).rows)
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg) && almanac.unlocked.includes(almanacNotice.id)) { // Q547: the notice is up: the book opens on its entry (R1, Q and the touch Book button all come here)
@@ -3506,7 +3508,6 @@ async function gameInit(): Promise<void> {
     shipPos: () => ship.pos3D,
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
     setControls: (v: boolean) => { showControls = v },
-    /** Q576, for the Almanac bake (tools/almanacPictures.ts): the finds lying in the sand (kind and place). */
     ghostNow: () => (ghostNow ? { x: ghostNow.x, z: ghostNow.z, alpha: ghostNow.alpha } : null),
     findsNow: () => findList.map((f) => ({ id: f.id, kind: f.kind, x: f.x, z: f.z })),
     /** For screenshots: the minimap's mode and north-up setting, and a wider explored area with every village found (so the routes and the traders show). */
@@ -4534,7 +4535,7 @@ function toastSlot(W: number, H: number, toast: string): MessageSlot {
   if (pause.map) return messageSlot(L, 'map', toast)
   if (talkUp()) return messageSlot(L, 'map', toast) // (Q469: a conversation fills the bottom: toasts go to the top, like on the map)
   if (anyCine()) return messageSlot(L, 'cine', toast, barHeight(H, barsNow()))
-  if (fight?.on && !fight.aim && !pause.paused && !questsOpen) return messageSlot(L, 'fight', toast) // Q497: the fight's HUD block stands at the bottom: a toast goes to the top, like on the map; Q525: on touch the 'map' spot lies over the top buttons (Help / Lamp / Cam), so it goes into the free band between the minimap and the first button (fightBand)
+  if (fight?.on && !fight.aim && !pause.paused && !questsOpen) return messageSlot(L, 'fight', toast) // Q497: the fight's HUD block stands at the bottom: a toast goes to the top, like on the map; Q525: on touch the 'map' spot lies over the top-right buttons, so it goes into the free band between the minimap and the first button (fightBand)
   if (fight?.aim && !pause.paused) { const st = fight.aim.layout.stage, k = battleScale(); return { cx: st.x + st.w / 2, cy: H - 22 * k, maxW: st.w - 16 * k, text: toast, size: (touchWidgets() ? 20 : 28) * k, lines: 1 } } // Q497: the targeting panel covers the left: a toast goes along the bottom of the free stage, never over the parchment
   if (pause.paused) {
     if (touchWidgets() && touchDom) return { cx: W / 2, cy: Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2), maxW: W, text: toast, size: 34, lines: 1 }
@@ -4697,7 +4698,7 @@ function gameRenderPostBody(): void {
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, dockBack: touchDockBack(), avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, dockBack: touchDockBack(), avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), sel: trainDock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
