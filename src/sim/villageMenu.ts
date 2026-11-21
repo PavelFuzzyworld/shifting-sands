@@ -117,7 +117,7 @@ export function villageMenuLayout(w: number, h: number, rows: number, touch: boo
   const s = scale
   const gap = (touch ? 8 : 12) * s
   const sx = touch && safe ? safe.x : 0, sw = touch && safe ? safe.w : w, sy = touch && safe ? safe.y : 0, sb = touch && safe ? safe.y + safe.h : h // (touch: everything sits inside the safe area, the notch's and the rounded corners' insets)
-  let pw = touch ? 0.7 * sw : 520, x = sx + (sw - pw) / 2, ww = 0
+  let pw = touch ? 0.7 * sw : tabs ? Math.max(520, Math.min(720, sw - 24)) : 520, x = sx + (sw - pw) / 2, ww = 0 // (desktop Logbook: up to 720 px wide (Pavel, 2026-11-21: with seven tabs the names were ~10 px at 520; they can be quite a bit larger), never wider than the screen less 12 px a side, never narrower than the other menus)
   if (speaker) {
     if (touch) { ww = Math.max(150 * s, Math.min(210 * s, 0.24 * w)); pw = Math.min(pw, sw - 2 * 12 * s - ww - gap) }
     else if (w >= PORTRAIT_MIN_W * s) ww = 232 * s

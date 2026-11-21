@@ -48,7 +48,7 @@ export function placeText(x: number, z: number): string {
   const half = TUNING.world.size / 2, e = Math.max(0, Math.round(x + half)), n = Math.max(0, Math.round(half - z))
   return `E ${e}  N ${n}`
 }
-export const positionLines = (x: number, z: number, seed: number): [string, string] => [placeText(x, z), `seed ${seed}`]
+export const positionLine = (x: number, z: number): string => placeText(x, z) // (2026-11-21, Pavel: the range and the seed are no longer written on the minimap)
 
 /** What the cached snapshot was drawn for. */
 export interface SnapshotKey { range: number; fog: number; found: number; x: number; z: number; t: number }

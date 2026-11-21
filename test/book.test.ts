@@ -9,14 +9,14 @@ import { JOIN_SPOTS } from '../src/sim/stranded.ts'
 const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'ship', timber: 3, holdCap: 12, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 28, ...o })
 
 describe('tab model', () => {
-  it('six tabs in order: Quests, News, Inventory, Personnel, Purse, Ship; the last four are display-only (Q405: Purse)', () => {
-    expect(BOOK_TABS).toEqual(['quests', 'news', 'inventory', 'personnel', 'purse', 'ship'])
-    expect(BOOK_TABS.map(isInfoTab)).toEqual([false, false, true, true, true, true])
+  it('seven tabs in order: Quests, Log, Almanac, Inventory, Personnel, Purse, Ship; the last four are display-only (Q405: Purse, Q544: Almanac)', () => {
+    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship'])
+    expect(BOOK_TABS.map(isInfoTab)).toEqual([false, false, false, true, true, true, true])
   })
   it('switching wraps both ways', () => {
     expect(stepBookTab(0, 1)).toBe(1)
-    expect(stepBookTab(5, 1)).toBe(0)
-    expect(stepBookTab(0, -1)).toBe(5)
+    expect(stepBookTab(6, 1)).toBe(0)
+    expect(stepBookTab(0, -1)).toBe(6)
     expect(stepBookTab(2, -1)).toBe(1)
   })
   it('the selection after a switch is the first enabled row (Close on an information tab)', () => {
@@ -84,7 +84,7 @@ describe('information tabs', () => {
 })
 
 describe('layout at the four sizes', () => {
-  it('the strip has six equal tabs inside the panel, none overlapping a row, each tappable', () => {
+  it('the strip has seven equal tabs inside the panel, none overlapping a row, each tappable', () => {
     const sizes: [number, number, boolean, number][] = [[1280, 720, false, 0], [800, 330, true, 0], [667, 375, true, 47], [844, 390, true, 47]]
     for (const [w, h, touch, ins] of sizes) {
       const t = touch ? touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }, 1) : undefined, safe = t ? menuSafe(t) : undefined
@@ -96,7 +96,7 @@ describe('layout at the four sizes', () => {
         expect(strip.y).toBeGreaterThanOrEqual(lay.y)
         expect(strip.y + strip.h, `${w}x${h}`).toBeLessThanOrEqual(lay.status.y + 0.5) // (above the status line / block)
         const rects = bookTabRects(strip)
-        expect(rects.length).toBe(6)
+        expect(rects.length).toBe(7)
         rects.forEach((r, i) => { expect(bookTabAt(strip, r.x + r.w / 2, r.y + r.h / 2), `${w}x${h} tab ${i}`).toBe(i); expect(r.h).toBeGreaterThanOrEqual(30) })
         expect(bookTabAt(strip, strip.x - 3, strip.y + 5)).toBe(-1)
         for (const r of menuRowRects(lay, rows)) expect(r.y, `${w}x${h}`).toBeGreaterThanOrEqual(strip.y + strip.h)

@@ -20,6 +20,7 @@ import { decodeWaypoint, encodeWaypoint, waypointKey, type Waypoint } from './si
 import { TUNING } from './sim/tuning.ts'
 import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './sim/logos.ts'
 import { decodeStory, encodeStory, storyKey, type StoryFlags } from './sim/story.ts'
+import { almanacKey, decodeAlmanac, encodeAlmanac, type AlmanacState } from './sim/almanac.ts'
 import { decodeVessel, encodeVessel, vesselKey, type SavedVessel, type Vessel } from './sim/vessel.ts'
 import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
@@ -137,14 +138,6 @@ export function hasSavedWorld(seed: number, limit: number): boolean {
   return loadRun(seed, limit) !== undefined
 }
 
-/** Q373: this tab already got past the main menu (sessionStorage: it survives a reload of the tab, not a closed tab), so a reload mid-play goes straight back to play. Never throws. */
-export const TITLE_SEEN_KEY = 'shifting-sands:title-seen:v1'
-export function titleSeenInTab(): boolean {
-  try { return sessionStorage.getItem(TITLE_SEEN_KEY) === '1' } catch { return false }
-}
-export function markTitleSeen(): void {
-  try { sessionStorage.setItem(TITLE_SEEN_KEY, '1') } catch { /* no storage: the menu shows again after a reload */ }
-}
 
 /** The player's ship and the day clock from the last session in this world seed (free sailing only), or undefined. `limit` is the world's half size. */
 export function loadRun(seed: number, limit: number): RunState | undefined {
@@ -594,6 +587,32 @@ export function saveStory(seed: number, s: StoryFlags): boolean {
 export function clearStory(seed: number): boolean {
   try {
     localStorage.removeItem(storyKey(seed))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Q544: the Almanac's entries of a world seed (src/sim/almanac.ts), or undefined when none was saved. */
+export function loadAlmanac(seed: number): AlmanacState | undefined {
+  try {
+    return decodeAlmanac(localStorage.getItem(almanacKey(seed)))
+  } catch {
+    return undefined
+  }
+}
+export function saveAlmanac(seed: number, s: AlmanacState): boolean {
+  try {
+    localStorage.setItem(almanacKey(seed), encodeAlmanac(s))
+    return true
+  } catch {
+    return false
+  }
+}
+/** Forgets the Almanac of a world seed (Reset everything / New game). */
+export function clearAlmanac(seed: number): boolean {
+  try {
+    localStorage.removeItem(almanacKey(seed))
     return true
   } catch {
     return false

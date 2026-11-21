@@ -23,9 +23,9 @@ import { hudLayout } from '../sim/hudLayout.ts'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'dockBack'
-/** The top-right buttons, rightmost first. */
-export const TOP_ROW: readonly ButtonId[] = ['map', 'quests', 'resetCamera', 'lanterns', 'help']
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'dockBack'
+/** The top-right buttons, rightmost first: Pause in the corner (2026-11-21), then Map, Book, ?; the last slot belongs to the village screen's Back button ('dockBack', drawn only while docked; the play row leaves it empty). */
+export const TOP_ROW: readonly ButtonId[] = ['pause', 'map', 'quests', 'help', 'dockBack']
 
 /** Sizes in CSS pixels. */
 export const TOUCH = { tapSlop: 14, button: 56, margin: 12, leverW: 70, leverH: 220, notch: 0.78, steerRadius: 60, steerDead: 0.08, steerZone: 0.4, steerTop: 0.25, minTarget: 44, minimap: 140 } as const
@@ -52,7 +52,7 @@ export interface TouchLayout {
   interact: Rect
   /** The AIM button (Ctl 'aim', Q497): one button size left of the ABOARD button; only while a pirate is in reach (TouchState.aimOn). Not in `buttons`. */
   aim: Rect
-  /** Pause, and the top-right row (map, quests, resetCamera, lanterns, help; mapClose = map's place). */
+  /** Pause, and the top-right row (pause in the corner, map, quests, help, dockBack; mapClose = pause's place on the map screen). */
   buttons: Record<Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip'>, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
@@ -92,16 +92,14 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const aim: Rect = { x: interact.x - B - 6 * scale, y: interact.y, w: B, h: B }
   const btn = {} as TouchLayout['buttons']
   TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'waypoint' && id !== 'legend' && id !== 'minimap' && id !== 'interact' && id !== 'aim' && id !== 'skip') btn[id] = rects[i]! })
-  btn.pause = { x: safe.x + M, y: safe.y + M, w: B, h: B }
-  // The minimap (Q328: top left): beside Pause, left of the centre of the screen (x 0.3 of the safe width; side 140, at most 36 % of the safe height); if that leaves under 76 CSS px (a narrow screen) it goes under Pause (below the wrapped rows when they wrapped) instead.
+  // The minimap (Q328: top left; since 2026-11-21 the corner is its alone): left of the centre of the screen (x 0.3 of the safe width; side 140, at most 36 % of the safe height).
   const colRight = safe.x + 0.3 * safe.w
-  let mx = btn.pause.x + B + M, my = safe.y + M, D = Math.min(TOUCH.minimap * scale, 0.36 * safe.h, colRight - M - mx)
-  if (D < 76 * scale) { mx = safe.x + M; my = (rows === 1 ? btn.pause.y + B : lowest) + M; D = Math.min(120 * scale, 0.3 * safe.h, colRight - M - mx) } // (too narrow beside Pause: under Pause in the same column, or below the wrapped rows)
+  const mx = safe.x + M, my = safe.y + M, D = Math.max(60 * scale, Math.min(TOUCH.minimap * scale, 0.36 * safe.h, colRight - M - mx)) // (2026-11-21: Pause moved to the top right, the minimap has the top left corner to itself)
   return {
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
     lever, notchY: lever.y + lever.h * TOUCH.notch,
-    pause: btn.pause, map: btn.map, mapClose: btn.map, waypoint: { x: btn.map.x - B - 8 * scale, y: btn.map.y, w: B, h: B }, legend: { x: btn.map.x - 2 * (B + 8 * scale), y: btn.map.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, aim, buttons: btn, rows, buttonSize: size,
+    pause: btn.pause, map: btn.map, mapClose: btn.pause, waypoint: { x: btn.pause.x - B - 8 * scale, y: btn.pause.y, w: B, h: B }, legend: { x: btn.pause.x - 2 * (B + 8 * scale), y: btn.pause.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, aim, buttons: btn, rows, buttonSize: size,
   }
 }
 
@@ -164,15 +162,15 @@ export interface TouchState {
 export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, skipOn: true, dockBackOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', dockBack: 'mapClose' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', dockBack: 'mapClose' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
-  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ...(s.dockBackOn ? [['dockBack', l.buttons.resetCamera] as [ButtonId, Rect]] : []), ['help', l.buttons.help]] // (2026-11-20: the dial has no Back / Set sail choice: this button is Circle (it sends the map's close, which the dock reads as Circle))
+  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ...(s.dockBackOn ? [['dockBack', l.buttons.dockBack] as [ButtonId, Rect]] : []), ['help', l.buttons.help]] // (2026-11-20: the dial has no Back / Set sail choice: this button is Circle (it sends the map's close, which the dock reads as Circle))
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
   if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint], ['legend', l.legend]]
-  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip'>]] as [ButtonId, Rect])
+  const out = TOP_ROW.filter((id) => id !== 'dockBack').map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip'>]] as [ButtonId, Rect])
   if (s.minimapOn) out.push(['minimap', l.minimap])
   if (s.interactOn) out.push(['interact', l.interact])
   if (s.aimOn) out.push(['aim', l.aim])

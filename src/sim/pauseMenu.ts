@@ -13,21 +13,23 @@ export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'channel' | 'reset' | 'reload'
+export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'diary' | 'channel' | 'reset' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
 export const MENU_TABS: readonly MenuTab[] = ['game', 'sound', 'controls', 'display', 'about']
 /** The About tab (Pavel, 2026-11-16: "should we add an 'about' frame and just list all the info there?"): a Page row (arrows turn the pages of src/content/about.ts ABOUT_PAGES, `ABOUT_PAGE_COUNT` of them, pinned by a test) and a Source code row (opens the link), with the page's text drawn under them in ABOUT_TEXT_SLOTS more row heights. D-pad up / down move between the two rows, left / right (or Cross) turn the page. Chosen over scrolling because every device can turn a page (arrows), but a touch screen has no drag in the menu. */
-export const ABOUT_PAGE_COUNT = 4
-export const ABOUT_TEXT_SLOTS = 4
+export const ABOUT_PAGE_COUNT = 5 // (Q574: the music credit is two pages)
+export const ABOUT_TEXT_SLOTS = 3 // (Q574: 4 before the What's new row: three rows + 3 slots keep the longest tab at 6 rows, so the phone menu stays one column)
+/** The About tab's rows (Page, What's new, Source code): the page text goes under (or beside) the last of them. */
+export const ABOUT_ROWS = 3
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
   game: ['resume', 'worldMap', 'exit', 'scene', 'reload', 'channel', 'reset'], // reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
   sound: ['allSound', 'sound', 'musicOn', 'music'], // (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
-  about: ['aboutPage', 'source'],
+  about: ['aboutPage', 'diary', 'source'], // (Q574: What's new = this version's developer-diary page)
 }
 /** (No panel on touch: no Controls shown / Controller shown rows there; no World map row either: touch has its Map button, and a 7th row would push the phone menu to two columns.) */
 const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game: TAB_ROWS.game.filter((r) => r !== 'worldMap' && r !== 'reload'), controls: ['strength', 'invert', 'tilt'], display: [...TAB_ROWS.display, 'fullscreen'] }
@@ -144,6 +146,8 @@ export interface MenuResult {
   report: boolean
   /** Open the source code link (the About tab's Source code row). */
   source: boolean
+  /** Open this version's developer-diary page (the About tab's What's new row, Q574). */
+  diary: boolean
   /** Switch to the other copy of the game (the Version row, confirmed; Q371). */
   channel: boolean
   /** Q490 (dev only): Reload page was chosen: the page reloads to pick up the code changed since it loaded. */
@@ -156,7 +160,7 @@ export interface MenuResult {
 
 /** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, channel: false, reload: false, exit: false, map: false }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false }
   const n = items.length
   if (i.pickTab !== undefined || (i.tab !== undefined && i.tab !== 0 && i.pick === undefined && !i.back)) { // a tab switch: the new tab opens with its first row selected, a pending confirm is dropped
     const to = i.pickTab !== undefined ? i.pickTab : (m.tab + i.tab! + MENU_TABS.length) % MENU_TABS.length
@@ -225,6 +229,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'perfReport': if (i.select) r.report = true; break
     case 'aboutPage': m.page = (m.page + (i.select ? 1 : i.adjust) + ABOUT_PAGE_COUNT) % ABOUT_PAGE_COUNT; break
     case 'source': if (i.select) r.source = true; break
+    case 'diary': if (i.select) r.diary = true; break
     case 'scene': r.scene = i.select ? 1 : i.adjust; break
     default: if (isTrackItem(item)) { const stem = trackStem(item); r.settings.musicOff = s.musicOff.includes(stem) ? s.musicOff.filter((t) => t !== stem) : [...s.musicOff, stem] } // a piece's check box
   }
@@ -324,12 +329,13 @@ export function menuTabRect(l: MenuLayout, w: number, i: number, touch: boolean,
   const end = touch ? 0 : stripGlyphW(l), x0 = w / 2 - blockWidth(l) / 2 + end, tw = (blockWidth(l) - 2 * end) / n
   return { x: x0 + i * tw, y: l.stripY - l.stripH / 2, w: tw, h: l.stripH }
 }
-/** Where the About tab's page text goes (canvas px): one column = under the two rows, the full column width down to the bottom of the rows; two or three columns (a short touch screen) = right of the first column (which holds the two rows), across the other columns, as tall as the rows. Never overlaps a row. */
+/** Where the About tab's page text goes (canvas px): one column = under the three rows (Page, What's new, Source code), the full column width down to the bottom of the rows; two or three columns (a short touch screen) = right of the first column (which holds the two rows), across the other columns, as tall as the rows. Never overlaps a row. */
 export function aboutTextRect(l: MenuLayout, w: number): { x: number; y: number; w: number; h: number } {
-  const r0 = menuRow(l, w, 0), r1 = menuRow(l, w, 1), bw = blockWidth(l), bottom = menuBounds(l).bottom
-  if (l.cols === 1) { const y = r1.cy + l.rowH / 2; return { x: r0.cx - l.colW / 2, y, w: l.colW, h: bottom - y } }
-  const x = w / 2 - bw / 2 + l.colW + l.gap, y = r0.cy - l.rowH / 2
-  return { x, y, w: bw - l.colW - l.gap, h: bottom - y }
+  const r0 = menuRow(l, w, 0), rl = menuRow(l, w, ABOUT_ROWS - 1), bw = blockWidth(l), bottom = menuBounds(l).bottom
+  const used = Math.ceil(ABOUT_ROWS / menuRowsPerCol(l)) // (columns the rows take: a very short screen may need two)
+  if (l.cols === 1 || used >= l.cols) { const y = rl.cy + l.rowH / 2; return { x: r0.cx - l.colW / 2, y, w: l.cols === 1 ? l.colW : bw, h: bottom - y } }
+  const x = w / 2 - bw / 2 + used * (l.colW + l.gap), y = r0.cy - l.rowH / 2
+  return { x, y, w: bw - used * (l.colW + l.gap), h: bottom - y }
 }
 /** Vertical extent of the strip and the rows (for the backdrop and for placing the toast). */
 export function menuBounds(l: MenuLayout): { top: number; bottom: number } {

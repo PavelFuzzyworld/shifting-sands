@@ -8,10 +8,10 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
   })
   it('round-trips', () => {
-    const s = { rumbleStrength: 40, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('the cannons\' ammunition (Pavel 2026-11-20): chain survives a round trip; old data and junk give round', () => {
@@ -93,7 +93,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleStrength: 30, invertY: false, showControls: false, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 30, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -144,10 +144,12 @@ describe('pause menu', () => {
     for (let i = 0; i < 10; i++) v = stepMenu(at('strength'), { ...none, adjust: -1 }, { ...S, rumbleStrength: v }).settings.rumbleStrength
     expect(v).toBe(0) // ten left presses reach 0 % = Off
   })
-  it('invert look toggles; there is no Controls panel row any more (Pavel, 2026-11-16: the Controls tab always shows the panel), the old showControls setting still loads', () => {
+  it('invert look toggles; there is no Controls panel row any more (Pavel, 2026-11-16: the Controls tab always shows the panel), the touch help is off by default and an old showControls save is ignored', () => {
     expect(stepMenu(at('invert'), { ...none, select: true }, S).settings.invertY).toBe(false)
     expect(MENU_ITEMS).not.toContain('controls' as never)
-    expect(decodeSettings('{"showControls":false}').showControls).toBe(false)
+    expect(DEFAULT_SETTINGS.touchHelp).toBe(false)
+    expect(decodeSettings('{"showControls":true}').touchHelp).toBe(false) // (old saves with the help on start clean)
+    expect(decodeSettings('{"touchHelp":true}').touchHelp).toBe(true)
   })
   it('Q362 Controls tab: the Controller shown row steps Connected -> PlayStation -> Xbox -> Nintendo -> Keyboard (wrapping, Cross = next), changes no setting; only the panel follows it', () => {
     const m = newMenu(); m.tab = 2; m.sel = 3

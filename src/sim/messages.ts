@@ -82,3 +82,6 @@ export function messageLines(log: MessageLog): MessageLine[] {
 }
 /** Kept for the callers: stepMessages already drops what has left. */
 export const trimMessages = (log: MessageLog): MessageLog => log
+
+/** Q547: is message `id` still showing in full or fading (in the list, not pushed out, not yet gone)? The Almanac notice opens its entry only while it shows. */
+export const noticeShowing = (log: MessageLog, id: number): boolean => log.list.some((m) => m.id === id && m.out === undefined && m.age < m.hold + MESSAGES.fade)

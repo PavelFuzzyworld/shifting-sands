@@ -47,15 +47,20 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
     expect(MENU_TABS[MENU_TABS.length - 1]).toBe('about')
     for (const touch of [false, true]) {
       const about = menuItems(touch, false, MENU_TABS.indexOf('about'))
-      expect(about).toEqual(['aboutPage', 'source'])
+      expect(about).toEqual(['aboutPage', 'diary', 'source'])
       for (const t of [0, 1, 2, 3]) expect(menuItems(touch, true, t) as readonly string[]).not.toContain('about')
-      const m = newMenu(); m.tab = 4; m.sel = 1
+      const m = newMenu(); m.tab = 4; m.sel = 2
       const r = stepMenu(m, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, about)
       expect(r.source).toBe(true)
+      expect(r.diary).toBe(false)
+      const d = newMenu(); d.tab = 4; d.sel = 1 // Q574: What's new
+      const rd = stepMenu(d, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, about)
+      expect(rd.diary).toBe(true); expect(rd.source).toBe(false)
+      expect(stepMenu(d, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS, about).diary).toBe(false)
       expect(menuSound({ sel: 1, confirming: false }, { sel: 1, confirming: false }, DEFAULT_SETTINGS, r, { back: false, select: true })).toBe('select')
       expect(stepMenu(m, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS, about).source).toBe(false)
     }
-    expect(rowKind('source')).toBe('action'); expect(rowKind('aboutPage')).toBe('picker')
+    expect(rowKind('source')).toBe('action'); expect(rowKind('diary')).toBe('action'); expect(rowKind('aboutPage')).toBe('picker')
   })
   it('the Page row turns the pages with left / right / Cross (wrapping), arrows only on a tap; ABOUT_PAGES has ABOUT_PAGE_COUNT pages that each fit a few lines', () => {
     expect(ABOUT_PAGES).toHaveLength(ABOUT_PAGE_COUNT)
@@ -68,8 +73,8 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
     expect(VALUE_ROWS.has('aboutPage')).toBe(true)
     for (const p of ABOUT_PAGES) { expect(p.title).not.toBe(''); expect(p.lines.length).toBeLessThanOrEqual(3); expect(p.lines.join(' ').length).toBeLessThan(480) }
   })
-  it('the text slots fit: the layout leaves ABOUT_TEXT_SLOTS rows under the two About rows on every device', () => {
-    for (const touch of [false, true]) expect(maxTabRows(touch)).toBeGreaterThanOrEqual(2 + ABOUT_TEXT_SLOTS)
+  it('the text slots fit: the layout leaves ABOUT_TEXT_SLOTS rows under the three About rows on every device', () => {
+    for (const touch of [false, true]) expect(maxTabRows(touch)).toBeGreaterThanOrEqual(3 + ABOUT_TEXT_SLOTS) // (Q574: Page, What's new, Source code)
   })
   it('the version line names the version, the build and its date; the source link is the public code browser', () => {
     expect(fillAbout(ABOUT_TEXT.version, { version: '0.0.1', build: 'd2b58ce', date: '2026-11-15' })).toBe('Version 0.0.1, build d2b58ce (2026-11-15)')

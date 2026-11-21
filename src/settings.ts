@@ -13,8 +13,8 @@ export interface Settings {
   rumbleStrength: number
   /** Vertical look inverted (TUNING.camera.invertY). */
   invertY: boolean
-  /** The controls panel is shown while sailing (it always shows while paused). */
-  showControls: boolean
+  /** Touch: the "?" help labels over the play screen are on. Off by default (2026-11-21: the phone view was cluttered); replaces the old `showControls` (an old save's value is ignored, so everyone starts clean once). */
+  touchHelp: boolean
   /** The ship's lanterns: auto (lit at night), on, off. Added later than the rest: old saved data has none and gets 'auto'. */
   shipLanterns: LanternMode
   /** Touch: steer by tilting the phone (Q251 stage 2); off by default. */
@@ -47,7 +47,7 @@ export interface Settings {
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, showControls: true, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -84,7 +84,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if ('rumbleStrength' in r) out.rumbleStrength = clampStrength(r.rumbleStrength)
   if (r.rumbleOn === false) out.rumbleStrength = 0 // the old on / off switch was off: the strength row now says so
   if (typeof r.invertY === 'boolean') out.invertY = r.invertY
-  if (typeof r.showControls === 'boolean') out.showControls = r.showControls
+  if (typeof r.touchHelp === 'boolean') out.touchHelp = r.touchHelp // (the old `showControls` is ignored on purpose)
   if (typeof r.tiltSteering === 'boolean') out.tiltSteering = r.tiltSteering
   if (typeof r.minimapNorthUp === 'boolean') out.minimapNorthUp = r.minimapNorthUp
   if (typeof r.allSound === 'boolean') out.allSound = r.allSound

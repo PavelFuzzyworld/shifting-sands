@@ -38,7 +38,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)', works: true },
   { slot: 'lstick', label: 'Steer', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
-  { slot: 'r1', label: 'Logbook: quests, log, inventory, crew, ship', works: true },
+  { slot: 'r1', label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
@@ -47,12 +47,12 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'rstick', label: 'Look around (R3: reset camera)', works: true },
 ]
 
-/** While the Quests menu (the ship's book, Q384: tabs Quests, News, Inventory, Personnel, Ship) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
+/** While the Quests menu (the ship's book, Q384: tabs Quests, Log, Almanac, Inventory, Personnel, Purse, Ship) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Logbook: select (up / down), previous / next tab (left / right)', works: true },
-  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: turn its pages; Inventory: toss one load of lumber, it asks first: Cross again)', works: true },
-  east: { slot: 'east', label: 'Logbook: close (first cancels a toss question)', works: true },
-  r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Inventory, Personnel, Ship)', works: true },
+  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: turn its pages; Almanac: open an entry / More; Inventory: toss one load of lumber, it asks first: Cross again)', works: true },
+  east: { slot: 'east', label: 'Logbook: close (an open Almanac entry: back to the list; a toss question: cancels it)', works: true },
+  r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Almanac, Inventory, Personnel, Purse, Ship)', works: true },
   options: { slot: 'options', label: 'Logbook: close and open the pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Logbook open: steering is off', works: true },
   rstick: { slot: 'rstick', label: 'Logbook open: camera is off', works: true },
@@ -170,7 +170,7 @@ export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
   { keys: 'Left / Right / Tab', label: 'tab' },
   { keys: 'Enter', label: 'choose (toss: twice)' },
-  { keys: 'Q / Esc', label: 'close / cancel toss' },
+  { keys: 'Q / Esc', label: 'close / back / cancel toss' },
 ]
 /** The ship's book's key footer (Q384: it also names the tab keys). */
 export const questsFooter = (): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
@@ -270,7 +270,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_q'], label: 'Logbook: quests, log, inventory, crew, ship', works: true },
+  { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train / shout', works: true },
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
@@ -294,7 +294,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
-export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'aim'
+export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim'
 /** The touch route of every game action (Q251; every `Actions` field has a row, a test pins that) plus the touch-only settings (tilt, fullscreen). `short` = the callout text. */
 export interface TouchControl { action: keyof Actions | 'tilt' | 'fullscreen'; gesture: string; label: string; short: string; target?: TouchTarget; works: boolean }
 export const TOUCH_CONTROLS: readonly TouchControl[] = [
@@ -303,14 +303,14 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
   { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings in five tabs (Game, Sound, Controls, Display, About; the controller picture is the Controls tab on a desktop, touch has the ? callouts instead: tap a tab on the strip at the top; then tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
-  { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, inventory, personnel, ship; the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
-  { action: 'quests', gesture: 'tap a tab or a row of the Logbook', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on Inventory tap the lumber row to toss one load (tap again to confirm, tap a greyed row to cancel); Close closes it', short: '', works: true },
+  { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, almanac (what you have come across), inventory, personnel, purse, ship; the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
+  { action: 'quests', gesture: 'tap a tab or a row of the Logbook', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on the Almanac tap an entry to read it (More turns its pages, Back returns); on Inventory tap the lumber row to toss one load (tap again to confirm, tap a greyed row to cancel); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'tap a row of the main menu (shown when the game starts)', label: 'Main menu: tap a row = select + choose (New game for a returning player: tap twice; tap another row to cancel)', short: '', works: true },
   { action: 'battle', gesture: 'tap a part\'s label or an entry of the strip, press and HOLD an entry; X closes; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap an entry (Cannons, Brace, Patch, Hail, Yield) to choose it, tap an arrow on the Cannons row to switch round shot / chain shot (round and round), and press and HOLD an entry until the ring on its row is full to do it (Yield asks first); X closes and the world resumes (buttons at least 44 px); after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment', short: 'Aim', target: 'aim', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
-  { action: 'resetCamera', gesture: 'Reset button, top right row', label: 'Reset camera behind the ship', short: 'Camera', target: 'resetCamera', works: true },
-  { action: 'cycleLanterns', gesture: 'Lanterns button, top right row', label: 'Ship lanterns auto / on / off (the button shows the mode)', short: 'Lanterns', target: 'lanterns', works: true },
+  { action: 'resetCamera', gesture: 'no button on touch (pad R3, key R)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },
+  { action: 'cycleLanterns', gesture: 'Pause menu, Display tab, Ship lanterns row', label: 'Ship lanterns auto / on / off (the pause menu\'s Display tab; there is no button on the play screen)', short: '', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
   { action: 'interact', gesture: 'Aboard / Home / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or salvage a sunk pirate ship\'s wreck for lumber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },
   { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Shout button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },

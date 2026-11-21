@@ -46,9 +46,9 @@ describe('touch layout', () => {
       expect(mm.w, 'square').toBeCloseTo(mm.h, 9)
       expect(mm.w / dpr, 'minimap size').toBeGreaterThanOrEqual(TOUCH.minTarget)
       for (const [n, r] of [...list, ['clock', hud.clock], ['speed', hud.speed]] as [string, Rect][]) expect(overlap(mm, r), `minimap / ${n}`).toBe(false)
-      if (w >= 800) { expect(mm.x, 'beside Pause').toBeGreaterThanOrEqual(l.pause.x + l.pause.w); expect(mm.y).toBeCloseTo(l.safe.y + 12 * dpr, 9) }
+      if (w >= 800) { expect(mm.x, 'top left corner (Pause is top right now)').toBeCloseTo(l.safe.x + 12 * dpr, 9); expect(mm.x + mm.w, 'clear of Pause').toBeLessThan(l.pause.x); expect(mm.y).toBeCloseTo(l.safe.y + 12 * dpr, 9) }
       if (w >= 800) expect(mm.x + mm.w, 'Q328: top left, left of the centre of the screen').toBeLessThanOrEqual(l.safe.x + 0.3 * l.safe.w + 1e-9)
-      expect(Object.keys(l.buttons).length).toBe(TOP_ROW.length + 1)
+      expect(Object.keys(l.buttons).length).toBe(TOP_ROW.length)
       if (w >= 800) expect(l.rows, 'one row on a wide screen').toBe(1)
       expect(l.lever.h / dpr, 'lever stays usable').toBeGreaterThanOrEqual(120)
       expect(l.notchY).toBeGreaterThan(l.lever.y)
@@ -108,9 +108,9 @@ describe('touch ABOARD button (Q274 slice 3)', () => {
 })
 
 describe('touch minimap', () => {
-  it('at 800x330 it is about x 80-199, y 12-131 (beside Pause, left of the clock)', () => {
+  it('at 800x330 it is about x 12-131, y 12-131 (the top left corner; Pause is top right)', () => {
     const l = touchLayout(800, 330, NONE, 1)
-    expect(l.minimap.x).toBeCloseTo(80, 6); expect(l.minimap.y).toBeCloseTo(12, 6); expect(l.minimap.w).toBeCloseTo(118.8, 6)
+    expect(l.minimap.x).toBeCloseTo(12, 6); expect(l.minimap.y).toBeCloseTo(12, 6); expect(l.minimap.w).toBeCloseTo(118.8, 6)
   })
   it('a finger landing on it is a tap (a minimap press when it lifts there), never the steer stick or the camera', () => {
     const L = touchLayout(800, 330, NONE, 1), s = newTouch(), m = L.minimap, x = m.x + m.w / 2, y = m.y + m.h - 5
@@ -424,12 +424,12 @@ describe('pause menu taps', () => {
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
     expect(p.y + p.h).toBeLessThanOrEqual(720) // (inside the screen)
-    expect(menuItems(false)).toHaveLength(22) // the flat list: every row of every tab (Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on)
-    expect(menuItems(false, true)).toHaveLength(23) // with the report row
+    expect(menuItems(false)).toHaveLength(23) // the flat list: every row of every tab (Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on)
+    expect(menuItems(false, true)).toHaveLength(24) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([7, 4, 4, 5, 2])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([7, 4, 4, 5, 3])
     expect(menuItems(false, false, 0, false, false)).not.toContain('reload'); expect(menuItems(true, false, 0)).not.toContain('reload') // (Q490: published builds and touch have no Reload page row)
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([5, 4, 3, 6, 2])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([5, 4, 3, 6, 3])
     expect(maxTabRows(false)).toBe(7); expect(maxTabRows(true)).toBe(6) // (desktop: the Game tab with World map + Send report; touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
@@ -470,8 +470,8 @@ describe('pause menu taps', () => {
     pointerUp(s, 3, 100, 100, L)
     expect(consumeTouch(s).menuTap).toBeNull()
   })
-  it('2026-11-20: the village screen\'s round Back / Sail / Done button (the resetCamera slot) sends mapClose (the dock reads it as Circle), only while dockBackOn', () => {
-    const s = newTouch(), r = L.buttons.resetCamera, cx = r.x + r.w / 2, cy = r.y + r.h / 2
+  it('2026-11-20: the village screen\'s round Back / Sail / Done button (the slot left of ?) sends mapClose (the dock reads it as Circle), only while dockBackOn', () => {
+    const s = newTouch(), r = L.buttons.dockBack, cx = r.x + r.w / 2, cy = r.y + r.h / 2
     setTouchMode(s, 'dock')
     pointerDown(s, 1, cx, cy, L); pointerUp(s, 1, cx, cy, L)
     expect(consumeTouch(s).pressed).not.toContain('mapClose') // (off: the train menu, a landing)
@@ -564,7 +564,7 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
   })
   it('the new buttons give their controls', () => {
     const l = touchLayout(800, 330, NONE, 1), s = newTouch()
-    const want: [keyof typeof l.buttons, string][] = [['resetCamera', 'resetCamera'], ['lanterns', 'lanterns'], ['help', 'controls'], ['map', 'map']]
+    const want: [keyof typeof l.buttons, string][] = [['quests', 'quests'], ['help', 'controls'], ['map', 'map']]
     want.forEach(([b, ctl], i) => {
       const r = l.buttons[b]
       pointerDown(s, i, r.x + 3, r.y + 3, l)
@@ -700,9 +700,9 @@ describe('About tab text box (Q362 review)', () => {
     expect(l.cols).toBe(cols)
     expect(box.x).toBeGreaterThanOrEqual(p.x); expect(box.x + box.w).toBeLessThanOrEqual(p.x + p.w + 1e-6)
     expect(box.y).toBeGreaterThanOrEqual(p.y); expect(box.y + box.h).toBeLessThanOrEqual(p.y + p.h + 1e-6); expect(box.y + box.h).toBeLessThanOrEqual(H)
-    for (const i of [0, 1]) { const r = menuRow(l, W, i); expect(ov(box, { x: r.cx - r.w / 2, y: r.cy - r.h / 2, w: r.w, h: r.h }), `row ${i}`).toBe(false) }
+    for (const i of [0, 1, 2]) { const r = menuRow(l, W, i); expect(ov(box, { x: r.cx - r.w / 2, y: r.cy - r.h / 2, w: r.w, h: r.h }), `row ${i}`).toBe(false) }
     expect(box.h).toBeGreaterThanOrEqual((cols === 1 ? 2.9 : 1.9) * l.rowH) // ~7 lines in one column; the wide box of 2-3 columns is shorter and the text shrinks to it
-    expect(box.w).toBeGreaterThanOrEqual(touch ? 300 : 500)
+    expect(box.w).toBeGreaterThanOrEqual(touch ? (cols === 3 ? 200 : 300) : 500) // (Q574: with three About rows the 3-column phone layout's rows fill two columns, so the text gets the third)
   })
 })
 
@@ -736,7 +736,7 @@ describe('auto-dock touch routes (Q302)', () => {
     pointerDown(s, 1, l.buttons.map.x + 3, l.buttons.map.y + 3, l); pointerUp(s, 1, l.buttons.map.x + 3, l.buttons.map.y + 3, l)
     pointerDown(s, 2, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l); pointerUp(s, 2, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l)
     expect(consumeTouch(s).pressed).toEqual(['skip', 'pause'])
-    pointerDown(s, 3, l.buttons.lanterns.x + 3, l.buttons.lanterns.y + 3, l); pointerDown(s, 4, 100, 200, l); pointerDown(s, 5, l.interact.x + 3, l.interact.y + 3, l)
+    pointerDown(s, 3, l.buttons.quests.x + 3, l.buttons.quests.y + 3, l); pointerDown(s, 4, 100, 200, l); pointerDown(s, 5, l.interact.x + 3, l.interact.y + 3, l)
     expect(s.fingers.size).toBe(0)
   })
   it('dock mode: Pause, Map and Help are buttons, any other finger is a menu tap', () => {

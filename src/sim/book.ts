@@ -1,6 +1,6 @@
 // The ship's book (Q384, Pavel 2026-11-17: "the quest menu needs to be expanded just like the main menu. we need an inventory section, and a personnel section, and ship info,
-// and maybe news. information that the player has available to them on the ship."): the Quests menu as five tabs: Quests (src/sim/quests.ts), News (the event log, src/sim/eventLog.ts),
-// Inventory, Personnel and Ship (this file: display-only rows). Pure: no engine, no DOM; src/main.ts gathers `BookInfo`, src/ui/villageMenu.ts draws the strip, the rows are the hub menu's.
+// and maybe news. information that the player has available to them on the ship."): the Quests menu as tabs: Quests (src/sim/quests.ts), Log (the event log, src/sim/eventLog.ts), Almanac (Q544, src/sim/almanac.ts),
+// Inventory, Personnel, Purse and Ship (this file: display-only rows). Pure: no engine, no DOM; src/main.ts gathers `BookInfo`, src/ui/villageMenu.ts draws the strip, the rows are the hub menu's.
 // Only what exists is listed (Pavel: "go ahead with the tab framework with what exists, maybe disable/skip the missing parts for now"): the hull's health (Q376 slice 2) is a row of the Ship tab.
 import { BOOK_TAB_NAMES, CAPTAIN_ROLE, CREW_ROLES, DINGHY_ROLE, bookText, type BookTab } from '../content/book.ts'
 import { COLOUR_NAMES, ICON_NAMES } from '../content/logo.ts'
@@ -12,7 +12,7 @@ import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
 import { holdSize, holdUsed } from './hold.ts'
 
 export type { BookTab }
-export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'inventory', 'personnel', 'purse', 'ship']
+export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship']
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
 export const stepBookTab = (i: number, dir: number): number => (((i + dir) % BOOK_TABS.length) + BOOK_TABS.length) % BOOK_TABS.length

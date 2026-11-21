@@ -80,15 +80,11 @@ export interface TitleGate {
   forced: boolean
   /** `?notitle` skips it. */
   skipped: boolean
-  /** This tab already got past the menu (sessionStorage): a reload mid-play goes straight back to play. */
-  seenInTab: boolean
-  /** The session UI record put the pause menu or the map back (src/sim/uiRestore.ts): that reload resumes where it was. */
-  restored: boolean
 }
 export function showTitle(g: TitleGate): boolean {
   if (g.scene || g.skipped) return false
   if (g.forced) return true
-  return !g.webdriver && !g.seenInTab && !g.restored
+  return !g.webdriver // (Pavel, 2026-11-21: reloads are no longer uncontrolled (the dev server's 'New version ready' banner), so EVERY page load, a reload mid-play too, starts on the main menu with Resume selected; before, a tab that had played or a restored pause menu / map went straight back to play)
 }
 
 /** The panel of the menu, for drawing, hover and taps (the same call for all three). It reuses the village menu's MenuLayout so villageMenuPick / menuRowRects work on it. Pure geometry; `safe` = the touch safe area. */

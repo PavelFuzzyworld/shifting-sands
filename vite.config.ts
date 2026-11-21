@@ -1,10 +1,15 @@
 import { defineConfig } from 'vitest/config'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import fuzzyworld from 'fuzzyworld-tools/vite'
+import { diary } from './tools/diary.ts'
+import { almanacPictures } from './tools/almanacPictures.ts'
 
 // `npm run build:itch` sets ITCH=1: relative base, and no fuzzyworld plugin (it forces /<app>/).
 const itch = !!process.env.ITCH
+/** Q576: the baked Almanac pictures (tools/bake-almanac.mjs; `npm run build` bakes first). */
+const almanacDir = fileURLToPath(new URL('./.almanac', import.meta.url))
 
 /** Git short sha (+ '-dirty' with uncommitted changes) for the performance report; 'unknown' when git is missing or this is not a checkout. */
 function buildId(): string {
@@ -76,7 +81,7 @@ function holdReloads(): import('vite').Plugin {
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(buildId()), __BUILD_DATE__: JSON.stringify(buildDate()), __VERSION__: JSON.stringify(pkgVersion) },
   base: itch ? './' : undefined,
-  plugins: itch ? [terminatorFade()] : [terminatorFade(), fuzzyworld(), restartOnVersion(), holdReloads()],
+  plugins: itch ? [terminatorFade(), almanacPictures(almanacDir)] : [terminatorFade(), fuzzyworld(), restartOnVersion(), holdReloads(), diary(fileURLToPath(new URL('./docs/releases', import.meta.url))), almanacPictures(almanacDir)], // (Q574: the developer diary at releases/; not in the itch build: the game links to the web copy)
   optimizeDeps: { exclude: ['littlejsengine'] }, // (dev: the engine is served as is, so the terminatorFade patch above applies to it too)
   build: { target: 'es2022', assetsInlineLimit: 0, outDir: itch ? 'dist-itch' : 'dist' },
   server: { forwardConsole: { unhandledErrors: true, logLevels: ['error', 'warn', 'info', 'log'] } },

@@ -6,7 +6,7 @@ import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout,
 import { menuRowRects, villageMenuPick } from '../src/sim/villageMenu.ts'
 
 const none: TitleInput = { move: 0, select: false, back: false }
-const gate = (o: Partial<TitleGate> = {}): TitleGate => ({ scene: false, webdriver: false, forced: false, skipped: false, seenInTab: false, restored: false, ...o })
+const gate = (o: Partial<TitleGate> = {}): TitleGate => ({ scene: false, webdriver: false, forced: false, skipped: false, ...o })
 
 describe('title menu rows (Q373)', () => {
   it('a new player sees New game only; a returning player Resume then New game; a finished story adds Free roam and Race', () => {
@@ -100,10 +100,8 @@ describe('when the menu shows', () => {
     expect(showTitle(gate({ webdriver: true }))).toBe(false)
     expect(showTitle(gate({ webdriver: true, forced: true }))).toBe(true)
   })
-  it('not on a reload of a tab that already played, nor when the pause menu / map is restored; ?title beats both', () => {
-    expect(showTitle(gate({ seenInTab: true }))).toBe(false)
-    expect(showTitle(gate({ restored: true }))).toBe(false)
-    expect(showTitle(gate({ seenInTab: true, restored: true, forced: true }))).toBe(true)
+  it('a reload mid-play shows it too (Pavel, 2026-11-21): nothing in the gate remembers that this tab already played', () => {
+    expect(Object.keys(gate()).sort()).toEqual(['forced', 'scene', 'skipped', 'webdriver'])
   })
 })
 

@@ -22,6 +22,7 @@ import { trainName, trainText } from './content/trains.ts'
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
+import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
 import { canShowAll, lineOf, newTalk, nodeOf, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
 import { askTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
@@ -108,15 +109,19 @@ import { inRect, mapLayout, toMap, type MapLayout } from './sim/mapLayout.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { drawIcon } from './ui/icons.ts'
 import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
-import { drawUiText, setInlinePadFamily } from './ui/kit.ts'
-import { extendNewest, messageLines, newMessageLog, pushMessage, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
+import { drawUiText, measure, setInlinePadFamily } from './ui/kit.ts'
+import { extendNewest, messageLines, newMessageLog, noticeShowing, pushMessage, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
+import { ALMANAC_ORDER, almanacLinesFit, almanacPictureLayout, almanacPagePick, almanacPageRects, almanacPages, almanacRows, almanacStatus, almanacTextMetrics, backfill, emptyAlmanac, firstNewInSight, markRead, unlock, type AlmanacId, type AlmanacState } from './sim/almanac.ts'
+import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
+import type { Rect } from './sim/uiKit.ts'
+import { almanacPictureTile } from './ui/almanacPicture.ts'
 import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
-import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory } from './mapStore.ts'
+import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
 import { MENU_TABS, layoutRows, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
-import { hasSavedWorld, loadUi, markTitleSeen, saveUi, titleSeenInTab } from './mapStore.ts'
+import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout, titleRows, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
 import { CHANNEL_TEXT, TITLE_TEXT } from './content/menu.ts'
@@ -124,7 +129,7 @@ import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { createPerfPanel, type PerfPanel } from './ui/perfPanel.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
 import { channelUrl, otherChannel } from './sim/channel.ts'
-import { ABOUT_TEXT, SOURCE_URL, TRACKS, fillAbout } from './content/about.ts'
+import { ABOUT_TEXT, DIARY_URL, SOURCE_URL, TRACKS, fillAbout } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
@@ -392,7 +397,7 @@ function seeFinds(): void {
     if (finds.seen.includes(f.id) || Math.hypot(f.x - sim.x, f.z - sim.z) > R) continue
     if (lineOfSight(groundHere, sim.x, sim.z, eye, f.x, f.z, groundHere(f.x, f.z) + (f.kind === 'wreck' ? 3 : 0.5)) && markSeen(finds, f.id)) any = true
   }
-  if (any) { rebuildFindMarks(); saveFindsNow() }
+  if (any) { rebuildFindMarks(); saveFindsNow(); unlockAlmanac('finds', true) }
 }
 const groundHere = (x: number, z: number): number => heightAt(SEED, x, z)
 let playerHull = hullMax()
@@ -713,6 +718,15 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   boardHint = undefined
   landing = undefined
   landHint = undefined
+  almanacPage = 0; almanacView = undefined; almanacPending = []; almanacNotice = undefined; almanacPollT = 0 // Q544: the Almanac of this world: free sailing loads its own (an older world is filled in from its records, quietly), a scene starts empty (or full: the Almanac scenes)
+  almanac = persistent && world ? loadAlmanac(world.seed) ?? emptyAlmanac() : emptyAlmanac()
+  if (persistent && world) {
+    const had = almanac.unlocked.length, filled = backfill(almanac, { village: discovery.found.length > 0, pirate: !!storyFlags.pirate || eventLog.some((e) => e.kind === 'pirateSighted'), train: !!storyFlags.trains?.length, find: finds.seen.length + finds.taken.length > 0 })
+    almanac = filled
+    if (filled.unlocked.length !== had) saveAlmanacNow()
+  }
+  if (sc?.almanac === 'all') almanac = { unlocked: [...ALMANAC_ORDER], unread: ['storms', 'cats'] }
+  if (sc?.almanac === 'notice') { almanac = { unlocked: ['villages', 'pirates', 'trains'], unread: [] }; unlockAlmanac('cats', true) }
   resetDock()
   fogVersion++
   cellColors(sc ? sc.seed : BASE_SEED, sc?.terrain?.biome === 'dunes', explored.size, explored.cell) // the minimap's ground (and the world map's) is cached from here on, not built on the first frame
@@ -863,6 +877,9 @@ function updatePirates(dt: number): void {
   }
   const res = updateSight(pirates, sim, (x, z) => heightAt(SEED, x, z), localDust(), dt)
   for (const q of res.fresh) {
+    const reported = vesselCls().guns || isLineBand(q.id), quiet = reported && !SCENE && !UTOPIA && TUNING.arrival.tour && !storyFlags.pirate && !introPending // (Q547: the first pirate ever seen has its scene: no notice; an unarmed boat sees pirates ignore it: a notice, the entry says why)
+    unlockAlmanac('pirates', !quiet)
+    if (isLineBand(q.id)) unlockAlmanac('pirateLine', !quiet)
     if (!vesselCls().guns && !isLineBand(q.id)) { q.sighted = false; continue } // (Q535, Pavel 2026-11-21: in a vessel the band ignores, a sighting means nothing yet: no message, no News entry; it is reported when you first see it in a ship it would fight. The pirate line catches any vessel: always reported)
     let vi = 0, bd = Infinity
     world.villages.forEach((v, i) => { const d = Math.hypot(v.village.cx - q.x, v.village.cz - q.z); if (d < bd) { bd = d; vi = i } })
@@ -1459,6 +1476,45 @@ const saveStoryNow = (): void => {
   if (!stored && NO_INTRO) return
   saveStory(world.seed, { ...storyFlags, intro: stored ? stored.intro : !introPending })
 }
+/** Q544 / Q547: the Almanac's entries (src/sim/almanac.ts), the list page shown, the opened entry (`almanacView`: id and text page), the unlocks waiting for their notice and the notice showing (its message id; it opens its entry while it shows). */
+let almanac: AlmanacState = emptyAlmanac(), almanacPage = 0, almanacView: { id: AlmanacId; page: number } | undefined, almanacPending: AlmanacId[] = [], almanacNotice: { id: AlmanacId; msg: number } | undefined, almanacPollT = 0
+let titleReady = false // (set right after titleUp is declared: saveAlmanacNow runs before that, at the first setVillage)
+let almanacDirty = false // (Q544 review: nothing is written while the main menu is up (Q373); the unlocks made meanwhile (the backfill at load) are written once play starts)
+const saveAlmanacNow = (): void => { if (!persistent || !world || SCENE || UTOPIA) return; if (!titleReady || titleUp) { almanacDirty = true; return } almanacDirty = false; saveAlmanac(world.seed, almanac) }
+/** An Almanac entry is found: it is kept (and saved), unread, and with `notice` a message tells the player when nothing else is up (`stepAlmanacNotice`). A scene shows no notice unless it is an Almanac scene. */
+function unlockAlmanac(id: AlmanacId, notice = false): void {
+  const n = unlock(almanac, id)
+  if (!n) return
+  almanac = n
+  saveAlmanacNow()
+  if (notice && (!SCENE || SCENE.almanac)) almanacPending.push(id)
+}
+/** Q547: when nothing else is up (no cinematic, scene, fight, menu but the village / train menu, conversation), ONE message for the newest unlock waiting ("Almanac: new entry: ..."); the older ones wait in the list as 'new'. Opening the Logbook while it shows opens that entry (openQuests). */
+function stepAlmanacNotice(): void {
+  if (!almanacPending.length || !world || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || introPending || anyMenu()) return // (Q544 review: not over the village dial or the train menu either: e.g. skiffs seen during the intro would pop up over the dial; it waits until you sail)
+  if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) return // (one notice at a time: the next waits for this one to go)
+  const id = almanacPending.filter((x) => almanac.unread.includes(x)).pop() // (the newest still unread: one opened from the list already needs no notice, and must not swallow the others)
+  almanacPending = []
+  if (!id) return
+  const text = almanacText('notice', { title: ALMANAC_TEXT[id].title, button: sailTipsButtonsNow().logbook.replace(/^The /, 'the ') }) // (touch's 'The Book button' starts a sentence in the tips; here it is mid-sentence)
+  notify(text, 7)
+  const m = msgs.list.find((x) => x.text === text.trim()) // (pushMessage merges the same text: the message is found by its text, not by the counter)
+  almanacNotice = m ? { id, msg: m.id } : undefined
+}
+const ALMANAC_POLL: readonly AlmanacId[] = ['liners', 'traders', 'skiffs', 'ghost', 'cats', 'herds', 'trains'] // (trains: the sighting scene unlocks them quietly; the poll covers Utopia, scenes and a world with the tour off, Q544 review)
+/** Q544: every `TUNING.almanac.pollTicks` ticks, the nearest still-locked kind of ship or animal in sight within `sightRange` unlocks (at most one a poll). */
+function pollAlmanac(): void {
+  if (!world || (SCENE && !SCENE.almanac) || (almanacPollT = (almanacPollT + 1) % TUNING.almanac.pollTicks) !== 0 || ALMANAC_POLL.every((id) => almanac.unlocked.includes(id))) return
+  const c: { id: AlmanacId; x: number; z: number }[] = []
+  for (const t of traffic.ships) if (!/^(pirate|ghost)/.test(t.hull)) c.push({ id: t.hull === 'liner' || t.hull === 'linerSmall' ? 'liners' : 'traders', x: t.x, z: t.z })
+  if (skiffsOn) for (const k of skiffs.skiffs) c.push({ id: 'skiffs', x: k.x, z: k.z })
+  if (ghostOn && ghostNow && ghostNow.alpha > 0.25) c.push({ id: 'ghost', x: ghostNow.x, z: ghostNow.z })
+  for (const k of agents.animals?.cats ?? []) c.push({ id: 'cats', x: k.x, z: k.z })
+  for (const h of agents.animals?.herds ?? []) c.push({ id: 'herds', x: h.x, z: h.z })
+  if (SCENE || UTOPIA || !TUNING.arrival.tour) for (const t of trainsState?.trains ?? []) c.push({ id: 'trains', x: t.x, z: t.z }) // (otherwise their sighting scene unlocks them)
+  const id = firstNewInSight(c, almanac, sim, TUNING.almanac.sightRange, canSeeAt)
+  if (id) unlockAlmanac(id, true)
+}
 /** Where the thing a sight scene follows is now (and which way it heads), or undefined when it is gone (a pirate that left or was beaten). */
 function sightTarget(k: SightKind, id: number): { x: number; z: number; h: number } | undefined {
   if (k === 'train') { const t = trainsState?.trains[id]; return t ? { x: t.x, z: t.z, h: t.h } : undefined }
@@ -1469,6 +1525,7 @@ function startSight(kind: SightKind, id: number, mark = true): boolean {
   const tg = sightTarget(kind, id)
   if (!tg || !world) return false
   if (mark) { const n = firstSeen(storyFlags, kind, id); if (n) { storyFlags = n; saveStoryNow() } }
+  if (kind === 'train') unlockAlmanac('trains') // (Q547: its scene says it: no notice)
   if (kind === 'pirate' && sightedToast) msgs = { ...msgs, list: msgs.list.filter((m) => m.text !== sightedToast) } // (the scene's title says it: no "Pirate sighted" in the top bar)
   tourCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
   sight = { ...newSightScene(kind, id, tg.h), bars: 0, title: sightTitle(kind, kind === 'train' ? trainName(trainsState?.trains[id]?.kind ?? 'passenger') : '') }
@@ -1698,6 +1755,7 @@ function enterSceneDock(): void {
   dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled))
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
   holdOff(dialSt); visitScreen = 'top'; pendingTalks = []
+  if (SCENE?.almanac === 'all') { openQuests(); bookTab = BOOK_TABS.indexOf('almanac'); const q = questWorldNow(); if (q) questSel = firstRowOf(questMenuRows(q)) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
   if (SCENE?.talk === 'sailTips') talk = newTalk(sailTipsTalk(d!.village, sailTipsButtonsNow())) // (Q545: the first-sail tips scene)
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
   if (SCENE?.talk === 'welcome') talk = newTalk(welcomeTalk(d!.village, world!.villages[d!.village]!.name, true)) // (Q470: the conversation scene: the first-visit welcome)
@@ -1752,7 +1810,7 @@ function moveCam(tgt: CamPose, cut: boolean): void {
 function cutCamera(p: CamPose): void { cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = p.distance; lift = 0; occlusion.occl = 1; cam.snap() }
 /** Q497, the targeting panel: the UI scale and layout (src/sim/aimLayout.ts), the ship's pose for the view, the fight's poses, start and end. */
 const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout().scale : Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)))
-const aimLayoutNow = (entries?: readonly EntryId[], ships = 2): AimLayout => { const t = touchWidgets() && touchDom ? touchDom.layout() : undefined; return aimLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), !!t, t ? t.buttons.pause.x + t.buttons.pause.w + 8 * t.scale : 0, entries, ships) }
+const aimLayoutNow = (entries?: readonly EntryId[], ships = 2): AimLayout => { const t = touchWidgets() && touchDom ? touchDom.layout() : undefined; return aimLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), !!t, 0, entries, ships) }
 const shipPoseNow = (): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => ({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y })
 const pirateShipId = (p: Pirate): string => `pir:${p.id}`
 /** The ships' flat poses for the fight's rules. */
@@ -1819,6 +1877,7 @@ function canMeet(): boolean {
 function canFight(): boolean { return canMeet() && vesselCls().guns }
 /** Q518: a line ship closed on a vessel that cannot fight (the sailboat, the dinghy): there is no fight to have, so it simply catches it: the same end as a lost fight (the timber is taken, everyone aboard is scattered, the player wakes at a village), the ship goes on patrolling its beat. */
 function seizedByLine(p: Pirate): void {
+  unlockAlmanac('pirates'); unlockAlmanac('pirateLine', true)
   endEngage(p, 'won'); savePiratesNow()
   if (persistent && world) saveLossPending(world.seed) // (no fight stays saved for a reload to meet again, so the loss itself is marked until the wake)
   startLoss()
@@ -2228,8 +2287,15 @@ function openQuests(): void {
   const q = questWorldNow()
   if (!q || questsOpen) return
   questsOpen = true
-  bookTab = 0; logPage = 0; logOpen = undefined
+  bookTab = 0; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined
   questSel = firstQuest(questRowsNow(q).rows)
+  if (almanacNotice && noticeShowing(msgs, almanacNotice.msg) && almanac.unlocked.includes(almanacNotice.id)) { // Q547: the notice is up: the book opens on its entry (R1, Q and the touch Book button all come here)
+    const n = almanacNotice
+    bookTab = BOOK_TABS.indexOf('almanac')
+    openAlmanacEntry(n.id)
+    msgs = { ...msgs, list: msgs.list.filter((m) => m.id !== n.msg) }
+  }
+  almanacNotice = undefined
   stopRumble()
   uiPlay('select')
 }
@@ -2242,6 +2308,39 @@ const bookScreen = (): { t: boolean; l: ReturnType<NonNullable<typeof touchDom>[
 const questRowsNow = (q: QuestWorld): ReturnType<typeof questRows> => { const { t, l } = bookScreen(); return questRows(q, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 1)) } // (1 extra row: Close)
 /** Q354: the News tab's rows for this screen: as many entries as fit with Older, Newer and Close (questCap with 3 extra rows). */
 const logRowsNow = (): ReturnType<typeof eventRows> => { const { t, l } = bookScreen(); return eventRows(eventLog, world?.villages.map((v) => v.name) ?? [], logPage, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 3), logOpen) }
+/** Q544: how many entries a page of the Almanac's list holds on this screen (with Older, Newer and Close as the other 3 slots). */
+const almanacPer = (): number => { const { t, l } = bookScreen(); return questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 3) }
+const almanacRowsNow = (): ReturnType<typeof almanacRows> => almanacRows(almanac, almanacPage, almanacPer())
+/** Q544: an opened entry laid out in the list page's slots (the panel keeps its size): its text pages, the page shown, the lines of it, the button rectangles. */
+function almanacPageNow(id: AlmanacId, page: number): { pages: string[][]; page: number; lines: string[]; rects: ReturnType<typeof almanacPageRects>; body: Rect; picture?: { rect: Rect; tile: TileInfo }; m: ReturnType<typeof almanacTextMetrics>; touch: boolean } {
+  const { t, l } = bookScreen(), sc = l?.scale ?? 1, slots = almanacPer() + 3, lay = questsLayout(slots), m = almanacTextMetrics(t, sc), text = almanacPageRects(lay, slots, 1).text
+  const tile = almanacPictureTile(id), pl = almanacPictureLayout(text, t, sc, !!tile) // (Q576: the entry's picture beside the text; none yet = the text takes the whole width)
+  const pages = almanacPages(ALMANAC_TEXT[id].text, pl.body.w - 2 * m.padX, almanacLinesFit(pl.body, t, sc), (x) => measure(x, m.size)), p = Math.max(0, Math.min(page, pages.length - 1))
+  return { pages, page: p, lines: pages[p]!, rects: almanacPageRects(lay, slots, pages.length > 1 ? 2 : 1), body: pl.body, ...(pl.picture && tile ? { picture: { rect: pl.picture, tile } } : {}), m, touch: t }
+}
+/** The opened entry's buttons: More (when the text has another page) and Back to the Almanac. */
+function almanacViewRows(v: { id: AlmanacId; page: number }): { id: string; label: string; enabled: boolean }[] {
+  const pg = almanacPageNow(v.id, v.page)
+  return [...(pg.pages.length > 1 ? [{ id: 'more', label: almanacText('more', { n: pg.page + 1, of: pg.pages.length }), enabled: true }] : []), { id: 'back', label: almanacText('back'), enabled: true }]
+}
+/** The row slots the open tab's panel is laid out in (the Almanac keeps one size for its list and its entries). */
+const bookSlots = (rows: number): number => (BOOK_TABS[bookTab] === 'almanac' ? almanacPer() + 3 : rows)
+/** An Almanac entry opened: no longer new; the first button is selected. */
+function openAlmanacEntry(id: AlmanacId): void {
+  almanacView = { id, page: 0 }
+  const at = ALMANAC_ORDER.filter((x) => almanac.unlocked.includes(x)).indexOf(id)
+  if (at >= 0) almanacPage = Math.floor(at / Math.max(1, almanacPer())) // (Back returns to the page that lists it, also when the notice opened it)
+  almanac = markRead(almanac, id)
+  saveAlmanacNow()
+  questSel = 0
+}
+/** Back from an entry to the list: the selection returns to that entry's row. */
+function almanacBack(): void {
+  const id = almanacView?.id
+  almanacView = undefined
+  const rows = almanacRowsNow().rows, at = rows.findIndex((r) => r.entry === id)
+  questSel = at >= 0 ? at : Math.max(0, rows.findIndex((r) => r.enabled))
+}
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
@@ -2253,6 +2352,7 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
   const tab = BOOK_TABS[bookTab]!
   if (tab === 'quests') return questRowsNow(q).rows
   if (tab === 'news') return logRowsNow().rows
+  if (tab === 'almanac') return almanacView ? almanacViewRows(almanacView) : almanacRowsNow().rows
   const { t, l } = bookScreen()
   return bookInfoRows(tab, bookInfoNow(), questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 1))
 }
@@ -2260,7 +2360,7 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
 const questsLayout = (rows: number) => { const { t, l } = bookScreen(); return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined, true) }
 /** Q384: open tab `i` (the selection goes to its first enabled row: Close on the information tabs). */
 function openBookTab(q: QuestWorld, i: number): void {
-  bookTab = i; logPage = 0; logOpen = undefined; tossEvent('tab')
+  bookTab = i; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined; tossEvent('tab')
   questSel = firstRowOf(questMenuRows(q))
 }
 /** Q353: the quest waypoint's step `key` is done: it moves on to the next step (Cut timber -> Bring timber, questNextStep) or clears; the toast is added to an event toast showing now. */
@@ -2303,24 +2403,42 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   const tab = BOOK_TABS[bookTab]!
   if (tab === 'quests') chooseQuest(questRowsNow(q).rows[i]!)
   else if (tab === 'news') chooseLog(logRowsNow().rows[i]!)
+  else if (tab === 'almanac') chooseAlmanac(rows[i]!)
   else if (tab === 'inventory' && rows[i]!.id === 'timber') { // Q474: the first choose asks, the second tosses one load
     if (!tossEvent('choose').toss) { uiPlay('select'); return }
     tossTimber()
     questSel = firstRowOf(questMenuRows(q)) // (the row greys out when that was the last load: the selection moves on)
   } else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
 }
+/** Q544: a row of the Almanac tab chosen. The list: an entry opens (its text, a More button and Back); Older / Newer turn the page; Close closes the book. An opened entry: More shows the next page of its text (round to the first), Back returns to the list. */
+function chooseAlmanac(r: { id: string; kind?: string; entry?: AlmanacId }): void {
+  if (almanacView) {
+    if (r.id === 'more') { almanacView = { ...almanacView, page: (almanacPageNow(almanacView.id, almanacView.page).page + 1) % almanacPageNow(almanacView.id, almanacView.page).pages.length }; uiPlay('select') } else { almanacBack(); uiPlay('back') }
+    return
+  }
+  if (r.kind === 'close') { closeQuests(); uiPlay('back'); return }
+  if (r.kind === 'entry' && r.entry) { openAlmanacEntry(r.entry); uiPlay('select'); return }
+  if (r.kind !== 'older' && r.kind !== 'newer') return
+  almanacPage = almanacRowsNow().page + (r.kind === 'older' ? 1 : -1) // (from the page really shown: the stored one may be past the end after the screen changed)
+  const rows = almanacRowsNow().rows, same = rows.findIndex((o) => o.kind === r.kind)
+  questSel = same >= 0 ? same : Math.max(0, rows.findIndex((o) => o.kind === 'older' || o.kind === 'newer'))
+  uiPlay('select')
+}
 /** One tick of the open book: D-pad / arrows / the wheel move, Cross / Enter / a click / a tap choose, L1 / R1, Tab, Left / Right or a click / tap on the strip switch tabs, Circle / Q / Esc / Backspace close, Options / P close it and pause. */
 function stepQuests(act: Actions): void {
   const q = questWorldNow()
   if (!q) { closeQuests(); return }
-  const rows = questMenuRows(q), lay = questsLayout(rows.length), before = questSel
+  const rows = questMenuRows(q), slots = bookSlots(rows.length), lay = questsLayout(slots), before = questSel
+  const view = BOOK_TABS[bookTab] === 'almanac' && almanacView ? almanacPageNow(almanacView.id, almanacView.page) : undefined // (Q544: an opened entry: its two buttons are picked by their own rectangles)
+  const pickAt = (x: number, y: number): number => { if (view) return almanacPagePick(view.rects, x, y); const i = villageMenuPick(lay, x, y, slots); return i < rows.length ? i : -1 }
   questSel = Math.max(0, Math.min(questSel, rows.length - 1))
+  if (act.quests.back && view) { almanacBack(); uiPlay('back'); return } // (Q544: Circle / Esc / Backspace / Q first go back from an entry to the list)
   if (act.quests.back) { if (!tossEvent('back').closeBook) { uiPlay('back'); return } closeQuests(); uiPlay('back'); return } // (Q474: Circle first cancels a toss question)
   if (act.quests.pause) { closeQuests(); if (!pause.paused) togglePause(pause); stopRumble(); return }
   let pick = -1, move = act.quests.move, tabTo = act.quests.tab !== 0 ? stepBookTab(bookTab, act.quests.tab) : -1
-  if (touchWidgets()) { if (touchOut.menuTap) { const tt = bookTabAt(lay.tabs, touchOut.menuTap.x, touchOut.menuTap.y); if (tt >= 0) tabTo = tt; else pick = villageMenuPick(lay, touchOut.menuTap.x, touchOut.menuTap.y, rows.length) } }
+  if (touchWidgets()) { if (touchOut.menuTap) { const tt = bookTabAt(lay.tabs, touchOut.menuTap.x, touchOut.menuTap.y); if (tt >= 0) tabTo = tt; else pick = pickAt(touchOut.menuTap.x, touchOut.menuTap.y) } }
   else {
-    const hov = villageMenuPick(lay, mousePosScreen.x, mousePosScreen.y, rows.length), over = bookTabAt(lay.tabs, mousePosScreen.x, mousePosScreen.y)
+    const hov = pickAt(mousePosScreen.x, mousePosScreen.y), over = bookTabAt(lay.tabs, mousePosScreen.x, mousePosScreen.y)
     if (mouseMoved()) questSel = villageHover(rows, questSel, hov)
     if (mouseWasPressed(0)) { mouseSwallow = true; if (over >= 0) tabTo = over; else if (hov >= 0) pick = hov }
     cursorWant = over >= 0 || (hov >= 0 && rows[hov]!.enabled) ? 'pointer' : ''
@@ -2357,8 +2475,16 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (!q) return
   const { t, l } = bookScreen(), tab = BOOK_TABS[bookTab]!
   const base = { sel: questSel, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: BOOK_TABS.map(bookTabName), sel: bookTab },
-    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', 'choose'], ['east', 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter() } }
+    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', 'choose'], ['east', BOOK_TABS[bookTab] === 'almanac' && almanacView ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter() } }
   if (tab === 'news') { const lr = logRowsNow(); drawHubMenu({ ...base, title: eventPageText('title'), lines: eventStatus(eventLog, lr.page, lr.pages), rows: lr.rows }); return }
+  if (tab === 'almanac') {
+    const slots = almanacPer() + 3
+    if (almanacView) {
+      const pg = almanacPageNow(almanacView.id, almanacView.page), title = ALMANAC_TEXT[almanacView.id].title
+      drawHubMenu({ ...base, title: almanacText('title'), slots, lines: [pg.pages.length > 1 ? almanacText('statusEntry', { title, n: pg.page + 1, of: pg.pages.length }) : title], rows: almanacViewRows(almanacView), page: { lines: pg.lines, text: pg.rects.text, body: pg.body, picture: pg.picture,  buttons: pg.rects.buttons, size: pg.m.size, lineH: pg.m.lineH, padX: pg.m.padX, padY: pg.m.padY } })
+    } else drawHubMenu({ ...base, title: almanacText('title'), slots, lines: [almanacStatus(almanac)], rows: almanacRowsNow().rows })
+    return
+  }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
   const b = bookInfoNow()
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
@@ -2384,7 +2510,7 @@ function exitToTitle(): void {
 /** The menu is done: play starts. Resume goes back to the camera the save left. */
 function leaveTitle(): void {
   titleUp = false
-  markTitleSeen()
+  if (almanacDirty) saveAlmanacNow() // (Q544: what was unlocked while the menu was up)
   Object.assign(title, newTitle())
   pause.paused = false; autoPaused = false
   if (titleYaw !== undefined && cam) { cam.yaw = titleYaw.yaw; cam.pitch = titleYaw.pitch; cam.distance = titleYaw.distance; cam.snap() }
@@ -2582,6 +2708,7 @@ function updateSandFish(dt: number): void {
   const ship = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, solid: fishSolid }
   if (schoolPending && dt > 0) { schoolPending = false; schoolState.school = spawnSchool(schoolState, ship, 40, CAPS.particleScale) }
   stepSchool(schoolState, ship, SEED, dt, CAPS.particleScale)
+  if (schoolState.school?.fish.length) unlockAlmanac('sandfish', true)
   for (const e of schoolState.events) shipFx?.puff(e.x, heightAt(SEED, e.x, e.z) + 0.2, e.z)
   schoolView.update(fishPoses(schoolState.school, SEED))
 }
@@ -2872,7 +2999,9 @@ const savedRun0 = SCENE ? undefined : loadRun(BASE_SEED, TUNING.world.size / 2)
 /** Q373, the main menu (title screen, src/sim/titleMenu.ts): `returningPlayer` is decided HERE, before anything of this session can write a save; `titleUp` = the menu is showing (the world stands still behind it and it owns the controls: controlMode 'title'). */
 let returningPlayer = !SCENE && hasSavedWorld(BASE_SEED, TUNING.world.size / 2)
 const STORY_DONE = storyFinished(PARAMS.get('story')) // (always false until the story, Q340, exists; ?story=done previews the finished-story rows)
-let titleUp = showTitle({ scene: !!SCENE, webdriver: !!navigator.webdriver, forced: PARAMS.has('title'), skipped: PARAMS.has('notitle'), seenInTab: titleSeenInTab(), restored: loadUi(BASE_SEED, 99) !== undefined })
+let titleUp = showTitle({ scene: !!SCENE, webdriver: !!navigator.webdriver, forced: PARAMS.has('title'), skipped: PARAMS.has('notitle') })
+titleReady = true
+if (almanacDirty) saveAlmanacNow() // (no main menu this load: write what the load filled in)
 const title = newTitle()
 /** Q373: the main menu's camera (pitch rad, distance m) and the play camera it replaced (put back on leaving). */
 const TITLE_CAM = { pitch: 0.55, distance: 75 }
@@ -3355,7 +3484,11 @@ async function gameInit(): Promise<void> {
     /** Dev: tune the Sighting camera live (TUNING.battle.cam fields). */
     battleCam: (c: Partial<typeof TUNING.battle.cam>) => Object.assign(TUNING.battle.cam, c),
     toast: (text: string, seconds = 3) => notify(text, seconds), // (Q331: screenshots show where a toast goes)
-    chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; questSel = i; const tab = BOOK_TABS[bookTab]!; if (tab === 'news') { const r = logRowsNow().rows[i]; if (r) chooseLog(r) } else if (tab === 'quests') { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } else if (tab === 'inventory') chooseBookRow(q, questMenuRows(q), i) }, // (Q354: choose a Quests menu row as Cross would; Q474: the Inventory's timber row asks, then tosses)
+    /** Q544 / Q547: the Almanac's state for checks (the entries, the opened one, the notice showing) and ways to unlock an entry (with its notice) or open one in the Logbook. */
+    almanac: () => ({ unlocked: [...almanac.unlocked], unread: [...almanac.unread], view: almanacView ? { ...almanacView } : undefined, page: almanacPage, notice: almanacNotice ? { ...almanacNotice, showing: noticeShowing(msgs, almanacNotice.msg) } : undefined, pending: [...almanacPending] }),
+    unlockAlmanac: (id: AlmanacId, notice = true): void => unlockAlmanac(id, notice),
+    openAlmanac: (id?: AlmanacId): void => { if (!questsOpen) openQuests(); const q = questWorldNow(); if (!q) return; openBookTab(q, BOOK_TABS.indexOf('almanac')); if (id && almanac.unlocked.includes(id)) openAlmanacEntry(id) },
+    chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; questSel = i; const tab = BOOK_TABS[bookTab]!; if (tab === 'news') { const r = logRowsNow().rows[i]; if (r) chooseLog(r) } else if (tab === 'quests') { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } else if (tab === 'inventory' || tab === 'almanac') chooseBookRow(q, questMenuRows(q), i) }, // (Q354: choose a Quests menu row as Cross would; Q474: the Inventory's timber row asks, then tosses)
     openQuests: () => openQuests(),
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber },
     showMap: () => openMap(),
@@ -3373,6 +3506,9 @@ async function gameInit(): Promise<void> {
     shipPos: () => ship.pos3D,
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
     setControls: (v: boolean) => { showControls = v },
+    /** Q576, for the Almanac bake (tools/almanacPictures.ts): the finds lying in the sand (kind and place). */
+    ghostNow: () => (ghostNow ? { x: ghostNow.x, z: ghostNow.z, alpha: ghostNow.alpha } : null),
+    findsNow: () => findList.map((f) => ({ id: f.id, kind: f.kind, x: f.x, z: f.z })),
     /** For screenshots: the minimap's mode and north-up setting, and a wider explored area with every village found (so the routes and the traders show). */
     setMinimap: (mode: 'off' | 'near' | 'mid' | 'far', northUp = false) => setSettings({ ...settings, minimap: mode, minimapNorthUp: northUp }),
     exploreAll: (r: number) => { reveal(explored, sim.x, sim.z, r); fogVersion++; world?.villages.forEach((_, i) => { if (!discovery.found.includes(i)) discovery.found.push(i) }) },
@@ -3584,7 +3720,7 @@ function setSettings(next: Settings): void {
   haptics.muted = next.rumbleStrength === 0 // the Rumble row at 0 % is the off switch
   if (prev.rumbleStrength > 0 && next.rumbleStrength === 0) stopRumble()
   TUNING.camera.invertY = next.invertY
-  showControls = next.showControls
+  showControls = next.touchHelp
   haptics.scale = hapticsScale()
   if (next.rumbleStrength > 0 && next.rumbleStrength !== prev.rumbleStrength) rumblePulse(0.6, 0.6, 180) // lets the player feel the new strength (also while paused)
   if (!prev.tiltSteering && next.tiltSteering) void enableTilt()
@@ -3619,7 +3755,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearStorms(seed), clearFinds(seed), clearStory(seed)].every(Boolean) // all twenty-three run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed)].every(Boolean) // all twenty-four run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -3627,6 +3763,7 @@ function resetEverything(): void {
   trailsSeed = undefined // the held trails belong to the world just wiped: the rebuild below loads (nothing)
   dockProgLoaded = undefined // (the dock progression too: back to the start, home's one dock)
   storyFlags = { intro: false } // (Q536: the first-sighting scenes play again in a reset world)
+  almanac = emptyAlmanac() // (Q544: the Almanac starts empty again; loadScene backfills the home village)
   introPending = !UTOPIA && !NO_INTRO // (Q475: a reset world plays the mayor's intro again)
   loadScene(undefined)
   notify(cleared ? 'Everything reset' : 'Reset for now, but a saved copy could not be removed', 2.5)
@@ -3772,13 +3909,15 @@ function openReport(): void {
 }
 /** The About tab's Source code row (Cross / Enter / click / tap): opens the link in a new tab. A pad press is no user gesture, so the browser may block it: then a toast says to click it. */
 let sourceGestureT = -1e9 // when a touch tap last opened the link inside its own gesture (the same tap reaches the menu a frame later and must not open it twice)
-function openSource(fromGesture = false): void {
+/** Q574: the What's new row opens this version's developer-diary page: the web builds' own copy (the -next preview has its own), the itch build (relative base) the real site's. */
+const diaryUrl = (): string => (import.meta.env.BASE_URL.startsWith('/') ? `${location.origin}${import.meta.env.BASE_URL}releases/` : DIARY_URL) + `${__VERSION__}/`
+function openSource(fromGesture = false, url = SOURCE_URL): void {
   if (!fromGesture && performance.now() - sourceGestureT < 800) return
   if (fromGesture) sourceGestureT = performance.now()
   let w: Window | null = null
-  try { w = window.open(SOURCE_URL, '_blank') } catch { /* blocked */ }
+  try { w = window.open(url, '_blank') } catch { /* blocked */ }
   if (w) w.opener = null
-  else { notify(touchWidgets() ? fillAbout(ABOUT_TEXT.blockedTouch, { url: SOURCE_URL }) : ABOUT_TEXT.padNote, 5) }
+  else { notify(touchWidgets() ? fillAbout(ABOUT_TEXT.blockedTouch, { url }) : ABOUT_TEXT.padNote, 5) }
 }
 /** The Game tab's Version row, pressed twice (Q371): saves, then loads the other copy of the game in this tab (stable <-> upcoming). Both copies share this origin's saves. Same-tab navigation, so no pop-up blocker is involved (a pad press works too). */
 let leavingCopy = false // set by switchChannel: the page is about to go, nothing may write the open-screen record again (the hidden-tab handler would save 'paused')
@@ -3792,7 +3931,9 @@ function switchChannel(): void {
 function sourceGesture(x: number, y: number): void {
   if (!pause.paused || pause.map || !touchWidgets() || menu.tab !== MENU_TABS.indexOf('about')) return
   const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length)
-  if (t.kind === 'row' && pauseItems(true)[t.row] === 'source') openSource(true)
+  const item = t.kind === 'row' ? pauseItems(true)[t.row] : undefined
+  if (item === 'source') openSource(true)
+  else if (item === 'diary') openSource(true, diaryUrl())
 }
 let mapFromMenu = false // the World map row opened the map this frame (Q419)
 let controlsT = 0 // seconds the Controls tab has been open (Auto alternates regular / debug by it)
@@ -3900,7 +4041,7 @@ function gameUpdateBody(): void {
   if (act.toggleControls) { // C / the touch '?' button. Q328: the controls panel is shown in menus only; in a village menu and on touch (the '?' callouts) it flips the setting
     if (act.mode === 'play' && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C in play changes the music (the pad's Triangle did too until 2026-11-18: now D-pad right)
       changeMusic()
-    } else if (touchWidgets()) setSettings({ ...settings, showControls: !showControls }) // touch: the '?' button shows / hides the help callouts
+    } else if (touchWidgets()) setSettings({ ...settings, touchHelp: !showControls }) // touch: the '?' button shows / hides the help callouts
   }
   if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); notify(settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up', 2) } // R3 / Z (play mode only)
   // Pause: Options / P / Esc (the LittleJS debug overlay was moved from Esc to F2). Nothing moves, no rumble; the controls panel is shown while paused.
@@ -3934,6 +4075,7 @@ function gameUpdateBody(): void {
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))
     if (r.report) openReport()
     if (r.source) openSource()
+    if (r.diary) openSource(false, diaryUrl())
     if (r.fullscreen) toggleFullscreen()
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
@@ -3997,7 +4139,7 @@ function gameUpdateBody(): void {
   updateTraffic(wdt)
   stepDustStorms(wdt)
   seeFinds()
-  if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir }), 5) } // Q439: a forecast once a second, no countdown
+  if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir }), 5); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
   stepAnimalsNow(ghostClock())
@@ -4223,13 +4365,15 @@ function gameUpdateBody(): void {
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
   else if (tourWant !== undefined && !anyCine() && !anyMenu() && !pause.map && !questsOpen) { startTour(tourWant); tourWant = undefined }
   if (!tour && !sight) updateSights()
+  pollAlmanac()
+  stepAlmanacNotice()
   if (dockBuild) stepBuild(act.skipCinematic) // (Q347: after the village sets: the new dock's pieces are posed in the frame their set is made)
   lap('props')
   if (reveal(explored, sim.x, sim.z) > 0) { progressDirty = true; fogVersion++ }
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
     for (const v of fresh) addEvent({ kind: 'found', v }) // (Q354)
-    if (fresh.length) { progressDirty = true; if (SCENE || !TUNING.arrival.tour) { notify(`${ARRIVED}${world.villages[fresh[0]!]!.name}`, 3.5) } else tourWant = fresh[0] } // (Q375: in free sailing the tour names the village; test scenes keep the toast)
+    if (fresh.length) { unlockAlmanac('villages'); progressDirty = true; if (SCENE || !TUNING.arrival.tour) { notify(`${ARRIVED}${world.villages[fresh[0]!]!.name}`, 3.5) } else tourWant = fresh[0] } // (Q375: in free sailing the tour names the village; test scenes keep the toast)
   }
   saveT += 1 / 60
   trailSaveT += 1 / 60
@@ -4307,7 +4451,7 @@ function padPressed(slot: PadSlot): boolean {
   const st = gamepadStick(slot === 'lstick' ? 0 : 1)
   return Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone
 }
-let showControls = settings.showControls // touch only: the "?" button shows / hides the help callouts (the pad / key panel is the pause menu Controls tab, always). Saved in the settings
+let showControls = settings.touchHelp // touch only: the "?" button shows / hides the help callouts (the pad / key panel is the pause menu Controls tab, always). Saved in the settings
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0)
 
@@ -4480,6 +4624,7 @@ function gameRenderPost(): void { gameRenderPostBody(); if (TUNING.perf.burnMs >
  *  centre, dimmer and smaller with age. Anywhere else (a menu, a cinematic's top bar, the map, the pause menu) only the newest line, at the old toast place. */
 function drawToast(W: number, H: number): void {
   if (SHOT || !msgs.list.length) return
+  setInlinePadFamily(currentPadFamily()) // (Q547: the Almanac notice names the Logbook button as the pad's picture)
   const lines = messageLines(msgs)
   const play = !pause.map && !pause.paused && !fight && !anyCine() && !anyMenu() && !questsOpen && !titleUp
   if (!play) {
@@ -4500,9 +4645,9 @@ function drawToast(W: number, H: number): void {
     drawMsgLines(f.text, cx, bottom - h / 2, f.size, m.alpha)
   }
 }
-/** Q412: fitText with the coin icon counted as two characters (it is drawn about that wide). */
+/** Q412: fitText with the coin icon counted as two characters (it is drawn about that wide; Q547: a pad glyph too). */
 function fitMsg(text: string, w: number, h: number, max: number, lines: number): { text: string; size: number; lines: number } {
-  const r = fitText(text.replaceAll(COIN, `${COIN}\uE001`), w, h, max, lines)
+  const r = fitText(Array.from(text.replaceAll(COIN, `${COIN}\uE001`)).map((ch) => (glyphSlotOf(ch) ? `${ch}\uE001` : ch)).join(''), w, h, max, lines) // (Q547: a pad button's picture counts as two characters too)
   return { text: r.text.replaceAll('\uE001', ''), size: r.size, lines: r.lines }
 }
 /** Fitted text line by line, centred on (cx, cy) (one drawUiText per line: the coin icon is placed within its own line). */
@@ -4550,7 +4695,7 @@ function gameRenderPostBody(): void {
       data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
-  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, SEED, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
+  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
   if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, dockBack: touchDockBack(), avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }

@@ -21,7 +21,7 @@ Other bugs found: the desktop scene line is squeezed under the key hint line; th
 
 Full inventory (25 elements with file, function and numbers): see the planner's table, summarised here by corner today:
 - desktop top-right: key hint line, clock + day line, minimap disc under it; bottom-right: speed; bottom-left: wind compass (off by default), fps graph (debug); bottom centre: controls panel.
-- touch top-left: Pause, minimap beside it; top middle: clock; top-right: ? / LAMP / CAM / QUEST / MAP buttons; right edge: throttle lever, interact button above it; bottom-right: speed.
+- touch top-left: minimap (Pause moved to the top right corner 2026-11-21); top middle: clock; top-right: ? / LAMP / CAM / QUEST / MAP buttons; right edge: throttle lever, interact button above it; bottom-right: speed.
 
 ## 2. Proposed layout
 

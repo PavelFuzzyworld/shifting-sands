@@ -15,9 +15,8 @@ export interface TouchState2 { lanterns: LanternMode; tilt: boolean; minimapOn: 
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
-  const on = id === 'lanterns' ? st.lanterns !== 'off' : true // (only the lanterns button dims: when they are off)
-  drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, down ? 0.75 : 0.5), 3 * scale, new Color(1, 1, 1, down ? 0.95 : on ? 0.6 : 0.3), false, true)
-  const ink = new Color(1, 1, 1, down ? 1 : on ? 0.85 : 0.45)
+  drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, down ? 0.75 : 0.5), 3 * scale, new Color(1, 1, 1, down ? 0.95 : 0.6), false, true)
+  const ink = new Color(1, 1, 1, down ? 1 : 0.85)
   const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
   if (id === 'pause') {
     drawIcon('pause', cx, cy, 0.42 * r.w, ink) // (Q433: the Kenney pause icon)
@@ -25,9 +24,7 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'mapClose') label('X', 0.46)
   else if (id === 'waypoint') label('WP', 0.34)
   else if (id === 'legend') label('Legend', 0.2)
-  else if (id === 'quests') label('Book', 0.24) // (Q548: short like 'Cam' / 'Lamp'; the caption under it says Logbook)
-  else if (id === 'resetCamera') label('Cam', 0.26)
-  else if (id === 'lanterns') { label('Lamp', 0.24, -0.1 * r.h); label(st.lanterns[0]!.toUpperCase() + st.lanterns.slice(1), 0.2, 0.2 * r.h) }
+  else if (id === 'quests') label('Book', 0.24) // (Q548: short; the caption under it says Logbook)
   else if (id === 'help') label('?', 0.5)
   else if (id === 'interact') label(st.interactLabel ?? 'Aboard', 0.2)
   else if (id === 'aim') label('Aim', 0.26)
@@ -42,9 +39,9 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (mode === 'battle') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); return } // the targeting panel (Q497): Pause only; the labels and the strip's rows are tapped directly (a hold on a row does its action)
   if (mode === 'quests') { for (const id of ['pause', 'quests'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the Quests menu is tapped directly (Q346)
   if (mode === 'talk') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); if (st.talkSkip !== false) button(l.buttons.map, 'skip', v.down.has('skip'), k, st); button(l.buttons.help, 'help', v.down.has('help'), k, st); return } // a conversation: Pause, Skip (show all the text) and Help; the talk itself is tapped directly (Q469)
-  if (mode === 'dock') { for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); if (st.dockBack) button(l.buttons.resetCamera, 'dockBack', v.down.has('dockBack'), k, st); return } // the village menu is tapped directly
+  if (mode === 'dock') { for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); if (st.dockBack) button(l.buttons.dockBack, 'dockBack', v.down.has('dockBack'), k, st); return } // the village menu is tapped directly
   if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); button(l.waypoint, 'waypoint', v.down.has('waypoint'), k, st); button(l.legend, 'legend', v.down.has('legend'), k, st); return }
-  for (const id of ['pause', 'map', 'quests', 'resetCamera', 'lanterns', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
+  for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
   if (st.aimOn) button(l.aim, 'aim', v.down.has('aim'), k, st)
   if (st.interactOn) {
     button(l.interact, 'interact', v.down.has('interact'), k, st)

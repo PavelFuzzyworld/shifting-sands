@@ -342,8 +342,8 @@ describe('offering a dock', () => {
 
 describe('the dock scenes (Q302, Q338)', () => {
   const docks = SCENES.filter((s) => s.dock)
-  it('there are ten: approach, approach-busy, menu, home, the welcome talk, the new game, the village dial, the harbour, the homecoming at the dock, the first-sail tips', () => {
-    expect(docks.map((s) => s.name)).toEqual(['dock-approach', 'dock-approach-busy', 'dock-menu', 'dock-home', 'talk-welcome', 'first-sail-tips', 'new-game', 'village-dial', 'village-harbour', 'homecoming-dock'])
+  it('there are eleven: approach, approach-busy, menu, home, the welcome talk, the new game, the village dial, the harbour, the homecoming at the dock, the first-sail tips, the almanac', () => {
+    expect(docks.map((s) => s.name)).toEqual(['dock-approach', 'dock-approach-busy', 'dock-menu', 'dock-home', 'talk-welcome', 'first-sail-tips', 'almanac', 'new-game', 'village-dial', 'village-harbour', 'homecoming-dock'])
   })
   it('every dock scene names a dock that is built in the perfect world; starts clear of the static world, still, at the dock\'s moor (docked) or on its lane inside the offer range (approach); an approach plans', () => {
     for (const sc of docks) {

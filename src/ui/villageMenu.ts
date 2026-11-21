@@ -16,7 +16,7 @@ import { padGlyphId } from './glyphs.ts'
 import { bookTabRects } from '../sim/book.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
 import { drawDial, type DialView } from './dial.ts'
-import { drawBar, drawInset, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
+import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
 export interface HubMenuView {
@@ -42,6 +42,10 @@ export interface HubMenuView {
   tabs?: { names: readonly string[]; sel: number }
   /** Q471: the village dial instead of the rows (`rows` is ignored; the layout has the dial's three row slots). */
   dial?: Omit<DialView, 'rects' | 'scale' | 'family'>
+  /** Q544: the panel is laid out for this many row slots (default: `rows.length`), so a list page and an opened entry have the same size. */
+  slots?: number
+  /** Q544: an opened Almanac entry instead of the rows: its text lines in an inset (`text`), and `rows` drawn as the buttons at `buttons` (the layout's last row slot; `sel` is the selected button). */
+  page?: { lines: readonly string[]; text: Rect; /** Q576: where the lines go (the text box, less the picture's side) and the picture beside them (undefined: none). */ body: Rect; picture?: { rect: Rect; tile: TileInfo }; buttons: readonly Rect[]; size: number; lineH: number; padX: number; padY: number }
 }
 
 export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | 'rows' | 'sel'> {
@@ -65,7 +69,7 @@ export function drawVillageMenu(v: VillageMenuView): void {
 function drawTabs(t: NonNullable<HubMenuView['tabs']>, lay: ReturnType<typeof villageMenuLayout>, family: PadFamily | null, touch: boolean, s: number, theme: typeof THEMES.rpg): void {
   const gap = (touch ? 1.5 : 2.5) * s
   const rects = bookTabRects(lay.tabs!, t.names.length).map((r0) => ({ x: r0.x + gap, y: r0.y + gap, w: r0.w - 2 * gap, h: r0.h - 2 * gap }))
-  const size = Math.min(...rects.flatMap((r, i) => [r.h * 0.5, 22 * s, (r.w * 0.88) / Math.max(1, measure(t.names[i]!, 1))])) // (one size for every name: the smallest that fits them all)
+  const size = Math.min(...rects.flatMap((r, i) => [r.h * 0.56, 24 * s, (r.w * 0.9) / Math.max(1, measure(t.names[i]!, 1))])) // (one size for every name: the smallest that fits them all; Pavel 2026-11-21: larger, with the wider desktop Logbook and 'Crew')
   rects.forEach((r, i) => {
     const on = i === t.sel
     drawBar(on ? theme.rowFocus : theme.row, r)
@@ -78,7 +82,7 @@ function drawTabs(t: NonNullable<HubMenuView['tabs']>, lay: ReturnType<typeof vi
 }
 
 export function drawHubMenu(v: HubMenuView): void {
-  const s = v.scale ?? 1, lay = villageMenuLayout(v.w, v.h, v.dial ? DIAL_ROWS : v.rows.length, v.touch, s, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lay = villageMenuLayout(v.w, v.h, v.dial ? DIAL_ROWS : nslots, v.touch, s, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
   if (v.tabs && lay.tabs) drawTabs(v.tabs, lay, v.family, v.touch, s, theme)
@@ -104,13 +108,26 @@ export function drawHubMenu(v: HubMenuView): void {
   }
   const gap = (v.touch ? 1 : 2) * s
   if (v.dial) drawDial({ ...v.dial, family: v.family, rects: villageDialRects(v.w, v.h, v.touch, s, !!v.speaker, v.safe), scale: s })
-  else menuRowRects(lay, v.rows.length).forEach((slot, i) => {
+  else if (v.page) {
+    const pg = v.page
+    drawInset(pg.text, theme, s * 0.6)
+    if (pg.picture) { // (Q576: the picture in its own dark frame, the inset round it)
+      const r = pg.picture.rect, e = 3 * s
+      drawNine('rpg.insetDark', { x: r.x - e, y: r.y - e, w: r.w + 2 * e, h: r.h + 2 * e }, s * 0.35)
+      drawTile(vec2(Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2)), vec2(Math.round(r.w), Math.round(r.h)), pg.picture.tile, new ColorClass(1, 1, 1), 0, false, undefined, false, true)
+    }
+    pg.lines.forEach((t, i) => drawUiText(t, pg.body.x + pg.padX, pg.body.y + pg.padY + (i + 0.5) * pg.lineH, pg.size, theme.inkInset, 'left'))
+    pg.buttons.forEach((slot, i) => {
+      const r = v.rows[i]
+      if (r) drawRow({ x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
+    })
+  } else menuRowRects(lay, nslots).slice(0, v.rows.length).forEach((slot, i) => {
     const r = v.rows[i]!, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
   })
   if (v.touch) return // taps: a row selects and chooses it
-  const fy = lay.top + Math.ceil((v.dial ? DIAL_ROWS : v.rows.length) / lay.cols) * lay.rowH + 22 * s
+  const fy = lay.top + Math.ceil((v.dial ? DIAL_ROWS : nslots) / lay.cols) * lay.rowH + 22 * s
   if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
   else drawTextFooter(v.footer?.keys ?? dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }

@@ -7,7 +7,7 @@ import { Color, drawTextScreen, mainCanvasSize, mainContext, vec2 } from 'little
 import { FOG_RGB as FOG_UNIT, cellColors } from '../sim/mapView.ts'
 import { MARK_RGB, rgbHex } from '../sim/mapLegend.ts'
 import type { Explored } from '../sim/explored.ts'
-import { ghostMarkStrength, insideDisc, needsSnapshot, positionLines, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
+import { ghostMarkStrength, insideDisc, needsSnapshot, positionLine, rangeOf, rimPoint, rotationOf, worldToMini, type MinimapMode, type MinimapRect, type SnapshotKey } from '../sim/minimapView.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { miniIconGrow, type SizeClass } from '../sim/villageSpec.ts'
 import type { MapRoute } from './map.ts'
@@ -252,19 +252,17 @@ export function drawMinimap(a: MinimapArgs): void {
   ctx.fillStyle = 'rgba(10,12,18,0.8)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.stroke()
   ctx.restore()
   drawTextScreen('N', vec2(nx, ny), 13, new Color(1, 1, 1), 0, new Color(0, 0, 0), 'center')
-  drawTextScreen(`${range} m   seed ${a.seed}`, vec2(cx, cy + r - 13), 13, new Color(1, 1, 1, 0.9), 3, new Color(0, 0, 0), 'center')
-  drawPosition(a.rect, a.ship.x, a.ship.z, a.seed, true)
+  drawPosition(a.rect, a.ship.x, a.ship.z, true)
 }
 
-/** Q275: where the ship is, at the bottom edge of the disc, above the range label (which carries the seed). With the minimap off (`withDisc` false) the same two lines
+/** Q275: where the ship is, at the bottom edge of the disc (no range or seed text, Pavel 2026-11-21). With the minimap off (`withDisc` false) the same line
  *  sit in the screen's bottom-left corner instead (Q434, Pavel 2026-11-18: "put the debug info at the bottom of the screen, in the bottom left corner"), so a screenshot
  *  always carries the location. */
-export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, seed: number, withDisc: boolean, safe?: { x: number; y: number; w: number; h: number }): void {
-  const [pos, sd] = positionLines(x, z, seed), white = new Color(1, 1, 1, 0.95), black = new Color(0, 0, 0)
-  if (withDisc) { drawTextScreen(pos, vec2(cx, cy + r - 29), 13, white, 3, black, 'center'); return }
+export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, withDisc: boolean, safe?: { x: number; y: number; w: number; h: number }): void {
+  const pos = positionLine(x, z), white = new Color(1, 1, 1, 0.95), black = new Color(0, 0, 0)
+  if (withDisc) { drawTextScreen(pos, vec2(cx, cy + r - 13), 13, white, 3, black, 'center'); return }
   const left = (safe?.x ?? 0) + 12, bottom = (safe ? safe.y + safe.h : mainCanvasSize.y) - 12 // (inside the phone's safe area: clear of a notch)
-  drawTextScreen(pos, vec2(left, bottom - 24), 13, white, 3, black, 'left')
-  drawTextScreen(sd, vec2(left, bottom - 8), 13, white, 3, black, 'left')
+  drawTextScreen(pos, vec2(left, bottom - 8), 13, white, 3, black, 'left')
 }
 
 /** The waypoint's mark: a cyan flag (Kenney icon, Q433) inside the disc, its pole's foot at the spot; beyond it a small cyan pointer on the rim in the waypoint's direction. */

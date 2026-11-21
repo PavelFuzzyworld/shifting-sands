@@ -42,13 +42,13 @@ The main controls. **[docs/controls.md](docs/controls.md)** has every control, i
 | Throttle | R2 | Up / W | the lever on the right edge (stays where you leave it) |
 | Brake | L2 | Down / S / Space | the lever below the notch |
 | Look around | right stick | drag with the mouse | drag on a free area |
-| Camera back behind the ship | R3 | R | Camera button |
+| Camera back behind the ship | R3 | R | - |
 | Interact (take aboard, dock, dig, ...) | Cross (hold) | E or Enter (hold) | the button that appears |
 | World map | touchpad press | M | Map button |
 | Logbook (quests and more) | R1 | Q | QUEST button |
 | Pause menu | Options | P or Esc | Pause button |
 | Zoom | D-pad up / down | `=` / `-`, mouse wheel | pinch |
-| Ship lanterns (auto / on / off) | D-pad left | N | Lamp button |
+| Ship lanterns (auto / on / off) | D-pad left | N | pause menu, Display tab |
 | Next piece of music | D-pad right | C | - |
 
 ## Run it locally

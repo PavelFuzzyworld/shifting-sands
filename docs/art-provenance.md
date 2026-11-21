@@ -185,6 +185,9 @@ Source: `kenney_mini-shop_2.1/Models/GLB format/`, each copied as `shop/<name>.g
 - shop/display-bread.glb
 - shop/hand-truck.glb
 
+## Almanac pictures (renders of CC0 art)
+The Almanac's pictures (`assets/almanac/<id>.jpg` in the build, baked into the git-ignored `.almanac/` by `tools/bake-almanac.mjs` at build time) are screenshots of the game itself, so they show only the game's own models: the CC0 Kenney kits and characters listed in this file. No other source.
+
 ## Speaker portraits (renders of CC0 art)
 The images in `public/assets/portraits/` are renders of the CC0 Kenney Mini Characters below (idle, emote-yes and emote-no clips, front view), made by `tools/bake-portraits.mjs` (studio page `tools/portrait-studio.html`). No other source.
 
