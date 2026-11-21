@@ -1,0 +1,99 @@
+# SHA map: screenshots/ removed from history (2026-11-20)
+#
+# On 2026-11-20 Pavel had screenshots/ removed from every commit (git filter-repo --path screenshots/ --invert-paths)
+# and force-pushed main and the tags to origin. Every commit got a new SHA. This file maps each old SHA to its new one,
+# so SHAs quoted in CHANGELOG.md, decisions.md, notes or usage data can still be looked up. Screenshots are now local only (Q522, Q523).
+#
+# Commits: old new  (subject)
+01b2ea97bc00645150b121daec2f28f931072b3f 0638110b71e930a750067da0ce7ee1cbf371a31f  Event log (Q354), touch toasts + stuck riders + runner planning (Q331), short hops (Q335),
+0a6ae0e6f7cafac662a86cf3738dd1b07378c387 2293c8390f06acf16f06d89c62d9fe7db8b8c950  Release 0.3.0: dust storms, finds, AFK, parchment map, music pieces
+0b776c894266975bdb17637b9c9c422162de8253 ab7cadd2ae9a4316488ad08fb493cebd14ff31af  M2 slice 4: world map (touchpad / L3 / M, fog of war, saved progress)
+1266c502cb4bb440b78a887970d15e5fc8451d35 2984f28b156f7a4e8b26427f53555312aada58b4  M1: test scenes with D-pad switching, sails that follow the wind
+1c47705760a9f0e616ee443bda4da439b6b08208 4a56bfad882d923e34efa85977d7a191df01bd08  Audio, dust, animals, trains, waypoint, docks, village variety, auto-dock and more
+201f4889633517fee3941087be59b4811ccfd863 6a51030e22215b66d16e4c81a75d69ea8eecf021  Get in line at a busy dock (Q365)
+20879c63a620ed21f74e1239c415f026e106a3aa 1cbaac7eaaa8272432de44fa7b9bc417bcda6e21  Q241 stage 3 (mesa island) + Q251 mobile touch controls (stages 1-2)
+2107058ae9a29114bb702bbc4582e694bc8c8a53 fa5efc5da0666558c6e687398452a7281b530567  Main menu, dinghy start, battles part 1, ship's book and Steam kit
+236084a9c5b90e844524ac11e72ec02567000343 560e2879add84588318dde4172ffbecdaefac74e  Menus, speakers, map legend, boids, runner steering and many fixes
+28533f7e88676ff49d61aefb457cadd19f5bb183 50f04bd1d17b613565b1b1b32b6a491fe181a595  Q232 ambient occlusion, Q264 sun path per day, Q263 taller towers
+2b64a4bc941a12786df3e211f2861cfcb8585931 72dab3ebeed72e37c06e4d4a633102186ad562ae  Q272 tree stumps, Q275 position readout in the minimap
+2c5a1abe93759655bb4c3aefe88734f446dd5159 2a74be55e85c73b2146535909c0e15be51edaa6f  Free ship switching at every dock, "Limited time only, 100% off"; village dial: four actio
+2e429e6bd6c4a4cacc17baa3df67ec746bf88357 833d220292df8afc1afa2dfe9f47bd855cb4c905  Q368 review follow-ups: inner holders keep the berth claimed, runners in choreography igno
+3734cd6abfc142ea13f350494f341b76948e9de3 d1b070bfa0b76eba1f9ce33c042fd03fc180de12  Faster default tests, slow tier in CI (Q334)
+3e8847631a26e9053c0ca5a056ad4f228fe0df36 99aa41838814f9702fc0843dcdffeb490e8c5fbd  Release 0.1.0
+44a6636be131c21848ea245af04cbd53c08b3039 3fe814af684e5a366ac013a018b1c7605efae1dc  Q213 traffic stage 1, Q212 minimap, Q257 mesa wall redo, mobile follow-ups
+4aad2e3dbfb883ef7f5f923604038921cec33e2a 48fd330dd720298791f5ea83d2756145a70b23a1  Perf monitor (Q294), roofs always on, towers and central tower on sand
+4eca34b1f71b4799632407c0e63098d57e4fee55 2f5ed7fb3a4a86b075b795af7adb1210abead491  Q218: one real light per village (nearest 2 villages lit)
+52b7c4eca990c337987d94deb2081ac9fa6f77af 7672c247fbb501ebde43b5c162ce30a035c33fa7  Sailboat start, travellers ride in cargo, coins (Q403, Q405 part 1)
+5e0c465ff2743d7e6f9f9940abaa1f0f2cb48b44 7724a2ba56ae293558f5129005344535f4299827  M2 slice 1: home village + collisions; powered boat (wind off); longer shadows
+64d5c7020bde11edc060392052032e9b8497a52d 003497f729b63d3990f9ee16262de794eec99157  Q216: ship lanterns (bow, middle, stern), auto / on / off
+692bf48333fae88fbc89504e5aeffc605825da0b 88f22fae9884d574cbc4421b9953de58e80410db  Messages stack up, stay long enough to read; coin icon (Q412-Q414)
+6b1234c9dc46e575d964ac1e2270fd3c496c22cb 1380d23ee62d6a6135a57ebf9f8f2abf26ea9185  Mesa plateau tint, Q246 village plank floors (path_wood), review fixes
+6ecd84c1f5b2878307be8629e1beadf3d9216cf9 afee10040233acae7fb9eed94f2ff3853ca7ef35  Lighthouses (Q268) and rescue/homecoming (Q280)
+6fdb7312c5810081e264ccd51daf7eea81296f98 1f418c0577a96ecd8b241f2949e7f6fe374e2bf4  Conversations, village dial, timber from trees, ship's hold, new start; broken docks with 
+70d7ba9c381e8aa9a0fce882762eff4d888bb135 0e59cabbe3cb63ef38f0243d6957d831861b97df  Trains as watercraft boats, train lock-on (Q312), review fixes
+710b4e4c59981176f6e833c4cfabbac0022c733e 22d380fe5759f23515e08946da9e2bc5845b921b  Ship tiers T1-T4 with pirates to match; one cannon per side in the measured rail gap; sail
+76b35033b5e50b64cab3186d0421ad260effa8c7 7705fd3f3c3109209b909f45a9c64ebce41f37e3  Steady CI: SOAK fixes for the TrueNAS runner; debug-only controls rows (Q443, Q451)
+7934b8918bd3d8d42cb6992d069fe2ac26ca2ff5 fbafeab6bd9accff8ca0a569c5ec5fb947d22d72  Traders: at most 3 sit-outs per jam, then reverse (Q443)
+7aae92459b30b3c6bdf7414885b5208b7a923631 2f080fda5a8cb76694549bf90a8a2b5183187808  Dock rework (Q338) and shouting at dockless villages (Q343)
+7cad56dc96e1f53c7898f07da766e856242eb2a7 ed9be4354d9e39f09152da842c1f7f3519aafcc7  Q259 steering traders, Q266 village floor, Q265 mesh-fit circles, Q250, Q233/Q231 effects,
+7f4141c168a3037b541596aa88bf0034f126f598 f7eae79f147b51679a0433409696254a09cb44be  Record the free / full editions decision (Q392)
+8033c7760a2835170c777261ec562a3e55ae8888 f560422af19b07eb17dcf890c3e6aa3c46b0165d  Deploy script: one version only (no -next)
+80ba4bd25807699824b255dfae1eb37cd39010ed aba2454a3803671254935e12b6bdf1351b10e16b  A maximum length for every cinematic (TUNING.cine)
+80c10eca07320368ba584a2125f9a90d2fe11b9f 0188ce8c0f2af3739b57d8255c6744e574ceac71  Switch between the stable and the upcoming version (Q371)
+8152d841d5292692d45a635de2d09fad1ce1ab1b 2ba3feb59af960c08c8dd31cf6e54d89718bbafe  Upgrade table and timber sold only to build a dock (Q407, Q410)
+886c77c1a5df269ca4ed02d1fc509ad4bb9be5c0 001bb30ba4a16ab45b01e352462e8a545ae223c7  M1 first slice: ship physics, gears, wind, wind compass HUD
+8a2934a24c2fea636d36a4c6c25b64ac61b63842 ca7d174f409efdb88a29c4ed7ce5ed193918e12a  Fix the stray logo square that followed the dinghy and the sailboat (Q415)
+9358188d6da3fec3534a45f87bfff0fcaaeaea1a 51c876f4587cab6f7df74afed6a41b7778ddb7f3  Release 0.2.0: more music, speaker mute, map on every pad, dock fixes (Q417-Q422)
+944293e45f035af4e2112fa1ecdcfad66fd7d550 93d304c0fc50ab7b3d22be9411ef888084cf0051  README: a short front page with screenshots; details moved to docs/
+94c3aa49ef7b568a689ed1eb4a90a2116a2efa27 96b4b63cb7e9634765d5c1e5ac8d28c75c490356  Q229/Q243-245: sliding contact, rock molasses, camera floor 24 m, shadows 400 m, fps graph
+94c4dcece652c05ab20acfe6d39cc4d27d0d93cb d9c613f1110f3f5fea7aa7525863e3ffb459d9a1  M2 slice 2: biomes, bounded 1536 m world with rim, 5-6 villages; ship sunk in sand; camera
+94d8699e9d9011f9dfcbe8f7b7d30ed327e71cfe a2300be22f603cebbacbdca3f7cc9d20c7bac5e6  Real-time fights replace the Standoff: aim panel, one cannon action with fire zones on the
+99b22cab8d6377294c5530ef1e4e69204dc7c5cd ca7206c1662747a0fe642e58b29da0f0cc3cd5eb  Speed bar instead of the speed number (Q364)
+99b4c77074b3ee29407414237ff10530bfcef3d8 0db420d1a41c79ea3f1ac9f56ed718ce61bbe18e  M2 slice 3 props, pause, afterburner/ludicrous boost, camera fixes
+9b0d906ce8ca7665d0563f87a7734e72ff881644 4e85718e27d2e306cb25460b7c5d049f04a1247c  Release 0.3.1: a held trade ship hails you; steady CI (Q455, Q443, Q451)
+9b113efe580f7cff5384425390d9a3022d8990d8 4a1def0e99c01088dc5802f45f5cd3685b7db30b  M1: rumble while sailing (sand hiss, slide, brake), rumble off/on toggle
+9dcf287ecf44f9be2a4fbff90f41b5b4393dd242 83bccd0b96981026268c11261a25f93242b8ce2e  HUD rework (Q328), arrow-only menu values, round sliders, panel in pause menu only, Triang
+a3e356529b51b999afd70cf637b59913359bce27 71889c8a3357f5bcdb37002b8e7cdccd055adb85  Q259 slice 4: trade route network (MST + extra links, up to 8 routes)
+a53be9529f28ca7e32f13ff9a7da2f69f672aa97 70fd56f4bc19bb1e9209a4293fa0b8d8e907c22a  M2 slice 5: day/night, lanterns, HUD clock; controls rework (L1 debug, R2/L2 throttle/brak
+aaa9e976e2299398b3f42c77ff6c5b1f68786e54 365d0d21a88332bd935f0024ad04f418bca548f6  Second music track + playlist (Q350 step 1), music scores and suggestions
+ac3bb9ca16d11ccc6d9081bc21540897e7598f1c 145ddd21a544fc44f1c15c8992d89f9a180fd90f  Pirates in the world, Standoff controls and outcome scene, sleep at docks
+b74a5c0a9a8e396cf9f8ab734e94af1addd0a998 43075d233b9fa70f4a1f4d1aa6322bec8834cdf0  Pause menu tabs (Q362), dock deadlock + vessel awareness (Q368), more docks, legend room, 
+b89f913c0ea9ab7f3ccd79680a7655bb9bc1ec65 3f4b71ba6a34d8ac6353ccb681e48892aadab09b  Q215: fixed islands (green and rock), giant rocks, rocky walls, big sand rocks
+b8bca4cd2f1d0aa82afb450e470ebf8be6d2896f b105ecfb375e16be4064c963633946721334b1da  Load timber moves the quest waypoint on to the village (Q353)
+b95d0cc5a3ea93be23e7c488a865f735f88a429e 1942aa445b0b4fc8eab3d57dee8242bef93f2217  Q274 slice 3 stranded travellers, Q230 torch flames
+ba9205cb96f2a3fd978170d0209d024358aad0d6 e110f3cf5051ee904b7f4f010a7a8e4d72365adb  Sail logos (Q366)
+bf80d7e7e55004eeb28d97c236c0ca1c87a666ba 0c78c5cb1600cfd7ebbb992092b05903e180f656  decisions: record the planned map and rumble-button changes
+bfc8079c4eac11f80f4ca0d8fe2f4832fb4d2cf7 922ad29a9c6018122934f47b9789be791f291649  Towers with fires, village guards, fire everywhere; lumber wording; dev reload on demand (
+c81a20b806ff436e1afd9144e21869a0a478c927 d480641b45e01878cec48104487865928cf94456  CI on TrueNAS: rolldown 1.2.19, soak on the heavy runner, CI emails (Q336, Q337)
+cea293aa620735b58bba8f5cb67a40c197651ff2 6010415ad9f4cc0c13a10e06f6a6a072bb40a1f5  Release 0.2.1: debug mode only in local runs
+d281d160c21101e09f1b63c348f17e18063d6d3e e4ff8a52f6923e3c327190780b69cd53b3bdf2c7  The map legend is a sidebar and never covers the map (Q370)
+d2b58ce9d91d8016dc811d48f3a7c1c339ade21a 685a5b6740d0773adec0879e57e689d2bf218222  Train = one entity (Q329), cargo-ship ferries, boats give way to trains (Q332)
+d312eb8eac3aef5e98225497a00bb06a48413451 3525e1ad47f677f669abaebf4d97fe169f04447a  Sail boats' sails swing to the wind and flutter (Q416)
+d6861c889c081213d166c6af5902169fc42c02a3 df69d044c4729622c4b2408e08018d536e43bafb  M2 slice 6: pause menu (Options / P)
+d7ef26ac7ec34b6c67cfd95049f4fe384cb819c5 59123de7db2d46fab127555fd85effb977b8d447  Music (Q333), now-playing title and About panel
+d8cdcb4bc7a138336162c85b334bdd3885c567a7 d856c7163ba213bd70a95906426a644b20b467df  Q222: palms are torn down by the ship (debris, regrow on a schedule)
+d98397aa0628f6b894492dac5b4d716f13e8b38b dc5d88ce891eeafbd056868bf2ddb359a42c3b78  Spike: inverted camera look, zoom, stop rumble
+dbf2ed500d99b8c4840d82cb86349a06c415b5e3 3ae53a31f17fc5399ee8cc20895403b197ab038f  Q274 slice 2 villagers, Q277 village dressing, Q278 tilt, Q279 thinner plank floor
+dc2b87992c8757706f743f32b1c4340018ca14a8 1dab9232dcea0d1f8be057e517ae68fc0eef468e  Fleet, characters, ghost haunts, saved run, mesa one colour, AO halo fix
+dfb38f3666565da5e9b8ff57dd7d7d0793e3a214 e199aaec5f2c808914144eff6f01a4ca6af09bef  Kenney icons replace code-drawn UI pictures; itch.io page data (Q433, Q434)
+e248c196b51100d2ae343bea6695c600688e7c01 7198a8d4ea82dba051e9d7c66291c360a62259e5  M1: camera, always-on controls panel, rumble watchdog
+e58afb835bf3f481baf01a13438ad1a0f5a56026 458865ef51162a62d9caa5eed3a21679aa1e424d  Agents, beds, gardens, rock villages, forests (Q293, Q291, Q292, Q286, Q289)
+e6c23780ec8a5d5b567ed7e43edd24f8bd63a492 74267ee1b332741d7afa4b30318a117a34be235e  M0: scaffold and S0 spike (LittleJS 3D, Kenney pirate kit)
+eacdc05cbc5778843b335fdfc7a59006da5e03aa 38704f2bf3c8466b38e71bf949667fda688afda9  Q228: rocks stand on sand-patch mounds; 12-circle collision; camera pull-in; collision deb
+ecaebc9e5bb9054a6966d743728f62b5536bafbf 058f9509bdbd460ff7867b580e4bf42ef7959a51  Traders: real player hull, patience, sit-out and make-way at docks (Q443)
+f058c64e458fb71742229e4ad3bfb3bd58093743 1bf40ee49f907a08f9b5305abdef853ad3190d77  Q241 stage 1 (Nature Kit vegetation on green islands) + shadow tuning (Q244/Q247)
+f356f24192062f315309d2954c8ca8e6455f12e5 e6088ecc7c985560883db2c8bdb1c4de5b45514f  Rifts, sand trails (saved), time freeze, mouse orbit, canoes, platform bases, benches, lef
+f45e94a8eac365d9ae51369f0134b653d2ce3d43 dce697fa3ff421132f54bb55396bc376c8e9ea3c  Camera cuts in the cinematics: no jump when a scene is cut short (Q436)
+f597868f41e7241764bf25401f176f8845d4abc6 7cc52632e18fb206aae3001fc060af0b846987dc  Q241 stage 2: wooded and spires islands, palm debris height (Q249)
+fbf0b2bd27801c209add046d1b9afea59390a098 9e1441c972f7e6bcd1aa5b83b285203de9561f1a  Quests menu (Q346), action scenes + fireworks (Q347), self-clearing quest waypoints (Q353)
+fdafcf1786a9813e099064f0522647f99001cb83 716b815b6affd7c876f0e1c187e517f74fd621e8  Fights explain themselves: aim panel hold ring, ammo arrows, action descriptions, shot mes
+fe14e1f8bb5d6d8ef7f4a2de4c7a7dc43cdf62d0 2b018e5f0fa961b505c0776b58014d9ab9e5afcc  Normal casing: menus use the device UI font, all-caps labels in normal case
+ff9d3a1b80c1688a505ab5ed7d2b703cbefa62d9 92aaf680dd08d87b00b8bbb089ce5860ff597759  M1: heavy gear shifts, tuning panel, taller narrower dunes
+#
+# Tags: name old-commit new-commit
+v0.0.1 e6c23780ec8a5d5b567ed7e43edd24f8bd63a492 74267ee1b332741d7afa4b30318a117a34be235e
+v0.1.0 3e8847631a26e9053c0ca5a056ad4f228fe0df36 99aa41838814f9702fc0843dcdffeb490e8c5fbd
+v0.2.0 9358188d6da3fec3534a45f87bfff0fcaaeaea1a 51c876f4587cab6f7df74afed6a41b7778ddb7f3
+v0.2.1 cea293aa620735b58bba8f5cb67a40c197651ff2 6010415ad9f4cc0c13a10e06f6a6a072bb40a1f5
+v0.3.0 0a6ae0e6f7cafac662a86cf3738dd1b07378c387 2293c8390f06acf16f06d89c62d9fe7db8b8c950
+v0.3.1 9b0d906ce8ca7665d0563f87a7734e72ff881644 4e85718e27d2e306cb25460b7c5d049f04a1247c
