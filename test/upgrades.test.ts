@@ -46,9 +46,9 @@ describe('upgrades (Q407)', () => {
     expect(shipStats(o).hold).toBe(SHIP_CLASSES.sailboat.hold + 1)
     expect(activeLevel(o, 'hold', 'small')).toBe(2)
     expect(shipStats(o, 'medium').hold).toBe(SHIP_CLASSES.medium.hold + 3)
-    o = buyFitting(o, 'gunDeck').owned
-    expect(activeLevel(o, 'gunDeck')).toBe(0) // no guns on the sailboat
-    expect(activeLevel(o, 'gunDeck', 'small')).toBe(1)
+    // (Q509: the Gun deck fitting was dropped; a levels table that still has it is ignored)
+    const old = { ...o, levels: { ...o.levels, gunDeck: 3 } } as unknown as Owned
+    expect(shipStats(old)).toEqual(shipStats(o))
   })
 
   it('the rest of the refusals and sums', () => {
@@ -58,8 +58,6 @@ describe('upgrades (Q407)', () => {
     expect(canBuyOneOff(buyOneOff(o, 'horn').owned, 'horn', town, 999)).toBe('owned')
     expect(canBuyOneOff(o, 'horn', { size: 'L', tier: 'ruined' }, 999)).toBe('noYard')
     expect(canBuyFitting(o, 'hold', hamlet, 999)).toBe(true) // levels 1-2 at any restored yard
-    const g = buyFitting(o, 'gunDeck').owned
-    expect(shipStats(g).actionsBonus).toBe(0)
     let r: Owned = { ...o, ship: 'medium' }
     for (let i = 0; i < 3; i++) r = buyFitting(buyFitting(r, 'rigging').owned, 'keel').owned
     expect(shipStats(r).speedMul).toBeCloseTo(1.15)

@@ -62,7 +62,7 @@ Plain geometry (dots, dashes, bars, rings, the ghost's glow) stays drawn in code
 
 ### Upgrades
 
-(design, Q407): everything coins will buy (ships, fittings, one-offs), its rules and the pacing target are in `docs/upgrades.md`; its tables are generated from `src/sim/upgrades.ts` (`npm run docs:upgrades`; `test/upgrades.test.ts` fails while the doc and the code differ). No shipyard in the game yet.
+(design, Q407): everything coins will buy (ships, fittings, one-offs), its rules and the pacing target are in `docs/upgrades.md`; its tables are generated from `src/sim/upgrades.ts` (`npm run docs:upgrades`; `test/upgrades.test.ts` fails while the doc and the code differ). No shipyard in the game yet. The Gun deck fitting (one more Action per Standoff turn) was dropped (Q509, Pavel 2026-11-20): fights are real-time, so an extra action means nothing; Hull plating stays.
 
 ### The sailboat, travellers in the cargo, coins
 

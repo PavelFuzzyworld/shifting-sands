@@ -12,7 +12,7 @@ The official description of everything coins buy in Shifting Sands. Decided with
 1. **Coins buy ships and ship fittings, nothing else.** Restoring a village is done through quests and the story; it is never bought.
 2. **Fittings are straight tracks.** Each fitting has levels 1, 2, 3 (some only 1, 2), bought in order. No branches, no slots.
 3. **Each ship caps the levels that count** ("Fitting levels that count" below). The sailboat uses level 1 of everything, the small ship level 2, the medium and large ships level 3.
-4. **Levels belong to the player, not the ship.** They move with you to every ship. On a ship the level that counts is the lower of the level you own and the ship's cap; levels above the cap are kept (dormant) and count again on a bigger ship. You may buy a level your ship cannot use yet. The Gun deck counts only on a ship with guns.
+4. **Levels belong to the player, not the ship.** They move with you to every ship. On a ship the level that counts is the lower of the level you own and the ship's cap; levels above the cap are kept (dormant) and count again on a bigger ship. You may buy a level your ship cannot use yet.
 5. **The shipyard is a village service.** It opens when the village is restored (condition tier restored or ultimate). Which ships it sells depends on the village's size; fitting level 3 is sold only in towns (L) and cities (XL).
 6. **Changing ships**: a yard sells you any ship it stocks, bigger **or smaller**. Your old ship is traded in for half its price, so changing down gives coins back. The sailboat is never sold, so once you leave it you cannot go back to it. Fittings are never refunded, because they move with you. The yard refuses the change when the people and loads aboard do not fit the new ship ("drop someone off first").
 7. **Every ship docks at every village.** Only the huge steamers in traffic cannot: they anchor off and send boats (Q409). Steamers are never the player's (maybe in a post-game mode).
@@ -71,17 +71,16 @@ Target: every ship and fitting bought in about **3 hours** of real play; with th
 
 ### Fittings
 
-| Fitting | Each level adds | Prices (level 1 / 2 / 3) | Needs |
-|---|---|---|---|
-| Hold | +1 hold | 40 / 100 / 250 | - |
-| Berths | +2 seats | 60 / 150 / 300 | - |
-| Rigging | +5 % top speed and acceleration | 50 / 120 / 300 | - |
-| Keel and rudder | +8 % turn rate | 40 / 100 / 200 | - |
-| Hull plating | +3 hull points | 60 / 150 / 350 | - |
-| Gun deck | +1 Action per turn | 100 / 250 / 500 | a ship with guns |
-| Crow's nest | +30 % sight | 50 / 120 / 250 | - |
-| Lanterns | +25 % lantern reach | 30 / 80 | - |
-| Crew cabin | +1 working spot | 100 / 250 | - |
+| Fitting | Each level adds | Prices (level 1 / 2 / 3) |
+|---|---|---|
+| Hold | +1 hold | 40 / 100 / 250 |
+| Berths | +2 seats | 60 / 150 / 300 |
+| Rigging | +5 % top speed and acceleration | 50 / 120 / 300 |
+| Keel and rudder | +8 % turn rate | 40 / 100 / 200 |
+| Hull plating | +3 hull points | 60 / 150 / 350 |
+| Crow's nest | +30 % sight | 50 / 120 / 250 |
+| Lanterns | +25 % lantern reach | 30 / 80 |
+| Crew cabin | +1 working spot | 100 / 250 |
 
 ### One-offs
 
@@ -96,5 +95,5 @@ Target: every ship and fitting bought in about **3 hours** of real play; with th
 - Fitting levels 3 and up are sold only at shipyards of size L and larger.
 - A shipyard is open in villages of condition restored or ultimate.
 - Skill help by where a person rides: working spot 100 %, seat 50 % (no cut), hold 0 %.
-- Everything together costs 7310 coins at full prices (6760 after trading each ship in for the next); target: all of it bought in 150-210 real minutes, the whole game about 360.
+- Everything together costs 6460 coins at full prices (5910 after trading each ship in for the next); target: all of it bought in 150-210 real minutes, the whole game about 360.
 <!-- upgrades:tables:end -->

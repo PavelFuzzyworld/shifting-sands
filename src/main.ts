@@ -3765,10 +3765,14 @@ function gameUpdateBody(): void {
     const tapX = mouseClick && mt ? mousePosScreen.x : touchOut.menuTap?.x ?? 0
     // Q527: a slider (Sound, Music, Rumble and the stepped rows): a click or tap on it sets the value there, and a mouse drag follows the pointer until the button is let go (touch has taps only)
     const tapY = mouseClick && mt ? mousePosScreen.y : touchOut.menuTap?.y ?? 0
-    if (!mouseOn || !mouseIsDown(0)) menuSliderDrag = -1
+    const fingerHold = mouseOn ? null : touchOut.menuHold // Q527: touch: a finger that went DOWN on a slider drags it (only the pause menu reads menuHold here); it follows the finger's x until it lifts, and the lift's tap sets the value where it landed
+    if (mouseOn ? !mouseIsDown(0) : !fingerHold) menuSliderDrag = -1
+    if (fingerHold && !menuHoldPrev && touchDom) { const pk = menuPick(menuLay(true), mainCanvasSize.x, fingerHold.x, fingerHold.y, false, true, pauseItems(true).length); if (pk.kind === 'row' && menuSliderAt(pauseView(), pk.row, fingerHold.x, fingerHold.y) !== undefined) menuSliderDrag = pk.row }
+    menuHoldPrev = fingerHold !== null
+    const dragX = fingerHold ? fingerHold.x : mousePosScreen.x, dragY = fingerHold ? fingerHold.y : mousePosScreen.y
     const grab = tap?.kind === 'row' ? menuSliderAt(pauseView(), tap.row, tapX, tapY) : undefined
     if (mouseClick && tap?.kind === 'row' && grab !== undefined) menuSliderDrag = tap.row
-    const dragFrac = menuSliderDrag >= 0 && !(mouseClick && tap?.kind === 'row') ? menuSliderAt(pauseView(), menuSliderDrag, mousePosScreen.x, mousePosScreen.y, true) : undefined
+    const dragFrac = menuSliderDrag >= 0 && !(mouseClick && tap?.kind === 'row') ? menuSliderAt(pauseView(), menuSliderDrag, dragX, dragY, true) : undefined
     const menuIn: MenuInput = tap?.kind === 'tab' ? { ...act.menu, pickTab: tap.tab } : tap && tap.kind === 'row' && grab !== undefined ? { ...act.menu, pick: tap.row, pickSide: 0, pickFrac: grab } : tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : dragFrac !== undefined ? { ...act.menu, pick: menuSliderDrag, pickSide: 0, pickFrac: dragFrac } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows and the slider change the value, Pavel 2026-11-16)
     const r = stepMenu(menu, menuIn, settings, pauseItems())
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
@@ -4217,6 +4221,7 @@ const ARRIVED = 'Arrived at '
 function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMenu() || questsOpen) && !pause.paused && !pause.map }
 /** Q527: the row whose slider the mouse is dragging (-1 = none). */
 let menuSliderDrag = -1
+let menuHoldPrev = false // (touch: a menu finger was down last frame)
 /** What the pause menu shows this frame (the drawing and the arrow hit test, menuArrowAt, use the same view). */
 const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), about: { version: __VERSION__, build: __BUILD__, date: __BUILD_DATE__ }, items: pauseItems(), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
 /** Where a toast goes (Q328): the bottom band in play (a desktop's centre-bottom, a touch's band left of the speed); a menu on touch: the top band (toastInBand, Q331); a cinematic: the top letterbox bar; the map: the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). See messageSlot in src/sim/hudLayout.ts. */

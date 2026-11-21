@@ -40,8 +40,8 @@ export const SHIP_CLASSES: Record<ShipClassId, ShipClassSpec> = {
   large: { price: 2000, soldFrom: 'XL', work: 4, seats: 12, hold: 8, gunsPerSide: 3, fittingCap: 3 },
 }
 
-export type FittingId = 'hold' | 'berths' | 'rigging' | 'keel' | 'plating' | 'gunDeck' | 'crowsNest' | 'lanterns' | 'crewCabin'
-export const FITTING_IDS: readonly FittingId[] = ['hold', 'berths', 'rigging', 'keel', 'plating', 'gunDeck', 'crowsNest', 'lanterns', 'crewCabin']
+export type FittingId = 'hold' | 'berths' | 'rigging' | 'keel' | 'plating' | 'crowsNest' | 'lanterns' | 'crewCabin'
+export const FITTING_IDS: readonly FittingId[] = ['hold', 'berths', 'rigging', 'keel', 'plating', 'crowsNest', 'lanterns', 'crewCabin']
 
 /** What one level of a fitting adds (summed over the levels that count). */
 export interface FittingEffect {
@@ -54,17 +54,14 @@ export interface FittingEffect {
   turn?: number
   sight?: number
   light?: number
-  /** Standoff numbers. */
+  /** Hull points (a fight's health). */
   hull?: number
-  actions?: number
 }
 export interface FittingSpec {
   /** Coins for level 1, 2, ... (the track has as many levels as prices). */
   prices: readonly number[]
   /** What each level adds. */
   each: FittingEffect
-  /** Only counts on a ship with guns. */
-  needsGuns?: boolean
 }
 
 export const FITTINGS: Record<FittingId, FittingSpec> = {
@@ -73,7 +70,6 @@ export const FITTINGS: Record<FittingId, FittingSpec> = {
   rigging: { prices: [50, 120, 300], each: { speed: 0.05, accel: 0.05 } },
   keel: { prices: [40, 100, 200], each: { turn: 0.08 } },
   plating: { prices: [60, 150, 350], each: { hull: 3 } },
-  gunDeck: { prices: [100, 250, 500], each: { actions: 1 }, needsGuns: true },
   crowsNest: { prices: [50, 120, 250], each: { sight: 0.3 } },
   lanterns: { prices: [30, 80], each: { light: 0.25 } },
   crewCabin: { prices: [100, 250], each: { work: 1 } },
@@ -109,23 +105,22 @@ export interface Owned {
 }
 export const startOwned = (): Owned => ({ ship: 'sailboat', levels: {}, oneOffs: [] })
 
-/** The level of fitting `f` that counts on `ship` (owned levels over the cap, or a gun fitting on a ship without guns, are dormant). */
+/** The level of fitting `f` that counts on `ship` (owned levels over the cap are dormant). */
 export function activeLevel(o: Owned, f: FittingId, ship: ShipClassId = o.ship): number {
   const s = SHIP_CLASSES[ship], spec = FITTINGS[f]
-  if (spec.needsGuns && s.gunsPerSide === 0) return 0
   return Math.min(o.levels[f] ?? 0, s.fittingCap, spec.prices.length)
 }
 
 /** The ship's numbers with the fittings that count on it (before crew skills, which multiply on top). */
-export interface ShipStats { work: number; seats: number; hold: number; gunsPerSide: number; speedMul: number; accelMul: number; turnMul: number; sightMul: number; lightMul: number; hullBonus: number; actionsBonus: number }
+export interface ShipStats { work: number; seats: number; hold: number; gunsPerSide: number; speedMul: number; accelMul: number; turnMul: number; sightMul: number; lightMul: number; hullBonus: number }
 export function shipStats(o: Owned, ship: ShipClassId = o.ship): ShipStats {
   const s = SHIP_CLASSES[ship]
-  const r: ShipStats = { work: s.work, seats: s.seats, hold: s.hold, gunsPerSide: s.gunsPerSide, speedMul: 1, accelMul: 1, turnMul: 1, sightMul: 1, lightMul: 1, hullBonus: 0, actionsBonus: 0 }
+  const r: ShipStats = { work: s.work, seats: s.seats, hold: s.hold, gunsPerSide: s.gunsPerSide, speedMul: 1, accelMul: 1, turnMul: 1, sightMul: 1, lightMul: 1, hullBonus: 0 }
   for (const f of FITTING_IDS) {
     const n = activeLevel(o, f, ship), e = FITTINGS[f].each
     r.work += (e.work ?? 0) * n; r.seats += (e.seats ?? 0) * n; r.hold += (e.hold ?? 0) * n
     r.speedMul += (e.speed ?? 0) * n; r.accelMul += (e.accel ?? 0) * n; r.turnMul += (e.turn ?? 0) * n
-    r.sightMul += (e.sight ?? 0) * n; r.lightMul += (e.light ?? 0) * n; r.hullBonus += (e.hull ?? 0) * n; r.actionsBonus += (e.actions ?? 0) * n
+    r.sightMul += (e.sight ?? 0) * n; r.lightMul += (e.light ?? 0) * n; r.hullBonus += (e.hull ?? 0) * n
   }
   return r
 }
@@ -203,7 +198,6 @@ function effectText(e: FittingEffect): string {
   if (e.sight) p.push(`+${pct(e.sight)} sight`)
   if (e.light) p.push(`+${pct(e.light)} lantern reach`)
   if (e.hull) p.push(`+${e.hull} hull points`)
-  if (e.actions) p.push(`+${e.actions} Action per turn`)
   return p.join(', ')
 }
 
@@ -211,8 +205,8 @@ function effectText(e: FittingEffect): string {
 export function upgradesDocTables(): string {
   const ships = ['| Ship | Price | Sold at (restored village, size) | Working spots | Seats | Hold | Guns per side | Fitting levels that count |', '|---|---|---|---|---|---|---|---|',
     ...SHIP_CLASS_IDS.map((id) => { const s = SHIP_CLASSES[id]; return `| ${SHIP_NAMES[id]} | ${s.price || 'given at the home village'} | ${s.soldFrom ? (s.soldFrom === 'XL' ? 'XL only' : `${s.soldFrom} and larger`) : 'never sold'} | ${s.work} | ${s.seats} | ${s.hold} | ${s.gunsPerSide || 'none (cannot fight)'} | ${s.fittingCap} |` })]
-  const fits = ['| Fitting | Each level adds | Prices (level 1 / 2 / 3) | Needs |', '|---|---|---|---|',
-    ...FITTING_IDS.map((f) => { const s = FITTINGS[f]; return `| ${FITTING_TEXT[f].name} | ${effectText(s.each)} | ${s.prices.join(' / ')} | ${s.needsGuns ? 'a ship with guns' : '-'} |` })]
+  const fits = ['| Fitting | Each level adds | Prices (level 1 / 2 / 3) |', '|---|---|---|',
+    ...FITTING_IDS.map((f) => { const s = FITTINGS[f]; return `| ${FITTING_TEXT[f].name} | ${effectText(s.each)} | ${s.prices.join(' / ')} |` })]
   const ones = ['| One-off | Unlocks | Price | Queue |', '|---|---|---|---|', ...ONE_OFF_IDS.map((id) => `| ${ONE_OFF_TEXT[id].name} | ${ONE_OFFS[id].unlocks} | ${ONE_OFFS[id].price} | ${ONE_OFFS[id].queue} |`)]
   const rules = [`- A traded-in ship is worth ${pct(TRADE_IN)} of its price.`, `- Fitting levels 3 and up are sold only at shipyards of size ${TOP_LEVEL_FROM} and larger.`,
     `- A shipyard is open in villages of condition ${SHIPYARD_TIERS.join(' or ')}.`, `- Skill help by where a person rides: working spot ${pct(RIDE_SHARE.work)}, seat ${pct(RIDE_SHARE.seat)} (no cut), hold ${pct(RIDE_SHARE.hold)}.`,

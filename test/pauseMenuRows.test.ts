@@ -27,6 +27,16 @@ describe('layoutRow (Q296 phase 6)', () => {
     expect(layoutRow('level', 560, 26, 1, 'Sound', '50%', fake).slider).toBeDefined()
     expect(layoutRow('action', 560, 26, 1, 'Resume', '', fake).arrowL).toBeUndefined()
   })
+  it("a continuous slider has '0' and '100' labels under its ends, inside the row (Q527); a stepped slider has none", () => {
+    for (const [w, h, s] of [[560, 36, 1], [756, 48.6, 1.35], [330, 44, 0.9], [255, 44, 0.62]] as const) {
+      const p = layoutRow('level', w, h, s, 'Sound', '50%', fake), e = p.sliderEnds
+      if (!p.slider) continue
+      expect(e, `${w}x${h}`).toBeDefined()
+      expect(e!.y + e!.size / 2).toBeLessThanOrEqual(h); expect(e!.y - e!.size / 2).toBeGreaterThan(p.slider.y + p.slider.h) // under the track
+      expect(e!.x0).toBeGreaterThan(p.slider.x); expect(e!.x1).toBeLessThan(p.slider.x + p.slider.w)
+    }
+    expect(layoutRow('picker', 560, 36, 1, 'Quality', 'Auto (medium)', fake, 4).sliderEnds).toBeUndefined()
+  })
   for (const [w, h, s] of [[560, 26, 1], [560, 24, 1], [400, 44, 0.9], [255, 44, 0.62], [330, 56, 0.9], [220, 44, 0.62]] as const) {
     for (const kind of ['action', 'toggle', 'picker', 'level'] as const) for (const [label, value] of [['Resume', ''], ['Sound', '100% (click or tap to start)'], [LONG, longest], ['Reset everything', 'Press again'], ['Quality', 'Auto (medium)'], [LONG, '']] as const) {
       it(`${kind} ${w}x${h}: ${label.slice(0, 12)} / ${value.slice(0, 8)} stays inside the row, nothing overlaps`, () => {

@@ -14,10 +14,10 @@ describe('now playing title', () => {
   it('the music file reverie has a title and composer', () => {
     expect(track).toMatchObject({ title: 'Rêverie', composer: 'Claude Debussy' })
   })
-  it('desktop 1280x720: three lines in the upper left, left of the menu panel, the title big (64 px)', () => {
+  it('desktop 1280x720: three lines in the upper left, left of the menu panel, the title big (up to 64 px; Q527: the 1.35 x larger menu panel leaves a bit less room, so it shrinks to fit)', () => {
     const lay = menuLayout(1280, 720), panel = menuPanel(lay, 1280, false)
     const l = nowPlayingLayout(1280, 720, panel, 1, 'NOW PLAYING', track.title, track.composer, fake)!
-    expect(l.titleSize).toBe(64)
+    expect(l.titleSize).toBeGreaterThan(48); expect(l.titleSize).toBeLessThanOrEqual(64)
     expect(l.x).toBe(24)
     expect(l.labelY).toBeLessThan(l.titleY); expect(l.titleY).toBeLessThan(l.composerY)
     for (const [t, size, w] of [[track.title, l.titleSize, 'title'], [track.composer, l.composerSize, 'composer'], ['NOW PLAYING', l.labelSize, 'label']] as const)

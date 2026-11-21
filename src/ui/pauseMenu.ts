@@ -28,6 +28,7 @@ const SAND = new Color(1, 0.93, 0.76), TRACK_TINT = new Color(1, 0.88, 0.66)
 const FOOT_THEME = { ...kit, inkPanel: new Color(1, 1, 1) }
 const ARROW_IDLE = new Color(0.55, 0.4, 0.22)
 const WHITE = new Color(1, 1, 1)
+const HANDLE_SELECTED = new Color(0.5, 0.3, 0.14)
 
 export interface MenuView {
   menu: MenuState
@@ -223,7 +224,8 @@ export function drawPauseMenu(v: MenuView): void {
       drawPieces('kit.slider', sp.track, TRACK_TINT)
       drawPieces('kit.sliderFill', sp.fill)
       for (const d of sp.dots) drawSprite(d.on ? 'kit.dotOn' : 'kit.dot', d.x, d.y, d.d, d.d, d.on ? WHITE : TRACK_TINT)
-      drawSprite('kit.handle', sp.handle.x + sp.handle.w / 2, sp.handle.y + sp.handle.h / 2, sp.handle.w, sp.handle.h)
+      drawSprite('kit.handle', sp.handle.x + sp.handle.w / 2, sp.handle.y + sp.handle.h / 2, sp.handle.w, sp.handle.h, sel ? HANDLE_SELECTED : undefined) // (on the gold selected row the gold handle would vanish: brown)
+      if (parts.sliderEnds) { const e = parts.sliderEnds, ey = rect.y + e.y - (deep ? rect.h * kit.shadow * 0.5 : 0); drawUiText('0', rect.x + e.x0, ey, e.size, ink, 'center'); drawUiText('100', rect.x + e.x1, ey, e.size, ink, 'center') }
     }
   })
   if (v.menu.tab === MENU_TABS.indexOf('about')) drawAboutText(v, lay, touch)

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pause menu (Q527, Pavel 2026-11-20: yes to all four): a finger can drag a slider handle (Sound, Music, Rumble and the stepped rows) like the mouse; Sound, Music and Rumble show "0" and "100" under the ends of the track; the handle of the chosen (gold) row is brown so it shows; on a desktop the whole menu is 1.35 times larger.
+- The Gun deck shipyard fitting is gone (Q509): fights are real-time, so an extra Standoff action meant nothing. Hull plating now reads "More hull points."
+
 - Map legend (Q530): the Map cursor and North symbols fit their rows (they overlapped); the "Edge of the world" entry is gone.
 
 - Review fixes (2026-11-20): the pirate line's ships follow a vessel anywhere inside the cut-off region (only other NPC boats keep out; Q518); lumber that does not fit the hold after a robbery lies in a ring 10 m or more from the hulk, on free ground, where a ship can reach it (Q525); on touch, tapping a menu slider's < arrow no longer sets 100 % (Q527); a salvage's repair is saved at once; a loss scene that is cut short (a scene change) no longer leaves a marker that starts a loss after a reload; the News tab keeps the same battle group open when the full log drops its oldest entries.

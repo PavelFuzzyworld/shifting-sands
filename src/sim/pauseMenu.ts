@@ -296,10 +296,12 @@ export interface MenuLayout {
   stripH: number
 }
 export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.cols)
+/** Q527 (Pavel, 2026-11-20): the desktop menu is drawn this much larger than the 1280 x 720 design (never wider or taller than the screen: see menuLayout). */
+export const DESKTOP_MENU_K = 1.35
 /** The one layout of the pause menu, shared by the drawing (src/ui/pauseMenu.ts) and the click / tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows to leave room for (default: the longest tab; the game shows one tab's rows at a time, see menuItems).
  *  Desktop: a tab strip where the blue "Paused" title bar used to be, the rows under it, the footer under them. Touch: the strip is one more 44-64 CSS px row on top of the rows (no title or footer); one column unless the strip and the rows would be under 44 CSS px each (then two, then three narrower columns with a smaller font and short labels). */
 export function menuLayout(w: number, h: number, touch = false, scale = 1, count = maxTabRows(touch)): MenuLayout {
-  if (!touch) { const s = Math.max(0.5, Math.min(w / 1280, h / 720)), rowH = 36 * s; return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count, stripY: 38 * s, stripH: 40 * s } }
+  if (!touch) { const s = Math.max(0.5, Math.min(DESKTOP_MENU_K * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))), rowH = 36 * s; return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count, stripY: 38 * s, stripH: 40 * s } }
   const cols = (count + 1) * 44 * scale <= 0.95 * h ? 1 : (Math.ceil(count / 2) + 1) * 44 * scale <= 0.95 * h && w >= 740 * scale ? 2 : 3
   const per = Math.ceil(count / cols), s = (cols === 3 ? (w < 740 * scale ? 0.62 : 0.7) : 0.9) * scale
   const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / (per + 1)))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TOUCH, spendMenuFingers, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
-import { MENU_ITEMS, MENU_TABS, aboutTextRect, maxTabRows, menuTabRect, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
+import { DESKTOP_MENU_K, MENU_ITEMS, MENU_TABS, aboutTextRect, maxTabRows, menuTabRect, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/input/tilt.ts'
 import { vibrationMs } from '../src/input/vibrate.ts'
@@ -418,10 +418,11 @@ describe('pause menu taps', () => {
     expect(menuValue('ao', s, undefined, false)).toBe('Auto')
   })
   it('the desktop layout (Q362): a tab strip where the title bar was, 36 x s rows for the longest tab (7: the Game tab with World map (Q419) and Send report), the same panel on every tab', () => {
-    expect(menuLayout(1280, 720)).toMatchObject({ s: 1, colW: 560, top: 90, rowH: 36, cols: 1, gap: 0, count: 7, stripY: 38, stripH: 40 })
+    const K = DESKTOP_MENU_K // (Q527: the desktop menu is drawn larger than the 1280 x 720 design)
+    expect(menuLayout(1280, 720)).toMatchObject({ s: K, colW: 560 * K, top: 68 * K + 18 * K + 4 * K, rowH: 36 * K, cols: 1, gap: 0, count: 7, stripY: 38 * K, stripH: 40 * K })
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
-    expect(p.y + p.h).toBeLessThanOrEqual(440)
+    expect(p.y + p.h).toBeLessThanOrEqual(720) // (inside the screen)
     expect(menuItems(false)).toHaveLength(20) // the flat list: every row of every tab (Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only)
     expect(menuItems(false, true)).toHaveLength(21) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row

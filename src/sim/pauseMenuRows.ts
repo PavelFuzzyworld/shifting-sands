@@ -25,6 +25,8 @@ export interface RowParts {
   arrowR?: Rect
   check?: Rect
   slider?: Rect
+  /** Q527: a continuous slider (Sound, Music, Rumble) has its '0' and '100' under its ends: the text size, the centre y and the centre x of each (row-relative). */
+  sliderEnds?: { size: number; y: number; x0: number; x1: number }
 }
 
 const FLOOR = 0.3 // text never shrinks below 30 % of its size
@@ -64,6 +66,7 @@ export function layoutRow(kind: RowKind, w: number, h: number, s: number, label:
     arrowR: { x: gx + groupW - aw, y: cy - aw / 2, w: aw, h: aw },
   }
   const room = gx - gapL - (padL + measure(label, l) + gapL), slider = Math.min(sliderWant, room)
-  if ((kind === 'level' || steps >= 2) && slider >= Math.max(minSlider, steps * 16 * s)) { const sh = Math.max(5, h * 0.34); parts.slider = { x: gx - gapL - slider, y: cy - sh / 2, w: slider, h: sh } }
+  if ((kind === 'level' || steps >= 2) && slider >= Math.max(minSlider, steps * 16 * s)) { if (kind === 'level') { const sh = Math.max(4, h * 0.26), sy = h * 0.38, x = gx - gapL - slider; parts.slider = { x, y: sy - sh / 2, w: slider, h: sh }; parts.sliderEnds = { size: Math.max(6, h * 0.2), y: h * 0.84, x0: x + sh / 2, x1: x + slider - sh / 2 } } // (the track sits high in the row, the end labels in the gap under it)
+    else { const sh = Math.max(5, h * 0.34); parts.slider = { x: gx - gapL - slider, y: cy - sh / 2, w: slider, h: sh } } }
   return parts
 }
