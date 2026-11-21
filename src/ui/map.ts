@@ -18,7 +18,7 @@ import { KEY_MAP_CONTROLS, PAD_MAP_CONTROLS, TOUCH_MAP_FOOTER, type MapGlyphCont
 import type { PadFamily } from '../input/padLayouts.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { dpadGlyphId, padGlyphId } from './glyphs.ts'
-import { THEMES, drawInset, drawPanel, drawUiText, measure } from './kit.ts'
+import { PAPER, PARCH_INK, drawParchment as drawParchmentRect, drawUiText, measure } from './kit.ts'
 import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
 import type { Waypoint } from '../sim/waypoint.ts'
 
@@ -30,7 +30,7 @@ export interface MapRoute { dashes: readonly (readonly [number, number, number, 
 export interface MapShip { x: number; z: number; heading: number }
 
 const WHITE = new Color(1, 1, 1), BLACK = new Color(0, 0, 0), LOGO_DISC = new Color(0.94, 0.9, 0.82)
-const INK = THEMES.rpg.inkInset, PAPER = new Color(0.96, 0.9, 0.76) // Q449: the ink of the parchment (dark brown, like handwriting) and its paper's colour (the text halo)
+const INK = PARCH_INK // Q449: the ink of the parchment (dark brown, like handwriting) and its paper's colour (the text halo)
 let fadeFor: { ex: Explored; count: number; a: Uint8Array } | undefined
 /** How strongly each explored cell is inked (src/sim/mapView.ts exploredFade), rebuilt only when the explored set changes. */
 const fadeOf = (ex: Explored, count: number): Uint8Array => {
@@ -274,12 +274,8 @@ function drawFit(t: string, x: number, y: number, size: number, room: number, co
   else drawTextScreen(t, vec2(x, y), size, color, 0, PAPER, 'left', undefined, undefined, room)
 }
 
-/** Q449: the parchment: the book's brown panel as the frame and the beige inset as the paper. */
-function drawParchment(l: MapLayout): void {
-  const T = THEMES.rpg, fs = l.touch ? 0.32 : 0.6 * l.s, b = Math.round(20 * fs * 0.8)
-  drawPanel(l.parch, T, fs)
-  drawInset({ x: l.parch.x + b, y: l.parch.y + b, w: l.parch.w - 2 * b, h: l.parch.h - 2 * b }, T, l.touch ? 0.3 : 0.5 * l.s)
-}
+/** Q449: the parchment (moved to src/ui/kit.ts for the targeting panel, Q497). */
+const drawParchment = (l: MapLayout): void => drawParchmentRect(l.parch, l.s, l.touch)
 
 /** The legend (Q299; written on the parchment's right since Q449; marks AND ground colours together since 2026-11-18): no panel, dark ink straight on the paper: a heading, the marks (symbol + label, column by column) and under them the ground colours as a compact block of swatch + short name cells.
  *  Only a phone that cannot hold it all splits it into parts: then a header says which part and a hint line names the button that steps on. */

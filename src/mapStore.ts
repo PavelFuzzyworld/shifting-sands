@@ -24,7 +24,7 @@ import { decodeVessel, encodeVessel, vesselKey, type SavedVessel, type Vessel } 
 import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
 import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
-import { battleKey, decodeFight, encodeFight, type SavedFight } from './sim/encounter.ts'
+import { decodeSaved, encodeSaved, fightKey, type SavedFight } from './sim/fightSave.ts'
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
@@ -502,7 +502,7 @@ export function clearVessel(seed: number): boolean {
   }
 }
 
-/** Q376 slice 2: the pirates of a world (src/sim/pirates.ts), the fight in progress (src/sim/encounter.ts): one key each per seed. */
+/** Q376 slice 2: the pirates of a world (src/sim/pirates.ts), the fight in progress (src/sim/fightSave.ts, key battle:v2): one key each per seed. */
 export function loadPirates(seed: number, routes: readonly Route[], limit: number): Pirates | undefined {
   try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit) } catch { return undefined }
 }
@@ -533,13 +533,13 @@ export function clearFinds(seed: number): boolean {
   try { localStorage.removeItem(findsKey(seed)); return true } catch { return false }
 }
 export function loadFight(seed: number, limit: number): SavedFight | undefined {
-  try { return decodeFight(localStorage.getItem(battleKey(seed)), limit) } catch { return undefined }
+  try { localStorage.removeItem(`shifting-sands:battle:v1:seed${seed}`); return decodeSaved(localStorage.getItem(fightKey(seed)), limit) } catch { return undefined } // (Q497: the turn-based Standoff's v1 save is dropped)
 }
 export function saveFight(seed: number, f: SavedFight): boolean {
-  try { localStorage.setItem(battleKey(seed), encodeFight(f)); return true } catch { return false }
+  try { localStorage.setItem(fightKey(seed), encodeSaved(f)); return true } catch { return false }
 }
 export function clearFight(seed: number): boolean {
-  try { localStorage.removeItem(battleKey(seed)); return true } catch { return false }
+  try { localStorage.removeItem(fightKey(seed)); return true } catch { return false }
 }
 
 /** Q395: the people a lost fight scattered (src/sim/scatter.ts), one key per seed. Empty when nothing is saved. */

@@ -7,10 +7,11 @@
 //   camera   : a finger on any free area drags the camera; two free fingers pinch-zoom (fingers owned by the stick or lever do not count).
 //   buttons  : Pause (top left), Map (top right; on the map screen the same place is the X that closes it, with the WP waypoint button left of it and the LEGEND button left of that).
 //   map tap  : a single finger that lands and lifts on the map without moving (tapSlop) is a TAP (TouchOut.mapTap): the game moves the map cursor there (a second tap on the cursor sets the waypoint).
+//   aim      : the AIM button (Q497), one button size left of the interact button; only while a pirate is in reach (TouchState.aimOn). A tap = Ctl 'aim'.
 //   interact : the ABOARD / DOCK / HOME / TRAIN button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302; hold to come alongside a train, Q312).
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
 //   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the train menu, the sail logo screen) or a PRESS AND HOLD on the village dial (TouchOut.menuHold, Q471: the game finds the button under the finger and counts 0.6 s).
-//   battle   : a Standoff (Q376): Pause keeps its button, any other finger is a tap on the Standoff's labels and buttons (TouchOut.menuTap; src/sim/battleLayout.ts).
+//   battle   : the targeting panel (Q497): Pause keeps its button, any other finger is a tap on the panel's labels and entries (TouchOut.menuTap) or a PRESS AND HOLD on its DO button (TouchOut.menuHold; src/sim/aimLayout.ts).
 //   talk     : a conversation (Q469): Pause, Skip (shows the rest of the talk's text at once) and Help keep their buttons, any other finger is a tap = the next line / the reply (TouchOut.menuTap).
 //   quests   : the Quests menu (Q346): Pause and QUEST (closes it) keep their buttons, any other finger is a tap on its rows (TouchOut.menuTap).
 //   minimap  : a round disc beside Pause at the top left (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
@@ -22,7 +23,7 @@ import { hudLayout } from '../sim/hudLayout.ts'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'skip' | 'dockBack'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'resetCamera' | 'lanterns' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'dockBack'
 /** The top-right buttons, rightmost first. */
 export const TOP_ROW: readonly ButtonId[] = ['map', 'quests', 'resetCamera', 'lanterns', 'help']
 
@@ -49,8 +50,10 @@ export interface TouchLayout {
   minimap: Rect
   /** The ABOARD button (Ctl 'interact'): directly above the lever, right-aligned, outside it. Not in `buttons` (it only exists while someone is in reach). */
   interact: Rect
+  /** The AIM button (Ctl 'aim', Q497): one button size left of the ABOARD button; only while a pirate is in reach (TouchState.aimOn). Not in `buttons`. */
+  aim: Rect
   /** Pause, and the top-right row (map, quests, resetCamera, lanterns, help; mapClose = map's place). */
-  buttons: Record<Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'skip'>, Rect>
+  buttons: Record<Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip'>, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
   buttonSize: number
@@ -86,8 +89,9 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const leverH = Math.min(TOUCH.leverH * scale, bottom - M - (lowest + 20 * scale) - (B + 6 * scale)) // the ABOARD button sits above the lever, so the lever leaves it room (20 below the top row for its labels, 6 above the lever)
   const lever: Rect = { x: right - M * 0.67 - TOUCH.leverW * scale, y: bottom - M - leverH, w: TOUCH.leverW * scale, h: leverH }
   const interact: Rect = { x: lever.x + lever.w - B, y: lever.y - 6 * scale - B, w: B, h: B }
+  const aim: Rect = { x: interact.x - B - 6 * scale, y: interact.y, w: B, h: B }
   const btn = {} as TouchLayout['buttons']
-  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'waypoint' && id !== 'legend' && id !== 'minimap' && id !== 'interact' && id !== 'skip') btn[id] = rects[i]! })
+  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'waypoint' && id !== 'legend' && id !== 'minimap' && id !== 'interact' && id !== 'aim' && id !== 'skip') btn[id] = rects[i]! })
   btn.pause = { x: safe.x + M, y: safe.y + M, w: B, h: B }
   // The minimap (Q328: top left): beside Pause, left of the centre of the screen (x 0.3 of the safe width; side 140, at most 36 % of the safe height); if that leaves under 76 CSS px (a narrow screen) it goes under Pause (below the wrapped rows when they wrapped) instead.
   const colRight = safe.x + 0.3 * safe.w
@@ -97,7 +101,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
     lever, notchY: lever.y + lever.h * TOUCH.notch,
-    pause: btn.pause, map: btn.map, mapClose: btn.map, waypoint: { x: btn.map.x - B - 8 * scale, y: btn.map.y, w: B, h: B }, legend: { x: btn.map.x - 2 * (B + 8 * scale), y: btn.map.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, buttons: btn, rows, buttonSize: size,
+    pause: btn.pause, map: btn.map, mapClose: btn.map, waypoint: { x: btn.map.x - B - 8 * scale, y: btn.map.y, w: B, h: B }, legend: { x: btn.map.x - 2 * (B + 8 * scale), y: btn.map.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, aim, buttons: btn, rows, buttonSize: size,
   }
 }
 
@@ -145,6 +149,8 @@ export interface TouchState {
   minimapOn: boolean
   /** Someone is in reach to take aboard (the game sets it every frame): only then is the ABOARD button drawn and does it take taps. */
   interactOn: boolean
+  /** A pirate is in reach of Square (the game sets it every frame): only then is the AIM button drawn and does it take taps (Q497). */
+  aimOn: boolean
   /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else). The game sets it every frame. */
   skipOn: boolean
   /** The village screen's Back / Sail / Done button (Circle, 2026-11-20) is shown: only while it does something (the dial or a list up; not the train menu or a landing). */
@@ -155,10 +161,10 @@ export interface TouchState {
   holdProgress: number
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, skipOn: true, dockBackOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, skipOn: true, dockBackOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', skip: 'skip', dockBack: 'mapClose' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', resetCamera: 'resetCamera', lanterns: 'lanterns', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', dockBack: 'mapClose' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
@@ -166,9 +172,10 @@ const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
   if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint], ['legend', l.legend]]
-  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'skip'>]] as [ButtonId, Rect])
+  const out = (['pause', ...TOP_ROW] as const).map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip'>]] as [ButtonId, Rect])
   if (s.minimapOn) out.push(['minimap', l.minimap])
   if (s.interactOn) out.push(['interact', l.interact])
+  if (s.aimOn) out.push(['aim', l.aim])
   return out
 }
 

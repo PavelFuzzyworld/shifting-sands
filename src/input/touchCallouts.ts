@@ -21,7 +21,8 @@ export function touchCallouts(l: TouchLayout, minimapOn = true): Callout[] {
     out.push({ text: shorts(t)[0]!, x: r.x + r.w / 2, y: r.y + r.h + 10 * k, align: 'center', target: t, size: 11 * k })
   }
   // The ABOARD button: its label to the left, level with it (the help shows it even while nobody is in reach, so the button is known before it appears).
-  out.push({ text: shorts('interact')[0]!, x: l.interact.x - 8 * k, y: l.interact.y + l.interact.h / 2, align: 'right', target: 'interact', size: 13 * k })
+  out.push({ text: shorts('interact')[0]!, x: l.aim.x - 8 * k, y: l.interact.y + l.interact.h / 2, align: 'right', target: 'interact', size: 13 * k }) // (the AIM button, Q497, sits left of it: the label goes left of both)
+  out.push({ text: shorts('aim')[0]!, x: l.aim.x + l.aim.w / 2, y: l.aim.y + l.aim.h + 10 * k, align: 'center', target: 'aim', size: 11 * k })
   if (minimapOn) { // right of the disc (under it sit the clock and the waypoint line, Q328); when the top row reaches the disc (six buttons, 2026-11-18) it goes on the disc's lower edge instead
     const text = shorts('minimap')[0]!, size = 11 * k, x = l.minimap.x + l.minimap.w + 8 * k, need = text.length * size * 0.58
     const blocked = Object.values(l.buttons).some((b) => b.x < x + need && b.x + b.w > x && b.y < l.minimap.y + l.minimap.h / 2 + size && b.y + b.h + 22 * k > l.minimap.y + l.minimap.h / 2 - size)

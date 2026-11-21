@@ -268,7 +268,6 @@ describe('hub menu helpers and the train offer (Q312)', () => {
     expect(interactOffer(undefined, undefined, undefined, undefined, undefined, undefined, { kind: 'search', state: 'ok' })).toEqual({ kind: 'search', state: 'ok' })
     expect(interactOffer('ok', undefined, undefined, undefined, undefined, undefined, find)).toEqual({ kind: 'board', state: 'ok' })
     expect(interactOffer(undefined, { state: 'ok' }, land, undefined, undefined, undefined, find)).toEqual({ kind: 'dock', state: 'ok' })
-    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, { engage: true }, find)).toEqual({ kind: 'engage', state: 'ok' })
     expect(interactOffer(undefined, undefined, undefined, undefined, undefined, { wreck: true }, find)).toEqual({ kind: 'wreck', state: 'ok' })
     expect(interactOffer(undefined, undefined, land, undefined, undefined, undefined, find)).toEqual({ kind: 'dig', state: 'ok' })
     const slow = { kind: 'dig' as const, state: 'tooFast' as const }

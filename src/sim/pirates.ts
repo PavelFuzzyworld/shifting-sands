@@ -1,7 +1,7 @@
 // The pirates (Q376 slice 2): a few bands, one pirate ship each (pirateSmall / pirateMedium), SIMULATED AGENTS that patrol the middle of a trade-route leg to and fro, notice the player's ship by SIGHT (never by radar: Pavel 2026-11-17),
 // stalk it and close in to start a Standoff (src/sim/battle.ts). They are not clock-driven: the state is a plain `Pirates`, saved with the world (`encodePirates`), stepped by a fixed dt from the world pieces in `PirateCtx`.
 // Steering is the NPC steering of the traders and the runners (src/sim/vesselSteer.ts: the arc chooser, the push-out): a pirate gives way to the player, the traders, the skiffs, the runners, the other pirates and the train cars, and keeps
-// to open water (routes.ts `isOpen`). It is slower than the sand ship (hulls.ts: 5 / 5.5 m/s against 8.5 at the lowest throttle step), so a fight can always be avoided. Pirates never shoot outside a Standoff.
+// to open water (routes.ts `isOpen`). It is slower than the sand ship (hulls.ts: 5 / 5.5 m/s against 8.5 at the lowest throttle step), so a fight can always be avoided. Pirates shoot only in a fight (Q497: real time, src/sim/fight.ts).
 // The sight rule (`canSee`, `updateSight`): a pirate is in sight when it is within `TUNING.pirates.sight` m (dust cuts the range) and the ground does not hide it (a line from the eye over the ground to the mast top). Only a pirate in sight is
 // on the minimap and the world map, and it fades out `seenFade` s after it is lost; the first sight of a band is reported (the News tab), and a route where one was seen is remembered (`warned`, saved).
 // Seeds: the spawn comes from stream(seed, 'pirate:...'); the only other inputs are the world pieces, the player and the tick count. States: patrol, stalk, engage (a Standoff is on: frozen), fled (keeps away for a while), beaten (a wreck).
@@ -15,6 +15,7 @@ import { hullColliders, nearestAlong, type ShipPose } from './traffic.ts'
 import { TUNING } from './tuning.ts'
 import { noteRelocation } from './relocations.ts'
 import { chooseArc, headingToward, pushOut, turnTo, type Solid } from './vesselSteer.ts'
+import { fightAim } from './fightSteer.ts'
 
 export type PirateHull = 'pirateSmall' | 'pirateMedium' | 'pirateLarge'
 export type PirateState = 'patrol' | 'stalk' | 'engage' | 'fled' | 'beaten'
@@ -76,6 +77,8 @@ export interface PirateCtx {
   ships?: readonly (ShipPose & { hull: keyof typeof HULLS })[]
   /** The train cars as moving discs (given way to; they never yield). */
   trains?: readonly { x: number; z: number; vx: number; vz: number; r: number }[]
+  /** Q497: the pirate in a real-time fight (state 'engage') steers to bring a broadside to bear on `target` (a better position, never a condition for firing) (src/sim/fightSteer.ts fightAim); `speedMul` = what lost sails and skills leave of its top speed. Without it an engaged pirate stands still. */
+  fight?: { pirate: number; target: { x: number; z: number; vx: number; vz: number }; speedMul: number }
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
@@ -195,38 +198,16 @@ export function pirateMarks(st: Pirates): { x: number; z: number; heading: numbe
   return out
 }
 
-// ---------- triggers ----------
+// ---------- a fight's ends, for the agents ----------
 
-/** The pirate that starts a Standoff now: a stalker in sight within `trigger` m that is not on hold (the nearest). */
-export function standoffTrigger(st: Pirates, player: { x: number; z: number }): Pirate | undefined {
-  let best: Pirate | undefined, bd = Infinity
-  for (const p of st.ships) {
-    if (p.state !== 'stalk' || p.hold > 0 || !inSight(p)) continue
-    const d = Math.hypot(p.x - player.x, p.z - player.z)
-    if (d <= T().trigger && d < bd) { best = p; bd = d }
-  }
-  return best
-}
-/** The pirate the player may engage (Hold Interact): the nearest in sight within `offer` m that is patrolling or stalking (Q398: never one fleeing after a fight it lost or broke off). */
-export function engageOffer(st: Pirates, player: { x: number; z: number }): { pirate: Pirate; dist: number } | undefined {
-  let best: { pirate: Pirate; dist: number } | undefined
-  for (const p of st.ships) {
-    if (p.state !== 'patrol' && p.state !== 'stalk') continue
-    if (!inSight(p)) continue
-    const d = Math.hypot(p.x - player.x, p.z - player.z)
-    if (d <= T().offer && (!best || d < best.dist)) best = { pirate: p, dist: d }
-  }
-  return best
-}
-
-// ---------- the Standoff's ends, for the agents ----------
-
-/** A Standoff starts with `p`: it is frozen (state 'engage') and the next fight is counted. */
-export function beginEngage(p: Pirate): void { p.state = 'engage'; p.speed = 0; p.yawRate = 0; p.vx = p.vz = 0; p.fights++; p.stuckT = 0 }
-/** The Standoff is over. `how`: 'sunk' (a wreck stays), 'robbed' (cargo taken: the band flees, now with nothing), 'spared' / 'drawn' (it flees), 'won' (the player lost: it goes on patrolling). */
-export function endEngage(p: Pirate, how: 'sunk' | 'robbed' | 'spared' | 'drawn' | 'won'): void {
+/** A fight starts with `p`: state 'engage' and the next fight is counted. */
+export function beginEngage(p: Pirate): void { p.state = 'engage'; p.fights++; p.stuckT = 0 } // (Q497: it keeps sailing: the fight is real time)
+/** The fight is over. `how`: 'sunk' (a wreck stays), 'robbed' (cargo taken: the band flees, now with nothing), 'spared' / 'drawn' (it flees), 'won' (the player lost: it goes on patrolling). */
+export function endEngage(p: Pirate, how: 'sunk' | 'robbed' | 'spared' | 'drawn' | 'won' | 'escaped'): void {
   const K = T()
-  p.speed = 0; p.vx = p.vz = 0; p.yawRate = 0; p.stuckT = 0
+  p.stuckT = 0
+  if (how === 'escaped') { p.state = 'patrol'; p.hold = K.escapedHold; return } // (Q497: the player sailed away: it keeps its speed and hunts again after `escapedHold` s)
+  p.speed = 0; p.vx = p.vz = 0; p.yawRate = 0
   if (how === 'sunk') { p.state = 'beaten'; p.salvaged = false; return }
   if (how === 'robbed') p.cargo = false
   if (how === 'won') { p.state = 'patrol'; p.hold = K.holdOff; return }
@@ -252,7 +233,7 @@ function solidsFor(p: Pirate, st: Pirates, ctx: PirateCtx, reach: number): Solid
   const near = (o: { x: number; z: number }, extra: number): boolean => Math.hypot(o.x - p.x, o.z - p.z) < reach + extra
   const pl = ctx.player
   if (pl && near(pl, 6)) out.push({ x: pl.x, z: pl.z, r: 5, vx: pl.vx, vz: pl.vz })
-  for (const o of st.ships) if (o !== p && o.state !== 'engage' && near(o, 8)) for (const c of hullColliders(o, o.hull)) out.push({ x: c.x, z: c.z, r: c.r, vx: o.vx, vz: o.vz })
+  for (const o of st.ships) if (o !== p && near(o, 8)) for (const c of hullColliders(o, o.hull)) out.push({ x: c.x, z: c.z, r: c.r, vx: o.vx, vz: o.vz })
   for (const o of ctx.ships ?? []) if (near(o, 12)) for (const c of hullColliders(o, o.hull)) out.push({ x: c.x, z: c.z, r: c.r, vx: o.vx, vz: o.vz })
   for (const d of ctx.trains ?? []) if (Math.hypot(d.x - p.x, d.z - p.z) < reach + d.r + Math.hypot(d.vx, d.vz) * 4.5) out.push({ ...d, r: d.r + TUNING.traffic.trainClearance })
   for (const w of st.ships) if (w.state === 'beaten' && near(w, 8)) out.push({ x: w.x, z: w.z, r: WRECK_R })
@@ -281,7 +262,8 @@ function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number): void {
   }
   // where it is heading
   let ax: number, az: number, cap = K.patrolSpeed
-  if (p.state === 'stalk' && pl) { ax = pl.x + pl.vx * 1.2; az = pl.z + pl.vz * 1.2; cap = h.speed }
+  if (p.state === 'engage' && ctx.fight?.pirate === p.id) { const a = fightAim(p, ctx.fight.target, h.speed * ctx.fight.speedMul); ax = a.ax; az = a.az; cap = a.cap }
+  else if (p.state === 'stalk' && pl) { ax = pl.x + pl.vx * 1.2; az = pl.z + pl.vz * 1.2; cap = h.speed }
   else if (p.state === 'fled' && pl) { const dx = p.x - pl.x, dz = p.z - pl.z, l = Math.hypot(dx, dz) || 1; ax = p.x + dx / l * 150; az = p.z + dz / l * 150; cap = h.speed }
   else {
     p.along = nearestAlong(leg, p.x, p.z, p.along)
@@ -317,8 +299,8 @@ function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number): void {
   else p.stuckT += dt
   if (p.stuckT > 8) {
     p.stuckT = 0; p.tries++
-    if (p.state === 'stalk') { p.state = 'patrol'; p.hold = Math.max(p.hold, 15) } else p.dir = p.dir > 0 ? -1 : 1
-    if (p.tries >= 4 && dPl > 350) { // jammed for good where nobody sees it: back to the middle of its leg
+    if (p.state === 'stalk') { p.state = 'patrol'; p.hold = Math.max(p.hold, 15) } else p.dir = p.dir > 0 ? -1 : 1 // (an engaged pirate only flips its patrol direction: the fight ends by sinking, surrender or escape)
+    if (p.tries >= 4 && dPl > 350 && p.state !== 'engage') { // jammed for good where nobody sees it: back to the middle of its leg
       const s = leg.length / 2, [px, pz] = pointAt(leg, s), [dx, dz] = directionAt(leg, s)
       p.x = px; p.z = pz; p.along = s; p.heading = headingOf(dx * p.dir, dz * p.dir); p.speed = 0; p.yawRate = 0; p.tries = 0; p.state = 'patrol'
       noteRelocation(p)
@@ -341,7 +323,7 @@ function vanish(p: Pirate, leg: Leg, pl: { x: number; z: number } | undefined): 
 /** Advances every pirate by `dt` (1/60 s). A pirate in a Standoff (`engage`) or a wreck (`beaten`) stands still. */
 export function stepPirates(st: Pirates, ctx: PirateCtx, dt: number): void {
   for (const p of st.ships) {
-    if (p.state === 'engage' || p.state === 'beaten') { p.vx = p.vz = 0; p.speed = 0; continue }
+    if (p.state === 'beaten' || (p.state === 'engage' && ctx.fight?.pirate !== p.id)) { p.vx = p.vz = 0; p.speed = 0; continue } // (a wreck, or an engaged pirate nobody steers: stands still)
     stepOne(p, st, ctx, dt)
   }
   st.tick++
@@ -351,7 +333,7 @@ export function stepPirates(st: Pirates, ctx: PirateCtx, dt: number): void {
 export function pirateColliders(st: Pirates, px: number, pz: number, moving = true, range = TUNING.traffic.collideRange): Collider[] {
   const out: Collider[] = []
   for (const p of st.ships) {
-    if (Math.hypot(p.x - px, p.z - pz) >= range || p.state === 'engage') continue
+    if (Math.hypot(p.x - px, p.z - pz) >= range) continue
     if (p.state === 'beaten') out.push({ x: p.x, z: p.z, r: WRECK_R, kind: 'rock' })
     else out.push(...hullColliders(p, p.hull, moving))
   }

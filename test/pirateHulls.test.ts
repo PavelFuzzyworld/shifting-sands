@@ -23,12 +23,12 @@ describe('pirate hulls (Q376)', () => {
       expect(FLEET_MODELS).toContain(h.model)
     }
   })
-  it('carry guns (Q497: ONE gun a side on every model, outward yaw), a crew like the player\'s (3 / 2) and fight stats; medium: hull 10, orders 4, morale 8', () => {
+  it('carry guns (Q497: ONE gun a side on every model, outward yaw), a crew like the player\'s (3 / 2) and fight stats; medium: hull 10, morale 8, reload 10', () => {
     const m = HULLS.pirateMedium, s = HULLS.pirateSmall
     expect(m.guns).toHaveLength(2); expect(s.guns).toHaveLength(2)
     for (const h of [m, s]) { expect(h.guns!.filter((g) => g.side > 0)).toHaveLength(h.guns!.length / 2); for (const g of h.guns!) expect(Math.abs(Math.abs(g.yaw) - Math.PI / 2)).toBeLessThan(1e-9); for (const g of h.guns!) expect(Math.sign(g.yaw)).toBe(-Math.sign(g.side)) }
     expect(m.crew).toHaveLength(PLAYER_CREW.length); expect(s.crew).toHaveLength(2)
-    expect(m.fight).toEqual({ hull: 10, orders: 4, morale: 8 })
+    expect(m.fight).toEqual({ hull: 10, morale: 8, reload: 10 }) // (Q497: reload 10 / 9 / 11 s for the real-time fight)
     expect(s.fight!.hull).toBeLessThan(m.fight!.hull)
     expect(playerGuns('ship')).toHaveLength(2)
     for (const k of PIRATES) expect(crewOf(k, 1, 1).length).toBe(HULLS[k].crew.length)
@@ -63,6 +63,6 @@ describe('pirate hulls (Q376)', () => {
   })
   it('the pirate hull kinds appear in no source module outside the hull table, the battle code, the battle scenes and their tests', () => {
     const files = ['src/sim/traffic.ts', 'src/sim/skiffs.ts', 'src/sim/testScenes.ts', 'src/sim/world.ts', 'src/sim/autodock.ts']
-    for (const f of files) expect(readFileSync(f, 'utf8').match(/pirate(Medium|Small|Large)/g)?.length ?? 0, f).toBe(f === 'src/sim/traffic.ts' ? 3 : f === 'src/sim/testScenes.ts' ? 11 : 0) // (traffic.ts: the append-only HULL_KINDS list; testScenes.ts: the seven battle scenes name their pirate (Q497: battle-small and battle-large) and the four sail-* tier scenes their pirate; pirates.ts is the pirates' own module)
+    for (const f of files) expect(readFileSync(f, 'utf8').match(/pirate(Medium|Small|Large)/g)?.length ?? 0, f).toBe(f === 'src/sim/traffic.ts' ? 3 : f === 'src/sim/testScenes.ts' ? 16 : 0) // (traffic.ts: the append-only HULL_KINDS list; testScenes.ts: the seven battle scenes name their pirate (Q497: battle-small and battle-large) and the four sail-* tier scenes their pirate; pirates.ts is the pirates' own module)
   })
 })

@@ -194,6 +194,14 @@ export function drawPanel(r: Rect, theme: UiTheme, s: number, color: Color = WHI
 /** An inset (a sunken area for status text) over `r`. */
 export function drawInset(r: Rect, theme: UiTheme, s: number): void { drawNine(theme.inset, r, s) }
 
+/** Q449 / Q497: the PARCHMENT (the map's, the targeting panel's): the book's brown panel as the frame and the beige inset as the paper; `s` = the UI scale, `touch` = the smaller touch frame. The ink to write on it is `PARCH_INK`, the colour of its text halo `PAPER`. */
+export const PARCH_INK = THEMES.rpg.inkInset, PAPER = new Color(0.96, 0.9, 0.76)
+export function drawParchment(r: Rect, s: number, touch: boolean): void {
+  const T = THEMES.rpg, fs = touch ? 0.32 : 0.6 * s, b = Math.round(20 * fs * 0.8)
+  drawPanel(r, T, fs)
+  drawInset({ x: r.x + b, y: r.y + b, w: r.w - 2 * b, h: r.h - 2 * b }, T, touch ? 0.3 : 0.5 * s)
+}
+
 /**
  * One menu row: a button over `rect` with `label` at the left and the optional `note` at the right. Focus = the light button with the pointer arrow in the left margin;
  * pressed = the button pushed down; disabled = the grey button and grey ink. The text shrinks (to 45 %) to fit.

@@ -180,14 +180,10 @@ describe('the train hint (Q312, Q315: say why, never a false hold to come alongs
 })
 
 describe('the Interact button\'s pirate meanings (Q376 slice 2)', () => {
-  it('engage beats a train, a traveller to bring home and shouting, but not boarding a traveller or a dock that is free to use; a wreck comes after the engage', () => {
-    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, { engage: true })).toEqual({ kind: 'engage', state: 'ok' })
-    expect(interactOffer(undefined, undefined, { state: 'ok', count: 1 }, { state: 'ok' }, { state: 'ok' }, { engage: true })?.kind).toBe('engage')
-    expect(interactOffer('ok', undefined, undefined, undefined, undefined, { engage: true })?.kind).toBe('board')
-    expect(interactOffer(undefined, { state: 'ok' }, undefined, undefined, undefined, { engage: true })?.kind).toBe('dock')
-    expect(interactOffer(undefined, { state: 'tooFast' }, undefined, undefined, undefined, { engage: true })?.kind).toBe('engage')
+  it('a wreck is offered after everything else that is offered (salvage); with nothing in reach there is no offer', () => {
     expect(interactOffer(undefined, undefined, undefined, undefined, undefined, { wreck: true })).toEqual({ kind: 'wreck', state: 'ok' })
-    expect(interactOffer(undefined, undefined, undefined, undefined, undefined, { engage: true, wreck: true })?.kind).toBe('engage')
+    expect(interactOffer('ok', undefined, undefined, undefined, undefined, { wreck: true })?.kind).toBe('board')
+    expect(interactOffer(undefined, { state: 'ok' }, undefined, undefined, undefined, { wreck: true })?.kind).toBe('dock')
     expect(interactOffer(undefined, undefined, undefined, undefined, undefined, {})).toBeUndefined()
   })
 })

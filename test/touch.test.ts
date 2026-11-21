@@ -827,3 +827,23 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(villageMenuPick(lay, lay.x + 10, lay.top + lay.rowH * 4 + 1, 4)).toBe(-1)
   })
 })
+
+describe('the touch AIM button (Q497)', () => {
+  it.each([[800, 330], [667, 375], [844, 390]] as const)('at %ix%i it sits left of the ABOARD button, one button size, clear of the lever, the top row and the minimap; a tap is Ctl aim, and only while a pirate is in reach', (w, h) => {
+    const l = touchLayout(w, h, NONE, 1), a = l.aim
+    expect(a.w).toBe(l.interact.w); expect(a.h).toBe(l.interact.h); expect(a.y).toBe(l.interact.y); expect(a.x + a.w).toBeLessThan(l.interact.x)
+    for (const r of [l.lever, l.interact, l.minimap, ...Object.values(l.buttons)]) expect(overlap(a, r), `${w}x${h}`).toBe(false)
+    expect(within(a, { x: 0, y: 0, w, h })).toBe(true)
+    const s = newTouch()
+    pointerDown(s, 1, a.x + 3, a.y + 3, l); expect(s.fingers.get(1)!.role).not.toBe('button') // (no pirate in reach: the AIM button is not there)
+    pointerUp(s, 1, a.x + 3, a.y + 3, l); consumeTouch(s)
+    s.aimOn = true
+    pointerDown(s, 2, a.x + 3, a.y + 3, l); expect(s.fingers.get(2)!.role).toBe('button'); pointerUp(s, 2, a.x + 3, a.y + 3, l)
+    expect(consumeTouch(s).pressed).toEqual(['aim'])
+  })
+  it('has a help callout that does not overlap the ABOARD one', () => {
+    const l = touchLayout(800, 330, NONE, 1), c = touchCallouts(l)
+    expect(c.find((q) => q.target === 'aim')!.text).toBe('Aim')
+    expect(TOUCH_CONTROLS.find((q) => q.action === 'openAim')!.target).toBe('aim')
+  })
+})

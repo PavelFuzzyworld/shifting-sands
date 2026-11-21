@@ -1,0 +1,262 @@
+// The targeting panel's screen (Q497, replaces src/ui/battle.ts's Standoff screen): a PARCHMENT at the left of the frozen 3D view (like the map and the book) with the title and distance + the position's name ("Stern rake"), a status block per ship,
+// the strip of entries (Cannons, Brace, Patch, Hail, Yield: the chosen one in focus, greyed ones with the reason or the seconds left and a fill that runs while it reloads / cools), the DO button (hold it: its fill is the hold), the odds line and the
+// pad / key footer; right of it the part LABELS stand in their compass slots round the pirate ship with a leader line to the part (hit chance for the chosen weapon, "--" when it cannot be aimed, "gone" for a lost part). While a fight is on and the panel
+// is closed `drawFightHud` shows a small chip: the two batteries' reload lamps, the pirate's hull and the Aim hint. The layout is src/sim/aimLayout.ts and the grid src/sim/aimGrid.ts (pure, tested); the selection src/sim/aimUi.ts.
+import { Color, drawLine, drawRect, vec2 } from 'littlejsengine'
+import { battleText } from '../content/battle.ts'
+import { battleFooter, type PadSlot } from '../input/bindings.ts'
+import type { PadFamily } from '../input/padLayouts.ts'
+import type { Part } from '../sim/battle.ts'
+import type { AimLayout } from '../sim/aimLayout.ts'
+import { entryState, holdShare, usable, type AimCtx, type AimUi } from '../sim/aimUi.ts'
+import { aimChance, coolOf, outcomeText, partCondition, reasonText, reloadOf, shipOf, speedMulOf, type Fight, type FightShip, type ShipId } from '../sim/fight.ts'
+import { positionId, geoOf } from '../sim/fightGeometry.ts'
+import { oddsNow, type OddsRating } from '../sim/fightOdds.ts'
+import type { Rect } from '../sim/uiKit.ts'
+import { wrapText } from '../sim/uiKit.ts'
+import type { EntryId } from '../sim/weapons.ts'
+import { drawGlyph } from './controlsOverlay.ts'
+import { drawZoneMap } from './zoneMap.ts'
+import { padGlyphId } from './glyphs.ts'
+import { drawIcon, type IconId } from './icons.ts'
+import { PARCH_INK, THEMES, drawBar, drawInset, drawParchment, drawTextLines, drawUiText, measure } from './kit.ts'
+
+const GOLD = new Color(0.78, 0.5, 0.05, 1), GOLD_BRIGHT = new Color(1, 0.8, 0.3, 1), RED = new Color(0.7, 0.18, 0.12, 1), GREEN = new Color(0.22, 0.5, 0.16, 1), GREY = new Color(0.45, 0.4, 0.34, 1), TRACK = new Color(0.3, 0.18, 0.08, 0.3)
+const T = THEMES.rpg
+const STAT_ICON: Record<Part | 'morale', IconId> = { morale: 'award', hull: 'shield', sails: 'flag', gun: 'blast', crew: 'crew' }
+const partName = (p: Part): string => battleText(p === 'hull' ? 'partHull' : p === 'sails' ? 'partSails' : p === 'gun' ? 'partGun' : 'partCrew')
+const rect = (r: Rect, c: Color): void => drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), c, 0, false, true)
+const hover = (r: Rect, m: { x: number; y: number } | null): boolean => !!m && m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h
+const ink = (c: Color, a: number): Color => new Color(c.r, c.g, c.b, a)
+
+export interface AimDraw {
+  f: Fight
+  ui: AimUi
+  ctx: AimCtx
+  layout: AimLayout
+  mode: 'aim' | 'outcome'
+  /** The outcome screen's ending ('loot': Take / Let go; 'continue'; 'again': a test scene). */
+  ending: 'continue' | 'loot' | 'again'
+  family: PadFamily | null
+  /** The mouse (desktop): hover highlights; null on touch. */
+  mouse: { x: number; y: number } | null
+  /** The seconds a mouse / finger has held the DO button are in `ui.hold`; this says whether it is down (the button looks pressed). */
+  doDown: boolean
+}
+
+const entryName = (e: EntryId): string => battleText(e)
+/** Text fitted to a width (shrinks, never below a floor). */
+function fit(text: string, x: number, y: number, size: number, room: number, color: Color, align: 'left' | 'center' | 'right' = 'left'): void {
+  const w = measure(text, size)
+  drawUiText(text, x, y, w > room ? Math.max(7, size * room / Math.max(1, w)) : size, color, align, 0)
+}
+
+/** One ship's status block: its name, hull, sails, guns, crew, morale (icon, name, bar, numbers) and, on a desktop, speed and the fire. */
+function status(r: Rect, ship: FightShip, p: AimDraw): void {
+  const L = p.layout, k = L.k, line = L.statLine, s = ship.stats, ts = line * (L.touch ? 0.72 : 0.8), x0 = r.x + 2 * k
+  const youTeam = ship.side === 'player'
+  drawUiText(battleText(youTeam ? 'you' : 'them'), x0, r.y + line * 0.5, line * 0.85, youTeam ? GREEN : RED, 'left', 0)
+  if (ship.fire !== undefined && ship.status === 'in') drawUiText(battleText('burnLeft', { n: Math.ceil(ship.fire) }), r.x + r.w - 8 * k, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
+  else if (ship.status !== 'in') drawUiText(battleText(ship.status === 'sunk' ? 'shipSunk' : ship.status === 'struck' ? 'struck' : 'escaped', { who: '' }).replace(/^: /, ''), r.x + r.w, r.y + line * 0.5, ts * 0.9, GREY, 'right', 0)
+  const rows: [Part | 'morale', string, number, number][] = [['hull', partName('hull'), s.hull, s.hullMax], ['sails', partName('sails'), s.sailHp.filter((h) => h > 0).length, s.sailHp.length], ['gun', partName('gun'), s.guns.port + s.guns.starboard, s.gunsMax.port + s.gunsMax.starboard], ['crew', partName('crew'), s.crew, s.crewMax], ['morale', battleText('morale'), s.morale, s.moraleMax]]
+  const numW = measure('88/88', ts), nameW = Math.max(...rows.map((q) => measure(q[1], ts)))
+  rows.forEach(([kind, name, v, max], i) => {
+    const cy = r.y + line * (i + 1.5), f = max > 0 ? v / max : 0, col = f > 0.5 ? GREEN : f > 0.25 ? GOLD : RED
+    drawIcon(STAT_ICON[kind], x0 + line * 0.4, cy, line * 0.85, PARCH_INK)
+    drawUiText(name, x0 + line * 0.95, cy, ts, PARCH_INK, 'left', 0)
+    const bx = x0 + line * 0.95 + nameW + 4 * k, bw = Math.max(6 * k, r.x + r.w - numW - 4 * k - bx), bh = Math.max(3, line * 0.26)
+    rect({ x: bx, y: cy - bh / 2, w: bw, h: bh }, TRACK); rect({ x: bx, y: cy - bh / 2, w: bw * f, h: bh }, col)
+    drawUiText(`${v}/${max}`, r.x + r.w, cy, ts, f <= 0 ? GREY : PARCH_INK, 'right', 0)
+  })
+  if (!p.layout.touch && L.statLines >= 7) { // desktop's seventh line: the speed lost with the sails (the skills line comes with Q406)
+    const mul = speedMulOf(ship), cy = r.y + line * 7.5
+    drawUiText(mul < 0.999 ? battleText('speedDown', { n: Math.round((1 - mul) * 100) }) : `${battleText('sailsCount', { n: s.sailHp.filter((h) => h > 0).length, max: s.sailHp.length })}`, x0, cy, ts, mul < 0.999 ? RED : GREY, 'left', 0)
+  }
+}
+
+/** Progress 0..1 of what an entry is waiting for (a reload or a cooldown), or undefined when it is ready. */
+function waiting(f: Fight, ui: AimUi, e: EntryId, ctx: AimCtx): number | undefined {
+  const st = entryState(ctx, ui, e), me = shipOf(f, ui.actor)
+  if (st.ok || !me || st.reason !== 'reloading' && st.reason !== 'cooling' || st.left === undefined) return undefined
+  const total = e === 'cannons' ? reloadOf(me, ui.ammo) : e === 'brace' || e === 'patch' || e === 'hail' ? coolOf(me, e) : 1
+  return Math.max(0, Math.min(1, 1 - st.left / Math.max(0.01, total)))
+}
+
+/** A strip entry: the row sprite (focus / normal / greyed), its name, the note (the reason or the ammunition) and the waiting fill. */
+function entry(r: Rect, e: EntryId, p: AimDraw): void {
+  const { f, ui, ctx, layout: L } = p, k = L.k, st = entryState(ctx, ui, e), on = ui.entry === e, ok = st.ok
+  const state = !ok ? 'disabled' : on ? 'focus' : 'normal'
+  const id = state === 'focus' ? T.rowFocus : state === 'disabled' ? T.rowOff : hover(r, p.mouse) ? T.rowFocus : T.row
+  drawBar(id, r)
+  const colour = state === 'disabled' ? T.inkOff : state === 'focus' || id === T.rowFocus ? T.inkFocus : T.ink, ol = state === 'focus' || state === 'normal' && id === T.row ? Math.max(1.5, 2 * k) : 0
+  const cy = r.y + r.h * 0.46, pad = 8 * k, size = Math.min(r.h * 0.42, 22 * k)
+  const note = !ok ? ('reason' in st ? reasonText(st.reason, st.left) : '') : e === 'cannons' ? battleText(ui.ammo === 'chain' ? 'ammoChain' : 'ammoRound') : ('makesHostile' in st && st.makesHostile ? battleText('makesHostile') : '')
+  const name = entryName(e), noteSize = size * 0.7, room = r.w - 2 * pad
+  const need = measure(name, size) + (note ? measure(note, noteSize) + 8 * k : 0), z = need > room ? room / need : 1
+  drawUiText(name, r.x + pad, cy, size * z, colour, 'left', ol, T.outline)
+  if (note) drawUiText(note, r.x + r.w - pad, cy, noteSize * z, colour, 'right', ol, T.outline)
+  const w = waiting(f, ui, e, ctx)
+  if (w !== undefined) { const bh = Math.max(3, 4 * k), by = r.y + r.h * 0.8; rect({ x: r.x + pad, y: by, w: r.w - 2 * pad, h: bh }, new Color(0, 0, 0, 0.35)); rect({ x: r.x + pad, y: by, w: (r.w - 2 * pad) * w, h: bh }, GOLD_BRIGHT) }
+}
+
+const ODDS_COLOR: Record<OddsRating, Color> = { easy: GREEN, good: new Color(0.4, 0.55, 0.12, 1), even: GOLD, hard: new Color(0.75, 0.38, 0.1, 1), deadly: RED }
+const ODDS_ID: Record<OddsRating, 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly'> = { easy: 'oddsEasy', good: 'oddsGood', even: 'oddsEven', hard: 'oddsHard', deadly: 'oddsDeadly' }
+
+/** The footer on the parchment: the pad's buttons (when a pad is connected) or the keys, in dark ink. */
+function footer(p: AimDraw): void {
+  const L = p.layout, k = L.k, f = L.footer
+  if (L.touch) return
+  if (p.family) {
+    const items: [PadSlot, string][] = [['lstick', 'target'], ['dpad', 'action'], ['north', 'ammo'], ['south', 'hold: do'], ['west', 'close']]
+    const lay = (z: number) => { const gs = 26 * k * z, ts = 15 * k * z, gap = 4 * k * z, sp = 12 * k * z, ws = items.map(([, t]) => gs + gap + measure(t, ts)); return { gs, ts, gap, sp, ws, total: ws.reduce((a, b) => a + b, 0) + sp * (items.length - 1) } }
+    let q = lay(1); if (q.total > f.maxW) q = lay(Math.max(0.4, f.maxW / q.total * 0.98))
+    let x = f.cx - q.total / 2
+    items.forEach(([slot, t], i) => { drawGlyph(padGlyphId(p.family!, slot), x + q.gs / 2, f.cy, q.gs, 1); drawUiText(t, x + q.gs + q.gap, f.cy, q.ts, PARCH_INK, 'left', 0); x += q.ws[i]! + q.sp })
+  } else {
+    const size = 14 * k, lines = wrapText(battleFooter().replace(/ {3,}/g, '  |  '), f.maxW, (t) => measure(t, size))
+    drawTextLines(lines, f.cx, f.cy - ((lines.length - 1) * 17 * k) / 2, size, 17 * k, PARCH_INK, 'center', 0)
+  }
+}
+
+/** The panel: the parchment, the status blocks, the strip and DO (or the Yield question / the outcome buttons), the odds and the footer, then the labels over the pirate ship. */
+export function drawAim(p: AimDraw): void {
+  const { f, ui, ctx, layout: L, mouse } = p, k = L.k, me = shipOf(f, ui.actor), tgt = shipOf(f, ui.target.ship)
+  rect({ x: L.parch.x + 5 * k, y: L.parch.y + 6 * k, w: L.parch.w, h: L.parch.h }, new Color(0, 0, 0, 0.3)) // (a soft shadow: the paper lies on the view)
+  drawParchment(L.parch, k, L.touch)
+  const rule = (y: number): void => drawLine(vec2(L.parch.x + 18 * k, y), vec2(L.parch.x + L.parch.w - 18 * k, y), 2, ink(PARCH_INK, 0.45), vec2(), 0, false, true) // (hand-ruled lines between the parts, like the map's)
+  if (!L.touch) { rule((L.status[0]?.y ?? 0) - 3 * k); rule((L.strip[0]?.rect.y ?? L.yes.y) - 6 * k); rule(L.odds.y - 2 * k) }
+  // the title: where the shooter lies from the target (the named position) and the distance; the X
+  const geo = me && tgt && ctx.poses[me.id] && ctx.poses[tgt.id] ? geoOf(ctx.poses[me.id]!, ctx.poses[tgt.id]!) : undefined
+  if (p.mode === 'outcome' && f.over) fit(outcomeText(f.over), L.title.x, L.title.y + L.title.h / 2, (L.touch ? 20 : 28) * k, L.title.w, PARCH_INK)
+  else if (geo) fit(`${battleText(positionId({ aspect: geo.aspect }))} - ${battleText('distance', { n: Math.round(geo.dist) })}`, L.title.x, L.title.y + L.title.h / 2, (L.touch ? 20 : 28) * k, L.title.w, PARCH_INK)
+  drawBar(hover(L.close, mouse) ? T.rowFocus : T.row, L.close); drawUiText('X', L.close.x + L.close.w / 2, L.close.y + L.close.h * 0.46, L.close.h * 0.5, T.ink, 'center', Math.max(1.5, 2 * k), T.outline)
+  // the ships' status: the player's team first, then the others
+  const ships = [...f.ships].sort((a, b) => Number(b.side === 'player') - Number(a.side === 'player'))
+  ships.forEach((s, i) => { if (L.status[i]) status(L.status[i]!, s, p) })
+  const bodyTop = L.strip[0]?.rect.y ?? L.yes.y, textRoom = (L.odds.y - bodyTop)
+  if (p.mode === 'outcome') {
+    const loot = p.ending === 'loot', o = ui.out
+    const button = (r: Rect, label: string, focus: boolean, armed: boolean): void => { drawBar(armed ? T.rowPressed : focus || hover(r, mouse) ? T.rowFocus : T.row, r); drawUiText(label, r.x + r.w / 2, r.y + r.h * 0.46, Math.min(r.h * 0.42, 22 * k), focus || armed ? T.inkFocus : T.ink, 'center', focus ? 0 : Math.max(1.5, 2 * k), T.outline) }
+    if (loot) { button(L.yes, battleText('takeCargo'), o.sel === 0, o.sel === 0 && o.armed); button(L.no, battleText('letGo'), o.sel === 1, o.sel === 1 && o.armed) }
+    else button(L.again, battleText(p.ending === 'continue' ? 'continue' : 'again'), true, false)
+    footer(p)
+    return
+  }
+  if (ui.confirm) {
+    const button = (r: Rect, label: string, focus: boolean): void => { drawBar(focus || hover(r, mouse) ? T.rowFocus : T.row, r); drawUiText(label, r.x + r.w / 2, r.y + r.h * 0.46, Math.min(r.h * 0.42, 22 * k), focus ? T.inkFocus : T.ink, 'center', focus ? 0 : Math.max(1.5, 2 * k), T.outline) }
+    button(L.yes, battleText('confirmYes'), ui.ask === 0); button(L.no, battleText('confirmNo'), ui.ask === 1)
+    const size = 14 * k, lines = wrapText(battleText('confirmYield'), L.yes.w * 2 + 6 * k, (t) => measure(t, size))
+    drawTextLines(lines.slice(0, Math.max(1, Math.floor((textRoom - L.yes.h) / (size * 1.2)))), L.yes.x, L.yes.y + L.yes.h + size, size, size * 1.2, PARCH_INK, 'left', 0)
+  } else {
+    for (const s of L.strip) entry(s.rect, s.id, p)
+    // the DO button: hold it; its fill is the hold
+    const d = L.doBtn, can = usable(ctx, ui, ui.entry), share = holdShare(ui)
+    drawBar(!can ? T.rowOff : p.doDown ? T.rowPressed : hover(d, mouse) ? T.rowFocus : T.row, d)
+    if (share > 0) rect({ x: d.x + 6 * k, y: d.y + d.h * 0.62, w: (d.w - 12 * k) * share, h: Math.max(4, d.h * 0.14) }, GOLD_BRIGHT)
+    fit(battleText('doHold'), d.x + d.w / 2, d.y + d.h * 0.4, Math.min(d.h * 0.4, 20 * k), d.w - 12 * k, can ? T.ink : T.inkOff, 'center')
+  }
+  // the odds line
+  if (me && !f.over) {
+    const o = oddsNow(f, ctx.poses, me.side), c = ODDS_COLOR[o.rating]
+    fit(battleText('odds', { rating: battleText(ODDS_ID[o.rating]), pct: Math.round(o.win * 100) }), L.odds.x, L.odds.y + L.odds.h / 2, (L.touch ? 16 : 20) * k, L.odds.w, c)
+  }
+  footer(p)
+  if (L.minimap && me && tgt && ctx.poses[me.id] && ctx.poses[tgt.id]) drawZoneMap(L.minimap, k, ctx.poses[me.id]!, ctx.poses[tgt.id]!)
+  if (!ui.confirm) labels(p)
+}
+
+/** The part labels: a chip in each slot with a leader line to the part's point on the ship. */
+function labels(p: AimDraw): void {
+  const { f, ui, ctx, layout: L, mouse } = p, k = L.k, me = shipOf(f, ui.actor)
+  if (!me) return
+  const needs = ui.entry === 'cannons'
+  for (const s of ctx.grid) {
+    const sh = shipOf(f, s.ship)
+    if (!sh) continue
+    const focus = needs && ui.target.ship === s.ship && ui.target.part === s.part, gone = s.gone || sh.status !== 'in', hot = hover(s.hit, mouse)
+    const c = s.rect, cx = c.x + c.w / 2, cy = c.y + c.h / 2
+    const ex = s.anchor.x < c.x ? c.x : s.anchor.x > c.x + c.w ? c.x + c.w : cx, ey = s.anchor.y < c.y ? c.y : s.anchor.y > c.y + c.h ? c.y + c.h : cy
+    const dim = gone || !needs
+    const halo = new Color(0.98, 0.93, 0.8, dim ? 0.5 : 0.95) // (a light halo under the dark line and dot: they read on sand, on dark hulls and on water alike)
+    drawLine(vec2(s.anchor.x, s.anchor.y), vec2(ex, ey), Math.max(4, 5.5 * k), halo, vec2(), 0, false, true)
+    drawLine(vec2(s.anchor.x, s.anchor.y), vec2(ex, ey), Math.max(2, 3 * k), ink(focus ? GOLD : PARCH_INK, dim ? 0.55 : 1), vec2(), 0, false, true)
+    rect({ x: s.anchor.x - 7 * k, y: s.anchor.y - 7 * k, w: 14 * k, h: 14 * k }, halo)
+    rect({ x: s.anchor.x - 4.5 * k, y: s.anchor.y - 4.5 * k, w: 9 * k, h: 9 * k }, ink(focus ? GOLD : PARCH_INK, dim ? 0.55 : 1))
+    if (focus) rect({ x: c.x - 3 * k, y: c.y - 3 * k, w: c.w + 6 * k, h: c.h + 6 * k }, GOLD_BRIGHT)
+    else if (hot) rect({ x: c.x - 2 * k, y: c.y - 2 * k, w: c.w + 4 * k, h: c.h + 4 * k }, ink(GOLD, 0.8))
+    drawInset(c, T, 0.3 * k)
+    const ch = gone ? undefined : aimChance(f, ui.actor, s.ship, s.part, ui.ammo, ctx.poses)
+    const text = s.gone || (sh.status === 'in' && partCondition(sh.stats, s.part) <= 0 && s.part !== 'hull') ? battleText('partGone', { part: partName(s.part) }) : ch !== undefined ? battleText('chance', { part: partName(s.part), pct: ch }) : battleText('chanceNone', { part: partName(s.part) })
+    fit(text, cx, cy - 2 * k, Math.min(c.h * 0.5, 15 * k), c.w - 8 * k, dim || ch === undefined ? GREY : focus ? GOLD : PARCH_INK, 'center')
+    if (!gone) { const cond = partCondition(sh.stats, s.part), bw = c.w - 14 * k, bx = c.x + 7 * k, by = c.y + c.h - 6 * k; rect({ x: bx, y: by, w: bw, h: 2.5 * k }, TRACK); rect({ x: bx, y: by, w: bw * cond, h: 2.5 * k }, cond > 0.5 ? GREEN : cond > 0.25 ? GOLD : RED) }
+  }
+}
+
+export interface HudDraw {
+  /** The fight (undefined: only the Aim hint is drawn). */
+  f?: Fight
+  actor: ShipId
+  /** The enemy ship whose health is shown. */
+  foe?: ShipId
+  /** The screen's UI scale, whether it is touch and the pad family for the glyph. */
+  k: number; touch: boolean
+  family: PadFamily | null
+  /** Square (F) works now: show the small Aim hint (desktop; touch has the AIM button). */
+  aimHint: boolean
+  /** The block's bottom edge and the free span (left / right edges) it may stand in. */
+  bottom: number; left: number; right: number
+}
+
+/** The ACTIONS the player's bars show, in the strip's order (Yield has no cooldown). */
+const HUD_ACTIONS = ['cannons', 'brace', 'patch', 'hail'] as const
+const HUD_HEALTH = ['hull', 'sails', 'gun', 'crew', 'morale'] as const
+/**
+ * A bar's NAME. One place on purpose: icons for the player's actions and a silhouette for the enemy (Pavel 2026-11-20: later) replace what this draws, nothing else changes.
+ */
+function barName(kind: (typeof HUD_ACTIONS)[number] | (typeof HUD_HEALTH)[number], x: number, y: number, size: number): void {
+  const text = (HUD_ACTIONS as readonly string[]).includes(kind) ? battleText(kind as EntryId) : kind === 'morale' ? battleText('morale') : partName(kind as Part)
+  drawUiText(text, x, y, size, PARCH_INK, 'left', 0)
+}
+
+/** A bar: a track, the fill, and the words at its right end. */
+function bar(x: number, y: number, w: number, h: number, share: number, color: Color, words: string, size: number, wordsW: number): void {
+  const bw = Math.max(6, w - wordsW)
+  rect({ x, y: y - h / 2, w: bw, h }, TRACK); rect({ x, y: y - h / 2, w: bw * Math.max(0, Math.min(1, share)), h }, color)
+  drawUiText(words, x + w, y, size, PARCH_INK, 'right', 0)
+}
+
+/**
+ * While a fight is on and the panel is closed: ONE parchment block (Pavel 2026-11-20): on the left the player's side, a bar for each action (name, a bar that fills while it cools and is lit when ready, the seconds left in words), on the right the enemy's
+ * health bars (Hull, Sails, Guns, Crew, Morale: the panel's status rows). It stands bottom centre, clear of the ships. The Square (F) Aim hint is a separate small chip above it. With no fight only the hint is drawn.
+ */
+export function drawFightHud(p: HudDraw): void {
+  const { f, k } = p, me = f ? shipOf(f, p.actor) : undefined, foe = f && p.foe ? shipOf(f, p.foe) : undefined
+  let top = p.bottom
+  if (f && me && foe) {
+    const rowH = (p.touch ? 15 : 21) * k, pad = 8 * k, ts = rowH * 0.66, free = p.right - p.left, colW = Math.min((p.touch ? 150 : 235) * k, (free - 3 * pad) / 2)
+    const w = 2 * colW + 3 * pad, h = (1 + HUD_HEALTH.length) * rowH + 2 * pad, r: Rect = { x: (p.left + p.right) / 2 - w / 2, y: p.bottom - h, w, h }
+    drawParchment(r, k, true)
+    const nameW = Math.max(...[...HUD_ACTIONS, ...HUD_HEALTH].map((q) => measure(((HUD_ACTIONS as readonly string[]).includes(q) ? battleText(q as EntryId) : q === 'morale' ? battleText('morale') : partName(q as Part)), ts))) + 6 * k
+    const x0 = r.x + pad, x1 = r.x + 2 * pad + colW, barH = Math.max(4, rowH * 0.34), wordsW = measure('88/88', ts) + 4 * k
+    drawUiText(battleText('you'), x0, r.y + pad + rowH * 0.5, ts * 1.1, GREEN, 'left', 0)
+    drawUiText(battleText('them'), x1, r.y + pad + rowH * 0.5, ts * 1.1, RED, 'left', 0)
+    HUD_ACTIONS.forEach((a, i) => {
+      const cy = r.y + pad + rowH * (i + 1.5), left = a === 'cannons' ? me.reload : me.cool[a], total = a === 'cannons' ? reloadOf(me, 'round') : coolOf(me, a), ready = left <= 0
+      barName(a, x0, cy, ts)
+      bar(x0 + nameW, cy, colW - nameW, barH, ready ? 1 : 1 - left / Math.max(0.01, total), ready ? GREEN : GOLD, ready ? '' : `${Math.ceil(left)} s`, ts, wordsW)
+    })
+    HUD_HEALTH.forEach((q, i) => {
+      const cy = r.y + pad + rowH * (i + 1.5), s = foe.stats, v = q === 'hull' ? [s.hull, s.hullMax] : q === 'sails' ? [s.sailHp.filter((h) => h > 0).length, s.sailHp.length] : q === 'gun' ? [s.guns.port + s.guns.starboard, s.gunsMax.port + s.gunsMax.starboard] : q === 'crew' ? [s.crew, s.crewMax] : [s.morale, s.moraleMax]
+      const share = v[1]! > 0 ? v[0]! / v[1]! : 0
+      barName(q, x1, cy, ts)
+      bar(x1 + nameW, cy, colW - nameW, barH, share, share > 0.5 ? GREEN : share > 0.25 ? GOLD : RED, `${v[0]}/${v[1]}`, ts, wordsW)
+    })
+    top = r.y
+  }
+  if (p.aimHint && !p.touch) { // the small hint: the button's glyph and the words
+    const text = battleText('aimHint'), ts = 14 * k, w = 40 * k + measure(text, ts) + 14 * k, h = 32 * k, r: Rect = { x: (p.left + p.right) / 2 - w / 2, y: top - h - 4 * k, w, h }
+    drawParchment(r, k, true)
+    if (p.family) drawGlyph(padGlyphId(p.family, 'west'), r.x + 22 * k, r.y + h / 2, 24 * k, 1); else drawGlyph('key_f', r.x + 22 * k, r.y + h / 2, 24 * k, 1)
+    drawUiText(text, r.x + 38 * k, r.y + h / 2, ts, PARCH_INK, 'left', 0)
+  }
+}

@@ -4,7 +4,8 @@
 // for its length and can be skipped one at a time ('beat': Cross / Enter / E / Space, a tap, a click) or all at once ('all': Circle / Backspace, the SKIP button). Drawn in the style of the arrival tour's
 // title (src/sim/arrivalTour.ts titleAlpha: big white letters with a dark outline); src/main.ts steps and draws it. The words are in src/content/outcome.ts.
 import { TUNING } from './tuning.ts'
-import type { Ending } from './encounter.ts'
+/** How a finished fight's outcome screen closes: one button (Continue), or Take their cargo / Let them go. */
+export type Ending = 'continue' | 'loot'
 import { outcomeText } from '../content/outcome.ts'
 
 export interface OutBeat { text: string; sub?: string }
@@ -72,7 +73,7 @@ export function sceneBlack(s: OutScene): number {
   return 1 - k(s.woke / F.in)
 }
 
-/** How the outcome of a fight reads, for the choice of beats (src/sim/encounter.ts settle: the pirate's fate). */
+/** How the outcome of a fight reads, for the choice of beats (src/sim/fightSave.ts settleAll: the pirate's fate). */
 export type SceneKind = 'sunk' | 'robbed' | 'cargoFull' | 'spared' | 'noCargo' | 'drawn'
 
 /** Which kind of win / draw scene a finished fight plays: sunk, a surrender (took the cargo - or could not: the hold was full -, let them go, or they had none), a draw. `ending` and `choice` as in encounter.ts. */

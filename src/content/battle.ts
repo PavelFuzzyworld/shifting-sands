@@ -1,24 +1,22 @@
-// PLACEHOLDER TEXT (Q304, Q376): the words of a Standoff (the turn-based sea fight, src/sim/battle.ts). Pavel rewrites ALL of this before launch (the names Standoff and Sighting too; Orders became Actions, Pavel 2026-11-17, Q399);
+// PLACEHOLDER TEXT (Q304, Q376, Q497): the words of a fight (the real-time sea fight, src/sim/fight.ts, and its targeting panel src/ui/aim.ts): the parts, the weapons and ammunition, the reasons an entry is greyed, the positions ("Stern rake"), the outcomes. Pavel rewrites ALL of this before launch;
 // keep the ids, change the words. `{n}` `{part}` `{pct}` `{who}` `{rating}` `{action}` are filled by `battleText`. The logic only ever picks ids.
 export type BattleTextId =
-  | 'title' | 'sighting' | 'orders' | 'yourTurn' | 'theirTurn'
+ 
   | 'partHull' | 'partSails' | 'partGun' | 'partCrew'
-  | 'fire' | 'brace' | 'patch' | 'hail' | 'yield' | 'yieldFree' | 'endTurn' | 'skip' | 'confirmYield' | 'confirmYes' | 'confirmNo'
-  | 'hint' | 'engage' | 'ordersLeft' | 'chance' | 'again' | 'partGone' | 'you' | 'them' | 'morale'
-  | 'reasonNotYourTurn' | 'reasonNoOrders' | 'reasonNoGun' | 'reasonNoTarget' | 'reasonPatched' | 'reasonFull' | 'reasonOver'
+  | 'fire' | 'brace' | 'patch' | 'hail' | 'yield' | 'confirmYield' | 'confirmYes' | 'confirmNo'
+  | 'chance' | 'again' | 'partGone' | 'you' | 'them' | 'morale'
+  | 'reasonNoGun' | 'reasonNoTarget' | 'reasonFull' | 'reasonOver'
   | 'hit' | 'miss' | 'crit' | 'sailLost' | 'sailTorn' | 'gunSilenced' | 'crewOverboard' | 'hullSunk' | 'braced' | 'patched' | 'hailFailed' | 'hailWon'
   | 'wonSunk' | 'wonYielded' | 'lostSunk' | 'lostYielded' | 'drawn'
   | 'sideYou' | 'sideThem'
-  | 'continue' | 'takeCargo' | 'letGo' | 'footerAgain' | 'footerContinue' | 'footerLoot' | 'pirateShip' | 'engageHint' | 'sightedHint' | 'standoffOpening' | 'skipIntro'
-  | 'odds' | 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly' | 'armedFire' | 'armedAction' | 'padTarget' | 'padAction' | 'padChoose' | 'padConfirm' | 'padBack' | 'padAccept' | 'armedTake' | 'armedLetGo'
+  | 'continue' | 'takeCargo' | 'letGo' | 'pirateShip'
+  | 'odds' | 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly'
+  | 'cannons' | 'ammoRound' | 'ammoChain' | 'positionStern' | 'positionBow' | 'positionBeam'
+  | 'reasonReloading'  | 'reasonOutOfRange' | 'reasonTooAhead' | 'reasonTooAstern' | 'reasonCooling' | 'reasonNoFight' | 'reasonNotIn'
+  | 'distance' | 'aimHint' | 'escaped' | 'close' | 'chanceNone' | 'onFire' | 'fireOut' | 'burnLeft' | 'doHold' | 'aimTitle' | 'actingShip' | 'makesHostile' | 'sailsCount' | 'speedDown' | 'sailsTorn' | 'shipSunk' | 'struck'
   | 'repairRow' | 'repairNote' | 'repaired' | 'hullWhole' | 'hullNote' | 'cargoTaken' | 'cargoFull' | 'letGoToast' | 'salvageHint' | 'salvaged' | 'wreckEmpty' | 'wakeLost' | 'wakeBare'
 
 export const BATTLE_TEXT: Record<BattleTextId, string> = {
-  title: 'Standoff',
-  sighting: 'Sighting',
-  orders: 'Actions',
-  yourTurn: 'Your turn',
-  theirTurn: 'They answer...',
   partHull: 'HULL',
   partSails: 'SAILS',
   partGun: 'GUNS',
@@ -28,15 +26,9 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   patch: 'Patch',
   hail: 'Hail',
   yield: 'Yield',
-  yieldFree: 'Yield (free)',
-  endTurn: 'End turn',
-  skip: 'Skip',
   confirmYield: 'Give up the fight? You lose your lumber and cargo.',
   confirmYes: 'Yield',
   confirmNo: 'Fight on',
-  hint: 'Pick a part, then an action',
-  engage: 'Hold to engage',
-  ordersLeft: 'Actions {n}',
   chance: '{part} {pct}%',
   again: 'Again',
   partGone: '{part} gone',
@@ -49,21 +41,8 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   oddsEven: 'Even',
   oddsHard: 'Hard',
   oddsDeadly: 'Deadly',
-  armedFire: 'Fire at the {part}? Press again to fire',
-  armedAction: '{action}? Press again to confirm',
-  padTarget: 'target',
-  padAction: 'action',
-  padChoose: 'choose',
-  padConfirm: 'confirm',
-  padBack: 'back',
-  padAccept: 'accept',
-  armedTake: 'Take their cargo? Press again to confirm',
-  armedLetGo: 'Let them go? Press again to confirm',
-  reasonNotYourTurn: 'Not your turn',
-  reasonNoOrders: 'Not enough actions',
   reasonNoGun: 'No gun ready',
   reasonNoTarget: 'Nothing left to aim at',
-  reasonPatched: 'Already patched this turn',
   reasonFull: 'The hull is whole',
   reasonOver: 'The fight is over',
   hit: '{who}: hit, {part}',
@@ -88,14 +67,37 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   continue: 'Continue',
   takeCargo: 'Take their cargo',
   letGo: 'Let them go',
-  footerAgain: 'Enter / Space / E: again',
-  footerContinue: 'Enter / Space / E: continue',
-  footerLoot: 'Left / Right: choose    Enter / Space / E: choose, again to confirm    Backspace: back',
   pirateShip: 'the pirate ship',
-  engageHint: 'Hold to engage {who}',
-  sightedHint: 'Pirates in sight',
-  standoffOpening: 'Standoff',
-  skipIntro: 'Skip',
+  cannons: 'Cannons',
+  ammoRound: 'Round shot',
+  ammoChain: 'Chain shot',
+  positionStern: 'Stern rake',
+  positionBow: 'Bow rake',
+  positionBeam: 'Broadside',
+  reasonReloading: 'Reloading {n} s',
+  reasonOutOfRange: 'Too far: {n} / {max} m',
+  reasonTooAhead: 'Too far ahead to aim',
+  reasonTooAstern: 'Too far astern to aim',
+  reasonCooling: 'Ready in {n} s',
+  reasonNoFight: 'No fight yet',
+  reasonNotIn: 'This ship is out of the fight',
+  distance: '{n} m',
+  aimHint: 'Aim at the pirate',
+  escaped: 'You got away',
+  close: 'Close',
+  chanceNone: '{part} --',
+  onFire: '{who}: on fire!',
+  fireOut: '{who}: the fire is out',
+  burnLeft: 'Burning: {n} s',
+  doHold: 'Hold to do it',
+  aimTitle: '{who} - {n} m',
+  actingShip: 'Acting: {who}',
+  makesHostile: 'Makes them hostile',
+  sailsCount: 'Sails {n} / {max}',
+  speedDown: 'Speed -{n} %',
+  sailsTorn: 'Sails torn',
+  shipSunk: '{who}: gone beneath the sand',
+  struck: '{who}: strike their colours',
   repairRow: 'Repair the hull',
   repairNote: '{n}/{max}',
   repaired: 'The hull is mended',

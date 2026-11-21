@@ -4,7 +4,7 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'show' | 'scene'; title?: boolean; quests?: boolean } = {}): Frame =>
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene'; title?: boolean; quests?: boolean } = {}): Frame =>
   ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, mapOpen: o.map ?? false, report: o.report, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
@@ -368,44 +368,45 @@ describe('Quests menu mode (Q346)', () => {
   })
 })
 
-describe('Standoff mode (Q376)', () => {
+describe('targeting panel mode (Q497)', () => {
   const b = (o: NonNullable<Parameters<typeof frame>[0]>): Frame => frame({ ...o, battle: o.battle ?? 'aim' })
-  it('the physical routes (Q388): no End turn button (END TURN is on the bottom bar); the target keys are Up / Down, W / S (the left stick is added by src/main.ts)', () => {
+  const NONE = { target: undefined, act: undefined, ammo: false, select: false, hold: false, back: false, close: false, skip: false }
+  it('the physical routes: Square / F = aim, Triangle / R = ammunition, Cross / Enter / Space HELD = do; the stick pushes and W A S D are the target (aim*), the D-pad and the arrow keys the actions (act*); no End turn', () => {
     expect(Object.keys(PHYSICAL.pressed)).not.toContain('endTurn')
-    expect(PHYSICAL.pressed.aimUp).toEqual({ keys: ['ArrowUp', 'KeyW'] }); expect(PHYSICAL.pressed.aimDown).toEqual({ keys: ['ArrowDown', 'KeyS'] })
+    expect(PHYSICAL.pressed.aim).toEqual({ pad: 'square', keys: ['KeyF'] }); expect(PHYSICAL.pressed.aimAmmo).toEqual({ pad: 'triangle', keys: ['KeyR'] }); expect(PHYSICAL.held.doHold).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
+    expect(PHYSICAL.pressed.aimUp).toEqual({ keys: ['KeyW'] }); expect(PHYSICAL.pressed.aimDown).toEqual({ keys: ['KeyS'] }); expect(PHYSICAL.pressed.aimLeft).toEqual({ keys: ['KeyA'] }); expect(PHYSICAL.pressed.aimRight).toEqual({ keys: ['KeyD'] })
+    expect(PHYSICAL.pressed.actUp).toEqual({ pad: 'dpadUp', keys: ['ArrowUp'] }); expect(PHYSICAL.pressed.actRight).toEqual({ pad: 'dpadRight', keys: ['ArrowRight'] })
     for (const [c, e] of Object.entries(PHYSICAL.pressed)) if (c !== 'tabNext') expect(e!.keys, c).not.toContain('Tab')
   })
-  it('aim: the stick (aimUp / aimDown) picks the part, the D-pad left / right the bottom bar, Cross / Enter choose and confirm, Circle / Backspace step back, Options pauses; D-pad up / down and Square do nothing', () => {
-    expect(decide(b({ pressed: ['aimDown'] }))).toMatchObject({ mode: 'battle', battle: { part: 1, action: 0, select: false, back: false, skip: false } })
-    expect(decide(b({ pressed: ['aimUp'] })).battle.part).toBe(-1)
-    expect(decide(b({ pressed: ['menuUp', 'menuDown'] })).battle.part).toBe(0)
-    expect(decide(b({ pressed: ['menuLeft'] })).battle.action).toBe(-1); expect(decide(b({ pressed: ['menuRight'] })).battle.action).toBe(1)
-    expect(decide(b({ pressed: ['menuSelect'] })).battle.select).toBe(true); expect(decide(b({ pressed: ['interact'] })).battle.select).toBe(true)
+  it('aim: the stick / WASD (aim*) move over the labels, the D-pad / arrows (act*) step the strip, Triangle the ammunition, Cross pressed = select and held = hold, Circle / Backspace back, Square / F close, Options pauses; L1 / R1 do nothing', () => {
+    expect(decide(b({ pressed: ['aimDown'] })).battle).toEqual({ ...NONE, target: 'down' })
+    expect(decide(b({ pressed: ['aimUp'] })).battle.target).toBe('up'); expect(decide(b({ pressed: ['aimLeft'] })).battle.target).toBe('left'); expect(decide(b({ pressed: ['aimRight'] })).battle.target).toBe('right')
+    expect(decide(b({ pressed: ['actDown'] })).battle).toEqual({ ...NONE, act: 'down' }); expect(decide(b({ pressed: ['actUp'] })).battle.act).toBe('up'); expect(decide(b({ pressed: ['actLeft'] })).battle.act).toBe('left'); expect(decide(b({ pressed: ['actRight'] })).battle.act).toBe('right')
+    expect(decide(b({ pressed: ['menuUp', 'menuLeft', 'tabNext', 'tabPrev'] })).battle).toEqual(NONE) // (the menu keys and the shoulder buttons mean nothing in the panel)
+    expect(decide(b({ pressed: ['aimAmmo'] })).battle.ammo).toBe(true)
+    expect(decide(b({ pressed: ['menuSelect'] })).battle.select).toBe(true); expect(decide(b({ held: ['doHold'] })).battle.hold).toBe(true)
     for (const c of ['circle', 'mapClose', 'skip'] as Ctl[]) expect(decide(b({ pressed: [c] })).battle.back, c).toBe(true)
+    expect(decide(b({ pressed: ['aim'] })).battle.close).toBe(true)
     expect(decide(b({ pressed: ['pause'] })).togglePause).toBe(true); expect(decide(b({ pressed: ['escape'] })).togglePause).toBe(true)
-    expect(decide(b({})).battle).toEqual({ part: 0, action: 0, select: false, back: false, skip: false })
+    expect(decide(b({})).battle).toEqual(NONE)
   })
-  it('aim: nothing else works (steering, the map, Quests, Triangle, L1 and the debug buttons are off)', () => {
+  it('aim: nothing else works (steering, the map, Quests, L1 and the debug buttons are off)', () => {
     const a = decide(b({ held: ['debug', 'boost2', 'interactHold'], pressed: ['map', 'quests', 'triangle', 'resetCamera', 'lanterns', 'freeze', 'buildDock', 'minimap', 'controls', 'sceneFwd'], throttle: 1, brake: 1 }))
-    expect(a).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, toggleControls: false, resetCamera: false, cycleLanterns: false, toggleFreeze: false, buildDock: false, cycleMinimap: false, stepScene: 0, boost: 0, dockHold: false, interact: false, throttle: 0, brake: 0, togglePause: false })
+    expect(a).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, toggleControls: false, resetCamera: false, cycleLanterns: false, toggleFreeze: false, buildDock: false, cycleMinimap: false, stepScene: 0, boost: 0, dockHold: false, interact: false, throttle: 0, brake: 0, openAim: false })
   })
-  it('show: only Pause and Skip (Circle / Backspace) work; the part, action, Do it and End turn do nothing', () => {
-    const s = decide(b({ battle: 'show', pressed: ['aimDown', 'menuRight', 'menuSelect', 'interact', 'map', 'quests'] }))
-    expect(s).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, togglePause: false, battle: { part: 0, action: 0, select: false, back: false, skip: false } })
-    for (const c of ['skip', 'circle', 'mapClose'] as Ctl[]) expect(decide(b({ battle: 'show', pressed: [c === 'circle' ? 'skip' : c] })).battle.skip, c).toBe(true)
-    expect(decide(b({ battle: 'show', pressed: ['pause'] })).togglePause).toBe(true); expect(decide(b({ battle: 'show', pressed: ['escape'] })).togglePause).toBe(true)
-  })
-  it('the order: title, report, map, quests and the pause menu win over the Standoff; the Standoff wins over the dock', () => {
+  it('the order: title, report, map, quests and the pause menu win over the panel; the panel wins over the dock', () => {
     expect(decide(frame({ battle: 'aim', title: true })).mode).toBe('title')
     expect(decide(frame({ battle: 'aim', report: true })).mode).toBe('report')
     expect(decide(frame({ battle: 'aim', map: true })).mode).toBe('map')
     expect(decide(frame({ battle: 'aim', quests: true })).mode).toBe('quests')
     expect(decide(frame({ battle: 'aim', paused: true })).mode).toBe('menu')
-    expect(decide(frame({ battle: 'aim', dock: 'menu' })).mode).toBe('battle'); expect(decide(frame({ battle: 'show', dock: 'cinematic' })).mode).toBe('battle')
-    expect(decide(frame({ dock: 'menu' })).mode).toBe('dock'); expect(decide(frame({})).battle).toEqual({ part: 0, action: 0, select: false, back: false, skip: false })
+    expect(decide(frame({ battle: 'aim', dock: 'menu' })).mode).toBe('battle'); expect(decide(frame({ battle: 'scene', dock: 'cinematic' })).mode).toBe('battle')
+    expect(decide(frame({ dock: 'menu' })).mode).toBe('dock'); expect(decide(frame({})).battle).toEqual(NONE)
   })
-  it('with no Standoff the target keys mean nothing', () => {
-    expect(decide(frame({ pressed: ['aimUp'] }))).toMatchObject({ mode: 'play', battle: { part: 0 } })
+  it('Square / F open the panel in play (and in no other mode); with no panel the move keys mean nothing', () => {
+    expect(decide(frame({ pressed: ['aim'] })).openAim).toBe(true); expect(decide(frame({ held: ['debug'], pressed: ['aim'] })).openAim).toBe(false)
+    for (const f of [frame({ battle: 'aim', pressed: ['aim'] }), frame({ map: true, pressed: ['aim'] }), frame({ paused: true, pressed: ['aim'] }), frame({ dock: 'menu', pressed: ['aim'] })]) expect(decide(f).openAim).toBe(false)
+    expect(decide(frame({ pressed: ['aimUp'] }))).toMatchObject({ mode: 'play', battle: { target: undefined, act: undefined } })
   })
 })
 
@@ -413,7 +414,7 @@ describe('the outcome scene after a Standoff (Q395)', () => {
   const b = (o: NonNullable<Parameters<typeof frame>[0]>): Frame => frame({ ...o, battle: o.battle ?? 'aim' })
   it('scene: Cross / Enter / E = the next line, Circle / Backspace = skip all, Pause works; nothing else does', () => {
     const s = decide(b({ battle: 'scene', pressed: ['menuSelect', 'aimDown', 'map', 'quests'] }))
-    expect(s).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, battle: { part: 0, action: 0, select: true, back: false, skip: false } })
+    expect(s).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, battle: { target: undefined, select: true, back: false, skip: false } })
     expect(decide(b({ battle: 'scene', pressed: ['interact'] })).battle.select).toBe(true)
     expect(decide(b({ battle: 'scene', pressed: ['skip'] })).battle.skip).toBe(true)
     expect(decide(b({ battle: 'scene', pressed: ['pause'] })).togglePause).toBe(true)

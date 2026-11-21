@@ -108,7 +108,7 @@ describe('the pirate scenes (Q376 slice 2)', () => {
     for (const n of ['storm-coming', 'storm-inside', 'storm-after', 'find-chest', 'find-wreck']) expect(scene(n)).toMatchObject({ seed: 1, world: true, props: true, dust: 0 })
   })
   it('only these scenes have pirates; free sailing has its own', () => {
-    expect(SCENES.filter((s) => s.pirates).map((s) => s.name)).toEqual(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large', 'battle-approach', 'pirate-sight'])
+    expect(SCENES.filter((s) => s.pirates).map((s) => s.name)).toEqual(['battle', 'battle-near-win', 'battle-near-loss', 'battle-small', 'battle-large', 'sail-sailboat', 'sail-small', 'sail-medium', 'sail-large', 'battle-approach', 'pirate-sight'])
   })
   it('the pause menu steps through a short list (Pavel, 2026-11-20): the three ship tiers (Pavel took the battle scenes out of the menu), each a real scene', () => {
     expect(MENU_SCENE_NAMES).toEqual(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large'])

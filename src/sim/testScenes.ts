@@ -18,7 +18,6 @@ import { directionAt, pointAt, type Route } from './routes.ts'
 import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import type { Vessel } from './vessel.ts'
-import { newBattle, type BattleState } from './battle.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
 import { canSee, pirateAt, type PirateHull, type PirateState, type Pirates } from './pirates.ts'
 import { heightAt } from './terrain.ts'
@@ -30,6 +29,7 @@ import { blockedAt, checkRadius, makeTrainCtx } from './trainWorld.ts'
 import { layoutTile } from './props.ts'
 import { isOpen } from './routes.ts'
 import { TUNING } from './tuning.ts'
+import { newDuel, type Fight } from './fight.ts'
 
 /** `home-dock`: at the home village's dock (on the lane beside the quay), facing along the wall. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
 export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates'
@@ -56,6 +56,8 @@ export interface Scene {
   /** Time of day the scene shows: a moment of the day (see dayMoments) plus seconds, resolved when asked so the tuning panel's day numbers apply (default noon, which is the lighting the game had before slice 5). Frozen for the scene: it only changes if the player scrubs it (debug mode only: L1 + Square / Circle, or ` + `,` / `.`). */
   time?: { at: 'sunrise' | 'noon' | 'sunset' | 'midnight'; plus?: number }
   /** The scene's ships (Q213, Q259, Q237) instead of the world's usual ones: ONE ship `spawn` (route `route`, or the first liner route when `kind` is 'liner'; `leg`, `fromEnd` metres before the leg's end, `hull`), plus the `extra` ones, all sailing (they then steer themselves). `player` = where a `lane` start parks the player, the same way (on the liner route when `spawn.kind` is 'liner'). `skiffs`: the skiff bubble is filled round the player (Q214; off in scenes without it). */
+  /** No ships of the world's traffic at all (the battle scenes: nothing in front of the fight). */
+  noTraffic?: boolean
   traffic?: { spawn: SpawnSpec; extra?: readonly SpawnSpec[]; player?: { leg: 'out' | 'back'; fromEnd: number }; skiffs?: boolean }
   /** Parked vessels for looking at (Q274 crews): each `hull` stands `ahead` m ahead of the start and `side` m to the right (negative = left), turned `turn` rad to the left of the start heading. They never move and are not solid. */
   lineup?: readonly { hull: HullKind; ahead: number; side: number; turn?: number }[]
@@ -289,16 +291,16 @@ export const SCENES: readonly Scene[] = [
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, script: () => none, seconds: 20 },
   { name: 'village-guards', description: 'Q483: the home village at midnight with its defence forced high: every corner tower is manned by a guard (a villager beside the firepit, holding a spear with a flame at its tip), the inner tower\'s watch fire burns, the gate and quay torches are lit. The ship is at the dock.',
     seed: 1, terrain: DUNES, village: true, wind: BEAM, start: 'home-dock', gear: 0, speed: 0, time: { at: 'midnight', plus: -30 }, defence: 9, script: () => none, seconds: 20 },
-  { name: 'battle', description: 'Q376, the Standoff: noon on flat dunes, your ship stopped, a pirate ship (medium, one gun a side) 28 m to starboard, parallel. The Sighting opens at once: pick a part of the pirate ship (pad up / down, W / S; or tap / click its label), pick an action (left / right) and do it (Cross / Enter, or the buttons); end the turn (Square / F); the pirates answer after you. Fire (2 of your 4 orders) at the hull, sails, guns or crew; Brace, Patch, Hail (they may give up), Yield. Ends when a hull sinks or someone gives up; then Again restarts.',
-    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11 }, script: () => none, seconds: 20 },
-  { name: 'battle-near-win', description: 'Q376: the same Standoff, but the pirate ship is nearly sunk (3 of 10 hull): one hit on its hull wins. Watch the sinking.',
-    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-win' }, script: () => none, seconds: 20 },
-  { name: 'battle-near-loss', description: 'Q376: the same Standoff, but YOUR hull is nearly gone (3 of 12): one hit on it sinks you. End the turn (or Brace, then end) and see the loss; Patch and Brace can save you.',
-    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-loss' }, script: () => none, seconds: 20 },
-  { name: 'battle-small', description: 'Q497, tier 2: the Standoff with the SMALL ship (ship-small: 9 hull, one gun a side, one sail, a crew of two) against a small pirate ship (6 hull, one gun a side). Noon on flat dunes, your ship stopped, the pirate 28 m to starboard.',
-    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipSmall', battle: { kind: 'pirateSmall', seed: 11 }, script: () => none, seconds: 20 },
-  { name: 'battle-large', description: 'Q497, tier 4: the Standoff with the LARGE ship (ship-large: 18 hull, one gun a side, two sails, a crew of four) against a large pirate ship (14 hull, one gun a side) that has lost one of its two sails (it would sail at 80 % speed). Noon on flat dunes, the pirate 28 m to starboard.',
-    seed: 1, terrain: FLAT, wind: BEAM, start: 'origin', heading: 0, gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', battle: { kind: 'pirateLarge', seed: 11, start: 'sail-down' }, script: () => none, seconds: 20 },
+  { name: 'battle', description: 'Q497, the real-time fight: noon in the real world with no other traffic, your ship stopped on a trade lane, a medium pirate ship 30 m to starboard (side-on, so the cannons face it) that is stalking you. Nothing is on yet: the pirate closes to 70 m and the fight starts by itself, or press Square / F (the AIM button on touch) to open the targeting panel (the world freezes) and fire first. Pick a part (pad / arrows over the labels), a weapon (L1 / R1, Q / E), HOLD Cross (Enter / Space, the DO button) to fire; the hit chance on each label depends on where the ships lie (a stern rake is good for the crew), the range and the dust. Brace, Patch, Hail and Yield have cooldowns.',
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, pirates: { route: 0, ahead: 50, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, battle: { kind: 'pirateMedium', seed: 11 }, script: () => none, seconds: 20 },
+  { name: 'battle-near-win', description: 'Q497: the same fight, but the pirate ship is nearly sunk (3 of 10 hull): one hit on its hull sets it on fire (15 s to put it out, then it sinks). Watch the countdown over the ship and in the panel.',
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, pirates: { route: 0, ahead: 50, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-win' }, script: () => none, seconds: 20 },
+  { name: 'battle-near-loss', description: 'Q497: the same fight, but YOUR hull is nearly gone (3 of 12): one hit on it sets your ship on fire. Brace (Q / E to the strip, hold Cross) lowers the chance to be hit, Patch (25 s cooldown) mends the hull and puts a fire out.',
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, pirates: { route: 0, ahead: 50, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, battle: { kind: 'pirateMedium', seed: 11, start: 'near-loss' }, script: () => none, seconds: 20 },
+  { name: 'battle-small', description: 'Q497, tier 2: the real-time fight with the SMALL ship (ship-small: 9 hull, one gun a side, one sail, a crew of two, battery reload 10 s) against a small pirate ship (6 hull, one gun a side). Noon, no other traffic, your ship stopped, the pirate 30 m to starboard and stalking.',
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipSmall', pirates: { route: 0, ahead: 50, hull: 'pirateSmall', state: 'stalk', sight: 'clear' }, battle: { kind: 'pirateSmall', seed: 11 }, script: () => none, seconds: 20 },
+  { name: 'battle-large', description: 'Q497, tier 4: the real-time fight with the LARGE ship (ship-large: 18 hull, one gun a side, two sails, a crew of four, reload 4 s) against a large pirate ship (14 hull) that has lost one of its two sails (it sails at 80 % speed). Noon, no other traffic, the pirate 30 m to starboard.',
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', pirates: { route: 0, ahead: 50, hull: 'pirateLarge', state: 'stalk', sight: 'clear' }, battle: { kind: 'pirateLarge', seed: 11, start: 'sail-down' }, script: () => none, seconds: 20 },
   { name: 'sail-sailboat', description: 'Q497, tier 1: free sailing in the real world (villages, props, traffic) on the SAILBOAT (15 m/s, no guns). A pirate ship 220 m ahead on the trade lane patrols past: pirates never hunt an unarmed boat. Nothing is saved.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'sailboat', pirates: { route: 0, ahead: 220, hull: 'pirateSmall', state: 'patrol', sight: 'clear' }, script: () => none, seconds: 60 },
   { name: 'sail-small', description: 'Q497, tier 2: free sailing in the real world (villages, props, traffic) on the SMALL ship (17 m/s). A pirate ship 220 m ahead on the trade lane is already stalking you: turn and run to feel that you out-sail it, or let it close to start a Standoff. Nothing is saved.',
@@ -307,7 +309,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'ship', pirates: { route: 0, ahead: 220, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, script: () => none, seconds: 60 },
   { name: 'sail-large', description: 'Q497, tier 4: the same, on the LARGE ship (10 m/s: slower than every whole pirate, so this one catches you). A medium pirate ship 220 m ahead is stalking you. Nothing is saved.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', pirates: { route: 0, ahead: 220, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, script: () => none, seconds: 60 },
-  { name: 'battle-approach', description: 'Q376 slice 2: noon in the real world, you parked on a trade lane facing a pirate ship 150 m ahead that is already stalking you (it sees you: sight, not radar). It closes at its slow speed; at 35 m the Standoff starts by itself (the ship brakes, the pirate glides alongside, 28 m to starboard). Or hold Interact (Cross / E / the ENGAGE button) within 60 m to start it yourself. The pirate shows on the minimap while it is in sight.',
+  { name: 'battle-approach', description: 'Q497: noon in the real world, you parked on a trade lane facing a pirate ship 150 m ahead that is already stalking you (it sees you: sight, not radar). It closes at its speed and at 70 m the fight starts by itself, in real time, WITHOUT a freeze: you keep sailing; Square / F (the AIM button) opens the targeting panel (the world freezes while it is open). Sail 160 m away and you escape. The pirate shows on the minimap while it is in sight.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, pirates: { route: 0, ahead: 150, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, script: () => none, seconds: 60 },
   { name: 'pirate-sight', description: 'Q376 slice 2, the sight rule: you stand on a trade lane where a pirate ship over 100 m ahead is HIDDEN by the ground (a dune) and by the dust (a thick storm cuts the sight range to about 115 m: the sight range shrinks with dust). It is not on the minimap and does not notice you. Sail ahead a little (or teleport 40 m on) and it comes into sight: its mark appears, and after you lose it the mark fades out.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, dust: 1, pirates: { route: 0, ahead: 130, hull: 'pirateSmall', state: 'patrol', sight: 'hidden' }, script: () => none, seconds: 60 },
@@ -324,14 +326,15 @@ export const SCENES: readonly Scene[] = [
 ]
 
 /** Q376: the Standoff a scene opens with (undefined: none), fresh or prepared (near-win: the pirate's hull is 3, near-loss: yours is 3, sail-down: the pirate's first sail is gone). */
-export function sceneBattle(scene: Scene, vessel: Vessel | undefined = scene.vessel): BattleState | undefined {
+/** Q497: the fight of a `battle` scene (the real-time one): the player's vessel against the scene's pirate (band `band`, 'pir:<band>'), seed from the scene, with its `start` (a nearly sunk pirate, a nearly sunk player, a pirate that lost a sail). Undefined without a battle or for an unarmed `?vessel=`. */
+export function sceneFight(scene: Scene, vessel: Vessel | undefined = scene.vessel, band = 0): Fight | undefined {
   const b = scene.battle
-  if (!b || (vessel !== undefined && vessel !== 'shipSmall' && vessel !== 'ship' && vessel !== 'shipLarge')) return undefined // (review: an unarmed `?vessel=` gets no fight, newBattle would throw)
-  const s = newBattle(b.seed, b.kind, undefined, undefined, vessel ?? 'ship') // (Q497: the scene's own ship: shipSmall / shipLarge)
-  if (b.start === 'near-win') s.ships.enemy.hull = 3
-  else if (b.start === 'sail-down') s.ships.enemy.sailHp[0] = 0 // (Q497: the pirate has lost one sail: it sails slower, TUNING.battle.sailSlow)
-  else if (b.start === 'near-loss') s.ships.player.hull = 3
-  return s
+  if (!b || (vessel !== undefined && vessel !== 'shipSmall' && vessel !== 'ship' && vessel !== 'shipLarge')) return undefined
+  const f = newDuel(b.seed, b.kind, vessel ?? 'ship', undefined, undefined, band), me = f.ships[0]!.stats, en = f.ships[1]!.stats
+  if (b.start === 'near-win') en.hull = 3
+  else if (b.start === 'sail-down') en.sailHp[0] = 0
+  else if (b.start === 'near-loss') me.hull = 3
+  return f
 }
 
 /** Q376 slice 2: where a `pirates` scene puts the player: the first spot along a route's `out` leg (every 6 m along the whole leg; the scene's own route first, then the others) from which the pirate `ahead` m further on (or, failing that, up to 100 m further, in steps of 20) is in 'clear' sight or 'hidden' by the ground (src/sim/pirates.ts canSee, at no dust); facing along the leg. Returns the route and the distance used. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioMix, crunchFor, masterGain, musicGain, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { audioMix, crunchFor, quietShip, stepQuiet, masterGain, musicGain, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
 import { existsSync } from 'node:fs'
 import { TRACKS } from '../src/content/about.ts'
 import { buildHash, resolveShip } from '../src/sim/collision.ts'
@@ -120,5 +120,25 @@ describe('music playlist (Q350 first step)', () => {
     expect(stems.length).toBeGreaterThanOrEqual(2)
     for (const s of stems) for (const ext of ['ogg', 'm4a']) expect(existsSync(`public/assets/music/${s}.${ext}`), `${s}.${ext}`).toBe(true)
     for (const s of stems) expect(existsSync(`public/assets/licenses/music-${s}.txt`), `licence note for ${s}`).toBe(true)
+  })
+})
+
+describe('the ship\'s sounds fade while the world is frozen (Pavel, 2026-11-20)', () => {
+  it('steps to 0 over frozenFade s while frozen and back to 1 after; never past the ends', () => {
+    const F = TUNING.audio.frozenFade, n = Math.ceil(F * 60)
+    let q = 1
+    for (let i = 0; i < n / 2; i++) q = stepQuiet(q, true, 1 / 60)
+    expect(q).toBeGreaterThan(0.4); expect(q).toBeLessThan(0.6) // (a fade, not a cut)
+    for (let i = 0; i < n; i++) q = stepQuiet(q, true, 1 / 60)
+    expect(q).toBe(0)
+    for (let i = 0; i < 2 * n; i++) q = stepQuiet(q, false, 1 / 60)
+    expect(q).toBe(1)
+  })
+  it('scales only the ship\'s voices (hiss, scrape, engine); the wind and the train stay', () => {
+    const m = { wind: { gain: 0.3, freq: 400 }, hiss: { gain: 0.4, freq: 3000 }, scrape: { gain: 0.2, freq: 1600 }, engine: { gain: 0.1, freq: 60 }, train: { gain: 0.05, freq: 140 } }
+    const h = quietShip(m, 0.5)
+    expect([h.hiss.gain, h.scrape.gain, h.engine.gain]).toEqual([0.2, 0.1, 0.05])
+    expect(h.wind).toEqual(m.wind); expect(h.train).toEqual(m.train); expect(h.hiss.freq).toBe(3000)
+    expect(quietShip(m, 1)).toBe(m)
   })
 })

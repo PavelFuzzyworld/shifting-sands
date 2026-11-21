@@ -16,7 +16,7 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 - ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, lighthouses, and a day that turns into night every 8 minutes.
 - 🧍 **Bring people home.** Stranded travellers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
 - 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go.
-- 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a Standoff: a turn-based fight where you aim at its sails, crew, guns or hull.
+- 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a fight in real time: both ships keep sailing and shooting, and you press Square to pause and aim at its sails, crew, guns or hull (the cannons only reach where they point: you see the zones on the sand).
 - 🗺️ **Explore.** Dig up finds half-buried in the sand, ride out dust storms, and mark the map with a waypoint.
 
 ## Screenshots
@@ -25,8 +25,8 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 |---|---|
 | ![The home village at noon, with trade ships at the dock](docs/images/harbor-noon.jpg) | ![A village at night, lit by lanterns](docs/images/village-night.jpg) |
 | A busy harbour at noon | Villages light up at night |
-| ![The Standoff, a turn-based fight against a pirate ship](docs/images/standoff.jpg) | ![The village menu while docked](docs/images/village-menu.jpg) |
-| The Standoff against a pirate ship | Docked: the village menu |
+| ![The targeting panel of a real-time fight against a pirate ship](docs/images/fight.jpg) | ![The village menu while docked](docs/images/village-menu.jpg) |
+| Aiming at a pirate ship: the parchment panel, the part labels, and the cannon zones on the sand | Docked: the village menu |
 | ![A lighthouse sweeping its beam at night](docs/images/lighthouse.jpg) | ![The first view of a newly found village](docs/images/village-tour.jpg) |
 | A lighthouse at night | Finding a new village |
 | ![The world map, drawn on parchment, with its legend](docs/images/world-map.jpg) | ![The mayor's opening conversation at the home village](docs/images/new-game.jpg) |
@@ -34,7 +34,7 @@ Version **0.3.1** (2026-11-19). What changed in each version: [CHANGELOG.md](CHA
 
 ## Controls
 
-The main controls. **[docs/controls.md](docs/controls.md)** has every control, including the menus, the map, the Standoff and touch.
+The main controls. **[docs/controls.md](docs/controls.md)** has every control, including the menus, the map, the targeting panel and touch.
 
 | Action | DualSense | Keyboard | Phone |
 |---|---|---|---|
@@ -70,7 +70,7 @@ The detailed notes on each part of the game:
 | [docs/controls.md](docs/controls.md) | Every control, with the details behind each one |
 | [docs/world.md](docs/world.md) | Villages, rock villages, lighthouses, people, animals, sound, the minimap, ship effects, day and night, weather, dust storms, finds |
 | [docs/traffic.md](docs/traffic.md) | Trade ships, liners, skiffs, the ghost ship, docks and berthing, sail logos, the trains of the Ridge Line |
-| [docs/gameplay.md](docs/gameplay.md) | Menus, the new game's start, the sailboat and coins, the Standoff and pirates, docking and scenes, messages, screen layout |
+| [docs/gameplay.md](docs/gameplay.md) | Menus, the new game's start, the sailboat and coins, the fight and pirates, docking and scenes, messages, screen layout |
 | [docs/develop.md](docs/develop.md) | Commands, tools, versions and releases, the performance monitor, test scenes, source layout |
 | [docs/upgrades.md](docs/upgrades.md) | What coins will buy, and the pacing target |
 | [decisions.md](decisions.md) | What has been decided and measured, and why |

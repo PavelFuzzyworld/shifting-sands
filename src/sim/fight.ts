@@ -1,0 +1,463 @@
+// Q497, the real-time sea fight: N ships, each with its own stats and timers, and a hostility list (who is fighting whom: no fixed two sides). PURE (no engine, no DOM): the caller (src/main.ts) steps it with the ships' world poses; the pirates
+// steer themselves (src/sim/fightSteer.ts) and decide their shots here (`sideChoice`: deterministic, no dice). Every shot rolls its dice when FIRED (one stream: mulberry32 of "seed:count", so a saved fight cannot re-roll) and does its damage
+// when it LANDS (distance / ball speed later). Equipment owns its timers: each side's cannon battery has one reload shared by round and chain shot; Brace, Patch and Hail have cooldowns. Every reload / cooldown / speed is the ship's tier
+// number x its skill multiplier (all 1 until Q406). A ship whose hull reaches 0 CATCHES FIRE and is lost `TUNING.battle.burn` s later unless Patch puts it out (the countdown only runs in live time: the aiming pause freezes it).
+// A ship leaves the fight sunk, struck (surrendered) or escaped (more than `escape` m from every foe). The fight ends when no two hostile ships are left in it. Saved as v2 text (`encodeFight` / `decodeFightState`).
+import type { BattleTextId } from '../content/battle.ts'
+import { battleText } from '../content/battle.ts'
+import { speedMul, sailsOfHull, type Part } from './battle.ts'
+import { geoOf, sideToward, zoneCheck, type Geo, type Pose2 } from './fightGeometry.ts'
+import { applyShot, cloneStats, gunsTotal, hailChance, hitChance, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
+import { HULLS, type HullKind } from './hulls.ts'
+import { hashString, mulberry32 } from './rng.ts'
+import { TUNING } from './tuning.ts'
+import { isShipTier, isVessel, tierOf, type Vessel } from './vessel.ts'
+import { AMMOS, ammoDef, gunsOn, weaponDef, type Ammo, type WeaponId } from './weapons.ts'
+import { rangeFactor } from './fightGeometry.ts'
+
+export type { ShipId, Shot }
+/** A team label (who counts as winning together): 'player', 'enemy'; more later. Hostility is per pair, not per team (`Fight.hostile`). */
+export type Team = string
+export type Status = 'in' | 'sunk' | 'struck' | 'escaped'
+export const STATUSES: readonly Status[] = ['in', 'sunk', 'struck', 'escaped']
+export interface Skills { pilot: number; fighter: number; engineer: number }
+export const NO_SKILLS: Skills = { pilot: 1, fighter: 1, engineer: 1 }
+export type Cooldowns = { brace: number; patch: number; hail: number }
+
+export interface FightShip {
+  id: ShipId
+  side: Team
+  /** 'player' (the player's vessel, `vessel`) or a pirate hull. */
+  who: 'player' | HullKind
+  vessel: Vessel
+  stats: ShipStats
+  /** The tier's / hull's battery reload (s), cooldown multiplier and top speed (m/s) before skills, sails and crew. */
+  baseReload: number; coolRate: number; baseSpeed: number
+  skills: Skills
+  /** Seconds left before the cannons can fire again (0 = ready): ONE timer, shared by round and chain shot (Pavel 2026-11-20: no sides). */
+  reload: number
+  cool: Cooldowns
+  /** Seconds of Brace left. */
+  braceLeft: number
+  status: Status
+  /** When it left the fight (sunk / struck / escaped): the view sinks a sunk ship from then. */
+  leftAt?: number
+  /** Seconds of fire left (hull at 0): at 0 the ship is lost. Undefined = not burning. */
+  fire?: number
+  /** Shots this ship has fired (the pirates' aim cycle). */
+  aiShots: number
+  /** Decides its own actions (`sideChoice`) in `stepFight`. */
+  ai: boolean
+}
+
+export interface Outcome { winner: Team | null; how: 'sunk' | 'yielded' | 'drawn' | 'escaped'; fates: Record<ShipId, Status> }
+export interface Fight {
+  seed: number
+  /** Dice rolled so far (the counter of the roll stream). */
+  rolls: number
+  /** Fight time (s): live time only. */
+  t: number
+  ships: FightShip[]
+  /** Hostile pairs, "a|b" with the ids sorted (symmetric). */
+  hostile: string[]
+  flying: Shot[]
+  over?: Outcome
+  /** When the next periodic save is due (`saveDue`). */
+  nextSave: number
+  /** Dust now, 0..1 (set by the caller every step; not saved). */
+  dust: number
+}
+export type FightAction =
+  | { ship: ShipId; kind: 'fire'; weapon: WeaponId; ammo: Ammo; target: ShipId; part: Part }
+  | { ship: ShipId; kind: 'hail'; target: ShipId }
+  | { ship: ShipId; kind: 'brace' } | { ship: ShipId; kind: 'patch' } | { ship: ShipId; kind: 'yield' }
+export type Reason = 'reloading' | 'outOfRange' | 'tooAhead' | 'tooAstern' | 'noGun' | 'noTarget' | 'cooling' | 'full' | 'noFight' | 'notIn' | 'over'
+export type FightEvent =
+  | { kind: 'fired'; shot: Shot } | { kind: 'landed'; shot: Shot }
+  | { kind: 'brace' | 'yield'; by: ShipId } | { kind: 'patch'; by: ShipId; healed: number }
+  | { kind: 'hail'; by: ShipId; target: ShipId; chance: number; success: boolean }
+  | { kind: 'fire' | 'fireOut' | 'sunk' | 'struck' | 'escaped'; ship: ShipId }
+  | { kind: 'hostile'; a: ShipId; b: ShipId }
+  | { kind: 'end'; outcome: Outcome }
+export type Poses = Record<ShipId, Pose2>
+export type Can = { ok: true; makesHostile?: boolean } | { ok: false; reason: Reason; left?: number }
+
+const B = (): typeof TUNING.battle => TUNING.battle
+
+// ---------- building a fight ----------
+
+/** Skill multipliers: speed x (1 + pilot x (pilot skill - 1)), reload x (1 - fighter x (skill - 1)), cooldowns x (1 - engineer x (skill - 1)); the last two never under `floor`. */
+export function skillMuls(k: Skills): { speed: number; reload: number; cool: number } {
+  const S = B().skill
+  return { speed: Math.max(S.floor, 1 + S.pilot * (k.pilot - 1)), reload: Math.max(S.floor, 1 - S.fighter * (k.fighter - 1)), cool: Math.max(S.floor, 1 - S.engineer * (k.engineer - 1)) }
+}
+
+/** The player's ship in a fight (an armed tier: shipSmall, ship or shipLarge); `hull` / `crew` = what it brings (default: whole / all). */
+export function playerShip(vessel: Vessel, o: { id?: ShipId; hull?: number; crew?: number; skills?: Skills } = {}): FightShip {
+  if (!isShipTier(vessel)) throw new Error(`playerShip: ${vessel} cannot fight`)
+  const P = tierOf(vessel), guns: Guns = { port: gunsOn('player', 'port', vessel), starboard: gunsOn('player', 'starboard', vessel) }
+  const stats = makeStats(P.hull, B().playerMorale, guns, sailsOfHull(P.model), P.work)
+  if (o.hull !== undefined) stats.hull = Math.max(1, Math.min(P.hull, Math.round(o.hull)))
+  if (o.crew !== undefined) stats.crew = Math.max(0, Math.min(P.work, Math.round(o.crew)))
+  return blank(o.id ?? 'you:0', 'player', 'player', vessel, stats, P.reload, P.coolRate, P.speed, o.skills ?? NO_SKILLS, false)
+}
+/** A pirate ship of band `band` (a hull of role 'pirate'). */
+export function pirateShip(kind: HullKind, band: number, skills?: Skills): FightShip {
+  const h = HULLS[kind]
+  if (h.role !== 'pirate' || !h.fight) throw new Error(`pirateShip: ${kind} is not a pirate hull`)
+  const guns: Guns = { port: gunsOn(kind, 'port'), starboard: gunsOn(kind, 'starboard') }
+  return blank(`pir:${band}`, 'enemy', kind, 'ship', makeStats(h.fight.hull, h.fight.morale, guns, sailsOfHull(h.model), h.crew.length), h.fight.reload, 1, h.speed, skills ?? NO_SKILLS, true)
+}
+const blank = (id: ShipId, side: Team, who: 'player' | HullKind, vessel: Vessel, stats: ShipStats, baseReload: number, coolRate: number, baseSpeed: number, skills: Skills, ai: boolean): FightShip =>
+  ({ id, side, who, vessel, stats, baseReload, coolRate, baseSpeed, skills: { ...skills }, reload: 0, cool: { brace: 0, patch: 0, hail: 0 }, braceLeft: 0, status: 'in', aiShots: 0, ai })
+
+const pairKey = (a: ShipId, b: ShipId): string => (a < b ? `${a}|${b}` : `${b}|${a}`)
+/** A new fight: `hostile` = the pairs fighting (default: every pair of ships on different teams). Every timer starts at 0 = ready. */
+export function newFight(seed: number, ships: FightShip[], hostile?: readonly (readonly [ShipId, ShipId])[]): Fight {
+  const f: Fight = { seed, rolls: 0, t: 0, ships, hostile: [], flying: [], nextSave: B().saveEvery, dust: 0 }
+  if (hostile) for (const [a, b] of hostile) setHostile(f, a, b)
+  else for (const a of ships) for (const b of ships) if (a.id < b.id && a.side !== b.side) setHostile(f, a.id, b.id)
+  return f
+}
+/** The usual duel: the player's vessel ('you:0') against one pirate of `kind` (band 0). */
+export const newDuel = (seed: number, kind: HullKind, vessel: Vessel = 'ship', playerHull?: number, playerCrew?: number, band = 0): Fight =>
+  newFight(seed, [playerShip(vessel, { hull: playerHull, crew: playerCrew }), pirateShip(kind, band)])
+
+export const shipOf = (f: Fight, id: ShipId): FightShip | undefined => f.ships.find((s) => s.id === id)
+export const isHostile = (f: Fight, a: ShipId, b: ShipId): boolean => f.hostile.includes(pairKey(a, b))
+export function setHostile(f: Fight, a: ShipId, b: ShipId): boolean {
+  const k = pairKey(a, b)
+  if (a === b || f.hostile.includes(k)) return false
+  f.hostile.push(k)
+  return true
+}
+/** The ships still in the fight that `id` is hostile to. */
+export const foesOf = (f: Fight, id: ShipId): FightShip[] => f.ships.filter((s) => s.id !== id && s.status === 'in' && isHostile(f, id, s.id))
+/** The ships `id` could shoot at: every other ship still in the fight (hostile or not: shooting a neutral makes it hostile, Pavel 2026-11-20). */
+export const targetShips = (f: Fight, id: ShipId): FightShip[] => f.ships.filter((s) => s.id !== id && s.status === 'in')
+
+// ---------- timers and multipliers ----------
+
+/** The share of a ship's crew that is lost (0..1). */
+const crewLostShare = (s: ShipStats): number => (s.crewMax > 0 ? (s.crewMax - s.crew) / s.crewMax : 0)
+/** Seconds a battery of `ship` takes to reload after `ammo`: its tier's / hull's reload x the ammunition x (1 + crewReload x share of crew lost) x the Fighter skill. */
+export const reloadOf = (ship: FightShip, ammo: Ammo = 'round'): number => ship.baseReload * ammoDef(ammo).reloadMul * (1 + B().crewReload * crewLostShare(ship.stats)) * skillMuls(ship.skills).reload
+/** Seconds of cooldown after Brace / Patch / Hail: the base x the tier's `coolRate` x the Engineer skill. */
+export const coolOf = (ship: FightShip, kind: keyof Cooldowns): number => B().cool[kind] * ship.coolRate * skillMuls(ship.skills).cool
+/** The share of its top speed a ship keeps: sails lost (src/sim/battle.ts speedMul) x the Pilot skill. */
+export const speedMulOf = (ship: FightShip): number => speedMul(ship.stats.sailHp.filter((h) => h <= 0).length, ship.stats.sailHp.length) * skillMuls(ship.skills).speed
+/** The ship's top speed now (m/s). */
+export const topSpeedOf = (ship: FightShip): number => ship.baseSpeed * speedMulOf(ship)
+
+function roll(f: Fight): number { return mulberry32(hashString(`${f.seed}:${f.rolls++}`))() }
+
+// ---------- what can be done ----------
+
+/** Options for stepping / choosing: `frozen` = the odds simulation (the position is a broadside at fighting range, nobody escapes). */
+export interface Frame { frozen?: boolean }
+
+/** The geometry between two ships (a frozen fight: a broadside at the AI's fighting range). */
+export function geoBetween(a: ShipId, b: ShipId, poses: Poses, fr: Frame = {}): Geo | undefined {
+  const pa = poses[a], pb = poses[b]
+  if (!pa || !pb) return undefined
+  const g = geoOf(pa, pb)
+  return fr.frozen ? { dist: Math.min(g.dist, B().ai.range), aspect: 'beam', facing: g.bearing >= 0 ? 'port' : 'starboard', bearing: Math.sign(g.bearing || 1) * Math.PI / 2 } : g
+}
+
+/** Can `a` be done now? A refusal says why (and `left` = the seconds until it can). Order: fight over, ship out, then for a shot the target, the gun, the arc, the range, the reload; for Brace / Patch / Hail the cooldown (Patch also a hull to mend; Hail a target). Yield is always allowed. */
+export function canDo(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): Can {
+  if (f.over) return { ok: false, reason: 'over' }
+  const me = shipOf(f, a.ship)
+  if (!me || me.status !== 'in') return { ok: false, reason: 'notIn' }
+  if (a.kind === 'yield') return { ok: true }
+  if (a.kind === 'brace' || a.kind === 'patch') {
+    if (me.cool[a.kind] > 0) return { ok: false, reason: 'cooling', left: me.cool[a.kind] }
+    if (a.kind === 'patch' && me.stats.hull >= me.stats.hullMax) return { ok: false, reason: 'full' }
+    return { ok: true }
+  }
+  const target = shipOf(f, a.target)
+  if (!target || target === me || target.status !== 'in') return { ok: false, reason: 'noTarget' }
+  if (a.kind === 'hail') {
+    if (me.cool.hail > 0) return { ok: false, reason: 'cooling', left: me.cool.hail }
+    return { ok: true, makesHostile: !isHostile(f, me.id, target.id) }
+  }
+  // fire
+  if (!targetsOf(target.stats).includes(a.part)) return { ok: false, reason: 'noTarget' }
+  const w = weaponDef(a.weapon), geo = geoBetween(me.id, target.id, poses, fr)
+  if (!geo) return { ok: false, reason: 'noTarget' }
+  if (gunsTotal(me.stats) <= 0) return { ok: false, reason: 'noGun' }
+  const z = fr.frozen ? ({ ok: true } as const) : zoneCheck(geo.dist, geo.bearing)
+  if (!z.ok) return { ok: false, reason: z.reason, left: geo.dist }
+  if (rangeFactor(geo.dist, w) <= 0) return { ok: false, reason: 'outOfRange', left: geo.dist }
+  if (me.reload > 0) return { ok: false, reason: 'reloading', left: me.reload }
+  return { ok: true, makesHostile: !isHostile(f, me.id, target.id) }
+}
+
+/** The hit chance (whole %) a shot of `ammo` from `shooter` at `part` of `target` would have now, or undefined when it cannot be aimed (no gun, outside the cannons' zone): the labels show it. A reloading battery still has a chance. */
+export function aimChance(f: Fight, shooter: ShipId, target: ShipId, part: Part, ammo: Ammo, poses: Poses, fr: Frame = {}): number | undefined {
+  const me = shipOf(f, shooter), t = shipOf(f, target)
+  if (!me || !t || t.status !== 'in' || !targetsOf(t.stats).includes(part)) return undefined
+  const w = weaponDef('cannons'), geo = geoBetween(shooter, target, poses, fr)
+  if (!geo || gunsTotal(me.stats) <= 0 || (!fr.frozen && !zoneCheck(geo.dist, geo.bearing).ok)) return undefined
+  const c = hitChance(t.stats, part, geo, w, ammo, f.dust)
+  return c > 0 ? c : undefined
+}
+
+function leave(f: Fight, s: FightShip, status: Exclude<Status, 'in'>, ev: FightEvent[]): void {
+  s.status = status; s.leftAt = f.t; s.fire = undefined
+  ev.push({ kind: status === 'sunk' ? 'sunk' : status === 'struck' ? 'struck' : 'escaped', ship: s.id })
+}
+
+/** Does `a` for its ship: rolls and starts what it starts. Refused = `ok: false`, nothing changes. A shot's damage comes later, when it lands (`stepFight`). Shooting a ship that is not hostile makes it hostile. */
+export function act(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): { ok: boolean; reason?: Reason; left?: number; events: FightEvent[] } {
+  const can = canDo(f, a, poses, fr)
+  if (!can.ok) return { ok: false, reason: can.reason, left: can.left, events: [] }
+  const me = shipOf(f, a.ship)!, ev: FightEvent[] = [], K = B()
+  if (a.kind === 'brace') { me.stats.braced = true; me.braceLeft = K.braceFor; me.cool.brace = coolOf(me, 'brace'); ev.push({ kind: 'brace', by: me.id }) }
+  else if (a.kind === 'patch') {
+    const healed = Math.min(K.patchHull, me.stats.hullMax - me.stats.hull)
+    me.stats.hull += healed; me.cool.patch = coolOf(me, 'patch')
+    ev.push({ kind: 'patch', by: me.id, healed })
+    if (me.fire !== undefined && me.stats.hull > 0) { me.fire = undefined; ev.push({ kind: 'fireOut', ship: me.id }) }
+  } else if (a.kind === 'yield') {
+    const who = me.who === 'player' ? f.ships.filter((s) => s.side === me.side && s.status === 'in') : [me] // (the player's fleet gives up together; a pirate strikes by itself)
+    ev.push({ kind: 'yield', by: me.id })
+    for (const s of who) leave(f, s, 'struck', ev)
+    endCheck(f, ev)
+  } else if (a.kind === 'hail') {
+    const target = shipOf(f, a.target)!
+    if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
+    const chance = hailChance(target.stats, target.who !== 'player'), success = roll(f) * 100 < chance
+    me.cool.hail = coolOf(me, 'hail')
+    ev.push({ kind: 'hail', by: me.id, target: target.id, chance, success })
+    if (success) { leave(f, target, 'struck', ev); endCheck(f, ev) }
+  } else {
+    const target = shipOf(f, a.target)!, w = weaponDef(a.weapon), geo = geoBetween(me.id, target.id, poses, fr)!, near = sideToward(poses[me.id]!, poses[target.id]!), mount = me.stats.guns[near] > 0 ? near : near === 'port' ? 'starboard' : 'port' // (the guns are ornaments: the shot is drawn from the side that faces the target, or the other one when that side's guns are silenced)
+    if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
+    const chance = hitChance(target.stats, a.part, geo, w, a.ammo, f.dust)
+    for (let i = 0; i < me.stats.guns[mount]; i++) {
+      const r = resolveShot(() => roll(f), a.part, chance, a.ammo)
+      const shot: Shot = { from: me.id, to: target.id, weapon: a.weapon, ammo: a.ammo, mount, part: a.part, gun: i, facing: geo.facing, chance, hit: r.hit, crit: r.crit, damage: r.damage, firedAt: f.t + i * w.stagger, landsAt: f.t + i * w.stagger + geo.dist / w.speed }
+      f.flying.push(shot)
+      ev.push({ kind: 'fired', shot })
+    }
+    me.reload = reloadOf(me, a.ammo)
+    me.aiShots++
+  }
+  return { ok: true, events: ev }
+}
+
+// ---------- the pirates' (and the odds') choice ----------
+
+/**
+ * What ship `id` does now, if anything (deterministic, no dice): put out a fire with Patch; strike when its morale is gone (or the hull nearly gone and morale half; a pirate with no crew); Brace when the hull is half gone; else fire the cannons (when their one
+ * cooldown is up) at the NEAREST hostile ship in range, at a part from the cycle (hull, crew, hull, sails, guns) that falls back to the hull when the part is not there (a last gun is never aimed at).
+ */
+export function sideChoice(f: Fight, id: ShipId, poses: Poses, fr: Frame = {}): FightAction | undefined {
+  const me = shipOf(f, id)
+  if (!me || me.status !== 'in' || f.over) return undefined
+  const foes = foesOf(f, id)
+  if (!foes.length) return undefined
+  if (me.fire !== undefined && me.cool.patch <= 0 && me.stats.hull < me.stats.hullMax) return { ship: id, kind: 'patch' }
+  if (wouldStrike(me.stats, me.who !== 'player')) return { ship: id, kind: 'yield' }
+  if (me.stats.hull <= me.stats.hullMax * B().braceHull && me.cool.brace <= 0 && !me.stats.braced) return { ship: id, kind: 'brace' }
+  const cycle: Part[] = ['hull', 'crew', 'hull', 'sails', 'gun']
+  const near = [...foes].sort((a, b) => (geoBetween(id, a.id, poses, fr)?.dist ?? Infinity) - (geoBetween(id, b.id, poses, fr)?.dist ?? Infinity))
+  for (const t of near) {
+    const want = cycle[me.aiShots % cycle.length]!
+    const valid = want === 'hull' || (want === 'crew' && t.stats.crew > 0) || (want === 'sails' && t.stats.sailHp.some((h) => h > 0)) || (want === 'gun' && gunsTotal(t.stats) >= 2)
+    const a: FightAction = { ship: id, kind: 'fire', weapon: 'cannons', ammo: 'round', target: t.id, part: valid ? want : 'hull' }
+    if (canDo(f, a, poses, fr).ok) return a
+  }
+  return undefined
+}
+// ---------- the end ----------
+
+/** Has the fight ended? No two hostile ships are left in it (the survivors' team wins; all gone, or survivors of several teams = a draw; if every departed ship escaped, nobody wins and the fight "was escaped"), or every ship that still has a foe is out of guns (a draw). */
+export function endOf(f: Fight): Outcome | undefined {
+  const live = f.ships.filter((s) => s.status === 'in'), fates: Record<ShipId, Status> = Object.fromEntries(f.ships.map((s) => [s.id, s.status]))
+  const engaged = live.filter((s) => foesOf(f, s.id).length > 0)
+  if (engaged.length) return engaged.every((s) => gunsTotal(s.stats) === 0) ? { winner: null, how: 'drawn', fates } : undefined
+  const parties = f.ships.filter((s) => f.hostile.some((k) => k.split('|').includes(s.id)))
+  const survivors = parties.filter((s) => s.status === 'in'), sides = [...new Set(survivors.map((s) => s.side))]
+  const gone = parties.filter((s) => s.status !== 'in' && !sides.includes(s.side))
+  if (sides.length !== 1) return { winner: null, how: 'drawn', fates }
+  const last = [...gone].sort((a, b) => (a.leftAt ?? 0) - (b.leftAt ?? 0)).pop()
+  if (gone.length && gone.every((s) => s.status === 'escaped')) return { winner: null, how: 'escaped', fates }
+  return { winner: sides[0]!, how: last?.status === 'struck' ? 'yielded' : 'sunk', fates }
+}
+function endCheck(f: Fight, ev: FightEvent[]): void {
+  if (f.over) return
+  const o = endOf(f)
+  if (o) { f.over = o; ev.push({ kind: 'end', outcome: o }) }
+}
+
+// ---------- stepping ----------
+
+/** True (once) when the periodic save is due: every `saveEvery` s of fight time. The caller also saves after every fired / landed / action event. */
+export function saveDue(f: Fight): boolean {
+  if (f.t < f.nextSave) return false
+  f.nextSave = f.t + B().saveEvery
+  return true
+}
+
+/**
+ * Advances the fight by `dt` s with the ships at `poses` (`dust` = the dust now): timers count down, balls land (a hull at 0 catches fire), fires burn down (the ship is lost at 0), ships farther than `escape` m from every foe escape, then every `ai` ship
+ * (every ship with `auto: 'all'`) may act. Returns what happened. A finished fight returns nothing. A frozen fight (the odds) ignores arcs and escapes.
+ */
+export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?: number; auto?: 'all' } = {}): FightEvent[] {
+  const ev: FightEvent[] = []
+  if (f.over) return ev
+  f.t += dt
+  if (o.dust !== undefined) f.dust = o.dust
+  for (const s of f.ships) {
+    if (s.status !== 'in') continue
+    s.reload = Math.max(0, s.reload - dt)
+    for (const k of ['brace', 'patch', 'hail'] as const) s.cool[k] = Math.max(0, s.cool[k] - dt)
+    if (s.braceLeft > 0) { s.braceLeft = Math.max(0, s.braceLeft - dt); if (s.braceLeft <= 0) s.stats.braced = false }
+    if (s.fire !== undefined) s.fire = Math.max(0, s.fire - dt)
+  }
+  const landed = f.flying.filter((s) => s.landsAt <= f.t + 1e-9).sort((a, b) => a.landsAt - b.landsAt)
+  if (landed.length) f.flying = f.flying.filter((s) => !landed.includes(s))
+  for (const shot of landed) {
+    const t = shipOf(f, shot.to)
+    if (!t) continue
+    const fire = applyShot(t.stats, shot)
+    ev.push({ kind: 'landed', shot })
+    if (fire && t.status === 'in' && t.fire === undefined) { t.fire = B().burn; ev.push({ kind: 'fire', ship: t.id }) }
+  }
+  for (const s of f.ships) if (s.status === 'in' && s.fire !== undefined && s.fire <= 0) leave(f, s, 'sunk', ev)
+  endCheck(f, ev)
+  if (!f.over && !o.frozen) {
+    for (const s of f.ships) {
+      if (s.status !== 'in' || !poses[s.id]) continue
+      const foes = foesOf(f, s.id).filter((x) => poses[x.id])
+      if (foes.length && foes.every((x) => Math.hypot(poses[x.id]!.x - poses[s.id]!.x, poses[x.id]!.z - poses[s.id]!.z) > B().escape)) { leave(f, s, 'escaped', ev); endCheck(f, ev) }
+      if (f.over) break
+    }
+  }
+  for (const s of f.ships) {
+    if (f.over) break
+    if (s.status !== 'in' || !(s.ai || o.auto === 'all')) continue
+    const a = sideChoice(f, s.id, poses, o)
+    if (a) ev.push(...act(f, a, poses, o).events)
+  }
+  return ev
+}
+
+// ---------- the save (v2) ----------
+
+const EFFECTS = ['sailTorn', 'sailLost', 'gunSilenced', 'crewOverboard', 'fire'] as const
+const MOUNTS = ['port', 'starboard'] as const
+const PARTS_: readonly Part[] = ['hull', 'sails', 'gun', 'crew']
+const FACINGS = ['port', 'starboard'] as const
+const HOWS = ['sunk', 'yielded', 'drawn', 'escaped'] as const
+const idx = <T,>(a: readonly T[], v: T | undefined): number => (v === undefined ? -1 : a.indexOf(v))
+
+/** The fight as compact JSON (v 2): ships as objects, balls in flight as arrays; every number exact (a reload must land the same shot in the same step). Not saved: the dust (the caller sets it every step). */
+export function encodeFight(f: Fight): string {
+  return JSON.stringify({
+    v: 2, seed: f.seed, rolls: f.rolls, t: f.t, next: f.nextSave, hostile: f.hostile,
+    ships: f.ships.map((s) => ({ id: s.id, side: s.side, who: s.who, vs: s.vessel, h: [s.stats.hull, s.stats.hullMax], sh: s.stats.sailHp, g: [s.stats.guns.port, s.stats.guns.starboard, s.stats.gunsMax.port, s.stats.gunsMax.starboard], c: [s.stats.crew, s.stats.crewMax], m: [s.stats.morale, s.stats.moraleMax], br: s.stats.braced ? 1 : 0, rl: s.baseReload, cr: s.coolRate, sp: s.baseSpeed, sk: [s.skills.pilot, s.skills.fighter, s.skills.engineer], rt: s.reload, cd: [s.cool.brace, s.cool.patch, s.cool.hail], bl: s.braceLeft, st: STATUSES.indexOf(s.status), at: s.leftAt === undefined ? -1 : s.leftAt, fi: s.fire === undefined ? -1 : s.fire, ai: s.aiShots, a: s.ai ? 1 : 0 })),
+    flying: f.flying.map((s) => [s.from, s.to, s.weapon, AMMOS.indexOf(s.ammo), MOUNTS.indexOf(s.mount), PARTS_.indexOf(s.part), s.gun, FACINGS.indexOf(s.facing), s.chance, s.hit ? 1 : 0, s.crit ? 1 : 0, s.damage, idx(EFFECTS, s.effect), s.sail ?? -1, s.firedAt, s.landsAt]),
+    over: f.over ? [f.over.winner, HOWS.indexOf(f.over.how), f.over.fates] : 0,
+  })
+}
+
+const isInt = (n: unknown, lo = 0, hi = 1e6): n is number => typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi
+const isNum = (n: unknown, lo = 0, hi = 1e6): n is number => typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi
+const isStr = (s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= 40 && !s.includes('|')
+const pair = (a: unknown, n = 2): a is unknown[] => Array.isArray(a) && a.length === n
+
+/** Reads a saved fight; undefined for anything that is not exactly one (bad JSON, another version, a wrong shape, a hull that is not a pirate, an unarmed vessel, values out of range). */
+export function decodeFightState(text: string | null | undefined): Fight | undefined {
+  try {
+    const o = JSON.parse(text ?? '') as Record<string, unknown>
+    if (!o || o.v !== 2 || !isInt(o.seed, -2147483648, 4294967296) || !isInt(o.rolls) || !isNum(o.t, 0, 1e7) || !isNum(o.next, 0, 1e7) || !Array.isArray(o.hostile) || !Array.isArray(o.ships) || !Array.isArray(o.flying) || o.ships.length < 1 || o.ships.length > 32) return undefined
+    const ships: FightShip[] = []
+    for (const e of o.ships as Record<string, unknown>[]) {
+      if (!e || !isStr(e.id) || !isStr(e.side) || typeof e.who !== 'string' || !isVessel(e.vs)) return undefined
+      if (e.who === 'player') { if (!isShipTier(e.vs)) return undefined } else if (!(e.who in HULLS) || HULLS[e.who as HullKind].role !== 'pirate') return undefined
+      const { h, sh, g, c, m, cd, sk } = e as { h: unknown[]; sh: unknown[]; g: unknown[]; c: unknown[]; m: unknown[]; cd: unknown[]; sk: unknown[] }
+      if (!pair(h) || !Array.isArray(sh) || sh.length > 8 || !sh.every((x) => isInt(x, 0, 100)) || !pair(g, 4) || !pair(c) || !pair(m) || !pair(cd, 3) || !pair(sk, 3)) return undefined
+      if (![...h, ...g, ...c, ...m].every((x) => isInt(x, 0, 1000)) || ![e.rt, ...cd, e.bl, e.rl, e.cr, e.sp, ...sk].every((x) => isNum(x, 0, 1e5)) || !isInt(e.ai, 0, 1e6) || !isInt(e.st, 0, 3) || !isInt(e.br, 0, 1) || !isInt(e.a, 0, 1)) return undefined
+      const [hull, hullMax] = h as number[], [gp, gs, gpm, gsm] = g as number[], [crew, crewMax] = c as number[], [morale, moraleMax] = m as number[]
+      if (hull! > hullMax! || gp! > gpm! || gs! > gsm! || crew! > crewMax! || morale! > moraleMax!) return undefined
+      if (!(e.at === -1 || isNum(e.at)) || !(e.fi === -1 || isNum(e.fi, 0, 1000))) return undefined
+      const stats: ShipStats = { hull: hull!, hullMax: hullMax!, sailHp: sh as number[], guns: { port: gp!, starboard: gs! }, gunsMax: { port: gpm!, starboard: gsm! }, crew: crew!, crewMax: crewMax!, morale: morale!, moraleMax: moraleMax!, braced: e.br === 1 }
+      const [cb, cp, ch] = cd as number[], [pi, fi, en] = sk as number[]
+      const s = blank(e.id, e.side, e.who as 'player' | HullKind, e.vs, stats, e.rl as number, e.cr as number, e.sp as number, { pilot: pi!, fighter: fi!, engineer: en! }, e.a === 1)
+      s.reload = e.rt as number; s.cool = { brace: cb!, patch: cp!, hail: ch! }; s.braceLeft = e.bl as number; s.status = STATUSES[e.st as number]!; s.aiShots = e.ai as number
+      if (e.at !== -1) s.leftAt = e.at as number
+      if (e.fi !== -1) s.fire = e.fi as number
+      ships.push(s)
+    }
+    const ids = new Set(ships.map((s) => s.id))
+    if (ids.size !== ships.length) return undefined
+    const hostile = o.hostile as unknown[]
+    if (!hostile.every((k) => typeof k === 'string' && k.split('|').length === 2 && k.split('|').every((i) => ids.has(i)) && k === pairKey(k.split('|')[0]!, k.split('|')[1]!))) return undefined
+    const flying: Shot[] = []
+    for (const a of o.flying as unknown[]) {
+      if (!pair(a, 16)) return undefined
+      const [from, to, weapon, ammo, mount, part, gun, facing, chance, hit, crit, damage, eff, sail, firedAt, landsAt] = a
+      if (!ids.has(from as string) || !ids.has(to as string) || weapon !== 'cannons' || !isInt(ammo, 0, AMMOS.length - 1) || !isInt(mount, 0, 1) || !isInt(part, 0, 3) || !isInt(gun, 0, 16) || !isInt(facing, 0, 1) || !isInt(chance, 0, 100) || !isInt(hit, 0, 1) || !isInt(crit, 0, 1) || !isInt(damage, 0, 100) || !isInt(eff, -1, EFFECTS.length - 1) || !isInt(sail, -1, 8) || !isNum(firedAt, 0, 1e7) || !isNum(landsAt, 0, 1e7)) return undefined
+      const shot: Shot = { from: from as string, to: to as string, weapon: 'cannons', ammo: AMMOS[ammo]!, mount: MOUNTS[mount]!, part: PARTS_[part]!, gun, facing: FACINGS[facing]!, chance, hit: hit === 1, crit: crit === 1, damage, firedAt, landsAt }
+      if (eff !== -1) shot.effect = EFFECTS[eff]!
+      if (sail !== -1) shot.sail = sail
+      flying.push(shot)
+    }
+    const f: Fight = { seed: o.seed, rolls: o.rolls, t: o.t, ships, hostile: hostile as string[], flying, nextSave: o.next, dust: 0 }
+    if (o.over !== 0) {
+      const ov = o.over
+      if (!pair(ov, 3) || !(ov[0] === null || (typeof ov[0] === 'string' && isStr(ov[0]))) || !isInt(ov[1], 0, HOWS.length - 1) || !ov[2] || typeof ov[2] !== 'object') return undefined
+      const fates = ov[2] as Record<string, unknown>
+      if (!Object.keys(fates).every((k) => ids.has(k) && STATUSES.includes(fates[k] as Status))) return undefined
+      f.over = { winner: ov[0] as Team | null, how: HOWS[ov[1]]!, fates: fates as Record<ShipId, Status> }
+    }
+    return f
+  } catch { return undefined }
+}
+/** A deep copy (the odds simulation plays copies). */
+export const cloneFight = (f: Fight): Fight => ({ ...f, ships: f.ships.map((s) => ({ ...s, stats: cloneStats(s.stats), skills: { ...s.skills }, cool: { ...s.cool } })), hostile: [...f.hostile], flying: f.flying.map((s) => ({ ...s })), over: f.over ? { ...f.over, fates: { ...f.over.fates } } : undefined })
+
+// ---------- words ----------
+
+const who = (f: Fight, id: ShipId): string => battleText(shipOf(f, id)?.side === 'player' ? 'sideYou' : 'sideThem')
+const partName = (p: Part): string => battleText(p === 'hull' ? 'partHull' : p === 'sails' ? 'partSails' : p === 'gun' ? 'partGun' : 'partCrew')
+/** The words of one event ("Pirates: a sail is gone"), '' for those that say nothing. A shot's result is told when it LANDS. */
+export function fightLine(f: Fight, e: FightEvent): string {
+  if (e.kind === 'landed') {
+    const s = e.shot, v = { who: who(f, s.from), part: partName(s.part).toLowerCase() }
+    if (!s.hit) return battleText('miss', v)
+    if (s.effect === 'fire') return battleText('onFire', { who: who(f, s.to) })
+    if (s.effect) return battleText(s.effect === 'sailLost' ? 'sailLost' : s.effect === 'sailTorn' ? 'sailTorn' : s.effect === 'gunSilenced' ? 'gunSilenced' : 'crewOverboard', { who: who(f, s.to) })
+    return battleText(s.crit ? 'crit' : 'hit', v)
+  }
+  if (e.kind === 'brace') return battleText('braced', { who: who(f, e.by) })
+  if (e.kind === 'patch') return battleText('patched', { who: who(f, e.by) })
+  if (e.kind === 'hail') return battleText(e.success ? 'hailWon' : 'hailFailed')
+  if (e.kind === 'fire') return battleText('onFire', { who: who(f, e.ship) })
+  if (e.kind === 'fireOut') return battleText('fireOut', { who: who(f, e.ship) })
+  if (e.kind === 'sunk') return battleText('shipSunk', { who: who(f, e.ship) })
+  if (e.kind === 'yield') return battleText('struck', { who: who(f, e.by) })
+  if (e.kind === 'struck') return battleText('struck', { who: who(f, e.ship) })
+  if (e.kind === 'end') return outcomeText(e.outcome)
+  return ''
+}
+/** The outcome in words (from the player's side: 'player' is the team that wins or loses). */
+export function outcomeId(o: Outcome): BattleTextId {
+  if (o.how === 'escaped') return 'escaped'
+  if (o.winner === null) return 'drawn'
+  if (o.winner === 'player') return o.how === 'sunk' ? 'wonSunk' : 'wonYielded'
+  return o.how === 'sunk' ? 'lostSunk' : 'lostYielded'
+}
+export const outcomeText = (o: Outcome): string => battleText(outcomeId(o))
+/** Why an action was refused, in words; `left` = seconds to wait (shown rounded up; for 'outOfRange' the distance in metres). */
+export const reasonText = (r: Reason, left?: number): string => battleText(`reason${r[0]!.toUpperCase()}${r.slice(1)}` as BattleTextId, { n: left === undefined ? undefined : Math.ceil(left), max: r === 'outOfRange' ? TUNING.battle.cannon.max : undefined })
+/** A part's condition 0..1 (the label's bar). */
+export function partCondition(s: ShipStats, part: Part): number {
+  if (part === 'hull') return s.hullMax ? s.hull / s.hullMax : 0
+  if (part === 'sails') return s.sailHp.length ? s.sailHp.reduce((a, b) => a + b, 0) / (s.sailHp.length * B().sailHp) : 0
+  if (part === 'gun') { const m = s.gunsMax.port + s.gunsMax.starboard; return m ? gunsTotal(s) / m : 0 }
+  return s.crewMax ? s.crew / s.crewMax : 0
+}

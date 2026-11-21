@@ -44,6 +44,14 @@ export function audioMix(i: AudioIn): AudioMix {
   }
 }
 
+/** Pavel, 2026-11-20: while the world is FROZEN (the targeting panel, a scene that stops time) the ship's own voices (sand hiss, scrape, engine) fade out over TUNING.audio.frozenFade s and fade back in when time runs again; the wind and the train are the world's and stay. `quiet` is 1 = full, 0 = silent. */
+export function stepQuiet(quiet: number, frozen: boolean, dt: number): number {
+  const step = dt / Math.max(0.01, TUNING.audio.frozenFade)
+  return frozen ? Math.max(0, quiet - step) : Math.min(1, quiet + step)
+}
+/** The mix with the ship's own voices scaled by `quiet` (stepQuiet). */
+export const quietShip = (m: AudioMix, quiet: number): AudioMix => (quiet >= 1 ? m : { ...m, hiss: { ...m.hiss, gain: m.hiss.gain * quiet }, scrape: { ...m.scrape, gain: m.scrape.gain * quiet }, engine: { ...m.engine, gain: m.engine.gain * quiet } })
+
 /** A hit: null under thumpMin m/s or within thumpGap s of the last one (`state.lastT`, scene time); else a low sine drop plus a clunk, louder and longer for a harder hit. Muting is the master gain's job. */
 export function thumpFor(impact: number, now: number, state: { lastT: number }): ThumpEvent | null {
   const A = TUNING.audio

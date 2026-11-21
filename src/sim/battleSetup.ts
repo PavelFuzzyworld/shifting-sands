@@ -1,10 +1,8 @@
-// The Standoff's staging (Q376): where the two ships lie while it lasts (parallel, the pirate to starboard, TUNING.battle.gap apart: standoffPoses) and where on a ship each part of it is (partAnchors: the points the
+// A fight's staging (Q376, Q497): where on a ship each part of it is (partAnchors: the points the
 // Sighting's labels and the cannon balls aim at). Pure: world metres, ship-local metres from the hull table; the view is src/render/battleView.ts. The caller checks the stage is clear of islands and docks (slice 2).
 import { HULLS, playerGuns, type HullKind } from './hulls.ts'
-import { right } from './axes.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { shipPoint, type ShipPose } from './shipLanterns.ts'
-import { TUNING } from './tuning.ts'
 import { tierOf, vesselClass, type Vessel } from './vessel.ts'
 import type { Part } from './battle.ts'
 
@@ -16,13 +14,6 @@ export type Facing = 1 | -1
 /** The ship models: the player's ships (ship-small / -medium / -large by tier: `vessel`) have no hull-table entry; `who` is 'player' or a pirate hull kind. */
 const modelOf = (who: HullKind | 'player', vessel: Vessel): string => (who === 'player' ? tierOf(vessel === 'dinghy' ? 'ship' : vessel).model : HULLS[who].model)
 const scaleOf = (who: HullKind | 'player'): number => (who === 'player' ? 1 : HULLS[who].scale)
-
-/** The poses of the two ships: the player stays where it is, the pirate lies parallel (same heading) `gap` m to the player's starboard, level with it. `mid` is the point halfway between them (the Sighting camera looks at it). */
-export function standoffPoses(player: FlatPose, gap: number = TUNING.battle.gap): { player: FlatPose; enemy: FlatPose; mid: { x: number; z: number } } {
-  const [rx, rz] = right(player.heading)
-  const enemy = { x: player.x + rx * gap, z: player.z + rz * gap, heading: player.heading }
-  return { player: { ...player }, enemy, mid: { x: (player.x + enemy.x) / 2, z: (player.z + enemy.z) / 2 } }
-}
 
 /** The muzzles (world) of the guns of `who` (the player's by `vessel`) on the side facing the enemy, in the hull table's order. */
 export function gunAnchors(pose: ShipPose, who: HullKind | 'player', facing: Facing, vessel: Vessel = 'ship'): Vec3[] {

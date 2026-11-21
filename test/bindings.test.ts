@@ -40,8 +40,8 @@ describe('controls table', () => {
     expect(TOUCH_CONTROLS.find((c) => c.action === 'togglePause')!.label).toMatch(/rumble/i)
     expect(row('south').works).toBe(true)
     expect(row('south').label).toMatch(/interact/i)
-    expect(row('west').works).toBe(false)
-    expect(row('west').label).toMatch(/horn/i)
+    expect(row('west').works).toBe(true) // (Q497: Square aims at a pirate; the horn / flare moved to the keyboard's planned rows)
+    expect(row('west').label).toMatch(/aim at a pirate/i)
     for (const c of PAD_CONTROLS) expect(c.label, c.slot).not.toMatch(/gear|afterburner|ludicrous/i)
     for (const k of KEY_CONTROLS) expect(k.label).not.toMatch(/gear|afterburner|ludicrous/i)
   })
@@ -88,7 +88,6 @@ describe('controls table', () => {
     for (const a of ['placeWaypoint', 'clearWaypoint', 'toggleNorthUp'] as const) expect(TOUCH_CONTROLS.find((c) => c.action === a)?.works, a).toBe(true)
   })
   it('keeps at least one planned (dimmed) control of each kind', () => {
-    expect(PAD_CONTROLS.some((c) => !c.works)).toBe(true)
     expect(KEY_CONTROLS.some((c) => !c.works)).toBe(true)
   })
   it('has a layout (every control placed inside the picture, L2/R2 just above it) for every family', () => {
@@ -158,20 +157,28 @@ describe('auto-dock rows (Q302)', () => {
   })
 })
 
-describe('Standoff rows (Q376)', () => {
-  it('the battle list keeps every pad slot once: the stick aims, the D-pad walks the bar, Cross chooses and confirms, no End turn button (Q388); the key footer and the touch route say the same', () => {
+describe('Targeting panel rows (Q497, replaces the Standoff rows)', () => {
+  it('the battle list keeps every pad slot once: stick = labels, D-pad = actions, the D-pad steps the strip, Triangle the ammunition, Cross HELD does it, Circle / Square close; the key footer and the touch route say the same', () => {
     expect(PAD_BATTLE_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
     const row = (slot: string) => PAD_BATTLE_CONTROLS.find((c) => c.slot === slot)!
-    expect(row('dpad').label).toMatch(/bottom bar.*END TURN/i)
-    expect(row('south').label).toMatch(/choose.*confirm/i)
-    expect(row('east').label).toMatch(/back.*skip/i)
-    expect(row('west').label).toMatch(/not used/i)
-    expect(row('lstick').label).toMatch(/target/i)
+    expect(row('dpad').label).toMatch(/choose the action/i)
+    expect(row('lstick').label).toMatch(/target labels/i)
+    expect(row('l1').label).toMatch(/not used/i); expect(row('r1').label).toMatch(/not used/i)
+    expect(row('south').label).toMatch(/hold.*fire/i)
+    expect(row('north').label).toMatch(/ammunition/i)
+    expect(row('east').label).toMatch(/close/i); expect(row('west').label).toMatch(/close/i)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_BATTLE_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
-    expect(battleFooter()).not.toMatch(/end turn/i); expect(battleFooter()).toMatch(/Enter.*choose, again to confirm/); expect(battleFooter()).toMatch(/Backspace: back \/ skip/)
+    expect(battleFooter()).not.toMatch(/end turn/i); expect(battleFooter()).toMatch(/W A S D: target label.*Arrow keys: weapon/); expect(battleFooter()).not.toMatch(/Q \/ E/); expect(battleFooter()).toMatch(/Hold Enter \/ Space: fire \/ do/); expect(battleFooter()).toMatch(/Backspace \/ F: close/)
     expect(KEY_BATTLE_CONTROLS.every((k) => k.keys && k.label)).toBe(true)
     const touch = TOUCH_CONTROLS.find((c) => c.action === 'battle')!
-    expect(touch.works).toBe(true); expect(touch.label).toMatch(/END TURN/); expect(touch.label).toMatch(/again to confirm/); expect(touch.label).toMatch(/SKIP/); expect(touch.label).toMatch(/44/)
+    expect(touch.works).toBe(true); expect(touch.label).toMatch(/HOLD the DO button/); expect(touch.label).toMatch(/X closes/); expect(touch.label).toMatch(/SKIP/); expect(touch.label).toMatch(/44/)
+    const aim = TOUCH_CONTROLS.find((c) => c.action === 'openAim')!
+    expect(aim.works).toBe(true); expect(aim.gesture).toMatch(/AIM button/); expect(aim.target).toBe('aim')
+  })
+  it('Square / F open the panel in play: the pad row and the key row work and say so', () => {
+    expect(PAD_CONTROLS.find((c) => c.slot === 'west')!.label).toMatch(/aim at a pirate/i)
+    expect(KEY_CONTROLS.some((c) => c.works && c.glyphs.includes('key_f') && /aim at a pirate/i.test(c.label))).toBe(true)
+    expect(GLYPH_IDS).toContain('key_f')
   })
 })
 

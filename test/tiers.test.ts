@@ -1,9 +1,11 @@
 // Q497 stage 1T: the ship tiers (TUNING.tiers, src/sim/vessel.ts): the table, the saved ids, the speed invariants between the tiers and the pirates, the player's guns, the large pirate (test scenes only), and the lost-sails speed rule.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { decodeBattle, encodeBattle, newBattle, sailsOfHull, speedMul } from '../src/sim/battle.ts'
+import { sailsOfHull, speedMul } from '../src/sim/battle.ts'
+import { decodeFightState, encodeFight, newDuel, playerShip, shipOf } from '../src/sim/fight.ts'
+import { hullsAfter } from '../src/sim/fightSave.ts'
 import { bookInfoRows, type BookInfo } from '../src/sim/book.ts'
 import { CREW_MODELS } from '../src/sim/crew.ts'
-import { clampHull, hullAfter, hullMax, needsRepair } from '../src/sim/encounter.ts'
+import { clampHull, hullMax, needsRepair } from '../src/sim/encounter.ts'
 import { crewAboard, scatterPeople } from '../src/sim/scatter.ts'
 import { joinedCrew, strandedSites } from '../src/sim/stranded.ts'
 import { CREW_ROLES } from '../src/content/book.ts'
@@ -13,7 +15,7 @@ import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { spawnPirates } from '../src/sim/pirates.ts'
 import { newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { HULL_KINDS, spawnTraffic } from '../src/sim/traffic.ts'
-import { SCENES, sceneBattle, sceneByName } from '../src/sim/testScenes.ts'
+import { SCENES, sceneByName, sceneFight } from '../src/sim/testScenes.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { decodeVessel, encodeVessel, isShipTier, parseVessel, shipTiers, vesselClass, VESSELS } from '../src/sim/vessel.ts'
@@ -123,18 +125,18 @@ describe('the player\'s guns and the Standoff', () => {
     }
     expect(playerGuns('sailboat')).toEqual([]); expect(playerGuns('dinghy')).toEqual([])
   })
-  it('newBattle builds the player\'s ship from its tier: hull, guns, crew, sails (from its model); the sailboat cannot fight', () => {
+  it('a fight builds the player\'s ship from its tier: hull, guns, crew, sails (from its model); the sailboat cannot fight', () => {
     for (const id of SHIPS) {
-      const p = newBattle(1, 'pirateMedium', undefined, undefined, id).ships.player, r = TUNING.tiers[id]
-      expect([p.hullMax, p.gunsMax, p.crewMax, p.sailHp.length]).toEqual([r.hull, r.gunsPerSide, r.work, sailsOf(r.model)])
+      const p = shipOf(newDuel(1, 'pirateMedium', id), 'you:0')!.stats, r = TUNING.tiers[id]
+      expect([p.hullMax, p.gunsMax, p.crewMax, p.sailHp.length]).toEqual([r.hull, { port: r.gunsPerSide, starboard: r.gunsPerSide }, r.work, sailsOf(r.model)])
     }
-    expect(() => newBattle(1, 'pirateMedium', undefined, undefined, 'sailboat')).toThrow()
-    expect(newBattle(1, 'pirateMedium').vessel).toBe('ship')
-    expect(newBattle(1, 'pirateMedium', 99, undefined, 'shipLarge').ships.player.hull).toBe(18) // (the hull is clamped to the tier's maximum)
+    expect(() => playerShip('sailboat')).toThrow()
+    expect(shipOf(newDuel(1, 'pirateMedium'), 'you:0')!.vessel).toBe('ship')
+    expect(shipOf(newDuel(1, 'pirateMedium', 'shipLarge', 99), 'you:0')!.stats.hull).toBe(18) // (the hull is clamped to the tier's maximum)
   })
   it('the pirates\' own fight stats: large = hull 14, morale 10, one gun a side, two sails', () => {
-    const p = newBattle(1, 'pirateLarge').ships.enemy
-    expect([p.hullMax, p.moraleMax, p.gunsMax, p.sailHp.length]).toEqual([14, 10, 1, 2])
+    const p = shipOf(newDuel(1, 'pirateLarge'), 'pir:0')!.stats
+    expect([p.hullMax, p.moraleMax, p.gunsMax, p.sailHp.length]).toEqual([14, 10, { port: 1, starboard: 1 }, 2])
     expect(HULLS.pirateLarge.model).toBe('ship-pirate-large')
   })
 })
@@ -168,34 +170,33 @@ describe('lost sails slow a ship (Q497)', () => {
 describe('the Q497 test scenes', () => {
   it('battle-small: the small ship against the small pirate; battle-large: the large ship against the large pirate with one sail gone', () => {
     expect(SCENES.some((s) => s.name === 'battle-small') && SCENES.some((s) => s.name === 'battle-large')).toBe(true)
-    const a = sceneBattle(sceneByName('battle-small')!)!, b = sceneBattle(sceneByName('battle-large')!)!
-    expect([a.vessel, a.kind, a.ships.player.hullMax, a.ships.enemy.hullMax]).toEqual(['shipSmall', 'pirateSmall', 9, 6])
-    expect([b.vessel, b.kind, b.ships.player.hullMax, b.ships.enemy.hullMax, b.ships.player.gunsMax, b.ships.enemy.gunsMax]).toEqual(['shipLarge', 'pirateLarge', 18, 14, 1, 1])
-    expect(b.ships.enemy.sailHp).toEqual([0, 2]); expect(b.ships.player.sailHp).toEqual([2, 2])
+    const a = sceneFight(sceneByName('battle-small')!)!, b = sceneFight(sceneByName('battle-large')!)!
+    const [ap, ae] = a.ships.map((x) => x.stats), [bp, be] = b.ships.map((x) => x.stats)
+    expect([a.ships[0]!.vessel, a.ships[1]!.who, ap!.hullMax, ae!.hullMax]).toEqual(['shipSmall', 'pirateSmall', 9, 6])
+    expect([b.ships[0]!.vessel, b.ships[1]!.who, bp!.hullMax, be!.hullMax, bp!.gunsMax, be!.gunsMax]).toEqual(['shipLarge', 'pirateLarge', 18, 14, { port: 1, starboard: 1 }, { port: 1, starboard: 1 }])
+    expect(be!.sailHp).toEqual([0, 2]); expect(bp!.sailHp).toEqual([2, 2])
     expect(sceneByName('battle-small')!.vessel).toBe('shipSmall'); expect(sceneByName('battle-large')!.vessel).toBe('shipLarge')
   })
 })
 
 describe('review fixes (Q497 1T)', () => {
-  it('the Standoff save round-trips the vessel (vs); one without vs is the medium ship; the sailboat and junk are rejected', () => {
+  it('the fight save round-trips the vessel (vs); the sailboat and junk are rejected', () => {
     for (const v of ['shipSmall', 'ship', 'shipLarge'] as const) {
-      const b = newBattle(3, 'pirateMedium', undefined, undefined, v), back = decodeBattle(encodeBattle(b))
-      expect(back?.vessel).toBe(v); expect(back).toEqual(b)
+      const f = newDuel(3, 'pirateMedium', v), back = decodeFightState(encodeFight(f))
+      expect(back?.ships[0]!.vessel).toBe(v); expect(encodeFight(back!)).toBe(encodeFight(f))
     }
-    const o = JSON.parse(encodeBattle(newBattle(3, 'pirateSmall'))) as Record<string, unknown>
-    delete o.vs
-    expect(decodeBattle(JSON.stringify(o))?.vessel).toBe('ship')
-    for (const bad of ['sailboat', 'dinghy', 'raft', 7, null]) expect(decodeBattle(JSON.stringify({ ...o, vs: bad }))).toBeUndefined()
+    const o = JSON.parse(encodeFight(newDuel(3, 'pirateSmall'))) as { ships: { vs: unknown }[] }
+    for (const bad of ['sailboat', 'dinghy', 'raft', 7, null]) { const c = JSON.parse(JSON.stringify(o)); c.ships[0].vs = bad; expect(decodeFightState(JSON.stringify(c)), String(bad)).toBeUndefined() }
   })
   it('hullMax / clampHull / needsRepair follow the tier; an unarmed vessel never clobbers a saved hull', () => {
     expect([hullMax('shipSmall'), hullMax('ship'), hullMax('shipLarge')]).toEqual([9, 12, 18])
     expect(hullMax('sailboat')).toBe(12); expect(hullMax('dinghy')).toBe(12)
     expect(clampHull(undefined, 'sailboat')).toBe(12); expect(clampHull(12, 'sailboat')).toBe(12); expect(clampHull(15, 'shipLarge')).toBe(15); expect(clampHull(15, 'shipSmall')).toBe(9)
     expect(needsRepair(15, 'shipLarge')).toBe(true); expect(needsRepair(18, 'shipLarge')).toBe(false); expect(needsRepair(12)).toBe(false)
-    const lost = newBattle(1, 'pirateLarge', undefined, undefined, 'shipLarge'); lost.over = { winner: 'enemy', how: 'sunk' }
-    expect(hullAfter(lost)).toBe(18)
-    const won = newBattle(1, 'pirateSmall', 14, undefined, 'shipLarge'); won.over = { winner: 'player', how: 'sunk' }
-    expect(hullAfter(won)).toBe(14)
+    const lost = newDuel(1, 'pirateLarge', 'shipLarge'); lost.over = { winner: 'enemy', how: 'sunk', fates: {} }
+    expect(hullsAfter(lost)).toEqual({ 'you:0': 18 })
+    const won = newDuel(1, 'pirateSmall', 'shipLarge', 14); won.over = { winner: 'player', how: 'sunk', fates: {} }
+    expect(hullsAfter(won)).toEqual({ 'you:0': 14 })
   })
   it('joinedCrew numbers the travellers from the crew length (4 on the large ship)', () => {
     const ids = strandedSites(1).slice(0, 2).map((x) => x.id)
@@ -220,10 +221,10 @@ describe('review fixes (Q497 1T)', () => {
 describe('review fixes', () => {
   it('a battle scene sailed in an unarmed vessel (?vessel=sailboat / dinghy) gets no fight instead of throwing', () => {
     const sc = sceneByName('battle')!
-    expect(() => sceneBattle(sc, 'sailboat')).not.toThrow()
-    expect(sceneBattle(sc, 'sailboat')).toBeUndefined()
-    expect(sceneBattle(sc, 'dinghy')).toBeUndefined()
-    expect(sceneBattle(sc, 'shipLarge')?.vessel).toBe('shipLarge')
+    expect(() => sceneFight(sc, 'sailboat')).not.toThrow()
+    expect(sceneFight(sc, 'sailboat')).toBeUndefined()
+    expect(sceneFight(sc, 'dinghy')).toBeUndefined()
+    expect(sceneFight(sc, 'shipLarge')?.ships[0]!.vessel).toBe('shipLarge')
   })
 })
 

@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import { HULLS } from '../src/sim/hulls.ts'
 import { directionAt, pointAt } from '../src/sim/routes.ts'
-import { WRECK_R, beginEngage, battleSeedOf, canSee, decodePirates, encodePirates, endEngage, engageOffer, inSight, lineOfSight, pirateAt, pirateColliders, pirateMarks, salvageWreck, sightRange, spawnPirates, standoffTrigger, stepPirates, updateSight, wreckNear, type Pirates, type PirateCtx } from '../src/sim/pirates.ts'
+import { WRECK_R, beginEngage, battleSeedOf, canSee, decodePirates, encodePirates, endEngage, inSight, lineOfSight, pirateAt, pirateColliders, pirateMarks, salvageWreck, sightRange, spawnPirates, stepPirates, updateSight, wreckNear, type Pirates, type PirateCtx } from '../src/sim/pirates.ts'
+import { aimTarget } from '../src/sim/fightSteer.ts'
 import { nearestAlong } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -107,32 +108,7 @@ describe('the pirates: stalk, triggers and the Standoff', () => {
     stepPirates(a.st, ctxOf({ player: a.player, hunt: true }), FRAME)
     expect(a.p.state).toBe('patrol')
   })
-  it('the Standoff triggers at 35 m: a stalker in sight inside the range, not outside it, not a patroller, not one on hold, not one out of sight', () => {
-    const { st, p, player } = stalker(TUNING.pirates.trigger - 1)
-    p.state = 'stalk'; p.seenT = 0
-    expect(standoffTrigger(st, player)).toBe(p)
-    player.x += 5 * forward(p.heading)[0]; player.z += 5 * forward(p.heading)[1]
-    expect(standoffTrigger(st, player)).toBeUndefined() // 36+ m
-    const b = stalker(20); b.p.state = 'patrol'; b.p.seenT = 0
-    expect(standoffTrigger(b.st, b.player)).toBeUndefined()
-    b.p.state = 'stalk'; b.p.hold = 5
-    expect(standoffTrigger(b.st, b.player)).toBeUndefined()
-    b.p.hold = 0; b.p.seenT = 5
-    expect(standoffTrigger(b.st, b.player)).toBeUndefined()
-  })
-  it('the player can engage within 60 m: a pirate in sight that patrols or stalks; none out of sight, fleeing (Q398), in a Standoff, or a wreck', () => {
-    const { st, p, player } = stalker(TUNING.pirates.offer - 1)
-    p.seenT = 0
-    expect(engageOffer(st, player)?.pirate).toBe(p)
-    for (const s of ['patrol', 'stalk'] as const) { p.state = s; expect(engageOffer(st, player), s).toBeDefined() }
-    for (const s of ['fled', 'engage', 'beaten'] as const) { p.state = s; expect(engageOffer(st, player), s).toBeUndefined() }
-    p.state = 'patrol'
-    p.seenT = 3
-    expect(engageOffer(st, player)).toBeUndefined()
-    p.seenT = 0
-    expect(engageOffer(st, { x: player.x + 5 * forward(p.heading)[0], z: player.z + 5 * forward(p.heading)[1] })).toBeUndefined() // 61 m
-  })
-  it('a Standoff freezes the pirate; its ends: sunk = a wreck (salvaged once), robbed = flees with nothing, spared / drawn = flees, won = patrols on hold', () => {
+  it('a fight with nobody steering the pirate leaves it standing; its ends: sunk = a wreck (salvaged once), robbed = flees with nothing, spared / drawn = flees, won = patrols on hold', () => {
     const mk = (): ReturnType<typeof pirateAt> => { const p = pirateAt(0, w.routes, 0, 400, 'pirateMedium', 'stalk', -1); beginEngage(p); return p }
     const p = mk()
     expect(p.state).toBe('engage'); expect(p.fights).toBe(1)
@@ -160,7 +136,7 @@ describe('the pirates: stalk, triggers and the Standoff', () => {
     const d0 = Math.hypot(p.x - player.x, p.z - player.z)
     for (let i = 0; i < 60 * (TUNING.pirates.fled + 20); i++) { p.seenT = 0; stepPirates(st, ctxOf({ player, hunt: true }), FRAME) }
     expect(Math.hypot(p.x - player.x, p.z - player.z)).toBeGreaterThan(d0); expect(p.state).toBe('fled')
-    expect(engageOffer(st, { x: p.x, z: p.z })).toBeUndefined()
+    expect(aimTarget(st, { x: p.x, z: p.z })).toBeUndefined() // (Q497: Square never aims at a fleeing pirate)
   })
   it('Q398: once nobody has seen it for a few seconds and the player is far, it vanishes to the far end of its leg, patrols again and does not hunt for `regroup` s', () => {
     const { st, p, player } = stalker(40)
@@ -269,3 +245,39 @@ describe('the pirates: the save', () => {
 })
 
 
+
+describe('the pirates in a real-time fight (Q497)', () => {
+  const engaged = (): { p: ReturnType<typeof pirateAt>; st: Pirates } => { const p = pirateAt(0, w.routes, 0, 400, 'pirateMedium', 'stalk', -1); beginEngage(p); return { p, st: { ships: [p], warned: [], tick: 0 } } }
+  const player = (p: { x: number; z: number }, d: number) => ({ x: p.x + d, z: p.z, vx: 0, vz: 0 })
+  it('beginEngage keeps the pirate sailing (counts the fight, no braking); without the fight\'s steering an engaged pirate still stands still, with it the pirate moves and steers toward a beam on the player', () => {
+    const { p, st } = engaged(); p.speed = 6; beginEngage(p)
+    expect(p.speed).toBe(6); expect(p.state).toBe('engage')
+    const x = p.x, z = p.z
+    for (let i = 0; i < 60; i++) stepPirates(st, ctxOf({ hunt: true }), FRAME)
+    expect(p.x).toBe(x); expect(p.z).toBe(z) // (nobody steers it)
+    const pl = player(p, 40), h0 = p.heading
+    for (let i = 0; i < 600; i++) stepPirates(st, ctxOf({ hunt: true, player: pl, fight: { pirate: p.id, target: pl, speedMul: 1 } }), FRAME)
+    expect(Math.hypot(p.x - x, p.z - z)).toBeGreaterThan(5); expect(p.heading).not.toBe(h0); expect(p.state).toBe('engage')
+  })
+  it('the speed cap follows the sails lost (speedMul): a pirate with 0.6 of its speed never exceeds it', () => {
+    const { p, st } = engaged(), pl = player(p, 120)
+    for (let i = 0; i < 1800; i++) stepPirates(st, ctxOf({ hunt: true, player: pl, fight: { pirate: p.id, target: pl, speedMul: 0.6 } }), FRAME)
+    expect(p.speed).toBeLessThanOrEqual(HULLS.pirateMedium.speed * 0.6 + 1e-6)
+  })
+  it('an engaged pirate is a moving hull collider and a solid for the others (the ships cannot pass through each other)', () => {
+    const { p, st } = engaged(); p.speed = 5; p.vx = 3; p.vz = 4
+    const cols = pirateColliders(st, p.x, p.z)
+    expect(cols.length).toBeGreaterThan(0); expect(cols.every((c) => c.kind === 'ship')).toBe(true)
+  })
+  it('the stuck handler never takes an engaged pirate out of the fight (it only flips its patrol direction)', () => {
+    const { p, st } = engaged(), pl = player(p, 30)
+    p.speed = 0
+    for (let i = 0; i < 60 * 40; i++) { p.speed = 0; stepPirates(st, ctxOf({ hunt: true, player: pl, fight: { pirate: p.id, target: pl, speedMul: 1 } }), FRAME); p.x = p.x; if (p.state !== 'engage') break }
+    expect(p.state).toBe('engage')
+  })
+  it('escaped: the pirate patrols again at once (it keeps its speed) with the 60 s hold; its fight was counted', () => {
+    const { p } = engaged(); p.speed = 7
+    endEngage(p, 'escaped')
+    expect(p.state).toBe('patrol'); expect(p.hold).toBe(TUNING.pirates.escapedHold); expect(p.hold).toBe(60); expect(p.speed).toBe(7); expect(p.fights).toBe(1)
+  })
+})
