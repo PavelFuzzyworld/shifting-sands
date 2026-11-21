@@ -449,6 +449,7 @@ function decide(t: Trader, ctx: TrafficCtx, ships: readonly Trader[], desired: n
       if (!blocked && openHere && !isOpen(ctx.seed, px, pz, a, b, -6)) { blocked = true; who = STATIC_ID }
       if (blocked) { pen += 1.2 - 0.2 * i; if (ts < hit) { hit = ts; by = who } }
     }
+    if (k === 0 && pen === 0) return { k: 0, hit: Infinity, by: undefined } // (Q533: the way to the guide point is clear: take it. Without this, the starboard bias below (0.05) beat cos(STEP) on the very first decision and the keep-your-side bonus (0.15) then held it: every trader sailed one STEP to starboard of its guide for good, about 5 m off its line, and at seed 2's village 3 that ran every arriving trader along the quay)
     const score = Math.cos(k * STEP) - 2 * pen + (k === t.turnK ? 0.15 : 0) - (k * t.turnK < 0 ? 0.4 : 0) + (k < 0 ? 0.05 : 0) // (k < 0 = to starboard: head-on ships pass port to port; changing sides costs 0.4: no dithering in front of an obstacle)
     if (score > best) { best = score; bestK = k; bestHit = hit; bestBy = by }
   }

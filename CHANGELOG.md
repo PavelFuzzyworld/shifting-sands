@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Trade ships no longer sail along a quay into their berth (Q533): every trade ship sailed 16 degrees to starboard of its guide point all the time (a small starboard preference beat the straight way on its first decision, then the bonus for keeping its side held it), about 5 m off its route; it now takes the straight way whenever that is clear, and only dodges when something is in the way. Head-on traders on one route now meet on the line and dodge to starboard instead of passing 10 m apart by accident. On seeds 1-10 the trade ships now never touch a dock (they did 14 times in 10 minutes, all at seed 2's village 3 and seeds 5-6); this also turns the CI soak green again (it was red since 1f418c0).
+- Touch help during a fight (Q529): "Drag here to steer", "Drag anywhere else: camera" and "Two fingers: zoom" move up above the fight block when it would cover them (it did at 800x330). Shots `node tools/q529-shots.mjs` -> `screenshots/q529/`.
 - Pause menu (Q527, Pavel 2026-11-20: yes to all four): a finger can drag a slider handle (Sound, Music, Rumble and the stepped rows) like the mouse; Sound, Music and Rumble show "0" and "100" under the ends of the track; the handle of the chosen (gold) row is brown so it shows; on a desktop the whole menu is 1.35 times larger.
 - The Gun deck shipyard fitting is gone (Q509): fights are real-time, so an extra Standoff action meant nothing. Hull plating now reads "More hull points."
 

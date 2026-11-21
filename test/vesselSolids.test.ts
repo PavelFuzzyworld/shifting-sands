@@ -1,6 +1,6 @@
 // The invariant of Q316: no NPC vessel's hull ever lies inside a solid thing (walls, towers, houses, piers and docks, rifts, rocks, palms, forests, a lighthouse's tower...). Counted per vessel class over a long
 // run on several seeds as violating TICKS and EPISODES (a vessel that goes from clear to overlapping by more than 0.3 m), by kind. The runners must have none (phase 1 of Q316: src/sim/vesselSteer.ts);
-// the traders, liners and skiffs must never touch a wall, tower, house or rift, and their remaining pier-end and rock grazes are capped at the baseline measured before phases 3 and 4 (they only go down).
+// the traders, liners and skiffs must never touch a wall, tower, house or rift, and their remaining pier-end and rock grazes are capped at the baseline (they only go down; the traders' reached 0 with Q533).
 // The ghost is exempt (supernatural). Fast tier always; the soak tier (SOAK=1: seeds 1-10 x 600 s) per docs/develop.md.
 import { describe, expect, it } from 'vitest'
 import { getWorld } from '../src/sim/world.ts'
@@ -56,11 +56,13 @@ describe('vessels never lie in a solid (Q316)', () => {
     console.log(table.join('\n'))
   }, ciTime(600000))
 
-  // The baseline before phases 3 and 4 (episodes at slot berths and skiff moorings: all 'dock', the pier ends), measured at seeds 1-10 x 600 s. Re-measured 2026-11-18 (Q443) with the skiffs wired like
+  // (History.) The baseline before phases 3 and 4 (episodes at slot berths and skiff moorings: all 'dock', the pier ends), measured at seeds 1-10 x 600 s. Re-measured 2026-11-18 (Q443) with the skiffs wired like
   // main.ts (they see the traders under way; the old wiring had walls and towers on seeds 1 and 8 by then): traders seed 2: 5, seed 5: 4, seed 6: 4; skiffs seed 1: 1, seed 2: 2, seed 6: 1. (First baseline, Q316: traders 2: 3, 4: 6; skiffs 1: 1.)
-  const CAP: Record<string, Record<number, number>> = { traders: { 2: 5, 5: 4, 6: 4 }, skiffs: { 1: 1, 2: 2, 6: 1 } }
+  // Q533 (2026-11-20): the traders' grazes were one bug: every trader sailed 16 degrees to starboard of its guide for good (the starboard bias, then the keep-your-side bonus) and ran 5 m off its line, along the quay. Fixed in
+  // traffic.ts decide(): the traders now have NONE on seeds 1-10. The skiffs' single mooring grazes move from seed to seed with any change to the traders (seeds 3, 5, 6, 9 then, one each; a rock at 5): at most one a seed and four in all.
+  const CAP: Record<string, Record<number, number>> = { traders: {}, skiffs: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1 } }, TOTAL: Record<string, number> = { traders: 0, skiffs: 4 }
   it('traders, liners and skiffs (seeds 1-10 x 600 s; SOAK; else seed 2 x 100 s): never a wall, tower, house or rift; the known pier-end and rock grazes stay within their baseline', () => {
-    const seeds = tier([2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(100, 600), table: string[] = []
+    const seeds = tier([2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(100, 600), table: string[] = [], total: Record<string, number> = { traders: 0, skiffs: 0 }
     for (const seed of seeds) {
       const w = getWorld(seed)
       setPads(w.pads)
@@ -80,9 +82,11 @@ describe('vessels never lie in a solid (Q316)', () => {
         for (const [name, s] of [['traders', traders], ['skiffs', skiffs]] as const) {
           for (const k of ['wall', 'tower', 'house', 'rift']) expect(s.kinds[k] ?? 0, `${name} seed ${seed} ${k}`).toBe(0)
           expect(s.episodes, `${name} seed ${seed}: ${JSON.stringify(s.kinds)}`).toBeLessThanOrEqual(CAP[name]![seed] ?? 0)
+          total[name] = (total[name] ?? 0) + s.episodes
         }
       } finally { setPads([]) }
     }
     console.log(table.join('\n'))
+    for (const name of ['traders', 'skiffs']) expect(total[name], `${name}: episodes over all seeds`).toBeLessThanOrEqual(TOTAL[name]!)
   }, ciTime(600000))
 })

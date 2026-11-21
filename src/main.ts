@@ -182,7 +182,7 @@ import { drawCannonZones } from './render/cannonZones.ts'
 import type { EntryId } from './sim/weapons.ts'
 import type { ShipPose } from './sim/shipLanterns.ts'
 import type { Part } from './sim/battle.ts'
-import { drawAim, drawFightHud } from './ui/aim.ts'
+import { drawAim, drawFightHud, fightHudRect } from './ui/aim.ts'
 import { buildShipGuns, type ShipGuns } from './render/shipGuns.ts'
 import { buildWreckView, type WreckView } from './render/wrecks.ts'
 import { isLineBand } from './sim/pirateLine.ts'
@@ -4392,13 +4392,14 @@ function gameRenderPostBody(): void {
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, SEED, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, dockBack: touchDockBack() }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { lanterns: settings.shipLanterns, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, dockBack: touchDockBack(), avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), sel: trainDock.menu.sel, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
   else if (docked && world && !pause.map && talk && talkUp()) { const sv = speakerViewNow(nodeOf(talk).speaker.role, nodeOf(talk).speaker.vi); if (sv) drawTalk({ state: talk, speaker: sv, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, now: performance.now() / 1000 }) }
   // (the sleep fade: nothing is drawn, not an old list footer without the dial)
   else if (docked && world && !pause.map && !visitPending() && !blackout) { const info = villageInfoNow(), dialOn = dialUp(); if (info) drawVillageMenu({ info, rows: villageRows(info), sel: dock.menu.sel, ...(dialOn ? { dial: { choices: dialChoicesNow(), held: dialShow.held, progress: dialShow.progress } } : {}), screen: visitScreen, preview: info.logo?.editing && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(SCREEN_ROLE[visitScreen]), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined }) }
+  const fightHudUp = !!fight && !pause.paused && !pause.map && !fight.aim && fight.on && !!vesselCls().guns && !questsOpen // (the fight HUD's block: the touch help keeps clear of it, Q529)
   if (fight && !pause.paused && !pause.map) {
     const F = fight, burn = (text: string, p: { x: number; y: number; z: number }): void => { const sp = render3D.worldToScreen(vec3(p.x, p.y, p.z)); if (sp) drawTextScreen(text, vec2(sp.x, sp.y), Math.max(14, 20 * battleScale()), new Color(1, 0.55, 0.2), 4, BLACK, 'center') } // (Q497: the fire's countdown over the burning ship)
     for (const sh of F.f.ships) if (sh.fire !== undefined && sh.status === 'in' && battleView) burn(battleText('burnLeft', { n: Math.ceil(sh.fire) }), sh.id === 'you:0' ? { x: sim.x, y: ship.pos3D.y + 9, z: sim.z } : { ...battleView.ends()[2], y: battleView.ends()[2].y + 5 })
@@ -4406,7 +4407,7 @@ function gameRenderPostBody(): void {
       const A = F.aim
       if (A.mode === 'aim') A.grid = buildAimGrid(F, A) // (worked out from this frame's picture: it moves with a ship that is moved or a screen that is resized)
       drawAim({ f: F.f, ui: A.ui, ctx: { f: F.f, poses: fightPoses(F), grid: A.grid, fightOn: F.on, coins: purse.coins }, layout: A.layout, mode: A.mode, ending: A.ending, family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, doDown: A.doDown || A.ui.hold > 0 })
-    } else if (F.on && vesselCls().guns && !questsOpen) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
+    } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
   if (!cine) touchUi()
   if ((interactNow || boardFull) && !fight && !pause.paused && !pause.map && !questsOpen && !shipKin() && !tour) drawBoardHint(family)

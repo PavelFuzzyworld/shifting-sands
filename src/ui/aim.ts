@@ -259,6 +259,13 @@ function bar(x: number, y: number, w: number, h: number, share: number, color: C
   drawUiText(words, x + w, y, size, PARCH_INK, 'right', 0)
 }
 
+/** Where `drawFightHud` puts its parchment block (pure): the touch help moves its gesture labels clear of it (Q529). */
+export function fightHudRect(p: Pick<HudDraw, 'k' | 'touch' | 'bottom' | 'left' | 'right'>): Rect {
+  const k = p.k, rowH = (p.touch ? 15 : 21) * k, pad = 8 * k, colW = Math.min((p.touch ? 150 : 235) * k, (p.right - p.left - 3 * pad) / 2)
+  const w = 2 * colW + 3 * pad, h = (1 + HUD_HEALTH.length) * rowH + 2 * pad
+  return { x: (p.left + p.right) / 2 - w / 2, y: p.bottom - h, w, h }
+}
+
 /**
  * While a fight is on and the panel is closed: ONE parchment block (Pavel 2026-11-20): on the left the player's side, a bar for each action (name, a bar that fills while it cools and is lit when ready, the seconds left in words), on the right the enemy's
  * health bars (Hull, Sails, Guns, Crew, Morale: the panel's status rows). It stands bottom centre, clear of the ships. The Square (F) Aim hint is a separate small chip above it. With no fight only the hint is drawn.
@@ -267,8 +274,7 @@ export function drawFightHud(p: HudDraw): void {
   const { f, k } = p, me = f ? shipOf(f, p.actor) : undefined, foe = f && p.foe ? shipOf(f, p.foe) : undefined
   let top = p.bottom
   if (f && me && foe) {
-    const rowH = (p.touch ? 15 : 21) * k, pad = 8 * k, ts = rowH * 0.66, free = p.right - p.left, colW = Math.min((p.touch ? 150 : 235) * k, (free - 3 * pad) / 2)
-    const w = 2 * colW + 3 * pad, h = (1 + HUD_HEALTH.length) * rowH + 2 * pad, r: Rect = { x: (p.left + p.right) / 2 - w / 2, y: p.bottom - h, w, h }
+    const r = fightHudRect(p), rowH = (p.touch ? 15 : 21) * k, pad = 8 * k, ts = rowH * 0.66, colW = (r.w - 3 * pad) / 2
     drawParchment(r, k, true)
     const nameW = Math.max(...[...HUD_ACTIONS, ...HUD_HEALTH].map((q) => measure(((HUD_ACTIONS as readonly string[]).includes(q) ? battleText(q as EntryId) : q === 'morale' ? battleText('morale') : partName(q as Part)), ts))) + 6 * k
     const x0 = r.x + pad, x1 = r.x + 2 * pad + colW, barH = Math.max(4, rowH * 0.34), wordsW = measure('88/88', ts) + 4 * k

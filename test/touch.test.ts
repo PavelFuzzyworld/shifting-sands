@@ -7,6 +7,7 @@ import { vibrationMs } from '../src/input/vibrate.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
 import { hudLayout } from '../src/sim/hudLayout.ts'
 import { touchCallouts } from '../src/input/touchCallouts.ts'
+import { fightHudRect } from '../src/ui/aim.ts'
 import { TOUCH_CONTROLS, TOUCH_GESTURES } from '../src/input/bindings.ts'
 import { TOP_ROW } from '../src/input/touch.ts'
 import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
@@ -846,5 +847,21 @@ describe('the touch AIM button (Q497)', () => {
     const l = touchLayout(800, 330, NONE, 1), c = touchCallouts(l)
     expect(c.find((q) => q.target === 'aim')!.text).toBe('Aim')
     expect(TOUCH_CONTROLS.find((q) => q.action === 'openAim')!.target).toBe('aim')
+  })
+  it('Q529: with the fight HUD up, the gesture labels move above its block (800x330 covered "Drag here to steer" and the camera line), keep their order and stay on screen', () => {
+    const boxOf = (c: { text: string; size: number; x: number; y: number; align: string }): Rect => { const cw = c.text.length * c.size * 0.58; return { x: c.align === 'left' ? c.x : c.align === 'right' ? c.x - cw : c.x - cw / 2, y: c.y - c.size * 0.6, w: cw, h: c.size * 1.2 } }
+    for (const [w, h] of [[800, 330], [667, 375], [844, 390], [740, 360], [568, 320]] as const) for (const dev of [0, 52]) { // (a dev build lifts the block 52 px for the perf line: main.ts fightHudBox)
+      const l = touchLayout(w, h, NONE, 1), hud = fightHudRect({ k: l.scale, touch: true, bottom: h - (8 + dev) * l.scale, left: 8 * l.scale, right: Math.max(touchHud(l).speed.x - 8 * l.scale, w * 0.4) })
+      const cs = touchCallouts(l, true, hud), g = (t: string) => cs.find((c) => c.target === t)!
+      for (const t of ['steer', 'look', 'pinch']) {
+        const c = g(t), cw = c.text.length * c.size * 0.58, x = c.align === 'left' ? c.x : c.x - cw / 2
+        expect(overlap({ x, y: c.y - c.size * 0.6, w: cw, h: c.size * 1.2 }, hud), `${w}x${h} dev ${dev} ${t}`).toBe(false)
+        expect(c.y - c.size * 0.6, `${w}x${h} ${t} on screen`).toBeGreaterThan(l.safe.y)
+      }
+      expect(g('look').y).toBeLessThan(g('pinch').y)
+      const before = touchCallouts(l)
+      if (!(dev && w === 568)) for (const t of ['steer', 'look', 'pinch']) if (g(t).y !== before.find((c) => c.target === t)!.y) for (const o of cs) if (o !== g(t)) expect(overlap(boxOf(g(t)), boxOf(o)), `${w}x${h} dev ${dev} ${t} / ${o.target}`).toBe(false) // (lifted onto the lever's labels: the review found it; a dev build at 568x320 has no room left, accepted)
+      expect(touchCallouts(l)).toEqual(touchCallouts(l, true, { x: -100, y: -100, w: 1, h: 1 })) // (nothing in the way: nothing moves)
+    }
   })
 })

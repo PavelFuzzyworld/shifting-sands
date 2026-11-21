@@ -136,7 +136,7 @@ describe('an unarmed vessel has no cannon zone, no Aim hint and no Square (Q497,
   it('every way into the fight screens is gated by vesselCls().guns in main.ts: the aim target (canFight), the sand zones, both HUD draws, a new fight', () => {
     expect(src.slice(src.indexOf('function canFight'), src.indexOf('function canFight') + 200)).toMatch(/vesselCls\(\)\.guns/)
     expect(src.slice(src.indexOf('function drawCannonZonesNow'), src.indexOf('function drawCannonZonesNow') + 500)).toMatch(/!vesselCls\(\)\.guns/)
-    expect(src).toMatch(/F\.on && vesselCls\(\)\.guns && !questsOpen\) drawFightHud/); expect(src).toMatch(/aimNow && vesselCls\(\)\.guns && !touchWidgets\(\)/)
+    expect(src).toMatch(/fightHudUp = .*fight\.on && !!vesselCls\(\)\.guns && !questsOpen/); expect(src).toMatch(/else if \(fightHudUp\) drawFightHud/); expect(src).toMatch(/aimNow && vesselCls\(\)\.guns && !touchWidgets\(\)/)
     expect(src.slice(src.indexOf('function makeFight'), src.indexOf('function makeFight') + 200)).toMatch(/!vesselCls\(\)\.guns/)
     expect(src).toMatch(/touch\.aimOn = !!aimNow/) // (aimNow is only set while canFight(): no AIM button either)
   })
