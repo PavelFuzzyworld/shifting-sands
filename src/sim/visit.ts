@@ -90,6 +90,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): (DialChoice & {
   }
   // inn (Pavel, 2026-11-20: the travellers wait at the bar)
   const out: (DialChoice & { id: VillageRowId })[] = []
+  // (Q540: `ok` is always true now; the greyed branch and `notTired` are kept on purpose for a later rule)
   if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), 'up') : choice('sleep', sleepText('row'), 'up', false, sleepText('notTired')))
   if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right') : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right', false, vesselText('noRoom')))
   return out

@@ -50,6 +50,8 @@ export function stepQuiet(quiet: number, frozen: boolean, dt: number): number {
   return frozen ? Math.max(0, quiet - step) : Math.min(1, quiet + step)
 }
 /** The mix with the ship's own voices scaled by `quiet` (stepQuiet). */
+/** Q541 (Pavel, 2026-11-21: "the sand buzz sound should stop while docked at a village"): docked, everything outside the village is frozen, so the world's own voices (the wind and dust, the train) fade out too, with the same fade as `stepQuiet`. */
+export const quietWorld = (m: AudioMix, quiet: number): AudioMix => (quiet >= 1 ? m : { ...m, wind: { ...m.wind, gain: m.wind.gain * quiet }, train: { ...m.train, gain: m.train.gain * quiet } })
 export const quietShip = (m: AudioMix, quiet: number): AudioMix => (quiet >= 1 ? m : { ...m, hiss: { ...m.hiss, gain: m.hiss.gain * quiet }, scrape: { ...m.scrape, gain: m.scrape.gain * quiet }, engine: { ...m.engine, gain: m.engine.gain * quiet } })
 
 /** A hit: null under thumpMin m/s or within thumpGap s of the last one (`state.lastT`, scene time); else a low sine drop plus a clunk, louder and longer for a harder hit. Muting is the master gain's job. */

@@ -7,9 +7,8 @@ import { screenChoices } from '../src/sim/visit.ts'
 
 const L = TUNING.day.length, W = TUNING.sleep.wakeAt
 describe('sleep until morning', () => {
-  it('is offered from dusk until the morning, not in the day', () => {
-    expect(canSleep(TUNING.day.duskStart)).toBe(true); expect(canSleep(L - 1)).toBe(true); expect(canSleep(5)).toBe(true)
-    expect(canSleep(W)).toBe(false); expect(canSleep(200)).toBe(false); expect(canSleep(L * 3 + 200)).toBe(false); expect(canSleep(L * 3 + 400)).toBe(true)
+  it('is offered at any hour (Q540: docked, the clock is frozen, so the Inn is how time passes)', () => {
+    for (const t of [TUNING.day.duskStart, L - 1, 5, W, 200, L * 3 + 200, L * 3 + 400]) expect(canSleep(t)).toBe(true)
   })
   it('wakes at the next morning: after midnight the same day, before it the next day, always later', () => {
     expect(wakeTime(400)).toBe(L + W)
@@ -17,7 +16,7 @@ describe('sleep until morning', () => {
     expect(wakeTime(L * 2 + W)).toBe(L * 3 + W)
     for (const t of [0, 13, 373, 479, 960.5]) expect(wakeTime(t)).toBeGreaterThan(t)
   })
-  it('the Inn has the choice at a dock (greyed by day with a note, the Inn itself greyed on the top screen; never in the shout form)', () => {
+  it('the Inn has the choice at a dock (the greyed-with-a-note form is kept for a future reason; the Inn itself greyed with it on the top screen; never in the shout form)', () => {
     const base: VillageInfo = { name: 'X', slot: 0, slots: 1, people: 3, aboardHere: 0 } as VillageInfo
     const night = screenChoices('inn', { ...base, sleep: { ok: true } }).find((r) => r.id === 'sleep')!
     expect(night.enabled).toBe(true)

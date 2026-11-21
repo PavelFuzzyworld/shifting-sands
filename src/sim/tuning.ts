@@ -294,7 +294,7 @@ export const TUNING = {
   /** Q471 (the village dial, src/sim/dial.ts): a choice is picked by HOLDING its D-pad direction (arrow / WASD key, press on touch, mouse button) for `hold` seconds while a ring fills; letting go early cancels. */
   dial: { hold: 0.6 },
   /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts): three shots in `seconds` (capped by cine.max). */
-  arrival: { seconds: 7.5, tour: true },
+  arrival: { seconds: 7.5, tour: true, /** Q536: the first-sighting scene of a pirate ship / a train (src/sim/sightScene.ts): its length in seconds (capped by cine.max). */ sightSeconds: 4.2 },
   dock: {
     offerRange: 50, offerSpeed: 4, holdSeconds: 2, actionHold: 1,
     /** Pavel, 2026-11-18: after undocking (or 'Sail on' after a shout) the village offers nothing (dock, shout, bring home) until the ship has been more than rearmRange m from all of its docks and dock sites (beyond the 50 m dock offer and the 60 m shout range), then comes back. */

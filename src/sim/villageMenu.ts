@@ -45,7 +45,7 @@ export interface VillageInfo {
   dinghy?: true
   /** Q376 slice 2: the sand ship's hull points now and when whole; the Harbour master's repair choice shows while it is damaged and costs coins (`coins` = what the purse holds, src/sim/encounter.ts `repairOffer`). */
   hull?: { now: number; max: number; coins: number }
-  /** Q400: sleep until morning; `ok` = it is dusk or night (by day the choice is greyed). Undefined: no choice. */
+  /** Q400: sleep until morning; `ok` = sleeping is allowed (Q540: always, at any hour; it was dusk or night only, Q400; the greyed branch in src/sim/visit.ts stays for a later rule). Undefined: no choice. */
   sleep?: { ok: boolean }
   /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the menu shows the Ships list. */
   ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
@@ -74,10 +74,10 @@ export const villageRows = (i: VillageInfo): VillageRow[] => (i.shout ? [] : i.s
 export function statusLines(i: VillageInfo): string[] {
   if (i.ships?.editing && !i.shout) { const c = i.ships.current; return [vesselText('shipsDeal'), vesselText('shipsYours', { name: c === 'dinghy' ? 'Dinghy' : TIER_NAMES[c] }), vesselText('shipsAboard', { n: i.ships.travellers, used: i.ships.used, cap: i.ships.cap }), vesselText('shipsRule')] }
   if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
-  if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])]
+  if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber?.asked ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])] // (Q538: lumber only where this village asked for it)
   const out = [villageText('statusDock', { slot: i.slot + 1, slots: i.slots }), villageText('statusPeople', { n: i.people }), i.lost === 0 ? villageText('statusNoLost') : villageText('statusHome', { n: i.home, lost: i.lost }), i.trading ? villageText('statusTrading') : villageText('statusNoTrade')]
   if (i.goods !== undefined) out.push(villageText('statusGoods', { n: i.goods, shipped: i.shipped ?? 0 }))
-  if (i.timber && i.timber.aboard > 0) out.push(shoutText('timberAboard', { n: i.timber.aboard }))
+  if (i.timber?.asked && i.timber.aboard > 0) out.push(shoutText('timberAboard', { n: i.timber.aboard })) // (Q538, Pavel 2026-11-21: 'Lumber aboard' at a village that never asked for lumber read like a task; the ship's book Inventory tab always shows it)
   return out
 }
 

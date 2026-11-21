@@ -65,7 +65,7 @@ export function tourPose(tour: ArrivalTour): { x: number; z: number; up: number;
 }
 
 /** The title's opacity (0..1): fades in over the first second, holds, fades out over the last 0.8 s. */
-export function titleAlpha(tour: ArrivalTour): number {
+export function titleAlpha(tour: { t: number; length: number }): number { // (also the first-sighting scenes', Q536)
   const t = tour.t, L = tour.length
   return Math.max(0, Math.min(1, (t - 0.3) / 0.7, (L - t) / 0.8))
 }

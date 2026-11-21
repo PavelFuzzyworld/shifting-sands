@@ -100,10 +100,11 @@ describe('conversation engine', () => {
 })
 
 describe('the welcome talk (Q470)', () => {
-  it('is two lines the first time and one after, with one reply, mayor of that village', () => {
+  it('is three lines the first time (the third: what the village will offer, Q539) and one after, with one reply, mayor of that village', () => {
     const first = welcomeTalk(3, 'Saltwick', true), again = welcomeTalk(3, 'Saltwick', false)
     expect(talkProblems(first)).toEqual([]); expect(talkProblems(again)).toEqual([])
-    expect(nodeOf(newTalk(first)).lines).toHaveLength(2)
+    expect(nodeOf(newTalk(first)).lines).toHaveLength(3)
+    expect(nodeOf(newTalk(first)).lines[2]).toMatch(/trade here, repair your boat/)
     expect(nodeOf(newTalk(again)).lines).toHaveLength(1)
     expect(nodeOf(newTalk(first))).toMatchObject({ speaker: { role: 'mayor', vi: 3 }, choices: [{ label: TALK_TEXT.welcomeReply }] })
     expect(nodeOf(newTalk(first)).lines.join(' ')).toContain('Saltwick')
@@ -111,7 +112,7 @@ describe('the welcome talk (Q470)', () => {
   it('ends with its one reply and no act', () => {
     const s = newTalk(welcomeTalk(1, 'Saltwick', true))
     until(s, 'choose')
-    expect(s.line).toBe(1)
+    expect(s.line).toBe(2)
     const r = stepTalk(s, { confirm: true, skip: false }, 1 / 60)
     expect(r.done?.choice?.id).toBe('thanks'); expect(r.done?.act).toBeUndefined()
   })

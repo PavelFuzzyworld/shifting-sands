@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioMix, crunchFor, quietShip, stepQuiet, masterGain, musicGain, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { audioMix, crunchFor, quietShip, quietWorld, stepQuiet, masterGain, musicGain, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
 import { existsSync } from 'node:fs'
 import { TRACKS } from '../src/content/about.ts'
 import { buildHash, resolveShip } from '../src/sim/collision.ts'
@@ -140,5 +140,11 @@ describe('the ship\'s sounds fade while the world is frozen (Pavel, 2026-11-20)'
     expect([h.hiss.gain, h.scrape.gain, h.engine.gain]).toEqual([0.2, 0.1, 0.05])
     expect(h.wind).toEqual(m.wind); expect(h.train).toEqual(m.train); expect(h.hiss.freq).toBe(3000)
     expect(quietShip(m, 1)).toBe(m)
+  })
+  it('Q541: docked at a village the world\'s voices (wind, train) fade with quietWorld; the ship\'s stay to quietShip', () => {
+    const m = { wind: { gain: 0.3, freq: 400 }, hiss: { gain: 0.4, freq: 3000 }, scrape: { gain: 0.2, freq: 1600 }, engine: { gain: 0.1, freq: 60 }, train: { gain: 0.04, freq: 140 } }
+    const h = quietWorld(m, 0.5)
+    expect([h.wind.gain, h.train.gain]).toEqual([0.15, 0.02]); expect(h.hiss).toEqual(m.hiss); expect(h.wind.freq).toBe(400)
+    expect(quietWorld(m, 1)).toBe(m)
   })
 })

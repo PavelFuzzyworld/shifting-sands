@@ -76,3 +76,13 @@ describe('a Standoff freezes the world (Q376)', () => {
     expect(toggleFreeze(s)).toBe(true); expect(s.battle).toBe(true) // (the debug toggle leaves the battle flag alone)
   })
 })
+
+describe('docked at a village freezes the world (Q540)', () => {
+  it('gives the world a zero step while docked and the full step after undocking', () => {
+    const s = newFreeze()
+    s.village = true
+    expect(worldDt(s, 1 / 60)).toBe(0)
+    s.village = false
+    expect(worldDt(s, 1 / 60)).toBe(1 / 60)
+  })
+})

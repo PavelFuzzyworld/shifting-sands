@@ -1,6 +1,6 @@
 // PLACEHOLDER TEXT (Q304): the words of shouting at a village with no dock and of the timber job (Q343; since Q473 the timber comes from felled trees, not from a village). Pavel rewrites ALL of this before launch; keep the ids, change the words.
-// `{village}`, `{n}` and `{speaker}` (the mayor's title and name) are filled by `shoutText`. Q347: `buildSay` / `buildDone` are the dock-build scene's captions.
-export type ShoutTextId = 'hint' | 'holdTap' | 'tooFast' | 'status' | 'ask' | 'built' | 'timberAboard' | 'buildSay' | 'buildDone'
+// `{village}`, `{n}` and `{speaker}` (the mayor's title and name) are filled by `shoutText`. Q347: `buildDone` is the dock-build scene's caption (Q542: the announcer's `buildSay` line is gone).
+export type ShoutTextId = 'hint' | 'holdTap' | 'tooFast' | 'status' | 'ask' | 'built' | 'timberAboard' | 'buildDone'
 
 export const SHOUT_TEXT: Record<ShoutTextId, string> = {
   hint: 'Hold to shout to {village}',
@@ -10,7 +10,6 @@ export const SHOUT_TEXT: Record<ShoutTextId, string> = {
   ask: 'We will rebuild our dock: bring us lumber',
   built: '{village} rebuilt its dock: you can dock there now',
   timberAboard: 'Lumber aboard: {n}',
-  buildSay: '{speaker}: "Lumber! Everyone to the wall: we build our dock!"',
   buildDone: '{village} has a dock again',
 }
 

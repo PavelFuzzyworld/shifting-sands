@@ -4,9 +4,9 @@ import { talkText } from '../content/talk.ts'
 import { villageText } from '../content/village.ts'
 import type { Talk } from './conversation.ts'
 
-/** The welcome after docking (every docking, once the docking scene is over): the mayor says two lines on the first visit to a village, one after that; the player's one reply ends the talk. */
+/** The welcome after docking (every docking, once the docking scene is over): the mayor says three lines on the first visit to a village, one after that; the player's one reply ends the talk. */
 export function welcomeTalk(vi: number, village: string, firstVisit: boolean): Talk {
-  const lines = firstVisit ? [talkText('welcomeFirst1', { village }), talkText('welcomeFirst2', { village })] : [talkText('welcomeAgain', { village })]
+  const lines = firstVisit ? [talkText('welcomeFirst1', { village }), talkText('welcomeFirst2', { village }), talkText('welcomeFirst3', { village })] : [talkText('welcomeAgain', { village })]
   return { start: 'welcome', nodes: { welcome: { id: 'welcome', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'thanks', label: talkText('welcomeReply') }] } } }
 }
 

@@ -3,10 +3,9 @@
 // The night is LIVED THROUGH under the black (Pavel, 2026-11-17: "let's keep everything moving, including ships, trains, and pirates"): src/main.ts sleepNow runs world ticks (worldTick: the clock, the traders,
 // skiffs, pirates, trains, villagers, animals) for a time budget each frame and holds the black until the morning is reached. This module only says when sleep is allowed and when the morning is.
 import { TUNING } from './tuning.ts'
-import { wrapDay } from './daylight.ts'
 
-/** Sleep is offered from the start of dusk until the end of dawn (`tod` = seconds into the day). */
-export const canSleep = (tod: number): boolean => { const t = wrapDay(tod); return t >= TUNING.day.duskStart || t < TUNING.sleep.wakeAt }
+/** Sleep is offered at ANY hour (Q540, Pavel 2026-11-21: docked, the world clock is frozen, so the Inn is the way to let time pass: you wake the next morning). It was dusk to dawn (Q400). */
+export const canSleep = (_tod?: number): boolean => true
 
 /** The clock on waking: the first time after `dayTime` that is `TUNING.sleep.wakeAt` seconds into a day (never the same moment). */
 export function wakeTime(dayTime: number): number {

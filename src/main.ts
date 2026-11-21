@@ -36,9 +36,11 @@ import { eventPageText } from './content/events.ts'
 import { moveSel } from './sim/uiKit.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
 import { personName, speakerName, speakerOf, speakerTitle, type SpeakerRole } from './sim/speakers.ts'
-import { tagSpeaker, type Job } from './sim/speakerTag.ts'
+import { type Job } from './sim/speakerTag.ts'
 import { drawStormWall, setStormWall } from './render/stormWall.ts'
 import { newArrivalTour, stepTour, titleAlpha, tourPose, villageReach, type ArrivalTour } from './sim/arrivalTour.ts'
+import { newSightScene, sightPose, stepSightScene, type SightKind, type SightScene } from './sim/sightScene.ts'
+import { sightTitle, type SightTitle } from './content/sighting.ts'
 import { newVignette, sceneShot, secondShot, stepVignette, vignetteBack, vignetteLine, type Vignette, type VignetteKind } from './sim/vignette.ts'
 import { launchShow, newFireworks, stepFireworks } from './sim/fireworks.ts'
 import { drawFireworks } from './render/fireworks.ts'
@@ -146,7 +148,7 @@ import { TRAIN_MODELS, census, newTrains, nearestTrain, personPoses, runnerPoses
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, CREW_MODELS, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
-import { introLost, introPendingFor } from './sim/story.ts'
+import { firstSeen, introLost, introPendingFor, type StoryFlags } from './sim/story.ts'
 import { isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { hiresAfterSwitch, shipOffers, switchBlock, wantsLargeBand } from './sim/shipSwitch.ts'
 import { vesselText } from './content/vessel.ts'
@@ -215,7 +217,7 @@ import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
 import { createAudio } from './audio/engine.ts'
 import { menuSound, newUiSoundState, uiGain, uiSoundFor, type UiSound } from './audio/uiSounds.ts'
-import { audioMix, crunchFor, masterGain, musicGain, quietShip, stepQuiet, thumpFor, type AudioMix } from './audio/mix.ts'
+import { audioMix, crunchFor, masterGain, musicGain, quietShip, quietWorld, stepQuiet, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
 import { padButtonName, questsFooter, type PadSlot } from './input/bindings.ts'
@@ -424,8 +426,8 @@ let trainOfferNow: TrainOffer | undefined
 let captionKept = '' // the letterbox caption of the last cinematic (kept while the bars fade out)
 let trainPilot: { train: number; car: number; u: number; w: number; psi: number } | undefined
 /** The autopilot (village dock or train lock) has the ship: no physics, no input. */
-/** Q347: the dock-build scene after a timber delivery (src/sim/dockBuild.ts); `buildSpeaker` = who speaks its first caption, `buildCam` = the player's camera to give back after the docking that follows. */
-let dockBuild: DockBuild<Placed> | undefined, buildSpeaker = '', buildCam: CamPose | undefined, buildFocus = { x: 0, z: 0 }
+/** Q347: the dock-build scene after a timber delivery (src/sim/dockBuild.ts), `buildCam` = the player's camera to give back after the docking that follows. */
+let dockBuild: DockBuild<Placed> | undefined, buildCam: CamPose | undefined, buildFocus = { x: 0, z: 0 }
 /** Q347 slice 2: the action scene running (src/sim/vignette.ts) and the logs it swings onto the deck (timber). `buildRoutes` = the trade routes a dock build opened (their far ends' names; fireworks and a caption at the end of the build scene). */
 let vig: Vignette | undefined
 let buildRoutes: string[] = [], buildFired = false
@@ -436,12 +438,12 @@ let fireworks = newFireworks()
 /** For the screenshot hook: Interact is pressed for this many more ticks. */
 let forceInteract = 0
 const takeForceInteract = (): boolean => (forceInteract > 0 ? (forceInteract--, true) : false)
-const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !!dockBuild || !!vig
+const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
 /** A cinematic plays (docking, leaving, coming alongside, leaving the train): the letterbox, Skip and Pause only. */
-const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || !!dockBuild || !!vig || !!tour
+const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
 const anyMenu = (): boolean => dock.phase === 'docked' || trainDock.phase === 'locked'
-const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, vig?.bars ?? 0, tour?.bars ?? 0)
+const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, vig?.bars ?? 0, tour?.bars ?? 0, sight?.bars ?? 0)
 let interactNow: InteractOffer
 let menuLanding = false
 /** Q469 / Q470: the conversation on screen (the docking welcome; the village menu waits behind it), and a docking that must not open the welcome (the ship stayed at its dock while a new one was built). */
@@ -543,7 +545,7 @@ let camSaved = ''
 function saveRunNow(): void {
   if (!persistent || !world || titleUp || introPending) return // (Q475: nor before the intro's reply: a reload replays it) (Q373: nothing is written while the main menu is up: a first visit that is closed there stays a first visit)
   const sp = savePose(dock, sim), tp = trainsState ? trainSavePose(trainDock, trainsState) : undefined // (Q312: a lock on a train saves the ship beside the car at the train's speed: a reload never lands in the cinematic or the menu)
-  const camera = sp.still || tp || shipKin() || tour || !cam ? undefined : cameraToSave(cam, sim.heading)
+  const camera = sp.still || tp || shipKin() || tour || sight || !cam ? undefined : cameraToSave(cam, sim.heading)
   camSaved = camera ? `${camera.yawRel.toFixed(3)}|${camera.pitch.toFixed(3)}|${camera.distance.toFixed(1)}` : ''
   saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull)
 }
@@ -778,7 +780,7 @@ const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.vi
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
 /** The village just undocked from (or shouted to and sailed on from): it offers nothing until the ship has left its bounds (TUNING.dock.rearmRange) and comes back; -1 = none (Pavel, 2026-11-18). */
 let undockLock = -1
-function resetDock(): void { talk = undefined; visitQ = []; pendingTalks = []; homeAcc = undefined; timberReward = undefined; landWaitT = 0; visitScreen = 'top'; holdOff(dialSt); dialShow = { held: undefined, progress: 0 }; undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; logoEditing = false; shipsEditing = false; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
+function resetDock(): void { talk = undefined; visitQ = []; pendingTalks = []; homeAcc = undefined; timberReward = undefined; landWaitT = 0; visitScreen = 'top'; holdOff(dialSt); dialShow = { held: undefined, progress: 0 }; undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; freeze.village = false; villageExtra = 0; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; menuLanding = false; logoEditing = false; shipsEditing = false; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
 /** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
@@ -862,11 +864,17 @@ function updatePirates(dt: number): void {
   }
   const res = updateSight(pirates, sim, (x, z) => heightAt(SEED, x, z), localDust(), dt)
   for (const q of res.fresh) {
+    if (!vesselCls().guns && !isLineBand(q.id)) { q.sighted = false; continue } // (Q535, Pavel 2026-11-21: in a vessel the band ignores, a sighting means nothing yet: no message, no News entry; it is reported when you first see it in a ship it would fight. The pirate line catches any vessel: always reported)
     let vi = 0, bd = Infinity
     world.villages.forEach((v, i) => { const d = Math.hypot(v.village.cx - q.x, v.village.cz - q.z); if (d < bd) { bd = d; vi = i } })
     const e: LogEvent = { kind: 'pirateSighted', v: vi }
     addEvent(e)
-    notify(sightedToast = eventLine(e, world.villages.map((v) => v.name)), 4)
+    const text = eventLine(e, world.villages.map((v) => v.name))
+    if (!SCENE && !UTOPIA && TUNING.arrival.tour && !storyFlags.pirate && !introPending) { // (Q536: the very first pirate ever seen gets its scene and title instead of the toast: the scene says it. The toast of every pirate of the band is held back while the scene is wanted or on; if the scene is dropped (a fight, a timeout) the toast is shown then, so the sighting is never silently lost)
+      if (!sightWant && !sight) sightWant = { kind: 'pirate', id: q.id, age: 0, toast: text }
+      if (sightWant?.kind === 'pirate' || sight?.kind === 'pirate') continue
+    }
+    notify(sightedToast = text, 4)
   }
   if (dt > 0 && !fight && canFight() && !piratesCalm()) { const t = fightTrigger(pirates, sim)[0]; if (t) { makeFight(t, battleSeedOf(SEED, t)); beginFight() } } // (Q497: a stalker in sight within 70 m starts a real-time fight; nothing freezes)
   else if (dt > 0 && !fight && canMeet() && !canFight() && !piratesCalm()) { const t = fightTrigger(pirates, sim).find((q) => isLineBand(q.id)); if (t) seizedByLine(t) } // (Q518: a line ship that closes on a vessel with no guns catches it)
@@ -1001,7 +1009,7 @@ function updateStranded(interact: boolean): void {
   for (const e of r.events) {
     if (e.type === 'started') { // Q347: the camera close on the camp and the ship, the traveller's line
       const st = campList.find((c) => c.id === e.id) ?? strandedList[e.id]
-      if (st && world) startVig('board', { length: TUNING.stranded.boardSeconds + 1.8, focus: { x: (st.x + sim.x) / 2, z: (st.z + sim.z) / 2 }, distance: 18, pitch: 0.3, swing: 1.35, lines: [{ at: 0.2, text: sceneText('boardSay', { speaker: travellerLabel(st) }) }] })
+      if (st && world) startVig('board', { length: TUNING.stranded.boardSeconds + 1.8, focus: { x: (st.x + sim.x) / 2, z: (st.z + sim.z) / 2 }, distance: 18, pitch: 0.3, swing: 1.35, lines: [] }) // (Q542, Pavel 2026-11-21: no spoken lines in scenes; people talk in conversations)
     } else if (e.type === 'finished' && isCrewSite(e.id)) { // Q395: a stranded crew member is back aboard (not a passenger)
       scatter = { ...scatter, crewOut: scatter.crewOut.filter((c) => c.idx !== crewIndexOf(e.id)) }
       applyRescue({ aboard: rescued, home: homeList })
@@ -1029,7 +1037,7 @@ function updateStranded(interact: boolean): void {
   for (const e of l.events) {
     if (e.type === 'started') { // Q347: the camera on the pier, the mayor's welcome, then the village cheers
       const v = world.villages[vi]!, d = nearestDock(v.village, sim.x, sim.z), name = v.name
-      startVig('home', { length: TUNING.rescue.landSeconds + 2.8, focus: { x: d.x, z: d.z }, away: { x: v.village.cx, z: v.village.cz }, distance: 34, pitch: 0.16, vi, lines: [{ at: 0.2, text: sceneText('homeSay', { speaker: speakerLabel(vi, 'mayor') }) }, { at: TUNING.rescue.landSeconds + 0.3, text: sceneText('homeCheer', { village: name }) }] })
+      startVig('home', { length: TUNING.rescue.landSeconds + 2.8, focus: { x: d.x, z: d.z }, away: { x: v.village.cx, z: v.village.cz }, distance: 34, pitch: 0.16, vi, lines: [{ at: TUNING.rescue.landSeconds + 0.3, text: sceneText('homeCheer', { village: name }) }] }) // (Q542: the mayor's line is gone: conversations carry it)
     } else if (e.type === 'finished') {
       rescued = rescued.filter((id) => id !== e.id)
       homeList.push(e.id)
@@ -1254,7 +1262,7 @@ function finishIntro(): void {
   introPending = false
   if (SCENE) return
   saveVesselNow()
-  if (persistent && world) { saveStory(world.seed, { intro: true }); markVisited(dockProg, 0); saveDockProgressNow(); saveRunNow() }
+  if (persistent && world) { saveStory(world.seed, { ...storyFlags, intro: true }); markVisited(dockProg, 0); saveDockProgressNow(); saveRunNow() }
 }
 function onDockEvent(e: DockEvent): void {
   switch (e.type) {
@@ -1307,7 +1315,7 @@ function startShout(vi: number): void {
   // Q347: the camera on the wall, the people come out to the gate and cheer, the mayor calls down; the shout menu shows when the scene ends
   const site = w.village.sites.find((st) => !st.built) ?? w.village.sites[0], sv = agents.villages[vi]
   if (sv) callOut(sv, { v: w.village, people: agentPeople[vi] ?? [] }, 'gate', 5, 20)
-  if (site) startVig('shout', { length: 4.2, focus: { x: (site.root.x + site.quay.x) / 2, z: (site.root.z + site.quay.z) / 2 }, away: { x: w.village.cx, z: w.village.cz }, distance: 40, pitch: 0.36, vi, lines: [{ at: 0.2, text: sceneText('shoutCheer', { village: w.name }) }, { at: 1.6, text: sceneText('shoutSay', { speaker: speakerLabel(vi, 'mayor') }) }] })
+  if (site) startVig('shout', { length: 4.2, focus: { x: (site.root.x + site.quay.x) / 2, z: (site.root.z + site.quay.z) / 2 }, away: { x: w.village.cx, z: w.village.cz }, distance: 40, pitch: 0.36, vi, lines: [{ at: 0.2, text: sceneText('shoutCheer', { village: w.name }) }] }) // (Q542: the mayor's line is gone: conversations carry it)
 }
 /** Q343: leaves the shout menu: back to sailing, still, where the ship lay; the player's camera distance and pitch come back. */
 function endShout(): void {
@@ -1323,7 +1331,7 @@ function timberRow(row: 'task' | 'deliver'): void {
   const name = w.name
   if (row === 'task') { if (acceptTimberTask(dockProg, dock.vi)) { addEvent({ kind: 'timberTask', v: dock.vi }); activateQuest(`timber:${dock.vi}|`, '', true); queueTalk(dock.vi, askTalk(dock.vi, name, dock.slot < 0)); if (dockProg.timber > 0) visitQ.push('deliver') } } // Q472: the mayor answers in a conversation (no toast); timber already aboard is handed over at once
   else {
-    const vi = dock.vi, slot = w.village.docks.length, before = new Set(w.village.placements.map(pieceKey)), sp = speakerViewNow(), wasDormant = dormantRoutesNow()
+    const vi = dock.vi, slot = w.village.docks.length, before = new Set(w.village.placements.map(pieceKey)), wasDormant = dormantRoutesNow()
     if (!deliverTimber(dockProg, vi, w.village.dockMax)) return
     const opened = dormantRoutesNow(), routes = world?.routes ?? []
     saveDockProgressNow() // (before the pay: a delivery that is not saved must not have paid)
@@ -1343,7 +1351,6 @@ function timberRow(row: 'task' | 'deliver'): void {
       dockBuild = newDockBuild(vi, slot, pieces, site.root)
       sceneShotNow = 0
       buildFocus = { x: sim.x, z: sim.z }
-      buildSpeaker = speakerLabel(vi, 'mechanic') || (sp ? tagSpeaker(`${sp.title} ${sp.name}`, 'mayor', vi) : '') // (Q377: the village's mechanic announces the build)
       buildCam = own ?? { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
       sim.vx = sim.vz = 0
       releaseAll(touch)
@@ -1371,20 +1378,10 @@ function frameShot(shot: 0 | 1, focus: { x: number; z: number }, away: { x: numb
   sceneShotNow = shot
   framePivot(focus, away, f.distance, f.pitch, back, f.swing, cut)
 }
-/** Q347: who speaks for village `vi` in a scene ("Mayor Richard Allen"); '' without one. */
-function speakerLabel(vi: number, role: SpeakerRole): string {
-  const sp = world && speakerOf(world.seed, vi, agentPeople[vi] ?? NO_PEOPLE, role)
-  return sp ? tagSpeaker(`${speakerTitle(sp.role)} ${speakerName(sp)}`, ROLE_JOB[sp.role], vi) : '' // (Q377: tagged: the caption draws the village logo and the name in the job's colour)
-}
 /** Q377: the job colour each speaker role is drawn in. */
 const ROLE_JOB: Record<SpeakerRole, Job> = { mayor: 'mayor', shopkeeper: 'merchant', mechanic: 'mechanic' }
 /** Q377: a village's logo for a caption's speaker (none before the atlas is in or for vi -1). */
 const captionLogo = (vi: number): { tile: TileInfo; color: Color } | undefined => { const l = villageLogoList[vi]; return logoAtlas && l ? { tile: logoAtlas.tile(l.icon), color: logoColor(l.colour) } : undefined }
-/** Q347: a stranded traveller's name and home ("Ada Moss from Saltwick"). */
-function travellerLabel(st: StrandedSite): string {
-  const n = world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined
-  return tagSpeaker(sceneText('traveller', { speaker: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name }), 'traveller', st.home)
-}
 /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts): three shots of the village with its name in big white letters. `tourWant` = a
  *  village found while another scene, a menu or the map was up: its tour starts as soon as nothing else is. `tourCam` = the player's camera, given back after. */
 let tour: (ArrivalTour & { bars: number }) | undefined
@@ -1400,8 +1397,74 @@ function startTour(vi: number): void {
 }
 function endTour(): void {
   tour = undefined
+  restoreAfterScene()
+}
+/** The player's camera back after a first-arrival tour or a first-sighting scene (Q536). */
+function restoreAfterScene(): void {
   cam.target = ship
   if (tourCam) { cam.yaw = tourCam.yaw; cam.pitch = tourCam.pitch; cam.distance = tourCam.distance; cam.snap(); tourCam = undefined }
+}
+/** Q536 (Pavel, 2026-11-21): the first time the player sees a pirate ship, and the first time each train, a short letterboxed scene (src/sim/sightScene.ts) follows it with a big white title ("You've just seen a pirate ship" / "You've just discovered sand train ..."). `sightWant` = one noticed while another scene, a menu, a fight or the map was up: it starts as soon as nothing else is, and is dropped after `sightWantMax` s or when its target is gone or a fight is on. `storyFlags` = what was shown already (saved with the story flags: src/sim/story.ts). `sightSaw` = trains checked for sight (a tick counter). */
+let sight: (SightScene & { bars: number; title: SightTitle }) | undefined
+let sightWant: { kind: SightKind; id: number; age: number; toast?: string } | undefined
+let storyFlags: StoryFlags = loadStory(BASE_SEED) ?? { intro: false }
+let sightCheckT = 0
+const SIGHT_WANT_MAX = 20
+/** Writes the story flags with a sighting. The stored `intro` flag is kept as it is (a sighting must not flip it: an older world with no story key counts as done, a new one as pending until the reply); with no stored flag it is what the intro says now, and `?nointro` (tools only) writes nothing. */
+const saveStoryNow = (): void => {
+  if (!persistent || !world || SCENE || UTOPIA) return
+  const stored = loadStory(world.seed)
+  if (!stored && NO_INTRO) return
+  saveStory(world.seed, { ...storyFlags, intro: stored ? stored.intro : !introPending })
+}
+/** Where the thing a sight scene follows is now (and which way it heads), or undefined when it is gone (a pirate that left or was beaten). */
+function sightTarget(k: SightKind, id: number): { x: number; z: number; h: number } | undefined {
+  if (k === 'train') { const t = trainsState?.trains[id]; return t ? { x: t.x, z: t.z, h: t.h } : undefined }
+  const q = pirates.ships.find((p) => p.id === id)
+  return q && q.state !== 'beaten' ? { x: q.x, z: q.z, h: q.heading } : undefined
+}
+function startSight(kind: SightKind, id: number, mark = true): boolean {
+  const tg = sightTarget(kind, id)
+  if (!tg || !world) return false
+  if (mark) { const n = firstSeen(storyFlags, kind, id); if (n) { storyFlags = n; saveStoryNow() } }
+  if (kind === 'pirate' && sightedToast) msgs = { ...msgs, list: msgs.list.filter((m) => m.text !== sightedToast) } // (the scene's title says it: no "Pirate sighted" in the top bar)
+  tourCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
+  sight = { ...newSightScene(kind, id, tg.h), bars: 0, title: sightTitle(kind, kind === 'train' ? trainName(trainsState?.trains[id]?.kind ?? 'passenger') : '') }
+  captionKept = ''
+  sim.vx *= 0.3; sim.vz *= 0.3
+  releaseAll(touch)
+  return true
+}
+/** One tick of a sight scene: the letterbox, the camera on the thing's place now, the end (Skip, the time, or the thing gone). */
+function stepSight_(skip: boolean): void {
+  const sc = sight
+  if (!sc) return
+  sc.bars = stepBars(sc.bars, true, 1 / 60)
+  const tg = sightTarget(sc.kind, sc.id), done = stepSightScene(sc, 1 / 60, skip || !tg).done
+  if (tg) {
+    const p = sightPose(sc)
+    cam.target = vec3(tg.x, heightAt(SEED, tg.x, tg.z) + p.up, tg.z)
+    cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = Math.min(TUNING.camera.distanceMax, p.distance)
+    cam.snap()
+  }
+  if (done) { sight = undefined; restoreAfterScene() }
+}
+/** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
+function updateSights(): void {
+  if (SCENE || UTOPIA || !TUNING.arrival.tour || !world || introPending) return
+  const free = !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
+  if (sightWant && (fight || sightWant.age > SIGHT_WANT_MAX || !sightTarget(sightWant.kind, sightWant.id) || (sightWant.kind === 'pirate' && storyFlags.pirate))) { // (a fight introduces the pirate itself; a want that waited too long or whose target left is dropped: the pirate's held-back toast is shown now, the flag stays unset)
+    if (sightWant.toast && !storyFlags.pirate) notify(sightedToast = sightWant.toast, 4)
+    sightWant = undefined
+    return
+  }
+  if (free && trainsState && !sightWant && (sightCheckT = (sightCheckT + 1) % 15) === 0) { // (only when nothing else is up: a sighting while docked or in a menu waits for the next check, it is never lost)
+    const i = trainsState.trains.findIndex((t, k) => !storyFlags.trains?.includes(k) && canSeeAt(t.x, t.z))
+    if (i >= 0) sightWant = { kind: 'train', id: i, age: 0 }
+  }
+  if (!sightWant) return
+  sightWant.age += 1 / 60
+  if (free && startSight(sightWant.kind, sightWant.id)) sightWant = undefined
 }
 /** One tick of the tour: the letterbox, the camera (a hard cut between shots), the end. Skip ends it. */
 function stepTour_(skip: boolean): void {
@@ -1462,8 +1525,7 @@ const dormantRoutesNow = (): boolean[] => { const routes = world?.routes ?? [], 
 /** Q347: the docking scene's caption: the place first, then the mayor's welcome (second half); leaving: the place, then the farewell. */
 function dockCaption(name: string): string {
   if (dock.phase === 'waiting') return dockText(dock.makingWay ? 'lineMakeWay' : 'lineCaption', { village: name }) // Q365
-  const u = dock.plan && dock.run ? planProgress(dock.plan, dock.run) : 0, sp = speakerLabel(dock.vi, 'mayor')
-  if (dock.phase === 'undocking') return u > 0.35 && sp ? sceneText('undockFarewell', { speaker: sp, village: name }) : `Leaving ${name}`
+  if (dock.phase === 'undocking') return `Leaving ${name}` // (Q542: no mayor's farewell line)
   return `Docking at ${name}, dock ${dock.slot + 1}` // (Q470: the mayor's welcome is a conversation after the scene, no longer a caption)
 }
 /** A placement's identity across a world rebuild (Q347: the pieces a new dock added). */
@@ -2370,9 +2432,8 @@ function updateCharacters(dt: number): void {
   guardFlames.length = 0
   guardPicks.length = 0
   if (world) { // the villagers (Q274 slice 2, agents Q293): only of the villages whose centre is near the camera; the view keeps the nearest 24 of crews and villagers together
-    const tod = ghostClock()
     for (let vi = 0; vi < world.villages.length; vi++) {
-      const v = world.villages[vi]!.village, sv = agents.villages[vi]
+      const tod = villageClock(vi), v = world.villages[vi]!.village, sv = agents.villages[vi]
       if (!sv || Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > range + 60) continue
       const people = agentPeople[vi]!
       for (const g of guardsNow(vi, v)) { // Q483: the corner towers' guards stand still beside their firepits, each holding a spear with a flame at its tip (the flame is offered to the torch pool with the village's lights)
@@ -2473,8 +2534,9 @@ function stepAgents(now: number): void {
     const v = world.villages[vi]!.village
     if (Math.hypot(v.cx - sim.x, v.cz - sim.z) > TUNING.agents.simRange) continue
     const people = agentPeople[vi]!, sv = agents.villages[vi]
-    if (!sv) agents.villages[vi] = settleVillage(world.seed, vi, v, people, now, nightOf)
-    else stepVillage(sv, { seed: world.seed, v, people, night: nightOf, alarm: false, berthed: world.routes ? berthedAt(traffic, world.routes, vi) : false, trading: tradesAt(strandedList, world.seed, vi, { home: homeList }) }, now)
+    const clock = villageClock(vi), night = villageHere(vi) ? () => nightOf(dayTime) : nightOf // (Q540: the docked village's people live on their own clock, but the night they keep is the frozen sky's)
+    if (!sv) agents.villages[vi] = settleVillage(world.seed, vi, v, people, clock, night)
+    else stepVillage(sv, { seed: world.seed, v, people, night, alarm: false, berthed: world.routes ? berthedAt(traffic, world.routes, vi) : false, trading: tradesAt(strandedList, world.seed, vi, { home: homeList }) }, clock)
   }
   stepOutcropFolk(now)
   stepForestFolk(now)
@@ -2550,6 +2612,10 @@ function skiffCtx(): SkiffCtx {
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)
+/** Q540 (Pavel, 2026-11-21: "pause time when docked at a village ... freeze world, keep village alive"): while docked the world clock holds still (`freeze.village`), but the docked village's people go on with their day: their clock is the frozen one plus `villageExtra`, the real seconds spent docked. Undocking drops the extra; the villagers' clock then runs "back" once, which `stepVillage` takes as a rewind-free resync. */
+let villageExtra = 0
+const villageHere = (vi: number): boolean => freeze.village && !blackout?.sleep && vi === dock.vi // (under the black of sleeping the clock runs for everybody: no extra, the villagers' night is the real one)
+const villageClock = (vi: number): number => ghostClock() + (villageHere(vi) ? villageExtra : 0)
 /** Every NPC vessel with lamps for the night lights: the traders and the skiffs (the ghost has none). */
 function lightVessels(): Vessel[] {
   const out: Vessel[] = []
@@ -2814,7 +2880,7 @@ const uiPlay = (k: UiSound | null): void => { if (k) { const c = uiSoundFor(k, p
 const thumpState = { lastT: -1 }, soundCrunchState = { lastT: -1 }
 let audioMixNow: AudioMix | undefined, audioMasterNow = 0, soundToasted = false
 /** 1 = the ship's own sounds at full, 0 = faded out while the world is frozen (stepQuiet, Pavel 2026-11-20). `rumbleQuiet` the same for the continuous rumble, which also fades out for the whole of a fight (Pavel, 2026-11-20). */
-let shipQuiet = 1, rumbleQuiet = 1
+let shipQuiet = 1, rumbleQuiet = 1, worldQuiet = 1
 const unlockAudio = (): void => audio.unlock()
 for (const ev of ['pointerdown', 'keydown', 'touchend'] as const) document.addEventListener(ev, unlockAudio, { capture: true })
 let lastIn = { sx: 0, brake: 0, thr: 0, pad: false }
@@ -2975,7 +3041,8 @@ let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); rese
 function loadScene(next: Scene | undefined): void {
   closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. Reset everything from a pause that came while it was open)
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
-  if (dockBuild || vig || tour) cam.target = ship
+  if (dockBuild || vig || tour || sight) cam.target = ship
+  sight = undefined; sightWant = undefined // (Q536)
   tour = undefined; tourWant = undefined; tourCam = undefined // (Q375: no old village's tour in a new world)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
   vig = undefined; vigCam = undefined
@@ -3005,7 +3072,7 @@ function loadScene(next: Scene | undefined): void {
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
-  freeze.frozen = false
+  freeze.frozen = false; freeze.village = false; villageExtra = 0
   dayTime = next ? sceneTime(next) : resume!.dayTime
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
   hitState.lastT = -1
@@ -3160,6 +3227,10 @@ async function gameInit(): Promise<void> {
     villages: () => ({ alive: [...villageSets.keys()], found: discovery.found }),
     /** Q375, for screenshots: start the first-arrival tour of village `vi` now; `tour()` reports it (village, seconds in, length). */
     arrivalTour: (vi: number) => startTour(vi),
+    /** Q536, for screenshots: start the first-sighting scene of the pirate `id` / the train `id` now (not marked as seen); `sight()` reports it. */
+    sightScene: (kind: SightKind, id: number) => startSight(kind, id, false),
+    sight: () => (sight ? { kind: sight.kind, id: sight.id, t: sight.t, length: sight.length, head: sight.title.head, name: sight.title.name } : undefined),
+    story: () => ({ ...storyFlags, want: sightWant }),
     tour: () => (tour ? { vi: tour.vi, name: tour.name, t: tour.t, length: tour.length } : undefined),
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
@@ -3473,6 +3544,7 @@ function resetEverything(): void {
   trailsDirty = false
   trailsSeed = undefined // the held trails belong to the world just wiped: the rebuild below loads (nothing)
   dockProgLoaded = undefined // (the dock progression too: back to the start, home's one dock)
+  storyFlags = { intro: false } // (Q536: the first-sighting scenes play again in a reset world)
   introPending = !UTOPIA && !NO_INTRO // (Q475: a reset world plays the mayor's intro again)
   loadScene(undefined)
   notify(cleared ? 'Everything reset' : 'Reset for now, but a saved copy could not be removed', 2.5)
@@ -3818,6 +3890,8 @@ function gameUpdateBody(): void {
   if (pause.paused || questsOpen || titleUp) { updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
+  freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the dial, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
+  villageExtra = freeze.village && !blackout?.sleep ? villageExtra + 1 / 60 : 0
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
   stepFireworks(fireworks, 1 / 60) // (Q347: real seconds, also while the world clock is frozen: a show is never left hanging)
   feelT += 1 / 60
@@ -3940,7 +4014,7 @@ function gameUpdateBody(): void {
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: menuIn })
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) applyDockPose(tr.pose)
-    else if (!trainKinematic(trainDock) && !fight?.aim) stepShip(sim, vig || dockBuild || tour || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
+    else if (!trainKinematic(trainDock) && !fight?.aim) stepShip(sim, vig || dockBuild || tour || sight || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -4009,7 +4083,7 @@ function gameUpdateBody(): void {
     const w = windNow(), [fx, fz] = forward(sim.heading)
     rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime)
   }
-  const kin = shipKin() || !!fight?.aim || !!tour
+  const kin = shipKin() || !!fight?.aim || !!tour || !!sight
   cam.autoSwing = !kin && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
   if (act.resetCamera && !kin) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R3 / R: back behind the ship (R1 until Q346)
   const look = kin || dock.phase === 'waiting' ? { x: 0, y: 0 } : gamepadStick(1)
@@ -4037,13 +4111,14 @@ function gameUpdateBody(): void {
   haptics.scale = hapticsScale() // no rumble while the window is not in front
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
   shipQuiet = stepQuiet(shipQuiet, wdt <= 0, 1 / 60) // (the world frozen: the sand hiss fades out, then back in)
+  worldQuiet = stepQuiet(worldQuiet, freeze.village, 1 / 60) // (Q541: docked at a village the wind / dust and the train fade out too)
   rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!fight?.on, 1 / 60) // (the rumble: also off for the whole fight)
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong * rumbleQuiet, lv.weak * rumbleQuiet)
   haptics.update()
   { // sound (Q195): the continuous voices follow the ship; hits and felled palms are one-shot (fellBroken)
     const mo = shipMotion(sim, SEED)
     audioMixNow = audioMix({ ...mo, brake: input.brake, scrape: sim.scrape ?? 0, dust: localDust(), gust: Math.max(stormHere, Math.min(1, gustAt(SEED, sim.x, sim.z, simTime))), throttle: shipKin() ? (speedOf(sim) > 0.3 ? 0.3 : 0) : input.throttle ?? 0, trainDist: trainsState && wdt > 0 ? nearestTrain(trainsState, sim.x, sim.z) : undefined })
-    audioMixNow = quietShip(audioMixNow, shipQuiet)
+    audioMixNow = quietWorld(quietShip(audioMixNow, shipQuiet), worldQuiet)
     audio.update(audioMixNow)
     const th = thumpFor(sim.impact, feelT, thumpState)
     if (th) audio.thump(th)
@@ -4062,7 +4137,9 @@ function gameUpdateBody(): void {
   updatePropSets()
   if (vig) stepVig(act.skipCinematic) // (Q347 slice 2: the action scene)
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
+  else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
   else if (tourWant !== undefined && !anyCine() && !anyMenu() && !pause.map && !questsOpen) { startTour(tourWant); tourWant = undefined }
+  if (!tour && !sight) updateSights()
   if (dockBuild) stepBuild(act.skipCinematic) // (Q347: after the village sets: the new dock's pieces are posed in the frame their set is made)
   lap('props')
   if (reveal(explored, sim.x, sim.z) > 0) { progressDirty = true; fogVersion++ }
@@ -4410,7 +4487,7 @@ function gameRenderPostBody(): void {
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
   if (!cine) touchUi()
-  if ((interactNow || boardFull) && !fight && !pause.paused && !pause.map && !questsOpen && !shipKin() && !tour) drawBoardHint(family)
+  if ((interactNow || boardFull) && !fight && !pause.paused && !pause.map && !questsOpen && !shipKin() && !tour && !sight) drawBoardHint(family)
   if (waypoint && !fight?.aim && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)
   if (SCENE && !cine && !docked && !fight && !SHOT) { // Q328: desktop right of the minimap (debug: top left); touch in the left column under the waypoint line
     const sl = hudNow(), sr = sl.scene, st = `scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`
@@ -4421,13 +4498,17 @@ function gameRenderPostBody(): void {
     drawLetterbox(W, H, bars)
     const name = world?.villages[dock.vi]?.name ?? 'the village', tn = trainName(trainsState?.trains[trainDock.train]?.kind ?? 'passenger')
     if (vig) captionKept = vignetteLine(vig) || captionKept
-    else if (dockBuild) captionKept = buildCaptionStage(dockBuild) === 'built' ? (buildRoutes.length ? sceneText('routeOpen', { other: buildRoutes.join(' and ') }) : shoutText('buildDone', { village: world?.villages[dockBuild.vi]?.name })) : buildSpeaker ? shoutText('buildSay', { speaker: buildSpeaker }) : shoutText('buildDone', { village: world?.villages[dockBuild.vi]?.name })
-    else if (tour) captionKept = '' // (Q375: the tour has the big title, no caption)
-    else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainDock.phase !== 'undocking' && trainDock.path && trainDock.t > 0.5 * trainDock.path.T ? sceneText('trainGreet', { train: tn, speaker: tagSpeaker(sceneText('conductor'), 'conductor') }) : trainText(trainDock.phase === 'undocking' ? 'captionUndock' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
+    else if (dockBuild) captionKept = buildCaptionStage(dockBuild) === 'built' ? (buildRoutes.length ? sceneText('routeOpen', { other: buildRoutes.join(' and ') }) : shoutText('buildDone', { village: world?.villages[dockBuild.vi]?.name })) : '' // (Q542: no announcer's line while it is built: the caption comes when the dock stands)
+    else if (tour || sight) captionKept = '' // (Q375: the tour has the big title, no caption; Q536: nor the sighting scene)
+    else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
     drawCaption(captionKept, W, H, bars, captionLogo)
-    if (tour) { // Q375: the village's name in big white letters between the bars
-      const a = titleAlpha(tour), size = Math.min(W * 0.8 / Math.max(4, tour.name.length * 0.55), H * 0.14, 110)
-      if (a > 0) drawTextScreen(tour.name, vec2(W / 2, barHeight(H, bars) + size * 0.75 + H * 0.03), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center')
+    const title = tour ? sightTitle('village', tour.name) : sight?.title, sc = tour ?? sight
+    if (title && sc) { // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name
+      const a = titleAlpha(sc), size = Math.min(W * 0.8 / Math.max(4, title.name.length * 0.55), H * 0.14, 110), head = Math.min(size * 0.42, W * 0.9 / Math.max(8, title.head.length * 0.55)), top = barHeight(H, bars) + H * 0.03
+      if (a > 0) {
+        drawTextScreen(title.head, vec2(W / 2, top + head * 0.75), head, new Color(1, 1, 1, a), head * 0.07, new Color(0, 0, 0, 0.55 * a), 'center')
+        drawTextScreen(title.name, vec2(W / 2, top + head * 1.5 + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center')
+      }
     }
     if (!touchWidgets()) drawSkipHint(family, W, H, bars)
   }

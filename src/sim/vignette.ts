@@ -1,7 +1,7 @@
 // Short scripted scenes for the player's actions (Q347 slice 2, Pavel 2026-11-16: "for each action, let's get a cinematic and/or a person talking"; his approved list):
-//   board  : a stranded traveller is taken aboard: the camera close on the camp and the ship, the traveller's line.
-//   home   : a traveller is brought home: the camera on the pier, the mayor's line, villagers come out to meet them (src/sim/agents.ts callOut), fireworks over the village.
-//   shout  : shouting at a village with no dock: the camera on the wall, villagers at the gate cheer, the mayor's line; then the shout menu.
+//   board  : a stranded traveller is taken aboard: the camera close on the camp and the ship (Q542: no spoken line).
+//   home   : a traveller is brought home: the camera on the pier (Q542: no mayor's line, only the narrator's cheer), villagers come out to meet them (src/sim/agents.ts callOut), fireworks over the village.
+//   shout  : shouting at a village with no dock: the camera on the wall, villagers at the gate cheer (Q542: no mayor's line); then the shout menu.
 // Pure: no engine, no DOM. src/main.ts runs one at a time: the letterbox, the controls off (Skip ends it), the camera's pivot glides to `focus` and back to the ship for the last
 // BACK seconds, the caption is the last line whose time has come. A scene never moves the ship: it only frames what the action does anyway (the walk, the landing).
 

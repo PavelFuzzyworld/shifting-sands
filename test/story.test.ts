@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { newTalk, stepTalk } from '../src/sim/conversation.ts'
 import { introTalk } from '../src/sim/talks.ts'
-import { decodeStory, encodeStory, introLost, introPendingFor, storyKey } from '../src/sim/story.ts'
+import { decodeStory, encodeStory, firstSeen, introLost, introPendingFor, storyKey } from '../src/sim/story.ts'
 
 describe('the story flag', () => {
   it('has a versioned key per seed', () => { expect(storyKey(7)).toBe('shifting-sands:story:v1:seed7') })
@@ -20,6 +20,23 @@ describe('the story flag', () => {
     expect(introPendingFor({ intro: true }, true)).toBe(false)
     expect(introPendingFor({ intro: false }, true)).toBe(true)
     expect(introPendingFor({ intro: false }, false)).toBe(true)
+  })
+})
+
+describe('first sightings (Q536)', () => {
+  it('records the first pirate once and each train once, without touching the input', () => {
+    const f = { intro: true }
+    const a = firstSeen(f, 'pirate', 0)!
+    expect(a).toEqual({ intro: true, pirate: true }); expect(f).toEqual({ intro: true })
+    expect(firstSeen(a, 'pirate', 5)).toBeUndefined()
+    const b = firstSeen(a, 'train', 1)!, c = firstSeen(b, 'train', 0)!
+    expect(c.trains).toEqual([1, 0]); expect(firstSeen(c, 'train', 1)).toBeUndefined()
+  })
+  it('persists through the codec; older saves (no sightings) still load', () => {
+    const f = { intro: true, pirate: true, trains: [1, 0] }
+    expect(decodeStory(encodeStory(f))).toEqual(f)
+    expect(decodeStory('{"v":1,"intro":true,"pirate":"yes","trains":[-1,"a",2.5,3]}')).toEqual({ intro: true, trains: [3] })
+    expect(encodeStory({ intro: true })).toBe('{"v":1,"intro":true}')
   })
 })
 
@@ -56,7 +73,8 @@ describe('the wiring in main.ts', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('no run is saved before the intro reply, the reply saves the flag, and the start is docked (no dinghy start, no storm)', () => {
     expect(src).toMatch(/if \(!persistent \|\| !world \|\| titleUp \|\| introPending\) return/)
-    expect(src).toMatch(/function finishIntro\(\)[^}]*saveStory\(world\.seed, \{ intro: true \}\)/)
+    expect(src).toMatch(/function finishIntro\(\)[^}]*saveStory\(world\.seed, \{ \.\.\.storyFlags, intro: true \}\)/) // (Q536: the sightings are kept with it)
+    expect(src).toMatch(/saveStory\(world\.seed, \{ \.\.\.storyFlags, intro: stored \? stored\.intro : !introPending \}\)/)
     expect(src).toMatch(/if \(!SCENE && introPending\) \{ enterIntroDock\(\); return \}/)
     expect(src).toMatch(/function saveMap\([^)]*\): void \{\n  if \(introPending\) return/)
     expect(src).toMatch(/const NO_INTRO = import\.meta\.env\.DEV && PARAMS\.has\('nointro'\)/)

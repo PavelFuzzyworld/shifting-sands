@@ -7,6 +7,13 @@ import { statusLines, villageDialRects, villageMenuLayout, villageMenuPick, type
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
 describe('village status lines', () => {
+  it("'Lumber aboard' only where the village asked for lumber (Q538), in the shout form and docked", () => {
+    for (const shout of [true, false]) {
+      const i = { ...base, shout, timber: { aboard: 3, asked: false } }
+      expect(statusLines(i).some((l) => l.includes('Lumber aboard')), `shout ${shout}`).toBe(false)
+      expect(statusLines({ ...i, timber: { aboard: 3, asked: true } }).some((l) => l.includes('Lumber aboard: 3')), `shout ${shout} asked`).toBe(true)
+    }
+  })
   it('slot, people, lost / home, trading, goods', () => {
     expect(statusLines(base)).toEqual(['Dock 2 of 3', 'People: 12', 'Home again: 1 of 2 lost', 'No trade until everyone is home'])
     expect(statusLines({ ...base, lost: 0, trading: true, goods: 4, shipped: 9 })).toEqual(['Dock 2 of 3', 'People: 12', 'Nobody from here is lost', 'Trading', 'Goods in store: 4 (shipped 9)'])

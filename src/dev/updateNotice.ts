@@ -6,6 +6,8 @@
 // (A restart of the dev server itself, e.g. after an edit of vite.config.ts or package.json, still reloads the page: Vite's client does that on reconnect.)
 
 const changed = new Set<string>()
+/** performance.now() of the newest change (Q543); undefined before the first. */
+let lastChange: number | undefined
 
 /** Has a source file changed since the page loaded (dev server only; always false in a published build)? */
 export const updateReady = (): boolean => changed.size > 0
@@ -18,10 +20,10 @@ export function loadedAgo(ms: number): string {
   if (m < 60) return `${m} min`
   return `${Math.floor(m / 60)} h ${m % 60} min`
 }
-/** What the banner and the pause menu's Reload row say (Q495, Pavel: the row should show "the same information as the green banner, like how many files changed, or how long it has been since a reload"): "3 files changed, loaded 12 min ago"; `compact`: "3 files, 12 min ago". */
-export function updateSummary(compact = false, ms = performance.now()): string {
-  const n = changed.size, files = `${n} file${n === 1 ? '' : 's'}`
-  return compact ? `${files}, ${loadedAgo(ms)} ago` : `${files} changed, loaded ${loadedAgo(ms)} ago`
+/** What the banner and the pause menu's Reload row say (Q495; Q543, Pavel 2026-11-21: "say how recently a change was made, and how old the current build is"): "3 files changed, the last 40 s ago; this build is 12 min old"; `compact`: "3 files, last 40 s ago; build 12 min old". `last` = performance.now() of the newest change (undefined: no change yet). */
+export function updateSummary(compact = false, ms = performance.now(), last = lastChange): string {
+  const n = changed.size, files = `${n} file${n === 1 ? '' : 's'}`, ago = last === undefined ? undefined : loadedAgo(Math.max(0, ms - last))
+  return compact ? `${files}${ago ? `, last ${ago} ago` : ''}; build ${loadedAgo(ms)} old` : `${files} changed${ago ? `, the last ${ago} ago` : ''}; this build is ${loadedAgo(ms)} old`
 }
 
 function showBanner(files: string[]): void {
@@ -33,12 +35,12 @@ function showBanner(files: string[]): void {
     el.addEventListener('click', () => location.reload())
     el.addEventListener('pointerdown', (e) => e.stopPropagation()) // (the game must not read the tap as a steering touch)
     document.body.appendChild(el)
-    setInterval(() => showBanner([...changed]), 5000) // (the "loaded ... ago" part keeps up)
+    setInterval(() => showBanner([...changed]), 5000) // (the times keep up)
   }
   el.textContent = `New version ready (${updateSummary()}): click here, or Pause menu > Reload page`
   el.title = files.join('\n')
 }
 
 if (import.meta.hot) {
-  import.meta.hot.on('shift:update-ready', (data: { file: string }) => { changed.add(data.file); showBanner([...changed]) })
+  import.meta.hot.on('shift:update-ready', (data: { file: string }) => { changed.add(data.file); lastChange = performance.now(); showBanner([...changed]) })
 }

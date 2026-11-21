@@ -17,6 +17,8 @@ describe('dev reload row (Q490, Q495)', () => {
   })
   it('nothing changed in a test run: no update, and the summary counts 0 files', () => {
     expect(updateReady()).toBe(false)
-    expect(updateSummary(true, 90_000)).toBe('0 files, 1 min ago'); expect(updateSummary(false, 90_000)).toBe('0 files changed, loaded 1 min ago')
+    expect(updateSummary(true, 90_000, undefined)).toBe('0 files; build 1 min old'); expect(updateSummary(false, 90_000, undefined)).toBe('0 files changed; this build is 1 min old')
+    expect(updateSummary(true, 13 * 60_000, 13 * 60_000 - 40_000)).toBe('0 files, last 40 s ago; build 13 min old') // (Q543: how recent the newest change is, and how old the running build)
+    expect(updateSummary(false, 13 * 60_000, 13 * 60_000 - 40_000)).toBe('0 files changed, the last 40 s ago; this build is 13 min old')
   })
 })
