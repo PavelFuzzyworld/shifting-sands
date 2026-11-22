@@ -1503,3 +1503,7 @@ Built by Claude (placeholder numbers, to tune): the zone is 90 m and 30 deg off 
 - **Supersedes:** Q505's "Done / Circle returns" on the Ships list (Back and Circle go to the Harbour master); Q312's "Esc / Circle / Backspace go to Undock" in the train menu.
 - **Seam for Q591 (standardise the menus):** `stepHoldMenu` (input -> `stepList`) plus `villageListRects(..., n)` / `drawHubMenu({ list })` now carry any hold list in the hub panel; Q591 can move the remaining patterns onto them.
 
+## Q596 / Q606: pause menu scrolling and the controls picture inside the menu (Pavel 2026-11-22)
+
+- **Scrolling, not shrinking** (Pavel: "the size change is distracting, i think we need scrolling asap"): a desktop tab with more rows than fit the window (the Sound tab's 11 pieces) keeps the Q527 scale and scrolls; the selection drives it (`followScroll`), the piece credit stays fixed under the shown rows ("it should appear outside of that, so it is always visible"). Touch keeps its columns.
+- **The controls picture is inside the panel** (Pavel: "the control diagram can't be seen behind the menu. can we include the diagram inside the menu itself?"): on the desktop Controls tab the panel is as tall as the window and up to w - 60 s wide (`layoutTail` -1, `menuSpareRect`); the picture is drawn AFTER the menu into that box (this replaces the Q362-era draw order note above for that tab). Accepted costs: the Now playing title, the clock and the speed bar do not show on that tab, and click-outside-to-resume has only the narrow margins there.

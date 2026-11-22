@@ -304,6 +304,8 @@ export interface MenuLayout {
   first: number
   view: number
   total: number
+  /** Q606: the desktop Controls tab's panel is this wide (canvas px, without its padding), for the controls diagram under the rows; unset = as wide as the rows. */
+  wide?: number
   /** The tab strip (Q362): its centre y and height; it spans the block of rows. */
   stripY: number
   stripH: number
@@ -317,8 +319,11 @@ export function menuLayout(w: number, h: number, touch = false, scale = 1, count
   if (!touch) {
     const s = Math.max(0.5, Math.min(DESKTOP_MENU_K * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))), rowH = 36 * s
     // Q596 scrolling: the panel's bottom (footer included) is (132 + 36 x rows) x s; a tab with more rows than fit (the Sound tab's piece list) shows a window of them, same size and scale as always
-    // (`tail` = text slots at the end of `count`, the piece credit: they do not scroll, the list rows above them do)
-    const shown = Math.max(1 + tail, Math.min(count, Math.floor((h / s - 140) / 36))), total = count - tail, view = shown - tail, first = Math.max(0, Math.min(Math.round(scroll), total - view))
+    // (`tail` = text slots at the end of `count`, the piece credit: they do not scroll, the list rows above them do. `tail` < 0 (Q606, the Controls tab): the panel fills the window's height, the rows past the tab's own are room for the controls diagram)
+    const fit = Math.floor((h / s - 140) / 36)
+    if (tail < 0 && fit >= count) { const shown = Math.max(count, fit); return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count: shown, first: 0, view: count, total: count, stripY: 38 * s, stripH: 40 * s, wide: Math.max(560 * s, Math.min(w - 60 * s, 1400 * s)) } } // (wide: the diagram's labels need the room either side of the drawing)
+    if (tail < 0) tail = 0 // (a window too short for the diagram: the plain layout)
+    const shown = Math.max(1 + tail, Math.min(count, fit)), total = count - tail, view = shown - tail, first = Math.max(0, Math.min(Math.round(scroll), total - view))
     return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count: shown, first, view, total, stripY: 38 * s, stripH: 40 * s }
   }
   const cols = (count + 1) * 44 * scale <= 0.95 * h ? 1 : (Math.ceil(count / 2) + 1) * 44 * scale <= 0.95 * h && w >= 740 * scale ? 2 : 3
@@ -357,7 +362,7 @@ export function menuBounds(l: MenuLayout): { top: number; bottom: number } {
 }
 /** The panel behind the strip and rows (canvas px): desktop from near the top to under the footer, touch just round the strip and rows. Shared by the drawing and the mouse's 'click outside'. */
 export function menuPanel(l: MenuLayout, w: number, touch: boolean): { x: number; y: number; w: number; h: number } {
-  const { s, rowH, top } = l, per = menuRowsPerCol(l), blockW = blockWidth(l), pad = 14 * s
+  const { s, rowH, top } = l, per = menuRowsPerCol(l), blockW = Math.max(blockWidth(l), l.wide ?? 0), pad = 14 * s
   const first = top - 4 * s - rowH / 2, footY = top + l.count * rowH + 18 * s, y0 = touch ? l.stripY - l.stripH / 2 - 7 * s : 8 * s, y1 = touch ? first + per * rowH + 7 * s : footY + 24 * s
   const x = Math.max(2, w / 2 - blockW / 2 - pad)
   return { x, y: y0, w: Math.min(w - 4, blockW + 2 * pad), h: y1 - y0 }
@@ -394,4 +399,9 @@ export function followScroll(sel: number, l: MenuLayout): number {
   return Math.max(0, Math.min(f, l.total - l.view))
 }
 /** Q596: the text slots at the end of a tab's layout rows (the Sound tab's piece credit) that stay put while its list scrolls. */
-export const layoutTail = (items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? SOUND_TEXT_SLOTS : 0)
+export const layoutTail = (items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? SOUND_TEXT_SLOTS : items.includes('controllerView') ? -1 : 0) // (-1: the Controls tab fills the window for the diagram, Q606)
+/** Q606 (Pavel 2026-11-22: "the control diagram can't be seen behind the menu. can we include the diagram inside the menu itself?"): the room for the controls diagram inside the desktop panel, from under the tab's `used` rows to the panel's last row slot (canvas px). */
+export function menuSpareRect(l: MenuLayout, w: number, used: number): { x: number; y: number; w: number; h: number } {
+  const a = menuRow(l, w, used), b = menuRow(l, w, l.count - 1), y = a.cy - l.rowH / 2, bw = l.wide ?? l.colW
+  return { x: a.cx - bw / 2, y, w: bw, h: b.cy + l.rowH / 2 - y }
+}

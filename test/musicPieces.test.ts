@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeMusicResume, encodeMusicResume, nextEnabledTrack } from '../src/audio/mix.ts'
 import { TRACKS } from '../src/content/about.ts'
 import { DEFAULT_SETTINGS, decodeSettings, encodeSettings } from '../src/settings.ts'
-import { MENU_TABS, layoutRows, maxTabRows, menuItems, followScroll, layoutTail, menuLayout, menuPanel, menuPick, menuRow, newMenu, showPieces, stepMenu, trackItem, type MenuInput } from '../src/sim/pauseMenu.ts'
+import { MENU_TABS, layoutRows, maxTabRows, menuItems, followScroll, layoutTail, menuLayout, menuPanel, menuSpareRect, menuPick, menuRow, newMenu, showPieces, stepMenu, trackItem, type MenuInput } from '../src/sim/pauseMenu.ts'
 import { rowKind } from '../src/sim/pauseMenuRows.ts'
 import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 
@@ -130,5 +130,26 @@ describe('desktop scrolling (Q596: 11 pieces ran off the bottom at 1280 x 720; P
     const r = menuRow(l, 1280, l.first)
     expect(menuPick(l, 1280, r.cx, r.cy, false, false, items.length)).toMatchObject({ kind: 'row', row: l.first })
     for (let i = 0; i < l.first; i++) { const q = menuRow(l, 1280, i); const t = menuPick(l, 1280, q.cx, q.cy, false, false, items.length); expect(t.kind === 'row' && t.row === i).toBe(false) }
+  })
+})
+
+describe('the controls diagram inside the desktop panel (Q606)', () => {
+  const CONTROLS_I = MENU_TABS.indexOf('controls')
+  it('the Controls tab fills the window inside the panel; the room for the diagram is under its rows and inside the panel; the rows keep the Q527 size', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080], [1366, 768], [1280, 600], [2560, 1440]] as const) for (const dev of [false, true]) {
+      const items = menuItems(false, false, CONTROLS_I, false, dev), tail = layoutTail(items), l = menuLayout(w, h, false, 1, layoutRows(false, items), 0, tail)
+      expect(tail).toBeLessThan(0)
+      const p = menuPanel(l, w, false), box = menuSpareRect(l, w, items.length), last = menuRow(l, w, items.length - 1)
+      expect(p.y + p.h).toBeLessThanOrEqual(h)
+      expect(p.x).toBeGreaterThanOrEqual(0); expect(p.x + p.w).toBeLessThanOrEqual(w)
+      expect(box.y).toBeGreaterThanOrEqual(last.cy + last.h / 2 - 1)
+      expect(box.x).toBeGreaterThanOrEqual(p.x); expect(box.x + box.w).toBeLessThanOrEqual(p.x + p.w)
+      expect(box.y + box.h).toBeLessThanOrEqual(p.y + p.h)
+      expect(box.h).toBeGreaterThan(4 * l.rowH) // room for a drawing
+      expect(l.s).toBeCloseTo(menuLayout(w, h, false, 1).s)
+    }
+  })
+  it('the other tabs are unchanged (not wide, no diagram room)', () => {
+    for (let t = 0; t < MENU_TABS.length; t++) if (t !== CONTROLS_I) expect(layoutTail(menuItems(false, false, t))).toBeGreaterThanOrEqual(0)
   })
 })

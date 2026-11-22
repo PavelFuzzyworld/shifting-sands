@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -545,6 +545,26 @@ if (names.includes('now-playing')) { // the music's title on the pause screen an
     await page.close()
   }
   console.log('now-playing', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+
+if (names.includes('menu-controls')) { // Q606: the Controls tab's diagram inside the desktop panel: pad (PlayStation, Xbox) and keys at 1280x720, pad at 1920x1080 and 1280x600, regular + debug: screenshots/menu-controls-*.png only (not in the default list)
+  for (const [label, viewport, query] of [['ps-1280x720', { width: 1280, height: 720 }, '&pad=playstation'], ['xbox-1280x720', { width: 1280, height: 720 }, '&pad=xbox'], ['keys-1280x720', { width: 1280, height: 720 }, ''], ['ps-1920x1080', { width: 1920, height: 1080 }, '&pad=playstation'], ['ps-1280x600', { width: 1280, height: 600 }, '&pad=playstation']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    page.on('pageerror', (e) => console.log('menu-controls page error:', e.message))
+    await page.goto(`${base}?x=1&nointro${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.keyboard.press('KeyP')
+    await page.waitForTimeout(400)
+    for (const panel of ['regular', 'debug']) {
+      await page.evaluate((p) => { window.__spike.setTab(2); window.__spike.setPanel(p) }, panel)
+      await page.waitForTimeout(350)
+      await page.screenshot({ path: shotPath(`screenshots/menu-controls-${label}-${panel}.png`) })
+    }
+    await page.close()
+  }
+  console.log('menu-controls ok')
 }
 
 if (names.includes('menu-scroll')) { // Q596: the desktop Sound tab's piece list scrolls (1280x720 and 1280x600): the top, the middle (a piece mid-list selected), the bottom (the last piece + the credit): screenshots/menu-scroll-*.png only (not in the default list)
