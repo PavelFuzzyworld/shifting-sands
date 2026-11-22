@@ -96,6 +96,8 @@ const LINE_STEP = 8, SLACK = -8, SHORE_OFFSET = 5
 const HARD_SLACK = -12
 const STEP = 16 * Math.PI / 180
 const SAMPLES = [0.8, 1.6, 2.4, 3.2, 4]
+/** Q534: a skiff takes its straight heading when clear only this far (m) from its target, and only with no pier among the colliders round it. */
+const PIER_CLEAR = 40
 const ACCEL = 2.5, BRAKE = 4
 const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 const headingOf = (dx: number, dz: number): number => Math.atan2(-dx, -dz)
@@ -294,6 +296,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
   }
   for (const d of ctx.trains ?? []) if (Math.hypot(d.x - s.x, d.z - s.z) < R + reach + d.r + Math.hypot(d.vx, d.vz) * SAMPLES[SAMPLES.length - 1]!) threats.push({ ...d, r: d.r + TUNING.traffic.trainClearance }) // (Q332: fast, so looked for as far as it goes in the look-ahead, and given room)
   const openHere = isOpen(ctx.seed, s.x, s.z, s.va, s.vb, SLACK)
+  const clearOfPiers = toTarget > PIER_CLEAR && !s.near.some((c) => c.kind === 'dock') // (Q534: out in the open, away from any pier and not yet coming in to moor)
   let best = -Infinity, bestK = 0, bestHit = Infinity
   for (let k = -4; k <= 4; k++) {
     const h = desired + k * STEP, [fx, fz] = forward(h)
@@ -317,6 +320,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
       if (!blocked && ((openHere && !isOpen(ctx.seed, px, pz, s.va, s.vb, SLACK)) || !isOpen(ctx.seed, px, pz, s.va, s.vb, HARD_SLACK))) blocked = true
       if (blocked) { pen += 1.2 - 0.2 * i; hit = Math.min(hit, ts) }
     }
+    if (k === 0 && pen === 0 && clearOfPiers) { bestK = 0; bestHit = Infinity; break } // (Q534, as Q533 for traders: the way to the guide point is clear: take it. Otherwise, once anything deflected a skiff one STEP to starboard, the starboard bias (0.05) plus the keep-your-side bonus (0.15) held it there (1.16 against 1.0 for straight): about 7 % of skiffs under way sailed one STEP off their line. Only away from piers: near them the starboard bias keeps skiffs off the pier ends, and without it they grazed them in the CI soak, 488e234)
     const score = Math.cos(k * STEP) - 2 * pen + (k === s.turnK ? 0.15 : 0) - (k * s.turnK < 0 ? 0.4 : 0) + (k < 0 ? 0.05 : 0)
     if (score > best) { best = score; bestK = k; bestHit = hit }
   }

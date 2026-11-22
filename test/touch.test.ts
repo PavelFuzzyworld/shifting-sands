@@ -559,6 +559,11 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
       for (const c of cs) { expect(c.text).not.toBe(''); expect(c.x).toBeGreaterThan(0); expect(c.x).toBeLessThan(w); expect(c.y).toBeGreaterThan(0); expect(c.y).toBeLessThan(h) }
     }
   })
+  it('the Aim label shows only while the AIM button does (2026-11-21)', () => {
+    const l = touchLayout(800, 330, NONE, 1)
+    expect(touchCallouts(l, true, undefined, true).some((c) => c.target === 'aim')).toBe(true)
+    expect(touchCallouts(l, true, undefined, false).some((c) => c.target === 'aim')).toBe(false)
+  })
   it('no stage 2 row is marked planned', () => {
     for (const c of TOUCH_CONTROLS) if (!/stage 3/.test(c.gesture)) expect(c.works, c.action).toBe(true)
   })

@@ -73,6 +73,6 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (help) { // the "?" help: the steer area outlined, a label next to every widget and gesture
     const z = l.steerZone
     drawRect(vec2(z.x + z.w / 2, z.y + z.h / 2), vec2(z.w, z.h), new Color(1, 1, 1, 0.06), 0, false, true)
-    for (const c of touchCallouts(l, st.minimapOn, st.avoid)) drawTextScreen(c.text, vec2(c.x, c.y), c.size, new Color(1, 1, 1, 0.95), 3 * k, BLACK, c.align)
+    for (const c of touchCallouts(l, st.minimapOn, st.avoid, !!st.aimOn)) drawTextScreen(c.text, vec2(c.x, c.y), c.size, new Color(1, 1, 1, 0.95), 3 * k, BLACK, c.align)
   }
 }

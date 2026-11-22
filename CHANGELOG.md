@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.0 (2026-11-21)
+
+- Skiffs out in the open keep to their line instead of sailing a little to the right of it (Q534); near piers they steer as before (straight everywhere made them graze the piers, so that first try was undone).
+- Phone view (Pavel 2026-11-21): the "?" help's **Aim** label shows only while the Aim button is on screen (a pirate in reach), and a new Almanac entry says just "New in the Almanac: Big cats" (the Book button is right there).
 - Almanac pictures re-staged (Pavel 2026-11-21): the finds show the chest big and close with no ship, the sand fish show fish in the air, the skiffs show a fishing boat, the pirate line shows five ships abreast, the liner is close; the dust storm picture shows the ship in the dust (the wall seen from outside is only a faint haze, it does not read in a picture). The bake runs up to four headless browsers at once (`ALMANAC_JOBS`): the full bake takes about 2 minutes instead of 4 min 20 s.
 - The desktop menus fit short windows (Q579): below 720 px high the Logbook, the village dial, the Ships list and the train menu shrink (down to 75 % for the Logbook, which then lists fewer rows per page, 60 % for the others) instead of running off the bottom at 852x393; 1280x720 looks as before.
 - Simpler phone view (Pavel 2026-11-21: "incredibly cluttered"): the "?" help labels are off until you press "?" (and off once for everyone, whatever the old setting said); Pause is the top-right corner button (Map, Book, "?" to its left) and the minimap has the top left to itself; the Lamp (ship lanterns: pause menu, Display tab) and Cam buttons are gone from the touch screen; the minimap no longer writes its range or the seed (only the E / N position).

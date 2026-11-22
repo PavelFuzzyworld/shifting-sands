@@ -184,6 +184,7 @@ describe('the notice (Q547)', () => {
   })
   it('the notice text names the entry and the button', () => {
     expect(almanacText('notice', { title: 'Big cats', button: 'Q' })).toBe('Almanac: new entry: Big cats. Open with Q')
+    expect(almanacText('noticeTouch', { title: 'Big cats' })).toBe('New in the Almanac: Big cats') // (touch: the short one)
   })
 })
 

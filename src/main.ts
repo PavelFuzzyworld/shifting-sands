@@ -1497,7 +1497,7 @@ function stepAlmanacNotice(): void {
   const id = almanacPending.filter((x) => almanac.unread.includes(x)).pop() // (the newest still unread: one opened from the list already needs no notice, and must not swallow the others)
   almanacPending = []
   if (!id) return
-  const text = almanacText('notice', { title: ALMANAC_TEXT[id].title, button: sailTipsButtonsNow().logbook.replace(/^The /, 'the ') }) // (touch's 'The Book button' starts a sentence in the tips; here it is mid-sentence)
+  const text = touchWidgets() ? almanacText('noticeTouch', { title: ALMANAC_TEXT[id].title }) : almanacText('notice', { title: ALMANAC_TEXT[id].title, button: sailTipsButtonsNow().logbook }) // (touch has its own short notice, 2026-11-21: the Book button is on screen)
   notify(text, 7)
   const m = msgs.list.find((x) => x.text === text.trim()) // (pushMessage merges the same text: the message is found by its text, not by the counter)
   almanacNotice = m ? { id, msg: m.id } : undefined

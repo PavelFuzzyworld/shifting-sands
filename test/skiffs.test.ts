@@ -190,3 +190,15 @@ describe('skiffs', () => {
   })
 })
 
+
+describe('Q534: skiffs keep to their line out in the open', () => {
+  it('a skiff away from piers whose way is clear takes the straight heading: under way there, hardly ever exactly one STEP to starboard', () => {
+    let moving = 0, oneStarboard = 0
+    for (const seed of SEEDS) {
+      const ctx = ctxFor(seed), st = fillSkiffs(seed, ctx)
+      run(st, ctx, 30, (i) => { if (i % 30 === 0) for (const s of st.skiffs) if (s.speed > 0.5 && !s.near.some((c) => c.kind === 'dock') && Math.hypot(s.target.x - s.x, s.target.z - s.z) > 40) { moving++; if (s.turnK === -1) oneStarboard++ } })
+    }
+    expect(moving).toBeGreaterThan(200) // (enough open-water samples to mean something)
+    expect(oneStarboard / moving).toBeLessThan(0.04)
+  })
+})
