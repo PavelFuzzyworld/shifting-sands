@@ -34,7 +34,7 @@ const DEBUG_LOCAL = !!import.meta.env?.DEV
 export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: DEBUG_LOCAL ? 'Tap: show / hide this panel; hold: debug mode' : 'Tap: show / hide this panel', works: true },
-  { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: debug info' : 'World map (also the touchpad press)', works: true },
+  { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: debug info; with L2 + R2 squeezed: send a picture to Claude' : 'World map (also the touchpad press)', works: true }, // (Q609: the send is local runs only, on every screen)
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)', works: true },
   { slot: 'lstick', label: 'Steer', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
@@ -283,6 +283,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: [], label: 'Look around', works: false },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
   { glyphs: [], label: 'Spyglass, horn / flare (planned)', works: false },
+  ...(DEBUG_LOCAL ? [{ glyphs: [], label: 'F8: send a picture + the game state to Claude, with a note (local runs, every screen)', works: true }] : []), // (Q609)
 ]
 
 /** Debug mode (the ` key held): none of these work without it. */

@@ -1,5 +1,6 @@
 // S0 spike (PLAN §2): chunked LittleJS 3D terrain, a Kenney ship, third-person camera,
 // bloom, DualSense stick + rumble. Replaced piece by piece by the real renderer in M1.
+import './dev/claudeRestore.ts' // (Q609, local runs: ?restore=<stem> puts a "send to Claude" drop's saves back; FIRST, before any module reads a save)
 import {
   Color, EngineObject3D, drawCircle, drawLine, drawPoly, drawRect, mainCanvasSize, HeightMap, Render3DPlugin, ThirdPersonCamera3D, averageFPS, drawTextScreen, engineInit,
   gamepadConnected, gamepadIsDown, gamepadStick, gamepadWasPressed, hsl, keyDirection, keyIsDown, keyWasPressed, mouseDeltaScreen, mouseIsDown, mousePosScreen, mouseWasPressed, mouseWheel,
@@ -243,6 +244,8 @@ import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown
 import { installTouchDom, type TouchDom } from './input/touchDom.ts'
 import { drawTouchOverlay } from './ui/touchOverlay.ts'
 import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
+import { installClaudeShot, requestClaudeShot } from './dev/claudeDev.ts'
+import { consumeSendPress, padSend } from './dev/claudeShot.ts' // (Q609, local runs: F8, or a pad's L2 + R2 squeezed then Share: the picture + the state to screenshots/inbox/)
 import { updateReady } from './dev/updateNotice.ts' // (dev server only: a "New version ready" banner instead of automatic reloads; Q495: the pause menu's Reload row only while it is true)
 
 /** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
@@ -3428,6 +3431,11 @@ async function gameInit(): Promise<void> {
   applyRenderCaps() // shadows, map size and range, canvas pixel ratio under the quality caps (at level 0 exactly TUNING's values)
   setupPostFx() // ambient occlusion + the bloom (one post pass)
   installProbeEnd(perfFrame) // frame end mark: after the post pass plugin
+  if (DEBUG_OK) installClaudeShot({ // Q609 (local runs): the end-of-frame picture taker, made last so it sees the post pass and the HUD
+    game: () => ({ seed: SEED, scene: SCENE?.name, vessel: playerVessel, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dayTime, mode: claudeMode,
+      screens: { title: titleUp, paused: pause.paused, map: pause.map, logbook: questsOpen, fight: !!fight, show: !!fight?.show, aim: !!fight?.aim, menu: anyMenu(), talk: talkUp(), dock: dock.phase, train: trainDock.phase } }),
+    say: (t) => notify(t, 3),
+  })
 
   const base = import.meta.env.BASE_URL
   loadingStep('ship')
@@ -4071,6 +4079,7 @@ function readControls(): Frame {
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
   return { title: titleUp, mapOpen: pause.map, report: perfPanel?.isOpen() ?? false, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), held, pressed, throttle: m.throttle, brake: m.brake }
 }
+let claudeMode = 'play' // Q609: the last tick's control mode (for a "send to Claude" drop's state)
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let musicHoldT = 0, musicHoldFired = false // D-pad right: how long held, and whether the hold already turned the music off
 let l1Raw = false, l1T = 0, l1Used = false, padOverlay = false // L1: held now (raw), how long, another button pressed during it, the tap-toggled controller overlay
@@ -4092,7 +4101,14 @@ function gameUpdateBody(): void {
   if (pendingFight && !fight && battleView && !titleUp && !SCENE) resumeFight() // (Q376 slice 2: a fight saved before a reload starts again where it was)
   if (padsActive(navigator.getGamepads?.() ?? [])) noteActive(afk, performance.now() / 1000)
   if (!SCENE && !titleUp && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
-  const act = decide(readControls())
+  const frame = readControls()
+  if (DEBUG_OK) { // Q609 (local runs): "send to Claude": F8 (then a note box), or a pad: both triggers squeezed + Share / View / Minus pressed (that Share press then does nothing else: no map, no debug info)
+    const gp = navigator.getGamepads?.()[gamepadPrimary]
+    if (keyWasPressed('F8')) requestClaudeShot(true)
+    else if (gp && padSend(gp.buttons[PAD_BUTTON.l2]?.value ?? 0, gp.buttons[PAD_BUTTON.r2]?.value ?? 0, gamepadWasPressed(PAD_BUTTON.share))) { requestClaudeShot(false); consumeSendPress(pressed as Set<string>) } // (`pressed` is the set this tick's frame reads)
+  }
+  const act = decide(frame)
+  claudeMode = act.mode
   if (act.mode === 'title') stepTitleMenu(act)
   if (act.togglePirates) { piratePeace = !piratePeace; try { if (piratePeace) localStorage.setItem(PEACE_KEY, '1'); else localStorage.removeItem(PEACE_KEY) } catch { /* blocked storage: this session only */ } notify(piratePeace ? 'Pirates leave you alone (debug)' : 'Pirates hunt again (debug)', 2) } // L1 + Options / ` + O (Q441)
   debugHold = act.mode === 'debug' && l1T > TUNING.input.l1Tap

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dev server: "send to Claude" (Q609, Pavel 2026-11-22; local runs only): F8 (with a one-line note) or a pad's L2 + R2 squeezed then Share saves the game picture and the game state to screenshots/inbox/, and `?restore=<name>` reopens that exact situation; see docs/develop.md.
+
 ## 0.6.0 (2026-11-22)
 
 - The controls picture is inside the pause menu (Q606; Pavel, 2026-11-22: "the control diagram can't be seen behind the menu"): on the Controls tab the panel is taller and the controller drawing (or the key list) sits under the settings, straight on the panel's brown; callouts wrap onto several lines instead of the panel getting wider, and the drawing moves toward the side with less text.
