@@ -147,9 +147,10 @@ describe('the controls diagram inside the desktop panel (Q606)', () => {
       expect(box.y + box.h).toBeLessThanOrEqual(p.y + p.h)
       expect(box.h).toBeGreaterThan(4 * l.rowH) // room for a drawing
       expect(l.s).toBeCloseTo(menuLayout(w, h, false, 1).s)
+      expect(p.w).toBeCloseTo(menuPanel(menuLayout(w, h, false, 1), w, false).w) // (as wide as the other tabs: Pavel wanted multi-line callouts, not a wider panel)
     }
   })
-  it('the other tabs are unchanged (not wide, no diagram room)', () => {
+  it('the other tabs are unchanged (no diagram room)', () => {
     for (let t = 0; t < MENU_TABS.length; t++) if (t !== CONTROLS_I) expect(layoutTail(menuItems(false, false, t))).toBeGreaterThanOrEqual(0)
   })
 })

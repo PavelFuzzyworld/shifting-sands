@@ -4792,13 +4792,14 @@ function gameRenderPostBody(): void {
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   if (pause.paused && !pause.map && !touchWidgets() && menu.tab === CONTROLS_TAB && !perfPanel?.isOpen()) { // Q606: the Controls tab's diagram inside the panel, under its rows (it used to lie behind the panel at the bottom of the screen)
     const items = pauseItems(false), l = menuLay(false)
-    drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', false, undefined, DEBUG_OK, menuSpareRect(l, W, items.length))
+    const box = menuSpareRect(l, W, items.length)
+    if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', false, undefined, DEBUG_OK, box) // (a window too short for the room: no picture)
   }
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused && !cine && !fight?.aim && !(docked && touchWidgets()) && !(pause.paused && !pause.map && !touchWidgets() && menu.tab === CONTROLS_TAB)) { drawSpeed(); drawClock() } // (Q606: the Controls tab's panel covers the corners where they sit)
+  if (!pause.map && !touchPaused && !cine && !fight?.aim && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,

@@ -41,12 +41,40 @@ function place(l: PadLayout, slot: PadSlot): { x: number; y: number; size: numbe
   }
 }
 
-/** Q606: `text` split at the space nearest its middle (two lines), or null when it has no space. */
-function splitHalf(text: string): [string, string] | null {
-  let best = -1
-  for (let i = 0; i < text.length; i++) if (text[i] === ' ' && (best < 0 || Math.abs(i - text.length / 2) < Math.abs(best - text.length / 2))) best = i
-  return best < 0 ? null : [text.slice(0, best), text.slice(best + 1)]
+/** Q606: `text` broken into lines at spaces so each is at most `room` px wide at `size` (a word longer than `room` keeps its own line). */
+function wrapWords(text: string, size: number, room: number): string[] {
+  mainContext.font = `${size}px ${fontDefault}`
+  const out: string[] = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    const t = line ? `${line} ${word}` : word
+    if (line && mainContext.measureText(t).width > room) { out.push(line); line = word } else line = t
+  }
+  if (line) out.push(line)
+  return out
 }
+
+/** Q606 (Pavel 2026-11-22: "make some of the callouts multi-line instead of making the whole panel wider"): one side's callouts inside the menu's box. Each label wraps to as many lines as it needs in the room beside the drawing; the text size is the largest (from `fs` down to 10 px) at which the whole column fits the box's height, and each callout gets the height of its own lines. */
+function boxCallouts(list: { c: { slot: PadSlot; label: string; works: boolean }; x: number; y: number }[], side: boolean, family: PadFamily, box: PanelBox, left: number, artW: number, labelH: number, fs: number, edgeL: number, edgeR: number): void {
+  const tx = side ? left - 10 : left + artW + 10, top = box.y + labelH + 10, span = box.h - labelH - 18
+  const items = list.map((r) => { const id = padGlyphId(family, r.c.slot), hasGlyph = glyphTexture(id) >= 0; return { r, id, hasGlyph, text: `${hasGlyph ? '' : `${padButtonName(r.c.slot, family)}: `}${r.c.label}${r.c.works ? '' : ' (soon)'}` } })
+  let f = fs, laid: { lines: string[]; h: number }[] = []
+  for (; ; f -= 1) {
+    const gs = f * 1.5, edge = 6 + gs + 5, room = (side ? tx - edgeL : edgeR - tx) - edge
+    laid = items.map((it) => { const lines = wrapWords(it.text, f, room); return { lines, h: Math.max(gs, lines.length * f * 1.12) + f * 0.35 } })
+    if (f <= 10 || laid.reduce((a, b) => a + b.h, 0) <= span) break
+  }
+  const gs = f * 1.5, edge = 6 + gs + 5, total = laid.reduce((a, b) => a + b.h, 0)
+  let y = top + Math.max(0, (span - total) / 2)
+  items.forEach((it, i) => {
+    const a = it.r.c.works ? 1 : 0.4, h = laid[i]!.h, ty = y + h / 2, lines = laid[i]!.lines
+    y += h
+    drawLine(vec2(it.r.x, it.r.y), vec2(tx, ty), 2, new Color(1, 1, 1, 0.4 * a), vec2(), 0, false, true)
+    if (it.hasGlyph) glyph(it.id, tx + (side ? -(6 + gs / 2) : 6 + gs / 2), ty, gs, a)
+    lines.forEach((t, k) => drawTextScreen(t, vec2(tx + (side ? -edge : edge), ty + (k - (lines.length - 1) / 2) * f * 1.12), f, new Color(1, 1, 1, a), 3, BLACK, side ? 'right' : 'left'))
+  })
+}
+
 
 /** The size (at most `fs`, at least 11) at which `text` in the default font fits `room` px. */
 function fitLabel(text: string, fs: number, room: number): number {
@@ -61,28 +89,32 @@ export type PanelBox = { x: number; y: number; w: number; h: number }
 function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle' | 'talk', label = true, box?: PanelBox): void {
   const l = PAD_LAYOUTS[family]
   const margin = 190 // keeps clear of the wind compass (left) and the speed readout (right)
-  const labelH = box && label && !report ? Math.max(18, Math.min(30, box.h * 0.09)) : 0 // (in a box the 'Regular / Debug controls' heading takes the top strip)
-  const side = box ? Math.min(380, box.w * 0.3) : 225 // (the room each side of the drawing for the labels)
+  const labelH = box && label && !report ? Math.max(18, Math.min(44, box.h * 0.09)) : 0 // (in a box the 'Regular / Debug controls' heading takes the top strip)
+  const controls = debug ? PAD_DEBUG_CONTROLS : report ? PAD_REPORT_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : dock === 'talk' ? PAD_TALK_CONTROLS : dock === 'quests' ? PAD_QUESTS_CONTROLS : dock === 'battle' ? PAD_BATTLE_CONTROLS : PAD_CONTROLS
+  const side = box ? box.w * 0.37 : 225 // (the room each side of the drawing for the labels)
+  // In a box the drawing moves toward the side with less text, so the wordier column gets the wider room (Q606)
+  const chars = (left: boolean) => controls.filter((c) => (place(l, c.slot).x < 500) === left).reduce((a, c) => a + c.label.length + 6, 0)
+  const leftShare = box ? Math.max(0.3, Math.min(0.7, chars(true) / Math.max(1, chars(true) + chars(false)))) : 0.5
   const above = box ? Math.max(0, ...(['l1', 'r1', 'l2', 'r2'] as const).map((k) => { const p = place(l, k); return p.size / 2 - p.y })) : 0 // (in a box: how far the shoulder-button markers reach above the drawing, layout units; room is kept so they clear the heading)
   const u = box ? Math.max(0.12, Math.min((box.h - labelH - 24) / (l.height + above + 30), (box.w - 2 * side) / 1000)) : Math.max(0.22, Math.min((0.4 * H) / (l.height + 60), (W - 2 * margin - 2 * 200) / 1000))
-  const artW = 1000 * u, artH = l.height * u, cx = box ? box.x + box.w / 2 : W / 2
+  const artW = 1000 * u, artH = l.height * u, cx = box ? box.x + (box.w - artW) * leftShare + artW / 2 : W / 2
   const left = cx - artW / 2, top = box ? box.y + labelH + 12 + above * u + (box.h - labelH - 24 - artH - above * u) / 2 : H - 16 - artH
   const edgeL = box ? box.x + 8 : 12, edgeR = box ? box.x + box.w - 8 : W - 12 // (where a label must stop)
-  // A dark backdrop so the white line drawing and the labels read on pale sand (in a box: the whole box, on the panel).
-  if (box) drawRect(vec2(cx, box.y + box.h / 2), vec2(box.w, box.h), new Color(0.04, 0.05, 0.09, 0.55), 0, false, true)
-  else drawRect(vec2(W / 2, top + artH / 2 - 14), vec2(artW + 2 * 225, artH + 90 * u + 28), new Color(0.04, 0.05, 0.09, 0.4), 0, false, true)
+  // A dark backdrop so the white line drawing and the labels read on pale sand (in the menu's box none: the panel's brown is backdrop enough, Pavel 2026-11-22).
+  if (!box) drawRect(vec2(W / 2, top + artH / 2 - 14), vec2(artW + 2 * 225, artH + 90 * u + 28), new Color(0.04, 0.05, 0.09, 0.4), 0, false, true)
   const art = glyphTexture(`art:${family}`)
   if (art >= 0) drawTile(vec2(left + artW / 2, top + artH / 2), vec2(artW, artH), tile(0, textureInfos[art]!.size, art), new Color(1, 1, 1, 0.95), 0, false, undefined, false, true)
   const px = (x: number) => left + x * u, py = (y: number) => top + y * u
-  const rows = (debug ? PAD_DEBUG_CONTROLS : report ? PAD_REPORT_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : dock === 'talk' ? PAD_TALK_CONTROLS : dock === 'quests' ? PAD_QUESTS_CONTROLS : dock === 'battle' ? PAD_BATTLE_CONTROLS : PAD_CONTROLS).map((c) => {
+  const rows = controls.map((c) => {
     const p = place(l, c.slot)
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
   const fs = box ? Math.max(11, Math.min(26, box.h / 16)) : Math.max(14, Math.min(20, 52 * u))
-  if (!report && label) bigLabel(debug ? PANEL_LABEL.debugPad.replace('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, cx, box ? box.y + 6 + labelH / 2 : top - 40 * Math.max(0.6, u * 3), box ? labelH : Math.max(24, Math.min(40, 80 * u)), debug)
+  if (!report && label) bigLabel(debug ? PANEL_LABEL.debugPad.replace('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, box ? box.x + box.w / 2 : cx, box ? box.y + 6 + labelH / 2 : top - 40 * Math.max(0.6, u * 3), box ? labelH : Math.max(24, Math.min(40, 80 * u)), debug)
   for (const side of [true, false]) {
     const list = rows.filter((r) => r.left === side).sort((a, b) => a.y - b.y || (side ? a.x - b.x : b.x - a.x))
-    const span = box ? Math.max(artH, box.h - labelH - 20 - fs) : artH + 30 * u, step = Math.min(fs * 1.7, span / Math.max(1, list.length - 1)), first = (box ? box.y + labelH + 10 + (box.h - labelH - 20) / 2 : top + artH / 2) - ((list.length - 1) * step) / 2
+    if (box) { boxCallouts(list, side, family, box, left, artW, labelH, fs, edgeL, edgeR); continue }
+    const span = artH + 30 * u, step = Math.min(fs * 1.7, span / Math.max(1, list.length - 1)), first = top + artH / 2 - ((list.length - 1) * step) / 2
     list.forEach((r, i) => {
       const a = r.c.works ? 1 : 0.4
       const ty = first + i * step, tx = side ? left - 14 : left + artW + 14
@@ -91,9 +123,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
       const id = padGlyphId(family, r.c.slot), hasGlyph = glyphTexture(id) >= 0, gs = hasGlyph ? fs * 1.6 : 0, edge = 6 + (hasGlyph ? gs + 5 : 0)
       const text = `${hasGlyph ? '' : `${padButtonName(r.c.slot, family)}: `}${r.c.label}${r.c.works ? '' : ' (soon)'}`, room = (side ? tx - edgeL : edgeR - tx) - edge // (each label shrinks to fit between the glyph and the screen edge, never under 11 px)
       if (hasGlyph) glyph(id, tx + (side ? -(6 + gs / 2) : 6 + gs / 2), ty, gs, a)
-      const one = fitLabel(text, fs, room), half = box && one < fs * 0.8 ? splitHalf(text) : null, cutSize = half ? Math.max(10, Math.min(fitLabel(half[0], fs, room), fitLabel(half[1], fs, room), step / 2.2)) : 0, cut = half && cutSize > one ? half : null // (two lines only when that is bigger) // Q606: in the menu's box a long label goes on two lines rather than shrinking to a crumb
-      if (cut) { const size = cutSize; cut.forEach((t, k) => drawTextScreen(t, vec2(tx + (side ? -edge : edge), ty + (k - 0.5) * size * 1.05), size, new Color(1, 1, 1, a), 3, BLACK, side ? 'right' : 'left')) }
-      else drawTextScreen(text, vec2(tx + (side ? -edge : edge), ty), one, new Color(1, 1, 1, a), 3, BLACK, side ? 'right' : 'left')
+      drawTextScreen(text, vec2(tx + (side ? -edge : edge), ty), fitLabel(text, fs, room), new Color(1, 1, 1, a), 3, BLACK, side ? 'right' : 'left')
     })
   }
   for (const r of rows) {
@@ -130,20 +160,20 @@ function drawKeys(W: number, H: number, debug: boolean, label = true, box?: Pane
   })
 }
 
-/** Q606: the key list inside the pause menu's box: two columns across the box, rows as tall as the box allows, each label fitted to its column (two lines when long). */
+/** Q606: the key list inside the pause menu's box: two columns across the box, rows as tall as the box allows, one text size for the whole list, each label wrapped onto as many lines as its row holds. */
 function drawKeysInBox(list: typeof KEY_CONTROLS, per: number, debug: boolean, label: boolean, box: PanelBox): void {
   const cx = box.x + box.w / 2, head = label ? Math.max(20, Math.min(34, box.h / 11)) : 0
-  const step = (box.h - 12 - (label ? head + 6 : 0)) / per, fs = Math.max(10, Math.min(24, step * 0.62)), gs = Math.min(40, step * 0.92)
+  const step = (box.h - 12 - (label ? head + 6 : 0)) / per, gs = Math.min(30, step * 0.75)
   const colW = (box.w - 24) / 2, top = box.y + 6 + (label ? head + 6 : 0)
-  drawRect(vec2(cx, box.y + box.h / 2), vec2(box.w, box.h), new Color(0.03, 0.04, 0.07, 0.55), 0, false, true)
   if (label) bigLabel(debug ? PANEL_LABEL.debugKeys : PANEL_LABEL.regular, cx, box.y + 6 + head / 2, head, debug)
-  list.forEach((k, i) => {
-    const col = Math.floor(i / per), row = i % per, a = k.works ? 1 : 0.4, y = top + row * step + step / 2, gx = box.x + 12 + col * colW + gs / 2
-    k.glyphs.forEach((g, j) => glyph(g, gx + j * (gs + 2), y, gs, a))
-    const text = k.label + (k.works ? '' : ' (soon)'), tx = gx + 3 * (gs + 2) - gs / 2 + 4, room = box.x + 12 + (col + 1) * colW - 10 - tx
-    const one = fitLabel(text, fs, room), half = one < fs * 0.8 ? splitHalf(text) : null, cutSize = half ? Math.max(9, Math.min(fitLabel(half[0], fs, room), fitLabel(half[1], fs, room), step / 2.2)) : 0, cut = half && cutSize > one ? half : null
-    if (cut) { const size = cutSize; cut.forEach((t, j) => drawTextScreen(t, vec2(tx, y + (j - 0.5) * size * 1.05), size, new Color(1, 1, 1, a), 3, BLACK, 'left')) }
-    else drawTextScreen(text, vec2(tx, y), one, new Color(1, 1, 1, a), 3, BLACK, 'left')
+  const at = list.map((k, i) => { const col = Math.floor(i / per), gx = box.x + 12 + col * colW + gs / 2, tx = gx + 3 * (gs + 2) - gs / 2 + 4; return { k, col, row: i % per, gx, tx, room: box.x + 12 + (col + 1) * colW - 10 - tx, text: k.label + (k.works ? '' : ' (soon)') } })
+  // one text size for the whole list: the largest (24 px down to 9) at which every label fits its row, wrapped onto as many lines as the row holds
+  let f = Math.max(9, Math.min(24, step * 0.6)), wrapped: string[][] = []
+  for (; ; f -= 0.5) { wrapped = at.map((a) => wrapWords(a.text, f, a.room)); if (f <= 9 || wrapped.every((w) => w.length * f * 1.1 <= step * 0.98)) break }
+  at.forEach((a, i) => {
+    const al = a.k.works ? 1 : 0.4, y = top + a.row * step + step / 2, lines = wrapped[i]!
+    a.k.glyphs.forEach((g, j) => glyph(g, a.gx + j * (gs + 2), y, gs, al))
+    lines.forEach((t, j) => drawTextScreen(t, vec2(a.tx, y + (j - (lines.length - 1) / 2) * f * 1.1), f, new Color(1, 1, 1, al), 3, BLACK, 'left'))
   })
 }
 
