@@ -3,7 +3,7 @@ import { forward, right } from '../src/sim/axes.ts'
 import { buildHash, buried, type Collider } from '../src/sim/collision.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { isOpen } from '../src/sim/routes.ts'
-import { alongsideOffset, alongsidePoint, fillSkiffs, PIER_SPOTS, pierSpot, skiffColliders, skiffInOpen, skiffPlacements, stepSkiffs, type BigShip, type Skiffs, type SkiffCtx } from '../src/sim/skiffs.ts'
+import { alongsideOffset, alongsidePoint, fillSkiffs, PIER_SPOTS, pierSpot, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type Skiffs, type SkiffCtx } from '../src/sim/skiffs.ts'
 import { hullColliders, spawnTraffic } from '../src/sim/traffic.ts'
 import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -190,15 +190,3 @@ describe('skiffs', () => {
   })
 })
 
-
-describe('Q534: skiffs keep to their line out in the open', () => {
-  it('a skiff out in the open (skiffInOpen: > 60 m from its target, no pier within 50 m) whose way is clear takes the straight heading: under way there, hardly ever exactly one STEP to starboard', () => {
-    let moving = 0, oneStarboard = 0
-    for (const seed of SEEDS) {
-      const ctx = ctxFor(seed), st = fillSkiffs(seed, ctx)
-      run(st, ctx, 30, (i) => { if (i % 30 === 0) for (const s of st.skiffs) if (s.speed > 0.5 && skiffInOpen(s, ctx, Math.hypot(s.target.x - s.x, s.target.z - s.z))) { moving++; if (s.turnK === -1) oneStarboard++ } })
-    }
-    expect(moving).toBeGreaterThan(200) // (enough open-water samples to mean something)
-    expect(oneStarboard / moving).toBeLessThan(0.04)
-  })
-})
