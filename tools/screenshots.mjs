@@ -565,7 +565,7 @@ if (names.includes('pause-tabs')) { // Q362: every tab of the pause menu, deskto
       await page.evaluate((i) => { window.__spike.setTab(i); window.__spike.setPanel('regular'); window.__spike.setPage(0) }, t)
       await page.waitForTimeout(350)
       await page.screenshot({ path: shotPath(`screenshots/pause-tabs-${label}-${name}.png`) })
-      if (name === 'about' && (label === 'pad-1280x720' || label.startsWith('touch-800') || label.startsWith('touch-667') || label.startsWith('short'))) for (const pg of [1, 2, 3]) {
+      if (name === 'about' && (label === 'pad-1280x720' || label.startsWith('touch-800') || label.startsWith('touch-667') || label.startsWith('short'))) for (const pg of [1, 2, 3, 4, 5]) { // (every page after the first; Q596 added the third music page)
         await page.evaluate((i) => window.__spike.setPage(i), pg)
         await page.waitForTimeout(250)
         await page.screenshot({ path: shotPath(`screenshots/pause-tabs-${label}-${name}-p${pg + 1}.png`) })

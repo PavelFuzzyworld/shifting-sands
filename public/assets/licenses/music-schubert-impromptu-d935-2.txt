@@ -1,0 +1,16 @@
+Music: public/assets/music/schubert-impromptu-d935-2.ogg and .m4a (Shifting Sands, Q596)
+
+Composition: Franz Schubert (1797-1828), Impromptu in A-flat major, D 935 No. 2 (Op. 142 No. 2), solo piano. Public domain (the composer died in 1828).
+
+Score: Mutopia Project, "Impromptu in As-dur", Mutopia-2007/12/29-1195
+(https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1195), typeset in LilyPond by Ph. Raynaud from Breitkopf & Hartel, 1888,
+"Public Domain". Kept in the repo as
+tools/music/scores/mutopia-1195-schubert-impromptu-d935-2.ly and the MIDI made from it, mutopia-1195-schubert-impromptu-d935-2.mid.
+Rendered from that MIDI as it is (its tempo, dynamics and repeats as the typesetter wrote them for MIDI; no pedal added).
+
+Sound: FreePats "Upright Piano KW" soundfont, SF2 version 2022-02-21
+(https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), CC0 1.0 (public domain dedication):
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Rendering: tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed;
+one fixed gain to a -2 dB peak).

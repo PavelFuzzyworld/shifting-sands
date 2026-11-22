@@ -19,7 +19,7 @@ export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'allSound' | 'musicOn' |
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
 export const MENU_TABS: readonly MenuTab[] = ['game', 'sound', 'controls', 'display', 'about']
 /** The About tab (Pavel, 2026-11-16: "should we add an 'about' frame and just list all the info there?"): a Page row (arrows turn the pages of src/content/about.ts ABOUT_PAGES, `ABOUT_PAGE_COUNT` of them, pinned by a test) and a Source code row (opens the link), with the page's text drawn under them in ABOUT_TEXT_SLOTS more row heights. D-pad up / down move between the two rows, left / right (or Cross) turn the page. Chosen over scrolling because every device can turn a page (arrows), but a touch screen has no drag in the menu. */
-export const ABOUT_PAGE_COUNT = 5 // (Q574: the music credit is two pages)
+export const ABOUT_PAGE_COUNT = 6 // (Q574: the music credit is two pages; Q596: three)
 export const ABOUT_TEXT_SLOTS = 3 // (Q574: 4 before the What's new row: three rows + 3 slots keep the longest tab at 6 rows, so the phone menu stays one column)
 /** The About tab's rows (Page, What's new, Source code): the page text goes under (or beside) the last of them. */
 export const ABOUT_ROWS = 3

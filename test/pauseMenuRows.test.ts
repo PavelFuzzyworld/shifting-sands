@@ -77,7 +77,7 @@ describe('layoutRow (Q296 phase 6)', () => {
       }
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 0, 'playstation')).toBe('PlayStation')
-    expect(menuValue('aboutPage', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 3)).toBe('4 / 5')
+    expect(menuValue('aboutPage', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 3)).toBe('4 / 6') // (Q596: a third music credits page)
     expect(Object.keys(COMPACT_LABEL)).toHaveLength(27) // (Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
   })
 })

@@ -11,7 +11,8 @@ Fame: ⭐ obscure, ⭐⭐ known to music lovers, ⭐⭐⭐ widely known. "Charac
 File names in `scores/`: `mutopia-<Mutopia id, 4 digits>-<composer>-<piece>.ly` / `.mid` (the MuseScore Reverie: `musescore-<score id>-debussy-reverie.mxl`).
 Mutopia's original names (as downloaded): 0052 `bwv997-03sarabande`, 0295 `pathetique-2`, 1057 `Gondellied`, 1193 `SchubertF-D899-3-Impromptu`,
 1510 `LVB_Sonate_31no2_2`, 1535 `bach_siciliano_bmv_1031`, 1536 `faure_dolly_berceuse`, 1679 `Lieder-ohne-Worte-Venetianisches-Gondellied-Op19-No6`,
-2103 `lagrima-duo`; Reverie was `reverie.mxl`.
+2103 `lagrima-duo`, 0314 `romanze-op28-2` (`.mid` + `-lys.zip`), 0482 `solace` (`.mid` + `-lys.zip`), 0942 `TheDyingSwan`, 0956 `LVB_Sonate_79_2`,
+1195 `SchubertF-D935-2-Impromptu`; Reverie was `reverie.mxl`.
 
 ## 1. In the game
 
@@ -23,6 +24,11 @@ Mutopia's original names (as downloaded): 0052 `bwv997-03sarabande`, 0295 `pathe
 | `schubert-impromptu-d899-3` | Schubert – Impromptu in G-flat, D 899 No. 3 (Op. 90 No. 3) | Piano | 1193 | Public Domain | `scores/mutopia-1193-schubert-impromptu-d899-3.ly` / `.mid` |
 | `mendelssohn-gondellied-op19-6` | Mendelssohn – Venetianisches Gondellied, Songs Without Words Op. 19 No. 6 | Piano | 1679 | **CC BY 3.0** (credit: score by Ryan Prince, Mutopia Project; in About + README) | `scores/mutopia-1679-mendelssohn-gondellied-op19-6.ly` / `.mid` |
 | `beethoven-pathetique-adagio` | Beethoven – "Pathétique" Sonata No. 8, Op. 13, 2nd mvt (Adagio cantabile) | Piano | 295 | Public Domain | `scores/mutopia-0295-beethoven-pathetique-adagio.ly` / `.mid` |
+| `schumann-romanze-op28-2` | Schumann – Romanze, Op. 28 No. 2 | Piano | 314 | Public Domain | `scores/mutopia-0314-schumann-romanze-op28-2/` (.ly files) / `.mid`; rendered from `-unfolded.mid` (repeats played) |
+| `joplin-solace` | Joplin – Solace (A Mexican Serenade) | Piano | 482 | Public Domain | `scores/mutopia-0482-joplin-solace/` (.ly files) / `.mid` |
+| `beethoven-sonata25-andante` | Beethoven – Piano Sonata No. 25, Op. 79, 2nd mvt (Andante) | Piano | 956 | Public Domain | `scores/mutopia-0956-beethoven-sonata25-andante.ly` / `.mid` |
+| `gottschalk-dying-swan` | Gottschalk – The Dying Swan, Op. 100 | Piano | 942 | Public Domain | `scores/mutopia-0942-gottschalk-dying-swan.ly` / `.mid` |
+| `schubert-impromptu-d935-2` | Schubert – Impromptu in A-flat, D 935 No. 2 | Piano | 1195 | Public Domain | `scores/mutopia-1195-schubert-impromptu-d935-2.ly` / `.mid` |
 
 ## 2. Scores in `scores/`, not rendered yet
 
@@ -56,6 +62,41 @@ Mutopia's original names (as downloaded): 0052 `bwv997-03sarabande`, 0295 `pathe
 | 461 | Bach – Air, BWV 1068 | Trombone quartet (4 parts) | ⭐⭐⭐ | for per-region instrument swaps |
 | 1037 | Brahms – Wiegenlied Op. 49 No. 4 | Voice + piano | ⭐⭐⭐ | lullaby |
 
+### More suggestions (Public Domain, read on Mutopia on 2026-11-22)
+
+Solo piano (renders with the current piano soundfont):
+
+| Mutopia id | Piece | Fame | Character |
+|---|---|---|---|
+| 912 | Beethoven – Piano Sonata No. 19, Op. 49 No. 1, 1st mvt (Andante) | ⭐ | gentle, a little sad |
+| 288 | Beethoven – "Appassionata" Sonata No. 23, 2nd mvt (Andante con moto) | ⭐⭐ | hymn with variations, very calm opening |
+| 357 | Mozart – Piano Sonata in C minor, K. 457, 2nd mvt (Adagio) | ⭐ | lyrical, ornamented |
+| 2034 | Mozart – Fantasia in D minor, K. 397 | ⭐⭐ | mysterious opening, then bright (storms / the rift?) |
+| 1552 | Schubert – Impromptu in A-flat, D 899 No. 4 | ⭐⭐ | flowing, like running water |
+| 1721 | Schubert – Impromptu in B-flat, D 935 No. 3 (Rosamunde variations) | ⭐⭐ | calm theme, then livelier variations |
+| 1023 | Schubert – Moment musical No. 3, D 780 | ⭐⭐ | light and cheerful, short (a village tune) |
+| 794 | Brahms – Waltz, Op. 39 No. 15 | ⭐⭐ | tender, about a minute |
+| 2032 | Tchaikovsky – Morning Prayer, Album for the Young Op. 39 No. 1 | ⭐ | very quiet hymn, short |
+| 2080 | Tchaikovsky – Old French Song, Op. 39 No. 16 | ⭐ | simple, wistful, short |
+| 463 | Joplin – Bethena (A Concert Waltz) | ⭐⭐ | slow, bittersweet waltz |
+| 465 | Joplin – Sun Flower Slow Drag | ⭐ | easy-going |
+| 224 / 218 / 228 / 216 | Burgmüller – Consolation / La Pastorale / Douce Plainte / Le Courant Limpide, Op. 100 | ⭐ | short, simple teaching pieces; gentle |
+| 414 | Rameau – Les Tendres Plaintes | ⭐ | gentle harpsichord rondeau (also fine on piano) |
+| 37 / 38 / 39 | Satie – Gymnopédies Nos. 1–3 | ⭐⭐⭐ (No. 2 ⭐⭐) | slow, floating, very calm |
+| 504 | Schumann – Träumerei, Kinderszenen Op. 15 | ⭐⭐⭐ | dreamy, short |
+
+Need another soundfont (guitar, voice part on an instrument):
+
+| Mutopia id | Piece | Instruments | Fame | Character |
+|---|---|---|---|---|
+| 1082 / 1087 | Matiegka – Andante / Siciliano | Guitar | ⭐ | gentle |
+| 24 | Luis Milán – Pavan No. 2 (1536) | Vihuela / guitar | ⭐ | very old, slow, modal |
+| 636 | Fauré – Sicilienne, Op. 78 | Guitar | ⭐⭐ | rocking, wistful |
+| 1052 | Schubert – Auf dem Wasser zu singen ("To be sung on the water"), D 774 | Voice + piano | ⭐⭐ | rippling water, a boat song |
+| 1589 | Schubert – Fischerweise ("Fisherman's song"), D 881 | Voice + piano | ⭐ | cheerful, simple |
+| 1053 | Schubert – Du bist die Ruh, D 776 | Voice + piano | ⭐⭐ | very slow and still |
+| 648 | Fauré – Les matelots ("The sailors"), Op. 2 No. 2 | Voice + piano | ⭐ | flowing sea song |
+
 ### Creative Commons Attribution (allowed with a credit line)
 
 | Mutopia id | Piece | Instruments | Fame | Character |
@@ -68,5 +109,4 @@ Mutopia's original names (as downloaded): 0052 `bwv997-03sarabande`, 0295 `pathe
 
 Field's Nocturne (2137); Tárrega's Recuerdos de la Alhambra (810) and Capricho Árabe (1951) for guitar; Sor's and Aguado's guitar
 pieces; Schumann's Album for the Young; Satie (Gnossiennes, 2035 / 2130 / 2131); Debussy's Préludes and Deuxième Arabesque; Chopin's
-Nocturnes; Bach's Goldberg Aria (979); the piano "Moonlight" (276); Vivaldi's "Winter" (351). Not on Mutopia at all: Gymnopédies,
-Handel's Largo, Träumerei, Grieg's Morning, Gluck's Dance of the Blessed Spirits, Vivaldi's RV 93 Largo.
+Nocturnes; Bach's Goldberg Aria (979); the piano "Moonlight" (276); Vivaldi's "Winter" (351). Not on Mutopia at all: Handel's Largo, Grieg's Morning, Gluck's Dance of the Blessed Spirits, Vivaldi's RV 93 Largo.

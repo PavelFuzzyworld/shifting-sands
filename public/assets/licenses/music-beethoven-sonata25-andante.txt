@@ -1,0 +1,16 @@
+Music: public/assets/music/beethoven-sonata25-andante.ogg and .m4a (Shifting Sands, Q596)
+
+Composition: Ludwig van Beethoven (1770-1827), Piano Sonata No. 25, Op. 79, 2nd movement (Andante), solo piano. Public domain (the composer died in 1827).
+
+Score: Mutopia Project, "Sonata No. 25 (2nd Movement: Andante)", Mutopia-2007/04/15-956
+(https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=956), typeset in LilyPond by Stelios Samelis from Breitkopf & Hartel (1862-1865),
+"Public Domain". Kept in the repo as
+tools/music/scores/mutopia-0956-beethoven-sonata25-andante.ly and the MIDI made from it, mutopia-0956-beethoven-sonata25-andante.mid.
+Rendered from that MIDI as it is (its tempo and dynamics; no pedal added).
+
+Sound: FreePats "Upright Piano KW" soundfont, SF2 version 2022-02-21
+(https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), CC0 1.0 (public domain dedication):
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Rendering: tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed;
+one fixed gain to a -2 dB peak).

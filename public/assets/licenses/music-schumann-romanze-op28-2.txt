@@ -1,0 +1,17 @@
+Music: public/assets/music/schumann-romanze-op28-2.ogg and .m4a (Shifting Sands, Q596)
+
+Composition: Robert Schumann (1810-1856), Romanze in F-sharp major, Op. 28 No. 2, solo piano. Public domain (the composer died in 1856).
+
+Score: Mutopia Project, "Romanzen", Op. 28 No. 2, Mutopia-2014/11/20-314
+(https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=314), typeset in LilyPond by Rune Zedeler from Edition Peters,
+"Public Domain". Kept in the repo as
+tools/music/scores/mutopia-0314-schumann-romanze-op28-2/ (the LilyPond files) and the MIDI made from it, mutopia-0314-schumann-romanze-op28-2.mid.
+Rendered from mutopia-0314-schumann-romanze-op28-2-unfolded.mid: the same notes and tempo, with the repeats played as written
+(Mutopia's MIDI plays each repeated section once; made by schumann-romanze-op28-2-midi-unfolded.ly in the score folder). No pedal added.
+
+Sound: FreePats "Upright Piano KW" soundfont, SF2 version 2022-02-21
+(https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), CC0 1.0 (public domain dedication):
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Rendering: tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed;
+one fixed gain to a -2 dB peak).

@@ -1,0 +1,16 @@
+Music: public/assets/music/gottschalk-dying-swan.ogg and .m4a (Shifting Sands, Q596)
+
+Composition: Louis Moreau Gottschalk (1829-1869), The Dying Swan (La mort du cygne), Op. 100, solo piano. Public domain (the composer died in 1869).
+
+Score: Mutopia Project, "The Dying Swan", Mutopia-2007/03/29-942
+(https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=942), typeset in LilyPond by an anonymous typesetter from Kunkel Brothers, 1870,
+"Public Domain". Kept in the repo as
+tools/music/scores/mutopia-0942-gottschalk-dying-swan.ly and the MIDI made from it, mutopia-0942-gottschalk-dying-swan.mid.
+Rendered from that MIDI as it is (its tempo and dynamics; no pedal added).
+
+Sound: FreePats "Upright Piano KW" soundfont, SF2 version 2022-02-21
+(https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), CC0 1.0 (public domain dedication):
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Rendering: tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed;
+one fixed gain to a -2 dB peak).

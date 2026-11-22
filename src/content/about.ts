@@ -12,6 +12,12 @@ export const TRACKS: Record<string, { title: string; composer: string; score: st
   'schubert-impromptu-d899-3': { title: 'Impromptu in G-flat', composer: 'Franz Schubert', score: 'Score: Ph. Raynaud, Mutopia Project, Public Domain' },
   'mendelssohn-gondellied-op19-6': { title: 'Venetian Boat Song', composer: 'Felix Mendelssohn', score: 'Score: Ryan Prince, Mutopia Project, CC BY 3.0' },
   'beethoven-pathetique-adagio': { title: 'Pathétique, Adagio cantabile', composer: 'Ludwig van Beethoven', score: 'Score: Chris Sawer, Mutopia Project, Public Domain' },
+  // (Q596, 2026-11-22: five more, ordered so no composer plays twice in a row and the round ends on Schubert before Rêverie)
+  'schumann-romanze-op28-2': { title: 'Romance in F-sharp', composer: 'Robert Schumann', score: 'Score: Rune Zedeler, Mutopia Project, Public Domain' },
+  'joplin-solace': { title: 'Solace', composer: 'Scott Joplin', score: 'Score: Magnus Lewis-Smith, Mutopia Project, Public Domain' },
+  'beethoven-sonata25-andante': { title: 'Sonata No. 25, Andante', composer: 'Ludwig van Beethoven', score: 'Score: Stelios Samelis, Mutopia Project, Public Domain' },
+  'gottschalk-dying-swan': { title: 'The Dying Swan', composer: 'Louis Moreau Gottschalk', score: 'Score: Mutopia Project, Public Domain' },
+  'schubert-impromptu-d935-2': { title: 'Impromptu in A-flat', composer: 'Franz Schubert', score: 'Score: Ph. Raynaud, Mutopia Project, Public Domain' },
 }
 /** The credit every piece shares (the Sound tab's piece list shows it under the selected piece, with its own `score` line). */
 export const MUSIC_RENDER_CREDIT = 'Played with the FreePats "Upright Piano KW" soundfont, CC0.'
@@ -33,6 +39,8 @@ export const ABOUT_TEXT = {
     'Engine: LittleJS by Frank Force (MIT).',
     // (Q574: the music credit is split in two (index 5), so each About page stays short enough for the 3-column phone menu)
     'Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano: FreePats Upright Piano KW soundfont (CC0).',
+    // (Q596: the third music page)
+    'More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin, Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud).',
   ],
   source: 'Source code',
   /** Q574: the row that opens this version's page of the developer diary (what changed, with screenshots). */
@@ -48,6 +56,7 @@ export const ABOUT_PAGES: readonly { title: string; lines: readonly string[] }[]
   { title: ABOUT_TEXT.creditsHeading, lines: [ABOUT_TEXT.credits[0], ABOUT_TEXT.credits[4]] },
   { title: `${ABOUT_TEXT.creditsHeading}: music`, lines: [ABOUT_TEXT.credits[1]] },
   { title: `${ABOUT_TEXT.creditsHeading}: music (2)`, lines: [ABOUT_TEXT.credits[5]] },
+  { title: `${ABOUT_TEXT.creditsHeading}: music (3)`, lines: [ABOUT_TEXT.credits[6]] },
   { title: `${ABOUT_TEXT.creditsHeading}: art and sound`, lines: [ABOUT_TEXT.credits[2], ABOUT_TEXT.credits[3]] },
 ]
 

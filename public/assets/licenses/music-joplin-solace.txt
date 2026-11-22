@@ -1,0 +1,16 @@
+Music: public/assets/music/joplin-solace.ogg and .m4a (Shifting Sands, Q596)
+
+Composition: Scott Joplin (1868-1917), Solace (A Mexican Serenade), 1909, solo piano. Public domain (the composer died in 1917).
+
+Score: Mutopia Project, "Solace", Mutopia-2015/01/25-482
+(https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=482), typeset in LilyPond by Magnus Lewis-Smith from the original manuscript (1909),
+"Public Domain". Kept in the repo as
+tools/music/scores/mutopia-0482-joplin-solace/ (the LilyPond files) and the MIDI made from it, mutopia-0482-joplin-solace.mid.
+Rendered from that MIDI as it is (its tempo, dynamics and repeats; its honky-tonk instrument is played on the piano; no pedal added).
+
+Sound: FreePats "Upright Piano KW" soundfont, SF2 version 2022-02-21
+(https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html), CC0 1.0 (public domain dedication):
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Rendering: tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed;
+one fixed gain to a -2 dB peak).
