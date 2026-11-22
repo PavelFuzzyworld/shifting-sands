@@ -96,8 +96,13 @@ const LINE_STEP = 8, SLACK = -8, SHORE_OFFSET = 5
 const HARD_SLACK = -12
 const STEP = 16 * Math.PI / 180
 const SAMPLES = [0.8, 1.6, 2.4, 3.2, 4]
-/** Q534: a skiff takes its straight heading when clear only this far (m) from its target, and only with no pier among the colliders round it. */
-const PIER_CLEAR = 40
+/** Q534: a skiff takes its straight heading when clear only this far (m) from its target, and only with no pier within about `PIER_NEAR` m (the collision hash's cells: a little farther along the diagonals, the safe direction). Second try 2026-11-21: 40 m and 'a pier among the look-ahead colliders' still left one extra pier graze on seed 4 in the CI soak (2 against a cap of 1), so both were widened. */
+const PIER_CLEAR = 60
+const PIER_NEAR = 50
+/** Q534: out in the open: far from its target and with no pier near: the only place a skiff takes its clear straight heading (near piers the starboard preference keeps it off the pier ends). */
+export function skiffInOpen(s: { x: number; z: number }, ctx: Pick<SkiffCtx, 'hash'>, toTarget: number): boolean {
+  return toTarget > PIER_CLEAR && !(ctx.hash && nearby(ctx.hash, s.x, s.z, PIER_NEAR).some((c) => c.kind === 'dock'))
+}
 const ACCEL = 2.5, BRAKE = 4
 const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 const headingOf = (dx: number, dz: number): number => Math.atan2(-dx, -dz)
@@ -296,7 +301,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
   }
   for (const d of ctx.trains ?? []) if (Math.hypot(d.x - s.x, d.z - s.z) < R + reach + d.r + Math.hypot(d.vx, d.vz) * SAMPLES[SAMPLES.length - 1]!) threats.push({ ...d, r: d.r + TUNING.traffic.trainClearance }) // (Q332: fast, so looked for as far as it goes in the look-ahead, and given room)
   const openHere = isOpen(ctx.seed, s.x, s.z, s.va, s.vb, SLACK)
-  const clearOfPiers = toTarget > PIER_CLEAR && !s.near.some((c) => c.kind === 'dock') // (Q534: out in the open, away from any pier and not yet coming in to moor)
+  const clearOfPiers = skiffInOpen(s, ctx, toTarget) // (Q534: out in the open, away from any pier and not yet coming in to moor)
   let best = -Infinity, bestK = 0, bestHit = Infinity
   for (let k = -4; k <= 4; k++) {
     const h = desired + k * STEP, [fx, fz] = forward(h)
