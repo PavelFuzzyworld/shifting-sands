@@ -6,6 +6,7 @@ export type TrainTextId =
   | 'captionApproach' | 'captionUndock' | 'aborted'
   | 'rowTrade' | 'rowTalk' | 'rowPassengers' | 'rowCargo' | 'rowRepair' | 'rowSmuggle' | 'rowUndock' | 'noteSoon'
   | 'statusAboard'
+  | 'descTrade' | 'descTalk' | 'descPassengers' | 'descCargo' | 'descRepair' | 'descSmuggle' | 'descUndock'
 
 export const TRAIN_TEXT: Record<TrainTextId, string> = {
   nameExpress: 'The Silver Express',
@@ -28,6 +29,14 @@ export const TRAIN_TEXT: Record<TrainTextId, string> = {
   rowUndock: 'Undock',
   noteSoon: 'soon',
   statusAboard: '{n} aboard',
+  // Q584: the description box of the train menu's hold list (what the focused row does)
+  descTrade: 'Buy and sell goods with the train. Coming soon.',
+  descTalk: 'Talk with the people aboard. Coming soon.',
+  descPassengers: 'Take on or drop off passengers. Coming soon.',
+  descCargo: 'Load or unload freight. Coming soon.',
+  descRepair: 'The train crew mend your hull. Each point costs coins.',
+  descSmuggle: 'Strike a quiet deal with the crew. Coming soon.',
+  descUndock: 'Pull away from the train and sail on.',
 }
 
 /** `template` with `{train}`, `{n}` and `{m}` filled. */

@@ -287,7 +287,7 @@ describe('auto-dock controls (Q302)', () => {
     expect(decide(frame({ dock: 'cinematic' })).skipCinematic).toBe(false)
     expect(decide(frame({ dock: 'cinematic', pressed: ['pause'] })).togglePause).toBe(true)
   })
-  it('dock menu: up / down select, Cross / Enter choose, Circle / Backspace go to Undock; the map and the pause menu still work; steering is off', () => {
+  it('dock menu: up / down select, Cross / Enter choose, Circle / Backspace set dockMenu.back (the village list goes up a level, the sail logo list is Done; the train menu ignores it, Q584); the map and the pause menu still work; steering is off', () => {
     const a = decide(frame({ dock: 'menu', pressed: ['menuDown', 'menuSelect'], throttle: 1 }))
     expect(a).toMatchObject({ mode: 'dock', throttle: 0, dockMenu: { move: 1, select: true, back: false }, interact: false, dockHold: false })
     expect(decide(frame({ dock: 'menu', pressed: ['menuUp'] })).dockMenu.move).toBe(-1)

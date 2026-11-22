@@ -1,12 +1,29 @@
 // The train menu's rows and status (Q312, src/sim/trainMenu.ts) and its layout / picking, which are the village menu's with no speaker window.
 import { describe, expect, it } from 'vitest'
 import { TRAIN_TEXT, trainName, trainText } from '../src/content/trains.ts'
-import { trainFirstEnabled, trainRows, trainStatus, trainTitle } from '../src/sim/trainMenu.ts'
+import { TRAIN_LIST_ROWS, trainFirstEnabled, trainRows, trainStatus, trainTitle } from '../src/sim/trainMenu.ts'
+import { rowsProblems } from '../src/sim/holdList.ts'
 import { moveSel } from '../src/sim/uiKit.ts'
-import { menuRowRects, villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
+import { menuRowRects, villageHover, villageListRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { touchLayout, type Rect } from '../src/input/touch.ts'
 
 describe('train menu rows', () => {
+  it('Q584: a valid hold list: at most TRAIN_LIST_ROWS rows, each with a short description; Undock last', () => {
+    for (const kind of ['passenger', 'cargo'] as const) for (const hull of [undefined, { now: 5, max: 12, coins: 100 }, { now: 12, max: 12, coins: 0 }]) {
+      const rows = trainRows({ kind, hull })
+      expect(rowsProblems(rows, TRAIN_LIST_ROWS)).toEqual([])
+      for (const r of rows) { expect(r.desc.trim().length, r.id).toBeGreaterThan(5); expect(r.desc.length, `${r.id} (placeholder text: at most 70 characters)`).toBeLessThanOrEqual(70) }
+      expect(rows.at(-1)!.id).toBe('undock')
+    }
+  })
+  it('Q584: the six row places fit the screen, desktop (with the description box under them) and phone (two columns, the card in the top band)', () => {
+    for (const [w, h, touch] of [[1280, 720, false], [852, 393, false], [800, 330, true], [932, 430, true]] as const) {
+      const r = villageListRects(w, h, touch, 1, false, undefined, [], TRAIN_LIST_ROWS)
+      expect(r.rows.length).toBe(TRAIN_LIST_ROWS)
+      for (const q of [...r.rows, r.desc]) { expect(q.x).toBeGreaterThanOrEqual(0); expect(q.y).toBeGreaterThanOrEqual(0); expect(q.x + q.w).toBeLessThanOrEqual(w); expect(q.y + q.h).toBeLessThanOrEqual(h + 0.5) }
+      for (let i = 0; i < r.rows.length; i++) for (let j = i + 1; j < r.rows.length; j++) { const a = r.rows[i]!, b = r.rows[j]!; const e = 0.01; expect(a.x + a.w <= b.x + e || b.x + b.w <= a.x + e || a.y + a.h <= b.y + e || b.y + b.h <= a.y + e, `${w}x${h} rows ${i} ${j} overlap`).toBe(true) }
+    }
+  })
   it('one menu per TRAIN (Q329): the Express offers Talk / Passengers / Trade, the Freight Trade / Cargo / Talk, both then Repair / Smuggle and Undock; everything says soon except Undock', () => {
     expect(trainRows({ kind: 'passenger' }).map((r) => r.id)).toEqual(['talk', 'passengers', 'trade', 'repair', 'smuggle', 'undock'])
     expect(trainRows({ kind: 'cargo' }).map((r) => r.id)).toEqual(['trade', 'cargo', 'talk', 'repair', 'smuggle', 'undock'])

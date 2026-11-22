@@ -10,7 +10,7 @@ export type VillageTextId =
   // the list's footer labels (the pad shows glyphs, the keyboard's list is `dockFooter()` in src/input/bindings.ts)
   | 'footSelect' | 'footHold' | 'footBack' | 'footPause' | 'footNothing'
   // Q583: the description box under the list: what the focused row does (short: two lines in the box)
-  | 'back' | 'descBack' | 'setSail' | 'sailOn' | 'descSetSail' | 'descSailOn' | 'descMayor' | 'descHarbour' | 'descInn' | 'descAsk' | 'descAskWaiting' | 'descHandOver' | 'descNews' | 'descShoutAsk' | 'descRepair' | 'descLogo' | 'descShips' | 'descSleep' | 'descPickUp'
+  | 'back' | 'descBack' | 'descBackHarbour' | 'setSail' | 'sailOn' | 'descSetSail' | 'descSailOn' | 'descMayor' | 'descHarbour' | 'descInn' | 'descAsk' | 'descAskWaiting' | 'descHandOver' | 'descNews' | 'descShoutAsk' | 'descRepair' | 'descLogo' | 'descShips' | 'descSleep' | 'descPickUp'
   // status lines
   | 'statusDock' | 'statusPeople' | 'statusNoLost' | 'statusHome' | 'statusTrading' | 'statusNoTrade' | 'statusGoods'
   // the conversations
@@ -32,6 +32,7 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   // Q583 PLACEHOLDER (Pavel rewrites all game text): what each row does, in a few plain words
   back: 'Back',
   descBack: 'Return to the village square.',
+  descBackHarbour: 'Return to the harbour master.',
   setSail: 'Set sail',
   sailOn: 'Sail on',
   descSetSail: 'Leave {village} and take to the sand.',

@@ -203,12 +203,11 @@ describe('dock flow', () => {
 type DockEvent2 = { type: string }
 
 describe('Q366 / 2026-11-20: Back (Circle) on a list screen', () => {
-  it('is Done at once on the logo and Ships lists, and still goes to Undock on any other list', () => {
+  it('is Done at once on the logo list, and still goes to Undock on any other list (Q584: the Ships screen is a hold list now)', () => {
     const back = { move: 0 as const, select: false, back: true }
     const logoInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: true } }
-    const shipsInfo = { ...logoInfo, logo: undefined, ships: { current: 'sailboat' as const, offers: [{ id: 'sailboat' as const, block: { why: 'current' as const } }, { id: 'ship' as const }], travellers: 0, used: 0, cap: 8, editing: true } }
     const plain = rowsFor(0) // (the village screen has no list rows since Q471: any other list, e.g. the train menu's, goes to Undock)
-    for (const [info, done] of [[logoInfo, 'logoDone'], [shipsInfo, 'shipsDone']] as const) {
+    for (const [info, done] of [[logoInfo, 'logoDone']] as const) {
       const rows = villageRows(info), s = newDock()
       dockAt(s, f, rows)
       s.menu.sel = 0

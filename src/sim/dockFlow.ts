@@ -215,8 +215,8 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
     }
     case 'docked': {
       pose = moorPose()
-      const done = i.rows.find((x) => x.id === 'logoDone' || x.id === 'shipsDone')
-      if (done && i.menu.back) { ev.push({ type: 'row', row: done.id }); break } // (Pavel, 2026-11-20: Circle backs up a level: on a list screen (the sail logo, Q505's Ships) it is Done at once)
+      const done = i.rows.find((x) => x.id === 'logoDone')
+      if (done && i.menu.back) { ev.push({ type: 'row', row: done.id }); break } // (Pavel, 2026-11-20: Circle backs up a level: on the sail logo list it is Done at once (Q584: the Ships screen is a hold list now, its Back goes to the Harbour master))
       const r = menuStep(s.menu.sel, i.rows, i.menu, 'undock')
       s.menu.sel = r.sel
       if (r.choose !== undefined) ev.push({ type: 'row', row: i.rows[r.choose]!.id })

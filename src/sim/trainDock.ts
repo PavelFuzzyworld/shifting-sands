@@ -329,7 +329,7 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
     }
     case 'locked': {
       pose = lockedPose()
-      const r = menuStep(s.menu.sel, i.rows, i.menu)
+      const r = menuStep(s.menu.sel, i.rows, i.menu) // (Q584: the game runs the train menu as a hold list in src/main.ts and feeds no menu input here; this press-to-choose step stays for the tests and hooks)
       s.menu.sel = r.sel
       if (r.choose !== undefined) { const row = i.rows[r.choose]!.id; if (row === 'undock') startUndock(); else ev.push({ type: 'row', row }) }
       break

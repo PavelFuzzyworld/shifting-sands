@@ -108,7 +108,7 @@ describe('desktop panels on short windows (Q579)', () => {
       expect(lay.x).toBeGreaterThanOrEqual(0); expect(lay.x + lay.w).toBeLessThanOrEqual(w)
     }
   })
-  it('the other desktop menus (village list, Ships list, train menu, with the speaker window) fit too', () => {
+  it('the other desktop menus (village list with the Ships screen, train menu, with the speaker window) fit too', () => {
     for (const [w, h] of sizes) for (const rows of [VISIT_SLOTS, 4, 5, 6]) {
       const lay = villageMenuLayout(w, h, rows, false, 1, true)
       expect(lay.y + lay.h, `${w}x${h} ${rows} rows`).toBeLessThanOrEqual(h)

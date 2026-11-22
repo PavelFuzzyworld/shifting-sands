@@ -6,7 +6,7 @@ import { Color as ColorClass, drawCircle, drawTile, vec2 } from 'littlejsengine'
 import { visitFooter, dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
-import { VISIT_SLOTS, VISIT_SLOTS_TOUCH, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { VISIT_ROWS_MAX, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
 import { villageText } from '../content/village.ts'
 import { vesselText } from '../content/vessel.ts'
@@ -41,7 +41,7 @@ export interface HubMenuView {
   /** Q384: the ship's book's tab strip (it takes the title's place): the names and the open tab. */
   tabs?: { names: readonly string[]; sel: number }
   /** Q583: the village hold list instead of the rows (`rows` is ignored; the layout has VISIT_SLOTS row slots: the list's rows and the description box). */
-  list?: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'hideCard'>
+  list?: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'hideCard'> & { /** Q584: the row places the panel is laid out for (default VISIT_ROWS_MAX, the village's; the train menu's six). */ slots?: number }
   /** Q583: touch: the buttons of the top band (Pause, Map, ...): the list's description card stands clear of them. */
   avoid?: readonly Rect[]
   /** Q544: the panel is laid out for this many row slots (default: `rows.length`), so a list page and an opened entry have the same size. */
@@ -61,10 +61,10 @@ export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | '
 const DISC = new ColorClass(0.94, 0.9, 0.82), DISC_RIM = new ColorClass(0.35, 0.23, 0.13)
 
 export function drawVillageMenu(v: VillageMenuView): void {
-  const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366 / Q505: the list screens: Circle is Done at once)
+  const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366: the logo list: Circle is Done at once; Q505 / Q584: the Ships screen, a hold-list screen with its own title)
   const top = (v.screen ?? 'top') === 'top', listFoot0 = v.list ? { footer: { pad: [['dpad', villageText('footSelect')], ['south', villageText('footHold')], ...(top ? [] : [['east', villageText('footBack')]]), ['options', villageText('footPause')]] as unknown as Parameters<typeof drawPadFooter>[0], keys: visitFooter(top) } } : {}
   const listFoot = { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'done'], ['options', 'pause']] as Parameters<typeof drawPadFooter>[0], keys: dockFooter().replace('go to Undock', 'done') } }
-  drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot0, ...(logo || ships ? listFoot : {}) })
+  drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot0, ...(logo ? listFoot : {}) })
 }
 
 /** Q384: the tab strip: the open tab is the pressed (flat, lit) button, the others the normal wooden ones; on a desktop the previous / next tab glyphs (L1 / R1 on a pad; the keyboard's keys are in the footer) sit at its ends. */
@@ -84,7 +84,7 @@ function drawTabs(t: NonNullable<HubMenuView['tabs']>, lay: ReturnType<typeof vi
 }
 
 export function drawHubMenu(v: HubMenuView): void {
-  const s0 = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lay = villageMenuLayout(v.w, v.h, v.list ? (v.touch ? VISIT_SLOTS_TOUCH : VISIT_SLOTS) : nslots, v.touch, s0, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s0 = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lrows = v.list?.slots ?? VISIT_ROWS_MAX, lay = villageMenuLayout(v.w, v.h, v.list ? listSlots(lrows, v.touch) : nslots, v.touch, s0, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
   const s = s0 * (lay.fit ?? 1) // (Q579: a short desktop window shrinks the panel and everything drawn in it)
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
@@ -110,7 +110,7 @@ export function drawHubMenu(v: HubMenuView): void {
     drawTile(vec2(px, py), vec2(d * 0.86, d * 0.86), v.preview.tile, v.preview.color, 0, false, undefined, false, true)
   }
   const gap = (v.touch ? 1 : 2) * s
-  if (v.list) drawHoldList({ ...v.list, family: v.family, touch: v.touch, rects: villageListRects(v.w, v.h, v.touch, s0, !!v.speaker, v.safe, v.avoid), scale: s })
+  if (v.list) drawHoldList({ ...v.list, family: v.family, touch: v.touch, rects: villageListRects(v.w, v.h, v.touch, s0, !!v.speaker, v.safe, v.avoid, lrows), scale: s })
   else if (v.page) {
     const pg = v.page
     drawInset(pg.text, theme, s * 0.6)
@@ -130,7 +130,7 @@ export function drawHubMenu(v: HubMenuView): void {
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
   })
   if (v.touch) return // taps: a row selects and chooses it
-  const fy = lay.top + Math.ceil((v.list ? (v.touch ? VISIT_SLOTS_TOUCH : VISIT_SLOTS) : nslots) / lay.cols) * lay.rowH + 22 * s
+  const fy = lay.top + Math.ceil((v.list ? listSlots(lrows, v.touch) : nslots) / lay.cols) * lay.rowH + 22 * s
   if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
   else drawTextFooter(v.footer?.keys ?? dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }

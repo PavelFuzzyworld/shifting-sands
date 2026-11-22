@@ -904,9 +904,9 @@ if (names.includes('train-dock')) { // locking onto a train (Q312): the prompt (
   const t1 = await page.evaluate(() => JSON.stringify(window.__spike.trains().trains))
   console.log('train locked', JSON.stringify(await state(page)), 'world frozen (trains did not move):', t0 === t1)
   await page.screenshot({ path: shotPath('screenshots/train-dock-menu.png') })
-  await page.keyboard.press('Backspace') // Circle: the selection goes to Undock
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => window.__spike.trainDock().phase === 'undocking', null, { timeout: 60000 })
+  await page.keyboard.down('Enter') // Q584: the train menu is a hold list: it opens focused on Undock (the only usable row); HOLD Enter until the undocking starts
+  await page.waitForFunction(() => window.__spike.trainDock().phase !== 'locked', null, { timeout: 120000, polling: 50 })
+  await page.keyboard.up('Enter')
   await until(page, (d) => d.phase === 'undocking' && d.t > 1.2)
   await page.waitForTimeout(1200)
   console.log('train undock', JSON.stringify(await state(page)))

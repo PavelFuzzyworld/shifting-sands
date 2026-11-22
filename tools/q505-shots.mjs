@@ -1,4 +1,4 @@
-// Q505 screenshots: the Harbour master's list (Ships is a row), the Ships list (100% off), the list after taking the large ship (T4: the large pirate band comes out),
+// Q505 screenshots: the Harbour master's list (Ships is a row), the Ships screen (100% off; a hold-list screen since Q584), the list after taking the large ship (T4: the large pirate band comes out),
 // a reload keeps the ship, the Inn with the travellers, and the touch layout (the Back / Sail button). Writes screenshots/q505/*.png.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q505-shots.mjs
 import { mkdirSync } from 'node:fs'
@@ -42,7 +42,7 @@ const pir = (page) => page.evaluate(() => window.__spike.pirates().ships.map((p)
   await page.screenshot({ path: shotPath('screenshots/q505/ships-after-t4.png') })
   console.log('vessel', JSON.stringify(await page.evaluate(() => { const v = window.__spike.vessel(); return { vessel: v.vessel, saved: v.saved } })))
   console.log('pirates after T4', await pir(page))
-  await page.evaluate(() => window.__spike.dockRow('shipsDone'))
+  await page.evaluate(() => window.__spike.dockRow('back'))
   await page.evaluate(() => window.__spike.dockRow('back'))
   await page.evaluate(() => window.__spike.dockRow('inn'))
   await page.waitForTimeout(800)

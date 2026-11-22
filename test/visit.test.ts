@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { rowsProblems } from '../src/sim/holdList.ts'
+import { focusOnOpen, rowsProblems } from '../src/sim/holdList.ts'
+import { shipOffers, TIER_ORDER } from '../src/sim/shipSwitch.ts'
 import { stepOffMessageTalk, homeMessageTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
 import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, type Screen } from '../src/sim/visit.ts'
@@ -7,7 +8,7 @@ import { VISIT_ROWS_MAX, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12, coins: 100 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
-const SCREENS: Screen[] = ['top', 'mayor', 'harbour', 'inn']
+const SCREENS: Screen[] = ['top', 'mayor', 'harbour', 'inn', 'ships']
 const ships = { current: 'sailboat' as const, offers: [], travellers: 0, used: 0, cap: 8, editing: false }
 const pairs = (cs: ReturnType<typeof screenChoices>) => cs.filter((c) => c.id !== 'back' && c.id !== 'undock').map((c) => [c.id, c.enabled]) // (Back, the last row of a sub-screen, has its own test)
 
@@ -70,6 +71,17 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   it('every screen is a valid list (<= 4 rows: 3 choices and Back, unique ids, named) in every situation', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) expect(rowsProblems(screenChoices(s, info), VISIT_ROWS_MAX), `${s}`).toEqual([])
   })
+  it('Q584: the Ships screen with real offers is a valid list from every tier and the dinghy, empty or loaded, and Back from it focuses the Ships row', () => {
+    for (const cur of [...TIER_ORDER, 'dinghy' as const]) for (const aboard of [{ travellers: 0, timber: 0 }, { travellers: 6, timber: 0 }, { travellers: 0, timber: 6 }]) {
+      const info: VillageInfo = { ...full, ships: { current: cur, offers: shipOffers(cur, aboard), travellers: aboard.travellers, used: 0, cap: 8, editing: true } }
+      const rows = screenChoices('ships', info)
+      expect(rowsProblems(rows, VISIT_ROWS_MAX), `${cur}`).toEqual([])
+      expect(rows.at(-1)!.id).toBe('back')
+      for (const r of rows) { expect(r.desc?.trim().length ?? 0, `${cur} ${r.id}`).toBeGreaterThan(5); expect(r.desc!.length, `${cur} ${r.id}`).toBeLessThanOrEqual(70) }
+      const h = screenChoices('harbour', info)
+      expect(h[focusOnOpen(h, 'ships')]!.id).toBe('ships') // (Back from Ships: the focus lands on the Ships row)
+    }
+  })
   it('every row says what it does: a non-empty description, in every situation', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }, { ...full, timber: { aboard: 0, asked: true } }]) for (const s of SCREENS) for (const r of screenChoices(s, info)) { expect(r.desc?.trim().length ?? 0, `${s} ${r.id}`).toBeGreaterThan(5); expect(r.desc!.length, `${s} ${r.id} (placeholder text: at most 70 characters)`).toBeLessThanOrEqual(70) }
   })
@@ -78,7 +90,7 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   })
   it('Circle goes from a category to the top, the top has no parent; each screen has a portrait role', () => {
     expect(parentScreen('harbour')).toBe('top'); expect(parentScreen('top')).toBeUndefined()
-    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper' })
+    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic' }); expect(parentScreen('ships')).toBe('harbour')
   })
 })
 

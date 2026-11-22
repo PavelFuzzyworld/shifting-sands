@@ -123,9 +123,9 @@ export const PAD_CINEMATIC_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c
 
 /** While the ship lies at a dock (Q302): the village menu owns the D-pad and the face buttons. */
 const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Village list: select (up / down; greyed rows are skipped); train menu and sail logo screen: select (up / down)', works: true },
-  south: { slot: 'south', label: 'Village list: HOLD to choose the selected row (the ring on it fills); train menu and sail logo screen: choose', works: true },
-  east: { slot: 'east', label: 'Village list: back up a level (does nothing on the top screen: set sail by holding Cross on its Set sail row); train menu: go to Undock; sail logo and Ships lists: Done', works: true },
+  dpad: { slot: 'dpad', label: 'Village list and train menu: select (up / down; greyed rows are skipped); sail logo screen: select (up / down)', works: true },
+  south: { slot: 'south', label: 'Village list and train menu: HOLD to choose the selected row (the ring on it fills); sail logo screen: choose', works: true },
+  east: { slot: 'east', label: 'Village list: back up a level (Ships: to the Harbour master; does nothing on the top screen: set sail by holding Cross on its Set sail row); train menu: nothing (hold Cross on Undock to leave); sail logo screen: Done', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Docked: steering is off (hold Cross on Set sail in the village list to leave; touchpad or Share: world map)', works: true },
   r1: { slot: 'r1', label: 'Logbook (the village or train menu comes back when it closes)', works: true },
@@ -160,7 +160,7 @@ export const KEY_CINEMATIC_CONTROLS: readonly MapControl[] = [
 export const KEY_DOCK_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down (W / S)', label: 'select' },
   { keys: 'Enter / Space', label: 'choose' },
-  { keys: 'Backspace / Esc', label: 'go to Undock' }, // (the sail logo screen's footer reads 'go to Done': src/ui/villageMenu.ts)
+  { keys: 'Backspace / Esc', label: 'go to Undock' }, // (Q584: only the sail logo list still uses this press-list footer, and it reads 'done' there: src/ui/villageMenu.ts; the village list and the train menu use visitFooter)
   { keys: 'Mouse', label: 'click' },
   { keys: 'P', label: 'pause' },
 ]
@@ -324,7 +324,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Shout button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
   { action: 'talk', gesture: 'tap the conversation (next line, then your reply); the SKIP button shows all the text at once', label: 'Conversation: a tap finishes the line being typed, then goes to the next line, then picks your reply; Skip shows the rest of the text at once (it never skips your reply)', short: '', works: true },
-  { action: 'dockMenu', gesture: 'press and HOLD a row of the village list until its ring fills (let go early to cancel)', label: 'Village list: press and HOLD a row until its ring fills (let go early to cancel); train menu and sail logo screen: tap a row = select + choose; a row with arrows: tap its left part = back, right part = on; the round Back button in the top row goes up a level inside a category (the top screen has no such button: Set sail is a row)', short: '', works: true },
+  { action: 'dockMenu', gesture: 'press and HOLD a row of the village list until its ring fills (let go early to cancel)', label: 'Village list and train menu: press and HOLD a row until its ring fills (let go early to cancel); sail logo screen: tap a row = select + choose; a row with arrows: tap its left part = back, right part = on; the round Back button in the top row goes up a level inside a category (the top screen has no such button: Set sail is a row)', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
   { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: show / hide (a phone that cannot hold it all steps through its parts first)', short: '', works: true },

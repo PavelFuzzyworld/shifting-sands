@@ -1,6 +1,6 @@
 // PLACEHOLDER TEXT (Q304): the player's vessel (Q374 / Q403): the sailboat every game sails (the mayor gives it in the intro, src/content/talk.ts) and the dinghy's one note. Pavel rewrites ALL of this before launch; keep the ids, change the words.
 export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'holdFull' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome'
-  | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsDone' | 'shipsCurrent' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsSeats' | 'letGo' | 'letGoMany'
+  | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsSeats' | 'shipsDesc' | 'shipsDescGuns' | 'letGo' | 'letGoMany'
 
 export const VESSEL_TEXT: Record<VesselTextId, string> = {
   tooSmallBoard: 'Your dinghy is too small to take anyone aboard',
@@ -18,12 +18,13 @@ export const VESSEL_TEXT: Record<VesselTextId, string> = {
   shipsYours: 'You sail: {name}',
   shipsAboard: 'Aboard: {n} travellers, hold {used} / {cap}',
   shipsRule: 'Switch up or down at any dock',
-  shipsDone: 'Done',
-  shipsCurrent: 'your ship',
   shipsNote: '{speed} m/s, hold {cap}',
   shipsNoteGuns: '{speed} m/s, hold {cap}, guns',
   shipsHold: 'Hold too full: {used} / {cap}',
   shipsSeats: 'Too many travellers: {n} / {cap} seats',
+  // Q584: the description box of a Ships row (the hold list)
+  shipsDesc: 'Swap your ship for the {name}: {seats} seats. Free today.',
+  shipsDescGuns: 'Swap your ship for the {name}: {seats} seats, cannons. Free today.',
   letGo: 'Your hand heads home to {village}',
   letGoMany: '{n} hands head home',
 }
