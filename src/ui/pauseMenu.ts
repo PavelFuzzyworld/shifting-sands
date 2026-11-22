@@ -188,7 +188,8 @@ function drawPieceCredit(v: MenuView, lay: ReturnType<typeof menuLayout>): void 
   if (!last || !isTrackItem(last)) return
   const sel = v.items[v.menu.sel], t = sel && isTrackItem(sel) ? TRACKS[trackStem(sel)] : undefined
   const slots = SOUND_TEXT_SLOTS, row = menuRow(lay, v.w, Math.min(n, lay.first + lay.view)), x = row.cx - lay.colW / 2 + 12 * lay.s, room = lay.colW - 24 * lay.s, size = Math.min(lay.rowH * 0.36, 16 * lay.s) // (Q596: the credit sits under the shown rows and stays put while the list scrolls)
-  const lines = [...(t ? [t.score] : []), MUSIC_RENDER_CREDIT].flatMap((l) => wrapText(l, room, (q) => measure(q, size)))
+  if (!t) return // (Pavel 2026-11-22: the credit only while a piece row is selected, not under the other Sound rows)
+  const lines = [t.score, MUSIC_RENDER_CREDIT].flatMap((l) => wrapText(l, room, (q) => measure(q, size)))
   const shown = lines.slice(0, Math.max(1, Math.floor((slots * lay.rowH) / (size * 1.2))))
   drawTextLines(shown, x, row.cy - lay.rowH / 2 + size * 0.9, size, size * 1.2, FOOT_THEME.inkPanel, 'left', Math.max(2, 2 * lay.s), kit.outline)
 }
