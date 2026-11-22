@@ -1,7 +1,7 @@
 {
   "name": "shifting-sands",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "Sail a sand ship across a living desert and find the village that moves. A Game Off 2026 game (theme: SHIFT).",
   "scripts": {
