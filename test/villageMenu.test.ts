@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { touchLayout, type Rect } from '../src/input/touch.ts'
+import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
-import { DIRS, dialAt } from '../src/sim/dial.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
-import { menuRowRects, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, DIAL_ROWS, desktopFit, statusLines, villageDialRects, villageMenuLayout, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { menuRowRects, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_MAX, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
@@ -55,27 +54,43 @@ describe('village menu layout vs the touch buttons (Q296)', () => {
   })
 })
 
-describe('the village dial layout (Q471)', () => {
+describe('the village list layout (Q471 / Q583)', () => {
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  it('four buttons in a diamond, none overlapping, each at least 44 CSS px high on touch (800x330, 667x375, 2x canvas) and inside the screen', () => {
+  it('touch: four rows in one column (3 choices + Back), each at least 44 CSS px high, none overlapping, inside the screen (800x330, 844x390, 667x375, 2x canvas)', () => {
+    expect(VISIT_ROWS_MAX).toBe(4); expect(VISIT_SLOTS).toBe(VISIT_ROWS_MAX + 1); expect(VISIT_SLOTS_TOUCH).toBe(VISIT_ROWS_MAX)
     for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
-      const r = villageDialRects(w, h, true, scale, true), list = [r.up, r.left, r.right, r.down]
-      for (const b of list) { expect(b.h, `${w}x${h}`).toBeGreaterThanOrEqual(44 * scale - 0.01); expect(b.w).toBeGreaterThan(80 * scale); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h) }
-      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(hit(list[i]!, list[j]!), `${i} ${j}`).toBe(false)
-      expect(r.up.y).toBeLessThan(r.left.y); expect(r.left.y).toBeLessThan(r.down.y); expect(r.left.x).toBeLessThan(r.right.x)
+      const r = villageListRects(w, h, true, scale, true)
+      expect(r.rows).toHaveLength(4)
+      expect(villageMenuLayout(w, h, VISIT_SLOTS_TOUCH, true, scale, true).cols, `${w}x${h}: one column`).toBe(1) // (a fifth slot would flip touch to two columns)
+      for (const b of r.rows) { expect(b.h, `${w}x${h}`).toBeGreaterThanOrEqual(44 * scale - 0.01); expect(b.w).toBeGreaterThan(80 * scale); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h + 0.01) }
+      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(hit(r.rows[i]!, r.rows[j]!), `${i} ${j}`).toBe(false)
+      for (let i = 1; i < 4; i++) expect(r.rows[i]!.y).toBeGreaterThan(r.rows[i - 1]!.y)
     }
   })
-  it('the dial panel misses the touch Pause, Map and ? buttons and keeps clear of a notch (safe area)', () => {
-    const t = touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageDialRects(800, 330, true, 1, true)
-    for (const b of [t.pause, t.map, t.buttons.help]) for (const d of [r.up, r.left, r.right, r.down]) expect(hit(d, b)).toBe(false)
-    const safe = { x: 44, y: 0, w: 712, h: 330 }, rs = villageDialRects(800, 330, true, 1, true, safe)
-    for (const d of [rs.up, rs.left, rs.right, rs.down]) { expect(d.x).toBeGreaterThanOrEqual(safe.x); expect(d.x + d.w).toBeLessThanOrEqual(safe.x + safe.w) }
+  it('touch: the description card is in the top band, clear of Pause, Map, ? and the other buttons, the rows and the speaker window', () => {
+    for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as const) {
+      const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1), avoid = menuButtons(t), r = villageListRects(w, h, true, 1, true, menuSafe(t), avoid), lay = villageMenuLayout(w, h, VISIT_SLOTS_TOUCH, true, 1, true, menuSafe(t))
+      expect(r.desc.w, `${w}x${h}`).toBeGreaterThan(150); expect(r.desc.h).toBeGreaterThan(40)
+      for (const b of avoid) expect(hit(r.desc, b), `${w}x${h} button`).toBe(false)
+      for (const b of r.rows) expect(hit(r.desc, b)).toBe(false)
+      expect(hit(r.desc, lay.portrait!.win)).toBe(false)
+      expect(r.desc.x).toBeGreaterThanOrEqual(0); expect(r.desc.x + r.desc.w).toBeLessThanOrEqual(w); expect(r.desc.y).toBeGreaterThanOrEqual(0)
+    }
   })
-  it('desktop: the dial fits 1280x720 and 1920x1080 and the hit test finds the buttons', () => {
-    for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
-      const r = villageDialRects(w, h, false, 1, true)
-      for (const d of DIRS) { const b = r[d]; expect(b.y + b.h).toBeLessThanOrEqual(h); expect(dialAt(r, b.x + b.w / 2, b.y + b.h / 2)).toBe(d) }
-      expect(dialAt(r, 3, 3)).toBeUndefined()
+  it('the list panel misses the touch Pause, Map and ? buttons and keeps clear of a notch (safe area)', () => {
+    const t = touchLayout(800, 330, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageListRects(800, 330, true, 1, true)
+    for (const b of [t.pause, t.map, t.buttons.help]) for (const d of r.rows) expect(hit(d, b)).toBe(false)
+    const safe = { x: 44, y: 0, w: 712, h: 330 }, rs = villageListRects(800, 330, true, 1, true, safe)
+    for (const d of [...rs.rows, rs.desc]) { expect(d.x).toBeGreaterThanOrEqual(safe.x); expect(d.x + d.w).toBeLessThanOrEqual(safe.x + safe.w) }
+  })
+  it('desktop: four rows and the box under them fit 1280x720, 1920x1080 and 852x393, and villageListAt finds the rows (and nothing outside)', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080], [852, 393]] as const) {
+      const r = villageListRects(w, h, false, 1, true)
+      r.rows.forEach((b, i) => { expect(b.y + b.h).toBeLessThanOrEqual(h); expect(villageListAt(r, 4, b.x + b.w / 2, b.y + b.h / 2)).toBe(i); expect(villageListAt(r, i, b.x + b.w / 2, b.y + b.h / 2), 'rows past the count do not hit').toBe(-1) })
+      expect(r.desc.y).toBeGreaterThanOrEqual(r.rows[3]!.y + r.rows[3]!.h - 0.01); expect(r.desc.y + r.desc.h).toBeLessThanOrEqual(h)
+      const lay = villageMenuLayout(w, h, VISIT_SLOTS, false, 1, true); expect(lay.y + lay.h, `${w}x${h} panel`).toBeLessThanOrEqual(h)
+      expect(villageListAt(r, 4, 3, 3)).toBe(-1)
+      expect(villageListAt(r, 4, r.desc.x + 5, r.desc.y + 5), 'the description box is no row').toBe(-1)
     }
   })
 })
@@ -93,8 +108,8 @@ describe('desktop panels on short windows (Q579)', () => {
       expect(lay.x).toBeGreaterThanOrEqual(0); expect(lay.x + lay.w).toBeLessThanOrEqual(w)
     }
   })
-  it('the other desktop menus (dial, Ships list, train menu, with the speaker window) fit too', () => {
-    for (const [w, h] of sizes) for (const rows of [DIAL_ROWS, 4, 5, 6]) {
+  it('the other desktop menus (village list, Ships list, train menu, with the speaker window) fit too', () => {
+    for (const [w, h] of sizes) for (const rows of [VISIT_SLOTS, 4, 5, 6]) {
       const lay = villageMenuLayout(w, h, rows, false, 1, true)
       expect(lay.y + lay.h, `${w}x${h} ${rows} rows`).toBeLessThanOrEqual(h)
       if (lay.portrait) { expect(lay.portrait.win.y + lay.portrait.win.h).toBeLessThanOrEqual(h); expect(lay.portrait.win.x).toBeGreaterThanOrEqual(0) }

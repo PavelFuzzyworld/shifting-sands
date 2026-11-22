@@ -85,7 +85,7 @@ describe('the label pad', () => {
 
 describe('FIRE / DO is a HOLD of Cross', () => {
   it('holding for the whole hold does the action once; the fill grows meanwhile; nothing before', () => {
-    const { ui, c } = setup(), R = TUNING.battle.holdDo
+    const { ui, c } = setup(), R = TUNING.holdList.hold
     const early = holdFor(ui, c, R * 0.8); expect(early.every((r) => r.kind === 'none')).toBe(true); expect(holdShare(ui)).toBeGreaterThan(0.7); expect(holdShare(ui)).toBeLessThan(1)
     const rest = holdFor(ui, c, R * 0.4), done = rest.filter((r) => r.kind === 'do')
     expect(done).toHaveLength(1); expect(done[0]).toEqual({ kind: 'do', action: { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' } })

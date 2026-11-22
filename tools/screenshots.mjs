@@ -681,8 +681,9 @@ if (names.includes('dock')) { // auto-dock (Q302): the prompt, the hold ring, th
   for (let i = 0; i < 6 && (await page.evaluate(() => window.__spike.talk())); i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250) } // (Cross: finish line, next line, ... reply, done)
   await page.waitForTimeout(800)
   await page.screenshot({ path: shotPath('screenshots/dock-menu.png') })
-  await page.keyboard.press('Backspace') // Circle on the dial's top screen: set sail (Q471)
-  await page.waitForFunction(() => window.__spike.dock().phase === 'undocking', null, { timeout: 60000 })
+  for (let k = 0; k < 6 && (await page.evaluate(() => window.__spike.visit().focus)) !== 'undock'; k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150) } // (Q583: Set sail is the top screen's last row; Circle does nothing there)
+  await page.keyboard.down('Enter')
+  await page.waitForFunction(() => window.__spike.dock().phase === 'undocking', null, { timeout: 60000 }); await page.keyboard.up('Enter')
   await until(page, (d) => d.phase === 'undocking' && d.s > 8)
   await page.waitForTimeout(3000)
   console.log('undock', JSON.stringify(await state(page)))
@@ -762,7 +763,7 @@ if (names.includes('talk')) { // Q469 / Q470: the conversation (the mayor's welc
   }
   console.log('talk', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('dial')) { // Q471 / Q472: the village dial (top, held with the ring filling, the Harbour master, the Mayor's news), the shout dial and the homecoming at the dock (welcome, landing, reward conversation); desktop (keyboard), pad (PlayStation glyphs, the same keys) and touch 800x330 (press and hold): screenshots/dial-*.png
+if (names.includes('dial')) { // Q471 / Q472 / Q583: the village list (top, held with the ring filling, the Harbour master, the Mayor's news), the shout list and the homecoming at the dock (welcome, landing, reward conversation); desktop (keyboard), pad (PlayStation glyphs, the same keys) and touch 800x330 (press and hold): screenshots/dial-*.png
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
     const touch = label === 'touch'
@@ -778,30 +779,33 @@ if (names.includes('dial')) { // Q471 / Q472: the village dial (top, held with t
       return page
     }
     const visit = (page) => page.evaluate(() => window.__spike.visit())
-    const KEYS = { up: 'ArrowUp', left: 'ArrowLeft', right: 'ArrowRight', down: 'ArrowDown' }
-    // Holds a direction (keyboard; touch: a finger / the mouse on that button) for `ms`, releases when `release` (else leaves it down).
-    const press = async (page, dir) => { if (touch) { const r = await page.evaluate((d) => window.__spike.dialRect(d), dir); await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down() } else await page.keyboard.down(KEYS[dir]) }
-    const lift = async (page, dir) => { if (touch) await page.mouse.up(); else await page.keyboard.up(KEYS[dir]) }
+    // Holds a row of the list (Q583): keyboard / pad: ArrowDown until the row is focused, then Enter down; touch: a finger / the mouse down on that row. `lift` lets go.
+    const press = async (page, id) => {
+      if (touch) { const i = (await visit(page)).choices.findIndex((c) => c.id === id); const r = await page.evaluate((k) => window.__spike.visitRowRect(k), i); await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down(); return }
+      for (let k = 0; k < 6 && (await visit(page)).focus !== id; k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150) }
+      await page.keyboard.down('Enter')
+    }
+    const lift = async (page) => { if (touch) await page.mouse.up(); else await page.keyboard.up('Enter') }
     // (headless rendering is slow: the sim does not keep real time, so every wait is on the game's own state, never on milliseconds)
-    const holdUntil = async (page, dir, pred, arg) => { await press(page, dir); await page.waitForFunction(pred, arg, { timeout: 120000, polling: 50 }); await lift(page, dir) }
+    const holdUntil = async (page, id, pred, arg) => { await press(page, id); await page.waitForFunction(pred, arg, { timeout: 120000, polling: 50 }); await lift(page) }
     let page = await open('village-harbour')
     await page.screenshot({ path: shotPath(`screenshots/dial-top-${label}.png`) })
     console.log('dial top', label, JSON.stringify(await visit(page)))
-    await press(page, 'left'); await page.waitForFunction(() => window.__spike.visit().progress >= 0.35, null, { timeout: 120000, polling: 30 })
+    await press(page, 'harbour'); await page.waitForFunction(() => window.__spike.visit().progress >= 0.35, null, { timeout: 120000, polling: 30 })
     await page.screenshot({ path: shotPath(`screenshots/dial-hold-${label}.png`) })
     console.log('dial hold', label, JSON.stringify(await visit(page)))
     await page.waitForFunction(() => window.__spike.visit().screen === 'harbour', null, { timeout: 120000, polling: 50 })
-    await lift(page, 'left'); await page.waitForTimeout(800)
+    await lift(page); await page.waitForTimeout(800)
     console.log('dial harbour', label, JSON.stringify(await visit(page)))
     await page.screenshot({ path: shotPath(`screenshots/dial-harbour-${label}.png`) })
-    await holdUntil(page, 'up', () => window.__spike.visit().progress >= 0.1) // (early release: the Repair choice is not picked)
+    await holdUntil(page, 'repair', () => window.__spike.visit().progress >= 0.1) // (early release: the Repair choice is not picked)
     await page.waitForTimeout(500)
     console.log('dial early release', label, JSON.stringify(await page.evaluate(() => { const v = window.__spike.visit(); return { screen: v.screen, hull: window.__spike.dock().phase } })))
     if (!touch) { await page.keyboard.press('Backspace'); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // Circle goes back
-    else { await page.evaluate(() => window.__spike.dockRow('back')); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // (touch has no Circle: the round Back button in the top row; 2026-11-20: the dial has no Back choice)
+    else { await page.evaluate(() => window.__spike.dockRow('back')); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // (touch has no Circle: the round Back button in the top row; 2026-11-20: the village list has no Back row)
     await page.waitForTimeout(400)
     if (label !== 'pad') {
-      await press(page, 'up'); await page.waitForFunction(() => window.__spike.visit().screen === 'mayor', null, { timeout: 120000, polling: 50 }); await lift(page, 'up'); await page.waitForTimeout(800)
+      await press(page, 'mayor'); await page.waitForFunction(() => window.__spike.visit().screen === 'mayor', null, { timeout: 120000, polling: 50 }); await lift(page); await page.waitForTimeout(800)
       await page.screenshot({ path: shotPath(`screenshots/dial-mayor-${label}.png`) }); console.log('dial mayor', label, JSON.stringify(await visit(page)))
     }
     await page.close()

@@ -1,4 +1,4 @@
-// Q505 screenshots: the Harbour master's dial (Ships on the right), the Ships list (100% off), the list after taking the large ship (T4: the large pirate band comes out),
+// Q505 screenshots: the Harbour master's list (Ships is a row), the Ships list (100% off), the list after taking the large ship (T4: the large pirate band comes out),
 // a reload keeps the ship, the Inn with the travellers, and the touch layout (the Back / Sail button). Writes screenshots/q505/*.png.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q505-shots.mjs
 import { mkdirSync } from 'node:fs'

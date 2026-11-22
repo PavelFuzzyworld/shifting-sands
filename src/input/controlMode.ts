@@ -20,8 +20,8 @@
 //   title : the main menu (Q373; shown when the game starts, the world stands still behind it): D-pad up / down (Up / Down, W / S) select a row, Cross (Enter / Space) chooses, Circle (Backspace, Esc) cancels a pending New game confirm; the mouse hovers / clicks and a touch taps a row.
 //           It owns every control (like 'quests'): Options / P, the map, Triangle, R1 and the sticks do nothing until a row is chosen.
 //   battle: the targeting panel (Q497; the world stands still while it is open, order title, report, map, quests, paused, THEN battle, then dock) or the outcome scene. Frame.battle 'aim' = the panel: the left stick / W A S D move over the target labels, the D-pad / arrow keys step the strip (Cannons, Brace, Patch, Hail, Yield; Pavel 2026-11-20), left / right on Cannons step the ammunition round and round, Cross / Enter / Space HELD does the chosen entry, Circle / Backspace back, Square / F close; 'scene' = the outcome scene's Skip / next line.
-//   dock  : the village DIAL while docked (Q471, Pavel 2026-11-19; supersedes the Q302 list menu): up to four choices on the D-pad directions (Up / Down / Left / Right, W / A / S / D), each picked by HOLDING its direction 0.6 s while a ring fills (src/sim/dial.ts);
-//           Cross (Enter / Space) does nothing on it; Circle (Backspace) on the top screen sets sail, inside a category it goes back (Esc: back inside a category, NOTHING on the top screen, supersedes the Q302 Esc-goes-to-Undock rule);
+//   dock  : the village LIST while docked (Q583, Pavel 2026-11-21; was the Q471 dial, which superseded the Q302 list menu): up to three rows with a description box, like the battle strip: D-pad up / down (Up / Down, W / S) step the focus, Cross (Enter / Space) HELD 0.6 s chooses the focused row while its ring fills (src/sim/holdList.ts);
+//           Circle (Backspace) on the top screen does nothing (Pavel 2026-11-21: Set sail is the top screen's last row, chosen by the hold like any other), inside a category it goes back (Esc: back inside a category, NOTHING on the top screen, supersedes the Q302 Esc-goes-to-Undock rule);
 //           Options / P pause, touchpad / M the map, Triangle / C the controls panel. The train menu and the sail logo screen are still LISTS: D-pad up / down select, Cross chooses, Circle / Esc go to Undock / Done.
 //   talk  : a conversation (Q469, after the docking scene; the village menu waits behind it): Cross (Enter / Space / E, a click, a tap anywhere) finishes the line being typed, then goes to the next line, then the reply, then picks it; Circle (Backspace) shows the rest of the talk's text at once (never skips lines or the reply); Options / P / Esc pause, the map, music and the ship's book still open.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
@@ -44,7 +44,7 @@ export type Ctl =
   | 'mapAlt'       // pressed: Share / View (Xbox) / Minus (Nintendo): the world map for pads without a touchpad (Q419, 2026-11-18); with L1 held it is debug info
   | 'mapClose'     // pressed: Circle, Backspace (closes the map; only means something there)
   | 'pause'        // pressed: Options, P
-  | 'escape'       // pressed: Esc (Pavel, 2026-11-15): pause in play / debug / the docking scene, resume in the pause menu, close the map, back inside a category of the village dial (nothing on its top screen, Q471) and Backspace in the train menu / sail logo list (go to Undock / Done); the report panel reads its own Esc
+  | 'escape'       // pressed: Esc (Pavel, 2026-11-15): pause in play / debug / the docking scene, resume in the pause menu, close the map, back inside a category of the village list (nothing on its top screen, Q471; Q583: Set sail is a row there) and Backspace in the train menu / sail logo list (go to Undock / Done); the report panel reads its own Esc
   | 'controls'     // pressed: C, the touch "?" button (show / hide the controls panel)
   | 'triangle'     // pressed: Triangle (play mode: nothing of its own; since 2026-11-18 Triangle is the pad's 'minimap' key, it changed the music before)
   | 'musicHold'    // HELD: D-pad right (play mode only): held TUNING.audio.musicHold s = music OFF; a short press = the next piece, or music back ON when it is off (Pavel, 2026-11-18)
@@ -58,7 +58,6 @@ export type Ctl =
   | 'minimap'      // pressed: Triangle, V, a tap on the touch minimap (the minimap's range near -> mid -> far -> off; play mode only; Triangle since 2026-11-18)
   | 'resetCamera'  // pressed: R3, R (play mode only; with L1 held R3 is the perfect world)
   | 'quests'       // pressed: R1, Q, the touch QUEST button (play and dock: open the ship's book; in it: Q and the touch button close it, R1 is next tab, Q384; with L1 held R1 builds a dock)
-  | 'dialUp' | 'dialDown' | 'dialLeft' | 'dialRight' // HELD: D-pad, Up / W, Down / S, Left / A, Right / D (the village dial, Q471: a direction held 0.6 s picks its choice; src/main.ts turns them into one direction, the latest pressed)
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu only)
   | 'tabPrev' | 'tabNext' // pressed: Q / Shift+Tab, E / Tab / R1 (the pause menu's tabs; Q362). L1 is the debug key in play, but in the pause menu it is only 'previous tab' (Pavel, 2026-11-16)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
@@ -66,7 +65,7 @@ export type Ctl =
   | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD / HOME button (play mode only; in debug Cross freezes time)
   | 'interactHold' // HELD: Cross, E, Enter, the touch DOCK button (play mode only): hold near a free dock to dock (Q302)
   | 'aim'          // pressed: Square, F (play mode: opens the targeting panel with a pirate in reach, Q497; in the panel: closes it)
-  | 'doHold'       // HELD: Cross, Enter, Space (the targeting panel: FIRE / DO is a hold, Q497)
+  | 'doHold'       // HELD: Cross, Enter, Space (the targeting panel: FIRE / DO is a hold, Q497; the village list's hold to choose, Q583)
   | 'aimLeft' | 'aimRight' // pressed: the left stick left / right (one step per push, src/main.ts readControls), A / D (the panel's target labels)
   | 'actUp' | 'actDown' | 'actLeft' | 'actRight' // pressed: the D-pad, the arrow keys (the targeting panel: the action strip; Pavel 2026-11-20)
   | 'aimUp' | 'aimDown' // pressed: the left stick up / down (one step per push, added by src/main.ts readControls), W / S (the targeting panel: the target label)
@@ -135,10 +134,10 @@ export interface Actions {
   skipCinematic: boolean
   /** The conversation's input (only filled in 'talk' mode; Q469): `confirm` = Cross / Enter / Space / E / a click or tap, `skip` = Circle / Backspace / the touch SKIP button (show the rest of the talk's text at once). */
   talk: { confirm: boolean; skip: boolean }
-  /** The village screen's input (only filled in 'dock' mode): `dial` / `circleBack` for the village dial (Q471); for the lists (the train menu, the sail logo screen): D-pad / arrows move, Cross / Enter / Space choose, Circle / Backspace / Esc go to Undock / Done. */
+  /** The village screen's input (only filled in 'dock' mode): `move` (up / down) and `hold` (Cross / Enter / Space held) for the village list (Q583), `circleBack`; for the lists (the train menu, the sail logo screen): D-pad / arrows move, Cross / Enter / Space choose, Circle / Backspace / Esc go to Undock / Done. */
   dockMenu: { move: -1 | 0 | 1; select: boolean; back: boolean; /** Q380: left / right on a row with a value (the logo's Emblem and Colour): -1 / +1. */ adjust?: -1 | 0 | 1
-    /** Q471: the four D-pad / arrow / WASD directions held now (the village dial; Cross does nothing on it). */ dial?: { up: boolean; down: boolean; left: boolean; right: boolean }
-    /** Q471: Circle / Backspace alone (not Esc): on the dial's top screen it sets sail; Esc on the top screen does nothing (inside a category both go back). */ circleBack?: boolean }
+    /** Q583: Cross / Enter / Space is held now (the village list: held 0.6 s it chooses the focused row; the train menu and the logo / Ships lists ignore it and use `select`). */ hold?: boolean
+    /** Q471: Circle / Backspace alone (not Esc): inside a category it goes back (Esc too); on the village list's top screen both do nothing (Q583: Set sail is a row). */ circleBack?: boolean }
   toggleInfo: boolean
   /** Cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (D-pad up / U, debug mode only; Q294). */
   cycleBurn: boolean
@@ -195,10 +194,6 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     scrubBack: { pad: 'square', keys: ['Comma'] },
     scrubFwd: { pad: 'circle', keys: ['Period'] },
     storm: { pad: 'l3', keys: ['KeyG'] },
-    dialUp: { pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] },
-    dialDown: { pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] },
-    dialLeft: { pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] },
-    dialRight: { pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] },
   },
   pressed: {
     sceneBack: { pad: 'dpadLeft', keys: ['BracketLeft'] },
@@ -277,7 +272,7 @@ export function decide(f: Frame): Actions {
   }
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
   if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip') } } // a conversation (Q469)
-  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { dial: { up: h('dialUp'), down: h('dialDown'), left: h('dialLeft'), right: h('dialRight') }, circleBack: p('circle') || p('mapClose'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
+  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), circleBack: p('circle') || p('mapClose'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
   return {
     mode: debug ? 'debug' : 'play',
     openQuests: !debug && p('quests'),

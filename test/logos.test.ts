@@ -71,9 +71,9 @@ describe('sail logos', () => {
 
   it('the Harbour master has the logo choice at a dock (not when shouting); the logo screen (a list) has Emblem, Colour, Done', () => {
     const base: VillageInfo = { name: 'V', slot: 0, slots: 1, people: 3, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: false } }
-    expect(screenChoices('harbour', base).some((r) => r.id === 'logo' && r.enabled && r.dir === 'left')).toBe(true)
+    expect(screenChoices('harbour', base).some((r) => r.id === 'logo' && r.enabled)).toBe(true)
     expect(screenChoices('harbour', { ...base, slot: -1, shout: true }).some((r) => r.id === 'logo')).toBe(false)
-    expect(villageRows(base)).toEqual([]) // (no list rows: the dial has the choices)
+    expect(villageRows(base)).toEqual([]) // (no list rows: the village list has the choices)
     expect(villageRows({ ...base, logo: { icon: 'star', colour: 'teal', editing: true } }).map((r) => r.id)).toEqual(['logoIcon', 'logoColour', 'logoDone'])
     expect(logoRows({ icon: 'star', colour: 'teal' })[0]!.label).toContain('Star')
   })

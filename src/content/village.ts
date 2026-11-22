@@ -1,14 +1,16 @@
-// PLACEHOLDER TEXT (Q304, Q471 / Q472): the village dial (the four-direction menu shown while the ship lies at a dock: src/sim/visit.ts builds it, src/ui/dial.ts draws it), its status lines
+// PLACEHOLDER TEXT (Q304, Q471 / Q472, Q583): the village list (the rows and descriptions shown while the ship lies at a dock: src/sim/visit.ts builds it, src/ui/holdList.ts draws it), its status lines
 // and the conversations that belong to a village visit (the reward for bringing travellers home, the thanks for timber, the mayor's answer to a timber request, the mayor's news).
 // Pavel rewrites ALL of this before launch; keep the ids, change the words. `{village}`, `{n}`, `{slot}`, `{slots}`, `{lost}` are filled by `villageText`.
 export type VillageTextId =
   // the top screen's four categories (and the shout form's two)
-  | 'mayor' | 'harbour' | 'inn' | 'touchSail' | 'touchSailOn' | 'touchBack' | 'touchDone'
+  | 'mayor' | 'harbour' | 'inn' | 'touchBack' | 'touchDone'
   // the Mayor's choices
   | 'ask' | 'askWaiting' | 'handOver' | 'news' | 'waiting'
   // the Harbour master's choices (the repair, logo and boarding rows' own words are in battle.ts, logo.ts and vessel.ts)
-  // the dial's footer labels (the pad shows glyphs, the keyboard's list is `dockFooter()` in src/input/bindings.ts)
-  | 'footHold' | 'footBack' | 'footSail' | 'footSailOn' | 'footPause' | 'footNothing'
+  // the list's footer labels (the pad shows glyphs, the keyboard's list is `dockFooter()` in src/input/bindings.ts)
+  | 'footSelect' | 'footHold' | 'footBack' | 'footPause' | 'footNothing'
+  // Q583: the description box under the list: what the focused row does (short: two lines in the box)
+  | 'back' | 'descBack' | 'setSail' | 'sailOn' | 'descSetSail' | 'descSailOn' | 'descMayor' | 'descHarbour' | 'descInn' | 'descAsk' | 'descAskWaiting' | 'descHandOver' | 'descNews' | 'descShoutAsk' | 'descRepair' | 'descLogo' | 'descShips' | 'descSleep' | 'descPickUp'
   // status lines
   | 'statusDock' | 'statusPeople' | 'statusNoLost' | 'statusHome' | 'statusTrading' | 'statusNoTrade' | 'statusGoods'
   // the conversations
@@ -19,20 +21,37 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   mayor: 'Mayor',
   harbour: 'Harbour master',
   inn: 'Inn',
-  // the touch button that is Circle (2026-11-20: the dial has no Back / Set sail choices): short, it sits in a round button
-  touchSail: 'Sail',
+  // the touch button that is Circle (2026-11-20: the village list has no Back / Set sail choices): short, it sits in a round button
   touchDone: 'Done',
-  touchSailOn: 'Sail on',
   touchBack: 'Back',
   ask: 'Ask for lumber for a new dock',
   askWaiting: 'Ask for lumber for a new dock',
   handOver: "I've got your lumber right here", // (Q546: the Mayor takes it only when the player says so)
   news: 'News of {village}',
   waiting: 'waiting',
+  // Q583 PLACEHOLDER (Pavel rewrites all game text): what each row does, in a few plain words
+  back: 'Back',
+  descBack: 'Return to the village square.',
+  setSail: 'Set sail',
+  sailOn: 'Sail on',
+  descSetSail: 'Leave {village} and take to the sand.',
+  descSailOn: 'Leave the village and sail on.',
+  descMayor: 'Lumber for new docks, and the news of {village}.',
+  descHarbour: 'Repairs, sail logos and a change of ship.',
+  descInn: 'A bed for the night, and travellers waiting to go home.',
+  descAsk: 'Ask the mayor to have a new dock built, if you bring lumber.',
+  descAskWaiting: 'The village is waiting for your lumber.',
+  descHandOver: 'Give the lumber to the mayor, and the dock gets built.',
+  descNews: 'Hear what is new in {village}.',
+  descShoutAsk: 'Shout to the village that you can bring lumber for a new dock.',
+  descRepair: 'Mend the hull of your ship. Each point costs coins.',
+  descLogo: 'Choose the emblem and colour on your sails.',
+  descShips: 'Switch to another ship. It is free.',
+  descSleep: 'Sleep until morning.',
+  descPickUp: 'Take the travellers waiting at the bar aboard.',
+  footSelect: 'select',
   footHold: 'hold to choose',
   footBack: 'back',
-  footSail: 'set sail',
-  footSailOn: 'sail on',
   footPause: 'pause',
   footNothing: 'nothing here yet',
   statusDock: 'Dock {slot} of {slots}',

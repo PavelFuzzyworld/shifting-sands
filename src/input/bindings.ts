@@ -116,11 +116,11 @@ export const PAD_CINEMATIC_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c
 
 /** While the ship lies at a dock (Q302): the village menu owns the D-pad and the face buttons. */
 const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Village dial: HOLD a direction (0.6 s, the ring fills) to choose; train menu and sail logo screen: select (up / down)', works: true },
-  south: { slot: 'south', label: 'Village dial: not used (hold the D-pad); train menu and sail logo screen: choose', works: true },
-  east: { slot: 'east', label: 'Village dial: back (on the top screen: set sail); train menu: go to Undock; sail logo and Ships lists: Done', works: true },
+  dpad: { slot: 'dpad', label: 'Village list: select (up / down; greyed rows are skipped); train menu and sail logo screen: select (up / down)', works: true },
+  south: { slot: 'south', label: 'Village list: HOLD to choose the selected row (the ring on it fills); train menu and sail logo screen: choose', works: true },
+  east: { slot: 'east', label: 'Village list: back up a level (does nothing on the top screen: set sail by holding Cross on its Set sail row); train menu: go to Undock; sail logo and Ships lists: Done', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
-  lstick: { slot: 'lstick', label: 'Docked: steering is off (Circle: set sail; touchpad or Share: world map)', works: true },
+  lstick: { slot: 'lstick', label: 'Docked: steering is off (hold Cross on Set sail in the village list to leave; touchpad or Share: world map)', works: true },
   r1: { slot: 'r1', label: 'Logbook (the village or train menu comes back when it closes)', works: true },
 }
 export const PAD_DOCK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => DOCK_ROWS[c.slot] ?? c)
@@ -157,14 +157,15 @@ export const KEY_DOCK_CONTROLS: readonly MapControl[] = [
   { keys: 'Mouse', label: 'click' },
   { keys: 'P', label: 'pause' },
 ]
-/** The village DIAL's hint line on the keyboard (Q471): hold a direction to choose; Backspace is back (on the top screen: set sail; Esc is back inside a category, nothing on the top screen). */
-export const KEY_DIAL_CONTROLS = (top: boolean, shout = false): readonly MapControl[] => [
-  { keys: 'Arrows / WASD', label: 'hold to choose' },
-  { keys: top ? 'Backspace' : 'Backspace / Esc', label: top ? (shout ? 'sail on' : 'set sail') : 'back' },
-  { keys: 'Mouse', label: 'hold the click' },
+/** The village LIST's hint line on the keyboard (Q583, was the Q471 dial's): Up / Down select, hold Enter / Space to choose; Backspace / Esc go back (the top screen has Set sail as its last row: holding Enter on it is the only way to set sail). */
+export const KEY_VISIT_CONTROLS = (top: boolean): readonly MapControl[] => [
+  { keys: 'Up / Down (W / S)', label: 'select' },
+  { keys: 'Hold Enter / Space', label: 'choose' },
+  ...(top ? [] : [{ keys: 'Backspace / Esc', label: 'back' }]),
+  { keys: 'Mouse', label: 'hold a row' },
   { keys: 'P', label: 'pause' },
 ]
-export const dialFooter = (top: boolean, shout = false): string => KEY_DIAL_CONTROLS(top, shout).map((c) => `${c.keys}: ${c.label}`).join('   ')
+export const visitFooter = (top: boolean): string => KEY_VISIT_CONTROLS(top).map((c) => `${c.keys}: ${c.label}`).join('   ')
 /** The Quests menu's footer on the keyboard (Q346). */
 export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
@@ -316,7 +317,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Shout button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
   { action: 'talk', gesture: 'tap the conversation (next line, then your reply); the SKIP button shows all the text at once', label: 'Conversation: a tap finishes the line being typed, then goes to the next line, then picks your reply; Skip shows the rest of the text at once (it never skips your reply)', short: '', works: true },
-  { action: 'dockMenu', gesture: 'press and HOLD a choice of the village dial (about half a second)', label: 'Village dial: press and hold a button until its ring fills (let go early to cancel); train menu and sail logo screen: tap a row = select + choose; a row with arrows: tap its left part = back, right part = on', short: '', works: true },
+  { action: 'dockMenu', gesture: 'press and HOLD a row of the village list until its ring fills (let go early to cancel)', label: 'Village list: press and HOLD a row until its ring fills (let go early to cancel); train menu and sail logo screen: tap a row = select + choose; a row with arrows: tap its left part = back, right part = on; the round Back button in the top row goes up a level inside a category (the top screen has no such button: Set sail is a row)', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
   { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
   { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: show / hide (a phone that cannot hold it all steps through its parts first)', short: '', works: true },

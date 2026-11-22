@@ -4,17 +4,17 @@
 //   2. Travellers of this village aboard are home at once (Q549, Pavel 2026-11-21: no walk ashore; one MESSAGE pops up first, before the welcome, with who is back and the coins earned;
 //      the game does it, src/main.ts homeAtDock). Timber is NEVER handed over by itself (Q546, Pavel 2026-11-21: "let's not
 //      automatically do anything like completing a quest"): once the village has asked and lumber is aboard, the Mayor's screen offers "I've got your lumber right here" (up).
-//   3. The DIAL (src/sim/dial.ts): every screen has up to FOUR choices, one per D-pad direction, all of them actions (Pavel, 2026-11-20): CIRCLE (Backspace, the touch Back button) backs up a level,
-//      and on the top screen it sets sail (the only Set sail: no Set sail choice on the dial). `screenChoices` builds them.
-//      Top: Mayor up, Harbour master left, Inn right. Mayor: ask for timber for a new dock (up; once asked and with lumber aboard: hand it over, Q546), news of the village (left). Harbour master: repair the hull (up), sail logo (left),
-//      ships (right, Q505: switch to any tier, 100% off). Inn: sleep (up), take waiting travellers aboard (right: the travellers wait at the bar). The shout form (no dock): Mayor up (asks for timber); Circle sails on.
+//   3. The village LIST (src/sim/holdList.ts; Q583, Pavel 2026-11-21, was the four-direction dial of Q471): every screen has up to THREE choices (VISIT_ROWS_MAX = 4 rows with Back), each a name, an optional note and a description, all of them actions (Pavel, 2026-11-20); the D-pad
+//      steps the focus, HOLDING Cross chooses the focused row (like the battle strip); the last row is Back below the top screen and Set sail on it (Pavel 2026-11-21: the only way to set sail). CIRCLE (Backspace, Esc, the touch Back button) backs up a level (nothing on the top screen). `screenChoices` builds them.
+//      Top: Mayor, Harbour master, Inn. Mayor: ask for timber for a new dock (once asked and with lumber aboard: hand it over, Q546), news of the village. Harbour master: repair the hull, sail logo, ships (Q505: switch to any tier, 100% off).
+//      Inn: sleep, take waiting travellers aboard (the travellers wait at the bar). The top screen's last row is Set sail. The shout form (no dock): the Mayor (asks for timber) and Sail on.
 import { battleText } from '../content/battle.ts'
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
 import { sleepText } from '../content/sleep.ts'
 import { vesselText } from '../content/vessel.ts'
 import { villageText } from '../content/village.ts'
-import type { DialChoice } from './dial.ts'
+import type { HoldRow } from './holdList.ts'
 import { repairOffer } from './encounter.ts'
 import type { VillageInfo, VillageRowId } from './villageMenu.ts'
 
@@ -29,47 +29,50 @@ export function takeTimberReward(r: TimberReward | undefined, vi: number, now: n
   if (!r) return {}
   return r.vi === vi && now <= r.deadline ? { talk: r } : { stale: r }
 }
-const choice = (id: VillageRowId, label: string, dir: DialChoice['dir'], enabled = true, note?: string): DialChoice & { id: VillageRowId } => ({ id, label, dir, enabled, ...(note !== undefined ? { note } : {}) })
+/** A village row: the hold list's row with the id typed. */
+export type VisitRow = HoldRow & { id: VillageRowId }
+const choice = (id: VillageRowId, label: string, desc: string, enabled = true, note?: string): VisitRow => ({ id, label, desc, enabled, ...(note !== undefined ? { note } : {}) })
 
-/** The choices of one screen of the dial (at most four, one per direction, all actions: Back and Set sail are Circle / the touch Back button, not choices). A category with nothing enabled is shown greyed in its place, with the note of its first choice (or a note that it is empty). */
-export const screenChoices = (screen: Screen, i: VillageInfo): (DialChoice & { id: VillageRowId })[] => categoryChoices(screen, i)
-/** What a screen offers: the top's categories, or a category's own choices. A category with none is empty. */
-export function categoryChoices(screen: Screen, i: VillageInfo): (DialChoice & { id: VillageRowId })[] {
+/** The rows of one screen of the village list: the screen's choices (at most three, all actions) and a last row: Back below the top screen (Q583, Pavel 2026-11-21: the village has levels, so going up is a button too; Circle / Backspace / Esc / the touch Back button do the same), Set sail (Sail on in the shout form) on the top screen, where it is the ONLY way to set sail (Pavel 2026-11-21: Circle / Backspace / Esc / the touch button do nothing there; id 'undock'). A category with nothing enabled is shown greyed in its place on the top screen, with the note of its first choice (or a note that it is empty). */
+export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (screen === 'top' ? [...categoryChoices(screen, i), choice('undock', villageText(i.shout ? 'sailOn' : 'setSail'), villageText(i.shout ? 'descSailOn' : 'descSetSail', { village: i.name }))] : [...categoryChoices(screen, i), choice('back', villageText('back'), villageText('descBack'))])
+/** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
+export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (screen === 'top') {
-    if (i.shout) return [choice('mayor', villageText('mayor'), 'up')]
+    const mayor = choice('mayor', villageText('mayor'), villageText('descMayor', { village: i.name }))
+    if (i.shout) return [mayor]
     const grey = (cat: 'harbour' | 'inn'): { enabled: boolean; note?: string } => {
       const cs = categoryChoices(cat, i)
       return cs.some((c) => c.enabled) ? { enabled: true } : { enabled: false, note: cs[0]?.note ?? villageText('footNothing') }
     }
     const h = grey('harbour'), n = grey('inn')
-    return [choice('mayor', villageText('mayor'), 'up'), choice('harbour', villageText('harbour'), 'left', h.enabled, h.note), choice('inn', villageText('inn'), 'right', n.enabled, n.note)]
+    return [mayor, choice('harbour', villageText('harbour'), villageText('descHarbour'), h.enabled, h.note), choice('inn', villageText('inn'), villageText('descInn'), n.enabled, n.note)]
   }
   const asked = !!i.timber?.asked
   if (screen === 'mayor') {
     const canBuild = !!i.shout || !!i.moreDocks, lumber = (i.timber?.aboard ?? 0) > 0
-    const ask = asked && canBuild && lumber ? choice('handOver', villageText('handOver'), 'up') // (Q546: the player hands the lumber over; nothing completes by itself)
-      : i.shout ? (asked ? choice('task', shoutText('ask'), 'up', false, villageText('waiting')) : choice('task', shoutText('ask'), 'up')) : !i.moreDocks ? undefined : asked ? choice('task', villageText('askWaiting'), 'up', false, villageText('waiting')) : choice('task', villageText('ask'), 'up')
-    return [...(ask ? [ask] : []), choice('news', villageText('news', { village: i.name }), 'left')]
+    const ask = asked && canBuild && lumber ? choice('handOver', villageText('handOver'), villageText('descHandOver')) // (Q546: the player hands the lumber over; nothing completes by itself)
+      : i.shout ? (asked ? choice('task', shoutText('ask'), villageText('descShoutAsk'), false, villageText('waiting')) : choice('task', shoutText('ask'), villageText('descShoutAsk'))) : !i.moreDocks ? undefined : asked ? choice('task', villageText('askWaiting'), villageText('descAskWaiting'), false, villageText('waiting')) : choice('task', villageText('ask'), villageText('descAsk'))
+    return [...(ask ? [ask] : []), choice('news', villageText('news', { village: i.name }), villageText('descNews', { village: i.name }))]
   }
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'harbour') {
-    const out: (DialChoice & { id: VillageRowId })[] = []
-    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins); out.push(choice('repair', battleText('repairRow'), 'up', o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
-    if (i.logo && !i.dinghy) out.push(choice('logo', logoText('row'), 'left'))
-    if (i.ships) out.push(choice('ships', vesselText('shipsRow'), 'right')) // (Q505)
+    const out: VisitRow[] = []
+    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins); out.push(choice('repair', battleText('repairRow'), villageText('descRepair'), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
+    if (i.logo && !i.dinghy) out.push(choice('logo', logoText('row'), villageText('descLogo')))
+    if (i.ships) out.push(choice('ships', vesselText('shipsRow'), villageText('descShips'))) // (Q505)
     return out
   }
   // inn (Pavel, 2026-11-20: the travellers wait at the bar)
-  const out: (DialChoice & { id: VillageRowId })[] = []
+  const out: VisitRow[] = []
   // (Q540: `ok` is always true now; the greyed branch and `notTired` are kept on purpose for a later rule)
-  if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), 'up') : choice('sleep', sleepText('row'), 'up', false, sleepText('notTired')))
-  if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right') : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), 'right', false, vesselText('noRoom')))
+  if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), villageText('descSleep')) : choice('sleep', sleepText('row'), villageText('descSleep'), false, sleepText('notTired')))
+  if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp')) : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp'), false, vesselText('noRoom')))
   return out
 }
 
 /** True when a category has nothing of its own left (its last choice was used up): the game goes back to the top. */
 export const categoryEmpty = (screen: Screen, i: VillageInfo): boolean => screen !== 'top' && categoryChoices(screen, i).length === 0
-/** The screen Circle / Backspace goes back to: a category goes to the top; the top has none (Circle there sets sail). */
+/** The screen Circle / Backspace goes back to: a category goes to the top; the top has none (Circle does nothing there: Set sail is a row, Pavel 2026-11-21). */
 export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : 'top')
 /** The speaker role (src/sim/speakers.ts) whose portrait sits beside each screen: the Mayor, the Harbour master (the village's mechanic) and the Inn (the shopkeeper). */
 export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper' }

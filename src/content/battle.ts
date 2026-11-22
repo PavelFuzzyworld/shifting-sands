@@ -117,7 +117,7 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
 export const REPAIR_TEXT = {
   price: '{n}/{max}: {cost} {coin}',
   partPrice: '{pts} of {gap} for {cost} {coin}',
-  poor: 'Not enough: {per} {coin} a point', // (short: the dial's button is narrow; the row is greyed, which says why)
+  poor: 'Not enough: {per} {coin} a point', // (short: the village list's row keeps room for the ring; the row is greyed, which says why)
   mended: 'The hull is mended: -{cost} {coin}',
   partlyMended: 'Partly mended (+{pts}): -{cost} {coin}',
 } as const

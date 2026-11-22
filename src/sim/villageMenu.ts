@@ -1,15 +1,14 @@
 // The village screen shown while the ship lies at a dock (Q302, reworked Q471 / Q472): what a village is, as plain data, and the panel's layout. Pure: no engine, no DOM.
-// Since Q471 the village menu is a DIAL of up to four choices on the D-pad directions (src/sim/visit.ts builds the choices, src/sim/dial.ts runs the hold, src/ui/dial.ts draws it); the only LIST
-// left here is the sail logo screen (`logoRows`, Emblem / Colour / Done). The words are in src/content/village.ts.
+// Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
+// (src/sim/visit.ts builds the rows, src/sim/holdList.ts runs the hold, src/ui/holdList.ts draws it); the LISTS that choose by a press are the sail logo screen (`logoRows`, Emblem / Colour / Done) and the Ships screen. The words are in src/content/village.ts.
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
 import { villageText } from '../content/village.ts'
 import { TIER_NAMES, vesselText } from '../content/vessel.ts'
 import { TIER_ORDER, type ShipOffer } from './shipSwitch.ts'
 import { tierOf, type TierVessel } from './vessel.ts'
-import { dialRects, type Dir } from './dial.ts'
 
-/** What a dial choice or list row does (the game's `onDockEvent` 'row' event carries it). */
+/** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
 export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId | 'shipsDone'
 /** Q505: the Ships screen's tier rows (T1..T4, in TIER_ORDER). */
 export type ShipRowId = 'shipT1' | 'shipT2' | 'shipT3' | 'shipT4'
@@ -61,14 +60,14 @@ export function shipRows(sh: NonNullable<VillageInfo['ships']>): VillageRow[] {
   return [...rows, { id: 'shipsDone', label: vesselText('shipsDone'), enabled: true }]
 }
 
-/** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village dial. */
+/** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village list. */
 export const logoRows = (l: { icon: string; colour: string }): VillageRow[] => [
   { id: 'logoIcon', label: logoText('icon', l), enabled: true, adjust: true },
   { id: 'logoColour', label: logoText('colour', l), enabled: true, adjust: true },
   { id: 'logoDone', label: logoText('done'), enabled: true },
 ]
 
-/** The LIST rows of the village screen: only the sail logo screen is a list now (Q471); the dial's choices are `screenChoices` in src/sim/visit.ts. */
+/** The press-to-choose LIST rows of the village screen: the sail logo screen and the Ships screen (Q471); the hold list's rows are `screenChoices` in src/sim/visit.ts. */
 export const villageRows = (i: VillageInfo): VillageRow[] => (i.shout ? [] : i.ships?.editing ? shipRows(i.ships) : i.logo?.editing ? logoRows(i.logo) : [])
 
 export function statusLines(i: VillageInfo): string[] {
@@ -102,7 +101,7 @@ export interface MenuLayout {
   /** Desktop only (Q579): the factor 0.6..1 the whole panel (sizes, text) was shrunk by so it fits a short screen; 1 (or absent) = full size. The drawing multiplies its scale by it. */
   fit?: number
 }
-/** The smallest factor a desktop panel is shrunk by on a short screen (Q579); below it the Logbook's lists page instead (src/sim/quests.ts questCap). The menus that cannot page (the dial, the Ships list, the train menu) may shrink further, to DESKTOP_FIT_HARD. */
+/** The smallest factor a desktop panel is shrunk by on a short screen (Q579); below it the Logbook's lists page instead (src/sim/quests.ts questCap). The menus that cannot page (the village list, the Ships list, the train menu) may shrink further, to DESKTOP_FIT_HARD. */
 export const DESKTOP_FIT_MIN = 0.75
 export const DESKTOP_FIT_HARD = 0.6
 const DESKTOP_TOP = 14, DESKTOP_BOTTOM = 8
@@ -192,10 +191,20 @@ export function bandGap(rects: readonly Rect[], x0: number, x1: number, bottom: 
   return best
 }
 
-/** The village dial's panel (src/ui/villageMenu.ts, Q471): three row slots (up / left+right / down) under the status block. */
-export const DIAL_ROWS = 3
-/** Where the dial's four buttons are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel). */
-export function villageDialRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect): Record<Dir, Rect> {
-  const lay = villageMenuLayout(w, h, DIAL_ROWS, touch, scale, speaker, safe)
-  return dialRects(menuRowRects(lay, DIAL_ROWS) as [Rect, Rect, Rect])
+/** Q583: the village hold list (src/ui/villageMenu.ts): at most VISIT_ROWS_MAX rows (a village screen never has more: src/sim/visit.ts: up to three choices and, below the top screen, Back) and a description box for the focused row. The panel is laid out for the same number of slots on every screen, so it does not change from screen to screen.
+ *  Desktop: the rows and, under them, the box (VISIT_SLOTS slots). Touch: only the rows are in the panel (VISIT_SLOTS_TOUCH = 4: at 800x330 four slots fit with 1 px to spare and a fifth would flip the panel to two columns, test/villageMenu.test.ts); the description is a card in the top band, between the buttons. */
+export const VISIT_ROWS_MAX = 4
+export const VISIT_SLOTS = VISIT_ROWS_MAX + 1
+export const VISIT_SLOTS_TOUCH = VISIT_ROWS_MAX
+/** Where the village list's rows and its description box are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel; `avoid` = the touch buttons in the top band, the card goes in the widest free stretch left between them). Rows in the order given. */
+export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = []): { rows: Rect[]; desc: Rect } {
+  const slots = menuRowRects(villageMenuLayout(w, h, touch ? VISIT_SLOTS_TOUCH : VISIT_SLOTS, touch, scale, speaker, safe), touch ? VISIT_SLOTS_TOUCH : VISIT_SLOTS), rows = slots.slice(0, VISIT_ROWS_MAX)
+  if (!touch) return { rows, desc: slots[VISIT_ROWS_MAX]! }
+  const sx = safe?.x ?? 0, sw = safe?.w ?? w, sy = safe?.y ?? 0, band = TOUCH_TOP_BAND * scale, g = bandGap(avoid, sx + 8 * scale, sx + sw - 8 * scale, sy + band)
+  return { rows, desc: { x: g.x0, y: sy + 8 * scale, w: Math.max(0, g.x1 - g.x0 - 8 * scale), h: band - 16 * scale } }
+}
+/** The row (0..n-1) of the first `n` list rows that contains (x, y), or -1. */
+export function villageListAt(r: { rows: readonly Rect[] }, n: number, x: number, y: number): number {
+  for (let i = 0; i < Math.min(n, r.rows.length); i++) { const q = r.rows[i]!; if (x >= q.x && x <= q.x + q.w && y >= q.y && y < q.y + q.h) return i }
+  return -1
 }

@@ -8,7 +8,7 @@ import { getWorld } from '../src/sim/world.ts'
 
 const D = TUNING.dock, DT = 1 / 60
 const v = getWorld(1).villages[0]!.village, f = dockFrame(v, 0, 0)!
-// (Q471: the village screen is a dial now; the list menu the flow still drives is the sail logo screen and the train menu: three generic rows stand in: one live when `aboard`, one always greyed, Undock)
+// (Q471: the village screen is a hold list now (Q583); the list menu the flow still drives is the sail logo screen and the train menu: three generic rows stand in: one live when `aboard`, one always greyed, Undock)
 const rowsFor = (aboard = 0): VillageRow[] => [{ id: 'pickUp', label: 'A', enabled: aboard > 0 }, { id: 'repair', label: 'B', enabled: false }, { id: 'undock', label: 'Undock', enabled: true }]
 const out60 = lanePoint(f, -40) // (Q338: on the lane 40 m before the quay, facing along it; the name is the old 'out')
 const shipOut = { x: out60.x, z: out60.z, heading: f.moor.heading, speed: 0 }

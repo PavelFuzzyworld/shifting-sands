@@ -5,6 +5,7 @@ import type { Part } from './battle.ts'
 import { canDo, foesOf, shipOf, targetShips, type Can, type Fight, type FightAction, type Poses, type ShipId } from './fight.ts'
 import { neighbour, type Dir, type GridSlot } from './aimGrid.ts'
 import { targetsOf } from './fightRules.ts'
+import { holdShare as shareOf, stepFocus, stepHold } from './holdList.ts'
 import { TUNING } from './tuning.ts'
 import { AMMOS, ENTRIES, needsTarget, weaponsOf, type Ammo, type EntryId } from './weapons.ts'
 
@@ -92,9 +93,7 @@ function stepEntry(ctx: AimCtx, ui: AimUi, dir: Dir): EntryId {
   const strip = stripOf(ctx.f, ui.actor), n = strip.length, i0 = strip.indexOf(ui.entry), cols = ctx.cols ?? 1
   if (cols === 1) {
     if (dir === 'left' || dir === 'right') return ui.entry
-    const d = dir === 'down' ? 1 : -1
-    for (let k = 1; k <= n; k++) { const e = strip[wrap(i0 + d * k, n)]!; if (usable(ctx, ui, e)) return e }
-    return ui.entry
+    return strip[stepFocus(n, i0, dir === 'down' ? 1 : -1, (i) => usable(ctx, ui, strip[i]!))] ?? ui.entry
   }
   const off = strip[0] === 'cannons' ? 1 : 0
   const row = (i: number): number => (i < off ? i : off + ((i - off) >> 1)), col = (i: number): number => (i < off ? 0 : (i - off) & 1)
@@ -114,7 +113,7 @@ const idle = (ui: AimUi): void => { ui.hold = 0 }
 /** Steps back from the Yield question (Circle, Fight on). */
 const disarm = (ui: AimUi): void => { ui.confirm = false; ui.ask = 1 }
 /** How far the DO hold has got, 0..1 (the fill). */
-export const holdShare = (ui: AimUi): number => Math.max(0, Math.min(1, ui.hold / TUNING.battle.holdDo))
+export const holdShare = (ui: AimUi): number => shareOf(ui, TUNING.holdList.hold)
 
 /** Is the part skipped by the pad (a gone one keeps its label but cannot be aimed at)? */
 const goneSlot = (ctx: AimCtx) => (s: GridSlot): boolean => { const sh = shipOf(ctx.f, s.ship); return !sh || sh.status !== 'in' || !targetsOf(sh.stats).includes(s.part) }
@@ -138,10 +137,9 @@ export function stepUi(ui: AimUi, ctx: AimCtx, inp: UiInput, dt: number): UiResu
   if (!inp.hold) { idle(ui); ui.latch = false; return NONE }
   if (ui.latch) return NONE
   if (ui.entry === 'yield' && usable(ctx, ui, 'yield')) { ui.latch = true; ui.confirm = true; ui.ask = 1; return NONE }
-  const a = entryAction(ui, ui.entry)
-  if (!a || !usable(ctx, ui, ui.entry)) { ui.latch = true; idle(ui); return { kind: 'refused', entry: ui.entry } } // (one refusal per press: the reason is on the row)
-  ui.hold += dt
-  if (ui.hold >= TUNING.battle.holdDo) { ui.hold = 0; ui.latch = true; return { kind: 'do', action: a } }
+  const a = entryAction(ui, ui.entry), r = stepHold(ui, true, !!a && usable(ctx, ui, ui.entry), dt, TUNING.holdList.hold) // (the shared hold: src/sim/holdList.ts)
+  if (r === 'refused') return { kind: 'refused', entry: ui.entry }
+  if (r === 'done' && a) return { kind: 'do', action: a }
   return NONE
 }
 

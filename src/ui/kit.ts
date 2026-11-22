@@ -212,16 +212,16 @@ export function drawParchment(r: Rect, s: number, touch: boolean): void {
 
 /**
  * One menu row: a button over `rect` with `label` at the left and the optional `note` at the right. Focus = the light button with the pointer arrow in the left margin;
- * pressed = the button pushed down; disabled = the grey button and grey ink. The text shrinks (to 45 %) to fit.
+ * pressed = the button pushed down; disabled = the grey button and grey ink. The text shrinks (to 45 %) to fit. `padRight` = extra room kept free at the right end (the hold list's ring: the note stands left of it).
  */
-export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number): void {
+export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number, padRight = 0): void {
   const id = state === 'focus' ? theme.rowFocus : state === 'pressed' ? theme.rowPressed : state === 'disabled' ? theme.rowOff : theme.row
   const sp = SPRITES[id]
   if (!sp) return
   const hFrac = state === 'pressed' ? theme.pressedH : 1, h = rect.h * hFrac, r: Rect = { x: rect.x, y: rect.y + (rect.h - h), w: rect.w, h }
   drawBar(id, r)
   const ink = state === 'focus' ? theme.inkFocus : state === 'disabled' ? theme.inkOff : theme.ink, light = state === 'normal' || state === 'pressed'
-  const cy = r.y + (h * (1 - theme.shadow)) / 2, padL = Math.max(40 * s, h * 0.9), padR = 16 * s, room = r.w - padL - padR
+  const cy = r.y + (h * (1 - theme.shadow)) / 2, padL = Math.max(40 * s, h * 0.9), padR = 16 * s + padRight, room = r.w - padL - padR
   let size = Math.min(h * 0.44, 30 * s)
   const gapK = note ? 0.9 : 0 // (the gap between label and note grows with the text: a fixed 18 px let a long name and its note touch at 667x375, Pavel 2026-11-17)
   const need = measure(label, size) + (note ? measure(note, size * 0.72) + Math.max(18 * s, size * gapK) : 0)

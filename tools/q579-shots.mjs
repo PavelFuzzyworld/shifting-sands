@@ -1,5 +1,5 @@
 // Q579 screenshots: the desktop hub menus on SHORT windows (852x393, 800x600) and the normal 1280x720: every Logbook tab (scene almanac: every entry found, the Logbook open), an opened Almanac entry,
-// the village dial (docked at the home village) and its Harbour master list. Run: node tools/q579-shots.mjs [viewport-name]. Output: screenshots/q579/<date>-<viewport>-<what>.png
+// the village list (docked at the home village) and its Harbour master list. Run: node tools/q579-shots.mjs [viewport-name]. Output: screenshots/q579/<date>-<viewport>-<what>.png
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
 import { shotPath } from './shotPath.mjs'

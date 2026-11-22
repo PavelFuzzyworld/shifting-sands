@@ -5,7 +5,10 @@
 import type { AimPick } from './aimUi.ts'
 import type { GridSlot } from './aimGrid.ts'
 import { PARTS } from './battle.ts'
+import { ringOf } from './holdList.ts'
 import { pickRect, type Rect } from './uiKit.ts'
+
+export { ringOf }
 import type { EntryId } from './weapons.ts'
 
 export interface AimLayout {
@@ -89,11 +92,6 @@ export function aimLayout(W: number, H: number, k: number, touch: boolean, left 
   }
 }
 
-/** The ring at a strip row's right end (a circle's bounding square): it fills while the row is held. */
-export function ringOf(r: Rect, k: number, touch: boolean): Rect {
-  const d = Math.min(r.h * 0.74, 36 * k), pad = (touch ? 6 : 8) * k
-  return { x: r.x + r.w - pad - d, y: r.y + (r.h - d) / 2, w: d, h: d }
-}
 /** The strip row (its entry) under (x, y), if any (the caller presses and holds on it). */
 export const rowAt = (l: AimLayout, x: number, y: number): EntryId | undefined => { const i = pickRect(l.strip.map((s) => s.rect), x, y); return i >= 0 ? l.strip[i]!.id : undefined }
 

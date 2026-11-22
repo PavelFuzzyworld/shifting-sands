@@ -10,7 +10,7 @@
 //   aim      : the AIM button (Q497), one button size left of the interact button; only while a pirate is in reach (TouchState.aimOn). A tap = Ctl 'aim'.
 //   interact : the ABOARD / DOCK / HOME / TRAIN button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302; hold to come alongside a train, Q312).
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
-//   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the train menu, the sail logo screen) or a PRESS AND HOLD on the village dial (TouchOut.menuHold, Q471: the game finds the button under the finger and counts 0.6 s).
+//   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the train menu, the sail logo screen) or a PRESS AND HOLD on the village list (TouchOut.menuHold, Q471 / Q583: the game finds the row under the finger, focuses it and counts 0.6 s while its ring fills).
 //   battle   : the targeting panel (Q497): Pause keeps its button, any other finger is a tap on the panel's labels and entries (TouchOut.menuTap) or a PRESS AND HOLD on one of its entries (TouchOut.menuHold; src/sim/aimLayout.ts).
 //   talk     : a conversation (Q469): Pause, Skip (shows the rest of the talk's text at once) and Help keep their buttons, any other finger is a tap = the next line / the reply (TouchOut.menuTap).
 //   quests   : the Quests menu (Q346): Pause and QUEST (closes it) keep their buttons, any other finger is a tap on its rows (TouchOut.menuTap).
@@ -151,7 +151,7 @@ export interface TouchState {
   aimOn: boolean
   /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else). The game sets it every frame. */
   skipOn: boolean
-  /** The village screen's Back / Sail / Done button (Circle, 2026-11-20) is shown: only while it does something (the dial or a list up; not the train menu or a landing). */
+  /** The village screen's Back / Sail / Done button (Circle, 2026-11-20) is shown: only while it does something (the village list or a list up; not the train menu or a landing). */
   dockBackOn: boolean
   /** What the interact button says (the game sets it every frame): ABOARD (take a traveller), DOCK (hold to dock) or HOME (bring one home). */
   interactLabel: string
@@ -166,7 +166,7 @@ const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
-  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ...(s.dockBackOn ? [['dockBack', l.buttons.dockBack] as [ButtonId, Rect]] : []), ['help', l.buttons.help]] // (2026-11-20: the dial has no Back / Set sail choice: this button is Circle (it sends the map's close, which the dock reads as Circle))
+  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ...(s.dockBackOn ? [['dockBack', l.buttons.dockBack] as [ButtonId, Rect]] : []), ['help', l.buttons.help]] // (2026-11-20: this button is Circle; Q583: on the village list's sub-screens it works alongside the Back row, and on the top screen it is hidden, Set sail being a row there; (it sends the map's close, which the dock reads as Circle))
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
   if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint], ['legend', l.legend]]
@@ -250,7 +250,7 @@ export function pointerUp(s: TouchState, id: number, x: number, y: number, l: To
   }
 }
 
-/** Q471: the village dial just took a pick from the finger that is still down: that finger is spent (its lift gives no tap, so it cannot land on the list screen the pick opened, e.g. the sail logo rows). */
+/** Q471: the village list just took a pick from the finger that is still down: that finger is spent (its lift gives no tap, so it cannot land on the list screen the pick opened, e.g. the sail logo rows). */
 export function spendMenuFingers(s: TouchState): void {
   for (const f of s.fingers.values()) if (f.role === 'menu') f.role = 'spent'
 }
@@ -284,7 +284,7 @@ export interface TouchOut {
   mapZoomY: number
   /** Pause menu: a tap since the last read (canvas pixels). */
   menuTap: { x: number; y: number } | null
-  /** Q471: where the first menu finger that is still DOWN is now (canvas px): the village dial is picked by press and hold. Null when no menu finger is down. */
+  /** Q471: where the first menu finger that is still DOWN is now (canvas px): the village list is chosen by press and hold. Null when no menu finger is down. */
   menuHold: { x: number; y: number } | null
   /** Map screen: a tap since the last read (canvas pixels). */
   mapTap: { x: number; y: number } | null

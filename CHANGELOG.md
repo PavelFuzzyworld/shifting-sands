@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The village screens choose like the battle (Q583, Pavel 2026-11-21): instead of holding the D-pad up / left / right, the Mayor, Harbour master and Inn screens are a list of buttons with a short description of the highlighted one. Up / down move the highlight, and you hold Cross (Enter / Space; the mouse button or a finger on a row) for a moment until the ring on the button fills. The Cross picture is on the highlighted button, and every screen below the top has a Back button as its last row (Circle / Backspace still go back too). The top screen has a Set sail button as its last row: holding Cross on it is now the only way to set sail (Circle, Backspace, Esc and the touch Sail button no longer do it).
+
 ## 0.5.0 (2026-11-21)
 
 - Phone view (Pavel 2026-11-21): the "?" help's **Aim** label shows only while the Aim button is on screen (a pirate in reach), and a new Almanac entry says just "New in the Almanac: Big cats" (the Book button is right there).

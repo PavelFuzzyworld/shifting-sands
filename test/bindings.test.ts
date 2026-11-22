@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, dialFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, visitFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -139,17 +139,17 @@ describe('auto-dock rows (Q302)', () => {
     expect(row(PAD_CINEMATIC_CONTROLS, 'east').label).toMatch(/skip/i)
     expect(row(PAD_CINEMATIC_CONTROLS, 'east').label).toMatch(/alongside/i) // (Q312: the train lock-on has the same cinematics)
     expect(row(PAD_CINEMATIC_CONTROLS, 'south').label).toMatch(/off/i)
-    expect(row(PAD_DOCK_CONTROLS, 'dpad').label).toMatch(/village dial: hold a direction/i)
+    expect(row(PAD_DOCK_CONTROLS, 'dpad').label).toMatch(/village list: select/i)
     expect(row(PAD_DOCK_CONTROLS, 'dpad').label).toMatch(/train menu/i)
-    expect(row(PAD_DOCK_CONTROLS, 'south').label).toMatch(/not used/i)
+    expect(row(PAD_DOCK_CONTROLS, 'south').label).toMatch(/village list: hold to choose/i)
     expect(row(PAD_DOCK_CONTROLS, 'east').label).toMatch(/set sail/i)
     expect(row(PAD_DOCK_CONTROLS, 'east').label).toMatch(/undock/i)
     expect(row(PAD_CONTROLS, 'south').label).toMatch(/hold.*dock/i)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_e') && /hold.*dock/i.test(k.label))).toBe(true)
     expect(cinematicFooter()).toMatch(/Backspace: skip/)
     expect(dockFooter()).toMatch(/Undock/)
-    expect(dialFooter(true)).toMatch(/hold to choose/); expect(dialFooter(true)).toMatch(/Backspace: set sail/); expect(dialFooter(true)).not.toMatch(/Esc/) // (Esc does nothing on the top screen)
-    expect(dialFooter(false)).toMatch(/Backspace \/ Esc: back/); expect(dialFooter(true)).toMatch(/hold the click/)
+    expect(visitFooter(true)).toMatch(/Up \/ Down \(W \/ S\): select/); expect(visitFooter(true)).toMatch(/Hold Enter \/ Space: choose/); expect(visitFooter(true)).not.toMatch(/Backspace|Esc/) // (nothing goes back or sets sail on the top screen: Set sail is a row)
+    expect(visitFooter(false)).toMatch(/Backspace \/ Esc: back/); expect(visitFooter(true)).toMatch(/hold a row/)
     expect(dockFooter()).not.toMatch(/tab/i) // the village / train menu has no tabs (Q362 is the pause menu's)
   })
   it('every new action has a touch row', () => {

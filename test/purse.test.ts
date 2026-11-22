@@ -109,10 +109,10 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
     const rows = screenChoices('mayor', { ...base, timber: { aboard: 2, asked: false } })
     expect(rows.map((r) => String(r.id))).not.toContain('sellTimber')
     expect(rows.some((r) => /sell/i.test(r.label))).toBe(false)
-    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 2, asked: false } }).map((r) => r.id)).toEqual(['task', 'news'])
+    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 2, asked: false } }).map((r) => r.id)).toEqual(['task', 'news', 'back'])
   })
   it('the hand-over is the player\'s choice (Q546, was automatic in Q472): the Mayor offers it when timber was asked for, is aboard and a dock can be built; nothing runs by itself', () => {
-    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 1, asked: true } }).map((r) => r.id)).toEqual(['handOver', 'news'])
+    expect(screenChoices('mayor', { ...base, moreDocks: true, timber: { aboard: 1, asked: true } }).map((r) => r.id)).toEqual(['handOver', 'news', 'back'])
   })
   it('"timber sold" is a log kind that saves and reads right', () => {
     const log = [{ kind: 'timberSold' as const, v: 1, n: 15 }]

@@ -291,8 +291,8 @@ export const TUNING = {
   cine: { last: 5, max: 8, cut: 2 }, // (last: 5 s since 2026-11-17, Pavel: "5 is good"; was 4.5)
   /** Q469 (conversations, src/sim/conversation.ts): `cps` characters typed per second, `blipEvery` one typing blip sound per this many characters. */
   talk: { cps: 45, blipEvery: 3 },
-  /** Q471 (the village dial, src/sim/dial.ts): a choice is picked by HOLDING its D-pad direction (arrow / WASD key, press on touch, mouse button) for `hold` seconds while a ring fills; letting go early cancels. */
-  dial: { hold: 0.6 },
+  /** The hold list (src/sim/holdList.ts; Q471 + Q583: shared by the village list and the battle strip's FIRE / DO): a row is chosen by HOLDING Cross (Enter / Space, a press on a row of the mouse or a finger) for `hold` seconds while a ring on it fills; letting go early cancels. (Not `hold`: that is the cargo hold.) */
+  holdList: { hold: 0.6 },
   /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts): three shots in `seconds` (capped by cine.max). */
   arrival: { seconds: 7.5, tour: true, /** Q536: the first-sighting scene of a pirate ship / a train (src/sim/sightScene.ts): its length in seconds (capped by cine.max). */ sightSeconds: 4.2 },
   dock: {
@@ -801,8 +801,6 @@ export const TUNING = {
     burn: 15,
     /** Dust (Q497, Pavel: in stage 1): at full dust every hit chance is x (1 - `dustAim`). */
     dustAim: 0.5,
-    /** FIRE / DO is a HOLD of the button: seconds held (Pavel 2026-11-20). */
-    holdDo: 0.6,
     /** Skills (Q406 hooks; all 1 until then): a point above 1 adds `pilot` to the top speed, takes `fighter` off the reload, takes `engineer` off every cooldown (x (1 -/+ rate x (skill - 1)), never under `floor`). */
     skill: { pilot: 0.08, fighter: 0.08, engineer: 0.08, floor: 0.25 },
     /** The odds simulation (src/sim/fightOdds.ts): seconds per step and the cap (s) after which a run counts as a draw. */

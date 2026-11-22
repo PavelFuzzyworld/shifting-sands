@@ -301,24 +301,24 @@ describe('auto-dock controls (Q302)', () => {
   })
 })
 
-describe('the village dial controls (Q471)', () => {
-  it('the four directions are HELD controls (D-pad, arrows, WASD) and reach the dial as held flags; Cross does not pick', () => {
-    expect(PHYSICAL.held.dialUp).toEqual({ pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] })
-    expect(PHYSICAL.held.dialDown).toEqual({ pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] })
-    expect(PHYSICAL.held.dialLeft).toEqual({ pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] })
-    expect(PHYSICAL.held.dialRight).toEqual({ pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] })
-    expect(decide(frame({ dock: 'menu', held: ['dialUp', 'dialLeft'] })).dockMenu.dial).toEqual({ up: true, down: false, left: true, right: false })
-    expect(decide(frame({ dock: 'menu' })).dockMenu.dial).toEqual({ up: false, down: false, left: false, right: false })
+describe('the village list controls (Q471 / Q583)', () => {
+  it('Cross / Enter / Space HELD reaches the list as dockMenu.hold (the battle\'s keys); the D-pad / arrows step it as move presses', () => {
+    expect(PHYSICAL.held.doHold).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
+    expect(decide(frame({ dock: 'menu', held: ['doHold'] })).dockMenu.hold).toBe(true)
+    expect(decide(frame({ dock: 'menu' })).dockMenu.hold).toBe(false)
+    expect(decide(frame({ dock: 'menu', pressed: ['menuDown'] })).dockMenu.move).toBe(1)
+    expect(decide(frame({ dock: 'menu', pressed: ['menuUp'] })).dockMenu.move).toBe(-1)
+    expect((PHYSICAL.held as Record<string, unknown>).dialUp).toBeUndefined() // (the four held direction controls of the dial are gone)
   })
-  it('Circle / Backspace is circleBack (set sail on the top screen, back inside a category); Esc is back only: the game ignores it on the top screen', () => {
+  it('Circle / Backspace is circleBack (back inside a category; the game ignores both on the top screen, Q583: Set sail is a row); Esc is back only', () => {
     expect(decide(frame({ dock: 'menu', pressed: ['circle'] })).dockMenu).toMatchObject({ back: true, circleBack: true })
     expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] })).dockMenu).toMatchObject({ back: true, circleBack: true })
     expect(decide(frame({ dock: 'menu', pressed: ['escape'] })).dockMenu).toMatchObject({ back: true, circleBack: false })
   })
-  it('the dial controls are off in a conversation, the pause menu and play', () => {
-    expect(decide(frame({ dock: 'menu', held: ['dialUp'] })).mode).toBe('dock')
-    expect(decide({ ...frame({ dock: 'menu', held: ['dialUp'] }), talk: true }).dockMenu.dial).toBeUndefined()
-    expect(decide(frame({ held: ['dialUp'] })).dockMenu.dial).toBeUndefined()
+  it('the list\'s hold is off in a conversation and in play', () => {
+    expect(decide(frame({ dock: 'menu', held: ['doHold'] })).mode).toBe('dock')
+    expect(decide({ ...frame({ dock: 'menu', held: ['doHold'] }), talk: true }).dockMenu.hold).toBeUndefined()
+    expect(decide(frame({ held: ['doHold'] })).dockMenu.hold).toBeUndefined()
   })
 })
 

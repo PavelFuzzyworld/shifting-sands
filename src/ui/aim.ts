@@ -2,7 +2,7 @@
 // the strip of entries (Cannons, Brace, Patch, Hail, Yield: the chosen one in focus, greyed ones with the reason or the seconds left and a fill that runs while it reloads / cools), a RING at the focused row's right end that fills while it is held (the do glyph inside it), the odds line and the
 // pad / key footer; right of it the part LABELS stand in their compass slots round the pirate ship with a leader line to the part (hit chance for the chosen weapon, "--" when it cannot be aimed, "gone" for a lost part). While a fight is on and the panel
 // is closed `drawFightHud` shows one parchment block: a bar per action (the cannons' reload, Brace, Patch, Hail), the pirate's part health bars and the Aim hint chip. The layout is src/sim/aimLayout.ts and the grid src/sim/aimGrid.ts (pure, tested); the selection src/sim/aimUi.ts.
-import { Color, drawCircle, drawLine, drawPoly, drawRect, vec2 } from 'littlejsengine'
+import { Color, drawLine, drawPoly, drawRect, vec2 } from 'littlejsengine'
 import { battleText } from '../content/battle.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { battleFooter, type PadSlot } from '../input/bindings.ts'
@@ -19,6 +19,7 @@ import { wrapText } from '../sim/uiKit.ts'
 import type { EntryId } from '../sim/weapons.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { drawZoneMap } from './zoneMap.ts'
+import { crossGlyph, drawRowRing } from './holdList.ts'
 import { padGlyphId } from './glyphs.ts'
 import { drawIcon, type IconId } from './icons.ts'
 import { PARCH_INK, THEMES, drawBar, drawInset, drawParchment, drawTextLines, drawUiText, measure } from './kit.ts'
@@ -81,17 +82,10 @@ function waiting(f: Fight, ui: AimUi, e: EntryId, ctx: AimCtx): number | undefin
   return Math.max(0, Math.min(1, 1 - st.left / Math.max(0.01, total)))
 }
 
-/** A clockwise arc from 12 o'clock, `share` of a full circle, as a polyline (screen space, y down). */
-function arc(cx: number, cy: number, radius: number, share: number, width: number, c: Color): void {
-  const n = Math.max(2, Math.ceil(48 * share)), pts = Array.from({ length: n + 1 }, (_, i) => { const a = (share * i / n) * Math.PI * 2; return vec2(cx + radius * Math.sin(a), cy - radius * Math.cos(a)) })
-  for (let i = 0; i < n; i++) drawLine(pts[i]!, pts[i + 1]!, width, c, vec2(), 0, false, true)
-}
-/** The ring on the focused row: a track, the fill (the hold, gold bright) and, inside, the do glyph (the pad's Cross, or the Enter key; none on touch). A greyed row: grey ring, no fill. */
+/** The ring on the focused row (src/ui/holdList.ts drawRowRing): a track, the fill (the hold, gold bright) and, inside, the do glyph (the pad's Cross, or the Enter key; none on touch). A greyed row: grey ring, no fill. */
 function ring(r: Rect, p: AimDraw, ok: boolean, share: number): void {
-  const L = p.layout, k = L.k, q = ringOf(r, k, L.touch), cx = q.x + q.w / 2, cy = q.y + q.h / 2, lw = Math.max(2, 3 * k), rad = q.w / 2 - lw / 2
-  drawCircle(vec2(cx, cy), q.w - lw, new Color(0, 0, 0, 0), lw, ok ? new Color(0.3, 0.18, 0.08, 0.55) : new Color(0.45, 0.4, 0.34, 0.5), false, true)
-  if (ok && share > 0) arc(cx, cy, rad, Math.min(1, share), lw * 1.3, GOLD_BRIGHT)
-  if (!L.touch) drawGlyph(p.family ? padGlyphId(p.family, 'south') : 'key_enter', cx, cy, q.w * 0.62, ok ? 1 : 0.4)
+  const L = p.layout
+  drawRowRing(ringOf(r, L.k, L.touch), ok, share, L.touch ? undefined : crossGlyph(p.family), L.k, ok ? 1 : 0.4)
 }
 /** A small solid triangle pointing left / right, centred at (cx, cy). */
 function arrow(cx: number, cy: number, size: number, dir: -1 | 1, c: Color): void {
