@@ -294,10 +294,11 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
       const L = live
       if (!L) return
       const pose = L.poses.player, at = (bow: number, side: number, up: number): Vec3 => shipPoint(pose, bow, side, up)
-      if (kind === 'brace') for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, p = at(Math.cos(a) * 5.5, Math.sin(a) * 2.4, 0.3); puff(p.x, p.y, p.z, 2, 1.2, 0.6, 1.6, 2.4, 0.78, 0.5) }
-      else if (kind === 'patch') for (const b of [-2.5, 0, 2.5]) { const p = at(b, 1.4, 1.1); sparks(p.x, p.y, p.z, 8); burst(p.x, p.y, p.z, true) }
-      else if (kind === 'hail') { const p = at(0, 0, 8); flash(p.x, p.y, p.z, 1.6); puff(p.x, p.y, p.z, 6, 2, 0.9, 1.6, 2.6, 0.95, 0.6) }
-      else { const p = at(0, 0, 2.5); puff(p.x, p.y, p.z, 10, 3, 1.2, 2.2, 3, 0.45, 0.6) }
+      // (Q598: bigger and stronger than Q585's first try, and they age at normal speed in the show: TUNING.battle.show.rate.act; still placeholders)
+      if (kind === 'brace') for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, p = at(Math.cos(a) * 6, Math.sin(a) * 2.8, 0.4); puff(p.x, p.y, p.z, 2, 1.4, 1.1, 1.9, 3.6, 0.96, 0.9) }
+      else if (kind === 'patch') for (const b of [-2.5, 0, 2.5]) { const p = at(b, 1.4, 1.1); sparks(p.x, p.y, p.z, 16); flash(p.x, p.y, p.z, 0.8); burst(p.x, p.y, p.z, true) }
+      else if (kind === 'hail') { const p = at(0, 0, 8); flash(p.x, p.y, p.z, 2.6); puff(p.x, p.y, p.z, 9, 2.4, 1, 1.9, 3.6, 0.97, 0.85) }
+      else { const p = at(0, 0, 2.5); puff(p.x, p.y, p.z, 14, 3.4, 1.3, 2.2, 4, 0.45, 0.8) }
     },
     draw() {
       const tex = glowTexture()

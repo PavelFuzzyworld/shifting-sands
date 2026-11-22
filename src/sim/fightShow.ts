@@ -150,13 +150,47 @@ export function showSide(camYaw: number, me: Pose2, foe: Pose2): 1 | -1 {
   return Math.sin(wrapPi(camYaw - look)) >= 0 ? 1 : -1
 }
 
-/** The camera of the show: the look-at point (`x`, `z`, `up` above the ground), yaw, pitch and pole length. Cannons: side-on, the point travels from us to them with the ball (smoothly, on the show's clock: at us in the pause, on the impact in the result); the others: our ship in a three-quarter view with the pirate far behind it, the yaw drifting a little over the act. */
-export function showPose(s: FightShow, me: Pose2, foe: Pose2): { x: number; z: number; up: number; yaw: number; pitch: number; distance: number } {
-  const T = K(), dx = foe.x - me.x, dz = foe.z - me.z, gap = Math.hypot(dx, dz), look = Math.atan2(-dx, -dz)
+/** Q598: how far (rad, 0..PI) round from the line me -> foe the cannons' camera looks, on its `side`: the nearest angle to `yawOff` off straight across that stays at least `lineMin` off the line and looks at least `keel` off both ships' keels (so side by side it looks over our quarter, not along both hulls). When no angle in the range is `keel` off BOTH keels (keels crossed at about 80 deg leave no such angle), it falls back to the angle with the best smaller-of-the-two keel angle, traded against nearness to the old angle at 10 : 1 (score = 10 x min(sin keel angles, sin keel) - |angle - old|). */
+export function cannonAngle(side: 1 | -1, me: Pose2, foe: Pose2): number {
+  const T = K(), look = Math.atan2(-(foe.x - me.x), -(foe.z - me.z)), want = Math.PI / 2 - T.yawOff, cap = Math.sin(T.keel)
+  const kMe = wrapPi(me.heading - look), kFoe = wrapPi(foe.heading - look)
+  let best = want, score = -Infinity
+  for (let th = T.lineMin; th <= Math.PI - T.lineMin + 1e-9; th += 0.01) {
+    const a = side * th, keelSin = Math.min(Math.abs(Math.sin(a - kMe)), Math.abs(Math.sin(a - kFoe)), cap)
+    const sc = 10 * keelSin - Math.abs(th - want)
+    if (sc > score + 1e-9) { score = sc; best = th }
+  }
+  return best
+}
+
+/** Q598: the half width of the picture per metre of depth for a canvas of `aspect` (width / height) at the fight's VERTICAL field of view (TUNING.battle.cam.fov), times the `frame` safety share. */
+export const frameOf = (aspect: number): number => Math.tan((TUNING.battle.cam.fov * Math.PI) / 360) * Math.max(0.3, aspect) * K().frame
+
+/** Q598: the cannons' framing: the pole length that keeps both ships (`margin` m round each) inside the picture at yaw `yaw` while the look-at point travels the track; when even `dist[1]` is not enough (a long gap, a narrow window) the track is narrowed toward the middle of the gap (0.5, fixed) until it fits. Returns the pole and the track used. */
+export function cannonFrame(yaw: number, pitch: number, me: Pose2, foe: Pose2, aspect: number): { distance: number; track: [number, number] } {
+  const T = K(), dx = foe.x - me.x, dz = foe.z - me.z, vx = -Math.sin(yaw), vz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), cp = Math.cos(pitch), fr = frameOf(aspect)
+  const need = (track: readonly number[]): number => {
+    let d = T.dist[0]
+    for (const k of track) for (const [px, pz] of [[me.x, me.z], [foe.x, foe.z]] as const) {
+      const ox = px - (me.x + dx * k), oz = pz - (me.z + dz * k), along = ox * vx + oz * vz, lat = Math.abs(ox * rx + oz * rz)
+      d = Math.max(d, ((lat + T.margin) / fr - along) / cp) // (depth = d cos(pitch) + along >= (lat + margin) / frame)
+    }
+    return d
+  }
+  for (let w = 1; w >= 0; w -= 0.125) { // (w = the share of the full track kept)
+    const track: [number, number] = [0.5 + (T.track[0] - 0.5) * w, 0.5 + (T.track[1] - 0.5) * w], d = need(track)
+    if (d <= T.dist[1] || w <= 0) return { distance: Math.min(T.dist[1], d), track }
+  }
+  return { distance: T.dist[1], track: [0.5, 0.5] }
+}
+
+/** The camera of the show: the look-at point (`x`, `z`, `up` above the ground), yaw, pitch and pole length. Cannons: from beside the gap (Q598: off both keels where the scan finds such an angle, see `cannonAngle`), far enough back for the canvas `aspect` that both ships stay in the picture (`cannonFrame`; up to `dist[1]` m, with the track narrowed toward the middle of the gap for long gaps / narrow windows; beyond even that, e.g. a portrait window at the longest range, the ships' outer ends may be cut), the point travelling across the gap with the ball (smoothly, on the show's clock: from the track's start in the pause to its end in the result); the others: our ship in a three-quarter view with the pirate far behind it, the yaw drifting a little over the act. */
+export function showPose(s: FightShow, me: Pose2, foe: Pose2, aspect = 16 / 9): { x: number; z: number; up: number; yaw: number; pitch: number; distance: number } {
+  const T = K(), dx = foe.x - me.x, dz = foe.z - me.z, look = Math.atan2(-dx, -dz)
   if (s.kind === 'cannons') {
-    const p = smooth(s.flight > 0 ? s.vt / s.flight : s.phase === 'pre' ? 0 : 1)
-    const far = Math.max(T.dist[0], Math.min(T.dist[1], 0.8 * gap)), near = Math.max(T.dist[0], Math.min(T.dist[1], 0.6 * gap))
-    return { x: me.x + dx * p, z: me.z + dz * p, up: 3, yaw: look + s.side * (Math.PI / 2 - T.yawOff), pitch: T.pitch, distance: far + (near - far) * p }
+    const yaw = look + s.side * cannonAngle(s.side, me, foe), fit = cannonFrame(yaw, T.pitch, me, foe, aspect)
+    const p = smooth(s.flight > 0 ? s.vt / s.flight : s.phase === 'pre' ? 0 : 1), k = fit.track[0] + (fit.track[1] - fit.track[0]) * p
+    return { x: me.x + dx * k, z: me.z + dz * k, up: 3, yaw, pitch: T.pitch, distance: fit.distance }
   }
   const u = s.phase === 'pre' ? 0 : s.phase === 'result' ? 1 : Math.min(1, s.t / Math.max(0.1, T.act))
   return { x: me.x, z: me.z, up: 3, yaw: look + s.side * T.ownYaw + s.side * T.drift * u, pitch: T.ownPitch, distance: T.ownDist }

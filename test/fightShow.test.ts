@@ -2,7 +2,7 @@
 // (cues released as the clock passes them), holds the target's old look until its ball lands, the phases pre -> act -> result and their timing, the skip, no result for an action that ended the fight, the words, the camera.
 import { describe, expect, it } from 'vitest'
 import { act, landNow, newDuel, shipOf, strikeNow, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
-import { cueEvents, newShow, showPose, showSide, shownLooks, stepShow, viewRate, type FightShow } from '../src/sim/fightShow.ts'
+import { cannonAngle, cueEvents, frameOf, newShow, showPose, showSide, shownLooks, stepShow, viewRate, type FightShow } from '../src/sim/fightShow.ts'
 import { lookOf } from '../src/sim/damageLook.ts'
 import { actText, shotText } from '../src/sim/shotReport.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -122,14 +122,68 @@ describe('the other actions: a short shot on a frozen world', () => {
 })
 
 describe('the camera', () => {
-  it('cannons: the look-at point is at our ship in the pause, travels with the ball (smoothly, on the show clock), rests on theirs in the result; the side is kept; the pole is clamped; closer at the impact', () => {
-    const { show } = fire(), me = P['you:0']!, foe = P['pir:0']!
+  it('cannons: the look-at point travels across the gap with the ball (smoothly, on the show clock) from track[0] to track[1]; the side is kept; the pole is clamped and steady', () => {
+    const { show } = fire(), me = P['you:0']!, foe = P['pir:0']!, at = (k: number): number => me.x + (foe.x - me.x) * k
     const a = showPose(show, me, foe); show.vt = show.flight / 2; const b = showPose(show, me, foe); show.vt = show.flight; show.phase = 'result'; const c = showPose(show, me, foe)
-    expect(a.x).toBeCloseTo(me.x, 3); expect(c.x).toBeCloseTo(foe.x, 3); expect(b.x).toBeGreaterThan(a.x); expect(b.x).toBeLessThan(c.x)
+    expect(a.x).toBeCloseTo(at(T.track[0]), 3); expect(c.x).toBeCloseTo(at(T.track[1]), 3); expect(b.x).toBeGreaterThan(a.x); expect(b.x).toBeLessThan(c.x)
     for (const p of [a, b, c]) { expect(p.distance).toBeGreaterThanOrEqual(T.dist[0] - 1e-9); expect(p.distance).toBeLessThanOrEqual(T.dist[1] + 1e-9); expect(p.pitch).toBe(T.pitch) }
-    expect(c.distance).toBeLessThanOrEqual(a.distance)
+    expect(c.distance).toBeCloseTo(a.distance, 9) // (the pole stays: the frame was fitted for both ends of the track)
     const far = showPose(show, me, { ...foe, x: 400 }); expect(far.distance).toBeLessThanOrEqual(T.dist[1] + 1e-9)
     const flipped = { ...show, side: -1 as const, vt: 0 }; expect(showPose(flipped, me, foe).yaw).not.toBeCloseTo(a.yaw, 3)
+  })
+  /** Both ships (margin round each) inside the picture of a camera pose `c` for a canvas of `aspect` (the fight's vertical fov). */
+  const inFrame = (c: ReturnType<typeof showPose>, me: { x: number; z: number }, foe: { x: number; z: number }, aspect: number): void => {
+    const vx = -Math.sin(c.yaw), vz = -Math.cos(c.yaw), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw), half = Math.tan((TUNING.battle.cam.fov * Math.PI) / 360) * aspect
+    const camX = c.x - vx * c.distance * Math.cos(c.pitch), camZ = c.z - vz * c.distance * Math.cos(c.pitch)
+    for (const q of [me, foe]) { const depth = (q.x - camX) * vx + (q.z - camZ) * vz, lat = Math.abs((q.x - camX) * rx + (q.z - camZ) * rz); expect(depth).toBeGreaterThan(0); expect(lat + T.margin).toBeLessThanOrEqual(depth * half + 1e-6) }
+  }
+  it('Q598: side by side (parallel keels, the gap straight across) the cannons camera looks well off both keels and the line, and both ships stay in the frame the whole flight, at every range up to 90 m, 16:9 and 4:3', () => {
+    // heading h points along (-sin h, -cos h): heading 0 = both ships sailing -z, the pirate `gap` m to the +x side (abeam).
+    for (const aspect of [16 / 9, 4 / 3]) for (const gap of [20, 30, 45, 55, 70, 90]) for (const side of [1, -1] as const) for (const head of [0, Math.PI]) {
+      const me = { x: 0, z: 0, heading: head }, foe = { x: gap, z: 0, heading: head }, s = { ...fire().show, side }
+      const th = cannonAngle(side, me, foe)
+      expect(th).toBeGreaterThanOrEqual(T.lineMin - 1e-9); expect(th).toBeLessThanOrEqual(Math.PI - T.lineMin + 1e-9)
+      for (const vt of [0, s.flight / 2, s.flight]) {
+        s.vt = vt; const c = showPose(s, me, foe, aspect)
+        expect(Math.abs(Math.sin(c.yaw - head))).toBeGreaterThanOrEqual(Math.sin(T.keel) - 1e-6) // (not along the keels)
+        expect(showSide(c.yaw, me, foe)).toBe(side)
+        expect(c.distance).toBeLessThanOrEqual(T.dist[1] + 1e-9)
+        inFrame(c, me, foe, aspect)
+      }
+    }
+  })
+  it('Q598: opposite headings (passing broadside to broadside) and crossed keels still frame both ships; the crossed-keels fallback stays in range', () => {
+    const cases = [
+      [{ x: 0, z: 0, heading: 0 }, { x: 40, z: 0, heading: Math.PI }], // (side by side, sailing opposite ways)
+      [{ x: 0, z: 0, heading: Math.PI / 2 }, { x: 40, z: 0, heading: 0 }], // (one along the line, one broadside to it)
+      [{ x: 0, z: 0, heading: 0 }, { x: 40, z: 0, heading: (80 * Math.PI) / 180 }], // (keels crossed at 80 deg: no angle clears both, the fallback)
+    ] as const
+    for (const [me, foe] of cases) for (const side of [1, -1] as const) {
+      const th = cannonAngle(side, me, foe), s = { ...fire().show, side }
+      expect(Number.isFinite(th)).toBe(true); expect(th).toBeGreaterThanOrEqual(T.lineMin - 1e-9); expect(th).toBeLessThanOrEqual(Math.PI - T.lineMin + 1e-9)
+      for (const vt of [0, s.flight]) { s.vt = vt; inFrame(showPose(s, me, foe, 16 / 9), me, foe, 16 / 9) }
+    }
+  })
+  it('Q598: a zero or near-zero gap gives finite numbers', () => {
+    for (const gap of [0, 1e-6, 0.5]) {
+      const me = { x: 0, z: 0, heading: 0 }, foe = { x: gap, z: 0, heading: 0.3 }, c = showPose(fire().show, me, foe)
+      for (const v of [c.x, c.z, c.yaw, c.pitch, c.distance]) expect(Number.isFinite(v)).toBe(true)
+      expect(c.distance).toBeGreaterThanOrEqual(T.dist[0] - 1e-9)
+    }
+  })
+  it('Q598: a narrow window pulls the camera back (4:3 at least as far as 16:9); the frame comes from the vertical fov and the aspect', () => {
+    const me = { x: 0, z: 0, heading: 0 }, foe = { x: 40, z: 0, heading: 0 }, s = fire().show
+    expect(showPose(s, me, foe, 4 / 3).distance).toBeGreaterThanOrEqual(showPose(s, me, foe, 16 / 9).distance)
+    expect(frameOf(16 / 9)).toBeCloseTo(Math.tan((TUNING.battle.cam.fov * Math.PI) / 360) * (16 / 9) * T.frame, 9)
+  })
+  it('Q598: Brace / Patch / Hail / Yield effects age at rate.act (normal speed) in the act; the cannons act at the volley rate', () => {
+    const f = newDuel(1, 'pirateMedium'), s = newShow('brace', act(f, { ship: 'you:0', kind: 'brace' }, P).events, f, 'you:0', 1)
+    s.phase = 'act'; expect(viewRate(s)).toBe(T.rate.act); expect(T.rate.act).toBe(1)
+    const c = fire().show; c.phase = 'act'; expect(viewRate(c)).toBe(c.rate)
+  })
+  it('Q598: ships in line (one astern of the other) keep the plain view yawOff off straight across', () => {
+    const me = { x: 0, z: 0, heading: 0 }, foe = { x: 0, z: -30, heading: 0 }
+    for (const side of [1, -1] as const) expect(cannonAngle(side, me, foe)).toBeCloseTo(Math.PI / 2 - T.yawOff, 2)
   })
   it('showSide gives the side the panel camera is on, and showPose keeps it (a camera looking over the shoulder stays on its side)', () => {
     const me = P['you:0']!, foe = P['pir:0']!, look = Math.atan2(-(foe.x - me.x), -(foe.z - me.z))

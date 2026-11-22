@@ -2029,7 +2029,7 @@ function stepFightShow(act: Actions): void {
   battleView.update(F.f, (1 / 60) * viewRate(s), [...pendingEvents, ...r.cues], undefined, { balls: { shots: s.shots, vt: s.t0 + s.vt }, looks: shownLooks(s) })
   pendingEvents = []
   if (r.fx && s.kind !== 'cannons') battleView.actFx(s.kind)
-  const poses = fightPoses(F), c = showPose(s, poses['you:0']!, poses[pirateShipId(F.pirate)]!)
+  const poses = fightPoses(F), c = showPose(s, poses['you:0']!, poses[pirateShipId(F.pirate)]!, mainCanvasSize.x / Math.max(1, mainCanvasSize.y))
   cam.target = vec3(c.x, heightAt(SEED, c.x, c.z) + c.up, c.z)
   cutCamera({ yaw: c.yaw, pitch: c.pitch, distance: c.distance })
   if (!r.done) return

@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import { chromium } from 'playwright'
 import { shotPath } from './shotPath.mjs'
 
-const DIR = 'screenshots/q586'
+const DIR = process.env.SHOTS_DIR ?? 'screenshots/q586' // (Q598 runs it with SHOTS_DIR=screenshots/q598)
 mkdirSync(DIR, { recursive: true })
 const server = await createServer({ server: { port: 5585 }, logLevel: 'error' })
 await server.listen()
@@ -53,7 +53,7 @@ const entry = await page.evaluate(() => window.__spike.fight()?.ui?.entry)
 console.log('focused entry', entry)
 await holdUntilShow()
 await page.screenshot({ path: shotPath(`${DIR}/brace-0-pre.png`) })
-await page.waitForFunction(() => window.__spike.fight()?.show?.phase === 'act', null, { timeout: 120000 }); await page.waitForTimeout(500)
+await page.waitForFunction(() => { const s = window.__spike.fight()?.show; return s?.phase === 'act' && s.t >= 0.6 }, null, { timeout: 120000 }) // (0.6 s of SHOW time: headless runs a few frames a second)
 await page.screenshot({ path: shotPath(`${DIR}/brace-1-act.png`) })
 await backToAim()
 same(a, await still(), `${entry} show`)
