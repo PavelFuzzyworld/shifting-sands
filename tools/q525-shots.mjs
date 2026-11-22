@@ -27,7 +27,7 @@ const shot = (page, name) => page.screenshot({ path: shotPath(`screenshots/q525/
 // 1. the toast during a touch fight (and desktop): hit by the pirate's ball
 for (const [name, query, viewport] of process.env.SKIP_TOAST ? [] : [['desktop-1280x720', 'scene=battle&seed=1', { width: 1280, height: 720 }], ['touch-800x330', 'scene=battle&seed=1&touch', { width: 800, height: 330 }], ['touch-667x375', 'scene=battle&seed=1&touch', { width: 667, height: 375 }], ['touch-844x390', 'scene=battle&seed=1&touch', { width: 844, height: 390 }]]) {
   const page = await open(query, viewport)
-  await page.keyboard.down('Enter'); await page.waitForFunction(() => { const f = window.__spike.fight(); return !f || !f.aim }, null, { timeout: 120000 }); await page.keyboard.up('Enter')
+  await page.keyboard.down('Enter'); await page.waitForFunction(() => { const f = window.__spike.fight(); return !f || !f.aim }, null, { timeout: 120000 }); await page.evaluate(() => { window.__spike.endShowNow(); if (window.__spike.fight()?.mode !== 'outcome') window.__spike.closeAimNow() }); await page.keyboard.up('Enter') // (Q585: the action is shown first, the panel comes back after it: finish the show, close the panel)
   await page.evaluate(() => window.__spike.fightAdvance(1.5))
   await page.waitForTimeout(900)
   await shot(page, `${name}-toast`)
@@ -38,7 +38,7 @@ for (const [name, query, viewport] of process.env.SKIP_TOAST ? [] : [['desktop-1
 {
   const page = await open('scene=battle&seed=1', { width: 1280, height: 720 })
   await page.waitForFunction(() => window.__spike.fight()?.aim, null, { timeout: 60000 }) // (a scene with a battle opens the panel by itself)
-  await page.keyboard.down('Enter'); await page.waitForFunction(() => { const f = window.__spike.fight(); return !f || !f.aim }, null, { timeout: 120000 }); await page.keyboard.up('Enter') // (the first shot: the fight is on)
+  await page.keyboard.down('Enter'); await page.waitForFunction(() => { const f = window.__spike.fight(); return !f || !f.aim }, null, { timeout: 120000 }); await page.evaluate(() => { window.__spike.endShowNow(); if (window.__spike.fight()?.mode !== 'outcome') window.__spike.closeAimNow() }); await page.keyboard.up('Enter') // (Q585: the action is shown first, the panel comes back after it: finish the show, close the panel) // (the first shot: the fight is on)
   await page.evaluate(() => { const s = window.__spike; s.fightTweak('you:0', { hull: 6 }); s.setHull(6); s.fightTweak('pir:0', { hull: 7, morale: 0 }) })
   await page.evaluate(() => window.__spike.fightAdvance(20))
   console.log('after', JSON.stringify(await page.evaluate(() => { const f = window.__spike.fight(); return f && { aim: f.aim, mode: f.mode, over: f.over, ships: f.ships.map((s) => [s.id, s.status, s.stats.hull, s.stats.morale]) } })))

@@ -3,16 +3,21 @@ import { describe, expect, it } from 'vitest'
 import { describeEntry } from '../src/sim/aimDescribe.ts'
 import { coolOf, newDuel, shipOf, type Poses } from '../src/sim/fight.ts'
 import type { AimCtx, AimUi } from '../src/sim/aimUi.ts'
-import type { EntryId } from '../src/sim/weapons.ts'
+import type { StripId } from '../src/sim/aimUi.ts'
+import { newHoldList } from '../src/sim/holdList.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const poses: Poses = { 'you:0': { x: 0, z: 0, heading: 0 }, 'pir:0': { x: 30, z: 0, heading: 0 } }
 const name = (p: string): string => p.toUpperCase()
-const ui = (entry: EntryId, part: 'hull' | 'sails' | 'gun' | 'crew' = 'hull', ammo: 'round' | 'chain' = 'round'): AimUi =>
-  ({ actor: 'you:0', target: { ship: 'pir:0', part }, entry, ammo, confirm: false, ask: 1, hold: 0, latch: false, out: { sel: 0, armed: false } })
+const ui = (entry: StripId, part: 'hull' | 'sails' | 'gun' | 'crew' = 'hull', ammo: 'round' | 'chain' = 'round'): AimUi =>
+  ({ actor: 'you:0', target: { ship: 'pir:0', part }, entry, ammo, confirm: false, ask: newHoldList(), hold: 0, latch: false, out: newHoldList() })
 const at = (f = newDuel(1, 'pirateMedium')): AimCtx => ({ f, poses, grid: [] })
 
 describe('the action descriptions', () => {
+  it('Back to the helm says the panel is left and the fight runs on (before the first shot: nothing has happened)', () => {
+    expect(describeEntry(at(), ui('leave'), name)).toMatch(/fight runs on/)
+    expect(describeEntry({ ...at(), fightOn: false }, ui('leave'), name)).toMatch(/nothing has happened yet/)
+  })
   it('Patch says how much hull it mends, from what to what, and its cooldown; nothing to mend at a whole hull', () => {
     const c = at(), me = shipOf(c.f, 'you:0')!
     expect(describeEntry(c, ui('patch'), name)).toMatch(/nothing to mend/)

@@ -38,6 +38,8 @@ export interface BattleView {
   ends(): [Vec3, Vec3, Vec3]
   /** One tick (`dt` real seconds, 0 while frozen): the fight's state, the events that happened, the part being aimed at (undefined = no highlight). */
   update(f: Fight, dt: number, events: readonly FightEvent[], aimed: Part | undefined): void
+  /** Q585: the placeholder effect of an action shown on the player's ship (Brace, Patch, Hail, Yield): dust, sparks and chips, a flash, a grey puff. */
+  actFx(kind: 'brace' | 'patch' | 'hail' | 'yield'): void
   /** Transparent stage: the glow of the highlight, flashes, smoke and sparks. */
   draw(): void
   /** The crew still aboard a ship and the pose they stand in (sunk with the ship). */
@@ -264,6 +266,15 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
       for (const x of fx) { x.t += dt; x.x += x.vx * dt; x.y += x.vy * dt; x.z += x.vz * dt; if (x.kind === 'spark') x.vy -= 14 * dt; else if (x.kind === 'smoke') { x.vx *= 0.985; x.vz *= 0.985 } }
       fx = fx.filter((x) => x.t < x.life)
       if (fx.length > 240) fx.splice(0, fx.length - 240)
+    },
+    actFx(kind) {
+      const L = live
+      if (!L) return
+      const pose = L.poses.player, at = (bow: number, side: number, up: number): Vec3 => shipPoint(pose, bow, side, up)
+      if (kind === 'brace') for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, p = at(Math.cos(a) * 5.5, Math.sin(a) * 2.4, 0.3); puff(p.x, p.y, p.z, 2, 1.2, 0.6, 1.6, 2.4, 0.78, 0.5) }
+      else if (kind === 'patch') for (const b of [-2.5, 0, 2.5]) { const p = at(b, 1.4, 1.1); sparks(p.x, p.y, p.z, 8); burst(p.x, p.y, p.z, true) }
+      else if (kind === 'hail') { const p = at(0, 0, 8); flash(p.x, p.y, p.z, 1.6); puff(p.x, p.y, p.z, 6, 2, 0.9, 1.6, 2.6, 0.95, 0.6) }
+      else { const p = at(0, 0, 2.5); puff(p.x, p.y, p.z, 10, 3, 1.2, 2.2, 3, 0.45, 0.6) }
     },
     draw() {
       const tex = glowTexture()

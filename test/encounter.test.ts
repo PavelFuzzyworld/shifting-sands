@@ -90,7 +90,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
   })
   it('a scene with a fight of its own keeps the Again screen (the world resolution is for free sailing only)', () => {
     expect(src).toMatch(/if \(SCENE\) \{ loadScene\(SCENE\); return \}/)
-    expect(src).toMatch(/resolveBattle\(got === 'no'/)
+    expect(src).toMatch(/resolveBattle\(got === 'take' \? 'take' : got === 'letgo' \? 'letgo' : undefined\)/) // (Q585: the outcome's rows are held)
   })
   it('the loot and the pirates are saved together at once; a loss keeps its fight save until the wake, so a reload in the fade meets the loss again', () => {
     const resolve = src.slice(src.indexOf('function resolveBattle'), src.indexOf('function wakeUp'))

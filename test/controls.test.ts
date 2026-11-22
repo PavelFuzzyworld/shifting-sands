@@ -4,7 +4,7 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene'; title?: boolean; quests?: boolean } = {}): Frame =>
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean } = {}): Frame =>
   ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, mapOpen: o.map ?? false, report: o.report, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
@@ -377,7 +377,7 @@ describe('Quests menu mode (Q346)', () => {
 
 describe('targeting panel mode (Q497)', () => {
   const b = (o: NonNullable<Parameters<typeof frame>[0]>): Frame => frame({ ...o, battle: o.battle ?? 'aim' })
-  const NONE = { target: undefined, act: undefined, select: false, hold: false, back: false, close: false, skip: false }
+  const NONE = { target: undefined, act: undefined, select: false, hold: false, skip: false }
   it('the physical routes: Square / F = aim, Cross / Enter / Space HELD = do; the stick pushes and W A S D are the target (aim*), the D-pad and the arrow keys the actions (act*); no End turn', () => {
     expect(Object.keys(PHYSICAL.pressed)).not.toContain('endTurn')
     expect(PHYSICAL.pressed.aim).toEqual({ pad: 'square', keys: ['KeyF'] }); expect(Object.keys(PHYSICAL.pressed)).not.toContain('aimAmmo'); expect(PHYSICAL.held.doHold).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
@@ -385,16 +385,22 @@ describe('targeting panel mode (Q497)', () => {
     expect(PHYSICAL.pressed.actUp).toEqual({ pad: 'dpadUp', keys: ['ArrowUp'] }); expect(PHYSICAL.pressed.actRight).toEqual({ pad: 'dpadRight', keys: ['ArrowRight'] })
     for (const [c, e] of Object.entries(PHYSICAL.pressed)) if (c !== 'tabNext') expect(e!.keys, c).not.toContain('Tab')
   })
-  it('aim: the stick / WASD (aim*) move over the labels, the D-pad / arrows (act*) step the strip, left / right on Cannons the ammunition (aimAmmo is gone), Cross pressed = select and held = hold, Circle / Backspace back, Square / F close, Options pauses; L1 / R1 do nothing', () => {
+  it('aim: the stick / WASD (aim*) move over the labels, the D-pad / arrows (act*) step the strip, left / right on Cannons the ammunition (aimAmmo is gone), Cross pressed = select and held = hold, Options pauses; L1 / R1 do nothing; Circle / Backspace / Square / F do nothing (Q585: Back to the helm is a row)', () => {
     expect(decide(b({ pressed: ['aimDown'] })).battle).toEqual({ ...NONE, target: 'down' })
     expect(decide(b({ pressed: ['aimUp'] })).battle.target).toBe('up'); expect(decide(b({ pressed: ['aimLeft'] })).battle.target).toBe('left'); expect(decide(b({ pressed: ['aimRight'] })).battle.target).toBe('right')
     expect(decide(b({ pressed: ['actDown'] })).battle).toEqual({ ...NONE, act: 'down' }); expect(decide(b({ pressed: ['actUp'] })).battle.act).toBe('up'); expect(decide(b({ pressed: ['actLeft'] })).battle.act).toBe('left'); expect(decide(b({ pressed: ['actRight'] })).battle.act).toBe('right')
     expect(decide(b({ pressed: ['menuUp', 'menuLeft', 'tabNext', 'tabPrev'] })).battle).toEqual(NONE) // (the menu keys and the shoulder buttons mean nothing in the panel)
     expect(decide(b({ pressed: ['menuSelect'] })).battle.select).toBe(true); expect(decide(b({ held: ['doHold'] })).battle.hold).toBe(true)
-    for (const c of ['circle', 'mapClose', 'skip'] as Ctl[]) expect(decide(b({ pressed: [c] })).battle.back, c).toBe(true)
-    expect(decide(b({ pressed: ['aim'] })).battle.close).toBe(true)
+    for (const c of ['circle', 'mapClose', 'skip', 'aim'] as Ctl[]) expect(decide(b({ pressed: [c] })).battle, c).toEqual(NONE)
     expect(decide(b({ pressed: ['pause'] })).togglePause).toBe(true); expect(decide(b({ pressed: ['escape'] })).togglePause).toBe(true)
     expect(decide(b({})).battle).toEqual(NONE)
+  })
+  it('show (Q585, an action being shown): Cross / Enter / E / Space = select and Circle / Backspace = skip continue the result; nothing else; Options pauses', () => {
+    const sh = (o: NonNullable<Parameters<typeof frame>[0]>): Frame => frame({ ...o, battle: 'show' })
+    expect(decide(sh({ pressed: ['menuSelect'] })).battle).toEqual({ ...NONE, select: true }); expect(decide(sh({ pressed: ['interact'] })).battle.select).toBe(true)
+    for (const c of ['skip', 'mapClose'] as Ctl[]) expect(decide(sh({ pressed: [c] })).battle, c).toEqual({ ...NONE, skip: true })
+    expect(decide(sh({ pressed: ['aimDown', 'actUp', 'aim'], held: ['doHold'] })).battle).toEqual(NONE); expect(decide(sh({ pressed: ['aim'] })).openAim).toBe(false)
+    expect(decide(sh({ pressed: ['pause'] })).togglePause).toBe(true); expect(decide(sh({})).mode).toBe('battle')
   })
   it('aim: nothing else works (steering, the map, Quests, L1 and the debug buttons are off)', () => {
     const a = decide(b({ held: ['debug', 'boost2', 'interactHold'], pressed: ['map', 'quests', 'triangle', 'resetCamera', 'lanterns', 'freeze', 'buildDock', 'minimap', 'controls', 'sceneFwd'], throttle: 1, brake: 1 }))
@@ -420,7 +426,7 @@ describe('the outcome scene after a Standoff (Q395)', () => {
   const b = (o: NonNullable<Parameters<typeof frame>[0]>): Frame => frame({ ...o, battle: o.battle ?? 'aim' })
   it('scene: Cross / Enter / E = the next line, Circle / Backspace = skip all, Pause works; nothing else does', () => {
     const s = decide(b({ battle: 'scene', pressed: ['menuSelect', 'aimDown', 'map', 'quests'] }))
-    expect(s).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, battle: { target: undefined, select: true, back: false, skip: false } })
+    expect(s).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, battle: { target: undefined, select: true, skip: false } })
     expect(decide(b({ battle: 'scene', pressed: ['interact'] })).battle.select).toBe(true)
     expect(decide(b({ battle: 'scene', pressed: ['skip'] })).battle.skip).toBe(true)
     expect(decide(b({ battle: 'scene', pressed: ['pause'] })).togglePause).toBe(true)

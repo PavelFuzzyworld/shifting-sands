@@ -67,13 +67,13 @@ export const PAD_QUESTS_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 
 /** The targeting panel (Q497; replaces the Standoff's bottom bar): it owns the D-pad, the left stick, the shoulder buttons and the face buttons; the world stands still; FIRE / DO is a HOLD of Cross (a ring fills on the chosen row). */
 const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Targeting: choose the action: up / down step Cannons, Brace, Patch, Hail, Yield (greyed ones are skipped; left / right too on the two-column layout); left / right on Cannons change its ammunition (round shot / chain shot, round and round)', works: true },
+  dpad: { slot: 'dpad', label: 'Targeting: choose the action: up / down step Cannons, Brace, Patch, Hail, Yield, Back to the helm (the last row; greyed ones are skipped; left / right too on the two-column layout); left / right on Cannons change its ammunition (round shot / chain shot, round and round); the same steps the rows of the Yield question and the outcome panel', works: true },
   lstick: { slot: 'lstick', label: 'Targeting: move between the target labels on the pirate ship (a push = one step)', works: true },
   l1: { slot: 'l1', label: 'Targeting: not used', works: true },
   r1: { slot: 'r1', label: 'Targeting: not used', works: true },
-  south: { slot: 'south', label: 'Targeting: HOLD to fire / do the chosen entry (the ring on its row fills while you hold; Yield asks first: D-pad left / right, Cross; outcome screens: press)', works: true },
-  east: { slot: 'east', label: 'Targeting: close and resume (with the Yield question up: Fight on; the scene after a fight: skip it)', works: true },
-  west: { slot: 'west', label: 'Targeting: close and resume', works: true },
+  south: { slot: 'south', label: 'Targeting: HOLD to do the chosen row (the ring on it fills while you hold): an action, Back to the helm (the only way out of the panel), the Yield / Fight on rows of the Yield question, the Take their cargo / Let them go / Continue; after your action: continue past the result', works: true },
+  east: { slot: 'east', label: 'Targeting: not used in the panel (after your action: continue past the result; the scene after a fight: skip it)', works: true },
+  west: { slot: 'west', label: 'Targeting: not used (leave with the Back to the helm row)', works: true },
   north: { slot: 'north', label: 'Targeting: not used', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
   rstick: { slot: 'rstick', label: 'Targeting: turn the camera round the ships', works: true },
@@ -82,17 +82,24 @@ const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
   share: { slot: 'share', label: 'Targeting: not used', works: true },
 }
 export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => BATTLE_ROWS[c.slot] ?? c)
-/** The targeting panel's hint line on the keyboard (touch: tap a label or an entry, press and hold an entry to do it; X closes). */
+/** The targeting panel's hint line on the keyboard (touch: tap a label or an entry, press and hold a row to do it). */
 export const KEY_BATTLE_CONTROLS: readonly MapControl[] = [
   { keys: 'W A S D', label: 'target label' },
   { keys: 'Up / Down', label: 'action' },
   { keys: 'Left / Right', label: 'ammunition' },
   { keys: 'Hold Enter / Space', label: 'do it' },
-  { keys: 'Backspace / F', label: 'close' },
-  { keys: 'Mouse', label: 'click a label or entry, hold an entry to do it' },
+  { keys: 'Mouse', label: 'click a label or row, hold a row to do it' },
   { keys: 'P', label: 'pause' },
 ]
 export const battleFooter = (): string => KEY_BATTLE_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
+/** The footer of the Yield question and the outcome panel (Q585): hold rows, no labels to aim at. */
+export const KEY_BATTLE_LIST_CONTROLS: readonly MapControl[] = [
+  { keys: 'Up / Down', label: 'choose' },
+  { keys: 'Hold Enter / Space', label: 'do it' },
+  { keys: 'Mouse', label: 'click a row, hold it to do it' },
+  { keys: 'P', label: 'pause' },
+]
+export const battleListFooter = (): string => KEY_BATTLE_LIST_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
 /** The main menu's footer on the keyboard (Q373); the pad's glyph footer is in src/ui/title.ts. */
 export const KEY_TITLE_CONTROLS: readonly MapControl[] = [
@@ -307,7 +314,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, almanac (what you have come across), inventory, personnel, purse, ship; the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a tab or a row of the Logbook', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on the Almanac tap an entry to read it (More turns its pages, Back returns); on Inventory tap the lumber row to toss one load (tap again to confirm, tap a greyed row to cancel); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'tap a row of the main menu (shown when the game starts)', label: 'Main menu: tap a row = select + choose (New game for a returning player: tap twice; tap another row to cancel)', short: '', works: true },
-  { action: 'battle', gesture: 'tap a part\'s label or an entry of the strip, press and HOLD an entry; X closes; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap an entry (Cannons, Brace, Patch, Hail, Yield) to choose it, tap an arrow on the Cannons row to switch round shot / chain shot (round and round), and press and HOLD an entry until the ring on its row is full to do it (Yield asks first); X closes and the world resumes (buttons at least 44 px); after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
+  { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Brace, Patch, Hail, Yield, Back to the helm) to choose it, tap an arrow on the Cannons row to switch round shot / chain shot (round and round), and press and HOLD a row until its ring is full to do it (Yield asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action the world shows it and a tap continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment', short: 'Aim', target: 'aim', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'no button on touch (pad R3, key R)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },

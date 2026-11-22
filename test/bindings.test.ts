@@ -158,20 +158,20 @@ describe('auto-dock rows (Q302)', () => {
 })
 
 describe('Targeting panel rows (Q497, replaces the Standoff rows)', () => {
-  it('the battle list keeps every pad slot once: stick = labels, D-pad = actions, the D-pad steps the strip (left / right the ammunition), Cross HELD does it, Circle / Square close; the key footer and the touch route say the same', () => {
+  it('the battle list keeps every pad slot once: stick = labels, D-pad = actions, the D-pad steps the strip (left / right the ammunition), Cross HELD does every row, Back to the helm (a row) is the only way out; the key footer and the touch route say the same', () => {
     expect(PAD_BATTLE_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
     const row = (slot: string) => PAD_BATTLE_CONTROLS.find((c) => c.slot === slot)!
     expect(row('dpad').label).toMatch(/choose the action/i)
     expect(row('lstick').label).toMatch(/target labels/i)
     expect(row('l1').label).toMatch(/not used/i); expect(row('r1').label).toMatch(/not used/i)
-    expect(row('south').label).toMatch(/hold.*fire/i)
+    expect(row('south').label).toMatch(/hold.*do the chosen row/i); expect(row('south').label).toMatch(/Back to the helm/)
     expect(row('north').label).toMatch(/not used/i); expect(row('dpad').label).toMatch(/ammunition/i)
-    expect(row('east').label).toMatch(/close/i); expect(row('west').label).toMatch(/close/i)
+    expect(row('dpad').label).toMatch(/Back to the helm/); expect(row('east').label).not.toMatch(/close/i); expect(row('west').label).toMatch(/not used/i); expect(row('west').label).toMatch(/Back to the helm/)
     for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_BATTLE_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
-    expect(battleFooter()).not.toMatch(/end turn/i); expect(battleFooter()).toMatch(/W A S D: target label.*Up \/ Down: action.*Left \/ Right: ammunition/); expect(battleFooter()).not.toMatch(/Q \/ E/); expect(battleFooter()).toMatch(/Hold Enter \/ Space: do it/); expect(battleFooter()).not.toMatch(/\bR: /); expect(battleFooter()).toMatch(/Backspace \/ F: close/)
+    expect(battleFooter()).not.toMatch(/end turn/i); expect(battleFooter()).toMatch(/W A S D: target label.*Up \/ Down: action.*Left \/ Right: ammunition/); expect(battleFooter()).not.toMatch(/Q \/ E/); expect(battleFooter()).toMatch(/Hold Enter \/ Space: do it/); expect(battleFooter()).not.toMatch(/\bR: /); expect(battleFooter()).not.toMatch(/Backspace|: close/)
     expect(KEY_BATTLE_CONTROLS.every((k) => k.keys && k.label)).toBe(true)
     const touch = TOUCH_CONTROLS.find((c) => c.action === 'battle')!
-    expect(touch.works).toBe(true); expect(touch.label).toMatch(/press and HOLD an entry/); expect(touch.label).toMatch(/X closes/); expect(touch.label).toMatch(/SKIP/); expect(touch.label).toMatch(/44/)
+    expect(touch.works).toBe(true); expect(touch.label).toMatch(/press and HOLD a row/); expect(touch.label).toMatch(/Back to the helm/); expect(touch.label).not.toMatch(/X closes/); expect(touch.label).toMatch(/SKIP/); expect(touch.label).toMatch(/44/)
     const aim = TOUCH_CONTROLS.find((c) => c.action === 'openAim')!
     expect(aim.works).toBe(true); expect(aim.gesture).toMatch(/AIM button/); expect(aim.target).toBe('aim')
   })

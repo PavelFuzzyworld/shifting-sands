@@ -20,7 +20,7 @@ for (const [w, h] of [[800, 330], [667, 375], [844, 390]]) {
   await page.goto(`${base}?scene=battle&seed=1&touch`)
   await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
   await page.waitForTimeout(4800)
-  await page.keyboard.down('Enter'); await page.waitForFunction(() => { const f = window.__spike.fight(); return !f || !f.aim }, null, { timeout: 120000 }); await page.keyboard.up('Enter')
+  await page.keyboard.down('Enter'); await page.waitForFunction(() => { const f = window.__spike.fight(); return !f || !f.aim }, null, { timeout: 120000 }); await page.evaluate(() => { window.__spike.endShowNow(); if (window.__spike.fight()?.mode !== 'outcome') window.__spike.closeAimNow() }); await page.keyboard.up('Enter') // (Q585: the action is shown first, the panel comes back after it: finish the show, close the panel)
   await page.evaluate(() => window.__spike.setControls(true))
   await page.waitForTimeout(900)
   await page.screenshot({ path: shotPath(`screenshots/q529/touch-${w}x${h}-fight-help.png`) })

@@ -116,6 +116,12 @@ export function speedOf(s: ShipState): number {
   return Math.hypot(s.vx, s.vz)
 }
 
+/** The throttle's top speed (m/s): the vessel's own (TUNING.tiers, the dinghy's, the sailboat's) times its `speedMul`. Q585 holds a ship's speed through a fight action's show with it (the throttle that keeps the speed). */
+export function throttleTop(s: Pick<ShipState, 'dinghy' | 'sailboat' | 'tier' | 'speedMul'>): number {
+  const V = smallOf(s)
+  return (V ? V.speed : TUNING.tiers[s.tier ?? 'ship'].speed) * (s.speedMul ?? 1)
+}
+
 /** Advance one fixed tick of `dt` seconds. Mutates and returns `s`. With a collider `hash` the hull is pushed out of whatever it hits. */
 export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: number, dt: number, hash?: ColliderHash): ShipState {
   const T = TUNING.ship
@@ -131,7 +137,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   // Throttle input (powered mode): no gears; the handling gear follows the speed.
   const thr = !T.windEnabled && input.throttle !== undefined ? Math.max(0, Math.min(1, input.throttle)) : undefined
   const V = smallOf(s), mul = s.speedMul ?? 1
-  const topThrottle = (V ? V.speed : TUNING.tiers[s.tier ?? 'ship'].speed) * mul // (the throttle's top speed: the vessel's own, TUNING.tiers; Q497 it is no longer the old gear 4 motor speed, 28 m/s)
+  const topThrottle = throttleTop(s) // (Q497: no longer the old gear 4 motor speed, 28 m/s)
   const eg = thr !== undefined ? gearForSpeed(speedOf(s)) : effectiveGear(s)
   const p = shiftProgress(s)
   // Drive: blends between the two gears' power, dipping in the middle of a shift (sails being reset).

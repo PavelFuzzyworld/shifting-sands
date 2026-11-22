@@ -1,15 +1,16 @@
 // The targeting panel's screen (Q497, replaces src/ui/battle.ts's Standoff screen): a PARCHMENT at the left of the frozen 3D view (like the map and the book) with the title and distance + the position's name ("Stern rake"), a status block per ship,
-// the strip of entries (Cannons, Brace, Patch, Hail, Yield: the chosen one in focus, greyed ones with the reason or the seconds left and a fill that runs while it reloads / cools), a RING at the focused row's right end that fills while it is held (the do glyph inside it), the odds line and the
+// the strip of rows (Cannons, Brace, Patch, Hail, Yield, Back to the helm: the chosen one in focus, greyed ones with the reason or the seconds left and a fill that runs while it reloads / cools), a RING at the focused row's right end that fills while it is held (the do glyph inside it), the odds line and the
 // pad / key footer; right of it the part LABELS stand in their compass slots round the pirate ship with a leader line to the part (hit chance for the chosen weapon, "--" when it cannot be aimed, "gone" for a lost part). While a fight is on and the panel
 // is closed `drawFightHud` shows one parchment block: a bar per action (the cannons' reload, Brace, Patch, Hail), the pirate's part health bars and the Aim hint chip. The layout is src/sim/aimLayout.ts and the grid src/sim/aimGrid.ts (pure, tested); the selection src/sim/aimUi.ts.
 import { Color, drawLine, drawPoly, drawRect, vec2 } from 'littlejsengine'
 import { battleText } from '../content/battle.ts'
 import { TUNING } from '../sim/tuning.ts'
-import { battleFooter, type PadSlot } from '../input/bindings.ts'
+import { battleFooter, battleListFooter, type PadSlot } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import type { Part } from '../sim/battle.ts'
-import { ringOf, type AimLayout } from '../sim/aimLayout.ts'
-import { entryState, holdShare, type AimCtx, type AimUi } from '../sim/aimUi.ts'
+import { holdShare as listShare } from '../sim/holdList.ts'
+import { listDesc, listRows, ringOf, type AimLayout } from '../sim/aimLayout.ts'
+import { entryState, holdShare, outcomeRows, questionRows, type AimCtx, type AimUi, type StripId } from '../sim/aimUi.ts'
 import { describeEntry } from '../sim/aimDescribe.ts'
 import { aimChance, cannonShare, cannonTotal, coolOf, outcomeText, partCondition, reasonText, shipOf, speedMulOf, type Fight, type FightShip, type ShipId } from '../sim/fight.ts'
 import { positionId, geoOf } from '../sim/fightGeometry.ts'
@@ -19,7 +20,7 @@ import { wrapText } from '../sim/uiKit.ts'
 import type { EntryId } from '../sim/weapons.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { drawZoneMap } from './zoneMap.ts'
-import { crossGlyph, drawRowRing } from './holdList.ts'
+import { crossGlyph, drawHoldRows, drawRowRing } from './holdList.ts'
 import { padGlyphId } from './glyphs.ts'
 import { drawIcon, type IconId } from './icons.ts'
 import { PARCH_INK, THEMES, drawBar, drawInset, drawParchment, drawTextLines, drawUiText, measure } from './kit.ts'
@@ -47,7 +48,7 @@ export interface AimDraw {
   doDown: boolean
 }
 
-const entryName = (e: EntryId): string => battleText(e)
+const entryName = (e: StripId): string => battleText(e)
 /** Text fitted to a width (shrinks, never below a floor). */
 function fit(text: string, x: number, y: number, size: number, room: number, color: Color, align: 'left' | 'center' | 'right' = 'left'): void {
   const w = measure(text, size)
@@ -75,7 +76,7 @@ function status(r: Rect, ship: FightShip, p: AimDraw): void {
 }
 
 /** Progress 0..1 of what an entry is waiting for (a reload or a cooldown), or undefined when it is ready. */
-function waiting(f: Fight, ui: AimUi, e: EntryId, ctx: AimCtx): number | undefined {
+function waiting(f: Fight, ui: AimUi, e: StripId, ctx: AimCtx): number | undefined {
   const st = entryState(ctx, ui, e), me = shipOf(f, ui.actor)
   if (st.ok || !me || st.reason !== 'reloading' && st.reason !== 'cooling' || st.left === undefined) return undefined
   const total = e === 'cannons' ? cannonTotal(me) : e === 'brace' || e === 'patch' || e === 'hail' ? coolOf(me, e) : 1
@@ -93,7 +94,7 @@ function arrow(cx: number, cy: number, size: number, dir: -1 | 1, c: Color): voi
 }
 
 /** A strip entry: the row sprite (focus / normal / greyed), its name, the note (the reason; Cannons: the ammunition between two arrows), the ring when it is the focused row and the waiting fill. */
-function entry(r: Rect, e: EntryId, p: AimDraw): void {
+function entry(r: Rect, e: StripId, p: AimDraw): void {
   const { f, ui, ctx, layout: L } = p, k = L.k, st = entryState(ctx, ui, e), on = ui.entry === e, ok = st.ok
   const state = !ok ? 'disabled' : on ? 'focus' : 'normal'
   const id = state === 'focus' ? T.rowFocus : state === 'disabled' ? T.rowOff : hover(r, p.mouse) ? T.rowFocus : T.row
@@ -124,72 +125,67 @@ const ODDS_COLOR: Record<OddsRating, Color> = { easy: GREEN, good: new Color(0.4
 const ODDS_ID: Record<OddsRating, 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly'> = { easy: 'oddsEasy', good: 'oddsGood', even: 'oddsEven', hard: 'oddsHard', deadly: 'oddsDeadly' }
 
 /** The footer on the parchment: the pad's buttons (when a pad is connected) or the keys, in dark ink. */
-function footer(p: AimDraw): void {
+function footer(p: AimDraw, list = false): void {
   const L = p.layout, k = L.k, f = L.footer
   if (L.touch) return
   if (p.family) {
-    const items: [PadSlot, string][] = [['lstick', 'target'], ['rstick', 'camera'], ['dpad', 'action / ammo'], ['south', 'hold: do'], ['west', 'close']]
+    const items: [PadSlot, string][] = list ? [['dpad', 'choose'], ['south', 'hold: do']] : [['lstick', 'target'], ['rstick', 'camera'], ['dpad', 'action / ammo'], ['south', 'hold: do']]
     const lay = (z: number) => { const gs = 26 * k * z, ts = 15 * k * z, gap = 4 * k * z, sp = 12 * k * z, ws = items.map(([, t]) => gs + gap + measure(t, ts)); return { gs, ts, gap, sp, ws, total: ws.reduce((a, b) => a + b, 0) + sp * (items.length - 1) } }
     let q = lay(1); if (q.total > f.maxW) q = lay(Math.max(0.4, f.maxW / q.total * 0.98))
     let x = f.cx - q.total / 2
     items.forEach(([slot, t], i) => { drawGlyph(padGlyphId(p.family!, slot), x + q.gs / 2, f.cy, q.gs, 1); drawUiText(t, x + q.gs + q.gap, f.cy, q.ts, PARCH_INK, 'left', 0); x += q.ws[i]! + q.sp })
   } else {
-    const size = 14 * k, lines = wrapText(battleFooter().replace(/ {3,}/g, '  |  '), f.maxW, (t) => measure(t, size))
+    const size = 14 * k, lines = wrapText((list ? battleListFooter() : battleFooter()).replace(/ {3,}/g, '  |  '), f.maxW, (t) => measure(t, size))
     drawTextLines(lines, f.cx, f.cy - ((lines.length - 1) * 17 * k) / 2, size, 17 * k, PARCH_INK, 'center', 0)
   }
 }
 
 /** The panel: the parchment, the status blocks, the strip (or the Yield question / the outcome buttons), the odds and the footer, then the labels over the pirate ship. */
 export function drawAim(p: AimDraw): void {
-  const { f, ui, ctx, layout: L, mouse } = p, k = L.k, me = shipOf(f, ui.actor), tgt = shipOf(f, ui.target.ship)
+  const { f, ui, ctx, layout: L } = p, k = L.k, me = shipOf(f, ui.actor), tgt = shipOf(f, ui.target.ship)
   rect({ x: L.parch.x + 5 * k, y: L.parch.y + 6 * k, w: L.parch.w, h: L.parch.h }, new Color(0, 0, 0, 0.3)) // (a soft shadow: the paper lies on the view)
   drawParchment(L.parch, k, L.touch)
   const rule = (y: number): void => drawLine(vec2(L.parch.x + 18 * k, y), vec2(L.parch.x + L.parch.w - 18 * k, y), 2, ink(PARCH_INK, 0.45), vec2(), 0, false, true) // (hand-ruled lines between the parts, like the map's)
-  if (!L.touch) { rule((L.status[0]?.y ?? 0) - 3 * k); rule((L.strip[0]?.rect.y ?? L.yes.y) - 6 * k); rule(L.odds.y - 2 * k) }
-  // the title: where the shooter lies from the target (the named position) and the distance; the X
+  if (!L.touch) { rule((L.status[0]?.y ?? 0) - 3 * k); rule(L.stripY - 6 * k); rule(L.odds.y - 2 * k) }
+  // the title: where the shooter lies from the target (the named position) and the distance (after the fight: how it ended)
   const geo = me && tgt && ctx.poses[me.id] && ctx.poses[tgt.id] ? geoOf(ctx.poses[me.id]!, ctx.poses[tgt.id]!) : undefined
   if (p.mode === 'outcome' && f.over) fit(outcomeText(f.over), L.title.x, L.title.y + L.title.h / 2, (L.touch ? 20 : 28) * k, L.title.w, PARCH_INK)
   else if (geo) fit(`${battleText(positionId({ aspect: geo.aspect }))} - ${battleText('distance', { n: Math.round(geo.dist) })}`, L.title.x, L.title.y + L.title.h / 2, (L.touch ? 20 : 28) * k, L.title.w, PARCH_INK)
-  drawBar(hover(L.close, mouse) ? T.rowFocus : T.row, L.close); drawUiText('X', L.close.x + L.close.w / 2, L.close.y + L.close.h * 0.46, L.close.h * 0.5, T.ink, 'center', Math.max(1.5, 2 * k), T.outline)
   // the ships' status: the player's team first, then the others
   const ships = [...f.ships].sort((a, b) => Number(b.side === 'player') - Number(a.side === 'player'))
   ships.forEach((s, i) => { if (L.status[i]) status(L.status[i]!, s, p) })
-  const bodyTop = L.strip[0]?.rect.y ?? L.yes.y, textRoom = (L.odds.y - bodyTop)
-  if (p.mode === 'outcome') {
-    const loot = p.ending === 'loot', o = ui.out
-    const button = (r: Rect, label: string, focus: boolean, armed: boolean): void => { drawBar(armed ? T.rowPressed : focus || hover(r, mouse) ? T.rowFocus : T.row, r); drawUiText(label, r.x + r.w / 2, r.y + r.h * 0.46, Math.min(r.h * 0.42, 22 * k), focus || armed ? T.inkFocus : T.ink, 'center', focus ? 0 : Math.max(1.5, 2 * k), T.outline) }
-    if (loot) { button(L.yes, battleText('takeCargo'), o.sel === 0, o.sel === 0 && o.armed); button(L.no, battleText('letGo'), o.sel === 1, o.sel === 1 && o.armed) }
-    else button(L.again, battleText(p.ending === 'continue' ? 'continue' : 'again'), true, false)
-    footer(p)
+  if (p.mode === 'outcome' || ui.confirm) { // Q585: the outcome panel and the Yield question are hold rows like the strip: the focused row has the ring (the Cross glyph on a desktop), its description under them
+    const rows = p.mode === 'outcome' ? outcomeRows(p.ending) : questionRows(), list = p.mode === 'outcome' ? ui.out : ui.ask
+    drawHoldRows({ rows, focus: list.focus, progress: listShare(list, TUNING.holdList.hold), rects: { rows: listRows(L, rows.length) }, family: p.family, touch: L.touch, scale: k })
+    text(p, rows[list.focus]?.desc, listDesc(L, rows.length))
+    footer(p, true)
+    if (p.mode === 'aim') oddsLine(p)
     return
   }
-  if (ui.confirm) {
-    const button = (r: Rect, label: string, focus: boolean): void => { drawBar(focus || hover(r, mouse) ? T.rowFocus : T.row, r); drawUiText(label, r.x + r.w / 2, r.y + r.h * 0.46, Math.min(r.h * 0.42, 22 * k), focus ? T.inkFocus : T.ink, 'center', focus ? 0 : Math.max(1.5, 2 * k), T.outline) }
-    button(L.yes, battleText('confirmYes'), ui.ask === 0); button(L.no, battleText('confirmNo'), ui.ask === 1)
-    const size = 14 * k, lines = wrapText(battleText('confirmYield', { pct: Math.round(TUNING.money.yieldShare * 100) }), L.yes.w * 2 + 6 * k, (t) => measure(t, size))
-    drawTextLines(lines.slice(0, Math.max(1, Math.floor((textRoom - L.yes.h) / (size * 1.2)))), L.yes.x, L.yes.y + L.yes.h + size, size, size * 1.2, PARCH_INK, 'left', 0)
-  } else {
-    for (const s of L.strip) entry(s.rect, s.id, p)
-  }
-  if (!ui.confirm) description(p)
-  // the odds line
-  if (me && !f.over) {
-    const o = oddsNow(f, ctx.poses, me.side), c = ODDS_COLOR[o.rating]
-    fit(battleText('odds', { rating: battleText(ODDS_ID[o.rating]), pct: Math.round(o.win * 100) }), L.odds.x, L.odds.y + L.odds.h / 2, (L.touch ? 16 : 20) * k, L.odds.w, c)
-  }
+  for (const s of L.strip) entry(s.rect, s.id, p)
+  text(p, describeEntry(p.ctx, p.ui, partName), L.desc)
+  oddsLine(p)
   footer(p)
   if (L.minimap && me && tgt && ctx.poses[me.id] && ctx.poses[tgt.id]) drawZoneMap(L.minimap, k, ctx.poses[me.id]!, ctx.poses[tgt.id]!)
-  if (!ui.confirm) labels(p)
+  labels(p)
 }
 
-/** The chosen action's description (src/sim/aimDescribe.ts): wrapped dark ink under the strip on the parchment (desktop), or on a small parchment card at the top of the view (touch); shrinks to fit its box. */
-function description(p: AimDraw): void {
-  const L = p.layout, k = L.k, r = L.desc, text = describeEntry(p.ctx, p.ui, partName)
-  if (!text || r.w <= 0) return
+/** The odds line (touch: right of the title). */
+function oddsLine(p: AimDraw): void {
+  const { f, ctx, layout: L } = p, k = L.k, me = shipOf(f, p.ui.actor)
+  if (!me || f.over) return
+  const o = oddsNow(f, ctx.poses, me.side), c = ODDS_COLOR[o.rating]
+  fit(battleText('odds', { rating: battleText(ODDS_ID[o.rating]), pct: Math.round(o.win * 100) }), L.odds.x, L.odds.y + L.odds.h / 2, (L.touch ? 15 : 20) * k, L.odds.w, c)
+}
+
+/** A description (the chosen row's, src/sim/aimDescribe.ts, or a hold row's): wrapped dark ink in `r`: under the rows on the parchment (desktop), or on a small parchment card at the top of the view (touch); shrinks to fit its box. */
+function text(p: AimDraw, words: string | undefined, r: Rect): void {
+  const L = p.layout, k = L.k
+  if (!words || r.w <= 0) return
   const pad = L.touch ? 6 * k : 0, room = r.w - 2 * pad
   if (L.touch) { rect({ x: r.x + 3 * k, y: r.y + 4 * k, w: r.w, h: r.h }, new Color(0, 0, 0, 0.3)); drawParchment(r, k, true) }
-  let size = (L.touch ? 12 : 15) * k, lines = wrapText(text, room, (t) => measure(t, size))
-  while (size > 7 * k && lines.length * size * 1.2 > r.h - 2 * pad) { size *= 0.92; lines = wrapText(text, room, (t) => measure(t, size)) }
+  let size = (L.touch ? 12 : 15) * k, lines = wrapText(words, room, (t) => measure(t, size))
+  while (size > 7 * k && lines.length * size * 1.2 > r.h - 2 * pad) { size *= 0.92; lines = wrapText(words, room, (t) => measure(t, size)) }
   drawTextLines(lines, r.x + pad, r.y + pad + size * 0.6, size, size * 1.2, PARCH_INK, 'left', 0)
 }
 

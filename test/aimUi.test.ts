@@ -1,8 +1,9 @@
-// Q497: the targeting panel's selection (src/sim/aimUi.ts): the label pad, L1 / R1 over the strip (greyed entries skipped), left / right's ammunition (round and round), the HOLD that does, the Yield question, close, taps, the outcome screens.
+// Q497 / Q585: the targeting panel's selection (src/sim/aimUi.ts): the label pad, the D-pad over the strip (greyed entries skipped, Back to the helm last), left / right's ammunition (round and round), the HOLD that does (every row), the Yield question's and the outcome panel's hold rows, the only way out (Back to the helm), taps.
 import { describe, expect, it } from 'vitest'
 import { aimLayout } from '../src/sim/aimLayout.ts'
 import { buildGrid, type GridShip } from '../src/sim/aimGrid.ts'
-import { NO_INPUT, entryAction, entryState, holdShare, newAimUi, normalizeUi, pickOutcome, pickUi, stepAmmo, stepOutcome, stepUi, stripOf, usable, type AimCtx, type AimUi, type UiInput } from '../src/sim/aimUi.ts'
+import { NO_INPUT, entryAction, entryState, holdShare, newAimUi, normalizeUi, outcomeRows, pickUi, questionRows, reopenUi, stepAmmo, stepOutcomeList, stepUi, stripOf, usable, type AimCtx, type AimUi, type UiInput } from '../src/sim/aimUi.ts'
+import { newHoldList } from '../src/sim/holdList.ts'
 import { act, newDuel, newFight, pirateShip, playerShip, shipOf, stepFight, type Fight, type Poses } from '../src/sim/fight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import type { Part } from '../src/sim/battle.ts'
@@ -15,7 +16,7 @@ const inp = (o: Partial<UiInput> = {}): UiInput => ({ ...NO_INPUT, ...o })
 const setup = () => { const f = newDuel(1, 'pirateMedium'); const c = ctxOf(f); return { f, c, ui: newAimUi(c) } }
 const dt = 1 / 60
 /** Holds Cross for `secs` s; returns the results. */
-const holdFor = (ui: AimUi, c: AimCtx, secs: number) => { const r = []; for (let t = 0; t < secs; t += dt) r.push(stepUi(ui, c, inp({ hold: true, select: t === 0 }), dt)); return r }
+const holdFor = (ui: AimUi, c: AimCtx, secs: number) => { const r = []; for (let t = 0; t < secs; t += dt) r.push(stepUi(ui, c, inp({ hold: true }), dt)); return r }
 
 describe('opening', () => {
   it('aims at the nearest foe\'s hull with the cannons chosen (the first usable entry), round shot, nothing held', () => {
@@ -27,7 +28,7 @@ describe('opening', () => {
   })
   it('with the cannons reloading the first usable entry is Brace; the strip lists the entries in order', () => {
     const f = newDuel(1, 'pirateMedium'); act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, P)
-    expect(newAimUi(ctxOf(f)).entry).toBe('brace'); expect(stripOf(f, 'you:0')).toEqual(['cannons', 'brace', 'patch', 'hail', 'yield'])
+    expect(newAimUi(ctxOf(f)).entry).toBe('brace'); expect(stripOf(f, 'you:0')).toEqual(['cannons', 'brace', 'patch', 'hail', 'yield', 'leave'])
   })
   it('with two pirates the nearer is aimed first; a ship that leaves hands the aim to the other', () => {
     const f = newFight(1, [playerShip('ship'), pirateShip('pirateMedium', 0), pirateShip('pirateSmall', 1)]), c = ctxOf(f), ui = newAimUi(c)
@@ -40,14 +41,14 @@ describe('the strip: the D-pad (up / down) skips greyed entries', () => {
     const { c, ui } = setup()
     expect(usable(c, ui, 'patch')).toBe(false); expect(entryState(c, ui, 'patch')).toMatchObject({ ok: false, reason: 'full' })
     const seen: string[] = []; for (let i = 0; i < 5; i++) { stepUi(ui, c, inp({ act: 'down' }), dt); seen.push(ui.entry) }
-    expect(seen).toEqual(['brace', 'hail', 'yield', 'cannons', 'brace'])
+    expect(seen).toEqual(['brace', 'hail', 'yield', 'leave', 'cannons'])
     const back: string[] = []; for (let i = 0; i < 4; i++) { stepUi(ui, c, inp({ act: 'up' }), dt); back.push(ui.entry) }
-    expect(back).toEqual(['cannons', 'yield', 'hail', 'brace'])
+    expect(back).toEqual(['leave', 'yield', 'hail', 'brace'])
   })
   it('a reloading battery is skipped too; a repaired / hurt hull makes Patch usable', () => {
     const { f, c, ui } = setup(); act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, P)
     stepUi(ui, c, inp({ act: 'down' }), dt); stepUi(ui, c, inp({ act: 'down' }), dt); stepUi(ui, c, inp({ act: 'down' }), dt) // cannons greyed: brace, hail, yield
-    expect(ui.entry).toBe('yield'); stepUi(ui, c, inp({ act: 'down' }), dt); expect(ui.entry).toBe('brace')
+    expect(ui.entry).toBe('yield'); stepUi(ui, c, inp({ act: 'down' }), dt); expect(ui.entry).toBe('leave'); stepUi(ui, c, inp({ act: 'down' }), dt); expect(ui.entry).toBe('brace')
     shipOf(f, 'you:0')!.stats.hull = 4; stepUi(ui, c, inp({ act: 'down' }), dt); expect(ui.entry).toBe('patch')
   })
   it('left / right on Cannons step the ammunition round and round (round, chain, round) and the fire action carries it; the row stays', () => {
@@ -116,80 +117,128 @@ describe('FIRE / DO is a HOLD of Cross', () => {
   })
 })
 
-describe('Yield keeps its question', () => {
-  it('a press on Yield opens it (starting on Fight on); Left / Right moves; Cross on Fight on declines; on Yield it yields; Circle declines', () => {
-    const { c, ui } = setup(), release = () => stepUi(ui, c, inp(), dt), press = () => stepUi(ui, c, inp({ select: true, hold: true }), dt)
-    ui.entry = 'yield'
-    press(); expect(ui.confirm).toBe(true); expect(ui.ask).toBe(1); release()
-    expect(stepUi(ui, c, inp({ select: true }), dt)).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(false); release() // Fight on
-    press(); release(); stepUi(ui, c, inp({ act: 'left' }), dt); expect(ui.ask).toBe(0)
-    expect(stepUi(ui, c, inp({ select: true }), dt)).toEqual({ kind: 'do', action: { ship: 'you:0', kind: 'yield' } }); expect(ui.confirm).toBe(false); release()
-    press(); release(); stepUi(ui, c, inp({ back: true }), dt); expect(ui.confirm).toBe(false) // Circle = Fight on
+describe('Yield keeps its question: two hold rows (Q585)', () => {
+  const release = (ui: AimUi, c: AimCtx) => stepUi(ui, c, inp(), dt)
+  it('HOLDING the Yield row opens it (a press does not), on Fight on, latched: the same hold picks nothing', () => {
+    const { c, ui } = setup(); ui.entry = 'yield'
+    holdFor(ui, c, TUNING.holdList.hold * 0.5); expect(ui.confirm).toBe(false)
+    release(ui, c); holdFor(ui, c, TUNING.holdList.hold * 1.2)
+    expect(ui.confirm).toBe(true); expect(ui.ask.focus).toBe(1)
+    expect(holdFor(ui, c, 2).every((r) => r.kind === 'none')).toBe(true); expect(ui.confirm).toBe(true)
   })
-  it('the hold does not fire anything while the question is up; closing does not happen from inside it', () => {
-    const { c, ui } = setup(); ui.entry = 'yield'; stepUi(ui, c, inp({ select: true, hold: true }), dt)
-    for (let t = 0; t < 2; t += dt) expect(stepUi(ui, c, inp({ hold: true }), dt)).toEqual({ kind: 'none' })
-    expect(ui.confirm).toBe(true)
-    expect(stepUi(ui, c, inp({ close: true }), dt)).toEqual({ kind: 'none' })
+  it('a hold on Fight on goes back to the strip on Yield (latched); on Yield it returns the yield action; the rows are Yield, Fight on', () => {
+    const { c, ui } = setup(); ui.entry = 'yield'
+    const open = () => { release(ui, c); holdFor(ui, c, 1) }
+    open(); release(ui, c)
+    expect(holdFor(ui, c, 1).every((r) => r.kind === 'none')).toBe(true); expect(ui.confirm).toBe(false); expect(ui.entry).toBe('yield')
+    expect(holdFor(ui, c, 1).every((r) => r.kind === 'none')).toBe(true) // (still held: latched on the strip, so it does not open the question again)
+    open(); release(ui, c); stepUi(ui, c, inp({ act: 'up' }), dt); expect(ui.ask.focus).toBe(0)
+    expect(holdFor(ui, c, 1).find((r) => r.kind === 'do')).toEqual({ kind: 'do', action: { ship: 'you:0', kind: 'yield' } }); expect(ui.confirm).toBe(false)
+    expect(questionRows().map((r) => r.id)).toEqual(['yield', 'fightOn'])
+  })
+  it('there is no Circle / Square answer; a quick press never picks; left / right and up / down both step the focus', () => {
+    const { c, ui } = setup(); ui.entry = 'yield'; holdFor(ui, c, 1); release(ui, c)
+    holdFor(ui, c, 0.2); release(ui, c); expect(ui.confirm).toBe(true)
+    stepUi(ui, c, inp({ act: 'left' }), dt); expect(ui.ask.focus).toBe(0); stepUi(ui, c, inp({ act: 'right' }), dt); expect(ui.ask.focus).toBe(1)
+    stepUi(ui, c, inp({ target: 'up' }), dt); expect(ui.ask.focus).toBe(0)
+  })
+  it('a pointer press focuses a row and a held pointer on it picks it', () => {
+    const { c, ui } = setup(); ui.entry = 'yield'; holdFor(ui, c, 1); release(ui, c)
+    stepUi(ui, c, inp({ press: 0 }), dt); expect(ui.ask.focus).toBe(0)
+    let got; for (let t = 0; t < 1 && !got; t += dt) { const r = stepUi(ui, c, inp({ pointerRow: 0 }), dt); if (r.kind === 'do') got = r }
+    expect(got).toEqual({ kind: 'do', action: { ship: 'you:0', kind: 'yield' } })
   })
 })
 
-describe('closing', () => {
-  it('Circle with nothing up closes (resume), Square closes; the rules\' state is untouched', () => {
-    const { c, ui, f } = setup(); const before = JSON.stringify(f.flying)
-    expect(stepUi(ui, c, inp({ back: true }), dt)).toEqual({ kind: 'close' }); expect(stepUi(ui, c, inp({ close: true }), dt)).toEqual({ kind: 'close' }); expect(JSON.stringify(f.flying)).toBe(before)
+describe('Back to the helm: the last row, the only way out (Q585)', () => {
+  it('nothing closes the panel but a hold on the last row; the hold takes the hold time', () => {
+    const { c, ui } = setup()
+    expect(stepUi(ui, c, NO_INPUT, dt)).toEqual({ kind: 'none' }) // (Circle / Square / F / Backspace are no inputs of the panel any more)
+    stepUi(ui, c, inp({ act: 'up' }), dt); expect(ui.entry).toBe('leave') // (up from Cannons wraps to the last row)
+    const early = holdFor(ui, c, TUNING.holdList.hold * 0.8); expect(early.every((r) => r.kind === 'none')).toBe(true)
+    expect(holdFor(ui, c, TUNING.holdList.hold * 0.4).filter((r) => r.kind === 'close')).toHaveLength(1)
+  })
+  it('it is always usable: before the first shot and with everything else greyed', () => {
+    const f = newDuel(1, 'pirateMedium'), c = { ...ctxOf(f), fightOn: false }, ui = newAimUi(c)
+    expect(usable(c, ui, 'leave')).toBe(true); expect(entryState(c, ui, 'brace')).toMatchObject({ ok: false, reason: 'noFight' })
+    shipOf(f, 'you:0')!.stats.guns = { port: 0, starboard: 0 }; expect(entryState(c, ui, 'cannons').ok).toBe(false)
+    expect(usable(c, ui, 'leave')).toBe(true)
+  })
+  it('reopening after an action keeps the entry used, greyed, with the hold dropped and latched', () => {
+    const { f, c, ui } = setup(); act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, P)
+    ui.hold = 0.4; ui.confirm = false
+    const u = reopenUi(ui, c); expect(u.entry).toBe('cannons'); expect(usable(c, u, 'cannons')).toBe(false); expect(u.hold).toBe(0); expect(u.latch).toBe(true)
+    expect(holdFor(u, c, 1).every((r) => r.kind === 'none')).toBe(true) // (latched: a Cross still down does nothing)
+    stepUi(u, c, NO_INPUT, dt); expect(holdFor(u, c, 1).filter((r) => r.kind === 'refused')).toHaveLength(1) // (released and held on the greyed row: one refusal)
   })
 })
 
 describe('taps and clicks', () => {
-  it('an entry chooses it; a greyed one is refused and not chosen; Yield opens its question at once', () => {
+  it('an entry chooses it; a greyed one is refused and not chosen; Yield and Back to the helm only focus (the HOLD does them)', () => {
     const { f, c, ui } = setup()
     expect(pickUi(ui, c, { kind: 'entry', entry: 'brace' })).toEqual({ kind: 'none' }); expect(ui.entry).toBe('brace')
     expect(pickUi(ui, c, { kind: 'entry', entry: 'patch' })).toEqual({ kind: 'refused', entry: 'patch' }); expect(ui.entry).toBe('brace')
-    expect(pickUi(ui, c, { kind: 'entry', entry: 'yield' })).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(true)
-    expect(pickUi(ui, c, { kind: 'entry', entry: 'cannons' })).toEqual({ kind: 'none' }) // (the question is up: only its buttons count)
-    expect(pickUi(ui, c, { kind: 'yes' })).toEqual({ kind: 'do', action: { ship: 'you:0', kind: 'yield' } })
-    ui.entry = 'yield'; ui.confirm = true; pickUi(ui, c, { kind: 'no' }); expect(ui.confirm).toBe(false)
+    expect(pickUi(ui, c, { kind: 'entry', entry: 'yield' })).toEqual({ kind: 'none' }); expect(ui.confirm).toBe(false); expect(ui.entry).toBe('yield')
+    expect(pickUi(ui, c, { kind: 'entry', entry: 'leave' })).toEqual({ kind: 'none' }); expect(ui.entry).toBe('leave')
+    ui.entry = 'yield'; ui.confirm = true; expect(pickUi(ui, c, { kind: 'entry', entry: 'cannons' })).toEqual({ kind: 'none' }); expect(ui.entry).toBe('yield') // (the question is up: only its rows count)
     expect(f.over).toBeUndefined()
   })
-  it('a label aims there (and switches to the cannons when an action was chosen); a gone part or another ship\'s missing part is ignored; X closes; an ammunition arrow steps the ammunition', () => {
+  it('a label aims there (and switches to the cannons when an action was chosen); a gone part or another ship\'s missing part is ignored; an ammunition arrow steps the ammunition', () => {
     const { f, c, ui } = setup(); ui.entry = 'brace'
     expect(pickUi(ui, c, { kind: 'label', ship: 'pir:0', part: 'crew' })).toEqual({ kind: 'none' }); expect(ui.target).toEqual({ ship: 'pir:0', part: 'crew' }); expect(ui.entry).toBe('cannons')
     shipOf(f, 'pir:0')!.stats.crew = 0; pickUi(ui, c, { kind: 'label', ship: 'pir:0', part: 'crew' } as { kind: 'label'; ship: string; part: Part }); expect(ui.target.part).toBe('hull') // (normalised away)
-    expect(pickUi(ui, c, { kind: 'close' })).toEqual({ kind: 'close' }); ui.entry = 'brace'; expect(pickUi(ui, c, { kind: 'ammo', dir: 1 })).toEqual({ kind: 'none' }); expect(ui.ammo).toBe('chain'); expect(ui.entry).toBe('cannons'); pickUi(ui, c, { kind: 'ammo', dir: 1 }); expect(ui.ammo).toBe('round'); pickUi(ui, c, { kind: 'ammo', dir: -1 }); expect(ui.ammo).toBe('chain'); pickUi(ui, c, { kind: 'entry', entry: 'cannons' }); expect(ui.ammo).toBe('chain') // (a second click on Cannons no longer switches)
+    ui.entry = 'brace'; expect(pickUi(ui, c, { kind: 'ammo', dir: 1 })).toEqual({ kind: 'none' }); expect(ui.ammo).toBe('chain'); expect(ui.entry).toBe('cannons'); pickUi(ui, c, { kind: 'ammo', dir: 1 }); expect(ui.ammo).toBe('round'); pickUi(ui, c, { kind: 'ammo', dir: -1 }); expect(ui.ammo).toBe('chain'); pickUi(ui, c, { kind: 'entry', entry: 'cannons' }); expect(ui.ammo).toBe('chain') // (a second click on Cannons no longer switches)
   })
 })
 
-describe('the outcome screens', () => {
-  it('one button: Cross accepts; two buttons: Left / Right choose, a first Cross arms, a second does it; Circle steps back', () => {
-    const u = { out: { sel: 0 as 0 | 1, armed: false } }
-    expect(stepOutcome(u, false, { select: false, back: false })).toBe('none'); expect(stepOutcome(u, false, { select: true, back: false })).toBe('yes')
-    expect(stepOutcome(u, true, { select: true, back: false })).toBe('none'); expect(u.out.armed).toBe(true)
-    expect(stepOutcome(u, true, { select: false, back: true })).toBe('none'); expect(u.out.armed).toBe(false)
-    stepOutcome(u, true, { move: 'right', select: false, back: false }); expect(u.out.sel).toBe(1)
-    stepOutcome(u, true, { select: true, back: false }); expect(stepOutcome(u, true, { select: true, back: false })).toBe('no')
+describe('the outcome panel: hold rows (Q585)', () => {
+  const R = TUNING.holdList.hold, step = (u: { out: ReturnType<typeof newHoldList> }, ending: 'continue' | 'loot' | 'again', o: { move?: -1 | 0 | 1; hold?: boolean; press?: number; pointerRow?: number } = {}) => stepOutcomeList(u, ending, { move: o.move ?? 0, hold: !!o.hold, press: o.press, pointerRow: o.pointerRow }, dt)
+  const holdList = (u: { out: ReturnType<typeof newHoldList> }, ending: 'continue' | 'loot' | 'again', secs: number) => { const r = []; for (let t = 0; t < secs; t += dt) r.push(step(u, ending, { hold: true })); return r.filter((x) => x !== 'none') }
+  it('rows: surrender loot = Take their cargo, Let them go; otherwise one Continue (a test scene: Again)', () => {
+    expect(outcomeRows('loot').map((r) => r.id)).toEqual(['take', 'letgo']); expect(outcomeRows('continue').map((r) => r.id)).toEqual(['continue']); expect(outcomeRows('again').map((r) => r.id)).toEqual(['again'])
   })
-  it('taps: a one-button screen accepts; the two-button screen needs two taps on the same button', () => {
-    const u = { out: { sel: 0 as 0 | 1, armed: false } }
-    expect(pickOutcome(u, false, 'again')).toBe('yes'); expect(pickOutcome(u, true, 'yes')).toBe('none'); expect(pickOutcome(u, true, 'no')).toBe('none'); expect(pickOutcome(u, true, 'no')).toBe('no')
-    expect(pickOutcome(u, true, 'yes')).toBe('none'); expect(pickOutcome(u, true, 'yes')).toBe('yes')
+  it('the list starts latched: a Cross still held from the last shot picks nothing until released; then a hold on the first row takes the cargo', () => {
+    const u = { out: newHoldList() }
+    expect(holdList(u, 'loot', 2)).toEqual([]); step(u, 'loot')
+    expect(holdList(u, 'loot', R * 1.2)).toEqual(['take'])
+  })
+  it('down then a hold lets them go; a quick press picks nothing; one row: Continue', () => {
+    const u = { out: newHoldList() }; step(u, 'loot'); step(u, 'loot', { move: 1 }); expect(u.out.focus).toBe(1)
+    holdList(u, 'loot', R * 0.4); step(u, 'loot'); expect(u.out.hold).toBe(0)
+    expect(holdList(u, 'loot', R * 1.2)).toEqual(['letgo'])
+    const one = { out: newHoldList() }; step(one, 'continue'); expect(holdList(one, 'continue', R * 1.2)).toEqual(['continue'])
+  })
+  it('there is no Circle / press arming; a pointer held on a row picks it', () => {
+    const u = { out: newHoldList() }; step(u, 'loot'); step(u, 'loot', { press: 1 }); expect(u.out.focus).toBe(1)
+    const got = []; for (let t = 0; t < R * 1.3; t += dt) got.push(step(u, 'loot', { pointerRow: 1 })); expect(got.filter((x) => x !== 'none')).toEqual(['letgo'])
   })
 })
 
 describe('a fight on the panel end to end', () => {
-  it('open, hold to fire, close; the ball is in the air and the cannons grey out (the world resumes)', () => {
+  it('open, hold to fire, leave by the last row; the ball is in the air and the cannons grey out (the world resumes)', () => {
     const { f, c, ui } = setup(); const d = holdFor(ui, c, 1).find((r) => r.kind === 'do')!
-    expect(d.kind === 'do' && act(f, d.action, P).events.map((e) => e.kind)).toEqual(['fired']); expect(stepUi(ui, c, inp({ close: true }), dt)).toEqual({ kind: 'close' })
+    expect(d.kind === 'do' && act(f, d.action, P).events.map((e) => e.kind)).toEqual(['fired'])
+    const u = reopenUi(ui, c); stepUi(u, c, inp({ act: 'up' }), dt); stepUi(u, c, NO_INPUT, dt); expect(holdFor(u, c, 1).filter((r) => r.kind === 'close')).toHaveLength(1)
     const ev = stepFight(f, 1, P); expect(ev.some((e) => e.kind === 'landed')).toBe(true)
     expect(newAimUi(ctxOf(f)).entry).toBe('brace') // (the reopened panel starts on what is ready)
   })
 })
 
 describe('the D-pad on a two-column strip (touch layout): Cannons has its own row', () => {
+  it('up from Back to the helm reaches a usable RIGHT cell when the left one is greyed (Q585 review: Patch alone usable)', () => {
+    const { f, c, ui } = setup(); const c2 = { ...c, cols: 2 as const }, me = shipOf(f, 'you:0')!
+    me.stats.hull = 4 // (Patch usable)
+    act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, P) // (Cannons reloading)
+    me.cool.brace = 10; me.cool.hail = 10 // (Brace and Hail cooling)
+    ui.entry = 'leave'
+    stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('yield') // (the row above: Hail greyed, Yield usable)
+    ui.entry = 'leave'; stepUi(ui, c2, NO_INPUT, dt)
+    stepUi(ui, c2, inp({ act: 'up' }), dt); stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('patch') // (then the row above that: Brace greyed, Patch usable)
+  })
   it('down / up by rows, left / right within a row, greyed entries skipped, no wrap; left / right on Cannons are the ammunition; one column ignores left / right', () => {
     const { f, c, ui } = setup(); const c2 = { ...c, cols: 2 as const }
     shipOf(f, 'you:0')!.stats.hull = 4 // (Patch usable now)
-    // rows: cannons / brace patch / hail yield
+    // rows: cannons / brace patch / hail yield / leave
     expect(ui.entry).toBe('cannons')
     stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('cannons'); expect(ui.ammo).toBe('chain'); stepUi(ui, c2, inp({ act: 'left' }), dt); expect(ui.ammo).toBe('round')
     stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('brace')
@@ -197,8 +246,11 @@ describe('the D-pad on a two-column strip (touch layout): Cannons has its own ro
     stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('patch') // (the row's right end)
     stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('yield')
     stepUi(ui, c2, inp({ act: 'left' }), dt); expect(ui.entry).toBe('hail')
-    stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('hail') // (no wrap)
-    stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('brace')
+    stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('leave') // (Back to the helm has the last row: down from either column lands on it)
+    stepUi(ui, c2, inp({ act: 'right' }), dt); stepUi(ui, c2, inp({ act: 'left' }), dt); expect(ui.entry).toBe('leave'); stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('leave') // (no wrap)
+    stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('hail') // (up from it: the left cell of the row above)
+    stepUi(ui, c2, inp({ act: 'right' }), dt); stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('leave') // (from Yield too)
+    stepUi(ui, c2, inp({ act: 'up' }), dt); stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('brace')
     stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('cannons'); stepUi(ui, c2, inp({ act: 'up' }), dt); expect(ui.entry).toBe('cannons')
     shipOf(f, 'you:0')!.stats.hull = shipOf(f, 'you:0')!.stats.hullMax // (Patch greyed again)
     stepUi(ui, c2, inp({ act: 'down' }), dt); stepUi(ui, c2, inp({ act: 'right' }), dt); expect(ui.entry).toBe('brace') // (Patch is skipped)

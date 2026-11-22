@@ -47,6 +47,7 @@ export function describeEntry(ctx: AimCtx, ui: AimUi, partName: (p: Part) => str
       const t = shipOf(f, ui.target.ship)
       return describeText('hail', { pct: t ? hailChance(t.stats, t.who !== 'player') : 0, cool: secs(coolOf(me, 'hail')) })
     }
+    case 'leave': return describeText(ctx.fightOn === false ? 'leaveBefore' : 'leave')
     case 'yield': { const share = TUNING.money.yieldShare; return describeText('yield', { pct: Math.round(share * 100), n: yieldCoins(ctx.coins ?? 0) }) }
   }
 }

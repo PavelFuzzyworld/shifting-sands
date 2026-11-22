@@ -40,7 +40,8 @@ export interface HoldListView {
   scale: number
 }
 
-export function drawHoldList(v: HoldListView): void {
+/** Just the rows (the battle's Yield question and outcome panel draw their own description, in the parchment's ink). */
+export function drawHoldRows(v: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'family' | 'touch' | 'scale'> & { rects: { rows: Rect[] } }): void {
   const theme = THEMES.rpg, s = v.scale, gap = (v.touch ? 1 : 2) * s
   v.rows.forEach((row, i) => {
     const slot = v.rects.rows[i]
@@ -51,6 +52,11 @@ export function drawHoldList(v: HoldListView): void {
     if (v.touch) { if (focus && v.progress > 0) drawRowRing(q, true, v.progress, undefined, s, 1) } // (no Cross button on a touch screen: the ring shows while a finger holds)
     else if (focus) drawRowRing(q, true, v.progress, crossGlyph(v.family), s, 1) // (Pavel 2026-11-21: the Cross shows only on the focused row)
   })
+}
+
+export function drawHoldList(v: HoldListView): void {
+  const theme = THEMES.rpg, s = v.scale
+  drawHoldRows(v)
   const d = v.rects.desc, text = v.rows[v.focus]?.desc
   if (v.touch && v.hideCard) return
   if (v.touch) drawParchment(d, s, true) // (touch: a card over the view, like the battle's)

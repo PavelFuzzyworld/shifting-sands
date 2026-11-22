@@ -10,7 +10,7 @@ export type BattleTextId =
   | 'hit' | 'miss' | 'crit' | 'sailLost' | 'sailTorn' | 'gunSilenced' | 'crewOverboard' | 'hullSunk' | 'braced' | 'patched' | 'hailFailed' | 'hailWon'
   | 'wonSunk' | 'wonYielded' | 'lostSunk' | 'lostYielded' | 'drawn'
   | 'sideYou' | 'sideThem'
-  | 'continue' | 'takeCargo' | 'letGo' | 'pirateShip'
+  | 'continue' | 'takeCargo' | 'letGo' | 'pirateShip' | 'leave'
   | 'odds' | 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly'
   | 'cannons' | 'ammoRound' | 'ammoChain' | 'positionStern' | 'positionBow' | 'positionBeam'
   | 'reasonReloading'  | 'reasonOutOfRange' | 'reasonTooAhead' | 'reasonTooAstern' | 'reasonCooling' | 'reasonNoFight' | 'reasonNotIn'
@@ -68,6 +68,7 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   continue: 'Continue',
   takeCargo: 'Take their cargo',
   letGo: 'Let them go',
+  leave: 'Back to the helm', // PLACEHOLDER (Q585): the panel's last row: the only way out of it
   pirateShip: 'the pirate ship',
   cannons: 'Cannons',
   ammoRound: 'Round shot',
@@ -144,6 +145,14 @@ export const DESCRIBE_TEXT = {
   patchFull: 'Your hull is whole: nothing to mend.',
   hail: 'Call on them to surrender: {pct} % chance they lower their flag. Lower morale, hull and crew make it likelier. Then {cool} s to try again.',
   yield: 'Give up the fight: the pirates take your lumber and {pct} % of your coins ({n}), then let you sail on. You keep your ship as it is, your crew and your passengers.',
+  // Q585 (PLACEHOLDER): the panel's last row, and the rows of the Yield question and the outcome panel (every choice in the fight is a row you hold)
+  leave: 'Leave this screen: the fight runs on while you sail. Take action again when something is ready.',
+  leaveBefore: 'Leave this screen: nothing has happened yet.',
+  fightOn: 'Back to the actions: the fight goes on.',
+  takeCargo: 'Take their lumber and their stores (your hull is patched).',
+  letGo: 'Let them sail away with their cargo.',
+  continue: 'Back to sailing.',
+  again: 'Start this scene again.',
 } as const
 export type DescribeTextId = keyof typeof DESCRIBE_TEXT
 export const describeText = (id: DescribeTextId, v: Record<string, string | number> = {}): string =>
