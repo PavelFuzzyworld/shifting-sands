@@ -343,6 +343,6 @@ Not yet in the game (they wait for a flute / guitar soundfont that fits the Q352
 ## Code: LittleJS engine (MIT, notice required)
 The game is built on LittleJS by Frank Force (https://github.com/KilledByAPixel/LittleJS), bundled into the build. MIT licence: the copyright and permission notice must ship with it: \`public/assets/licenses/littlejs.txt\` (copied from \`node_modules/littlejsengine/LICENSE\`). Credited in the README and the About panel.
 
-Terrain, sky, tornado, sand, fog, particles and the world's sound (wind, engine, scrape, trains) are procedural; the only audio files are the four menu clips above (Kenney, CC0) and the music.
+Terrain, sky, tornado, sand, fog, particles, the fight's damage marks (scorch and rips, drawn in code in \`src/render/damageMarks.ts\`) and the world's sound (wind, engine, scrape, trains) are procedural; the only audio files are the four menu clips above (Kenney, CC0) and the music.
 `)
 console.log(`copied ${MODELS.length} + ${NATURE_MODELS.length} + ${WATER_MODELS.length} + ${CHARS.length} + ${SHOP_MODELS.length} + ${ARENA_MODELS.length} + ${FOREST_MODELS.length} + ${ANIMAL_MODELS.length} models, ${GLYPHS.length} glyphs, ${RPG_UI.length + UI_KIT.length} UI sprites`)

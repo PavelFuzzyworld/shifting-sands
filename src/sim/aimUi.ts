@@ -3,6 +3,7 @@
 // Q585 (Pavel 2026-11-21): Back to the helm is the LAST row and the only way out of the panel (Circle / Square / F / Backspace no longer close it); the Yield question ("Give up the fight?") and the outcome panel are hold rows too (Yield / Fight on; Take their cargo / Let them go / Continue): no single-press choice is left in the fight, and Circle answers nothing there.
 // The caller runs the returned action through `act` (src/sim/fight.ts).
 import type { Part } from './battle.ts'
+import type { DevOverrides } from './devOverrides.ts'
 import { canDo, foesOf, shipOf, targetShips, type Can, type Fight, type FightAction, type Poses, type ShipId } from './fight.ts'
 import { neighbour, type Dir, type GridSlot } from './aimGrid.ts'
 import { targetsOf } from './fightRules.ts'
@@ -31,7 +32,7 @@ export interface AimUi {
 /** A strip row: an entry, or the panel's last row (Q585). */
 export type StripId = EntryId | 'leave'
 /** `fightOn` false = the panel is open on a pirate before any shot: Brace, Patch and Yield have nothing to do yet (refused with 'noFight'). */
-export interface AimCtx { f: Fight; poses: Poses; grid: readonly GridSlot[]; /** The player's coins (the Yield description says what a yield would cost). */ coins?: number; fightOn?: boolean; /** The strip's columns (1 on a desktop, 2 on touch: the D-pad then moves in all four directions). */ cols?: 1 | 2 }
+export interface AimCtx { f: Fight; poses: Poses; grid: readonly GridSlot[]; /** The player's coins (the Yield description says what a yield would cost). */ coins?: number; fightOn?: boolean; /** The strip's columns (1 on a desktop, 2 on touch: the D-pad then moves in all four directions). */ cols?: 1 | 2; /** The developer overrides (Q586 seam). */ dev?: DevOverrides }
 
 /** What the player pressed this frame (Pavel 2026-11-20): `target` = the left stick / W A S D (a screen direction over the target labels), `act` = the D-pad / arrow keys (the action strip: up / down step it, greyed entries skipped; left / right too on a two-column strip; on Cannons left / right change the ammunition; in the Yield question every direction steps the focus), `hold` = Cross is down (a held mouse button / finger on the focused strip row counts); `press` / `pointerRow` = the question's rows, as `ListInput` (src/sim/holdList.ts). */
 export interface UiInput { target?: Dir; act?: Dir; hold: boolean; press?: number; pointerRow?: number }
@@ -60,7 +61,7 @@ export function entryState(ctx: AimCtx, ui: AimUi, entry: StripId): Can {
   if (entry === 'leave') return { ok: true }
   const a = entryAction(ui, entry)
   if (ctx.fightOn === false && (entry === 'brace' || entry === 'patch' || entry === 'yield')) return { ok: false, reason: 'noFight' }
-  return a ? canDo(ctx.f, a, ctx.poses) : { ok: false, reason: 'noTarget' }
+  return a ? canDo(ctx.f, a, ctx.poses, { dev: ctx.dev }) : { ok: false, reason: 'noTarget' }
 }
 export const usable = (ctx: AimCtx, ui: AimUi, entry: StripId): boolean => entryState(ctx, ui, entry).ok
 

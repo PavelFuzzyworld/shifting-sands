@@ -3,8 +3,10 @@
 // part, so it follows the bracing and the flutter (src/render/shipView.ts). The fleet's sail boats (water/boat-sail-a) get one decal per side of their sail,
 // drawn as two instanced sets that copy the hull's transform, each instance with its own icon (uv rect) and colour. Decals are opaque and alpha cut (the 3D pass
 // drops texels under half alpha), so they need no sorting and shade like the sail under them.
-import type { EngineObject3D as EngineObject3DType, GLTFObject, InstancedMesh3D as InstancedMesh3DType, Vector3 } from 'littlejsengine'
-import { Color, EngineObject3D, InstancedMesh3D, Mesh, TextureInfo, TileInfo, buildMatrix, vec2, vec3 } from 'littlejsengine'
+import type { EngineObject3D as EngineObject3DType, GLTFObject, InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
+import { Color, EngineObject3D, InstancedMesh3D, TextureInfo, TileInfo, buildMatrix, vec2, vec3 } from 'littlejsengine'
+import type { Mesh } from 'littlejsengine'
+import { LIFT, SHIP_SAILS, decalMesh, profile } from './decals.ts'
 import { SKIFF_MAIN, SKIFF_MAST_Z, rigMatrix } from './sailRig.ts'
 import { LOGO_COLOURS, LOGO_ICONS, type Logo } from '../sim/logos.ts'
 import { MODEL_FOOTPRINTS } from '../sim/modelFootprints.ts'
@@ -55,34 +57,6 @@ export async function loadLogoAtlas(base: string): Promise<LogoAtlas> {
   const uvs = LOGO_ICONS.map((_, i) => [(i % COLS) / COLS, Math.floor(i / COLS) / ROWS, 1 / COLS, 1 / ROWS] as const)
   return { texture, tile: (i) => tiles[i] ?? tiles[0]!, uv: (i) => uvs[i] ?? uvs[0]! }
 }
-
-/** A decal: a grid whose vertex (u, v) (u to the viewer's right, v down, both 0..1) is at `at(u, v)`; faces the viewer (counter clockwise seen from the front). */
-function decalMesh(at: (u: number, v: number) => Vector3, nu: number, nv: number): Mesh {
-  const pts: Vector3[] = [], uvs = [], idx: number[] = []
-  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { pts.push(at(i / nu, j / nv)); uvs.push(vec2(i / nu, j / nv)) }
-  const row = nu + 1
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-    const tl = j * row + i, tr = tl + 1, bl = tl + row, br = bl + 1
-    idx.push(tl, bl, br, tl, br, tr)
-  }
-  return new Mesh().addTriangles(pts, idx, undefined, uvs).computeNormals(true)
-}
-
-/** z of a sail face at height y (piecewise linear through [y, z] points, flat beyond the ends). */
-const profile = (pts: readonly (readonly [number, number])[], y: number): number => {
-  if (y <= pts[0]![0]) return pts[0]![1]
-  for (let i = 1; i < pts.length; i++) { const [y0, z0] = pts[i - 1]!, [y1, z1] = pts[i]!; if (y <= y1) return z0 + (z1 - z0) * (y - y0) / (y1 - y0) }
-  return pts[pts.length - 1]![1]
-}
-
-/** The square sails of the ship models (ship-small has sail-a, ship-medium and -large sail-a and sail-b), in model space (the glTF node's translation added to the vertices read from the file): the canvas is flat across x and bellies
- *  toward the bow (+z); `aft`/`fore` are its two faces as [y, z] points, `y` its centre height and `size` the logo's side (m). The sail's own translation (ty, tz) comes from the model's node (src/sim/modelFootprints.ts): the sails are the same shape on every ship. */
-const SHIP_SAILS: Record<string, { aft: [number, number][]; fore: [number, number][]; y: number; size: number }> = {
-  'sail-a': { aft: [[0.39, 0.09], [1.39, 0.58], [2.36, 0.74], [3.34, 0.58], [4.33, 0.09]], fore: [[0.33, 0.22], [1.3, 0.91], [2.36, 1.07], [3.42, 0.91], [4.1, 0.21]], y: 2.36, size: 2.6 },
-  'sail-b': { aft: [[0.37, 0.12], [1.1, 0.49], [1.81, 0.61], [2.52, 0.49], [3.25, 0.12]], fore: [[0.55, 0.21], [1.04, 0.74], [1.81, 0.86], [2.59, 0.74], [3.08, 0.21]], y: 1.81, size: 2.0 },
-}
-/** The gap (m) between a decal and the canvas. */
-const LIFT = 0.04
 
 export interface PlayerLogoView { set(l: Logo): void }
 

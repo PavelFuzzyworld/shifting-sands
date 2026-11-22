@@ -1,10 +1,11 @@
 // Q497: the real-time fight (src/sim/fight.ts, fightRules.ts, fightOdds.ts): reasons, timers with tier x skill multipliers, dice at firing / damage at landing, N-vs-N hostility, fire and Patch, escape, the save, determinism, no stalemate.
 import { describe, expect, it } from 'vitest'
 import { BATTLE_TEXT } from '../src/content/battle.ts'
-import { act, canDo, cloneFight, type Shot, coolOf, decodeFightState, encodeFight, endOf, foesOf, newDuel, newFight, outcomeText, pirateShip, playerShip, reasonText, reloadOf, saveDue, shipOf, sideChoice, speedMulOf, stepFight, topSpeedOf, aimChance, isHostile, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
+import { act, canDo, cloneFight, landNow, strikeNow, type Shot, coolOf, decodeFightState, encodeFight, endOf, foesOf, newDuel, newFight, outcomeText, pirateShip, playerShip, reasonText, reloadOf, saveDue, shipOf, sideChoice, speedMulOf, stepFight, topSpeedOf, aimChance, isHostile, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
 import { fightOdds, oddsNow, ratingOf } from '../src/sim/fightOdds.ts'
 import { applyShot, hailChance, hitChance, resolveShot, targetsOf, wouldStrike } from '../src/sim/fightRules.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { NO_DEV } from '../src/sim/devOverrides.ts'
 import { weaponDef } from '../src/sim/weapons.ts'
 
 /** The player at the origin heading 0 (bow toward -z, starboard +x), the pirate `d` m to its starboard, same heading: a broadside. */
@@ -416,7 +417,7 @@ describe('determinism and no stalemate', () => {
 describe('the odds chip (Q388, kept)', () => {
   it('the rating words follow the win share', () => { expect([0.95, 0.8, 0.7, 0.5, 0.3, 0.1].map(ratingOf)).toEqual(['easy', 'easy', 'good', 'even', 'hard', 'deadly']) })
   it('a fresh fight against the small pirate looks at least as good as one against the medium one; oddsNow is cached until the fight changes', () => {
-    expect(fightOdds(newDuel(3, 'pirateSmall'), side()).win).toBeGreaterThanOrEqual(fightOdds(newDuel(3, 'pirateMedium'), side()).win)
+    expect(fightOdds(newDuel(3, 'pirateSmall'), side(), 'player', 300).win).toBeGreaterThanOrEqual(fightOdds(newDuel(3, 'pirateMedium'), side(), 'player', 300).win) // (300 runs: the 32 of the chip are too few to order two close fights every time; Q586 changed the dice of the runs)
     const f = duel(7), o = oddsNow(f, side()); expect(oddsNow(f, side())).toBe(o)
     shipOf(f, 'pir:0')!.stats.hull -= 3; expect(oddsNow(f, side())).not.toBe(o)
   })
@@ -427,5 +428,76 @@ describe('the words', () => {
     const f = duel(); expect(BATTLE_TEXT.positionStern).toBe('Stern rake')
     expect(outcomeText({ winner: 'player', how: 'yielded', fates: {} })).toBe(BATTLE_TEXT.wonYielded); expect(outcomeText({ winner: 'enemy', how: 'sunk', fates: {} })).toBe(BATTLE_TEXT.lostSunk)
     expect(f.ships.length).toBe(2)
+  })
+})
+
+describe('Q586 zero-time landing (landNow, strikeNow) and the dev seam', () => {
+  /** Two copies after the same shot: one stepped until the balls land, one landed at once. */
+  const pair = (seed: number) => { const a = duel(seed); fire(a); const b = cloneFight(a); return { a, b } }
+  it('landNow gives the same damage as letting the balls land (same dice, no new rolls)', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { a, b } = pair(seed), rolls = b.rolls
+      const ev = landNow(b, 'you:0'); expect(b.rolls).toBe(rolls)
+      const stepped = run(a, 2, side(), 1 / 60, { frozen: true }).filter((e) => e.kind === 'landed' && e.shot.from === 'you:0'), now = ev.filter((e) => e.kind === 'landed')
+      expect(now.map((e) => e.kind === 'landed' && [e.before, e.after, e.moraleLost])).toEqual(stepped.map((e) => e.kind === 'landed' && [e.before, e.after, e.moraleLost]))
+      const pa = shipOf(a, 'pir:0')!.stats, pb = shipOf(b, 'pir:0')!.stats
+      expect([pb.hull, pb.sailHp, pb.guns, pb.crew]).toEqual([pa.hull, pa.sailHp, pa.guns, pa.crew])
+    }
+  })
+  it('zero time: the clock, the save time, every timer and fire stay; the pirate\'s balls stay in the air (the same objects); ours are gone', () => {
+    const f = duel(2); fire(f); act(f, { ship: 'pir:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'you:0', part: 'hull' }, side())
+    const theirs = f.flying.filter((s) => s.from === 'pir:0'), snap = JSON.stringify({ t: f.t, n: f.nextSave, ships: f.ships.map((s) => [s.reload, s.cool, s.braceLeft, s.fire]) })
+    expect(theirs.length).toBeGreaterThan(0)
+    landNow(f, 'you:0')
+    expect(JSON.stringify({ t: f.t, n: f.nextSave, ships: f.ships.map((s) => [s.reload, s.cool, s.braceLeft, s.fire]) })).toBe(snap)
+    expect(f.flying).toEqual(theirs); f.flying.forEach((s, i) => expect(s).toBe(theirs[i]))
+  })
+  it('a hull brought to 0 catches fire but is not sunk (the fire burns only in live time)', () => {
+    let seen = false
+    for (let seed = 1; seed < 200 && !seen; seed++) {
+      const f = duel(seed); shipOf(f, 'pir:0')!.stats.hull = 1; fire(f)
+      const ev = landNow(f, 'you:0')
+      if (shipOf(f, 'pir:0')!.stats.hull > 0) continue
+      seen = true; expect(ev.some((e) => e.kind === 'fire' && e.ship === 'pir:0')).toBe(true); expect(shipOf(f, 'pir:0')!.fire).toBe(TUNING.battle.burn); expect(shipOf(f, 'pir:0')!.status).toBe('in')
+    }
+    expect(seen).toBe(true)
+  })
+  it('strikeNow: a pirate with no morale strikes at once (the fight ends); one with morale left does not', () => {
+    const f = duel(); shipOf(f, 'pir:0')!.stats.morale = 0
+    const ev = strikeNow(f); expect(ev.some((e) => e.kind === 'struck' || e.kind === 'yield')).toBe(true); expect(f.over?.winner).toBe('player')
+    const g = duel(); expect(strikeNow(g)).toEqual([]); expect(g.over).toBeUndefined()
+  })
+  it('strikeNow leaves a burning ship with Patch ready (it patches first on its next live tick, as sideChoice does) and never touches the player\'s ship', () => {
+    const f = duel(), p = shipOf(f, 'pir:0')!; p.stats.morale = 0; p.stats.hull = 0; p.fire = 10
+    expect(sideChoice(f, 'pir:0', side())?.kind).toBe('patch'); expect(strikeNow(f)).toEqual([]); expect(p.status).toBe('in')
+    p.cool.patch = 5; expect(strikeNow(f).length).toBeGreaterThan(0); expect(p.status).toBe('struck')
+    const g = duel(), me = shipOf(g, 'you:0')!; me.stats.morale = 0; me.stats.crew = 0
+    expect(strikeNow(g)).toEqual([]); expect(me.status).toBe('in')
+  })
+  it('the dev override still starts the timers (the bars show): act sets the reload and the cooldowns', () => {
+    const f = duel(), dev = { dev: { fightCooldowns: true } }, me = shipOf(f, 'you:0')!
+    expect(act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, side(), dev).ok).toBe(true)
+    const r1 = me.reload; expect(r1).toBeGreaterThan(0)
+    expect(act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, side(), dev).ok).toBe(true); expect(me.reload).toBeGreaterThan(0)
+    expect(act(f, { ship: 'you:0', kind: 'brace' }, side(), dev).ok).toBe(true); expect(me.cool.brace).toBeGreaterThan(0)
+    expect(act(f, { ship: 'you:0', kind: 'brace' }, side(), dev).ok).toBe(true); expect(me.cool.brace).toBeGreaterThan(0)
+  })
+  it('a save in the middle of a show is already final: no ball of ours in flight, the damage kept, the reload running', () => {
+    const f = duel(4); fire(f); landNow(f, 'you:0')
+    const g = decodeFightState(encodeFight(f))!
+    expect(g.flying.some((s) => s.from === 'you:0')).toBe(false); expect(shipOf(g, 'pir:0')!.stats).toEqual(shipOf(f, 'pir:0')!.stats)
+    expect(shipOf(g, 'you:0')!.reload).toBeCloseTo(reloadOf(shipOf(f, 'you:0')!), 9)
+  })
+  it('the dev seam: fightCooldowns frees the PLAYER\'s reloads and cooldowns only; every other refusal stays; NO_DEV changes nothing', () => {
+    const f = duel(); fire(f); act(f, { ship: 'you:0', kind: 'brace' }, side()); act(f, { ship: 'you:0', kind: 'hail', target: 'pir:0' }, side())
+    const dev = { dev: { fightCooldowns: true } }, shot = { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' } as const
+    expect(canDo(f, shot, side())).toMatchObject({ ok: false, reason: 'reloading' }); expect(canDo(f, shot, side(), { dev: NO_DEV })).toMatchObject({ ok: false, reason: 'reloading' })
+    expect(canDo(f, shot, side(), dev).ok).toBe(true)
+    expect(canDo(f, { ship: 'you:0', kind: 'brace' }, side(), dev).ok).toBe(true); expect(canDo(f, { ship: 'you:0', kind: 'brace' }, side()).ok).toBe(false)
+    if (!f.over) expect(canDo(f, { ship: 'you:0', kind: 'hail', target: 'pir:0' }, side(), dev).ok).toBe(true)
+    expect(canDo(f, { ship: 'you:0', kind: 'patch' }, side(), dev)).toMatchObject({ ok: false, reason: 'full' })
+    expect(canDo(f, shot, side(200), dev)).toMatchObject({ ok: false, reason: 'outOfRange' })
+    const p = duel(); act(p, { ship: 'pir:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'you:0', part: 'hull' }, side())
+    expect(canDo(p, { ship: 'pir:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'you:0', part: 'hull' }, side(), dev)).toMatchObject({ ok: false, reason: 'reloading' })
   })
 })

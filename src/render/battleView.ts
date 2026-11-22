@@ -1,12 +1,15 @@
 // The fight's picture (Q376, rewritten for the real-time fight Q497): the pirate ship as its own object (so its sails and flags are separate nodes) following the WORLD pose every frame, the cannons on BOTH sides of both ships (Pirate Kit cannon.glb),
-// the highlight on the part being aimed at, parts that are out (a lost sail is gone, a silenced gun is dark and knocked askew, a lost sailor is gone from the deck), up to `BALLS` cannon balls in flight along their arcs (each from its muzzle to the
+// the highlight on the part being aimed at, parts that are out (a lost sail is lowered toward the deck (Q586), scorch marks and rips show the damage (src/render/damageMarks.ts), a silenced gun is dark and knocked askew, a lost sailor is gone from the deck), up to `BALLS` cannon balls in flight along their arcs (each from its muzzle to the
 // target's part, a miss to a spot beside it), the muzzle flash, smoke, hit sparks, wood chips, the sand splash of a miss, the flames of a ship on fire and the sinking. Everything here is a look: the truth is in src/sim/fight.ts, which the
 // view reads (stats, flying shots, fire) and whose events it plays. Effects are billboards of the soft glow and ParticleEmitter3D bursts: no extra art files. One enemy ship is drawn (stage 1: the pirate that started the fight).
 import type { EngineObject3D as EngineObject3DType, GLTFModel, GLTFObject } from 'littlejsengine'
 import { Color, EngineObject3D, ParticleEmitter3D, hsl, render3D, vec2, vec3 } from 'littlejsengine'
 import type { Part } from '../sim/battle.ts'
 import type { Fight, FightEvent, ShipId, Shot } from '../sim/fight.ts'
-import { shipOf } from '../sim/fight.ts'
+import { shipOf, type FightShip } from '../sim/fight.ts'
+import { damageLook, type DamageLook, type ShipLook } from '../sim/damageLook.ts'
+import { attachDamageMarks, type DamageMarks, type DamageTextures } from './damageMarks.ts'
+import { sailFoot } from './decals.ts'
 import { facingSide } from '../sim/fightGeometry.ts'
 import { gunAnchors, partAnchors, type Vec3 } from '../sim/battleSetup.ts'
 import { cannonArc } from '../sim/battleShow.ts'
@@ -25,6 +28,8 @@ export interface BattleViewDeps {
   /** The ship models as stored (untouched: their nodes are separate), by model name, for the pirate hulls. */
   shipModels: ReadonlyMap<string, GLTFModel>
   groundAt(x: number, z: number): number
+  /** Q586: the damage marks' texture (src/render/damageMarks.ts). */
+  damage: DamageTextures
 }
 
 export interface BattleView {
@@ -36,8 +41,9 @@ export interface BattleView {
   anchors(): Record<Part, Vec3>
   /** The pirate ship's bow, stern and mast-top points (world), for the labels' box. */
   ends(): [Vec3, Vec3, Vec3]
-  /** One tick (`dt` real seconds, 0 while frozen): the fight's state, the events that happened, the part being aimed at (undefined = no highlight). */
-  update(f: Fight, dt: number, events: readonly FightEvent[], aimed: Part | undefined): void
+  /** One tick (`dt` seconds of the picture's own time: 0 while frozen, slowed during a show): the fight's state, the events that happened, the part being aimed at (undefined = no highlight). `show` (Q586, an action's show on a frozen world): `balls` = our
+   * volley drawn on the show's clock `vt` (fight time; the balls have already landed in the rules), `looks` = the ships to draw with an older look (the target until its ball arrives). */
+  update(f: Fight, dt: number, events: readonly FightEvent[], aimed: Part | undefined, show?: { balls?: { shots: readonly Shot[]; vt: number }; looks?: Readonly<Record<ShipId, ShipLook>> }): void
   /** Q585: the placeholder effect of an action shown on the player's ship (Brace, Patch, Hail, Yield): dust, sparks and chips, a flash, a grey puff. */
   actFx(kind: 'brace' | 'patch' | 'hail' | 'yield'): void
   /** Transparent stage: the glow of the highlight, flashes, smoke and sparks. */
@@ -46,6 +52,8 @@ export interface BattleView {
   crew(f: Fight, id: ShipId): { members: readonly CrewMember[]; pose: ShipPose }
   /** How far a ship has sunk: metres down, roll and pitch (rad): the main ship's object follows it. */
   sinkOf(id: ShipId): { drop: number; roll: number; pitch: number }
+  /** Q586: the damage look a ship is drawn with now (the show's older look while its ball is on the way): main.ts lowers the player's lost sails with it (the rig runs after the view). */
+  look(id: ShipId): DamageLook | undefined
   /** True once the pirate has finished sinking (the view may be taken down). */
   sunkDone(id: ShipId): boolean
   /** The fight is over (or the scene left): everything made for it goes. */
@@ -71,7 +79,7 @@ interface Fx { kind: 'flash' | 'smoke' | 'spark'; x: number; y: number; z: numbe
 interface Flight { from: Vec3; off: Vec3 }
 
 export function buildBattleView(deps: BattleViewDeps): BattleView {
-  let live: { kind: HullKind; vessel: Vessel; seed: number; enemyId: ShipId; playerId: ShipId; playerShip: EngineObject3DType; enemy: Mounted; player: Mounted; balls: EngineObject3DType[]; poses: { player: ShipPose; enemy: ShipPose }; enemyAnchors: Record<Part, Vec3>; playerAnchors: Record<Part, Vec3>; focus: { part: Part; pulse: number } | undefined; pirate: GLTFObject; sunk: Map<ShipId, number>; t: number; flights: Map<Shot, Flight>; burnT: number } | undefined
+  let live: { kind: HullKind; vessel: Vessel; seed: number; enemyId: ShipId; playerId: ShipId; playerShip: EngineObject3DType; enemy: Mounted; player: Mounted; balls: EngineObject3DType[]; poses: { player: ShipPose; enemy: ShipPose }; enemyAnchors: Record<Part, Vec3>; playerAnchors: Record<Part, Vec3>; focus: { part: Part; pulse: number } | undefined; pirate: GLTFObject; sunk: Map<ShipId, number>; t: number; flights: Map<Shot, Flight>; burnT: number; looks: Readonly<Record<ShipId, ShipLook>>; marks: DamageMarks; shown: Map<ShipId, DamageLook> } | undefined
   let fx: Fx[] = []
   const ballEntry = deps.catalog.get('cannon-ball'), cannonEntry = deps.catalog.get('cannon')
   const PARK = vec3(0, -2000, 0)
@@ -177,7 +185,7 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
       const balls = Array.from({ length: BALLS }, () => { const b = new EngineObject3D(vec3(0, PARK.y, 0), ballEntry.mesh, ballEntry.texture); b.castShadow = true; return b })
       live = {
         kind, vessel, seed, enemyId: opts?.enemyId ?? 'pir:0', playerId: 'you:0', playerShip, enemy, player: me, balls, pirate,
-        poses: { player: { ...player }, enemy: { ...enemyPose } }, enemyAnchors: undefined as never, playerAnchors: undefined as never, focus: undefined, sunk: new Map(), t: 0, flights: new Map(), burnT: 0,
+        poses: { player: { ...player }, enemy: { ...enemyPose } }, enemyAnchors: undefined as never, playerAnchors: undefined as never, focus: undefined, sunk: new Map(), t: 0, flights: new Map(), burnT: 0, looks: {}, marks: attachDamageMarks(pirate, h.model, seed, opts?.enemyId ?? 'pir:0', deps.damage), shown: new Map(),
       }
       refreshAnchors(live)
     },
@@ -188,12 +196,16 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
     },
     anchors: () => live!.enemyAnchors,
     ends: () => { const L = live!, k = HULLS[L.kind].scale; return [shipPoint(L.poses.enemy, 5.3 * k, 0, 1), shipPoint(L.poses.enemy, -5.3 * k, 0, 1), shipPoint(L.poses.enemy, 0, 0, 8 * k)] },
-    update(f, dt, events, aimed) {
+    update(f, dt, events, aimed, show) {
       if (!live) return
       const L = live
       L.t += dt
       const me = shipOf(f, L.playerId), en = shipOf(f, L.enemyId)
       if (!me || !en) return
+      L.looks = show?.looks ?? {}
+      const look = (sh: FightShip): ShipLook => L.looks[sh.id] ?? { stats: sh.stats, burning: sh.fire !== undefined } // (Q586: the shown look, older than the rules' while a ball is still on its way)
+      const enL = look(en), meL = look(me), enD = damageLook(enL.stats, enL.burning), meD = damageLook(meL.stats, meL.burning)
+      L.shown.set(en.id, enD); L.shown.set(me.id, meD)
       for (const e of events) {
         if (e.kind === 'sunk') L.sunk.set(e.ship, 0)
         else if (e.kind === 'fired') { // a flash, smoke and the ball's start
@@ -214,28 +226,31 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
       const e = sunkPose(L.poses.enemy, sinkOf(L.enemyId))
       L.pirate.pos3D = vec3(e.x, e.y, e.z)
       L.pirate.rotation3D = vec3(-e.pitch, e.heading + Math.PI, e.roll)
-      // sails and flags: the sails brace a little and breathe; a lost sail is gone, a torn one hangs darker
-      const t = L.t, nodes = MODEL_FOOTPRINTS[HULLS[L.kind].model]?.nodes ?? [], pivots = new Map(nodes.map((n) => [n.name, n.t?.[2] ?? 0]))
+      // sails and flags: the sails brace a little and breathe; a lost sail is lowered toward the deck (Q586: squashed down onto its foot; its logo and rips hidden), a torn one hangs darker with rips in it
+      const t = L.t, nodes = MODEL_FOOTPRINTS[HULLS[L.kind].model]?.nodes ?? [], pivots = new Map(nodes.map((n) => [n.name, n.t?.[2] ?? 0])), tys = new Map(nodes.map((n) => [n.name, n.t?.[1] ?? 0])), furl = TUNING.battle.look.furl
       L.pirate.model.parts.forEach((part, i) => {
         const tt = L.enemy.tints[i], z = nodes[i]?.name === part.name ? (nodes[i]!.t?.[2] ?? 0) : pivots.get(part.name)
         if (!tt || z === undefined || tt.kind === 'hull') return
         const a = part.name.startsWith('sail') ? 0.32 + Math.sin(t * 1.3 + i) * 0.04 : Math.sin(t * 7 + i * 2) * 0.12 + 0.3
+        const si = L.enemy.sails.indexOf(tt.o), foot = si >= 0 ? sailFoot(part.name, tys.get(part.name) ?? 0) : undefined, low = si >= 0 && enD.sails[si] === 'lost' && foot !== undefined
         tt.o.rotation3D = vec3(0, a, 0)
-        tt.o.pos3D = vec3(-Math.sin(a) * z, 0, z * (1 - Math.cos(a)))
+        tt.o.scale3D = vec3(1, low ? furl : 1, 1)
+        tt.o.pos3D = vec3(-Math.sin(a) * z, low ? foot! * (1 - furl) : 0, z * (1 - Math.cos(a)))
       })
-      L.enemy.sails.forEach((o, i) => setVisible(L.enemy, o, (en.stats.sailHp[i] ?? 0) > 0))
-      L.player.sails.forEach((o, i) => setVisible(L.player, o, (me.stats.sailHp[i] ?? 0) > 0))
-      placeCannons(L.enemy, e, L.kind, L.vessel, en.stats.guns)
-      placeCannons(L.player, sunkPose(L.poses.player, sinkOf(L.playerId)), 'player', L.vessel, me.stats.guns)
+      L.enemy.sails.forEach((o, i) => { for (const c of o.children as EngineObject3DType[]) setVisible(L.enemy, c, enD.sails[i] !== 'lost') })
+      L.player.sails.forEach((o, i) => { for (const c of o.children as EngineObject3DType[]) setVisible(L.player, c, meD.sails[i] !== 'lost') }) // (the player's sail is lowered by the rig, src/render/shipView.ts)
+      L.marks.set(enD)
+      placeCannons(L.enemy, e, L.kind, L.vessel, enL.stats.guns)
+      placeCannons(L.player, sunkPose(L.poses.player, sinkOf(L.playerId)), 'player', L.vessel, meL.stats.guns)
       // the highlight: the aimed part pulses warm; the glow draws in `draw`
       const pulse = 0.5 + 0.5 * Math.sin(L.t * 6)
       L.focus = aimed ? { part: aimed, pulse } : undefined
       for (const m of [L.enemy, L.player]) for (const tt of m.tints) tt.c.set(tt.base.r, tt.base.g, tt.base.b, tt.base.a)
-      const dim = (m: Mounted, stats: typeof me.stats): void => {
+      const dim = (m: Mounted, stats: ShipLook['stats']): void => {
         m.sails.forEach((o, i) => { const hp = stats.sailHp[i] ?? 0, tt = m.tints.find((q) => q.o === o); if (tt && hp > 0 && hp < TUNING.battle.sailHp) tt.c.set(tt.base.r * 0.6, tt.base.g * 0.55, tt.base.b * 0.5, tt.base.a) }) // (a torn sail: darker)
         for (const facing of ['1', '-1'] as const) { const alive = facing === '1' ? stats.guns.starboard : stats.guns.port; m.cannons[facing].forEach((o, i) => { if (i >= alive) m.tints.find((q) => q.o === o)?.c.set(0.22, 0.2, 0.2, 1) }) }
       }
-      dim(L.enemy, en.stats); dim(L.player, me.stats)
+      dim(L.enemy, enL.stats); dim(L.player, meL.stats)
       if (aimed) for (const tt of L.enemy.tints) {
         const on = (aimed === 'hull' && tt.kind === 'hull') || (aimed === 'sails' && tt.kind === 'sails') || (aimed === 'gun' && allCannons(L.enemy).includes(tt.o))
         if (on) tt.c.set(tt.base.r * 1.0, tt.base.g * (0.55 + 0.2 * pulse), tt.base.b * 0.25, tt.base.a)
@@ -250,13 +265,21 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
         const p = cannonArc(fl.from, targetOf(L, s, fl.off), u, weaponDef(s.weapon).arcH)
         L.balls[bi++]!.pos3D = vec3(p.x, p.y, p.z)
       }
+      if (show?.balls) for (const s of show.balls.shots) { // (Q586: our volley on the show's clock)
+        const fl = L.flights.get(s)
+        if (!fl) continue
+        const u = (show.balls.vt - s.firedAt) / Math.max(0.05, s.landsAt - s.firedAt)
+        if (u <= 0 || u >= 1 || bi >= L.balls.length) continue
+        const p = cannonArc(fl.from, targetOf(L, s, fl.off), u, weaponDef(s.weapon).arcH)
+        L.balls[bi++]!.pos3D = vec3(p.x, p.y, p.z)
+      }
       for (; bi < L.balls.length; bi++) L.balls[bi]!.pos3D = vec3(PARK.x, PARK.y, PARK.z)
       // fire: a ship with a hull at 0 burns (flames and smoke over its deck)
       if (dt > 0) {
         L.burnT += dt
         if (L.burnT > 0.12) {
           L.burnT = 0
-          for (const [sh, pose, who] of [[en, e, L.kind], [me, L.poses.player, 'player']] as const) if (sh.fire !== undefined && sh.status === 'in') {
+          for (const [sh, pose, who] of [[en, e, L.kind], [me, L.poses.player, 'player']] as const) if (look(sh).burning && sh.status === 'in') {
             const k = who === 'player' ? 1 : HULLS[who].scale, p = shipPoint(pose, (Math.random() - 0.5) * 6 * k, (Math.random() - 0.5) * 1.6 * k, 3 * k)
             flame(p.x, p.y, p.z); puff(p.x, p.y + 1, p.z, 1, 1, 2.2, 2.2, 2.4, 0.18, 0.75)
           }
@@ -296,16 +319,18 @@ export function buildBattleView(deps: BattleViewDeps): BattleView {
     },
     crew(f, id) {
       if (!live) return { members: [], pose: { x: 0, z: 0, heading: 0, pitch: 0, roll: 0, y: 0 } }
-      const s = shipOf(f, id)?.stats.crew ?? 0, sk = sinkOf(id)
+      const s = live.looks[id]?.stats.crew ?? shipOf(f, id)?.stats.crew ?? 0, sk = sinkOf(id)
       if (id === live.playerId) return { members: vesselClass(live.vessel).crew.slice(0, s), pose: sunkPose(live.poses.player, sk) }
       return { members: crewOf(live.kind, 'battle', live.seed).slice(0, s), pose: sunkPose(live.poses.enemy, sk) }
     },
     sinkOf,
+    look: (id) => live?.shown.get(id),
     sunkDone: (id) => (live?.sunk.get(id) ?? 0) >= SINK_SECONDS,
     end() {
       if (!live) return
       for (const m of [live.enemy, live.player]) { for (const tt of m.tints) tt.c.set(tt.base.r, tt.base.g, tt.base.b, tt.base.a); for (const o of m.sails) setVisible(m, o, true); for (const c of allCannons(m)) c.destroy() }
       for (const b of live.balls) b.destroy()
+      live.marks.destroy()
       live.pirate.destroy()
       live = undefined
       fx = []

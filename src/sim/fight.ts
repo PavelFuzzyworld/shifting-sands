@@ -14,6 +14,7 @@ import { TUNING } from './tuning.ts'
 import { isShipTier, isVessel, tierOf, type Vessel } from './vessel.ts'
 import { AMMOS, ammoDef, gunsOn, weaponDef, type Ammo, type WeaponId } from './weapons.ts'
 import { rangeFactor } from './fightGeometry.ts'
+import type { DevOverrides } from './devOverrides.ts'
 
 export type { ShipId, Shot }
 /** A team label (who counts as winning together): 'player', 'enemy'; more later. Hostility is per pair, not per team (`Fight.hostile`). */
@@ -160,8 +161,8 @@ function roll(f: Fight): number { return mulberry32(hashString(`${f.seed}:${f.ro
 
 // ---------- what can be done ----------
 
-/** Options for stepping / choosing: `frozen` = the odds simulation (the position is a broadside at fighting range, nobody escapes). */
-export interface Frame { frozen?: boolean }
+/** Options for stepping / choosing: `frozen` = the odds simulation (the position is a broadside at fighting range, nobody escapes); `dev` = the developer overrides (Q586 seam, src/sim/devOverrides.ts: only the PLAYER's ship ever gets them). */
+export interface Frame { frozen?: boolean; dev?: DevOverrides }
 
 /** The geometry between two ships (a frozen fight: a broadside at the AI's fighting range). */
 export function geoBetween(a: ShipId, b: ShipId, poses: Poses, fr: Frame = {}): Geo | undefined {
@@ -177,15 +178,16 @@ export function canDo(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): C
   const me = shipOf(f, a.ship)
   if (!me || me.status !== 'in') return { ok: false, reason: 'notIn' }
   if (a.kind === 'yield') return { ok: true }
+  const free = !!fr.dev?.fightCooldowns && me.who === 'player' // (dev: the player's reloads / cooldowns do not refuse)
   if (a.kind === 'brace' || a.kind === 'patch') {
-    if (me.cool[a.kind] > 0) return { ok: false, reason: 'cooling', left: me.cool[a.kind] }
+    if (me.cool[a.kind] > 0 && !free) return { ok: false, reason: 'cooling', left: me.cool[a.kind] }
     if (a.kind === 'patch' && me.stats.hull >= me.stats.hullMax) return { ok: false, reason: 'full' }
     return { ok: true }
   }
   const target = shipOf(f, a.target)
   if (!target || target === me || target.status !== 'in') return { ok: false, reason: 'noTarget' }
   if (a.kind === 'hail') {
-    if (me.cool.hail > 0) return { ok: false, reason: 'cooling', left: me.cool.hail }
+    if (me.cool.hail > 0 && !free) return { ok: false, reason: 'cooling', left: me.cool.hail }
     return { ok: true, makesHostile: !isHostile(f, me.id, target.id) }
   }
   // fire
@@ -196,7 +198,7 @@ export function canDo(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): C
   const z = fr.frozen ? ({ ok: true } as const) : zoneCheck(geo.dist, geo.bearing)
   if (!z.ok) return { ok: false, reason: z.reason, left: geo.dist }
   if (rangeFactor(geo.dist, w) <= 0) return { ok: false, reason: 'outOfRange', left: geo.dist }
-  if (me.reload > 0) return { ok: false, reason: 'reloading', left: me.reload }
+  if (me.reload > 0 && !free) return { ok: false, reason: 'reloading', left: me.reload }
   return { ok: true, makesHostile: !isHostile(f, me.id, target.id) }
 }
 
@@ -312,7 +314,7 @@ export function saveDue(f: Fight): boolean {
  * Advances the fight by `dt` s with the ships at `poses` (`dust` = the dust now): timers count down, balls land (a hull at 0 catches fire), fires burn down (the ship is lost at 0), ships farther than `escape` m from every foe escape, then every `ai` ship
  * (every ship with `auto: 'all'`) may act. Returns what happened. A finished fight returns nothing. A frozen fight (the odds) ignores arcs and escapes.
  */
-export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?: number; auto?: 'all' } = {}): FightEvent[] {
+export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?: number; auto?: 'all'; /** Q586: the PLAYER's volleys land at once and a broken AI ship strikes at once (as in real play, `landNow` / `strikeNow`): the odds simulation. */ playerAtOnce?: boolean } = {}): FightEvent[] {
   const ev: FightEvent[] = []
   if (f.over) return ev
   f.t += dt
@@ -324,16 +326,7 @@ export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?
     if (s.braceLeft > 0) { s.braceLeft = Math.max(0, s.braceLeft - dt); if (s.braceLeft <= 0) s.stats.braced = false }
     if (s.fire !== undefined) s.fire = Math.max(0, s.fire - dt)
   }
-  const landed = f.flying.filter((s) => s.landsAt <= f.t + 1e-9).sort((a, b) => a.landsAt - b.landsAt)
-  if (landed.length) f.flying = f.flying.filter((s) => !landed.includes(s))
-  for (const shot of landed) {
-    const t = shipOf(f, shot.to)
-    if (!t) continue
-    const before = partPoints(t.stats, shot.part), morale = t.stats.morale
-    const fire = applyShot(t.stats, shot)
-    ev.push({ kind: 'landed', shot, before, after: partPoints(t.stats, shot.part), moraleLost: morale - t.stats.morale })
-    if (fire && t.status === 'in' && t.fire === undefined) { t.fire = B().burn; ev.push({ kind: 'fire', ship: t.id }) }
-  }
+  landShots(f, f.flying.filter((s) => s.landsAt <= f.t + 1e-9), ev)
   for (const s of f.ships) if (s.status === 'in' && s.fire !== undefined && s.fire <= 0) leave(f, s, 'sunk', ev)
   endCheck(f, ev)
   if (!f.over && !o.frozen) {
@@ -348,7 +341,44 @@ export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?
     if (f.over) break
     if (s.status !== 'in' || !(s.ai || o.auto === 'all')) continue
     const a = sideChoice(f, s.id, poses, o)
-    if (a) ev.push(...act(f, a, poses, o).events)
+    if (!a) continue
+    const r = act(f, a, poses, o)
+    ev.push(...r.events)
+    if (o.playerAtOnce && r.ok && s.who === 'player' && a.kind === 'fire') ev.push(...landNow(f, s.id), ...strikeNow(f))
+  }
+  return ev
+}
+
+/** Lands `shots` (balls in `f.flying`) in order of landing: out of the air, the damage applied, a hull at 0 catches fire. */
+function landShots(f: Fight, shots: Shot[], ev: FightEvent[]): void {
+  const landed = [...shots].sort((a, b) => a.landsAt - b.landsAt)
+  if (landed.length) f.flying = f.flying.filter((s) => !landed.includes(s))
+  for (const shot of landed) {
+    const t = shipOf(f, shot.to)
+    if (!t) continue
+    const before = partPoints(t.stats, shot.part), morale = t.stats.morale
+    const fire = applyShot(t.stats, shot)
+    ev.push({ kind: 'landed', shot, before, after: partPoints(t.stats, shot.part), moraleLost: morale - t.stats.morale })
+    if (fire && t.status === 'in' && t.fire === undefined) { t.fire = B().burn; ev.push({ kind: 'fire', ship: t.id }) }
+  }
+}
+
+/** Q586: lands every ball of `from` still in flight NOW, without moving fight time (the dice were rolled when fired): the same damage and fire as at their landing; nothing counts down, nobody moves, the other ships' balls stay in the air. Then the end check. */
+export function landNow(f: Fight, from: ShipId): FightEvent[] {
+  const ev: FightEvent[] = []
+  if (f.over) return ev
+  landShots(f, f.flying.filter((s) => s.from === from), ev)
+  endCheck(f, ev)
+  return ev
+}
+
+/** Q586: every AI ship whose morale broke (`wouldStrike`) strikes now, in zero time (deterministic, no dice: what `sideChoice` would do on the next live tick; a burning ship whose Patch is ready is left alone: sideChoice patches it first). Never the player's ship (not `ai`). */
+export function strikeNow(f: Fight): FightEvent[] {
+  const ev: FightEvent[] = []
+  for (const s of f.ships) {
+    if (f.over) break
+    if (s.fire !== undefined && s.cool.patch <= 0 && s.stats.hull < s.stats.hullMax) continue // (a burning ship with Patch ready patches first on its next live tick, as sideChoice does)
+    if (s.ai && s.status === 'in' && foesOf(f, s.id).length && wouldStrike(s.stats, s.who !== 'player')) ev.push(...act(f, { ship: s.id, kind: 'yield' }, {}).events)
   }
   return ev
 }

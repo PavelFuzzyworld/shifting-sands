@@ -43,6 +43,7 @@ describe('an action begins a fight only when it can be done', () => {
     expect(mayDo(false, f, fire, { ...near, 'pir:0': { x: 0, z: -30, heading: 0 } })).toBe(false) // dead ahead
     shipOf(f, 'you:0')!.reload = 5
     expect(mayDo(false, f, fire, near)).toBe(false) // reloading
+    expect(mayDo(false, f, fire, near, { fightCooldowns: true })).toBe(true) // (Q586 seam: the dev override)
   })
   it('Brace, Patch and Yield need a fight that is already on', () => {
     const f = newDuel(1, 'pirateMedium'), brace: FightAction = { ship: 'you:0', kind: 'brace' }

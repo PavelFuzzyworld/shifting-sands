@@ -7,7 +7,7 @@ import {
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { mouseLookTurn } from './input/mouseLook.ts'
-import { gradientAt, newShip, settleAttitude, speedOf, stepShip, throttleTop, forward, right, type ShipState } from './sim/shipPhysics.ts'
+import { gradientAt, newShip, settleAttitude, speedOf, stepShip, forward, right, type ShipState } from './sim/shipPhysics.ts'
 import { dockFrame, feasibilityJob, blockingBerths, lanePoint, offerDock, type DockFrame, planDocking, planMakeWay, planUndocking, poseClear, poseClearOfShips, yieldBlocked, type DockOffer } from './sim/autodock.ts'
 import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, nearVillage, newDock, savePose, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer, type MenuInput as DockMenuInput } from './sim/dockFlow.ts'
 import { BUILD, buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild, type DockBuild } from './sim/dockBuild.ts'
@@ -178,10 +178,13 @@ import { advanceTrails, erodeTrails, newTrails, paintAnimalTrails, paintTrails, 
 import { restoreTrails } from './sim/sandTrailSave.ts'
 import { FLEET_MODELS, HULLS, type HullKind } from './sim/hulls.ts'
 import { newAimUi, outcomeRows, pickUi, reopenUi, stepOutcomeList, stepUi as stepAimUi, stripOf, type AimCtx, type AimUi, type StripId, type UiInput, type UiResult } from './sim/aimUi.ts'
-import { newShow, noteShowEvents, showPose, showRuns, showSide, stepShow, type FightShow } from './sim/fightShow.ts'
+import { newShow, showPose, showSide, shownLooks, stepShow, viewRate, type FightShow } from './sim/fightShow.ts'
+import { NO_DEV, type DevOverrides } from './sim/devOverrides.ts'
+import { damageLook, lookOf, type ShipLook } from './sim/damageLook.ts'
+import { attachDamageMarks, makeDamageTextures, type DamageMarks, type DamageTextures } from './render/damageMarks.ts'
 import { aimLayout, listRowAt, listRows, pickAim, rowAt, type AimLayout } from './sim/aimLayout.ts'
 import { buildGrid, shipBoxOf, type GridSlot } from './sim/aimGrid.ts'
-import { act as doFightAction, newFight, outcomeId, pirateShip, playerShip, saveDue, shipOf, speedMulOf, stepFight, type Fight, type FightAction, type FightEvent, type Poses } from './sim/fight.ts'
+import { act as doFightAction, landNow, strikeNow, newFight, outcomeId, pirateShip, playerShip, saveDue, shipOf, speedMulOf, stepFight, type Fight, type FightAction, type FightEvent, type Poses } from './sim/fight.ts'
 import { PLAYER_TEAM, endingOfFight, lossReplays, settleAll, type SavedFight } from './sim/fightSave.ts'
 import { aimTakesInput, beginResolve, hullKept, mayDo, otherPiratesMayHunt } from './sim/fightFlow.ts'
 import { aimTarget, fightTrigger } from './sim/fightSteer.ts'
@@ -249,6 +252,8 @@ const PARAMS = new URLSearchParams(location.search)
 const UTOPIA = import.meta.env.DEV && PARAMS.has('utopia')
 /** Debug mode (L1 / ` held) exists only in local runs (the dev server); the published sites have none (Pavel, 2026-11-18, 0.2.1). */
 const DEBUG_OK = import.meta.env.DEV
+/** Q586 seam: the developer overrides now (src/sim/devOverrides.ts). Q593 fills this in (e.g. DEBUG_OK && l1Raw for Q592's "hold L1"); until then nothing is overridden, in every build. */
+const devNow = (): DevOverrides => NO_DEV
 /** Q385: `?shot` (store screenshots, tools/steam-shots.mjs): no test-scene description line and no toasts. */
 const SHOT = PARAMS.has('shot')
 /** `?shot=clean`: nothing at all over the 3D world (the store capsules' backgrounds). */
@@ -357,10 +362,10 @@ let landHint: LandingHint | undefined
 /** Auto-dock (Q302, src/sim/dockFlow.ts): the state machine, the player's own camera while the ship docks (restored at the hand-over), the cinematic's clock, the dock offer this tick, what Interact means now, the menu's Bring home row running (the landings one after another) and the 'Hold to dock' flash. */
 const dock = newDock()
 let dockCam: CamPose | undefined
-/** Q497, the real-time fight (src/sim/fight.ts): `fight` from the moment the targeting panel opens on a pirate or a fight starts. `on` = the fight is on (a stalker closed to the trigger, or the first action was done: until then the pirate patrols or stalks as before and closing the panel drops the fight). While it is on the world runs and the pirate steers itself (src/sim/fightSteer.ts); `aim` = the panel is open (Square / F / the AIM button; the only way out is its last row, Back to the helm): the world stands still (freeze.battle; controlMode 'battle'); `show` = an action's show (Q585). `over` ends in the outcome panel (aim.mode 'outcome') or, for an escape, in a toast. The picture is src/render/battleView.ts, the panel src/ui/aim.ts. A scene with `battle` opens one on its first tick (`fightStarted` once per load). */
+/** Q497, the real-time fight (src/sim/fight.ts): `fight` from the moment the targeting panel opens on a pirate or a fight starts. `on` = the fight is on (a stalker closed to the trigger, or the first action was done: until then the pirate patrols or stalks as before and closing the panel drops the fight). While it is on the world runs and the pirate steers itself (src/sim/fightSteer.ts); `aim` = the panel is open (Square / F / the AIM button; the only way out is its last row, Back to the helm): the world stands still (freeze.battle; controlMode 'battle'); `show` = an action's show (Q585; Q586: the world frozen the whole time). `over` ends in the outcome panel (aim.mode 'outcome') or, for an escape, in a toast. The picture is src/render/battleView.ts, the panel src/ui/aim.ts. A scene with `battle` opens one on its first tick (`fightStarted` once per load). */
 interface AimState { ui: AimUi; layout: AimLayout; /** The labels' grid (src/sim/aimGrid.ts): worked out from every frame's picture (the camera is cut, so it only moves with a ship or a resize). */ grid: GridSlot[]; own: CamPose; mode: 'aim' | 'outcome'; ending: 'continue' | 'loot' | 'again'; /** The strip row a press began on and is still held (a hold on a row does its action once the ring is full), whether the pointer was down last tick, and whether the held row is being held now (its ring fills). */ held?: StripId; down: boolean; doDown: boolean; /** A touch press that was refused (a greyed row): its lift is no tap, or the refusal would sound twice. */ refusedDown?: boolean }
-/** Q585 (Pavel 2026-11-21): `show` = an action just done is being SHOWN (src/sim/fightShow.ts: the world runs only while our balls fly, then the result text in the letterbox), the panel comes back after it: `ui` / `own` = what to reopen it with (the first opening's camera), `thr` = the throttle that holds the ship's speed through the show. While it is on `aim` is undefined. */
-let fight: { f: Fight; pirate: Pirate; on: boolean; aim?: AimState; show?: { s: FightShow; ui: AimUi; own: CamPose; thr: number }; resolving: boolean; outcomeShown?: boolean } | undefined
+/** Q585 / Q586 (Pavel 2026-11-21 / 22): `show` = an action just done is being SHOWN (src/sim/fightShow.ts) with the WORLD FROZEN the whole time (freeze.battle stays on: nothing moves, no clock): a pause, our volley in slow motion on the show's own clock, the result text in the letterbox; the panel comes back after it: `ui` / `own` = what to reopen it with (the first opening's camera). While it is on `aim` is undefined. */
+let fight: { f: Fight; pirate: Pirate; on: boolean; aim?: AimState; show?: { s: FightShow; ui: AimUi; own: CamPose }; resolving: boolean; outcomeShown?: boolean } | undefined
 let fightStarted = false
 /** The pirate Square can aim at now (in sight within TUNING.battle.aimRange: src/sim/fightSteer.ts aimTarget), set every tick. */
 let aimNow: Pirate | undefined
@@ -478,7 +483,9 @@ let villageLogoList: Logo[] = []
 let playerLogo: Logo = { icon: 0, colour: 0 }
 let playerLogoView: PlayerLogoView | undefined
 /** Q497: the player's ship objects, one per ship tier (ship-small, ship-medium, ship-large), built once the models are in; `ship` / `rig` / `playerLogoView` follow the one the player sails (applyVessel). */
-const shipSet: Partial<Record<'shipSmall' | 'ship' | 'shipLarge', { obj: EngineObject3D; rig: ShipRig; logo: PlayerLogoView }>> = {}
+const shipSet: Partial<Record<'shipSmall' | 'ship' | 'shipLarge', { obj: EngineObject3D; rig: ShipRig; logo: PlayerLogoView; /** Q586: its scorch marks / rips (src/render/damageMarks.ts). */ marks: DamageMarks }>> = {}
+/** Q586: the damage marks' texture (drawn in code once). */
+let damageTex: DamageTextures | undefined
 let fleetLogos: FleetLogoView | undefined
 let logoEditing = false
 /** Q505: the Harbour master's Ships list is open (every tier free at every dock). */
@@ -1850,7 +1857,7 @@ function openAim(p: Pirate, resume?: { ui: AimUi; own: CamPose }): void {
   freeze.battle = true
   if (!resume) clearMessages() // (the panel speaks for itself: no old toast over it; Q585 review: back from an action the pirate's hits during the show stay readable)
   stopRumble()
-  const poses = fightPoses(F), ctx: AimCtx = { f: F.f, poses, grid: [], fightOn: F.on }
+  const poses = fightPoses(F), ctx: AimCtx = { f: F.f, poses, grid: [], fightOn: F.on, dev: devNow() }
   aimOrbit = { yaw: 0, pitch: 0 } // (each opening starts from the panel's own framing)
   F.aim = { ui: resume ? reopenUi(resume.ui, ctx) : newAimUi(ctx, 'you:0', settings.cannonAmmo), layout: aimLayoutNow(stripOf(F.f, 'you:0'), F.f.ships.length), grid: [], own: resume ? resume.own : { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, mode: F.f.over ? 'outcome' : 'aim', ending: 'continue', down: false, doDown: false }
   if (F.f.over) F.aim.ending = endingOfFight(F.f, () => F.pirate.cargo)
@@ -1964,39 +1971,56 @@ function fightOver(resume?: { ui: AimUi; own: CamPose }): void {
   clearMessages(); stopRumble()
   saveFightNow()
 }
-/** One thing the player chose in the panel: the first shot or hail starts the fight; Brace, Patch and Yield need one already. The shots roll their dice now. Q585: the action is then SHOWN (`F.show`: a cannon volley with the world running while our balls fly and the camera on them; the other actions as a short shot of our ship on a frozen world), the result text follows and the panel comes back (`stepFightShow`); a Yield or a Hail that worked goes on to the outcome panel. */
+/** One thing the player chose in the panel: the first shot or hail starts the fight; Brace, Patch and Yield need one already. The shots roll their dice now. Q586: the rules finish the action AT ONCE in zero world time (our balls land now, `landNow`,
+ * same dice; a pirate whose morale broke strikes now, `strikeNow`) and the fight is saved final; then the action is SHOWN (`F.show`, `stepFightShow`) with the world frozen: the pause, our volley replayed in slow motion (or a short shot of our ship for the others),
+ * the result text, and the panel comes back; a fight that ended goes on to the outcome panel. */
 function doAimAction(action: FightAction): void {
   const F = fight!
   F.f.dust = localDust() // (a fight made or reloaded since the last step has no dust yet)
-  if (!mayDo(F.on, F.f, action, fightPoses(F))) { uiPlay('back'); return } // (checked first: a refused press does not begin the fight)
+  const dev = devNow()
+  if (!mayDo(F.on, F.f, action, fightPoses(F), dev)) { uiPlay('back'); return } // (checked first: a refused press does not begin the fight)
   if (!F.on) beginFight()
-  const r = doFightAction(F.f, action, fightPoses(F))
+  const targetId = action.kind === 'fire' || action.kind === 'hail' ? action.target : pirateShipId(F.pirate), before: Record<string, ShipLook> = {}
+  for (const id of [targetId, 'you:0']) { const sh = shipOf(F.f, id); if (sh) before[id] = lookOf(sh) }
+  const r = doFightAction(F.f, action, fightPoses(F), { dev })
   if (!r.ok) { uiPlay('back'); return }
   uiPlay('select')
-  pendingEvents.push(...r.events)
-  reportFightEvents(F.f, r.events, true) // (our own lines are the result caption's, not toasts)
-  saveFightNow()
-  const A = F.aim!, poses = fightPoses(F), me = shipOf(F.f, 'you:0'), kind = action.kind === 'fire' ? 'cannons' : action.kind
-  const show = newShow(kind, r.events, F.f, 'you:0', showSide(cam.yaw, poses['you:0']!, poses[pirateShipId(F.pirate)]!))
-  F.show = { s: show, ui: A.ui, own: A.own, thr: me ? Math.max(0, Math.min(1, speedOf(sim) / Math.max(0.1, throttleTop(sim) * speedMulOf(me)))) : 0 }
+  const all = action.kind === 'fire' ? [...r.events, ...landNow(F.f, 'you:0'), ...strikeNow(F.f)] : [...r.events, ...strikeNow(F.f)]
+  const A = F.aim!, poses = fightPoses(F), kind = action.kind === 'fire' ? 'cannons' : action.kind
+  const show = newShow(kind, all, F.f, 'you:0', showSide(cam.yaw, poses['you:0']!, poses[pirateShipId(F.pirate)]!), before)
+  const cued = new Set(show.cues.map((c) => c.e))
+  pendingEvents.push(...all.filter((e) => !cued.has(e))) // (the show hands the view our balls and their landings itself, on its clock)
+  reportFightEvents(F.f, all, true) // (our own lines are the result caption's, not toasts)
+  saveFightNow() // (the only save: the action is already final, so a reload mid-show reopens the panel with the result applied)
+  F.show = { s: show, ui: A.ui, own: A.own }
   F.aim = undefined
-  freeze.battle = !showRuns(show)
-  if (kind !== 'cannons') battleView?.actFx(kind)
+  freeze.battle = true
 }
-/** Q585, one tick of an action's show: the letterbox, the camera (from `showPose`), the clock; a press continues the result text; at the end the panel comes back (the entry just used greyed, the world frozen) or, when the fight is over, the outcome panel opens. */
+/** Q586, one tick of an action's show (the world frozen): the letterbox, the show's clock, the picture (our balls on the show's clock, the target's old look until its ball lands), the camera (from `showPose`); a press skips to the result or continues it; at the end
+ * the panel comes back (the entry just used greyed: its cooldown only runs with world time) or, when the fight is over, the outcome panel opens. */
 function stepFightShow(act: Actions): void {
   const F = fight, S = F?.show
-  if (!F || !S) return
+  if (!F || !S || !battleView) return
   const s = S.s, touch = touchWidgets(), click = !touch && mouseWasPressed(0)
   if (click) mouseSwallow = true
   s.bars = stepBars(s.bars, true, 1 / 60)
-  const was = s.phase, r = stepShow(s, 1 / 60, act.battle.select || act.battle.skip || click || (touch && !!touchOut.menuTap), !!F.f.over)
-  if (s.kind === 'cannons' && (r.done || was !== s.phase)) sayVolleys(F.f, true, true) // (our volley goes into the News group; the caption has said it)
-  freeze.battle = !showRuns(s)
-  const poses = fightPoses(F), c = showPose(s, poses['you:0']!, poses[pirateShipId(F.pirate)]!, F.f.t)
+  const r = stepShow(s, 1 / 60, act.battle.select || act.battle.skip || click || (touch && !!touchOut.menuTap))
+  battleView.setPoses(shipPoseNow(), piratePoseNow(F.pirate))
+  battleView.update(F.f, (1 / 60) * viewRate(s), [...pendingEvents, ...r.cues], undefined, { balls: { shots: s.shots, vt: s.t0 + s.vt }, looks: shownLooks(s) })
+  pendingEvents = []
+  if (r.fx && s.kind !== 'cannons') battleView.actFx(s.kind)
+  const poses = fightPoses(F), c = showPose(s, poses['you:0']!, poses[pirateShipId(F.pirate)]!)
   cam.target = vec3(c.x, heightAt(SEED, c.x, c.z) + c.up, c.z)
   cutCamera({ yaw: c.yaw, pitch: c.pitch, distance: c.distance })
   if (!r.done) return
+  endShow(F, S)
+}
+/** The show ends (done, or a tool's `endShowNow`): every cue still held reaches the view, our volley goes into the News group (the caption has said it), then the panel or the outcome. */
+function endShow(F: NonNullable<typeof fight>, S: NonNullable<NonNullable<typeof fight>['show']>): void {
+  const rest = S.s.cues.slice(S.s.cued).map((c) => c.e)
+  S.s.cued = S.s.cues.length
+  if (rest.length || pendingEvents.length) { battleView?.update(F.f, 0, [...pendingEvents, ...rest], undefined); pendingEvents = [] }
+  sayVolleys(F.f, true, true)
   F.show = undefined
   if (F.f.over) fightOver(S); else openAim(F.pirate, S)
 }
@@ -2093,7 +2117,7 @@ function stepAim(act: Actions): void {
   const touch = touchWidgets(), click = !touch && mouseWasPressed(0)
   let tapAt = touch ? touchOut.menuTap : click ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
   if (click) mouseSwallow = true
-  const poses = fightPoses(F), ctx: AimCtx = { f, poses, grid: A.grid, fightOn: F.on, cols: A.layout.touch ? 2 : 1 }
+  const poses = fightPoses(F), ctx: AimCtx = { f, poses, grid: A.grid, fightOn: F.on, cols: A.layout.touch ? 2 : 1, dev: devNow() }
   const inList = A.mode === 'outcome' || A.ui.confirm, outRows = A.mode === 'outcome' ? outcomeRows(A.ending) : [], listN = A.mode === 'outcome' ? outRows.length : 2
   const pickAt = (x: number, y: number): ReturnType<typeof pickAim> => pickAim(A.layout, A.grid, A.mode, A.ui.confirm, x, y, outRows.length)
   const list = A.mode === 'outcome' ? A.ui.out : A.ui.ask, focus0 = list.focus
@@ -2209,12 +2233,11 @@ function reportFightEvents(f: Fight, ev: readonly FightEvent[], quietMine = fals
 /** One tick of a fight that is ON while the panel is closed: the rules step with the world's time and the ships' poses, their events feed the picture, the sounds and the save; a finished fight opens the outcome (or the escape's toast). */
 function stepFightLive(wdt: number): void {
   const F = fight
-  if (!F || F.aim) return
+  if (!F || F.aim || F.show) return // (Q586: a show runs its own tick, stepFightShow, with the world frozen)
   const f = F.f, poses = fightPoses(F)
   let ev: FightEvent[] = pendingEvents
   pendingEvents = []
   if (F.on && wdt > 0 && !F.resolving) { const made = stepFight(f, wdt, poses, { dust: localDust() }); reportFightEvents(f, made); ev = [...ev, ...made] }
-  if (F.show) noteShowEvents(F.show.s, ev, 'you:0')
   battleView!.setPoses(shipPoseNow(), piratePoseNow(F.pirate))
   battleView!.update(f, 1 / 60, ev, undefined)
   let save = F.on && saveDue(f)
@@ -2223,7 +2246,7 @@ function stepFightLive(wdt: number): void {
     if (e.kind !== 'end') save = true
   }
   if (save) saveFightNow()
-  if (f.over && !F.resolving && !F.show) fightOver() // (a show in progress ends first: its end opens the outcome)
+  if (f.over && !F.resolving) fightOver()
 }
 /** The pirate's steering in a fight: what it aims at and which battery it wants to bring to bear (src/sim/fightSteer.ts). */
 const pirateFightCtx = (): PirateCtx['fight'] => {
@@ -3397,7 +3420,8 @@ async function gameInit(): Promise<void> {
   shipGuns = buildShipGuns(catalog)
   wreckView = buildWreckView(catalog)
   findView = buildFindView(catalog)
-  battleView = buildBattleView({ catalog, shipModels: pirateModels, groundAt: (x, z) => heightAt(SEED, x, z) })
+  damageTex = makeDamageTextures()
+  battleView = buildBattleView({ catalog, shipModels: pirateModels, groundAt: (x, z) => heightAt(SEED, x, z), damage: damageTex })
   void loadAnimalModels(base).then((models) => { animalModels = models; ensureAnimalViews() }) // in the background, like the characters
   void loadCharacterModels(base).then((models) => { if (!charactersBanned) characterView = buildCharacterView(models) }) // in the background: the crews appear when the models are in
   setVillage(SCENE) // builds the first village's prop sets now that the models are there
@@ -3408,7 +3432,7 @@ async function gameInit(): Promise<void> {
   ship = (isShipTier(playerVessel) ? shipObjs[playerVessel] : shipObjs.ship) as unknown as EngineObject3D // (the one the camera follows: when the player sails the dinghy or the sailboat it is the invisible medium ship)
   loadingStep('logos'); await loadingYield()
   logoAtlas = await loadLogoAtlas(base)
-  for (const k of ['shipSmall', 'ship', 'shipLarge'] as const) shipSet[k] = { obj: shipObjs[k] as unknown as EngineObject3D, rig: makeShipRig(shipObjs[k], TUNING.tiers[k].model), logo: attachPlayerLogo(shipObjs[k], logoAtlas, playerLogo, TUNING.tiers[k].model) }
+  for (const k of ['shipSmall', 'ship', 'shipLarge'] as const) shipSet[k] = { obj: shipObjs[k] as unknown as EngineObject3D, rig: makeShipRig(shipObjs[k], TUNING.tiers[k].model), logo: attachPlayerLogo(shipObjs[k], logoAtlas, playerLogo, TUNING.tiers[k].model), marks: attachDamageMarks(shipObjs[k], TUNING.tiers[k].model, SEED, 'you', damageTex!) }
   rig = shipSet[isShipTier(playerVessel) ? playerVessel : 'ship']!.rig
   playerLogoView = shipSet[isShipTier(playerVessel) ? playerVessel : 'ship']!.logo
   applyVessel() // (Q374: the dinghy hides the ship's model)
@@ -3503,7 +3527,7 @@ async function gameInit(): Promise<void> {
     setBookTab: (i: number) => { const q = questWorldNow(); if (q && questsOpen) openBookTab(q, stepBookTab(0, i)) }, // (Q384: screenshots / tests switch tabs)
     addEvent: (e: LogEvent) => addEvent(e), // (Q354: screenshots / tests fill the log)
     /** Q497, for tests and screenshots: the fight (on, panel open, mode, the selection, fight time, each ship's stats and timers, the balls in flight, the outcome, the label grid and the panel's rectangles) or undefined. */
-    fight: () => (fight ? { on: fight.on, aim: !!fight.aim, mode: fight.aim?.mode, ui: fight.aim ? { ...fight.aim.ui, ask: { ...fight.aim.ui.ask }, out: { ...fight.aim.ui.out } } : undefined, show: fight.show ? { kind: fight.show.s.kind, phase: fight.show.s.phase, t: fight.show.s.t, text: fight.show.s.text, balls: fight.show.s.balls } : undefined, t: fight.f.t, over: fight.f.over, ships: fight.f.ships.map((s) => ({ id: s.id, side: s.side, status: s.status, stats: s.stats, reload: s.reload, cool: { ...s.cool }, fire: s.fire, braceLeft: s.braceLeft })), flying: fight.f.flying.length, labels: (fight.aim?.grid ?? []).map((g) => ({ ship: g.ship, part: g.part, id: g.id, ...g.rect, hit: g.hit })), layout: fight.aim ? { parch: fight.aim.layout.parch, strip: fight.aim.layout.strip.map((q) => ({ id: q.id, ...q.rect })), ammo: fight.aim.layout.ammo, odds: fight.aim.layout.odds, rows: listRows(fight.aim.layout, 2), stage: fight.aim.layout.stage } : undefined } : undefined),
+    fight: () => (fight ? { on: fight.on, aim: !!fight.aim, mode: fight.aim?.mode, ui: fight.aim ? { ...fight.aim.ui, ask: { ...fight.aim.ui.ask }, out: { ...fight.aim.ui.out } } : undefined, show: fight.show ? { kind: fight.show.s.kind, phase: fight.show.s.phase, t: fight.show.s.t, vt: fight.show.s.vt, flight: fight.show.s.flight, text: fight.show.s.text, cued: fight.show.s.cued, cues: fight.show.s.cues.length } : undefined, poses: fightPoses(fight), day: dayTime, t: fight.f.t, over: fight.f.over, ships: fight.f.ships.map((s) => ({ id: s.id, side: s.side, status: s.status, stats: s.stats, reload: s.reload, cool: { ...s.cool }, fire: s.fire, braceLeft: s.braceLeft })), flying: fight.f.flying.length, labels: (fight.aim?.grid ?? []).map((g) => ({ ship: g.ship, part: g.part, id: g.id, ...g.rect, hit: g.hit })), layout: fight.aim ? { parch: fight.aim.layout.parch, strip: fight.aim.layout.strip.map((q) => ({ id: q.id, ...q.rect })), ammo: fight.aim.layout.ammo, odds: fight.aim.layout.odds, rows: listRows(fight.aim.layout, 2), stage: fight.aim.layout.stage } : undefined } : undefined),
     /** Q376 slice 2, for screenshots and checks: the pirates (state, place, sight), the routes warned about, the marks the maps show, the player's hull, and whether a fight is on. */
     pirates: () => ({ on: piratesOn, ships: pirates.ships.map((p) => ({ id: p.id, hull: p.hull, state: p.state, route: p.route, dir: p.dir, along: Math.round(p.along), x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, heading: p.heading, speed: p.speed, seenT: p.seenT, sighted: p.sighted, hold: p.hold, fights: p.fights, cargo: p.cargo, salvaged: p.salvaged })), warned: [...pirates.warned], marks: piratePoints(), hull: playerHull, fight: !!fight, aim: !!fight?.aim, blackout: blackout ? { t: blackout.t, done: blackout.done } : undefined, can: canFight(), why: { world: !!world, on: piratesOn, ship: vesselCls().guns, fight: !!fight, black: !!blackout, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, build: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), dock: dock.phase, train: trainDock.phase }, aimNow: aimNow?.id, wreckOffer: wreckOfferNow?.id, interact: interactNow?.kind, timber: dockProg.timber }),
     /** Q376 slice 2, for screenshots: puts pirate `i` at (x, z) facing `heading` in `state` (it stays where it is put until stepped), or sets the player's hull. */
@@ -3532,9 +3556,9 @@ async function gameInit(): Promise<void> {
     /** Q497, for screenshots: changes a ship's numbers in the running fight (e.g. the pirate's hull or morale) so an ending can be reached quickly. */
     fightTweak: (id: string, f: Partial<{ hull: number; morale: number; crew: number; fire: number | undefined }>) => { const s = fight && shipOf(fight.f, id); if (!s) return false; const { fire, ...rest } = f; Object.assign(s.stats, rest); if ('fire' in f) s.fire = fire; return true },
     /** Q497, for screenshots: runs `seconds` of fight time at once with the ships where they lie (the panel may stay open: the world is frozen but the rules and the picture run). */
-    fightAdvance: (seconds: number) => { const F = fight; if (!F || !battleView) return false; for (let i = 0; i < seconds * 60 && !F.f.over; i++) { const ev = stepFight(F.f, 1 / 60, fightPoses(F), { dust: localDust() }); reportFightEvents(F.f, ev); battleView.update(F.f, 1 / 60, [...pendingEvents, ...ev], F.aim?.mode === 'aim' ? F.aim.ui.target.part : undefined); pendingEvents = []; if (F.show) noteShowEvents(F.show.s, ev, 'you:0') } if (F.f.over && !F.aim && !F.show) fightOver(); return true },
-    /** Q585: finishes an action's show at once (the tools that do not need it): our balls land (the fight is stepped), the show ends and the panel / the outcome comes back. */
-    endShowNow: () => { const F = fight, S = F?.show; if (!F || !S || !battleView) return false; for (let i = 0; i < 300 && S.s.kind === 'cannons' && S.s.balls > 0 && !F.f.over; i++) { const ev = stepFight(F.f, 1 / 60, fightPoses(F), { dust: localDust() }); reportFightEvents(F.f, ev); noteShowEvents(S.s, ev, 'you:0'); battleView.update(F.f, 1 / 60, [...pendingEvents, ...ev], undefined); pendingEvents = [] } sayVolleys(F.f, true, true); F.show = undefined; if (F.f.over) fightOver(S); else openAim(F.pirate, S); return true },
+    fightAdvance: (seconds: number) => { const F = fight; if (!F || !battleView) return false; for (let i = 0; i < seconds * 60 && !F.f.over; i++) { const ev = stepFight(F.f, 1 / 60, fightPoses(F), { dust: localDust() }); reportFightEvents(F.f, ev); battleView.update(F.f, 1 / 60, [...pendingEvents, ...ev], F.aim?.mode === 'aim' ? F.aim.ui.target.part : undefined); pendingEvents = [] } if (F.f.over && !F.aim && !F.show) fightOver(); return true },
+    /** Q585 / Q586: finishes an action's show at once (the tools that do not need it): the rules are already final, so only the picture is skipped; the panel / the outcome comes back. */
+    endShowNow: () => { const F = fight, S = F?.show; if (!F || !S || !battleView) return false; endShow(F, S); return true }, // (Q586: the rules are already final; only the picture is skipped)
     sightCheck: (x: number, z: number) => ({ canSee: canSeeAt(x, z) }),
     /** Dev: tune the Sighting camera live (TUNING.battle.cam fields). */
     battleCam: (c: Partial<typeof TUNING.battle.cam>) => Object.assign(TUNING.battle.cam, c),
@@ -4186,7 +4210,8 @@ function gameUpdateBody(): void {
   aimNow = canFight() ? (fight ? fight.pirate : aimTarget(pirates, sim)) : undefined // Q497: the pirate Square aims at (in sight within 120 m)
   if (act.openAim && !fight?.aim && !fight?.show) { if (aimNow) openAim(aimNow); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
   if (fight?.aim) stepAim(act)
-  else if (fight) { stepFightLive(wdt); if (fight?.show) stepFightShow(act) }
+  else if (fight?.show) stepFightShow(act)
+  else if (fight) stepFightLive(wdt)
   if (outScene) stepOutScene(act) // (Q395)
   else if (dock.phase === 'docked' && dock.slot >= 0 && !blackout && (scatter.crewOut.length || rescued.length)) rejoinAtDock(dock.vi) // (Q395 / Q403: the crew waiting at this village come aboard; travellers aboard may step off here)
   if (blackout && !blackout.loss) { blackout.t += 1 / 60; if (!blackout.done && blackout.t >= fadeSwitchAt()) { if (blackout.sleep) { sleepNow(); if (!blackout.done) blackout.t = fadeSwitchAt() } else wakeUp() } if (blackout && blackout.t >= fadeLength()) blackout = undefined } // (the loss: the world changes under the black)
@@ -4297,7 +4322,7 @@ function gameUpdateBody(): void {
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: menuIn })
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) applyDockPose(tr.pose)
-    else if (!trainKinematic(trainDock) && !fight?.aim && !(fight?.show && wdt <= 0)) stepShip(sim, vig || dockBuild || tour || sight || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.show ? { steer: 0, gearDelta: 0, brake: 0, boost: 0, throttle: fight.show.thr * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
+    else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show) stepShip(sim, vig || dockBuild || tour || sight || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -4364,7 +4389,10 @@ function gameUpdateBody(): void {
   {
     // Sails and flags follow the wind as seen from the ship.
     const w = windNow(), [fx, fz] = forward(sim.heading)
-    rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime)
+    // Q586: the damage the player's ship shows: in a fight the fight's (as drawn: the battle view's), else the scorch of the saved hull (until it is repaired at a village); a lost sail is lowered only in a fight
+    const shown = fight ? battleView?.look('you:0') : undefined
+    if (isShipTier(playerVessel)) shipSet[playerVessel]?.marks.set(shown ?? damageLook({ hull: playerHull, hullMax: hullMax(playerVessel), sailHp: [] }, false))
+    rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime, shown?.sails.map((x) => x === 'lost'))
   }
   const kin = shipKin() || !!fight?.aim || !!fight?.show || !!tour || !!sight
   cam.autoSwing = !kin && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
@@ -4797,7 +4825,7 @@ function gameRenderPostBody(): void {
         drawTextScreen(title.name, vec2(W / 2, top + head * 1.5 + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center')
       }
     }
-    if (!touchWidgets() && (!fight?.show || fight.show.s.phase === 'result')) drawSkipHint(family, W, H, bars)
+    if (!touchWidgets()) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase)
   }
   if (cine) touchUi() // (Pause and SKIP over the top bar)
   drawToast(W, H) // (after the letterbox: a toast in a docking scene sits in the top bar)

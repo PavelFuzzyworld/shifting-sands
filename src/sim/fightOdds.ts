@@ -20,7 +20,7 @@ export function fightOdds(f: Fight, poses: Poses, side: Team = 'player', runs = 
   for (let i = 0; i < runs; i++) {
     const c = cloneFight(f)
     c.seed = hashString(`odds:${f.seed}:${f.rolls}:${i}`); c.rolls = 0
-    for (let t = 0; !c.over && t < K.cap; t += K.step) stepFight(c, K.step, poses, { frozen: true, auto: 'all' })
+    for (let t = 0; !c.over && t < K.cap; t += K.step) stepFight(c, K.step, poses, { frozen: true, auto: 'all', playerAtOnce: true }) // (Q586: our volleys land at once, as in real play)
     score += c.over ? scoreOf(c, side) : 0.5
   }
   const win = score / runs

@@ -101,6 +101,7 @@ describe('FIRE / DO is a HOLD of Cross', () => {
   it('a greyed entry reports refused ONCE per press (a sound, no toast: the reason is on its row), never fires', () => {
     const { f, c, ui } = setup(); act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, P)
     expect(entryState(c, ui, 'cannons')).toMatchObject({ ok: false, reason: 'reloading' })
+    expect(entryState({ ...c, dev: { fightCooldowns: true } }, ui, 'cannons').ok).toBe(true) // (Q586 seam: the dev override frees it)
     const r = holdFor(ui, c, 1); expect(r.filter((x) => x.kind === 'refused')).toEqual([{ kind: 'refused', entry: 'cannons' }]); expect(r.some((x) => x.kind === 'do')).toBe(false)
   })
   it('Brace, Hail and Patch are done by the same hold (their own actions)', () => {
