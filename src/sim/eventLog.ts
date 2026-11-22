@@ -21,7 +21,7 @@ export type EventKind =
   | 'scattered' // Q395: a lost fight scattered the crew and travellers (v = the village woken at; n = how many were picked up, of = how many are stranded)
   | 'timberSold' // Q405 / Q410: a village paid for the timber it built a dock with (v = the village; n = the coins kept)
   | 'steppedOff' // Q403: travellers stepped off at a dock that is not their home (v = the village; n = how many)
-  | 'crewBack' // Q395: a crew member is back aboard (v = where: the village, or the nearest village for one found in the desert)
+  | 'crewBack' // Q395: a crew member is back aboard (v = where: the village, or the nearest village for one found in the desert). Q608: no longer written (the fixed crew were removed); older logs still read
   | 'ownWayHome' // Q550: a traveller who stepped off elsewhere made it home on the traders, with no help from the player (v = their village; n = home now, of = lost in all)
   | 'fight' // Pavel 2026-11-20: a whole fight with pirates is ONE entry, a battle group (v = the village nearest to it; n = how it ended, an index of OUTCOME_IDS, or OUTCOME_ONGOING; d = the totals and the volleys inside, src/sim/shotReport.ts packGroup)
 

@@ -94,7 +94,7 @@ describe('the sailboat (Q403)', () => {
     const d = vesselClass('dinghy'), b = vesselClass('sailboat'), s = vesselClass('ship')
     expect([d.speed, b.speed, s.speed]).toEqual([9, 15, 15])
     expect([d.work, b.work, s.work]).toEqual([1, 2, 3])
-    expect([d.cargo, b.cargo, s.cargo]).toEqual([0, 4, 8])
+    expect([d.seats, b.seats, s.seats]).toEqual([0, 4, 8])
     expect([d.guns, b.guns, s.guns]).toEqual([false, false, true])
     expect([d.logo, b.logo, s.logo]).toEqual([false, true, true])
     expect(b.joinSpots).toHaveLength(b.seats)

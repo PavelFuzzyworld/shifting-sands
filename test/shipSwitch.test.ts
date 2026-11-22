@@ -18,9 +18,10 @@ describe('Q505 ship switching', () => {
     expect(switchBlock('ship', 'ship', empty)).toEqual({ why: 'current' })
     for (const to of TIER_ORDER) if (to !== 'ship') expect(switchBlock('ship', to, empty)).toBeUndefined()
   })
-  it('too many travellers for the seats: greyed with "n / seats"; seats are checked before the hold', () => {
+  it('Q608: travellers past the new ship\'s seats ride in its hold (1 unit each): only the hold can block', () => {
     const seats = TUNING.tiers.sailboat.seats
-    expect(switchBlock('shipLarge', 'sailboat', { travellers: seats + 2, timber: 0 })).toEqual({ why: 'seats', n: seats + 2, cap: seats })
+    expect(switchBlock('shipLarge', 'sailboat', { travellers: seats + 2, timber: 0 })).toBeUndefined() // (2 in the hold)
+    expect(switchBlock('shipLarge', 'sailboat', { travellers: seats + 2, timber: 4 })).toEqual({ why: 'hold', n: 2 + 8, cap: TUNING.tiers.sailboat.hold })
   })
   it('a hold too full: greyed with "used / cap" in hold units', () => {
     const cap = TUNING.tiers.sailboat.hold, loads = Math.ceil((cap + 1) / TUNING.hold.size.timber)
@@ -33,7 +34,7 @@ describe('Q505 ship switching', () => {
     expect(rows.map((r) => r.id)).toEqual(['shipT2', 'shipT3', 'shipT4'])
     expect(rows[0]).toMatchObject({ label: 'T2 Small ship', enabled: true }); expect(rows[0]!.note).toContain('guns'); expect(rows[0]!.desc).toContain('Small ship')
     expect(shipChoices(sh('shipLarge', { travellers: 0, timber: 6 }))[0]).toMatchObject({ id: 'shipT1', enabled: false, note: `Hold too full: 12 / ${TUNING.tiers.sailboat.hold}` })
-    expect(shipChoices(sh('shipLarge', { travellers: 6, timber: 0 }))[0]).toMatchObject({ enabled: false, note: `Too many travellers: 6 / ${TUNING.tiers.sailboat.seats} seats` })
+    expect(shipChoices(sh('shipLarge', { travellers: 6, timber: 0 }))[0]).toMatchObject({ enabled: true }) // (Q608: 4 seated, 2 in the hold)
     expect(shipChoices(sh('dinghy', { travellers: 0, timber: 0 })).map((r) => r.id)).toEqual(['shipT1', 'shipT2', 'shipT3']) // (the dinghy: at most three choices; T4 from any of them)
     const info: VillageInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, ships: sh('sailboat', { travellers: 0, timber: 0 }) }
     expect(screenChoices('ships', info).map((r) => r.id)).toEqual(['shipT2', 'shipT3', 'shipT4', 'back'])

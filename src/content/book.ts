@@ -1,24 +1,28 @@
 // PLACEHOLDER TEXT (Q304): the ship's book (Q384), the tabbed menu the Quests button opens: its tab names and the words of the Inventory, Personnel and Ship tabs.
 // (The Quests, Log and Almanac tabs keep their words in src/content/quests.ts, src/content/events.ts and src/content/almanac.ts.) Pavel rewrites ALL of this before launch; keep the ids, change the words.
-// `{n}`, `{cap}`, `{size}`, `{village}`, `{emblem}`, `{colour}` and `{speed}` are filled by `bookText`. Keep the lines short: a 667 px wide phone shows two columns of rows.
+// `{n}`, `{cap}`, `{s}`, `{seats}`, `{a}`, `{b}`, `{size}`, `{village}`, `{emblem}`, `{colour}` and `{speed}` are filled by `bookText`. Keep the lines short: a 667 px wide phone shows two columns of rows.
 export type BookTab = 'quests' | 'news' | 'almanac' | 'inventory' | 'personnel' | 'purse' | 'ship'
 
 /** (Pavel, 2026-11-21: the Personnel tab is called Crew: seven names share the strip.) */
 export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'Log', almanac: 'Almanac', inventory: 'Inventory', personnel: 'Crew', purse: 'Purse', ship: 'Ship' }
 
 export type BookTextId =
-  | 'inventoryStatus' | 'coins' | 'noRoomNeeded' | 'timber' | 'travellers' | 'each' | 'tossAsk' | 'tossAskOther' | 'inventoryOver'
-  | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'you' | 'missing' | 'waitingAt' | 'riding'
-  | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNone' | 'hull'
+  | 'inventoryStatus' | 'coins' | 'noRoomNeeded' | 'timber' | 'travellers' | 'each' | 'inSeats' | 'inSeatsHold' | 'fromInHold' | 'workUnassigned' | 'tossAsk' | 'tossAskOther' | 'inventoryOver'
+  | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
+  | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNoSeats' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
-  inventoryStatus: 'Hold: {n} of {cap}',
-  inventoryOver: 'Hold: {n} of {cap}: over capacity, nothing new fits',
+  inventoryStatus: 'Seats: {s} of {seats} · Hold: {n} of {cap}', // Q608: people sit in the seats; the hold is for cargo (a lost traveller rides there only when every seat is taken)
+  inventoryOver: 'Seats: {s} of {seats} · Hold: {n} of {cap}: over capacity, nothing new fits',
   coins: 'Coins',
   noRoomNeeded: 'no room needed',
   timber: 'Lumber x{n}',
   travellers: 'Travellers x{n}',
   each: '{size} each',
+  inSeats: 'in the seats', // Q608: the Travellers row's note
+  inSeatsHold: '{a} in the seats, {b} in the hold',
+  fromInHold: 'from {village}, in the hold', // Q608: the Crew tab: a traveller past the seats
+  workUnassigned: '{n} unassigned', // Q608: the Crew tab's working spots row: the spots besides the captain's that nobody is assigned to
   tossAsk: 'Toss one load of lumber overboard? {button} again',
   tossAskOther: 'Toss one load of lumber overboard? Choose again',
   personnelStatus: 'Who is aboard: {n}',
@@ -26,6 +30,7 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   from: 'from {village}',
   andMore: 'and {n} more aboard',
   andMoreLines: 'and {n} older',
+  andMoreRows: 'and {n} more', // (Q608: the Ship tab on a very small screen)
   you: 'you',
   missing: 'missing in the desert',
   waitingAt: 'waiting at {village}',
@@ -45,19 +50,17 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   logoNote: '{emblem}, {colour}',
   speed: 'Top speed',
   speedNote: '{speed} m/s',
-  room: 'Room for travellers',
-  roomNote: '{n}',
-  roomNone: 'none',
+  room: 'Room', // Q608 (was 'Room for travellers' = the seats): the seats for people (the captain stands at the helm) and the hold for cargo (a load of lumber takes 2 units, a lost traveller past the seats 1)
+  roomNote: '{n} seats · hold {cap}',
+  roomNoSeats: 'no seats · hold {cap}',
   hull: 'Hull',
   work: 'Working spots',
-  workNote: '{n}',
+  workNote: '{n} of {cap}', // Q608: working spots taken (the captain's, and anyone assigned) of all of them
 }
 
-export const bookText = (id: BookTextId, v: { n?: number; cap?: number; size?: number; button?: string; village?: string; emblem?: string; colour?: string; speed?: number } = {}): string =>
-  BOOK_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{size}', String(v.size ?? 0)).replace('{button}', v.button ?? 'Choose').replace('{village}', v.village ?? 'a village').replace('{emblem}', v.emblem ?? '').replace('{colour}', v.colour ?? '').replace('{speed}', String(v.speed ?? 0))
+export const bookText = (id: BookTextId, v: { n?: number; cap?: number; s?: number; seats?: number; a?: number; b?: number; size?: number; button?: string; village?: string; emblem?: string; colour?: string; speed?: number } = {}): string =>
+  BOOK_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{s}', String(v.s ?? 0)).replace('{seats}', String(v.seats ?? 0)).replace('{a}', String(v.a ?? 0)).replace('{b}', String(v.b ?? 0)).replace('{size}', String(v.size ?? 0)).replace('{button}', v.button ?? 'Choose').replace('{village}', v.village ?? 'a village').replace('{emblem}', v.emblem ?? '').replace('{colour}', v.colour ?? '').replace('{speed}', String(v.speed ?? 0))
 
-/** The fixed crew's roles, in `CREW_MODELS` order (src/sim/crew.ts): the medium ship's three, and the large ship's fourth (Q497). */
-export const CREW_ROLES: readonly string[] = ['Helmsman', 'Deck hand', 'Sword-bearer', 'Gunner']
 export const DINGHY_ROLE = 'Rower'
-/** The sailboat's captain: you (Q403). */
+/** The captain: you (Q403; on every vessel but the dinghy since Q608). */
 export const CAPTAIN_ROLE = 'Captain'

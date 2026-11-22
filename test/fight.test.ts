@@ -1,11 +1,12 @@
 // Q497: the real-time fight (src/sim/fight.ts, fightRules.ts, fightOdds.ts): reasons, timers with tier x skill multipliers, dice at firing / damage at landing, N-vs-N hostility, fire and Patch, escape, the save, determinism, no stalemate.
 import { describe, expect, it } from 'vitest'
 import { BATTLE_TEXT } from '../src/content/battle.ts'
-import { act, canDo, cloneFight, landNow, strikeNow, type Shot, coolOf, decodeFightState, encodeFight, endOf, foesOf, newDuel, newFight, outcomeText, pirateShip, playerShip, reasonText, reloadOf, saveDue, shipOf, sideChoice, speedMulOf, stepFight, topSpeedOf, aimChance, isHostile, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
+import { PLAYER_CREW_FLOOR, act, canDo, cloneFight, landNow, strikeNow, type Shot, coolOf, decodeFightState, encodeFight, endOf, foesOf, newDuel, newFight, outcomeText, pirateShip, playerShip, reasonText, reloadOf, saveDue, shipOf, sideChoice, speedMulOf, stepFight, topSpeedOf, aimChance, isHostile, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
 import { fightOdds, oddsNow, ratingOf } from '../src/sim/fightOdds.ts'
 import { applyShot, hailChance, hitChance, resolveShot, targetsOf, wouldStrike } from '../src/sim/fightRules.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { NO_DEV } from '../src/sim/devOverrides.ts'
+import { reportOfShot, shotText } from '../src/sim/shotReport.ts'
 import { weaponDef } from '../src/sim/weapons.ts'
 
 /** The player at the origin heading 0 (bow toward -z, starboard +x), the pirate `d` m to its starboard, same heading: a broadside. */
@@ -89,7 +90,7 @@ describe('the equipment timers (tier x skill)', () => {
     expect(reloadOf(shipOf(newDuel(1, 'pirateMedium', 'shipLarge'), 'you:0')!)).toBe(4)
     expect([10, 9, 11]).toEqual((['pirateMedium', 'pirateSmall', 'pirateLarge'] as const).map((k) => reloadOf(pirateShip(k, 0))))
     const s = playerShip('ship', { skills: { pilot: 1, fighter: 3, engineer: 1 } }); expect(reloadOf(s)).toBeCloseTo(8 * (1 - 0.16), 9)
-    const c = playerShip('ship', { crew: 0 }); expect(reloadOf(c)).toBeCloseTo(8 * 2, 9) // (crewReload 1 x all crew lost)
+    const c = playerShip('ship', { crew: 0 }); expect(reloadOf(c)).toBeCloseTo(8 * (1 + 2 / 3), 9) // (Q608: never below the captain: 2 of 3 missing, crewReload 1)
     const h = playerShip('ship', { crew: 2 }); expect(reloadOf(h)).toBeCloseTo(8 * (1 + 1 / 3), 9)
   })
   it('lost crew lengthens the reload in a real shot', () => {
@@ -501,3 +502,33 @@ describe('Q586 zero-time landing (landNow, strikeNow) and the dev seam', () => {
     expect(canDo(p, { ship: 'pir:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'you:0', part: 'hull' }, side(), dev)).toMatchObject({ ok: false, reason: 'reloading' })
   })
 })
+
+describe('Q608: the captain alone (the other working spots unassigned count as missing crew)', () => {
+  it('a crew of 1 reloads slower than a full crew, by crewReload x the share missing', () => {
+    const full = playerShip('ship'), alone = playerShip('ship', { crew: 1 })
+    expect(alone.stats.crew).toBe(1); expect(alone.stats.crewMax).toBe(TUNING.tiers.ship.work)
+    expect(reloadOf(alone) / reloadOf(full)).toBeCloseTo(1 + TUNING.battle.crewReload * (2 / 3), 6)
+  })
+  it('Pavel 2026-11-22: the captain STAYS ABOARD: a crew hit on the player at crew 1 knocks nobody overboard and costs morale instead; nothing breaks, the hail chance stays a number', () => {
+    const me = playerShip('shipLarge', { crew: 1 }), m0 = me.stats.morale
+    const shot = { from: 'pir:0', to: 'you:0', weapon: 'cannons', ammo: 'round', mount: 'port', part: 'crew', gun: 0, facing: 'port', chance: 100, hit: true, crit: false, damage: 1 } as unknown as Shot
+    expect(applyShot(me.stats, shot, PLAYER_CREW_FLOOR)).toBeUndefined()
+    expect(me.stats.crew).toBe(1); expect(shot.effect).toBeUndefined()
+    expect(me.stats.morale).toBe(m0 - TUNING.battle.crewLostMorale)
+    expect(Number.isFinite(hailChance(me.stats, false))).toBe(true); expect(Number.isFinite(reloadOf(me))).toBe(true)
+    expect(playerShip('ship', { crew: 0 }).stats.crew).toBe(1) // (never below the captain)
+    const pirate = pirateShip('pirateSmall', 0), c0 = pirate.stats.crew // (pirates keep their rules: a sailor goes overboard)
+    applyShot(pirate.stats, { ...shot, to: 'pir:0' } as Shot); expect(pirate.stats.crew).toBe(c0 - 1)
+  })
+  it('in a fight the player keeps the captain: pirate shots at the crew never take the player crew below 1, and the report says the captain stands firm', () => {
+    const f = newDuel(3, 'pirateMedium', 'ship', undefined, 1), me = shipOf(f, 'you:0')!
+    const shot = { from: 'pir:0', to: 'you:0', weapon: 'cannons', ammo: 'round', mount: 'port', part: 'crew', gun: 0, facing: 'port', chance: 100, hit: true, crit: false, damage: 1, firedAt: 0, landsAt: 0.01 } as unknown as Shot
+    f.flying.push(shot)
+    const ev = run(f, 0.2)
+    expect(me.stats.crew).toBe(1)
+    const landed = ev.find((e) => e.kind === 'landed')
+    expect(landed).toBeDefined()
+    if (landed?.kind === 'landed') expect(shotText(reportOfShot(landed.shot, 'them', landed.before, landed.after, landed.moraleLost))).toMatch(/captain stands firm/)
+  })
+})
+

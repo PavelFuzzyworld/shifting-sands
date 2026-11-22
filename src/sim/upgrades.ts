@@ -8,7 +8,10 @@
 // - The SHIPYARD is a village SERVICE: it opens when the village is restored (villageCondition tier 'restored' or 'ultimate'); what it stocks depends on the village's size.
 // - Fitting levels belong to the PLAYER, not the ship: they move to every ship. On a ship the level that counts is min(owned, cap); levels over the cap wait (dormant) for a bigger ship.
 //   So switching to a smaller ship is allowed (any ship the yard stocks; the old one is traded in at TRADE_IN), and nothing is refunded for fittings.
-// - Paying passengers need SEATS (berths), never the hold. Rescued travellers ride in a seat (they help with HALF their skill, no cut) or in the hold (no help at all).
+// - Paying passengers need SEATS (berths), never the hold.
+// - Q608 (Pavel 2026-11-22, supersedes the 2026-11-17 seat/hold help rule): people and cargo are separate. Everyone aboard but the captain takes a SEAT; some may be ASSIGNED to a working spot
+//   (crew: their skill counts in full and they take a cut). A PASSENGER helps with HALF their skill and takes no cut. A LOST traveller (found out in the sand) helps with nothing, takes a free
+//   seat first and rides in the HOLD (1 unit) only when every seat is taken. Crew and passengers never ride in the hold.
 // - Every class of ship docks at every village (only the steamers in traffic anchor off: Q409).
 // - Prices are PLACEHOLDERS until trade goods exist (Q320); the balance target is PACING.
 import { FITTING_TEXT, ONE_OFF_TEXT, SHIP_NAMES } from '../content/upgrades.ts'
@@ -89,8 +92,8 @@ export const TRADE_IN = 0.5
 export const TOP_LEVEL_FROM: SizeClass = 'L'
 /** A shipyard is open at a village in these condition tiers (it is a village service: restoring the village opens it). */
 export const SHIPYARD_TIERS: readonly VillageTier[] = ['restored', 'ultimate']
-/** How much of a person's skill effect counts where they ride: a working spot in full, a seat half (and no cut is taken), the hold nothing. */
-export const RIDE_SHARE = { work: 1, seat: 0.5, hold: 0 } as const
+/** Q608: how much of a person's skill effect counts: someone assigned to a working spot in full (they take a cut), a passenger half (no cut), a lost traveller nothing (wherever they ride). */
+export const RIDE_SHARE = { work: 1, passenger: 0.5, lost: 0 } as const
 /** The balance target in real minutes of play: every ship and fitting bought within `allUpgrades`, the whole story about `wholeGame`. Measured by the economy simulation (to be built) and the in-game milestone log. */
 export const PACING = { allUpgrades: [150, 210] as const, wholeGame: 360 }
 
@@ -157,15 +160,15 @@ export function canBuyOneOff(o: Owned, id: OneOffId, y: Yard, coins: number): Bu
 }
 export const buyOneOff = (o: Owned, id: OneOffId): { owned: Owned; cost: number } => ({ owned: { ...o, oneOffs: [...o.oneOffs, id] }, cost: ONE_OFFS[id].price })
 
-/** Who and what is aboard, for the room check when changing ships. Hires work first; a hire with no working spot sits in a seat, then rides in the hold (they stop helping in full). */
+/** Who and what is aboard, for the room check when changing ships (Q608): hires and passengers take seats (a hire is also assigned a working spot while one is free), lost travellers the free seats, then the hold. */
 export interface Aboard { hires: number; passengers: number; travellers: number; timber: number; goods: number }
-/** Where everybody would go on `ship`, or 'noRoom' when it all does not fit. Paying passengers take seats first (never the hold); then hires without a working spot and travellers take the free seats, the rest the hold with the timber and goods. */
+/** Where everybody would go on `ship`, or 'noRoom' when it all does not fit (Q608). Hires and paying passengers need seats (never the hold); hires are assigned the working spots after the captain's while they last; lost travellers take the free seats, the rest the hold with the timber and goods. */
 export function placeAboard(a: Aboard, s: Pick<ShipStats, 'work' | 'seats' | 'hold'>): { working: number; seated: number; inHold: number } | 'noRoom' {
   const working = Math.min(a.hires, Math.max(0, s.work - 1)) // the captain takes one working spot
-  if (a.passengers > s.seats) return 'noRoom'
-  const people = a.hires - working + a.travellers, seatsLeft = s.seats - a.passengers
-  const seated = Math.min(people, seatsLeft), inHold = people - seated
-  return inHold + a.timber + a.goods > s.hold ? 'noRoom' : { working, seated: seated + a.passengers, inHold }
+  const people = a.hires + a.passengers
+  if (people > s.seats) return 'noRoom'
+  const seatedLost = Math.min(a.travellers, s.seats - people), inHold = a.travellers - seatedLost
+  return inHold + a.timber + a.goods > s.hold ? 'noRoom' : { working, seated: people + seatedLost, inHold }
 }
 
 /** Changing to `to` at yard `y`: the coins it costs (the new ship's price less TRADE_IN of the old one's; negative = the player gets coins back), or why not. Smaller ships are allowed. */
@@ -209,7 +212,7 @@ export function upgradesDocTables(): string {
     ...FITTING_IDS.map((f) => { const s = FITTINGS[f]; return `| ${FITTING_TEXT[f].name} | ${effectText(s.each)} | ${s.prices.join(' / ')} |` })]
   const ones = ['| One-off | Unlocks | Price | Queue |', '|---|---|---|---|', ...ONE_OFF_IDS.map((id) => `| ${ONE_OFF_TEXT[id].name} | ${ONE_OFFS[id].unlocks} | ${ONE_OFFS[id].price} | ${ONE_OFFS[id].queue} |`)]
   const rules = [`- A traded-in ship is worth ${pct(TRADE_IN)} of its price.`, `- Fitting levels 3 and up are sold only at shipyards of size ${TOP_LEVEL_FROM} and larger.`,
-    `- A shipyard is open in villages of condition ${SHIPYARD_TIERS.join(' or ')}.`, `- Skill help by where a person rides: working spot ${pct(RIDE_SHARE.work)}, seat ${pct(RIDE_SHARE.seat)} (no cut), hold ${pct(RIDE_SHARE.hold)}.`,
+    `- A shipyard is open in villages of condition ${SHIPYARD_TIERS.join(' or ')}.`, `- Skill help by who a person is (Q608): assigned to a working spot ${pct(RIDE_SHARE.work)} (takes a cut), a passenger ${pct(RIDE_SHARE.passenger)} (no cut), a lost traveller ${pct(RIDE_SHARE.lost)}.`,
     `- Everything together costs ${totalPrice()} coins at full prices (${totalPrice() - tradeInBack()} after trading each ship in for the next); target: all of it bought in ${PACING.allUpgrades[0]}-${PACING.allUpgrades[1]} real minutes, the whole game about ${PACING.wholeGame}.`]
   return ['### Ships', '', ...ships, '', '### Fittings', '', ...fits, '', '### One-offs', '', ...ones, '', '### Numbers', '', ...rules].join('\n')
 }

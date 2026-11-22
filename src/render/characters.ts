@@ -1,7 +1,7 @@
 // The character view (Q274 slice 1): the little people on the vessels, drawn as skinned, animated GLTFObjects (one object per character: a skinned mesh cannot be instanced, so
 // the count is capped: TUNING.characters.maxAlive, nearest to the camera first, only within `range`). Objects are pooled (src/render/characterPool.ts): one pool across the models,
 // a slot keeps its object and animation from frame to frame while the same character stays in range, unused objects are parked far below the world and stop animating.
-// Whatever a character holds (the sword-bearer's sword, a villager's harvested crop or crate: `hold`) is one more object that hangs on the right arm joint every frame (a few per model, made when first needed).
+// Whatever a character holds (a villager's harvested crop or crate, a guard's spear: `hold`) is one more object that hangs on the right arm joint every frame (a few per model, made when first needed).
 import type { GLTFModel, GLTFObject as GLTFObjectType } from 'littlejsengine'
 import { Matrix4, loadGLTF, vec3 } from 'littlejsengine'
 import { CHARACTER_FILES, SPEAR, SWORD, type CrewClip } from '../sim/crew.ts'
@@ -22,9 +22,7 @@ export interface CharacterRequest {
   clip: CrewClip
   /** Lying asleep (Q291): the clip is a non-looping fall (`die`) that holds its last frame; a character that is drawn from the start of the view (just came into range) is put at that last frame at once instead of falling again. */
   lying?: boolean
-  /** Holds the sword (hung on the right arm). */
-  sword?: boolean
-  /** Holds this model (a name in CHARACTER_FILES, hung on the right arm like the sword): a harvested crop or a crate (Q292). */
+  /** Holds this model (a name in CHARACTER_FILES, hung on the right arm): a harvested crop or a crate (Q292), a guard's spear (Q483). */
   hold?: string
   /** Always gets a place (the player's own crew): placed before every other request. */
   keep?: boolean
@@ -121,7 +119,7 @@ export function buildCharacterView(models: ReadonlyMap<string, GLTFModel>, opts:
           slot.clip = req.clip.name
           if (fresh && req.lying && o.animation) o.setAnimationTime(o.animation.duration) // already down: no fall to watch
         }
-        const model = req.hold ?? (req.sword ? SWORD : undefined)
+        const model = req.hold
         if (model) {
           const j = o.getJointMatrix('arm-right'), h = heldObject(model)
           if (j && h) h.localMatrix = j.copy().multiply(offsetOf(model))

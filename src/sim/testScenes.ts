@@ -343,7 +343,7 @@ export const SCENES: readonly Scene[] = [
 export function sceneFight(scene: Scene, vessel: Vessel | undefined = scene.vessel, band = 0): Fight | undefined {
   const b = scene.battle
   if (!b || (vessel !== undefined && vessel !== 'shipSmall' && vessel !== 'ship' && vessel !== 'shipLarge')) return undefined
-  const f = newDuel(b.seed, b.kind, vessel ?? 'ship', undefined, undefined, band), me = f.ships[0]!.stats, en = f.ships[1]!.stats
+  const f = newDuel(b.seed, b.kind, vessel ?? 'ship', undefined, 1, band), me = f.ships[0]!.stats, en = f.ships[1]!.stats // (Q608: the player's fight crew is the captain alone, as in play: the other working spots are unassigned)
   if (b.start === 'near-win') en.hull = 3
   else if (b.start === 'sail-down') en.sailHp[0] = 0
   else if (b.start === 'near-loss') me.hull = 3

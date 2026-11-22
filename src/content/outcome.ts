@@ -25,7 +25,7 @@ export const OUTCOME_TEXT: Record<OutcomeTextId, string> = {
   lostOverrun: 'Your ship is overrun',
   lostTimber: 'The pirates take your lumber',
   lostNoTimber: 'The pirates search the hold and find it empty',
-  lostScattered: 'Your crew and passengers are scattered across the sands',
+  lostScattered: 'Your passengers are scattered across the sands', // (Q608: only travellers scatter; alone aboard, this line is left out)
   wake: 'You wake in {village}',
   wakeSub: 'Your ship is lost. A sailboat waits at the dock',
   foundSome: '{n} of your people were picked up and are waiting at {villages}',

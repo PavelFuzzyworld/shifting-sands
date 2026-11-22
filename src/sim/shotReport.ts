@@ -54,6 +54,7 @@ export function shotText(r: ShotReport): string {
   const you = r.by === 'you', many = r.balls > 1, part = shotWords(PART_WORD[r.part]), d = Math.max(0, r.before - r.after)
   const v = { part, n: r.balls, h: r.hits, d, a: r.before, b: r.after, m: r.moraleLost }
   if (r.hits === 0) return shotWords(`${you ? 'you' : 'them'}Miss${many ? 'Many' : ''}` as 'youMiss', v)
+  if (!you && r.part === 'crew' && d === 0 && !r.effects && r.moraleLost > 0) return shotWords('themCaptain', v) // (Q608: the captain stays aboard: the crew hit cost morale instead)
   if (d === 0 && !r.effects) return shotWords(you ? 'youNoEffect' : 'themNoEffect', v)
   const lead = shotWords(you ? (r.crits ? 'leadYouCrit' : 'leadYou') : (r.crits ? 'leadThemCrit' : 'leadThem'))
   let s = shotWords(`${you ? 'you' : 'them'}Hit${many ? 'Many' : ''}` as 'youHit', { ...v, lead, hard: !you && r.crits ? shotWords('hardTail') : '' })

@@ -1,6 +1,6 @@
 // Q395: the outcome scene's state machine (src/sim/outcomeScene.ts): the timing of the lines, skipping one at a time or all, the wake, the black, and the words.
 import { describe, expect, it } from 'vitest'
-import { LOSS_DARK_BEATS, beatAlpha, beatLength, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats } from '../src/sim/outcomeScene.ts'
+import { LOSS_DARK_BEATS, lossDarkBeats, beatAlpha, beatLength, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats } from '../src/sim/outcomeScene.ts'
 import { outcomeText } from '../src/content/outcome.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -116,7 +116,11 @@ describe('the summary line', () => {
     expect(lossBeats({ ...info, at: ['A', 'B', 'C'] })[4]!.text).toMatch(/A, B and elsewhere/)
     expect(lossBeats({ ...info, pickedUp: 0, at: [] })[4]!.text).toMatch(/Nobody was picked up/)
     expect(lossBeats({ ...info, lost: 0 })[4]!.sub).toMatch(/Nobody is lost/)
-    expect(lossBeats({ ...info, pickedUp: 0, lost: 0, at: [] })[4]!.text).toMatch(/alone/)
+    const alone = { ...info, pickedUp: 0, lost: 0, at: [] }
+    expect(lossBeats(alone).map((b) => b.text)).not.toContain(lossBeats(info)[2]!.text) // (Q608: alone aboard: no scattering line)
+    expect(lossBeats(alone)).toHaveLength(4); expect(lossBeats(alone)[3]!.text).toMatch(/alone/)
+    expect([lossDarkBeats(alone), lossDarkBeats(info)]).toEqual([2, LOSS_DARK_BEATS])
+    expect(lossBeats(info)[2]!.text).toMatch(/passengers/); expect(lossBeats(info)[2]!.text).not.toMatch(/crew/)
     expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toMatch(/empty/)
   })
 })

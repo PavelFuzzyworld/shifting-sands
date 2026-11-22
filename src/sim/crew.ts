@@ -1,6 +1,6 @@
 // Crews (Q274 slice 1): the little people on the vessels. For a vessel (hull kind + id + world seed) `crewOf` lists who is aboard: which character model, where (ship-local metres,
 // from the hull table's `crew`), which pose; `crewAnimation` is the pure clip a member plays at time t (deterministic from the key and the time: no random state), `crewPlacement` is
-// the member's world position and rotation (follows the vessel's heading, pitch and roll, same math as the lanterns: shipLanterns.ts shipPoint). The player's ship has its own fixed crew of three.
+// the member's world position and rotation (follows the vessel's heading, pitch and roll, same math as the lanterns: shipLanterns.ts shipPoint). The player's ship has the captain at the helm (Q608: the fixed crew were removed; `PLAYER_CREW` now gives the ships' stations: the helm, then the working spots).
 // Pure: no engine, no DOM; the view is src/render/characters.ts.
 import { HULLS, type CrewPose, type HullKind } from './hulls.ts'
 import { shipPoint, type ShipPose } from './shipLanterns.ts'
@@ -27,8 +27,6 @@ export interface CrewMember {
   /** Turn from facing the bow (rad). */
   yaw: number
   pose: CrewPose
-  /** The player's sword-bearer: holds the sword and swings it when the ship is hit. */
-  sword?: boolean
 }
 
 const hashOf = (s: string): number => {
@@ -53,16 +51,15 @@ export function crewOf(hull: HullKind, id: number | string, seed: number): CrewM
   })
 }
 
-/** The player's three: the helmsman at the starboard side of the stern castle, the sword-bearer to port of him, a deck hand at the castle's front edge (ship-medium, ship-local metres: the castle floor is 3.5 m up from bow -5.2 to -2.4 and 1.7 m each side, the mainmast stands at bow -4.0 and the stern lantern on the centre line at -5.0, so they keep to the sides; all three show from the camera behind the ship). */
+/** The medium ship's stations (Q608: the captain at index 0, the helm, is the only one aboard; 1 and 2 are working spots, unassigned until people can be assigned): the helm at the starboard side of the stern castle, a spot to port of it (the old sword-bearer's), one at the castle's front edge (ship-medium, ship-local metres: the castle floor is 3.5 m up from bow -5.2 to -2.4 and 1.7 m each side, the mainmast stands at bow -4.0 and the stern lantern on the centre line at -5.0, so they keep to the sides; all three show from the camera behind the ship). */
 export const PLAYER_CREW: readonly CrewMember[] = [
   { index: 0, model: CIVILIANS[2]!, bow: -4.7, side: 1.05, up: 3.5, yaw: 0, pose: 'drive' },
   { index: 1, model: WORKER, bow: -2.9, side: 0.4, up: 3.5, yaw: 0, pose: 'work' },
-  { index: 2, model: KNIGHT, bow: -4.7, side: -1.05, up: 3.5, yaw: 0, pose: 'idle', sword: true },
+  { index: 2, model: KNIGHT, bow: -4.7, side: -1.05, up: 3.5, yaw: 0, pose: 'idle' },
 ]
 
-/** Q497: the models of the player's crew by index: the three fixed crew, then the large ship's fourth (a deck hand). Scattered crew (src/sim/scatter.ts) and the names keep these looks on every ship. */
+/** Q497: the model at the large ship's fourth station (a working spot; Q608: unassigned, nobody stands there yet). */
 export const LARGE_CREW_MODEL = CIVILIANS[6]!
-export const CREW_MODELS: readonly string[] = [...PLAYER_CREW.map((m) => m.model), LARGE_CREW_MODEL]
 
 /** The player in the dinghy (Q374): one rower, sitting where the row boat's hull table puts its crew (the helmsman's character, so the player looks the same in either vessel). */
 export const DINGHY_CREW: readonly CrewMember[] = HULLS.row.crew.slice(0, 1).map((c, index) => ({ index, model: CIVILIANS[2]!, bow: c.bow, side: c.side, up: c.up, yaw: c.yaw ?? 0, pose: c.pose }))
@@ -80,13 +77,12 @@ const ACTIONS: Record<'work' | 'fish' | 'chat', readonly { from: number; len: nu
   chat: [{ from: 0, len: 1.35, clip: 'emote-yes' }],
 }
 
-/** The clip member `m` of vessel `id` plays at time `t` (seconds; `swinging`: the sword-bearer is mid swing): seated poses hold; the others stand idle and, on a timer that differs per member, do their action. */
-export function crewAnimation(m: CrewMember, id: number | string, t: number, swinging = false): CrewClip {
-  if (m.sword && swinging) return { name: 'attack-melee-right', loop: false }
+/** The clip member `m` of vessel `id` plays at time `t` (seconds): seated poses hold; the others stand idle and, on a timer that differs per member, do their action. (Q608: the sword-bearer's swing on an impact went with the fixed crew.) */
+export function crewAnimation(m: CrewMember, id: number | string, t: number): CrewClip {
   switch (m.pose) {
     case 'sit': return { name: 'sit', loop: true }
     case 'drive': return { name: 'drive', loop: true }
-    case 'idle': return { name: m.sword ? 'holding-right' : 'idle', loop: true }
+    case 'idle': return { name: 'idle', loop: true }
     default: return actionClip(m.pose, `anim:${id}:${m.index}`, t)
   }
 }

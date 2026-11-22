@@ -57,9 +57,8 @@ describe('crew lists', () => {
       expect(crewOf(k, 1, 1).map((m) => m.index)).toEqual(h.crew.map((_, i) => i))
     }
   })
-  it('the player\'s crew: three, one with the sword, on the ship-medium deck, with fixed characters', () => {
+  it('the medium ship\'s stations (Q608: the captain, then two working spots): three, on the ship-medium deck, with fixed characters', () => {
     expect(PLAYER_CREW.length).toBe(3)
-    expect(PLAYER_CREW.filter((m) => m.sword).length).toBe(1)
     const fp = MODEL_FOOTPRINTS['ship-medium']!.size
     for (const m of PLAYER_CREW) {
       expect(Math.abs(m.bow)).toBeLessThanOrEqual(fp[2] / 2)
@@ -113,7 +112,6 @@ describe('crew animation', () => {
   })
   it('only names clips from CREW_CLIPS, and those exist in every character glb (static, idle, sit, drive, interact-right, pick-up, emote-yes, holding-right, attack-melee-right)', () => {
     for (const m of members) for (let t = 0; t < 40; t += 0.37) expect(CREW_CLIPS).toContain(crewAnimation(m, 5, t).name)
-    expect(CREW_CLIPS).toContain(crewAnimation(PLAYER_CREW[2]!, 'player', 0, true).name)
     for (const f of CHARACTER_FILES.filter((n) => n !== SWORD && n !== SPEAR && !HELD_MODELS.includes(n))) {
       const names = glbJson(f).animations!.map((a) => a.name)
       for (const clip of CREW_CLIPS) expect(names, `${f} has ${clip}`).toContain(clip)
@@ -132,11 +130,8 @@ describe('crew animation', () => {
     expect(a).not.toBe(b)
     for (let t = 0; t < 30; t += 0.25) expect(crewAnimation(worker, 'x', t).name).not.toBe('walk') // never walks on the spot
   })
-  it('the sword-bearer holds the sword out and swings once (no loop) when hit', () => {
-    const knight = PLAYER_CREW.find((m) => m.sword)!
-    expect(crewAnimation(knight, 'player', 3)).toEqual({ name: 'holding-right', loop: true })
-    expect(crewAnimation(knight, 'player', 3, true)).toEqual({ name: 'attack-melee-right', loop: false })
-    expect(crewAnimation(PLAYER_CREW[0]!, 'player', 3, true).name).not.toBe('attack-melee-right') // only the sword-bearer
+  it('an idle member stands idle (Q608: the sword-bearer and the swing on an impact went with the fixed crew)', () => {
+    expect(crewAnimation({ ...PLAYER_CREW[2]!, pose: 'idle' }, 'player', 3)).toEqual({ name: 'idle', loop: true })
   })
   it('unit() is in [0, 1) and stable', () => {
     for (let i = 0; i < 50; i++) { const u = unit(`k${i}`); expect(u).toBeGreaterThanOrEqual(0); expect(u).toBeLessThan(1); expect(u).toBe(unit(`k${i}`)) }

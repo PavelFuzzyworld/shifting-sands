@@ -88,8 +88,9 @@ export function resolveShot(rollFn: () => number, part: Part, chance: number, am
   return { hit, crit: false, damage: part === 'sails' ? A.sailDamage : 1 }
 }
 
-/** Applies a landed shot to `target` (a miss does nothing): sets the shot's `effect` / `sail` / final `damage`. Returns 'fire' when the hull reached 0 with this shot (the ship catches fire; the caller starts the countdown). */
-export function applyShot(target: ShipStats, shot: Shot): 'fire' | undefined {
+/** Applies a landed shot to `target` (a miss does nothing): sets the shot's `effect` / `sail` / final `damage`. Returns 'fire' when the hull reached 0 with this shot (the ship catches fire; the caller starts the countdown).
+ *  `crewFloor` = the crew the ship never goes below (Q608, Pavel 2026-11-22: the player's CAPTAIN STAYS ABOARD, so 1 for the player, 0 for pirates): a crew hit at the floor knocks nobody overboard and costs the morale a lost sailor would (`crewLostMorale`) instead. */
+export function applyShot(target: ShipStats, shot: Shot, crewFloor = 0): 'fire' | undefined {
   const K = B()
   if (!shot.hit) return undefined
   if (shot.part === 'hull') {
@@ -103,6 +104,7 @@ export function applyShot(target: ShipStats, shot: Shot): 'fire' | undefined {
   } else if (shot.part === 'gun') {
     const side: keyof Guns = target.guns[shot.facing] > 0 ? shot.facing : shot.facing === 'port' ? 'starboard' : 'port'
     if (target.guns[side] > 0) { target.guns[side]--; shot.effect = 'gunSilenced' }
-  } else if (target.crew > 0) { target.crew--; target.morale = Math.max(0, target.morale - K.crewLostMorale); shot.effect = 'crewOverboard' }
+  } else if (target.crew > crewFloor) { target.crew--; target.morale = Math.max(0, target.morale - K.crewLostMorale); shot.effect = 'crewOverboard' }
+  else if (crewFloor > 0) target.morale = Math.max(0, target.morale - K.crewLostMorale) // (Q608: the captain stands firm: no one goes overboard, the morale still drops; no effect, so the line is the plain hit and the shot report says 'the captain stands firm')
   return undefined
 }

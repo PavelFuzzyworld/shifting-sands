@@ -4,11 +4,8 @@ import { sailsOfHull, speedMul } from '../src/sim/battle.ts'
 import { decodeFightState, encodeFight, newDuel, playerShip, shipOf } from '../src/sim/fight.ts'
 import { hullsAfter } from '../src/sim/fightSave.ts'
 import { bookInfoRows, type BookInfo } from '../src/sim/book.ts'
-import { CREW_MODELS } from '../src/sim/crew.ts'
 import { clampHull, hullMax, needsRepair } from '../src/sim/encounter.ts'
-import { crewAboard, scatterPeople } from '../src/sim/scatter.ts'
 import { joinedCrew, strandedSites } from '../src/sim/stranded.ts'
-import { CREW_ROLES } from '../src/content/book.ts'
 import { hullOf } from '../src/sim/collision.ts'
 import { HULLS, playerGuns, type HullKind } from '../src/sim/hulls.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
@@ -49,15 +46,15 @@ describe('the tier table (TUNING.tiers)', () => {
   it('vesselClass reads the table: tier, speed, work, seats, guns, crew and spots; the sailboat never fights', () => {
     for (const id of ['sailboat', ...SHIPS] as const) {
       const c = vesselClass(id), r = TUNING.tiers[id]
-      expect([c.tier, c.speed, c.work, c.seats, c.cargo, c.guns]).toEqual([r.tier, r.speed, r.work, r.seats, r.seats, r.gunsPerSide > 0])
+      expect([c.tier, c.speed, c.work, c.seats, c.guns]).toEqual([r.tier, r.speed, r.work, r.seats, r.gunsPerSide > 0])
+      expect(c.joinSpots.length, id).toBe(c.seats) // (Q608: a deck spot per seat)
     }
     expect(vesselClass('dinghy').tier).toBe(0)
     for (const id of SHIPS) {
       const c = vesselClass(id)
-      expect(c.crew.length, id).toBe(TUNING.tiers[id].work) // a ship starts with its whole working crew aboard
+      expect(c.crew.length, id).toBe(1) // Q608: only the captain; the other working spots are unassigned
       expect(c.joinSpots.length, id).toBe(TUNING.tiers[id].seats)
-      expect(c.hireSpots.length, id).toBe(c.crew.length - 1)
-      expect(new Set(c.crew.map((m) => m.index)).size).toBe(c.crew.length)
+      expect(c.hireSpots.length, id).toBe(TUNING.tiers[id].work - 1)
     }
     expect(vesselClass('sailboat').guns).toBe(false); expect(vesselClass('dinghy').guns).toBe(false)
     expect(SHIPS.every((v) => isShipTier(v))).toBe(true); expect(isShipTier('sailboat')).toBe(false)
@@ -65,7 +62,7 @@ describe('the tier table (TUNING.tiers)', () => {
   it('crew and seat spots lie along the ship (inside its hull length, at the deck heights of the medium ship)', () => {
     for (const id of SHIPS) {
       const half = MODEL_FOOTPRINTS[TUNING.tiers[id].model]!.size[2]! / 2, c = vesselClass(id)
-      for (const m of [...c.crew, ...c.joinSpots]) { expect(Math.abs(m.bow), id).toBeLessThan(half); expect(Math.abs(m.side)).toBeLessThan(2.4); expect(m.up).toBeGreaterThan(2) }
+      for (const m of [...c.crew, ...c.hireSpots, ...c.joinSpots]) { expect(Math.abs(m.bow), id).toBeLessThan(half); expect(Math.abs(m.side)).toBeLessThan(2.4); expect(m.up).toBeGreaterThan(2) }
     }
   })
 })
@@ -202,19 +199,13 @@ describe('review fixes (Q497 1T)', () => {
     const ids = strandedSites(1).slice(0, 2).map((x) => x.id)
     expect(joinedCrew(1, ids, undefined, 4).map((m) => m.index)).toEqual([4, 5]); expect(joinedCrew(1, ids).map((m) => m.index)).toEqual([3, 4])
   })
-  it('personnel rows name every crew member of the small (2) and large (4) ship; the models match the scatter looks', () => {
+  it('Q608: the Crew tab lists the captain (you) and the unassigned working spots (1 on the small ship, 3 on the large); the sailboat has 1, the dinghy none', () => {
     const b = (vessel: BookInfo['vessel']): BookInfo => ({ vessel, timber: 0, holdCap: 10, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 17 })
-    const rows = (v: BookInfo['vessel']) => bookInfoRows('personnel', b(v)).filter((r) => r.id.startsWith('crew:'))
-    expect(rows('shipSmall').map((r) => r.label)).toEqual(CREW_ROLES.slice(0, 2)); expect(rows('shipLarge').map((r) => r.label)).toEqual(CREW_ROLES.slice(0, 4))
-    expect(CREW_ROLES).toHaveLength(4)
-    for (const v of ['shipSmall', 'ship', 'shipLarge'] as const) for (const m of vesselClass(v).crew) expect(m.model, `${v} ${m.index}`).toBe(CREW_MODELS[m.index])
-  })
-  it('scatter only takes the crew really aboard: 2 on the small ship, 4 on the large', () => {
-    expect(crewAboard({ crewOut: [] }, 2)).toEqual([0, 1]); expect(crewAboard({ crewOut: [] }, 4)).toEqual([0, 1, 2, 3]); expect(crewAboard({ crewOut: [{ idx: 3, vi: 0 }] }, 4)).toEqual([0, 1, 2])
-    const sites = strandedSites(7), world = getWorld(7), v = world.villages[0]!.village
-    const input = (n: number) => ({ x: v.cx + 400, z: v.cz, crew: crewAboard({ crewOut: [] }, n), travellers: [] as { id: number; home: number }[], places: [0, 1, 2] })
-    for (const n of [2, 4]) for (let f = 1; f < 12; f++) { const r = scatterPeople(7, f, input(n)); for (const c of r.crewOut) expect(c.idx).toBeLessThan(n); for (const st of r.strays) expect(st).toBeDefined(); expect(r.crewOut.length + r.strays.length + r.home.length).toBeLessThanOrEqual(n) }
-    expect(sites.length).toBeGreaterThan(0)
+    const rows = (v: BookInfo['vessel']) => bookInfoRows('personnel', b(v)).filter((r) => r.id !== 'close')
+    expect(rows('shipSmall').map((r) => [r.id, r.label, r.note])).toEqual([['crew:0', 'Captain', 'you'], ['work', 'Working spots', '1 unassigned']])
+    expect(rows('shipLarge').map((r) => r.note)).toEqual(['you', '3 unassigned'])
+    expect(rows('sailboat').map((r) => r.note)).toEqual(['you', '1 unassigned'])
+    expect(rows('dinghy').map((r) => r.label)).toEqual(['Rower'])
   })
 })
 

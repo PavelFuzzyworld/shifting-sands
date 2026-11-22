@@ -48,7 +48,7 @@ export const migratedFrom = (saved: SavedVessel | undefined, worldHasSave: boole
 /** A spot where someone stands or sits on the vessel (ship-local metres like the hull table: bow +, side + = starboard, up = the feet / seat above the keel; `yaw` turns from facing the bow). */
 export interface Spot { bow: number; side: number; up: number; yaw: number; pose: CrewPose }
 
-/** What a vessel is (Q403): its numbers (from TUNING), what it carries and where people stand. `work` = working spots (the captain's and the hires': 1 / 2 / 3), `seats` = places for travellers, `cargo` = how many travellers it carries (seats; the shared hold, src/sim/hold.ts, limits them and the timber too), `guns` = it can fight (cannons, Standoffs, pirates' notice), `logo` = it has a sail to mark. */
+/** What a vessel is (Q403, Q608): its numbers (from TUNING), what it carries and where people stand. `work` = working spots (the captain's and the ones people aboard may be assigned to: 1 / 2 / 3 / 4), `seats` = places for people (everyone aboard but the captain; lost travellers past the seats ride in the hold, src/sim/hold.ts); `crew` = who stands on it from the start: the CAPTAIN only (Q608: the fixed crew were removed; the other working spots are unassigned), `guns` = it can fight (cannons, Standoffs, pirates' notice), `logo` = it has a sail to mark. */
 export interface VesselClass {
   id: Vessel
   /** The tier, 1 (sailboat) .. 4 (large ship); 0 = the dinghy. */
@@ -62,12 +62,11 @@ export interface VesselClass {
   hull?: HullKind
   work: number
   seats: number
-  cargo: number
   guns: boolean
   logo: boolean
-  /** The crew standing on it by default (the captain first). A hire fills the next working spot (Q403 phase 6). */
+  /** Who stands on it from the start: the captain (Q608). Someone assigned to a working spot stands at the next of `hireSpots` (Q403 phase 6, not built). */
   crew: readonly CrewMember[]
-  /** The working spots after the captain's (where a hire stands); the sand ship's are its other two crew. */
+  /** The working spots after the captain's (where someone assigned to work stands; unassigned while there is just the captain). */
   hireSpots: readonly Spot[]
   /** Where travellers stand or sit, in the order they come aboard. */
   joinSpots: readonly Spot[]
@@ -92,9 +91,10 @@ const largeBow = (b: number): number => Math.round((b >= 2 ? b + 1.25 : b <= -2.
 const shiftLarge = <T extends { bow: number }>(spots: readonly T[]): T[] => spots.map((s) => ({ ...s, bow: largeBow(s.bow) }))
 /** The length of each ship relative to the medium one (8.8 / 10.6 and 13.1 / 10.6 m), by which the medium's crew and seat spots are stretched. */
 const LENGTH_K: Record<'shipSmall' | 'ship' | 'shipLarge', number> = { shipSmall: lengthOf('ship-small') / lengthOf('ship-medium'), ship: 1, shipLarge: lengthOf('ship-large') / lengthOf('ship-medium') }
+/** Q608: each ship's STATIONS: the captain (index 0, the only one aboard from the start), then its working spots (`hireSpots`, unassigned until someone is assigned). */
 const SMALL_CREW: readonly CrewMember[] = [
   { ...PLAYER_CREW[0]!, bow: HULLS.pirateSmall.crew[0]!.bow, side: HULLS.pirateSmall.crew[0]!.side, up: HULLS.pirateSmall.crew[0]!.up }, // (the stern castle of the small ship: where its pirate steers)
-  { ...PLAYER_CREW[1]!, bow: -1.5, side: -0.5, up: 2.3 }, // (the deck hand, the same person as the medium ship's index 1: scatter and the names keep them)
+  { ...PLAYER_CREW[1]!, bow: -1.5, side: -0.5, up: 2.3 }, // (its working spot amidships)
 ]
 const LARGE_CREW: readonly CrewMember[] = [
   ...shiftLarge(PLAYER_CREW),
@@ -109,10 +109,10 @@ const spotOf = (m: CrewMember): Spot => ({ bow: m.bow, side: m.side, up: m.up, y
 
 /** The class of a vessel (read from TUNING at the call). */
 export function vesselClass(v: Vessel): VesselClass {
-  if (v === 'dinghy') { const D = TUNING.dinghy; return { id: v, tier: 0, speed: D.speed, accel: D.accel, turn: D.turn, sink: 0.2, cameraDistance: D.cameraDistance, hull: 'row', work: 1, seats: 0, cargo: 0, guns: false, logo: false, crew: DINGHY_CREW, hireSpots: [], joinSpots: [] } }
-  if (v === 'sailboat') { const B = TUNING.sailboat; return { id: v, tier: 1, speed: B.speed, accel: B.accel, turn: B.turn, sink: B.sink, cameraDistance: B.cameraDistance, hull: 'sailboat', work: TUNING.tiers.sailboat.work, seats: SAILBOAT_SEATS.length, cargo: SAILBOAT_SEATS.length, guns: false, logo: true, crew: [asMember(SAILBOAT_CAPTAIN, 0, CIVILIANS[2]!)], hireSpots: [SAILBOAT_HIRE], joinSpots: SAILBOAT_SEATS } }
+  if (v === 'dinghy') { const D = TUNING.dinghy; return { id: v, tier: 0, speed: D.speed, accel: D.accel, turn: D.turn, sink: 0.2, cameraDistance: D.cameraDistance, hull: 'row', work: 1, seats: 0, guns: false, logo: false, crew: DINGHY_CREW, hireSpots: [], joinSpots: [] } }
+  if (v === 'sailboat') { const B = TUNING.sailboat; return { id: v, tier: 1, speed: B.speed, accel: B.accel, turn: B.turn, sink: B.sink, cameraDistance: B.cameraDistance, hull: 'sailboat', work: TUNING.tiers.sailboat.work, seats: SAILBOAT_SEATS.length, guns: false, logo: true, crew: [asMember(SAILBOAT_CAPTAIN, 0, CIVILIANS[2]!)], hireSpots: [SAILBOAT_HIRE], joinSpots: SAILBOAT_SEATS } }
   const T = TUNING.ship, row = tierOf(v), k = LENGTH_K[v]
-  const crew = v === 'shipSmall' ? SMALL_CREW : v === 'shipLarge' ? LARGE_CREW : PLAYER_CREW
+  const crew = v === 'shipSmall' ? SMALL_CREW : v === 'shipLarge' ? LARGE_CREW : PLAYER_CREW // (the stations: the captain, then the working spots)
   const join: readonly Spot[] = v === 'shipSmall' ? SMALL_SEATS : v === 'shipLarge' ? [...shiftLarge(JOIN_SPOTS), ...LARGE_EXTRA_SEATS] : JOIN_SPOTS
-  return { id: v, tier: row.tier, speed: row.speed, accel: T.throttleAccel, turn: T.turnRate, sink: T.sink, cameraDistance: Math.round(TUNING.camera.distance * (v === 'ship' ? 1 : k) * 10) / 10, work: row.work, seats: row.seats, cargo: row.seats, guns: row.gunsPerSide > 0, logo: true, crew, hireSpots: crew.slice(1).map(spotOf), joinSpots: join }
+  return { id: v, tier: row.tier, speed: row.speed, accel: T.throttleAccel, turn: T.turnRate, sink: T.sink, cameraDistance: Math.round(TUNING.camera.distance * (v === 'ship' ? 1 : k) * 10) / 10, work: row.work, seats: row.seats, guns: row.gunsPerSide > 0, logo: true, crew: crew.slice(0, 1), hireSpots: crew.slice(1).map(spotOf), joinSpots: join }
 }

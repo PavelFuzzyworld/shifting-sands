@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -90,5 +90,6 @@ export default defineConfig({
   // load of ~70). In CI (`FUZZYWORLD_CI`, set by fw's runner) 3: the job's container has 4 CPUs and 4 GB, but the host may report more cores. vitest itself lets
   // VITEST_MAX_WORKERS=<number> override this (a number only: it parses '50%' as 50).
   // The default timeout is 4x in CI (the slow TrueNAS box; the explicit timeouts get the same factor from test/soak.ts `ciTime`, Q443).
-  test: { testTimeout: process.env.FUZZYWORLD_CI ? 120000 : 30000, maxWorkers: process.env.FUZZYWORLD_CI ? 3 : '50%' },
+  // `exclude`: vitest's defaults plus `.claude/**` (Claude's git worktrees hold whole copies of the repo: a plain `npm test` would run their tests too, and `npm run docs:upgrades` would let them write docs/upgrades.md).
+  test: { testTimeout: process.env.FUZZYWORLD_CI ? 120000 : 30000, maxWorkers: process.env.FUZZYWORLD_CI ? 3 : '50%', exclude: [...configDefaults.exclude, '.claude/**'] },
 })

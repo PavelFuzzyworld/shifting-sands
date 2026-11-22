@@ -19,13 +19,16 @@ The official description of everything coins buy in Shifting Sands. Decided with
 
 ## People aboard
 
-| Where a person rides | Who can ride there | Their skill help |
-|---|---|---|
-| Working spot | the captain and hires | full |
-| Seat | paying passengers, travellers, a hire with no working spot | half, and no cut is taken |
-| Hold | travellers, a hire with no spot or seat; one hold unit each, shared with timber and goods | none |
+Q608 (Pavel, 2026-11-22: "a ship has room for people, and room for cargo. those are separate") replaced the earlier rule (a seat gave half help, the hold none).
 
-Paying passengers must have a seat (Berths add seats); they never ride in the hold. Smuggling people in the hold is a later idea (Q408).
+| Who | Where they ride | Their skill help |
+|---|---|---|
+| The captain (you) | the helm (a working spot of its own) | full |
+| Crew: someone aboard ASSIGNED to a working spot (not built yet: Q403 phase 6) | a seat | full, and they take a cut |
+| Passenger (not built yet: Q321) | a seat | half, and no cut is taken |
+| Lost traveller (found out in the sand, or waiting at an Inn) | a free seat; only when every seat is taken, the hold (one unit each, shared with lumber and goods) | none |
+
+Crew and paying passengers must have a seat (Berths add seats); they never ride in the hold. Smuggling people in the hold is a later idea (Q408).
 
 ## Where the money comes from (planned)
 
@@ -36,7 +39,7 @@ Today the only income is: 40 for each traveller brought home (8 camps per world,
 | Trade goods (Q320): the main earner | yes | a crate costs about 20; sold blind about +2, sold where the news says it is wanted about +20 | hold |
 | Paying passengers (Q321) | yes | about 15 a passenger a hop | seats |
 | Village jobs (timber, crates) | while villages ask | 15-40 | hold |
-| Bringing travellers home (Q280) | no, about 8 a world | 40 | a seat or the hold |
+| Bringing travellers home (Q280) | no, about 8 a world | 40 | a seat, or the hold when the seats are full |
 | Pirates' loot and wrecks (Q376) | limited | 30 / 20 | guns |
 
 **Timber rule (Pavel, 2026-11-17)**: a village buys timber only when it uses it to build a dock right away (selling it is the delivery). Loading stays free. This closes the loop where free timber, loaded at one dock and sold at the next, made 30 coins a hop forever while any timber job was open. Built (Q410): the hand-over row shows "+15 coins"; there is no other timber sale.
@@ -94,6 +97,6 @@ Target: every ship and fitting bought in about **3 hours** of real play; with th
 - A traded-in ship is worth 50 % of its price.
 - Fitting levels 3 and up are sold only at shipyards of size L and larger.
 - A shipyard is open in villages of condition restored or ultimate.
-- Skill help by where a person rides: working spot 100 %, seat 50 % (no cut), hold 0 %.
+- Skill help by who a person is (Q608): assigned to a working spot 100 % (takes a cut), a passenger 50 % (no cut), a lost traveller 0 %.
 - Everything together costs 6460 coins at full prices (5910 after trading each ship in for the next); target: all of it bought in 150-210 real minutes, the whole game about 360.
 <!-- upgrades:tables:end -->

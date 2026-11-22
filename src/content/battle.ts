@@ -144,7 +144,7 @@ export const DESCRIBE_TEXT = {
   patch: 'Mends {n} hull ({from} to {to}) and puts out a fire. Then {cool} s to get ready again.',
   patchFull: 'Your hull is whole: nothing to mend.',
   hail: 'Call on them to surrender: {pct} % chance they lower their flag. Lower morale, hull and crew make it likelier. Then {cool} s to try again.',
-  yield: 'Give up the fight: the pirates take your lumber and {pct} % of your coins ({n}), then let you sail on. You keep your ship as it is, your crew and your passengers.',
+  yield: 'Give up the fight: the pirates take your lumber and {pct} % of your coins ({n}), then let you sail on. You keep your ship as it is and everyone aboard.',
   // Q585 (PLACEHOLDER): the panel's last row, and the rows of the Yield question and the outcome panel (every choice in the fight is a row you hold)
   leave: 'Leave this screen: the fight runs on while you sail. Take action again when something is ready.',
   leaveBefore: 'Leave this screen: nothing has happened yet.',
@@ -171,6 +171,7 @@ export const SHOT_TEXT = {
   themHitMany: '{lead} {h} of {n}{hard}: your {part} -{d} ({a} → {b})',
   youNoEffect: 'Hit their {part}, nothing left to damage',
   themNoEffect: 'They hit your {part}, nothing left to damage',
+  themCaptain: 'They hit your deck: the captain stands firm, morale -{m}', // Q608 (Pavel 2026-11-22): the captain stays aboard; a crew hit with only the captain left costs morale
   leadYou: 'Hit', leadYouCrit: 'Heavy hit', leadThem: 'They hit', leadThemCrit: 'They hit', hardTail: ' hard',
   sailGone: ' A sail is gone.',
   moraleLost: ', morale -{m}',

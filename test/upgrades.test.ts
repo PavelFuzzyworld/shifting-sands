@@ -76,9 +76,10 @@ describe('upgrades (Q407)', () => {
     expect(canBuyOneOff(o, 'horn', town, 999)).toBe(true)
   })
 
-  it('people: paying passengers need seats; hires without a working spot sit, then ride in the hold', () => {
+  it('people (Q608): hires and paying passengers need seats, never the hold; lost travellers take the free seats, then the hold', () => {
     const s = { work: 2, seats: 4, hold: 2 }
-    expect(placeAboard({ ...empty, hires: 2, travellers: 3 }, s)).toEqual({ working: 1, seated: 4, inHold: 0 })
+    expect(placeAboard({ ...empty, hires: 2, travellers: 3 }, s)).toEqual({ working: 1, seated: 4, inHold: 1 })
+    expect(placeAboard({ ...empty, hires: 3, passengers: 2 }, s)).toBe('noRoom') // (5 people need seats)
     expect(placeAboard({ ...empty, passengers: 4, travellers: 2 }, s)).toEqual({ working: 0, seated: 4, inHold: 2 })
     expect(placeAboard({ ...empty, passengers: 5 }, s)).toBe('noRoom')
     expect(placeAboard({ ...empty, passengers: 4, travellers: 1, timber: 2 }, s)).toBe('noRoom')

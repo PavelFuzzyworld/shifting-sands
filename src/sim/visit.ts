@@ -44,7 +44,7 @@ export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (sc
 export function shipChoices(sh: NonNullable<VillageInfo['ships']>): VisitRow[] {
   return sh.offers.filter((o) => o.block?.why !== 'current').slice(0, 3).map((o) => {
     const t = tierOf(o.id), b = o.block as Exclude<SwitchBlock, { why: 'current' }> | undefined, name = TIER_NAMES[o.id] // (the sailed ship was filtered out)
-    const note = !b ? vesselText(t.gunsPerSide > 0 ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold }) : b.why === 'hold' ? vesselText('shipsHold', { used: b.n, cap: b.cap }) : vesselText('shipsSeats', { n: b.n, cap: b.cap })
+    const note = !b ? vesselText(t.gunsPerSide > 0 ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold }) : vesselText('shipsHold', { used: b.n, cap: b.cap })
     return choice(shipRowId(o.id), `T${t.tier} ${name}`, vesselText(t.gunsPerSide > 0 ? 'shipsDescGuns' : 'shipsDesc', { name, speed: t.speed, seats: t.seats, cap: t.hold }), !b, note)
   })
 }

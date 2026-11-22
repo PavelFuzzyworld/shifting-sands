@@ -96,13 +96,15 @@ export function skillMuls(k: Skills): { speed: number; reload: number; cool: num
   return { speed: Math.max(S.floor, 1 + S.pilot * (k.pilot - 1)), reload: Math.max(S.floor, 1 - S.fighter * (k.fighter - 1)), cool: Math.max(S.floor, 1 - S.engineer * (k.engineer - 1)) }
 }
 
+/** Q608 (Pavel 2026-11-22): the player's crew never drops below the captain: a crew hit then costs morale instead (fightRules.ts applyShot). */
+export const PLAYER_CREW_FLOOR = 1
 /** The player's ship in a fight (an armed tier: shipSmall, ship or shipLarge); `hull` / `crew` = what it brings (default: whole / all). */
 export function playerShip(vessel: Vessel, o: { id?: ShipId; hull?: number; crew?: number; skills?: Skills } = {}): FightShip {
   if (!isShipTier(vessel)) throw new Error(`playerShip: ${vessel} cannot fight`)
   const P = tierOf(vessel), guns: Guns = { port: gunsOn('player', 'port', vessel), starboard: gunsOn('player', 'starboard', vessel) }
   const stats = makeStats(P.hull, B().playerMorale, guns, sailsOfHull(P.model), P.work)
   if (o.hull !== undefined) stats.hull = Math.max(1, Math.min(P.hull, Math.round(o.hull)))
-  if (o.crew !== undefined) stats.crew = Math.max(0, Math.min(P.work, Math.round(o.crew)))
+  if (o.crew !== undefined) stats.crew = Math.max(PLAYER_CREW_FLOOR, Math.min(P.work, Math.round(o.crew))) // (Q608: never below the captain)
   return blank(o.id ?? 'you:0', 'player', 'player', vessel, stats, P.reload, P.coolRate, P.speed, o.skills ?? NO_SKILLS, false)
 }
 /** A pirate ship of band `band` (a hull of role 'pirate'). */
@@ -357,7 +359,7 @@ function landShots(f: Fight, shots: Shot[], ev: FightEvent[]): void {
     const t = shipOf(f, shot.to)
     if (!t) continue
     const before = partPoints(t.stats, shot.part), morale = t.stats.morale
-    const fire = applyShot(t.stats, shot)
+    const fire = applyShot(t.stats, shot, t.who === 'player' ? PLAYER_CREW_FLOOR : 0) // (Q608: the captain stays aboard)
     ev.push({ kind: 'landed', shot, before, after: partPoints(t.stats, shot.part), moraleLost: morale - t.stats.morale })
     if (fire && t.status === 'in' && t.fire === undefined) { t.fire = B().burn; ev.push({ kind: 'fire', ship: t.id }) }
   }

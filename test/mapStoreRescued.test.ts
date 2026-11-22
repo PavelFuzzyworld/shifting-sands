@@ -39,7 +39,7 @@ describe('mapStore rescue state (Q280)', () => {
     const store = stub()
     for (const bad of ['nope', '{"v":2}', '{"v":2,"aboard":1,"home":[]}', '{"v":3,"aboard":[],"home":[]}', 'null']) { store.set(rescueKeyV2(1), bad); expect(loadRescue(1, 8), bad).toEqual({ aboard: [], home: [] }) }
     store.set(rescueKeyV2(1), JSON.stringify({ v: 2, aboard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], home: [1, 10, 12, 12, -1, 1.5] }))
-    expect(loadRescue(1, 11)).toEqual({ aboard: [0, 1, 2, 3, 4, 5, 6, 7], home: [10] })
+    expect(loadRescue(1, 11)).toEqual({ aboard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], home: [10] }) // (Q608: bounded by the world's travellers (11), not the deck spots; 1 is aboard so not home too)
   })
   it('missing or throwing storage gives empty lists / false', () => {
     expect(loadRescue(1, 8)).toEqual({ aboard: [], home: [] })

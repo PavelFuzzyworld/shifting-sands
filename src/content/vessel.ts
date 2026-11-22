@@ -1,13 +1,17 @@
 // PLACEHOLDER TEXT (Q304): the player's vessel (Q374 / Q403): the sailboat every game sails (the mayor gives it in the intro, src/content/talk.ts) and the dinghy's one note. Pavel rewrites ALL of this before launch; keep the ids, change the words.
-export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'holdFull' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome'
-  | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsSeats' | 'shipsDesc' | 'shipsDescGuns' | 'letGo' | 'letGoMany'
+export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'noRoomLumber' | 'noRoomFull' | 'rescued' | 'rescuedHold' | 'allAboard' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome'
+  | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsDesc' | 'shipsDescGuns' | 'letGo' | 'letGoMany'
 
 export const VESSEL_TEXT: Record<VesselTextId, string> = {
   tooSmallBoard: 'Your dinghy is too small to take anyone aboard',
-  // Q403: travellers ride in the cargo and step off at the next dock that is not their home; the village menu's row takes them aboard again
+  // Q403: travellers step off at the next dock that is not their home; the village menu's row takes them aboard again. Q608: they take a free seat first, the hold only when every seat is taken
   pickUp: 'Take travellers aboard ({n})',
   noRoom: 'no room aboard',
-  holdFull: 'Hold full: toss lumber in the Logbook',
+  noRoomLumber: 'No free seat, and lumber fills the hold: toss lumber in the Logbook', // Q607 / Q608: a traveller in reach and no room aboard: the real reason
+  noRoomFull: 'No room aboard: every seat and the hold are taken',
+  rescued: 'Traveller rescued: {n} aboard', // Q608 (was hard-coded in main.ts, 'crew of n')
+  rescuedHold: 'Traveller rescued: riding in the hold', // Q608: no seat was free
+  allAboard: 'Every stranded traveller is aboard',
   tookAboard: '{name} is aboard again',
   tookAboardMany: '{n} travellers are aboard again',
   ownWayHome: '{name} made it home to {village}', // Q550: a traveller finished their own way home on the traders
@@ -21,7 +25,6 @@ export const VESSEL_TEXT: Record<VesselTextId, string> = {
   shipsNote: '{speed} m/s, hold {cap}',
   shipsNoteGuns: '{speed} m/s, hold {cap}, guns',
   shipsHold: 'Hold too full: {used} / {cap}',
-  shipsSeats: 'Too many travellers: {n} / {cap} seats',
   // Q584: the description box of a Ships row (the hold list)
   shipsDesc: 'Swap your ship for the {name}: {seats} seats. Free today.',
   shipsDescGuns: 'Swap your ship for the {name}: {seats} seats, cannons. Free today.',

@@ -1,6 +1,6 @@
 // Q505 "Limited time only, 100% off" (Pavel, 2026-11-20): every dock offers every ship tier (T1 sailboat .. T4 large sand ship) for FREE, and the player may switch up or down at any dock.
 // The Harbour master's Ships screen (src/sim/visit.ts, the village menu's list in src/sim/villageMenu.ts) lists the tiers a dock offers; a ship too small for what is aboard is greyed out WITH the
-// reason ("Hold too full: 11 / 8", "Too many travellers: 6 / 4 seats"). Hired hands without a working spot on the new ship are let go (they head home to their own village). The new ship arrives
+// reason ("Hold too full: 11 / 8"; Q608: people sit in the seats and only lost travellers past the seats take hold units, so the hold is the one reason). Hired hands without a working spot on the new ship are let go (they head home to their own village). The new ship arrives
 // fully repaired and carries the sail logo over (the game, src/main.ts `switchShip`). Q506 (later) ends the deal: each dock's LIST of tiers then follows the village's size and its shipyard.
 // Pure: no engine, no DOM. The words are in src/content/vessel.ts.
 import { holdCap, holdUsed, type HoldContents } from './hold.ts'
@@ -12,16 +12,14 @@ export const TIER_ORDER: readonly TierVessel[] = ['sailboat', 'shipSmall', 'ship
 export const dockTiers = (): readonly TierVessel[] => TIER_ORDER
 
 /** Why a ship cannot be taken now: it is the one sailed, or what is aboard does not fit (`n` aboard, `cap` its room). */
-export type SwitchBlock = { why: 'current' } | { why: 'hold'; n: number; cap: number } | { why: 'seats'; n: number; cap: number }
+export type SwitchBlock = { why: 'current' } | { why: 'hold'; n: number; cap: number }
 /** One row of the Ships screen: the tier, and the block (undefined = it can be taken). */
 export interface ShipOffer { id: TierVessel; block?: SwitchBlock }
 
-/** Can the player take `to` while sailing `from` with `aboard` in the hold? Travellers need seats first (the clearer reason), then the hold must take everything. */
+/** Can the player take `to` while sailing `from` with `aboard`? Q608: the travellers take `to`'s seats first; the hold of `to` must take the lumber and the travellers past its seats. */
 export function switchBlock(from: TierVessel | 'dinghy', to: TierVessel, aboard: HoldContents): SwitchBlock | undefined {
   if (from === to) return { why: 'current' }
-  const seats = vesselClass(to).cargo
-  if (aboard.travellers > seats) return { why: 'seats', n: aboard.travellers, cap: seats }
-  const used = holdUsed(aboard), cap = holdCap(to)
+  const used = holdUsed(aboard, to), cap = holdCap(to)
   if (used > cap) return { why: 'hold', n: used, cap }
   return undefined
 }

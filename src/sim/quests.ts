@@ -29,13 +29,13 @@ export interface QuestWorld {
   rescue: readonly ({ lost: number; home: number; aboard: number } | undefined)[]
   /** Camps the player has seen whose traveller is not aboard or home yet, with their home village. */
   camps: readonly { x: number; z: number; home: number }[]
-  /** Q395, people scattered by a lost fight: `missing` crew stranded in the desert and the camps of them the player has seen; those waiting at a village (`key` = 'c0' for crew 0, 't12' for traveller 12) to be picked up by docking there. */
-  scattered?: { missing: number; camps: readonly { x: number; z: number }[]; waiting: readonly { key: string; name: string; vi: number }[] }
+  /** Q395, travellers a lost fight scattered or who stepped off: those waiting at a village (`key` = 't12' for traveller 12) to be picked up by docking there. (Q608: the fixed crew, who could be missing in the desert too, were removed.) */
+  scattered?: { waiting: readonly { key: string; name: string; vi: number }[] }
   ship: { x: number; z: number }
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewFind' | 'crewPick'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
@@ -62,13 +62,9 @@ export function allQuests(q: QuestWorld): QuestRow[] {
       : { id: `timber:${vi}`, kind: 'timberCut', label: questText('timberCut', { village: v.name }), note: questText('timberNoForest'), enabled: false })
   }
   const sc = q.scattered
-  if (sc && sc.missing > 0) { // Q395: the crew stranded in the desert
-    const camp = [...sc.camps].sort((a, b) => dist(a, q.ship) - dist(b, q.ship))[0], label = questText('crewFind'), count = questText('crewFindNote', { n: sc.missing })
-    out.push(camp ? { id: 'crew:find', kind: 'crewFind', label, note: count, enabled: true, target: { x: camp.x, z: camp.z } } : { id: 'crew:find', kind: 'crewFind', label, note: questText('crewFindUnseen'), enabled: false })
-  }
   for (const w of sc?.waiting ?? []) { // those waiting at a village: dock there
     const v = q.villages[w.vi]
-    if (v) out.push({ id: `crew:pick:${w.key}`, kind: 'crewPick', label: questText('crewPick', { name: w.name, village: v.name }), note: questText(w.key.startsWith('t') ? 'travellerPickNote' : 'crewPickNote'), enabled: true, target: { x: v.x, z: v.z }, village: v.name })
+    if (v) out.push({ id: `crew:pick:${w.key}`, kind: 'crewPick', label: questText('crewPick', { name: w.name, village: v.name }), note: questText('travellerPickNote'), enabled: true, target: { x: v.x, z: v.z }, village: v.name })
   }
   q.villages.forEach((v, vi) => {
     const r = q.rescue[vi]
@@ -92,7 +88,7 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
-  const crew = all.filter((r) => r.kind === 'crewFind' || r.kind === 'crewPick')
+  const crew = all.filter((r) => r.kind === 'crewPick')
   const listed = [...timber, ...crew, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
@@ -111,6 +107,8 @@ export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?:
 export const questKey = (r: Pick<QuestRow, 'id' | 'kind'>): string => `${r.id}|${r.kind ?? ''}`
 /** Q353: is the quest step `key` still open (some current quest has that key)? A waypoint set for a step that is done clears itself. */
 export const questStepOpen = (q: QuestWorld, key: string): boolean => allQuests(q).some((r) => questKey(r) === key)
+/** Q608: a saved waypoint's quest key from the removed fixed crew ('Find your crew', 'Pick up <crew member>' = 'crew:pick:c<n>'): the game drops such a waypoint silently on load (no 'quest done' toast). */
+export const removedQuestKey = (key: string | undefined): boolean => !!key && (key.startsWith('crew:find') || key.startsWith('crew:pick:c'))
 
 /** Q353 (Pavel, 2026-11-16: "after timber is loaded, the quest waypoint should move on to the village that needs it"): the step a done step's waypoint moves on to.
  *  Only the timber job does this: 'Cut timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard). Any other done step: undefined (the waypoint clears). */

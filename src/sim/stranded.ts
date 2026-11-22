@@ -1,6 +1,6 @@
 // Stranded travellers (Q274 slice 3): a few people waiting at small camps in the open desert. Where they are comes from the seed alone (never the clock): sequential candidates from the
 // 'stranded' stream, kept when they are open ground (routes.ts isOpen), clear of villages, the home dock, each other and the trade lanes, and nearly flat. The player stops close and takes one
-// aboard; they walk to the hull and then stand on the deck as part of the player's crew (`joinedCrew`). Rescued site ids are saved per seed (src/mapStore.ts). Pure: no engine, no DOM,
+// aboard; they walk to the hull and then sit or stand in a seat on the deck (`joinedCrew`; Q608: past the seats they ride in the hold, src/sim/hold.ts). Rescued site ids are saved per seed (src/mapStore.ts). Pure: no engine, no DOM,
 // and it must not import props.ts (props.ts imports this for the camps' props and clearings).
 import { CIVILIANS, unit, type CrewClip, type CrewMember } from './crew.ts'
 import type { CrewPose } from './hulls.ts'
@@ -10,7 +10,6 @@ import type { ShipPose } from './traffic.ts'
 import { heightAt } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
-import { isCrewSite } from './scatter.ts'
 
 export interface CampProp { model: string; x: number; z: number; yaw: number; scale: number }
 /** `home` (Q280): the village (index >= 1, never the player's home 0) the traveller belongs to and must be taken back to. */
@@ -120,7 +119,7 @@ export type BoardEvent = { type: 'started'; id: number } | { type: 'finished'; i
 const CANCEL_SPEED = 1.5
 const CANCEL_RANGE = 1.6
 
-/** One tick of the boarding. No boarding: the nearest boardable site is offered (`hint`) and `interact` starts it only when its state is 'ok' and the deck has room (rescued.length < JOIN_SPOTS.length). Boarding: `t` grows by dt; if the ship goes too fast or too far from the site it is CANCELLED (the traveller goes back to the camp); at boardSeconds it FINISHES (the caller appends the id; a site already rescued finishes nothing). Pure: returns the new state, the hint and the events. */
+/** One tick of the boarding. No boarding: the nearest boardable site is offered (`hint`) and `interact` starts it only when its state is 'ok' and there is room aboard (rescued.length < `room`: Q608, the free seats and what fits in the hold, src/sim/hold.ts roomFor). Boarding: `t` grows by dt; if the ship goes too fast or too far from the site it is CANCELLED (the traveller goes back to the camp); at boardSeconds it FINISHES (the caller appends the id; a site already rescued finishes nothing). Pure: returns the new state, the hint and the events. */
 export function stepBoarding(
   state: BoardingState | undefined, interact: boolean, ship: { x: number; z: number; vx: number; vz: number }, dt: number,
   rescued: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'x' | 'z'>[], room: number = JOIN_SPOTS.length,
@@ -135,9 +134,9 @@ export function stepBoarding(
     return { state: { id: state.id, t }, hint: undefined, events: [] }
   }
   const set = new Set(rescued), full = rescued.length >= room
-  // Q474: a full hold stops TRAVELLERS only (`full: true` when one stands in reach: the HUD says why); a crew member coming back from their camp takes no hold space and is still offered.
-  const near = nearestBoardable(full ? sites.filter((s) => isCrewSite(s.id)) : sites, set, ship)
-  if (full && !near) return { state: undefined, hint: undefined, events: [], ...(nearestBoardable(sites, set, ship) ? { full: true } : {}) }
+  // Q608: no free seat and no hold unit left: nobody is offered (`full: true` when a traveller stands in reach: the HUD says why).
+  if (full) return { state: undefined, hint: undefined, events: [], ...(nearestBoardable(sites, set, ship) ? { full: true } : {}) }
+  const near = nearestBoardable(sites, set, ship)
   if (near?.state === 'ok' && interact) return { state: { id: near.site.id, t: 0 }, hint: undefined, events: [{ type: 'started', id: near.site.id }] }
   return { state: undefined, hint: near?.state, events: [] }
 }
@@ -179,7 +178,7 @@ export const JOIN_SPOTS: readonly { bow: number; side: number; up: number; yaw: 
   { bow: -3.3, side: -1.3, up: 3.5, yaw: 0, pose: 'idle' },
 ]
 
-/** The rescued travellers as crew members: the k-th rescued takes JOIN_SPOTS[k] with the look of their site, at crew index `base` + k (the player's own crew are 0..base-1: three, or four on the large ship). */
+/** The rescued travellers as figures on the deck: the k-th rescued takes seat spot k with the look of their site, at crew index `base` + k (the vessel's stations are 0..base-1: the captain and the working spots). Q608: travellers past the seats ride in the hold and are not drawn. */
 export function joinedCrew(seed: number, rescued: readonly number[], spots: readonly { bow: number; side: number; up: number; yaw: number; pose: CrewPose }[] = JOIN_SPOTS, base = 3): CrewMember[] {
   const sites = strandedSites(seed), out: CrewMember[] = []
   rescued.slice(0, spots.length).forEach((id, k) => {
@@ -203,7 +202,7 @@ export const rescuedKey = (seed: number): string => `shifting-sands:rescued:v1:s
 export const rescueKeyV2 = (seed: number): string => `shifting-sands:rescued:v2:seed${seed}`
 export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home, at: r.aboard.map((_, k) => r.at?.[k] ?? -1) })
 
-/** Reads a saved rescue state: v2 {aboard, home}, or v1 {rescued} (the old save: everyone was aboard, so they all are). Ids are integers in [0, count) with no repeats across both lists, at most JOIN_SPOTS.length aboard; anything missing or malformed gives empty lists. */
+/** Reads a saved rescue state: v2 {aboard, home}, or v1 {rescued} (the old save: everyone was aboard, so they all are). Ids are integers in [0, count) with no repeats across both lists (Q608: so never more aboard than the world's travellers; seats and the hold limit new boardings, not the save); anything missing or malformed gives empty lists. */
 export function decodeRescue(text: string | null, count: number): RescueState {
   if (!text) return emptyRescue()
   try {
@@ -216,7 +215,7 @@ export function decodeRescue(text: string | null, count: number): RescueState {
     const seen = new Set<number>(), aboard: number[] = [], home: number[] = [], at: number[] = []
     const ok = (id: unknown): id is number => Number.isInteger(id) && (id as number) >= 0 && (id as number) < count && !seen.has(id as number)
     const atIn = Array.isArray(o.at) ? (o.at as unknown[]) : []
-    ;(aboardIn as unknown[]).forEach((id, k) => { if (ok(id) && aboard.length < JOIN_SPOTS.length) { seen.add(id); aboard.push(id); const a = atIn[k]; at.push(Number.isInteger(a) && (a as number) >= -1 && (a as number) < 1000 ? (a as number) : -1) } })
+    ;(aboardIn as unknown[]).forEach((id, k) => { if (ok(id)) { seen.add(id); aboard.push(id); const a = atIn[k]; at.push(Number.isInteger(a) && (a as number) >= -1 && (a as number) < 1000 ? (a as number) : -1) } })
     for (const id of homeIn as unknown[]) if (ok(id)) { seen.add(id); home.push(id) }
     return at.some((a) => a !== -1) ? { aboard, home, at } : { aboard, home } // (`at` only when somebody boarded at a village: an older save, or only camp boardings, has none)
   } catch {

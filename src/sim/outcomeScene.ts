@@ -101,18 +101,22 @@ export function winBeats(kind: SceneKind, n = 0, mend?: { a: number; b: number; 
 /** What the loss's summary line says: `at` = the names of the villages people wait at (the first two are named), `pickedUp` / `lost` as in scatter.ts. */
 export interface LossInfo { hadTimber: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
 
-/** The beats of a loss: three over the black (overrun, the timber, scattered), then at the village (the wake, where everyone is). The first three are `dark`. */
+/** The beats of a loss: over the black the overrun, the timber and (Q608: only with travellers aboard) the scattering, then at the village (the wake, where everyone is). The beats over the black are `dark` (`lossDarkBeats`). */
 export function lossBeats(i: LossInfo): OutBeat[] {
   const villages = i.at.length > 2 ? `${i.at[0]}, ${i.at[1]} and elsewhere` : i.at.join(' and ')
-  const summary: OutBeat = i.pickedUp + i.lost === 0
+  const summary: OutBeat = alone(i)
     ? { text: outcomeText('nobodyAboard') }
     : { text: i.pickedUp ? outcomeText('foundSome', { n: i.pickedUp, villages }) : outcomeText('foundNone'), sub: i.lost ? outcomeText('lostSome', { m: i.lost }) : outcomeText('lostNone') }
   return [
     { text: outcomeText('lostOverrun') },
     { text: outcomeText(i.hadTimber ? 'lostTimber' : 'lostNoTimber') },
-    { text: outcomeText('lostScattered') },
+    ...(alone(i) ? [] : [{ text: outcomeText('lostScattered') }]),
     { text: outcomeText('wake', { village: i.village }), sub: outcomeText('wakeSub') },
     summary,
   ]
 }
+/** The dark beats of a loss with travellers aboard (overrun, the timber, scattered). */
 export const LOSS_DARK_BEATS = 3
+const alone = (i: Pick<LossInfo, 'pickedUp' | 'lost'>): boolean => i.pickedUp + i.lost === 0
+/** Q608: how many beats of `lossBeats(i)` are over the black: 2 when the captain was alone aboard (nobody to scatter), else 3. */
+export const lossDarkBeats = (i: Pick<LossInfo, 'pickedUp' | 'lost'>): number => (alone(i) ? LOSS_DARK_BEATS - 1 : LOSS_DARK_BEATS)
