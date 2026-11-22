@@ -120,14 +120,13 @@ import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth,
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
-import { MENU_TABS, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
+import { MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout, titleRows, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
 import { CHANNEL_TEXT, TITLE_TEXT } from './content/menu.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
-import { createPerfPanel, type PerfPanel } from './ui/perfPanel.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
 import { channelUrl, otherChannel } from './sim/channel.ts'
 import { ABOUT_TEXT, DIARY_URL, SOURCE_URL, TRACKS, fillAbout } from './content/about.ts'
@@ -243,8 +242,8 @@ import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown
 import { installTouchDom, type TouchDom } from './input/touchDom.ts'
 import { drawTouchOverlay } from './ui/touchOverlay.ts'
 import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
-import { installClaudeShot, requestClaudeShot } from './dev/claudeDev.ts'
-import { consumeSendPress, padSend } from './dev/claudeShot.ts' // (Q609, local runs: F8, or a pad's L2 + R2 squeezed then Share: the picture + the state to screenshots/inbox/)
+import { claudeShotWanted, installClaudeShot, requestClaudeShot } from './dev/claudeDev.ts'
+import { consumeSendPress, padSend } from './dev/claudeShot.ts' // (Q609 / Q614, local runs: F8, or a pad's L1 + Share: the picture + the state to screenshots/inbox/)
 import { updateReady } from './dev/updateNotice.ts' // (dev server only: a "New version ready" banner instead of automatic reloads; Q495: the pause menu's Reload row only while it is true)
 
 /** ?pad=playstation|xbox|nintendo shows that family's controller picture (for checking the layouts without that pad). */
@@ -3393,7 +3392,7 @@ async function gameInit(): Promise<void> {
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawStormWall(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawStormWall(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias
@@ -3403,7 +3402,7 @@ async function gameInit(): Promise<void> {
   installProbeEnd(perfFrame) // frame end mark: after the post pass plugin
   if (DEBUG_OK) installClaudeShot({ // Q609 (local runs): the end-of-frame picture taker, made last so it sees the post pass and the HUD
     game: () => ({ seed: SEED, scene: SCENE?.name, vessel: playerVessel, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dayTime, mode: claudeMode,
-      screens: { title: titleUp, paused: pause.paused, map: pause.map, logbook: questsOpen, fight: !!fight, show: !!fight?.show, aim: !!fight?.aim, menu: anyMenu(), talk: talkUp(), dock: dock.phase, train: trainDock.phase } }),
+      screens: { title: titleUp, paused: pause.paused, map: pause.map, logbook: questsOpen, fight: !!fight, show: !!fight?.show, aim: !!fight?.aim, menu: anyMenu(), talk: talkUp(), dock: dock.phase, train: trainDock.phase, pauseTab: pause.paused ? MENU_TABS[menu.tab] ?? '' : '', bookTab: questsOpen ? BOOK_TABS[bookTab] ?? '' : '' }, debug: debugLines() }),
     say: (t) => notify(t, 3),
   })
 
@@ -3492,8 +3491,8 @@ async function gameInit(): Promise<void> {
     loadMarks: () => loadingMarks(),
     /** For tests and screenshot tools (jump watch): the log of teleports seen (id, from, to, dist, inView) and the counts. */
     jumps: () => ({ log: [...jumpWatch.log()], ...jumpWatch.counts() }),
-    /** For screenshots (Q294): open the performance report panel / set the monitor's level and mode (as the Quality row does). */
-    openReport,
+    /** For checks (Q294 / Q615): send the performance report to Claude (local runs) / set the monitor's level and mode (as the Quality row does). */
+    sendReport,
     setQualityLevel: (n: number) => { if (perf) { perf.level = n; applyQualityCaps() } },
     setQuality: (m: QualityMode) => setSettings({ ...settings, quality: m }),
     perfLevel: () => perf?.level,
@@ -3925,14 +3924,14 @@ function applyQualityCaps(): boolean {
 /** Writes the monitor's memory (the level AUTO is at, never a fixed mode's preset; the barred levels; the history). Also on a timer and when the page is hidden, so a reload keeps the backoff. */
 const savePerfNow = (): void => { if (perf) { const sn = snapshot(perf); savePerfSave({ level: perf.mode === 'auto' ? sn.level : perfAutoLevel, failed: sn.failed, history: sn.history }) } }
 window.addEventListener('pagehide', savePerfNow)
-/** A report is ready (once per session, from the monitor): the pause menu offers 'Send performance report'; a toast says so once. debug mode or ?perfreport offers it at any time (testing). */
+/** A report is ready (once per session, from the monitor): in a LOCAL run the pause menu offers 'Send performance report' (Q615: it goes to Claude) and a toast says so once; debug mode or ?perfreport offers it at any time. The published game offers neither (Pavel 2026-11-22: "keep it local for now"; a player-facing version is Q616). */
 let reportReady = false
 let debugSeen = false // debug mode (L1 / `) was held at some point this session: the report row stays available then (a latch, so the menu rows do not change while L1 is held)
-const reportAvail = (): boolean => reportReady || debugSeen || PARAMS.has('perfreport')
+const reportAvail = (): boolean => reportOffered(DEBUG_OK, reportReady, debugSeen, PARAMS.has('perfreport'))
 /** The monitor moved the level: copy the caps, apply the ones that need an action, tell the player, remember it. */
 function onPerfEvent(ev: PerfEvent): void {
   if (!perf) return
-  if (ev.kind === 'reportReady') { reportReady = true; notify('Performance report ready: see the pause menu', 4); return }
+  if (ev.kind === 'reportReady') { reportReady = true; if (DEBUG_OK) notify('Performance report ready: see the pause menu', 4); return } // (Q615: local runs only)
   if (applyQualityCaps() && import.meta.env.DEV) { notify(qualityToast(ev), 3) } // (a step that changes nothing visible says nothing; Pavel 2026-11-18: the quality toasts and the HUD label only in local runs)
   if (perf.mode === 'auto') { perfAutoLevel = perf.level; savePerfNow() }
 }
@@ -3951,7 +3950,7 @@ const perfCtx: FrameCtx = { key: '', chunks: 0, propTiles: 0, chars: 0, lights: 
 const perfSample: FrameSample = { t: 0, dt: 0, cpu: 0, phases: probe.phases, ctx: perfCtx, measured: false }
 let perfFrames = 0
 let perfSkip = true // the first frame after a start or a tab switch is not fed (its dt spans the gap)
-let perfDebug = '' // the debug overlay's quality line, rebuilt twice a second while the debug text is on
+let perfDebug = '' // the quality line of a "send to Claude" drop's `debug` (Q614; local runs, rebuilt twice a second)
 /** The place key for the per-place percentiles: the scene, or biome / day or night (/ village near one). Rebuilt twice a second. */
 const perfKey = (): string => SCENE ? SCENE.name : `${dominantBiome(SEED, sim.x, sim.z)}/${daylight.night > 0.5 ? 'night' : 'day'}${aliveVillages.size ? '/village' : ''}`
 function perfFrame(): void {
@@ -3968,7 +3967,7 @@ function perfFrame(): void {
   perfCtx.torches = torchesOn(); perfCtx.particles = shipFx?.particleCount() ?? 0; perfCtx.ships = fleetItems.length; perfCtx.draws = probe.draws
   const ev = feed(perf, f)
   if (ev) onPerfEvent(ev)
-  if ((perfFrames & 31) === 2 && (showDebug || showControlsDebug)) {
+  if ((perfFrames & 31) === 2 && DEBUG_OK) { // (local runs: the line goes into a "send to Claude" drop's `debug`, Q614)
     const w = windowStats(perf), c = likelyCause(perf)
     perfDebug = `quality ${perf.level}/${LADDER.length} (${perf.mode}${perf.frozen ? ', frozen' : ''})   p95 ${w.p95.toFixed(1)} ms of ${perf.budget.toFixed(1)}   cpu p95 ${w.cpuP95.toFixed(1)}   gpu ${hasGpuTimer() ? probe.gpu.toFixed(1) : 'n/a'}   draws ${probe.draws}   cause ${c ? `${c.text} [${c.confidence}]` : '-'}`
   }
@@ -3976,14 +3975,11 @@ function perfFrame(): void {
 
 /** What the pad and keys are doing, as the logical controls of src/input/controlMode.ts (the physical-to-logical table lives here, the rules there). */
 const held = new Set<Ctl>(), pressed = new Set<Ctl>()
-/** The performance report panel (src/ui/perfPanel.ts), built on first use. */
-let perfPanel: PerfPanel | undefined
 const currentPadFamily = (): ReturnType<typeof padFamilyOf> | null => (FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null)
-/** Pause menu row 'Send performance report': shows the whole report text in the panel; the player decides what happens to it (nothing is sent by the game). */
-function openReport(): void {
-  if (!perf) return
-  perfPanel ??= createPerfPanel()
-  perfPanel.open(formatReport(snapshot(perf), deviceInfo(touchWidgets())), currentPadFamily(), touchWidgets())
+/** Q615 (local runs): the pause menu row 'Send performance report' sends a "send to Claude" drop (the paused game's picture, the state, the debug lines) with the WHOLE report text as `perfReport`; no panel (the DOM panel and its email link are gone). */
+function sendReport(): void {
+  if (!DEBUG_OK || !perf) return
+  requestClaudeShot(false, { perfReport: formatReport(snapshot(perf), deviceInfo(touchWidgets())) })
 }
 /** The About tab's Source code row (Cross / Enter / click / tap): opens the link in a new tab. A pad press is no user gesture, so the browser may block it: then a toast says to click it. */
 let sourceGestureT = -1e9 // when a touch tap last opened the link inside its own gesture (the same tap reaches the menu a frame later and must not open it twice)
@@ -4047,9 +4043,19 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { title: titleUp, mapOpen: pause.map, report: perfPanel?.isOpen() ?? false, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), held, pressed, throttle: m.throttle, brake: m.brake }
+  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let claudeMode = 'play' // Q609: the last tick's control mode (for a "send to Claude" drop's state)
+/** Q614 (local runs): the pause menu's and the Logbook's tab when L1 was last pressed. L1 + Share sends a picture, but that L1 press already moved to the previous tab
+ *  (L1 = 'previous tab' there), so the send puts the tab back first (silently: no second click), and the picture shows the tab Pavel was on. */
+let l1TabAt: { menu: number; sel: number; book: number; bookSel: number } | undefined
+function undoL1Tab(): void {
+  const t = l1TabAt
+  l1TabAt = undefined
+  if (!t) return
+  if (pause.paused && menu.tab !== t.menu) { menu.tab = t.menu; menu.sel = t.sel; menu.confirming = false }
+  if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined; questSel = t.bookSel; if (q && questSel >= questMenuRows(q).length) questSel = firstRowOf(questMenuRows(q)) }
+}
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let musicHoldT = 0, musicHoldFired = false // D-pad right: how long held, and whether the hold already turned the music off
 let l1Raw = false, l1T = 0, l1Used = false, padOverlay = false // L1: held now (raw), how long, another button pressed during it, the tap-toggled controller overlay
@@ -4072,10 +4078,11 @@ function gameUpdateBody(): void {
   if (padsActive(navigator.getGamepads?.() ?? [])) noteActive(afk, performance.now() / 1000)
   if (!SCENE && !titleUp && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
   const frame = readControls()
-  if (DEBUG_OK) { // Q609 (local runs): "send to Claude": F8 (then a note box), or a pad: both triggers squeezed + Share / View / Minus pressed (that Share press then does nothing else: no map, no debug info)
+  if (DEBUG_OK) { // Q609 / Q614 (local runs): "send to Claude": F8 (then a note box), or a pad: L1 held + Share / View / Minus pressed (that Share press then does nothing else: no map)
     const gp = navigator.getGamepads?.()[gamepadPrimary]
+    if (gp && gamepadWasPressed(PAD_BUTTON.l1)) l1TabAt = { menu: menu.tab, sel: menu.sel, book: bookTab, bookSel: questSel } // (the tabs before this L1 press: in the pause menu and the Logbook L1 is 'previous tab')
     if (keyWasPressed('F8')) requestClaudeShot(true)
-    else if (gp && padSend(gp.buttons[PAD_BUTTON.l2]?.value ?? 0, gp.buttons[PAD_BUTTON.r2]?.value ?? 0, gamepadWasPressed(PAD_BUTTON.share))) { requestClaudeShot(false); consumeSendPress(pressed as Set<string>) } // (`pressed` is the set this tick's frame reads)
+    else if (gp && padSend(!!gp.buttons[PAD_BUTTON.l1]?.pressed, gamepadWasPressed(PAD_BUTTON.share))) { requestClaudeShot(false); consumeSendPress(pressed as Set<string>); l1Used = true; undoL1Tab() } // (l1Used: this L1 press is not a tap, so the controller overlay does not toggle) // (`pressed` is the set this tick's frame reads)
   }
   const act = decide(frame)
   claudeMode = act.mode
@@ -4095,12 +4102,7 @@ function gameUpdateBody(): void {
   if (act.debugStorm) { stormKeyT += 1 / 60; if (!stormKeyFired && stormKeyT >= TUNING.storms.debugHold) { stormKeyFired = true; if (stormsOn) { spawnStormOnTop(storms, sim.x, sim.z, windNow()); notify(stormText('debugHere'), 2) } else notify(stormText('debugOff'), 2) } } // Q439: L1 + L3 / ` + G held 1 s: a storm on top of you
   else { if (stormKeyT > 0 && !stormKeyFired) { if (stormsOn) { spawnStormComing(storms, sim, windNow()); notify(stormText('debugComing'), 2) } else notify(stormText('debugOff'), 2) } stormKeyT = 0; stormKeyFired = false } // a press: one coming
   if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; notify(dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`, 2) } // D-pad down / H in debug mode (Q235)
-  if (perfPanel?.isOpen()) { // the report panel (Cross = email link, Square = copy, Circle = close; its keys and buttons act on it directly)
-    if (act.report.email) perfPanel.email(true)
-    if (act.report.copy) perfPanel.copy(true)
-    if (act.report.close || perfPanel.takeClose()) perfPanel.hide()
-  }
-  // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`), info (Share / I).
+  // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false, localDust(), camDistNow())
@@ -4119,7 +4121,6 @@ function gameUpdateBody(): void {
   if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.text.startsWith(ARRIVED))) msgs = { ...msgs, list: msgs.list.filter((m) => !m.text.startsWith(ARRIVED)) } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)
   msgs = trimMessages(stepMessages(msgs, 1 / 60))
   if (act.toggleFreeze) { notify(freezeToast(toggleFreeze(freeze)), 2) } // Cross / B in debug mode
-  if (act.toggleInfo) showDebug = !showDebug // Share + L1; temporary, see decisions.md
   const changeMusic = (): void => { const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined, allOff = Object.keys(TRACKS).every((k) => settings.musicOff.includes(k)); notify(t ? `Music: ${t.title} (${t.composer})` : settings.musicOn && allOff ? 'Every piece is switched off (pause menu: Sound)' : settings.musicOn ? 'Music starts with the first click, tap or key' : 'Music is off (pause menu: Music)', 3) }
   // D-pad right (Pavel, 2026-11-18): a short press = the next piece (or, with the music off, music ON again); HELD TUNING.audio.musicHold s = music OFF. Acts on release / when the hold completes.
   if (act.musicHeld) { musicHoldT += 1 / 60; if (!musicHoldFired && musicHoldT >= TUNING.audio.musicHold) { musicHoldFired = true; if (settings.musicOn) { setSettings({ ...settings, musicOn: false }); notify('Music off (press D-pad right to turn it back on)', 2.5) } } }
@@ -4160,7 +4161,7 @@ function gameUpdateBody(): void {
     if (!touchWidgets()) menu.scroll = followScroll(menu.sel, menuLay(false)) // Q596: the wheel / keys / pad move the selection; a long list scrolls to keep it in view
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))
-    if (r.report) openReport()
+    if (r.report) sendReport()
     if (r.source) openSource()
     if (r.diary) openSource(false, diaryUrl())
     if (r.fullscreen) toggleFullscreen()
@@ -4526,8 +4527,6 @@ function updateMapView(act: Actions): void {
   if (act.clearWaypoint && waypoint) { setWaypointNow(null); notify('Waypoint cleared', 2) }
 }
 
-let showDebug = false
-
 /** Which d-pad arm is held (up wins over down, left over right), or null. Up/down zoom; left/right change scene (debug mode only). */
 function dpadDirection(): 'up' | 'down' | 'left' | 'right' | null {
   return gamepadIsDown(12) ? 'up' : gamepadIsDown(13) ? 'down' : gamepadIsDown(14) ? 'left' : gamepadIsDown(15) ? 'right' : null
@@ -4572,10 +4571,10 @@ function drawWindCompass(cx: number, cy: number): void {
 }
 
 /** The HUD layout for the current canvas (src/sim/hudLayout.ts, Q328): cached while the canvas, the touch layout and the debug flag stay as they are. */
-let hudCache: { w: number; h: number; tl: unknown; debug: boolean; layout: HudLayout } | undefined
+let hudCache: { w: number; h: number; tl: unknown; layout: HudLayout } | undefined
 function hudNow(): HudLayout {
   const w = mainCanvasSize.x, h = mainCanvasSize.y, tl = touchWidgets() && touchDom ? touchDom.layout() : undefined
-  if (!hudCache || hudCache.w !== w || hudCache.h !== h || hudCache.tl !== tl || hudCache.debug !== showDebug) hudCache = { w, h, tl, debug: showDebug, layout: hudLayout(w, h, { touch: tl, debug: showDebug }) }
+  if (!hudCache || hudCache.w !== w || hudCache.h !== h || hudCache.tl !== tl) hudCache = { w, h, tl, layout: hudLayout(w, h, { touch: tl }) }
   return hudCache.layout
 }
 
@@ -4751,7 +4750,7 @@ function gameRenderPostBody(): void {
   if (SHOT_CLEAN) return // (Q385: key-art backgrounds: the 3D world only, no HUD)
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
   sampleFrame(performance.now())
-  if ((showDebug || showControlsDebug) && !pause.map) drawFpsGraph(20, H - 24)
+  if (showControlsDebug && !claudeShotWanted() && !pause.map) drawFpsGraph(20, H - 24) // (Q614: never in a "send to Claude" picture)
   const family = currentPadFamily()
   if (titleUp) { // Q373: the main menu: the frozen world behind it, no HUD (minimap, speed, clock, hints, touch widgets)
     const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined
@@ -4771,14 +4770,12 @@ function gameRenderPostBody(): void {
     })
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene || !!fight?.show) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
-  { const panelOpen = !!perfPanel?.isOpen() // (the report panel's own controls are listed in it: always shown while it is open)
-    if (!pause.map && !touchWidgets() && !pause.paused && (debugHold || padOverlay) && !panelOpen && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold, false, undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
-    else if (!pause.map && !touchWidgets() && pause.paused && panelOpen) drawControlsPanel(perfPanel?.isOpen() ? family : shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', perfPanel?.isOpen() ?? false, questsUp ? 'quests' : docked ? (talkUp() ? 'talk' : 'menu') : undefined, DEBUG_OK) } // (the big 'Regular controls' / 'Debug controls' label only where debug mode exists: local runs, Pavel 2026-11-18) touch: no key / pad panel (it has the '?' callouts). Pavel, 2026-11-16: in the PAUSE menu only (never in play or the village / train / Quests menus); Q362: only on the Controls tab, always (no setting gates it): the regular and the debug controls alternate every 4 s (Auto) or as picked with the Controls shown row, under a big label
+  if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
-  if (pause.paused && !pause.map && !touchWidgets() && menu.tab === CONTROLS_TAB && !perfPanel?.isOpen()) { // Q606: the Controls tab's diagram inside the panel, under its rows (it used to lie behind the panel at the bottom of the screen)
+  if (pause.paused && !pause.map && !touchWidgets() && menu.tab === CONTROLS_TAB) { // Q606: the Controls tab's diagram inside the panel, under its rows (it used to lie behind the panel at the bottom of the screen)
     const items = pauseItems(false), l = menuLay(false)
     const box = menuSpareRect(l, W, items.length)
-    if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', false, undefined, DEBUG_OK, box) // (a window too short for the room: no picture)
+    if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', undefined, DEBUG_OK, box) // (a window too short for the room: no picture)
   }
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
@@ -4843,7 +4840,10 @@ function gameRenderPostBody(): void {
   const menuOver = pause.paused || questsOpen || pause.map // (review: the pause menu, the book and the map are never hidden under the outcome scene's or the sleep's black: they draw before it, so it steps aside while they are up)
   if (outScene && !menuOver) drawOutcome(outScene.s, W, H, { touch: touchWidgets(), scale: touchDom?.layout().scale ?? 1, family }) // Q395
   if (blackout && !blackout.loss && !menuOver) { const a = fadeAlpha(blackout.t); if (a > 0.002) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, a), 0, false, true); if (blackout.sleep && a > 0.6) { const c = new Color(1, 0.95, 0.85, (a - 0.6) / 0.4), f = sleepTarget === undefined ? (blackout.done ? 1 : 0) : Math.max(0, Math.min(1, (dayTime - sleepFrom) / Math.max(1e-6, sleepTarget - sleepFrom))), bw = Math.min(W * 0.4, 320), by = H / 2 + Math.min(H * 0.06, 34); drawTextScreen(sleepText('asleep'), vec2(W / 2, H / 2), Math.min(H * 0.06, 34), c, 0, BLACK, 'center'); drawRect(vec2(W / 2, by), vec2(bw, 4), new Color(1, 1, 1, 0.15 * c.a), 0, false, true); drawRect(vec2(W / 2 - bw / 2 + bw * f / 2, by), vec2(bw * f, 4), new Color(1, 0.8, 0.3, 0.9 * c.a), 0, false, true) } } // (Q400: the night passing, as a thin bar under the words) // (Q376 slice 2: the fade of a loss)
-  if (!showDebug) return // (Q328: the top-right key hint line is gone: the pause menu's controls panel lists every key)
+}
+
+/** Q614 (local runs): what the old debug info text showed (chunks, lights, dust / fog, camera, perf, jumps, trains, animals, audio, rumble, steer), now saved as `debug` in a "send to Claude" drop instead of drawn. */
+function debugLines(): string[] {
   const w = windNow()
   const [fx, fz] = forward(sim.heading)
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
@@ -4859,9 +4859,8 @@ function gameRenderPostBody(): void {
     `audio ${audio.state()}   master ${audioMasterNow.toFixed(2)}   wind ${(audioMixNow?.wind.gain ?? 0).toFixed(2)}   hiss ${(audioMixNow?.hiss.gain ?? 0).toFixed(2)}   scrape ${(audioMixNow?.scrape.gain ?? 0).toFixed(2)}`,
     `rumble ${haptics.muted ? 'MUTED' : haptics.active() ? 'ON' : 'off'}   watchdog stops ${haptics.watchdogStops}   manual/blur stops ${stopLog}`,
     `steer ${lastIn.sx.toFixed(2)}   throttle ${lastIn.thr.toFixed(2)}   brake ${lastIn.brake.toFixed(2)}   slope ${(Math.atan(Math.hypot(...gradientAt(SEED, sim.x, sim.z))) * 180 / Math.PI).toFixed(0)}°   heading ${(sim.heading * 180 / Math.PI).toFixed(0)}°`,
-    gamepadConnected() ? 'play: L stick steer | R2 throttle | L2 brake | R stick camera, R3 reset | R1 quests | D-pad up/down zoom | D-pad left ship lanterns | D-pad right next music | Options pause | touchpad or Share map (Circle / touchpad / Share close) | Triangle minimap range  ||  hold L1 (debug): Cross freeze / unfreeze time, Triangle ludicrous speed, D-pad left/right scene, Square/Circle time back/forward, D-pad up burn, D-pad down dust, Share info' : 'play: arrows steer | Up/W throttle | Down/S/Space brake | -/= or wheel zoom | R reset camera | Q quests | N ship lanterns | Z minimap north up | C controls | P / Esc pause | M map (M / Backspace close)  ||  hold ` (debug): B freeze / unfreeze time, L ludicrous speed, [ ] scene, , . time back/forward, U burn, H dust, I info',
   ]
-  lines.forEach((t, i) => drawTextScreen(t, vec2(20, (SCENE ? 56 : 28) + i * 24), 18, WHITE, 3, BLACK, 'left'))
+  return lines
 }
 
 setShowSplashScreen(false)

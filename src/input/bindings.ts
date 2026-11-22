@@ -34,7 +34,7 @@ const DEBUG_LOCAL = !!import.meta.env?.DEV
 export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: DEBUG_LOCAL ? 'Tap: show / hide this panel; hold: debug mode' : 'Tap: show / hide this panel', works: true },
-  { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: debug info; with L2 + R2 squeezed: send a picture to Claude' : 'World map (also the touchpad press)', works: true }, // (Q609: the send is local runs only, on every screen)
+  { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: send a picture to Claude' : 'World map (also the touchpad press)', works: true }, // (Q609 / Q614: the send is local runs only, on every screen)
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)', works: true },
   { slot: 'lstick', label: 'Steer', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
@@ -185,29 +185,6 @@ export const questsFooter = (): string => KEY_QUESTS_CONTROLS.map((c) => `${c.ke
 export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 export const dockFooter = (): string => KEY_DOCK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
-/** While the performance report panel is open (opened from the pause menu): the pad's face buttons act on it. */
-const REPORT_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Report open: not used', works: true },
-  south: { slot: 'south', label: 'Report: Email report (if the mail app does not open, tap or click the link)', works: true },
-  west: { slot: 'west', label: 'Report: Copy report', works: true },
-  east: { slot: 'east', label: 'Report: Close', works: true },
-  options: { slot: 'options', label: 'Report open: not used (Circle closes it)', works: true },
-}
-export const PAD_REPORT_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => REPORT_ROWS[c.slot] ?? c)
-
-/** The report panel's hint line on the keyboard (a pad shows PAD_REPORT_CONTROLS in the controls panel; touch taps the buttons). */
-export const KEY_REPORT_CONTROLS: readonly MapControl[] = [
-  { keys: 'Enter', label: 'email report' },
-  { keys: 'C', label: 'copy report' },
-  { keys: 'Backspace / Esc', label: 'close' },
-]
-/** The pad's hint line in the report panel: face-button names per family (south = Cross / A / B, west = Square / X / Y, east = Circle / B / A). */
-export function reportPadFooter(family: 'playstation' | 'xbox' | 'nintendo'): string {
-  const n = family === 'playstation' ? ['Cross', 'Square', 'Circle'] : family === 'xbox' ? ['A', 'X', 'B'] : ['B', 'Y', 'A']
-  return `${n[0]}: email report   ${n[1]}: copy report   ${n[2]}: close`
-}
-export const reportFooter = (): string => KEY_REPORT_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
-
 /** Debug mode (L1 held): only the slots that mean something then; none of these work without L1. */
 export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'l1', label: 'Debug mode (held): this panel, collision circles; + touchpad: maps fully revealed / as discovered (also on the map)', works: true }, // (Q565)
@@ -216,7 +193,7 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'west', label: 'Time of day back (hold)', works: true },
   { slot: 'east', label: 'Time of day forward (hold)', works: true },
   { slot: 'dpad', label: 'Scene (left / right), perf burn (up), dust (down)', works: true },
-  { slot: 'share', label: 'Debug info', works: true },
+  { slot: 'share', label: 'Send a picture to Claude', works: true }, // (Q614: was the debug info text)
   { slot: 'r1', label: 'Build the next dock nearby', works: true },
   { slot: 'rstick', label: 'Perfect world on / off (R3)', works: true },
   { slot: 'lstick', label: 'Dust storm: press L3 = one coming, hold 1 s = on top of you', works: true },
@@ -292,7 +269,6 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_l'], label: 'Ludicrous speed (hold)', works: true },
   { glyphs: ['key_bracket_open', 'key_bracket_close'], label: 'Previous / next test scene', works: true },
   { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold)', works: true },
-  { glyphs: ['key_i'], label: 'Debug info', works: true },
   { glyphs: [], label: 'U: perf test burn (cycles)', works: true },
   { glyphs: [], label: 'H: dust live / clear / half / thick (cycles)', works: true },
   { glyphs: [], label: 'K: build the next dock nearby', works: true },
@@ -333,7 +309,6 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'musicHeld', gesture: 'pad: hold D-pad right (a tap = the next piece)', label: 'Music off / on (hold D-pad right; the pause menu\'s Music row also sets it)', short: '', works: true },
   { action: 'nextMusic', gesture: 'no button yet (planned: stage 3; the pad has D-pad right, the keyboard C)', label: 'The next piece of music (the playlist moves on by itself at the end of each piece)', short: '', works: false },
   { action: 'toggleControls', gesture: '"?" button, top right row', label: 'Show / hide this help', short: 'Help', target: 'help', works: true },
-  { action: 'toggleInfo', gesture: 'debug toggle (planned: stage 3)', label: 'Debug info', short: '', works: false },
   { action: 'stepScene', gesture: 'debug toggle (planned: stage 3; the pause menu Scene row works now)', label: 'Previous / next test scene', short: '', works: false },
   { action: 'cycleBurn', gesture: 'debug toggle (planned: stage 3)', label: 'Performance test burn 0 / 8 / 16 / 32 ms a frame', short: '', works: false },
   { action: 'cycleDust', gesture: 'debug toggle (planned: stage 3)', label: 'Dust live / 0 / 0.5 / 1', short: '', works: false },
@@ -346,7 +321,6 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'debugStorm', gesture: 'debug toggle (planned: stage 3)', label: 'Dust storm: coming / on top of you (dev)', short: '', works: false },
   { action: 'togglePirates', gesture: 'debug toggle (planned: stage 3)', label: 'Pirates leave you alone on / off (dev)', short: '', works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap a tab = open it; tap a row = select + activate', short: '', works: true },
-  { action: 'report', gesture: 'tap Email report / Copy report / Close in the report panel (pause menu row Send performance report, shown once a report is ready)', label: 'Performance report: read it, then email it (a real mailto: link, nothing is sent by the game) or copy it', short: '', works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },
   { action: 'fullscreen', gesture: 'pause menu row Fullscreen (the first tap also asks for it)', label: 'Fullscreen, landscape', short: '', works: true },
 ]

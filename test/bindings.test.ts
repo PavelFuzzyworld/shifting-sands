@@ -45,14 +45,14 @@ describe('controls table', () => {
     for (const c of PAD_CONTROLS) expect(c.label, c.slot).not.toMatch(/gear|afterburner|ludicrous/i)
     for (const k of KEY_CONTROLS) expect(k.label).not.toMatch(/gear|afterburner|ludicrous/i)
   })
-  it('pins the debug rows: Cross freeze time, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share info; and L3 only for the dust storm', () => {
+  it('pins the debug rows: Cross freeze time, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share send to Claude (Q614); and L3 only for the dust storm', () => {
     const row = (slot: string) => PAD_DEBUG_CONTROLS.find((c) => c.slot === slot)!
     expect(row('south').label).toMatch(/freeze/i)
     expect(row('north').label).toMatch(/ludicrous/i)
     expect(row('dpad').label).toMatch(/scene/i)
     expect(row('west').label).toMatch(/time.*back/i)
     expect(row('east').label).toMatch(/time.*forward/i)
-    expect(row('share').label).toMatch(/info/i)
+    expect(row('share').label).toMatch(/Claude/)
     expect(row('dpad').label).toMatch(/burn/i)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/burn/i)
     expect(row('dpad').label).toMatch(/dust/i)
@@ -61,7 +61,7 @@ describe('controls table', () => {
     for (const c of PAD_CONTROLS) expect(c.label).not.toMatch(/\bL3\b/)
     expect(row('lstick').label).toMatch(/storm/i)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/storm/i)
-    expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Freeze.*Ludicrous.*scene.*Time of day.*info/i)
+    expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Freeze.*Ludicrous.*scene.*Time of day/i)
   })
   it('every map control has the pictures its footer shows (Q447): pad slots and keyboard glyph ids that exist', () => {
     const slots = new Set(['l1', 'l2', 'r1', 'r2', 'lstick', 'rstick', 'dpad', 'south', 'east', 'west', 'north', 'share', 'options', 'dpad_up', 'dpad_down'])

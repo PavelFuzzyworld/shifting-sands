@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { COMPACT_LABEL, menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 import { layoutRow, rowKind, type RowParts } from '../src/sim/pauseMenuRows.ts'
-import { MENU_TABS, layoutRows, menuItems, menuLayout, menuRow, tabOf } from '../src/sim/pauseMenu.ts'
+import { MENU_TABS, layoutRows, menuItems, menuLayout, menuRow, reportOffered, tabOf } from '../src/sim/pauseMenu.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
 import type { Rect } from '../src/sim/uiKit.ts'
@@ -115,5 +115,17 @@ describe('a stepped row keeps its slider still when its value changes (Pavel 202
     const widest = 'Keyboard and controller'
     const a = layoutRow('picker', 560, 30, 1, 'Controller shown', 'Auto', m, 4, widest), b = layoutRow('picker', 560, 30, 1, 'Controller shown', widest, m, 4, widest)
     expect(a.slider).toEqual(b.slider); expect(a.arrowL).toEqual(b.arrowL); expect(a.value!.x).toBe(b.value!.x)
+  })
+})
+
+describe('Q615: the performance report row is local runs only', () => {
+  it('a published build (local false) never offers it, whatever the monitor, debug mode or the URL say', () => {
+    for (const ready of [false, true]) for (const debug of [false, true]) for (const param of [false, true]) expect(reportOffered(false, ready, debug, param)).toBe(false)
+  })
+  it('a local run offers it once a report is ready, debug mode was used, or ?perfreport', () => {
+    expect(reportOffered(true, false, false, false)).toBe(false)
+    expect(reportOffered(true, true, false, false)).toBe(true)
+    expect(reportOffered(true, false, true, false)).toBe(true)
+    expect(reportOffered(true, false, false, true)).toBe(true)
   })
 })

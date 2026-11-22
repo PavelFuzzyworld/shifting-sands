@@ -50,8 +50,8 @@ const parts = (l: HudLayout, minimapOn = true): [string, HudRect][] => [
 ]
 
 describe('hudLayout: desktop', () => {
-  for (const [w, h] of DESKTOP) for (const debug of [false, true]) {
-    const l = hudLayout(w, h, { debug }), tag = `${w}x${h}${debug ? ' debug' : ''}`
+  for (const [w, h] of DESKTOP) {
+    const l = hudLayout(w, h), tag = `${w}x${h}`
     it(`no two elements overlap, all inside the screen (${tag})`, () => {
       const list = parts(l)
       for (const [n, r] of list) expect(within(r, l.safe), n).toBe(true)
@@ -61,10 +61,10 @@ describe('hudLayout: desktop', () => {
       expect(l.centre).toEqual({ x: 0.25 * w, y: 0.2 * h, w: 0.5 * w, h: 0.6 * h })
       for (const [n, r] of parts(l)) expect(overlap(r, l.centre), n).toBe(false)
     })
-    it(`the corners: minimap top left (top right in debug), clock top right (bottom right in debug), speed bottom right, prompt + toast bottom centre (${tag})`, () => {
+    it(`the corners: minimap top left, clock top right, speed bottom right, prompt + toast bottom centre (${tag})`, () => {
       expect(l.minimap.cy).toBeLessThan(h / 4)
-      expect(l.minimap.cx < w / 2).toBe(!debug)
-      expect(l.clock.y < h / 2).toBe(!debug)
+      expect(l.minimap.cx < w / 2).toBe(true)
+      expect(l.clock.y < h / 2).toBe(true)
       expect(l.clock.x).toBeGreaterThan(w / 2)
       expect(l.speed.x).toBeGreaterThan(w / 2); expect(l.speed.y).toBeGreaterThan(h / 2)
       expect(l.prompt.y).toBeGreaterThanOrEqual(0.8 * h - 1e-9); expect(l.toast.y).toBeGreaterThan(l.prompt.y)

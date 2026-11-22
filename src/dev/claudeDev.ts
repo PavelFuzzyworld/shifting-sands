@@ -1,8 +1,8 @@
 // Q609 (Pavel 2026-11-22): "send to Claude", the browser side. LOCAL RUNS ONLY: src/main.ts calls this only behind DEBUG_OK (import.meta.env.DEV), so a build drops it.
-// One press (F8, or a pad: L2 + R2 squeezed, then Share) asks for a picture; the engine plugin below takes it at the end of that frame's drawing (the WebGL picture
+// One press (F8, or a pad: L1 held + Share; Q614) asks for a picture; the engine plugin below takes it at the end of that frame's drawing (the WebGL picture
 // is only there until the frame is shown, so it must be copied inside the frame: glFlush + combineCanvases, as the engine's own debug screenshot does, then a copy at
 // CSS size; the PNG is encoded afterwards with toBlob, off the frame), together with the game state at that moment. Only the game's CANVASES are in the picture (not
-// HTML overlays: the update banner, the perf panel, touch buttons). From the keyboard a one-line note box opens (Enter sends, Esc or clicking elsewhere sends without
+// HTML overlays: the update banner, touch buttons). From the keyboard a one-line note box opens (Enter sends, Esc or clicking elsewhere sends without
 // a note); from a pad it is sent at once. The dev server writes screenshots/inbox/<stem>.png + .json (tools/claudeInbox.ts). The pure part is src/dev/claudeShot.ts.
 import { combineCanvases, engineAddPlugin, glFlush, mainCanvas, mainCanvasSize } from 'littlejsengine'
 import { savesOf, shotState, withoutRestore, type ShotGame } from './claudeShot.ts'
@@ -16,6 +16,7 @@ export interface ClaudeShotDeps {
 
 let deps: ClaudeShotDeps | undefined
 let want: 'note' | 'now' | undefined
+let extra: { perfReport?: string } = {}
 let box: HTMLInputElement | undefined
 
 /** Installs the end-of-frame plugin (once, in gameInit). */
@@ -24,10 +25,14 @@ export function installClaudeShot(d: ClaudeShotDeps): void {
   engineAddPlugin(undefined, takeIfWanted) // (made last, so its render runs after the HUD and the other plugins)
 }
 
+/** Q614: a picture is asked for and not taken yet: this frame's drawing leaves out the L1 debug view (collision circles, frame-time graph, debug panel), so it is not in the picture. */
+export const claudeShotWanted = (): boolean => want !== undefined
+
 /** Asks for a picture at the end of this frame; `note`: then open the note box (keyboard). Ignored while a note is being written. */
-export function requestClaudeShot(note: boolean): void {
+export function requestClaudeShot(note: boolean, more: { perfReport?: string } = {}): void {
   if (!deps || box || want) return
   want = note ? 'note' : 'now'
+  extra = more // (Q615: the pause menu's Send performance report row adds the report text)
 }
 
 function takeIfWanted(): void {
@@ -44,7 +49,8 @@ function takeIfWanted(): void {
   c.getContext('2d')!.drawImage(mainCanvas, 0, 0, w, h)
   let saves: Record<string, string> = {}
   try { saves = savesOf(localStorage) } catch { /* blocked storage: none */ }
-  const base = { taken: new Date(), href: withoutRestore(location.href), version: __VERSION__, build: __BUILD__, game: deps.game(), saves }
+  const base = { taken: new Date(), href: withoutRestore(location.href), version: __VERSION__, build: __BUILD__, game: deps.game(), saves, ...extra }
+  extra = {}
   const png = pngOf(c)
   if (mode === 'now') { void png.then((p) => send(p, shotState(base))); return }
   openNote((note) => void png.then((p) => send(p, shotState({ ...base, note }))))

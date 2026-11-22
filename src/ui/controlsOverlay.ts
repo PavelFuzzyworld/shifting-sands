@@ -3,7 +3,7 @@
 // "soon"; a control that is being pressed lights up. Keyboard play gets a compact key list instead.
 // Drawing: CC BY 4.0 by xUMR (see padLayouts.ts); glyphs: Kenney Input Prompts (CC0).
 import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, fontDefault, mainCanvasSize, mainContext, textureInfos, tile, vec2 } from 'littlejsengine'
-import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_BATTLE_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_DOCK_CONTROLS, PAD_QUESTS_CONTROLS, PAD_REPORT_CONTROLS, PAD_TALK_CONTROLS, padButtonName, type PadSlot } from '../input/bindings.ts'
+import { KEY_CONTROLS, KEY_DEBUG_CONTROLS, PAD_BATTLE_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_DOCK_CONTROLS, PAD_QUESTS_CONTROLS, PAD_TALK_CONTROLS, padButtonName, type PadSlot } from '../input/bindings.ts'
 import { PANEL_LABEL } from '../content/menu.ts'
 import { PAD_LAYOUTS, type PadFamily, type PadLayout } from '../input/padLayouts.ts'
 import { dpadGlyphId, glyphTexture, padGlyphId, type DpadDir } from './glyphs.ts'
@@ -86,11 +86,11 @@ function fitLabel(text: string, fs: number, room: number): number {
 /** Q606: a box (canvas px) to draw the diagram into, inside the pause menu's panel, instead of across the bottom of the screen. */
 export type PanelBox = { x: number; y: number; w: number; h: number }
 
-function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle' | 'talk', label = true, box?: PanelBox): void {
+function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, W: number, H: number, debug: boolean, dock?: 'cinematic' | 'menu' | 'quests' | 'battle' | 'talk', label = true, box?: PanelBox): void {
   const l = PAD_LAYOUTS[family]
   const margin = 190 // keeps clear of the wind compass (left) and the speed readout (right)
-  const labelH = box && label && !report ? Math.max(18, Math.min(44, box.h * 0.09)) : 0 // (in a box the 'Regular / Debug controls' heading takes the top strip)
-  const controls = debug ? PAD_DEBUG_CONTROLS : report ? PAD_REPORT_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : dock === 'talk' ? PAD_TALK_CONTROLS : dock === 'quests' ? PAD_QUESTS_CONTROLS : dock === 'battle' ? PAD_BATTLE_CONTROLS : PAD_CONTROLS
+  const labelH = box && label ? Math.max(18, Math.min(44, box.h * 0.09)) : 0 // (in a box the 'Regular / Debug controls' heading takes the top strip)
+  const controls = debug ? PAD_DEBUG_CONTROLS : dock === 'cinematic' ? PAD_CINEMATIC_CONTROLS : dock === 'menu' ? PAD_DOCK_CONTROLS : dock === 'talk' ? PAD_TALK_CONTROLS : dock === 'quests' ? PAD_QUESTS_CONTROLS : dock === 'battle' ? PAD_BATTLE_CONTROLS : PAD_CONTROLS
   const side = box ? box.w * 0.37 : 225 // (the room each side of the drawing for the labels)
   // In a box the drawing moves toward the side with less text, so the wordier column gets the wider room (Q606)
   const chars = (left: boolean) => controls.filter((c) => (place(l, c.slot).x < 500) === left).reduce((a, c) => a + c.label.length + 6, 0)
@@ -110,7 +110,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
   const fs = box ? Math.max(11, Math.min(26, box.h / 16)) : Math.max(14, Math.min(20, 52 * u))
-  if (!report && label) bigLabel(debug ? PANEL_LABEL.debugPad.replace('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, box ? box.x + box.w / 2 : cx, box ? box.y + 6 + labelH / 2 : top - 40 * Math.max(0.6, u * 3), box ? labelH : Math.max(24, Math.min(40, 80 * u)), debug)
+  if (label) bigLabel(debug ? PANEL_LABEL.debugPad.replace('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, box ? box.x + box.w / 2 : cx, box ? box.y + 6 + labelH / 2 : top - 40 * Math.max(0.6, u * 3), box ? labelH : Math.max(24, Math.min(40, 80 * u)), debug)
   for (const side of [true, false]) {
     const list = rows.filter((r) => r.left === side).sort((a, b) => a.y - b.y || (side ? a.x - b.x : b.x - a.x))
     if (box) { boxCallouts(list, side, family, box, left, artW, labelH, fs, edgeL, edgeR); continue }
@@ -177,9 +177,9 @@ function drawKeysInBox(list: typeof KEY_CONTROLS, per: number, debug: boolean, l
   })
 }
 
-/** `report`: the performance report panel is open and owns the pad (the panel then lists its buttons). `family` null = keyboard. `pressed` says whether a pad control is being used right now. `debug`: show the debug-mode controls (the Controls tab's Debug half) instead of the play ones; either way a big label names the set (not over the report panel). */
-export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, report = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle' | 'talk', label = true, box?: PanelBox): void {
+/** `family` null = keyboard. `pressed` says whether a pad control is being used right now. `debug`: show the debug-mode controls (the Controls tab's Debug half) instead of the play ones; either way a big label names the set (not over the report panel). */
+export function drawControlsPanel(family: PadFamily | null, pressed: (slot: PadSlot) => boolean, dpadDir: () => DpadDir | null, debug = false, dock?: 'cinematic' | 'menu' | 'quests' | 'battle' | 'talk', label = true, box?: PanelBox): void {
   const W = mainCanvasSize.x, H = mainCanvasSize.y
-  if (family) drawPad(family, pressed, dpadDir, W, H, debug && !report, report, dock, label, box)
-  else drawKeys(W, H, debug && !report, !report && label, box)
+  if (family) drawPad(family, pressed, dpadDir, W, H, debug, dock, label, box)
+  else drawKeys(W, H, debug, label, box)
 }

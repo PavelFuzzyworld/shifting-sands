@@ -38,8 +38,8 @@ export function miniToWorld(mx: number, my: number, px: number, pz: number, thet
 export const rimPoint = (cx: number, cy: number, R: number, theta: number): [number, number] => [cx + Math.sin(theta) * R, cy - Math.cos(theta) * R]
 
 export interface MinimapRect { cx: number; cy: number; r: number }
-/** Desktop (Q328): the disc at the top left, radius 0.13 H up to 100 x k px (150 px at 1080 p; at least 70); with the debug text on it moves to the top right. A wrapper over src/sim/hudLayout.ts. */
-export const desktopMinimapRect = (W: number, H: number, debug = false): MinimapRect => hudLayout(W, H, { debug }).minimap
+/** Desktop (Q328): the disc at the top left, radius 0.13 H up to 100 x k px (150 px at 1080 p; at least 70). A wrapper over src/sim/hudLayout.ts. */
+export const desktopMinimapRect = (W: number, H: number): MinimapRect => hudLayout(W, H).minimap
 
 /** Q275: the position readout's two lines: where the ship is (whole metres, x east and z south as in the world map) and the seed, e.g. `x -194  z 164` and `seed 32`. */
 /** A place as the player reads it (Pavel, 2026-11-18: "rename x/z ... more colloquial ... only positive numbers"): metres EAST and NORTH of the world's south-west corner,

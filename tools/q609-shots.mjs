@@ -1,4 +1,4 @@
-// Q609 end-to-end check of "send to Claude" (local runs): in a headless dev server, F8 + a note, then a fake pad's L2 + R2 + Share, each must drop a PNG + JSON into
+// Q609 end-to-end check of "send to Claude" (local runs): in a headless dev server, F8 + a note, then a fake pad's L1 + Share (Q614; L1 held past the tap time, so debug mode is on and must NOT be in the picture), each must drop a PNG + JSON into
 // screenshots/inbox/; then ?restore=<stem> must put the saves back and open the address. Prints the files; fails loudly on a problem. Look at the PNGs yourself.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q609-shots.mjs
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -14,13 +14,12 @@ const base = `http://localhost:${server.httpServer.address().port}/`
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const problems = [], errors = []
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
-// a fake pad: idle until window.__fakePad says otherwise (L2 = 6, R2 = 7, Share = 8)
+// a fake pad: idle until window.__fakePad says otherwise (L1 = 4, Share = 8)
 await ctx.addInitScript(() => {
-  window.__fakePad = { l2: 0, r2: 0, share: false }
+  window.__fakePad = { l1: false, share: false }
   navigator.getGamepads = () => {
     const f = window.__fakePad, buttons = Array.from({ length: 18 }, (_, i) => ({ pressed: false, touched: false, value: 0 }))
-    buttons[6] = { pressed: f.l2 > 0.5, touched: f.l2 > 0, value: f.l2 }
-    buttons[7] = { pressed: f.r2 > 0.5, touched: f.r2 > 0, value: f.r2 }
+    buttons[4] = { pressed: f.l1, touched: f.l1, value: f.l1 ? 1 : 0 }
     buttons[8] = { pressed: f.share, touched: f.share, value: f.share ? 1 : 0 }
     return [{ id: 'Fake DualSense (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: [0, 0, 0, 0], buttons, vibrationActuator: null }]
   }
@@ -49,16 +48,18 @@ if (st) {
   if (st.note !== 'the stranded fella will not board') problems.push(`note: ${st.note}`)
   if (st.saves['q609-marker'] !== 'restored-ok') problems.push('the saves miss the marker')
   if (st.game?.seed !== 3) problems.push(`seed ${st.game?.seed}`)
+  if (!Array.isArray(st.game?.debug) || st.game.debug.length < 8 || !String(st.game.debug[0]).startsWith('chunks')) problems.push(`game.debug: ${JSON.stringify(st.game?.debug)?.slice(0, 200)}`)
+  else console.log('game.debug:', st.game.debug.slice(0, 3))
 }
 const typedIntoGame = await page.evaluate(() => window.__spike.fight?.() !== undefined && false)
 void typedIntoGame
 
-// 2. the pad: L2 + R2 squeezed, then Share
-await page.evaluate(() => { window.__fakePad.l2 = 1; window.__fakePad.r2 = 1 })
-await page.waitForTimeout(600)
+// 2. the pad: L1 held (past the tap time: debug mode is on), then Share
+await page.evaluate(() => { window.__fakePad.l1 = true })
+await page.waitForTimeout(1500)
 await page.evaluate(() => { window.__fakePad.share = true })
 await page.waitForTimeout(600)
-await page.evaluate(() => { window.__fakePad = { l2: 0, r2: 0, share: false } })
+await page.evaluate(() => { window.__fakePad = { l1: false, share: false } })
 await waitFiles(4)
 got = fresh()
 console.log('after the pad chord:', got)

@@ -45,13 +45,16 @@ describe('Q609 send to Claude', () => {
     expect(() => restorePlan({ v: 1, href: 'javascript:alert(1)', saves: {} }, 'http://localhost:5173')).toThrow()
     expect(() => restorePlan({ v: 1, href: 'file:///etc/passwd', saves: {} }, 'http://localhost:5173')).toThrow()
   })
-  it('the pad chord: both triggers squeezed AND Share pressed; it takes the Share press away from the map and debug info', () => {
-    expect(padSend(1, 1, true)).toBe(true)
-    expect(padSend(1, 1, false)).toBe(false)
-    expect(padSend(0.5, 1, true)).toBe(false)
-    expect(padSend(1, 0.2, true)).toBe(false)
-    const pressed = new Set(['mapAlt', 'info', 'interact'])
+  it('the pad chord (Q614): L1 held AND Share pressed; it takes the Share press away from the map', () => {
+    expect(padSend(true, true)).toBe(true)
+    expect(padSend(true, false)).toBe(false)
+    expect(padSend(false, true)).toBe(false)
+    const pressed = new Set(['mapAlt', 'interact'])
     consumeSendPress(pressed)
     expect([...pressed]).toEqual(['interact'])
+  })
+  it('the drop can carry the debug lines (Q614)', () => {
+    const s = shotState({ taken: new Date(0), href: 'http://localhost:5173/', version: '0', build: 'b', game: { seed: 1, vessel: 'ship', ship: { x: 0, z: 0, heading: 0, speed: 0 }, dayTime: 0, mode: 'play', screens: {}, debug: ['chunks 3'] }, saves: {} })
+    expect(s.game.debug).toEqual(['chunks 3'])
   })
 })

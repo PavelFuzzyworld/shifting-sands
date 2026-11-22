@@ -1,5 +1,5 @@
-// Screenshots for the performance monitor UI (Q294 slice C) into screenshots/perf-*.png: the pause menu (desktop, 800x330 and 667x375 touch) with the report row, the report panel and
-// the HUD quality label. Needs CHROME_PATH like tools/spike.mjs. Run: CHROME_PATH=<chrome-headless-shell> node tools/perf-shots.mjs
+// Screenshots for the performance monitor UI (Q294 slice C) into screenshots/perf-*.png: the pause menu (desktop, 800x330 and 667x375 touch) with the report row (a local run;
+// Q615: the row sends the report to Claude, there is no report panel any more: a press of it drops a PNG + JSON with `perfReport` in screenshots/inbox/) and the HUD quality label. Needs CHROME_PATH like tools/spike.mjs. Run: CHROME_PATH=<chrome-headless-shell> node tools/perf-shots.mjs
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
@@ -28,23 +28,11 @@ for (const [label, viewport, query] of [['menu-desktop', { width: 1280, height: 
   await page.waitForTimeout(2500)
   await page.screenshot({ path: shotPath(`screenshots/perf-${label}.png`) })
   console.log(label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok', JSON.stringify(await page.evaluate(() => window.__spike.map())))
-  if (label === 'menu-desktop') { // the report panel over the menu
-    await page.evaluate(() => window.__spike.openReport())
-    await page.waitForTimeout(800)
-    await page.screenshot({ path: shotPath('screenshots/perf-report-panel.png') })
-    console.log('panel', await page.evaluate(() => ({ text: document.querySelector('#perf-panel pre').textContent.length, href: document.querySelector('#perf-panel a').href.slice(0, 60), open: document.querySelector('#perf-panel').classList.contains('open') })))
-    await page.keyboard.press('Backspace')
-    await page.waitForTimeout(1500)
-    console.log('after Backspace panel open:', await page.evaluate(() => document.querySelector('#perf-panel').classList.contains('open')), 'paused:', await page.evaluate(() => window.__spike.map().paused))
+  if (label === 'menu-desktop') { // Q615: the row sends the report to Claude (a drop in screenshots/inbox/ with perfReport)
+    await page.evaluate(() => window.__spike.sendReport())
+    await page.waitForTimeout(2500)
+    console.log('report sent to the inbox (see the toast and screenshots/inbox/)')
   }
-  await page.close()
-}
-{ // the report panel on a phone (touch, 667x375) and the HUD label (auto at level 5)
-  const { page, errors } = await open({ width: 667, height: 375 }, '&touch&perfreport')
-  await page.evaluate(() => window.__spike.openReport())
-  await page.waitForTimeout(800)
-  await page.screenshot({ path: shotPath('screenshots/perf-report-panel-touch.png') })
-  console.log('panel touch', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await page.close()
 }
 for (const [label, viewport, query] of [['hud', { width: 1280, height: 720 }, ''], ['hud-touch', { width: 800, height: 330 }, '&touch']]) {

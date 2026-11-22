@@ -4,8 +4,8 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; report?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean } = {}): Frame =>
-  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, mapOpen: o.map ?? false, report: o.report, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean } = {}): Frame =>
+  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
   it('pause screen: Circle and Options resume (there is no rumble switch any more: the strength row stops it)', () => {
@@ -29,10 +29,10 @@ describe('control modes', () => {
     expect(PHYSICAL.pressed.controls).toEqual({ keys: ['KeyC'] }) // R3 no longer shows / hides the panel
     expect(decide(frame({ pressed: ['resetCamera'] })).resetCamera).toBe(true)
     expect(decide(frame({ pressed: ['map'] })).openMap).toBe(true)
-    const a = decide(frame({ held: ['boost2', 'scrubBack', 'scrubFwd'], pressed: ['freeze', 'sceneBack', 'sceneFwd', 'info'] }))
-    expect(a).toMatchObject({ mode: 'play', boost: 0, scrub: 0, stepScene: 0, toggleInfo: false, toggleFreeze: false })
+    const a = decide(frame({ held: ['boost2', 'scrubBack', 'scrubFwd'], pressed: ['freeze', 'sceneBack', 'sceneFwd'] }))
+    expect(a).toMatchObject({ mode: 'play', boost: 0, scrub: 0, stepScene: 0, toggleFreeze: false })
   })
-  it('debug (L1 held): time freeze, ludicrous speed, scene stepping, time scrub and info work; Circle, Triangle and R1 lose their play meaning', () => {
+  it('debug (L1 held): time freeze, ludicrous speed, scene stepping and time scrub work; Circle, Triangle and R1 lose their play meaning', () => {
     const d = (o: Parameters<typeof frame>[0]) => decide(frame({ ...o, held: ['debug', ...(o?.held ?? [])] }))
     expect(d({ pressed: ['freeze'] })).toMatchObject({ mode: 'debug', toggleFreeze: true, boost: 0 })
     expect(d({ held: ['boost2'] }).boost).toBe(2)
@@ -41,7 +41,6 @@ describe('control modes', () => {
     expect(d({ held: ['scrubFwd'] }).scrub).toBe(1)
     expect(d({ held: ['scrubBack'] }).scrub).toBe(-1)
     expect(d({ held: ['scrubBack', 'scrubFwd'] }).scrub).toBe(0)
-    expect(d({ pressed: ['info'] }).toggleInfo).toBe(true)
     expect(d({ pressed: ['northUp'] }).toggleNorthUp).toBe(false) // R3 is a play-mode control
     expect(d({ pressed: ['triangle'] }).toggleControls).toBe(false)
     expect(d({ pressed: ['music', 'sceneFwd'] })).toMatchObject({ nextMusic: false, stepScene: 1 }) // with L1, D-pad right steps the scene
@@ -56,43 +55,41 @@ describe('control modes', () => {
     expect(decide(frame({ map: true, pressed: ['map', 'mapReveal'] }))).toMatchObject({ closeMap: true, toggleMapReveal: false })
     expect(decide(frame({ map: true, held: ['debug'], pressed: ['map', 'mapReveal'] }))).toMatchObject({ closeMap: false, toggleMapReveal: true })
   })
-  it('Share (Xbox View, Nintendo Minus) opens and closes the world map, except with L1 held (debug info)', () => {
+  it('Share (Xbox View, Nintendo Minus) opens and closes the world map, except with L1 held (Q614: L1 + Share is "send to Claude" in a local run, src/main.ts)', () => {
     expect(PHYSICAL.pressed.mapAlt).toEqual({ pad: 'share', keys: [] })
-    expect(decide(frame({ pressed: ['mapAlt', 'info'] }))).toMatchObject({ openMap: true, toggleInfo: false })
-    expect(decide(frame({ held: ['debug'], pressed: ['mapAlt', 'info'] }))).toMatchObject({ openMap: false, toggleInfo: true })
+    expect(decide(frame({ pressed: ['mapAlt'] }))).toMatchObject({ openMap: true })
+    expect(decide(frame({ held: ['debug'], pressed: ['mapAlt'] }))).toMatchObject({ openMap: false })
+    expect(PHYSICAL.pressed).not.toHaveProperty('info') // (Q614: the debug info text is gone)
     expect(decide(frame({ dock: 'menu', pressed: ['mapAlt'] })).openMap).toBe(true)
     expect(decide(frame({ dock: 'menu', held: ['debug'], pressed: ['mapAlt'] })).openMap).toBe(false)
     expect(decide(frame({ map: true, pressed: ['mapAlt'] })).closeMap).toBe(true)
   })
-  it('debug (L1 / `): L3 / G (held) is the dust storm key; it does nothing in play, paused, on the map or in the report panel', () => {
+  it('debug (L1 / `): L3 / G (held) is the dust storm key; it does nothing in play, paused or on the map', () => {
     expect(decide(frame({ held: ['debug', 'storm'] }))).toMatchObject({ mode: 'debug', debugStorm: true })
     expect(decide(frame({ held: ['storm'] })).debugStorm).toBe(false)
     expect(decide(frame({ held: ['debug'] })).debugStorm).toBe(false)
     expect(decide(frame({ paused: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
     expect(decide(frame({ map: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
-    expect(decide(frame({ report: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
   })
-  it('debug (L1 / `): D-pad down / H cycles the dust; it does nothing in play, on the map, in the menu or in the report panel', () => {
+  it('debug (L1 / `): D-pad down / H cycles the dust; it does nothing in play, on the map or in the menu', () => {
     expect(decide(frame({ held: ['debug'], pressed: ['dust'] }))).toMatchObject({ mode: 'debug', cycleDust: true })
     expect(decide(frame({ pressed: ['dust'] })).cycleDust).toBe(false)
     expect(decide(frame({ map: true, held: ['debug'], pressed: ['dust'] })).cycleDust).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['dust'] })).cycleDust).toBe(false)
-    expect(decide(frame({ report: true, held: ['debug'], pressed: ['dust'] })).cycleDust).toBe(false)
   })
-  it('debug (L1 / `): D-pad up / U cycles the perf test burn; it does nothing in play, on the map, in the menu or in the report panel', () => {
+  it('debug (L1 / `): D-pad up / U cycles the perf test burn; it does nothing in play, on the map or in the menu', () => {
     expect(decide(frame({ held: ['debug'], pressed: ['burn'] }))).toMatchObject({ mode: 'debug', cycleBurn: true })
     expect(decide(frame({ pressed: ['burn'] })).cycleBurn).toBe(false)
     expect(decide(frame({ map: true, held: ['debug'], pressed: ['burn'] })).cycleBurn).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['burn'] })).cycleBurn).toBe(false)
-    expect(decide(frame({ report: true, held: ['debug'], pressed: ['burn'] })).cycleBurn).toBe(false)
     expect(PHYSICAL.pressed.burn).toEqual({ pad: 'dpadUp', keys: ['KeyU'] })
   })
   it('map: Circle / Backspace / M / touchpad close it; play and debug buttons are inert; Options still pauses', () => {
     expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true })
     expect(decide(frame({ map: true, pressed: ['map'] })).closeMap).toBe(true)
     expect(decide(frame({ map: true, pressed: ['northUp'] })).toggleNorthUp).toBe(false)
-    const a = decide(frame({ map: true, held: ['debug', 'boost2', 'scrubFwd'], pressed: ['freeze', 'triangle', 'controls', 'resetCamera', 'sceneFwd', 'info'], throttle: 1, brake: 1 }))
-    expect(a).toMatchObject({ openMap: false, toggleControls: false, resetCamera: false, stepScene: 0, scrub: 0, boost: 0, toggleFreeze: false, toggleInfo: false, throttle: 0, brake: 0 })
+    const a = decide(frame({ map: true, held: ['debug', 'boost2', 'scrubFwd'], pressed: ['freeze', 'triangle', 'controls', 'resetCamera', 'sceneFwd'], throttle: 1, brake: 1 }))
+    expect(a).toMatchObject({ openMap: false, toggleControls: false, resetCamera: false, stepScene: 0, scrub: 0, boost: 0, toggleFreeze: false, throttle: 0, brake: 0 })
     expect(decide(frame({ map: true, pressed: ['pause'] })).togglePause).toBe(true)
   })
   it('interact (Cross / E / Enter): works in play; in debug Cross is the time freeze, and it is inert in the menu and on the map', () => {
@@ -127,14 +124,14 @@ describe('pause menu controls', () => {
     expect(PHYSICAL.pressed.legend).toEqual({ pad: 'triangle', keys: ['KeyL'] })
     expect(decide(frame({ map: true, pressed: ['legend'] }))).toMatchObject({ mode: 'map', cycleLegend: true, toggleControls: false })
     expect(decide(frame({ map: true }))).toMatchObject({ cycleLegend: false })
-    for (const f of [frame({ pressed: ['legend'] }), frame({ held: ['debug'], pressed: ['legend'] }), frame({ paused: true, pressed: ['legend'] }), frame({ report: true, pressed: ['legend'] })]) expect(decide(f).cycleLegend).toBe(false)
+    for (const f of [frame({ pressed: ['legend'] }), frame({ held: ['debug'], pressed: ['legend'] }), frame({ paused: true, pressed: ['legend'] })]) expect(decide(f).cycleLegend).toBe(false)
   })
-  it('map: Cross / Enter / Space set a waypoint at the cursor, Square / Delete clear it; they do nothing in play, debug, the menu or the report panel', () => {
+  it('map: Cross / Enter / Space set a waypoint at the cursor, Square / Delete clear it; they do nothing in play, debug or the menu', () => {
     expect(decide(frame({ map: true, pressed: ['waypoint'] }))).toMatchObject({ mode: 'map', placeWaypoint: true, clearWaypoint: false, closeMap: false })
     expect(decide(frame({ map: true, pressed: ['waypointClear'] }))).toMatchObject({ placeWaypoint: false, clearWaypoint: true })
     expect(PHYSICAL.pressed.waypoint).toEqual({ pad: 'cross', keys: ['Enter', 'Space'] })
     expect(PHYSICAL.pressed.waypointClear).toEqual({ pad: 'square', keys: ['Delete', 'KeyX'] })
-    for (const f of [frame({ pressed: ['waypoint', 'waypointClear'] }), frame({ held: ['debug'], pressed: ['waypoint', 'waypointClear'] }), frame({ paused: true, pressed: ['waypoint', 'waypointClear'] }), frame({ report: true, map: true, pressed: ['waypoint', 'waypointClear'] })])
+    for (const f of [frame({ pressed: ['waypoint', 'waypointClear'] }), frame({ held: ['debug'], pressed: ['waypoint', 'waypointClear'] }), frame({ paused: true, pressed: ['waypoint', 'waypointClear'] })])
       expect(decide(f)).toMatchObject({ placeWaypoint: false, clearWaypoint: false })
   })
   it('menu keys do nothing outside the menu; the map is never a menu; L1 / ` held mean nothing in the pause menu', () => {
@@ -235,7 +232,6 @@ describe('analog triggers and the physical button table', () => {
     expect(P.held.scrubFwd?.pad).toBe('circle')
     expect(P.pressed.sceneBack?.pad).toBe('dpadLeft')
     expect(P.pressed.sceneFwd?.pad).toBe('dpadRight')
-    expect(P.pressed.info?.pad).toBe('share')
     expect(P.pressed.map?.pad).toBe('touchpad')
     expect(P.pressed.mapClose?.pad).toBe('circle')
     expect(P.pressed.pause?.pad).toBe('options')
@@ -246,27 +242,6 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.resetCamera?.pad).toBe('r3')
     for (const [c, e] of [...Object.entries(P.held), ...Object.entries(P.pressed)]) if (c !== 'storm') expect(e!.pad).not.toBe('l3')
     expect(P.held.storm).toEqual({ pad: 'l3', keys: ['KeyG'] })
-  })
-})
-
-describe('report panel mode (Q294)', () => {
-  it('with the panel open the mode is report: Cross emails, Square copies, Circle closes; the pause menu and the map do nothing', () => {
-    expect(decide(frame({ paused: true, report: true, pressed: ['reportEmail'] }))).toMatchObject({ mode: 'report', report: { email: true, copy: false, close: false } })
-    expect(decide(frame({ paused: true, report: true, pressed: ['reportCopy'] })).report).toEqual({ email: false, copy: true, close: false })
-    const c = decide(frame({ paused: true, report: true, pressed: ['reportClose', 'circle', 'menuSelect', 'menuDown', 'pause'] }))
-    expect(c.report.close).toBe(true)
-    expect(c).toMatchObject({ togglePause: false, closeMap: false })
-    expect(c.menu).toEqual({ move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false })
-  })
-  it('it wins over debug (L1 held) and the map; without it the report buttons mean nothing', () => {
-    expect(decide(frame({ paused: true, report: true, held: ['debug'], pressed: ['reportEmail'] })).mode).toBe('report')
-    expect(decide(frame({ map: true, report: true })).mode).toBe('report')
-    expect(decide(frame({ paused: true, pressed: ['reportEmail', 'reportCopy', 'reportClose'] })).report).toEqual({ email: false, copy: false, close: false })
-  })
-  it('the physical buttons: Cross, Square, Circle (the keyboard keys are read by the panel itself)', () => {
-    expect(PHYSICAL.pressed.reportEmail).toEqual({ pad: 'cross', keys: [] })
-    expect(PHYSICAL.pressed.reportCopy).toEqual({ pad: 'square', keys: [] })
-    expect(PHYSICAL.pressed.reportClose).toEqual({ pad: 'circle', keys: [] })
   })
 })
 
@@ -339,9 +314,6 @@ describe('Esc (Pavel, 2026-11-15)', () => {
     expect(decide(frame({ dock: 'menu', pressed: ['escape'] }))).toMatchObject({ mode: 'dock', togglePause: false, dockMenu: { back: true } })
     expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] }))).toMatchObject({ mode: 'dock', dockMenu: { back: true, circleBack: true } }) // (2026-11-20: the touch Back / Sail button is Circle: back a level, set sail on top)
   })
-  it('the report panel owns it (it closes itself)', () => {
-    expect(decide(frame({ report: true, pressed: ['escape'] }))).toMatchObject({ mode: 'report', togglePause: false, closeMap: false })
-  })
 })
 
 describe('Quests menu mode (Q346)', () => {
@@ -406,9 +378,8 @@ describe('targeting panel mode (Q497)', () => {
     const a = decide(b({ held: ['debug', 'boost2', 'interactHold'], pressed: ['map', 'quests', 'triangle', 'resetCamera', 'lanterns', 'freeze', 'buildDock', 'minimap', 'controls', 'sceneFwd'], throttle: 1, brake: 1 }))
     expect(a).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, toggleControls: false, resetCamera: false, cycleLanterns: false, toggleFreeze: false, buildDock: false, cycleMinimap: false, stepScene: 0, boost: 0, dockHold: false, interact: false, throttle: 0, brake: 0, openAim: false })
   })
-  it('the order: title, report, map, quests and the pause menu win over the panel; the panel wins over the dock', () => {
+  it('the order: title, map, quests and the pause menu win over the panel; the panel wins over the dock', () => {
     expect(decide(frame({ battle: 'aim', title: true })).mode).toBe('title')
-    expect(decide(frame({ battle: 'aim', report: true })).mode).toBe('report')
     expect(decide(frame({ battle: 'aim', map: true })).mode).toBe('map')
     expect(decide(frame({ battle: 'aim', quests: true })).mode).toBe('quests')
     expect(decide(frame({ battle: 'aim', paused: true })).mode).toBe('menu')

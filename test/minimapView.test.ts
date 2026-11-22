@@ -50,7 +50,7 @@ describe('minimap maths', () => {
     expect(parseMinimapMode('near')).toBe('near'); expect(parseMinimapMode('off')).toBe('off')
     expect(parseMinimapMode('big')).toBe('mid'); expect(parseMinimapMode(undefined)).toBe('mid'); expect(parseMinimapMode(3)).toBe('mid')
   })
-  it('Q328: the desktop disc is at the top left, radius 0.13 H up to 100 x k (150 at 1080 p), at least 70; with the debug text on it is at the top right', () => {
+  it('Q328: the desktop disc is at the top left, radius 0.13 H up to 100 x k (150 at 1080 p), at least 70', () => {
     const d = desktopMinimapRect(1280, 720)
     expect(d.r).toBeCloseTo(93.6, 9); expect(d.cx).toBeCloseTo(16 + 93.6, 9); expect(d.cy).toBeCloseTo(16 + 93.6, 9)
     expect(desktopMinimapRect(800, 300).r).toBe(70)
@@ -58,8 +58,6 @@ describe('minimap maths', () => {
     expect(desktopMinimapRect(2560, 1440).r).toBe(150)
     expect(d.cx - d.r).toBeGreaterThanOrEqual(16) // inside the corner
     expect(d.cy - d.r).toBeGreaterThanOrEqual(16)
-    const g = desktopMinimapRect(1280, 720, true)
-    expect(g.cx + g.r).toBeLessThanOrEqual(1280 - 16)
   })
 })
 

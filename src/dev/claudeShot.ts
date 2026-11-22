@@ -1,4 +1,4 @@
-// Q609 (Pavel 2026-11-22): "send to Claude": in a LOCAL run (npm run dev) one press (F8, or on a pad: L2 + R2 squeezed, then Share) saves the game picture and the
+// Q609 (Pavel 2026-11-22): "send to Claude": in a LOCAL run (npm run dev) one press (F8, or on a pad: L1 held + Share; Q614) saves the game picture and the
 // game state into screenshots/inbox/ (the dev server's /__claude endpoints, tools/claudeInbox.ts); `?restore=<stem>` loads such a state back (src/dev/claudeRestore.ts).
 // This file is the pure part (names, the state record, the restore plan): no engine, no DOM, tested in test/claudeShot.test.ts. Never in a build: every caller sits behind
 // import.meta.env.DEV, so the bundler drops it.
@@ -20,12 +20,11 @@ export function uniqueStem(stem: string, taken: (s: string) => boolean): string 
   throw new Error(`claudeShot: no free name for ${stem}`)
 }
 
-/** The pad's send chord (Q609): both triggers squeezed past `squeeze` and Share (View / Minus) pressed this tick. */
-export const padSend = (l2: number, r2: number, sharePressed: boolean, squeeze = 0.8): boolean => sharePressed && l2 > squeeze && r2 > squeeze
-/** The chord's Share press does nothing else: it is taken out of this tick's pressed controls (no map, no debug info). */
+/** The pad's send chord (Q614, Pavel 2026-11-22; was L2 + R2 + Share in Q609): L1 held and Share (View / Minus) pressed this tick. */
+export const padSend = (l1Held: boolean, sharePressed: boolean): boolean => l1Held && sharePressed
+/** The chord's Share press does nothing else: it is taken out of this tick's pressed controls (no map). */
 export function consumeSendPress(pressed: Set<string>): void {
   pressed.delete('mapAlt')
-  pressed.delete('info')
 }
 
 /** What the game knows when the picture is taken (filled in by src/main.ts). */
@@ -39,6 +38,8 @@ export interface ShotGame {
   mode: string
   /** Which screens are up. */
   screens: Record<string, boolean | string>
+  /** Q614: what the old debug info text showed (chunks, lights, dust / fog, camera, perf, jumps, trains, animals, audio, rumble, steer), one line each. */
+  debug?: string[]
 }
 
 /** The record saved next to the picture (<stem>.json). Version 1. */
@@ -55,6 +56,8 @@ export interface ShotState {
   game: ShotGame
   /** Every localStorage key and value of the page (the saves): what ?restore= puts back. */
   saves: Record<string, string>
+  /** Q615: the whole performance report text, when the drop came from the pause menu's Send performance report row. */
+  perfReport?: string
 }
 
 /** Every key and value of a Storage-like object (localStorage). A key that cannot be read is skipped. */
@@ -69,8 +72,8 @@ export function savesOf(st: { length: number; key(i: number): string | null; get
   return out
 }
 
-export function shotState(o: { taken: Date; href: string; version: string; build: string; note?: string; game: ShotGame; saves: Record<string, string> }): ShotState {
-  return { v: 1, taken: o.taken.toISOString(), href: o.href, version: o.version, build: o.build, note: (o.note ?? '').trim().slice(0, 500), game: o.game, saves: o.saves }
+export function shotState(o: { taken: Date; href: string; version: string; build: string; note?: string; game: ShotGame; saves: Record<string, string>; perfReport?: string }): ShotState {
+  return { v: 1, taken: o.taken.toISOString(), href: o.href, version: o.version, build: o.build, note: (o.note ?? '').trim().slice(0, 500), game: o.game, saves: o.saves, ...(o.perfReport !== undefined ? { perfReport: o.perfReport } : {}) }
 }
 
 /** The stem in `?restore=<stem>`, or undefined (none, or not a drop name: nothing but digits and dashes is ever fetched). */

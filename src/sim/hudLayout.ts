@@ -8,14 +8,13 @@
 //   touch   : the left column under Pause + the minimap: clock (time + phase), money / hull, waypoint line, scene line; speed bottom-right left of the lever;
 //             prompt + toast in the bottom band between the steer zone's edge and the speed readout. While a village / train / Quests menu fills the screen the
 //             toast goes to the top band between the corner buttons (Q331); in a cinematic into the top letterbox bar (between Pause and SKIP on touch).
-//   debug   : the debug text owns the top-left and the clock goes to the bottom right (above the speed), so the minimap moves to the top-right.
 // Pure (no engine, no DOM): the drawing is in src/main.ts; the touch widgets' rectangles come in as plain data (src/input/touch.ts TouchLayout fits).
 import { TOUCH_TOP_BAND, bandGap } from './villageMenu.ts'
 
 export interface HudRect { x: number; y: number; w: number; h: number }
 /** What the layout needs of the touch widgets (a TouchLayout fits this): the safe area and the rectangles that carry fingers. */
 export interface HudTouchInput { scale: number; safe: HudRect; lever: HudRect; interact: HudRect; minimap: HudRect; buttons: Readonly<Record<string, HudRect>> }
-export interface HudOptions { touch?: HudTouchInput; debug?: boolean }
+export interface HudOptions { touch?: HudTouchInput }
 
 export interface HudLayout {
   touch: boolean
@@ -74,16 +73,15 @@ export function hudLayout(w: number, h: number, o: HudOptions = {}): HudLayout {
   const safe: HudRect = { x: 0, y: 0, w, h }
   const centre: HudRect = { x: 0.25 * w, y: 0.2 * h, w: 0.5 * w, h: 0.6 * h }
   const r = Math.max(70, Math.min(0.13 * h, 100 * k))
-  const dbg = o.debug === true
   const speed: HudRect = { x: w - m - 150 * k, y: h - m - 44 * k, w: 150 * k, h: 44 * k }
-  const clock: HudRect = dbg ? { x: speed.x, y: speed.y - 4 * k - 56 * k, w: 150 * k, h: 56 * k } : { x: w - m - 150 * k, y: m, w: 150 * k, h: 56 * k }
-  const clockExtra: HudRect = dbg ? { x: speed.x - 60 * k, y: clock.y - 46 * k, w: 210 * k, h: 44 * k } : { x: w - m - 210 * k, y: clock.y + clock.h + 2 * k, w: 210 * k, h: 44 * k }
-  const minimap = dbg ? { cx: w - m - r, cy: m + r, r } : { cx: m + r, cy: m + r, r }
-  const status: HudRect = dbg ? { x: w - m - 150 * k, y: m + 2 * r + 6 * k, w: 150 * k, h: 44 * k } : { x: w - m - 150 * k, y: clockExtra.y + clockExtra.h + 2 * k, w: 150 * k, h: 44 * k }
+  const clock: HudRect = { x: w - m - 150 * k, y: m, w: 150 * k, h: 56 * k }
+  const clockExtra: HudRect = { x: w - m - 210 * k, y: clock.y + clock.h + 2 * k, w: 210 * k, h: 44 * k }
+  const minimap = { cx: m + r, cy: m + r, r }
+  const status: HudRect = { x: w - m - 150 * k, y: clockExtra.y + clockExtra.h + 2 * k, w: 150 * k, h: 44 * k }
   const colW = Math.min(300 * k, centre.x - m - 4 * k)
-  const waypoint: HudRect = dbg ? { x: w - m - colW, y: status.y + status.h + 4 * k, w: colW, h: 30 * k } : { x: m, y: m + 2 * r + 6 * k, w: colW, h: 30 * k }
+  const waypoint: HudRect = { x: m, y: m + 2 * r + 6 * k, w: colW, h: 30 * k }
   const sx = m + 2 * r + 12 * k
-  const scene: HudRect = dbg ? { x: 20, y: 14, w: Math.max(100, minimap.cx - r - 40), h: 28 * k } : { x: sx, y: m, w: Math.max(100, clockExtra.x - 12 * k - sx), h: 44 * k }
+  const scene: HudRect = { x: sx, y: m, w: Math.max(100, clockExtra.x - 12 * k - sx), h: 44 * k }
   const toast: HudRect = { x: centre.x, y: h - 44 * k, w: centre.w, h: 38 * k }
   const prompt: HudRect = { x: centre.x, y: toast.y - 2 * k - 72 * k, w: centre.w, h: 72 * k }
   return {

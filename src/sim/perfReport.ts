@@ -1,11 +1,7 @@
-// The performance report (Q294): plain text the player can read in full and send by tapping a mailto: link (or copy). Pure (no DOM, no network):
-// the caller passes the device facts. Nothing here sends anything; ASCII only (non-ASCII triples in a mailto: URL).
+// The performance report (Q294): plain text. Q615 (Pavel 2026-11-22): LOCAL RUNS ONLY for now, sent to Claude as `perfReport` in a "send to Claude" drop (src/main.ts);
+// the published game shows no report row, no toast and no panel (the email link and the DOM panel are gone; a player-facing version is Q616). Pure (no DOM, no network):
+// the caller passes the device facts. ASCII only.
 import type { PerfSnapshot } from './perf.ts'
-
-/** The fw apps' shared forward-only bug address; the +<repo name> part picks the repo (explodorama uses bugs-k7q4+explodorama@fuzzyworld.net, see its decisions.md 2026-10-26). */
-export const REPORT_TO = 'bugs-k7q4+shifting-sands@fuzzyworld.net'
-const SUBJECT = 'Shifting Sands performance report'
-const NOTE = '[truncated: use Copy report for the full text]'
 
 export interface DeviceInfo { build: string; date: string; ua: string; gpu: string; screenW: number; screenH: number; dpr: number; touch: boolean }
 
@@ -40,22 +36,4 @@ export function reportSections(snap: PerfSnapshot, d: DeviceInfo): string[][] {
 
 export function formatReport(snap: PerfSnapshot, d: DeviceInfo): string {
   return reportSections(snap, d).map((s) => s.join('\n')).join('\n\n')
-}
-
-const urlFor = (body: string): string => `mailto:${REPORT_TO}?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(body)}`
-
-/** A mailto: link for the report text, at most maxUrl characters: whole sections are dropped from the end (sections are separated by a blank line), then the last kept line is cut; a note says so. */
-export function mailtoFor(text: string, maxUrl = 1900): { url: string; truncated: boolean } {
-  const full = urlFor(text)
-  if (full.length <= maxUrl) return { url: full, truncated: false }
-  const sections = text.split('\n\n')
-  for (let k = sections.length - 1; k >= 1; k--) {
-    const url = urlFor(`${sections.slice(0, k).join('\n\n')}\n\n${NOTE}`)
-    if (url.length <= maxUrl) return { url, truncated: true }
-  }
-  const lines = sections[0]!.split('\n')
-  while (lines.length > 1 && urlFor(`${lines.join('\n')}\n${NOTE}`).length > maxUrl) lines.pop()
-  let body = lines.join('\n')
-  while (body.length > 0 && urlFor(`${body}\n${NOTE}`).length > maxUrl) body = body.slice(0, Math.floor(body.length * 0.9))
-  return { url: urlFor(`${body}\n${NOTE}`), truncated: true }
 }

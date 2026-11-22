@@ -33,7 +33,10 @@ const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
 }
 /** (No panel on touch: no Controls shown / Controller shown rows there; no World map row either: touch has its Map button, and a 7th row would push the phone menu to two columns.) */
 const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game: TAB_ROWS.game.filter((r) => r !== 'worldMap' && r !== 'reload'), controls: ['strength', 'invert', 'tilt'], display: [...TAB_ROWS.display, 'fullscreen'] }
-/** The Game tab with 'Send performance report' before Reset everything: shown only once the monitor has a report ready (or ?perfreport). */
+/** Q615 (Pavel 2026-11-22: "keep it local for now"): whether the pause menu offers 'Send performance report': ONLY in a local run (`local` = import.meta.env.DEV), and
+ *  there once the monitor has a report ready, debug mode was used this session, or the page has ?perfreport. A published build never offers it. */
+export const reportOffered = (local: boolean, ready: boolean, debugSeen: boolean, param: boolean): boolean => local && (ready || debugSeen || param)
+/** The Game tab with 'Send performance report' before Reset everything: shown only in a LOCAL run once the monitor has a report ready (or debug mode was used, or ?perfreport; Q615: src/main.ts reportAvail). */
 const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
 /** Every list is a constant, so a list keeps its identity between frames (src/main.ts notices a change of list by that). */
 const LISTS = (rows: Record<MenuTab, readonly MenuItem[]>, report: boolean): readonly (readonly MenuItem[])[] => MENU_TABS.map((t) => (report && t === 'game' ? withReport(rows[t]) : rows[t]))
@@ -144,7 +147,7 @@ export interface MenuResult {
   resume: boolean
   /** Toggle fullscreen (the Fullscreen row; the game does it, the browser decides). */
   fullscreen: boolean
-  /** Open the performance report panel (the Send performance report row). */
+  /** Send the performance report to Claude (the Send performance report row; Q615: local runs only, no panel). */
   report: boolean
   /** Open the source code link (the About tab's Source code row). */
   source: boolean
