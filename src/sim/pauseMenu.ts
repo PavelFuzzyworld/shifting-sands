@@ -93,8 +93,10 @@ export interface MenuState {
   device: DeviceMode
   /** The About tab's page (0-based; kept while paused, like the tab). */
   page: number
+  /** Q596 (Pavel 2026-11-22: "we need scrolling asap"): the first row shown when the tab is taller than the desktop window (the Sound tab's piece list); followScroll keeps the selected row in view. 0 = from the top. */
+  scroll?: number
 }
-export const newMenu = (): MenuState => ({ sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+export const newMenu = (): MenuState => ({ sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }) // (no `scroll` here (Q596; tests compare newMenu()): an old value left by Object.assign is clamped by menuLayout and fixed by followScroll in the same frame)
 
 export type DeviceMode = 'connected' | 'playstation' | 'xbox' | 'nintendo' | 'keyboard'
 export const DEVICE_MODES: readonly DeviceMode[] = ['connected', 'playstation', 'xbox', 'nintendo', 'keyboard']
@@ -296,8 +298,12 @@ export interface MenuLayout {
   /** Columns (touch only, when one column of rows plus the strip would not fit the height) and the gap between them. */
   cols: number
   gap: number
-  /** Number of rows the layout is sized for: the longest tab (see maxTabRows), so the panel keeps its size from tab to tab. */
+  /** Number of rows the layout is sized for: the longest tab (see maxTabRows), so the panel keeps its size from tab to tab. On a desktop a tab taller than the window shows only `count` of its `total` rows, from row `first` (Q596 scrolling). */
   count: number
+  /** The first row shown (0 unless the desktop list scrolls), how many list rows are shown from it, and the list rows the open tab has. While the list scrolls, the text slots after it (the piece credit) stay fixed under the shown rows (Pavel 2026-11-22: "always visible"). */
+  first: number
+  view: number
+  total: number
   /** The tab strip (Q362): its centre y and height; it spans the block of rows. */
   stripY: number
   stripH: number
@@ -307,17 +313,24 @@ export const menuRowsPerCol = (l: MenuLayout): number => Math.ceil(l.count / l.c
 export const DESKTOP_MENU_K = 1.35
 /** The one layout of the pause menu, shared by the drawing (src/ui/pauseMenu.ts) and the click / tap hit-test. Canvas pixels; `scale` = canvas px per CSS px (touch sizes are CSS px). `count` = the rows to leave room for (default: the longest tab; the game shows one tab's rows at a time, see menuItems).
  *  Desktop: a tab strip where the blue "Paused" title bar used to be, the rows under it, the footer under them. Touch: the strip is one more 44-64 CSS px row on top of the rows (no title or footer); one column unless the strip and the rows would be under 44 CSS px each (then two, then three narrower columns with a smaller font and short labels). */
-export function menuLayout(w: number, h: number, touch = false, scale = 1, count = maxTabRows(touch)): MenuLayout {
-  if (!touch) { const s = Math.max(0.5, Math.min(DESKTOP_MENU_K * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))), rowH = 36 * s; return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count, stripY: 38 * s, stripH: 40 * s } }
+export function menuLayout(w: number, h: number, touch = false, scale = 1, count = maxTabRows(touch), scroll = 0, tail = 0): MenuLayout {
+  if (!touch) {
+    const s = Math.max(0.5, Math.min(DESKTOP_MENU_K * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))), rowH = 36 * s
+    // Q596 scrolling: the panel's bottom (footer included) is (132 + 36 x rows) x s; a tab with more rows than fit (the Sound tab's piece list) shows a window of them, same size and scale as always
+    // (`tail` = text slots at the end of `count`, the piece credit: they do not scroll, the list rows above them do)
+    const shown = Math.max(1 + tail, Math.min(count, Math.floor((h / s - 140) / 36))), total = count - tail, view = shown - tail, first = Math.max(0, Math.min(Math.round(scroll), total - view))
+    return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count: shown, first, view, total, stripY: 38 * s, stripH: 40 * s }
+  }
   const cols = (count + 1) * 44 * scale <= 0.95 * h ? 1 : (Math.ceil(count / 2) + 1) * 44 * scale <= 0.95 * h && w >= 740 * scale ? 2 : 3
   const per = Math.ceil(count / cols), s = (cols === 3 ? (w < 740 * scale ? 0.62 : 0.7) : 0.9) * scale
   const rowH = Math.min(64 * scale, Math.max(44 * scale, (0.7 * h) / (per + 1)))
   const gap = (cols === 3 ? 8 : 16) * scale, colW = cols === 3 ? (0.98 * w - 2 * gap) / 3 : cols === 2 ? Math.min(0.47 * w, 400 * scale) : Math.min(0.9 * w, 360 * scale)
   const blockTop = h / 2 - ((per + 1) * rowH) / 2
-  return { s, colW, rowH, top: blockTop + 1.5 * rowH + 4 * s, cols, gap, count, stripY: blockTop + rowH / 2, stripH: rowH }
+  return { s, colW, rowH, top: blockTop + 1.5 * rowH + 4 * s, cols, gap, count, first: 0, view: count, total: count, stripY: blockTop + rowH / 2, stripH: rowH }
 }
 /** Centre of row `i` and its width and height. */
 export function menuRow(l: MenuLayout, w: number, i: number): { cx: number; cy: number; w: number; h: number } {
+  i -= l.first // (Q596: a scrolled desktop list; rows before `first` lie above the panel and are not drawn)
   const per = menuRowsPerCol(l), col = Math.floor(i / per)
   return { cx: w / 2 + (col - (l.cols - 1) / 2) * (l.colW + l.gap), cy: l.top + (i % per) * l.rowH - 4 * l.s, w: l.colW, h: l.rowH }
 }
@@ -351,12 +364,12 @@ export function menuPanel(l: MenuLayout, w: number, touch: boolean): { x: number
 }
 /** What a tap at (x, y) means: a row (+ which half), a tab of the strip, `resume` = on the dimmed backdrop above or below the rows in the middle half of the screen (a resting thumb at the edges never resumes), or `none`. With `anywhere` (the mouse) `resume` = a click OUTSIDE the whole panel (title bar, border and footer included: they are not "outside"; `touch` picks the panel's shape). `n` = the rows of the open tab (rows past it do not exist). */
 export type MenuTap = { kind: 'row'; row: number; side: -1 | 1 } | { kind: 'tab'; tab: number } | { kind: 'resume' } | { kind: 'none' }
-export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywhere = false, touch = false, n = l.count): MenuTap {
+export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywhere = false, touch = false, n = l.total): MenuTap {
   for (let i = 0; i < MENU_TABS.length; i++) {
     const r = menuTabRect(l, w, i, touch)
     if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { kind: 'tab', tab: i }
   }
-  for (let i = 0; i < Math.min(n, l.count); i++) {
+  for (let i = l.first; i < Math.min(n, l.first + l.view); i++) {
     const r = menuRow(l, w, i)
     if (Math.abs(x - r.cx) <= r.w / 2 && Math.abs(y - r.cy) <= r.h / 2) return { kind: 'row', row: i, side: x < r.cx ? -1 : 1 }
   }
@@ -371,3 +384,14 @@ export function menuHover(m: MenuState, t: MenuTap, count: number): boolean {
   m.confirming = false
   return true
 }
+/** Q596: is row `i` inside the shown window of a (scrolled) layout? */
+export const rowShown = (l: MenuLayout, i: number): boolean => i >= l.first && i < l.first + l.view
+/** Q596: the scroll that keeps the selected row in view, moving as little as possible. `l` = the layout for the current scroll (MenuState.scroll). */
+export function followScroll(sel: number, l: MenuLayout): number {
+  let f = l.first
+  if (sel < f) f = sel
+  else if (sel >= f + l.view) f = sel - l.view + 1
+  return Math.max(0, Math.min(f, l.total - l.view))
+}
+/** Q596: the text slots at the end of a tab's layout rows (the Sound tab's piece credit) that stay put while its list scrolls. */
+export const layoutTail = (items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? SOUND_TEXT_SLOTS : 0)

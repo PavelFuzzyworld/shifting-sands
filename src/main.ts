@@ -119,7 +119,7 @@ import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth,
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
-import { MENU_TABS, layoutRows, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
+import { MENU_TABS, followScroll, layoutRows, layoutTail, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout, titleRows, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
@@ -3798,7 +3798,7 @@ let stopLog = 0
 let settings: Settings = loadSettings()
 const menu = newMenu()
 /** The menu layout for the rows shown now (the report row comes and goes). */
-const menuLay = (touch = touchWidgets()): ReturnType<typeof menuLayout> => menuLayout(mainCanvasSize.x, mainCanvasSize.y, touch, touchDom?.layout().scale ?? 1, layoutRows(touch, pauseItems(touch)))
+const menuLay = (touch = touchWidgets()): ReturnType<typeof menuLayout> => menuLayout(mainCanvasSize.x, mainCanvasSize.y, touch, touchDom?.layout().scale ?? 1, layoutRows(touch, pauseItems(touch)), menu.scroll, layoutTail(pauseItems(touch)))
 /** Mouse in the menus (Pavel, 2026-11-15; not in ?touch mode, where the mouse is a finger and touchDom reads it). `mouseSwallow`: a click went to a menu or the map, so until the button is up it must not orbit the camera. Hover moves the selection only on real pointer MOVEMENT (a stationary pointer never fights the keys). */
 let mouseSwallow = false
 let lastFocusT = -1e9 // when the window last gained focus: the click that focuses it must not also resume the game (review L2)
@@ -4171,6 +4171,7 @@ function gameUpdateBody(): void {
     const dragFrac = menuSliderDrag >= 0 && !(mouseClick && tap?.kind === 'row') ? menuSliderAt(pauseView(), menuSliderDrag, dragX, dragY, true) : undefined
     const menuIn: MenuInput = tap?.kind === 'tab' ? { ...act.menu, pickTab: tap.tab } : tap && tap.kind === 'row' && grab !== undefined ? { ...act.menu, pick: tap.row, pickSide: 0, pickFrac: grab } : tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : dragFrac !== undefined ? { ...act.menu, pick: menuSliderDrag, pickSide: 0, pickFrac: dragFrac } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows and the slider change the value, Pavel 2026-11-16)
     const r = stepMenu(menu, menuIn, settings, pauseItems())
+    if (!touchWidgets()) menu.scroll = followScroll(menu.sel, menuLay(false)) // Q596: the wheel / keys / pad move the selection; a long list scrolls to keep it in view
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))
     if (r.report) openReport()
@@ -4643,8 +4644,9 @@ function toastSlot(W: number, H: number, toast: string): MessageSlot {
   if (fight?.aim && !pause.paused) { const st = fight.aim.layout.stage, k = battleScale(); return { cx: st.x + st.w / 2, cy: H - 22 * k, maxW: st.w - 16 * k, text: toast, size: (touchWidgets() ? 20 : 28) * k, lines: 1 } } // Q497: the targeting panel covers the left: a toast goes along the bottom of the free stage, never over the parchment
   if (pause.paused) {
     if (touchWidgets() && touchDom) return { cx: W / 2, cy: Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2), maxW: W, text: toast, size: 34, lines: 1 }
-    const l = menuLay(false)
-    return { cx: W / 2, cy: Math.max(420 * l.s, l.top + l.count * l.rowH + 52 * l.s), maxW: W, text: toast, size: 34, lines: 1 } // below the footer line
+    const l = menuLay(false), below = Math.max(420 * l.s, l.top + l.count * l.rowH + 52 * l.s)
+    if (below + 20 > H) return messageSlot(L, 'map', toast) // (Q596: the scrolled Sound tab fills the window: no room under the panel, so the toast goes to the top)
+    return { cx: W / 2, cy: below, maxW: W, text: toast, size: 34, lines: 1 } // below the footer line
   }
   return messageSlot(L, anyMenu() || questsOpen ? 'hub' : 'play', toast)
 }

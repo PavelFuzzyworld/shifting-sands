@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeMusicResume, encodeMusicResume, nextEnabledTrack } from '../src/audio/mix.ts'
 import { TRACKS } from '../src/content/about.ts'
 import { DEFAULT_SETTINGS, decodeSettings, encodeSettings } from '../src/settings.ts'
-import { MENU_TABS, layoutRows, maxTabRows, menuItems, newMenu, showPieces, stepMenu, trackItem, type MenuInput } from '../src/sim/pauseMenu.ts'
+import { MENU_TABS, layoutRows, maxTabRows, menuItems, followScroll, layoutTail, menuLayout, menuPanel, menuPick, menuRow, newMenu, showPieces, stepMenu, trackItem, type MenuInput } from '../src/sim/pauseMenu.ts'
 import { rowKind } from '../src/sim/pauseMenuRows.ts'
 import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 
@@ -96,5 +96,39 @@ describe('music resumes after a reload (Q507)', () => {
     expect(decodeMusicResume(JSON.stringify({ v: 1, stem: 'a', t: -1 }), order)).toBeNull()
     expect(decodeMusicResume(encodeMusicResume('gone', 10), order)).toBeNull()
     expect(decodeMusicResume(encodeMusicResume('c', 10), order, ['c'])).toBeNull()
+  })
+})
+
+describe('desktop scrolling (Q596: 11 pieces ran off the bottom at 1280 x 720; Pavel: no size change, scrolling, the credit always visible)', () => {
+  const SOUND_I = MENU_TABS.indexOf('sound'), base = (w: number, h: number) => Math.min(1.35 * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))
+  const lay = (w: number, h: number, items: readonly import('../src/sim/pauseMenu.ts').MenuItem[], scroll: number) => menuLayout(w, h, false, 1, layoutRows(false, items), scroll, layoutTail(items))
+  it('every tab keeps the Q527 scale and the panel ends above the window bottom', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080], [1440, 900], [1366, 768], [1280, 600], [2560, 1440]] as const) {
+      for (let t = 0; t < MENU_TABS.length; t++) for (const pieces of [false, true]) for (const scroll of [0, 5, 99]) {
+        const items = menuItems(false, false, t, pieces), l = lay(w, h, items, scroll), p = menuPanel(l, w, false)
+        expect(l.s).toBeCloseTo(base(w, h))
+        expect(p.y + p.h).toBeLessThanOrEqual(h)
+        expect(l.first).toBeGreaterThanOrEqual(0)
+        expect(l.first + l.view).toBeLessThanOrEqual(l.total)
+      }
+    }
+  })
+  it('at 1280 x 720 the piece list scrolls: the selection stays in view, going back up moves as little as possible; the credit slots stay under the shown rows', () => {
+    const items = menuItems(false, false, SOUND_I, true), at = (scroll: number) => lay(1280, 720, items, scroll)
+    expect(at(0).view).toBeLessThan(items.length) // (it does not all fit)
+    expect(at(0).count).toBe(at(0).view + layoutTail(items)) // the panel holds the shown rows + the credit
+    let scroll = 0
+    for (let sel = 0; sel < items.length; sel++) { scroll = followScroll(sel, at(scroll)); const l = at(scroll); expect(sel).toBeGreaterThanOrEqual(l.first); expect(sel).toBeLessThan(l.first + l.view) }
+    expect(at(scroll).first + at(scroll).view).toBe(items.length)
+    const bottom = scroll
+    expect(followScroll(items.length - 2, at(scroll))).toBe(bottom) // one up: still in view, no jump
+    expect(followScroll(0, at(scroll))).toBe(0)
+  })
+  it('a click hits the drawn rows only: a scrolled-away row cannot be picked, a shown one is', () => {
+    const items = menuItems(false, false, SOUND_I, true), l = lay(1280, 720, items, 99)
+    expect(l.first).toBeGreaterThan(0)
+    const r = menuRow(l, 1280, l.first)
+    expect(menuPick(l, 1280, r.cx, r.cy, false, false, items.length)).toMatchObject({ kind: 'row', row: l.first })
+    for (let i = 0; i < l.first; i++) { const q = menuRow(l, 1280, i); const t = menuPick(l, 1280, q.cx, q.cy, false, false, items.length); expect(t.kind === 'row' && t.row === i).toBe(false) }
   })
 })

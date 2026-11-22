@@ -4,7 +4,7 @@
 import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { ABOUT_PAGE_COUNT, MENU_TABS, layoutRows, SOUND_TEXT_SLOTS, stepCount, stepIndex, stepStates, LEVEL_ROWS, isTrackItem, trackStem, aboutTextRect, menuLayout, menuPanel, menuRow, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
+import { ABOUT_PAGE_COUNT, MENU_TABS, layoutRows, SOUND_TEXT_SLOTS, stepCount, stepIndex, stepStates, LEVEL_ROWS, isTrackItem, trackStem, aboutTextRect, menuLayout, layoutTail, menuPanel, menuRow, rowShown, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
 import { CHANNEL_TEXT, DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES } from '../content/menu.ts'
 import { channelOf, otherChannel, type Channel } from '../sim/channel.ts'
 import { ABOUT_PAGES, ABOUT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, fillAbout } from '../content/about.ts'
@@ -131,7 +131,7 @@ function widestValue(v: MenuView, item: MenuItem, compact: boolean, val: string,
 
 function rowGeometry(v: MenuView, i: number, text: (t: string, size: number) => number = measure): { rect: { x: number; y: number; w: number; h: number }; parts: ReturnType<typeof layoutRow>; touch: boolean } | undefined {
   const { w: W, h: H } = v, touch = v.touch === true
-  const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items)), compact = lay.cols >= 3, item = v.items[i]
+  const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items), v.menu.scroll, layoutTail(v.items)), compact = lay.cols >= 3, item = v.items[i]
   if (!item) return undefined
   const { s, colW, rowH } = lay, row = menuRow(lay, W, i), gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
   const val = menuValue(item, v.settings, v.scene, v.menu.confirming && i === v.menu.sel, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
@@ -187,16 +187,16 @@ function drawPieceCredit(v: MenuView, lay: ReturnType<typeof menuLayout>): void 
   const n = v.items.length, last = v.items[n - 1]
   if (!last || !isTrackItem(last)) return
   const sel = v.items[v.menu.sel], t = sel && isTrackItem(sel) ? TRACKS[trackStem(sel)] : undefined
-  const row = menuRow(lay, v.w, n), x = row.cx - lay.colW / 2 + 12 * lay.s, room = lay.colW - 24 * lay.s, size = Math.min(lay.rowH * 0.36, 16 * lay.s)
+  const slots = SOUND_TEXT_SLOTS, row = menuRow(lay, v.w, Math.min(n, lay.first + lay.view)), x = row.cx - lay.colW / 2 + 12 * lay.s, room = lay.colW - 24 * lay.s, size = Math.min(lay.rowH * 0.36, 16 * lay.s) // (Q596: the credit sits under the shown rows and stays put while the list scrolls)
   const lines = [...(t ? [t.score] : []), MUSIC_RENDER_CREDIT].flatMap((l) => wrapText(l, room, (q) => measure(q, size)))
-  const shown = lines.slice(0, Math.max(1, Math.floor((SOUND_TEXT_SLOTS * lay.rowH) / (size * 1.2))))
+  const shown = lines.slice(0, Math.max(1, Math.floor((slots * lay.rowH) / (size * 1.2))))
   drawTextLines(shown, x, row.cy - lay.rowH / 2 + size * 0.9, size, size * 1.2, FOOT_THEME.inkPanel, 'left', Math.max(2, 2 * lay.s), kit.outline)
 }
 
 export function drawPauseMenu(v: MenuView): void {
   const { w: W, h: H } = v
   const touch = v.touch === true
-  const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items)), compact = lay.cols >= 3
+  const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items), v.menu.scroll, layoutTail(v.items)), compact = lay.cols >= 3
   const { s, colW, rowH, top } = lay
   drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, 0.5), 0, false, true)
   const pad = 14 * s, ps = (touch ? 0.5 : 0.7) * (touch ? (v.scale ?? 1) : s)
@@ -205,6 +205,7 @@ export function drawPauseMenu(v: MenuView): void {
   drawPanel(panel, kit, ps, PANEL_TINT)
   drawTabStrip(v, lay, touch)
   v.items.forEach((item, i) => {
+    if (!rowShown(lay, i)) return // (Q596: outside the scrolled window)
     const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = (item === 'reset' || item === 'channel') && v.menu.confirming && sel // (Q491: only the row being confirmed, the selected one; both used to turn red)
     const gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
     const sprite = confirming ? kit.rowPressed : sel ? kit.rowFocus : kit.panel
@@ -234,6 +235,12 @@ export function drawPauseMenu(v: MenuView): void {
   })
   if (v.menu.tab === MENU_TABS.indexOf('about')) drawAboutText(v, lay, touch)
   drawPieceCredit(v, lay)
+  if (lay.total > lay.view) { // Q596: a scroll bar right of the rows (the panel's padding): the track spans the shown rows, the thumb shows which part of the list is on screen
+    const r0 = menuRow(lay, W, lay.first), x = r0.cx + colW / 2 + 7 * s, y0 = r0.cy - rowH / 2, hh = lay.view * rowH
+    const t0 = y0 + (hh * lay.first) / lay.total, th = (hh * lay.view) / lay.total
+    drawRect(vec2(x, y0 + hh / 2), vec2(4 * s, hh), new Color(0, 0, 0, 0.25), 0, false, true)
+    drawRect(vec2(x, t0 + th / 2), vec2(6 * s, th), SAND, 0, false, true)
+  }
   if (touch) return // taps: a row selects and activates it, the < / > arrows of a value row change it, the dimmed backdrop above or below the rows resumes
   // Footer inside the panel: glyphs with a short label for a pad, the same words as text for the keyboard; shrunk to the panel so it never spills out.
   const room = panelW - 2 * pad - 20 * s
