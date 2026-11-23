@@ -148,5 +148,29 @@ if (!process.env.ONLY) { // approach: the AIM button appears within 120 m (touch
   await page.context().close()
 }
 
+if (!process.env.ONLY || process.env.ONLY === 'pointer') for (const [mode, w, h] of [['touch', 800, 330], ['mouse', 1280, 720]]) { // Q591 slice 5: the strip's mouse / finger on the shared pointer: press and hold Cannons (on its name) until it fires; then a press on the reloading (greyed, still focused) Cannons is refused and does nothing
+  const page = await open(`scene=battle&seed=1${mode === 'touch' ? '&touch' : ''}`, { width: w, height: h })
+  await page.waitForTimeout(4800)
+  const rowRect = (id) => page.evaluate((e) => window.__spike.fight().layout.strip.find((s) => s.id === e), id) // (the hook spreads each row's rect)
+  let r = await rowRect('cannons')
+  await page.mouse.move(r.x + r.w * 0.15, r.y + r.h / 2); await page.mouse.down()
+  await holdUntil(page, () => window.__spike.fight()?.ui?.entry === 'cannons' && (window.__spike.fight()?.ui?.hold ?? 0) > 0.25)
+  await shot(page, `pointer-${mode}-hold-cannons`)
+  await page.mouse.move(r.x + r.w * 0.85, r.y + r.h / 2) // (slides onto the ammunition arrows, still in the row: the hold goes on)
+  await holdUntil(page, () => !!window.__spike.fight()?.show)
+  await page.mouse.up()
+  console.log('pointer', mode, 'cannons held by the pointer: show', JSON.stringify(await page.evaluate(() => window.__spike.fight()?.show?.phase)))
+  await holdUntil(page, () => !!window.__spike.fight()?.aim); await page.waitForTimeout(600)
+  const e0 = await page.evaluate(() => window.__spike.fight().ui.entry)
+  r = await rowRect('cannons')
+  await page.mouse.move(r.x + r.w * 0.15, r.y + r.h / 2); await page.mouse.down(); await page.waitForTimeout(1500)
+  const after = await page.evaluate(() => { const f = window.__spike.fight(); return { entry: f.ui.entry, show: !!f.show, hold: f.ui.hold } })
+  await shot(page, `pointer-${mode}-greyed-press`)
+  await page.mouse.up(); await page.waitForTimeout(400)
+  console.log('pointer', mode, 'greyed (reloading) Cannons pressed:', JSON.stringify(after), 'entry before', e0)
+  if (after.show || after.hold > 0 || after.entry !== e0) errors.push(`${mode}: a press on the reloading Cannons did something: ${JSON.stringify(after)}`)
+  await page.context().close()
+}
+
 console.log(errors.length ? errors.join('\n') : 'no errors')
 await browser.close(); await server.close()

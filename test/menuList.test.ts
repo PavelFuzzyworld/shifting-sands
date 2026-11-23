@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { holdShare } from '../src/sim/holdList.ts'
-import { MENU_ROWS_MAX, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
+import { gridMove, MENU_ROWS_MAX, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
 import { newPointer, pointerStep } from '../src/sim/menuPointer.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -223,5 +223,35 @@ describe('menuPointer (Q591: the stepHoldMenu pointer code)', () => {
     const m = spec(rowsOf(true, true)), s = fresh(m), p = newPointer(), out: MenuResult[] = []
     for (let i = 0; i < Math.round(N / DT) + 2; i++) { const o = pointerStep(p, { touch: true, over: 1, down: true }); out.push(stepMenu(s, m, { move: 0, hold: false, press: o.press, pointerRow: o.pointerRow }, DT)) }
     expect(out.find((r) => r.kind === 'picked')).toMatchObject({ row: { id: 'r1' } })
+  })
+})
+
+describe('Q591 slice 5: the two-column grid and held value rows', () => {
+  // the battle strip on touch: Cannons alone, Brace | Patch, Hail | Yield, Back alone
+  const wide = [true, false, false, false, false, true], all = () => true
+  it('gridMove: up / down by a line keeping the column, left / right within a pair, nothing sideways on a wide line, no wrap', () => {
+    expect(gridMove(wide, 0, 'down', all)).toBe(1); expect(gridMove(wide, 2, 'down', all)).toBe(4); expect(gridMove(wide, 4, 'down', all)).toBe(5)
+    expect(gridMove(wide, 5, 'down', all)).toBe(5); expect(gridMove(wide, 0, 'up', all)).toBe(0) // (no wrap)
+    expect(gridMove(wide, 1, 'right', all)).toBe(2); expect(gridMove(wide, 2, 'right', all)).toBe(2); expect(gridMove(wide, 0, 'left', all)).toBe(0); expect(gridMove(wide, 5, 'right', all)).toBe(5)
+    expect(gridMove(wide, 4, 'up', all)).toBe(2); expect(gridMove(wide, 2, 'up', all)).toBe(0) // (into a wide line from either column)
+    expect(gridMove(wide, 5, 'up', all)).toBe(3) // (from a wide line: the left cell first)
+  })
+  it('gridMove skips greyed cells: up / down to the next line with a usable cell in the column, sideways refused', () => {
+    const ok = (i: number) => i !== 3 && i !== 1
+    expect(gridMove(wide, 5, 'up', ok)).toBe(4) // (Hail greyed: Yield, the right cell)
+    expect(gridMove(wide, 0, 'down', ok)).toBe(2) // (from a wide line: Brace greyed, Patch)
+    expect(gridMove(wide, 2, 'left', ok)).toBe(2)
+    expect(gridMove(wide, 2, 'down', ok)).toBe(4); expect(gridMove(wide, 4, 'up', ok)).toBe(2)
+    expect(gridMove([false, false, true], 0, 'down', (i) => i === 0)).toBe(0) // (nothing usable that way: stays)
+  })
+  it('a value row with choose: hold steps with Left / Right and is PICKED by a full hold (Cannons); a plain value row is stepped by Cross at once', () => {
+    const rows: MenuRow[] = [{ id: 'cannons', label: 'Cannons', enabled: true, choose: 'hold', value: { text: 'Round shot' } }, { id: 'logo', label: 'Emblem', enabled: true, value: { text: 'Anchor' } }]
+    const m = spec(rows), s = fresh(m)
+    expect(stepMenu(s, m, { move: 0, hold: false, adjust: 1 }, DT)).toMatchObject({ kind: 'adjust', dir: 1, row: { id: 'cannons' } })
+    let r: MenuResult = { kind: 'none', moved: false }
+    for (let i = 0; i < Math.round(N / DT) + 2 && r.kind === 'none'; i++) r = stepMenu(s, m, { move: 0, hold: true }, DT)
+    expect(r).toMatchObject({ kind: 'picked', row: { id: 'cannons' } })
+    stepMenu(s, m, { move: 1, hold: false }, DT)
+    expect(stepMenu(s, m, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'adjust', dir: 1, row: { id: 'logo' } })
   })
 })

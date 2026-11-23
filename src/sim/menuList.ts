@@ -34,6 +34,8 @@ export interface MenuRow extends HoldRow {
   devOk?: boolean
   /** Set by `shownRows`: shown or takeable only because of the dev view (draw it greyed, skip its cost). */
   dev?: boolean
+  /** Q591 slice 5: in a two-column grid ('grid2', `gridMove`) the row fills its line alone (the battle strip's Cannons and Back to the helm). */
+  wide?: boolean
 }
 export interface MenuSpec {
   id: string
@@ -74,8 +76,9 @@ export function shownRows(spec: MenuSpec, dev: Readonly<DevOverrides> = NO_DEV):
   }
   return out
 }
-/** Whether the row is chosen the tick Cross goes down (press, confirm and value rows) rather than held. A press-twice row is instant even in a held menu: its second press is the confirmation. */
-export const isInstant = (spec: MenuSpec, r: MenuRow): boolean => !!r.value || !!r.confirm || (r.choose ?? spec.choose) === 'press'
+/** Whether the row is chosen the tick Cross goes down (press, confirm and value rows) rather than held. A press-twice row is instant even in a held menu: its second press is the confirmation. A value row is instant (Cross steps it)
+ *  unless it says `choose: 'hold'` (Q591 slice 5: the battle strip's Cannons: Left / Right step the ammunition, holding Cross fires). */
+export const isInstant = (spec: MenuSpec, r: MenuRow): boolean => !!r.confirm || (r.choose ?? (r.value ? 'press' : spec.choose)) === 'press'
 /** The rows on screen now: list indices [first, first + count). */
 export function windowOf(s: MenuState, spec: MenuSpec, dev: Readonly<DevOverrides> = NO_DEV): { first: number; count: number; total: number } {
   const total = shownRows(spec, dev).length, limit = limitOf(spec), first = Math.max(0, Math.min(s.first, total - limit)) // (the rows may have shrunk since the last step)
@@ -125,7 +128,7 @@ export function stepMenu(s: MenuState, spec: MenuSpec, inp: MenuInput, dt: numbe
   if (r.kind === 'refused') return done({ kind: 'refused', row: r.row as MenuRow, moved })
   if (r.kind === 'picked') {
     const row = r.row as MenuRow
-    if (row.value) return done({ kind: 'adjust', row, dir: 1, moved })
+    if (row.value && isInstant(spec, row)) return done({ kind: 'adjust', row, dir: 1, moved }) // (a held value row is picked like any row)
     if (row.confirm && s.armed !== row.id) { s.armed = row.id; return done({ kind: 'armed', row, moved }) }
     s.armed = undefined
     return done(row.back ? { kind: 'back', row, moved } : { kind: 'picked', row, moved })
@@ -146,4 +149,25 @@ export function menuProblems(spec: MenuSpec, max = Infinity): string[] {
   if (spec.rows.some((r) => r.back && r.confirm)) out.push('the Back row is a press-twice row')
   if (spec.limit !== undefined && spec.limit < 1) out.push('a limit below 1')
   return out
+}
+
+/** A direction on a two-column grid. */
+export type GridDir = 'up' | 'down' | 'left' | 'right'
+/** Q591 slice 5: the D-pad on a two-column grid (the battle strip on touch, the plan's `nav: 'grid2'`): rows in order, a `wide` row fills its line alone, the others stand two by two (left, right) between them.
+ *  Up / down move a line at a time (no wrap), keeping the column; from a wide line the left cell is tried first, then the right; lines with no usable cell are skipped. Left / right move within a line (nothing on a wide one).
+ *  `ok` = the row can be focused (greyed rows are skipped). Returns `i0` when nothing usable is that way. */
+export function gridMove(wide: readonly boolean[], i0: number, dir: GridDir, ok: (i: number) => boolean): number {
+  const lines: number[][] = []
+  let open = false // (the last line is a pair with one cell so far)
+  wide.forEach((w, i) => { if (w) { lines.push([i]); open = false } else if (open) { lines[lines.length - 1]!.push(i); open = false } else { lines.push([i]); open = true } })
+  const L0 = lines.findIndex((l) => l.includes(i0))
+  if (L0 < 0) return i0
+  const line0 = lines[L0]!, c0 = wide[i0] ? -1 : line0.indexOf(i0)
+  if (dir === 'left' || dir === 'right') { if (line0.length < 2) return i0; const t = line0[dir === 'left' ? 0 : 1]!; return t !== i0 && ok(t) ? t : i0 }
+  const d = dir === 'down' ? 1 : -1
+  for (let L = L0 + d; L >= 0 && L < lines.length; L += d) {
+    const line = lines[L]!, tries = line.length === 1 || c0 < 0 ? line : [line[c0]!]
+    for (const i of tries) if (ok(i)) return i
+  }
+  return i0
 }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { aimLayout } from '../src/sim/aimLayout.ts'
 import { buildGrid, type GridShip } from '../src/sim/aimGrid.ts'
-import { NO_INPUT, entryAction, entryState, holdShare, newAimUi, normalizeUi, outcomeRows, pickUi, questionRows, reopenUi, stepAmmo, stepOutcomeList, stepUi, stripOf, usable, type AimCtx, type AimUi, type UiInput } from '../src/sim/aimUi.ts'
+import { NO_INPUT, entryAction, entryState, holdShare, newAimUi, normalizeUi, outcomeRows, pickUi, questionRows, reopenUi, stepAmmo, stepOutcomeList, stepUi, stripOf, stripRows, usable, type AimCtx, type AimUi, type UiInput } from '../src/sim/aimUi.ts'
 import { newHoldList } from '../src/sim/holdList.ts'
 import { act, newDuel, newFight, pirateShip, playerShip, shipOf, stepFight, type Fight, type Poses } from '../src/sim/fight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -275,5 +275,24 @@ describe('press and hold on a row (the caller picks the row, then holds)', () =>
   it('a greyed row is refused by the pick and not chosen (the hold then acts on the old row only if the caller lets it)', () => {
     const { c, ui } = setup()
     expect(pickUi(ui, c, { kind: 'entry', entry: 'patch' })).toEqual({ kind: 'refused', entry: 'patch' }); expect(ui.entry).toBe('cannons')
+  })
+})
+
+describe('Q591 slice 5: the strip as menu rows', () => {
+  it('held rows in strip order; Cannons a wide VALUE row (the ammunition), Back to the helm the wide Back row; greyed = cannot be used now', () => {
+    const { f, c, ui } = setup()
+    const rows = stripRows(c, ui)
+    expect(rows.map((r) => r.id)).toEqual(stripOf(f, 'you:0'))
+    expect(rows.every((r) => r.choose === 'hold')).toBe(true)
+    expect(rows[0]).toMatchObject({ id: 'cannons', wide: true, value: { text: 'Round shot' } })
+    expect(rows.at(-1)).toMatchObject({ id: 'leave', back: true, wide: true, enabled: true })
+    for (const r of rows) expect(r.enabled, r.id).toBe(usable(c, ui, r.id as never))
+    ui.ammo = 'chain'; expect(stripRows(c, ui)[0]!.value!.text).not.toBe('Round shot')
+  })
+  it('two columns: Down from Cannons reaches a usable Patch beside a greyed Brace (the grid tries the left cell, then the right)', () => {
+    const { f, c, ui } = setup(); const c2 = { ...c, cols: 2 as const }, me = shipOf(f, 'you:0')!
+    me.stats.hull = 4; me.cool.brace = 10 // (Patch usable, Brace cooling)
+    expect(ui.entry).toBe('cannons')
+    stepUi(ui, c2, inp({ act: 'down' }), dt); expect(ui.entry).toBe('patch')
   })
 })

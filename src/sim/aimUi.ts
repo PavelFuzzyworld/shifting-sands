@@ -10,6 +10,7 @@ import { targetsOf } from './fightRules.ts'
 import { battleText, describeText } from '../content/battle.ts'
 import { holdOff, holdShare as shareOf, newHoldList, stepFocus, stepHold, stepList, type HoldList, type HoldRow, type ListInput } from './holdList.ts'
 import { TUNING } from './tuning.ts'
+import { gridMove, type MenuRow } from './menuList.ts'
 import { AMMOS, ENTRIES, weaponsOf, type Ammo, type EntryId } from './weapons.ts'
 
 export interface AimUi {
@@ -116,32 +117,20 @@ export function normalizeUi(ui: AimUi, ctx: AimCtx): void {
 /** The ammunition `dir` steps from `a`, round and round (left on the first goes to the last, right on the last to the first). */
 export const stepAmmo = (a: Ammo, dir: -1 | 1): Ammo => AMMOS[wrap(AMMOS.indexOf(a) + dir, AMMOS.length)]!
 
-/** The row the D-pad lands on: one column: up / previous, down / next (wrapping), greyed rows skipped; two columns (Cannons, when on the strip, has a row of its own; the rest stand two by two; Back to the helm has the last row to itself): up / down move by a row, left / right by one cell, until a usable row (no wrap); the same row when none is. Left / right on Cannons are the ammunition's, not a move; on Back to the helm they do nothing. */
-function stepEntry(ctx: AimCtx, ui: AimUi, dir: Dir): StripId {
-  const strip = stripOf(ctx.f, ui.actor), n = strip.length, i0 = strip.indexOf(ui.entry), cols = ctx.cols ?? 1
-  if (cols === 1) {
-    if (dir === 'left' || dir === 'right') return ui.entry
-    return strip[stepFocus(n, i0, dir === 'down' ? 1 : -1, (i) => usable(ctx, ui, strip[i]!))] ?? ui.entry
-  }
-  const lv = strip[n - 1] === 'leave' ? n - 1 : -1, m = lv >= 0 ? lv : n // (m = the rows of the grid, without the last row)
-  const off = strip[0] === 'cannons' ? 1 : 0
-  const row = (i: number): number => (i < off ? i : off + ((i - off) >> 1)), col = (i: number): number => (i < off ? 0 : (i - off) & 1)
-  const at = (r: number, c: number): number => (r < off ? r : off + (r - off) * 2 + c)
-  if (i0 === lv) { // Back to the helm: up goes to the first usable row above, its left column first, else its right one (Q585 review: Patch / Yield usable alone must stay reachable by pad)
-    if (dir !== 'up') return ui.entry
-    for (let r = row(m - 1); r >= 0; r--) for (const c of [0, 1]) { if (r < off && c === 1) continue; const i = at(r, c); if (i < m && usable(ctx, ui, strip[i]!)) return strip[i]! }
-    return ui.entry
-  }
-  if (i0 < off && (dir === 'left' || dir === 'right')) return ui.entry
-  const c = col(i0)
-  if (dir === 'left' || dir === 'right') { const i = at(row(i0), dir === 'left' ? 0 : 1); return i !== i0 && i < m && usable(ctx, ui, strip[i]!) ? strip[i]! : ui.entry }
-  const d = dir === 'down' ? 1 : -1
-  for (let r = row(i0) + d; r >= 0; r += d) {
-    const i = at(r, c)
-    if (i >= m) return lv >= 0 ? strip[lv]! : ui.entry
-    if (usable(ctx, ui, strip[i]!)) return strip[i]!
-  }
-  return ui.entry
+/** Q591 slice 5: the strip as menu rows (src/sim/menuList.ts): each entry a HELD row, greyed when it cannot be used now (Back to the helm always can, it is the strip's Back row); Cannons is a VALUE row (the ammunition: Left / Right
+ *  step it round and round, holding Cross fires) and, like Back to the helm, fills its line alone on the two-column touch strip (`wide`). The drawing (src/ui/aim.ts) reads the same entries. */
+export function stripRows(ctx: AimCtx, ui: AimUi): MenuRow[] {
+  return stripOf(ctx.f, ui.actor).map((e): MenuRow => ({
+    id: e, label: battleText(e), enabled: usable(ctx, ui, e), choose: 'hold',
+    ...(e === 'cannons' ? { value: { text: battleText(ui.ammo === 'chain' ? 'ammoChain' : 'ammoRound') }, wide: true } : {}),
+    ...(e === 'leave' ? { back: true, wide: true } : {}),
+  }))
+}
+/** The row the D-pad lands on: one column: up / previous, down / next (wrapping, the hold list's `stepFocus`), greyed rows skipped, left / right nothing; two columns (touch): the shared grid (`gridMove`: Cannons and Back to the helm on lines of their own, the rest two by two; no wrap). The same row when none is usable. */
+function stepEntry(ctx: AimCtx, ui: AimUi, dir: Dir, rows: readonly MenuRow[]): StripId {
+  const i0 = rows.findIndex((r) => r.id === ui.entry), ok = (i: number): boolean => rows[i]!.enabled
+  if ((ctx.cols ?? 1) === 1) return dir === 'left' || dir === 'right' ? ui.entry : (rows[stepFocus(rows.length, i0, dir === 'down' ? 1 : -1, ok)]?.id as StripId | undefined) ?? ui.entry
+  return (rows[gridMove(rows.map((r) => !!r.wide), i0, dir, ok)]?.id as StripId | undefined) ?? ui.entry
 }
 const idle = (ui: AimUi): void => { ui.hold = 0 }
 /** How far the DO hold has got, 0..1 (the fill). */
@@ -163,8 +152,9 @@ export function stepUi(ui: AimUi, ctx: AimCtx, inp: UiInput, dt: number): UiResu
     }
     return NONE
   }
-  if ((inp.act === 'left' || inp.act === 'right') && ui.entry === 'cannons') ui.ammo = stepAmmo(ui.ammo, inp.act === 'left' ? -1 : 1)
-  else if (inp.act) ui.entry = stepEntry(ctx, ui, inp.act)
+  const rows = stripRows(ctx, ui), focused = rows.find((r) => r.id === ui.entry)
+  if ((inp.act === 'left' || inp.act === 'right') && focused?.value) ui.ammo = stepAmmo(ui.ammo, inp.act === 'left' ? -1 : 1) // (Left / Right on the value row step its value: Cannons' ammunition)
+  else if (inp.act) ui.entry = stepEntry(ctx, ui, inp.act, rows)
   if (inp.target && ui.entry === 'cannons') ui.target = neighbour(ctx.grid, ui.target, inp.target, goneSlot(ctx))
   if (!inp.hold) { idle(ui); ui.latch = false; return NONE }
   if (ui.latch) return NONE

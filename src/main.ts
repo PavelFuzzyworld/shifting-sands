@@ -366,7 +366,7 @@ let landHint: LandingHint | undefined
 const dock = newDock()
 let dockCam: CamPose | undefined
 /** Q497, the real-time fight (src/sim/fight.ts): `fight` from the moment the targeting panel opens on a pirate or a fight starts. `on` = the fight is on (a stalker closed to the trigger, or the first action was done: until then the pirate patrols or stalks as before and closing the panel drops the fight). While it is on the world runs and the pirate steers itself (src/sim/fightSteer.ts); `aim` = the panel is open (Square / F / the AIM button; the only way out is its last row, Back to the helm): the world stands still (freeze.battle; controlMode 'battle'); `show` = an action's show (Q585; Q586: the world frozen the whole time). `over` ends in the outcome panel (aim.mode 'outcome') or, for an escape, in a toast. The picture is src/render/battleView.ts, the panel src/ui/aim.ts. A scene with `battle` opens one on its first tick (`fightStarted` once per load). */
-interface AimState { ui: AimUi; layout: AimLayout; /** The labels' grid (src/sim/aimGrid.ts): worked out from every frame's picture (the camera is cut, so it only moves with a ship or a resize). */ grid: GridSlot[]; own: CamPose; mode: 'aim' | 'outcome'; ending: 'continue' | 'loot' | 'again'; /** The strip row a press began on and is still held (a hold on a row does its action once the ring is full), whether the pointer was down last tick, and whether the held row is being held now (its ring fills). */ held?: StripId; down: boolean; doDown: boolean; /** A touch press that was refused (a greyed row): its lift is no tap, or the refusal would sound twice. */ refusedDown?: boolean }
+interface AimState { ui: AimUi; layout: AimLayout; /** The labels' grid (src/sim/aimGrid.ts): worked out from every frame's picture (the camera is cut, so it only moves with a ship or a resize). */ grid: GridSlot[]; own: CamPose; mode: 'aim' | 'outcome'; ending: 'continue' | 'loot' | 'again'; /** Whether the focused strip row is held by the mouse / a finger now (its ring fills; Q591 slice 5: the pointer itself is `aimStripPointer`). */ doDown: boolean }
 /** Q585 / Q586 (Pavel 2026-11-21 / 22): `show` = an action just done is being SHOWN (src/sim/fightShow.ts) with the WORLD FROZEN the whole time (freeze.battle stays on: nothing moves, no clock): a pause, our volley in slow motion on the show's own clock, the result text in the letterbox; the panel comes back after it: `ui` / `own` = what to reopen it with (the first opening's camera). While it is on `aim` is undefined. */
 let fight: { f: Fight; pirate: Pirate; on: boolean; aim?: AimState; show?: { s: FightShow; ui: AimUi; own: CamPose }; resolving: boolean; outcomeShown?: boolean } | undefined
 let fightStarted = false
@@ -1869,7 +1869,8 @@ function openAim(p: Pirate, resume?: { ui: AimUi; own: CamPose }): void {
   stopRumble()
   const poses = fightPoses(F), ctx: AimCtx = { f: F.f, poses, grid: [], fightOn: F.on, dev: devNow() }
   aimOrbit = { yaw: 0, pitch: 0 } // (each opening starts from the panel's own framing)
-  F.aim = { ui: resume ? reopenUi(resume.ui, ctx) : newAimUi(ctx, 'you:0', settings.cannonAmmo), layout: aimLayoutNow(stripOf(F.f, 'you:0'), F.f.ships.length), grid: [], own: resume ? resume.own : { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, mode: F.f.over ? 'outcome' : 'aim', ending: 'continue', down: false, doDown: false }
+  Object.assign(aimListPointer, newPointer()); Object.assign(aimStripPointer, newPointer()); aimRefused = false // (a new panel: the pointer starts afresh, as A.down did)
+  F.aim = { ui: resume ? reopenUi(resume.ui, ctx) : newAimUi(ctx, 'you:0', settings.cannonAmmo), layout: aimLayoutNow(stripOf(F.f, 'you:0'), F.f.ships.length), grid: [], own: resume ? resume.own : { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, mode: F.f.over ? 'outcome' : 'aim', ending: 'continue', doDown: false }
   if (F.f.over) F.aim.ending = endingOfFight(F.f, () => F.pirate.cargo)
   updateAimCamera()
 }
@@ -2116,8 +2117,9 @@ function repairHull(): void {
   saveRunNow()
 }
 let pendingEvents: FightEvent[] = []
-/** Q585: the Yield question's and the outcome panel's rows: the row a held mouse button / finger started on, and whether a finger is already down (as the village list's `listPointer`). */
-let aimPressRow = -1, aimFingerDown = false
+/** Q585 / Q591 slice 5: the mouse / finger on the panel (src/sim/menuPointer.ts, as the village list's `listPointer`): one for the Yield question's and the outcome panel's rows, one for the strip's; `aimRefused` = the press on the strip was refused (a greyed row): it does not fill or refuse again until released. */
+const aimListPointer = newPointer(), aimStripPointer = newPointer()
+let aimRefused = false
 const spendTouch = (): void => spendMenuFingers(touch)
 /** One tick of the panel: the pad / keys, the mouse and the fingers (taps, and a row held), then the picture. */
 function stepAim(act: Actions): void {
@@ -2133,37 +2135,30 @@ function stepAim(act: Actions): void {
   const pickAt = (x: number, y: number): ReturnType<typeof pickAim> => pickAim(A.layout, A.grid, A.mode, A.ui.confirm, x, y, outRows.length)
   const list = A.mode === 'outcome' ? A.ui.out : A.ui.ask, focus0 = list.focus
   A.doDown = false
-  let hold: { x: number; y: number } | null = null, pick: ReturnType<typeof pickAim> | undefined, press: number | undefined, pointerRow = -1
-  if (inList) { // Q585: the Yield question and the outcome panel are hold rows (src/sim/holdList.ts): hover focuses, the press focuses and the hold on the row picks it (the village list's pointer rules)
-    const held = touch ? touchOut.menuHold : mouseIsDown(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null, at = held ? listRowAt(A.layout, listN, held.x, held.y) : -1
-    A.held = undefined; A.down = !!held
-    if (touch) {
-      if (held && !aimFingerDown) { aimFingerDown = true; aimPressRow = at; if (at >= 0) press = at }
-      if (!held) { aimFingerDown = false; aimPressRow = -1 }
-      pointerRow = held && aimPressRow >= 0 && at === aimPressRow ? at : -1
-    } else {
-      const over = listRowAt(A.layout, listN, mousePosScreen.x, mousePosScreen.y)
-      if (mouseMoved() && !mouseIsDown(0) && over >= 0 && over !== list.focus) { list.focus = over; list.hold = 0; uiPlay('move') }
-      cursorWant = over >= 0 ? 'pointer' : ''
-      if (click) { aimPressRow = over; if (over >= 0) press = over }
-      if (!mouseIsDown(0)) aimPressRow = -1
-      if (aimPressRow >= 0 && over === aimPressRow) { pointerRow = over; mouseSwallow = true }
-    }
+  let pick: ReturnType<typeof pickAim> | undefined, press: number | undefined, pointerRow = -1
+  const held = touch ? touchOut.menuHold : null, down = touch ? !!held : mouseIsDown(0)
+  const sample = (ps: typeof aimListPointer, over: (x: number, y: number) => number) => pointerStep(ps, touch ? { touch: true, down, over: held ? over(held.x, held.y) : -1 } : { touch: false, down, pressed: click, moved: mouseMoved(), over: over(mousePosScreen.x, mousePosScreen.y) })
+  if (inList) { // Q585: the Yield question and the outcome panel are hold rows (src/sim/holdList.ts): hover focuses, the press focuses and the hold on the row picks it (the shared pointer rules, Q591)
+    Object.assign(aimStripPointer, { fingerDown: touch && down, pressRow: -1 }); aimRefused = false // (a finger still down when the question closes (Fight on) is no new press on the strip)
+    const o = sample(aimListPointer, (x, y) => listRowAt(A.layout, listN, x, y))
+    if (o.swallow) mouseSwallow = true
+    if (!touch) { if (o.hover !== undefined && o.hover !== list.focus) { list.focus = o.hover; list.hold = 0; uiPlay('move') } cursorWant = o.over >= 0 ? 'pointer' : '' }
+    press = o.press; pointerRow = o.pointerRow
     tapAt = null
-  } else {
-    aimPressRow = -1; aimFingerDown = false
-    hold = touch ? touchOut.menuHold : mouseIsDown(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
-    const pressed = touch ? !!hold && !A.down : click, wasHeld = A.held
-    A.down = !!hold
-    if (!hold) { A.held = undefined; if (touch && A.refusedDown && tapAt) tapAt = null; A.refusedDown = false } // (a refused press is not picked again on its lift)
-    else if (pressed) { const h = pickAt(hold.x, hold.y); A.held = typeof h === 'object' && h.kind === 'entry' ? h.entry : undefined; if (touch && A.held) tapAt = null }
-    if (touch && wasHeld && tapAt) tapAt = null // (the lift of a finger that held a row is no tap: it was picked when it went down)
+  } else { // the strip: a press on a row chooses it (before the hold is read), holding it there fills its ring (Q591 slice 5: the shared pointer rules; hovering a strip row does not focus it); taps elsewhere aim at a label or step the ammunition
+    Object.assign(aimListPointer, newPointer())
+    const strip = A.layout.strip, stripAt = (x: number, y: number): number => { const id = rowAt(A.layout, x, y); return id ? strip.findIndex((e) => e.id === id) : -1 } // (the whole row: a hold on Cannons keeps filling over its ammunition arrows)
+    const o = sample(aimStripPointer, stripAt), at = touch ? held : { x: mousePosScreen.x, y: mousePosScreen.y }
+    if (o.press !== undefined && at && pickAt(at.x, at.y)?.kind !== 'entry') { aimStripPointer.pressRow = -1; o.press = undefined; o.pointerRow = -1 } // (a press that starts on an ammunition arrow steps the ammunition (the tap below), it is no row press)
+    if (!down || o.press !== undefined) aimRefused = false
+    if (o.press !== undefined && strip[o.press]) pick = { kind: 'entry', entry: strip[o.press]!.id }
+    else if (tapAt) { const h = pickAt(tapAt.x, tapAt.y); if (h && h.kind !== 'entry') pick = h } // (a tap's lift or a click on a strip row is the pointer's press above, not a second pick)
+    pointerRow = o.pointerRow
     if (!touch && mouseMoved()) { // the mouse: hovering a label aims at it
       const h = pickAt(mousePosScreen.x, mousePosScreen.y)
       if (h && typeof h === 'object' && h.kind === 'label' && A.ui.entry === 'cannons') { const sh = shipOf(f, h.ship); if (sh && sh.status === 'in' && targetsOf(sh.stats).includes(h.part)) A.ui.target = { ship: h.ship, part: h.part } }
       cursorWant = h ? 'pointer' : ''
     }
-    pick = tapAt ? pickAt(tapAt.x, tapAt.y) : A.held && touch && hold && pressed ? { kind: 'entry', entry: A.held } : undefined
   }
   const before = `${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.confirm}|${A.ui.ask.focus}`
   const move = ((): -1 | 0 | 1 => { const d = act.battle.act ?? act.battle.target; return d === 'up' || d === 'left' ? -1 : d === 'down' || d === 'right' ? 1 : 0 })()
@@ -2180,10 +2175,10 @@ function stepAim(act: Actions): void {
   } else {
     // a press on a row picks it BEFORE the hold is read, so the hold does that row's action
     let res: UiResult = pick && typeof pick === 'object' ? pickUi(A.ui, ctx, pick) : { kind: 'none' }
-    if (res.kind === 'refused') { A.held = undefined; A.refusedDown = !!hold } // (one refusal; the press must be released and made again)
-    A.doDown = !!hold && !!A.held && A.held === A.ui.entry && !A.ui.confirm && rowAt(A.layout, hold.x, hold.y) === A.held
+    if (res.kind === 'refused') aimRefused = true // (one refusal; the press must be released and made again)
+    A.doDown = pointerRow >= 0 && !aimRefused && A.layout.strip[pointerRow]?.id === A.ui.entry && !A.ui.confirm
     if (res.kind === 'none') {
-      const inp: UiInput = { target: act.battle.target, act: act.battle.act, hold: act.battle.hold || A.doDown, press, pointerRow }
+      const inp: UiInput = { target: act.battle.target, act: act.battle.act, hold: act.battle.hold || A.doDown, ...(inList ? { press, pointerRow } : {}) } // (the Yield question's rows; the strip's pointer is `pick` / `doDown`)
       res = stepAimUi(A.ui, ctx, inp, 1 / 60)
     }
     if (res.kind === 'refused') uiPlay('back')
