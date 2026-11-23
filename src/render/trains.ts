@@ -1,11 +1,11 @@
 // The trains' view (Q260, Q317, src/sim/trains.ts): every car is one instance of its watercraft-pack hull at its own scale (one set per model), its deck loads (containers and piles, one set per model) ride on it,
 // and between consecutive cars hang a coupling: a thin dark rope (the pack's container stretched thin and tinted) from the stern lug of one hull to the bow lug of the next, with a buoy in its middle as a fender.
 // All moved every frame from the sim's poses (one scratch set of vectors: nothing is allocated per frame beyond the sim's pose list). The hulls' lit windows glow at night with the fleet's lantern level.
-// The glows (the ends' headlights) are additive billboards, drawn at dusk and night within TUNING.trains.lampRange. The people on the piers go through the character view (main.ts).
+// The glows (the ends' headlights) are additive billboards, drawn at dusk and night within TUNING.trains.lampRange, DIRECTIONAL (glowFacing: full ahead of the lamp, none from behind it; Q630, 2026-11-23). The people on the piers go through the character view (main.ts).
 import type { InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
 import { Color, InstancedMesh3D, render3D, vec2, vec3 } from 'littlejsengine'
 import { lanternLevel } from '../sim/daylight.ts'
-import { CONSISTS, carPoses, slotLugs, trainGlows, type CarPose, type TrainGlow, type TrainsState } from '../sim/trains.ts'
+import { CONSISTS, carPoses, glowFacing, slotLugs, trainGlows, type CarPose, type TrainGlow, type TrainsState } from '../sim/trains.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { Catalog } from './modelCatalog.ts'
 import { glowTexture } from './sky.ts'
@@ -111,10 +111,10 @@ export function drawTrainGlows(): void {
   render3D.additive = true
   try {
     for (const g of glows) {
-      const d = Math.hypot(g.x - cam.x, g.y - cam.y, g.z - cam.z), fade = Math.max(0, Math.min(1, (range - d) / (range * 0.25)))
-      if (fade <= 0) continue
+      const d = Math.hypot(g.x - cam.x, g.y - cam.y, g.z - cam.z), fade = Math.max(0, Math.min(1, (range - d) / (range * 0.25))) * glowFacing(g, cam.x, cam.y, cam.z) // (Q630: a headlight is directional: full ahead of the lamp, nothing from behind it, e.g. from the tug's deck)
+      if (fade <= 0.002) continue
       const c = colHead
-      c.a = level * fade * (1)
+      c.a = level * fade
       sizeTmp.set(g.size, g.size)
       render3D.drawBillboard(posTmp.set(g.x, g.y, g.z), sizeTmp, tex, c)
     }

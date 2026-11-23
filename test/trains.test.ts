@@ -103,6 +103,8 @@ describe('trains: they never stop', () => {
     expect(nearestTrain(st, t.x, t.z)).toBeLessThan(trainLength('passenger'))
     expect(nearestTrain(st, 1e6, 1e6)).toBeGreaterThan(1e5)
     expect(trainGlows(st, 1)).toHaveLength(4)
+    { const [f, r] = trainGlows(st, 1), b = bodyPoint(t, 10); expect((f!.x - b.x) * f!.dx + (f!.z - b.z) * f!.dz).toBeGreaterThan(0); expect((r!.x - b.x) * r!.dx + (r!.z - b.z) * r!.dz).toBeGreaterThan(0); expect(Math.hypot(f!.dx, f!.dz)).toBeCloseTo(1, 6) } // (Q630: the head lamp faces forward, the tail lamp backward)
+    { t.ride = { after: CONSISTS[t.kind].length - 1, len: 6, hw: 2, open: 1, want: 1, on: true }; expect(trainGlows(st, 1)).toHaveLength(3); t.ride = undefined } // (Q630: a boat riding at the END: no tail lamp facing it)
     const ex = newExplored()
     expect(trainMarks(st, ex)).toEqual([])
     expect(planDots(st, ex)).toEqual([])
@@ -314,5 +316,16 @@ describe('trains: the car frame (Q312)', () => {
     expect(still.every((c) => c.vx === 0 && c.vz === 0)).toBe(true)
     const vs = trainVessels(st, 1, t.x, t.z), vf = trainVessels(st, 1, t.x, t.z, false)
     expect(vs.length).toBe(vf.length); expect(vs.some((v) => v.vx !== 0 || v.vz !== 0)).toBe(true); expect(vf.every((v) => v.vx === 0 && v.vz === 0)).toBe(true)
+  })
+})
+
+describe('Q630: the headlights are directional (Pavel 2026-11-23: "can the torch be directional and just illuminate forward?")', () => {
+  it('each glow faces out of its end; glowFacing is full ahead, weak square on, none from behind (the tug view)', async () => {
+    const { glowFacing } = await import('../src/sim/trains.ts')
+    const g = { x: 0, y: 3, z: 0, size: 10, kind: 'head' as const, dx: 0, dz: -1 }
+    expect(glowFacing(g, 0, 3, -50)).toBeCloseTo(1, 9)
+    expect(glowFacing(g, 50, 3, 0)).toBeCloseTo((0.3 / 1.3) ** 2, 9)
+    expect(glowFacing(g, 0, 4, 3)).toBe(0) // (the eye behind the lamp, on the tug's deck)
+    expect(glowFacing(g, 30, 3, 30)).toBe(0)
   })
 })

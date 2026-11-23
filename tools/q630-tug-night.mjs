@@ -1,5 +1,5 @@
 // Q630 (Pavel 2026-11-23: "at night, the view from the tug is just of a torch in the middle of the view. please move the torch or the camera"):
-// ?scene=train-ride at midnight, the TUG view, one screenshot per eye (env TUG_EYES, TUG_TOD): screenshots/<date>-q630-tug-<tod>-<u>-<up>.png.
+// ?scene=train-ride at midnight, the TUG view, one screenshot per eye (env TUG_EYES, TUG_TOD): screenshots/<date>-q630-view<view>-<tod>-<u>-<up>.png.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q630-tug-night.mjs
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
@@ -24,7 +24,7 @@ const started = await page.evaluate((VIEW) => { const s = window.__spike; const 
 for (const [u, up] of eyes) {
   await page.evaluate(([u, up, tod]) => { const s = window.__spike; s.lookTune({ u, up }); s.setTime(tod) /* midnight 426: (nightStart 373 + length 480) / 2 */ }, [u, up, tod])
   await page.waitForTimeout(4000)
-  await page.screenshot({ path: shotPath(`screenshots/q630-tug-${tod}-${u}-${up}.png`) })
+  await page.screenshot({ path: shotPath(`screenshots/q630-view${process.env.TUG_VIEW ?? '1'}-${tod}-${u}-${up}.png`) })
 }
 console.log(JSON.stringify({ started, state: await page.evaluate(() => window.__spike.lookState().view), errors }))
 await browser.close(); await server.close()
