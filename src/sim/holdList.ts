@@ -68,8 +68,8 @@ export type ListResult =
   /** The row was held (or pressed) but is greyed (once per hold). */
   | { kind: 'refused'; row: HoldRow; moved: boolean }
 
-/** One step of `dt` seconds of the list `rows` with input `inp`. */
-export function stepList(s: HoldList, rows: readonly HoldRow[], inp: ListInput, dt: number, need = TUNING.holdList.hold): ListResult {
+/** One step of `dt` seconds of the list `rows` with input `inp`. `need` = the seconds to hold, or per row (Q591: 0 = a PRESS row, chosen the tick Cross goes down). */
+export function stepList<R extends HoldRow>(s: HoldList, rows: readonly R[], inp: ListInput, dt: number, need: number | ((row: R) => number) = TUNING.holdList.hold): ListResult {
   if (rows.length === 0) { s.focus = 0; s.hold = 0; return { kind: 'none', moved: false } }
   let moved = false
   if (s.focus < 0 || s.focus >= rows.length) s.focus = 0
@@ -84,7 +84,7 @@ export function stepList(s: HoldList, rows: readonly HoldRow[], inp: ListInput, 
     if (f !== s.focus) { s.focus = f; s.hold = 0; moved = true } // (a focus change restarts the fill)
   }
   const row = rows[s.focus]!, down = inp.hold || (inp.pointerRow !== undefined && inp.pointerRow === s.focus)
-  const r = stepHold(s, down, row.enabled, dt, need)
+  const r = stepHold(s, down, row.enabled, dt, typeof need === 'number' ? need : need(row))
   return r === 'done' ? { kind: 'picked', row, moved } : r === 'refused' ? { kind: 'refused', row, moved } : { kind: 'none', moved }
 }
 

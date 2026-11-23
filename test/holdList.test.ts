@@ -104,6 +104,15 @@ describe('the focus (Q583)', () => {
   })
 })
 
+describe('stepList per-row hold time (Q591)', () => {
+  it('a row whose need is 0 is chosen the tick the button goes down; the others still need the hold', () => {
+    const s = fresh(), r = rows(true, true), need = (row: HoldRow) => (row.id === 'r0' ? 0 : N)
+    expect(stepList(s, r, { move: 0, hold: true }, DT, need).kind).toBe('picked')
+    stepList(s, r, { move: 1, hold: false }, DT, need)
+    expect(stepList(s, r, { move: 0, hold: true }, DT, need).kind).toBe('none')
+  })
+})
+
 describe('rowsProblems (Q583)', () => {
   it('flags too many rows, a shared id and a row without a name', () => {
     expect(rowsProblems(rows(true, true, true), 3)).toEqual([])

@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest'
+import { holdShare } from '../src/sim/holdList.ts'
+import { MENU_ROWS_MAX, menuProblems, newMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
+import { newPointer, pointerStep } from '../src/sim/menuPointer.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+
+const N = TUNING.holdList.hold, DT = 1 / 60
+const rowsOf = (...flags: boolean[]): MenuRow[] => flags.map((enabled, i) => ({ id: `r${i}`, label: `Row ${i}`, enabled }))
+const spec = (rows: MenuRow[], o: Partial<MenuSpec> = {}): MenuSpec => ({ id: 't', rows, choose: 'hold', circle: 'none', ...o })
+const idle: MenuInput = { move: 0, hold: false }
+const HOLD: MenuInput = { move: 0, hold: true }
+const run = (s: MenuState, m: MenuSpec, inp: MenuInput, secs: number, dev?: { fightCooldowns: boolean; menuAll?: boolean }): MenuResult[] => Array.from({ length: Math.max(1, Math.round(secs / DT)) }, () => stepMenu(s, m, inp, DT, dev))
+/** A menu that has been released once (a new one is latched). */
+const fresh = (m: MenuSpec): MenuState => { const s = newMenu(m); stepMenu(s, m, idle, DT); return s }
+const kinds = (out: MenuResult[]): string[] => out.map((r) => r.kind).filter((k) => k !== 'none')
+
+describe('menuList: hold rows (the hold list cases, Q583, through stepMenu)', () => {
+  it('holding fills over TUNING.holdList.hold s, then picks the focused row once; a long hold picks once', () => {
+    const m = spec(rowsOf(true, true)), s = fresh(m)
+    const out = run(s, m, HOLD, N * 3)
+    expect(kinds(out)).toEqual(['picked']); expect((out.find((r) => r.kind === 'picked') as { row: MenuRow }).row.id).toBe('r0')
+    const half = fresh(m); run(half, m, HOLD, N / 2); expect(holdShare(half, N)).toBeGreaterThan(0.4); expect(holdShare(half, N)).toBeLessThan(0.6)
+  })
+  it('a new menu starts latched: a Cross held from before does nothing until released', () => {
+    const m = spec(rowsOf(true)), s = newMenu(m)
+    expect(kinds(run(s, m, HOLD, N * 2))).toEqual([])
+    stepMenu(s, m, idle, DT); expect(kinds(run(s, m, HOLD, N + 0.1))).toEqual(['picked'])
+  })
+  it('letting go early cancels; a greyed row refuses once per hold and never fills', () => {
+    const m = spec(rowsOf(true)), s = fresh(m)
+    run(s, m, HOLD, N * 0.8); stepMenu(s, m, idle, DT); expect(holdShare(s, N)).toBe(0)
+    const g = spec(rowsOf(false)), t = fresh(g)
+    expect(kinds(run(t, g, HOLD, N * 2))).toEqual(['refused'])
+  })
+  it('the focus wraps, skips greyed rows, a move restarts the fill', () => {
+    const m = spec(rowsOf(true, false, true)), s = fresh(m)
+    run(s, m, HOLD, N * 0.5)
+    expect(stepMenu(s, m, { move: 1, hold: true }, DT)).toMatchObject({ kind: 'none', moved: true }); expect(s.focus).toBe(2); expect(s.hold).toBeCloseTo(DT)
+    stepMenu(s, m, { move: 1, hold: false }, DT); expect(s.focus).toBe(0)
+  })
+  it('a press on a row focuses it and, held there, picks it; the focus stays valid when the rows change', () => {
+    const m = spec(rowsOf(true, true, true)), s = fresh(m)
+    stepMenu(s, m, { move: 0, hold: false, press: 2, pointerRow: 2 }, DT); expect(s.focus).toBe(2)
+    expect(kinds(run(s, m, { move: 0, hold: false, pointerRow: 2 }, N))).toEqual(['picked'])
+    s.focus = 2; stepMenu(s, spec(rowsOf(true)), idle, DT); expect(s.focus).toBe(0)
+  })
+})
+
+describe('menuList: press, value, press-twice and Back rows (Q591)', () => {
+  it('a press menu chooses the tick Cross goes down, once per press', () => {
+    const m = spec(rowsOf(true, true), { choose: 'press' }), s = fresh(m)
+    expect(stepMenu(s, m, HOLD, DT).kind).toBe('picked')
+    expect(kinds(run(s, m, HOLD, N * 2))).toEqual([])
+    stepMenu(s, m, idle, DT); expect(stepMenu(s, m, HOLD, DT).kind).toBe('picked')
+  })
+  it('a row may choose its own way: a press row in a held list is instant, the hold rows still need the hold', () => {
+    const m = spec([{ id: 'quick', label: 'Quick', enabled: true, choose: 'press' }, { id: 'slow', label: 'Slow', enabled: true }]), s = fresh(m)
+    expect(stepMenu(s, m, HOLD, DT).kind).toBe('picked')
+    stepMenu(s, m, { move: 1, hold: false }, DT)
+    expect(stepMenu(s, m, HOLD, DT).kind).toBe('none'); expect(kinds(run(s, m, HOLD, N))).toEqual(['picked'])
+  })
+  it('a value row: Left / Right adjust it, Cross steps it forward at once (Pavel answer 5), even in a held list', () => {
+    const m = spec([{ id: 'emblem', label: 'Emblem', enabled: true, value: { text: 'Gull' } }, { id: 'back', label: 'Back', enabled: true, back: true }]), s = fresh(m)
+    expect(stepMenu(s, m, { move: 0, hold: false, adjust: -1 }, DT)).toMatchObject({ kind: 'adjust', dir: -1 })
+    expect(stepMenu(s, m, { move: 0, hold: false, adjust: 1 }, DT)).toMatchObject({ kind: 'adjust', dir: 1 })
+    expect(stepMenu(s, m, HOLD, DT)).toMatchObject({ kind: 'adjust', dir: 1, row: { id: 'emblem' } })
+    stepMenu(s, m, idle, DT); stepMenu(s, m, { move: 1, hold: false }, DT)
+    expect(stepMenu(s, m, { move: 0, hold: false, adjust: 1 }, DT).kind).toBe('none') // (Left / Right do nothing on a row without a value)
+  })
+  it('press-twice: the first press arms the row, a second chooses it; moving away disarms (Pavel answer 3)', () => {
+    const m = spec([{ id: 'reset', label: 'Reset everything', enabled: true, confirm: true }, { id: 'other', label: 'Other', enabled: true }], { choose: 'press' }), s = fresh(m)
+    expect(stepMenu(s, m, HOLD, DT).kind).toBe('armed'); expect(s.armed).toBe('reset')
+    stepMenu(s, m, idle, DT); expect(stepMenu(s, m, HOLD, DT)).toMatchObject({ kind: 'picked', row: { id: 'reset' } }); expect(s.armed).toBeUndefined()
+    stepMenu(s, m, idle, DT); stepMenu(s, m, HOLD, DT); expect(s.armed).toBe('reset')
+    stepMenu(s, m, { move: 1, hold: false }, DT); stepMenu(s, m, { move: -1, hold: false }, DT); expect(s.armed).toBeUndefined()
+    expect(stepMenu(s, m, HOLD, DT).kind).toBe('armed') // (disarmed: the next press arms again)
+  })
+  it('the Back row answers back when chosen (held in a held list, Pavel answer 4); Circle answers back only where the spec allows it', () => {
+    const rows: MenuRow[] = [...rowsOf(true), { id: 'back', label: 'Back', enabled: true, back: true }]
+    const m = spec(rows), s = fresh(m); stepMenu(s, m, { move: 1, hold: false }, DT)
+    expect(kinds(run(s, m, HOLD, N + 0.1))).toEqual(['back'])
+    const none = fresh(m); expect(stepMenu(none, m, { ...idle, back: true }, DT).kind).toBe('none')
+    const c = spec(rows, { circle: 'back' }), t = fresh(c); run(t, c, HOLD, N * 0.5)
+    expect(stepMenu(t, c, { ...HOLD, back: true }, DT)).toEqual({ kind: 'back', moved: false }); expect(t.hold).toBe(0); expect(t.latch).toBe(true)
+  })
+})
+
+describe('menuList: the window (6 rows including Back, scrolling past that, Pavel answer 1)', () => {
+  it('MENU_ROWS_MAX is 6; a long list scrolls to keep the focus on screen; pointer indices are rows on screen', () => {
+    expect(MENU_ROWS_MAX).toBe(6)
+    const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = fresh(m)
+    expect(windowOf(s, m)).toEqual({ first: 0, count: 6, total: 10 })
+    for (let i = 0; i < 7; i++) stepMenu(s, m, { move: 1, hold: false }, DT)
+    expect(s.focus).toBe(7); expect(s.first).toBe(2); expect(windowOf(s, m).count).toBe(6) // (scrolls only as far as needed: row 7 is the bottom one on screen)
+    stepMenu(s, m, { move: 0, hold: false, press: 0, pointerRow: 0 }, DT); expect(s.focus).toBe(2); expect(s.first).toBe(2) // (the top row on screen is row 2; the window does not move)
+    stepMenu(s, m, { move: -1, hold: false }, DT); expect(s.first).toBe(1)
+    for (let i = 0; i < 2; i++) stepMenu(s, m, { move: -1, hold: false }, DT)
+    expect(s.focus).toBe(9); expect(s.first).toBe(4) // (wrapped to the last row: the window shows the end)
+    const short = spec(rowsOf(true, true, true)), t = fresh(short); stepMenu(t, short, { move: -1, hold: false }, DT)
+    expect(t.first).toBe(0); expect(windowOf(t, short).count).toBe(3)
+  })
+  it('newMenu opens on the row just left (when it can be chosen) and scrolls to it', () => {
+    const m = spec(rowsOf(...Array<boolean>(10).fill(true)))
+    const s = newMenu(m, 'r8'); expect(s.focus).toBe(8); expect(s.first).toBe(4)
+    expect(newMenu(spec(rowsOf(false, true)), 'r0').focus).toBe(1)
+  })
+  it('a finger held on a low row of a scrolled list picks THAT row (the window does not move under the finger)', () => {
+    const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = fresh(m), p = newPointer(), out: MenuResult[] = []
+    for (let i = 0; i < Math.round(N / DT) + 2; i++) { const o = pointerStep(p, { touch: true, over: 5, down: true }); out.push(stepMenu(s, m, { move: 0, hold: false, press: o.press, pointerRow: o.pointerRow }, DT)) }
+    expect(out.find((r) => r.kind === 'picked')).toMatchObject({ row: { id: 'r5' } }); expect(s.first).toBe(0)
+  })
+  it('a still mouse over a row (jitter reported as moves) keeps that row focused', () => {
+    const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = fresh(m)
+    for (let i = 0; i < 5; i++) stepMenu(s, m, { ...idle, hover: 5 }, DT)
+    expect(s.focus).toBe(5); expect(s.first).toBe(0)
+  })
+  it('windowOf stays valid when the rows shrink before the next step', () => {
+    const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = newMenu(m, 'r9')
+    expect(windowOf(s, spec(rowsOf(true)))).toEqual({ first: 0, count: 1, total: 1 })
+  })
+  it('mouse hover (a row on screen) focuses an enabled row, not a greyed one', () => {
+    const m = spec(rowsOf(true, false, true)), s = fresh(m)
+    expect(stepMenu(s, m, { ...idle, hover: 2 }, DT)).toMatchObject({ moved: true }); expect(s.focus).toBe(2)
+    stepMenu(s, m, { ...idle, hover: 1 }, DT); expect(s.focus).toBe(2)
+  })
+})
+
+describe('menuList: the dev view (Q592, Pavel answer 7)', () => {
+  const rows: MenuRow[] = [{ id: 'small', label: 'Small ship', enabled: true, hidden: 'current' }, { id: 'large', label: 'Large ship', enabled: false, note: '300', devOk: true }, { id: 'gone', label: 'Gone', enabled: false }, { id: 'back', label: 'Back', enabled: true, back: true }]
+  const DEV = { fightCooldowns: false, menuAll: true }
+  it('without it hidden rows are not shown and greyed rows stay greyed', () => {
+    expect(shownRows(spec(rows)).map((r) => r.id)).toEqual(['large', 'gone', 'back']); expect(shownRows(spec(rows))[0]!.enabled).toBe(false)
+  })
+  it('with it hidden rows and greyed devOk rows are shown, takeable and marked dev; other greyed rows stay greyed', () => {
+    const shown = shownRows(spec(rows), DEV)
+    expect(shown.map((r) => r.id)).toEqual(['small', 'large', 'gone', 'back'])
+    expect(shown[0]).toMatchObject({ enabled: true, dev: true, note: 'dev' }); expect(shown[1]).toMatchObject({ enabled: true, dev: true, note: '300 · dev' })
+    expect(shown[2]).toMatchObject({ enabled: false }); expect(shown[2]!.dev).toBeUndefined(); expect(shown[3]!.dev).toBeUndefined()
+    const m = spec(rows), s = newMenu(m, 'large', DEV); stepMenu(s, m, idle, DT, DEV)
+    expect(run(s, m, HOLD, N + 0.1, DEV).find((r) => r.kind === 'picked')).toMatchObject({ row: { id: 'large', dev: true } })
+  })
+})
+
+describe('menuList: more row cases (review)', () => {
+  it('Left / Right on a greyed value row do nothing', () => {
+    const m = spec([{ id: 'a', label: 'A', enabled: true }, { id: 'v', label: 'V', enabled: false, value: { text: 'x' } }]), s = fresh(m); s.focus = 1
+    expect(stepMenu(s, m, { ...idle, adjust: 1 }, DT).kind).not.toBe('adjust')
+  })
+  it('a press-twice row by mouse: press, release, press again; it is instant even in a held menu', () => {
+    const m = spec([{ id: 'reset', label: 'Reset', enabled: true, confirm: true }]), s = fresh(m), click = { move: 0, hold: false, press: 0, pointerRow: 0 } as const
+    expect(stepMenu(s, m, click, DT).kind).toBe('armed'); stepMenu(s, m, idle, DT)
+    expect(stepMenu(s, m, click, DT).kind).toBe('picked')
+  })
+})
+
+describe('menuList: the dev view switched while open (review)', () => {
+  it('the focus follows its row when hidden rows appear or go, and a hold never finishes on another row', () => {
+    const DEV = { fightCooldowns: false, menuAll: true }
+    const m = spec([{ id: 'small', label: 'Small', enabled: true, hidden: 'current' }, { id: 'large', label: 'Large', enabled: true }, { id: 'back', label: 'Back', enabled: true, back: true }]), s = fresh(m)
+    expect(s.focus).toBe(0); run(s, m, HOLD, N * 0.5)
+    stepMenu(s, m, HOLD, DT, DEV); expect(s.focus).toBe(1); expect(s.focusId).toBe('large') // (dev on: 'small' appears above)
+    const out = run(s, m, HOLD, N, DEV)
+    expect(out.find((r) => r.kind === 'picked')).toMatchObject({ row: { id: 'large' } })
+    stepMenu(s, m, idle, DT, DEV); stepMenu(s, m, { move: -1, hold: false }, DT, DEV); expect(s.focusId).toBe('small')
+    run(s, m, HOLD, N * 0.5, DEV); stepMenu(s, m, HOLD, DT); expect(s.hold).toBeLessThan(N * 0.5) // (dev off: 'small' is gone; the hold restarts on the row now focused)
+    expect(kinds(run(s, m, HOLD, N * 0.4))).toEqual([])
+  })
+})
+
+describe('menuProblems (Q591)', () => {
+  it('passes a good menu and flags a shared id, a missing name, two Back rows, a Back row not last, a value Back row', () => {
+    expect(menuProblems(spec([...rowsOf(true, true), { id: 'back', label: 'Back', enabled: true, back: true }]))).toEqual([])
+    expect(menuProblems(spec(rowsOf(...Array<boolean>(12).fill(true))))).toEqual([]) // (long lists scroll)
+    expect(menuProblems(spec(rowsOf(true, true, true)), 2)[0]).toMatch(/3 rows/)
+    expect(menuProblems(spec([{ id: 'a', label: 'A', enabled: true }, { id: 'a', label: '', enabled: true }]))).toEqual(expect.arrayContaining(['two rows share an id', 'a row has no name']))
+    const b = (id: string): MenuRow => ({ id, label: 'Back', enabled: true, back: true })
+    expect(menuProblems(spec([b('b1'), b('b2')]))).toContain('more than one Back row')
+    expect(menuProblems(spec([b('b'), ...rowsOf(true)]))).toContain('the Back row is not last')
+    expect(menuProblems(spec([{ ...b('b'), value: { text: 'x' } }]))).toContain('a value row is also a Back / press-twice row')
+    expect(menuProblems(spec([{ ...b('b'), confirm: true }]))).toContain('the Back row is a press-twice row')
+    expect(menuProblems(spec([{ ...b('b'), hidden: 'x' }]))).toContain('the Back row is hidden')
+    expect(menuProblems(spec([...rowsOf(true), b('b'), { id: 'cur', label: 'Current', enabled: true, hidden: 'current' }]))).toEqual([]) // (a hidden row after Back is not shown)
+  })
+})
+
+describe('menuPointer (Q591: the stepHoldMenu pointer code)', () => {
+  it('mouse: hover only with the button up; a press that starts on a row holds it while the button stays there; the click is swallowed', () => {
+    const p = newPointer()
+    expect(pointerStep(p, { touch: false, over: 1, down: false, moved: true })).toMatchObject({ hover: 1, pointerRow: -1, swallow: false })
+    expect(pointerStep(p, { touch: false, over: 1, down: true, moved: true }).hover).toBeUndefined()
+    expect(pointerStep(p, { touch: false, over: 2, down: true, pressed: true })).toMatchObject({ press: 2, pointerRow: 2, swallow: true })
+    expect(pointerStep(p, { touch: false, over: 2, down: true })).toMatchObject({ pointerRow: 2, swallow: true })
+    expect(pointerStep(p, { touch: false, over: 1, down: true })).toMatchObject({ pointerRow: -1, swallow: false }) // (slid off the row)
+    expect(pointerStep(p, { touch: false, over: 2, down: true }).pointerRow).toBe(2) // (back on it: the press still counts)
+    pointerStep(p, { touch: false, over: 2, down: false }); expect(p.pressRow).toBe(-1)
+    const q = newPointer(); pointerStep(q, { touch: false, over: -1, down: true, pressed: true })
+    expect(pointerStep(q, { touch: false, over: 2, down: true }).pointerRow).toBe(-1) // (a press that started off the rows never counts)
+  })
+  it('finger: down on a row presses and holds it; sliding to another row stops the hold; lifting resets', () => {
+    const p = newPointer()
+    expect(pointerStep(p, { touch: true, over: 0, down: true })).toMatchObject({ press: 0, pointerRow: 0 })
+    expect(pointerStep(p, { touch: true, over: 0, down: true }).press).toBeUndefined()
+    expect(pointerStep(p, { touch: true, over: 1, down: true }).pointerRow).toBe(-1)
+    pointerStep(p, { touch: true, over: -1, down: false }); expect(p).toEqual(newPointer())
+  })
+  it('feeds stepMenu: a finger held on a row picks it after the hold', () => {
+    const m = spec(rowsOf(true, true)), s = fresh(m), p = newPointer(), out: MenuResult[] = []
+    for (let i = 0; i < Math.round(N / DT) + 2; i++) { const o = pointerStep(p, { touch: true, over: 1, down: true }); out.push(stepMenu(s, m, { move: 0, hold: false, press: o.press, pointerRow: o.pointerRow }, DT)) }
+    expect(out.find((r) => r.kind === 'picked')).toMatchObject({ row: { id: 'r1' } })
+  })
+})

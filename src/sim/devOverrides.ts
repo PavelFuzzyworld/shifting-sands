@@ -2,5 +2,7 @@
 export interface DevOverrides {
   /** The player's fight actions ignore their reload / cooldown (fire the same action again and again). */
   fightCooldowns: boolean
+  /** Q591 / Q592: the menus show their hidden rows (an unaffordable ship tier, the current one) and let greyed `devOk` rows be taken, marked "dev" (src/sim/menuList.ts `shownRows`). */
+  menuAll?: boolean
 }
-export const NO_DEV: Readonly<DevOverrides> = Object.freeze({ fightCooldowns: false })
+export const NO_DEV: Readonly<DevOverrides> = Object.freeze({ fightCooldowns: false, menuAll: false })
