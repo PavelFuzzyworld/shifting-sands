@@ -20,7 +20,7 @@ import { adjustAt, statusLines, tierOfRow, villageListRects, villageListAt, visi
 import { abortTrainDock, beginApproach, beginCouple, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
-import { LOOK_VIEWS, boatEye, holdShare as lookHoldShare, lookTarget, newLookHold, newLookState, resetLook, smoothEyeY, stepLookHold, stepView, tugEye, turnLook, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
+import { LOOK_VIEWS, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawLookHint, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
@@ -82,7 +82,7 @@ import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns }
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { addColliders, buildHash, chained, hullOf as playerHullOf, nearby, playerShipOffs, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
+import { addColliders, buildHash, chained, freeFraction, hullOf as playerHullOf, nearby, playerShipOffs, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
@@ -152,7 +152,7 @@ import { getPastures } from './sim/pastures.ts'
 import { fishPoses, newSchoolState, spawnSchool, stepSchool, type SchoolState } from './sim/sandfish.ts'
 import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/animals.ts'
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
-import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
+import { blockedAt, makeTrainCtx, solidsNear, type TrainCtx } from './sim/trainWorld.ts'
 import { CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
@@ -470,11 +470,18 @@ let lookPose: { eye: EyePose; at: { x: number; y: number; z: number } } | undefi
 /** Can look-around be on now? The boat rides a train and nothing else owns the screen (a fight, a scene, a village, a conversation, the sleep fade). The pause menu, the map and the Logbook are NOT here: look-around stays on behind them and resumes in the same view when they close (Pavel, answer 4). */
 const lookAllowed = (): boolean => trainRiding(trainDock) && !fight && !outScene && !anyCine() && !anyMenu() && !talk && !blackout && !tour && !sight && !titleUp
 /** Is the look-around picture up (on, and no menu over it)? */
+/** Q630 slice 2: what the trackside planner asks of the world: the ground, a spot the camera may stand on (blockedAt: inside the world, not steep, nothing solid within 3 m, props included) and a line of sight (the ground, then the big solids: freeFraction over the world's and the props' colliders). */
+const lookEnv: ShotEnv = {
+  ground: (x, z) => heightAt(SEED, x, z),
+  ok: (x, z) => !trainCtx || !blockedAt(trainCtx, x, z, 3),
+  prepare: (x, z) => { if (trainCtx) solidsNear(trainCtx, x, z, 60) }, // (builds the prop tiles round the foot: a rock spire the renderer draws must be a solid the line of sight sees)
+  los: (a, b) => groundLos(lookEnv.ground, a, b) && (!trainCtx || (freeFraction(trainCtx.world.hash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999 && freeFraction(trainCtx.tileHash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999)),
+}
 const lookShown = (): boolean => lookS.on && !pause.paused && !pause.map && !questsOpen
 function startLook(): void {
   if (lookS.on) return
   lookRel = cam.yaw - sim.heading // (the orbit camera's angle to the boat, kept while looking around: the boat turns with the train, the orbit comes back at the same angle TO THE BOAT)
-  lookS.on = true; lookS.cutT = 0; lookS.eyeY = undefined; resetLook(lookS) // (the view is kept from the last use this session; its turn starts at the view's first yaw)
+  lookS.on = true; lookS.cutT = 0; lookS.eyeY = undefined; clearShot(lookS); resetLook(lookS) // (the view is kept from the last use this session; its turn starts at the view's first yaw)
   uiPlay('select')
 }
 function endLook(): void { // back to the riding orbit camera, exactly as it was (the orbit state was never touched)
@@ -2983,7 +2990,7 @@ const traderPoints: MiniPoint[] = []
 function fxVessels(): ShipFxState[] {
   const moving = worldDt(freeze, 1) > 0 // (frozen time, the train menu or the debug freeze: nothing is moving, so nothing kicks up spray)
   const hk = vesselCls().hull, dh = hk ? MODEL_FOOTPRINTS[HULLS[hk].model]!.size : playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? MODEL_FOOTPRINTS[TUNING.tiers[playerVessel].model]!.size : undefined // (the dinghy's and the sailboat's own length and width for their wake and dust)
-  const looking = lookS.on, ridden = `train${trainDock.train}:` // Q630 (Pavel 2026-11-23: "dust is a detriment, drop it when we're in this mode"): while looking around, the boat and the train it rides kick up no dust (their wakes run on)
+  const looking = lookS.on && lookS.view === 'boat', ridden = `train${trainDock.train}:` // Q630 (Pavel 2026-11-23: "dust is a detriment, drop it when we're in this mode"): while looking from your BOAT (the boat view only: Pavel 2026-11-23 "the dust should appear in the trackside views, only hide dust when standing on our ship"; the tug and trackside views show it), the boat and the train it rides kick up no dust (their wakes run on)
   const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, noDust: looking, ...(dh ? { halfLength: dh[2] / 2 * (hk ? HULLS[hk].scale : 1), halfWidth: dh[0] / 2 * (hk ? HULLS[hk].scale : 1) } : {}) }]
   for (const t of traffic.ships) {
     const H = hullOf(t), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
@@ -3747,13 +3754,13 @@ async function gameInit(): Promise<void> {
     trainRideNow: (): boolean => rideNow(),
     trainLeaveNow: (): boolean => { if (!trainsState) return false; const e = beginUncouple(trainDock, trainsState, trainClearAt); if (e) onTrainEvent(e); return !!e },
     /** Q630: look around while riding: goes in on view `view` (an index of LOOK_VIEWS; 0 = the boat, 1 = the tug), false when it cannot (not riding, a scene up). `lookOff` goes back; `lookState` = what it is doing and where the eye is. */
-    lookNow: (view = 0): boolean => { if (!lookAllowed()) return false; startLook(); lookS.view = LOOK_VIEWS[Math.max(0, Math.min(LOOK_VIEWS.length - 1, view))]!; resetLook(lookS); lookS.cutT = 0; lookS.eyeY = undefined; return true },
+    lookNow: (view = 0): boolean => { if (!lookAllowed()) return false; startLook(); lookS.view = LOOK_VIEWS[Math.max(0, Math.min(LOOK_VIEWS.length - 1, view))]!; clearShot(lookS); resetLook(lookS); lookS.cutT = 0; lookS.eyeY = undefined; return true },
     lookOff: (): void => endLook(),
     /** Q630, for screenshots: sets the Circle / Backspace hold's seconds (a negative start delays the ring while a slow headless page takes its picture). */
     lookHoldSet: (t: number): void => { lookH.t = t },
     /** Q630, for tuning by screenshot: sets the BOAT view's eye row of `vessel` ({ bow, up }) or, with no vessel, the TUG view's eye ({ u, up }). */
     lookTune: (v: { bow?: number; u?: number; up: number }, vessel?: PlayerVessel): void => { if (vessel) Object.assign(TUNING.lookAround.eye[vessel], v); else Object.assign(TUNING.lookAround.tugEye, v) },
-    lookState: () => ({ on: lookS.on, view: lookS.view, yaw: lookS.yaw, pitch: lookS.pitch, cutT: lookS.cutT, bars: lookBars, hold: lookH.t, eye: lookPose?.eye, at: lookPose?.at, ground: lookPose ? heightAt(SEED, lookPose.eye.x, lookPose.eye.z) : undefined }),
+    lookState: () => ({ on: lookS.on, view: lookS.view, yaw: lookS.yaw, pitch: lookS.pitch, cutT: lookS.cutT, bars: lookBars, hold: lookH.t, eye: lookPose?.eye, at: lookPose?.at, ground: lookPose ? heightAt(SEED, lookPose.eye.x, lookPose.eye.z) : undefined, shot: lookS.shot ? { age: lookS.shot.age, foot: [lookS.shot.fx, lookS.shot.fz], side: lookS.shot.side } : undefined, aim: lookS.aim }),
     trainUndockNow: (): boolean => { if (trainDock.phase !== 'locked' || !trainsState) return false; onTrainEvent(beginUndock(trainDock, trainsState)); freeze.menu = false; return true },
     /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
     resetEverything: () => resetEverything(),
@@ -4237,7 +4244,7 @@ function gameUpdateBody(): void {
   if (act.musicHeld) { musicHoldT += 1 / 60; if (!musicHoldFired && musicHoldT >= TUNING.audio.musicHold) { musicHoldFired = true; if (settings.musicOn) { setSettings({ ...settings, musicOn: false }); notify('Music off (press D-pad right to turn it back on)', 2.5) } } }
   else { if (musicHoldT > 0 && !musicHoldFired) { if (settings.musicOn) changeMusic(); else { setSettings({ ...settings, musicOn: true, musicVolume: settings.musicVolume === 0 ? DEFAULT_SETTINGS.musicVolume : settings.musicVolume }); notify('Music on', 2) } } musicHoldT = 0; musicHoldFired = false }
   if (act.toggleControls) { // C / the touch '?' button. Q328: the controls panel is shown in menus only; in a village menu and on touch (the '?' callouts) it flips the setting
-    if (act.mode === 'play' && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C in play changes the music (the pad's Triangle did too until 2026-11-18: now D-pad right)
+    if ((act.mode === 'play' || act.mode === 'look') && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C in play changes the music (the pad's Triangle did too until 2026-11-18: now D-pad right)
       changeMusic()
     } else if (touchWidgets()) setSettings({ ...settings, touchHelp: !showControls }) // touch: the '?' button shows / hides the help callouts
   }
@@ -4297,7 +4304,7 @@ function gameUpdateBody(): void {
   mapFromMenu = false
   if (act.mode === 'quests') stepQuests(act)
   else if (act.openQuests && !anyCine()) openQuests() // R1 / Q / the QUEST button (play or the village / train menu; Q346)
-  if (act.cycleLanterns) { // D-pad left / N (play mode only): auto -> on -> off
+  if (act.cycleLanterns) { // D-pad left / N (play and look-around modes): auto -> on -> off
     setSettings({ ...settings, shipLanterns: nextLanternMode(settings.shipLanterns) })
     notify(`Lanterns: ${settings.shipLanterns}`, 2)
   }
@@ -4521,15 +4528,20 @@ function gameUpdateBody(): void {
     if (Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone) { tx += st.x * K.turn * dt; ty += st.y * K.turn * dt }
     if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx += touchOut.lookDx * TUNING.touch.look; ty -= touchOut.lookDy * TUNING.touch.look }
     if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw; ty += t.pitch }
-    if (tx !== 0 || ty !== 0) turnLook(lookS, tx, ty, lookS.view, TUNING.camera.invertY)
+    const shown = lookS.view === 'trackside' && !lookS.shot ? 'tug' : lookS.view // (trackside with no shot planned yet shows the tug's eye: its clamp, no spring back, its field of view)
+    if (tx !== 0 || ty !== 0) turnLook(lookS, tx, ty, shown, TUNING.camera.invertY)
+    else if (shown === 'trackside') relaxLook(lookS, dt) // (trackside: the turn springs back to the shot's own aim)
     lookS.cutT += dt
     cam.yaw = sim.heading + lookRel // (the orbit follows the boat's heading, so the run save keeps its angle to the boat and leaving brings it back at that angle)
-    const tug = lookS.view === 'tug' ? trainsState?.trains[trainDock.train] : undefined
-    const e = tug ? tugEye(carPoseOf(tug, trainDock.train, 0, SEED), carFrame(tug, 0)) : boatEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel)
-    const eye = { ...e, y: smoothEyeY(lookS, e.y, dt) }
+    const rt = trainsState?.trains[trainDock.train]
+    const shot = lookS.view === 'trackside' && rt && trainsState ? stepTrackside(lookS, trainPath(rt, trainsState.clock), lookEnv, dt) : undefined // (a fixed camera beside the track ahead, panning to follow the train; none planned yet: the tug's eye below)
+    const tug = lookS.view !== 'boat' ? rt : undefined
+    const e = shot ? shot.eye : tug ? tugEye(carPoseOf(tug, trainDock.train, 0, SEED), carFrame(tug, 0)) : boatEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel)
+    if (shot) lookS.eyeY = undefined
+    const eye = shot ? e : { ...e, y: smoothEyeY(lookS, e.y, dt) }
     lookPose = { eye, at: lookTarget(eye, lookS.yaw, lookS.pitch) }
   } else lookPose = undefined
-  const fovTarget = lookS.on ? TUNING.lookAround.fov[lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
+  const fovTarget = lookS.on ? TUNING.lookAround.fov[lookS.view === 'trackside' && !lookS.shot ? 'tug' : lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
   fovNow = lookS.on || fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
   render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
@@ -4546,7 +4558,7 @@ function gameUpdateBody(): void {
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
   shipQuiet = stepQuiet(shipQuiet, wdt <= 0, 1 / 60) // (the world frozen: the sand hiss fades out, then back in)
   worldQuiet = stepQuiet(worldQuiet, freeze.village, 1 / 60) // (Q541: docked at a village the wind / dust and the train fade out too)
-  rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!fight?.on, 1 / 60) // (the rumble: also off for the whole fight)
+  rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!fight?.on || trainRiding(trainDock), 1 / 60) // (the rumble: also off for the whole fight; Q630, Pavel 2026-11-23: "turn it off": and while riding a train, the boat is carried, not sailing (coupling on and leaving still rumble; pulses still come through))
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong * rumbleQuiet, lv.weak * rumbleQuiet)
   haptics.update()
   { // sound (Q195): the continuous voices follow the ship; hits and felled palms are one-shot (fellBroken)

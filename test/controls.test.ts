@@ -407,9 +407,9 @@ describe('Q630: look around while riding a train', () => {
     expect(decide(frame({ held: ['debug', 'lookHold'], pressed: ['lookToggle'] })).look).toMatchObject({ hold: false, toggle: false })
     expect(decide(frame({ pressed: ['lookNext'] })).look.step).toBe(0) // (the D-pad is the lanterns / music in play)
     expect(PHYSICAL.held.lookHold).toEqual({ pad: 'circle', keys: ['Backspace'] })
-    expect(PHYSICAL.pressed.lookPrev).toEqual({ pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] }); expect(PHYSICAL.pressed.lookNext).toEqual({ pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] })
+    expect(PHYSICAL.pressed.lookPrev).toEqual({ pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] }); expect(PHYSICAL.pressed.lookNext).toEqual({ pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] }) // (Pavel 2026-11-23: up / down change the camera, so D-pad right stays the music)
   })
-  it('look mode: the D-pad steps the views, Circle held goes back, R3 resets, Options / the map / the Logbook still open', () => {
+  it('look mode: the D-pad UP / DOWN steps the views (previous / next), D-pad RIGHT is still the music and LEFT the lanterns (Pavel 2026-11-23), Circle held goes back, R3 resets, Options / the map / the Logbook still open', () => {
     expect(decide(frame({ look: true, pressed: ['lookNext'] }))).toMatchObject({ mode: 'look', look: { step: 1 } })
     expect(decide(frame({ look: true, pressed: ['lookPrev'] })).look.step).toBe(-1)
     expect(decide(frame({ look: true, pressed: ['lookPrev', 'lookNext'] })).look.step).toBe(0)
@@ -422,9 +422,16 @@ describe('Q630: look around while riding a train', () => {
     expect(decide(frame({ look: true, pressed: ['mapAlt'] })).openMap).toBe(true)
     expect(decide(frame({ look: true, pressed: ['quests'] })).openQuests).toBe(true)
   })
-  it('look mode: Cross does nothing (no hold to leave the train, no interact), nor steering, lanterns, music, zoom, the debug keys', () => {
+  it('look mode: D-pad right = music (a press: the next piece; held: off) and D-pad left = lanterns, as in play; the keys are the same ones', () => {
+    expect(decide(frame({ look: true, pressed: ['music'], held: ['musicHold'] }))).toMatchObject({ mode: 'look', nextMusic: true, musicHeld: true, cycleLanterns: false })
+    expect(decide(frame({ look: true, pressed: ['lanterns'] }))).toMatchObject({ mode: 'look', cycleLanterns: true, nextMusic: false })
+    expect(decide(frame({ look: true, pressed: ['music'] })).look.step).toBe(0) // (right is not a view step)
+    expect(PHYSICAL.pressed.music!.pad).toBe('dpadRight'); expect(PHYSICAL.pressed.lanterns!.pad).toBe('dpadLeft')
+    for (const c of ['lookPrev', 'lookNext'] as const) for (const k of [...PHYSICAL.pressed[c]!.keys]) for (const o of ['lanterns', 'controls'] as const) expect(PHYSICAL.pressed[o]!.keys, `${k} is both ${c} and ${o}`).not.toContain(k) // (no key does two things in look mode)
+  })
+  it('look mode: Cross does nothing (no hold to leave the train, no interact), nor steering, zoom, the debug keys', () => {
     const a = decide(frame({ look: true, held: ['interactHold', 'doHold', 'debug', 'musicHold', 'boost2'], pressed: ['interact', 'lanterns', 'music', 'minimap', 'northUp', 'aim', 'freeze', 'sceneBack'], throttle: 1, brake: 1 }))
-    expect(a).toMatchObject({ mode: 'look', dockHold: false, interact: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, toggleNorthUp: false, openAim: false, toggleFreeze: false, stepScene: 0, boost: 0, throttle: 0, brake: 0 })
+    expect(a).toMatchObject({ mode: 'look', dockHold: false, interact: false, cycleLanterns: true, nextMusic: true, musicHeld: true, cycleMinimap: false, toggleNorthUp: false, openAim: false, toggleFreeze: false, stepScene: 0, boost: 0, throttle: 0, brake: 0 })
     expect(a.look.step).toBe(0)
   })
   it('the screens above look mode keep their own controls (look-around stays on behind them and resumes)', () => {

@@ -35,7 +35,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: DEBUG_LOCAL ? 'Tap: show / hide this panel; hold: debug mode' : 'Tap: show / hide this panel', works: true },
   { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: send a picture to Claude' : 'World map (also the touchpad press)', works: true }, // (Q609 / Q614: the send is local runs only, on every screen)
-  { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train: left / right = previous / next view while looking around', works: true },
+  { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music', works: true },
   { slot: 'lstick', label: 'Steer', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
@@ -68,7 +68,7 @@ export const PAD_QUESTS_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 /** Q630: looking around while the boat rides a train (src/sim/lookAround.ts): the views, the turn and the way back; the menus still open and look-around resumes in the same view when they close; Cross does nothing (go back first to leave the train). */
 const LOOK_ROWS: Partial<Record<PadSlot, PadControl>> = {
   east: { slot: 'east', label: 'Look around: hold 0.5 s to go back', works: true },
-  dpad: { slot: 'dpad', label: 'Look around: previous / next view (left / right): from your boat, from the tug', works: true },
+  dpad: { slot: 'dpad', label: 'Look around: previous / next view (up / down; left = lanterns and right = music keep working; Pavel 2026-11-23): from your boat, from the tug, trackside (a camera beside the track that follows the train)', works: true },
   rstick: { slot: 'rstick', label: 'Look around: turn the view (R3: turn back to the view\'s start)', works: true },
   options: { slot: 'options', label: 'Pause menu (look-around resumes in the same view after)', works: true },
   r1: { slot: 'r1', label: 'Logbook (look-around resumes after)', works: true },
@@ -276,7 +276,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
   { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train / shout', works: true },
-  { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Left / Right or A / D: the views, mouse drag or R: turn, P: pause; look-around resumes after)', works: true },
+  { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
   { glyphs: [], label: 'Spyglass, horn / flare (planned)', works: false },
   ...(DEBUG_LOCAL ? [{ glyphs: [], label: 'F8: send a picture + the game state to Claude, with a note (local runs, every screen)', works: true }] : []), // (Q609)
@@ -318,7 +318,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
   { action: 'interact', gesture: 'Aboard / Home / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or salvage a sunk pirate ship\'s wreck for lumber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },
   { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Shout button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },
-  { action: 'look', gesture: 'VIEW button above the lever while riding a train; then < > step the views, a drag turns, VIEW again goes back', label: 'Look around while riding a train: tap VIEW (above the lever, left of LEAVE), then the < and > buttons step the views (from your boat, from the tug), drag to turn the view, VIEW again goes back (the pause menu, the map and the Logbook keep your place)', short: 'View: look around', target: 'view', works: true },
+  { action: 'look', gesture: 'VIEW button above the lever while riding a train; then < > step the views, a drag turns, VIEW again goes back', label: 'Look around while riding a train: tap VIEW (above the lever, left of LEAVE), then the < and > buttons step the views (from your boat, from the tug, trackside), drag to turn the view, VIEW again goes back (the pause menu, the map and the Logbook keep your place)', short: 'View: look around', target: 'view', works: true },
   { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
   { action: 'talk', gesture: 'tap the conversation (next line, then your reply); the SKIP button shows all the text at once', label: 'Conversation: a tap finishes the line being typed, then goes to the next line, then picks your reply; Skip shows the rest of the text at once (it never skips your reply)', short: '', works: true },
   { action: 'dockMenu', gesture: 'press and HOLD a row of the village list until its ring fills (let go early to cancel)', label: 'Village list and train menu: press and HOLD a row until its ring fills (let go early to cancel); sail logo screen: tap an arrow of Emblem / Colour to step it that way, the rest of the row steps it forward, press and hold Back to return; the village list has no Back button (Q591: press and hold its Back row to go up a level, Set sail to leave)', short: '', works: true },

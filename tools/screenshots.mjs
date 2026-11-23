@@ -1039,14 +1039,30 @@ if (names.includes('train-look')) { // Q630: look around while riding a train (s
     await page.waitForTimeout(1600)
     await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-tug.png`) })
     console.log('look tug', label, JSON.stringify(await lk(page)))
+    if (label === 'desktop' || label === 'touch') { // Q630 slice 2: the trackside shots: a shot early, the same shot a few seconds of game later (the camera stands still and pans to follow the train), then the cut to the next shot
+      await page.evaluate(() => window.__spike.lookNow(2))
+      await page.waitForFunction(() => window.__spike.lookState().shot, null, { timeout: 60000, polling: 200 })
+      await page.waitForTimeout(2500)
+      await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-trackside-a.png`) })
+      const a = await lk(page); console.log('look trackside a', label, JSON.stringify(a), JSON.stringify(await page.evaluate(() => window.__spike.lookState().shot)))
+      const foot = await page.evaluate(() => window.__spike.lookState().shot.foot[0])
+      await page.waitForFunction((f) => { const s = window.__spike.lookState().shot; return s && s.age > 6 || !s || s.foot[0] !== f }, foot, { timeout: 120000, polling: 200 })
+      await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-trackside-b.png`) })
+      console.log('look trackside b', label, JSON.stringify(await lk(page)), JSON.stringify(await page.evaluate(() => window.__spike.lookState().shot)))
+      if (label === 'desktop') {
+        await page.waitForFunction((f) => { const s = window.__spike.lookState().shot; return s && s.foot[0] !== f && s.age < 1.5 }, foot, { timeout: 180000, polling: 100 })
+        await page.screenshot({ path: shotPath('screenshots/train-look-desktop-trackside-cut.png') })
+        console.log('look trackside cut', JSON.stringify(await page.evaluate(() => window.__spike.lookState().shot)))
+      }
+    }
     if (label === 'desktop') { // the pause menu keeps the view: it comes back in the same view when it closes (the Circle / Backspace that resumed must be let go first)
       await page.keyboard.press('KeyP'); await page.waitForTimeout(700)
       await page.screenshot({ path: shotPath('screenshots/train-look-desktop-paused.png') })
       await page.keyboard.press('KeyP'); await page.waitForTimeout(1200)
       await page.screenshot({ path: shotPath('screenshots/train-look-desktop-resumed.png') })
       console.log('look resumed', JSON.stringify(await lk(page)))
-      await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(800) // the D-pad / arrow steps to the previous view (the boat)
-      console.log('look arrow left', JSON.stringify(await lk(page)))
+      await page.keyboard.press('ArrowUp'); await page.waitForTimeout(800) // the D-pad up / Up arrow steps to the previous view (the tug: the view before trackside)
+      console.log('look arrow up', JSON.stringify(await lk(page)))
     }
     await page.close()
   }

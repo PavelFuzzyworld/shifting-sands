@@ -1,6 +1,6 @@
 // Q630: look around while riding a train (src/sim/lookAround.ts), pure parts. The routing (controlMode, touch, bindings) and the 60 s ride are in controls / touch / bindings / trainRide tests.
 import { describe, expect, it } from 'vitest'
-import { LOOK_VIEWS, boatEye, holdShare, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepView, tugEye, turnLook, wrapAngle } from '../src/sim/lookAround.ts'
+import { LOOK_VIEWS, boatEye, holdShare, lookTarget, newLookHold, newLookState, relaxLook, resetLook, clearShot, groundLos, planShot, shotAim, shotOver, stepTrackside, type LookPath, type ShotEnv, smoothEyeY, stepLookHold, stepView, tugEye, turnLook, wrapAngle } from '../src/sim/lookAround.ts'
 import { VESSELS } from '../src/sim/vessel.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -35,8 +35,8 @@ describe('Q630: the Circle / Backspace hold', () => {
 })
 
 describe('Q630: views and turning', () => {
-  it('slice 1 has the boat and the tug; the boat view opens looking BACKWARDS, the tug ahead', () => {
-    expect(LOOK_VIEWS).toEqual(['boat', 'tug'])
+  it('the views are the boat, the tug and trackside; the boat view opens looking BACKWARDS, the tug ahead', () => {
+    expect(LOOK_VIEWS).toEqual(['boat', 'tug', 'trackside'])
     expect(K.yawStart.boat).toBeCloseTo(Math.PI, 9); expect(K.yawStart.tug).toBe(0)
     const s = newLookState(); expect(s).toMatchObject({ on: false, view: 'boat', yaw: Math.PI, pitch: 0 })
   })
@@ -44,10 +44,11 @@ describe('Q630: views and turning', () => {
     const s = newLookState()
     s.yaw = 1; s.pitch = 0.3; s.cutT = 9; s.eyeY = 12
     stepView(s, 1); expect(s).toMatchObject({ view: 'tug', yaw: 0, pitch: 0, cutT: 0, eyeY: undefined })
-    stepView(s, 1); expect(s).toMatchObject({ view: 'boat', yaw: Math.PI })
+    stepView(s, 1); expect(s.view).toBe('trackside')
+    stepView(s, 1); expect(s).toMatchObject({ view: 'boat', yaw: Math.PI }) // (wraps)
+    stepView(s, -1); expect(s.view).toBe('trackside')
     stepView(s, -1); expect(s.view).toBe('tug')
     stepView(s, -1); expect(s.view).toBe('boat')
-    stepView(s, 1, ['boat', 'tug', 'trackside']); stepView(s, 1, ['boat', 'tug', 'trackside']); expect(s.view).toBe('trackside') // (ready for slice 2)
   })
   it('turnLook: the stick right turns right, the view clamps (tug, trackside), the boat view turns all the way round and wraps', () => {
     const s = newLookState(); s.view = 'tug'; resetLook(s)
@@ -133,17 +134,140 @@ describe('Q630: the wiring in main.ts', () => {
     expect(src).toMatch(/else if \(!lookS\.on\) cam\.distance =/) // zoom
     expect(src).toMatch(/cam\.yaw = sim\.heading \+ lookRel/) // the orbit keeps its angle to the boat
     expect(src).toMatch(/lookRel = cam\.yaw - sim\.heading/)
+    expect(src).toMatch(/lookS\.eyeY = undefined; clearShot\(lookS\); resetLook\(lookS\)/) // startLook: no shot from an earlier look-around
+    expect(src).toMatch(/clearShot\(lookS\); resetLook\(lookS\); lookS\.cutT = 0/) // the spike's lookNow too
+    expect(src).toMatch(/prepare: \(x, z\) => \{ if \(trainCtx\) solidsNear/)
   })
 })
 
 describe('Q630: no dust while looking around (Pavel 2026-11-23)', () => {
-  it('the boat and the ridden train get noDust while looking; shipFx spawns no dust or debris for them', async () => {
+  it('the boat and the ridden train get noDust only while looking from the BOAT view (Pavel 2026-11-23: the tug and trackside views show the dust); shipFx spawns no dust or debris for them', async () => {
     const { readFileSync } = await import('node:fs')
     const main = readFileSync('src/main.ts', 'utf8'), fx = readFileSync('src/render/shipFx.ts', 'utf8')
-    expect(main).toMatch(/const looking = lookS\.on, ridden = `train\$\{trainDock\.train\}:`/)
+    expect(main).toMatch(/const looking = lookS\.on && lookS\.view === 'boat', ridden = `train\$\{trainDock\.train\}:`/)
     expect(main).toMatch(/id: 'player', vx: sim\.vx, vz: sim\.vz, noDust: looking,/)
     expect(main).toMatch(/looking && v\.id\.startsWith\(ridden\) \? \{ \.\.\.v, noDust: true \}/)
     expect(fx).toMatch(/if \(!s\.noDust\) for \(let i = 0; i < d\.n; i\+\+\) spawnDust/)
     expect(fx).toMatch(/if \(!s\.noDust\) for \(let i = 0; i < b\.n; i\+\+\) spawnDebris/)
+  })
+})
+
+// ---------- Q630 slice 2: the trackside shots, on a flat stub (the train runs along -z; `at` = how far its head has gone) ----------
+const stub = (at: number, tail = 60): LookPath => ({ ahead: (a) => ({ x: 0, z: -(at + a), dx: 0, dz: -1 }), body: (d) => ({ x: 0, z: -at + d, dx: 0, dz: -1 }), tail })
+const flat: ShotEnv = { ground: () => 0, ok: () => true, los: () => true }
+
+describe('Q630 slice 2: planning a shot', () => {
+  it('the foot is shotLead ahead of the head, the camera stands shotSide m to the preferred side at shotUp, and the other side is the 180-degree rule\'s second choice', () => {
+    const a = planShot(stub(0), flat, 1, K.shotLead)!
+    expect(a).toMatchObject({ fx: 0, fz: -K.shotLead, side: 1, age: 0, blocked: 0 }); expect(a.x).toBeCloseTo(K.shotSide[0]!, 9) // (heading -z: the left normal is +x)
+    expect(a.z).toBeCloseTo(-K.shotLead + K.shotJitter[0]!, 9); expect(a.y).toBeCloseTo(K.shotUp, 9)
+    const b = planShot(stub(0), flat, -1, K.shotLead)!; expect(b.side).toBe(-1); expect(b.x).toBeCloseTo(-K.shotSide[0]!, 9)
+    const c = planShot(stub(0), { ...flat, ok: (x) => x < 0 }, 1, K.shotLead)!; expect(c.side).toBe(-1) // (the preferred side is not clear: the other)
+  })
+  it('walks the offsets and jitters until one is ok, sees the foot and 25 m either side; none = undefined', () => {
+    const d = planShot(stub(0), { ...flat, ok: (x) => x > K.shotSide[1]! - 1 }, 1, K.shotLead)!; expect(d.x).toBeCloseTo(K.shotSide[1]!, 9)
+    const e = planShot(stub(0), { ...flat, ok: (x, z) => !(Math.abs(x - K.shotSide[0]!) < 1e-6 && Math.abs(z + K.shotLead) < 1e-6) }, 1, K.shotLead)!; expect(e.z).toBeCloseTo(-K.shotLead - K.shotJitter[1]!, 9) // (the next jitter is taken, along the track: ahead is -z)
+    let asked = 0; const f = planShot(stub(0), { ...flat, los: (_a, b) => { asked++; return b.z > -K.shotLead + 10 } }, 1, K.shotLead); expect(f).toBeUndefined(); expect(asked).toBeGreaterThan(0)
+    expect(planShot(stub(0), { ...flat, ok: () => false }, 1, K.shotLead)).toBeUndefined()
+    const seen: number[] = []; const g = planShot(stub(0), { ...flat, los: (_a, b) => { seen.push(Math.round(b.z)); return true } }, 1, K.shotLead); expect(g).toBeDefined()
+    expect(seen).toEqual([-K.shotLead + 25, -K.shotLead, -K.shotLead - 25]) // (ahead is -z: the foot and 25 m either side, 2.5 m above the ground)
+    const ys: number[] = []; planShot(stub(0), { ...flat, los: (_a, b) => { ys.push(b.y); return true } }, 1, K.shotLead); expect(new Set(ys)).toEqual(new Set([2.5]))
+    const order: string[] = []; planShot(stub(0), { ground: () => 0, ok: (x) => { order.push('ok'); return x > 0 }, los: () => { order.push('los'); return false } }, 1, K.shotLead)
+    expect(order.lastIndexOf('ok')).toBeLessThan(order.indexOf('los')) // (the cheap check runs on every candidate before any line of sight)
+    let prepared = 0; planShot(stub(0), { ...flat, prepare: () => { prepared++ } }, 1, K.shotLead); expect(prepared).toBe(1)
+    prepared = 0; planShot(stub(0), { ...flat, ok: () => false, prepare: () => { prepared++ } }, 1, K.shotLead); expect(prepared).toBe(0)
+  })
+  it('the eye is above the ground at the camera (shotUp) and at least 1.5 m above the ground at the foot', () => {
+    const hill: ShotEnv = { ...flat, ground: (x) => (x > 5 ? 0 : 6) } // (the foot stands on a ridge 6 m up, the camera beside it at 0)
+    expect(planShot(stub(0), hill, 1, K.shotLead)!.y).toBeCloseTo(7.5, 9)
+    expect(planShot(stub(0), flat, 1, K.shotLead)!.y).toBeCloseTo(K.shotUp, 9)
+  })
+  it('groundLos: a ridge between blocks the line, flat ground and a high line do not', () => {
+    const a = { x: 0, y: 2, z: 0 }, b = { x: 100, y: 2, z: 0 }
+    expect(groundLos(() => 0, a, b)).toBe(true)
+    expect(groundLos((x) => (Math.abs(x - 50) < 5 ? 5 : 0), a, b)).toBe(false)
+    expect(groundLos((x) => (Math.abs(x - 50) < 5 ? 5 : 0), { ...a, y: 9 }, { ...b, y: 9 })).toBe(true)
+  })
+  it('the aim is the body point nearest the camera: the tug first, along the cars, then the boat', () => {
+    const eye = { x: 20, y: 2, z: -70 }
+    const at = (head: number) => shotAim(stub(head), eye, () => 0)
+    expect(at(0).z).toBeCloseTo(-10, 6) // (the head 70 m away: the nearest point is the 10 m ahead of it that the aim reaches)
+    expect(at(70).z).toBeGreaterThan(-75); expect(at(70).z).toBeLessThan(-65) // (the head abreast of the camera)
+    expect(at(130).z).toBeGreaterThan(-75); expect(at(130).z).toBeLessThan(-60) // (the cars abreast now: the aim has moved back along the train)
+    expect(at(0).y).toBeCloseTo(2.5, 9)
+    const heads = [0, 40, 80, 120, 160].map((h) => shotAim(stub(h), eye, () => 0).z - (-h)); for (let i = 1; i < heads.length; i++) expect(heads[i]!).toBeGreaterThanOrEqual(heads[i - 1]! - 1e-9) // (as the train passes the aim moves from the front toward the back)
+  })
+})
+
+describe('Q630 slice 2: a shot\'s life', () => {
+  const run = (path: (t: number) => LookPath, env: ShotEnv, seconds: number, s = newLookState()) => {
+    s.view = 'trackside'
+    const cuts: number[] = [], shots: object[] = []
+    for (let i = 0; i < seconds * 60; i++) { const r = stepTrackside(s, path(i / 60), env, 1 / 60); if (r?.cut) { cuts.push(i / 60); shots.push({ ...s.shot! }) } }
+    return { s, cuts, shots }
+  }
+  const speed = 14
+  it('shots follow each other (a cut each), on the same side, each over once the boat has passed the foot by shotPast, or after shotMax s', () => {
+    const { cuts, shots, s } = run((t) => stub(t * speed), flat, 120)
+    expect(cuts.length).toBeGreaterThanOrEqual(5); expect(cuts[0]).toBe(0)
+    for (const sh of shots as { side: number }[]) expect(sh.side).toBe(1) // (the 180-degree rule: the train keeps crossing the picture the same way)
+    for (let i = 1; i < cuts.length; i++) expect(cuts[i]! - cuts[i - 1]!).toBeLessThanOrEqual(K.shotMax + 0.1)
+    expect(s.shot).toBeDefined()
+    // one shot's length: the boat (60 m behind the head) passes the foot (shotLead ahead) + shotPast: the head has gone shotLead + 60 + shotPast m
+    expect(cuts[1]! - cuts[0]!).toBeCloseTo((K.shotLead + 60 + K.shotPast) / speed, 0)
+  })
+  it('the aim pans (a low-pass) within a shot and snaps on a cut; the eye stands still within a shot', () => {
+    const s = newLookState(); s.view = 'trackside'
+    const first = stepTrackside(s, stub(0), flat, 1 / 60)!; const a0 = { ...s.aim! }, eye0 = { ...first.eye }
+    let max = 0
+    for (let i = 1; i < 180; i++) { const r = stepTrackside(s, stub(i * speed / 60), flat, 1 / 60)!; max = Math.max(max, Math.hypot(s.aim!.x - a0.x, s.aim!.z - a0.z)); expect(r.eye.x).toBe(eye0.x); expect(r.eye.z).toBe(eye0.z); expect(r.cut).toBe(false) }
+    expect(max).toBeGreaterThan(5) // (it followed the train)
+  })
+  it('no clear spot: undefined, tried every 8 ticks, the lead grows by 10 m each try and wraps back to shotLead at the longest a shot can still finish in time; then it takes the first spot that is clear', () => {
+    const s = newLookState(); s.view = 'trackside'
+    let ok = false, asked = 0; const env: ShotEnv = { ...flat, ok: () => { asked++; return ok } }
+    const cap = K.shotMax * TUNING.trains.cruise - 60 - K.shotPast
+    stepTrackside(s, stub(0), env, 1 / 60); expect(s.retry).toBe(K.shotLead + 10)
+    const first = asked
+    for (let i = 0; i < 7; i++) expect(stepTrackside(s, stub(0), env, 1 / 60)).toBeUndefined()
+    expect(asked).toBe(first) // (the next 7 ticks plan nothing)
+    stepTrackside(s, stub(0), env, 1 / 60); expect(s.retry).toBe(K.shotLead + 20) // (the 8th does)
+    let max = 0, wrapped = false
+    for (let i = 0; i < 8 * 40; i++) { stepTrackside(s, stub(0), env, 1 / 60); max = Math.max(max, s.retry!); if (s.retry === K.shotLead) wrapped = true }
+    expect(max).toBeLessThanOrEqual(cap); expect(wrapped).toBe(true)
+    ok = true
+    for (let i = 0; i < 8; i++) stepTrackside(s, stub(0), env, 1 / 60)
+    expect(s.shot).toBeDefined(); expect(s.retry).toBeUndefined()
+  })
+  it('a new look-around or view starts with no shot: clearShot / stepView forget the shot, the aim and the retry', () => {
+    const s = newLookState(); s.view = 'trackside'
+    stepTrackside(s, stub(0), flat, 1 / 60); expect(s.shot).toBeDefined(); expect(s.aim).toBeDefined()
+    s.retry = 100; s.wait = 3
+    clearShot(s); expect(s).toMatchObject({ shot: undefined, aim: undefined, retry: undefined, wait: undefined })
+    stepTrackside(s, stub(0), flat, 1 / 60); stepView(s, 1); expect(s.shot).toBeUndefined()
+  })
+  it('a train that misses the camera (the head past the foot and more than shotMiss away) or a blocked line of sight ends the shot', () => {
+    const s = newLookState(); s.view = 'trackside'
+    stepTrackside(s, stub(0), flat, 1 / 60)
+    const sh = s.shot!
+    expect(shotOver(sh, { ...stub(0) })).toBeUndefined()
+    expect(shotOver(sh, { ahead: () => ({ x: 0, z: 0, dx: 0, dz: -1 }), body: (d) => ({ x: 200, z: sh.fz - 40 + d, dx: 0, dz: -1 }), tail: 400 })).toBe('miss') // (went by 182 m to the side)
+    const blocked: ShotEnv = { ...flat, los: () => false }
+    const t = newLookState(); t.view = 'trackside'
+    let cuts = 0; for (let i = 0; i < 60; i++) if (stepTrackside(t, stub(0), blocked, 1 / 60)?.cut) cuts++
+    expect(cuts).toBe(0) // (no shot has a line of sight: none is planned)
+    const u = newLookState(); u.view = 'trackside'; let los = true
+    stepTrackside(u, stub(0), { ...flat, los: () => los }, 1 / 60); los = false
+    let n = 0; for (let i = 0; i < 60; i++) { stepTrackside(u, stub(0), { ...flat, los: () => los }, 1 / 60); if (u.shot!.blocked > 0.5) { n = i; break } }
+    expect(n).toBeGreaterThan(25); expect(shotOver(u.shot!, stub(0))).toBe('blocked')
+    const w = newLookState(); w.view = 'trackside'; stepTrackside(w, stub(0), flat, 1 / 60); w.shot!.age = K.shotMax + 1; expect(shotOver(w.shot!, stub(0))).toBe('max')
+    expect(shotOver(w.shot!, stub(300))).toBe('past')
+  })
+})
+
+describe('Q630: no rumble while riding a train (Pavel 2026-11-23)', () => {
+  it('the continuous rumble fades out while riding', async () => {
+    const { readFileSync } = await import('node:fs')
+    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/rumbleQuiet = stepQuiet\(rumbleQuiet, wdt <= 0 \|\| !!fight\?\.on \|\| trainRiding\(trainDock\), 1 \/ 60\)/)
   })
 })

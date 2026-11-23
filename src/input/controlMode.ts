@@ -24,8 +24,8 @@
 //           The sail logo screen is a screen of the village list since Q591 slice 3: Left / Right or Cross step Emblem / Colour at once, Back is held.
 //   talk  : a conversation (Q469, after the docking scene; the village menu waits behind it): Cross (Enter / Space / E, a click, a tap anywhere) finishes the line being typed, then goes to the next line, then the reply, then picks it
 //           (Q591 slice 8: with 2..4 replies they are a hold list: D-pad up / down select, Cross HELD 0.6 s chooses, a mouse / finger held on a reply too); Circle (Backspace) shows the rest of the talk's text at once (never skips lines or the reply); Options / P / Esc pause, the map, music and the ship's book still open.
-//   look  : looking around while the boat rides a train (Q630, Pavel 2026-11-22; src/sim/lookAround.ts; Frame.look): Circle / Backspace HELD 0.5 s goes in (in play, riding) and back out, D-pad left / right (Left / Right, A / D) = previous / next view, the right stick / a drag looks, R3 (R) turns back to the view's start,
-//           the touch VIEW button goes in and out, with < > for the views. Options / P / Esc, the map and the Logbook still open (look-around resumes in the same view when they close: they are checked first). Cross does NOTHING (no hold to leave the train: go back first), nor steering, lanterns, music, zoom or L1.
+//   look  : looking around while the boat rides a train (Q630, Pavel 2026-11-22; src/sim/lookAround.ts; Frame.look): Circle / Backspace HELD 0.5 s goes in (in play, riding) and back out, D-pad up / down (Up / Down, W / S) = previous / next view (Pavel 2026-11-23: "the camera buttons should be different, so that we can continue to use dpad right to change music"; D-pad right = music and left = the lanterns work as in play), the right stick / a drag looks, R3 (R) turns back to the view's start,
+//           the touch VIEW button goes in and out, with < > for the views. Options / P / Esc, the map and the Logbook still open (look-around resumes in the same view when they close: they are checked first). Cross does NOTHING (no hold to leave the train: go back first), nor steering, zoom or L1.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
 
 export type Ctl =
@@ -71,7 +71,7 @@ export type Ctl =
   | 'aimUp' | 'aimDown' // pressed: the left stick up / down (one step per push, added by src/main.ts readControls), W / S (the targeting panel: the target label)
   | 'skip'         // pressed: Circle, Backspace, the touch SKIP button (skips the docking / leaving scene; only means something there)
   | 'lookHold'     // HELD: Circle, Backspace (play mode while riding a train: held TUNING.lookAround.hold s goes into look-around, and out again; Q630)
-  | 'lookPrev' | 'lookNext' // pressed: D-pad left / right, Left / Right, A / D (look-around: the previous / next view; Q630)
+  | 'lookPrev' | 'lookNext' // pressed: D-pad up / down, Up / Down, W / S (look-around: the previous / next view; Q630; Pavel 2026-11-23: "let's use dpad up/down to change the camera", D-pad right stays the music, left the lanterns)
   | 'lookToggle'   // pressed: the touch VIEW button (goes into look-around while riding, and out again; Q630)
 
 export interface Frame {
@@ -242,8 +242,8 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     menuSelect: { pad: 'cross', keys: ['Enter', 'Space'] },
     tabPrev: { pad: 'l1', keys: ['KeyQ'] }, // (Shift+Tab is added by src/main.ts readControls)
     tabNext: { pad: 'r1', keys: ['KeyE', 'Tab'] },
-    lookPrev: { pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] }, // (Q630: look-around's views)
-    lookNext: { pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] },
+    lookPrev: { pad: 'dpadUp', keys: ['ArrowUp', 'KeyW'] }, // (Q630: look-around's views)
+    lookNext: { pad: 'dpadDown', keys: ['ArrowDown', 'KeyS'] },
   },
 }
 
@@ -272,7 +272,7 @@ export function decide(f: Frame): Actions {
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
   if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, hold: h('doHold') } } // a conversation (Q469; Q591 slice 8: move / hold run its 2..4-reply hold list)
   if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1 } }
-  if (f.look) return { ...off, mode: 'look', togglePause: p('pause') || p('escape'), openMap: p('map') || p('mapAlt'), openQuests: p('quests'), toggleControls: p('controls'), look: { hold: h('lookHold'), step: ((p('lookNext') ? 1 : 0) - (p('lookPrev') ? 1 : 0)) as -1 | 0 | 1, reset: p('resetCamera'), toggle: p('lookToggle') } } // Q630: look around while riding a train: the views, the turn, the way back; the menus still open; nothing else (no Cross, steering, lanterns, music, zoom, L1)
+  if (f.look) return { ...off, mode: 'look', cycleLanterns: p('lanterns'), nextMusic: p('music'), musicHeld: h('musicHold'), togglePause: p('pause') || p('escape'), openMap: p('map') || p('mapAlt'), openQuests: p('quests'), toggleControls: p('controls'), look: { hold: h('lookHold'), step: ((p('lookNext') ? 1 : 0) - (p('lookPrev') ? 1 : 0)) as -1 | 0 | 1, reset: p('resetCamera'), toggle: p('lookToggle') } } // Q630: look around while riding a train: the views, the turn, the way back; the menus still open; nothing else (no Cross, steering, zoom, L1; the lanterns and music work as in play)
   return {
     mode: debug ? 'debug' : 'play',
     openQuests: !debug && p('quests'),

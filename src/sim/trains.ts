@@ -987,6 +987,13 @@ function pointAhead(t: Train, a: number, o: { x: number; z: number; dx: number; 
   o.dx = -Math.sin(t.h + k * a); o.dz = -Math.cos(t.h + k * a)
 }
 
+/** Q630 slice 2: the point `a` m ahead of the head along its present arc, and the direction there (the look-around's trackside shots beyond the broadcast path). */
+export function aheadOfHead(t: Train, a: number): { x: number; z: number; dx: number; dz: number } {
+  const o = { x: 0, z: 0, dx: 0, dz: 0 }
+  pointAhead(t, a, o)
+  return o
+}
+
 /** Where car `ci` will be (frame) in `tau` seconds, the head carrying on along its present arc at cruise: exact on the part of the path already laid as trail, an arc extrapolation beyond the head (a new decision may bend it: the caller re-checks every tick). */
 export function futureCarFrame(t: Train, ci: number, tau: number): CarFrame {
   const c = trainCars(t)[ci]!

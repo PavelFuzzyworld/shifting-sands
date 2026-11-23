@@ -8,13 +8,17 @@ import { trainRows } from '../src/sim/trainMenu.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { tier } from './soak.ts'
 import { heightAt } from '../src/sim/terrain.ts'
-import { boatEye, lookTarget, tugEye } from '../src/sim/lookAround.ts'
+import { boatEye, groundLos, lookTarget, newLookState, stepTrackside, trainPath, tugEye, type ShotEnv } from '../src/sim/lookAround.ts'
+import { blockedAt, solidsNear } from '../src/sim/trainWorld.ts'
+import { freeFraction } from '../src/sim/collision.ts'
 import { carFrame, carPoseOf } from '../src/sim/trains.ts'
 import { VESSELS } from '../src/sim/vessel.ts'
 
 const DT = 1 / 60, C = TUNING.trains.cruise, BOAT = { len: 14, hw: 1.8, centre: 0.5 }
 const ROWS = trainRows({ kind: 'passenger' })
 
+/** The game's own viewer (the ship): the ridden train is SEEN, so it never respawns under the player. Off (the viewer far away) for the older tests: a blocked train may sink, which ends the ride, and they test that. */
+let VIEWER_NEAR = false
 interface Rig { ctx: TrainCtx; st: TrainsState; ship: TrainPose }
 function rig(seed: number, warm = tier(6, 20)): Rig {
   const ctx = makeTrainCtx(getWorld(seed)), st = newTrains(ctx)
@@ -26,7 +30,7 @@ function rig(seed: number, warm = tier(6, 20)): Rig {
 }
 const inp = (r: Rig, o: Partial<TrainDockInput> = {}): TrainDockInput => ({ offer: undefined, holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: ROWS, trains: r.st, ship: r.ship, dt: DT, ...o })
 function tick(r: Rig, s: TrainDockState, o: Partial<TrainDockInput> = {}): TrainDockEvent[] {
-  if (!trainFrozen(s)) { r.ctx.viewer = { x: r.ship.x + 2000, z: r.ship.z } ; stepTrains(r.st, r.ctx, DT) } // (the viewer far away: a blocked train may sink, which ends the ride: tested on its own)
+  if (!trainFrozen(s)) { r.ctx.viewer = { x: r.ship.x + (VIEWER_NEAR ? 0 : 2000), z: r.ship.z } ; stepTrains(r.st, r.ctx, DT) } // (the viewer far away: a blocked train may sink, which ends the ride: tested on its own)
   const out = stepTrainDock(s, inp(r, o))
   if (out.pose) r.ship = out.pose
   return out.events
@@ -202,6 +206,54 @@ describe('Q630: the look-around eyes while riding', () => {
         expect((ahead.x - tg.x) * f.dx + (ahead.z - tg.z) * f.dz).toBeGreaterThan(0)
       }
       expect(low, `seed ${seed}`).toBeGreaterThanOrEqual(1)
+    }
+  })
+})
+
+describe('Q630 slice 2: the trackside shots on the real trains', () => {
+  it('the broadcast path predicts the head: where `ahead(70)` said, 5 s later (70 m at cruise) the head is, within 3 m, on 5 seeds', () => {
+    for (const seed of tier([1, 3], [1, 2, 3, 4, 5])) {
+      const r = rig(seed, 8), t = r.st.trains[0]!
+      let worst = 0
+      for (let k = 0; k < tier(3, 6); k++) {
+        for (let i = 0; i < 60 * 4; i++) { r.ctx.viewer = { x: t.x + 2000, z: t.z }; stepTrains(r.st, r.ctx, DT) }
+        const p = trainPath(t, r.st.clock).ahead(70)
+        for (let i = 0; i < Math.round(70 / C * 60); i++) { r.ctx.viewer = { x: t.x + 2000, z: t.z }; stepTrains(r.st, r.ctx, DT) }
+        worst = Math.max(worst, Math.hypot(p.x - t.x, p.z - t.z))
+      }
+      expect(worst, `seed ${seed}`).toBeLessThan(3)
+    }
+  })
+  it('a ride in trackside: shots follow each other, the camera is at least 1.5 m above the ground, sees its foot when it starts, and the train passes within shotMiss of it (quick: 1 seed 45 s; soak: 5 seeds 120 s)', () => {
+    for (const seed of tier([1], [1, 2, 3, 4, 5])) {
+      const { r, s } = coupled(seed)
+      const env: ShotEnv = {
+        ground: (x, z) => heightAt(seed, x, z), ok: (x, z) => !blockedAt(r.ctx, x, z, 3), prepare: (x, z) => { solidsNear(r.ctx, x, z, 60) }, // (as the game: the props round the foot are built before the line of sight)
+        los: (a, b) => groundLos(env.ground, a, b) && freeFraction(r.ctx.world.hash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999 && freeFraction(r.ctx.tileHash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999,
+      }
+      const ls = newLookState(); ls.view = 'trackside'
+      let shots = 0, closest = Infinity, low = Infinity
+      const ended: { why: string; closest: number }[] = []
+      VIEWER_NEAR = true
+      try {
+        for (let i = 0; i < 60 * tier(45, 120) && s.phase === 'riding'; i++) {
+          tick(r, s)
+          if (s.phase !== 'riding') break
+          const t = r.st.trains[0]!, path = trainPath(t, r.st.clock), before = ls.ends?.length ?? 0, res = stepTrackside(ls, path, env, DT)
+          if ((ls.ends?.length ?? 0) > before) { ended.push({ why: ls.ends![ls.ends!.length - 1]!, closest }); closest = Infinity }
+          if (!res) continue
+          if (res.cut) { shots++; const f = ls.shot!; expect(env.los(f, { x: f.fx, y: env.ground(f.fx, f.fz) + 2.5, z: f.fz }), `seed ${seed}: the foot is seen`).toBe(true) }
+          low = Math.min(low, res.eye.y - heightAt(seed, res.eye.x, res.eye.z))
+          for (let d = 0; d <= path.tail; d += 6) { const p = path.body(d); closest = Math.min(closest, Math.hypot(p.x - res.eye.x, p.z - res.eye.z)) }
+        }
+      } finally { VIEWER_NEAR = false }
+      const why = `seed ${seed}: ${shots} shots, phase ${s.phase}, ended ${ended.map((e) => `${e.why}@${e.closest.toFixed(0)}m`).join(' ')}`
+      expect(s.phase, why).toBe('riding') // (the ride lasted: the ridden train is seen, so it does not respawn)
+      expect(shots, why).toBeGreaterThanOrEqual(tier(3, 5)); expect(low, why).toBeGreaterThanOrEqual(1.5)
+      expect(ended.length - ended.filter((e) => e.why === 'past').length, why).toBeLessThanOrEqual(1) // (all but at most one shot end because the boat went by; a share would fail 8 of 9)
+      for (const e of ended) if (e.why === 'max') expect(e.closest, why).toBeLessThanOrEqual(TUNING.lookAround.shotMiss) // (a shot that ran out of time still had the train near)
+      const within = ended.filter((e) => e.closest <= TUNING.lookAround.shotMiss).length
+      expect(ended.length - within, why).toBeLessThanOrEqual(1)
     }
   })
 })

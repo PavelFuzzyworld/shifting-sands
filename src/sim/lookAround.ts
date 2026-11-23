@@ -1,14 +1,14 @@
 // Q630 (Pavel 2026-11-22, riding a train: "we need some kind of 'look around' mode. hold Circle for a short time to enable cinematic mode, where train cameras allow us to take in the
 // views from a first person POV"): the look-around camera while the boat rides a train. PURE: no engine, no DOM (src/main.ts feeds it the controls and places the camera; the plan is docs/look-around-plan.md).
-// Slice 1: the BOAT view (first person on the deck, opening looking BACKWARDS along the track) and the TUG view (first person on the tug's foredeck, ahead down the track); the types are ready for the TRACKSIDE shots (slice 2).
+// The BOAT view (first person on the deck, opening looking BACKWARDS along the track), the TUG view (first person on the tug's foredeck, ahead down the track) and the TRACKSIDE shots (slice 2: a fixed camera beside the track ahead, panning to follow the train from the tug along the cars to your boat, then a cut to the next camera ahead).
 // The orbit camera (cam.yaw / pitch / distance) is never touched: leaving look-around gives the riding orbit back exactly.
 import { TUNING } from './tuning.ts'
 import type { Vessel } from './vessel.ts'
-import type { CarFrame } from './trains.ts'
+import { aheadOfHead, bodyLength, bodyPoint, slotOffset, trainLength, type CarFrame, type Train } from './trains.ts'
 
 export type LookView = 'boat' | 'tug' | 'trackside'
-/** The views D-pad left / right step through (slice 1: the boat and the tug; slice 2 adds 'trackside'). */
-export const LOOK_VIEWS: readonly LookView[] = ['boat', 'tug']
+/** The views D-pad up / down step through (Q630 slice 2 added the trackside shots). */
+export const LOOK_VIEWS: readonly LookView[] = ['boat', 'tug', 'trackside']
 
 /** The Circle / Backspace hold: `t` s held so far; `armed` = the button was seen UP since the last time it fired (or since riding began): a Circle still held from the coupling's Skip, from the pause menu's resume or from the hold that just went in never counts. */
 export interface LookHold { t: number; armed: boolean }
@@ -29,9 +29,16 @@ export const holdShare = (h: LookHold): number => (h.armed ? Math.min(1, h.t / T
 /** Where the eye is and which way it looks: `yaw` = the heading it looks along (sim convention, forward = (-sin, -cos)), `pitch` = up positive (rad). */
 export interface EyePose { x: number; y: number; z: number; yaw: number; pitch: number }
 
-/** What look-around is doing: `on`, the `view`, how far the stick has turned it (`yaw` from the eye's heading, `pitch` up positive), the seconds since the last cut (`cutT`: the view's name), the low-passed eye height (`eyeY`, undefined = take the next one at once). Slice 2 adds the trackside shot and its aim. */
-export interface LookState { on: boolean; view: LookView; yaw: number; pitch: number; cutT: number; eyeY?: number }
-export const newLookState = (): LookState => ({ on: false, view: 'boat', yaw: TUNING.lookAround.yawStart.boat, pitch: 0, cutT: 0 })
+/** A trackside shot: the camera's place (x, y, z), the foot it was planned for (fx, fz) and the track's direction there (dx, dz), the side of the track it stands on, its age (s) and how long its line of sight has been blocked (s). */
+export interface Shot { x: number; y: number; z: number; fx: number; fz: number; dx: number; dz: number; side: 1 | -1; age: number; blocked: number }
+export interface Vec3 { x: number; y: number; z: number }
+/** What look-around is doing: `on`, the `view`, how far the stick has turned it (`yaw` from the eye's heading, `pitch` up positive), the seconds since the view was entered (`cutT`: the view's name), the low-passed eye height (`eyeY`, undefined = take the next one at once). Trackside: the current `shot`, the `side` of the last one (kept), the low-passed `aim` point (undefined = snap to the next) and `retry` = the lead (m) to try next while no shot could be planned. */
+export interface LookState { on: boolean; view: LookView; yaw: number; pitch: number; cutT: number; eyeY?: number; shot?: Shot; side: 1 | -1; aim?: Vec3; retry?: number; /** Ticks to wait before the next attempt to plan a shot (planning is not free: with no clear spot it tries every 8 ticks). */ wait?: number; /** Why each shot ended, oldest first (the last 40; for tests and the debug state). */ ends?: ShotEnd[] }
+/** Why a shot ended: the boat passed the foot, the shot ran out of time, the train missed the camera, or the line of sight to the foot stayed blocked. */
+export type ShotEnd = 'past' | 'max' | 'miss' | 'blocked'
+/** Forgets the trackside shot (a new look-around, a new view): a shot from before must never come back. */
+export function clearShot(s: LookState): void { s.shot = undefined; s.aim = undefined; s.retry = undefined; s.wait = undefined }
+export const newLookState = (): LookState => ({ on: false, view: 'boat', yaw: TUNING.lookAround.yawStart.boat, pitch: 0, cutT: 0, side: 1 })
 
 /** Wraps an angle into (-PI, PI]. */
 export const wrapAngle = (a: number): number => a - 2 * Math.PI * Math.ceil(a / (2 * Math.PI) - 0.5)
@@ -43,6 +50,7 @@ export function stepView(s: LookState, step: number, views: readonly LookView[] 
   resetLook(s)
   s.cutT = 0
   s.eyeY = undefined
+  clearShot(s) // (a trackside view starts with a fresh shot)
 }
 /** The turn back at the view's start (R3 / R): the view's first yaw, level. */
 export function resetLook(s: LookState): void { s.yaw = TUNING.lookAround.yawStart[s.view]; s.pitch = 0 }
@@ -84,4 +92,107 @@ export function smoothEyeY(s: LookState, y: number, dt: number): number {
 export function lookTarget(e: EyePose, yawOff: number, pitchOff: number): { x: number; y: number; z: number } {
   const yaw = e.yaw + yawOff, pitch = e.pitch + pitchOff, R = 20, c = Math.cos(pitch)
   return { x: e.x - Math.sin(yaw) * c * R, y: e.y + Math.sin(pitch) * R, z: e.z - Math.cos(yaw) * c * R }
+}
+
+// ---------- Q630 slice 2: the trackside shots ----------
+
+/** A point of the train's way and the direction there. */
+export interface PathPoint { x: number; z: number; dx: number; dz: number }
+/** The train's way for a shot: `ahead(a)` = the point `a` m ahead of the head along the broadcast schedule (beyond it, the head's arc), `body(d)` = the point `d` m behind the head along the train (d < 0: ahead of it), `tail` = how far behind the head the boat's middle is. */
+export interface LookPath { ahead(a: number): PathPoint; body(d: number): PathPoint; tail: number }
+
+/** `trainPath` of train `t` at the trains' clock `clock`: the broadcast plan holds where the train's MIDDLE will be each `planStep` s, so a point `a` m ahead of the head is where the middle is (L/2 + a) / cruise s from now. */
+export function trainPath(t: Train, clock: number): LookPath {
+  const K = TUNING.trains, half = trainLength(t.kind) / 2, pts = t.plan?.pts, n = pts ? pts.length / 4 : 0
+  return {
+    ahead: (a) => {
+      if (pts && n >= 2) {
+        const f = (clock + (half + a) / K.cruise - t.plan!.t0) / K.planStep, i = Math.floor(f)
+        if (f >= 0 && i + 1 < n) {
+          const u = f - i, x0 = pts[i * 4 + 1]!, z0 = pts[i * 4 + 2]!, x1 = pts[i * 4 + 5]!, z1 = pts[i * 4 + 6]!, l = Math.hypot(x1 - x0, z1 - z0)
+          const h = pts[i * 4 + 3]!
+          return { x: x0 + (x1 - x0) * u, z: z0 + (z1 - z0) * u, dx: l > 1e-6 ? (x1 - x0) / l : -Math.sin(h), dz: l > 1e-6 ? (z1 - z0) / l : -Math.cos(h) }
+        }
+      }
+      return aheadOfHead(t, a)
+    },
+    body: (d) => (d >= 0 ? bodyPoint(t, d) : aheadOfHead(t, -d)),
+    tail: slotOffset(t) ?? bodyLength(t),
+  }
+}
+
+/** What the planner asks of the world: the ground height, whether a camera may stand at (x, z) (inside the world, nothing solid within 3 m), whether the line from one point to another is free. */
+export interface ShotEnv { ground(x: number, z: number): number; ok(x: number, z: number): boolean; los(a: Vec3, b: Vec3): boolean; /** Called once per plan, before any line of sight is asked: the game builds the prop tiles round the foot, so a rock the renderer draws is a solid the planner sees. Optional. */ prepare?(x: number, z: number): void }
+
+/** The terrain part of a line of sight: the ground (plus `margin` m) stays below the line from `a` to `b`, sampled every TUNING.lookAround.losStep m. */
+export function groundLos(ground: (x: number, z: number) => number, a: Vec3, b: Vec3, margin = 0.3): boolean {
+  const len = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(len / TUNING.lookAround.losStep))
+  for (let i = 1; i < n; i++) { const u = i / n, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u; if (ground(x, z) + margin > a.y + (b.y - a.y) * u) return false }
+  return true
+}
+
+/** Plans a shot: its foot is `lead` m ahead of the head; the camera stands `shotSide` m to `prefSide` of the track (else the other side: the 180-degree rule keeps the side while it can), `shotJitter` m along it, at the first spot that is `ok`, sees the foot and 25 m either side of it at 2.5 m above the ground. Undefined when none is. */
+export function planShot(path: LookPath, env: ShotEnv, prefSide: 1 | -1, lead: number): Shot | undefined {
+  const K = TUNING.lookAround, f = path.ahead(lead), nx = -f.dz, nz = f.dx, gf = env.ground(f.x, f.z)
+  const sides: (1 | -1)[] = [prefSide, prefSide === 1 ? -1 : 1]
+  const spots: { x: number; z: number; side: 1 | -1 }[] = [] // (the cheap check first, on every candidate, in order: only the spots that pass are looked from)
+  for (const side of sides) for (const off of K.shotSide) for (const j of K.shotJitter) {
+    const x = f.x + nx * side * off + f.dx * j, z = f.z + nz * side * off + f.dz * j
+    if (env.ok(x, z)) spots.push({ x, z, side })
+  }
+  if (spots.length === 0) return undefined
+  env.prepare?.(f.x, f.z)
+  for (const q of spots) {
+    const eye = { x: q.x, y: Math.max(env.ground(q.x, q.z) + K.shotUp, gf + 1.5), z: q.z }
+    if ([-25, 0, 25].every((s) => { const px = f.x + f.dx * s, pz = f.z + f.dz * s; return env.los(eye, { x: px, y: env.ground(px, pz) + 2.5, z: pz }) })) return { x: eye.x, y: eye.y, z: eye.z, fx: f.x, fz: f.z, dx: f.dx, dz: f.dz, side: q.side, age: 0, blocked: 0 }
+  }
+  return undefined
+}
+
+/** Where a shot looks: the body point nearest the camera (from 10 m ahead of the head to the boat, every 4 m), 2.5 m above the ground: it pans from the tug along the cars to the boat as they pass. */
+export function shotAim(path: LookPath, eye: Vec3, ground: (x: number, z: number) => number): Vec3 {
+  const p = nearestBody(path, eye).p
+  return { x: p.x, y: ground(p.x, p.z) + 2.5, z: p.z }
+}
+/** The body point nearest the camera (from 10 m ahead of the head to the boat, every 4 m) and its distance (m). */
+export function nearestBody(path: LookPath, eye: Vec3): { p: PathPoint; dist: number } {
+  let best: PathPoint | undefined, bd = Infinity
+  for (let d = -10; d <= path.tail + 1e-6; d += 4) { const p = path.body(d), q = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2; if (q < bd) { bd = q; best = p } }
+  return { p: best!, dist: Math.sqrt(bd) }
+}
+
+/** Why the shot is over (see TUNING.lookAround.shotLead), or undefined while it goes on. */
+export function shotOver(sh: Shot, path: LookPath): ShotEnd | undefined {
+  const K = TUNING.lookAround, boat = path.body(path.tail), head = path.body(0)
+  const along = (p: PathPoint): number => (p.x - sh.fx) * sh.dx + (p.z - sh.fz) * sh.dz
+  if (along(boat) > K.shotPast) return 'past'
+  if (sh.blocked > 0.5) return 'blocked'
+  if (along(head) > 0 && nearestBody(path, sh).dist > K.shotMiss) return 'miss' // (the head is past the foot and no part of the train is within shotMiss of the camera: it went by out of reach)
+  if (sh.age > K.shotMax) return 'max'
+  return undefined
+}
+
+/** One tick of the trackside view: ends the shot when it is over (the reason is kept in `s.ends`), plans the next (while no spot is clear the lead grows by 10 m, wrapping back to shotLead at the longest a shot could still finish in time, and the plan is tried every 8 ticks: undefined = none yet, the caller shows the tug's eye meanwhile), pans the aim (snapping on a cut) and returns the eye looking at it; `cut` = a new shot began this tick. */
+export function stepTrackside(s: LookState, path: LookPath, env: ShotEnv, dt: number): { eye: EyePose; cut: boolean } | undefined {
+  const K = TUNING.lookAround
+  const why = s.shot ? shotOver(s.shot, path) : undefined
+  if (why) { s.ends = [...(s.ends ?? []).slice(-39), why]; s.shot = undefined; s.aim = undefined }
+  let cut = false
+  if (!s.shot) {
+    if ((s.wait ?? 0) > 0) { s.wait!--; return undefined }
+    const lead = s.retry ?? K.shotLead, sh = planShot(path, env, s.side, lead)
+    if (!sh) {
+      const cap = (K.shotMax - 2) * TUNING.trains.cruise - path.tail - K.shotPast // (a shot whose foot is farther than this cannot be over by 'past' within shotMax; 2 s of margin so a shot at the cap ends 'past', not 'max' in the same tick)
+      s.retry = lead + 10 > cap ? K.shotLead : lead + 10; s.wait = 7
+      return undefined
+    }
+    s.shot = sh; s.side = sh.side; s.retry = undefined; s.wait = undefined; s.aim = undefined; cut = true
+  }
+  const sh = s.shot, tgt = shotAim(path, sh, env.ground)
+  sh.age += dt
+  const k = 1 - Math.exp(-dt / K.aimSmooth)
+  s.aim = s.aim ? { x: s.aim.x + (tgt.x - s.aim.x) * k, y: s.aim.y + (tgt.y - s.aim.y) * k, z: s.aim.z + (tgt.z - s.aim.z) * k } : tgt
+  sh.blocked = env.los(sh, { x: sh.fx, y: env.ground(sh.fx, sh.fz) + 2.5, z: sh.fz }) ? 0 : sh.blocked + dt // (the line to the FOOT, where the train will pass: a far train behind a dune is just not in view yet; props streaming in later can still block the foot)
+  const dx = s.aim.x - sh.x, dz = s.aim.z - sh.z
+  return { eye: { x: sh.x, y: sh.y, z: sh.z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(s.aim.y - sh.y, Math.hypot(dx, dz)) }, cut }
 }
