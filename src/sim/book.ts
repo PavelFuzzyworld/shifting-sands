@@ -9,7 +9,7 @@ import { moneyText } from '../content/money.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
 import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
-import { holdSize, holdUsed, inHold, seatsOf } from './hold.ts'
+import { holdSize, holdUsed, seatsOf } from './hold.ts'
 import { stepTab } from './menuList.ts'
 
 export type { BookTab }
@@ -46,12 +46,6 @@ export const travellerRoom = (vessel: Vessel): number => seatsOf(vessel)
 /** Q608: the working spots taken: the captain's (the only one until people aboard can be assigned, Q403 phase 6). */
 export const workTaken = (_vessel: Vessel): number => 1
 
-/** Q608: the Inventory's Travellers row note: where they ride (the seats, and the hold past them). */
-function travellersNote(b: BookInfo): string | undefined {
-  if (!b.travellers.length) return undefined
-  const c = { travellers: b.travellers.length, timber: b.timber }, h = inHold(c, b.vessel)
-  return h ? bookText('inSeatsHold', { a: c.travellers - h, b: h }) : bookText('inSeats')
-}
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
 const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabled: true })
 
@@ -59,10 +53,9 @@ const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabl
 export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo, max = 6): MenuRow[] {
   if (tab === 'inventory') {
     return [
-      // Q474: timber can be tossed (a choosable row while there is any; Q591 slice 7, Pavel's answer 2: HELD, like every costly in-world choice, `holdRows`); travellers cannot; coins take no room.
+      // Q474: timber can be tossed (a choosable row while there is any; Q591 slice 7, Pavel's answer 2: HELD, like every costly in-world choice, `holdRows`).
+      // Q635 (Pavel 2026-11-22: "remove 'coins' and 'travellers' entries, no reason to have these"): the status line counts the seats and the hold, the Crew tab names the travellers, the Purse the coins.
       info('timber', bookText('timber', { n: b.timber }), b.timber > 0 ? bookText('eachToss', { size: holdSize('timber') }) : bookText('each', { size: holdSize('timber') }), b.timber > 0),
-      info('travellers', bookText('travellers', { n: b.travellers.length }), travellersNote(b)),
-      info('coins', bookText('coins'), bookText('noRoomNeeded')),
       closeRow(),
     ]
   }

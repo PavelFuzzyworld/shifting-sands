@@ -8,7 +8,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 
 describe('the lumber row is HELD in the Logbook (Q591 slice 7, Pavel\'s answer 2)', () => {
   // The book's tab as main.ts bookSpecNow builds it: press rows, the lumber row `choose: 'hold'` (BOOK_HOLD_ROWS).
-  const spec: MenuSpec = { id: 'book:inventory', choose: 'press', circle: 'back', rows: [{ id: 'timber', label: 'Lumber x3', enabled: true, choose: BOOK_HOLD_ROWS.has('timber') ? 'hold' : undefined }, { id: 'coins', label: 'Coins', enabled: false }, { id: 'close', label: 'Close', enabled: true }] }
+  const spec: MenuSpec = { id: 'book:inventory', choose: 'press', circle: 'back', rows: [{ id: 'timber', label: 'Lumber x3', enabled: true, choose: BOOK_HOLD_ROWS.has('timber') ? 'hold' : undefined }, { id: 'close', label: 'Close', enabled: true }] }
   const DT = 1 / 60
   it('a short press does nothing; holding Cross to the end tosses exactly one load (one long hold tosses once)', () => {
     const s = newMenu(spec), hold = { timber: 3 }, logs: Log[] = []
@@ -27,12 +27,12 @@ describe('the lumber row is HELD in the Logbook (Q591 slice 7, Pavel\'s answer 2
     stepMenu(s, spec, { move: 0, hold: false }, DT)
     for (let i = 0; i < 10; i++) stepMenu(s, spec, { move: 0, hold: true }, DT) // (the ring part full)
     expect(stepMenu(s, spec, { move: 1, hold: true }, DT).kind).toBe('none')
-    expect(s.focus).toBe(2)
+    expect(s.focus).toBe(1)
     expect(stepMenu(s, spec, { move: 0, hold: true }, DT).kind).toBe('none')
     stepMenu(s, spec, { move: -1, hold: true }, DT) // (back on the lumber row: the hold row fills again only after a release, it is latched)
     stepMenu(s, spec, { move: 0, hold: false }, DT)
     for (let i = 0; i < 10; i++) stepMenu(s, spec, { move: 0, hold: true }, DT)
-    expect(stepMenu(s, spec, { move: 0, hold: true, hover: 2 }, DT).kind).toBe('none') // (the mouse moves onto Close while Cross is held)
+    expect(stepMenu(s, spec, { move: 0, hold: true, hover: 1 }, DT).kind).toBe('none') // (the mouse moves onto Close while Cross is held)
     stepMenu(s, spec, { move: 0, hold: false }, DT)
     expect(stepMenu(s, spec, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'picked', row: { id: 'close' } })
   })

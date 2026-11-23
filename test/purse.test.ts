@@ -127,8 +127,8 @@ describe('the book: Inventory coins and the Purse tab', () => {
     expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship'])
     expect(isInfoTab('purse')).toBe(true)
   })
-  it('Inventory lists the coins as taking no room (the count is on the Purse tab)', () => {
-    expect(bookInfoRows('inventory', info()).find((r) => r.id === 'coins')).toMatchObject({ label: 'Coins', note: 'no room needed' })
+  it('Inventory has no Coins row (Q635: the count is on the Purse tab)', () => {
+    expect(bookInfoRows('inventory', info()).find((r) => r.id === 'coins')).toBeUndefined()
   })
   it('Purse: the coins, then the ledger newest first (the share when a hand took a cut), then Close', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))

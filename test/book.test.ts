@@ -26,15 +26,13 @@ describe('tab model', () => {
 })
 
 describe('information tabs', () => {
-  it('Inventory (Q474, Q608): Seats s of N and Hold used of cap; timber xn (2 each, choosable), travellers xn (where they ride, greyed), coins (no room needed), then Close; no More goods row', () => {
+  it('Inventory (Q474, Q608, Q635): Seats s of N and Hold used of cap; timber xn (2 each, choosable), then Close; no Travellers, Coins or More goods row', () => {
     const b = info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] })
     const rows = bookInfoRows('inventory', b)
-    expect(rows.map((r) => r.id)).toEqual(['timber', 'travellers', 'coins', 'close'])
-    expect(rows.map((r) => r.label)).toEqual(['Lumber x3', 'Travellers x1', 'Coins', 'Close'])
-    expect(rows.map((r) => r.note ?? '')).toEqual(['2 each · hold to toss one', 'in the seats', 'no room needed', ''])
-    expect(rows.filter((r) => r.enabled).map((r) => r.id)).toEqual(['timber', 'close'])
+    expect(rows.map((r) => r.id)).toEqual(['timber', 'close']) // (Q635, Pavel: "remove 'coins' and 'travellers' entries, no reason to have these")
+    expect(rows.map((r) => r.label)).toEqual(['Lumber x3', 'Close'])
+    expect(rows.map((r) => r.note ?? '')).toEqual(['2 each · hold to toss one', ''])
     expect(bookInfoStatus('inventory', b)).toEqual(['Seats: 1 of 8 · Hold: 6 of 12']) // (Q608: the traveller sits; 3 loads x 2)
-    expect(bookInfoRows('inventory', info({ travellers: [] })).find((r) => r.id === 'travellers')!.note).toBeUndefined()
     expect(bookInfoRows('inventory', info({ timber: 0 })).find((r) => r.id === 'timber')!.enabled).toBe(false)
   })
   it('Inventory: the lumber row is choosable while there is lumber and says it is held to toss one (Q591 slice 7: a HOLD row, BOOK_HOLD_ROWS)', () => {
@@ -47,14 +45,12 @@ describe('information tabs', () => {
     const b = info({ vessel: 'sailboat', holdCap: 8, timber: 4, travellers: six })
     expect(bookInfoStatus('inventory', b)).toEqual(['Seats: 4 of 4 · Hold: 10 of 8: over capacity, nothing new fits']) // (2 in the hold + 4 loads x 2)
     expect(bookInfoStatus('inventory', { ...b, timber: 1 })).toEqual(['Seats: 4 of 4 · Hold: 4 of 8'])
-    expect(bookInfoRows('inventory', b).find((r) => r.id === 'travellers')!.note).toBe('4 in the seats, 2 in the hold')
     const crew = bookInfoRows('personnel', b, 12)
     expect(crew.find((r) => r.label === 'P3')!.note).toBe('from X'); expect(crew.find((r) => r.label === 'P4')!.note).toBe('from X, in the hold')
     // (Q608: seating follows the order they came aboard: when a seated traveller steps off, the first one in the hold moves up into the free seat)
     const after = info({ ...b, travellers: six.filter((t) => t.name !== 'P1') })
     const crew2 = bookInfoRows('personnel', after, 12)
     expect(crew2.find((r) => r.label === 'P4')!.note).toBe('from X'); expect(crew2.find((r) => r.label === 'P5')!.note).toBe('from X, in the hold')
-    expect(bookInfoRows('inventory', after).find((r) => r.id === 'travellers')!.note).toBe('4 in the seats, 1 in the hold')
   })
   it('Personnel (Q608): the captain, the unassigned working spots, the rower of the dinghy, then each traveller with their home village', () => {
     const ship = bookInfoRows('personnel', info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] }), 9)
