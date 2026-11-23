@@ -36,7 +36,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l1', label: DEBUG_LOCAL ? 'Tap: show / hide this panel; hold: debug mode' : 'Tap: show / hide this panel', works: true },
   { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: send a picture to Claude' : 'World map (also the touchpad press)', works: true }, // (Q609 / Q614: the send is local runs only, on every screen)
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music', works: true },
-  { slot: 'lstick', label: 'Steer', works: true },
+  { slot: 'lstick', label: 'Steer (Q644: held left / right while the hold to leave a train you ride completes: the boat leaves to that side)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
   { slot: 'r1', label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
@@ -84,7 +84,7 @@ const LOOK_ROWS: Partial<Record<PadSlot, PadControl>> = {
 export const PAD_LOOK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => LOOK_ROWS[c.slot] ?? c)
 /** The targeting panel (Q497; replaces the Standoff's bottom bar): it owns the D-pad, the left stick, the shoulder buttons and the face buttons; the world stands still; FIRE / DO is a HOLD of Cross (a ring fills on the chosen row). */
 const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  dpad: { slot: 'dpad', label: 'Targeting: choose the action: up / down step Cannons, Brace, Patch, Hail, Yield, Back to the helm (the last row; greyed ones are skipped; left / right too on the two-column layout); left / right on Cannons change its ammunition (round shot / chain shot, round and round); the same steps the rows of the Yield question and the outcome panel', works: true },
+  dpad: { slot: 'dpad', label: 'Targeting: choose the action: up / down step Cannons, Defence, Interact, Back to the helm (the last row; greyed ones are skipped); left / right on Cannons, Defence and Interact change their choice (round shot / chain shot; Brace / Patch; Hail / Yield; round and round); the same steps the rows of the Yield question and the outcome panel', works: true },
   lstick: { slot: 'lstick', label: 'Targeting: move between the target labels on the pirate ship (a push = one step)', works: true },
   l1: { slot: 'l1', label: 'Targeting: not used', works: true },
   r1: { slot: 'r1', label: 'Targeting: not used', works: true },
@@ -103,7 +103,7 @@ export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 export const KEY_BATTLE_CONTROLS: readonly MapControl[] = [
   { keys: 'W A S D', label: 'target label' },
   { keys: 'Up / Down', label: 'action' },
-  { keys: 'Left / Right', label: 'ammunition' },
+  { keys: 'Left / Right', label: 'change the choice' },
   { keys: 'Hold Enter / Space', label: 'do it' },
   { keys: 'Mouse', label: 'click a label or row, hold a row to do it' },
   { keys: 'P', label: 'pause' },
@@ -261,7 +261,7 @@ export const mapFooter = (pad: boolean): string => {
 }
 
 export const KEY_CONTROLS: readonly KeyControl[] = [
-  { glyphs: ['key_arrows_horizontal'], label: 'Steer', works: true },
+  { glyphs: ['key_arrows_horizontal'], label: 'Steer (Q644: held while leaving a train you ride: the boat leaves to that side)', works: true },
   { glyphs: ['key_arrow_up'], label: 'Throttle / speed up (Up or W)', works: true },
   { glyphs: ['key_arrow_down', 'key_space'], label: 'Brake / slow down (Down, S or Space)', works: true },
   { glyphs: ['key_minus', 'key_equals', 'mouse_scroll'], label: 'Zoom camera', works: true },
@@ -311,7 +311,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, almanac (what you have come across), inventory, personnel, purse, ship; the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a tab or a row of the Logbook (the lumber row: hold)', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on the Almanac tap an entry to read it (More turns its pages, Back returns); on Inventory hold a finger on the lumber row to toss one load (its ring fills); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'touch a row of the main menu (shown when the game starts)', label: 'Main menu: touch a row = select + choose (New game for a returning player: touch it twice; another row cancels; Ride a train, once a train has been seen: touch the left / right arrow to pick the train, anywhere else on the row to ride it)', short: '', works: true },
-  { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Brace, Patch, Hail, Yield, Back to the helm) to choose it, tap an arrow on the Cannons row to switch round shot / chain shot (round and round), and press and HOLD a row until its ring is full to do it (Yield asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
+  { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Defence, Interact, Back to the helm) to choose it, tap an arrow on a row to switch its choice (Cannons: round shot / chain shot; Defence: Brace / Patch; Interact: Hail / Yield; round and round), and press and HOLD a row until its ring is full to do it (Interact with Yield chosen asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment', short: 'Aim', target: 'aim', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'no button on touch (pad R3, key R)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },
@@ -347,7 +347,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
 ]
 /** Touch gestures that are not game actions (camera and steering are read directly, like the pad's sticks). */
 export const TOUCH_GESTURES: readonly { gesture: string; label: string; short: string; target: TouchTarget }[] = [
-  { gesture: 'left 40 % of the screen: drag', label: 'Steer (a floating stick appears where your finger lands; left / right)', short: 'Drag here to steer', target: 'steer' },
+  { gesture: 'left 40 % of the screen: drag', label: 'Steer (a floating stick appears where your finger lands; left / right; Q644: held to a side while LEAVE fills, the boat leaves a train you ride to that side)', short: 'Drag here to steer', target: 'steer' },
   { gesture: 'free area: drag', label: 'Turn the camera', short: 'Drag anywhere else: camera', target: 'look' },
   { gesture: 'two fingers on free areas: pinch', label: 'Zoom the camera', short: 'Two fingers: zoom', target: 'pinch' },
 ]

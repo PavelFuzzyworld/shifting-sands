@@ -2,7 +2,7 @@
 //   idle -> prompt (a car is in reach) -> holding (Interact held 2 s, only when the ship MATCHES the train) -> approach (cinematic) -> locked (the train menu; the world is FROZEN) -> undocking (cinematic) -> idle.
 //   Q597, riding: locked -> (the menu's Ride) coupling (cinematic: along the train's side behind the car, then in line) -> riding (the boat is a car of the train; the world RUNS; Interact held 2 s leaves)
 //   -> uncoupling (cinematic, out to the side) -> idle. While coupling / riding / uncoupling the frame is the train's RIDE SLOT (src/sim/trains.ts `slotFrame`), not the car's.
-// Everything is worked out in the CAR'S FRAME: u along the car's direction of travel, w along its outward normal n = (-dz, dx) (the car's left), psi = the ship's heading relative to the car's. The ship's world pose is
+// Everything is worked out in the CAR'S FRAME: u along the car's direction of travel, w along its outward normal n = (-dz, dx) (the car's RIGHT: steering right turns a heading toward +n; it read 'left' until the Q644 review), psi = the ship's heading relative to the car's. The ship's world pose is
 // the car's frame now composed with its relative pose, so a car that turns carries the ship round with it and the ship never needs the train's speed. APPROACH = an eased cubic Hermite path in that frame from where the
 // ship is (its velocity relative to the car, rotation included, so there is no jump) to rest at `sideGap` m beside the car; it is checked ahead (every `sample` s, against the car's FUTURE frame) and every tick, and aborted
 // ('The train pulled away', a cooldown) if the car jumps, the train sinks or something solid would be touched. LOCKED: nothing moves (world time is frozen by the game: timeFreeze menu flag), the pose is the same every tick.
@@ -29,7 +29,7 @@ export interface RelPath { from: Rel; vFrom: [number, number]; to: Rel; vTo: [nu
 
 export interface TrainDockState {
   phase: TrainDockPhase
-  /** The offered / chosen train, car and side (+1 = the car's left; valid from 'prompt' on). */
+  /** The offered / chosen train, car and side (+1 = the car's right, +n; valid from 'prompt' on). */
   train: number
   car: number
   side: 1 | -1
@@ -290,12 +290,24 @@ export function switchRide(s: TrainDockState, st: TrainsState, train: number, si
   if (s.phase === 'riding' && s.train !== train) { const old = st.trains[s.train]; if (old) old.ride = undefined }
   return resumeRide(s, st, train, side, boat)
 }
-/** Q597: starts the uncoupling (holding Interact while riding; the screenshot hook): out to the side the boat came in on, or the other side when that one is not clear. */
-export function beginUncouple(s: TrainDockState, st: TrainsState, clearAt: (p: Pose) => boolean = () => true): TrainDockEvent | undefined {
+/** Q644 (Pavel 2026-11-23: "if the player holds the move stick to the side, detach to that side ... and if the stick isn't being held, pick a side to detach towards, maybe the side that puts the boat further away from the train?"):
+ *  the side the boat leaves the ride at the END toward. `steer` = the move stick's steering axis when the leave hold completes (-1 left .. 1 right, the boat's own left / right, the way the stick steers it; the boat
+ *  faces along the train there): past `TUNING.trainDock.leaveSteer` that side (steering right turns the heading toward +n, so right = +1). Else the side the train is NOT about to curve toward (its heading over the
+ *  uncoupling + 3 s, as `releaseGapFor` looks; a positive turn of the heading is toward -n, so it then leaves on +n): the train swings away from the boat. On straight track (under `leaveCurve` rad) the side it came in on. */
+export function uncoupleSide(s: TrainDockState, st: TrainsState, steer = 0): 1 | -1 {
+  const K = TUNING.trainDock
+  if (Math.abs(steer) >= K.leaveSteer) return steer > 0 ? 1 : -1
+  const t = st.trains[s.train], f0 = t ? slotFrame(t) : undefined, f1 = t ? futureSlotFrame(t, K.undockSeconds + 3) : undefined
+  if (!f0 || !f1) return s.side
+  const dh = wrap(f1.h - f0.h)
+  return Math.abs(dh) < K.leaveCurve ? s.side : dh > 0 ? 1 : -1
+}
+/** Q597: starts the uncoupling (holding Interact while riding; the screenshot hook): out to `uncoupleSide` (Q644: the stick's side, else away from the coming curve, else the side the boat came in on), or the other side when that one is not clear. */
+export function beginUncouple(s: TrainDockState, st: TrainsState, clearAt: (p: Pose) => boolean = () => true, steer = 0): TrainDockEvent | undefined {
   if (s.phase !== 'riding' || !s.slot) return undefined
   const K = TUNING.trainDock, u = -(s.centre ?? 0)
   const pathFor = (side: 1 | -1): RelPath => ({ from: { u, w: 0, psi: 0 }, vFrom: [0, 0], to: { u, w: side * K.releaseGap, psi: -side * K.releaseYaw }, vTo: [0, side * K.releaseOut], T: K.undockSeconds, wMin: 0 })
-  let side = s.side, path = pathFor(side)
+  let side = uncoupleSide(s, st, steer), path = pathFor(side)
   if (!predictClear(st, s.train, s.car, path, 0, clearAt, true)) { const o = (-side) as 1 | -1, p2 = pathFor(o); if (predictClear(st, s.train, s.car, p2, 0, clearAt, true)) { side = o; path = p2 } }
   const rd = st.trains[s.train]?.ride; if (rd) rd.on = false // (the ropes are cast off)
   s.side = side; s.path = path; s.next = undefined; s.span = undefined; s.t = 0; s.phase = 'uncoupling'; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.hold = 0
@@ -320,6 +332,8 @@ export interface TrainDockInput {
   dt: number
   /** Q639: the world seconds the game ran ahead this frame (the hidden lapse of a catch-up; 0 otherwise). */
   lapse?: number
+  /** Q644: the move stick's steering axis (-1 left .. 1 right): read when the leave hold completes, it picks the side the boat leaves the ride toward (`uncoupleSide`). */
+  steer?: number
 }
 export type TrainDockEvent =
   | { type: 'holdStart' } | { type: 'holdCancel' } | { type: 'planFail' }
@@ -570,7 +584,7 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
       if (i.holdDown && !s.latch) {
         if (s.hold === 0) ev.push({ type: 'leaveStart' })
         s.hold += i.dt
-        if (s.hold >= D.holdSeconds) { const e = beginUncouple(s, st, clearAt); if (e) ev.push(e) }
+        if (s.hold >= D.holdSeconds) { const e = beginUncouple(s, st, clearAt, i.steer ?? 0); if (e) ev.push(e) }
       } else if (s.hold > 0) { s.hold = 0; ev.push({ type: 'leaveCancel' }) }
       break
     }

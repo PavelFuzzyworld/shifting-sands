@@ -18,7 +18,7 @@ export function describeEntry(ctx: AimCtx, ui: AimUi, partName: (p: Part) => str
   const f = ctx.f, me = shipOf(f, ui.actor)
   if (!me) return ''
   const K = B()
-  switch (ui.entry) {
+  switch (ui.entry === 'defence' ? ui.defence : ui.entry === 'interact' ? ui.interact : ui.entry) { // (Q637: a Defence / Interact row describes its chosen choice)
     case 'cannons': {
       const t = shipOf(f, ui.target.ship), part = ui.target.part, A = ammoDef(ui.ammo)
       const pct = aimChance(f, me.id, ui.target.ship, part, ui.ammo, ctx.poses)

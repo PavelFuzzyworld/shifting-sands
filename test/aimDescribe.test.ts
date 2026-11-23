@@ -9,8 +9,9 @@ import { TUNING } from '../src/sim/tuning.ts'
 
 const poses: Poses = { 'you:0': { x: 0, z: 0, heading: 0 }, 'pir:0': { x: 30, z: 0, heading: 0 } }
 const name = (p: string): string => p.toUpperCase()
-const ui = (entry: StripId, part: 'hull' | 'sails' | 'gun' | 'crew' = 'hull', ammo: 'round' | 'chain' = 'round'): AimUi =>
-  ({ actor: 'you:0', target: { ship: 'pir:0', part }, entry, ammo, confirm: false, ask: newHoldList(), hold: 0, latch: false, out: newHoldList() })
+/** `entry` = a strip row, or one of the four actions (Q637: 'brace' / 'patch' are Defence's choices, 'hail' / 'yield' Interact's). */
+const ui = (entry: StripId | 'brace' | 'patch' | 'hail' | 'yield', part: 'hull' | 'sails' | 'gun' | 'crew' = 'hull', ammo: 'round' | 'chain' = 'round'): AimUi =>
+  ({ actor: 'you:0', target: { ship: 'pir:0', part }, entry: entry === 'brace' || entry === 'patch' ? 'defence' : entry === 'hail' || entry === 'yield' ? 'interact' : entry, defence: entry === 'patch' ? 'patch' : 'brace', interact: entry === 'yield' ? 'yield' : 'hail', ammo, confirm: false, ask: newHoldList(), hold: 0, latch: false, out: newHoldList() })
 const at = (f = newDuel(1, 'pirateMedium')): AimCtx => ({ f, poses, grid: [] })
 
 describe('the action descriptions', () => {

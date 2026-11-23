@@ -14,6 +14,11 @@ export const AMMOS: readonly Ammo[] = ['round', 'chain']
 /** A panel entry: a weapon or one of the actions. The strip order. */
 export type EntryId = WeaponId | 'brace' | 'patch' | 'hail' | 'yield'
 export const ENTRIES: readonly EntryId[] = ['cannons', 'brace', 'patch', 'hail', 'yield']
+/** Q637 (Pavel 2026-11-22/23: "lump those actions under 'interact' as different 'ammo types'"; "hail + yield are one button, and brace+patch are a 'defense' button"): the panel's strip has ONE row for each pair; the row's choice is stepped like the cannons' ammunition. */
+export type DefenceId = 'brace' | 'patch'
+export type InteractId = 'hail' | 'yield'
+export const DEFENCES: readonly DefenceId[] = ['brace', 'patch']
+export const INTERACTS: readonly InteractId[] = ['hail', 'yield']
 /** The entries that need a target (a ship and a part). */
 export const needsTarget = (e: EntryId): boolean => e === 'cannons'
 export const isWeapon = (e: EntryId): e is WeaponId => e === 'cannons'

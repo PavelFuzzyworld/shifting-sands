@@ -36,7 +36,7 @@ export interface MenuRow extends HoldRow {
   devOk?: boolean
   /** Set by `shownRows`: shown or takeable only because of the dev view (draw it greyed, skip its cost). */
   dev?: boolean
-  /** Q591 slice 5: in a two-column grid ('grid2', `gridMove`) the row fills its line alone (the battle strip's Cannons and Back to the helm). */
+  /** Q591 slice 5: in a two-column grid ('grid2', `gridMove`) the row fills its line alone (the battle strip used it for Cannons and Back to the helm until Q637 made that strip one column; no menu uses it now). */
   wide?: boolean
 }
 export interface MenuSpec {
@@ -167,7 +167,7 @@ export function menuProblems(spec: MenuSpec, max = Infinity): string[] {
 
 /** A direction on a two-column grid. */
 export type GridDir = 'up' | 'down' | 'left' | 'right'
-/** Q591 slice 5: the D-pad on a two-column grid (the battle strip on touch, the plan's `nav: 'grid2'`): rows in order, a `wide` row fills its line alone, the others stand two by two (left, right) between them.
+/** Q591 slice 5: the D-pad on a two-column grid (the plan's `nav: 'grid2'`; the battle strip used it on touch until Q637, no menu does now): rows in order, a `wide` row fills its line alone, the others stand two by two (left, right) between them.
  *  Up / down move a line at a time (no wrap), keeping the column; from a wide line the left cell is tried first, then the right; lines with no usable cell are skipped. Left / right move within a line (nothing on a wide one).
  *  `ok` = the row can be focused (greyed rows are skipped). Returns `i0` when nothing usable is that way. */
 export function gridMove(wide: readonly boolean[], i0: number, dir: GridDir, ok: (i: number) => boolean): number {

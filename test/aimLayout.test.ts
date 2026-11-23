@@ -1,7 +1,6 @@
 // Q497 / Q585: the targeting panel's layout (src/sim/aimLayout.ts): everything inside the screen, nothing overlapping, touch targets at least 44, a stage for the labels, and what a tap hits.
 import { describe, expect, it } from 'vitest'
 import { aimLayout, listDesc, listRowAt, listRows, pickAim, ringOf, rowAt, type AimLayout } from '../src/sim/aimLayout.ts'
-import { ENTRIES } from '../src/sim/weapons.ts'
 import type { Rect } from '../src/sim/uiKit.ts'
 import { TOUCH } from '../src/input/touch.ts'
 
@@ -45,11 +44,11 @@ describe.each([
     else { expect(within(l.desc, l.parch)).toBe(true); expect(l.desc.y).toBeGreaterThanOrEqual(Math.max(...l.strip.map((s) => s.rect.y + s.rect.h))); expect(l.odds.y).toBeGreaterThanOrEqual(l.desc.y + l.desc.h) }
   })
   it('the strip has an entry per weapon / action in order, and the stage is at least 40 % of the width; the parchment keeps clear of the pause button', () => {
-    expect(l.strip.map((s) => s.id)).toEqual([...ENTRIES, 'leave']); expect(l.stage.w / W).toBeGreaterThanOrEqual(0.4); expect(l.parch.x).toBeGreaterThanOrEqual(left)
+    expect(l.strip.map((s) => s.id)).toEqual(['cannons', 'defence', 'interact', 'leave']); expect(l.stage.w / W).toBeGreaterThanOrEqual(0.4); expect(l.parch.x).toBeGreaterThanOrEqual(left)
     expect(l.chip.w).toBeGreaterThan(0); expect(l.chip.h).toBeGreaterThan(0)
   })
   if (touch) it(`every button is at least ${TOUCH.minTarget} px high and wide`, () => {
-    for (const r of [...l.strip.map((s) => s.rect), l.ammo!.left, l.ammo!.right, ...listRows(l, 2)]) { expect(r.w).toBeGreaterThanOrEqual(TOUCH.minTarget * k); expect(r.h).toBeGreaterThanOrEqual(TOUCH.minTarget * k) }
+    for (const r of [...l.strip.map((s) => s.rect), ...l.values.flatMap((v) => [v.left, v.right]), ...listRows(l, 2)]) { expect(r.w).toBeGreaterThanOrEqual(TOUCH.minTarget * k); expect(r.h).toBeGreaterThanOrEqual(TOUCH.minTarget * k) }
   })
   else it('a desktop has the footer line inside the parchment and the strip as one column', () => {
     expect(l.footer.cy).toBeLessThan(l.parch.y + l.parch.h); expect(new Set(l.strip.map((s) => s.rect.x)).size).toBe(1)
@@ -58,22 +57,34 @@ describe.each([
 
 describe('the touch 800x330 panel in detail', () => {
   const l = aimLayout(800, 330, 1, true, 60)
-  it('Cannons has the full first row; Brace | Patch and Hail | Yield stand two by two under it; Back to the helm has the full last row (Q585)', () => {
-    const [c, b, p, h, y, v] = l.strip.map((s) => s.rect) as [Rect, Rect, Rect, Rect, Rect, Rect]
-    expect(c.w).toBeGreaterThan(b.w * 1.9); expect(b.y).toBeGreaterThan(c.y); expect(p.y).toBe(b.y); expect(p.x).toBeGreaterThan(b.x); expect(h.y).toBeGreaterThan(b.y); expect(y.y).toBe(h.y); expect(h.x).toBe(b.x)
-    expect(l.strip[5]!.id).toBe('leave'); expect(v.w).toBe(c.w); expect(v.x).toBe(c.x); expect(v.y).toBeGreaterThan(h.y); expect(v.y + v.h).toBeLessThanOrEqual(l.parch.y + l.parch.h)
+  it('Cannons, Defence, Interact and Back to the helm are ONE full-width column, in order, with room in the parchment (Q585, Q637)', () => {
+    const r = l.strip.map((s) => s.rect)
+    expect(l.strip.map((s) => s.id)).toEqual(['cannons', 'defence', 'interact', 'leave'])
+    for (let i = 0; i < 4; i++) { expect(r[i]!.w).toBe(r[0]!.w); expect(r[i]!.x).toBe(r[0]!.x); if (i) expect(r[i]!.y).toBeGreaterThan(r[i - 1]!.y) }
+    expect(r[3]!.y + r[3]!.h).toBeLessThanOrEqual(l.parch.y + l.parch.h)
+  })
+  it('Q637: every value row has its own arrows (44 px targets) and a slot of at least ~60 px for the choice, at every touch size', () => {
+    for (const [w, h] of [[667, 375], [800, 330], [844, 390]] as const) {
+      const t = aimLayout(w, h, 1, true, 60)
+      expect(t.values.map((v) => v.id)).toEqual(['cannons', 'defence', 'interact'])
+      for (const v of t.values) {
+        const r = t.strip.find((s) => s.id === v.id)!.rect
+        expect(v.slot.w, `${v.id} ${w}x${h}`).toBeGreaterThanOrEqual(60); expect(v.left.w).toBeGreaterThanOrEqual(44); expect(v.right.w).toBeGreaterThanOrEqual(44); expect(v.left.h).toBe(r.h)
+        expect(v.left.x).toBeGreaterThanOrEqual(r.x); expect(v.left.x + v.left.w).toBeLessThanOrEqual(v.slot.x + 1e-6); expect(v.slot.x + v.slot.w).toBeLessThanOrEqual(v.right.x + 1e-6); expect(v.right.x + v.right.w).toBeLessThanOrEqual(ringOf(r, 1, true).x + 1e-6)
+      }
+    }
   })
   it('the title row holds the title and, right of it, the odds (no X any more)', () => {
     expect(l.odds.x).toBeGreaterThanOrEqual(l.title.x + l.title.w); expect(l.odds.y).toBeLessThan(l.status[0]!.y); expect(l.odds.x + l.odds.w).toBeLessThanOrEqual(l.parch.x + l.parch.w)
   })
   it('the ammunition arrows are two non-overlapping targets on the Cannons row, left of the ring, with room for the ammunition\'s name between them', () => {
-    const c = l.strip[0]!.rect, a = l.ammo!, ring = ringOf(c, 1, true)
+    const c = l.strip[0]!.rect, a = l.values[0]!, ring = ringOf(c, 1, true)
     expect(a.left.x + a.left.w).toBeLessThanOrEqual(a.slot.x + 1e-6); expect(a.slot.x + a.slot.w).toBeLessThanOrEqual(a.right.x + 1e-6); expect(a.right.x + a.right.w).toBeLessThanOrEqual(ring.x + 1e-6)
     expect(a.left.x).toBeGreaterThanOrEqual(c.x); expect(a.left.w).toBeGreaterThanOrEqual(44); expect(a.right.h).toBe(c.h)
   })
-  it('a strip without Cannons is two plain columns; two ships side by side, four in two rows', () => {
-    const o = aimLayout(800, 330, 1, true, 60, ['brace', 'patch', 'hail', 'yield', 'leave'])
-    expect(o.ammo).toBeUndefined(); expect(o.strip[0]!.rect.w).toBeCloseTo(o.strip[1]!.rect.w, 6); expect(o.strip[2]!.rect.x).toBe(o.strip[0]!.rect.x)
+  it('a strip without Cannons is three full-width lines; two ships side by side, four in two rows', () => {
+    const o = aimLayout(800, 330, 1, true, 60, ['defence', 'interact', 'leave'])
+    expect(o.values.map((v) => v.id)).toEqual(['defence', 'interact']); expect(o.strip[0]!.rect.w).toBeCloseTo(o.strip[1]!.rect.w, 6); expect(o.strip[1]!.rect.y).toBeGreaterThan(o.strip[0]!.rect.y); expect(o.strip[2]!.rect.y).toBeGreaterThan(o.strip[1]!.rect.y)
     expect(l.status).toHaveLength(2); expect(l.status[0]!.y).toBe(l.status[1]!.y)
     const four = aimLayout(1280, 720, 1, false, 0, undefined, 4); expect(four.status).toHaveLength(4); expect(four.status[2]!.y).toBeGreaterThan(four.status[0]!.y)
   })
@@ -84,12 +95,14 @@ describe('what a tap hits', () => {
   const slot = { ship: 'pir:0', part: 'sails' as const, id: 'n' as const, rect: { x: 700, y: 100, w: 110, h: 24 }, hit: { x: 700, y: 100, w: 110, h: 24 }, anchor: { x: 760, y: 200 }, gone: false }
   it('an ammunition arrow, a strip row (Back to the helm too) and a label; the question\'s rows only while it is up', () => {
     for (const s of l.strip) expect(pickAim(l, [slot], 'aim', false, s.rect.x + 6, s.rect.y + s.rect.h / 2)).toEqual({ kind: 'entry', entry: s.id })
-    expect(pickAim(l, [slot], 'aim', false, ...mid(l.ammo!.left))).toEqual({ kind: 'ammo', dir: -1 }); expect(pickAim(l, [slot], 'aim', false, ...mid(l.ammo!.right))).toEqual({ kind: 'ammo', dir: 1 })
-    expect(rowAt(l, ...mid(l.strip[2]!.rect))).toBe('patch'); expect(rowAt(l, ...mid(l.strip[5]!.rect))).toBe('leave'); expect(rowAt(l, 5, 5)).toBeUndefined(); expect(pickAim(l, [slot], 'aim', true, ...mid(l.ammo!.left))).not.toEqual({ kind: 'ammo', dir: -1 })
+    const [cv, dv, iv] = l.values as [typeof l.values[0], typeof l.values[0], typeof l.values[0]]
+    expect(pickAim(l, [slot], 'aim', false, ...mid(cv.left))).toEqual({ kind: 'value', entry: 'cannons', dir: -1 }); expect(pickAim(l, [slot], 'aim', false, ...mid(cv.right))).toEqual({ kind: 'value', entry: 'cannons', dir: 1 })
+    expect(pickAim(l, [slot], 'aim', false, ...mid(dv.left))).toEqual({ kind: 'value', entry: 'defence', dir: -1 }); expect(pickAim(l, [slot], 'aim', false, ...mid(iv.right))).toEqual({ kind: 'value', entry: 'interact', dir: 1 }) // (Q637)
+    expect(rowAt(l, ...mid(l.strip[2]!.rect))).toBe('interact'); expect(rowAt(l, ...mid(l.strip[3]!.rect))).toBe('leave'); expect(rowAt(l, 5, 5)).toBeUndefined(); expect(pickAim(l, [slot], 'aim', true, ...mid(cv.left))).not.toEqual({ kind: 'value', entry: 'cannons', dir: -1 })
     expect(pickAim(l, [slot], 'aim', false, 750, 110)).toEqual({ kind: 'label', ship: 'pir:0', part: 'sails' }); expect(pickAim(l, [slot], 'aim', false, 1200, 650)).toBeUndefined()
     const q = listRows(l, 2)
     expect(pickAim(l, [slot], 'aim', true, ...mid(q[0]!))).toEqual({ kind: 'row', i: 0 }); expect(pickAim(l, [slot], 'aim', true, ...mid(q[1]!))).toEqual({ kind: 'row', i: 1 })
-    expect(pickAim(l, [slot], 'aim', true, ...mid(l.strip[3]!.rect))).toBeUndefined() // (the question covers the strip's lower rows)
+    expect(pickAim(l, [slot], 'aim', true, ...mid(l.strip[2]!.rect))).toBeUndefined() // (the question covers the strip's lower rows)
   })
   it('the outcome panel: its rows (two with loot, one without); stacked full-width rows where the strip starts', () => {
     const two = listRows(l, 2)

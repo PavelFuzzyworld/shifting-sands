@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Leaving a train you ride goes to the side you steer toward (Q644; Pavel, 2026-11-23: "if the player holds the move stick to the side, detach to that side"): hold the stick left or right while the leave ring fills; with no stick the boat pulls away on the side away from a curve just ahead, so the train swings away from it.
+- The fight's action strip is shorter (Q637; Pavel, 2026-11-23: "hail + yield are one button, and brace+patch are a 'defense' button"): Cannons, **Defence** (Brace / Patch), **Interact** (Hail / Yield) and Back to the helm. Left / Right (or the arrows on the row) switch a row's choice, holding does it; Yield still asks first.
 - The Logbook's Inventory tab no longer lists Travellers and Coins (Q635; Pavel, 2026-11-22: "no reason to have these"): the travellers are on the Crew tab, the coins on the Purse tab, and the status line still counts the seats and the hold.
 - At night the train you ride now lights the sand ahead of it (Q641; Pavel, 2026-11-23: "yes please"): a warm pool of headlamp light some 18 m in front of the tug.
 - The train's headlamp no longer blinds you from the tug at night (Q630; Pavel, 2026-11-23: "can the torch be directional and just illuminate forward?"): its glow now shines only forward, full straight ahead of the train, faint from the side and not at all from behind, so from the tug's deck you see a small flame on the bow and the night beyond.

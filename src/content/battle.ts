@@ -4,7 +4,7 @@ import { withCoin } from './money.ts'
 export type BattleTextId =
  
   | 'partHull' | 'partSails' | 'partGun' | 'partCrew'
-  | 'fire' | 'brace' | 'patch' | 'hail' | 'yield' | 'confirmYield' | 'confirmYes' | 'confirmNo'
+  | 'fire' | 'defence' | 'interact' | 'brace' | 'patch' | 'hail' | 'yield' | 'confirmYield' | 'confirmYes' | 'confirmNo'
   | 'chance' | 'again' | 'partGone' | 'you' | 'them' | 'morale'
   | 'reasonNoGun' | 'reasonNoTarget' | 'reasonFull' | 'reasonOver'
   | 'hit' | 'miss' | 'crit' | 'sailLost' | 'sailTorn' | 'gunSilenced' | 'crewOverboard' | 'hullSunk' | 'braced' | 'patched' | 'hailFailed' | 'hailWon'
@@ -23,6 +23,8 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   partGun: 'GUNS',
   partCrew: 'CREW',
   fire: 'Fire',
+  defence: 'Defence', // Q637 (PLACEHOLDER): the strip's rows that hold two actions each: Defence (Brace / Patch), Interact (Hail / Yield)
+  interact: 'Interact',
   brace: 'Brace',
   patch: 'Patch',
   hail: 'Hail',

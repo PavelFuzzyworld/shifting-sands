@@ -1815,14 +1815,16 @@ function applyTrainPilot(): void {
   sim.x = f.x + f.dx * trainPilot.u - f.dz * trainPilot.w; sim.z = f.z + f.dz * trainPilot.u + f.dx * trainPilot.w; sim.heading = f.h + trainPilot.psi; sim.vx = f.dx * TUNING.trains.cruise; sim.vz = f.dz * TUNING.trains.cruise
 }
 /** One tick of the train lock-on (called AFTER the trains were stepped): the state machine for the offer the caller chose (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer), and the pose it returns, if the flow has the ship. */
-function runTrainFlow(x: { offer: TrainOffer | undefined; holdDown: boolean; busy: boolean; skip: boolean; menu: { move: -1 | 0 | 1; select: boolean; back: boolean; pick?: number }; lapse?: number }): ReturnType<typeof stepTrainDock> {
+/** Q644: the steering that picks the side a ride is left toward: the pad's left stick / the keys and the touch steering stick, NOT tilt steering (a phone held a little askew would choose for the player; review). */
+const leaveSteerNow = (padX: number): number => mergeControls({ throttle: 0, brake: 0, steerX: padX }, { throttle: 0, brake: 0, steer: touchOut.steer }).steerX
+function runTrainFlow(x: { offer: TrainOffer | undefined; holdDown: boolean; busy: boolean; skip: boolean; menu: { move: -1 | 0 | 1; select: boolean; back: boolean; pick?: number }; lapse?: number; /** Q644: the move stick's steering axis (the side to leave a ride toward). */ steer?: number }): ReturnType<typeof stepTrainDock> {
   const none = { events: [] as TrainDockEvent[] }
   if (!trainsState || !world) { if (trainKinematic(trainDock)) { abortTrainDock(trainDock, trainsState); restoreCamera() } freeze.menu = false; return none }
   trainOfferNow = x.offer
   const r = stepTrainDock(trainDock, {
     offer: trainOfferNow, holdDown: x.holdDown, busy: x.busy, skip: x.skip, menu: x.menu, rows: trainRowsNow(), trains: trainsState,
     clearAt: trainClearAt,
-    ship: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz }, dt: 1 / 60, lapse: x.lapse,
+    ship: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz }, dt: 1 / 60, lapse: x.lapse, steer: x.steer,
   })
   freeze.menu = trainFrozen(trainDock) // (the world holds still from the next tick while the menu is up, and runs again as soon as the undocking starts)
   return r
@@ -2228,7 +2230,7 @@ function stepAim(act: Actions): void {
   const touch = touchWidgets(), click = !touch && mouseWasPressed(0)
   let tapAt = touch ? touchOut.menuTap : click ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
   if (click) mouseSwallow = true
-  const poses = fightPoses(F), ctx: AimCtx = { f, poses, grid: A.grid, fightOn: F.on, cols: A.layout.touch ? 2 : 1, dev: devNow() }
+  const poses = fightPoses(F), ctx: AimCtx = { f, poses, grid: A.grid, fightOn: F.on, dev: devNow() }
   const inList = A.mode === 'outcome' || A.ui.confirm, outRows = A.mode === 'outcome' ? outcomeRows(A.ending) : [], listN = A.mode === 'outcome' ? outRows.length : 2
   const pickAt = (x: number, y: number): ReturnType<typeof pickAim> => pickAim(A.layout, A.grid, A.mode, A.ui.confirm, x, y, outRows.length)
   const list = A.mode === 'outcome' ? A.ui.out : A.ui.ask, focus0 = list.focus
@@ -2258,7 +2260,7 @@ function stepAim(act: Actions): void {
       cursorWant = h ? 'pointer' : ''
     }
   }
-  const before = `${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.confirm}|${A.ui.ask.focus}`
+  const before = `${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.defence}|${A.ui.interact}|${A.ui.confirm}|${A.ui.ask.focus}`
   const move = ((): -1 | 0 | 1 => { const d = act.battle.act ?? act.battle.target; return d === 'up' || d === 'left' ? -1 : d === 'down' || d === 'right' ? 1 : 0 })()
   if (A.mode === 'outcome') {
     const got = stepOutcomeList(A.ui, A.ending, { move, hold: act.battle.hold, press, pointerRow }, 1 / 60)
@@ -2282,7 +2284,7 @@ function stepAim(act: Actions): void {
     if (res.kind === 'refused') uiPlay('back')
     else if (res.kind === 'close') { uiPlay('back'); closeAim(); return }
     else if (res.kind === 'do') { if (touch) spendTouch(); doAimAction(res.action); return }
-    else if (`${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.confirm}|${A.ui.ask.focus}` !== before) uiPlay('move')
+    else if (`${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.defence}|${A.ui.interact}|${A.ui.confirm}|${A.ui.ask.focus}` !== before) uiPlay('move')
     if (A.ui.ammo !== settings.cannonAmmo) setSettings({ ...settings, cannonAmmo: A.ui.ammo }) // (kept across panels, fights and reloads)
   }
   updateAimCamera()
@@ -3663,7 +3665,7 @@ async function gameInit(): Promise<void> {
     setBookTab: (i: number) => { const q = questWorldNow(); if (q && questsOpen) openBookTab(q, stepBookTab(0, i)) }, // (Q384: screenshots / tests switch tabs)
     addEvent: (e: LogEvent) => addEvent(e), // (Q354: screenshots / tests fill the log)
     /** Q497, for tests and screenshots: the fight (on, panel open, mode, the selection, fight time, each ship's stats and timers, the balls in flight, the outcome, the label grid and the panel's rectangles) or undefined. */
-    fight: () => (fight ? { on: fight.on, aim: !!fight.aim, mode: fight.aim?.mode, ui: fight.aim ? { ...fight.aim.ui, ask: { ...fight.aim.ui.ask }, out: { ...fight.aim.ui.out } } : undefined, show: fight.show ? { kind: fight.show.s.kind, phase: fight.show.s.phase, t: fight.show.s.t, vt: fight.show.s.vt, flight: fight.show.s.flight, text: fight.show.s.text, cued: fight.show.s.cued, cues: fight.show.s.cues.length } : undefined, poses: fightPoses(fight), day: dayTime, t: fight.f.t, over: fight.f.over, ships: fight.f.ships.map((s) => ({ id: s.id, side: s.side, status: s.status, stats: s.stats, reload: s.reload, cool: { ...s.cool }, fire: s.fire, braceLeft: s.braceLeft })), flying: fight.f.flying.length, labels: (fight.aim?.grid ?? []).map((g) => ({ ship: g.ship, part: g.part, id: g.id, ...g.rect, hit: g.hit })), layout: fight.aim ? { parch: fight.aim.layout.parch, strip: fight.aim.layout.strip.map((q) => ({ id: q.id, ...q.rect })), ammo: fight.aim.layout.ammo, odds: fight.aim.layout.odds, rows: listRows(fight.aim.layout, 2), stage: fight.aim.layout.stage } : undefined } : undefined),
+    fight: () => (fight ? { on: fight.on, aim: !!fight.aim, mode: fight.aim?.mode, ui: fight.aim ? { ...fight.aim.ui, ask: { ...fight.aim.ui.ask }, out: { ...fight.aim.ui.out } } : undefined, show: fight.show ? { kind: fight.show.s.kind, phase: fight.show.s.phase, t: fight.show.s.t, vt: fight.show.s.vt, flight: fight.show.s.flight, text: fight.show.s.text, cued: fight.show.s.cued, cues: fight.show.s.cues.length } : undefined, poses: fightPoses(fight), day: dayTime, t: fight.f.t, over: fight.f.over, ships: fight.f.ships.map((s) => ({ id: s.id, side: s.side, status: s.status, stats: s.stats, reload: s.reload, cool: { ...s.cool }, fire: s.fire, braceLeft: s.braceLeft })), flying: fight.f.flying.length, labels: (fight.aim?.grid ?? []).map((g) => ({ ship: g.ship, part: g.part, id: g.id, ...g.rect, hit: g.hit })), layout: fight.aim ? { parch: fight.aim.layout.parch, strip: fight.aim.layout.strip.map((q) => ({ id: q.id, ...q.rect })), values: fight.aim.layout.values, odds: fight.aim.layout.odds, rows: listRows(fight.aim.layout, 2), stage: fight.aim.layout.stage } : undefined } : undefined),
     /** Q376 slice 2, for screenshots and checks: the pirates (state, place, sight), the routes warned about, the marks the maps show, the player's hull, and whether a fight is on. */
     pirates: () => ({ on: piratesOn, ships: pirates.ships.map((p) => ({ id: p.id, hull: p.hull, state: p.state, route: p.route, dir: p.dir, along: Math.round(p.along), x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, heading: p.heading, speed: p.speed, seenT: p.seenT, sighted: p.sighted, hold: p.hold, fights: p.fights, cargo: p.cargo, salvaged: p.salvaged })), warned: [...pirates.warned], marks: piratePoints(), hull: playerHull, fight: !!fight, aim: !!fight?.aim, blackout: blackout ? { t: blackout.t, done: blackout.done } : undefined, can: canFight(), why: { world: !!world, on: piratesOn, ship: vesselCls().guns, fight: !!fight, black: !!blackout, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, build: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), dock: dock.phase, train: trainDock.phase }, aimNow: aimNow?.id, wreckOffer: wreckOfferNow?.id, interact: interactNow?.kind, timber: dockProg.timber }),
     /** Q376 slice 2, for screenshots: puts pirate `i` at (x, z) facing `heading` in `state` (it stays where it is put until stepped), or sets the player's hull. */
@@ -3799,7 +3801,7 @@ async function gameInit(): Promise<void> {
     trainLockNow: (train?: number, car?: number, side?: 1 | -1): boolean => { const o = trainsState ? trainOffer(trainsState, sim) : undefined, ti = train ?? o?.train ?? SCENE?.trainDock?.train, ci = car ?? o?.car ?? SCENE?.trainDock?.car; if (ti === undefined || ci === undefined || !trainsState) return false; lockNow(ti, ci, side ?? o?.side ?? SCENE?.trainDock?.side ?? 1); return true },
     /** Q597: chooses the train menu's Ride along (the coupling starts), and starts leaving the ride at once (as a full Interact hold would). */
     trainRideNow: (): boolean => rideNow(),
-    trainLeaveNow: (): boolean => { if (!trainsState) return false; const e = beginUncouple(trainDock, trainsState, trainClearAt); if (e) onTrainEvent(e); return !!e },
+    trainLeaveNow: (steer = 0): boolean => { if (!trainsState) return false; const e = beginUncouple(trainDock, trainsState, trainClearAt, steer); if (e) onTrainEvent(e); return !!e },
     /** Q630: look around while riding: goes in on view `view` (an index of LOOK_VIEWS; 0 = the boat, 1 = the tug), false when it cannot (not riding, a scene up). `lookOff` goes back; `lookState` = what it is doing and where the eye is. */
     lookNow: (view = 0): boolean => { if (!lookAllowed()) return false; startLook(); lookS.view = LOOK_VIEWS[Math.max(0, Math.min(LOOK_VIEWS.length - 1, view))]!; clearShot(lookS); resetLook(lookS); lookS.cutT = 0; lookS.eyeY = undefined; return true },
     lookOff: (): void => endLook(),
@@ -4474,7 +4476,7 @@ function gameUpdateBody(): void {
       unplan: () => planUndockingNow(dock.frame!),
       blocked: cinematic(dock) && !dock.makingWay && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,
     })
-    const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: NO_DOCK_MENU, lapse: trainLapse }) // (Q584: the train menu is run as a hold list above; its press-menu input stays empty)
+    const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: NO_DOCK_MENU, lapse: trainLapse, steer: leaveSteerNow(padStick.x) }) // (Q584: the train menu is run as a hold list above; its press-menu input stays empty)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
     else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show && !freeze.scene) stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)

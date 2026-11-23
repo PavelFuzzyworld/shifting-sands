@@ -974,7 +974,7 @@ export function trainVessels(st: TrainsState, seed: number, px: number, pz: numb
 
 // ---------- a car's frame (Q312: the ship locks onto a car) ----------
 
-/** A car's frame: its middle, the direction of travel (dx, dz: the same as the drawn car's, from the ground ahead of and behind it) and the heading that is (sim convention forward = (-sin, -cos)). The outward normal is n = (-dz, dx): the car's LEFT (heading 0: forward is -z, n is +x). */
+/** A car's frame: its middle, the direction of travel (dx, dz: the same as the drawn car's, from the ground ahead of and behind it) and the heading that is (sim convention forward = (-sin, -cos)). The outward normal is n = (-dz, dx): the car's RIGHT (heading 0: forward is -z, n is +x, the right in the right-handed Y-up view; steering right turns a heading toward +n; it read 'LEFT' until the Q644 review). */
 export interface CarFrame { x: number; z: number; dx: number; dz: number; h: number }
 const frameOf = (x: number, z: number, dx: number, dz: number): CarFrame => { const l = Math.hypot(dx, dz) || 1; return { x, z, dx: dx / l, dz: dz / l, h: Math.atan2(-dx, -dz) } }
 

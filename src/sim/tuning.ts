@@ -626,6 +626,7 @@ export const TUNING = {
     offerRange: 25, minSide: 5, aheadAllow: 20, behindAllow: 10, matchSpeed: 4, matchAngle: 0.6, otherTrainRange: 60, otherTrainHit: 3,
     sideGap: 5.4, sideClear: 3.9, approachRate: 2.5, approachMin: 3, approachMax: 8, undockSeconds: 2.5, releaseGap: 13, releaseGapTurning: 19, releaseOut: 1.5, releaseYaw: 0.12,
     jumpAbort: 12, sample: 0.25, cooldown: 3,
+    leaveSteer: 0.4, leaveCurve: 0.15, // (Q644: leaving the ride at the end: the stick past leaveSteer picks the side; else the side away from a coming turn of more than leaveCurve rad over the uncoupling + 3 s)
     catchShow: 2, catchIn: 2.5, catchOut: 2, catchOutMax: 8, catchBack: 6, catchFarBack: 20, catchMax: 60, catchFade: 0.4, catchLaneClear: 1.5, catchRunnerClear: 30,
   },
   haptics: {

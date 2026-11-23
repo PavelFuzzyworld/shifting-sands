@@ -1,9 +1,9 @@
 // Q597: riding a train with your boat (src/sim/trainDock.ts coupling / riding / uncoupling, src/sim/trains.ts the ride slot), against the REAL trains.
 import { describe, expect, it } from 'vitest'
 import { getWorld } from '../src/sim/world.ts'
-import { bodyLength, carOffsets, decodeTrains, encodeTrains, newTrains, slotFrame, slotOffset, stepTrains, trainCars, trainLength, type TrainsState } from '../src/sim/trains.ts'
+import { bodyLength, carOffsets, decodeTrains, encodeTrains, futureSlotFrame, newTrains, slotFrame, slotOffset, stepTrains, trainCars, trainLength, type TrainsState } from '../src/sim/trains.ts'
 import { makeTrainCtx, type TrainCtx } from '../src/sim/trainWorld.ts'
-import { abortTrainDock, beginCouple, resumeRide, beginUncouple, boatFit, lockAt, newTrainDock, relOf, stepTrainDock, toWorld, trainFrozen, trainKinematic, trainRiding, trainSavePose, type TrainDockEvent, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
+import { abortTrainDock, beginCouple, resumeRide, beginUncouple, uncoupleSide, boatFit, lockAt, newTrainDock, relOf, stepTrainDock, toWorld, trainFrozen, trainKinematic, trainRiding, trainSavePose, type TrainDockEvent, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
 import { trainRows } from '../src/sim/trainMenu.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { tier } from './soak.ts'
@@ -170,6 +170,45 @@ describe('Q597: coupling, riding and leaving', () => {
     const own = s.side, f = () => slotFrame(r.st.trains[0]!)!
     beginUncouple(s, r.st, (p) => Math.sign(relOf(f(), p).w) !== own || Math.abs(relOf(f(), p).w) < 1)
     expect(s.side).toBe(-own)
+  })
+  it('Q644: the stick held as the leave hold completes picks the side (right = +n, the boat\'s right: it faces along the train); the boat ends up on that side', () => {
+    for (const steer of [1, -1] as const) {
+      const { r, s } = coupled()
+      tick(r, s)
+      for (let i = 0; i < 60 * 3 && s.phase === 'riding'; i++) tick(r, s, { holdDown: true, steer })
+      expect(s.phase).toBe('uncoupling'); expect(s.side).toBe(steer)
+      for (let i = 0; i < 60 * 5 && s.phase === 'uncoupling'; i++) tick(r, s)
+      const rel = relOf(slotFrame(r.st.trains[0]!) ?? carFrame(r.st.trains[0]!, s.car), r.ship)
+      expect(Math.sign(rel.w)).toBe(steer)
+      // (the boat's right: its heading turned right (steering decreases it) swings the bow toward +n)
+      const h = r.ship.heading, d = { x: Math.sin(h), z: Math.cos(h) }, n = { x: -d.z, z: d.x }, h2 = h - 0.1, d2 = { x: Math.sin(h2), z: Math.cos(h2) }
+      expect((d2.x - d.x) * n.x + (d2.z - d.z) * n.z).toBeGreaterThan(0)
+    }
+  })
+  it('Q644 wiring: the game passes the move stick\'s steering axis into the train flow (and the leave hook takes one)', async () => {
+    const src = (await import('node:fs')).readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/lapse: trainLapse, steer: leaveSteerNow\(padStick\.x\) \}\)/); expect(src).toMatch(/const leaveSteerNow = [^\n]*steer: touchOut\.steer \}\)\.steerX\n/) // (review: no tilt in it)
+    expect((await import('node:fs')).readFileSync('src/sim/shipPhysics.ts', 'utf8')).toMatch(/s\.heading -= input\.steer \* turn \* dt/) // (steering right LOWERS the heading: the bow swings toward +n, the boat's right; the side test below rests on it); expect(src).toMatch(/steer: x\.steer/); expect(src).toMatch(/trainLeaveNow: \(steer = 0\)/)
+  })
+  it('Q644: a stick-chosen side that is not clear falls back to the other side', () => {
+    for (const steer of [1, -1] as const) {
+      const { r, s } = coupled(), f = () => slotFrame(r.st.trains[0]!)!
+      beginUncouple(s, r.st, (p) => Math.sign(relOf(f(), p).w) !== steer || Math.abs(relOf(f(), p).w) < 1, steer)
+      expect(s.side).toBe(-steer)
+    }
+  })
+  it('Q644: a light touch of the stick (under leaveSteer) does not count; no stick: away from the coming curve, on straight track the side it came in on', () => {
+    const { r, s } = coupled()
+    expect(uncoupleSide(s, r.st, TUNING.trainDock.leaveSteer * 0.9 * -s.side)).toBe(uncoupleSide(s, r.st, 0))
+    let curved = 0, straight = 0
+    for (let i = 0; i < 60 * 90 && (curved === 0 || straight === 0); i++) {
+      tick(r, s)
+      if (i % 15) continue
+      const t = r.st.trains[0]!, f0 = slotFrame(t)!, f1 = futureSlotFrame(t, TUNING.trainDock.undockSeconds + 3)!, dh = Math.atan2(Math.sin(f1.h - f0.h), Math.cos(f1.h - f0.h))
+      if (Math.abs(dh) >= TUNING.trainDock.leaveCurve) { expect(uncoupleSide(s, r.st, 0)).toBe(dh > 0 ? 1 : -1); curved++ } // (a positive turn is toward -n: the boat leaves on +n, away from it)
+      else { expect(uncoupleSide(s, r.st, 0)).toBe(s.side); straight++ }
+    }
+    expect(curved).toBeGreaterThan(0); expect(straight).toBeGreaterThan(0)
   })
   it('resumeRide (a reload mid-ride): straight into the ride at the end, latched, at the train\'s speed; a sinking train: nothing changes', () => {
     const r = rig(1), s = newTrainDock()

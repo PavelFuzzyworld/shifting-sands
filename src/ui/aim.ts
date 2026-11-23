@@ -1,5 +1,5 @@
 // The targeting panel's screen (Q497, replaces src/ui/battle.ts's Standoff screen): a PARCHMENT at the left of the frozen 3D view (like the map and the book) with the title and distance + the position's name ("Stern rake"), a status block per ship,
-// the strip of rows (Cannons, Brace, Patch, Hail, Yield, Back to the helm: the chosen one in focus, greyed ones with the reason or the seconds left and a fill that runs while it reloads / cools), a RING at the focused row's right end that fills while it is held (the do glyph inside it), the odds line and the
+// the strip of rows (Cannons, Defence, Interact, Back to the helm; Q637, one column also on touch: the chosen one in focus, greyed ones with the reason or the seconds left and a fill that runs while it reloads / cools), a RING at the focused row's right end that fills while it is held (the do glyph inside it), the odds line and the
 // pad / key footer; right of it the part LABELS stand in their compass slots round the pirate ship with a leader line to the part (hit chance for the chosen weapon, "--" when it cannot be aimed, "gone" for a lost part). While a fight is on and the panel
 // is closed `drawFightHud` shows one parchment block: a bar per action (the cannons' reload, Brace, Patch, Hail), the pirate's part health bars and the Aim hint chip. The layout is src/sim/aimLayout.ts and the grid src/sim/aimGrid.ts (pure, tested); the selection src/sim/aimUi.ts.
 import { Color, drawLine, drawPoly, drawRect, vec2 } from 'littlejsengine'
@@ -10,7 +10,7 @@ import type { PadFamily } from '../input/padLayouts.ts'
 import type { Part } from '../sim/battle.ts'
 import { holdShare as listShare } from '../sim/holdList.ts'
 import { listDesc, listRows, ringOf, type AimLayout } from '../sim/aimLayout.ts'
-import { entryState, holdShare, outcomeRows, questionRows, type AimCtx, type AimUi, type StripId } from '../sim/aimUi.ts'
+import { choiceOf, entryState, rowEnabled, holdShare, isValueRow, outcomeRows, questionRows, valueText, type AimCtx, type AimUi, type StripId } from '../sim/aimUi.ts'
 import { describeEntry } from '../sim/aimDescribe.ts'
 import { aimChance, cannonShare, cannonTotal, coolOf, outcomeText, partCondition, reasonText, shipOf, speedMulOf, type Fight, type FightShip, type ShipId } from '../sim/fight.ts'
 import { positionId, geoOf } from '../sim/fightGeometry.ts'
@@ -79,7 +79,7 @@ function status(r: Rect, ship: FightShip, p: AimDraw): void {
 function waiting(f: Fight, ui: AimUi, e: StripId, ctx: AimCtx): number | undefined {
   const st = entryState(ctx, ui, e), me = shipOf(f, ui.actor)
   if (st.ok || !me || st.reason !== 'reloading' && st.reason !== 'cooling' || st.left === undefined) return undefined
-  const total = e === 'cannons' ? cannonTotal(me) : e === 'brace' || e === 'patch' || e === 'hail' ? coolOf(me, e) : 1
+  const o = e === 'leave' ? undefined : choiceOf(ui, e), total = o === 'cannons' ? cannonTotal(me) : o === 'brace' || o === 'patch' || o === 'hail' ? coolOf(me, o) : 1
   return Math.max(0, Math.min(1, 1 - st.left / Math.max(0.01, total)))
 }
 
@@ -96,7 +96,8 @@ function arrow(cx: number, cy: number, size: number, dir: -1 | 1, c: Color): voi
 /** A strip entry: the row sprite (focus / normal / greyed), its name, the note (the reason; Cannons: the ammunition between two arrows), the ring when it is the focused row and the waiting fill. */
 function entry(r: Rect, e: StripId, p: AimDraw): void {
   const { f, ui, ctx, layout: L } = p, k = L.k, st = entryState(ctx, ui, e), on = ui.entry === e, ok = st.ok
-  const state = !ok ? 'disabled' : on ? 'focus' : 'normal'
+  const live = rowEnabled(ctx, ui, e) // (Q637: the row is greyed only when NO choice can be used; with just the chosen one waiting, only its note and arrows go grey)
+  const state = !live ? 'disabled' : on ? 'focus' : 'normal'
   const id = state === 'focus' ? T.rowFocus : state === 'disabled' ? T.rowOff : hover(r, p.mouse) ? T.rowFocus : T.row
   drawBar(id, r)
   const colour = state === 'disabled' ? T.inkOff : state === 'focus' || id === T.rowFocus ? T.inkFocus : T.ink, ol = state === 'focus' || state === 'normal' && id === T.row ? Math.max(1.5, 2 * k) : 0
@@ -104,9 +105,9 @@ function entry(r: Rect, e: StripId, p: AimDraw): void {
   const right = L.touch ? r.x + r.w - pad : rq.x - 6 * k // (touch: the small cells keep the ring's room for the text; the ring covers the note while a finger holds the row)
   const name = entryName(e), noteSize = size * 0.7, left = r.x + pad
   const w = waiting(f, ui, e, ctx)
-  const A = e === 'cannons' ? L.ammo : undefined
-  if (A) { // Cannons: name, then [left arrow] ammunition (or the reason while it cannot fire) [right arrow]; both arrows always work (they wrap)
-    const note = !ok && 'reason' in st ? reasonText(st.reason, st.left) : battleText(ui.ammo === 'chain' ? 'ammoChain' : 'ammoRound'), ac = ok ? colour : T.inkOff, as = Math.min(r.h * 0.3, 14 * k)
+  const A = L.values.find((v) => v.id === e)
+  if (A && isValueRow(e)) { // a value row (Cannons, Defence, Interact; Q637): name, then [left arrow] the choice (or the reason while it cannot be done) [right arrow]; both arrows always work (they wrap)
+    const note = !ok && 'reason' in st ? reasonText(st.reason, st.left) : valueText(ui, e), ac = ok ? colour : T.inkOff, as = Math.min(r.h * 0.3, 14 * k)
     const nameRoom = A.left.x + A.left.w * 0.5 - left, z = Math.min(1, nameRoom / Math.max(1, measure(name, size)))
     drawUiText(name, left, cy, size * z, colour, 'left', ol, T.outline)
     arrow(A.left.x + A.left.w - as * 0.9 - 2 * k, cy, as, -1, ac); arrow(A.right.x + as * 0.9 + 2 * k, cy, as, 1, ac)
@@ -129,7 +130,7 @@ function footer(p: AimDraw, list = false): void {
   const L = p.layout, k = L.k, f = L.footer
   if (L.touch) return
   if (p.family) {
-    const items: [PadSlot, string][] = list ? [['dpad', 'choose'], ['south', 'hold: do']] : [['lstick', 'target'], ['rstick', 'camera'], ['dpad', 'action / ammo'], ['south', 'hold: do']]
+    const items: [PadSlot, string][] = list ? [['dpad', 'choose'], ['south', 'hold: do']] : [['lstick', 'target'], ['rstick', 'camera'], ['dpad', 'action / choice'], ['south', 'hold: do']]
     const lay = (z: number) => { const gs = 26 * k * z, ts = 15 * k * z, gap = 4 * k * z, sp = 12 * k * z, ws = items.map(([, t]) => gs + gap + measure(t, ts)); return { gs, ts, gap, sp, ws, total: ws.reduce((a, b) => a + b, 0) + sp * (items.length - 1) } }
     let q = lay(1); if (q.total > f.maxW) q = lay(Math.max(0.4, f.maxW / q.total * 0.98))
     let x = f.cx - q.total / 2
