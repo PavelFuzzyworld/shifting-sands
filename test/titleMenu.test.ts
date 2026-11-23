@@ -1,10 +1,16 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { decide, type Ctl, type Frame } from '../src/input/controlMode.ts'
 import { TOUCH_CONTROLS } from '../src/input/bindings.ts'
 import { TITLE_TEXT } from '../src/content/menu.ts'
-import { newTitle, showTitle, storyFinished, titleLayout, titleRows, titleSpec, type TitleGate } from '../src/sim/titleMenu.ts'
+import { newTitle, seenTrains, showTitle, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, type TitleGate } from '../src/sim/titleMenu.ts'
+import { getWorld } from '../src/sim/world.ts'
+import { newTrains } from '../src/sim/trains.ts'
+import { makeTrainCtx } from '../src/sim/trainWorld.ts'
+import { newTrainDock, resumeRide, switchRide, trainRiding } from '../src/sim/trainDock.ts'
+import { decodeStory, encodeStory, firstSeen } from '../src/sim/story.ts'
 import { menuProblems, stepMenu, type MenuInput, type MenuResult, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
-import { menuRowRects, villageMenuPick } from '../src/sim/villageMenu.ts'
+import { adjustArrows, adjustAt, menuRowRects, villageMenuPick } from '../src/sim/villageMenu.ts'
 
 const gate = (o: Partial<TitleGate> = {}): TitleGate => ({ scene: false, webdriver: false, forced: false, skipped: false, ...o })
 
@@ -135,7 +141,7 @@ describe('title layout', () => {
 describe('control mode "title"', () => {
   const frame = (pressed: Ctl[], o: Partial<Frame> = {}): Frame => ({ mapOpen: false, held: new Set(), pressed: new Set(pressed), throttle: 0, brake: 0, title: true, ...o })
   it('D-pad / arrows move, Cross / Enter choose, Circle / Backspace / Esc cancel', () => {
-    expect(decide(frame(['menuDown'])).title).toEqual({ move: 1, select: false, hold: false, back: false })
+    expect(decide(frame(['menuDown'])).title).toEqual({ move: 1, select: false, hold: false, adjust: 0, back: false })
     expect(decide(frame([], { held: new Set<Ctl>(['doHold']) })).title.hold).toBe(true) // (Q591 slice 7: Cross held: the shared core chooses as it goes down)
     expect(decide(frame(['menuUp'])).title.move).toBe(-1)
     expect(decide(frame(['menuUp', 'menuDown'])).title.move).toBe(0)
@@ -152,4 +158,87 @@ describe('control mode "title"', () => {
     expect(decide({ ...frame(['menuDown']), title: false, paused: true }).title.move).toBe(0)
   })
   it('there is a touch route for it', () => expect(TOUCH_CONTROLS.some((c) => c.action === 'title' && c.works)).toBe(true))
+})
+
+describe('Q640: Ride a train (Pavel 2026-11-23: "after discovering either train, add a new launch game type to the main menu: ride on the train")', () => {
+  it('the row shows after Resume, only for a returning player who has seen a train', () => {
+    expect(titleRows({ returning: true, storyDone: false, trains: [1] })).toEqual(['resume', 'ride', 'new'])
+    expect(titleRows({ returning: true, storyDone: false, trains: [] })).toEqual(['resume', 'new'])
+    expect(titleRows({ returning: true, storyDone: false })).toEqual(['resume', 'new'])
+    expect(titleRows({ returning: false, storyDone: false, trains: [0] })).toEqual(['new']) // (no save: nothing to ride from)
+    expect(titleRows({ returning: true, storyDone: true, dev: true, trains: [0, 1] })).toEqual(['resume', 'ride', 'new', 'freeRoam', 'race', 'utopia'])
+    expect(TITLE_TEXT.rows.ride.length).toBeGreaterThan(0)
+  })
+  it('seenTrains: the saved sightings; backfilled to BOTH trains when the Almanac has the entry but there is no record', () => {
+    expect(seenTrains(undefined, false, 2)).toEqual([])
+    expect(seenTrains([1], false, 2)).toEqual([1])
+    expect(seenTrains([1, 1, 0], true, 2)).toEqual([0, 1])
+    expect(seenTrains(undefined, true, 2)).toEqual([0, 1]) // (the backfill)
+    expect(seenTrains([], true, 2)).toEqual([0, 1])
+    expect(seenTrains([5], true, 2)).toEqual([0, 1]) // (an id the world does not have is no record)
+    expect(seenTrains([0], true, 2)).toEqual([0]) // (a record wins over the backfill)
+  })
+  it('the seen record is the story flags: saved, loaded, and cleared by a reset (a fresh { intro: false })', () => {
+    const f = firstSeen(firstSeen({ intro: true }, 'train', 1)!, 'train', 0)!
+    expect(decodeStory(encodeStory(f))?.trains).toEqual([1, 0])
+    expect(seenTrains(decodeStory(encodeStory(f))?.trains, false, 2)).toEqual([0, 1])
+    expect(seenTrains(({ intro: false } as { trains?: number[] }).trains, false, 2)).toEqual([])
+  })
+  it('Left / Right step among the SEEN trains only, wrapping; a choice not seen falls to the first', () => {
+    expect(stepRideChoice([], undefined, 1)).toBeUndefined()
+    expect(stepRideChoice([1], 1, 1)).toBe(1)
+    expect(stepRideChoice([0, 1], undefined, 0)).toBe(0)
+    expect(stepRideChoice([0, 1], 0, 1)).toBe(1)
+    expect(stepRideChoice([0, 1], 1, 1)).toBe(0)
+    expect(stepRideChoice([0, 1], 0, -1)).toBe(1)
+    expect(stepRideChoice([1], 0, 0)).toBe(1) // (the choice 0 was not seen)
+  })
+  it('the menu: Left / Right adjust the row when several trains were seen, Cross CHOOSES it (a value row with pick); one train: a plain press row', () => {
+    const rows = titleRows({ returning: true, storyDone: false, trains: [0, 1] }), sp = titleSpec(rows, true, { name: 'Express', several: true })
+    expect(menuProblems(sp, 6)).toEqual([])
+    const t = newTitle(), DT = 1 / 60
+    stepMenu(t, sp, { move: 0, hold: false }, DT)
+    stepMenu(t, sp, { move: 1, hold: false }, DT) // (to the Ride row)
+    expect(rows[t.focus]).toBe('ride')
+    expect(stepMenu(t, sp, { move: 0, hold: false, adjust: 1 }, DT)).toMatchObject({ kind: 'adjust', dir: 1, row: { id: 'ride' } })
+    expect(stepMenu(t, sp, { move: 0, hold: false, adjust: -1 }, DT)).toMatchObject({ kind: 'adjust', dir: -1 })
+    expect(stepMenu(t, sp, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'picked', row: { id: 'ride' } }) // (Cross chooses: it starts the ride)
+    expect(titleSpec(rows, true, { name: 'Express', several: false }).rows.find((r) => r.id === 'ride')?.value).toBeUndefined()
+  })
+  it('the pad / keys: D-pad / arrow keys left / right give title.adjust (only in the main menu)', () => {
+    const frame = (pressed: Ctl[]): Frame => ({ mapOpen: false, held: new Set(), pressed: new Set(pressed), throttle: 0, brake: 0, title: true })
+    expect(decide(frame(['menuRight'])).title.adjust).toBe(1)
+    expect(decide(frame(['menuLeft'])).title.adjust).toBe(-1)
+    expect(decide({ ...frame(['menuLeft']), title: false }).title.adjust).toBeUndefined()
+  })
+  it('choosing it rides the chosen train: a boat far away is put into its END; a save already riding the OTHER train has that train\'s ride cleared', () => {
+    const st = newTrains(makeTrainCtx(getWorld(1))), boat = { len: 3, hw: 1, centre: 0 }
+    const far = { x: 3000, z: 3000 } // (where the boat was: resumeRide never looks at it)
+    const s = newTrainDock(), p = switchRide(s, st, 1, 1, boat)!
+    expect(trainRiding(s)).toBe(true); expect(s.train).toBe(1)
+    expect(Math.hypot(p.x - st.trains[1]!.x, p.z - st.trains[1]!.z)).toBeLessThan(200)
+    expect(Math.hypot(p.x - far.x, p.z - far.z)).toBeGreaterThan(100)
+    expect(resumeRide(s, st, 0, 1, boat)).toBeDefined() // (the reload resumed train 0 ...)
+    expect(st.trains[0]!.ride?.on).toBe(true)
+    expect(switchRide(s, st, 1, 1, boat)).toBeDefined() // (... and the menu picks train 1)
+    expect(st.trains[0]!.ride).toBeUndefined(); expect(st.trains[1]!.ride).toMatchObject({ on: true }); expect(s.train).toBe(1)
+    const sunk = newTrains(makeTrainCtx(getWorld(1))); sunk.trains[1]!.sinkDir = 1
+    const s2 = newTrainDock(); expect(switchRide(s2, sunk, 1, 1, boat)).toBeUndefined(); expect(trainRiding(s2)).toBe(false)
+  })
+  it('a press on the Ride row\'s arrows (the real row slots) is an arrow, not a ride: left -1, right +1; elsewhere on the row 0', () => {
+    const rows = titleRows({ returning: true, storyDone: false, trains: [0, 1] }), lay = titleLayout(1280, 720, rows.length, false).lay, slot = menuRowRects(lay, rows.length)[rows.indexOf('ride')]!
+    const ar = adjustArrows(slot)
+    expect(adjustAt(slot, ar.l.x + ar.l.w / 2, 0.25)).toBe(-1)
+    expect(adjustAt(slot, ar.r.x + ar.r.w / 2, 0.25)).toBe(1)
+    expect(adjustAt(slot, slot.x + 60, 0.25)).toBe(0)
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/runMenu\(title, spec, \{ rows: menuRowRects\(tl\.lay, rows\.length\) \}/) // (an empty rects list made every arrow press a pick)
+  })
+  it('main.ts wires it: seen record from the story flags + Almanac, offered only with a world of the player\'s own, the ride started through resumeRide with a declared jump', async () => {
+    const { readFileSync } = await import('node:fs'), src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/titleTrainsNow = \(\): number\[\] => \(SCENE \|\| UTOPIA \|\| introPending/)
+    expect(src).toMatch(/seenTrains\(storyFlags\.trains, almanac\.unlocked\.includes\('trains'\)/)
+    expect(src).toMatch(/function rideTrainFromTitle[\s\S]*switchRide[\s\S]*jumpWatch\.respawn\('player'\)/)
+    expect(src).toMatch(/r\.kind === 'adjust' && r\.row\.id === 'ride'/)
+  })
 })

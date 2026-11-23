@@ -9,10 +9,12 @@ import { newMenu, type MenuSpec, type MenuState } from './menuList.ts'
 /** How fast the camera circles the ship behind the menu (rad per second: one turn in about a minute). */
 export const TITLE_ORBIT = 0.1
 
-export type TitleRowId = 'resume' | 'new' | 'freeRoam' | 'race' | 'utopia'
+export type TitleRowId = 'resume' | 'ride' | 'new' | 'freeRoam' | 'race' | 'utopia'
 
 /** Who is looking at the menu. `returning` = a saved world exists (src/mapStore.ts hasSavedWorld); `storyDone` = the story was finished (storyFinished: nothing sets it yet, the story is Q340). */
-export interface TitleWho { returning: boolean; storyDone: boolean; /** A local run (the vite dev server): adds 'Free sail - Utopia' at the end (Pavel, 2026-11-17: "only be enabled on local runs"). */ dev?: boolean }
+export interface TitleWho { returning: boolean; storyDone: boolean; /** A local run (the vite dev server): adds 'Free sail - Utopia' at the end (Pavel, 2026-11-17: "only be enabled on local runs"). */ dev?: boolean
+  /** Q640: the trains the player has seen (ids from `seenTrains`): with one or more, a returning player gets the 'ride' row after Resume. */
+  trains?: readonly number[] }
 
 /**
  * The rows, top to bottom. A new player: New game. A returning player: Resume (selected first), New game. A player who finished the story: Resume, New game, then the modes the story unlocks (Free roam, Race; more later).
@@ -20,7 +22,26 @@ export interface TitleWho { returning: boolean; storyDone: boolean; /** A local 
  */
 export function titleRows(w: TitleWho): TitleRowId[] {
   const rows: TitleRowId[] = w.storyDone ? ['resume', 'new', 'freeRoam', 'race'] : w.returning ? ['resume', 'new'] : ['new']
+  if (w.trains?.length && (w.returning || w.storyDone)) rows.splice(1, 0, 'ride') // (Q640: after Resume, before New game)
   return w.dev ? [...rows, 'utopia'] : rows
+}
+
+/**
+ * Q640 (Pavel 2026-11-23: "after discovering either train, add a new launch game type to the main menu: ride on the train"): the trains the player has SEEN, as indices into the world's trains (`count` of them), ascending.
+ * `flags` = the saved sightings (StoryFlags.trains, src/sim/story.ts: set when a train's "You've just discovered ..." scene starts); `almanacTrains` = the Almanac's 'trains' entry is unlocked. A save with the entry but NO per-train record (an older game, or a sighting
+ * that never got its scene) counts BOTH trains as seen. Pure.
+ */
+export function seenTrains(flags: readonly number[] | undefined, almanacTrains: boolean, count: number): number[] {
+  const own = (flags ?? []).filter((n) => Number.isInteger(n) && n >= 0 && n < count)
+  const all = own.length ? own : almanacTrains ? Array.from({ length: count }, (_, i) => i) : []
+  return [...new Set(all)].sort((a, b) => a - b)
+}
+/** Q640: the train the Ride row shows after Left / Right (`dir`) from `cur` among the seen trains `seen` (wrapping); `cur` not among them (or absent): the first. Undefined when none was seen. */
+export function stepRideChoice(seen: readonly number[], cur: number | undefined, dir: -1 | 0 | 1): number | undefined {
+  if (!seen.length) return undefined
+  const i = cur === undefined ? -1 : seen.indexOf(cur)
+  if (i < 0) return seen[0]
+  return seen[(((i + dir) % seen.length) + seen.length) % seen.length]
 }
 
 /**
@@ -31,9 +52,9 @@ export const storyFinished = (override: string | null): boolean => override === 
 
 /** Q591 slice 7: the main menu as a menu on the shared core (src/sim/menuList.ts): PRESS rows (an out-of-game menu: chosen as Cross goes down, a click, a finger down), New game a PRESS-TWICE row for a
  *  returning player (`returning`: their saved world would be erased; the shared `pressConfirm`). Circle does not leave the menu (it cannot be left); with New game armed it takes the arming back.
- *  Rows are their ids (the words are src/content/menu.ts TITLE_TEXT, drawn by src/ui/title.ts). What a pick means: `resume` = play as it was, `new` = a new game, `freeRoam` / `race` = not built yet, `utopia` = the dev world. */
-export function titleSpec(rows: readonly TitleRowId[], returning: boolean): MenuSpec {
-  return { id: 'title', rows: rows.map((id) => ({ id, label: id, enabled: true, ...(id === 'new' && returning ? { confirm: true } : {}) })), choose: 'press', circle: 'none', limit: Math.max(1, rows.length) }
+ *  Rows are their ids (the words are src/content/menu.ts TITLE_TEXT, drawn by src/ui/title.ts). What a pick means: `resume` = play as it was, `new` = a new game, `freeRoam` / `race` = not built yet, `utopia` = the dev world, `ride` = Q640's Ride a train (the chosen train; Left / Right step which one when several were seen, Cross / a click chooses it, the press rule like the others). */
+export function titleSpec(rows: readonly TitleRowId[], returning: boolean, /** Q640: the Ride row's chosen train's name, and whether more than one train was seen (then Left / Right step it: a value row whose Cross still CHOOSES, `pick`). */ ride?: { name: string; several: boolean }): MenuSpec {
+  return { id: 'title', rows: rows.map((id) => ({ id, label: id, enabled: true, ...(id === 'new' && returning ? { confirm: true } : {}), ...(id === 'ride' && ride?.several ? { value: { text: ride.name }, pick: true } : {}) })), choose: 'press', circle: 'none', limit: Math.max(1, rows.length) }
 }
 /** The menu's state (the shared core's): focused on the first row (Resume for a returning player), latched (a Cross still held, e.g. from the pause menu's Exit to main menu, does nothing until released). */
 export const newTitle = (): MenuState => newMenu()

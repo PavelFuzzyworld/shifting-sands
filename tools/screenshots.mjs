@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -64,6 +64,40 @@ if (names.includes('title')) { // the main menu (Q373): desktop and touch (800x3
       console.log('title', label, who, JSON.stringify({ up: st.up, rows: st.rows, returning: st.returning }), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
       await page.close()
     }
+  }
+}
+if (names.includes('title-ride')) { // Q640: the main menu's Ride a train row (a returning player who has seen both trains): desktop (focus on it, then the other train) and touch (800x330), then choosing it: the boat must end up riding the chosen train. Writes screenshots/title-ride-<desktop-a|desktop-b|touch>.png only (not in the default list).
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, hasTouch: label === 'touch' })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?notitle${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForTimeout(1000)
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    await page.goto(`${base}?title${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForTimeout(2000)
+    const none = await page.evaluate(() => window.__spike.title().rows)
+    await page.evaluate(() => window.__spike.markTrainsSeen([0, 1]))
+    await page.waitForTimeout(500)
+    if (label === 'desktop') { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300) }
+    await page.screenshot({ path: shotPath(`screenshots/title-ride-${label === 'desktop' ? 'desktop-a' : 'touch'}.png`) })
+    if (label === 'desktop') { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300); await page.screenshot({ path: shotPath('screenshots/title-ride-desktop-b.png') }) }
+    let tapped = ''
+    if (label === 'touch') { // Q640 review: a tap on the Ride row's right arrow (800x330: the row's arrow stands at about 613, 152) steps the train and does NOT ride
+      const before = await page.evaluate(() => window.__spike.title().ride.train)
+      const cdp = await page.context().newCDPSession(page), pt = [{ x: 613, y: 152 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }); await page.waitForTimeout(400); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(500) // (held over a few frames: the page samples the finger per frame)
+      const mid = await page.evaluate(() => window.__spike.title())
+      tapped = JSON.stringify({ before, after: mid.ride.train, stillUp: mid.up, changed: mid.ride.train !== before && mid.up })
+    }
+    const st = await page.evaluate(() => window.__spike.title())
+    const ok = await page.evaluate((t) => window.__spike.titleChoose('ride', t), st.ride ? st.ride.train : 0)
+    await page.waitForTimeout(1500)
+    const after = await page.evaluate(() => window.__spike.title())
+    console.log('title-ride', label, JSON.stringify({ rowsBefore: none, rows: st.rows, ride: st.ride, chosen: ok, riding: after.riding, up: after.up, arrowTap: tapped }), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
   }
 }
 if (names.includes('legend')) { // the map legend (Q299): the world map with the legend on its marks and ground pages, desktop and touch (800x330). Writes screenshots/legend-<desktop|touch>-<marks|marks-2|ground>.png only (not in the default list).

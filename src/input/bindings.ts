@@ -121,10 +121,11 @@ export const battleListFooter = (): string => KEY_BATTLE_LIST_CONTROLS.map((c) =
 /** The main menu's footer on the keyboard (Q373); the pad's glyph footer is in src/ui/title.ts. */
 export const KEY_TITLE_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
+  { keys: 'Left / Right', label: 'train' },
   { keys: 'Enter', label: 'choose' },
   { keys: 'Esc', label: 'cancel' },
 ]
-export const titleFooter = (): string => KEY_TITLE_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
+export const titleFooter = (train = true): string => KEY_TITLE_CONTROLS.filter((c) => train || c.label !== 'train').map((c) => `${c.keys}: ${c.label}`).join('   ')
 
 /** While the ship docks or leaves (Q302; the panel itself is hidden then, this list is for the README and tests): the controls are off, only Skip and Pause work. */
 const CINEMATIC_ROWS: Partial<Record<PadSlot, PadControl>> = {
@@ -309,7 +310,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
   { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, almanac (what you have come across), inventory, personnel, purse, ship; the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a tab or a row of the Logbook (the lumber row: hold)', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on the Almanac tap an entry to read it (More turns its pages, Back returns); on Inventory hold a finger on the lumber row to toss one load (its ring fills); Close closes it', short: '', works: true },
-  { action: 'title', gesture: 'touch a row of the main menu (shown when the game starts)', label: 'Main menu: touch a row = select + choose (New game for a returning player: touch it twice; another row cancels)', short: '', works: true },
+  { action: 'title', gesture: 'touch a row of the main menu (shown when the game starts)', label: 'Main menu: touch a row = select + choose (New game for a returning player: touch it twice; another row cancels; Ride a train, once a train has been seen: touch the left / right arrow to pick the train, anywhere else on the row to ride it)', short: '', works: true },
   { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Brace, Patch, Hail, Yield, Back to the helm) to choose it, tap an arrow on the Cannons row to switch round shot / chain shot (round and round), and press and HOLD a row until its ring is full to do it (Yield asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment', short: 'Aim', target: 'aim', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },

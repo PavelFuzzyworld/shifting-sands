@@ -24,6 +24,8 @@ export interface MenuRow extends HoldRow {
   choose?: ChooseBy
   /** A value row: the value shown between the arrows. Left / Right (and Cross, forward) answer 'adjust'. */
   value?: { text: string }
+  /** Q640: a value row whose Cross / press CHOOSES it (answers 'picked') instead of stepping it: only Left / Right and a press on an arrow step it (the main menu's Ride a train, which starts the ride with the train its arrows picked). */
+  pick?: boolean
   /** The menu's Back row: choosing it answers 'back'. */
   back?: boolean
   /** Press twice: the first choice arms the row, the second chooses it. */
@@ -140,7 +142,7 @@ export function stepMenu(s: MenuState, spec: MenuSpec, inp: MenuInput, dt: numbe
   if (r.kind === 'refused') return done({ kind: 'refused', row: r.row as MenuRow, moved })
   if (r.kind === 'picked') {
     const row = r.row as MenuRow
-    if (row.value && isInstant(spec, row)) return done({ kind: 'adjust', row, dir: 1, moved }) // (a held value row is picked like any row)
+    if (row.value && !row.pick && isInstant(spec, row)) return done({ kind: 'adjust', row, dir: 1, moved }) // (a held value row is picked like any row)
     if (row.confirm && !pressConfirm(s, row.id)) return done({ kind: 'armed', row, moved })
     disarm(s)
     return done(row.back ? { kind: 'back', row, moved } : { kind: 'picked', row, moved })

@@ -283,6 +283,13 @@ export function resumeRide(s: TrainDockState, st: TrainsState, train: number, si
   s.prev = { x: p.x, z: p.z }; s.lastCar = { x: f.x, z: f.z }
   return { ...p, vx: f.dx * c, vz: f.dz * c }
 }
+/** Q640 (the main menu's Ride a train): puts the boat into the ride at the end of `train`, wherever the boat was; when the state was already riding ANOTHER train (a reload resumed it before the menu), that train's ride (its open gap and ropes) is cleared first. Undefined (nothing changes) when the train cannot take it. */
+export function switchRide(s: TrainDockState, st: TrainsState, train: number, side: 1 | -1, boat: { len: number; hw: number; centre: number }): TrainPose | undefined {
+  const t = st.trains[train]
+  if (!t || t.sink > 0 || t.sinkDir !== 0) return undefined
+  if (s.phase === 'riding' && s.train !== train) { const old = st.trains[s.train]; if (old) old.ride = undefined }
+  return resumeRide(s, st, train, side, boat)
+}
 /** Q597: starts the uncoupling (holding Interact while riding; the screenshot hook): out to the side the boat came in on, or the other side when that one is not clear. */
 export function beginUncouple(s: TrainDockState, st: TrainsState, clearAt: (p: Pose) => boolean = () => true): TrainDockEvent | undefined {
   if (s.phase !== 'riding' || !s.slot) return undefined

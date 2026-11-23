@@ -16,8 +16,8 @@ import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint 
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
-import { adjustAt, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
-import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
+import { adjustAt, menuRowRects, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
+import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, switchRide, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
 import { LOOK_VIEWS, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
@@ -126,7 +126,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './s
 import { MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
-import { newTitle, showTitle, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
+import { newTitle, seenTrains, showTitle, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
 import { CHANNEL_TEXT, TITLE_TEXT } from './content/menu.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
@@ -2671,7 +2671,25 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
 /** Q373: where the main menu's panel sits this frame (the same call for drawing, taps and hover). */
 const titleLayoutNow = (rows: number) => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return titleLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)), l ? menuSafe(l) : undefined) }
 /** The rows the main menu shows now (src/sim/titleMenu.ts): a finished story counts as a returning player. */
-const titleRowsNow = (): TitleRowId[] => titleRows({ returning: returningPlayer || STORY_DONE, storyDone: STORY_DONE, dev: import.meta.env.DEV })
+const titleRowsNow = (): TitleRowId[] => titleRows({ returning: returningPlayer || STORY_DONE, storyDone: STORY_DONE, dev: import.meta.env.DEV, trains: titleTrainsNow() })
+/** Q640 (Pavel 2026-11-23: "after discovering either train, add a new launch game type to the main menu: ride on the train"): the trains the main menu offers to ride, the ones the player has SEEN (src/sim/titleMenu.ts seenTrains: the saved sightings, backfilled from the Almanac's trains entry); none for a new player, in a test scene or Utopia, or while the intro is still to play (no world of the player's own yet). */
+const titleTrainsNow = (): number[] => (SCENE || UTOPIA || introPending || !trainsState ? [] : seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length))
+/** The train the Ride a train row shows (Left / Right step it among the seen ones), and its name; undefined when none was seen. */
+let rideChoice: number | undefined
+const titleRideNow = (): { train: number; name: string; several: boolean } | undefined => {
+  const seen = titleTrainsNow(), train = stepRideChoice(seen, rideChoice, 0), t = train === undefined ? undefined : trainsState?.trains[train]
+  return train === undefined || !t ? undefined : { train, name: trainName(t.kind), several: seen.length > 1 }
+}
+/** Q640: the saved run goes on, only the boat is put into the chosen train at its END, as a reload mid-ride would (Q597 resumeRide: the same path, the declared jump of the jump watch); a train that cannot take it (it is sinking): the boat stays where the run left it, with a short toast. Leaving the ride later puts the boat beside the train wherever it is then. */
+function rideTrainFromTitle(train: number): boolean {
+  if (!trainsState?.trains[train]) return false
+  const fit = boatFit(playerShipOffs(), TUNING.collision.hullRadius), p = switchRide(trainDock, trainsState, train, 1, { ...fit, hw: TUNING.collision.hullRadius })
+  if (!p) return false
+  jumpWatch.respawn('player'); applyDockPose(p); trainPilot = undefined; freeze.menu = false; dockCam = undefined
+  cam?.snap()
+  saveRunNow() // (a quick kill reloads riding)
+  return true
+}
 /** Q379 (Pavel, 2026-11-17: "we need an exit, a menu option that exits the game and puts us on the main menu"): the pause menu's Exit to main menu.
  *  Free sailing: saves the world, then the main menu comes up over it (Resume carries on, New game starts over). A test scene or Utopia (which save nothing
  *  and are not the player's world) reload the plain game with the menu forced (`?title`). */
@@ -2710,18 +2728,22 @@ function chooseTitleRow(id: TitleRowId): void {
   if (id === 'freeRoam' || id === 'race') { notify(TITLE_TEXT.comingSoon, 2.5); uiPlay('back'); return }
   uiPlay('select')
   if (id === 'utopia') { const u = new URL(location.href); u.searchParams.set('utopia', ''); u.searchParams.set('vessel', 'ship'); u.searchParams.set('notitle', ''); location.assign(u.toString()); return } // (Q378: a local run only; the title stays up, so nothing is saved on the way out)
-  if (id === 'new') startNewGame(); else leaveTitle()
+  if (id === 'new') { startNewGame(); return }
+  const ride = id === 'ride' ? titleRideNow() : undefined
+  leaveTitle()
+  if (ride && !rideTrainFromTitle(ride.train)) notify(TITLE_TEXT.rideFailed, 3)
 }
 /** One tick of the main menu (Q591 slice 7: on the shared core, `titleSpec`): D-pad / left stick / arrows / the wheel move, Cross / Enter / Space / a click / a finger down choose (New game for a returning player: twice), Circle / Esc / Backspace take a pending New game back. The camera circles the ship slowly. */
 function stepTitleMenu(act: Actions): void {
-  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), spec = titleSpec(rows, returningPlayer || STORY_DONE)
+  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), spec = titleSpec(rows, returningPlayer || STORY_DONE, titleRideNow())
   if (cam) { // a high, wide orbit (over the home village's walls, which hid the ship from the play camera), put back on leaving
     if (titleYaw === undefined) { titleYaw = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; cam.pitch = TITLE_CAM.pitch; cam.distance = TITLE_CAM.distance; cam.snap() }
     cam.autoSwing = false; cam.yaw += TITLE_ORBIT / 60
   }
   if (!touchWidgets() && mouseWasPressed(0)) mouseSwallow = true // (any click on the main menu is the menu's: the camera keeps its slow orbit)
-  const r = runMenu(title, spec, { rows: [] }, { move: act.title.move, hold: !!act.title.hold || act.title.select, back: act.title.back }, { at: (x, y) => villageMenuPick(tl.lay, x, y, rows.length), pointer: titlePointer })
+  const r = runMenu(title, spec, { rows: menuRowRects(tl.lay, rows.length) }, { move: act.title.move, hold: !!act.title.hold || act.title.select, adjust: act.title.adjust, back: act.title.back }, { at: (x, y) => villageMenuPick(tl.lay, x, y, rows.length), pointer: titlePointer })
   if (r.kind === 'armed') uiPlay('select')
+  if (r.kind === 'adjust' && r.row.id === 'ride') { rideChoice = stepRideChoice(titleTrainsNow(), titleRideNow()?.train, r.dir); uiPlay('move'); return } // (Q640: Left / Right or a tap on an arrow: the next train seen)
   if (r.kind !== 'picked') return
   if (touchWidgets()) spendMenuFingers(touch) // (the finger that chose: its lift taps nothing)
   chooseTitleRow(r.row.id as TitleRowId)
@@ -3600,7 +3622,7 @@ async function gameInit(): Promise<void> {
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
     /** Q373, for tests and screenshots: the main menu's state (up, rows, selection, pending confirm) and the player kind it was built for. */
-    title: () => ({ up: titleUp, rows: titleRowsNow(), sel: title.focus, confirming: title.armed === 'new', returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
+    title: () => ({ up: titleUp, rows: titleRowsNow(), ride: titleRideNow(), riding: trainRiding(trainDock) ? trainDock.train : undefined, sel: title.focus, confirming: title.armed === 'new', returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
     /** Q372: when each loading step started (ms after the page script ran) and when the game loop began. */
     loadMarks: () => loadingMarks(),
     /** For tests and screenshot tools (jump watch): the log of teleports seen (id, from, to, dist, inView) and the counts. */
@@ -3626,6 +3648,9 @@ async function gameInit(): Promise<void> {
     sightScene: (kind: SightKind, id: number) => startSight(kind, id, false),
     sight: () => (sight ? { kind: sight.kind, id: sight.id, t: sight.show.t, length: sight.show.length, phase: introPhase(sight.show), head: sight.title.head, name: sight.title.name } : undefined),
     story: () => ({ ...storyFlags, want: sightWant }),
+    /** Q640, for tests and screenshots: marks trains as seen (their ids; [] clears the record) so the main menu offers Ride a train, and the main menu's row chosen as a Cross press would (the Ride row rides the train its arrows show; `train` first sets that choice). */
+    markTrainsSeen: (ids: number[]) => { storyFlags = { ...storyFlags, trains: ids.length ? ids : undefined }; if (!ids.length) delete storyFlags.trains },
+    titleChoose: (id: TitleRowId, train?: number) => { if (!titleUp) return false; if (train !== undefined) rideChoice = train; chooseTitleRow(id); return true },
     tour: () => (tour ? { vi: tour.vi, name: tour.name, t: tour.show.t, length: tour.show.length, phase: introPhase(tour.show) } : undefined),
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
@@ -4934,7 +4959,7 @@ function gameRenderPostBody(): void {
   if ((pause.paused || pause.map || questsOpen) && !titleUp && (catchBlack > 0.002 || trainLapsing(trainDock))) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, trainLapsing(trainDock) ? 1 : catchBlack), 0, false, true) // Q639: a pause (the menu, the map, the Logbook) in the middle of the hidden lapse: the world behind it stays hidden, the black is drawn under the menus
   if (titleUp) { // Q373: the main menu: the frozen world behind it, no HUD (minimap, speed, clock, hints, touch widgets)
     const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined
-    drawTitle({ rows: titleRowsNow(), state: title, version: `v${__VERSION__}${THIS_CHANNEL === 'stable' ? '' : ` (${CHANNEL_TEXT[THIS_CHANNEL]})`}`, family, w: W, h: H, touch: t, scale: l?.scale ?? Math.max(0.5, Math.min(W / 1280, H / 720)), safe: l ? menuSafe(l) : undefined })
+    drawTitle({ rows: titleRowsNow(), ride: titleRideNow(), state: title, version: `v${__VERSION__}${THIS_CHANNEL === 'stable' ? '' : ` (${CHANNEL_TEXT[THIS_CHANNEL]})`}`, family, w: W, h: H, touch: t, scale: l?.scale ?? Math.max(0.5, Math.min(W / 1280, H / 720)), safe: l ? menuSafe(l) : undefined })
     drawToast(W, H)
     return
   }
