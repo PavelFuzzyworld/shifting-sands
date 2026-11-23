@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { holdShare } from '../src/sim/holdList.ts'
-import { MENU_ROWS_MAX, menuProblems, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
+import { MENU_ROWS_MAX, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
 import { newPointer, pointerStep } from '../src/sim/menuPointer.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -98,6 +98,16 @@ describe('menuList: the window (6 rows including Back, scrolling past that, Pave
     expect(s.focus).toBe(9); expect(s.first).toBe(4) // (wrapped to the last row: the window shows the end)
     const short = spec(rowsOf(true, true, true)), t = fresh(short); stepMenu(t, short, { move: -1, hold: false }, DT)
     expect(t.first).toBe(0); expect(windowOf(t, short).count).toBe(3)
+  })
+  it('Q591 slice 4: menuView gives the drawer the rows on screen and the focus among them; hidden rows have no place', () => {
+    const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = fresh(m)
+    for (let i = 0; i < 7; i++) stepMenu(s, m, { move: 1, hold: false }, DT)
+    const v = menuView(s, m)
+    expect(v.rows.map((r) => r.id)).toEqual(m.rows.slice(2, 8).map((r) => r.id)); expect(v.focus).toBe(5); expect(v).toMatchObject({ first: 2, total: 10 })
+    const rows: MenuRow[] = [{ id: 'cur', label: 'Current', enabled: false, hidden: 'current' }, { id: 'a', label: 'A', enabled: true }, { id: 'back', label: 'Back', enabled: true, back: true }]
+    const h = spec(rows), t = fresh(h)
+    expect(menuView(t, h)).toMatchObject({ focus: 0, first: 0, total: 2 }); expect(menuView(t, h).rows.map((r) => r.id)).toEqual(['a', 'back'])
+    expect(menuView(t, h, { fightCooldowns: false, menuAll: true }).rows.map((r) => r.id)).toEqual(['cur', 'a', 'back']) // (the dev view shows the hidden row)
   })
   it('newMenu opens on the row just left (when it can be chosen) and scrolls to it', () => {
     const m = spec(rowsOf(...Array<boolean>(10).fill(true)))

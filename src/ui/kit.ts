@@ -214,7 +214,16 @@ export function drawParchment(r: Rect, s: number, touch: boolean): void {
  * One menu row: a button over `rect` with `label` at the left and the optional `note` at the right. Focus = the light button with the pointer arrow in the left margin;
  * pressed = the button pushed down; disabled = the grey button and grey ink. The text shrinks (to 45 %) to fit. `padRight` = extra room kept free at the right end (the hold list's ring: the note stands left of it).
  */
-export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number, padRight = 0): void {
+/** How a row's text is laid out (drawRow): the one-line size, and whether the note must go under the name (Q591 slice 4: even at the 9 px floor the name and its note would overlap, e.g. a narrow row in two columns on a phone). */
+export function rowTextFit(rect: Rect, label: string, note: string | undefined, s: number, padRight = 0): { size: number; stack: boolean } {
+  const h = rect.h, padL = Math.max(40 * s, h * 0.9), padR = 16 * s + padRight, room = rect.w - padL - padR
+  let size = Math.min(h * 0.44, 30 * s)
+  const gapK = note ? 0.9 : 0 // (the gap between label and note grows with the text: a fixed 18 px let a long name and its note touch at 667x375, Pavel 2026-11-17)
+  const need = measure(label, size) + (note ? measure(note, size * 0.72) + Math.max(18 * s, size * gapK) : 0)
+  if (need > room) size = Math.max(9 * s, size * (room / (measure(label, size) + (note ? measure(note, size * 0.72) + size * gapK : 0))) * 0.98) // (shrinks until it fits, down to 9 px: the old floor of 45 % let a long label spill out of a narrow row, Q354's log on a 667 px phone)
+  return { size, stack: !!note && measure(label, size) + measure(note, size * 0.72) + size * 0.3 > room }
+}
+export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number, padRight = 0, /** Q591 slice 4: put the note under the name (a list whose rows do not all fit on one line stacks every row, so they match); default: only when this row needs it. */ stack?: boolean): void {
   const id = state === 'focus' ? theme.rowFocus : state === 'pressed' ? theme.rowPressed : state === 'disabled' ? theme.rowOff : theme.row
   const sp = SPRITES[id]
   if (!sp) return
@@ -222,12 +231,16 @@ export function drawRow(rect: Rect, label: string, note: string | undefined, sta
   drawBar(id, r)
   const ink = state === 'focus' ? theme.inkFocus : state === 'disabled' ? theme.inkOff : theme.ink, light = state === 'normal' || state === 'pressed'
   const cy = r.y + (h * (1 - theme.shadow)) / 2, padL = Math.max(40 * s, h * 0.9), padR = 16 * s + padRight, room = r.w - padL - padR
-  let size = Math.min(h * 0.44, 30 * s)
-  const gapK = note ? 0.9 : 0 // (the gap between label and note grows with the text: a fixed 18 px let a long name and its note touch at 667x375, Pavel 2026-11-17)
-  const need = measure(label, size) + (note ? measure(note, size * 0.72) + Math.max(18 * s, size * gapK) : 0)
-  if (need > room) size = Math.max(9 * s, size * (room / (measure(label, size) + (note ? measure(note, size * 0.72) + size * gapK : 0))) * 0.98) // (shrinks until it fits, down to 9 px: the old floor of 45 % let a long label spill out of a narrow row, Q354's log on a 667 px phone)
+  const f = rowTextFit(r, label, note, s, padRight), size = f.size
   if (state === 'focus') drawSprite(theme.pointer, r.x + 20 * s, cy, 20 * s * (theme.pointer.startsWith('rpg') ? 1 : 1.2), undefined, theme.inkFocus) // tinted to the ink colour: beige on a beige row would vanish
   const ol = light ? Math.max(2, 2.5 * s) : 0
+  if (note && (stack ?? f.stack)) { // (the note under the name, each fitted to the row on its own)
+    const fit = (t: string, z: number) => Math.max(9 * s, Math.min(z, z * room / Math.max(1, measure(t, z)) * 0.98))
+    const ls = fit(label, Math.min(h * 0.44, 30 * s, h * 0.36)), ns = fit(note, ls * 0.78), lh = ls + ns * 1.05
+    drawUiText(label, r.x + padL, cy - lh / 2 + ls / 2, ls, ink, 'left', ol, theme.outline)
+    drawUiText(note, r.x + padL, cy + lh / 2 - ns / 2, ns, ink, 'left', ol, theme.outline)
+    return
+  }
   drawUiText(label, r.x + padL, cy, size, ink, 'left', ol, theme.outline)
   if (note) drawUiText(note, r.x + r.w - padR, cy, size * 0.72, ink, 'right', ol, theme.outline)
 }

@@ -82,6 +82,12 @@ export function windowOf(s: MenuState, spec: MenuSpec, dev: Readonly<DevOverride
   return { first, count: Math.min(limit, total - first), total }
 }
 
+/** Q591 slice 4: what the drawer shows: the rows ON SCREEN (the window of the shown rows) and the focus among them (-1: the focus is off screen, which a step never leaves). The drawer's rects and the pointer's indices are these rows. */
+export function menuView<R extends MenuRow>(s: MenuState, spec: MenuSpec & { rows: readonly R[] }, dev: Readonly<DevOverrides> = NO_DEV): { rows: R[]; focus: number; first: number; total: number } {
+  const all = shownRows(spec, dev) as R[], w = windowOf(s, spec, dev), f = s.focus - w.first
+  return { rows: all.slice(w.first, w.first + w.count), focus: f >= 0 && f < w.count ? f : -1, first: w.first, total: w.total }
+}
+
 /** What the player did this tick: the hold list's input (`press` / `pointerRow` = rows ON SCREEN), plus Left / Right on a value row, Circle pressed, and the row the mouse moved onto. */
 export interface MenuInput extends ListInput { adjust?: -1 | 0 | 1; back?: boolean; hover?: number }
 export type MenuResult =

@@ -1,5 +1,5 @@
 // The village screen shown while the ship lies at a dock (Q302, reworked Q471 / Q472): what a village is, as plain data, and the panel's layout. Pure: no engine, no DOM.
-// Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
+// Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (Q591 slice 4: up to six, `visitPlaces`) (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
 // (src/sim/visit.ts builds the rows, src/sim/holdList.ts runs the hold, src/ui/holdList.ts draws it); since Q591 slice 3 the sail logo screen is a screen of that list too (`'logo'` under the Harbour master: Emblem and Colour are VALUE rows, instant, Left / Right or Cross step them; Back is held); the Ships screen is a hold-list screen since Q584 (src/sim/visit.ts `shipChoices`). The words are in src/content/village.ts.
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
@@ -7,6 +7,7 @@ import { villageText } from '../content/village.ts'
 import { TIER_NAMES, vesselText } from '../content/vessel.ts'
 import { TIER_ORDER, type ShipOffer } from './shipSwitch.ts'
 import type { TierVessel } from './vessel.ts'
+import { MENU_ROWS_MAX } from './menuList.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
 export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId
@@ -171,15 +172,19 @@ export function bandGap(rects: readonly Rect[], x0: number, x1: number, bottom: 
   return best
 }
 
-/** Q583: the village hold list (src/ui/villageMenu.ts): at most VISIT_ROWS_MAX rows (a village screen never has more: src/sim/visit.ts: up to three choices and, below the top screen, Back) and a description box for the focused row. The panel is laid out for the same number of slots on every screen, so it does not change from screen to screen.
- *  Desktop: the rows and, under them, the box (VISIT_SLOTS slots). Touch: only the rows are in the panel (VISIT_SLOTS_TOUCH = 4: at 800x330 four slots fit with 1 px to spare and a fifth would flip the panel to two columns, test/villageMenu.test.ts); the description is a card in the top band, between the buttons. */
-export const VISIT_ROWS_MAX = 4
-export const VISIT_SLOTS = VISIT_ROWS_MAX + 1
-export const VISIT_SLOTS_TOUCH = VISIT_ROWS_MAX
+/** Q583 / Q591 slice 4: the village hold list (src/ui/villageMenu.ts): a description box for the focused row and the rows, laid out for VISIT_ROWS_BASE = 4 row places on every ordinary screen (three choices and Back / Set sail), so
+ *  the panel keeps its size from screen to screen; a screen with more rows (the Ships screen from the dinghy: four tiers and Back) gets more places, up to MENU_ROWS_MAX = 6 (Pavel's answer 1, src/sim/menuList.ts; touch: two columns), and
+ *  past six the list scrolls (`visitPlaces`). Desktop: the rows and, under them, the box (VISIT_SLOTS slots). Touch: only the rows are in the panel (VISIT_SLOTS_TOUCH = 4: at 800x330 four slots fit with 1 px to spare and a fifth flips
+ *  the panel to two columns, test/villageMenu.test.ts); the description is a card in the top band, between the buttons. */
+export const VISIT_ROWS_BASE = 4
+/** Q591 slice 4: the row places the village panel is laid out for, for a screen of `n` shown rows: at least VISIT_ROWS_BASE, at most MENU_ROWS_MAX (more rows scroll). */
+export const visitPlaces = (n: number): number => Math.min(MENU_ROWS_MAX, Math.max(VISIT_ROWS_BASE, n))
+export const VISIT_SLOTS = VISIT_ROWS_BASE + 1
+export const VISIT_SLOTS_TOUCH = VISIT_ROWS_BASE
 /** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than four rows go to two columns). */
 export const listSlots = (n: number, touch: boolean): number => (touch ? n : n + 1)
 /** Where the village list's rows and its description box are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel; `avoid` = the touch buttons in the top band, the card goes in the widest free stretch left between them). Rows in the order given. */
-export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = VISIT_ROWS_MAX): { rows: Rect[]; desc: Rect } {
+export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = VISIT_ROWS_BASE): { rows: Rect[]; desc: Rect } {
   const ns = listSlots(n, touch), slots = menuRowRects(villageMenuLayout(w, h, ns, touch, scale, speaker, safe), ns), rows = slots.slice(0, n)
   if (!touch) return { rows, desc: slots[n]! }
   const sx = safe?.x ?? 0, sw = safe?.w ?? w, sy = safe?.y ?? 0, band = TOUCH_TOP_BAND * scale, g = bandGap(avoid, sx + 8 * scale, sx + sw - 8 * scale, sy + band)

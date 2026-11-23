@@ -7,7 +7,7 @@ import type { Rect } from '../sim/uiKit.ts'
 import { wrapText } from '../sim/uiKit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
-import { PARCH_INK, drawInset, drawParchment, drawRow, drawSprite, drawTextLines, measure, THEMES } from './kit.ts'
+import { PARCH_INK, drawInset, drawParchment, drawRow, drawSprite, drawTextLines, measure, rowTextFit, THEMES } from './kit.ts'
 import { adjustArrows } from '../sim/villageMenu.ts'
 
 const GOLD_BRIGHT = new Color(1, 0.8, 0.3, 1)
@@ -44,6 +44,8 @@ export interface HoldListView {
 /** Just the rows (the battle's Yield question and outcome panel draw their own description, in the parchment's ink). */
 export function drawHoldRows(v: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'family' | 'touch' | 'scale'> & { rects: { rows: Rect[] } }): void {
   const theme = THEMES.rpg, s = v.scale, gap = (v.touch ? 1 : 2) * s
+  const inner = (slot: Rect): Rect => ({ x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap })
+  const stack = v.rows.some((row, i) => { const slot = v.rects.rows[i]; if (!slot || row.value) return false; const r = inner(slot); return rowTextFit(r, row.label, row.note, s, ringOf(r, s, v.touch).w + 14 * s).stack }) // (Q591 slice 4: one row's note under its name: every row's, so the list reads evenly)
   v.rows.forEach((row, i) => {
     const slot = v.rects.rows[i]
     if (!slot) return
@@ -54,7 +56,7 @@ export function drawHoldRows(v: Pick<HoldListView, 'rows' | 'focus' | 'progress'
       if (row.enabled) { const col = focus ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) }
       return
     }
-    drawRow(r, row.label, row.note, !row.enabled ? 'disabled' : focus ? 'focus' : 'normal', theme, s, q.w + 14 * s) // (the note stands left of the ring's place)
+    drawRow(r, row.label, row.note, !row.enabled ? 'disabled' : focus ? 'focus' : 'normal', theme, s, q.w + 14 * s, stack) // (the note stands left of the ring's place)
     if (!row.enabled) return
     if (v.touch) { if (focus && v.progress > 0) drawRowRing(q, true, v.progress, undefined, s, 1) } // (no Cross button on a touch screen: the ring shows while a finger holds)
     else if (focus) drawRowRing(q, true, v.progress, crossGlyph(v.family), s, 1) // (Pavel 2026-11-21: the Cross shows only on the focused row)

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { focusOnOpen, rowsProblems } from '../src/sim/holdList.ts'
-import { menuProblems } from '../src/sim/menuList.ts'
+import { MENU_ROWS_MAX, menuProblems, shownRows } from '../src/sim/menuList.ts'
 import { shipOffers, TIER_ORDER } from '../src/sim/shipSwitch.ts'
 import { stepOffMessageTalk, homeMessageTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
 import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitSpec, type Screen } from '../src/sim/visit.ts'
-import { VISIT_ROWS_MAX, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { VISIT_ROWS_BASE, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12, coins: 100 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
@@ -69,21 +69,22 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
     expect(screenChoices('top', { ...full, slot: -1, shout: true }).map((c) => c.label)).toEqual(['Mayor', 'Sail on'])
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }]) for (const sc of ['mayor', 'harbour', 'inn'] as const) expect(screenChoices(sc, info).some((c) => c.id === 'undock'), sc).toBe(false)
   })
-  it('every screen is a valid list (<= 4 rows: 3 choices and Back, unique ids, named) in every situation', () => {
-    for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) expect(rowsProblems(screenChoices(s, info), VISIT_ROWS_MAX), `${s}`).toEqual([])
+  it('every screen is a valid list (unique ids, named) and the player sees <= 4 rows (3 choices and Back) in every situation', () => {
+    for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) { expect(rowsProblems(screenChoices(s, info), Infinity), `${s}`).toEqual([]); expect(shownRows(visitSpec(s, info)).length, `${s}`).toBeLessThanOrEqual(VISIT_ROWS_BASE) }
   })
   it('Q591: every screen is a valid menu (held, Circle does nothing, Back last and marked; the top screen has none)', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }]) for (const s of SCREENS) {
-      const m = visitSpec(s, info, VISIT_ROWS_MAX)
-      expect(menuProblems(m, VISIT_ROWS_MAX), s).toEqual([]); expect(m).toMatchObject({ choose: 'hold', circle: 'none', limit: VISIT_ROWS_MAX })
+      const m = visitSpec(s, info)
+      expect(menuProblems(m), s).toEqual([]); expect(m).toMatchObject({ choose: 'hold', circle: 'none', limit: MENU_ROWS_MAX }) // (Q591 slice 4: six on screen, more would scroll)
       expect(m.rows.filter((r) => r.back).map((r) => r.id), s).toEqual(s === 'top' ? [] : ['back'])
     }
   })
   it('Q584: the Ships screen with real offers is a valid list from every tier and the dinghy, empty or loaded, and Back from it focuses the Ships row', () => {
     for (const cur of [...TIER_ORDER, 'dinghy' as const]) for (const aboard of [{ travellers: 0, timber: 0 }, { travellers: 6, timber: 0 }, { travellers: 0, timber: 6 }]) {
       const info: VillageInfo = { ...full, ships: { current: cur, offers: shipOffers(cur, aboard), travellers: aboard.travellers, used: 0, cap: 8, editing: true } }
-      const rows = screenChoices('ships', info)
-      expect(rowsProblems(rows, VISIT_ROWS_MAX), `${cur}`).toEqual([])
+      const rows = screenChoices('ships', info), spec = visitSpec('ships', info)
+      expect(rowsProblems(rows, Infinity), `${cur}`).toEqual([]); expect(menuProblems(spec), `${cur}`).toEqual([])
+      expect(shownRows(spec).length, `${cur}: every tier but the one sailed, and Back (no scrolling)`).toBe(cur === 'dinghy' ? 5 : 4); expect(shownRows(spec).length).toBeLessThanOrEqual(MENU_ROWS_MAX)
       expect(rows.at(-1)!.id).toBe('back')
       for (const r of rows) { expect(r.desc?.trim().length ?? 0, `${cur} ${r.id}`).toBeGreaterThan(5); expect(r.desc!.length, `${cur} ${r.id}`).toBeLessThanOrEqual(70) }
       const h = screenChoices('harbour', info)

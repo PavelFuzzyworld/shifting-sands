@@ -4,7 +4,7 @@
 //   2. Travellers of this village aboard are home at once (Q549, Pavel 2026-11-21: no walk ashore; one MESSAGE pops up first, before the welcome, with who is back and the coins earned;
 //      the game does it, src/main.ts homeAtDock). Timber is NEVER handed over by itself (Q546, Pavel 2026-11-21: "let's not
 //      automatically do anything like completing a quest"): once the village has asked and lumber is aboard, the Mayor's screen offers "I've got your lumber right here" (up).
-//   3. The village LIST (src/sim/holdList.ts; Q583, Pavel 2026-11-21, was the four-direction dial of Q471): every screen has up to THREE choices (VISIT_ROWS_MAX = 4 rows with Back), each a name, an optional note and a description, all of them actions (Pavel, 2026-11-20); the D-pad
+//   3. The village LIST (src/sim/holdList.ts; Q583, Pavel 2026-11-21, was the four-direction dial of Q471): every screen has up to THREE choices (four rows with Back; Q591 slice 4: a menu shows up to six, the Ships screen from the dinghy has five), each a name, an optional note and a description, all of them actions (Pavel, 2026-11-20); the D-pad
 //      steps the focus, HOLDING Cross chooses the focused row (like the battle strip); the last row is Back below the top screen and Set sail on it (Pavel 2026-11-21: the only way to set sail). Circle / Backspace / Esc do nothing on any screen (Q591, Pavel 2026-11-22: the held Back row goes up a level). `screenChoices` builds them.
 //      Top: Mayor, Harbour master, Inn. Mayor: ask for timber for a new dock (once asked and with lumber aboard: hand it over, Q546), news of the village. Harbour master: repair the hull, sail logo, Ships (Q505: switch to any tier, 100% off; Q584: its own hold-list screen under the Harbour master, Back returns there).
 //      Inn: sleep, take waiting travellers aboard (the travellers wait at the bar). The top screen's last row is Set sail. The shout form (no dock): the Mayor (asks for timber) and Sail on.
@@ -15,7 +15,7 @@ import { sleepText } from '../content/sleep.ts'
 import { vesselText } from '../content/vessel.ts'
 import { villageText } from '../content/village.ts'
 import type { HoldRow } from './holdList.ts'
-import type { MenuSpec } from './menuList.ts'
+import { MENU_ROWS_MAX, type MenuSpec } from './menuList.ts'
 import { repairOffer } from './encounter.ts'
 import { shipRowId, type VillageInfo, type VillageRowId } from './villageMenu.ts'
 import { tierOf } from './vessel.ts'
@@ -35,22 +35,24 @@ export function takeTimberReward(r: TimberReward | undefined, vi: number, now: n
   return r.vi === vi && now <= r.deadline ? { talk: r } : { stale: r }
 }
 /** A village row: the hold list's row with the id typed. */
-export type VisitRow = HoldRow & { id: VillageRowId; /** Q591: a value row (the sail logo's Emblem / Colour): Left / Right or Cross step it, at once. */ value?: { text: string } }
+export type VisitRow = HoldRow & { id: VillageRowId; /** Q591: a value row (the sail logo's Emblem / Colour): Left / Right or Cross step it, at once. */ value?: { text: string }; /** Q591 slice 4: not shown (why; the dev view shows it): the Ships screen's current tier. */ hidden?: string }
 const choice = (id: VillageRowId, label: string, desc: string, enabled = true, note?: string): VisitRow => ({ id, label, desc, enabled, ...(note !== undefined ? { note } : {}) })
 
-/** The rows of one screen of the village list: the screen's choices (at most three, all actions) and a last row: Back below the top screen (Q583, Pavel 2026-11-21: the village has levels, so going up is a button too; since Q591 the only way up), Set sail (Sail on in the shout form) on the top screen, where it is the ONLY way to set sail (Pavel 2026-11-21: Circle / Backspace / Esc / the touch button do nothing there; id 'undock'). A category with nothing enabled is shown greyed in its place on the top screen, with the note of its first choice (or a note that it is empty). */
+/** The rows of one screen of the village list: the screen's choices (at most three, all actions; the Ships screen from the dinghy has four, Q591 slice 4) and a last row: Back below the top screen (Q583, Pavel 2026-11-21: the village has levels, so going up is a button too; since Q591 the only way up), Set sail (Sail on in the shout form) on the top screen, where it is the ONLY way to set sail (Pavel 2026-11-21: Circle / Backspace / Esc / the touch button do nothing there; id 'undock'). A category with nothing enabled is shown greyed in its place on the top screen, with the note of its first choice (or a note that it is empty). */
 export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (screen === 'top' ? [...categoryChoices(screen, i), choice('undock', villageText(i.shout ? 'sailOn' : 'setSail'), villageText(i.shout ? 'descSailOn' : 'descSetSail', { village: i.name }))] : [...categoryChoices(screen, i), choice('back', villageText('back'), villageText(parentScreen(screen) === 'harbour' ? 'descBackHarbour' : 'descBack'))])
 /** Q591: how the village list chooses: HELD rows (expensive in-world choices), and Circle / Backspace / Esc never back out (Pavel 2026-11-22: "Remove everywhere": the held Back row goes up a level). */
 export const VISIT_CHOOSE = { choose: 'hold', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
-/** Q591: one screen of the village list as a menu (src/sim/menuList.ts): its rows, the Back row marked. `limit` = the row places the layout has (VISIT_ROWS_MAX in src/sim/villageMenu.ts; no screen has more yet). */
-export const visitSpec = (screen: Screen, i: VillageInfo, limit: number): MenuSpec => ({ id: `visit:${screen}`, ...VISIT_CHOOSE, limit, rows: screenChoices(screen, i).map((r) => (r.id === 'back' ? { ...r, back: true } : r)) })
-/** Q584: the Ships screen's choices (Q505's deal: every tier, free): every tier but the one sailed (the status lines say which that is), its numbers as the note, or greyed with the reason it cannot be taken. At most three: sailing a tier leaves three; from the dinghy
- *  (only scenes and `?vessel=dinghy`) the first three tiers (T1..T3; from any of them the next screen offers T4). Each choice swaps the ship at once (the game's `switchShip`). */
+/** Q591: one screen of the village list as a menu (src/sim/menuList.ts): its rows, the Back row marked. `limit` = the rows on screen at once (default MENU_ROWS_MAX = 6, Pavel's answer 1; more scroll; no screen has more yet). */
+export const visitSpec = (screen: Screen, i: VillageInfo, limit = MENU_ROWS_MAX): MenuSpec & { rows: VisitRow[] } => ({ id: `visit:${screen}`, ...VISIT_CHOOSE, limit, rows: screenChoices(screen, i).map((r) => (r.id === 'back' ? { ...r, back: true } : r)) })
+/** Q584 / Q591 slice 4: the Ships screen's choices (Q505's deal: every tier, free): EVERY tier, T1 first, its numbers as the note, or greyed with the reason it cannot be taken. The one sailed is a HIDDEN row (`hidden: 'current'`: the status
+ *  lines say which it is; the dev view shows it, src/sim/menuList.ts `shownRows`), so a tier shows three choices and Back, the dinghy (only scenes and `?vessel=dinghy`) four and Back. Each choice swaps the ship at once (the game's `switchShip`). */
 export function shipChoices(sh: NonNullable<VillageInfo['ships']>): VisitRow[] {
-  return sh.offers.filter((o) => o.block?.why !== 'current').slice(0, 3).map((o) => {
-    const t = tierOf(o.id), b = o.block as Exclude<SwitchBlock, { why: 'current' }> | undefined, name = TIER_NAMES[o.id] // (the sailed ship was filtered out)
+  return sh.offers.map((o) => {
+    const t = tierOf(o.id), name = TIER_NAMES[o.id], desc = vesselText(t.gunsPerSide > 0 ? 'shipsDescGuns' : 'shipsDesc', { name, speed: t.speed, seats: t.seats, cap: t.hold })
+    if (o.block?.why === 'current') return { ...choice(shipRowId(o.id), `T${t.tier} ${name}`, desc, false, vesselText('shipsCurrent')), hidden: 'current' }
+    const b = o.block as Exclude<SwitchBlock, { why: 'current' }> | undefined
     const note = !b ? vesselText(t.gunsPerSide > 0 ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold }) : vesselText('shipsHold', { used: b.n, cap: b.cap })
-    return choice(shipRowId(o.id), `T${t.tier} ${name}`, vesselText(t.gunsPerSide > 0 ? 'shipsDescGuns' : 'shipsDesc', { name, speed: t.speed, seats: t.seats, cap: t.hold }), !b, note)
+    return choice(shipRowId(o.id), `T${t.tier} ${name}`, desc, !b, note)
   })
 }
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */

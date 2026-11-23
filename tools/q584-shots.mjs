@@ -1,5 +1,6 @@
 // Q584 screenshots: the Harbour master's SHIPS screen and the TRAIN MENU as hold lists (rows with notes, a description box / touch card, the Cross glyph and its ring on the focused row), desktop (1280x720 keys, 852x393 pad)
 // and touch (800x330, 932x430). Per size: Ships (focus + description), the ring half filled on a ship, the screen after the switch, Back to the Harbour master; the train menu (Undock focused), the ring half filled on Undock, then the undocking.
+// Q591 slice 4: also the Ships screen from the dinghy (five rows: all four tiers and Back), T4 held, then the screen from T4 (the current tier hidden).
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q584-shots.mjs [name-fragment]. Output: screenshots/q584/<date>-<size>-<what>.png
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
@@ -53,6 +54,26 @@ for (const [name, w, h, q] of runs.filter(([n]) => !only || n.includes(only))) {
     await page.evaluate(() => window.__spike.dockRow('back')); await page.waitForTimeout(800)
     console.log(name, 'back', JSON.stringify(await visit(page)))
     await shot(page, 'back-harbour')
+    await ctx.close()
+  }
+  { // Q591 slice 4: the Ships screen from the dinghy: all four tiers and Back = five rows (touch: two columns on a short screen); hold T4, the last tier (on touch in the second column)
+    const { ctx, page } = await open(w, h, `?scene=village-harbour&vessel=dinghy${q}`)
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.waitForFunction(() => window.__spike && window.__spike?.visit().dialUp, null, { timeout: 90000, polling: 100 })
+    await page.evaluate(() => { window.__spike.dockRow('harbour'); window.__spike.dockRow('ships') })
+    await page.waitForTimeout(touch ? 1800 : 1200)
+    const v0 = await visit(page); console.log(name, 'dinghy ships', JSON.stringify(v0), JSON.stringify(await page.evaluate(() => window.__spike.vessel().vessel)))
+    if (v0.choices.length !== 5) errors.push(`${name}: the dinghy's Ships screen has ${v0.choices.length} rows, not 5`)
+    await shot(page, 'ships-dinghy')
+    await holdRow(page, touch, 'shipT4', async () => (await visit(page)).focus, async (id) => { const i = (await visit(page)).choices.findIndex((c) => c.id === id); return page.evaluate((k) => window.__spike.visitRowRect(k), i) })
+    await page.waitForFunction(() => window.__spike && (window.__spike?.visit().progress ?? 0) >= 0.4, null, { timeout: 120000, polling: 20 })
+    await shot(page, 'ships-dinghy-ring-half')
+    await page.waitForFunction(() => window.__spike && window.__spike.vessel().vessel === 'shipLarge', null, { timeout: 120000, polling: 50 })
+    await release(page, touch)
+    await page.waitForTimeout(1500)
+    const v1 = await visit(page); console.log(name, 'dinghy after switch', JSON.stringify(v1))
+    if (v1.choices.length !== 4 || v1.choices.some((c) => c.id === 'shipT4')) errors.push(`${name}: after the switch to T4 the Ships screen shows ${JSON.stringify(v1.choices.map((c) => c.id))}`)
+    await shot(page, 'ships-dinghy-after')
     await ctx.close()
   }
   { // the train menu

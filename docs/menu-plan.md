@@ -2,7 +2,7 @@
 
 Status: S1 BUILT 2026-11-22 (`src/sim/menuList.ts`, `src/sim/menuPointer.ts`, `test/menuList.test.ts`); S2 BUILT 2026-11-22 (the village list and the train menu on it, Circle-back removed); S3 BUILT 2026-11-22 (the sail logo screen = village screen 'logo'); planned the same day; Pavel ANSWERED the questions the same day (section 6). Pavel's request (binding): "STANDARDIZE THE MENUS across the whole game (also decide the general row limit: '3 choices + Back' is a leftover of the Q471 dial, not technical): categorize the existing menus, isolate strange patterns (e.g. choosing the player logo), then rewrite every interface on the same underlying classes so they can be reused across the project." Must make Q592 (dev mode shows every choice and allows taking it) and Q593 (one dev-override API) easy. Standing rules kept: expensive in-world choices are HELD (0.6 s ring), cheap ones instant, system menus single-press; pad + keys + mouse + touch; constant menu scale, wrap not widen (Q606); touch 800x330, 667x375, 844x390. Line numbers in main.ts are approximate.
 
-## 1. Inventory (before S1; since S2 the village list and the train menu run on `runMenu` and Circle no longer goes up a level)
+## 1. Inventory (a snapshot from before S1, not updated as slices land; since S2 the village list and the train menu run on `runMenu` and Circle no longer goes up a level)
 
 | # | Interface | Where | Choose | Rows / scroll |
 |---|---|---|---|---|
@@ -37,7 +37,7 @@ Odd ones: (1) the sail logo screen is the last press list in the village hub, on
 1. **S1 pure core, no callers:** `menuList.ts`, `menuPointer.ts` + tests (port `holdList.test.ts` cases: latch, refusal once per hold, focus wrap, press-then-hold, rows changing under focus; plus value rows, press rows, armed confirm, back, scroll, `shownRows` under dev).
 2. **S2 village list + train menu on `runMenu`** (no behaviour change): registry, generated footers. Guards `visit`, `villageMenu`, `trainMenu`, `holdList`, `touch`, `controls` tests; shots q583 / q584 / `screenshots.mjs menu-ui` at all sizes.
 3. **S3 sail logo = village-list screen `'logo'` under the Harbour master:** Emblem / Colour value rows (instant), Back; deletes `logoRows` / `villageRows` / `dock.menu.sel` / the docked `menuStep` path / the main.ts tap block. Tests `dockFlow`, `villageMenuAdjust`, `visit`, `logos`; shots `logo-shots`.
-4. **S4 row limit** (`MENU_ROWS_MAX` = 6 exists since S1; Pavel's answer 1): apply it; `shipChoices` all tiers, current one `hidden: 'current'`; `menuProblems` over every builder; touch fit >= 44 px at all three sizes with the speaker.
+4. **S4 row limit** (`MENU_ROWS_MAX` = 6 exists since S1; Pavel's answer 1): apply it; `shipChoices` all tiers, current one `hidden: 'current'`; `menuProblems` over every builder; touch fit >= 44 px at all three sizes with the speaker. DONE 2026-11-22: the village panel has `visitPlaces(n)` places (4 on ordinary screens, up to 6), drawers take `menuView`; see decisions.md.
 5. **S5 battle on the shared pieces:** HoldList, `pointerStep`, grid nav, ammo as a value row. Tests `aimUi`, `aimLayout`, `fightFlow`, `fightShow`; shots q497 / q585.
 6. **S6 one confirm pattern:** pause Reset / Version, title New game = `confirm` press rows; toss lumber a hold row (if Pavel agrees); remove the three `confirming` state machines.
 7. **S7 Logbook + title on press `MenuSpec`s,** a shared tab step.

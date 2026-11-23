@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
-import { menuRowRects, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_MAX, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { menuRowRects, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_BASE, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
@@ -57,7 +57,7 @@ describe('village menu layout vs the touch buttons (Q296)', () => {
 describe('the village list layout (Q471 / Q583)', () => {
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
   it('touch: four rows in one column (3 choices + Back), each at least 44 CSS px high, none overlapping, inside the screen (800x330, 844x390, 667x375, 2x canvas)', () => {
-    expect(VISIT_ROWS_MAX).toBe(4); expect(VISIT_SLOTS).toBe(VISIT_ROWS_MAX + 1); expect(VISIT_SLOTS_TOUCH).toBe(VISIT_ROWS_MAX)
+    expect(VISIT_ROWS_BASE).toBe(4); expect(VISIT_SLOTS).toBe(VISIT_ROWS_BASE + 1); expect(VISIT_SLOTS_TOUCH).toBe(VISIT_ROWS_BASE)
     for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
       const r = villageListRects(w, h, true, scale, true)
       expect(r.rows).toHaveLength(4)
@@ -75,6 +75,20 @@ describe('the village list layout (Q471 / Q583)', () => {
       for (const b of r.rows) expect(hit(r.desc, b)).toBe(false)
       expect(hit(r.desc, lay.portrait!.win)).toBe(false)
       expect(r.desc.x).toBeGreaterThanOrEqual(0); expect(r.desc.x + r.desc.w).toBeLessThanOrEqual(w); expect(r.desc.y).toBeGreaterThanOrEqual(0)
+    }
+  })
+  it('Q591 slice 4: a screen with five or six rows gets that many places (two columns on a short touch screen), each at least 44 CSS px, beside the speaker, inside the screen; ordinary screens keep four; past six the list scrolls', () => {
+    expect([0, 3, 4, 5, 6, 7, 12].map(visitPlaces)).toEqual([4, 4, 4, 5, 6, 6, 6])
+    for (const n of [5, 6]) for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
+      const t = touchLayout(w / scale, h / scale, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageListRects(w, h, true, scale, true, undefined, [], n), lay = villageMenuLayout(w, h, n, true, scale, true)
+      expect(r.rows, `${w}x${h} ${n}`).toHaveLength(n); if (w === 800) expect(lay.cols, `${w}x${h} ${n}: two columns`).toBe(2) // (a taller screen may fit them in one)
+      for (const b of r.rows) { expect(b.h, `${w}x${h} ${n}`).toBeGreaterThanOrEqual(44 * scale - 0.01); expect(b.w, `${w}x${h} ${n}`).toBeGreaterThan(80 * scale); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h + 0.01); expect(hit(b, lay.portrait!.win), 'the speaker window').toBe(false) }
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) expect(hit(r.rows[i]!, r.rows[j]!), `${w}x${h} ${i} ${j}`).toBe(false)
+      if (scale === 1) for (const b of [t.pause, t.map, t.buttons.help]) for (const d of r.rows) expect(hit(d, b), `${w}x${h} button`).toBe(false)
+    }
+    for (const n of [5, 6]) for (const [w, h] of [[1280, 720], [1920, 1080], [852, 393]] as const) { // (desktop: one column, the box under the rows, the panel on screen)
+      const r = villageListRects(w, h, false, 1, true, undefined, [], n), lay = villageMenuLayout(w, h, n + 1, false, 1, true)
+      expect(lay.y + lay.h, `${w}x${h} ${n}`).toBeLessThanOrEqual(h); expect(r.desc.y).toBeGreaterThanOrEqual(r.rows[n - 1]!.y + r.rows[n - 1]!.h - 0.01)
     }
   })
   it('the list panel misses the touch Pause, Map and ? buttons and keeps clear of a notch (safe area)', () => {
