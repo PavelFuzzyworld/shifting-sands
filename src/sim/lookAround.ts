@@ -78,10 +78,11 @@ export function boatEye(p: { x: number; y: number; z: number; heading: number },
   const e = TUNING.lookAround.eye[vessel]
   return { x: p.x - Math.sin(p.heading) * e.bow, y: p.y + e.up, z: p.z - Math.cos(p.heading) * e.bow, yaw: p.heading, pitch: 0 }
 }
-/** The TUG view's eye: the tug's middle moved `u` x its length ahead along its direction and `up` m above its pivot (`pose` = its CarPose, `frame` = its CarFrame); it looks down the track. */
-export function tugEye(pose: { y: number; len: number }, frame: CarFrame): EyePose {
-  const K = TUNING.lookAround.tugEye
-  return { x: frame.x + frame.dx * pose.len * K.u, y: pose.y + K.up, z: frame.z + frame.dz * pose.len * K.u, yaw: frame.h, pitch: 0 }
+/** The TUG view's eye: the tug's middle moved `u` x its length ahead along its direction and `up` m above its pivot (`pose` = its CarPose, `frame` = its CarFrame); it looks down the track. The offset turns with the tug's PITCH (Pavel 2026-11-23: "the camera doesn't follow the lead tug": on a dune the bow rose round a level eye, which ended up inside the hull): the slope is -rotX (CarPose: rotX = -atan2(front - back, run) for an unflipped car, and a tug is never flipped); the look stays level (yaw only). */
+export function tugEye(pose: { y: number; len: number; rotX?: number }, frame: CarFrame): EyePose {
+  const K = TUNING.lookAround.tugEye, th = -(pose.rotX ?? 0), c = Math.cos(th), sn = Math.sin(th), along = pose.len * K.u
+  const run = along * c - K.up * sn // (along the ground's direction: the up vector leans back on a climb)
+  return { x: frame.x + frame.dx * run, y: pose.y + along * sn + K.up * c, z: frame.z + frame.dz * run, yaw: frame.h, pitch: 0 }
 }
 /** The low-pass on the eye's height (the ground under a car bumps): the first call snaps. */
 export function smoothEyeY(s: LookState, y: number, dt: number): number {

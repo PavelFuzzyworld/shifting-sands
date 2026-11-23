@@ -100,6 +100,14 @@ describe('Q630: the eyes', () => {
     const e = tugEye({ y: 2, len: 10 }, { x: 5, z: 7, dx: 0, dz: -1, h: 0 })
     expect(e).toMatchObject({ x: 5, y: 2 + K.tugEye.up, yaw: 0, pitch: 0 }); expect(e.z).toBeCloseTo(7 - 10 * K.tugEye.u, 9)
   })
+  it('tugEye follows the tug\'s pitch (Pavel 2026-11-23: "the camera doesn\'t follow the lead tug"): on a climb the eye rises with the bow and leans back, staying at the same place on the hull', () => {
+    const th = 0.3, flat = tugEye({ y: 2, len: 10 }, { x: 0, z: 0, dx: 0, dz: -1, h: 0 }), up = tugEye({ y: 2, len: 10, rotX: -th }, { x: 0, z: 0, dx: 0, dz: -1, h: 0 })
+    const along = 10 * K.tugEye.u
+    expect(up.y).toBeCloseTo(2 + along * Math.sin(th) + K.tugEye.up * Math.cos(th), 9)
+    expect(-up.z).toBeCloseTo(along * Math.cos(th) - K.tugEye.up * Math.sin(th), 9)
+    expect(Math.hypot(up.z, up.y - 2)).toBeCloseTo(Math.hypot(flat.z, flat.y - 2), 9) // (the same distance from the pivot: rigid with the hull)
+    expect(up.pitch).toBe(0) // (the horizon stays level)
+  })
   it('smoothEyeY snaps the first time, then follows with the time constant', () => {
     const s = newLookState()
     expect(smoothEyeY(s, 10, DT)).toBe(10)

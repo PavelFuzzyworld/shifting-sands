@@ -4537,8 +4537,8 @@ function gameUpdateBody(): void {
     const shot = lookS.view === 'trackside' && rt && trainsState ? stepTrackside(lookS, trainPath(rt, trainsState.clock), lookEnv, dt) : undefined // (a fixed camera beside the track ahead, panning to follow the train; none planned yet: the tug's eye below)
     const tug = lookS.view !== 'boat' ? rt : undefined
     const e = shot ? shot.eye : tug ? tugEye(carPoseOf(tug, trainDock.train, 0, SEED), carFrame(tug, 0)) : boatEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel)
-    if (shot) lookS.eyeY = undefined
-    const eye = shot ? e : { ...e, y: smoothEyeY(lookS, e.y, dt) }
+    if (shot || tug) lookS.eyeY = undefined
+    const eye = shot || tug ? e : { ...e, y: smoothEyeY(lookS, e.y, dt) } // (the tug's eye is rigid with its hull, Pavel 2026-11-23: a low-passed height lagged a climbing bow and sank into it; the boat's eye keeps the low-pass)
     lookPose = { eye, at: lookTarget(eye, lookS.yaw, lookS.pitch) }
   } else lookPose = undefined
   const fovTarget = lookS.on ? TUNING.lookAround.fov[lookS.view === 'trackside' && !lookS.shot ? 'tug' : lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))

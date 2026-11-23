@@ -187,6 +187,21 @@ describe('Q597: coupling, riding and leaving', () => {
 })
 
 describe('Q630: the look-around eyes while riding', () => {
+  it('the tug view\'s eye rides with the tug\'s pitch (Pavel 2026-11-23: "the camera doesn\'t follow the lead tug"): over a ride it stays at least 2 m above the ground at the tug\'s BOW, so a climbing bow never rises round it', () => {
+    let low = Infinity, steep = 0
+    for (const seed of tier([1, 3], [1, 2, 3, 4, 5])) {
+      const { r, s } = coupled(seed)
+      for (let i = 0; i < 60 * tier(20, 60); i++) {
+        tick(r, s)
+        if (i % 6 !== 0) continue
+        const t = r.st.trains[0]!, p = carPoseOf(t, 0, 0, seed), f = carFrame(t, 0), e = tugEye(p, f)
+        const bx = f.x + f.dx * p.len / 2, bz = f.z + f.dz * p.len / 2
+        low = Math.min(low, e.y - heightAt(seed, bx, bz)); steep = Math.max(steep, Math.abs(p.rotX))
+      }
+    }
+    expect(steep, 'the ride must climb a real slope, or the test proves nothing (the old level eye: 1.45 m on 0.33 rad)').toBeGreaterThan(0.15)
+    expect(low, `steepest pitch ${steep.toFixed(2)} rad`).toBeGreaterThanOrEqual(2)
+  })
   it('for 60 s (quick: 20 s) on 5 seeds (quick: 2) the boat view\'s eye (every vessel) and the tug view\'s eye stay at least 1 m above the ground, and the boat view opens looking against the train travel direction', () => {
     for (const seed of tier([1, 3], [1, 2, 3, 4, 5])) { // (the quick tier: 2 seeds, 20 s; the soak: 5 seeds, 60 s)
       const { r, s } = coupled(seed)

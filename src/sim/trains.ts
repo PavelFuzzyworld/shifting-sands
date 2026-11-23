@@ -44,9 +44,9 @@ const house = (v: 'a' | 'b' | 'c' | 'd'): Car => car(`boat-house-${v}`, HOUSE, {
 export const FERRY = car('ship-cargo-c', CARGO, { lampUp: 3, hitch: 1.4 })
 /** The consists: the express = a tug at its head, houseboats of varied a-d and a ferry between them (a fixed varied pattern); the freight = a tug at each end and cargo ships and a tow barge with their loads of containers and piles. */
 export const CONSISTS: Record<TrainKind, Car[]> = {
-  passenger: [car('boat-tug-a', TUG, { lampUp: 3.5 }), house('a'), FERRY, house('c'), house('d'), FERRY, house('b')],
+  passenger: [car('boat-tug-a', TUG, { lampUp: 2.4 }), house('a'), FERRY, house('c'), house('d'), FERRY, house('b')],
   cargo: [
-    car('boat-tug-b', TUG, { lampUp: 3.5 }),
+    car('boat-tug-b', TUG, { lampUp: 2.4 }),
     car('ship-cargo-a', CARGO, { hitch: 1.4 }),
     car('ship-cargo-c', CARGO, { hitch: 1.4, loads: [{ model: 'water/cargo-container-b', bow: -4.3, up: 0.8, scale: 1.1, tint: 0 }, { model: 'water/cargo-pile-a', bow: -1.3, up: 0.8, scale: 0.95 }] }),
     car('ship-cargo-b', CARGO, { hitch: 1.4 }),
