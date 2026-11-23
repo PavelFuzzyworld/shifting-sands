@@ -33,11 +33,11 @@ export interface EyePose { x: number; y: number; z: number; yaw: number; pitch: 
 export interface Shot { x: number; y: number; z: number; fx: number; fz: number; dx: number; dz: number; side: 1 | -1; age: number; blocked: number }
 export interface Vec3 { x: number; y: number; z: number }
 /** What look-around is doing: `on`, the `view`, how far the stick has turned it (`yaw` from the eye's heading, `pitch` up positive), the seconds since the view was entered (`cutT`: the view's name), the low-passed eye height (`eyeY`, undefined = take the next one at once). Trackside: the current `shot`, the `side` of the last one (kept), the low-passed `aim` point (undefined = snap to the next) and `retry` = the lead (m) to try next while no shot could be planned. */
-export interface LookState { on: boolean; view: LookView; yaw: number; pitch: number; cutT: number; eyeY?: number; shot?: Shot; side: 1 | -1; aim?: Vec3; retry?: number; /** Ticks to wait before the next attempt to plan a shot (planning is not free: with no clear spot it tries every 8 ticks). */ wait?: number; /** Why each shot ended, oldest first (the last 40; for tests and the debug state). */ ends?: ShotEnd[] }
+export interface LookState { on: boolean; view: LookView; yaw: number; pitch: number; cutT: number; eyeY?: number; shot?: Shot; side: 1 | -1; aim?: Vec3; /** Trackside: the shot camera's own yaw (sim heading convention), turned slowly toward the train's middle. */ aimYaw?: number; retry?: number; /** Ticks to wait before the next attempt to plan a shot (planning is not free: with no clear spot it tries every 8 ticks). */ wait?: number; /** Why each shot ended, oldest first (the last 40; for tests and the debug state). */ ends?: ShotEnd[] }
 /** Why a shot ended: the boat passed the foot, the shot ran out of time, the train missed the camera, or the line of sight to the foot stayed blocked. */
 export type ShotEnd = 'past' | 'max' | 'miss' | 'blocked'
 /** Forgets the trackside shot (a new look-around, a new view): a shot from before must never come back. */
-export function clearShot(s: LookState): void { s.shot = undefined; s.aim = undefined; s.retry = undefined; s.wait = undefined }
+export function clearShot(s: LookState): void { s.shot = undefined; s.aim = undefined; s.aimYaw = undefined; s.retry = undefined; s.wait = undefined }
 export const newLookState = (): LookState => ({ on: false, view: 'boat', yaw: TUNING.lookAround.yawStart.boat, pitch: 0, cutT: 0, side: 1 })
 
 /** Wraps an angle into (-PI, PI]. */
@@ -150,10 +150,10 @@ export function planShot(path: LookPath, env: ShotEnv, prefSide: 1 | -1, lead: n
   return undefined
 }
 
-/** Where a shot looks: the body point nearest the camera (from 10 m ahead of the head to the boat, every 4 m), 2.5 m above the ground: it pans from the tug along the cars to the boat as they pass. */
-export function shotAim(path: LookPath, eye: Vec3, ground: (x: number, z: number) => number): Vec3 {
-  const p = nearestBody(path, eye).p
-  return { x: p.x, y: ground(p.x, p.z) + 2.5, z: p.z }
+/** Where a shot wants to look: the train's MIDDLE (halfway from the head to the boat), a point that slides smoothly along the track, at a height fixed for the shot (2.5 m over the ground at the foot). Pavel 2026-11-23: "they keep on focusing each passing carriage and it ends up being incredibly shaky. don't try to focus on a particular carriage, keep the camera steady and move it slowly": it was the body point nearest the camera (on a 4 m grid, at the ground's height under it), which hopped from car to car. The camera turns toward it slowly (stepTrackside: aimSmooth, at most aimRate). */
+export function shotAim(path: LookPath, sh: { fx: number; fz: number }, ground: (x: number, z: number) => number): Vec3 {
+  const p = path.body(path.tail / 2)
+  return { x: p.x, y: ground(sh.fx, sh.fz) + 2.5, z: p.z }
 }
 /** The body point nearest the camera (from 10 m ahead of the head to the boat, every 4 m) and its distance (m). */
 export function nearestBody(path: LookPath, eye: Vec3): { p: PathPoint; dist: number } {
@@ -177,7 +177,7 @@ export function shotOver(sh: Shot, path: LookPath): ShotEnd | undefined {
 export function stepTrackside(s: LookState, path: LookPath, env: ShotEnv, dt: number): { eye: EyePose; cut: boolean } | undefined {
   const K = TUNING.lookAround
   const why = s.shot ? shotOver(s.shot, path) : undefined
-  if (why) { s.ends = [...(s.ends ?? []).slice(-39), why]; s.shot = undefined; s.aim = undefined }
+  if (why) { s.ends = [...(s.ends ?? []).slice(-39), why]; s.shot = undefined; s.aim = undefined; s.aimYaw = undefined }
   let cut = false
   if (!s.shot) {
     if ((s.wait ?? 0) > 0) { s.wait!--; return undefined }
@@ -191,8 +191,12 @@ export function stepTrackside(s: LookState, path: LookPath, env: ShotEnv, dt: nu
   }
   const sh = s.shot, tgt = shotAim(path, sh, env.ground)
   sh.age += dt
-  const k = 1 - Math.exp(-dt / K.aimSmooth)
-  s.aim = s.aim ? { x: s.aim.x + (tgt.x - s.aim.x) * k, y: s.aim.y + (tgt.y - s.aim.y) * k, z: s.aim.z + (tgt.z - s.aim.z) * k } : tgt
+  // a steady, slow pan (Pavel 2026-11-23): the camera's own yaw eases toward the train's middle over aimSmooth s and never turns faster than aimRate rad/s; the pitch is fixed for the shot (level with the foot); a cut snaps
+  const want = Math.atan2(-(tgt.x - sh.x), -(tgt.z - sh.z))
+  if (s.aimYaw === undefined || cut || !s.aim) s.aimYaw = want
+  else { const d = wrapAngle(want - s.aimYaw), step = d * (1 - Math.exp(-dt / K.aimSmooth)), lim = K.aimRate * dt; s.aimYaw = wrapAngle(s.aimYaw + Math.max(-lim, Math.min(lim, step))) }
+  const reach = Math.max(10, Math.hypot(sh.fx - sh.x, sh.fz - sh.z))
+  s.aim = { x: sh.x - Math.sin(s.aimYaw) * reach, y: tgt.y, z: sh.z - Math.cos(s.aimYaw) * reach }
   sh.blocked = env.los(sh, { x: sh.fx, y: env.ground(sh.fx, sh.fz) + 2.5, z: sh.fz }) ? 0 : sh.blocked + dt // (the line to the FOOT, where the train will pass: a far train behind a dune is just not in view yet; props streaming in later can still block the foot)
   const dx = s.aim.x - sh.x, dz = s.aim.z - sh.z
   return { eye: { x: sh.x, y: sh.y, z: sh.z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(s.aim.y - sh.y, Math.hypot(dx, dz)) }, cut }

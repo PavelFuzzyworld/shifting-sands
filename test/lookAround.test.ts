@@ -196,14 +196,23 @@ describe('Q630 slice 2: planning a shot', () => {
     expect(groundLos((x) => (Math.abs(x - 50) < 5 ? 5 : 0), a, b)).toBe(false)
     expect(groundLos((x) => (Math.abs(x - 50) < 5 ? 5 : 0), { ...a, y: 9 }, { ...b, y: 9 })).toBe(true)
   })
-  it('the aim is the body point nearest the camera: the tug first, along the cars, then the boat', () => {
-    const eye = { x: 20, y: 2, z: -70 }
-    const at = (head: number) => shotAim(stub(head), eye, () => 0)
-    expect(at(0).z).toBeCloseTo(-10, 6) // (the head 70 m away: the nearest point is the 10 m ahead of it that the aim reaches)
-    expect(at(70).z).toBeGreaterThan(-75); expect(at(70).z).toBeLessThan(-65) // (the head abreast of the camera)
-    expect(at(130).z).toBeGreaterThan(-75); expect(at(130).z).toBeLessThan(-60) // (the cars abreast now: the aim has moved back along the train)
-    expect(at(0).y).toBeCloseTo(2.5, 9)
-    const heads = [0, 40, 80, 120, 160].map((h) => shotAim(stub(h), eye, () => 0).z - (-h)); for (let i = 1; i < heads.length; i++) expect(heads[i]!).toBeGreaterThanOrEqual(heads[i - 1]! - 1e-9) // (as the train passes the aim moves from the front toward the back)
+  it('the aim is the train\'s MIDDLE (halfway from the head to the boat) at a height fixed for the shot, never one carriage (Pavel 2026-11-23: "don\'t try to focus on a particular carriage")', () => {
+    const sh = { fx: 0, fz: -70 }
+    for (const head of [0, 40, 80, 120, 160]) { const a = shotAim(stub(head), sh, (x) => x * 0.1); const m = stub(head).body(stub(head).tail / 2); expect(a.x).toBeCloseTo(m.x, 9); expect(a.z).toBeCloseTo(m.z, 9); expect(a.y).toBeCloseTo(2.5, 9) } // (the height from the FOOT's ground, not the ground under the aim: no bumps)
+  })
+  it('the trackside pan is steady and slow (Pavel 2026-11-23: "keep the camera steady and move it slowly"): within a shot the camera never turns faster than aimRate and never turns back', () => {
+    const s = newLookState(); s.view = 'trackside'
+    let prev: number | undefined, dir = 0, fastest = 0, reversals = 0
+    for (let i = 0; i < 60 * 12; i++) {
+      const r = stepTrackside(s, stub(i * 14 / 60), flat, 1 / 60)!
+      if (r.cut) { prev = undefined; dir = 0; continue }
+      const y = s.aimYaw!
+      if (prev !== undefined) { const d = wrapAngle(y - prev); fastest = Math.max(fastest, Math.abs(d) * 60); const sg = Math.sign(Math.round(d * 1e6)); if (sg !== 0) { if (dir !== 0 && sg !== dir) reversals++; dir = sg } }
+      prev = y
+    }
+    expect(fastest).toBeLessThanOrEqual(K.aimRate + 1e-9)
+    expect(fastest).toBeGreaterThan(0.05) // (it does follow the train)
+    expect(reversals).toBe(0)
   })
 })
 
@@ -224,11 +233,11 @@ describe('Q630 slice 2: a shot\'s life', () => {
     // one shot's length: the boat (60 m behind the head) passes the foot (shotLead ahead) + shotPast: the head has gone shotLead + 60 + shotPast m
     expect(cuts[1]! - cuts[0]!).toBeCloseTo((K.shotLead + 60 + K.shotPast) / speed, 0)
   })
-  it('the aim pans (a low-pass) within a shot and snaps on a cut; the eye stands still within a shot', () => {
+  it('the aim pans (slowly: aimSmooth, aimRate) within a shot and snaps on a cut; the eye stands still within a shot', () => {
     const s = newLookState(); s.view = 'trackside'
     const first = stepTrackside(s, stub(0), flat, 1 / 60)!; const a0 = { ...s.aim! }, eye0 = { ...first.eye }
     let max = 0
-    for (let i = 1; i < 180; i++) { const r = stepTrackside(s, stub(i * speed / 60), flat, 1 / 60)!; max = Math.max(max, Math.hypot(s.aim!.x - a0.x, s.aim!.z - a0.z)); expect(r.eye.x).toBe(eye0.x); expect(r.eye.z).toBe(eye0.z); expect(r.cut).toBe(false) }
+    for (let i = 1; i < 480; i++) { const r = stepTrackside(s, stub(i * speed / 60), flat, 1 / 60)!; max = Math.max(max, Math.hypot(s.aim!.x - a0.x, s.aim!.z - a0.z)); expect(r.eye.x).toBe(eye0.x); expect(r.eye.z).toBe(eye0.z); expect(r.cut).toBe(false) }
     expect(max).toBeGreaterThan(5) // (it followed the train)
   })
   it('no clear spot: undefined, tried every 8 ticks, the lead grows by 10 m each try and wraps back to shotLead at the longest a shot can still finish in time; then it takes the first spot that is clear', () => {

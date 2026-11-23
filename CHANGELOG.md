@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The trackside cameras are steady now (Q630; Pavel, 2026-11-23: "very jittery ... keep the camera steady and move it slowly"): each camera turns slowly toward the middle of the train instead of jumping to each passing carriage, with a slightly wider view.
 - The view from the tug is fixed (Q630; Pavel, 2026-11-23): on dunes the camera now rises and tilts with the tug instead of ending up inside its bow, and at night the tug's headlamp sits lower on the bow, so it no longer glares in the middle of the view (it still lights the sand ahead).
 - No more constant controller rumble while you ride a train (Pavel, 2026-11-23: "turn it off"): coupling on and leaving still rumble.
 - Trackside cameras while looking around on a train (Q630, slice 2; Pavel, 2026-11-22: "trackside shots"): a third view after the boat and the tug. A camera stands still beside the track ahead and turns to follow the train, first the tug coming, then along the cars to your boat; then it cuts to the next camera further ahead, always on the same side so the train keeps crossing the picture the same way. Switch views with D-pad up / down (Up / Down, W / S, or the < > buttons) (Pavel, 2026-11-23: "the camera buttons should be different, so that we can continue to use dpad right to change music": D-pad right is still the music and left the lanterns while you look around); the stick turns the view a little and it springs back. The dust shows in this view.

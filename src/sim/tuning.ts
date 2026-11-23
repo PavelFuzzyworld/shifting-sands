@@ -706,7 +706,7 @@ export const TUNING = {
     hold: 0.5,
     bars: 0.06,
     nameSeconds: 2.5,
-    fov: { boat: 65, tug: 65, trackside: 42 },
+    fov: { boat: 65, tug: 65, trackside: 50 }, // (trackside 42 -> 50, 2026-11-23: the slow pan lags the train, a wider shot keeps it in frame)
     turn: 1.8,
     eyeSmooth: 0.2,
     yawMax: { boat: Math.PI, tug: 2.0, trackside: 0.8 },
@@ -723,7 +723,7 @@ export const TUNING = {
     },
     tugEye: { u: 0.3, up: 3.8 },
     /** Q630 slice 2, the TRACKSIDE shots (a fixed camera beside the track ahead that pans to follow the train, then a cut to the next one): the shot's foot is `shotLead` m ahead of the head along the broadcast path; the camera stands `shotSide` m to one side (the first that is clear; the SAME side as the last shot, so the train keeps moving the same way across the picture) and `shotJitter` m along the track from the foot, `shotUp` m above the ground (and at least 1.5 m above the ground at the foot). A shot is over when the boat has passed the foot by `shotPast` m, after `shotMax` s, when the head has passed the foot and no part of the train is within `shotMiss` m of the camera, or when the line of sight has been blocked for 0.5 s. `aimSmooth` = time constant (s) of the pan; `losStep` = m between the line-of-sight's ground samples. With no clear spot yet a new try is made every 8 ticks, the lead 10 m farther each try, wrapping back to `shotLead` at (shotMax - 2) x cruise - tail - shotPast (a farther shot could not end 'past' in time) (and the tug's eye is shown meanwhile). */
-    shotLead: 55, shotSide: [16, 24, 34] as number[], shotJitter: [0, 15, -15] as number[], shotUp: 2.2, shotPast: 15, shotMax: 20, shotMiss: 60, aimSmooth: 0.35, losStep: 3,
+    shotLead: 55, shotSide: [16, 24, 34] as number[], shotJitter: [0, 15, -15] as number[], shotUp: 2.2, shotPast: 15, shotMax: 20, shotMiss: 60, aimSmooth: 0.9, aimRate: 0.45, losStep: 3, // (aimSmooth s / aimRate rad/s: the trackside pan, steady and slow, Pavel 2026-11-23)
   },
   render: {
     /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */
