@@ -1537,6 +1537,12 @@ Built by Claude (placeholder numbers, to tune): the zone is 90 m and 30 deg off 
 - **Ship switch (src/sim/shipSwitch.ts):** only the hold can block now ("Hold too full: used / cap", the travellers past the new ship's seats counted); the "Too many travellers: n / seats" block is gone. `hiresAfterSwitch` (hires are not built) is unchanged.
 - **Supersedes:** Q474's ONE shared hold (a traveller = a unit AND a seat); Q407 answer b's half help for a seated traveller (now a passenger's); `placeAboard` putting hires without a working spot in the hold (now hires and passengers need seats, lost travellers overflow into the hold); the fixed crew of Q274 / Q395 / Q497 as described above. `decodeRescue` no longer caps the aboard list at the 8 deck spots (ids are unique and below the world's count anyway).
 
+## Q582: the soak runs nightly, not on every push (Pavel 2026-11-21; fuzzyworld-tools 2026-11-22)
+- **What:** `.fw-ci.yml`'s soak job has `rules: - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_COMMIT_TAG'` (`when: always`). A push runs deploy-check only; the soak runs NIGHTLY (`fw nightly shifting-sands on`: a "schedule" run of main at 10:00 UTC, only if main changed since its last full run), ON DEMAND (`ssh dh '~/bin/fw ci shifting-sands'`, a "web" run) and for every TAG.
+- **Why:** Pavel's flow is a batch of changes, then the soak once; the slow TrueNAS runner spent ~55 min per pushed commit (Q581).
+- **Consequences:** a push pipeline no longer needs the `heavy` tag, so the laptop runner may take it (fw tags count only the jobs that run). Notifications keep a red/green state per set of jobs, so a red nightly soak is not reported "green again" by a green push. A push run's pipeline.json never replaces a finished nightly / `fw ci` / tag run of the same commit on the CI page (it goes to pipeline-push.json).
+- **Supersedes:** "CI runs SOAK on every push" in the 2026-11-15 "Test tiers" entry above (the rest of that entry stands).
+
 ## Q620: the introduction scenes have one shape (Pavel 2026-11-22)
 
 - **Pavel's words (binding):** "when introducing a concept with an animation, change the animation to this: start with the current player view, freeze time, add black bars, move the camera to the target, circle it while showing it off, then bring the camera back to where it was, unpause, remove black bars". "Please prioritize this change."

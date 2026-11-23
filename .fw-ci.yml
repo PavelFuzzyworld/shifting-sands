@@ -1,6 +1,8 @@
 # fw CI (code.fuzzyworld.net; GitLab CI subset, see fuzzyworld-tools docs/ci.md). With this file the runner no longer adds its default job, so both are here:
 #  - deploy-check: what `fw deploy` does without uploading (install, checks = `npm test` = the QUICK test tier, build, output checks).
-#  - soak: the SLOW test tier (`npm run test:soak`, SOAK=1; test/soak.ts). Too slow for every local run, so it runs here on every push.
+#  - soak: the SLOW test tier (`npm run test:soak`, SOAK=1; test/soak.ts). Not on every push (Q582, Pavel 2026-11-21): it runs NIGHTLY
+#    (`fw nightly shifting-sands on`: a "schedule" run of main at 10:00 UTC, only if main changed since its last one), ON DEMAND
+#    (`fw ci shifting-sands`, a "web" run), and for every TAG (the release gate). A push runs deploy-check only.
 # Two stages, so the two jobs never run `npm ci` in the shared workspace at the same time; soak runs `when: always`, also after a failed deploy-check.
 stages: [test, soak]
 
@@ -12,9 +14,12 @@ deploy-check:
 
 soak:
   stage: soak
-  when: always
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_COMMIT_TAG'
+      when: always
   timeout: 90m
-  # Only on a runner tagged `heavy` (TrueNAS), never the polite 2-CPU laptop runner. fw tags apply to the WHOLE pipeline, so deploy-check runs there too.
+  # Only on a runner tagged `heavy` (TrueNAS), never the polite 2-CPU laptop runner. fw tags apply to the whole pipeline (of the jobs that
+  # run), so deploy-check runs there too when the soak runs; a push pipeline (deploy-check only) may run on any runner.
   tags: [heavy]
   script:
     - npm ci
