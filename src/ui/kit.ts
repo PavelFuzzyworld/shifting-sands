@@ -223,7 +223,13 @@ export function rowTextFit(rect: Rect, label: string, note: string | undefined, 
   if (need > room) size = Math.max(9 * s, size * (room / (measure(label, size) + (note ? measure(note, size * 0.72) + size * gapK : 0))) * 0.98) // (shrinks until it fits, down to 9 px: the old floor of 45 % let a long label spill out of a narrow row, Q354's log on a 667 px phone)
   return { size, stack: !!note && measure(label, size) + measure(note, size * 0.72) + size * 0.3 > room }
 }
-export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number, padRight = 0, /** Q591 slice 4: put the note under the name (a list whose rows do not all fit on one line stacks every row, so they match); default: only when this row needs it. */ stack?: boolean): void {
+/** Q647 (Pavel 2026-11-23: "same text size"): one text size for a list of rows: the smallest one-line fit among them (a row whose note goes under its name keeps its own two sizes), so a long row no longer makes its text smaller than its neighbours'. */
+export function listTextSize(rows: readonly { rect: Rect; label: string; note?: string | undefined; padRight?: number }[], s: number): number | undefined {
+  let min: number | undefined
+  for (const q of rows) { const f = rowTextFit(q.rect, q.label, q.note, s, q.padRight ?? 0); if (!f.stack) min = min === undefined ? f.size : Math.min(min, f.size) }
+  return min
+}
+export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number, padRight = 0, /** Q591 slice 4: put the note under the name (a list whose rows do not all fit on one line stacks every row, so they match); default: only when this row needs it. */ stack?: boolean, /** Q647: the one-line text size shared by a whole list (`listTextSize`), used when it is smaller than this row's own fit; default: the row's own fit. */ size0?: number): void {
   const id = state === 'focus' ? theme.rowFocus : state === 'pressed' ? theme.rowPressed : state === 'disabled' ? theme.rowOff : theme.row
   const sp = SPRITES[id]
   if (!sp) return
@@ -231,7 +237,7 @@ export function drawRow(rect: Rect, label: string, note: string | undefined, sta
   drawBar(id, r)
   const ink = state === 'focus' ? theme.inkFocus : state === 'disabled' ? theme.inkOff : theme.ink, light = state === 'normal' || state === 'pressed'
   const cy = r.y + (h * (1 - theme.shadow)) / 2, padL = Math.max(40 * s, h * 0.9), padR = 16 * s + padRight, room = r.w - padL - padR
-  const f = rowTextFit(r, label, note, s, padRight), size = f.size
+  const f = rowTextFit(r, label, note, s, padRight), size = size0 !== undefined ? Math.min(f.size, size0) : f.size
   if (state === 'focus') drawSprite(theme.pointer, r.x + 20 * s, cy, 20 * s * (theme.pointer.startsWith('rpg') ? 1 : 1.2), undefined, theme.inkFocus) // tinted to the ink colour: beige on a beige row would vanish
   const ol = light ? Math.max(2, 2.5 * s) : 0
   if (note && (stack ?? f.stack)) { // (the note under the name, each fitted to the row on its own)
