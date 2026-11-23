@@ -296,3 +296,13 @@ describe('lighthouses: far beacon visibility (Pavel 2026-11-15: not through rock
     expect(lampHidden(1, cx, hy, cz, lamp)).toBe(false)
   })
 })
+
+describe('Q632: the beam stands still with the world (the wiring in main.ts)', () => {
+  it('the beam and the dust motes take 0 s while the pause menu, the Logbook or the main menu is up', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/const worldShown = !\(pause\.paused \|\| questsOpen \|\| titleUp\)/)
+    expect(src).toMatch(/updateLighthouses\([^\n]*worldShown \? worldDt\(freeze, 1 \/ 60\) : 0/)
+    expect(src).toMatch(/updateDustMotes\(worldShown \? worldDt\(freeze, 1 \/ 60\) : 0,/)
+  })
+})
