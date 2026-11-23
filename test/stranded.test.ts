@@ -96,6 +96,12 @@ describe('joined crew and saving', () => {
     expect(c.map((m) => m.index)).toEqual([3, 4])
     expect(c[0]).toMatchObject({ bow: JOIN_SPOTS[0]!.bow, side: JOIN_SPOTS[0]!.side })
   })
+  it('Q636: the Mates\' working spots are saved with the rescues and read tolerantly (only travellers aboard, each at one spot; none = absent)', () => {
+    expect(decodeRescue(encodeRescue({ aboard: [1, 0, 5], home: [], mates: [-1, 5] }), 8)).toEqual({ aboard: [1, 0, 5], home: [], mates: [-1, 5] })
+    expect(encodeRescue({ aboard: [1], home: [], mates: [-1] })).not.toContain('mates') // (all empty: not written)
+    expect(decodeRescue('{"v":2,"aboard":[1,0],"home":[3],"mates":[3,1,1,"x",0]}', 8).mates).toEqual([-1, 1, -1, -1, 0]) // (3 is home, not aboard; 1 only once; junk empty)
+    expect(decodeRescue('{"v":2,"aboard":[1],"home":[],"mates":[2]}', 8).mates).toBeUndefined()
+  })
   it('Q403: the village each traveller boarded at is saved with them and read tolerantly; stepOffAt: off at a dock that is neither their home nor where they boarded', () => {
     const sites = [{ id: 0, home: 2 }, { id: 1, home: 3 }, { id: 2, home: 2 }]
     const r = decodeRescue(encodeRescue({ aboard: [1, 0], home: [], at: [4, -1] }), 8)

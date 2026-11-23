@@ -33,7 +33,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_HOLD_ROWS, BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { BOOK_HOLD_ROWS, BOOK_TABS, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -348,6 +348,8 @@ let discovery: Discovery = newDiscovery()
 /** The stranded travellers (Q274 slice 3, src/sim/stranded.ts): this world's camps (none without props), the site ids aboard the player's ship in order (`rescued`) and those already taken home (`homeList`; saved per seed in free sailing, scenes keep them in memory), `rescuedSet` = both (no longer at a camp), `campList` = the sites not yet home (what boarding looks at), the one walking to the hull now, the one walking to the pier now (`landing`, Q280) and what Interact would do right now (HUD hints, touch ABOARD / HOME button). */
 let strandedList: readonly StrandedSite[] = []
 let rescued: number[] = []
+/** Q636: the Mates' working spots (after the captain's): the traveller id at each, or -1; saved with the rescues; a traveller who leaves frees theirs (`applyRescue`). */
+let mates: readonly number[] = []
 /** Q403: for each traveller aboard, the village they came aboard at (absent: a camp in the desert); they do not step off where they boarded. */
 const rescuedAt = new Map<number, number>()
 let homeList: number[] = []
@@ -981,6 +983,7 @@ function applyRescue(r: RescueState): void {
   if (r.at) { rescuedAt.clear(); r.aboard.forEach((id, k) => rescuedAt.set(id, r.at![k] ?? -1)) }
   else if (!fromSelf) rescuedAt.clear() // (a fresh list from a save or a scene with no `at`: nobody boarded at a village; a list re-applied from main.ts itself is `rescued`, keep what is known)
   for (const id of [...rescuedAt.keys()]) if (!rescued.includes(id)) rescuedAt.delete(id)
+  mates = pruneMates(fromSelf ? mates : r.mates ?? [], rescued, 16) // (Q636: loaded / a scene: its spots; re-applied: ours; anyone no longer aboard leaves their spot (the vessel's own count is cut in applyVessel))
   homeList = [...r.home]
   rescuedSet = new Set([...rescued, ...homeList])
   for (const id of [...campFadeAt.keys()]) if (!rescuedSet.has(id)) campFadeAt.delete(id) // (a reset un-rescues)
@@ -1011,7 +1014,7 @@ function earnCoins(kind: IncomeKind, gross: number, v = -1): { text: string; kep
   savePurseNow()
   return { kept: r.kept, text: r.payouts.some((p) => p.amount > 0) ? moneyText('earnedShared', { kept: r.kept, gross: r.gross }) : moneyText('earned', { kept: r.kept }) }
 }
-const saveRescueNow = (): void => { if (persistent && world) { saveRescue(world.seed, { aboard: rescued, home: homeList, at: rescued.map((id) => rescuedAt.get(id) ?? -1) }); saveScatter(world.seed, scatter) } }
+const saveRescueNow = (): void => { if (persistent && world) { saveRescue(world.seed, { aboard: rescued, home: homeList, at: rescued.map((id) => rescuedAt.get(id) ?? -1), mates: [...mates] }); saveScatter(world.seed, scatter) } }
 /** The stranded travellers, once per tick: a boarding in progress walks on and finishes (saved, toast, a pulse); otherwise the nearest one in reach is offered (HUD hint, touch button) and Interact starts the boarding. At a village's pier with one of its people aboard (Q280) the same Interact brings them home: they walk from the deck to the pier in landSeconds, then count as home (saved, toast), and a new villager moves in. */
 /** Where a traveller put ashore walks to (Q302): the seaward end of the pier of the dock the ship lies at (the pier-end spot of the home pier, moved over to that pier). */
 function landingStand(v: Village): { x: number; y: number; z: number } | undefined {
@@ -1020,7 +1023,7 @@ function landingStand(v: Village): { x: number; y: number; z: number } | undefin
   const site = v.sites.find((k) => Math.hypot(k.quay.x - p.x, k.quay.z - p.z) < 3), [ox, oz] = site?.out ?? v.harbor // (Q338: 0.4 m in from the quay's ship-side edge, toward that dock's own wall)
   return { x: p.x - ox * 0.4, y: st.y, z: p.z - oz * 0.4 }
 }
-/** Q608: who works the vessel: the captain (the fixed crew were removed; the other working spots stay unassigned until people aboard can be assigned, Q403 phase 6). */
+/** Q608: who works the vessel: the captain (the fixed crew were removed; travellers put at the other working spots in the Crew tab (Q636) have no effect on play yet, Q403 phase 6). */
 const aboardCrew = (): readonly CrewMember[] => vesselCls().crew
 /** A traveller's name for the toasts and the quests (src/sim/speakers.ts personName). */
 function travellerName(id: number): string { const st = strandedList[id], n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return n ? `${n.first} ${n.last}` : 'A traveller' }
@@ -2476,7 +2479,7 @@ function openQuests(): void {
   if (!q || questsOpen) return
   questsOpen = true
   for (const id of almanac.unlocked) preloadAlmanacPicture(id) // (review fix: the pictures load before an entry opens, so its text does not wrap full width first and re-wrap a moment later)
-  bookTab = 0; logOpen = undefined; almanacView = undefined
+  bookTab = 0; logOpen = undefined; almanacView = undefined; crewPick = undefined
   Object.assign(bookList, newMenuList(bookSpecNow(q))); Object.assign(bookPointer, newPointer()) // (latched: a Cross still held does nothing until released; the focus on the first quest, else Close)
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg) && almanac.unlocked.includes(almanacNotice.id)) { // Q547: the notice is up: the book opens on its entry (R1, Q and the touch Book button all come here)
     const n = almanacNotice
@@ -2488,12 +2491,14 @@ function openQuests(): void {
   stopRumble()
   uiPlay('select')
 }
-const closeQuests = (): void => { questsOpen = false; holdOff(bookList) }
+const closeQuests = (): void => { questsOpen = false; crewPick = undefined; holdOff(bookList) }
+/** Q636: the Crew tab is choosing who works at this Mate's spot (its picker shows instead of the list). */
+let crewPick: number | undefined
 /** Q591 slice 7: the open tab as a menu (src/sim/menuList.ts): rows chosen as Cross goes down (a click, a finger down), the Inventory's lumber row HELD (Pavel's answer 2: tossing is a costly in-world choice; `BOOK_HOLD_ROWS`). Circle closes the book (an open Almanac entry: back to the list).
  *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen with Close pinned in the last slot (Q627). */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
-  const rows = q ? questMenuRows(q) : [], tab = BOOK_TABS[bookTab], inv = tab === 'inventory', scrolls = tab === 'news' || (tab === 'almanac' && !almanacView)
-  return { id: `book:${tab}${almanacView ? ':entry' : ''}`, rows: rows.map((r) => (inv && BOOK_HOLD_ROWS.has(r.id) ? { ...r, choose: 'hold' as const } : r)), choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
+  const rows = q ? questMenuRows(q) : [], tab = BOOK_TABS[bookTab], inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || (tab === 'almanac' && !almanacView) // (Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
+  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}`, rows: rows.map((r) => (inv && BOOK_HOLD_ROWS.has(r.id) ? { ...r, choose: 'hold' as const } : r)), choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
 }
 /** Focuses row `i` of the open tab (its rows as they are now): the hold restarts; the window moves only as far as needed to keep it on screen (Q627). */
 function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
@@ -2523,7 +2528,7 @@ function almanacViewRows(v: { id: AlmanacId; page: number }): { id: string; labe
   return [...(pg.pages.length > 1 ? [{ id: 'more', label: almanacText('more', { n: pg.page + 1, of: pg.pages.length }), enabled: true }] : []), { id: 'back', label: almanacText('back'), enabled: true }]
 }
 /** The row slots the open tab's panel is laid out in (the Almanac keeps one size for its list and its entries). */
-const bookSlots = (rows: number): number => (BOOK_TABS[bookTab] === 'almanac' ? bookListSlots() : BOOK_TABS[bookTab] === 'news' ? Math.min(rows, bookListSlots()) : rows)
+const bookSlots = (rows: number): number => (BOOK_TABS[bookTab] === 'almanac' ? bookListSlots() : BOOK_TABS[bookTab] === 'news' || BOOK_TABS[bookTab] === 'personnel' ? Math.min(rows, bookListSlots()) : rows)
 /** An Almanac entry opened: no longer new; the first button is selected. */
 function openAlmanacEntry(id: AlmanacId): void {
   almanacView = { id, page: 0 }
@@ -2540,8 +2545,8 @@ function almanacBack(): void {
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
-  const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ name: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [{ name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name })), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
+  return { vessel: playerVessel, mates, ...(crewPick !== undefined ? { crewPick } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name })), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -2556,7 +2561,7 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
 const questsLayout = (rows: number) => { const { t, l } = bookScreen(); return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined, true) }
 /** Q384: open tab `i` (the selection goes to its first enabled row: Close on the information tabs). */
 function openBookTab(q: QuestWorld, i: number): void {
-  bookTab = i; logOpen = undefined; almanacView = undefined; bookList.first = 0
+  bookTab = i; logOpen = undefined; almanacView = undefined; crewPick = undefined; bookList.first = 0
   setBookFocus(firstRowOf(questMenuRows(q)))
   bookList.latch = true // (review fix: a Cross still held from the last tab (a lumber hold) must not choose the new tab's first row; released, the next tick unlatches)
 }
@@ -2602,8 +2607,27 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else if (tab === 'news') chooseLog(logRowsNow().rows[i]!)
   else if (tab === 'almanac') chooseAlmanac(rows[i]!)
   else if (tab === 'inventory' && rows[i]!.id === 'timber') tossTimber() // Q474 / Q591 slice 7: held to the end, one load goes (the row greys out when that was the last load: the menu core moves the focus on)
+  else if (tab === 'personnel' && rows[i]!.id !== 'close') chooseCrew(rows[i]!.id)
   else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
 }
+/** Q636 (Pavel 2026-11-23: choosing an empty spot = pick a traveller aboard, a filled one = free it; instant, like the sail logo: cheap and undone the same way): a Crew row chosen. A Mate's spot: filled = freed (they go back to the travellers' list), empty = the picker (the travellers aboard not working, and Back);
+ *  in the picker a traveller takes the spot, Back (or Circle) returns to the list on that spot's row. No effect on play yet (Pavel: "no gameplay effect yet"). */
+function chooseCrew(id: string): void {
+  if (crewPick !== undefined) {
+    const k = crewPick, who = id.startsWith('pick:') ? Number(id.slice(5)) : -1
+    if (who >= 0 && rescued.includes(who)) { mates = setMate(mates, k, who); saveRescueNow(); uiPlay('select') } else uiPlay('back')
+    crewBack(k)
+    return
+  }
+  if (!id.startsWith('spot:')) return
+  const k = Number(id.slice(5))
+  if ((mates[k] ?? -1) >= 0) { mates = setMate(mates, k, -1); saveRescueNow(); uiPlay('select'); return } // (the row stays where it was: now 'empty')
+  crewPick = k
+  openMenu(bookList, bookSpecNow()) // (the picker's first traveller focused)
+  uiPlay('select')
+}
+/** Q636: from the picker back to the Crew list, focused on spot k's row. */
+function crewBack(k: number): void { crewPick = undefined; openMenu(bookList, bookSpecNow(), `spot:${k}`) }
 /** Q544: a row of the Almanac tab chosen. The list (one scrolled list, Q634): an entry opens (its text, a More button and Back); Close closes the book. An opened entry: More shows the next page of its text (round to the first), Back returns to the list. */
 function chooseAlmanac(r: { id: string; kind?: string; entry?: AlmanacId }): void {
   if (almanacView) {
@@ -2629,7 +2653,7 @@ function stepQuests(act: Actions): void {
   const view = BOOK_TABS[bookTab] === 'almanac' && almanacView ? almanacPageNow(almanacView.id, almanacView.page) : undefined // (Q544: an opened entry: its two buttons are picked by their own rectangles)
   const rects = bookListRects(lay, slots, spec) // (Q627: the scrolling lists' rows and markers; undefined marks = no scrolling)
   const pickAt = (x: number, y: number): number => { if (view) return almanacPagePick(view.rects, x, y); if (rects.marks) return villageListAt(rects, rects.rows.length, x, y); const i = villageMenuPick(lay, x, y, slots); return i < rows.length ? i : -1 }
-  if (act.quests.back) { if (view) almanacBack(); else closeQuests(); uiPlay('back'); return } // (Circle / Esc / Backspace / Q: an open Almanac entry goes back to the list (Q544), else the book closes)
+  if (act.quests.back) { if (view) almanacBack(); else if (crewPick !== undefined) crewBack(crewPick); else closeQuests(); uiPlay('back'); return } // (Circle / Esc / Backspace / Q: an open Almanac entry goes back to the list (Q544), else the book closes)
   if (act.quests.pause) { closeQuests(); if (!pause.paused) togglePause(pause); stopRumble(); return }
   let tabTo = act.quests.tab !== 0 ? stepBookTab(bookTab, act.quests.tab) : -1, overTab = -1
   if (touchWidgets()) { if (touchOut.menuTap) { const tt = bookTabAt(lay.tabs, touchOut.menuTap.x, touchOut.menuTap.y); if (tt >= 0) tabTo = tt } }
@@ -2661,7 +2685,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (!q) return
   const { t, l } = bookScreen(), tab = BOOK_TABS[bookTab]!
   const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: BOOK_TABS.map(bookTabName), sel: bookTab },
-    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', 'choose'], ['east', BOOK_TABS[bookTab] === 'almanac' && almanacView ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter() } }
+    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', 'choose'], ['east', (BOOK_TABS[bookTab] === 'almanac' && almanacView) || (BOOK_TABS[bookTab] === 'personnel' && crewPick !== undefined) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter() } }
   if (tab === 'news') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: eventPageText('title'), lines: eventStatus(eventLog), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return }
   if (tab === 'almanac') {
     const slots = bookListSlots()
@@ -2672,6 +2696,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
     return
   }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
+  if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q636: a scrolled list like the Log)
   const b = bookInfoNow(), hid = questMenuRows(q).find((r) => BOOK_HOLD_ROWS.has(r.id))?.id, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
 }
@@ -3245,6 +3270,7 @@ function showDeep(o: EngineObject3D, on: boolean): void {
 }
 /** Q374: shows the vessel the player sails. The sand ship is the model in `ship` (sails, logo); the dinghy is drawn by the fleet view (updateTraffic) and `ship` stays as the invisible object the camera follows. The sim's hull and the lanterns follow too. */
 function applyVessel(): void {
+  { const m = pruneMates(mates, rescued, mateSpots(playerVessel)); if (m !== mates) { mates = m; saveRescueNow() } } // (Q636: a vessel with fewer working spots (a ship switch, a load whose vessel and rescue saves disagree): the Mates past them stand down)
   sim.dinghy = playerVessel === 'dinghy' || undefined
   sim.sailboat = playerVessel === 'sailboat' || undefined
   sim.tier = playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? playerVessel : undefined
@@ -4231,7 +4257,7 @@ function undoL1Tab(): void {
   l1TabAt = undefined
   if (!t) return
   if (pause.paused && menu.tab !== t.menu) { menu.tab = t.menu; menu.sel = t.sel; menu.armed = undefined }
-  if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logOpen = undefined; almanacView = undefined; bookList.first = 0; setBookFocus(q && t.bookSel >= questMenuRows(q).length ? firstRowOf(questMenuRows(q)) : t.bookSel) }
+  if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logOpen = undefined; almanacView = undefined; crewPick = undefined; bookList.first = 0; setBookFocus(q && t.bookSel >= questMenuRows(q).length ? firstRowOf(questMenuRows(q)) : t.bookSel) }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let musicHoldT = 0, musicHoldFired = false // D-pad right: how long held, and whether the hold already turned the music off

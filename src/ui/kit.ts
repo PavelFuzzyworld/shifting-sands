@@ -224,9 +224,14 @@ export function rowTextFit(rect: Rect, label: string, note: string | undefined, 
   return { size, stack: !!note && measure(label, size) + measure(note, size * 0.72) + size * 0.3 > room }
 }
 /** Q647 (Pavel 2026-11-23: "same text size"): one text size for a list of rows: the smallest one-line fit among them (a row whose note goes under its name keeps its own two sizes), so a long row no longer makes its text smaller than its neighbours'. */
-export function listTextSize(rows: readonly { rect: Rect; label: string; note?: string | undefined; padRight?: number }[], s: number): number | undefined {
+export function listTextSize(rows: readonly { rect: Rect; label: string; note?: string | undefined; padRight?: number }[], s: number, /** Q636: every row's note goes under its name: the size is the smallest STACKED name's fit (rows without a note count with their one-line fit). */ stacked = false): number | undefined {
   let min: number | undefined
-  for (const q of rows) { const f = rowTextFit(q.rect, q.label, q.note, s, q.padRight ?? 0); if (!f.stack) min = min === undefined ? f.size : Math.min(min, f.size) }
+  const take = (z: number): void => { min = min === undefined ? z : Math.min(min, z) }
+  for (const q of rows) {
+    const f = rowTextFit(q.rect, q.label, q.note, s, q.padRight ?? 0)
+    if (stacked && q.note) { const h = q.rect.h, room = q.rect.w - Math.max(40 * s, h * 0.9) - 16 * s - (q.padRight ?? 0), z = Math.min(h * 0.44, 30 * s, h * 0.36); take(Math.max(9 * s, Math.min(z, z * room / Math.max(1, measure(q.label, z)) * 0.98))) }
+    else if (!f.stack) take(f.size)
+  }
   return min
 }
 export function drawRow(rect: Rect, label: string, note: string | undefined, state: RowState, theme: UiTheme, s: number, padRight = 0, /** Q591 slice 4: put the note under the name (a list whose rows do not all fit on one line stacks every row, so they match); default: only when this row needs it. */ stack?: boolean, /** Q647: the one-line text size shared by a whole list (`listTextSize`), used when it is smaller than this row's own fit; default: the row's own fit. */ size0?: number): void {
@@ -242,7 +247,7 @@ export function drawRow(rect: Rect, label: string, note: string | undefined, sta
   const ol = light ? Math.max(2, 2.5 * s) : 0
   if (note && (stack ?? f.stack)) { // (the note under the name, each fitted to the row on its own)
     const fit = (t: string, z: number) => Math.max(9 * s, Math.min(z, z * room / Math.max(1, measure(t, z)) * 0.98))
-    const ls = fit(label, Math.min(h * 0.44, 30 * s, h * 0.36)), ns = fit(note, ls * 0.78), lh = ls + ns * 1.05
+    const ls = Math.min(fit(label, Math.min(h * 0.44, 30 * s, h * 0.36)), size0 ?? Infinity), ns = fit(note, ls * 0.78), lh = ls + ns * 1.05 // (Q647: a list's shared size caps the stacked name too)
     drawUiText(label, r.x + padL, cy - lh / 2 + ls / 2, ls, ink, 'left', ol, theme.outline)
     drawUiText(note, r.x + padL, cy + lh / 2 - ns / 2, ns, ink, 'left', ol, theme.outline)
     return

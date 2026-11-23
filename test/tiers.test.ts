@@ -199,12 +199,12 @@ describe('review fixes (Q497 1T)', () => {
     const ids = strandedSites(1).slice(0, 2).map((x) => x.id)
     expect(joinedCrew(1, ids, undefined, 4).map((m) => m.index)).toEqual([4, 5]); expect(joinedCrew(1, ids).map((m) => m.index)).toEqual([3, 4])
   })
-  it('Q608: the Crew tab lists the captain (you) and the unassigned working spots (1 on the small ship, 3 on the large); the sailboat has 1, the dinghy none', () => {
+  it('Q608 / Q636: the Crew tab lists the captain (you) and one Mate row per working spot (1 on the small ship, 3 on the large); the sailboat has 1, the dinghy none', () => {
     const b = (vessel: BookInfo['vessel']): BookInfo => ({ vessel, timber: 0, holdCap: 10, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 17 })
     const rows = (v: BookInfo['vessel']) => bookInfoRows('personnel', b(v)).filter((r) => r.id !== 'close')
-    expect(rows('shipSmall').map((r) => [r.id, r.label, r.note])).toEqual([['crew:0', 'Captain', 'you'], ['work', 'Working spots', '1 unassigned']])
-    expect(rows('shipLarge').map((r) => r.note)).toEqual(['you', '3 unassigned'])
-    expect(rows('sailboat').map((r) => r.note)).toEqual(['you', '1 unassigned'])
+    expect(rows('shipSmall').map((r) => [r.id, r.label, r.note])).toEqual([['crew:0', 'Captain', 'you'], ['spot:0', 'Mate', 'empty']])
+    expect(rows('shipLarge').map((r) => r.note)).toEqual(['you', 'empty', 'empty', 'empty'])
+    expect(rows('sailboat').map((r) => r.note)).toEqual(['you', 'empty'])
     expect(rows('dinghy').map((r) => r.label)).toEqual(['Rower'])
   })
 })

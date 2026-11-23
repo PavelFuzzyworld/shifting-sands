@@ -2,7 +2,7 @@
 // and maybe news. information that the player has available to them on the ship."): the Quests menu as tabs: Quests (src/sim/quests.ts), Log (the event log, src/sim/eventLog.ts), Almanac (Q544, src/sim/almanac.ts),
 // Inventory, Personnel, Purse and Ship (this file: display-only rows). Pure: no engine, no DOM; src/main.ts gathers `BookInfo`, src/ui/villageMenu.ts draws the strip, the rows are the hub menu's.
 // Only what exists is listed (Pavel: "go ahead with the tab framework with what exists, maybe disable/skip the missing parts for now"): the hull's health (Q376 slice 2) is a row of the Ship tab.
-import { BOOK_TAB_NAMES, CAPTAIN_ROLE, DINGHY_ROLE, bookText, type BookTab } from '../content/book.ts'
+import { BOOK_TAB_NAMES, CAPTAIN_ROLE, DINGHY_ROLE, MATE_ROLE, bookText, type BookTab } from '../content/book.ts'
 import { COLOUR_NAMES, ICON_NAMES } from '../content/logo.ts'
 import { questText } from '../content/quests.ts'
 import { moneyText } from '../content/money.ts'
@@ -17,7 +17,7 @@ export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'inve
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
 export const stepBookTab = (i: number, dir: number): number => stepTab(i, dir, BOOK_TABS.length) // (Q591 slice 7: the shared tab step)
-/** Tabs whose rows are display-only (Close is the one row to choose). */
+/** The information tabs (not lists of quests / log / entries): mostly display-only rows; the Inventory's lumber row (Q474) and the Crew tab's Mate spots (Q636) can be chosen. */
 export const isInfoTab = (tab: BookTab): boolean => tab === 'inventory' || tab === 'personnel' || tab === 'purse' || tab === 'ship'
 
 /** What the information tabs show, gathered by src/main.ts. */
@@ -26,8 +26,12 @@ export interface BookInfo {
   timber: number
   /** Q474 / Q608: the hold's size in units (src/sim/hold.ts): the Inventory tab's status line reads 'Seats: s of seats · Hold: used of cap'. */
   holdCap: number
-  /** The rescued travellers aboard, in the order they came. */
-  travellers: readonly { name: string; village: string }[]
+  /** The rescued travellers aboard, in the order they came (`id` = their stranded-site id, Q636: what a working spot holds). */
+  travellers: readonly { id?: number; name: string; village: string }[]
+  /** Q636: the working spots after the captain's, in order: the traveller id working there, or -1 (empty). Shorter than the spots = the rest empty. */
+  mates?: readonly number[]
+  /** Q636: the Crew tab is choosing who works at spot k (its picker shows instead of the list). */
+  crewPick?: number
   /** The sail logo: icon and colour ids (src/sim/logos.ts). */
   logo: { icon: string; colour: string }
   /** The vessel's top speed (m/s). */
@@ -43,13 +47,36 @@ export interface BookInfo {
 
 /** Q608: the vessel's seats for people (the dinghy has none; the sailboat 4 ... the large ship 10: src/sim/vessel.ts). Lost travellers past them ride in the hold. */
 export const travellerRoom = (vessel: Vessel): number => seatsOf(vessel)
-/** Q608: the working spots taken: the captain's (the only one until people aboard can be assigned, Q403 phase 6). */
-export const workTaken = (_vessel: Vessel): number => 1
+/** Q636: the working spots after the captain's (the Mates' spots): the vessel's `work` less the captain's (the sailboat and the small ship 1, the sand ship 2, the large ship 3, the dinghy none). */
+export const mateSpots = (vessel: Vessel): number => Math.max(0, vesselClass(vessel).work - 1)
+/** Q636: the traveller at spot k, or -1 (empty; also past the list's end). */
+export const mateAt = (mates: readonly number[] | undefined, k: number): number => mates?.[k] ?? -1
+/** Q608 / Q636: the working spots taken: the captain's and every filled Mate's spot the vessel has. */
+export const workTaken = (vessel: Vessel, mates?: readonly number[]): number => 1 + Array.from({ length: mateSpots(vessel) }, (_, k) => mateAt(mates, k)).filter((id) => id >= 0).length
+/** Q636: the travellers aboard who could take a spot: everyone aboard not already working (in the order they came). */
+export const freeTravellers = <T extends { id?: number }>(travellers: readonly T[], mates: readonly number[] | undefined, vessel: Vessel): T[] => {
+  const busy = new Set(Array.from({ length: mateSpots(vessel) }, (_, k) => mateAt(mates, k)).filter((id) => id >= 0))
+  return travellers.filter((t) => t.id !== undefined && !busy.has(t.id))
+}
+/** Q636 (Pavel 2026-11-23: choose an empty spot = pick a traveller aboard, a filled one = free it): the spots with traveller `id` at spot k (-1 frees it); the id leaves any other spot it held. Trailing empties are trimmed. */
+export function setMate(mates: readonly number[] | undefined, k: number, id: number): number[] {
+  const out = [...(mates ?? [])].map((x) => (id >= 0 && x === id ? -1 : x))
+  while (out.length <= k) out.push(-1)
+  out[k] = id
+  while (out.length && out[out.length - 1]! < 0) out.pop()
+  return out
+}
+/** Q636 (Pavel: a traveller leaving frees their spot): the spots with only travellers still `aboard`, cut to the vessel's `spots` (a smaller vessel drops the spots it lacks); the SAME array back when nothing changed. */
+export function pruneMates(mates: readonly number[], aboard: readonly number[], spots: number): readonly number[] {
+  const on = new Set(aboard), out = mates.slice(0, spots).map((id) => (id >= 0 && on.has(id) ? id : -1))
+  while (out.length && out[out.length - 1]! < 0) out.pop()
+  return out.length === mates.length && out.every((x, i) => x === mates[i]) ? mates : out
+}
 
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
 const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabled: true })
 
-/** The rows of an information tab (display-only, greyed; then Close). `max` = the most rows the screen has room for besides Close (Personnel lists as many people as fit, then 'and n more'). */
+/** The rows of an information tab (display-only, greyed; then Close). `max` = the most rows the screen has room for besides Close (the Crew tab ignores it: it scrolls, Q636). */
 export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo, max = 6): MenuRow[] {
   if (tab === 'inventory') {
     return [
@@ -60,15 +87,18 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     ]
   }
   if (tab === 'personnel') {
-    // Q608: the captain (you), the working spots nobody is assigned to (one row), then everyone else aboard: they are all travellers (those past the seats ride in the hold).
-    const free = vesselClass(b.vessel).work - workTaken(b.vessel), seats = seatsOf(b.vessel)
-    const crew = [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, bookText('you')), ...(free > 0 ? [info('work', bookText('work'), bookText('workUnassigned', { n: free }))] : [])]
-    const folk = b.travellers.map((t, i) => info(`traveller:${i}`, t.name, bookText(i >= seats ? 'fromInHold' : 'from', { village: t.village })))
+    // Q636 (Pavel 2026-11-22: "list the working spots and allow them to be filled with travelers"): the captain (you), one Mate row per working spot (filled: the traveller, chosen = freed; empty: chosen = pick a traveller aboard,
+    // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list with Close pinned (src/main.ts), so `max` does not cut it.
+    if (b.crewPick !== undefined) { // the picker: who works at this spot
+      const seats = seatsOf(b.vessel), order = new Map(b.travellers.map((t, i) => [t.id, i]))
+      return [...freeTravellers(b.travellers, b.mates, b.vessel).map((t) => info(`pick:${t.id}`, t.name, bookText((order.get(t.id) ?? 0) >= seats ? 'fromInHold' : 'from', { village: t.village }), true)), { id: 'back', label: bookText('pickBack'), enabled: true }] // (no `back: true`: chooseCrew handles it as a row, as the Almanac entry's Back)
+    }
+    const seats = seatsOf(b.vessel), nameOf = new Map(b.travellers.map((t) => [t.id, t.name])), canFill = freeTravellers(b.travellers, b.mates, b.vessel).length > 0
+    const spots = Array.from({ length: mateSpots(b.vessel) }, (_, k) => { const id = mateAt(b.mates, k), name = id >= 0 ? nameOf.get(id) : undefined; return info(`spot:${k}`, MATE_ROLE, name ?? bookText('spotEmpty'), name !== undefined || canFill) })
+    const working = new Set(Array.from({ length: mateSpots(b.vessel) }, (_, k) => mateAt(b.mates, k)))
+    const folk = b.travellers.flatMap((t, i) => (t.id !== undefined && working.has(t.id) ? [] : [info(`traveller:${i}`, t.name, bookText(i >= seats ? 'fromInHold' : 'from', { village: t.village }))]))
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
-    let rows = [...crew, ...folk, ...apart]
-    if (rows.length > max) rows = rows.filter((r) => r.id !== 'work') // (Q608: short of room, the working spots row goes first, so 'and n more' counts people only)
-    if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMore', { n: rows.length - keep }))] }
-    return [...rows, closeRow()]
+    return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, bookText('you')), ...spots, ...folk, ...apart, closeRow()]
   }
   if (tab === 'purse') { // Q405: the coins, then what came in lately (newest first; as many lines as fit, then 'and n more')
     const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
@@ -81,7 +111,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     info('vessel', bookText('vessel'), bookText(b.vessel === 'ship' ? 'vesselShip' : b.vessel === 'shipSmall' ? 'vesselShipSmall' : b.vessel === 'shipLarge' ? 'vesselShipLarge' : b.vessel === 'sailboat' ? 'vesselSailboat' : 'vesselDinghy')),
     info('logo', bookText('logo'), bookText('logoNote', { emblem: ICON_NAMES[b.logo.icon] ?? b.logo.icon, colour: COLOUR_NAMES[b.logo.colour] ?? b.logo.colour })),
     info('speed', bookText('speed'), bookText('speedNote', { speed: Math.round(b.topSpeed) })),
-    info('work', bookText('work'), bookText('workNote', { n: workTaken(b.vessel), cap: vesselClass(b.vessel).work })), // Q608: the captain's spot, of all of them (the others unassigned)
+    info('work', bookText('work'), bookText('workNote', { n: workTaken(b.vessel, b.mates), cap: vesselClass(b.vessel).work })), // Q608 / Q636: the spots taken (the captain's and the Mates'), of all of them
     info('room', bookText('room'), bookText(travellerRoom(b.vessel) ? 'roomNote' : 'roomNoSeats', { n: travellerRoom(b.vessel), cap: b.holdCap })),
     ...(isShipTier(b.vessel) && b.hull ? [info('hull', bookText('hull'), battleText('hullNote', { n: b.hull.now, max: b.hull.max }))] : []),
   ]
@@ -94,7 +124,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
 export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo): string[] {
   if (tab === 'inventory') { const c = { travellers: b.travellers.length, timber: b.timber }, used = holdUsed(c, b.vessel), seats = seatsOf(b.vessel); return [bookText(used > b.holdCap ? 'inventoryOver' : 'inventoryStatus', { s: Math.min(seats, c.travellers), seats, n: used, cap: b.holdCap })] } // (an overfull hold, e.g. a sand-ship save moved to the sailboat: nothing new fits until something goes)
   if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
-  if (tab === 'personnel') return [bookText('personnelStatus', { n: 1 + b.travellers.length })] // (Q608: the captain and the travellers)
+  if (tab === 'personnel') return [b.crewPick !== undefined ? bookText('pickStatus') : bookText('crewStatus', { n: workTaken(b.vessel, b.mates), cap: vesselClass(b.vessel).work })] // (Q636: "remove 'who is aboard' text": the spots taken of all; the picker asks who works there)
   return [bookText(b.vessel === 'ship' ? 'shipStatusShip' : b.vessel === 'shipSmall' ? 'shipStatusShipSmall' : b.vessel === 'shipLarge' ? 'shipStatusShipLarge' : b.vessel === 'sailboat' ? 'shipStatusSailboat' : 'shipStatusDinghy')]
 }
 

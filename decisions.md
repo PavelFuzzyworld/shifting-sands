@@ -1748,8 +1748,18 @@ Pavel's answers (binding), after the planner's questions:
 5. The Log's status line is just "Newest first" (was "Newest first: page n of m").
 6. An opened Almanac entry keeps its More pages (at most 3, the picture beside the text).
 7. Opening a fight near the bottom of the Log scrolls so its lines show, keeping the fight's own row on screen.
-8. Quests, Crew and Purse stay capped with "and n more" for now.
+8. Quests, Crew and Purse stay capped with "and n more" for now. (Crew: superseded by Q636, it scrolls now.)
 Built as the plan said (Claude): the Log and the Almanac list use `limit` = the old page size + 3 slots so the panel and the 43 px row tests keep their sizes; two-column touch lists scroll column by column (accepted); the Log's rows are built once per change (up to 300 rows).
+
+## Q636: the Crew tab's working spots (Pavel, 2026-11-22 / 23)
+Pavel's answers: travellers only (not hires), no gameplay effect yet; the spots are the Captain (you) + "Mate" rows by the tier's `work` (sailboat 2, small ship 2, sand ship 3, large ship 4, each including the captain's); choosing an empty spot = pick a traveller aboard, a filled one = free it; a traveller leaving frees their spot; "remove 'who is aboard' text".
+Built (Claude):
+- State: `mates` in src/main.ts (the traveller id at each Mate spot, -1 empty), saved in the rescue record (`RescueState.mates`, src/sim/stranded.ts; written only when a spot is filled; read tolerantly: only ids aboard, each once). `pruneMates` (src/sim/book.ts) runs in `applyRescue` (everyone who leaves the boat goes through it: stepping off, home, scattered, riders) and in `applyVessel` (a ship switch, or a load whose vessel and rescue saves disagree: a ship with fewer spots stands the extra Mates down; a loss empties the boat anyway).
+- Rows (`bookInfoRows('personnel')`): Captain, `spot:k` Mate rows (filled: the name, choosable; empty: 'empty', choosable only while a traveller aboard is free), the travellers not working, those apart, Close. The picker (`BookInfo.crewPick`): `pick:<id>` per free traveller, then Back; status "Who works this spot?". Both choices are instant (press), like the sail logo: cheap and undone the same way (memory: hold vs instant).
+- The Crew tab is now ONE scrolled list with Close pinned (Q627), like the Log; "and n more aboard" is gone. This changes Q627 answer 8 ("Quests, Crew and Purse stay capped for now") for Crew only: a large ship's Captain + 3 Mates did not fit the 2 rows a small phone gives a capped tab.
+- The hub menu's row list now puts every row's note under its name when one row needs it (as the hold lists have since Q591 slice 4): the picker on a 667 px phone mixed one- and two-line rows. Then the stacked names share one size too (`listTextSize(..., stacked)`, the cap `size0` also in drawRow's stacked branch), so Q647 holds (review fix).
+- Not done (later): Mates standing at the ship's `hireSpots` on deck, counting in fights, taking a cut (Q403 phase 6).
+- Tests: test/book.test.ts (Q636 block), test/tiers.test.ts, test/stranded.test.ts (the save). Shots: `node tools/screenshots.mjs book-crew` (list, picker, filled, Close; desktop and 667x375).
 
 ## Q647: one text size across a menu list (Pavel, 2026-11-23: "same text size")
 - Each row used to shrink its own text to fit (`rowTextFit`), so a scrolled Log page mixed large and small rows. Now the hub menu's press-row list (the Logbook's tabs and every other menu drawn by `drawHubMenu`'s row branch) takes ONE size: `listTextSize` (src/ui/kit.ts) = the smallest one-line fit among the rows on screen, passed to `drawRow` as `size0` (used only when smaller than the row's own fit). A row whose note must go under its name keeps its own stacked sizes. The size follows the rows on screen, so it can change as a list scrolls.

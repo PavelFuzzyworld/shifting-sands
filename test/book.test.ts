@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { eventRows, type LogEvent } from '../src/sim/eventLog.ts'
 import { almanacRows, ALMANAC_ORDER } from '../src/sim/almanac.ts'
 import { focusRow, menuProblems, menuView, newMenu, openMenu, scrollMarks, stepMenu, type MenuSpec } from '../src/sim/menuList.ts'
-import { BOOK_HOLD_ROWS, BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
+import { BOOK_HOLD_ROWS, BOOK_TABS, freeTravellers, mateSpots, pruneMates, setMate, workTaken, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
 import { menuRowRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { menuSafe, touchLayout } from '../src/input/touch.ts'
@@ -22,10 +22,11 @@ describe('tab model', () => {
     expect(stepBookTab(0, -1)).toBe(6)
     expect(stepBookTab(2, -1)).toBe(1)
   })
-  it('the selection after a switch is the first enabled row (Close on an information tab)', () => {
+  it('the selection after a switch is the first enabled row (Close on an information tab with nothing to choose; Q636: the first Mate spot when someone aboard could take it)', () => {
     for (const tab of ['personnel', 'purse', 'ship'] as const) { const rows = bookInfoRows(tab, info()); expect(rows[firstRowOf(rows)]!.id, tab).toBe('close') }
     const inv = bookInfoRows('inventory', info()); expect(inv[firstRowOf(inv)]!.id).toBe('timber') // (Q474: timber aboard can be tossed)
     const none = bookInfoRows('inventory', info({ timber: 0 })); expect(none[firstRowOf(none)]!.id).toBe('close')
+    const crew = bookInfoRows('personnel', info({ travellers: [{ id: 2, name: 'Ada', village: 'V' }] })); expect(crew[firstRowOf(crew)]!.id).toBe('spot:0')
   })
 })
 
@@ -56,19 +57,19 @@ describe('information tabs', () => {
     const crew2 = bookInfoRows('personnel', after, 12)
     expect(crew2.find((r) => r.label === 'P4')!.note).toBe('from X'); expect(crew2.find((r) => r.label === 'P5')!.note).toBe('from X, in the hold')
   })
-  it('Personnel (Q608): the captain, the unassigned working spots, the rower of the dinghy, then each traveller with their home village', () => {
-    const ship = bookInfoRows('personnel', info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] }), 9)
-    expect(ship.map((r) => r.label)).toEqual(['Captain', 'Working spots', 'Ada Moss', 'Close'])
-    expect(ship.map((r) => r.note)).toEqual(['you', '2 unassigned', 'from Saltwick', undefined])
+  it('Personnel (Q636): the captain, one Mate row per working spot, the rower of the dinghy, then each traveller not working with their home village', () => {
+    const ship = bookInfoRows('personnel', info({ travellers: [{ id: 4, name: 'Ada Moss', village: 'Saltwick' }] }), 9)
+    expect(ship.map((r) => r.label)).toEqual(['Captain', 'Mate', 'Mate', 'Ada Moss', 'Close'])
+    expect(ship.map((r) => r.note)).toEqual(['you', 'empty', 'empty', 'from Saltwick', undefined])
+    expect(ship.map((r) => r.enabled)).toEqual([false, true, true, false, true]) // (an empty spot is choosable while someone aboard is free)
     expect(bookInfoRows('personnel', info({ vessel: 'dinghy' })).map((r) => r.label)).toEqual(['Rower', 'Close'])
   })
-  it('Personnel: when the people do not fit, the last row says how many more are aboard (the total is still counted)', () => {
-    const folk = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, village: 'V' }))
+  it('Personnel (Q636): the list is not cut ("and n more" is gone: the tab scrolls); the status line counts the working spots taken, not who is aboard', () => {
+    const folk = Array.from({ length: 6 }, (_, i) => ({ id: i, name: `P${i}`, village: 'V' }))
     const rows = bookInfoRows('personnel', info({ travellers: folk }), 4)
-    expect(rows.length).toBe(5) // the captain, 2 travellers, 'and n more', Close (Q608: short of room, the working spots row is left out: 'and n more' counts people only)
-    expect(rows[3]!.label).toBe('and 4 more aboard')
-    expect(bookInfoRows('personnel', info({ travellers: folk.slice(0, 2) }), 3).map((r) => r.label)).toEqual(['Captain', 'P0', 'P1', 'Close'])
-    expect(bookInfoStatus('personnel', info({ travellers: folk }))[0]).toMatch(/7/) // the captain + 6
+    expect(rows.map((r) => r.label)).toEqual(['Captain', 'Mate', 'Mate', 'P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'Close'])
+    expect(bookInfoStatus('personnel', info({ travellers: folk }))).toEqual(['Working spots: 1 of 3'])
+    expect(bookInfoStatus('personnel', info({ travellers: folk, mates: [2] }))).toEqual(['Working spots: 2 of 3'])
   })
   it('Ship (Q608): the vessel, the logo names, top speed, working spots taken of all, the room (seats and hold), the hull (Q376 slice 2: it was a soon row)', () => {
     const rows = bookInfoRows('ship', info({ hull: { now: 12, max: 12 } }))
@@ -76,7 +77,7 @@ describe('information tabs', () => {
     expect(rows[0]!.note).toBe('Sand ship')
     expect(rows[1]!.note).toBe('Crown, Crimson')
     expect(rows[2]!.note).toBe('28 m/s')
-    expect(rows[3]!.note).toBe('1 of 3') // Working spots: the captain's of 3 (Q608: the others unassigned)
+    expect(rows[3]!.note).toBe('1 of 3') // Working spots: the captain's of 3 (Q608 / Q636: no Mates in this fixture)
     expect(rows[4]!.note).toBe('8 seats · hold 12') // Room
     expect(rows[5]!.note).toBe('12 of 12')
     const dinghy = bookInfoRows('ship', info({ vessel: 'dinghy', topSpeed: 9, holdCap: 0 }))
@@ -130,7 +131,7 @@ describe('layout at the four sizes', () => {
         expect(lay.rowH).toBeGreaterThanOrEqual(43)
         stripY ??= lay.tabs!.y
         expect(lay.tabs!.y, `${w}x${h}`).toBe(stripY)
-        const rows = bookInfoRows('personnel', info({ travellers: Array.from({ length: 8 }, (_, i) => ({ name: `P${i}`, village: 'V' })) }), cap)
+        const rows = bookInfoRows('inventory', info(), cap) // (Q636: the Crew tab scrolls like the Log, its slots are the 3-extra case)
         expect(rows.length).toBeLessThanOrEqual(cap + 1)
         expect(bookInfoRows('ship', info({ vessel: 'shipLarge', hull: { now: 18, max: 18 } }), cap).length, `${w}x${h} ship`).toBeLessThanOrEqual(cap + 1) // (Q608: the Ship tab honours the cap too)
         const rects = menuRowRects(lay, rows.length)
@@ -164,11 +165,56 @@ describe('Personnel: a rider (Q550)', () => {
 
 describe('Personnel after a lost fight (Q395)', () => {
   it('scattered travellers are listed after the others and are not counted aboard', () => {
-    const b = info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }], apart: [{ name: 'Bo Lee' }, { name: 'Cy Fox', village: 'Dune' }] })
+    const b = info({ travellers: [{ id: 1, name: 'Ada Moss', village: 'Saltwick' }], apart: [{ name: 'Bo Lee' }, { name: 'Cy Fox', village: 'Dune' }] })
     const rows = bookInfoRows('personnel', b, 9)
-    expect(rows.map((r) => r.label)).toEqual(['Captain', 'Working spots', 'Ada Moss', 'Bo Lee', 'Cy Fox', 'Close'])
-    expect(rows.map((r) => r.note)).toEqual(['you', '2 unassigned', 'from Saltwick', 'missing in the desert', 'waiting at Dune', undefined])
-    expect(bookInfoStatus('personnel', b)[0]).toMatch(/2/) // the captain + 1 traveller aboard
+    expect(rows.map((r) => r.label)).toEqual(['Captain', 'Mate', 'Mate', 'Ada Moss', 'Bo Lee', 'Cy Fox', 'Close'])
+    expect(rows.map((r) => r.note)).toEqual(['you', 'empty', 'empty', 'from Saltwick', 'missing in the desert', 'waiting at Dune', undefined])
+  })
+})
+
+describe('Q636: the Crew tab\'s working spots', () => {
+  const folk = [{ id: 7, name: 'Ada Moss', village: 'Saltwick' }, { id: 3, name: 'Bo Lee', village: 'Dune' }, { id: 9, name: 'Cy Fox', village: 'Ember' }]
+  it('Mate spots by tier: the vessel\'s work less the captain\'s (sailboat 1, small ship 1, sand ship 2, large ship 3, dinghy 0)', () => {
+    expect((['sailboat', 'shipSmall', 'ship', 'shipLarge', 'dinghy'] as const).map(mateSpots)).toEqual([1, 1, 2, 3, 0])
+  })
+  it('a filled spot names its traveller (choosable: choosing frees it), who leaves the travellers\' list; the Ship tab counts the spots taken', () => {
+    const b = info({ travellers: folk, mates: [3] }), rows = bookInfoRows('personnel', b)
+    expect(rows.map((r) => [r.id, r.label, r.note, r.enabled])).toEqual([['crew:0', 'Captain', 'you', false], ['spot:0', 'Mate', 'Bo Lee', true], ['spot:1', 'Mate', 'empty', true], ['traveller:0', 'Ada Moss', 'from Saltwick', false], ['traveller:2', 'Cy Fox', 'from Ember', false], ['close', 'Close', undefined, true]])
+    expect(bookInfoRows('ship', b).find((r) => r.id === 'work')!.note).toBe('2 of 3')
+    expect(workTaken('ship', [3, 9])).toBe(3); expect(workTaken('sailboat', [3, 9])).toBe(2) // (spots past the vessel's are not counted)
+  })
+  it('an empty spot is greyed when nobody aboard is free (no travellers, or all working)', () => {
+    expect(bookInfoRows('personnel', info({ travellers: [] })).filter((r) => r.id.startsWith('spot:')).map((r) => r.enabled)).toEqual([false, false])
+    const one = info({ vessel: 'sailboat', travellers: folk.slice(0, 1), mates: [7] })
+    expect(bookInfoRows('personnel', one).find((r) => r.id === 'spot:0')).toMatchObject({ note: 'Ada Moss', enabled: true })
+    expect(bookInfoRows('personnel', { ...info({ travellers: folk.slice(0, 1), mates: [7] }) }).find((r) => r.id === 'spot:1')!.enabled).toBe(false)
+  })
+  it('the picker lists the travellers aboard who are not working, then Back; its status asks who works there', () => {
+    const b = info({ travellers: folk, mates: [3], crewPick: 1 })
+    expect(bookInfoRows('personnel', b).map((r) => [r.id, r.label, r.enabled])).toEqual([['pick:7', 'Ada Moss', true], ['pick:9', 'Cy Fox', true], ['back', 'Back', true]])
+    expect(bookInfoStatus('personnel', b)).toEqual(['Who works this spot?'])
+    expect(freeTravellers(folk, [3], 'ship').map((t) => t.id)).toEqual([7, 9])
+  })
+  it('setMate fills and frees a spot, moves a traveller from another spot, trims trailing empties', () => {
+    expect(setMate([], 1, 7)).toEqual([-1, 7])
+    expect(setMate([-1, 7], 0, 7)).toEqual([7]) // (one traveller, one spot)
+    expect(setMate([7, 3], 0, -1)).toEqual([-1, 3])
+    expect(setMate([7, 3], 1, -1)).toEqual([7])
+  })
+  it('pruneMates: a traveller no longer aboard leaves their spot; a smaller vessel drops its extra spots; unchanged = the same array', () => {
+    const m = [7, 3, 9]
+    expect(pruneMates(m, [7, 3, 9], 3)).toBe(m)
+    expect(pruneMates(m, [7, 9], 3)).toEqual([7, -1, 9])
+    expect(pruneMates(m, [7, 3, 9], 1)).toEqual([7])
+    expect(pruneMates([3], [], 3)).toEqual([])
+  })
+  it('main.ts: choosing a spot goes through chooseCrew, Circle in the picker goes back to the list, the spots are saved with the rescues and pruned in applyRescue and applyVessel', () => {
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/tab === 'personnel' && rows\[i\]!\.id !== 'close'\) chooseCrew/)
+    expect(src).toMatch(/else if \(crewPick !== undefined\) crewBack\(crewPick\)/)
+    expect(src).toMatch(/mates: \[\.\.\.mates\]/)
+    expect(src).toMatch(/mates = pruneMates\(fromSelf \? mates : r\.mates \?\? \[\], rescued/)
+    expect(src).toMatch(/pruneMates\(mates, rescued, mateSpots\(playerVessel\)\)/)
   })
 })
 

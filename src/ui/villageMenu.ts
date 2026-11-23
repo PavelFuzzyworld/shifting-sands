@@ -17,7 +17,7 @@ import { bookTabRects } from '../sim/book.ts'
 import { ringOf } from '../sim/holdList.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
 import { crossGlyph, drawHoldList, drawRowRing, drawScrollMarks, type HoldListView } from './holdList.ts'
-import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, listTextSize, measure, THEMES } from './kit.ts'
+import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, listTextSize, measure, rowTextFit, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
 export interface HubMenuView {
@@ -137,17 +137,19 @@ export function drawHubMenu(v: HubMenuView): void {
   } else {
     const slots = menuRowRects(lay, nslots, v.scroll ? scrollGutterW(lay, v.touch, s0) : 0).slice(0, v.rows.length), inner = (slot: Rect): Rect => ({ x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap })
     const padOf = (i: number, rect: Rect) => { const r = v.rows[i]!; return v.held?.id === r.id && r.enabled ? ringOf(rect, s, v.touch).w + 14 * s : 0 }
-    const one = listTextSize(slots.map((slot, i) => { const rect = inner(slot), r = v.rows[i]!; return { rect, label: r.label, note: r.note, padRight: padOf(i, rect) } }), s) // (Q647: every row of the list at one text size)
+    const fits = slots.map((slot, i) => { const rect = inner(slot), r = v.rows[i]!; return { rect, label: r.label, note: r.note, padRight: padOf(i, rect) } })
+    const stack = fits.some((q) => rowTextFit(q.rect, q.label, q.note, s, q.padRight).stack) || undefined // (Q636: one row's note under its name: every row's, as the hold lists do (Q591 slice 4), so the list reads evenly)
+    const one = listTextSize(fits, s, !!stack) // (Q647: every row of the list at one text size, stacked or not)
     slots.forEach((slot, i) => {
     const r = v.rows[i]!, rect = inner(slot)
     if (v.held?.id === r.id && r.enabled) { // (Q591 slice 7: a held row in a press menu: the hold list's ring at its right end, the note left of it)
       const q = ringOf(rect, s, v.touch), focus = i === v.sel
-      drawRow(rect, r.label, r.note, focus ? 'focus' : 'normal', theme, s, q.w + 14 * s, undefined, one)
+      drawRow(rect, r.label, r.note, focus ? 'focus' : 'normal', theme, s, q.w + 14 * s, stack, one)
       if (v.touch) { if (focus && v.held.progress > 0) drawRowRing(q, true, v.held.progress, undefined, s, 1) }
       else if (focus) drawRowRing(q, true, v.held.progress, crossGlyph(v.family), s, 1)
       return
     }
-    drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s, 0, undefined, one)
+    drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s, 0, stack, one)
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
     })
   }

@@ -7,8 +7,8 @@ export type BookTab = 'quests' | 'news' | 'almanac' | 'inventory' | 'personnel' 
 export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'Log', almanac: 'Almanac', inventory: 'Inventory', personnel: 'Crew', purse: 'Purse', ship: 'Ship' }
 
 export type BookTextId =
-  | 'inventoryStatus' | 'coins' | 'timber' | 'each' | 'fromInHold' | 'workUnassigned' | 'eachToss' | 'inventoryOver'
-  | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
+  | 'inventoryStatus' | 'coins' | 'timber' | 'each' | 'fromInHold' | 'spotEmpty' | 'pickBack' | 'pickStatus' | 'crewStatus' | 'eachToss' | 'inventoryOver'
+  | 'personnelNone' | 'from' | 'andMoreLines' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
   | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNoSeats' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
@@ -18,12 +18,13 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   timber: 'Lumber x{n}',
   each: '{size} each',
   fromInHold: 'from {village}, in the hold', // Q608: the Crew tab: a traveller past the seats
-  workUnassigned: '{n} unassigned', // Q608: the Crew tab's working spots row: the spots besides the captain's that nobody is assigned to
+  spotEmpty: 'empty', // Q636: a Mate's working spot nobody holds
+  pickBack: 'Back',
+  pickStatus: 'Who works this spot?', // Q636: the Crew tab's picker (the travellers aboard who are not working)
+  crewStatus: 'Working spots: {n} of {cap}', // Q636 (was 'Who is aboard: {n}', Pavel: "remove 'who is aboard' text")
   eachToss: '{size} each · hold to toss one', // Q591 slice 7: the lumber row's note while there is lumber: holding Cross on it tosses one load
-  personnelStatus: 'Who is aboard: {n}',
   personnelNone: 'Nobody else yet',
   from: 'from {village}',
-  andMore: 'and {n} more aboard',
   andMoreLines: 'and {n} older',
   andMoreRows: 'and {n} more', // (Q608: the Ship tab on a very small screen)
   you: 'you',
@@ -59,3 +60,5 @@ export const bookText = (id: BookTextId, v: { n?: number; cap?: number; s?: numb
 export const DINGHY_ROLE = 'Rower'
 /** The captain: you (Q403; on every vessel but the dinghy since Q608). */
 export const CAPTAIN_ROLE = 'Captain'
+/** Q636: a working spot after the captain's (Pavel: "for t1/t2, that will be something like 'mate' ... for now, let's keep them all the same"). */
+export const MATE_ROLE = 'Mate'
