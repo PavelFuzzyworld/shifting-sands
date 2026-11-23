@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { focusOnOpen, rowsProblems } from '../src/sim/holdList.ts'
+import { menuProblems } from '../src/sim/menuList.ts'
 import { shipOffers, TIER_ORDER } from '../src/sim/shipSwitch.ts'
 import { stepOffMessageTalk, homeMessageTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
-import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, type Screen } from '../src/sim/visit.ts'
+import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitSpec, type Screen } from '../src/sim/visit.ts'
 import { VISIT_ROWS_MAX, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
@@ -70,6 +71,13 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   })
   it('every screen is a valid list (<= 4 rows: 3 choices and Back, unique ids, named) in every situation', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) expect(rowsProblems(screenChoices(s, info), VISIT_ROWS_MAX), `${s}`).toEqual([])
+  })
+  it('Q591: every screen is a valid menu (held, Circle does nothing, Back last and marked; the top screen has none)', () => {
+    for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }]) for (const s of SCREENS) {
+      const m = visitSpec(s, info, VISIT_ROWS_MAX)
+      expect(menuProblems(m, VISIT_ROWS_MAX), s).toEqual([]); expect(m).toMatchObject({ choose: 'hold', circle: 'none', limit: VISIT_ROWS_MAX })
+      expect(m.rows.filter((r) => r.back).map((r) => r.id), s).toEqual(s === 'top' ? [] : ['back'])
+    }
   })
   it('Q584: the Ships screen with real offers is a valid list from every tier and the dinghy, empty or loaded, and Back from it focuses the Ships row', () => {
     for (const cur of [...TIER_ORDER, 'dinghy' as const]) for (const aboard of [{ travellers: 0, timber: 0 }, { travellers: 6, timber: 0 }, { travellers: 0, timber: 6 }]) {

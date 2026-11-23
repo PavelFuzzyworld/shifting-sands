@@ -3,14 +3,14 @@
 // pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
 import type { Color, TileInfo } from 'littlejsengine'
 import { Color as ColorClass, drawCircle, drawTile, vec2 } from 'littlejsengine'
-import { visitFooter, dockFooter } from '../input/bindings.ts'
+import { listKeyFooter, dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
 import { VISIT_ROWS_MAX, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
 import { villageText } from '../content/village.ts'
 import { vesselText } from '../content/vessel.ts'
-import type { Screen } from '../sim/visit.ts'
+import { VISIT_CHOOSE, type Screen } from '../sim/visit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { bookTabRects } from '../sim/book.ts'
@@ -54,15 +54,21 @@ export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | '
   info: VillageInfo
   rows: readonly VillageRow[]
   sel?: number
-  /** Q471: the screen the village list shows (its footer says set sail on the top, back inside a category). */
+  /** Q471: the screen the village list shows. */
   screen?: Screen
 }
 
 const DISC = new ColorClass(0.94, 0.9, 0.82), DISC_RIM = new ColorClass(0.35, 0.23, 0.13)
 
+/** Q591: a hold / press menu's footer, made from how it chooses: D-pad select, Cross (hold to) choose, Circle back only where it goes back, Options pause; the keyboard's line from src/input/bindings.ts. */
+export function menuFooter(m: { choose: 'hold' | 'press'; circle: 'back' | 'none' }): { pad: Parameters<typeof drawPadFooter>[0]; keys: string } {
+  const pad = [['dpad', villageText('footSelect')], ['south', m.choose === 'hold' ? villageText('footHold') : villageText('footChoose')], ...(m.circle === 'back' ? [['east', villageText('footBack')]] : []), ['options', villageText('footPause')]]
+  return { pad: pad as unknown as Parameters<typeof drawPadFooter>[0], keys: listKeyFooter(m) }
+}
+
 export function drawVillageMenu(v: VillageMenuView): void {
   const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366: the logo list: Circle is Done at once; Q505 / Q584: the Ships screen, a hold-list screen with its own title)
-  const top = (v.screen ?? 'top') === 'top', listFoot0 = v.list ? { footer: { pad: [['dpad', villageText('footSelect')], ['south', villageText('footHold')], ...(top ? [] : [['east', villageText('footBack')]]), ['options', villageText('footPause')]] as unknown as Parameters<typeof drawPadFooter>[0], keys: visitFooter(top) } } : {}
+  const listFoot0 = v.list ? { footer: menuFooter(VISIT_CHOOSE) } : {} // (Q591: no Circle / Back on any screen: the held Back row goes up a level)
   const listFoot = { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'done'], ['options', 'pause']] as Parameters<typeof drawPadFooter>[0], keys: dockFooter().replace('go to Undock', 'done') } }
   drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot0, ...(logo ? listFoot : {}) })
 }

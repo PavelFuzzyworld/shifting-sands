@@ -53,6 +53,11 @@ export function newMenu(spec?: MenuSpec, fromId?: string, dev: Readonly<DevOverr
   if (spec) { const rows = shownRows(spec, dev); s.focus = focusOnOpen(rows, fromId); s.focusId = rows[s.focus]?.id; s.first = scrollWindow(s.focus, rows.length, limitOf(spec)) } // (opening: the focus near the middle)
   return s
 }
+/** The menu shows a new screen (or opens again) while it stays on screen: the focus, the window and the armed row are set as `newMenu` would, the hold restarts, and the latch is KEPT (a Cross held into the new screen still does nothing until released). */
+export function openMenu(s: MenuState, spec: MenuSpec, fromId?: string, dev: Readonly<DevOverrides> = NO_DEV): void {
+  const o = newMenu(spec, fromId, dev)
+  s.focus = o.focus; s.focusId = o.focusId; s.first = o.first; s.armed = undefined; s.hold = 0
+}
 /** The first row on screen after a step: it moves only as far as needed to keep the focus on screen (a centred window would move under a finger or a still mouse that just focused a row), and never past the end. */
 export function keepInView(first: number, focus: number, total: number, limit: number): number {
   const f = Math.max(focus - limit + 1, Math.min(first, focus))

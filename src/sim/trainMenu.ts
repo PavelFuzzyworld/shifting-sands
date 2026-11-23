@@ -4,6 +4,7 @@
 import { battleText } from '../content/battle.ts'
 import { TRAIN_TEXT, trainName, trainText, type TrainTextId } from '../content/trains.ts'
 import { repairOffer } from './encounter.ts'
+import type { MenuSpec } from './menuList.ts'
 import type { MenuRow } from './uiKit.ts'
 import type { TrainKind } from './trains.ts'
 
@@ -33,6 +34,11 @@ export function trainRows(i: Pick<TrainInfo, 'kind'> & { hull?: TrainHull }): Tr
   const rows = [...own, repair, soon('smuggle', T.rowSmuggle)]
   return [...rows, { id: 'undock', label: T.rowUndock, enabled: true, desc: desc('undock') }] // (Undock is the last row and the ONLY way off the train, Q584: Circle does nothing, like the village's Set sail)
 }
+
+/** Q591: how the train menu chooses: HELD rows; Circle does nothing (Undock is the last row and the only way off). */
+export const TRAIN_CHOOSE = { choose: 'hold', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
+/** Q591: the train menu as a menu (src/sim/menuList.ts). */
+export const trainSpec = (rows: readonly TrainRow[]): MenuSpec => ({ id: 'train', ...TRAIN_CHOOSE, limit: TRAIN_LIST_ROWS, rows })
 
 /** The panel's title. */
 export const trainTitle = (i: Pick<TrainInfo, 'kind'>): string => trainName(i.kind)

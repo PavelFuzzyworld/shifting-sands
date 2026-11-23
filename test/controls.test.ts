@@ -285,10 +285,9 @@ describe('the village list controls (Q471 / Q583)', () => {
     expect(decide(frame({ dock: 'menu', pressed: ['menuUp'] })).dockMenu.move).toBe(-1)
     expect((PHYSICAL.held as Record<string, unknown>).dialUp).toBeUndefined() // (the four held direction controls of the dial are gone)
   })
-  it('Circle / Backspace is circleBack (back inside a category; the game ignores both on the top screen, Q583: Set sail is a row); Esc is back only', () => {
-    expect(decide(frame({ dock: 'menu', pressed: ['circle'] })).dockMenu).toMatchObject({ back: true, circleBack: true })
-    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] })).dockMenu).toMatchObject({ back: true, circleBack: true })
-    expect(decide(frame({ dock: 'menu', pressed: ['escape'] })).dockMenu).toMatchObject({ back: true, circleBack: false })
+  it('Circle / Backspace / Esc are back (the sail logo list\'s Done; the village list and the train menu ignore it since Q591: the held Back row goes up a level)', () => {
+    for (const k of ['circle', 'mapClose', 'escape'] as const) expect(decide(frame({ dock: 'menu', pressed: [k] })).dockMenu).toMatchObject({ back: true })
+    expect((decide(frame({ dock: 'menu', pressed: ['circle'] })).dockMenu as Record<string, unknown>).circleBack).toBeUndefined()
   })
   it('the list\'s hold is off in a conversation and in play', () => {
     expect(decide(frame({ dock: 'menu', held: ['doHold'] })).mode).toBe('dock')
@@ -312,7 +311,7 @@ describe('Esc (Pavel, 2026-11-15)', () => {
     expect(decide(frame({ paused: true, pressed: ['pause'] }))).toMatchObject({ menu: { back: true, escape: false } })
     expect(decide(frame({ map: true, pressed: ['escape'] }))).toMatchObject({ mode: 'map', closeMap: true })
     expect(decide(frame({ dock: 'menu', pressed: ['escape'] }))).toMatchObject({ mode: 'dock', togglePause: false, dockMenu: { back: true } })
-    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] }))).toMatchObject({ mode: 'dock', dockMenu: { back: true, circleBack: true } }) // (2026-11-20: the touch Back / Sail button is Circle: back a level, set sail on top)
+    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] }))).toMatchObject({ mode: 'dock', dockMenu: { back: true } }) // (2026-11-20: the touch Back button is Circle; since Q591 it shows only on the sail logo list, as Done)
   })
 })
 

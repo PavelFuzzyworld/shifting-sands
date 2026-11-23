@@ -19,7 +19,7 @@
 //           It owns every control (like 'quests'): Options / P, the map, Triangle, R1 and the sticks do nothing until a row is chosen.
 //   battle: the targeting panel (Q497; the world stands still while it is open, order title, map, quests, paused, THEN battle, then dock) or the outcome scene. Frame.battle 'aim' = the panel: the left stick / W A S D move over the target labels, the D-pad / arrow keys step the strip (Cannons, Brace, Patch, Hail, Yield, Back to the helm; Pavel 2026-11-20, Q585), left / right on Cannons step the ammunition round and round, Cross / Enter / Space HELD does the chosen row (Back to the helm is the only way out: Circle / Square no longer close, Q585); 'show' = an action playing out with the world frozen (Q585, Q586): Cross / Circle / Enter / Space / Backspace skip the slow-motion shot (after 0.3 s) and continue past the result; 'scene' = the outcome scene's Skip / next line.
 //   dock  : the village LIST while docked (Q583, Pavel 2026-11-21; was the Q471 dial, which superseded the Q302 list menu): up to three rows with a description box, like the battle strip: D-pad up / down (Up / Down, W / S) step the focus, Cross (Enter / Space) HELD 0.6 s chooses the focused row while its ring fills (src/sim/holdList.ts);
-//           Circle (Backspace) on the top screen does nothing (Pavel 2026-11-21: Set sail is the top screen's last row, chosen by the hold like any other), inside a category it goes back (Esc: back inside a category, NOTHING on the top screen, supersedes the Q302 Esc-goes-to-Undock rule);
+//           Circle / Backspace / Esc do nothing on any screen (Q591, Pavel 2026-11-22: "Remove everywhere"; the held Back row goes up a level, Set sail is the top screen's last row; supersedes Q583's back inside a category and Q302's Esc-goes-to-Undock);
 //           Options / P pause, touchpad / M the map, Triangle / C the controls panel. The Ships screen (under the Harbour master) and the TRAIN MENU are hold lists too (Q584, Pavel 2026-11-21: expensive choices are held; the train menu's last row Undock is its only way off, Circle does nothing there).
 //           Only the sail logo screen is still a press LIST (cheap, instant): D-pad up / down select, Cross chooses, Circle / Esc = Done.
 //   talk  : a conversation (Q469, after the docking scene; the village menu waits behind it): Cross (Enter / Space / E, a click, a tap anywhere) finishes the line being typed, then goes to the next line, then the reply, then picks it; Circle (Backspace) shows the rest of the talk's text at once (never skips lines or the reply); Options / P / Esc pause, the map, music and the ship's book still open.
@@ -42,7 +42,7 @@ export type Ctl =
   | 'mapAlt'       // pressed: Share / View (Xbox) / Minus (Nintendo): the world map for pads without a touchpad (Q419, 2026-11-18); with L1 held it sends a picture to Claude in a local run (Q614, src/main.ts)
   | 'mapClose'     // pressed: Circle, Backspace (closes the map; only means something there)
   | 'pause'        // pressed: Options, P
-  | 'escape'       // pressed: Esc (Pavel, 2026-11-15): pause in play / debug / the docking scene, resume in the pause menu, close the map, back inside a category of the village list (nothing on its top screen, Q471; Q583: Set sail is a row there) and Backspace on the sail logo list (Done; Q584: nothing in the train menu, a hold list whose Undock row is the only way off)
+  | 'escape'       // pressed: Esc (Pavel, 2026-11-15): pause in play / debug / the docking scene, resume in the pause menu, close the map, nothing in the village list (Q591: its held Back row goes up a level) and Backspace on the sail logo list (Done; Q584: nothing in the train menu, a hold list whose Undock row is the only way off)
   | 'controls'     // pressed: C, the touch "?" button (show / hide the controls panel)
   | 'triangle'     // pressed: Triangle (play mode: nothing of its own; since 2026-11-18 Triangle is the pad's 'minimap' key, it changed the music before)
   | 'musicHold'    // HELD: D-pad right (play mode only): held TUNING.audio.musicHold s = music OFF; a short press = the next piece, or music back ON when it is off (Pavel, 2026-11-18)
@@ -129,10 +129,9 @@ export interface Actions {
   skipCinematic: boolean
   /** The conversation's input (only filled in 'talk' mode; Q469): `confirm` = Cross / Enter / Space / E / a click or tap, `skip` = Circle / Backspace / the touch SKIP button (show the rest of the talk's text at once). */
   talk: { confirm: boolean; skip: boolean }
-  /** The village screen's input (only filled in 'dock' mode): `move` (up / down) and `hold` (Cross / Enter / Space held) for the village list (Q583), `circleBack`; the train menu is a hold list too (Q584, `move` + `hold`; Circle does nothing there); for the sail logo list: D-pad / arrows move, Cross / Enter / Space choose, Circle / Backspace / Esc = Done. */
+  /** The village screen's input (only filled in 'dock' mode): `move` (up / down) and `hold` (Cross / Enter / Space held) for the village list (Q583; Circle / Backspace / Esc do nothing there since Q591, Pavel 2026-11-22: the held Back row goes up a level); the train menu is a hold list too (Q584, `move` + `hold`; Circle does nothing there); for the sail logo list: D-pad / arrows move, Cross / Enter / Space choose, Circle / Backspace / Esc = Done. */
   dockMenu: { move: -1 | 0 | 1; select: boolean; back: boolean; /** Q380: left / right on a row with a value (the logo's Emblem and Colour): -1 / +1. */ adjust?: -1 | 0 | 1
-    /** Q583: Cross / Enter / Space is held now (the village list and, Q584, the train menu: held 0.6 s it chooses the focused row; the sail logo list ignores it and uses `select`). */ hold?: boolean
-    /** Q471: Circle / Backspace alone (not Esc): inside a category it goes back (Esc too); on the village list's top screen both do nothing (Q583: Set sail is a row). */ circleBack?: boolean }
+    /** Q583: Cross / Enter / Space is held now (the village list and, Q584, the train menu: held 0.6 s it chooses the focused row; the sail logo list ignores it and uses `select`). */ hold?: boolean }
   /** Cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (D-pad up / U, debug mode only; Q294). */
   cycleBurn: boolean
   /** Cycle the dust live / 0 / 0.5 / 1 (D-pad down / H, debug mode only; Q235). */
@@ -259,7 +258,7 @@ export function decide(f: Frame): Actions {
   }
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
   if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip') } } // a conversation (Q469)
-  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), circleBack: p('circle') || p('mapClose'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
+  if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1, select: p('menuSelect'), back: p('circle') || p('mapClose') || p('escape') } }
   return {
     mode: debug ? 'debug' : 'play',
     openQuests: !debug && p('quests'),

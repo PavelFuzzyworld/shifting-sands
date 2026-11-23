@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { holdShare } from '../src/sim/holdList.ts'
-import { MENU_ROWS_MAX, menuProblems, newMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
+import { MENU_ROWS_MAX, menuProblems, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
 import { newPointer, pointerStep } from '../src/sim/menuPointer.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -117,6 +117,12 @@ describe('menuList: the window (6 rows including Back, scrolling past that, Pave
   it('windowOf stays valid when the rows shrink before the next step', () => {
     const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = newMenu(m, 'r9')
     expect(windowOf(s, spec(rowsOf(true)))).toEqual({ first: 0, count: 1, total: 1 })
+  })
+  it('openMenu sets the focus for a new screen, drops the hold and the armed row, and keeps the latch', () => {
+    const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = fresh(m)
+    run(s, m, HOLD, N * 0.5); s.armed = 'r0'
+    openMenu(s, m, 'r9'); expect(s).toMatchObject({ focus: 9, focusId: 'r9', first: 4, hold: 0, latch: false }); expect(s.armed).toBeUndefined()
+    const t = newMenu(m); openMenu(t, m); expect(t.latch).toBe(true)
   })
   it('mouse hover (a row on screen) focuses an enabled row, not a greyed one', () => {
     const m = spec(rowsOf(true, false, true)), s = fresh(m)

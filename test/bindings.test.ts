@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, visitFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -148,8 +148,10 @@ describe('auto-dock rows (Q302)', () => {
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_e') && /hold.*dock/i.test(k.label))).toBe(true)
     expect(cinematicFooter()).toMatch(/Backspace: skip/)
     expect(dockFooter()).toMatch(/Undock/)
-    expect(visitFooter(true)).toMatch(/Up \/ Down \(W \/ S\): select/); expect(visitFooter(true)).toMatch(/Hold Enter \/ Space: choose/); expect(visitFooter(true)).not.toMatch(/Backspace|Esc/) // (nothing goes back or sets sail on the top screen: Set sail is a row)
-    expect(visitFooter(false)).toMatch(/Backspace \/ Esc: back/); expect(visitFooter(true)).toMatch(/hold a row/)
+    const held = listKeyFooter({ choose: 'hold', circle: 'none' }) // (Q591: the village list's and the train menu's: no Backspace / Esc back since Pavel 2026-11-22, the held Back row goes up a level)
+    expect(held).toMatch(/Up \/ Down \(W \/ S\): select/); expect(held).toMatch(/Hold Enter \/ Space: choose/); expect(held).not.toMatch(/Backspace|Esc/); expect(held).toMatch(/hold a row/)
+    const press = listKeyFooter({ choose: 'press', circle: 'back' })
+    expect(press).toMatch(/(^|   )Enter \/ Space: choose/); expect(press).toMatch(/Backspace \/ Esc: back/); expect(press).toMatch(/Mouse: click/)
     expect(dockFooter()).not.toMatch(/tab/i) // the village / train menu has no tabs (Q362 is the pause menu's)
   })
   it('every new action has a touch row', () => {

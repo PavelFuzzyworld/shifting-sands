@@ -1563,6 +1563,7 @@ Built by Claude (placeholder numbers, to tune): the zone is 90 m and 30 deg off 
 - **Cost:** each try plans the routes (~160 ms on the laptop); a passing seed costs nothing extra (the plan is the one the game needs anyway, cached); the worst over 1-100 is 4 rerolls (~0.6 s more at start).
 - **Known, dev only (review):** the check runs at page load also under a `?scene=` (~160 ms; a scene can switch to free sailing from the tweakables panel, so BASE_SEED must be ready); `worldSeedFor` remembers its answer per page, so a world rebuilt after changing TUNING in the tweakables panel is not checked again. `?seed=` is made a whole number in 0..2^32 first (`ASKED_SEED`; not a number = 1).
 - **Consequence:** the shipped game is ONE static world (the final seed, Q269 / Q587), which will pass by construction.
+- **Pavel's answer (2026-11-22, "yes"):** rock villages (Q286 outcrops) COUNT in "all villages reachable", and the check reads the full route plan (the world can become whole) even under the degraded start. Today's `worldFits` does not look at outcrops yet: that check is Q625 (a sailing flood fill to each outcrop's stairs).
 
 ## Q591 slice 1: the shared menu core (Claude, 2026-11-22; plan docs/menu-plan.md)
 
@@ -1571,4 +1572,12 @@ Built by Claude (placeholder numbers, to tune): the zone is 90 m and 30 deg off 
 - **Window:** at most `limit` (default 6, Back included, Pavel's answer 1) rows on screen; past that the list scrolls (`first`): on opening the focus is centred (`scrollWindow`), after that the window moves only as far as the focus needs (`keepInView`; a centred window moved under a finger held on a low row, so the hold never finished: review). The pointer's indices are rows on screen, turned into list indices in `stepMenu`. The focus follows its ROW by id when rows come and go (the dev view switched on mid-hold must not finish the hold on another row: review).
 - **Dev view (Q592, Pavel's answer 7):** `DevOverrides.menuAll` (optional, off in `NO_DEV`): hidden rows and greyed `devOk` rows are shown takeable, marked `dev` and noted "dev"; the caller skips the cost of a `dev` row. Other greyed rows stay greyed.
 - **Left for S5 (Claude's call):** the battle strip's two-column grid navigation is not in the core yet; it comes with the battle slice, which is its only user.
+
+## Q591 slice 2: the village list and the train menu on the shared core (Claude, 2026-11-22)
+
+- **What:** both hub hold lists run through main.ts `runMenu` (`pointerStep` + `stepMenu`): `visitSpec(screen, info, VISIT_ROWS_MAX)` (src/sim/visit.ts; the Back row marked `back`) and `trainSpec(rows)` (src/sim/trainMenu.ts), both `VISIT_CHOOSE` / `TRAIN_CHOOSE` = held, `circle: 'none'`. A new screen is `openMenu` (focus as on opening, the latch kept). One shared pointer (`listPointer`) and one hold-off (`listsOff`) replace the hand-kept fan-out.
+- **Behaviour change (Pavel 2026-11-22, "Remove everywhere"):** Circle / Backspace / Esc no longer go up a level inside a village category or from Ships; the touch Back button is not shown on the village list (it stays as Done on the sail logo list until slice 3). The input field `dockMenu.circleBack` is gone. Esc there now does nothing (it does not pause in the dock mode, as before).
+- **Footers generated:** `menuFooter(m)` (src/ui/villageMenu.ts, the pad's glyph list) and `listKeyFooter(m)` (src/input/bindings.ts, was `visitFooter(top)`) from how a menu chooses; the village list's footer is now the same on every screen.
+- **No scrolling yet:** `limit` = the layout's row places (VISIT_ROWS_MAX 4, TRAIN_LIST_ROWS 6); no screen has more rows. Slice 4 raises the village limit to 6 with a scrolling layout.
+- **Names (Claude's call):** main.ts imports the core as `newMenuList` / `stepMenuList` / `MenuListState` (the pause menu owns `newMenu` / `stepMenu` / `MenuState` until slice 8).
 

@@ -16,9 +16,9 @@ import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint 
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
-import { adjustAt, firstEnabled, menuRowRects, statusLines, tierOfRow, villageListRects, villageListAt, villageRows, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow, type VillageRowId } from './sim/villageMenu.ts'
+import { adjustAt, firstEnabled, menuRowRects, statusLines, tierOfRow, villageListRects, villageListAt, villageRows, VISIT_ROWS_MAX, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
-import { TRAIN_LIST_ROWS, trainRows, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
+import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawSkipHint } from './ui/cinematic.ts'
@@ -27,8 +27,10 @@ import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
 import { canShowAll, lineOf, newTalk, nodeOf, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
 import { askTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
-import { focusOnOpen, holdOff, holdShare, newHoldList, stepList, type HoldList, type HoldRow, type ListResult } from './sim/holdList.ts'
-import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
+import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
+import { newMenu as newMenuList, openMenu, stepMenu as stepMenuList, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
+import { newPointer, pointerStep } from './sim/menuPointer.ts'
+import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
 import { BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, firstQuest, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
@@ -465,18 +467,20 @@ let talk: TalkState | undefined
 let noWelcome = false
 /** The conversation is up: its controls, drawing and the touch Skip button (only while the ship lies at a dock). */
 const talkUp = (): boolean => !!talk && dock.phase === 'docked' && !pause.map
-/** Q471 / Q472: a visit to a village. `visitScreen` = the village list's screen (top, or a category); `pendingTalks` = conversations waiting for the current one to end (the rewards); `visitList` = the village list's focus and hold (src/sim/holdList.ts, Q583), `listScreen` = the screen its focus was set for, `listPressRow` / `listFingerDown` = the row a held mouse button / finger started on and whether a finger is already down. */
+/** Q471 / Q472: a visit to a village. `visitScreen` = the village list's screen (top, or a category); `pendingTalks` = conversations waiting for the current one to end (the rewards); `visitList` = the village list's focus and hold (src/sim/holdList.ts, Q583), `listScreen` = the screen its focus was set for, the mouse / finger on it = `listPointer` (Q591). */
 let visitScreen: Screen = 'top'
 let pendingTalks: Talk[] = []
 let timberReward: TimberReward | undefined
-const visitList = newHoldList()
+const visitList: MenuListState = newMenuList()
 let listScreen: Screen | undefined
-let listPressRow = -1
-let listFingerDown = false
+/** Q591: the mouse / finger on the hub's hold lists (the village list, the train menu; one is on screen at a time): the row a held mouse button / finger started on and whether a finger is down (src/sim/menuPointer.ts). */
+const listPointer = newPointer()
+/** The hub's hold lists are not on screen (paused, the map, a scene, a talk): both latched (a Cross still held does nothing until released), the pointer's press forgotten. One place, so a new list cannot be missed (it was a hand-kept fan-out, Q585 review). */
+function listsOff(): void { holdOff(visitList); holdOff(trainList); Object.assign(listPointer, newPointer()) }
 /** The list is not (or no longer) up for this visit: latches the hold (a Cross still held from the docking, a talk or the last screen does nothing until released) and forgets the focus and the press. */
-function resetVisitList(): void { holdOff(visitList); listScreen = undefined; listPressRow = -1; listFingerDown = false }
+function resetVisitList(): void { holdOff(visitList); listScreen = undefined; Object.assign(listPointer, newPointer()) }
 /** Q584: the train menu's hold list (focus and hold), and whether its focus was set for the lock now up (a new lock focuses the first row that can be chosen: Undock, or Repair while the hull is damaged). */
-const trainList = newHoldList()
+const trainList: MenuListState = newMenuList()
 let trainListOpen = false
 /** The visit has something to run before the list: a conversation waiting, travellers walking ashore. (A talk on screen is not "pending": it has the controls.) */
 const visitPending = (): boolean => dock.phase === 'docked' && (pendingTalks.length > 0 || !!landing)
@@ -1110,8 +1114,8 @@ function villageInfoNow(): VillageInfo | undefined {
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
   return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow()), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel), editing: visitScreen === 'ships' } }) }
 }
-/** The touch Back button's word on the village screen (2026-11-20: it is Circle): not shown on the village list's top screen (Q583: Set sail / Sail on are rows there), Done on a list, Back inside a category. */
-const touchDockBack = (): string | undefined => (dock.phase !== 'docked' || trainDock.phase === 'locked' ? undefined : logoEditing ? villageText('touchDone') : !visitListUp() ? undefined : visitScreen !== 'top' ? villageText('touchBack') : undefined) // (Pavel 2026-11-21: nothing sets sail but the Set sail row; undefined: no button: the train menu, a landing, a scene)
+/** The touch Back button's word on the village screen (2026-11-20: it is Circle): not shown on the village list's top screen (Q583: Set sail / Sail on are rows there), Done on the sail logo list; nothing else (Q591: the village list's held Back row goes up a level). */
+const touchDockBack = (): string | undefined => (dock.phase !== 'docked' || trainDock.phase === 'locked' ? undefined : logoEditing ? villageText('touchDone') : undefined) // (Pavel 2026-11-21: nothing sets sail but the Set sail row; Q591, Pavel 2026-11-22: no Back button on the village list either, its held Back row goes up a level; undefined: no button)
 /** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
 function switchShip(to: TierVessel): void {
   if (dock.phase !== 'docked' || dock.slot < 0 || switchBlock(playerVessel, to, holdNow())) return
@@ -1131,23 +1135,17 @@ function adjustDockRow(id: VillageRowId, dir: -1 | 1): void {
 const dockRowsNow = (): VillageRow[] => { const i = villageInfoNow(); return i ? villageRows(i) : [] }
 /** Q583 / Q584: one tick of a HOLD LIST on screen (the village list, the train menu) with the player's input: the D-pad / arrow keys / the wheel step the focus, holding Cross / Enter / Space chooses; desktop: hover focuses an enabled row,
  *  a mouse press that STARTS on a row focuses it and holding it there fills it (a camera drag that slides over a row does not); touch: a finger that goes down on a row focuses and holds it while it stays there. `rects` = where the rows are drawn. */
-function stepHoldMenu(list: HoldList, rows: readonly HoldRow[], rects: { rows: readonly Rect[] }, m: { move: -1 | 0 | 1; hold?: boolean }): ListResult {
-  let press: number | undefined, pointerRow = -1
-  if (touchWidgets()) {
-    const held = touchOut.menuHold, at = held ? villageListAt(rects, rows.length, held.x, held.y) : -1
-    if (held && !listFingerDown) { listFingerDown = true; listPressRow = at; if (at >= 0) press = at } // (a finger goes down on a row: it is focused and held)
-    if (!held) { listFingerDown = false; listPressRow = -1 }
-    pointerRow = held && listPressRow >= 0 && at === listPressRow ? at : -1 // (the hold counts while the finger stays on the row it went down on)
-  } else {
-    const over = villageListAt(rects, rows.length, mousePosScreen.x, mousePosScreen.y)
-    if (mouseMoved() && !mouseIsDown(0) && over >= 0 && rows[over]!.enabled && over !== list.focus) { list.focus = over; list.hold = 0; uiPlay('move') } // (hover focuses an enabled row: the village menu's hover rule, Pavel 2026-11-15)
-    cursorWant = over >= 0 && rows[over]!.enabled ? 'pointer' : ''
-    if (mouseWasPressed(0)) { listPressRow = over; if (over >= 0) { press = over; mouseSwallow = true } } // (only a press that STARTED on a row counts)
-    if (!mouseIsDown(0)) listPressRow = -1
-    if (listPressRow >= 0 && over === listPressRow) { pointerRow = over; mouseSwallow = true } // (the click is held on the row: the camera must not orbit)
-  }
-  const move = ((!touchWidgets() ? wheelStep() : 0) || m.move) as -1 | 0 | 1
-  return stepList(list, rows, { move, hold: !!m.hold, press, pointerRow }, 1 / 60)
+/** Q591: one tick of a hub hold list (the village list, the train menu) with the mouse / finger and the D-pad / keys: the pointer through src/sim/menuPointer.ts, the step through src/sim/menuList.ts. Plays the focus sound and sets the cursor. */
+function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Rect[] }, m: { move: -1 | 0 | 1; hold?: boolean }): MenuResult {
+  const touchOn = touchWidgets(), held = touchOn ? touchOut.menuHold : undefined
+  const at = (x: number, y: number) => villageListAt(rects, Math.min(spec.rows.length, rects.rows.length), x, y)
+  const o = pointerStep(listPointer, touchOn ? { touch: true, down: !!held, over: held ? at(held.x, held.y) : -1 } : { touch: false, down: mouseIsDown(0), pressed: mouseWasPressed(0), moved: mouseMoved(), over: at(mousePosScreen.x, mousePosScreen.y) })
+  if (o.swallow) mouseSwallow = true // (the click is on a row: the camera must not orbit)
+  if (!touchOn) cursorWant = o.over >= 0 && spec.rows[o.over + list.first]?.enabled ? 'pointer' : ''
+  const move = ((!touchOn ? wheelStep() : 0) || m.move) as -1 | 0 | 1
+  const r = stepMenuList(list, spec, { move, hold: !!m.hold, press: o.press, pointerRow: o.pointerRow, hover: o.hover }, 1 / 60)
+  if (r.moved && r.kind === 'none') uiPlay('move')
+  return r
 }
 /** Q584: where the train menu's hold list rows and description are (the village list's layout with six row places and no speaker). */
 const trainListRectsNow = () => villageListRects(mainCanvasSize.x, mainCanvasSize.y, touchWidgets(), touchDom?.layout().scale ?? 1, false, touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : [], TRAIN_LIST_ROWS)
@@ -1336,7 +1334,7 @@ function onDockEvent(e: DockEvent): void {
     case 'row':
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505)
-      else if (e.row === 'back') visitScreen = parentScreen(visitScreen) ?? 'top' // (Q583: the list's last row Back on a sub-screen; Circle does the same; Q584: from Ships back to the Harbour master)
+      else if (e.row === 'back') visitScreen = parentScreen(visitScreen) ?? 'top' // (Q583: the list's last row Back on a sub-screen, the only way up since Q591; Q584: from Ships back to the Harbour master)
       else if (e.row === 'news') { const w = world?.villages[dock.vi], i = villageInfoNow(); if (w && i) queueTalk(dock.vi, newsTalk(dock.vi, w.name, statusLines({ ...i, logo: undefined, timber: undefined }))) } // Q472: the mayor reads out today's status lines (Q489, Pavel 2026-11-20: not the timber in the player's hold: that is not village news)
       else if (e.row === 'undock' && dock.slot < 0) endShout() // (Q343: Sail on: the ship was only hove to)
       else if (e.row === 'undock' && dock.frame && !SCENE && !storyFlags.sailTips && !introPending && !talk) talk = newTalk(sailTipsTalk(dock.vi, sailTipsButtonsNow())) // Q545: the first time the player sets sail, the tips come first; their reply sets sail
@@ -2119,7 +2117,7 @@ function repairHull(): void {
   saveRunNow()
 }
 let pendingEvents: FightEvent[] = []
-/** Q585: the Yield question's and the outcome panel's rows: the row a held mouse button / finger started on, and whether a finger is already down (as the village list's `listPressRow` / `listFingerDown`). */
+/** Q585: the Yield question's and the outcome panel's rows: the row a held mouse button / finger started on, and whether a finger is already down (as the village list's `listPointer`). */
 let aimPressRow = -1, aimFingerDown = false
 const spendTouch = (): void => spendMenuFingers(touch)
 /** One tick of the panel: the pad / keys, the mouse and the fingers (taps, and a row held), then the picture. */
@@ -4223,7 +4221,7 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
-  if (pause.paused || questsOpen || titleUp) { holdOff(visitList); holdOff(trainList); listPressRow = -1; listFingerDown = false; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused || questsOpen || titleUp) { listsOff(); if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
@@ -4303,29 +4301,27 @@ function gameUpdateBody(): void {
       stepTalkNow({ confirm: act.talk.confirm || click || (touchWidgets() && !!touchOut.menuTap), skip: act.talk.skip })
     }
     let menuIn: DockMenuInput = { move: act.dockMenu.move, select: act.dockMenu.select, back: act.dockMenu.back, ...(tap >= 0 ? { pick: tap } : mtap >= 0 ? { pick: mtap } : {}) }
-    if (listMode) { // Q471 / Q472 / Q583: the village list: the D-pad / arrow keys step the focus, HOLDING Cross / Enter / Space (or the mouse button, a finger, on a row) for TUNING.holdList.hold s chooses it; Circle / Backspace / Esc = back up a level (on the top screen: nothing; Set sail is a row there)
+    if (listMode) { // Q471 / Q472 / Q583: the village list: the D-pad / arrow keys step the focus, HOLDING Cross / Enter / Space (or the mouse button, a finger, on a row) for TUNING.holdList.hold s chooses it; Circle / Backspace / Esc do nothing (Q591: the held Back row goes up a level; Set sail is a row)
       menuIn = { move: 0, select: false, back: false }
-      const rows = visitRowsNow()
-      if (listScreen !== visitScreen) { visitList.focus = focusOnOpen(rows, listScreen); visitList.hold = 0; listScreen = visitScreen } // (a new screen: the first row that can be chosen; back up to the top: the category just left)
-      const r = stepHoldMenu(visitList, rows, villageListRects(W, H, touchWidgets(), touchDom?.layout().scale ?? 1, hasSpeaker, touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : []), act.dockMenu)
+      const info0 = villageInfoNow(), spec = info0 ? visitSpec(visitScreen, info0, VISIT_ROWS_MAX) : { id: 'visit', rows: [], choose: 'hold' as const, circle: 'none' as const }
+      if (listScreen !== visitScreen) { openMenu(visitList, spec, listScreen); listScreen = visitScreen } // (a new screen: the first row that can be chosen; back up to the top: the category just left)
+      const r = runMenu(visitList, spec, villageListRects(W, H, touchWidgets(), touchDom?.layout().scale ?? 1, hasSpeaker, touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : []), act.dockMenu)
       if (r.kind === 'refused') { uiPlay('back'); onDockEvent({ type: 'refused', row: r.row.id as VillageRowId }) } // (the refusal sound is the menu's 'back' clip)
-      else if (r.kind === 'picked') { uiPlay(r.row.id === 'back' ? 'back' : 'select'); if (touchWidgets()) spendMenuFingers(touch); onDockEvent({ type: 'row', row: r.row.id as VillageRowId }) } // (the finger that picked is spent: its lift must not tap the list the pick opened)
-      else if (r.moved) uiPlay('move')
-      if (r.kind !== 'picked' && (act.dockMenu.back || act.dockMenu.circleBack) && visitScreen !== 'top') { visitScreen = parentScreen(visitScreen)!; holdOff(visitList); uiPlay('back') } // (a hold in progress must not complete on the screen it went back to)
+      else if ((r.kind === 'picked' || r.kind === 'back') && r.row) { uiPlay(r.kind === 'back' ? 'back' : 'select'); if (touchWidgets()) spendMenuFingers(touch); onDockEvent({ type: 'row', row: r.row.id as VillageRowId }) } // (the finger that picked is spent: its lift must not tap the list the pick opened; Q591: Circle / Backspace / Esc do nothing here, the held Back row goes up a level)
       { const info = villageInfoNow(); if (info && categoryEmpty(visitScreen, info)) { visitScreen = parentScreen(visitScreen) ?? 'top'; holdOff(visitList) } } // (the last row of a category was used up: back up a level)
     } else if (act.mode === 'dock' && trainMenu && !blackout) { // Q584: the train menu is a hold list too (Pavel 2026-11-21: expensive choices are held): the same controls; the last row Undock is the ONLY way off (Circle / Backspace / Esc do nothing, like the village's Set sail)
       menuIn = { move: 0, select: false, back: false }
-      const rows = trainRowsNow()
-      if (!trainListOpen) { trainList.focus = focusOnOpen(rows); trainList.hold = 0; trainListOpen = true }
-      const r = stepHoldMenu(trainList, rows, trainListRectsNow(), act.dockMenu)
+      const spec = trainSpec(trainRowsNow())
+      if (!trainListOpen) { openMenu(trainList, spec); trainListOpen = true }
+      const r = runMenu(trainList, spec, trainListRectsNow(), act.dockMenu)
       if (r.kind === 'refused') uiPlay('back')
       else if (r.kind === 'picked') {
         uiPlay('select'); if (touchWidgets()) spendMenuFingers(touch)
         if (r.row.id === 'undock') { if (trainsState) { onTrainEvent(beginUndock(trainDock, trainsState)); freeze.menu = false } }
         else onTrainEvent({ type: 'row', row: r.row.id as TrainRow['id'] })
-      } else if (r.moved) uiPlay('move')
+      }
       holdOff(visitList)
-    } else { holdOff(visitList); holdOff(trainList); listPressRow = -1; listFingerDown = false } // (review: a Cross held through the map or a scene must not resume filling a train row)
+    } else listsOff() // (review: a Cross held through the map or a scene must not resume filling a train row)
     if (!trainMenu) { holdOff(trainList); trainListOpen = false } // (the next lock opens on its first usable row, with a Cross still held from the approach latched)
     if (blackout) { menuIn = { move: 0, select: false, back: false }; act.dockMenu.adjust = 0 } // (Q400: nothing is chosen while the screen is black)
     if (dock.phase === 'docked' && !trainMenu) { // Q380 / Q382: value rows: left / right, or a tap / click on the row's arrows, change the value (a tap elsewhere on the row still chooses it)
