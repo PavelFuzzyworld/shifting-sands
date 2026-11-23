@@ -39,7 +39,7 @@ export function trainRows(i: Pick<TrainInfo, 'kind'> & { hull?: TrainHull }): Tr
 /** Q591: how the train menu chooses: HELD rows; Circle does nothing (Undock is the last row and the only way off). */
 export const TRAIN_CHOOSE = { choose: 'hold', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
 /** Q591: the train menu as a menu (src/sim/menuList.ts). */
-export const trainSpec = (rows: readonly TrainRow[]): MenuSpec & { rows: readonly TrainRow[] } => ({ id: 'train', ...TRAIN_CHOOSE, limit: TRAIN_LIST_ROWS, rows })
+export const trainSpec = (rows: readonly TrainRow[]): MenuSpec & { rows: readonly TrainRow[] } => ({ id: 'train', ...TRAIN_CHOOSE, limit: TRAIN_LIST_ROWS, pin: true, rows })
 
 /** The panel's title. */
 export const trainTitle = (i: Pick<TrainInfo, 'kind'>): string => trainName(i.kind)

@@ -55,6 +55,8 @@ export const SPRITES: Record<string, UiSprite> = {
   'kit.rowOff': kit('grey-button_square_depth_flat', 64, 64, { slice: [16, 16, 16, 20] }),
   'kit.arrowW': kit('grey-arrow_basic_w_small', 24, 24),
   'kit.arrowE': kit('grey-arrow_basic_e_small', 24, 24),
+  'kit.arrowN': kit('grey-arrow_basic_n_small', 24, 24), // (Q627: the scroll markers' arrows)
+  'kit.arrowS': kit('grey-arrow_basic_s_small', 24, 24),
   'kit.checkOn': kit('yellow-check_square_color_checkmark', 32, 32),
   'kit.checkOff': kit('grey-check_square_grey', 32, 32),
   'kit.slider': kit('grey-slide_horizontal_grey', 96, 16, { three: [8, 8] }),

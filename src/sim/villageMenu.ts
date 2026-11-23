@@ -132,10 +132,19 @@ export function villageMenuLayout(w: number, h: number, rows: number, touch: boo
   return place({ x, y, w: pw, h: ph, rowH, cols: 1, top: y + header, header, pad, titleY: y + 40 * s, titleSize: 30 * s, status: { x: x + pad, y: y + 66 * s, w: pw - 2 * pad, h: STATUS_LINES_DESKTOP * 22 * s + 16 * s }, ...(tabs ? { tabs: { x: x + pad + gw, y: y + 16 * s, w: pw - 2 * pad - 2 * gw, h: 40 * s }, tabGlyph: { size: 28 * s, cy: y + 36 * s } } : {}) })
 }
 
-/** The rows' slots (Q329): `cols` columns inside the panel's padding, column by column; a slot is the full row height (a tap anywhere in it picks it). */
-export function menuRowRects(lay: MenuLayout, rows: number): Rect[] {
-  const per = Math.ceil(Math.max(1, rows) / lay.cols), gap = lay.cols > 1 ? 0.8 * lay.pad : 0, inner = lay.w - 2 * lay.pad, cw = (inner - (lay.cols - 1) * gap) / lay.cols
+/** The rows' slots (Q329): `cols` columns inside the panel's padding, column by column; a slot is the full row height (a tap anywhere in it picks it). Q627: `right` px of the inner width are left free at the right (the scroll markers' column). */
+export function menuRowRects(lay: MenuLayout, rows: number, right = 0): Rect[] {
+  const per = Math.ceil(Math.max(1, rows) / lay.cols), gap = lay.cols > 1 ? 0.8 * lay.pad : 0, inner = lay.w - 2 * lay.pad - right, cw = (inner - (lay.cols - 1) * gap) / lay.cols
   return Array.from({ length: rows }, (_, i) => ({ x: lay.x + lay.pad + Math.floor(i / per) * (cw + gap), y: lay.top + (i % per) * lay.rowH, w: cw, h: lay.rowH }))
+}
+
+/** Q627 (Pavel 2026-11-23: small wooden square buttons with an up / down arrow in a narrow column right of the rows, only while the list scrolls): the width the rows give up for that column (`scale` = the UI scale before the panel's `fit`). */
+export const scrollGutterW = (lay: MenuLayout, touch: boolean, scale = 1): number => (touch ? 48 : 30) * scale * (lay.fit ?? 1)
+/** Q627: the two marker cells in that column, inside the panel's padding at the right: up on the first line, down on the last scrolling line (the line above the pinned Back / Close in one column; with two columns the pinned row is the second column's last, so the column's last line is free). Touch cells are at least 44 CSS px wide and the row's height (>= 44). Undefined when the list has no second line for the down marker. */
+export function scrollMarkRects(lay: MenuLayout, slots: number, touch: boolean, scale = 1, pinned = false): { up: Rect; down: Rect } | undefined {
+  const k = scale * (lay.fit ?? 1), cw = (touch ? 44 : 26) * k, x = lay.x + lay.w - lay.pad - cw, per = Math.ceil(Math.max(1, slots) / lay.cols), downLine = per - 1 - (pinned && lay.cols === 1 ? 1 : 0)
+  if (downLine < 1) return undefined
+  return { up: { x, y: lay.top, w: cw, h: lay.rowH }, down: { x, y: lay.top + downLine * lay.rowH, w: cw, h: lay.rowH } }
 }
 
 /** Q380: a value row's two arrows (squares at the row's right end, left then right), from the row's slot rect. */
@@ -184,11 +193,12 @@ export const VISIT_SLOTS_TOUCH = VISIT_ROWS_BASE
 /** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than four rows go to two columns). */
 export const listSlots = (n: number, touch: boolean): number => (touch ? n : n + 1)
 /** Where the village list's rows and its description box are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel; `avoid` = the touch buttons in the top band, the card goes in the widest free stretch left between them). Rows in the order given. */
-export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = VISIT_ROWS_BASE): { rows: Rect[]; desc: Rect } {
-  const ns = listSlots(n, touch), slots = menuRowRects(villageMenuLayout(w, h, ns, touch, scale, speaker, safe), ns), rows = slots.slice(0, n)
-  if (!touch) return { rows, desc: slots[n]! }
+export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = VISIT_ROWS_BASE, scroll?: { pinned: boolean }): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect } } {
+  const ns = listSlots(n, touch), lay = villageMenuLayout(w, h, ns, touch, scale, speaker, safe), slots = menuRowRects(lay, ns, scroll ? scrollGutterW(lay, touch, scale) : 0), rows = slots.slice(0, n) // (Q627: a scrolling list gives the rows' right end to the marker column; the desktop description box stays full width)
+  const marks = scroll ? scrollMarkRects(lay, n, touch, scale, scroll.pinned) : undefined, m = marks ? { marks } : {}
+  if (!touch) return { rows, desc: menuRowRects(lay, ns)[n]!, ...m }
   const sx = safe?.x ?? 0, sw = safe?.w ?? w, sy = safe?.y ?? 0, band = TOUCH_TOP_BAND * scale, g = bandGap(avoid, sx + 8 * scale, sx + sw - 8 * scale, sy + band)
-  return { rows, desc: { x: g.x0, y: sy + 8 * scale, w: Math.max(0, g.x1 - g.x0 - 8 * scale), h: band - 16 * scale } }
+  return { rows, desc: { x: g.x0, y: sy + 8 * scale, w: Math.max(0, g.x1 - g.x0 - 8 * scale), h: band - 16 * scale }, ...m }
 }
 /** The row (0..n-1) of the first `n` list rows that contains (x, y), or -1. */
 export function villageListAt(r: { rows: readonly Rect[] }, n: number, x: number, y: number): number {

@@ -1,5 +1,9 @@
 // Q384: the ship's book (src/sim/book.ts): the tabs, the information tabs' rows, the strip's rectangles and that everything fits at the four screen sizes.
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { eventRows, type LogEvent } from '../src/sim/eventLog.ts'
+import { almanacRows, ALMANAC_ORDER } from '../src/sim/almanac.ts'
+import { focusRow, menuProblems, menuView, newMenu, openMenu, scrollMarks, stepMenu, type MenuSpec } from '../src/sim/menuList.ts'
 import { BOOK_HOLD_ROWS, BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
 import { menuRowRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
@@ -115,7 +119,7 @@ describe('layout at the four sizes', () => {
       }
     }
   })
-  it('on a phone every tab of the book fits below the buttons: Quests and Inventory/Personnel/Ship rows and News (+ Older / Newer / Close), rows at least 43 px, the strip never moves between tabs', () => {
+  it('on a phone every tab of the book fits below the buttons: Quests and Inventory/Personnel/Ship rows and the Log / Almanac slots (the 3 extra), rows at least 43 px, the strip never moves between tabs', () => {
     for (const [w, h, ins] of [[800, 330, 0], [844, 390, 47], [667, 375, 47]] as const) {
       const t = touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }, 1), safe = menuSafe(t)
       let stripY: number | undefined
@@ -134,7 +138,7 @@ describe('layout at the four sizes', () => {
       }
     }
   })
-  it('the desktop panel with the strip still fits 1280x720 with the longest tab (6 entries + Older / Newer / Close)', () => {
+  it('the desktop panel with the strip still fits 1280x720 with the longest tab (6 entries + 3 extra slots)', () => {
     const lay = villageMenuLayout(1280, 720, QUEST_ROWS_MAX + 3, false, 1, false, undefined, true)
     expect(lay.y + lay.h).toBeLessThanOrEqual(720)
     expect(villageMenuLayout(1280, 720, 4, false, 1).tabs).toBeUndefined() // (the village menu has no strip)
@@ -165,5 +169,35 @@ describe('Personnel after a lost fight (Q395)', () => {
     expect(rows.map((r) => r.label)).toEqual(['Captain', 'Working spots', 'Ada Moss', 'Bo Lee', 'Cy Fox', 'Close'])
     expect(rows.map((r) => r.note)).toEqual(['you', '2 unassigned', 'from Saltwick', 'missing in the desert', 'waiting at Dune', undefined])
     expect(bookInfoStatus('personnel', b)[0]).toMatch(/2/) // the captain + 1 traveller aboard
+  })
+})
+
+describe('Q633 / Q634: the Log and the Almanac list are one scrolled list with Close pinned', () => {
+  const names = ['Sandhaven', 'Dry Wells']
+  const log = Array.from({ length: 40 }, (_, i): LogEvent => ({ kind: 'timberLoaded', v: i % 2, n: i }))
+  const specOf = (rows: { id: string; label: string; enabled: boolean }[], limit: number): MenuSpec => ({ id: 'book:news', rows, choose: 'press', circle: 'back', limit, pin: true })
+  it('at every touch size the list shows `limit` rows with Close last, scrolls, and passes menuProblems', () => {
+    for (const [w, h, ins] of [[800, 330, 0], [844, 390, 47], [667, 375, 47]] as const) {
+      const t = touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }, 1), limit = questCap(w, h, true, 1, menuSafe(t), 3) + 3
+      const m = specOf(eventRows(log, names).rows, limit), s = newMenu(m)
+      expect(menuProblems(m), `${w}x${h}`).toEqual([])
+      const v = menuView(s, m)
+      expect(v.rows, `${w}x${h}`).toHaveLength(limit); expect(v.rows[limit - 1]!.id).toBe('close'); expect(v.marks).toEqual({ up: false, down: true, pinned: true })
+      for (let i = 0; i < 12; i++) stepMenu(s, m, { move: 1, hold: false }, 1 / 60)
+      const v2 = menuView(s, m); expect(v2.rows[limit - 1]!.id).toBe('close'); expect(v2.focus).toBeGreaterThanOrEqual(0); expect(v2.first).toBeGreaterThan(0); expect(scrollMarks(s, m)!.up).toBe(true)
+    }
+  })
+  it('the Almanac with every entry (13 + Close) is one list too; back from an entry focuses that entry\'s row on screen', () => {
+    const rows = almanacRows({ unlocked: [...ALMANAC_ORDER], unread: [] }).rows, m = specOf(rows, 7), s = newMenu(m)
+    expect(menuProblems(m)).toEqual([]); expect(menuView(s, m).rows).toHaveLength(7)
+    for (const id of ALMANAC_ORDER) { openMenu(s, m, `entry:${id}`); const v = menuView(s, m); expect(v.focus, id).toBeGreaterThanOrEqual(0); expect(v.rows[v.focus]!.id).toBe(`entry:${id}`) }
+    focusRow(s, m, 3); expect(s.focusId).toBe('entry:trains')
+  })
+  it('wiring: no logPage / almanacPage / almanacPer in main.ts; the Log and Almanac list specs are pinned; the Log rows are memoised', () => {
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).not.toMatch(/\blogPage\b|\balmanacPage\b|\balmanacPer\b/)
+    expect(src).toMatch(/limit: scrolls \? bookListSlots\(\)/); expect(src).toMatch(/\.\.\.\(scrolls \? \{ pin: true \}/)
+    expect(src).toMatch(/logMemo/)
+    expect(src).toMatch(/listIndex\(w, o\.press\)/); expect(src).toMatch(/listIndex\(w, o\.over\)/) // (runMenu maps the pointer's slots on screen to list rows)
   })
 })

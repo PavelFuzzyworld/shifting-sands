@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { PAD_BUTTON, PHYSICAL, clamp01, decide, triggerValue, type Ctl, type Frame } from '../src/input/controlMode.ts'
+import { PAD_BUTTON, PHYSICAL, clamp01, decide, menuRepeat, newMenuRepeat, triggerValue, type Ctl, type Frame } from '../src/input/controlMode.ts'
 import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
@@ -440,5 +440,31 @@ describe('Q630: look around while riding a train', () => {
     expect(decide(frame({ look: true, quests: true }))).toMatchObject({ mode: 'quests' })
     expect(decide(frame({ look: true, dock: 'cinematic', pressed: ['skip'] }))).toMatchObject({ mode: 'cinematic', skipCinematic: true })
     expect(decide(frame({ look: true, battle: 'aim' })).mode).toBe('battle')
+  })
+})
+
+describe('Q627: hold-to-repeat in menus (Pavel 2026-11-23: after 0.35 s, every 0.07 s)', () => {
+  const DT = 1 / 60
+  const fires = (secs: number, dir: -1 | 0 | 1 = 1, s = newMenuRepeat(), freshFirst = true): number[] => { const out: number[] = []; for (let i = 0; i < Math.round(secs / DT); i++) if (menuRepeat(s, dir, DT, freshFirst && i === 0)) out.push(i * DT); return out }
+  it('nothing fires on the first tick or before 0.35 s; then about every 0.07 s', () => {
+    const f = fires(1)
+    expect(f[0]!).toBeGreaterThanOrEqual(TUNING.menuRepeat.delay - DT); expect(f[0]!).toBeLessThan(TUNING.menuRepeat.delay + 2 * DT)
+    for (let i = 1; i < f.length; i++) expect(f[i]! - f[i - 1]!).toBeGreaterThan(TUNING.menuRepeat.every - DT * 1.01)
+    expect(f.length).toBeGreaterThanOrEqual(8); expect(f.length).toBeLessThanOrEqual(10)
+  })
+  it('a release or a change of direction starts over; both held (0) never fires', () => {
+    const s = newMenuRepeat(); fires(0.5, 1, s); expect(menuRepeat(s, 0, DT)).toBe(false)
+    expect(fires(0.3, 1, s)).toEqual([]) // (a fresh press waits the delay again)
+    fires(0.5, 1, s); expect(menuRepeat(s, -1, DT, true)).toBe(false); expect(s.dir).toBe(-1)
+    expect(fires(2, 0)).toEqual([])
+  })
+  it('one step a tick even after a long frame', () => {
+    const s = newMenuRepeat(); menuRepeat(s, 1, DT, true); expect(menuRepeat(s, 1, 1)).toBe(true); expect(menuRepeat(s, 1, DT)).toBe(false)
+  })
+  it('a direction held from BEFORE the menu opened (no fresh press) never repeats; releasing clears it, then a fresh press repeats as usual', () => {
+    const s = newMenuRepeat()
+    expect(fires(3, 1, s, false)).toEqual([]) // (W held while sailing, then P: no press in the menu)
+    expect(menuRepeat(s, 0, DT)).toBe(false); expect(s.stale).toBe(false)
+    expect(fires(1, 1, s, true).length).toBeGreaterThan(5)
   })
 })

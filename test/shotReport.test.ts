@@ -116,14 +116,13 @@ describe('a fight is ONE log entry (a battle group)', () => {
     expect(decodeEventLog('[1,[13,1,0]]', 2)).toEqual([])
     expect(decodeEventLog('[1,[0,1,-1,-1,-1,[1,2]]]', 2)).toEqual([{ kind: 'found', v: 1 }]) // (details on a kind that has none are not kept)
   })
-  it('the News rows: one row for the whole fight; opening shows its lines under it, closing hides them; paging counts the shown rows', () => {
+  it('the Log rows: one row for the whole fight; opening shows its lines under it, closing hides them', () => {
     const g = mk(), log: LogEvent[] = [{ kind: 'found', v: 1 }, { kind: 'fight', v: 1, n: 0, d: packGroup(g) }, { kind: 'dockBuilt', v: 1 }]
-    const closed = eventRows(log, names, 0, 10)
+    const closed = eventRows(log, names)
     expect(closed.rows.map((r) => r.kind)).toEqual(['entry', 'group', 'entry', 'close'])
     expect(closed.rows[1]!.label).toBe('+ Fight near Sandhaven: you won')
-    const opened = eventRows(log, names, 0, 10, 1)
+    const opened = eventRows(log, names, 1)
     expect(opened.rows.map((r) => r.kind)).toEqual(['entry', 'group', 'child', 'child', 'child', 'child', 'child', 'child', 'entry', 'close'])
     expect(opened.rows[1]!.label).toBe('- Fight near Sandhaven: you won'); expect(opened.rows[2]!.label.trim()).toBe('You hit 2 of 3, they hit 1 of 1')
-    expect(eventRows(log, names, 0, 4, 1).pages).toBe(3)
   })
 })

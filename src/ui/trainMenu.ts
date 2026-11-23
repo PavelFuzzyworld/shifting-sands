@@ -12,6 +12,8 @@ export interface TrainMenuView {
   /** The hold list's focused row and how far its ring has filled (0..1). */
   focus: number
   progress: number
+  /** Q627: the scroll markers' state (`menuView().marks`). */
+  scroll?: { up: boolean; down: boolean; pinned: boolean }
   /** Touch: a toast is up in the top band: the description card waits. */
   hideCard?: boolean
   /** Touch: the top band's buttons (the description card stands clear of them). */
@@ -27,6 +29,6 @@ export interface TrainMenuView {
 
 export const drawTrainMenu = (v: TrainMenuView): void => drawHubMenu({
   ...v, sel: v.focus, title: trainTitle(v.info), lines: trainStatus(v.info),
-  list: { rows: v.rows, focus: v.focus, progress: v.progress, slots: TRAIN_LIST_ROWS, ...(v.hideCard ? { hideCard: true } : {}) },
+  list: { rows: v.rows, focus: v.focus, progress: v.progress, slots: TRAIN_LIST_ROWS, ...(v.scroll ? { scroll: v.scroll } : {}), ...(v.hideCard ? { hideCard: true } : {}) },
   footer: menuFooter(TRAIN_CHOOSE), // (no Back: Undock is a row, the only way off)
 })

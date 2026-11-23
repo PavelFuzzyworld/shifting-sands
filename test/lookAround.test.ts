@@ -1,6 +1,7 @@
 // Q630: look around while riding a train (src/sim/lookAround.ts), pure parts. The routing (controlMode, touch, bindings) and the 60 s ride are in controls / touch / bindings / trainRide tests.
 import { describe, expect, it } from 'vitest'
-import { LOOK_VIEWS, boatEye, holdShare, lookTarget, newLookHold, newLookState, relaxLook, resetLook, clearShot, groundLos, planShot, shotAim, shotOver, stepTrackside, type LookPath, type ShotEnv, smoothEyeY, stepLookHold, stepView, tugEye, turnLook, wrapAngle } from '../src/sim/lookAround.ts'
+import { LOOK_VIEWS, boatEye, holdShare, lookTarget, newLookHold, newLookState, relaxLook, resetLook, clearShot, groundLos, planShot, shotAim, shotOver, stepTrackside, type LookPath, type ShotEnv, smoothEyeY, stepLookHold, stepView, tugEye, trainPath, turnLook, wrapAngle } from '../src/sim/lookAround.ts'
+import { trainLength, type Train } from '../src/sim/trains.ts'
 import { VESSELS } from '../src/sim/vessel.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -88,6 +89,13 @@ describe('Q630: views and turning', () => {
 })
 
 describe('Q630: the eyes', () => {
+  it('Q642 boatEye floor: flat ground leaves p.y + up; a ground rising under the eye floors it at ground(eye) + eyeFloor; no ground function is p.y + up', () => {
+    const v = VESSELS[0]!, row = K.eye[v], p = { x: 0, y: 5, z: 0, heading: 0 }
+    expect(boatEye(p, v, () => 5).y).toBeCloseTo(5 + row.up, 9)
+    expect(boatEye(p, v).y).toBeCloseTo(5 + row.up, 9)
+    const hi = boatEye(p, v, () => 20); expect(hi.y).toBeCloseTo(20 + K.eyeFloor, 9)
+    const ez = boatEye(p, v).z; expect(boatEye(p, v, (_x, z) => (Math.abs(z - ez) < 1e-9 ? 30 : 0)).y).toBeCloseTo(30 + K.eyeFloor, 9) // (the ground is read UNDER the eye's own x, z)
+  })
   it('boatEye: each vessel\'s own row, along the heading (forward = (-sin, -cos)), level, looking along the heading', () => {
     for (const v of VESSELS) {
       const e = boatEye({ x: 10, y: 5, z: -20, heading: 0 }, v), row = K.eye[v]
@@ -252,6 +260,7 @@ describe('Q630 slice 2: a shot\'s life', () => {
     let max = 0, wrapped = false
     for (let i = 0; i < 8 * 40; i++) { stepTrackside(s, stub(0), env, 1 / 60); max = Math.max(max, s.retry!); if (s.retry === K.shotLead) wrapped = true }
     expect(max).toBeLessThanOrEqual(cap); expect(wrapped).toBe(true)
+    expect(max).toBeLessThanOrEqual(K.shotLeadMax); expect(max).toBe(K.shotLeadMax - 5) // (Q642: the lead never grows past shotLeadMax: 55, 65 ... 95, then back to 55; the time cap alone would allow 100+ here)
     ok = true
     for (let i = 0; i < 8; i++) stepTrackside(s, stub(0), env, 1 / 60)
     expect(s.shot).toBeDefined(); expect(s.retry).toBeUndefined()
@@ -268,7 +277,10 @@ describe('Q630 slice 2: a shot\'s life', () => {
     stepTrackside(s, stub(0), flat, 1 / 60)
     const sh = s.shot!
     expect(shotOver(sh, { ...stub(0) })).toBeUndefined()
-    expect(shotOver(sh, { ahead: () => ({ x: 0, z: 0, dx: 0, dz: -1 }), body: (d) => ({ x: 200, z: sh.fz - 40 + d, dx: 0, dz: -1 }), tail: 400 })).toBe('miss') // (went by 182 m to the side)
+    const far = { ahead: () => ({ x: 0, z: 0, dx: 0, dz: -1 }), body: (d: number) => ({ x: 200, z: sh.fz - 40 + d, dx: 0, dz: -1 }), tail: 400 }
+    sh.came = false; expect(shotOver(sh, far)).toBe('miss') // (went by 182 m to the side)
+    sh.came = true; expect(shotOver(sh, far)).toBe('past') // (Q642: it HAD come within reach, then curved away before the boat crossed the foot line: a pass)
+    sh.came = false
     const blocked: ShotEnv = { ...flat, los: () => false }
     const t = newLookState(); t.view = 'trackside'
     let cuts = 0; for (let i = 0; i < 60; i++) if (stepTrackside(t, stub(0), blocked, 1 / 60)?.cut) cuts++
@@ -286,5 +298,41 @@ describe('Q630: no rumble while riding a train (Pavel 2026-11-23)', () => {
   it('the continuous rumble fades out while riding', async () => {
     const { readFileSync } = await import('node:fs')
     expect(readFileSync('src/main.ts', 'utf8')).toMatch(/rumbleQuiet = stepQuiet\(rumbleQuiet, wdt <= 0 \|\| !!fight\?\.on \|\| trainRiding\(trainDock\), 1 \/ 60\)/)
+  })
+})
+
+describe('Q642: trainPath (the broadcast plan, dropped when it cannot be trusted)', () => {
+  // a straight train heading -z at cruise, head at the origin, no trail; its plan holds the MIDDLE every planStep s (middle at z = half behind the head at the plan's start)
+  const half = trainLength('passenger') / 2, C = TUNING.trains.cruise, STEP = TUNING.trains.planStep
+  const mk = (n: number, bend: (i: number) => number): Train => {
+    const pts: number[] = []; for (let i = 0; i < n; i++) pts.push(i * STEP, bend(i), half - C * STEP * i, 0)
+    return { kind: 'passenger', x: 0, z: 0, h: 0, omega: 0, trail: [], plan: { t0: 0, pts } } as unknown as Train
+  }
+  it('a healthy plan is used (x 0 along the straight path), with a trusted reach of planEvery s', () => {
+    const p = trainPath(mk(60, () => 0), 0)
+    expect(p.ahead(100)).toMatchObject({ x: 0, dz: -1 }); expect(p.ahead(100).z).toBeCloseTo(-100, 6)
+    expect(p.planned).toBeCloseTo(TUNING.trains.planEvery * C - half, 6)
+  })
+  it('planJump: a step of 400 m (a simulated respawn) ends the plan there: beyond it the head\'s own arc, not the far point', () => {
+    const jump = 10, t = mk(60, (i) => (i > jump ? 400 : 0))
+    const before = trainPath(t, 0).ahead(C * 5 - half), after = trainPath(t, 0).ahead(C * 30 - half)
+    expect(before.x).toBeCloseTo(0, 6) // (before the jump: the plan)
+    expect(after.x).toBeCloseTo(0, 6); expect(after.z).toBeCloseTo(-(C * 30 - half), 6) // (after: the head's arc straight on, not x 400)
+  })
+  it('planStale: a plan 15 m off where the train really is falls back to the head\'s arc (planned -1); 5 m off it is still used', () => {
+    const off = trainPath(mk(60, () => 15), 0), near = trainPath(mk(60, () => 5), 0)
+    expect(off.planned).toBe(-1); expect(off.ahead(100).x).toBeCloseTo(0, 6)
+    expect(near.planned).toBeGreaterThan(0); expect(near.ahead(100).x).toBeCloseTo(5, 6)
+  })
+})
+
+describe('Q642: a trackside shot is cut only on a trusted plan', () => {
+  it('no cut while the plan is stale (planned -1), ends before the foot (planned < lead), or has not held for shotCalm s; then it cuts', () => {
+    const s = newLookState(); s.view = 'trackside'
+    const at = (planned: number, seconds: number): boolean => { let cut = false; for (let i = 0; i < Math.round(seconds * 60); i++) if (stepTrackside(s, { ...stub(0), planned }, flat, 1 / 60)?.cut) cut = true; return cut }
+    expect(at(-1, 5)).toBe(false); expect(s.calm).toBe(0) // (stale: nothing, and the calm clock is held at 0)
+    expect(at(K.shotLead - 1, K.shotCalm + 1)).toBe(false) // (the plan is replaced before the foot arrives: wait, lead kept)
+    s.calm = 0; s.wait = 0; expect(at(500, K.shotCalm - 0.5)).toBe(false) // (a fresh plan: not yet calm)
+    expect(at(500, 1.5)).toBe(true)
   })
 })

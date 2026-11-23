@@ -6,7 +6,7 @@ import { Color as ColorClass, drawCircle, drawTile, vec2 } from 'littlejsengine'
 import { listKeyFooter, dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
-import { VISIT_ROWS_BASE, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { VISIT_ROWS_BASE, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
 import { villageText } from '../content/village.ts'
 import { vesselText } from '../content/vessel.ts'
@@ -16,7 +16,7 @@ import { padGlyphId } from './glyphs.ts'
 import { bookTabRects } from '../sim/book.ts'
 import { ringOf } from '../sim/holdList.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
-import { crossGlyph, drawHoldList, drawRowRing, type HoldListView } from './holdList.ts'
+import { crossGlyph, drawHoldList, drawRowRing, drawScrollMarks, type HoldListView } from './holdList.ts'
 import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
@@ -42,11 +42,13 @@ export interface HubMenuView {
   /** Q384: the ship's book's tab strip (it takes the title's place): the names and the open tab. */
   tabs?: { names: readonly string[]; sel: number }
   /** Q583: the village hold list instead of the rows (`rows` is ignored; the layout has VISIT_SLOTS row slots: the list's rows and the description box). */
-  list?: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'hideCard'> & { /** Q584: the row places the panel is laid out for (default VISIT_ROWS_BASE, the village's usual four, `visitPlaces`; the train menu's six); `rows` / `focus` are the rows ON SCREEN (src/sim/menuList.ts `menuView`). */ slots?: number }
+  list?: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'hideCard'> & { /** Q584: the row places the panel is laid out for (default VISIT_ROWS_BASE, the village's usual four, `visitPlaces`; the train menu's six); `rows` / `focus` are the rows ON SCREEN (src/sim/menuList.ts `menuView`). Q627: `scroll` = the scroll markers' state (`menuView().marks`): the rows give up a column at the right for them. */ slots?: number; scroll?: { up: boolean; down: boolean; pinned: boolean } }
   /** Q583: touch: the buttons of the top band (Pause, Map, ...): the list's description card stands clear of them. */
   avoid?: readonly Rect[]
   /** Q591 slice 7: the row (by id) chosen by HOLDING Cross in a press menu (the Logbook's lumber row): it carries the hold list's ring (`drawRowRing`; the Cross glyph when focused, touch: only while a finger holds it), filled to `progress` (0..1) while held. */
   held?: { id: string; progress: number }
+  /** Q627: the plain rows' scroll markers (the Logbook's Log / Almanac lists; `menuView().marks`): the rows give up a column at the right for them. */
+  scroll?: { up: boolean; down: boolean; pinned: boolean }
   /** Q544: the panel is laid out for this many row slots (default: `rows.length`), so a list page and an opened entry have the same size. */
   slots?: number
   /** Q544: an opened Almanac entry instead of the rows: its text lines in an inset (`text`), and `rows` drawn as the buttons at `buttons` (the layout's last row slot; `sel` is the selected button). */
@@ -118,7 +120,7 @@ export function drawHubMenu(v: HubMenuView): void {
     drawTile(vec2(px, py), vec2(d * 0.86, d * 0.86), v.preview.tile, v.preview.color, 0, false, undefined, false, true)
   }
   const gap = (v.touch ? 1 : 2) * s
-  if (v.list) drawHoldList({ ...v.list, family: v.family, touch: v.touch, rects: villageListRects(v.w, v.h, v.touch, s0, !!v.speaker, v.safe, v.avoid, lrows), scale: s })
+  if (v.list) drawHoldList({ ...v.list, family: v.family, touch: v.touch, rects: villageListRects(v.w, v.h, v.touch, s0, !!v.speaker, v.safe, v.avoid, lrows, v.list.scroll), ...(v.list.scroll ? { marks: v.list.scroll } : {}), scale: s })
   else if (v.page) {
     const pg = v.page
     drawInset(pg.text, theme, s * 0.6)
@@ -132,7 +134,7 @@ export function drawHubMenu(v: HubMenuView): void {
       const r = v.rows[i]
       if (r) drawRow({ x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
     })
-  } else menuRowRects(lay, nslots).slice(0, v.rows.length).forEach((slot, i) => {
+  } else menuRowRects(lay, nslots, v.scroll ? scrollGutterW(lay, v.touch, s0) : 0).slice(0, v.rows.length).forEach((slot, i) => {
     const r = v.rows[i]!, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
     if (v.held?.id === r.id && r.enabled) { // (Q591 slice 7: a held row in a press menu: the hold list's ring at its right end, the note left of it)
       const q = ringOf(rect, s, v.touch), focus = i === v.sel
@@ -144,6 +146,8 @@ export function drawHubMenu(v: HubMenuView): void {
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
   })
+  const sm = v.scroll && !v.page ? scrollMarkRects(lay, nslots, v.touch, s0, v.scroll.pinned) : undefined
+  if (v.scroll && sm) drawScrollMarks({ ...(v.scroll.up ? { up: sm.up } : {}), ...(v.scroll.down ? { down: sm.down } : {}) }) // (Q627)
   if (v.touch) return // taps: a row selects and chooses it
   const fy = lay.top + Math.ceil((v.list ? listSlots(lrows, v.touch) : nslots) / lay.cols) * lay.rowH + 22 * s
   if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)

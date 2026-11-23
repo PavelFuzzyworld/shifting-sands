@@ -65,3 +65,5 @@ Risks: touch fit of 6 rows + speaker at 667x375; behaviour drift in S2 / S5 (por
 6. Looks: **two looks**: "pause menu is an out-of-game menu, while the village's panel (and the logbook) are both in-game menus. there has to be a different look to both." So the IN-GAME menus (village panel, train menu, Logbook, battle strip, talks) share one look (the hub panel), the OUT-OF-GAME menus (pause menu, main / title menu) share another; both run on the same row model and step logic.
 7. Dev view (Q592): **L1 held shows hidden rows greyed-but-takeable with a "dev" note, and taking one skips costs**, local runs only. "yes, exactly"
 
+## Q627 follow-up (2026-11-23)
+Long in-game lists now scroll with a pinned Back / Close, small up / down arrow buttons at the right of the rows and hold-to-repeat on up / down in every menu (answers in decisions.md "Q627 / Q633 / Q634"; code notes in docs/develop.md "Scrolling lists"). The Logbook's Log and Almanac are single lists (no Older / Newer pages). The pause menu keeps its own scroll bar (out-of-game look).

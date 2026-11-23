@@ -1,10 +1,10 @@
-// PLACEHOLDER TEXT (Q304): the event log's lines (Q354) and its page in the Quests menu. Pavel rewrites ALL of this before launch; keep the ids, change the words.
+// PLACEHOLDER TEXT (Q304): the event log's lines (Q354) and its list in the ship's book. Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{village}`, `{other}`, `{n}` and `{of}` are filled by `eventText`. No times: the log has none (no quest is time-limited).
-// Keep each line short (about 30 characters with a long village name): on a 667 px wide phone the log page has two columns of rows.
+// Keep each line short (about 30 characters with a long village name): on a 667 px wide phone the log has two columns of rows.
 import type { EventKind } from '../sim/eventLog.ts'
 import { withCoin } from './money.ts'
 
-export type EventPageTextId = 'title' | 'status' | 'statusEmpty' | 'empty' | 'older' | 'newer'
+export type EventPageTextId = 'title' | 'status' | 'statusEmpty' | 'empty'
 
 /** A fight's entry (one battle group) is worded by src/content/battle.ts (SHOT_TEXT): it has no line here. */
 export type FightEventKind = 'fight'
@@ -27,11 +27,9 @@ export const EVENT_TEXT: Record<Exclude<EventKind, FightEventKind>, string> = {
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = {
   title: 'Log',
-  status: 'Newest first: page {n} of {of}',
+  status: 'Newest first',
   statusEmpty: 'What you change in the world is listed here',
   empty: 'Nothing has happened yet',
-  older: 'Older events',
-  newer: 'Newer events',
 }
 
 const fill = (s: string, v: { village?: string; other?: string; n?: number; of?: number }): string =>

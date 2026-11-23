@@ -474,13 +474,13 @@ describe('Q639: a BUSY train is caught up with', () => {
       const ctx = makeTrainCtx(getWorld(seed)), r: Rig = { ctx, st, ship: { ...sceneStart(sc) }, clearAt: rig(seed, 0).clearAt }, s = newTrainDock(), types: string[] = [], speeds: number[] = []
       const td = sc.trainDock!; r.pilot = { ti: td.train, ci: td.car, rel: { u: 0, w: td.side * 14, psi: 0 } }
       expect(trainOffer(st, r.ship)).toMatchObject({ state: 'busy', why: 'runner' })
-      let lapsed = 0, ph3 = false, ph4 = false, early = false
+      let lapsed = 0, ph3 = false, ph4 = false, early = false, omega = 0
       for (let i = 0; i < 60 * 30 && s.phase !== 'locked'; i++) {
         if (s.phase === 'catchup' && s.t < K.catchShow && trainLapsing(s)) early = true
         const { events, lapse } = catchFrame(r, s, 20, { holdDown: true, offer: s.phase === 'idle' || s.phase === 'prompt' || s.phase === 'holding' ? trainOffer(r.st, r.ship) : undefined })
         lapsed += lapse; if (st.runners[0]!.ph === 3) ph3 = true; if (ph3 && st.runners[0]!.ph === 4) ph4 = true
-        for (const e of events) { types.push(e.type); if (e.type === 'approachStart') { expect(e.fromCatch).toBe(true); expect(e.jumped).toBeDefined(); r.ship = { ...r.ship, ...e.jumped! } } }
-        speeds.push(Math.hypot(r.ship.vx, r.ship.vz))
+        for (const e of events) { types.push(e.type + ((e as any).why ? ':' + (e as any).why : '')); if (e.type === 'approachStart') { expect(e.fromCatch).toBe(true); expect(e.jumped).toBeDefined(); r.ship = { ...r.ship, ...e.jumped! } } }
+        speeds.push(Math.hypot(r.ship.vx, r.ship.vz)); omega = Math.max(omega, Math.abs(st.trains[td.train]!.omega))
       }
       expect(s.phase, `seed ${seed}: ${types.join()}`).toBe('locked')
       expect(early).toBe(false)
@@ -488,7 +488,7 @@ describe('Q639: a BUSY train is caught up with', () => {
       expect(types.indexOf('catchStart')).toBeLessThan(types.indexOf('approachStart'))
       expect(ph3 && ph4, `seed ${seed}: the runner transferred and went home by itself`).toBe(true)
       expect(lapsed).toBeGreaterThan(5)
-      expect(Math.max(...speeds)).toBeLessThanOrEqual(C + 1)
+      expect(Math.max(...speeds), `seed ${seed}`).toBeLessThanOrEqual(C + 1 + omega * 24) // (Q642: while carried through the lapse the reported velocity is pinned to cruise; the excess comes from place() during the chase / approach in a turning frame, where a point omega x its distance from the car's line (up to the runner's lane + clearances ~ 24 m) is faster than the car; a straight train: train + 1. The slide's jump itself is not seen by this check: it happens under the black, with the boat hidden; the slide test below asserts its rules)
     }
   })
   it('the cap: a runner still far out turns home at cine.max and the boat is locked (a runner already transferring is never interrupted)', () => {
@@ -590,11 +590,27 @@ describe('Q639 review: the runner lane, a hit after the lapse, the black', () =>
     s.t = K.catchShow + 0.5; s.catch!.lapse = 5
     const f = carFrame(r.st.trains[0]!, s.car), carried = toWorld(f, s.catch!.chase.to)
     r.ship = { ...carried, vx: f.dx * C, vz: f.dz * C }
-    const blocked = (p: Pose): boolean => Math.hypot(p.x - carried.x, p.z - carried.z) < 1.5
+    const blocked = (p: Pose): boolean => { const w = ((p.x - f.x) * -f.dz + (p.z - f.z) * f.dx) * s.side; return w > s.gap + 1 && w < s.gap + 40 } // (Q642: the whole band beside the car on the ship's side, so no spot slides clear; the other side stays free for the hand-back)
     const out = stepTrainDock(s, inp(r, { clearAt: (p) => r.clearAt(p) && !blocked(p), lapse: 1 }))
     expect(out.events.map((e) => e.type)).toContain('aborted')
     expect(out.pose).toBeDefined(); expect(blocked(out.pose!)).toBe(false); expect(r.clearAt(out.pose!)).toBe(true)
     expect(s.phase).toBe('idle')
+  })
+  it('Q642: a parking place the train ran onto rock slides to a clear one instead of aborting (the boat is hidden under the black)', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2, 600)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    expect(s.phase).toBe('catchup')
+    s.t = K.catchShow + 0.5; s.catch!.lapse = 5
+    const f = carFrame(r.st.trains[0]!, s.car), carried = toWorld(f, s.catch!.chase.to), to0 = { ...s.catch!.chase.to }
+    r.ship = { ...carried, vx: f.dx * C, vz: f.dz * C }
+    const out = stepTrainDock(s, inp(r, { clearAt: (p) => r.clearAt(p) && Math.hypot(p.x - carried.x, p.z - carried.z) >= 1.5, lapse: 1 }))
+    expect(out.events.map((e) => e.type)).not.toContain('aborted'); expect(s.phase).toBe('catchup')
+    expect(s.catch!.chase.to).not.toEqual(to0); expect(Math.hypot(out.pose!.x - carried.x, out.pose!.z - carried.z)).toBeGreaterThanOrEqual(1.5)
+    const to = s.catch!.chase.to, lane = TUNING.trains.side + 2 * TUNING.collision.hullRadius + K.catchLaneClear // (the safety rules of the slide: the same side, outside a booked runner's lane (a runner is booked here), within the allowed band behind the car, the pose clear there)
+    expect(Math.sign(to.w)).toBe(s.side); expect(Math.abs(to.w)).toBeGreaterThanOrEqual(lane - 1e-9)
+    expect(to.u).toBeGreaterThanOrEqual(-K.catchFarBack); expect(to.u).toBeLessThanOrEqual(-K.catchBack / 2)
+    const tw = toWorld(f, to); expect(r.clearAt(tw)).toBe(true); expect(Math.hypot(tw.x - carried.x, tw.z - carried.z)).toBeGreaterThanOrEqual(1.5) // (clear by the test's own filter too)
   })
   it('catchBlackStep: black by the end of the chase, never before it, fading out after the cut, an abort or a give-up', () => {
     const s = newTrainDock(); s.phase = 'catchup'

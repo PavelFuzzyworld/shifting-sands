@@ -183,7 +183,7 @@ const RPG_UI = [
 ]
 const UI_KIT = [
   'Grey/button_square_depth_flat', 'Extra/input_rectangle', 'Yellow/button_rectangle_depth_flat', 'Red/button_rectangle_depth_flat',
-  'Grey/arrow_basic_w_small', 'Grey/arrow_basic_e_small', 'Yellow/check_square_color_checkmark', 'Grey/check_square_grey', 'Grey/slide_horizontal_grey',
+  'Grey/arrow_basic_w_small', 'Grey/arrow_basic_e_small', 'Grey/arrow_basic_n_small', 'Grey/arrow_basic_s_small', 'Yellow/check_square_color_checkmark', 'Grey/check_square_grey', 'Grey/slide_horizontal_grey',
   'Yellow/slide_horizontal_color', 'Yellow/slide_hangle', 'Grey/slide_horizontal_grey_section', 'Yellow/slide_horizontal_color_section', 'Extra/divider', // (Q527: the menu in the game's own gold and sand: the pack's yellow set, tinted sand in the drawing)
 ]
 // Menu sounds (Q296 phase 6): Kenney UI Pack Sounds/<from>.ogg -> public/assets/sounds/<to>.ogg (src/audio/uiSounds.ts names them).
@@ -260,6 +260,9 @@ Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses
 Source: \`kenney_mini-shop_2.1/Models/GLB format/\`, each copied as \`shop/<name>.glb\` beside its own \`shop/Textures/colormap.png\`. Files used (${SHOP_MODELS.length}), in \`public/assets/models/shop/\`:
 
 ${SHOP_MODELS.map((m) => `- shop/${m}.glb`).join('\n')}
+
+## Almanac pictures (renders of CC0 art)
+The Almanac's pictures (\`assets/almanac/<id>.jpg\` in the build, baked into the git-ignored \`.almanac/\` by \`tools/bake-almanac.mjs\` at build time) are screenshots of the game itself, so they show only the game's own models: the CC0 Kenney kits and characters listed in this file. No other source.
 
 ## Speaker portraits (renders of CC0 art)
 The images in \`public/assets/portraits/\` are renders of the CC0 Kenney Mini Characters below (idle, emote-yes and emote-no clips, front view), made by \`tools/bake-portraits.mjs\` (studio page \`tools/portrait-studio.html\`). No other source.

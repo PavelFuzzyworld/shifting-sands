@@ -296,7 +296,7 @@ Source: `kenney_ui-pack-rpg-expansion/PNG/`, copied to `public/assets/ui-rpg/`. 
 
 ## Kenney UI Pack (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-ui-pack.txt`.
-Source: `kenney_ui-pack/PNG/<Colour>/Default/`, each copied as `ui-kit/<colour>-<name>.png` (the second menu theme, Q296). (Its font Kenney Future was the menu font until 2026-11-16; it has capitals only and is no longer shipped.) Files used (14):
+Source: `kenney_ui-pack/PNG/<Colour>/Default/`, each copied as `ui-kit/<colour>-<name>.png` (the second menu theme, Q296). (Its font Kenney Future was the menu font until 2026-11-16; it has capitals only and is no longer shipped.) Files used (16):
 
 - Grey/button_square_depth_flat.png
 - Extra/input_rectangle.png
@@ -304,6 +304,8 @@ Source: `kenney_ui-pack/PNG/<Colour>/Default/`, each copied as `ui-kit/<colour>-
 - Red/button_rectangle_depth_flat.png
 - Grey/arrow_basic_w_small.png
 - Grey/arrow_basic_e_small.png
+- Grey/arrow_basic_n_small.png
+- Grey/arrow_basic_s_small.png
 - Yellow/check_square_color_checkmark.png
 - Grey/check_square_grey.png
 - Grey/slide_horizontal_grey.png

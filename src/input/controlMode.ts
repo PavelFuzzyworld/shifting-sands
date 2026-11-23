@@ -28,6 +28,8 @@
 //           the touch VIEW button goes in and out, with < > for the views. Options / P / Esc, the map and the Logbook still open (look-around resumes in the same view when they close: they are checked first). Cross does NOTHING (no hold to leave the train: go back first), nor steering, zoom or L1.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
 
+import { TUNING } from '../sim/tuning.ts'
+
 export type Ctl =
   | 'debug'        // held: L1, `
   | 'boost2'        // held: Triangle / L, ludicrous speed (debug only)
@@ -173,6 +175,19 @@ export interface Actions {
 }
 
 /** 0..1; NaN (a pad that reports nothing) counts as 0. */
+/** Q627 (Pavel 2026-11-23: "holding D-pad / arrow keys up / down REPEATS the step in EVERY menu: after 0.35 s, every 0.07 s"): the hold-to-repeat timer of a menu's up / down. `dir` = the direction held (-1 up, 1 down), `wait` = seconds to the next repeat. */
+export interface MenuRepeat { dir: -1 | 0 | 1; wait: number; /** The direction was already held when the menu took over (the sailing throttle / brake keys are the same keys): it never repeats until released. */ stale: boolean }
+export const newMenuRepeat = (): MenuRepeat => ({ dir: 0, wait: 0, stale: false })
+/** One tick of `dt` seconds with `held` = the direction held now (0: none or both) and `fresh` = it went down THIS tick (a real press in the menu). Returns true on the ticks the step repeats: the first press is the normal press (not this), a repeat comes `delay` s after it, then every `every` s; a release or a change of direction starts over; a direction held without a fresh press (held from before the menu opened) never repeats. */
+export function menuRepeat(s: MenuRepeat, held: -1 | 0 | 1, dt: number, fresh = false, delay = TUNING.menuRepeat.delay, every = TUNING.menuRepeat.every): boolean {
+  if (held === 0) { s.dir = 0; s.wait = 0; s.stale = false; return false }
+  if (held !== s.dir || fresh) { s.dir = held; s.wait = delay; s.stale = !fresh; return false }
+  if (s.stale) return false
+  s.wait -= dt
+  if (s.wait > 0) return false
+  s.wait = Math.max(every * 0.5, s.wait + every) // (at most one step a tick, and a long frame does not queue a burst)
+  return true
+}
 export const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0)
 
 /** An analog trigger value with a dead zone: below `dz` it is 0 (a resting trigger can report 0.03), above it rescaled so full pull is still 1. */

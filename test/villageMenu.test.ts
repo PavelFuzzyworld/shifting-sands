@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
-import { menuRowRects, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_BASE, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { menuRowRects, scrollGutterW, scrollMarkRects, listSlots, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_BASE, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
@@ -143,5 +143,33 @@ describe('desktop panels on short windows (Q579)', () => {
     }
     expect(questCap(1280, 720, false, 1, undefined, 1)).toBe(QUEST_ROWS_MAX)
     expect(questCap(1280, 720, false, 1, undefined, 3)).toBe(QUEST_ROWS_MAX)
+  })
+})
+
+describe('Q627: the scroll markers column (Pavel 2026-11-23: small buttons right of the rows, inside the panel)', () => {
+  const sizes = [[1280, 720, false, 0, 0], [1280, 600, false, 0, 0], [800, 330, true, 0, 0], [667, 375, true, 47, 21], [844, 390, true, 0, 0]] as const
+  for (const [w, h, touch, side, bottom] of sizes) for (const n of [5, 6]) for (const speaker of [false, true]) {
+    it(`${w}x${h} ${n} places${speaker ? ' with the speaker' : ''}: both cells inside the panel, right of every row, apart, 44 px on touch; the rows narrow by exactly the gutter; the desktop box keeps its width`, () => {
+      const t = touchLayout(w, h, { top: 0, right: side, bottom, left: side }, 1), safe = touch ? menuSafe(t) : undefined, avoid = touch ? menuButtons(t) : []
+      const lay = villageMenuLayout(w, h, listSlots(n, touch), touch, 1, speaker, safe), plain = villageListRects(w, h, touch, 1, speaker, safe, avoid, n)
+      for (const pinned of [true, false]) {
+        const r = villageListRects(w, h, touch, 1, speaker, safe, avoid, n, { pinned }), m = r.marks
+        expect(m, 'marks').toBeDefined(); if (!m) continue
+        for (const c of [m.up, m.down]) {
+          expect(c.x).toBeGreaterThanOrEqual(lay.x); expect(c.x + c.w).toBeLessThanOrEqual(lay.x + lay.w - lay.pad + 0.01); expect(c.y).toBeGreaterThanOrEqual(lay.top - 0.01); expect(c.y + c.h).toBeLessThanOrEqual(lay.y + lay.h + 0.01)
+          for (const b of r.rows) expect(c.x, 'right of a row').toBeGreaterThanOrEqual(b.x + b.w - 0.01)
+          if (touch) { expect(c.w).toBeGreaterThanOrEqual(44 - 0.01); expect(c.h).toBeGreaterThanOrEqual(43) }
+        }
+        expect(m.up.y + m.up.h).toBeLessThanOrEqual(m.down.y + 0.01) // (up above down, no overlap)
+        expect(Math.max(...r.rows.map((b) => b.x + b.w)), 'narrowed by the gutter').toBeCloseTo(Math.max(...plain.rows.map((b) => b.x + b.w)) - scrollGutterW(lay, touch, 1), 4)
+        if (!touch) { expect(r.desc.w).toBeCloseTo(plain.desc.w, 4); expect(r.desc.x).toBeCloseTo(plain.desc.x, 4) }
+      }
+      expect(plain.marks).toBeUndefined()
+    })
+  }
+  it('menuRowRects narrows by exactly `right`, and scrollMarkRects of a one-line list has no down cell', () => {
+    const lay = villageMenuLayout(1280, 720, 6, false), a = menuRowRects(lay, 6), b = menuRowRects(lay, 6, 30)
+    expect(a[0]!.w - b[0]!.w).toBeCloseTo(30, 6); expect(b[0]!.x).toBe(a[0]!.x)
+    expect(scrollMarkRects(lay, 1, false, 1, false)).toBeUndefined(); expect(scrollMarkRects(lay, 2, false, 1, true)).toBeUndefined()
   })
 })

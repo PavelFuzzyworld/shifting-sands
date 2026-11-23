@@ -537,7 +537,16 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
       let cand: TrainPose
       if (s.t < chase.T) cand = place(relAt(chase, s.t))
       else cand = { ...toWorld(f, chase.to), vx: f.dx * cruise, vz: f.dz * cruise } // (never the lapse-inflated difference: the dust, the wake and the rumble read it)
-      const why = hullHitsTrains(st, s.train, s.car, cand) ?? (clearAt(cand) ? undefined : 'hit' as AbortWhy)
+      let why = hullHitsTrains(st, s.train, s.car, cand) ?? (clearAt(cand) ? undefined : 'hit' as AbortWhy)
+      if (why && s.t >= chase.T) { // Q642: the carried boat is hidden under the black, so when the train's run brings rock / shore onto its parking place, slide the place (further out / in, ahead / back) to the nearest clear one instead of aborting; sticky (c.chase.to moves)
+        const booked = st.runners.some((r) => (r.ph === 2 || r.ph === 3) && r.btr === s.train && r.sd === s.side), wMin = Math.max(s.gap + K.catchOut, booked ? TUNING.trains.side + 2 * TUNING.collision.hullRadius + K.catchLaneClear : 0)
+        search: for (let w = wMin; w <= Math.max(wMin, s.gap + K.catchOutMax + 6); w += 1.5) for (const du of [0, -3, 3, -6, 6, -10, 10]) { // (nearest the train first: a boat carried out in a tight turn goes faster the further out it sits)
+          const u = chase.to.u + du
+          if (u < -K.catchFarBack || u > -K.catchBack * 0.5) continue
+          const q: TrainPose = { ...toWorld(f, { u, w: s.side * w, psi: 0 }), vx: f.dx * cruise, vz: f.dz * cruise }
+          if (!hullHitsTrains(st, s.train, s.car, q) && clearAt(q)) { c.chase = { ...chase, to: { u, w: s.side * w, psi: 0 } }; cand = q; why = undefined; break search }
+        }
+      }
       if (why) {
         force()
         if (trainCatchBusy(s, st)) { abortCatch(why); break }

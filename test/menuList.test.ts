@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { holdShare } from '../src/sim/holdList.ts'
-import { disarm, gridMove, MENU_ROWS_MAX, pressConfirm, stepTab, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
+import { disarm, focusRow, gridMove, listIndex, revealRows, scrollMarks, MENU_ROWS_MAX, pressConfirm, stepTab, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
 import { newPointer, pointerStep } from '../src/sim/menuPointer.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -89,7 +89,7 @@ describe('menuList: the window (6 rows including Back, scrolling past that, Pave
   it('MENU_ROWS_MAX is 6; a long list scrolls to keep the focus on screen; pointer indices are rows on screen', () => {
     expect(MENU_ROWS_MAX).toBe(6)
     const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = fresh(m)
-    expect(windowOf(s, m)).toEqual({ first: 0, count: 6, total: 10 })
+    expect(windowOf(s, m)).toMatchObject({ first: 0, count: 6, total: 10 })
     for (let i = 0; i < 7; i++) stepMenu(s, m, { move: 1, hold: false }, DT)
     expect(s.focus).toBe(7); expect(s.first).toBe(2); expect(windowOf(s, m).count).toBe(6) // (scrolls only as far as needed: row 7 is the bottom one on screen)
     stepMenu(s, m, { move: 0, hold: false, press: 0, pointerRow: 0 }, DT); expect(s.focus).toBe(2); expect(s.first).toBe(2) // (the top row on screen is row 2; the window does not move)
@@ -126,7 +126,7 @@ describe('menuList: the window (6 rows including Back, scrolling past that, Pave
   })
   it('windowOf stays valid when the rows shrink before the next step', () => {
     const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = newMenu(m, 'r9')
-    expect(windowOf(s, spec(rowsOf(true)))).toEqual({ first: 0, count: 1, total: 1 })
+    expect(windowOf(s, spec(rowsOf(true)))).toMatchObject({ first: 0, count: 1, total: 1 })
   })
   it('openMenu sets the focus for a new screen, drops the hold and the armed row, and keeps the latch', () => {
     const m = spec(rowsOf(...Array<boolean>(10).fill(true))), s = fresh(m)
@@ -312,5 +312,82 @@ describe('Q591 slice 8: the pause menu steps on the core', () => {
     const a = newPause(); a.sel = game.indexOf('reset'); a.armed = 'reset' // (review: Cross with Left / Right in one frame on an armed row only arms again, never confirms)
     expect(stepPause(a, { move: 0, adjust: 1, select: true, back: false }, DEFAULT_SETTINGS, game).resetMap).toBe(false); expect(a.armed).toBe('reset')
     const w = newPause(); stepPause(w, { move: -1, adjust: 0, select: false, back: false }, DEFAULT_SETTINGS, game); expect(w.sel).toBe(game.length - 1) // (wraps)
+  })
+})
+
+describe('menuList: Q627 scroll (a pinned Back / Close, markers, page steps)', () => {
+  const ids = (m: MenuSpec, s: MenuState): string[] => menuView(s, m).rows.map((r) => r.id)
+  const long = (n: number, o: Partial<MenuSpec> = {}, greyed: number[] = []): MenuSpec => spec([...Array.from({ length: n - 1 }, (_, i) => ({ id: `r${i}`, label: `Row ${i}`, enabled: !greyed.includes(i) })), { id: 'close', label: 'Close', enabled: true }], { limit: 6, pin: true, ...o })
+  it('a pinned list shows limit rows with the last row in the last slot; a short one is not cut', () => {
+    const m = long(20), s = newMenu(m)
+    expect(ids(m, s)).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 'close']); expect(windowOf(s, m)).toMatchObject({ first: 0, count: 6, total: 20, pinned: true, L: 5 })
+    s.first = 99; expect(ids(m, s)).toEqual(['r14', 'r15', 'r16', 'r17', 'r18', 'close']) // (clamped to n - L = 14)
+    const short = long(6); expect(windowOf(newMenu(short), short).pinned).toBe(false); expect(scrollMarks(newMenu(short), short)).toBeUndefined()
+  })
+  it('listIndex maps a slot on screen to the list row, the pinned slot to the last row', () => {
+    const m = long(20), s = newMenu(m); s.first = 4; const w = windowOf(s, m)
+    expect([0, 3, 4, 5, -1].map((i) => listIndex(w, i))).toEqual([4, 7, 8, 19, -1])
+    const plain = spec(rowsOf(...Array<boolean>(10).fill(true))), ps = newMenu(plain); ps.first = 3
+    expect(listIndex(windowOf(ps, plain), 5)).toBe(8)
+  })
+  it('scrollMarks: none when all fits, up only at the end, down only at the top, both between', () => {
+    const m = long(20), s = newMenu(m)
+    expect(scrollMarks(s, m)).toEqual({ up: false, down: true, pinned: true })
+    s.first = 5; expect(scrollMarks(s, m)).toEqual({ up: true, down: true, pinned: true })
+    s.first = 14; expect(scrollMarks(s, m)).toEqual({ up: true, down: false, pinned: true })
+    expect(menuView(s, m).marks).toEqual({ up: true, down: false, pinned: true })
+  })
+  it('the focus walks the whole list, Close included, and the window follows (first stays when the pinned row is focused)', () => {
+    const m = long(12), s = fresh(m)
+    for (let i = 0; i < 10; i++) stepMenu(s, m, { move: 1, hold: false }, DT)
+    expect(s.focus).toBe(10); expect(menuView(s, m).focus).toBeGreaterThanOrEqual(0); expect(menuView(s, m).rows[menuView(s, m).focus]!.id).toBe('r10')
+    stepMenu(s, m, { move: 1, hold: false }, DT); expect(s.focus).toBe(11); expect(menuView(s, m)).toMatchObject({ focus: 5 }); const first = s.first
+    stepMenu(s, m, { move: 0, hold: false }, DT); expect(s.first).toBe(first)
+    stepMenu(s, m, { move: -1, hold: false }, DT) // (up from Close: the last row on screen)
+    expect(s.focus).toBe(first + 4); expect(menuView(s, m).rows[menuView(s, m).focus]!.id).toBe(`r${first + 4}`)
+    const w = fresh(m); w.focus = 11; w.focusId = 'close'; stepMenu(w, m, { move: 1, hold: false }, DT); expect(w.focus).toBe(0); expect(w.first).toBe(0) // (down from Close wraps to the top)
+  })
+  it('scroll steps a page of L - 1 rows and stops at the ends; the focus lands inside the window', () => {
+    const m = long(30), s = fresh(m)
+    expect(stepMenu(s, m, { move: 0, hold: false, scroll: 1 }, DT)).toMatchObject({ kind: 'none', moved: true }); expect(s.first).toBe(4); expect(s.focus).toBe(4)
+    stepMenu(s, m, { move: 0, hold: false, scroll: 1 }, DT); expect(s.first).toBe(8)
+    for (let i = 0; i < 20; i++) stepMenu(s, m, { move: 0, hold: false, scroll: 1 }, DT)
+    expect(s.first).toBe(24); expect(s.focus).toBeGreaterThanOrEqual(24); expect(menuView(s, m).focus).toBeGreaterThanOrEqual(0)
+    for (let i = 0; i < 20; i++) stepMenu(s, m, { move: 0, hold: false, scroll: -1 }, DT)
+    expect(s.first).toBe(0); expect(menuView(s, m).focus).toBeGreaterThanOrEqual(0)
+    const g = fresh(m); g.focus = 29; g.focusId = 'close'; stepMenu(g, m, { move: 0, hold: false, scroll: 1 }, DT); expect(g.focus).toBe(29); expect(g.first).toBe(4) // (the pinned row keeps the focus)
+  })
+  it('scroll skips greyed rows; an all-greyed window falls back to the pinned row; and changes nothing with no pinned way out', () => {
+    const m = long(30, {}, [4, 5]), s = fresh(m); s.focus = 3; s.focusId = 'r3'
+    stepMenu(s, m, { move: 0, hold: false, scroll: 1 }, DT); expect(s.first).toBe(4); expect(s.focus).toBe(6) // (4 and 5 are greyed: the nearest enabled row inside [4, 9))
+    const all = long(30, {}, Array.from({ length: 29 }, (_, i) => i)), a = fresh(all); a.focus = 29; a.focusId = 'close'
+    const f = a.focus; stepMenu(a, all, { move: 0, hold: false, scroll: 1 }, DT); expect(a.focus).toBe(f)
+    const none = spec([...Array.from({ length: 20 }, (_, i) => ({ id: `r${i}`, label: `Row ${i}`, enabled: i < 2 }))], { limit: 6 }), nm = fresh(none)
+    stepMenu(nm, none, { move: 0, hold: false, scroll: 1 }, DT); expect(nm.first).toBe(0) // (nothing to land on: no change)
+  })
+  it('a finger held on a low row of a pinned list picks that row, and the pinned slot picks the last row', () => {
+    const m = long(20), s = fresh(m); s.first = 3
+    expect(stepMenu(s, m, { move: 0, hold: false, press: 5, pointerRow: 5 }, DT)).toMatchObject({ kind: 'none' }); expect(s.focus).toBe(19)
+    const out = run(s, m, { move: 0, hold: false, pointerRow: 5 }, N + 0.1); expect(kinds(out)).toEqual(['picked']); expect((out.find((r) => r.kind === 'picked') as { row: MenuRow }).row.id).toBe('close')
+    const t = fresh(m); t.first = 3; stepMenu(t, m, { move: 0, hold: false, press: 2, pointerRow: 2 }, DT); expect(t.focus).toBe(5)
+  })
+  it('focusRow keeps the focus on screen without resetting the window; revealRows scrolls just enough', () => {
+    const m = long(40), s = newMenu(m); s.first = 10
+    focusRow(s, m, 12, ); expect(s.first).toBe(10); expect(s.focus).toBe(12); expect(s.focusId).toBe('r12')
+    focusRow(s, m, 30); expect(s.first).toBe(26); focusRow(s, m, 39); expect(s.first).toBe(26); expect(s.focus).toBe(39)
+    focusRow(s, m, 2); expect(s.first).toBe(2)
+    revealRows(s, m, 4, 8); expect(s.first).toBe(4) // (rows 4..8 must show: the window of 5 starts at 4)
+    revealRows(s, m, 4, 20); expect(s.first).toBe(4) // (never so far that the opened row 4 leaves)
+    revealRows(s, m, 6, 7); expect(s.first).toBe(4) // (already showing)
+  })
+  it('without pin the old window is unchanged', () => {
+    const m = spec(rowsOf(...Array<boolean>(12).fill(true))), s = fresh(m)
+    expect(ids(m, s)).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 'r5']); expect(scrollMarks(s, m)).toEqual({ up: false, down: true, pinned: false })
+    for (let i = 0; i < 8; i++) stepMenu(s, m, { move: 1, hold: false }, DT)
+    expect(s.first).toBe(3); expect(menuProblems(long(40))).toEqual([])
+  })
+  it('menuProblems: a pinned list must end in a Back / Close / Undock row', () => {
+    expect(menuProblems(long(20))).toEqual([])
+    expect(menuProblems(spec(rowsOf(...Array<boolean>(10).fill(true)), { limit: 6, pin: true }))).toEqual(['a pinned list does not end in Back / Close / Undock'])
   })
 })

@@ -6,7 +6,7 @@ import { makeTrainCtx, type TrainCtx } from '../src/sim/trainWorld.ts'
 import { abortTrainDock, beginCouple, resumeRide, beginUncouple, uncoupleSide, boatFit, lockAt, newTrainDock, relOf, stepTrainDock, toWorld, trainFrozen, trainKinematic, trainRiding, trainSavePose, type TrainDockEvent, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
 import { trainRows } from '../src/sim/trainMenu.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { tier } from './soak.ts'
+import { ciTime, tier } from './soak.ts'
 import { heightAt } from '../src/sim/terrain.ts'
 import { boatEye, groundLos, lookTarget, newLookState, stepTrackside, trainPath, tugEye, type ShotEnv } from '../src/sim/lookAround.ts'
 import { blockedAt, solidsNear } from '../src/sim/trainWorld.ts'
@@ -185,6 +185,11 @@ describe('Q597: coupling, riding and leaving', () => {
       expect((d2.x - d.x) * n.x + (d2.z - d.z) * n.z).toBeGreaterThan(0)
     }
   })
+  it('Q642 wiring: the game floors the boat view\'s eye over the ground under it (boatEye gets the height field)', async () => {
+    const src = (await import('node:fs')).readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/boatEye\(\{ x: sim\.x, y: ship\.pos3D\.y, z: sim\.z, heading: sim\.heading \}, playerVessel, \(x, z\) => heightAt\(SEED, x, z\)\)/)
+    expect(src).toMatch(/Math\.max\(smoothEyeY\(lookS, e\.y, dt\), heightAt\(SEED, e\.x, e\.z\) \+ TUNING\.lookAround\.eyeFloor\)/) // (and again after the low-pass)
+  })
   it('Q644 wiring: the game passes the move stick\'s steering axis into the train flow (and the leave hook takes one)', async () => {
     const src = (await import('node:fs')).readFileSync('src/main.ts', 'utf8')
     expect(src).toMatch(/lapse: trainLapse, steer: leaveSteerNow\(padStick\.x\) \}\)/); expect(src).toMatch(/const leaveSteerNow = [^\n]*steer: touchOut\.steer \}\)\.steerX\n/) // (review: no tilt in it)
@@ -250,7 +255,8 @@ describe('Q630: the look-around eyes while riding', () => {
         tick(r, s)
         const t = r.st.trains[0]!
         if (i % 6 !== 0) continue
-        for (const v of VESSELS) { const e = boatEye({ x: r.ship.x, y: heightAt(seed, r.ship.x, r.ship.z), z: r.ship.z, heading: r.ship.heading }, v); low = Math.min(low, e.y - heightAt(seed, e.x, e.z)) }
+        // (Q642 review: with the height field the boat eye's half of `low >= 1` only shows the floor is applied (eyeFloor 1.5 m by construction; the raw eye dipped to 0.92 m on seed 1); the floor itself: test/lookAround.test.ts, the game's wiring: the Q642 wiring test above; the tug's eye is the real check here)
+        for (const v of VESSELS) { const e = boatEye({ x: r.ship.x, y: heightAt(seed, r.ship.x, r.ship.z), z: r.ship.z, heading: r.ship.heading }, v, (x, z) => heightAt(seed, x, z)); low = Math.min(low, e.y - heightAt(seed, e.x, e.z)) }
         const tg = tugEye(carPoseOf(t, 0, 0, seed), carFrame(t, 0)); low = Math.min(low, tg.y - heightAt(seed, tg.x, tg.z))
         // the boat view looks back: the point it looks at is BEHIND the boat (the head is ahead of it), the tug view looks ahead of the tug
         const b = boatEye({ x: r.ship.x, y: heightAt(seed, r.ship.x, r.ship.z), z: r.ship.z, heading: r.ship.heading }, 'sailboat'), bt = lookTarget(b, Math.PI, 0)
@@ -298,6 +304,7 @@ describe('Q630 slice 2: the trackside shots on the real trains', () => {
           if (!res) continue
           if (res.cut) { shots++; const f = ls.shot!; expect(env.los(f, { x: f.fx, y: env.ground(f.fx, f.fz) + 2.5, z: f.fz }), `seed ${seed}: the foot is seen`).toBe(true) }
           low = Math.min(low, res.eye.y - heightAt(seed, res.eye.x, res.eye.z))
+          const hd = path.body(0), f0 = ls.shot!; if ((hd.x - f0.fx) * f0.dx + (hd.z - f0.fz) * f0.dz < 0) continue // (Q642: reach is measured from the moment the head crosses the foot line, not from the cut, when the head is ~57 m off anyway)
           for (let d = 0; d <= path.tail; d += 6) { const p = path.body(d); closest = Math.min(closest, Math.hypot(p.x - res.eye.x, p.z - res.eye.z)) }
         }
       } finally { VIEWER_NEAR = false }
@@ -309,5 +316,5 @@ describe('Q630 slice 2: the trackside shots on the real trains', () => {
       const within = ended.filter((e) => e.closest <= TUNING.lookAround.shotMiss).length
       expect(ended.length - within, why).toBeLessThanOrEqual(1)
     }
-  })
+  }, ciTime(tier(30_000, 90_000))) // (Q642: the soak's 5 seeds x 120 s take ~40 s on the Mac, more than the 30 s default; CI multiplies by its slowdown)
 })

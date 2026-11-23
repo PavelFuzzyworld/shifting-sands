@@ -48,13 +48,15 @@ export interface MenuSpec {
   circle: 'back' | 'none'
   /** Rows on screen at once (default MENU_ROWS_MAX). */
   limit?: number
+  /** Q627 (Pavel 2026-11-23: "Back / Close stays ON SCREEN while a list scrolls, in EVERY in-game menu"): the LAST shown row (Back / Close) always shows in the last slot; only the rows before it scroll. Matters only past `limit`. */
+  pin?: boolean
 }
 /** The hold list's state, plus the first row on screen, the armed press-twice row (its id) and the focused row's id (the focus follows its ROW when rows come and go, e.g. the dev view switched on). */
 export interface MenuState extends HoldList, Armable { first: number; focusId?: string }
 /** A new menu (latched: a Cross still held from before does nothing until released), focused on the row `fromId` when it can be chosen, else the first one that can. */
 export function newMenu(spec?: MenuSpec, fromId?: string, dev: Readonly<DevOverrides> = NO_DEV): MenuState {
   const s: MenuState = { ...newHoldList(), first: 0, armed: undefined, focusId: undefined } // (both listed: Object.assign(state, newMenu()) clears them)
-  if (spec) { const rows = shownRows(spec, dev); s.focus = focusOnOpen(rows, fromId); s.focusId = rows[s.focus]?.id; s.first = scrollWindow(s.focus, rows.length, limitOf(spec)) } // (opening: the focus near the middle)
+  if (spec) { const rows = shownRows(spec, dev), { n, L } = span(spec, rows.length); s.focus = focusOnOpen(rows, fromId); s.focusId = rows[s.focus]?.id; s.first = s.focus < n ? scrollWindow(s.focus, n, L) : 0 } // (opening: the focus near the middle; Q627: a pinned Back / Close is always on screen)
   return s
 }
 /** The menu shows a new screen (or opens again) while it stays on screen: the focus, the window and the armed row are set as `newMenu` would, the hold restarts, and the latch is KEPT (a Cross held into the new screen still does nothing until released). */
@@ -79,6 +81,11 @@ export function keepInView(first: number, focus: number, total: number, limit: n
   return Math.max(0, Math.min(f, total - limit))
 }
 const limitOf = (spec: MenuSpec): number => Math.max(1, spec.limit ?? MENU_ROWS_MAX)
+/** Q627: how a list of `total` shown rows is cut: `pinned` (the last row is fixed in the last slot, only past the limit), `n` = the rows that scroll, `L` = the slots they scroll through. */
+function span(spec: MenuSpec, total: number): { pinned: boolean; n: number; L: number } {
+  const limit = limitOf(spec), pinned = !!spec.pin && total > limit
+  return { pinned, n: pinned ? total - 1 : total, L: pinned ? limit - 1 : limit }
+}
 
 /** The rows the menu shows: hidden ones dropped, unless the dev view is on (then hidden rows and greyed `devOk` rows are shown takeable, marked `dev`, noted "dev"). */
 export function shownRows(spec: MenuSpec, dev: Readonly<DevOverrides> = NO_DEV): MenuRow[] {
@@ -92,20 +99,42 @@ export function shownRows(spec: MenuSpec, dev: Readonly<DevOverrides> = NO_DEV):
 /** Whether the row is chosen the tick Cross goes down (press, confirm and value rows) rather than held. A press-twice row is instant even in a held menu: its second press is the confirmation. A value row is instant (Cross steps it)
  *  unless it says `choose: 'hold'` (Q591 slice 5: the battle strip's Cannons: Left / Right step the ammunition, holding Cross fires). */
 export const isInstant = (spec: MenuSpec, r: MenuRow): boolean => !!r.confirm || (r.choose ?? (r.value ? 'press' : spec.choose)) === 'press'
-/** The rows on screen now: list indices [first, first + count). */
-export function windowOf(s: MenuState, spec: MenuSpec, dev: Readonly<DevOverrides> = NO_DEV): { first: number; count: number; total: number } {
-  const total = shownRows(spec, dev).length, limit = limitOf(spec), first = Math.max(0, Math.min(s.first, total - limit)) // (the rows may have shrunk since the last step)
-  return { first, count: Math.min(limit, total - first), total }
+/** The rows on screen now: list indices [first, first + count) (Q627: with a pinned last row, `count` = `limit`, the last slot is the list's last row, and `L` = the scrolling slots). */
+export function windowOf(s: MenuState, spec: MenuSpec, dev: Readonly<DevOverrides> = NO_DEV): { first: number; count: number; total: number; pinned: boolean; L: number } {
+  const total = shownRows(spec, dev).length, limit = limitOf(spec), { pinned, n, L } = span(spec, total), first = Math.max(0, Math.min(s.first, n - L)) // (the rows may have shrunk since the last step)
+  return { first, count: pinned ? limit : Math.min(limit, total - first), total, pinned, L }
+}
+/** Q627: the list index of the row ON SCREEN `i` in window `w` (negative: unchanged). */
+export const listIndex = (w: { first: number; count: number; total: number; pinned: boolean }, i: number): number => (i < 0 ? i : w.pinned && i === w.count - 1 ? w.total - 1 : w.first + i)
+/** Q627 (Pavel 2026-11-23: markers shown only while the list scrolls and only for the direction(s) with more rows): undefined when every row fits; else whether rows lie above / below the window and whether the last row is pinned. */
+export function scrollMarks(s: MenuState, spec: MenuSpec, dev: Readonly<DevOverrides> = NO_DEV): { up: boolean; down: boolean; pinned: boolean } | undefined {
+  const w = windowOf(s, spec, dev)
+  if (w.total <= limitOf(spec)) return undefined
+  const n = w.pinned ? w.total - 1 : w.total
+  return { up: w.first > 0, down: w.first + w.L < n, pinned: w.pinned }
+}
+/** Q627: focuses row `i` (clamped) and moves the window only as far as needed to keep it on screen (the pinned row needs no scrolling); the hold restarts. */
+export function focusRow(s: MenuState, spec: MenuSpec, i: number, dev: Readonly<DevOverrides> = NO_DEV): void {
+  const rows = shownRows(spec, dev), { pinned, n, L } = span(spec, rows.length), k = Math.max(0, Math.min(i, rows.length - 1))
+  s.focus = k; s.focusId = rows[k]?.id; s.hold = 0
+  if (!(pinned && k === rows.length - 1)) s.first = keepInView(Math.max(0, Math.min(s.first, n - L)), k, n, L)
+}
+/** Q627 (Pavel 2026-11-23: opening a fight near the bottom of the Log scrolls so its lines show, keeping the fight's own row on screen): scrolls down just far enough that row `to` shows, but never so far that row `from` leaves. */
+export function revealRows(s: MenuState, spec: MenuSpec, from: number, to: number, dev: Readonly<DevOverrides> = NO_DEV): void {
+  const { n, L } = span(spec, shownRows(spec, dev).length)
+  s.first = Math.max(0, Math.min(Math.max(s.first, to - L + 1), from, n - L))
 }
 
-/** Q591 slice 4: what the drawer shows: the rows ON SCREEN (the window of the shown rows) and the focus among them (-1: the focus is off screen, which a step never leaves). The drawer's rects and the pointer's indices are these rows. */
-export function menuView<R extends MenuRow>(s: MenuState, spec: MenuSpec & { rows: readonly R[] }, dev: Readonly<DevOverrides> = NO_DEV): { rows: R[]; focus: number; first: number; total: number } {
-  const all = shownRows(spec, dev) as R[], w = windowOf(s, spec, dev), f = s.focus - w.first
-  return { rows: all.slice(w.first, w.first + w.count), focus: f >= 0 && f < w.count ? f : -1, first: w.first, total: w.total }
+/** Q591 slice 4: what the drawer shows: the rows ON SCREEN (the window of the shown rows) and the focus among them (-1: the focus is off screen, which a step never leaves). The drawer's rects and the pointer's indices are these rows. Q627: `marks` = the scroll markers' state. */
+export function menuView<R extends MenuRow>(s: MenuState, spec: MenuSpec & { rows: readonly R[] }, dev: Readonly<DevOverrides> = NO_DEV): { rows: R[]; focus: number; first: number; total: number; marks?: { up: boolean; down: boolean; pinned: boolean } } {
+  const all = shownRows(spec, dev) as R[], w = windowOf(s, spec, dev), marks = scrollMarks(s, spec, dev)
+  const rows = w.pinned ? [...all.slice(w.first, w.first + w.L), all[w.total - 1]!] : all.slice(w.first, w.first + w.count)
+  const f = w.pinned && s.focus === w.total - 1 ? w.count - 1 : s.focus - w.first, onScreen = w.pinned ? f >= 0 && f < w.L || s.focus === w.total - 1 : f >= 0 && f < w.count
+  return { rows, focus: onScreen ? f : -1, first: w.first, total: w.total, ...(marks ? { marks } : {}) }
 }
 
 /** What the player did this tick: the hold list's input (`press` / `pointerRow` = rows ON SCREEN), plus Left / Right on a value row, Circle pressed, and the row the mouse moved onto. */
-export interface MenuInput extends ListInput { adjust?: -1 | 0 | 1; back?: boolean; hover?: number }
+export interface MenuInput extends ListInput { adjust?: -1 | 0 | 1; back?: boolean; hover?: number; /** Q627: a tap on a scroll marker: the window moves one page (the scrolling rows on screen less one, at least 1) up (-1) / down (1). */ scroll?: -1 | 1 }
 export type MenuResult =
   | { kind: 'none'; moved: boolean }
   /** The row was chosen (held to the end, or pressed). */
@@ -121,22 +150,45 @@ export type MenuResult =
 
 /** One step of `dt` seconds of the menu `spec` with input `inp`. */
 export function stepMenu(s: MenuState, spec: MenuSpec, inp: MenuInput, dt: number, dev: Readonly<DevOverrides> = NO_DEV): MenuResult {
-  const rows = shownRows(spec, dev), limit = limitOf(spec)
+  const rows = shownRows(spec, dev), limit = limitOf(spec), { pinned, n, L } = span(spec, rows.length)
   if (s.focusId !== undefined && rows[s.focus]?.id !== s.focusId) { // (the rows changed under the focus: follow its row, or drop the hold so it cannot finish on another row)
     const i = rows.findIndex((r) => r.id === s.focusId)
     if (i >= 0) s.focus = i
     else s.hold = 0
   }
-  s.first = Math.max(0, Math.min(s.first, rows.length - limit))
-  const abs = (i: number | undefined): number | undefined => (i === undefined || i < 0 ? i : i + s.first)
-  const done = (r: MenuResult): MenuResult => { s.first = keepInView(s.first, Math.max(0, s.focus), rows.length, limit); s.focusId = rows[s.focus]?.id; return r }
+  s.first = Math.max(0, Math.min(s.first, n - L))
+  const w0 = { first: s.first, count: pinned ? limit : Math.min(limit, rows.length - s.first), total: rows.length, pinned } // (the window the pointer's rows were laid out for)
+  const abs = (i: number | undefined): number | undefined => (i === undefined ? i : listIndex(w0, i))
+  let skipView = false // (Q627: a marker's page step keeps its window this tick)
+  const done = (r: MenuResult): MenuResult => { if (!skipView && !(pinned && s.focus === rows.length - 1)) s.first = keepInView(s.first, Math.max(0, s.focus), n, L); s.focusId = rows[s.focus]?.id; return r }
   if (inp.back && s.armed !== undefined) { disarm(s); return done({ kind: 'none', moved: false }) } // (Q591 slice 7: Circle with a press-twice row armed only takes the arming back, in every menu; the pause menu's rule)
   if (inp.back && spec.circle === 'back') { s.hold = 0; s.latch = true; return done({ kind: 'back', moved: false }) }
   const f0 = s.focus
-  let moved = false
+  let moved = false, move = inp.move
+  if (inp.scroll && n > L) { // (Q627: a tap on a scroll marker: one page; a focus scrolled off lands on the nearest enabled row in the new window, else the pinned row, else nothing changes)
+    const f1 = Math.max(0, Math.min(n - L, s.first + inp.scroll * Math.max(1, L - 1)))
+    if (f1 !== s.first) {
+      let k = s.focus
+      if (s.focus < n && (s.focus < f1 || s.focus >= f1 + L)) {
+        k = -1
+        for (let d = 0; d < L && k < 0; d++) for (const c of [s.focus + d, s.focus - d]) if (k < 0 && c >= f1 && c < f1 + L && rows[c]!.enabled) k = c
+        if (k < 0 && pinned && rows[rows.length - 1]!.enabled) k = rows.length - 1
+      }
+      if (k >= 0) {
+        s.first = f1; skipView = true
+        if (k !== s.focus) { s.focus = k; s.hold = 0; s.armed = undefined; if (inp.hold && isInstant(spec, rows[k]!)) s.latch = true }
+        return done({ kind: 'none', moved: true })
+      }
+    }
+    return done({ kind: 'none', moved: false })
+  }
+  if (pinned && move === -1 && s.focus === rows.length - 1) { // (Q627: up from the pinned Back / Close lands on the last enabled row at or above the window's last slot)
+    for (let j = s.first + L - 1; j >= 0; j--) if (rows[j]!.enabled) { s.focus = j; s.hold = 0; moved = true; if (inp.hold && isInstant(spec, rows[j]!)) s.latch = true; break }
+    move = 0
+  }
   const h = abs(inp.hover)
   if (h !== undefined && h >= 0 && h < rows.length && rows[h]!.enabled && h !== s.focus) { s.focus = h; s.hold = 0; moved = true; if (inp.hold && isInstant(spec, rows[h]!)) s.latch = true } // (the mouse moved onto an enabled row: it is focused; onto a press row with Cross down: latched, as a D-pad move, src/sim/holdList.ts stepList)
-  const r = stepList(s, rows, { move: inp.move, hold: inp.hold, press: abs(inp.press), pointerRow: abs(inp.pointerRow) }, dt, (row) => (isInstant(spec, row) ? 0 : TUNING.holdList.hold))
+  const r = stepList(s, rows, { move, hold: inp.hold, press: abs(inp.press), pointerRow: abs(inp.pointerRow) }, dt, (row) => (isInstant(spec, row) ? 0 : TUNING.holdList.hold))
   moved = moved || r.moved
   if (s.focus !== f0) s.armed = undefined // (moving away disarms a press-twice row)
   if (r.kind === 'refused') return done({ kind: 'refused', row: r.row as MenuRow, moved })
@@ -161,6 +213,7 @@ export function menuProblems(spec: MenuSpec, max = Infinity): string[] {
   else if (backs.length === 1 && shown[shown.length - 1] !== backs[0]) out.push('the Back row is not last')
   if (spec.rows.some((r) => r.value && (r.back || r.confirm))) out.push('a value row is also a Back / press-twice row')
   if (spec.rows.some((r) => r.back && r.confirm)) out.push('the Back row is a press-twice row')
+  if (spec.pin) { const last = shown[shown.length - 1]; if (last && !last.back && last.id !== 'close' && last.id !== 'undock') out.push('a pinned list does not end in Back / Close / Undock') } // (Q627: the pinned last row is Back / Close)
   if (spec.limit !== undefined && spec.limit < 1) out.push('a limit below 1')
   return out
 }

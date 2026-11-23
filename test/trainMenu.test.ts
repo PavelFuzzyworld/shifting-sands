@@ -15,7 +15,7 @@ describe('train menu rows', () => {
       expect(rowsProblems(rows, TRAIN_LIST_ROWS)).toEqual([])
       for (const r of rows) { expect(r.desc.trim().length, r.id).toBeGreaterThan(5); expect(r.desc.length, `${r.id} (placeholder text: at most 70 characters)`).toBeLessThanOrEqual(70) }
       expect(rows.at(-1)!.id).toBe('undock')
-      expect(menuProblems(trainSpec(rows), TRAIN_LIST_ROWS)).toEqual([]); expect(trainSpec(rows)).toMatchObject({ choose: 'hold', circle: 'none' }) // (Q591: Undock is not a Back row: Circle does nothing)
+      expect(menuProblems(trainSpec(rows), TRAIN_LIST_ROWS)).toEqual([]); expect(trainSpec(rows)).toMatchObject({ choose: 'hold', circle: 'none', pin: true }) // (Q591: Undock is not a Back row: Circle does nothing)
     }
   })
   it('Q584: the six row places fit the screen, desktop (with the description box under them) and phone (two columns, the card in the top band)', () => {

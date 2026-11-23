@@ -43,7 +43,7 @@ export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (sc
 /** Q591: how the village list chooses: HELD rows (expensive in-world choices), and Circle / Backspace / Esc never back out (Pavel 2026-11-22: "Remove everywhere": the held Back row goes up a level). */
 export const VISIT_CHOOSE = { choose: 'hold', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
 /** Q591: one screen of the village list as a menu (src/sim/menuList.ts): its rows, the Back row marked. `limit` = the rows on screen at once (default MENU_ROWS_MAX = 6, Pavel's answer 1; more scroll; no screen has more yet). */
-export const visitSpec = (screen: Screen, i: VillageInfo, limit = MENU_ROWS_MAX): MenuSpec & { rows: VisitRow[] } => ({ id: `visit:${screen}`, ...VISIT_CHOOSE, limit, rows: screenChoices(screen, i).map((r) => (r.id === 'back' ? { ...r, back: true } : r)) })
+export const visitSpec = (screen: Screen, i: VillageInfo, limit = MENU_ROWS_MAX): MenuSpec & { rows: VisitRow[] } => ({ id: `visit:${screen}`, ...VISIT_CHOOSE, limit, pin: true, rows: screenChoices(screen, i).map((r) => (r.id === 'back' ? { ...r, back: true } : r)) })
 /** Q584 / Q591 slice 4: the Ships screen's choices (Q505's deal: every tier, free): EVERY tier, T1 first, its numbers as the note, or greyed with the reason it cannot be taken. The one sailed is a HIDDEN row (`hidden: 'current'`: the status
  *  lines say which it is; the dev view shows it, src/sim/menuList.ts `shownRows`), so a tier shows three choices and Back, the dinghy (only scenes and `?vessel=dinghy`) four and Back. Each choice swaps the ship at once (the game's `switchShip`). */
 export function shipChoices(sh: NonNullable<VillageInfo['ships']>): VisitRow[] {

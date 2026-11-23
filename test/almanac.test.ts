@@ -51,24 +51,19 @@ describe('entries and their save', () => {
 describe('the list', () => {
   it('shows only the unlocked entries in ALMANAC_ORDER, an unread one noted "new", then Close', () => {
     const s = some(['finds', 'villages', 'trains'], ['trains'])
-    const { rows, pages } = almanacRows(s, 0, 6)
-    expect(pages).toBe(1)
+    const { rows } = almanacRows(s)
     expect(rows.map((r) => r.label)).toEqual(['Villages', 'Trains', 'Finds in the sand', 'Close'])
     expect(rows.map((r) => r.note)).toEqual([undefined, 'new', undefined, undefined])
     expect(rows.map((r) => r.entry)).toEqual(['villages', 'trains', 'finds', undefined])
     expect(rows.every((r) => r.enabled)).toBe(true)
-    expect(almanacRows(emptyAlmanac(), 0, 6).rows.map((r) => r.kind)).toEqual(['close'])
+    expect(almanacRows(emptyAlmanac()).rows.map((r) => r.kind)).toEqual(['close'])
   })
-  it('pages with More entries / Earlier entries and Close, `per` entries a page, the page clamped', () => {
-    const all = some([...ALMANAC_ORDER])
-    const p0 = almanacRows(all, 0, 4), p1 = almanacRows(all, 1, 4), p3 = almanacRows(all, 3, 4), far = almanacRows(all, 99, 4)
-    expect(p0.pages).toBe(4)
-    expect(p0.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'entry', 'entry', 'older', 'close'])
-    expect(p1.rows.map((r) => r.kind)).toEqual(['entry', 'entry', 'entry', 'entry', 'older', 'newer', 'close'])
-    expect(p3.rows.map((r) => r.kind)).toEqual(['entry', 'newer', 'close'])
-    expect(far.page).toBe(3)
-    expect(p0.rows.length).toBeLessThanOrEqual(4 + 3)
-    expect([p0, p1, almanacRows(all, 2, 4), p3].flatMap((p) => p.rows.filter((r) => r.entry).map((r) => r.entry))).toEqual(ALMANAC_ORDER)
+  it('Q634: ONE list, every unlocked entry in order, then Close; nothing missing or repeated, no More / Earlier rows', () => {
+    const all = some([...ALMANAC_ORDER]), { rows } = almanacRows(all)
+    expect(rows.map((r) => r.kind)).toEqual([...Array<string>(ALMANAC_ORDER.length).fill('entry'), 'close'])
+    expect(rows.filter((r) => r.entry).map((r) => r.entry)).toEqual(ALMANAC_ORDER); expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length)
+    expect(ALMANAC_ORDER).toHaveLength(13)
+    expect(almanacRows(emptyAlmanac()).rows.map((r) => r.id)).toEqual(['close'])
   })
   it('the status line counts the entries found', () => {
     expect(almanacStatus(some(['villages', 'cats']))).toBe(`Entries found: 2 of ${ALMANAC_ORDER.length}`)

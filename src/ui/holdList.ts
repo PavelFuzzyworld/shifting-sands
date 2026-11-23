@@ -27,12 +27,24 @@ export function drawRowRing(q: Rect, ok: boolean, share: number, glyph: string |
 /** The glyph of the choosing button: a pad's Cross (south), the Enter key. */
 export const crossGlyph = (family: PadFamily | null): string => (family ? padGlyphId(family, 'south') : 'key_enter')
 
+/** Q627 (Pavel 2026-11-23: "small wooden square buttons with an up / down arrow, in a narrow column right of the rows, shown only while the list scrolls and only for the direction(s) with more rows"): the markers of the rects given (an absent one is not drawn). */
+export function drawScrollMarks(m: { up?: Rect; down?: Rect }): void {
+  for (const [r, id] of [[m.up, 'kit.arrowN'], [m.down, 'kit.arrowS']] as const) {
+    if (!r) continue
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, d = Math.min(r.w, r.h) * 0.8
+    drawSprite('rpg.square', cx, cy, d, (d * 49) / 45)
+    drawSprite(id, cx, cy, d * 0.5, d * 0.5, THEMES.rpg.ink)
+  }
+}
+
 export interface HoldListView {
   rows: readonly (HoldRow & { value?: { text: string } })[]
   focus: number
   /** How far the focused row's ring has filled (0..1). */
   progress: number
-  rects: { rows: Rect[]; desc: Rect }
+  rects: { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect } }
+  /** Q627: the scroll markers to draw (the direction(s) with more rows). */
+  marks?: { up: boolean; down: boolean }
   /** Touch: a toast is up in the top band, where the description card stands: the card waits (the toast must stay readable). */
   hideCard?: boolean
   /** null = keyboard (or touch). */
@@ -66,6 +78,7 @@ export function drawHoldRows(v: Pick<HoldListView, 'rows' | 'focus' | 'progress'
 export function drawHoldList(v: HoldListView): void {
   const theme = THEMES.rpg, s = v.scale
   drawHoldRows(v)
+  if (v.marks && v.rects.marks) drawScrollMarks({ ...(v.marks.up ? { up: v.rects.marks.up } : {}), ...(v.marks.down ? { down: v.rects.marks.down } : {}) })
   const d = v.rects.desc, text = v.rows[v.focus]?.desc
   if (v.touch && v.hideCard) return
   if (v.touch) drawParchment(d, s, true) // (touch: a card over the view, like the battle's)

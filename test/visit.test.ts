@@ -75,7 +75,7 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   it('Q591: every screen is a valid menu (held, Circle does nothing, Back last and marked; the top screen has none)', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }]) for (const s of SCREENS) {
       const m = visitSpec(s, info)
-      expect(menuProblems(m), s).toEqual([]); expect(m).toMatchObject({ choose: 'hold', circle: 'none', limit: MENU_ROWS_MAX }) // (Q591 slice 4: six on screen, more would scroll)
+      expect(menuProblems(m), s).toEqual([]); expect(m).toMatchObject({ choose: 'hold', circle: 'none', limit: MENU_ROWS_MAX, pin: true }) // (Q591 slice 4: six on screen, more would scroll)
       expect(m.rows.filter((r) => r.back).map((r) => r.id), s).toEqual(s === 'top' ? [] : ['back'])
     }
   })

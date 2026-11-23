@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -508,6 +508,38 @@ if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's
     await page.close()
   }
   console.log('book', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('book-scroll')) { // Q627 / Q633 / Q634: the Logbook's Log (40 events) and Almanac (all 13 entries) as ONE scrolled list with Close pinned and the up / down markers at the right, desktop 1280x720 and touch 800x330 / 667x375 / 844x390: the top of each list, then scrolled (desktop: ArrowDown x12; touch: a tap on the down marker): screenshots/book-scroll-<size>-<log|almanac>-<top|scrolled>.png only (not in the default list)
+  const errors = [], kinds = ['found', 'boarded', 'timberLoaded', 'home', 'dockBuilt', 'routeOpen', 'restored', 'pirateSighted']
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47'], ['touch-844x390', { width: 844, height: 390 }, '&touch&insets=0,47,21,47']]) {
+    const touch = query.includes('touch'), ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 }), page = await ctx.newPage()
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate((ks) => {
+      const s = window.__spike
+      for (let i = 0; i < 40; i++) s.addEvent({ kind: ks[i % ks.length], v: i % 3, n: 1 + (i % 4), of: 4, to: (i + 1) % 3 })
+      for (const id of ['villages', 'pirates', 'pirateLine', 'trains', 'traders', 'liners', 'skiffs', 'ghost', 'cats', 'herds', 'sandfish', 'storms', 'finds']) s.unlockAlmanac(id, false)
+      s.advance(1)
+    }, kinds)
+    await page.keyboard.press('KeyK') // (a first gesture)
+    if (touch) await page.evaluate(() => window.__spike.openQuests?.()); else await page.keyboard.press('KeyQ')
+    await page.waitForTimeout(600)
+    for (const [i, tab] of ['log', 'almanac'].entries()) {
+      await page.evaluate((k) => window.__spike.setBookTab?.(k), i + 1)
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: shotPath(`screenshots/book-scroll-${label}-${tab}-top.png`) })
+      const info = () => page.evaluate(() => { const q = window.__spike.quests(); return { first: q.first, limit: q.limit, sel: q.sel, marks: q.marks, rows: q.rows.length } })
+      console.log('book-scroll', label, tab, 'top', JSON.stringify(await info()))
+      if (touch) { const m = (await info()).marks; if (m) await page.touchscreen.tap(m.down.x + m.down.w / 2, m.down.y + m.down.h / 2) } else for (let k = 0; k < 12; k++) { await page.keyboard.press('ArrowDown', { delay: 40 }); await page.waitForTimeout(60) }
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: shotPath(`screenshots/book-scroll-${label}-${tab}-scrolled.png`) })
+      console.log('book-scroll', label, tab, 'scrolled', JSON.stringify(await info()))
+    }
+    await ctx.close()
+  }
+  console.log('book-scroll', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('hud')) { // Q328: the HUD layout at every target size: play (waypoint, a toast, minimap on), prompt (the dock 'cannot' reason / the hold prompt), docked + toast, cinematic + toast, paused, map; desktop 1280x720 / 1920x1080, touch 800x330 / 667x375 / 844x390 (the notch through ?insets): screenshots/hud-<size>-<state>.png only (not in the default list)
   const errors = []

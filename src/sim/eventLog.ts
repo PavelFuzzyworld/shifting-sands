@@ -100,33 +100,23 @@ export function groupLines(e: LogEvent): string[] {
   return g ? [...groupSummaryLines(g), ...g.items.map(groupItemLine)] : []
 }
 
-/** A page of the log, newest first: page 0 = the newest `per` entries. `older` / `newer`: whether there is a page past either end. */
-export function eventPage(log: readonly LogEvent[], page: number, per: number): { entries: LogEvent[]; page: number; pages: number; older: boolean; newer: boolean } {
-  const n = Math.max(1, per), pages = Math.max(1, Math.ceil(log.length / n)), p = Math.max(0, Math.min(page, pages - 1))
-  const newestFirst = [...log].reverse()
-  return { entries: newestFirst.slice(p * n, p * n + n), page: p, pages, older: p < pages - 1, newer: p > 0 }
-}
+/** A row of the log in the ship's book: an entry (choosing it does nothing), a battle group and its lines, Close. */
+export interface EventRow { id: string; label: string; enabled: boolean; note?: string; kind: 'entry' | 'group' | 'child' | 'close' | 'empty'; /** group: the entry's index in the log (the id to open it by). */ index?: number }
 
-/** A row of the log page in the Quests menu: an entry (choosing it does nothing), Older / Newer (another page), Close. */
-export interface EventRow { id: string; label: string; enabled: boolean; note?: string; kind: 'entry' | 'group' | 'child' | 'older' | 'newer' | 'close' | 'empty'; /** group: the entry's index in the log (the id to open it by). */ index?: number }
-
-/** The log page's rows: the entries newest first (a battle group is one row, '+' collapsed; the open one, `open` = its index in the log, is followed by its lines), paged by `per` rows, then Older events / Newer events (only when there is such a page), then Close. */
-export function eventRows(log: readonly LogEvent[], names: readonly string[], page: number, per: number, open?: number): { rows: EventRow[]; page: number; pages: number } {
-  const flat: EventRow[] = []
+/** The log as ONE scrolled list (Q633, Pavel 2026-11-22: "can the events be listed on one scrolled page?"; was pages with Older / Newer rows): every entry newest first (a battle group is one row, '+' collapsed; the open one, `open` = its index in the log, is followed by its lines), or the single `empty` row, then Close (pinned to the last slot by the menu, Q627). */
+export function eventRows(log: readonly LogEvent[], names: readonly string[], open?: number): { rows: EventRow[] } {
+  const rows: EventRow[] = []
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i]!
-    if (e.kind !== 'fight') { flat.push({ id: `entry:${i}`, label: eventLine(e, names), enabled: true, kind: 'entry' }); continue }
+    if (e.kind !== 'fight') { rows.push({ id: `entry:${i}`, label: eventLine(e, names), enabled: true, kind: 'entry' }); continue }
     const isOpen = open === i
-    flat.push({ id: `group:${i}`, label: `${isOpen ? '- ' : '+ '}${eventLine(e, names)}`, enabled: true, kind: 'group', index: i })
-    if (isOpen) groupLines(e).forEach((l, j) => flat.push({ id: `child:${i}:${j}`, label: `    ${l}`, enabled: true, kind: 'child', index: i }))
+    rows.push({ id: `group:${i}`, label: `${isOpen ? '- ' : '+ '}${eventLine(e, names)}`, enabled: true, kind: 'group', index: i })
+    if (isOpen) groupLines(e).forEach((l, j) => rows.push({ id: `child:${i}:${j}`, label: `    ${l}`, enabled: true, kind: 'child', index: i }))
   }
-  const n = Math.max(1, per), pages = Math.max(1, Math.ceil(flat.length / n)), p = Math.max(0, Math.min(page, pages - 1))
-  const rows: EventRow[] = flat.length ? flat.slice(p * n, p * n + n) : [{ id: 'empty', label: eventPageText('empty'), enabled: false, kind: 'empty' }]
-  if (p < pages - 1) rows.push({ id: 'older', label: eventPageText('older'), enabled: true, kind: 'older' })
-  if (p > 0) rows.push({ id: 'newer', label: eventPageText('newer'), enabled: true, kind: 'newer' })
+  if (!rows.length) rows.push({ id: 'empty', label: eventPageText('empty'), enabled: false, kind: 'empty' })
   rows.push({ id: 'close', label: questText('close'), enabled: true, kind: 'close' })
-  return { rows, page: p, pages }
+  return { rows }
 }
 
-/** The status line of the log page. */
-export const eventStatus = (log: readonly LogEvent[], page: number, pages: number): string[] => [log.length ? eventPageText('status', { n: page + 1, of: pages }) : eventPageText('statusEmpty')]
+/** The status line of the log: "Newest first" (Q633: no page numbers). */
+export const eventStatus = (log: readonly LogEvent[]): string[] => [log.length ? eventPageText('status') : eventPageText('statusEmpty')]
