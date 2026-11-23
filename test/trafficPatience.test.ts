@@ -11,7 +11,6 @@ import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
 import { berthClaims, heldByPlayer, hullColliders, takeHail, leavingLane, spawnAt, stepTraffic, waitsForPlayer, type Trader, type TrafficCtx } from '../src/sim/traffic.ts'
 import { planMakeWay } from '../src/sim/autodock.ts'
-import { villageRows } from '../src/sim/villageMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { ciTime } from './soak.ts'
@@ -127,13 +126,13 @@ describe('Q443: the player in line to dock makes way for a ship that cannot leav
       const tr = spawnAt(w1.routes, { route: 1, leg: 'out', fromEnd: 1e9, berthed: 3 }), t = tr.ships[0]!
       const start = at(12, -5), me = { x: start.x, z: start.z, heading: B.heading, vx: 0, vz: 0 }
       const dock = newDock(); dock.phase = 'waiting'; dock.vi = 1; dock.slot = 0
-      const events: DockEvent[] = [], rows = villageRows({ name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0 })
+      const events: DockEvent[] = []
       const ctx = (): TrafficCtx => ctxOf(me, { player: { ...me, circles: PC }, playerDock: { village: 1, berths, queued: dock.phase === 'waiting' } })
       let docked = -1, madeWayPose: { x: number; z: number } | undefined, minGap = Infinity, forced = false
       for (let frame = 0; frame < 16 * 60 && docked < 0; frame++) {
         for (let k = 0; k < 8; k++) { const c = ctx(); stepTraffic(tr, c, FRAME) }
         const input: DockInput = {
-          offer: undefined, holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows, blocked: false, dt: FRAME, worldDt: 8 * FRAME,
+          offer: undefined, holdDown: false, busy: false, skip: false, blocked: false, dt: FRAME, worldDt: 8 * FRAME,
           plan: () => planDocking({ x: me.x, z: me.z, heading: me.heading, speed: 0 }, f, HASH, 1), unplan: () => { throw new Error('no undock') },
           ship: { x: me.x, z: me.z, heading: me.heading, speed: 0 },
           free: !berths.some((j) => berthClaims(tr, w1.routes, 1).has(j)),

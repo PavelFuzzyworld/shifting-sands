@@ -9,7 +9,7 @@ import { VISIT_ROWS_MAX, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12, coins: 100 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
-const SCREENS: Screen[] = ['top', 'mayor', 'harbour', 'inn', 'ships']
+const SCREENS: Screen[] = ['top', 'mayor', 'harbour', 'inn', 'ships', 'logo']
 const ships = { current: 'sailboat' as const, offers: [], travellers: 0, used: 0, cap: 8, editing: false }
 const pairs = (cs: ReturnType<typeof screenChoices>) => cs.filter((c) => c.id !== 'back' && c.id !== 'undock').map((c) => [c.id, c.enabled]) // (Back, the last row of a sub-screen, has its own test)
 
@@ -96,9 +96,9 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   it('no choice has hard-coded Trade / Talk "soon" rows any more', () => {
     for (const s of SCREENS) expect(screenChoices(s, full).some((c) => /soon|trade|talk/i.test(c.label + (c.note ?? '')))).toBe(false)
   })
-  it('Circle goes from a category to the top, the top has no parent; each screen has a portrait role', () => {
+  it('Back goes from a category to the top, the top has no parent; each screen has a portrait role', () => {
     expect(parentScreen('harbour')).toBe('top'); expect(parentScreen('top')).toBeUndefined()
-    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic' }); expect(parentScreen('ships')).toBe('harbour')
+    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic' }); expect(parentScreen('ships')).toBe('harbour'); expect(parentScreen('logo')).toBe('harbour')
   })
 })
 

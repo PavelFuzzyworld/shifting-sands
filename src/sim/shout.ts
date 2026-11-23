@@ -1,5 +1,5 @@
 // Shouting at a village with no dock (Q343, Pavel 2026-11-16: "allow the player to 'shout' at a village with no dock, allowing the player to take on tasks to first repair the dock"). Pure: no engine, no DOM.
-// Near a FOUND village that has no working dock, Interact offers SHOUT: the ship heaves to where it is and the village menu opens in its shout form (src/sim/villageMenu.ts `villageRows`): take on the timber job,
+// Near a FOUND village that has no working dock, Interact offers SHOUT: the ship heaves to where it is and the village menu opens in its shout form (src/sim/visit.ts `screenChoices` with `shout`): take on the timber job,
 // hand over timber (that builds the first dock: src/sim/dockProgress.ts), or sail on. The ship must be within `range` m of one of the village's dock sites and slow (TUNING.dock.offerSpeed).
 import { TUNING } from './tuning.ts'
 import type { DockFrame } from './autodock.ts'

@@ -162,9 +162,9 @@ describe('the conversation screen layout', () => {
 const frame = (o: { pressed?: Ctl[]; talk?: boolean; dock?: 'cinematic' | 'menu' }) => ({ dock: o.dock ?? ('menu' as const), talk: o.talk ?? true, mapOpen: false, held: new Set<Ctl>(), pressed: new Set<Ctl>(o.pressed ?? []), throttle: 0, brake: 0 })
 describe('the conversation controls', () => {
   it('Cross / Enter / E = confirm, Circle / Backspace = show all; the menu and the ship stay off; pause works', () => {
-    expect(decide(frame({ pressed: ['menuSelect'] }))).toMatchObject({ mode: 'talk', talk: { confirm: true, skip: false }, dockMenu: { select: false, move: 0, back: false }, interact: false, dockHold: false })
+    expect(decide(frame({ pressed: ['menuSelect'] }))).toMatchObject({ mode: 'talk', talk: { confirm: true, skip: false }, dockMenu: { move: 0 }, interact: false, dockHold: false })
     expect(decide(frame({ pressed: ['interact'] })).talk.confirm).toBe(true)
-    for (const c of ['circle', 'mapClose', 'skip'] as const) expect(decide(frame({ pressed: [c] }))).toMatchObject({ talk: { confirm: false, skip: true }, dockMenu: { back: false } })
+    for (const c of ['circle', 'mapClose', 'skip'] as const) expect(decide(frame({ pressed: [c] }))).toMatchObject({ talk: { confirm: false, skip: true } })
     expect(decide(frame({ pressed: ['menuDown', 'menuUp'] })).dockMenu.move).toBe(0)
     expect(decide(frame({ pressed: ['pause'] })).togglePause).toBe(true)
     expect(decide(frame({ pressed: ['escape'] })).togglePause).toBe(true)
@@ -172,11 +172,11 @@ describe('the conversation controls', () => {
   })
   it('no bleed: Cross in the frame a talk is up is the talk\'s; the next frame (talk over) has no Cross press unless pressed again', () => {
     const a = decide(frame({ pressed: ['menuSelect'] })), b = decide(frame({ talk: false }))
-    expect(a.talk.confirm).toBe(true); expect(a.dockMenu.select).toBe(false)
-    expect(b.dockMenu.select).toBe(false); expect(b.talk.confirm).toBe(false)
+    expect(a.talk.confirm).toBe(true); expect(a.dockMenu.hold).toBeUndefined()
+    expect(b.dockMenu.hold).toBe(false); expect(b.talk.confirm).toBe(false)
   })
   it('without a conversation the village menu keeps its controls; in a cinematic the talk flag means nothing', () => {
-    expect(decide(frame({ talk: false, pressed: ['menuSelect'] }))).toMatchObject({ mode: 'dock', dockMenu: { select: true }, talk: { confirm: false } })
+    expect(decide(frame({ talk: false, pressed: ['menuSelect'] }))).toMatchObject({ mode: 'dock', talk: { confirm: false } })
     expect(decide(frame({ dock: 'cinematic', pressed: ['menuSelect'] })).mode).toBe('cinematic')
   })
   it('the controls panel rows keep every pad slot once and name the conversation controls; the key footer and touch route say the same', () => {

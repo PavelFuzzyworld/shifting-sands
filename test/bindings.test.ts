@@ -150,6 +150,7 @@ describe('auto-dock rows (Q302)', () => {
     expect(dockFooter()).toMatch(/Undock/)
     const held = listKeyFooter({ choose: 'hold', circle: 'none' }) // (Q591: the village list's and the train menu's: no Backspace / Esc back since Pavel 2026-11-22, the held Back row goes up a level)
     expect(held).toMatch(/Up \/ Down \(W \/ S\): select/); expect(held).toMatch(/Hold Enter \/ Space: choose/); expect(held).not.toMatch(/Backspace|Esc/); expect(held).toMatch(/hold a row/)
+    expect(held).not.toMatch(/Left \/ Right/); expect(listKeyFooter({ choose: 'hold', circle: 'none', values: true })).toMatch(/Up \/ Down \(W \/ S\): select   Left \/ Right \(A \/ D\): change/) // (Q591 slice 3: the sail logo screen's value rows)
     const press = listKeyFooter({ choose: 'press', circle: 'back' })
     expect(press).toMatch(/(^|   )Enter \/ Space: choose/); expect(press).toMatch(/Backspace \/ Esc: back/); expect(press).toMatch(/Mouse: click/)
     expect(dockFooter()).not.toMatch(/tab/i) // the village / train menu has no tabs (Q362 is the pause menu's)

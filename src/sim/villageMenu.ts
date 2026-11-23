@@ -1,6 +1,6 @@
 // The village screen shown while the ship lies at a dock (Q302, reworked Q471 / Q472): what a village is, as plain data, and the panel's layout. Pure: no engine, no DOM.
 // Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
-// (src/sim/visit.ts builds the rows, src/sim/holdList.ts runs the hold, src/ui/holdList.ts draws it); the only LIST that chooses by a press is the sail logo screen (`logoRows`, Emblem / Colour / Done: cheap, freely changed, so instant, Pavel 2026-11-21); the Ships screen is a hold-list screen since Q584 (src/sim/visit.ts `shipChoices`). The words are in src/content/village.ts.
+// (src/sim/visit.ts builds the rows, src/sim/holdList.ts runs the hold, src/ui/holdList.ts draws it); since Q591 slice 3 the sail logo screen is a screen of that list too (`'logo'` under the Harbour master: Emblem and Colour are VALUE rows, instant, Left / Right or Cross step them; Back is held); the Ships screen is a hold-list screen since Q584 (src/sim/visit.ts `shipChoices`). The words are in src/content/village.ts.
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
 import { villageText } from '../content/village.ts'
@@ -9,7 +9,7 @@ import { TIER_ORDER, type ShipOffer } from './shipSwitch.ts'
 import type { TierVessel } from './vessel.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'logoDone' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId
 /** Q505: the Ships screen's tier rows (T1..T4, in TIER_ORDER). */
 export type ShipRowId = 'shipT1' | 'shipT2' | 'shipT3' | 'shipT4'
 export const shipRowId = (v: TierVessel): ShipRowId => `shipT${TIER_ORDER.indexOf(v) + 1}` as ShipRowId
@@ -38,7 +38,7 @@ export interface VillageInfo {
   moreDocks?: boolean
   /** Q343: the menu is the SHOUT form (no dock: the ship lies off the village, slot -1). */
   shout?: boolean
-  /** Q366: the player's sail logo (icon and colour ids, src/sim/logos.ts); `editing` = the menu shows the logo screen (Emblem, Colour, Done) instead. */
+  /** Q366: the player's sail logo (icon and colour ids, src/sim/logos.ts); `editing` = the village list shows the logo screen (Emblem, Colour, Back; Q591: the screen 'logo'). */
   logo?: { icon: string; colour: string; editing: boolean }
   /** Q374: the player sails the dinghy (no timber, no sail logo; only scenes and `?vessel=dinghy`). */
   dinghy?: true
@@ -49,16 +49,6 @@ export interface VillageInfo {
   /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the village list shows the Ships screen (Q584: its title and status lines). */
   ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
 }
-
-/** The logo screen's rows (Q366): each of Emblem and Colour steps to the next allowed one; Done (also where Back goes) returns to the village list. */
-export const logoRows = (l: { icon: string; colour: string }): VillageRow[] => [
-  { id: 'logoIcon', label: logoText('icon', l), enabled: true, adjust: true },
-  { id: 'logoColour', label: logoText('colour', l), enabled: true, adjust: true },
-  { id: 'logoDone', label: logoText('done'), enabled: true },
-]
-
-/** The press-to-choose LIST rows of the village screen: only the sail logo screen (Q471; the Ships screen is a hold-list screen since Q584); the hold list's rows are `screenChoices` in src/sim/visit.ts. */
-export const villageRows = (i: VillageInfo): VillageRow[] => (i.shout ? [] : i.logo?.editing ? logoRows(i.logo) : [])
 
 export function statusLines(i: VillageInfo): string[] {
   if (i.ships?.editing && !i.shout) { const c = i.ships.current; return [vesselText('shipsDeal'), vesselText('shipsYours', { name: c === 'dinghy' ? 'Dinghy' : TIER_NAMES[c] }), vesselText('shipsAboard', { n: i.ships.travellers, used: i.ships.used, cap: i.ships.cap }), vesselText('shipsRule')] }

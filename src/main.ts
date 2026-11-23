@@ -16,7 +16,7 @@ import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint 
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
-import { adjustAt, firstEnabled, menuRowRects, statusLines, tierOfRow, villageListRects, villageListAt, villageRows, VISIT_ROWS_MAX, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRow, type VillageRowId } from './sim/villageMenu.ts'
+import { adjustAt, statusLines, tierOfRow, villageListRects, villageListAt, VISIT_ROWS_MAX, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
@@ -28,7 +28,7 @@ import { drawTalk } from './ui/conversation.ts'
 import { canShowAll, lineOf, newTalk, nodeOf, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
 import { askTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
 import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
-import { newMenu as newMenuList, openMenu, stepMenu as stepMenuList, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
+import { newMenu as newMenuList, openMenu, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
 import { BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
@@ -160,7 +160,6 @@ import { firstSeen, introLost, introPendingFor, type StoryFlags } from './sim/st
 import { isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { hiresAfterSwitch, shipOffers, switchBlock, wantsLargeBand } from './sim/shipSwitch.ts'
 import { vesselText } from './content/vessel.ts'
-import { villageText } from './content/village.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, callOut, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
 import { ofKind, standsOf, villagersOf, type Villager } from './sim/villagers.ts'
@@ -484,8 +483,8 @@ const trainList: MenuListState = newMenuList()
 let trainListOpen = false
 /** The visit has something to run before the list: a conversation waiting, travellers walking ashore. (A talk on screen is not "pending": it has the controls.) */
 const visitPending = (): boolean => dock.phase === 'docked' && (pendingTalks.length > 0 || !!landing)
-/** The village list is up: docked, nothing on screen before it, not the logo list, no scene or sleep fade (a paused game never reaches the input block that uses it). */
-const visitListUp = (): boolean => dock.phase === 'docked' && !talk && !visitPending() && !logoEditing && !vig && !dockBuild && !blackout
+/** The village list is up: docked, nothing on screen before it, no scene or sleep fade (a paused game never reaches the input block that uses it). */
+const visitListUp = (): boolean => dock.phase === 'docked' && !talk && !visitPending() && !vig && !dockBuild && !blackout
 /** Sail logos (Q366): the icon atlas, each village's logo (by world village index), the player's logo (saved per world in free sailing), the player's sail decals, the fleet's sail boat decals, and whether the dock menu shows the logo screen. */
 let logoAtlas: LogoAtlas | undefined
 let villageLogoList: Logo[] = []
@@ -496,7 +495,6 @@ const shipSet: Partial<Record<'shipSmall' | 'ship' | 'shipLarge', { obj: EngineO
 /** Q586: the damage marks' texture (drawn in code once). */
 let damageTex: DamageTextures | undefined
 let fleetLogos: FleetLogoView | undefined
-let logoEditing = false
 const fleetLogoItems: FleetLogoItem[] = []
 const portrait = newPortrait(0) // the village menu's speaker portrait animation (Q327): idle, with a nod / head shake on a choice
 /** The mayor beside the village menu (Q327): the town person's model, the frame now, the title and the name. */
@@ -811,7 +809,7 @@ const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.vi
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
 /** The village just undocked from (or shouted to and sailed on from): it offers nothing until the ship has left its bounds (TUNING.dock.rearmRange) and comes back; -1 = none (Pavel, 2026-11-18). */
 let undockLock = -1
-function resetDock(): void { talk = undefined; pendingTalks = []; timberReward = undefined; visitScreen = 'top'; resetVisitList(); undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; freeze.village = false; villageExtra = 0; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; logoEditing = false; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
+function resetDock(): void { talk = undefined; pendingTalks = []; timberReward = undefined; visitScreen = 'top'; resetVisitList(); undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; freeze.village = false; villageExtra = 0; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
 /** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
@@ -992,7 +990,6 @@ function stepOffHere(vi: number, first = false): void {
   addEvent({ kind: 'steppedOff', v: vi, n: off.length })
   messageFirst(stepOffMessageTalk(vi, world.villages[vi]!.name, off.map(travellerName)), first)
   rumblePulse(0.2, 0.3, 90)
-  dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) // (the Take travellers aboard row appears above: keep the selection in range)
 }
 /** Q550: once per traffic sub-step, the people finding their own way home board berthed traders, change ships and arrive (src/sim/ownWayHome.ts). Nobody pays coins; the player is told by the News and a toast wherever they are. Scenes keep their people where the scene put them (`force`: the test hook). */
 function stepRidersNow(force = false): void {
@@ -1021,13 +1018,12 @@ function pickUpHere(vi: number): void {
   const take = all.filter((id) => !dup.includes(id)).slice(0, roomFor('traveller', holdNow(), playerVessel))
   if (!take.length && !dup.length) return
   scatter = { ...scatter, waiting: scatter.waiting.filter((x) => !take.includes(x.id) && !dup.includes(x.id)) }
-  if (!take.length) { saveRescueNow(); dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)); return }
+  if (!take.length) { saveRescueNow(); return }
   for (const id of take) { rescued.push(id); rescuedAt.set(id, vi); const st = strandedList[id]; if (st) addEvent({ kind: 'boarded', v: st.home }) }
   applyRescue({ aboard: rescued, home: homeList })
   saveRescueNow()
   notify(take.length === 1 ? vesselText('tookAboard', { name: travellerName(take[0]!) }) : vesselText('tookAboardMany', { n: take.length }), 3)
   rumblePulse(0.3, 0.5, 120)
-  dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1))
 }
 function updateStranded(interact: boolean): void {
   updateCamps()
@@ -1112,10 +1108,10 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: logoEditing }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow()), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel), editing: visitScreen === 'ships' } }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow()), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel), editing: visitScreen === 'ships' } }) }
 }
-/** The touch Back button's word on the village screen (2026-11-20: it is Circle): not shown on the village list's top screen (Q583: Set sail / Sail on are rows there), Done on the sail logo list; nothing else (Q591: the village list's held Back row goes up a level). */
-const touchDockBack = (): string | undefined => (dock.phase !== 'docked' || trainDock.phase === 'locked' ? undefined : logoEditing ? villageText('touchDone') : undefined) // (Pavel 2026-11-21: nothing sets sail but the Set sail row; Q591, Pavel 2026-11-22: no Back button on the village list either, its held Back row goes up a level; undefined: no button)
+/** No input for the train flow's press menu (Q584 / Q591: the train menu is a hold list run by `runMenu`). */
+const NO_DOCK_MENU: DockMenuInput = { move: 0, select: false, back: false }
 /** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
 function switchShip(to: TierVessel): void {
   if (dock.phase !== 'docked' || dock.slot < 0 || switchBlock(playerVessel, to, holdNow())) return
@@ -1131,19 +1127,23 @@ function switchShip(to: TierVessel): void {
 function adjustDockRow(id: VillageRowId, dir: -1 | 1): void {
   if (id === 'logoIcon' || id === 'logoColour') { playerLogo = cycleLogo(playerLogo, id === 'logoIcon' ? 'icon' : 'colour', dir, villageLogoList); playerLogoView?.set(playerLogo); if (persistent && world) savePlayerLogo(world.seed, playerLogo); uiPlay('move') }
 }
-/** The LIST rows of the village screen (only the sail logo screen is a list since Q471; the village list's choices are `visitRowsNow`). */
-const dockRowsNow = (): VillageRow[] => { const i = villageInfoNow(); return i ? villageRows(i) : [] }
 /** Q583 / Q584: one tick of a HOLD LIST on screen (the village list, the train menu) with the player's input: the D-pad / arrow keys / the wheel step the focus, holding Cross / Enter / Space chooses; desktop: hover focuses an enabled row,
  *  a mouse press that STARTS on a row focuses it and holding it there fills it (a camera drag that slides over a row does not); touch: a finger that goes down on a row focuses and holds it while it stays there. `rects` = where the rows are drawn. */
 /** Q591: one tick of a hub hold list (the village list, the train menu) with the mouse / finger and the D-pad / keys: the pointer through src/sim/menuPointer.ts, the step through src/sim/menuList.ts. Plays the focus sound and sets the cursor. */
-function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Rect[] }, m: { move: -1 | 0 | 1; hold?: boolean }): MenuResult {
+function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Rect[] }, m: { move: -1 | 0 | 1; hold?: boolean; adjust?: -1 | 0 | 1 }): MenuResult {
   const touchOn = touchWidgets(), held = touchOn ? touchOut.menuHold : undefined
   const at = (x: number, y: number) => villageListAt(rects, Math.min(spec.rows.length, rects.rows.length), x, y)
   const o = pointerStep(listPointer, touchOn ? { touch: true, down: !!held, over: held ? at(held.x, held.y) : -1 } : { touch: false, down: mouseIsDown(0), pressed: mouseWasPressed(0), moved: mouseMoved(), over: at(mousePosScreen.x, mousePosScreen.y) })
   if (o.swallow) mouseSwallow = true // (the click is on a row: the camera must not orbit)
-  if (!touchOn) cursorWant = o.over >= 0 && spec.rows[o.over + list.first]?.enabled ? 'pointer' : ''
+  const rows = shownRows(spec), first = windowOf(list, spec).first // (the rows as stepMenu sees them, and the window clamped as it will be: Q592's dev view may add rows)
+  if (!touchOn) cursorWant = o.over >= 0 && rows[o.over + first]?.enabled ? 'pointer' : ''
+  if (o.press !== undefined) { // (Q380 / Q591: a press on a value row's arrow steps it that way at once; elsewhere on the row it steps forward, like Cross)
+    const k = o.press + first, row = rows[k], slot = rects.rows[o.press], px = touchOn ? held?.x : mousePosScreen.x
+    const dir = row?.value && row.enabled && slot && px !== undefined ? adjustAt(slot, px, touchOn ? 0.6 : 0.25) : 0
+    if (dir !== 0 && row) { const moved = list.focus !== k; list.first = first; list.focus = k; list.focusId = row.id; list.hold = 0; list.latch = true; return { kind: 'adjust', row, dir, moved } } // (latched: the press held on the arrow does not step it again)
+  }
   const move = ((!touchOn ? wheelStep() : 0) || m.move) as -1 | 0 | 1
-  const r = stepMenuList(list, spec, { move, hold: !!m.hold, press: o.press, pointerRow: o.pointerRow, hover: o.hover }, 1 / 60)
+  const r = stepMenuList(list, spec, { move, hold: !!m.hold, adjust: m.adjust, press: o.press, pointerRow: o.pointerRow, hover: o.hover }, 1 / 60)
   if (r.moved && r.kind === 'none') uiPlay('move')
   return r
 }
@@ -1302,7 +1302,7 @@ function stepTalkNow(inp: { confirm: boolean; skip: boolean }): void {
   if (r.refused) { react(portrait, 'no', performance.now() / 1000); uiPlay('back') }
   const sailNow = r.done?.act === 'sailTips' // (Q545: the tips' reply sets sail)
   if (sailNow) { storyFlags = { ...storyFlags, sailTips: true }; saveStoryNow() }
-  if (r.done) { if (r.done.act === 'introDone') finishIntro(); react(portrait, 'yes', performance.now() / 1000); uiPlay('select'); talk = pendingTalks.length ? newTalk(pendingTalks.shift()!) : undefined; dock.menu.sel = firstEnabled(dockRowsNow()) } // (a reward waiting goes up at once: no frame without a conversation between two)
+  if (r.done) { if (r.done.act === 'introDone') finishIntro(); react(portrait, 'yes', performance.now() / 1000); uiPlay('select'); talk = pendingTalks.length ? newTalk(pendingTalks.shift()!) : undefined } // (a reward waiting goes up at once: no frame without a conversation between two)
   if (sailNow && !talk) onDockEvent({ type: 'row', row: 'undock' })
 }
 let talkBlip = 0
@@ -1325,7 +1325,7 @@ function onDockEvent(e: DockEvent): void {
       camCut = true // (Q436: the scene opens on its first shot)
       if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }) } // (the scene shows only its last TUNING.cine.last: the ship jumps there under a camera cut, a declared relocation)
       break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
-    case 'docked': logoEditing = false; rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); { const quiet = noWelcome; openVisit(e.vi, !quiet); if (quiet) noWelcome = false } break
+    case 'docked': rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); { const quiet = noWelcome; openVisit(e.vi, !quiet); if (quiet) noWelcome = false } break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
     case 'makeWay': jumpWatch.respawn('player'); break // (Q443: the line is a time-lapse: the boat moves aside several metres a frame, a declared relocation)
     case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); camCut = true; if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
@@ -1333,8 +1333,9 @@ function onDockEvent(e: DockEvent): void {
     case 'queueForce': if (world?.villages[dock.vi]) clearBerths(traffic, world.routes, dock.vi, blockingBerths(world.villages[dock.vi]!.village, dock.slot), { x: sim.x, z: sim.z }); break // (Pavel, 2026-11-17: the line took too long: the ships at the dock are moved off, the ship docks)
     case 'row':
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
-      if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505)
+      if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505); Q591: the sail logo screen (Q366)
       else if (e.row === 'back') visitScreen = parentScreen(visitScreen) ?? 'top' // (Q583: the list's last row Back on a sub-screen, the only way up since Q591; Q584: from Ships back to the Harbour master)
+      else if (e.row === 'logoIcon' || e.row === 'logoColour') adjustDockRow(e.row, 1) // (a value row picked as a row: one step forward, as Cross does; `__spike.dockRow`)
       else if (e.row === 'news') { const w = world?.villages[dock.vi], i = villageInfoNow(); if (w && i) queueTalk(dock.vi, newsTalk(dock.vi, w.name, statusLines({ ...i, logo: undefined, timber: undefined }))) } // Q472: the mayor reads out today's status lines (Q489, Pavel 2026-11-20: not the timber in the player's hold: that is not village news)
       else if (e.row === 'undock' && dock.slot < 0) endShout() // (Q343: Sail on: the ship was only hove to)
       else if (e.row === 'undock' && dock.frame && !SCENE && !storyFlags.sailTips && !introPending && !talk) talk = newTalk(sailTipsTalk(dock.vi, sailTipsButtonsNow())) // Q545: the first time the player sets sail, the tips come first; their reply sets sail
@@ -1343,13 +1344,10 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'handOver') timberRow('deliver') // (Q546: the player says "I've got your lumber right here")
       else if (e.row === 'pickUp') { pickUpHere(dock.vi); homeAtDock(dock.vi) } // (Q549: travellers of THIS village taken aboard here are home at once, with the message)
       else if (e.row === 'sleep') { if (!blackout && canSleep(dayTime)) blackout = { t: 0, done: false, sleep: true } } // Q400: the fade starts; the night passes under the black (sleepNow)
-      else if (e.row === 'repair') { repairHull(); dock.menu.sel = Math.max(0, Math.min(dock.menu.sel, dockRowsNow().length - 1)) } // Q376 slice 2: at any dock, for coins (Pavel 2026-11-20)
-      else if (e.row === 'logo') { logoEditing = true; dock.menu.sel = 0 } // Q366: the logo screen
-      else if (e.row === 'logoIcon' || e.row === 'logoColour') { playerLogo = cycleLogo(playerLogo, e.row === 'logoIcon' ? 'icon' : 'colour', 1, villageLogoList); playerLogoView?.set(playerLogo); if (persistent && world) savePlayerLogo(world.seed, playerLogo) }
-      else if (e.row === 'logoDone') { logoEditing = false; dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.id === 'logo')) }
+      else if (e.row === 'repair') repairHull() // Q376 slice 2: at any dock, for coins (Pavel 2026-11-20)
       else { const to = tierOfRow(e.row); if (to) switchShip(to) }
       break
-    case 'undocked': logoEditing = false; sim.vx = e.vx; sim.vz = e.vz; if (camCut || dockShot('undocking', dockLife) === 0) { camCut = false; ownCut = true } if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
+    case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (camCut || dockShot('undocking', dockLife) === 0) { camCut = false; ownCut = true } if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
     default: break
   }
 }
@@ -1358,8 +1356,7 @@ function startShout(vi: number): void {
   const w = world?.villages[vi]
   if (!w) return
   dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch)
-  dockAt(dock, shoutFrame(vi, w.village, sim), [])
-  dock.menu.sel = firstEnabled(dockRowsNow())
+  dockAt(dock, shoutFrame(vi, w.village, sim))
   openVisit(vi, false) // (Q471: the shout form is the village list's top screen with Mayor and Sail on; timber asked for and aboard is handed over first)
   sim.vx = sim.vz = 0
   Object.assign(portrait, newPortrait(performance.now() / 1000))
@@ -1676,14 +1673,14 @@ function stepBuild(skip: boolean): void {
   if (buildFromSlot >= 0) { // (Pavel, 2026-11-16: the second dock was built while docked at the first, and a docking scene played with the ship standing still: it stays at its dock, the village menu opens again)
     const f = dockFrame(v, b.vi, buildFromSlot)
     buildFromSlot = -1
-    if (f) { dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); noWelcome = true; onDockEvent({ type: 'docked', vi: b.vi, slot: f.slot }); noWelcome = false; dockCam = own; dockLife = 0; return }
+    if (f) { dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); noWelcome = true; onDockEvent({ type: 'docked', vi: b.vi, slot: f.slot }); noWelcome = false; dockCam = own; dockLife = 0; return }
   }
   const plan = dockPlanFor(b.vi, b.slot)
   if (typeof plan !== 'string') { onDockEvent(startDocking(dock, b.vi, b.slot, plan, 0)); dock.bars = b.bars }
   else { // no clear way from here: put the ship at the dock (a declared relocation)
     const f = dockFrame(v, b.vi, b.slot)
     if (!f) { timberReward = undefined; notify(shoutText('built', { village: world?.villages[b.vi]?.name }), 4); dockCam = own; restoreCamera(); return }
-    jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); camCut = true // (Q436: the dock camera cuts to the moor next update)
+    jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); camCut = true // (Q436: the dock camera cuts to the moor next update)
     onDockEvent({ type: 'docked', vi: b.vi, slot: b.slot })
   }
   dockCam = own; dockLife = 0
@@ -1759,10 +1756,9 @@ function enterIntroDock(): void {
   const w = world?.villages[0], f = w ? dockFrame(w.village, 0, 0) : undefined
   if (!w || !f || !speakerViewNow('mayor', 0)) { finishIntro(); return } // (no home dock or no mayor to speak: nothing to play the intro with; it counts as done so the world saves)
   jumpWatch.respawn('player')
-  dockAt(dock, f, [])
+  dockAt(dock, f)
   applyDockPose({ ...f.moor, vx: 0, vz: 0 })
   cam?.snap()
-  dock.menu.sel = 0
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
   resetVisitList(); visitScreen = 'top'; pendingTalks = []
   talk = newTalk(introTalk(0, w.name))
@@ -1773,8 +1769,7 @@ function enterSceneDock(): void {
   const d = SCENE?.dock
   const f = d && d.at === 'docked' && world?.villages[d.village] ? dockFrame(world.villages[d.village]!.village, d.village, d.slot) : undefined
   if (!f) return
-  dockAt(dock, f, [])
-  dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled))
+  dockAt(dock, f)
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
   resetVisitList(); visitScreen = 'top'; pendingTalks = []
   if (SCENE?.almanac === 'all') { openQuests(); bookTab = BOOK_TABS.indexOf('almanac'); const q = questWorldNow(); if (q) questSel = firstRowOf(questMenuRows(q)) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
@@ -2076,7 +2071,7 @@ function wakeUp(): void {
   playerHull = hullMax(playerVessel)
   const vi = wakeVillageNow(), v = world?.villages[vi], f = v ? dockFrame(v.village, vi, wakeSlot(v.village.docks.map((d) => d.slot), berthClaims(traffic, world!.routes, vi))) : undefined // (a built dock no trade ship holds)
   applyLoss(sc?.loss, vi)
-  if (f) { jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap() }
+  if (f) { jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap() }
   saveRunNow()
 }
 /** Q395: one tick of the outcome scene: the next line (Cross / Enter / E / Space, a tap or click), or all of it (Circle / Backspace, the SKIP button); the loss's wake happens when its black lines are done. */
@@ -3622,8 +3617,7 @@ async function gameInit(): Promise<void> {
     sleep: () => { if (!blackout) blackout = { t: 0, done: false, sleep: true } },
     sleeping: () => ({ on: !!blackout?.sleep, done: blackout?.done ?? false, target: sleepTarget, dayTime }),
     /** The village menu's row ids and whether each can be chosen (Q400 checks). */
-    dockRows: () => dockRowsNow().map((r) => ({ id: r.id, enabled: r.enabled })),
-    dock: () => ({ phase: dock.phase, vi: dock.vi, slot: dock.slot, hold: dock.hold, bars: dock.bars, sel: dock.menu.sel, leg: dock.run?.leg, s: dock.run?.s, v: dock.run?.v, plan: dock.plan ? { length: dock.plan.length, legs: dock.plan.legs.length } : undefined, offer: dockOfferNow, interact: interactNow, cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, sim: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz } }),
+    dock: () => ({ phase: dock.phase, vi: dock.vi, slot: dock.slot, hold: dock.hold, bars: dock.bars, leg: dock.run?.leg, s: dock.run?.s, v: dock.run?.v, plan: dock.plan ? { length: dock.plan.length, legs: dock.plan.legs.length } : undefined, offer: dockOfferNow, interact: interactNow, cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, sim: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz } }),
     dockNow: (): boolean => {
       const o = world ? offerDock(foundVillages(), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
       const plan = f ? planDocking({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : undefined
@@ -3648,7 +3642,7 @@ async function gameInit(): Promise<void> {
     dockedNow: (vi?: number, slot?: number, events = false): boolean => {
       const o = vi === undefined ? dockOfferNow : { vi, slot: slot ?? 0 }, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
       if (!f) return false
-      jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); dock.menu.sel = Math.max(0, dockRowsNow().findIndex((r) => r.enabled)); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap()
+      jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap()
       openVisit(f.vi, false, events) // (Q471 / Q472: the village list on its top screen; `events` false = a quiet list: nobody steps off, nobody is home at once; true = as after a real docking)
       return true
     },
@@ -3708,7 +3702,7 @@ async function gameInit(): Promise<void> {
         const w = world!.villages[vi]!, f = dockFrame(w.village, vi, 0)
         if (!f) return false
         if (!discovery.found.includes(vi)) discovery.found.push(vi)
-        jumpWatch.respawn('player'); dockAt(dock, f, dockRowsNow()); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); cam.snap(); openVisit(vi, false); return true
+        jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); cam.snap(); openVisit(vi, false); return true
       }
       if (kind === 'shout') {
         const w = world.villages[vi], site = w?.village.sites.find((st) => !st.built)
@@ -3754,7 +3748,7 @@ async function gameInit(): Promise<void> {
     storms: () => ({ on: stormsOn, here: stormHere, region: !!storms.region, puffs: stormPuffs.length, puff0: stormPuffs[0] ? { ...stormPuffs[0] } : null, strengthAt: (x: number, z: number) => stormStrengthAt(storms, x, z), list: storms.list.map((t) => ({ ...t })), next: storms.next }),
     spawnStorm: (kind: 'coming' | 'top') => { if (!stormsOn) return false; if (kind === 'top') spawnStormOnTop(storms, sim.x, sim.z, windNow()); else spawnStormComing(storms, sim, windNow()); return true },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), menu: { move: 0, select: false, back: false } }) : undefined; if (tr?.pose) applyDockPose(tr.pose); if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), rows: dock.phase === 'docked' || dock.phase === 'docking' ? dockRowsNow() : [], menu: { move: 0, select: false, back: false }, plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), menu: { move: 0, select: false, back: false } }) : undefined; if (tr?.pose) applyDockPose(tr.pose); if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
     /** For screenshots and checks (Q261): the animals now (groups with their mode and position, the pastures' grass, the school) and a way to hold the sim for `s` seconds (without rendering). */
     animals: () => agents.animals ? { herds: agents.animals.herds.map((h) => ({ id: h.id, species: h.species, mode: h.mode, count: h.count, x: Math.round(h.x), z: Math.round(h.z), pasture: h.pasture })), cats: agents.animals.cats.map((c) => ({ id: c.id, species: c.species, mode: c.mode, count: c.count, hunger: Math.round(c.hunger * 100) / 100, cool: Math.round(c.cool), x: Math.round(c.x), z: Math.round(c.z) })), grass: agents.animals.grass.map((g) => Math.round(g * 100) / 100), pastures: getPastures(SEED), drawn: animalView?.alive(), fish: schoolState.school?.fish.map((f) => ({ x: Math.round(f.x), z: Math.round(f.z), leap: f.leap })) } : undefined,
     /** For screenshots: the first n travellers are aboard at once (in memory; nothing saved). */
@@ -4052,7 +4046,6 @@ function readControls(): Frame {
   touch.skipOn = !talk || canShowAll(talk) // Q488: the conversation's SKIP button only while show all is offered
   touch.interactOn = (interactNow?.state === 'ok' || lineNow) && !shipKin() // a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = lineNow ? TOUCH_LABEL.line : touchLabel(interactNow?.kind)
-  touch.dockBackOn = touchDockBack() !== undefined
   touch.aimOn = !!aimNow && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused // Q497: the AIM button only while Square would work
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
   setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : questsOpen ? 'quests' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
@@ -4278,21 +4271,8 @@ function gameUpdateBody(): void {
     { const n = findsOn && !shipKin() && !fighting && !vig ? findNear(findList, sim.x, sim.z) : undefined; findOfferNow = n ? { find: n.find, state: speedOf(sim) > TUNING.finds.offerSpeed ? 'tooFast' : 'ok' } : undefined } // Q440
     interactNow = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, undockLock >= 0 && homecomingVillage() === undockLock ? undefined : landHint, trainCand, shoutOfferNow, { wreck: !!wreckOfferNow }, findOfferNow ? { kind: findAction(findOfferNow.find.kind), state: findOfferNow.state } : undefined)
     const trainWants = interactNow?.kind === 'train', trainMenu = trainDock.phase === 'locked'
-    const rows = trainMenu ? [] : dock.phase === 'docked' || dock.phase === 'docking' || dock.phase === 'waiting' ? dockRowsNow() : [] // (the docking's end selects the first enabled row)
-    const menuRows: readonly { enabled: boolean }[] = trainMenu ? trainRowsNow() : rows
-    const listMode = act.mode === 'dock' && visitListUp() && !trainMenu // Q471: the village list (not the train menu, not the sail logo list)
-    const hasSpeaker = act.mode === 'dock' && !trainMenu && !!speakerViewNow(SCREEN_ROLE[visitScreen]) // (the same flag for taps, hover and the drawing: the rows must be where they are drawn; the train menu has no speaker in this phase)
-    const tap = act.mode === 'dock' && touchOut.menuTap && touchDom ? villageMenuPick(villageMenuLayout(W, H, menuRows.length, true, touchDom.layout().scale, hasSpeaker, menuSafe(touchDom.layout())), touchOut.menuTap.x, touchOut.menuTap.y, menuRows.length) : -1
-    const menuSel = trainMenu ? trainDock.menu : dock.menu
-    const dockSelBefore = menuSel.sel, dockPhaseBefore = dock.phase // (a selection that changes on the frame docking ends is the menu opening, not a move)
-    let mtap = -1 // the mouse on the hub menu (desktop): hover selects an enabled row, a left click chooses it, the wheel moves
-    if (act.mode === 'dock' && !touchWidgets() && !pause.paused && !listMode && !trainMenu) { // (Q584: the train menu is a hold list: its own pointer rules)
-      const hov = villageMenuPick(villageMenuLayout(W, H, menuRows.length, false, touchDom?.layout().scale ?? 1, hasSpeaker), mousePosScreen.x, mousePosScreen.y, menuRows.length)
-      if (mouseMoved()) menuSel.sel = villageHover(menuRows, menuSel.sel, hov)
-      if (mouseWasPressed(0) && hov >= 0) { mtap = hov; mouseSwallow = true }
-      cursorWant = hov >= 0 && menuRows[hov]!.enabled ? 'pointer' : ''
-      if (wheelStep() !== 0) act.dockMenu.move = wheelStep()
-    }
+    const listMode = act.mode === 'dock' && visitListUp() && !trainMenu // Q471: the village list (not the train menu)
+    const hasSpeaker = act.mode === 'dock' && !trainMenu && !!speakerViewNow(SCREEN_ROLE[visitScreen]) // (the same flag for the pointer and the drawing: the rows must be where they are drawn; the train menu has no speaker in this phase)
     if (dock.phase === 'docked') stepVisit() // Q472: the conversations waiting
     if (talk && (dock.phase !== 'docked' || (!nodeOf(talk).message && !speakerViewNow(nodeOf(talk).speaker.role, nodeOf(talk).speaker.vi)))) dropTalk() // (no speaker to show: no conversation; a MESSAGE needs none, Q549 review)
     if (talk && act.mode === 'talk') { // Q469: the conversation has the controls (the menu's input is off in this mode); a click or a tap anywhere = Cross
@@ -4300,17 +4280,15 @@ function gameUpdateBody(): void {
       if (click) mouseSwallow = true
       stepTalkNow({ confirm: act.talk.confirm || click || (touchWidgets() && !!touchOut.menuTap), skip: act.talk.skip })
     }
-    let menuIn: DockMenuInput = { move: act.dockMenu.move, select: act.dockMenu.select, back: act.dockMenu.back, ...(tap >= 0 ? { pick: tap } : mtap >= 0 ? { pick: mtap } : {}) }
     if (listMode) { // Q471 / Q472 / Q583: the village list: the D-pad / arrow keys step the focus, HOLDING Cross / Enter / Space (or the mouse button, a finger, on a row) for TUNING.holdList.hold s chooses it; Circle / Backspace / Esc do nothing (Q591: the held Back row goes up a level; Set sail is a row)
-      menuIn = { move: 0, select: false, back: false }
       const info0 = villageInfoNow(), spec = info0 ? visitSpec(visitScreen, info0, VISIT_ROWS_MAX) : { id: 'visit', rows: [], choose: 'hold' as const, circle: 'none' as const }
       if (listScreen !== visitScreen) { openMenu(visitList, spec, listScreen); listScreen = visitScreen } // (a new screen: the first row that can be chosen; back up to the top: the category just left)
       const r = runMenu(visitList, spec, villageListRects(W, H, touchWidgets(), touchDom?.layout().scale ?? 1, hasSpeaker, touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : []), act.dockMenu)
       if (r.kind === 'refused') { uiPlay('back'); onDockEvent({ type: 'refused', row: r.row.id as VillageRowId }) } // (the refusal sound is the menu's 'back' clip)
+      else if (r.kind === 'adjust') adjustDockRow(r.row.id as VillageRowId, r.dir) // (Q591: the sail logo's Emblem / Colour value rows, at once: Left / Right, Cross, or a row's arrow)
       else if ((r.kind === 'picked' || r.kind === 'back') && r.row) { uiPlay(r.kind === 'back' ? 'back' : 'select'); if (touchWidgets()) spendMenuFingers(touch); onDockEvent({ type: 'row', row: r.row.id as VillageRowId }) } // (the finger that picked is spent: its lift must not tap the list the pick opened; Q591: Circle / Backspace / Esc do nothing here, the held Back row goes up a level)
       { const info = villageInfoNow(); if (info && categoryEmpty(visitScreen, info)) { visitScreen = parentScreen(visitScreen) ?? 'top'; holdOff(visitList) } } // (the last row of a category was used up: back up a level)
     } else if (act.mode === 'dock' && trainMenu && !blackout) { // Q584: the train menu is a hold list too (Pavel 2026-11-21: expensive choices are held): the same controls; the last row Undock is the ONLY way off (Circle / Backspace / Esc do nothing, like the village's Set sail)
-      menuIn = { move: 0, select: false, back: false }
       const spec = trainSpec(trainRowsNow())
       if (!trainListOpen) { openMenu(trainList, spec); trainListOpen = true }
       const r = runMenu(trainList, spec, trainListRectsNow(), act.dockMenu)
@@ -4323,17 +4301,9 @@ function gameUpdateBody(): void {
       holdOff(visitList)
     } else listsOff() // (review: a Cross held through the map or a scene must not resume filling a train row)
     if (!trainMenu) { holdOff(trainList); trainListOpen = false } // (the next lock opens on its first usable row, with a Cross still held from the approach latched)
-    if (blackout) { menuIn = { move: 0, select: false, back: false }; act.dockMenu.adjust = 0 } // (Q400: nothing is chosen while the screen is black)
-    if (dock.phase === 'docked' && !trainMenu) { // Q380 / Q382: value rows: left / right, or a tap / click on the row's arrows, change the value (a tap elsewhere on the row still chooses it)
-      const at = tap >= 0 ? { k: tap, x: touchOut.menuTap!.x, lay: villageMenuLayout(W, H, menuRows.length, true, touchDom!.layout().scale, hasSpeaker, menuSafe(touchDom!.layout())), grow: 0.6 } : mtap >= 0 ? { k: mtap, x: mousePosScreen.x, lay: villageMenuLayout(W, H, menuRows.length, false, touchDom?.layout().scale ?? 1, hasSpeaker), grow: 0.25 } : undefined
-      const ar = at && rows[at.k]?.adjust && rows[at.k]!.enabled ? adjustAt(menuRowRects(at.lay, rows.length)[at.k]!, at.x, at.grow) : 0
-      if (ar !== 0 && at) { menuSel.sel = at.k; adjustDockRow(rows[at.k]!.id, ar); menuIn = { ...act.dockMenu } }
-      else if (act.dockMenu.adjust && rows[menuSel.sel]?.adjust && rows[menuSel.sel]!.enabled) adjustDockRow(rows[menuSel.sel]!.id, act.dockMenu.adjust)
-    }
     const skipNow = act.skipCinematic || takeSkip()
     const dr = stepDock(dock, {
-      offer: trainWants || (dockOfferNow?.state === 'taken' && (interactNow?.kind !== 'dock' || freeze.frozen)) ? undefined : dockOfferNow, holdDown: act.dockHold && !pause.paused && !trainWants, busy: !!boarding || !!landing || trainOn, skip: skipNow && !trainOn, rows, // (Q365: a 'taken' dock is held to get in line only while the button means it: not while it means Bring home; and not while the time is frozen, the line could never end)
-      menu: menuIn,
+      offer: trainWants || (dockOfferNow?.state === 'taken' && (interactNow?.kind !== 'dock' || freeze.frozen)) ? undefined : dockOfferNow, holdDown: act.dockHold && !pause.paused && !trainWants, busy: !!boarding || !!landing || trainOn, skip: skipNow && !trainOn, // (Q365: a 'taken' dock is held to get in line only while the button means it: not while it means Bring home; and not while the time is frozen, the line could never end)
       plan: () => dock.phase === 'waiting' ? dockPlanFor(dock.vi, dock.slot) : dockOfferNow ? dockPlanFor(dockOfferNow.vi, dockOfferNow.slot) : 'blocked',
       inTheWay: dock.phase === 'waiting' && !!world && !!waitsForPlayer(traffic, world.routes, dock.vi),
       makeWay: () => { // Q443: a ship leaving this dock cannot get past the waiting boat: move the boat aside
@@ -4345,7 +4315,7 @@ function gameUpdateBody(): void {
       unplan: () => planUndockingNow(dock.frame!),
       blocked: cinematic(dock) && !dock.makingWay && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,
     })
-    const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: menuIn })
+    const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: NO_DOCK_MENU }) // (Q584: the train menu is run as a hold list above; its press-menu input stays empty)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) applyDockPose(tr.pose)
     else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show && !freeze.scene) stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
@@ -4353,7 +4323,6 @@ function gameUpdateBody(): void {
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
     if (dr.events.some((e) => e.type === 'row')) uiPlay('select')
-    else if (dock.phase === 'docked' && dockPhaseBefore === 'docked' && !listMode) uiPlay(act.dockMenu.back ? 'back' : menuSel.sel !== dockSelBefore ? 'move' : null) // the village menu's clips (the dial plays its own)
     if (shipKin()) input = { steer: 0, gearDelta: 0, brake: 0, boost: 0, throttle: 0 } // the autopilot has the ship: no input, no rumble from the controls
     holdHintT = Math.max(0, holdHintT - 1 / 60)
   }
@@ -4811,13 +4780,13 @@ function gameRenderPostBody(): void {
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, dockBack: touchDockBack(), avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) drawTrainMenu({ info, rows: trainRowsNow(), focus: trainList.focus, progress: holdShare(trainList, TUNING.holdList.hold), hideCard: msgs.list.length > 0, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) }
   else if (docked && world && !pause.map && talk && talkUp()) { const n = nodeOf(talk), sv = n.message ? undefined : speakerViewNow(n.speaker.role, n.speaker.vi); if (sv || n.message) { setInlinePadFamily(family); drawTalk({ state: talk, speaker: sv, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, now: performance.now() / 1000 }) } }
   // (the sleep fade: nothing is drawn, not an old list footer without the list)
-  else if (docked && world && !pause.map && !visitPending() && !blackout) { const info = villageInfoNow(), listOn = visitListUp(); if (info) drawVillageMenu({ info, rows: villageRows(info), sel: dock.menu.sel, ...(listOn ? { list: { rows: visitRowsNow(), focus: visitList.focus, progress: holdShare(visitList, TUNING.holdList.hold), hideCard: msgs.list.length > 0 } } : {}), screen: visitScreen, preview: info.logo?.editing && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(SCREEN_ROLE[visitScreen]), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) }
+  else if (docked && world && !pause.map && !visitPending() && !blackout) { const info = villageInfoNow(), listOn = visitListUp(); if (info) drawVillageMenu({ info, rows: [], ...(listOn ? { list: { rows: visitRowsNow(), focus: visitList.focus, progress: holdShare(visitList, TUNING.holdList.hold), hideCard: msgs.list.length > 0 } } : {}), screen: visitScreen, preview: info.logo?.editing && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(SCREEN_ROLE[visitScreen]), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) }
   const fightHudUp = !!fight && !pause.paused && !pause.map && !fight.aim && !fight.show && fight.on && !!vesselCls().guns && !questsOpen // (the fight HUD's block: the touch help keeps clear of it, Q529)
   if (fight && !pause.paused && !pause.map) {
     const F = fight, burn = (text: string, p: { x: number; y: number; z: number }): void => { const sp = render3D.worldToScreen(vec3(p.x, p.y, p.z)); if (sp) drawTextScreen(text, vec2(sp.x, sp.y), Math.max(14, 20 * battleScale()), new Color(1, 0.55, 0.2), 4, BLACK, 'center') } // (Q497: the fire's countdown over the burning ship)

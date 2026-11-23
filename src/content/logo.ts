@@ -1,13 +1,14 @@
 // PLACEHOLDER TEXT (Q304): the sail logo (Q366): the dock menu's row, the logo screen's rows and status lines, and the names of the icons and colours (by the
 // ids in src/sim/logos.ts). Pavel rewrites ALL of this before launch; keep the ids, change the words. `{icon}` and `{colour}` are filled by `logoText`.
-export type LogoTextId = 'row' | 'title' | 'icon' | 'colour' | 'done' | 'status' | 'statusIcon' | 'statusColour' | 'statusRule'
+export type LogoTextId = 'row' | 'title' | 'icon' | 'colour' | 'descIcon' | 'descColour' | 'status' | 'statusIcon' | 'statusColour' | 'statusRule'
 
 export const LOGO_TEXT: Record<LogoTextId, string> = {
   row: 'Change your sail logo',
   title: 'Your sail logo',
   icon: 'Emblem: {icon}',
   colour: 'Colour: {colour}',
-  done: 'Done',
+  descIcon: 'Step to another emblem, one that no village flies.',
+  descColour: 'Step to another colour, one that no village flies.',
   status: 'Your logo flies on your sails',
   statusIcon: 'Emblem: {icon}',
   statusColour: 'Colour: {colour}',

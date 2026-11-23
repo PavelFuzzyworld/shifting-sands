@@ -23,7 +23,7 @@ import type { SwitchBlock } from './shipSwitch.ts'
 import { TIER_NAMES } from '../content/vessel.ts'
 
 /** The village list's screens: the top, its three categories and, under the Harbour master, the Ships screen (Q584: a hold list like the rest, was a press-to-choose list, Q505). */
-export type Screen = 'top' | 'mayor' | 'harbour' | 'inn' | 'ships'
+export type Screen = 'top' | 'mayor' | 'harbour' | 'inn' | 'ships' | 'logo'
 
 /** The coins paid for timber that built a dock: the mayor's thanks is a conversation after the ship docks again (the build scene runs first, `deadline` = Infinity until it ends, then `window` s). A docking that never comes must not leave it for a later visit. */
 export interface TimberReward { vi: number; coins: number; deadline: number }
@@ -35,7 +35,7 @@ export function takeTimberReward(r: TimberReward | undefined, vi: number, now: n
   return r.vi === vi && now <= r.deadline ? { talk: r } : { stale: r }
 }
 /** A village row: the hold list's row with the id typed. */
-export type VisitRow = HoldRow & { id: VillageRowId }
+export type VisitRow = HoldRow & { id: VillageRowId; /** Q591: a value row (the sail logo's Emblem / Colour): Left / Right or Cross step it, at once. */ value?: { text: string } }
 const choice = (id: VillageRowId, label: string, desc: string, enabled = true, note?: string): VisitRow => ({ id, label, desc, enabled, ...(note !== undefined ? { note } : {}) })
 
 /** The rows of one screen of the village list: the screen's choices (at most three, all actions) and a last row: Back below the top screen (Q583, Pavel 2026-11-21: the village has levels, so going up is a button too; since Q591 the only way up), Set sail (Sail on in the shout form) on the top screen, where it is the ONLY way to set sail (Pavel 2026-11-21: Circle / Backspace / Esc / the touch button do nothing there; id 'undock'). A category with nothing enabled is shown greyed in its place on the top screen, with the note of its first choice (or a note that it is empty). */
@@ -74,6 +74,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   }
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'ships') return i.ships ? shipChoices(i.ships) : []
+  if (screen === 'logo') return i.logo && !i.dinghy ? [{ ...choice('logoIcon', logoText('icon', i.logo), logoText('descIcon')), value: { text: logoText('icon', i.logo) } }, { ...choice('logoColour', logoText('colour', i.logo), logoText('descColour')), value: { text: logoText('colour', i.logo) } }] : [] // (Q366 / Q591: cheap and freely changed, so instant value rows)
   if (screen === 'harbour') {
     const out: VisitRow[] = []
     if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins); out.push(choice('repair', battleText('repairRow'), villageText('descRepair'), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
@@ -91,7 +92,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
 
 /** True when a category has nothing of its own left (its last choice was used up): the game goes back to the top. */
 export const categoryEmpty = (screen: Screen, i: VillageInfo): boolean => screen !== 'top' && categoryChoices(screen, i).length === 0
-/** The screen Back (the row, or Circle / Backspace) goes back to: the Ships screen to the Harbour master (Q584), a category to the top; the top has none (Circle does nothing there: Set sail is a row, Pavel 2026-11-21). */
-export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' ? 'harbour' : 'top')
+/** The screen the Back row goes back to: the Ships and sail logo screens to the Harbour master (Q584, Q591), a category to the top; the top has none (Circle does nothing there: Set sail is a row, Pavel 2026-11-21). */
+export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' || s === 'logo' ? 'harbour' : 'top')
 /** The speaker role (src/sim/speakers.ts) whose portrait sits beside each screen: the Mayor, the Harbour master (the village's mechanic) and the Inn (the shopkeeper). */
-export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic' }
+export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic' }

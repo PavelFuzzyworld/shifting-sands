@@ -8,7 +8,7 @@ import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type Doc
 import { TUNING } from './tuning.ts'
 import type { MenuRow } from './uiKit.ts'
 import type { TrainOfferState } from './trainDock.ts'
-import { firstEnabled, moveSel, type VillageRow } from './villageMenu.ts'
+import { moveSel, type VillageRow } from './villageMenu.ts'
 
 export type DockPhase = 'idle' | 'prompt' | 'holding' | 'waiting' | 'docking' | 'docked' | 'undocking'
 export interface DockState {
@@ -29,12 +29,11 @@ export interface DockState {
   run?: PathRun
   /** The letterbox, 0..1 (eased toward 1 while a cinematic plays; the drawing applies smoothstep). */
   bars: number
-  menu: { sel: number }
   /** Q443, waiting only: the boat is moving aside for a ship that cannot leave past it (plan / run are the way), and has moved aside (no second plan). */
   makingWay: boolean
   aside: boolean
 }
-export const newDock = (): DockState => ({ phase: 'idle', vi: -1, slot: -1, hold: 0, wait: 0, sceneT: 0, latch: false, bars: 0, menu: { sel: 0 }, makingWay: false, aside: false })
+export const newDock = (): DockState => ({ phase: 'idle', vi: -1, slot: -1, hold: 0, wait: 0, sceneT: 0, latch: false, bars: 0, makingWay: false, aside: false })
 
 export interface DockInput {
   offer: DockOffer | undefined
@@ -43,8 +42,6 @@ export interface DockInput {
   /** A boarding or landing walk is in progress: no new hold. */
   busy: boolean
   skip: boolean
-  menu: MenuInput
-  rows: readonly VillageRow[]
   plan: () => DockPlan | PlanFail
   unplan: () => DockPlan
   /** Undocking only: is the ship's hull clear of other ships at this pose? A skip or a yield timeout moves the ship to the end pose at once, so it waits while a ship lies there (omitted: always clear). */
@@ -98,7 +95,7 @@ export const cinematic = (s: DockState): boolean => s.phase === 'docking' || s.p
 
 /** Any phase -> idle at once: bars 0, plan and run cleared, the ship stays where it is. */
 export function abortDock(s: DockState): void {
-  s.phase = 'idle'; s.vi = s.slot = -1; s.hold = 0; s.wait = 0; s.sceneT = 0; s.latch = false; s.frame = undefined; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = 0; s.makingWay = s.aside = false
+  s.phase = 'idle'; s.vi = s.slot = -1; s.hold = 0; s.wait = 0; s.sceneT = 0; s.latch = false; s.frame = undefined; s.plan = undefined; s.run = undefined; s.bars = 0; s.makingWay = s.aside = false
 }
 
 /** The pose to save: docking / docked = the moor, undocking = the lead-out point (both still); otherwise the sim pose (the caller then saves the real velocity). */
@@ -110,7 +107,7 @@ export function savePose(s: DockState, sim: { x: number; z: number; heading: num
 
 /** Starts the undocking (the menu's Undock row): the cinematic run out along the lane, only its last TUNING.cine.last seconds (the ship jumps there unless `clear` says a ship lies at that pose: then it plays from the moor). */
 export function startUndock(s: DockState, plan: DockPlan, clear: (p: Pose) => boolean = () => true): DockEvent {
-  s.phase = 'undocking'; s.plan = plan; s.run = newRun(plan, 0); s.frame = plan.frame; s.menu.sel = 0; s.sceneT = 0
+  s.phase = 'undocking'; s.plan = plan; s.run = newRun(plan, 0); s.frame = plan.frame; s.sceneT = 0
   const probe = { ...s.run }, jumped = skipToLast(plan, probe, TUNING.cine.last)
   if (jumped && clear(jumped)) { s.run = probe; return { type: 'undockStart', jumped } }
   return { type: 'undockStart' }
@@ -136,15 +133,15 @@ export function skipToLast(plan: DockPlan, run: PathRun, keep: number): Pose | u
 }
 
 /** Puts the ship straight into the docked state at `frame` (a scene that starts at the dock menu, the screenshot hook). */
-export function dockAt(s: DockState, frame: DockFrame, rows: readonly VillageRow[]): void {
-  s.vi = frame.vi; s.slot = frame.slot; s.hold = 0; s.makingWay = s.aside = false; s.phase = 'docked'; s.frame = frame; s.plan = undefined; s.run = undefined; s.bars = 0; s.menu.sel = firstEnabled(rows)
+export function dockAt(s: DockState, frame: DockFrame): void {
+  s.vi = frame.vi; s.slot = frame.slot; s.hold = 0; s.makingWay = s.aside = false; s.phase = 'docked'; s.frame = frame; s.plan = undefined; s.run = undefined; s.bars = 0
 }
 
 export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events: DockEvent[] } {
   const D = TUNING.dock, ev: DockEvent[] = []
   let pose: DockPose | undefined
   const moorPose = (): DockPose => ({ ...s.frame!.moor, vx: 0, vz: 0 })
-  const endDocking = (): void => { s.phase = 'docked'; s.plan = undefined; s.run = undefined; s.menu.sel = firstEnabled(i.rows); ev.push({ type: 'docked', vi: s.vi, slot: s.slot }) }
+  const endDocking = (): void => { s.phase = 'docked'; s.plan = undefined; s.run = undefined; ev.push({ type: 'docked', vi: s.vi, slot: s.slot }) }
   if (!i.holdDown) s.latch = false
   switch (s.phase) {
     case 'idle': case 'prompt': {
@@ -197,7 +194,7 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
         if (typeof p !== 'string') { ev.push(startDocking(s, s.vi, s.slot, p, i.ship.speed)); break }
         s.hold = 0.5
         const f = s.sceneT >= TUNING.cine.max ? i.moorFrame?.() : undefined
-        if (f) { const bars = s.bars; dockAt(s, f, i.rows); s.bars = bars; pose = moorPose(); ev.push({ type: 'timeUp' }, { type: 'docked', vi: s.vi, slot: s.slot }); break } // (free but no way in, past the cap: forced to the moor like a skipped docking)
+        if (f) { const bars = s.bars; dockAt(s, f); s.bars = bars; pose = moorPose(); ev.push({ type: 'timeUp' }, { type: 'docked', vi: s.vi, slot: s.slot }); break } // (free but no way in, past the cap: forced to the moor like a skipped docking)
       }
       if (s.wait >= D.queueMax) { s.phase = 'prompt'; s.wait = 0; s.latch = true; s.makingWay = s.aside = false; s.plan = undefined; s.run = undefined; ev.push({ type: 'queueGiveUp' }) }
       break
@@ -213,16 +210,9 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
       else if (r.done) { pose = moorPose(); endDocking() }
       break
     }
-    case 'docked': {
+    case 'docked': // (the village list is run by the game, src/main.ts runMenu: Q591 slice 3 removed the last press menu here, the sail logo list)
       pose = moorPose()
-      const done = i.rows.find((x) => x.id === 'logoDone')
-      if (done && i.menu.back) { ev.push({ type: 'row', row: done.id }); break } // (Pavel, 2026-11-20: Circle backs up a level: on the sail logo list it is Done at once (Q584: the Ships screen is a hold list now, its Back goes to the Harbour master))
-      const r = menuStep(s.menu.sel, i.rows, i.menu, 'undock')
-      s.menu.sel = r.sel
-      if (r.choose !== undefined) ev.push({ type: 'row', row: i.rows[r.choose]!.id })
-      else if (r.refused !== undefined) ev.push({ type: 'refused', row: i.rows[r.refused]!.id }) // a disabled row was chosen: the speaker shakes her head (Q327)
       break
-    }
     case 'undocking': {
       const plan = s.plan!, run = s.run!, last = plan.legs[plan.legs.length - 1]
       const [hx, hz] = plan.frame.out, sp = last?.endSpeed ?? 0

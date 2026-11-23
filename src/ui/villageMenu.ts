@@ -61,16 +61,15 @@ export interface VillageMenuView extends Omit<HubMenuView, 'title' | 'lines' | '
 const DISC = new ColorClass(0.94, 0.9, 0.82), DISC_RIM = new ColorClass(0.35, 0.23, 0.13)
 
 /** Q591: a hold / press menu's footer, made from how it chooses: D-pad select, Cross (hold to) choose, Circle back only where it goes back, Options pause; the keyboard's line from src/input/bindings.ts. */
-export function menuFooter(m: { choose: 'hold' | 'press'; circle: 'back' | 'none' }): { pad: Parameters<typeof drawPadFooter>[0]; keys: string } {
-  const pad = [['dpad', villageText('footSelect')], ['south', m.choose === 'hold' ? villageText('footHold') : villageText('footChoose')], ...(m.circle === 'back' ? [['east', villageText('footBack')]] : []), ['options', villageText('footPause')]]
+export function menuFooter(m: { choose: 'hold' | 'press'; circle: 'back' | 'none'; values?: boolean }): { pad: Parameters<typeof drawPadFooter>[0]; keys: string } {
+  const pad = [['dpad', villageText(m.values ? 'footSelectChange' : 'footSelect')], ['south', m.choose === 'hold' ? villageText('footHold') : villageText('footChoose')], ...(m.circle === 'back' ? [['east', villageText('footBack')]] : []), ['options', villageText('footPause')]]
   return { pad: pad as unknown as Parameters<typeof drawPadFooter>[0], keys: listKeyFooter(m) }
 }
 
 export function drawVillageMenu(v: VillageMenuView): void {
-  const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366: the logo list: Circle is Done at once; Q505 / Q584: the Ships screen, a hold-list screen with its own title)
-  const listFoot0 = v.list ? { footer: menuFooter(VISIT_CHOOSE) } : {} // (Q591: no Circle / Back on any screen: the held Back row goes up a level)
-  const listFoot = { footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', 'done'], ['options', 'pause']] as Parameters<typeof drawPadFooter>[0], keys: dockFooter().replace('go to Undock', 'done') } }
-  drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot0, ...(logo ? listFoot : {}) })
+  const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366 / Q591: the sail logo screen and Q505 / Q584: the Ships screen, village-list screens with their own titles)
+  const listFoot = v.list ? { footer: menuFooter({ ...VISIT_CHOOSE, values: v.list.rows.some((r) => 'value' in r && !!r.value) }) } : {} // (Q591: no Circle / Back on any screen: the held Back row goes up a level; a screen with value rows says Left / Right change them)
+  drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot })
 }
 
 /** Q384: the tab strip: the open tab is the pressed (flat, lit) button, the others the normal wooden ones; on a desktop the previous / next tab glyphs (L1 / R1 on a pad; the keyboard's keys are in the footer) sit at its ends. */

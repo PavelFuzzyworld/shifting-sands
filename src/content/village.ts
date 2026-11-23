@@ -3,12 +3,12 @@
 // Pavel rewrites ALL of this before launch; keep the ids, change the words. `{village}`, `{n}`, `{slot}`, `{slots}`, `{lost}` are filled by `villageText`.
 export type VillageTextId =
   // the top screen's four categories (and the shout form's two)
-  | 'mayor' | 'harbour' | 'inn' | 'touchDone'
+  | 'mayor' | 'harbour' | 'inn'
   // the Mayor's choices
   | 'ask' | 'askWaiting' | 'handOver' | 'news' | 'waiting'
   // the Harbour master's choices (the repair, logo and boarding rows' own words are in battle.ts, logo.ts and vessel.ts)
   // the list's footer labels (the pad shows glyphs, the keyboard's list is `dockFooter()` in src/input/bindings.ts)
-  | 'footSelect' | 'footHold' | 'footBack' | 'footPause' | 'footChoose' | 'footNothing'
+  | 'footSelect' | 'footHold' | 'footBack' | 'footPause' | 'footChoose' | 'footSelectChange' | 'footNothing'
   // Q583: the description box under the list: what the focused row does (short: two lines in the box)
   | 'back' | 'descBack' | 'descBackHarbour' | 'setSail' | 'sailOn' | 'descSetSail' | 'descSailOn' | 'descMayor' | 'descHarbour' | 'descInn' | 'descAsk' | 'descAskWaiting' | 'descHandOver' | 'descNews' | 'descShoutAsk' | 'descRepair' | 'descLogo' | 'descShips' | 'descSleep' | 'descPickUp'
   // status lines
@@ -21,8 +21,6 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   mayor: 'Mayor',
   harbour: 'Harbour master',
   inn: 'Inn',
-  // the touch button that is Circle (2026-11-20: the village list has no Back / Set sail choices): short, it sits in a round button
-  touchDone: 'Done',
   ask: 'Ask for lumber for a new dock',
   askWaiting: 'Ask for lumber for a new dock',
   handOver: "I've got your lumber right here", // (Q546: the Mayor takes it only when the player says so)
@@ -54,6 +52,7 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   footBack: 'back',
   footPause: 'pause',
   footChoose: 'choose',
+  footSelectChange: 'select / change',
   footNothing: 'nothing here yet',
   statusDock: 'Dock {slot} of {slots}',
   statusPeople: 'People: {n}',

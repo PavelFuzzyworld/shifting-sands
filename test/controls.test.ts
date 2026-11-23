@@ -262,12 +262,11 @@ describe('auto-dock controls (Q302)', () => {
     expect(decide(frame({ dock: 'cinematic' })).skipCinematic).toBe(false)
     expect(decide(frame({ dock: 'cinematic', pressed: ['pause'] })).togglePause).toBe(true)
   })
-  it('dock menu: up / down select, Cross / Enter choose, Circle / Backspace set dockMenu.back (the village list goes up a level, the sail logo list is Done; the train menu ignores it, Q584); the map and the pause menu still work; steering is off', () => {
+  it('dock menu: up / down select (Cross / Enter are held: dockMenu.hold; Q591: no press choose or Circle-back is decoded any more); the map and the pause menu still work; steering is off', () => {
     const a = decide(frame({ dock: 'menu', pressed: ['menuDown', 'menuSelect'], throttle: 1 }))
-    expect(a).toMatchObject({ mode: 'dock', throttle: 0, dockMenu: { move: 1, select: true, back: false }, interact: false, dockHold: false })
+    expect(a).toMatchObject({ mode: 'dock', throttle: 0, dockMenu: { move: 1 }, interact: false, dockHold: false })
     expect(decide(frame({ dock: 'menu', pressed: ['menuUp'] })).dockMenu.move).toBe(-1)
-    expect(decide(frame({ dock: 'menu', pressed: ['circle'] })).dockMenu.back).toBe(true)
-    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] })).dockMenu.back).toBe(true)
+    for (const k of ['circle', 'mapClose', 'escape', 'menuSelect'] as const) expect(Object.keys(decide(frame({ dock: 'menu', pressed: [k] })).dockMenu).sort()).toEqual(['adjust', 'hold', 'move'])
     expect(decide(frame({ dock: 'menu', pressed: ['map'] })).openMap).toBe(true)
     expect(decide(frame({ dock: 'menu', pressed: ['pause'] })).togglePause).toBe(true)
     expect(decide(frame({ dock: 'menu', paused: true, pressed: ['pause'] })).mode).toBe('menu') // the pause menu beats the village menu
@@ -285,9 +284,8 @@ describe('the village list controls (Q471 / Q583)', () => {
     expect(decide(frame({ dock: 'menu', pressed: ['menuUp'] })).dockMenu.move).toBe(-1)
     expect((PHYSICAL.held as Record<string, unknown>).dialUp).toBeUndefined() // (the four held direction controls of the dial are gone)
   })
-  it('Circle / Backspace / Esc are back (the sail logo list\'s Done; the village list and the train menu ignore it since Q591: the held Back row goes up a level)', () => {
-    for (const k of ['circle', 'mapClose', 'escape'] as const) expect(decide(frame({ dock: 'menu', pressed: [k] })).dockMenu).toMatchObject({ back: true })
-    expect((decide(frame({ dock: 'menu', pressed: ['circle'] })).dockMenu as Record<string, unknown>).circleBack).toBeUndefined()
+  it('Q591: Circle / Backspace / Esc decode to nothing on the dock screens (no back, no circleBack: every village and train screen is left by a held row)', () => {
+    for (const k of ['circle', 'mapClose', 'escape'] as const) { const m = decide(frame({ dock: 'menu', pressed: [k] })).dockMenu as Record<string, unknown>; expect(m.back).toBeUndefined(); expect(m.circleBack).toBeUndefined() }
   })
   it('the list\'s hold is off in a conversation and in play', () => {
     expect(decide(frame({ dock: 'menu', held: ['doHold'] })).mode).toBe('dock')
@@ -310,8 +308,7 @@ describe('Esc (Pavel, 2026-11-15)', () => {
     expect(decide(frame({ paused: true, pressed: ['escape'] }))).toMatchObject({ mode: 'menu', togglePause: true, menu: { back: true, escape: true, circle: false } }) // (stepMenu: with a Reset confirm pending Esc only cancels it)
     expect(decide(frame({ paused: true, pressed: ['pause'] }))).toMatchObject({ menu: { back: true, escape: false } })
     expect(decide(frame({ map: true, pressed: ['escape'] }))).toMatchObject({ mode: 'map', closeMap: true })
-    expect(decide(frame({ dock: 'menu', pressed: ['escape'] }))).toMatchObject({ mode: 'dock', togglePause: false, dockMenu: { back: true } })
-    expect(decide(frame({ dock: 'menu', pressed: ['mapClose'] }))).toMatchObject({ mode: 'dock', dockMenu: { back: true } }) // (2026-11-20: the touch Back button is Circle; since Q591 it shows only on the sail logo list, as Done)
+    expect(decide(frame({ dock: 'menu', pressed: ['escape'] }))).toMatchObject({ mode: 'dock', togglePause: false }) // (Esc does not pause at a dock; since Q591 it does nothing there)
   })
 })
 

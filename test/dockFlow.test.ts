@@ -2,18 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { dockFrame, lanePoint, newRun, planDocking, planEnd, planUndocking, stepRun, type DockOffer, type DockPlan } from '../src/sim/autodock.ts'
 import { abortDock, canQueue, cinematic, interactOffer, kinematic, menuStep, newDock, savePose, startUndock, stepBars, stepDock, type DockInput, type DockState } from '../src/sim/dockFlow.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { dockAt } from '../src/sim/dockFlow.ts'
-import { villageRows, type VillageRow } from '../src/sim/villageMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
 
 const D = TUNING.dock, DT = 1 / 60
 const v = getWorld(1).villages[0]!.village, f = dockFrame(v, 0, 0)!
-// (Q471: the village screen is a hold list now (Q583); the list menu the flow still drives is the sail logo screen and the train menu: three generic rows stand in: one live when `aboard`, one always greyed, Undock)
-const rowsFor = (aboard = 0): VillageRow[] => [{ id: 'pickUp', label: 'A', enabled: aboard > 0 }, { id: 'repair', label: 'B', enabled: false }, { id: 'undock', label: 'Undock', enabled: true }]
 const out60 = lanePoint(f, -40) // (Q338: on the lane 40 m before the quay, facing along it; the name is the old 'out')
 const shipOut = { x: out60.x, z: out60.z, heading: f.moor.heading, speed: 0 }
 const offer: DockOffer = { vi: 0, slot: 0, dist: 40, state: 'ok' }
-const inp = (o: Partial<DockInput> = {}): DockInput => ({ offer, holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: rowsFor(), plan: () => planDocking(shipOut, f, undefined, 1), unplan: () => planUndocking(f, undefined, 1), blocked: false, ship: shipOut, dt: DT, ...o })
+const inp = (o: Partial<DockInput> = {}): DockInput => ({ offer, holdDown: false, busy: false, skip: false, plan: () => planDocking(shipOut, f, undefined, 1), unplan: () => planUndocking(f, undefined, 1), blocked: false, ship: shipOut, dt: DT, ...o })
 /** Steps until `phase` or `n` ticks. */
 function until(s: DockState, phase: string, o: Partial<DockInput>, n = 20000): string[] {
   const types: string[] = []
@@ -105,10 +101,8 @@ describe('dock flow', () => {
     expect(last!.pose).toMatchObject({ x: f.moor.x, z: f.moor.z, heading: f.moor.heading, vx: 0, vz: 0 })
     expect(last!.events.map((e) => e.type)).toEqual(['docked'])
     for (let i = 0; i < 60; i++) stepDock(s, inp({ offer: undefined })); expect(s.bars).toBe(0) // the menu has no bars
-    expect(stepDock(s, inp({ menu: { move: 0, select: false, back: false } })).pose).toMatchObject({ x: f.moor.x })
-    expect(s.menu.sel).toBe(rowsFor().findIndex((r) => r.id === 'undock')) // nobody aboard: the Undock row (found by id: the menu grows rows)
-    const r = stepDock(s, inp({ menu: { move: 0, select: true, back: false } }))
-    expect(r.events).toEqual([{ type: 'row', row: 'undock' }])
+    const r = stepDock(s, inp())
+    expect(r.pose).toMatchObject({ x: f.moor.x }); expect(r.events).toEqual([]) // (Q591: docked, the flow only holds the moor: the village list is run by the game, src/main.ts runMenu)
     expect(startUndock(s, planUndocking(f, undefined, 1)).type).toBe('undockStart')
     expect(s.phase).toBe('undocking')
     const evs: DockEvent2[] = []
@@ -162,18 +156,6 @@ describe('dock flow', () => {
     expect(s.phase).toBe('docked')
     startUndock(s, planUndocking(f, undefined, 1)); expect(s.phase).toBe('undocking')
   })
-  it('the menu: move over enabled rows, back selects Undock, a pick activates an enabled row only', () => {
-    const rows = rowsFor(2), s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true }); stepDock(s, inp({ offer: undefined, skip: true, rows }))
-    expect(s.phase).toBe('docked'); expect(s.menu.sel).toBe(0) // the first row is live
-    const undock = rows.findIndex((r) => r.id === 'undock') // (found by id: the menu grows rows)
-    stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(rows.findIndex((r, i) => i > 0 && r.enabled)) // (the next enabled row; the second row is greyed)
-    for (let i = 0; i < rows.length && s.menu.sel !== undock; i++) stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } }))
-    expect(s.menu.sel).toBe(undock)
-    stepDock(s, inp({ rows, menu: { move: 1, select: false, back: false } })); expect(s.menu.sel).toBe(0) // wraps
-    stepDock(s, inp({ rows, menu: { move: 0, select: false, back: true } })); expect(s.menu.sel).toBe(undock)
-    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: rows.findIndex((r) => r.id === 'repair') } })).events).toEqual([{ type: 'refused', row: 'repair' }]) // a greyed row: nothing happens, the speaker shakes her head (Q327)
-    expect(stepDock(s, inp({ rows, menu: { move: 0, select: false, back: false, pick: rows.findIndex((r) => r.id === 'pickUp') } })).events).toEqual([{ type: 'row', row: 'pickUp' }])
-  })
   it('abort from every phase gives idle with nothing left, bars 0', () => {
     const s = newDock(); stepDock(s, inp()); stepDock(s, inp({ holdDown: true })); until(s, 'docking', { holdDown: true })
     for (let i = 0; i < 30; i++) stepDock(s, inp({ offer: undefined }))
@@ -202,25 +184,6 @@ describe('dock flow', () => {
 
 type DockEvent2 = { type: string }
 
-describe('Q366 / 2026-11-20: Back (Circle) on a list screen', () => {
-  it('is Done at once on the logo list, and still goes to Undock on any other list (Q584: the Ships screen is a hold list now)', () => {
-    const back = { move: 0 as const, select: false, back: true }
-    const logoInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: true } }
-    const plain = rowsFor(0) // (the village screen has no list rows since Q471: any other list, e.g. the train menu's, goes to Undock)
-    for (const [info, done] of [[logoInfo, 'logoDone']] as const) {
-      const rows = villageRows(info), s = newDock()
-      dockAt(s, f, rows)
-      s.menu.sel = 0
-      const ev = stepDock(s, inp({ rows, menu: back }))
-      expect(JSON.stringify(ev)).toContain(`"row":"${done}"`)
-    }
-    const s = newDock()
-    dockAt(s, f, plain)
-    s.menu.sel = 0
-    stepDock(s, inp({ rows: plain, menu: back }))
-    expect(plain[s.menu.sel]!.id).toBe('undock')
-  })
-})
 
 describe('interactOffer', () => {
   it('a traveller beats a dock beats bringing someone home, each with its too-fast variant', () => {

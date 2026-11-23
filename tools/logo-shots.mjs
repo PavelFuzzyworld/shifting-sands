@@ -1,5 +1,5 @@
 // Q366 screenshots of the sail logos: a fleet sail boat close up (crew-harbor's line-up), the player's sails from astern and ahead, the dock menu's logo
-// row and the logo screen after stepping the emblem and the colour, and the map's village logos. Writes screenshots/logos/*.png.
+// row and the logo screen after stepping the emblem and the colour, the logo screen driven by keys (Q591), and the map's village logos. Writes screenshots/logos/*.png.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/logo-shots.mjs
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
@@ -56,6 +56,34 @@ if (process.env.ONLY_SKIFF) { await browser.close(); await server.close(); proce
   await page.screenshot({ path: shotPath('screenshots/logos/logo-stepped.png') })
   const after = await page.evaluate(() => window.__spike.logos())
   console.log('logos', JSON.stringify(before), '->', JSON.stringify(after.player))
+  await page.context().close()
+}
+
+// 2b. Q591 slice 3: the logo screen with real keys: Right / Left step the emblem (value row), Enter steps it forward at once, Backspace / Esc do nothing (no Circle-back),
+//     Down to Back and HOLD Enter returns to the Harbour master. Also the pad's glyphs at 852 x 393. Headless runs ~8 fps and the hold counts game frames: hold long.
+for (const [name, w, h, q] of [['keys-1280', 1280, 720, ''], ['pad-852', 852, 393, '&pad=playstation']]) {
+  const page = await open(`?seed=1${q}`, { width: w, height: h })
+  await page.waitForTimeout(3000)
+  await page.evaluate(() => window.__spike.dockedNow(0, 0))
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => window.__spike.dockRow('harbour'))
+  await page.evaluate(() => window.__spike.dockRow('logo'))
+  await page.waitForTimeout(1200)
+  const logo0 = await page.evaluate(() => window.__spike.logos().player)
+  const key = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(600) }
+  await key('ArrowRight'); const logo1 = await page.evaluate(() => window.__spike.logos().player)
+  await key('ArrowLeft'); const logo2 = await page.evaluate(() => window.__spike.logos().player)
+  await key('Enter'); const logo3 = await page.evaluate(() => window.__spike.logos().player)
+  await page.screenshot({ path: shotPath(`screenshots/logos/q591-${name}-logo.png`) })
+  await key('Backspace'); await key('Escape')
+  const stay = (await page.evaluate(() => window.__spike.visit())).screen
+  await key('ArrowDown'); await key('ArrowDown')
+  await page.keyboard.down('Enter'); await page.waitForTimeout(2500)
+  await page.screenshot({ path: shotPath(`screenshots/logos/q591-${name}-back-ring.png`) })
+  await page.waitForTimeout(5000); await page.keyboard.up('Enter'); await page.waitForTimeout(600)
+  const after = (await page.evaluate(() => window.__spike.visit())).screen
+  console.log(name, 'icon', logo0.icon, '->', logo1.icon, '->', logo2.icon, '-> Enter', logo3.icon, '| after Backspace + Esc:', stay, '| after holding Back:', after)
+  if (logo1.icon === logo0.icon || logo2.icon !== logo0.icon || logo3.icon === logo0.icon || stay !== 'logo' || after !== 'harbour') errors.push(`${name}: the logo screen's keys misbehaved`)
   await page.context().close()
 }
 

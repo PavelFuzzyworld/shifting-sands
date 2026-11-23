@@ -11,7 +11,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 
 const okOffer: DockOffer = { vi: 0, slot: 1, dist: 30, state: 'ok' }
-const baseInput = (o: Partial<DockInput> = {}): DockInput => ({ offer: okOffer, holdDown: true, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: [], plan: () => 'blocked', unplan: () => { throw new Error('no') }, blocked: false, ship: { x: 0, z: 0, heading: 0, speed: 0 }, dt: 1 / 60, ...o })
+const baseInput = (o: Partial<DockInput> = {}): DockInput => ({ offer: okOffer, holdDown: true, busy: false, skip: false, plan: () => 'blocked', unplan: () => { throw new Error('no') }, blocked: false, ship: { x: 0, z: 0, heading: 0, speed: 0 }, dt: 1 / 60, ...o })
 
 function staticWorld(seed: number) {
   const world = getWorld(seed); setPads(world.pads)

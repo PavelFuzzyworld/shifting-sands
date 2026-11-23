@@ -2,8 +2,8 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { COLOUR_NAMES, ICON_NAMES } from '../src/content/logo.ts'
-import { logoRows, statusLines, villageRows, type VillageInfo } from '../src/sim/villageMenu.ts'
-import { screenChoices } from '../src/sim/visit.ts'
+import { statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { parentScreen, screenChoices } from '../src/sim/visit.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { LOGO_COLOURS, LOGO_ICONS, cycleLogo, decodePlayerLogo, defaultPlayerLogo, encodePlayerLogo, fixPlayerLogo, playerColours, playerIcons, villageLogos } from '../src/sim/logos.ts'
 
@@ -73,8 +73,10 @@ describe('sail logos', () => {
     const base: VillageInfo = { name: 'V', slot: 0, slots: 1, people: 3, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: false } }
     expect(screenChoices('harbour', base).some((r) => r.id === 'logo' && r.enabled)).toBe(true)
     expect(screenChoices('harbour', { ...base, slot: -1, shout: true }).some((r) => r.id === 'logo')).toBe(false)
-    expect(villageRows(base)).toEqual([]) // (no list rows: the village list has the choices)
-    expect(villageRows({ ...base, logo: { icon: 'star', colour: 'teal', editing: true } }).map((r) => r.id)).toEqual(['logoIcon', 'logoColour', 'logoDone'])
-    expect(logoRows({ icon: 'star', colour: 'teal' })[0]!.label).toContain('Star')
+    const logo = screenChoices('logo', { ...base, logo: { icon: 'star', colour: 'teal', editing: true } }) // (Q591: a village-list screen under the Harbour master)
+    expect(logo.map((r) => r.id)).toEqual(['logoIcon', 'logoColour', 'back'])
+    expect(logo[0]!.label).toContain('Star'); expect(logo[0]!.value?.text).toContain('Star'); expect(logo[1]!.label).toContain('Teal')
+    expect(screenChoices('logo', { ...base, dinghy: true })).toEqual([{ id: 'back', label: expect.any(String), desc: expect.any(String), enabled: true }]) // (the dinghy has no sail logo: only Back; the game never opens it)
+    expect(parentScreen('logo')).toBe('harbour')
   })
 })
