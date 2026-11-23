@@ -8,7 +8,7 @@ import { decodeLogs, encodeLogs, logsKey, type Log } from './sim/logs.ts'
 import { decodeWeather, encodeWeather, weatherKey, type Weather } from './sim/dust.ts'
 import { decodeTrains, encodeTrains, trainsKey, type TrainsState } from './sim/trains.ts'
 import type { TrainCtx } from './sim/trainWorld.ts'
-import { decodeRun, encodeRun, runKey, type CameraSave, type RunState } from './sim/runState.ts'
+import { decodeRun, encodeRun, runKey, type CameraSave, type RideSave, type RunState } from './sim/runState.ts'
 import type { ShipState } from './sim/shipPhysics.ts'
 import { decodeEventLog, encodeEventLog, eventLogKey, type LogEvent } from './sim/eventLog.ts'
 import { decodeDockProgress, dockProgressKey, encodeDockProgress, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
@@ -148,9 +148,9 @@ export function loadRun(seed: number, limit: number): RunState | undefined {
   }
 }
 
-export function saveRun(seed: number, ship: ShipState, dayTime: number, camera?: CameraSave, hull?: number): boolean {
+export function saveRun(seed: number, ship: ShipState, dayTime: number, camera?: CameraSave, hull?: number, ride?: RideSave): boolean {
   try {
-    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime, camera, hull))
+    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime, camera, hull, ride))
     return true
   } catch {
     return false

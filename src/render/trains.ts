@@ -5,7 +5,7 @@
 import type { InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
 import { Color, InstancedMesh3D, render3D, vec2, vec3 } from 'littlejsengine'
 import { lanternLevel } from '../sim/daylight.ts'
-import { CONSISTS, carPoses, trainGlows, type CarPose, type TrainGlow, type TrainsState } from '../sim/trains.ts'
+import { CONSISTS, carPoses, slotLugs, trainGlows, type CarPose, type TrainGlow, type TrainsState } from '../sim/trains.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { Catalog } from './modelCatalog.ts'
 import { glowTexture } from './sky.ts'
@@ -22,8 +22,10 @@ export interface TrainView {
 /** The coupling: the rope's thickness (m), how far it reaches into each hull (m, the bow is pointed and the stern notched: the ends hide in the hulls), the buoy's drop below the rope. */
 const ROPE = { thick: 0.16, embed: 0.7, drop: 0.45, tint: new Color(0.2, 0.15, 0.1, 1) }
 const ROPE_MODEL = 'water/cargo-container-a', BUOY_MODEL = 'water/buoy'
+/** Q597: the height (m above the ground) of a coupled boat's rope lugs. */
+const BOAT_HITCH = 1.2
 
-interface Slot { set: InstancedMesh3DType; used: number }
+interface Slot { set: InstancedMesh3DType; used: number; cap: number }
 
 export function buildTrainView(catalog: Catalog): TrainView {
   const count = new Map<string, number>()
@@ -31,7 +33,7 @@ export function buildTrainView(catalog: Catalog): TrainView {
   let links = 0
   for (const kind of ['passenger', 'cargo'] as const) {
     for (const c of CONSISTS[kind]) { bump(c.model); for (const l of c.loads) bump(l.model) }
-    links += CONSISTS[kind].length - 1
+    links += CONSISTS[kind].length - 1 + 2 // (Q597: + the ropes to a coupled boat: from the car ahead, to the car behind)
   }
   bump(ROPE_MODEL, links); bump(BUOY_MODEL, links)
   const sets = new Map<string, Slot>(), offs: (() => void)[] = []
@@ -41,7 +43,7 @@ export function buildTrainView(catalog: Catalog): TrainView {
     for (let i = 0; i < n; i++) set.setTransformAt(i, vec3(0, -5000, 0), vec3(0, 0, 0), vec3(0, 0, 0))
     const map = model !== ROPE_MODEL && model !== BUOY_MODEL ? buildWindowEmissiveMap(catalog, model) : undefined
     if (map) { set.emissiveMap = map; offs.push(onNightLevel((l) => { set.emissiveMapColor = new Color(l, l, l, 1) })) }
-    sets.set(model, { set, used: 0 })
+    sets.set(model, { set, used: 0, cap: n })
   }
   const pos = vec3(), rot = vec3(), sc = vec3()
   const put = (model: string, x: number, y: number, z: number, rx: number, ry: number, k: number, tint?: Color, kz = k, kx = k, ky = k): void => {
@@ -54,6 +56,12 @@ export function buildTrainView(catalog: Catalog): TrainView {
   /** Where a car's coupling lugs are: its middle moved `s` m along its own line of travel, at the lug height above the hull's own keel. */
   const lug = (q: CarPose, s: number, hitch: number, o: { x: number; y: number; z: number }): void => { o.x = q.x + q.fx * s; o.y = q.y + hitch - Math.sin(q.flip ? -q.rotX : q.rotX) * s; o.z = q.z + q.fz * s }
   const A = { x: 0, y: 0, z: 0 }, B = { x: 0, y: 0, z: 0 }
+  /** A rope with its buoy from A to B. */
+  const rope = (): void => {
+    const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, run = Math.hypot(dx, dz), L = Math.hypot(run, dy)
+    put(ROPE_MODEL, (A.x + B.x) / 2, (A.y + B.y) / 2 - ROPE.thick / 2, (A.z + B.z) / 2, -Math.atan2(dy, run), Math.atan2(dx, dz), 1, ROPE.tint, L / 2.76, ROPE.thick / 1.38, ROPE.thick / 1.104)
+    put(BUOY_MODEL, (A.x + B.x) / 2, (A.y + B.y) / 2 - ROPE.drop - 0.3, (A.z + B.z) / 2, 0, 0, 1)
+  }
   return {
     update(st, seed) {
       for (const e of sets.values()) e.used = 0
@@ -66,16 +74,17 @@ export function buildTrainView(catalog: Catalog): TrainView {
           const along = l.bow * sg
           put(l.model, q.x + q.fx * along * cp, q.y + l.up * cp + l.bow * sp, q.z + q.fz * along * cp, q.rotX, q.rotY, l.scale, l.tint !== undefined ? containerTint(`${q.train}:${q.car}:${l.tint}`) : undefined)
         }
-        const n = poses[i + 1]
+        const n = poses[i + 1], t = st.trains[q.train]!, ride = t.ride?.on && t.ride.open > 0.98 ? slotLugs(t, seed, ROPE.embed, BOAT_HITCH) : undefined
+        if (ride && ride.bow && q.car === t.ride!.after) { lug(q, -(q.len / 2 - ROPE.embed), car.hitch, A); Object.assign(B, ride.bow); rope() } // (Q597: the coupled boat in line behind this car: a rope to its bow)
         if (n && n.train === q.train) { // the coupling to the car behind: from this car's stern lug to the next one's bow lug
           const c2 = CONSISTS[st.trains[n.train]!.kind][n.car]!
+          if (ride && q.car === t.ride!.after) { Object.assign(A, ride.stern); lug(n, n.len / 2 - ROPE.embed, c2.hitch, B); rope(); continue } // (Q597 slice 2: the boat between: from its stern to the next car)
           lug(q, -(q.len / 2 - ROPE.embed), car.hitch, A) // (the model's forward is the direction of travel for a car, away from it for a flipped one: the pose's fx, fz is the direction of travel either way)
           lug(n, n.len / 2 - ROPE.embed, c2.hitch, B)
-          const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, run = Math.hypot(dx, dz), L = Math.hypot(run, dy)
-          put(ROPE_MODEL, (A.x + B.x) / 2, (A.y + B.y) / 2 - ROPE.thick / 2, (A.z + B.z) / 2, -Math.atan2(dy, run), Math.atan2(dx, dz), 1, ROPE.tint, L / 2.76, ROPE.thick / 1.38, ROPE.thick / 1.104)
-          put(BUOY_MODEL, (A.x + B.x) / 2, (A.y + B.y) / 2 - ROPE.drop - 0.3, (A.z + B.z) / 2, 0, 0, 1)
+          rope()
         }
       }
+      for (const e of sets.values()) for (let i = e.used; i < e.cap; i++) e.set.setTransformAt(i, pos.set(0, -5000, 0), rot.set(0, 0, 0), sc.set(0, 0, 0)) // (Q597 review: the rope count varies with a ride: an instance not written this frame is put away, or the last rope would hang where it was)
     },
     destroy: () => { offs.forEach((f) => f()); sets.forEach((e) => e.set.destroy()) },
   }

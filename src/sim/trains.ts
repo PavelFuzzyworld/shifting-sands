@@ -75,6 +75,25 @@ export function carOffsets(kind: TrainKind): { car: Car; model: string; flip: bo
   })
 }
 
+/** Q597: the player's boat coupled into a train (a ride): it rides in line behind car `after` (the last car: at the END), `len` m long and `hw` m half wide; the cars behind it drop back by `open` x (len + carGap) (0..1, eased toward `want`; 1 at the end at once). Not saved with the trains: the run save keeps which train the boat rides (src/sim/runState.ts `ride`) and a reload makes the slot again (trainDock `resumeRide`). */
+export interface RideSlot { after: number; len: number; hw: number; open: number; want: 0 | 1; /** The boat is in the slot (riding: the ropes are drawn); false while it couples or leaves. */ on?: boolean }
+/** `carOffsets` of train `t` with its ride slot: the cars behind the slot are pushed back by its open share (Q597). Every per-train frame, disc and collider uses this, so they see the gap. */
+export function trainCars(t: Pick<Train, 'kind' | 'ride'>): ReturnType<typeof carOffsets> {
+  const cars = carOffsets(t.kind), r = t.ride
+  if (!r) return cars
+  const push = r.open * (r.len + TUNING.trains.carGap)
+  return cars.map((c, i) => (i > r.after ? { ...c, off: c.off + push } : c))
+}
+/** The train's length with its ride slot (the boat at the end, or the gap it opens). */
+export const bodyLength = (t: Pick<Train, 'kind' | 'ride'>): number => trainLength(t.kind) + (t.ride ? t.ride.open * (t.ride.len + TUNING.trains.carGap) : 0)
+/** Where the boat's middle is behind the head (the slot's offset), or undefined without a ride. */
+export function slotOffset(t: Pick<Train, 'kind' | 'ride'>): number | undefined {
+  const r = t.ride, c = r ? carOffsets(t.kind)[r.after] : undefined
+  return r && c ? c.off + c.len / 2 + TUNING.trains.carGap + r.len / 2 : undefined
+}
+/** Q597: room on the trail for a coupled boat behind the longest train (the trail is kept this much longer, so a boat at the end follows the curves too). */
+const RIDE_ROOM = 40
+
 /** The broadcast schedule: for every `planStep` s from `t0` (world time of the trains' clock), `[time, x, z, heading]` of the train's middle (sim heading: forward = (-sin, -cos)). */
 export interface Plan { t0: number; pts: number[] }
 
@@ -105,6 +124,8 @@ export interface Train {
   job?: PlanJob
   /** Set when the whim changed: the schedule must be made again. */
   replan: boolean
+  /** Q597: the player's boat coupled into this train (not saved). */
+  ride?: RideSlot
 }
 
 interface PlanJob { core: Train; t0: number; pts: number[]; steps: number; every: number; others: Circle[] }
@@ -185,7 +206,7 @@ function advance(t: Train, dist: number): void {
     t.trailAcc += ds
     if (t.trailAcc >= K.trailStep) { t.trailAcc -= K.trailStep; t.trail.unshift(t.x, t.z) }
   }
-  const keep = Math.ceil((Math.max(trainLength('passenger'), trainLength('cargo')) + 30) / K.trailStep) * 2
+  const keep = Math.ceil((Math.max(trainLength('passenger'), trainLength('cargo')) + 30 + RIDE_ROOM) / K.trailStep) * 2 // (Q597: room for a boat at the end)
   if (t.trail.length > keep) t.trail.length = keep
 }
 
@@ -241,7 +262,7 @@ export function pickVillage(u: number, n: number, demand: readonly number[], wei
 
 /** The discs of train `o`: a car-width disc every 4 m along its whole body (head to tail along the trail) and along the next `predict` m of its present arc, so that a head sees where the other train IS and where it is going. */
 function circlesOf(o: Train, predict: number): Circle[] {
-  const K = TUNING.trains, out: Circle[] = [], len = trainLength(o.kind), k = o.omega / K.cruise
+  const K = TUNING.trains, out: Circle[] = [], len = bodyLength(o), k = o.omega / K.cruise // (Q597: a boat riding at the end is part of the body the other train keeps clear of)
   for (let d = 0; d <= len + 4; d += 4) { const p = bodyPoint(o, d); out.push({ x: p.x, z: p.z, r: BODY_R }) }
   let x = o.x, z = o.z, h = o.h
   for (let s = 4; s <= predict; s += 4) {
@@ -402,7 +423,7 @@ export const resetTrainCounters = (): void => { squeezes = 0; sinks = 0; lastRes
 /** Gives the train a straight trail behind its head and puts the head at (x, z) heading `h`. */
 function place(t: Train, x: number, z: number, h: number): void {
   t.x = x; t.z = z; t.h = h; t.omega = 0; t.trailAcc = 0; t.blockedT = 0
-  const n = Math.ceil((Math.max(trainLength('passenger'), trainLength('cargo')) + 30) / TUNING.trains.trailStep)
+  const n = Math.ceil((Math.max(trainLength('passenger'), trainLength('cargo')) + 30 + RIDE_ROOM) / TUNING.trains.trailStep)
   t.trail = []
   for (let i = 1; i <= n; i++) t.trail.push(x + Math.sin(h) * i * TUNING.trains.trailStep, z + Math.cos(h) * i * TUNING.trains.trailStep)
 }
@@ -452,7 +473,7 @@ function stepTrain(ctx: TrainCtx, t: Train, dt: number): void {
 /** The schedule horizon in seconds of the trains' clock. */
 export const horizonSeconds = (): number => TUNING.trains.horizonHours / 24 * TUNING.day.length
 
-const cloneTrain = (t: Train): Train => ({ ...t, trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0 })
+const cloneTrain = (t: Train): Train => ({ ...t, ...(t.ride ? { ride: { ...t.ride } } : {}), trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0 })
 
 function startPlan(st: TrainsState, t: Train): void {
   t.dem = DEMAND.slice() // (Q331: the demand the whims weigh is fixed when the schedule is made, so the schedule and the live train pick the same whims)
@@ -573,6 +594,7 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
   DEMAND.fill(0)
   for (const p of st.pass) { if (p.loc === 0) DEMAND[p.at] = (DEMAND[p.at] ?? 0) + 1; else if (p.loc === 2) DEMAND[p.dest] = (DEMAND[p.dest] ?? 0) + 1 }
   for (const t of st.trains) {
+    if (t.ride) { const r = t.ride; r.open = r.want === 1 ? Math.min(1, r.open + dt / TUNING.trainRide.open) : Math.max(0, r.open - dt / TUNING.trainRide.open); if (r.want === 0 && r.open <= 0) t.ride = undefined } // (Q597: the gap for a coupled boat opens and closes smoothly)
     AVOID = t.tick % K.decide === 0 ? st.trains.filter((o) => o !== t).flatMap((o) => circlesOf(o, K.lookAhead / 2)) : []
     stepTrain(ctx, t, dt)
     AVOID = []
@@ -825,7 +847,7 @@ export interface CarPose { x: number; y: number; z: number; rotX: number; rotY: 
 export function carPoses(st: TrainsState, seed: number): CarPose[] {
   const out: CarPose[] = []
   st.trains.forEach((t, ti) => {
-    carOffsets(t.kind).forEach((c, ci) => {
+    trainCars(t).forEach((c, ci) => {
       const h = c.len * 0.4, a = bodyPoint(t, c.off - h), b = bodyPoint(t, c.off + h), m = bodyPoint(t, c.off)
       const ha = heightAt(seed, a.x, a.z), hb = heightAt(seed, b.x, b.z), hm = heightAt(seed, m.x, m.z)
       const dx = a.x - b.x, dz = a.z - b.z, run = Math.hypot(dx, dz) || 1, sg = c.flip ? -1 : 1
@@ -901,7 +923,7 @@ export function trainGlows(st: TrainsState, seed: number): TrainGlow[] {
   const T = TUNING.trains, out: TrainGlow[] = []
   for (const t of st.trains) {
     if (t.sink > 0.5) continue
-    const front = bodyPoint(t, -0.5), rear = bodyPoint(t, trainLength(t.kind) + 0.5), cars = CONSISTS[t.kind]
+    const front = bodyPoint(t, -0.5), rear = bodyPoint(t, trainLength(t.kind) + 0.5 + (t.ride && t.ride.after < CONSISTS[t.kind].length - 1 ? t.ride.open * (t.ride.len + TUNING.trains.carGap) : 0)), cars = CONSISTS[t.kind]
     out.push({ x: front.x, y: heightAt(seed, front.x, front.z) + cars[0]!.lampUp, z: front.z, size: T.headlight, kind: 'head' }, { x: rear.x, y: heightAt(seed, rear.x, rear.z) + cars[cars.length - 1]!.lampUp, z: rear.z, size: T.headlight * 0.35, kind: 'head' })
   }
   return out
@@ -927,8 +949,30 @@ const frameOf = (x: number, z: number, dx: number, dz: number): CarFrame => { co
 
 /** The frame of car `ci` of train `t` now (centre and direction as `carPoses` draws it, so a ship in this frame rides on the drawn hull's line). */
 export function carFrame(t: Train, ci: number): CarFrame {
-  const c = carOffsets(t.kind)[ci]!, h = c.len * 0.4, a = bodyPoint(t, c.off - h), b = bodyPoint(t, c.off + h), m = bodyPoint(t, c.off)
+  const c = trainCars(t)[ci]!
+  return frameAt(t, c.off, c.len)
+}
+/** The frame of a body part `len` m long whose middle is `off` m behind the head. */
+function frameAt(t: Train, off: number, len: number): CarFrame {
+  const h = len * 0.4, a = bodyPoint(t, off - h), b = bodyPoint(t, off + h), m = bodyPoint(t, off)
   return frameOf(m.x, m.z, a.x - b.x, a.z - b.z)
+}
+/** Q597: the coupled boat's bow and stern lugs (for the ropes to the cars beside it in line; `inset` m inside the hull, `up` m above the ground), or undefined without a ride. */
+export function slotLugs(t: Train, seed: number, inset: number, up: number): { bow: { x: number; y: number; z: number }; stern: { x: number; y: number; z: number } } | undefined {
+  const off = slotOffset(t)
+  if (off === undefined) return undefined
+  const a = bodyPoint(t, off - t.ride!.len / 2 + inset), b = bodyPoint(t, off + t.ride!.len / 2 - inset)
+  return { bow: { x: a.x, y: heightAt(seed, a.x, a.z) + up, z: a.z }, stern: { x: b.x, y: heightAt(seed, b.x, b.z) + up, z: b.z } }
+}
+/** Q597: the frame of the ride slot (the coupled boat's middle, in line with the cars), or undefined without a ride. */
+export function slotFrame(t: Train): CarFrame | undefined {
+  const off = slotOffset(t)
+  return off === undefined ? undefined : frameAt(t, off, t.ride!.len)
+}
+/** Q597: where the ride slot will be in `tau` s (as `futureCarFrame`). */
+export function futureSlotFrame(t: Train, tau: number): CarFrame | undefined {
+  const off = slotOffset(t)
+  return off === undefined ? undefined : futureFrameAt(t, off, t.ride!.len, tau)
 }
 
 /** The point `a` m AHEAD of the head along its present arc (turn rate `omega`), and the direction there. */
@@ -941,7 +985,11 @@ function pointAhead(t: Train, a: number, o: { x: number; z: number; dx: number; 
 
 /** Where car `ci` will be (frame) in `tau` seconds, the head carrying on along its present arc at cruise: exact on the part of the path already laid as trail, an arc extrapolation beyond the head (a new decision may bend it: the caller re-checks every tick). */
 export function futureCarFrame(t: Train, ci: number, tau: number): CarFrame {
-  const c = carOffsets(t.kind)[ci]!, reach = TUNING.trains.cruise * tau, h = c.len * 0.4
+  const c = trainCars(t)[ci]!
+  return futureFrameAt(t, c.off, c.len, tau)
+}
+function futureFrameAt(t: Train, off: number, len: number, tau: number): CarFrame {
+  const c = { off, len }, reach = TUNING.trains.cruise * tau, h = c.len * 0.4
   const at = (off: number, o: { x: number; z: number; dx: number; dz: number }): void => { const s = off - reach; if (s >= 0) bodyInto(t, s, o); else pointAhead(t, -s, o) }
   const a = { x: 0, z: 0, dx: 0, dz: 0 }, b = { x: 0, z: 0, dx: 0, dz: 0 }, m = { x: 0, z: 0, dx: 0, dz: 0 }
   at(c.off - h, a); at(c.off + h, b); at(c.off, m)
@@ -950,7 +998,7 @@ export function futureCarFrame(t: Train, ci: number, tau: number): CarFrame {
 
 /** The discs of car `ci` (the same ones `trainColliders` puts in the hash): [x, z, r] triples. */
 export function carDiscs(t: Train, ci: number): [number, number, number][] {
-  const c = carOffsets(t.kind)[ci]!, r = c.hw * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r))), out: [number, number, number][] = [], o = { x: 0, z: 0, dx: 0, dz: 0 }
+  const c = trainCars(t)[ci]!, r = c.hw * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r))), out: [number, number, number][] = [], o = { x: 0, z: 0, dx: 0, dz: 0 }
   for (let j = 0; j < m; j++) { bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, o); out.push([o.x, o.z, r]) }
   return out
 }
@@ -958,7 +1006,7 @@ export function carDiscs(t: Train, ci: number): [number, number, number][] {
 /** The distance (m) from (x, z) to the nearest train car's middle, or Infinity (the audio's rumble reads it). */
 export function nearestTrain(st: TrainsState, x: number, z: number): number {
   let best = Infinity
-  for (const t of st.trains) for (const c of carOffsets(t.kind)) { const p = bodyPoint(t, c.off); best = Math.min(best, Math.hypot(p.x - x, p.z - z)) }
+  for (const t of st.trains) for (const c of trainCars(t)) { const p = bodyPoint(t, c.off); best = Math.min(best, Math.hypot(p.x - x, p.z - z)) }
   return best
 }
 
@@ -1003,8 +1051,8 @@ export function trainColliders(st: TrainsState, px: number, pz: number, out: Col
   let n = 0
   for (let ti = 0; ti < st.trains.length; ti++) {
     const t = st.trains[ti]!
-    if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > K.collideRange + trainLength(t.kind)) continue
-    for (const c of carOffsets(t.kind)) {
+    if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > K.collideRange + bodyLength(t)) continue
+    for (const c of trainCars(t)) {
       const r = c.hw * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r)))
       for (let j = 0; j < m; j++) {
         bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, SCRATCH)
@@ -1025,8 +1073,8 @@ export interface TrainDisc { x: number; z: number; vx: number; vz: number; r: nu
 export function trainDiscs(st: TrainsState, px: number, pz: number, range: number, moving = true): TrainDisc[] {
   const K = TUNING.trains, out: TrainDisc[] = [], o = { x: 0, z: 0, dx: 0, dz: 0 }
   for (const t of st.trains) {
-    if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > range + trainLength(t.kind)) continue
-    for (const c of carOffsets(t.kind)) {
+    if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > range + bodyLength(t)) continue
+    for (const c of trainCars(t)) {
       const r = c.hw * 0.9, m = Math.max(1, Math.ceil(c.len / (1.7 * r)))
       for (let j = 0; j < m; j++) {
         bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, o)

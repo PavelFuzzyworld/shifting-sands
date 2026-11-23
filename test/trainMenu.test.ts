@@ -26,15 +26,15 @@ describe('train menu rows', () => {
       for (let i = 0; i < r.rows.length; i++) for (let j = i + 1; j < r.rows.length; j++) { const a = r.rows[i]!, b = r.rows[j]!; const e = 0.01; expect(a.x + a.w <= b.x + e || b.x + b.w <= a.x + e || a.y + a.h <= b.y + e || b.y + b.h <= a.y + e, `${w}x${h} rows ${i} ${j} overlap`).toBe(true) }
     }
   })
-  it('one menu per TRAIN (Q329): the Express offers Talk / Passengers / Trade, the Freight Trade / Cargo / Talk, both then Repair / Smuggle and Undock; everything says soon except Undock', () => {
-    expect(trainRows({ kind: 'passenger' }).map((r) => r.id)).toEqual(['talk', 'passengers', 'trade', 'repair', 'smuggle', 'undock'])
-    expect(trainRows({ kind: 'cargo' }).map((r) => r.id)).toEqual(['trade', 'cargo', 'talk', 'repair', 'smuggle', 'undock'])
+  it('one menu per TRAIN (Q329): Ride along (Q597), then the Express offers Talk / Passengers / Trade, the Freight Trade / Cargo / Talk, both then Repair and Undock; everything else says soon', () => {
+    expect(trainRows({ kind: 'passenger' }).map((r) => r.id)).toEqual(['ride', 'talk', 'passengers', 'trade', 'repair', 'undock'])
+    expect(trainRows({ kind: 'cargo' }).map((r) => r.id)).toEqual(['ride', 'trade', 'cargo', 'talk', 'repair', 'undock'])
     for (const kind of ['passenger', 'cargo'] as const) {
       const rows = trainRows({ kind }), u = rows.length - 1
-      for (const r of rows.slice(0, u)) { expect(r.enabled).toBe(false); expect(r.note).toBe(TRAIN_TEXT.noteSoon) }
-      expect(rows[u]).toMatchObject({ id: 'undock', enabled: true })
-      expect(trainFirstEnabled(rows)).toBe(u) // (the menu opens on Undock: the only thing that works)
-      expect(moveSel(rows, u, 1)).toBe(u); expect(moveSel(rows, u, -1)).toBe(u) // (nothing else to move to)
+      for (const r of rows.slice(1, u)) { expect(r.enabled).toBe(false); expect(r.note).toBe(TRAIN_TEXT.noteSoon) }
+      expect(rows[0]).toMatchObject({ id: 'ride', enabled: true }); expect(rows[u]).toMatchObject({ id: 'undock', enabled: true })
+      expect(trainFirstEnabled(rows)).toBe(0) // (the menu opens on Ride along)
+      expect(moveSel(rows, u, 1)).toBe(0); expect(moveSel(rows, 0, 1)).toBe(u) // (only Ride along and Undock to move between)
     }
   })
   it('the title is the train\'s name and the status says the people aboard (no car numbers, Q329); all words come from src/content/trains.ts', () => {
@@ -58,7 +58,7 @@ describe('train menu layout, picking and hover (the village menu\'s, no speaker)
       expect(villageMenuPick(lay, lay.x + lay.w / 2, lay.top - 5, rows.length)).toBe(-1)
       expect(villageMenuPick(lay, lay.x + lay.w / 2, Math.max(...rects.map((r) => r.y + r.h)) + 1, rows.length)).toBe(-1)
       for (const r of rects) { expect(r.x).toBeGreaterThanOrEqual(lay.x); expect(r.x + r.w).toBeLessThanOrEqual(lay.x + lay.w + 1e-9) }
-      expect(villageHover(rows, 5, 0)).toBe(5) // (a disabled row keeps the selection)
+      expect(villageHover(rows, 5, 1)).toBe(5) // (a disabled row keeps the selection)
       expect(villageHover(rows, 5, 5)).toBe(5)
     }
   })
@@ -92,6 +92,6 @@ describe('the train menu\'s Repair row (Q376 slice 2)', () => {
     expect(rep({ now: 5, max: 12, coins: 12 })).toMatchObject({ enabled: true, note: expect.stringContaining('2 of 7 for 10') })
     expect(rep({ now: 5, max: 12, coins: 3 })).toMatchObject({ enabled: false, note: expect.stringContaining('Not enough: 5') }) // (Pavel 2026-11-20: repairs cost coins)
     expect(rep({ now: 12, max: 12, coins: 100 }).enabled).toBe(false)
-    expect(trainFirstEnabled(trainRows({ kind: 'passenger', hull: { now: 5, max: 12, coins: 100 } }))).toBe(trainRows({ kind: 'passenger' }).findIndex((r) => r.id === 'repair'))
+    expect(trainFirstEnabled(trainRows({ kind: 'passenger', hull: { now: 5, max: 12, coins: 100 } }))).toBe(0) // (Q597: Ride along comes first)
   })
 })

@@ -1,0 +1,179 @@
+// Q597: riding a train with your boat (src/sim/trainDock.ts coupling / riding / uncoupling, src/sim/trains.ts the ride slot), against the REAL trains.
+import { describe, expect, it } from 'vitest'
+import { getWorld } from '../src/sim/world.ts'
+import { bodyLength, carOffsets, decodeTrains, encodeTrains, newTrains, slotFrame, slotOffset, stepTrains, trainCars, trainLength, type TrainsState } from '../src/sim/trains.ts'
+import { makeTrainCtx, type TrainCtx } from '../src/sim/trainWorld.ts'
+import { abortTrainDock, beginCouple, resumeRide, beginUncouple, boatFit, lockAt, newTrainDock, relOf, stepTrainDock, toWorld, trainFrozen, trainKinematic, trainRiding, trainSavePose, type TrainDockEvent, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
+import { trainRows } from '../src/sim/trainMenu.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+import { tier } from './soak.ts'
+
+const DT = 1 / 60, C = TUNING.trains.cruise, BOAT = { len: 14, hw: 1.8, centre: 0.5 }
+const ROWS = trainRows({ kind: 'passenger' })
+
+interface Rig { ctx: TrainCtx; st: TrainsState; ship: TrainPose }
+function rig(seed: number, warm = tier(6, 20)): Rig {
+  const ctx = makeTrainCtx(getWorld(seed)), st = newTrains(ctx)
+  st.runners = []
+  for (let i = 0; i < warm * 60; i++) { ctx.viewer = { x: st.trains[0]!.x, z: st.trains[0]!.z }; stepTrains(st, ctx, DT) }
+  const t = st.trains[0]!, o = st.trains[1]!
+  if (Math.hypot(o.x - t.x, o.z - t.z) < 250) { o.x += 500; for (let i = 0; i < o.trail.length; i += 2) o.trail[i]! += 500 }
+  return { ctx, st, ship: { x: 0, z: 0, heading: 0, vx: 0, vz: 0 } }
+}
+const inp = (r: Rig, o: Partial<TrainDockInput> = {}): TrainDockInput => ({ offer: undefined, holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: ROWS, trains: r.st, ship: r.ship, dt: DT, ...o })
+function tick(r: Rig, s: TrainDockState, o: Partial<TrainDockInput> = {}): TrainDockEvent[] {
+  if (!trainFrozen(s)) { r.ctx.viewer = { x: r.ship.x + 2000, z: r.ship.z } ; stepTrains(r.st, r.ctx, DT) } // (the viewer far away: a blocked train may sink, which ends the ride: tested on its own)
+  const out = stepTrainDock(s, inp(r, o))
+  if (out.pose) r.ship = out.pose
+  return out.events
+}
+/** Locked beside car 1 of the express, then Ride along. */
+function coupled(seed = 1): { r: Rig; s: TrainDockState; events: TrainDockEvent[] } {
+  const r = rig(seed), s = newTrainDock()
+  r.ship = lockAt(s, r.st, 0, 1, 1, ROWS)
+  const e = beginCouple(s, r.st, BOAT, r.ship)!
+  const events: TrainDockEvent[] = [e]
+  if (e.type === 'coupleStart' && e.jumped) r.ship = { ...e.jumped, vx: 0, vz: 0 }
+  for (let i = 0; i < 60 * 20 && s.phase === 'coupling'; i++) events.push(...tick(r, s)) // (a scene: the game reads no Interact (holdDown false) even with the Cross that chose Ride along still held)
+  return { r, s, events }
+}
+
+describe('Q597: the ride slot in the train', () => {
+  it('trainCars / bodyLength / slotOffset: no ride = the consist; a slot behind a car pushes the cars behind back by its open share; at the end it only lengthens the body', () => {
+    const t = rig(1, 1).st.trains[0]!, n = carOffsets('passenger').length, G = TUNING.trains.carGap
+    expect(trainCars(t)).toEqual(carOffsets('passenger')); expect(bodyLength(t)).toBe(trainLength('passenger')); expect(slotOffset(t)).toBeUndefined(); expect(slotFrame(t)).toBeUndefined()
+    for (const open of [0, 0.5, 1]) {
+      t.ride = { after: 2, len: 14, hw: 2, open, want: 1 }
+      const cars = trainCars(t), base = carOffsets('passenger')
+      for (let i = 0; i < n; i++) expect(cars[i]!.off).toBeCloseTo(base[i]!.off + (i > 2 ? open * (14 + G) : 0), 9)
+      expect(bodyLength(t)).toBeCloseTo(trainLength('passenger') + open * (14 + G), 9)
+      expect(slotOffset(t)).toBeCloseTo(base[2]!.off + base[2]!.len / 2 + G + 7, 9)
+    }
+    t.ride = { after: n - 1, len: 14, hw: 2, open: 1, want: 1 }
+    expect(slotOffset(t)).toBeCloseTo(trainLength('passenger') + G + 7, 9)
+    expect(trainCars(t)).toEqual(carOffsets('passenger'))
+  })
+  it('the slot opens and closes smoothly with the world time, and goes once closed; it is never saved', () => {
+    const r = rig(1, 1), t = r.st.trains[0]!
+    t.ride = { after: 2, len: 14, hw: 2, open: 0, want: 1 }
+    for (let i = 0; i < 60; i++) stepTrains(r.st, r.ctx, DT)
+    expect(t.ride!.open).toBeCloseTo(1 / TUNING.trainRide.open, 3)
+    const enc = encodeTrains(r.st)
+    expect(enc).not.toContain('ride'); expect(decodeTrains(enc, r.ctx)?.trains[0]?.ride).toBeUndefined()
+    t.ride!.want = 0
+    for (let i = 0; i < 60 * (TUNING.trainRide.open + 1); i++) stepTrains(r.st, r.ctx, DT)
+    expect(t.ride).toBeUndefined()
+  })
+  it('boatFit: the length over the hull circles and the middle along them', () => {
+    expect(boatFit([4, 0, -4], 1.5)).toEqual({ len: 11, centre: 0 })
+    expect(boatFit([5, -3], 1)).toEqual({ len: 10, centre: 1 })
+  })
+})
+
+describe('Q597: coupling, riding and leaving', () => {
+  it('Ride along from the menu: coupling (only its last seconds shown: a jump along the side) ends IN LINE behind the last car, riding, the world running', () => {
+    const { r, s, events } = coupled()
+    expect(events.map((e) => e.type)).toContain('coupled')
+    expect(s.phase).toBe('riding'); expect(trainRiding(s)).toBe(true); expect(trainKinematic(s)).toBe(true); expect(trainFrozen(s)).toBe(false)
+    const t = r.st.trains[0]!, f = slotFrame(t)!, rel = relOf(f, r.ship)
+    expect(rel.u).toBeCloseTo(-BOAT.centre, 6); expect(rel.w).toBeCloseTo(0, 6); expect(rel.psi).toBeCloseTo(0, 6)
+    expect(t.ride).toMatchObject({ after: carOffsets('passenger').length - 1, open: 1 })
+  })
+  it('the coupling moves smoothly after its start (no step bigger than the train\'s plus the coupling\'s speed)', () => {
+    const r = rig(2), s = newTrainDock()
+    r.ship = lockAt(s, r.st, 0, 1, -1, ROWS)
+    const e = beginCouple(s, r.st, BOAT, r.ship)!
+    if (e.type === 'coupleStart' && e.jumped) r.ship = { ...e.jumped, vx: 0, vz: 0 }
+    let prev = { x: r.ship.x, z: r.ship.z }, worst = 0
+    for (let i = 0; i < 60 * 20 && s.phase === 'coupling'; i++) { tick(r, s); const d = Math.hypot(r.ship.x - prev.x, r.ship.z - prev.z); worst = Math.max(worst, d); prev = { x: r.ship.x, z: r.ship.z } }
+    expect(s.phase).toBe('riding')
+    expect(worst).toBeLessThan((C + TUNING.trainRide.coupleRate * 2) * DT)
+  })
+  it('riding: the boat IS the slot every tick, at the train\'s speed, until the train ends it (sinks or jumps: rideEnded, at rest)', () => {
+    for (const seed of tier([1, 3], [1, 2, 3, 4, 5])) {
+      const { r, s } = coupled(seed)
+      for (let i = 0; i < 60 * tier(10, 60) && s.phase === 'riding'; i++) {
+        const ev = tick(r, s)
+        if (s.phase !== 'riding') { expect(ev.map((e) => e.type)).toContain('rideEnded'); break }
+        const f = slotFrame(r.st.trains[0]!)!, p = toWorld(f, { u: -BOAT.centre, w: 0, psi: 0 })
+        expect(Math.hypot(r.ship.x - p.x, r.ship.z - p.z), `seed ${seed}`).toBeLessThan(1e-9)
+        expect(Math.hypot(r.ship.vx - f.dx * C, r.ship.vz - f.dz * C)).toBeLessThan(1e-9)
+      }
+    }
+  })
+  it('a sinking train ends the ride at once; abortTrainDock clears the slot', () => {
+    const { r, s } = coupled()
+    r.st.trains[0]!.sinkDir = 1
+    const ev = stepTrainDock(s, inp(r)).events
+    expect(ev).toEqual([{ type: 'rideEnded', why: 'sink' }]); expect(s.phase).toBe('idle'); expect(r.st.trains[0]!.ride?.want).toBe(0)
+    const b = coupled()
+    abortTrainDock(b.s, b.r.st)
+    expect(b.s.phase).toBe('idle'); expect(b.s.slot).toBeUndefined(); expect(b.r.st.trains[0]!.ride).toBeUndefined()
+  })
+  it('leaving: Interact must be released first (the Cross that chose Ride), then held for the dock hold time; the boat swings out and is handed back at the train\'s speed; the slot closes', () => {
+    const { r, s } = coupled()
+    for (let i = 0; i < 60 * 3; i++) tick(r, s, { holdDown: true }) // (still the held Cross: latched)
+    expect(s.phase).toBe('riding'); expect(s.hold).toBe(0)
+    tick(r, s)
+    const evs: string[] = []
+    for (let i = 0; i < 60 * 3 && s.phase === 'riding'; i++) evs.push(...tick(r, s, { holdDown: true }).map((e) => e.type))
+    expect(evs[0]).toBe('leaveStart'); expect(evs).toContain('uncoupleStart'); expect(s.phase).toBe('uncoupling')
+    const hand: TrainDockEvent[] = []
+    for (let i = 0; i < 60 * 5 && s.phase === 'uncoupling'; i++) hand.push(...tick(r, s))
+    const u = hand.find((e) => e.type === 'undocked')
+    expect(u).toBeDefined(); expect(s.phase).toBe('idle')
+    if (u?.type === 'undocked') expect(Math.hypot(u.vx, u.vz)).toBeCloseTo(Math.hypot(C, TUNING.trainDock.releaseOut), 1)
+    expect(r.st.trains[0]!.ride?.want ?? 0).toBe(0)
+  })
+  it('letting go early cancels the leave hold; beginUncouple works only while riding; the save pose while riding lies beside the train', () => {
+    const { r, s } = coupled()
+    tick(r, s)
+    const a = [...tick(r, s, { holdDown: true }), ...tick(r, s, { holdDown: true })].map((e) => e.type)
+    expect(a).toEqual(['leaveStart']); expect(s.hold).toBeGreaterThan(0)
+    expect(tick(r, s).map((e) => e.type)).toEqual(['leaveCancel']); expect(s.hold).toBe(0)
+    const p = trainSavePose(s, r.st)!, rel = relOf(slotFrame(r.st.trains[0]!)!, p)
+    expect(Math.abs(rel.w)).toBeCloseTo(TUNING.trainDock.releaseGap, 6)
+    const idle = newTrainDock(); expect(beginUncouple(idle, r.st)).toBeUndefined()
+    expect(beginUncouple(s, r.st)?.type).toBe('uncoupleStart')
+  })
+  it('a coupling with no room (the world not clear along the side) is refused and leaves no slot', () => {
+    const r = rig(1), s = newTrainDock()
+    r.ship = lockAt(s, r.st, 0, 1, 1, ROWS)
+    expect(beginCouple(s, r.st, BOAT, r.ship, () => false)).toBeUndefined()
+    expect(s.phase).toBe('locked'); expect(r.st.trains[0]!.ride).toBeUndefined()
+  })
+  it('review: the Cross that chose Ride along stays latched through the coupling (a scene reads no Interact), so holding it on into the ride does not leave', () => {
+    const { r, s } = coupled()
+    expect(s.latch).toBe(true)
+    for (let i = 0; i < 60 * 3; i++) tick(r, s, { holdDown: true })
+    expect(s.phase).toBe('riding'); expect(s.hold).toBe(0)
+  })
+  it('Skip during the coupling goes straight into the ride; the ropes show only while riding (ride.on)', () => {
+    const r = rig(1), s = newTrainDock()
+    r.ship = lockAt(s, r.st, 0, 1, 1, ROWS)
+    beginCouple(s, r.st, BOAT, r.ship)
+    expect(r.st.trains[0]!.ride!.on).toBeFalsy()
+    const ev = tick(r, s, { skip: true }).map((e) => e.type)
+    expect(ev).toEqual(['skipped', 'coupled']); expect(s.phase).toBe('riding'); expect(r.st.trains[0]!.ride!.on).toBe(true)
+    beginUncouple(s, r.st); expect(r.st.trains[0]!.ride!.on).toBe(false)
+  })
+  it('leaving goes out on the other side when the boat\'s own side is not clear', () => {
+    const { r, s } = coupled()
+    const own = s.side, f = () => slotFrame(r.st.trains[0]!)!
+    beginUncouple(s, r.st, (p) => Math.sign(relOf(f(), p).w) !== own || Math.abs(relOf(f(), p).w) < 1)
+    expect(s.side).toBe(-own)
+  })
+  it('resumeRide (a reload mid-ride): straight into the ride at the end, latched, at the train\'s speed; a sinking train: nothing changes', () => {
+    const r = rig(1), s = newTrainDock()
+    const p = resumeRide(s, r.st, 0, -1, BOAT)!
+    expect(s).toMatchObject({ phase: 'riding', slot: 'end', train: 0, side: -1, latch: true })
+    expect(r.st.trains[0]!.ride).toMatchObject({ after: carOffsets('passenger').length - 1, open: 1, on: true })
+    const rel = relOf(slotFrame(r.st.trains[0]!)!, p); expect(rel.u).toBeCloseTo(-BOAT.centre, 6); expect(rel.w).toBeCloseTo(0, 6)
+    expect(Math.hypot(p.vx, p.vz)).toBeCloseTo(C, 6)
+    r.ship = p
+    for (let i = 0; i < 30; i++) tick(r, s, { holdDown: true })
+    expect(s.phase).toBe('riding'); expect(s.hold).toBe(0) // (a button held through the load does nothing)
+    const b = rig(1, 1), s2 = newTrainDock(); b.st.trains[0]!.sinkDir = 1
+    expect(resumeRide(s2, b.st, 0, 1, BOAT)).toBeUndefined(); expect(s2.phase).toBe('idle'); expect(b.st.trains[0]!.ride).toBeUndefined()
+  })
+})

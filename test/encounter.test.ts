@@ -83,7 +83,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     expect([...src.matchAll(/\bsaveFight\(/g)].length).toBe(1) // (that one call)
     expect(src).toMatch(/pendingFight = !next && persistent && world \? loadFight/)
     expect(src).toMatch(/\(persistent \? loadPirates\(/)
-    expect(src).toMatch(/saveRun\(world\.seed,[^\n]*playerHull\)/)
+    expect(src).toMatch(/saveRun\(world\.seed,[^\n]*playerHull, ride\)/) // (Q597: then the ride)
   })
   it('Reset everything clears the pirates and the saved fight', () => {
     expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearLossPending\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)

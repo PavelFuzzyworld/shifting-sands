@@ -17,7 +17,7 @@ import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
 import { adjustAt, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
-import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
+import { abortTrainDock, beginApproach, beginCouple, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
 import { drawTrainMenu } from './ui/trainMenu.ts'
@@ -81,7 +81,7 @@ import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns }
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
-import { addColliders, buildHash, chained, hullOf as playerHullOf, nearby, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
+import { addColliders, buildHash, chained, hullOf as playerHullOf, nearby, playerShipOffs, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
@@ -120,7 +120,7 @@ import type { Rect } from './sim/uiKit.ts'
 import { almanacPictureTile, preloadAlmanacPicture } from './ui/almanacPicture.ts'
 import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
-import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
+import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun, type RideSave } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
 import { MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
@@ -152,7 +152,7 @@ import { fishPoses, newSchoolState, spawnSchool, stepSchool, type SchoolState } 
 import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/animals.ts'
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
 import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
-import { TRAIN_MODELS, census, newTrains, nearestTrain, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
+import { CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
@@ -576,18 +576,21 @@ let fogVersion = 0
 let saveT = 0
 /** The run (ship, clock, and the orbit camera: Q313b, only while no dock scene drives it) in localStorage. */
 let camSaved = ''
+/** Q597: the ride to keep across a reload: riding, or coupling into, train 0 / 1 (undefined otherwise). */
+const rideNowSave = (): RideSave | undefined => (trainRiding(trainDock) || (trainDock.phase === 'coupling' && !!trainDock.slot)) && (trainDock.train === 0 || trainDock.train === 1) ? { train: trainDock.train, side: trainDock.side } : undefined
 function saveRunNow(): void {
   if (!persistent || !world || titleUp || introPending) return // (Q475: nor before the intro's reply: a reload replays it) (Q373: nothing is written while the main menu is up: a first visit that is closed there stays a first visit)
   const sp = savePose(dock, sim), tp = trainsState ? trainSavePose(trainDock, trainsState) : undefined // (Q312: a lock on a train saves the ship beside the car at the train's speed: a reload never lands in the cinematic or the menu)
-  const camera = sp.still || tp || shipKin() || tour || sight || !cam ? undefined : cameraToSave(cam, sim.heading)
+  const riding = trainRiding(trainDock), camera = sp.still || (tp && !riding) || (shipKin() && !riding) || tour || sight || !cam ? undefined : cameraToSave(cam, sim.heading) // (Q597 review: riding, the camera is the player's: kept like free sailing's)
   camSaved = camera ? `${camera.yawRel.toFixed(3)}|${camera.pitch.toFixed(3)}|${camera.distance.toFixed(1)}` : ''
-  saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull)
+  const ride = rideNowSave() ?? pendingRide // (Q597, Pavel 2026-11-22: a reload puts the boat back in the train it rides; a save before the ride is resumed keeps it)
+  saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull, ride)
 }
 /** The run saved at most once a second while the camera has changed since (the 5 s periodic save is too slow for an orbit). */
 let camSaveT = 0
 function saveCameraSoon(): void {
   camSaveT += 1 / 60
-  if (camSaveT < 1 || !persistent || !cam || shipKin()) return
+  if (camSaveT < 1 || !persistent || !cam || (shipKin() && !trainRiding(trainDock))) return
   camSaveT = 0
   const c = cameraToSave(cam, sim.heading)
   if (`${c.yawRel.toFixed(3)}|${c.pitch.toFixed(3)}|${c.distance.toFixed(1)}` !== camSaved) saveRunNow()
@@ -824,7 +827,7 @@ const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.vi
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
 /** The village just undocked from (or shouted to and sailed on from): it offers nothing until the ship has left its bounds (TUNING.dock.rearmRange) and comes back; -1 = none (Pavel, 2026-11-18). */
 let undockLock = -1
-function resetDock(): void { talk = undefined; pendingTalks = []; timberReward = undefined; visitScreen = 'top'; resetVisitList(); undockLock = -1; abortDock(dock); abortTrainDock(trainDock); freeze.menu = false; freeze.village = false; villageExtra = 0; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
+function resetDock(): void { talk = undefined; pendingTalks = []; timberReward = undefined; visitScreen = 'top'; resetVisitList(); undockLock = -1; abortDock(dock); abortTrainDock(trainDock, trainsState); freeze.menu = false; freeze.village = false; villageExtra = 0; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
 let trainDiscsNow: TrainDisc[] = []
 /** The Ridge Line's runners this tick (Q368): the trade ships and the skiffs steer round them. */
@@ -894,7 +897,7 @@ const afkIdle = (): number => idleFor(afk, performance.now() / 1000)
 /** Pirates leave the player alone: the debug switch, or (free sailing only) the player has been away for TUNING.afk.pirateIdle s. */
 const piratesCalm = (): boolean => piratePeace || (!SCENE && afkStill() && afkPiratesCalm(afkIdle()))
 /** Q441: the AFK rules apply only while the ship is (nearly) still: a touch player cruising on the sticky lever or tilt steering makes no input events but is not away. */
-const afkStill = (): boolean => speedOf(sim) < TUNING.afk.stillSpeed
+const afkStill = (): boolean => speedOf(sim) < TUNING.afk.stillSpeed && !trainRiding(trainDock) // (Q597, Pavel 2026-11-22: "walking away: disable auto-pause for now": no auto-pause while riding a train)
 const pirateOthers: ({ x: number; z: number; heading: number; vx: number; vz: number; hull: HullKind })[] = []
 function updatePirates(dt: number): void {
   if (!world) return
@@ -1727,14 +1730,29 @@ function onTrainEvent(e: TrainDockEvent): void {
     case 'planFail': notify(trainText('noRoom'), 3); break
     case 'approachStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; camCut = true; releaseAll(touch); if (e.jumped) { jumpWatch.respawn('player'); sim.x = e.jumped.x; sim.z = e.jumped.z; sim.heading = e.jumped.heading } break // (jumped: only the last TUNING.cine.last seconds are shown: the ship jumps there now under a camera cut, a declared relocation)
     case 'locked': rumblePulse(0.2, 0.3, 90); break
-    case 'row': if (e.row === 'repair') repairHull(); break // Q376 slice 2: the train menu's Repair row works on the ship's hull
+    case 'row': if (e.row === 'repair') repairHull(); else if (e.row === 'ride') rideNow(); break // Q376 slice 2: the train menu's Repair row works on the ship's hull; Q597: Ride along couples the boat to the end of the train
+    case 'coupleStart': dockLife = 0; releaseAll(touch); if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); camCut = true } break // (a long coupling shows only its end: a declared relocation under a camera cut)
+    case 'coupled': rumblePulse(0.35, 0.5, 140); if (camCut) { camCut = false; ownCut = true } restoreCamera(); break // (Q597: riding: the player's own camera again, the world runs)
+    case 'uncoupleStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); break
+    case 'rideEnded': sim.vx = 0; sim.vz = 0; restoreCamera(); notify(trainText(e.why === 'sink' ? 'rideEnded' : 'aborted'), 3); break // (the train sank or jumped: the boat is left where it is, at rest)
     case 'undockStart': dockLife = 0; break
     case 'skipped': jumpWatch.respawn('player'); camCut = true; break // a declared relocation (Q436: under a camera cut)
     case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (camCut) { camCut = false; ownCut = true } restoreCamera(); break
-    case 'aborted': sim.vx = e.vx; sim.vz = e.vz; restoreCamera(); notify(trainText('aborted'), 3); break // (the train pulled away: the ship is free where it is)
+    case 'aborted': sim.vx = e.vx; sim.vz = e.vz; restoreCamera(); notify(trainText(e.why === 'sink' && e.train !== undefined && (trainsState?.trains[e.train]?.sinkDir ?? 0) !== 0 ? 'rideEnded' : 'aborted'), 3); break // (the train pulled away: the ship is free where it is)
     default: break
   }
 }
+/** Q597: the train menu's Ride along: couples the boat to the end of the train (the coupling cinematic; the world runs again). Not clear: said, the menu stays. */
+function rideNow(): boolean {
+  if (!trainsState || trainDock.phase !== 'locked') return false
+  const fit = boatFit(playerShipOffs(), TUNING.collision.hullRadius)
+  const e = beginCouple(trainDock, trainsState, { ...fit, hw: TUNING.collision.hullRadius }, { x: sim.x, z: sim.z, heading: sim.heading }, trainClearAt)
+  if (!e) { notify(trainText('noRoom'), 3); return false }
+  onTrainEvent(e); freeze.menu = false
+  return true
+}
+/** Is the ship's hull clear of every static solid and other ship (not the trains) at this pose (the train flow's check)? */
+const trainClearAt = (p: { x: number; z: number; heading: number }): boolean => poseClear(staticColliders, SEED, p) && poseClearOfShips(p, shipsNear(p.x, p.z).filter((c) => !c.owner?.startsWith('train')))
 /** The test / screenshot hook's pilot: while no lock runs, the ship keeps its place in the car's frame (a perfect pilot matching the train). */
 function applyTrainPilot(): void {
   if (!trainPilot || !trainsState || !(trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding')) return
@@ -1746,20 +1764,27 @@ function applyTrainPilot(): void {
 /** One tick of the train lock-on (called AFTER the trains were stepped): the state machine for the offer the caller chose (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer), and the pose it returns, if the flow has the ship. */
 function runTrainFlow(x: { offer: TrainOffer | undefined; holdDown: boolean; busy: boolean; skip: boolean; menu: { move: -1 | 0 | 1; select: boolean; back: boolean; pick?: number } }): ReturnType<typeof stepTrainDock> {
   const none = { events: [] as TrainDockEvent[] }
-  if (!trainsState || !world) { if (trainKinematic(trainDock)) { abortTrainDock(trainDock); restoreCamera() } freeze.menu = false; return none }
+  if (!trainsState || !world) { if (trainKinematic(trainDock)) { abortTrainDock(trainDock, trainsState); restoreCamera() } freeze.menu = false; return none }
   trainOfferNow = x.offer
   const r = stepTrainDock(trainDock, {
     offer: trainOfferNow, holdDown: x.holdDown, busy: x.busy, skip: x.skip, menu: x.menu, rows: trainRowsNow(), trains: trainsState,
-    clearAt: (p) => poseClear(staticColliders, SEED, p) && poseClearOfShips(p, shipsNear(p.x, p.z).filter((c) => !c.owner?.startsWith('train'))),
+    clearAt: trainClearAt,
     ship: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz }, dt: 1 / 60,
   })
   freeze.menu = trainFrozen(trainDock) // (the world holds still from the next tick while the menu is up, and runs again as soon as the undocking starts)
   return r
 }
 /** A `dock` scene that starts docked (dock-menu): the village menu is up from the first frame. */
-function enterSceneTrainDock(): void {
-  const d = SCENE?.trainDock
-  if (!d || !trainsState || d.at !== 'locked') return
+function enterSceneTrainDock(resume?: RideSave): void {
+  const saved = !SCENE && persistent && world && !introPending ? resume : undefined // (Q597, Pavel 2026-11-22: "a reload should put me back to riding in the same car")
+  const savedT = saved && trainsState?.trains[saved.train]
+  const d = SCENE?.trainDock ?? (savedT && savedT.sink === 0 && savedT.sinkDir === 0 ? { train: saved.train, car: CONSISTS[savedT.kind].length - 1, side: saved.side, at: 'riding' as const } : undefined) // (beside the last car, coupled at once; a sunk train: the run's own place, beside where the train was)
+  if (!d || !trainsState || (d.at !== 'locked' && d.at !== 'riding')) return
+  if (d.at === 'riding') { // (Q597: the ride scene, a reload mid-ride: straight into the train, no menu, no coupling scene; a train that cannot take it: the boat stays where the run left it, nothing said)
+    const fit = boatFit(playerShipOffs(), TUNING.collision.hullRadius), p = resumeRide(trainDock, trainsState, d.train, d.side, { ...fit, hw: TUNING.collision.hullRadius })
+    if (p) { jumpWatch.respawn('player'); applyDockPose(p); trainPilot = undefined; freeze.menu = false; dockCam = undefined }
+    return
+  }
   lockNow(d.train, d.car, d.side)
 }
 /** Puts the ship straight into the train menu beside car `car` of train `train` (a scene, the screenshot hook). */
@@ -1783,8 +1808,10 @@ function enterIntroDock(): void {
   talk = newTalk(introTalk(0, w.name))
 }
 function enterSceneDock(): void {
+  const ride = pendingRide // (Q597: the ride the page was loaded with is used once, here: a new game, a scene or a reset drops it)
+  pendingRide = undefined
   if (!SCENE && introPending) { enterIntroDock(); return }
-  enterSceneTrainDock()
+  enterSceneTrainDock(ride)
   const d = SCENE?.dock
   const f = d && d.at === 'docked' && world?.villages[d.village] ? dockFrame(world.villages[d.village]!.village, d.village, d.slot) : undefined
   if (!f) return
@@ -1807,10 +1834,12 @@ function enterSceneDock(): void {
 /** The scripted camera while the ship docks, lies at the dock and leaves (src/sim/dockCamera.ts): eased toward the target every tick. */
 function updateDockCamera(): void {
   if (trainKinematic(trainDock) && trainsState?.trains[trainDock.train]) { // Q312: on the outer side of the ship, the train beyond it (src/sim/dockCamera.ts trainCamTarget)
-    const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: dockPole() }, p = trainDock.path, phase = trainDock.phase as TrainCamPhase
+    if (trainRiding(trainDock)) return // (Q597: riding, the player's own camera)
+    const own = dockCam ?? { yaw: sim.heading, pitch: 0.4, distance: dockPole() }, p = trainDock.path, tp = trainDock.phase, phase = (tp === 'coupling' || tp === 'uncoupling' ? 'undocking' : tp) as TrainCamPhase // (Q597: coupling and leaving are one swing each, like the undocking)
     dockLife += 1 / 60
     const cut = nextShot(`t${phase}`, phase === 'approach' ? dockShot(phase, dockLife) : 1, 0) // (the train undocking, 2.5 s, is one swing: no cut)
-    const at = (alt: boolean): CamPose => trainCamTarget(phase, carFrame(trainsState!.trains[trainDock.train]!, trainDock.car).h, trainDock.side, phase !== 'locked' && p ? trainDock.t / p.T : 0, dockLife, own, sim.heading, alt)
+    const tr = trainsState.trains[trainDock.train]!, fh = (trainDock.slot ? slotFrame(tr)?.h : undefined) ?? carFrame(tr, trainDock.car).h
+    const at = (alt: boolean): CamPose => trainCamTarget(phase, fh, trainDock.side, phase !== 'locked' && p ? (trainDock.span && tp === 'coupling' ? (trainDock.span.before + trainDock.t) / trainDock.span.total : trainDock.t / p.T) : 0, dockLife, own, sim.heading, alt)
     let tgt = at(camAlt)
     if (cut && phase === 'locked' && !camAlt && yawGap(cam.yaw, tgt.yaw) < CUT_MIN) { camAlt = true; tgt = at(true) } // (a cut onto nearly the same view reads as a jump: the mirror view)
     moveCam(tgt, cut)
@@ -1870,7 +1899,7 @@ function beginFight(): void {
   eventLog = eventLog.map((x) => (x.kind === 'fight' && x.n === OUTCOME_ONGOING ? { ...x, n: 4, d: [4, ...(x.d ?? []).slice(1)] } : x)) // (a fight left unfinished, e.g. by leaving the world, reads as drawn)
   updateGroup(F.f, () => {})
   beginEngage(F.pirate)
-  abortDock(dock); abortTrainDock(trainDock)
+  abortDock(dock); abortTrainDock(trainDock, trainsState)
   stopRumble()
   savePiratesNow() // (the band's fight counter is saved with the fight, so a reload cannot give its next fight the same dice)
   saveFightNow()
@@ -3095,6 +3124,8 @@ const TITLE_CAM = { pitch: 0.55, distance: 75 }
 let titleYaw: { yaw: number; pitch: number; distance: number } | undefined, titleStick: -1 | 0 | 1 = 0
 let aimStickDir = '' // Q497: the left stick latch of the targeting panel (one step per push)
 const savedRun = usableRun(BASE_SEED, savedRun0) // a run saved inside a rift's half-width (older saves; Q258) starts at the dock instead
+/** Q597: the ride the page was loaded with (a run that starts at the dock instead has none), until the boat is put back in its train by enterSceneDock (the start's own saves must not drop it). */
+let pendingRide = savedRun?.ride
 /** Q374 / Q403 (src/sim/vessel.ts): the vessel the player sails, 'dinghy', 'sailboat' or 'ship', kept with the world. `?vessel=dinghy|sailboat|ship` forces one for tests and screenshots (never saved). Q475: every game (a brand-new world, a saved dinghy or sand ship) sails the sailboat; only a scene or `?vessel=` sails anything else. */
 const VESSEL_FORCED = parseVessel(PARAMS.get('vessel'))
 /** The vessel free sailing (or a scene) starts with now: a scene sails the ship. `hasSave` = the world already had a save before this session. */
@@ -3486,6 +3517,7 @@ async function gameInit(): Promise<void> {
   loadingStep('terrain'); await loadingYield()
   updateChunks()
   const rebuildWorld = (): void => {
+    if (!SCENE && persistent) pendingRide = rideNowSave() // (Q597: a rebuild of the same free-sailing world (the start's second build, a tuning change) puts the boat back in its train: enterSceneDock)
     setVillage(SCENE) // the villages' height follows TUNING.village.baseHeight, and the world (biomes, villages, rim) follows the tuning values
     enterSceneDock() // (a rebuild aborts the dock flow: a scene that starts docked puts it back)
     trailView?.reset() // the furrows' textures go back before their height maps are destroyed (setVillage above sets the furrows again: the saved ones in free sailing, else clean)
@@ -3660,7 +3692,7 @@ async function gameInit(): Promise<void> {
     /** Q365 test hook: every built dock of the found villages: the point 40 m before its quay on the lane (facing in) and whether a trader holds it (the dock offer would say 'taken'). */
     dockSpots: () => world ? discovery.found.flatMap((vi) => { const v = world!.villages[vi]!, c = berthClaims(traffic, world!.routes, vi); return v.village.docks.map((d) => { const f = dockFrame(v.village, vi, d.slot), p = f ? lanePoint(f, -40) : undefined; return { vi, slot: d.slot, x: p?.x, z: p?.z, heading: f?.moor.heading, taken: blockingBerths(v.village, d.slot).some((j) => c.has(j)) } }) }) : [],
     /** Q312 lock-on, for tests and screenshots: the state of the train flow; `trainPilotOn(true)` keeps the ship alongside the nearest car at its present place in the car's frame (a perfect pilot; false lets go); `trainDockNow` starts the approach at once (skipping the hold and the match rules; false when no car is in reach or no clear path), `trainLockNow(train, car, side)` puts the ship straight into the train menu, `trainUndockNow` starts the undocking, `skipDock` skips the running cinematic. */
-    trainDock: () => ({ phase: trainDock.phase, train: trainDock.train, car: trainDock.car, side: trainDock.side, hold: trainDock.hold, bars: trainDock.bars, sel: trainDock.menu.sel, list: { focus: trainList.focus, progress: holdShare(trainList, TUNING.holdList.hold), rows: trainRowsNow().map((r) => ({ id: r.id, enabled: r.enabled })) }, t: trainDock.t, T: trainDock.path?.T, offer: trainOfferNow, frozen: freeze.menu, cooldown: trainDock.cooldown, cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, sim: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz } }),
+    trainDock: () => ({ phase: trainDock.phase, train: trainDock.train, car: trainDock.car, side: trainDock.side, hold: trainDock.hold, bars: trainDock.bars, sel: trainDock.menu.sel, list: { focus: trainList.focus, progress: holdShare(trainList, TUNING.holdList.hold), rows: shownRows(trainSpec(trainRowsNow())).map((r) => ({ id: r.id, enabled: r.enabled })) }, t: trainDock.t, slot: trainDock.slot, ride: trainsState?.trains[trainDock.train]?.ride, T: trainDock.path?.T, offer: trainOfferNow, frozen: freeze.menu, cooldown: trainDock.cooldown, cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, sim: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz } }),
     trainPilotOn: (on: boolean): boolean => {
       if (!on || !trainsState) { trainPilot = undefined; return !on }
       const o = trainOffer(trainsState, sim)
@@ -3675,10 +3707,16 @@ async function gameInit(): Promise<void> {
       trainPilot = undefined; onTrainEvent(e); return true
     },
     trainLockNow: (train?: number, car?: number, side?: 1 | -1): boolean => { const o = trainsState ? trainOffer(trainsState, sim) : undefined, ti = train ?? o?.train ?? SCENE?.trainDock?.train, ci = car ?? o?.car ?? SCENE?.trainDock?.car; if (ti === undefined || ci === undefined || !trainsState) return false; lockNow(ti, ci, side ?? o?.side ?? SCENE?.trainDock?.side ?? 1); return true },
+    /** Q597: chooses the train menu's Ride along (the coupling starts), and starts leaving the ride at once (as a full Interact hold would). */
+    trainRideNow: (): boolean => rideNow(),
+    trainLeaveNow: (): boolean => { if (!trainsState) return false; const e = beginUncouple(trainDock, trainsState, trainClearAt); if (e) onTrainEvent(e); return !!e },
     trainUndockNow: (): boolean => { if (trainDock.phase !== 'locked' || !trainsState) return false; onTrainEvent(beginUndock(trainDock, trainsState)); freeze.menu = false; return true },
     /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
     resetEverything: () => resetEverything(),
     /** For screenshots: the pause menu's selected row and its pending Reset confirm. */
+    /** Q631: the open pause tab's rows and the toasts up now. */
+    pauseRows: () => [...pauseItems()],
+    toasts: () => msgs.list.map((m) => m.text),
     setMenu: (sel: number, confirming = false) => { menu.sel = sel; const it = pauseItems()[sel]; menu.armed = confirming && it && CONFIRM_ROWS.has(it) ? it : undefined },
     menuLast: () => pauseItems().length - 1,
     /** Q362, for screenshots: what the Controls tab's panel shows (auto / regular / debug). */
@@ -3850,6 +3888,7 @@ async function enableTilt(): Promise<void> {
  * palm standing, fresh ships) through the same path as a scene switch.
  */
 function resetEverything(): void {
+  pendingRide = undefined // (Q597: a new world starts on no train)
   if (SCENE) { // a test scene never saved anything: restart the scene (not free sailing, which would load every save again)
     loadScene(SCENE)
     notify('Scene restarted', 2.5)
@@ -3951,7 +3990,9 @@ window.addEventListener('pagehide', savePerfNow)
 /** A report is ready (once per session, from the monitor): in a LOCAL run the pause menu offers 'Send performance report' (Q615: it goes to Claude) and a toast says so once; debug mode or ?perfreport offers it at any time. The published game offers neither (Pavel 2026-11-22: "keep it local for now"; a player-facing version is Q616). */
 let reportReady = false
 let debugSeen = false // debug mode (L1 / `) was held at some point this session: the report row stays available then (a latch, so the menu rows do not change while L1 is held)
-const reportAvail = (): boolean => reportOffered(DEBUG_OK, reportReady, debugSeen, PARAMS.has('perfreport'))
+/** Q631: the report was sent (or is on its way) this session: the row is gone (it comes back if the send failed). */
+let reportSent = false
+const reportAvail = (): boolean => !reportSent && reportOffered(DEBUG_OK, reportReady, debugSeen, PARAMS.has('perfreport'))
 /** The monitor moved the level: copy the caps, apply the ones that need an action, tell the player, remember it. */
 function onPerfEvent(ev: PerfEvent): void {
   if (!perf) return
@@ -4002,8 +4043,9 @@ const held = new Set<Ctl>(), pressed = new Set<Ctl>()
 const currentPadFamily = (): ReturnType<typeof padFamilyOf> | null => (FORCE_PAD || gamepadConnected() ? padFamilyOf(FORCE_PAD || (navigator.getGamepads()[gamepadPrimary]?.id ?? '')) : null)
 /** Q615 (local runs): the pause menu row 'Send performance report' sends a "send to Claude" drop (the paused game's picture, the state, the debug lines) with the WHOLE report text as `perfReport`; no panel (the DOM panel and its email link are gone). */
 function sendReport(): void {
-  if (!DEBUG_OK || !perf) return
-  requestClaudeShot(false, { perfReport: formatReport(snapshot(perf), deviceInfo(touchWidgets())) })
+  if (!DEBUG_OK || !perf || reportSent) return
+  // Q631 (Pavel 2026-11-22: "the button didn't react ... make it clear that something happened, then hide the button so i can't click it again"): a toast at once, and the row goes until the send fails
+  if (requestClaudeShot(false, { perfReport: formatReport(snapshot(perf), deviceInfo(touchWidgets())) }, (ok) => { if (!ok) reportSent = false })) { reportSent = true; notify('Sending the performance report to Claude...', 6) }
 }
 /** The About tab's Source code row (Cross / Enter / click / tap): opens the link in a new tab. A pad press is no user gesture, so the browser may block it: then a toast says to click it. */
 let sourceGestureT = -1e9 // when a touch tap last opened the link inside its own gesture (the same tap reaches the menu a frame later and must not open it twice)
@@ -4053,10 +4095,10 @@ function readControls(): Frame {
   touch.minimapOn = settings.minimap !== 'off'
   const lineNow = interactNow?.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim)) // Q365: hold the button to get in line
   touch.skipOn = !talk || canShowAll(talk) // Q488: the conversation's SKIP button only while show all is offered
-  touch.interactOn = (interactNow?.state === 'ok' || lineNow) && !shipKin() // a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
-  touch.interactLabel = lineNow ? TOUCH_LABEL.line : touchLabel(interactNow?.kind)
+  touch.interactOn = ((interactNow?.state === 'ok' || lineNow) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
+  touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : touchLabel(interactNow?.kind)
   touch.aimOn = !!aimNow && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused // Q497: the AIM button only while Square would work
-  touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
+  touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
   setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : questsOpen ? 'quests' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
@@ -4158,7 +4200,7 @@ function gameUpdateBody(): void {
   if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; notify('Turn the phone sideways', 4) } // once
   controlsT = pause.paused && menu.tab === CONTROLS_TAB ? controlsT + 1 / 60 : 0
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
-  { const items = pauseItems(); if (menu.tab !== menuTabPrev) { menuTabPrev = menu.tab; menuListPrev = items } else if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c); a tab switch (stepMenu) already chose its row
+  { const items = pauseItems(); if (menu.tab !== menuTabPrev) { menuTabPrev = menu.tab; menuListPrev = items } else if (items !== menuListPrev) { const gone = menuListPrev[menu.sel] === 'perfReport' && !items.includes('perfReport'); menu.sel = gone ? Math.max(0, menu.sel - 1) : keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // (Q631: the sent report's row goes: the selection moves UP, not onto Reset everything below it) // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c); a tab switch (stepMenu) already chose its row
   if (act.mode === 'menu') {
     // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
     const menuBefore = { sel: menu.sel, armed: menu.armed, tab: menu.tab, panel: menu.panel, page: menu.page, device: menu.device }
@@ -4403,7 +4445,7 @@ function gameUpdateBody(): void {
     if (isShipTier(playerVessel)) shipSet[playerVessel]?.marks.set(shown ?? damageLook({ hull: playerHull, hullMax: hullMax(playerVessel), sailHp: [] }, false))
     rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime, shown?.sails.map((x) => x === 'lost'))
   }
-  const kin = shipKin() || !!fight?.aim || !!fight?.show || !!tour || !!sight
+  const kin = (shipKin() && !trainRiding(trainDock)) || !!fight?.aim || !!fight?.show || !!tour || !!sight // (Q597: riding a train, the camera is the player's: orbit, zoom, mouse look)
   cam.autoSwing = !kin && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
   if (act.resetCamera && !kin) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R3 / R: back behind the ship (R1 until Q346)
   const look = kin || dock.phase === 'waiting' ? { x: 0, y: 0 } : gamepadStick(1)
@@ -4644,13 +4686,21 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
   const L = hudNow(), pr = L.prompt, k = L.scale, cx = pr.x + pr.w / 2, y = L.touch ? pr.y + pr.h / 2 : pr.y + 33 * k // Q328: the prompt slot of the bottom band (above the toast slot); touch: only reasons are text (the button and its ring are the prompt)
   const io = interactNow
   const say = (text: string): void => { const f = fitText(text, pr.w, pr.h, L.size.prompt); drawTextScreen(f.text, vec2(cx, pr.y + pr.h / 2), f.size, WHITE, 3, BLACK, 'center', undefined, undefined, pr.w) } // (a reason: no glyph, no ring)
-  if (!io) { if (boardFull && !boarding) say(vesselText(boardWhy === 'lumber' ? 'noRoomLumber' : 'noRoomFull')); return } // (Q607 / Q608: a traveller in reach and no room aboard: nothing is offered, so say why)
   /** The glyph + text group, centred in the slot: the glyph's centre x and the text's left x. */
   const group = (text: string): { gx: number; tx: number; size: number } => {
     const size = fitSize(text.length, pr.w - 56 * k, L.size.prompt, 14), total = 56 * k + textWidth(text.length, size), left = cx - total / 2
     return { gx: left + 22 * k, tx: left + 56 * k, size }
   }
   const sub = (text: string, tx: number): void => drawTextScreen(text, vec2(tx, y + 30 * k), 16 * k, new Color(1, 1, 1, 0.85), 3, BLACK, 'left')
+  if (trainRiding(trainDock)) { // Q597: riding: hold Interact to leave the train (touch: the LEAVE button and its ring)
+    if (L.touch) return
+    const text = trainText('holdLeave', { train: trainName(trainsState?.trains[trainDock.train]?.kind ?? 'passenger') }), g = group(text)
+    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+    if (trainDock.hold > 0) drawHoldRing(g.gx, y, 32 * k, trainDock.hold / TUNING.dock.holdSeconds)
+    drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
+    return
+  }
+  if (!io) { if (boardFull && !boarding) say(vesselText(boardWhy === 'lumber' ? 'noRoomLumber' : 'noRoomFull')); return } // (Q607 / Q608: a traveller in reach and no room aboard: nothing is offered, so say why)
   if (io.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim))) { // Q365: hold to get in line (the glyph and the ring, like Hold to dock)
     if (touchWidgets()) return
     const o = dockOfferNow!, text = dockText('line', { village: world?.villages[o.vi]?.name }), g = group(text)
@@ -4813,7 +4863,7 @@ function gameRenderPostBody(): void {
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
   if (!cine) touchUi()
-  if ((interactNow || boardFull) && !fight && !pause.paused && !pause.map && !questsOpen && !shipKin() && !tour && !sight) drawBoardHint(family)
+  if (((interactNow || boardFull) && !shipKin()) || trainRiding(trainDock)) { if (!fight && !pause.paused && !pause.map && !questsOpen && !tour && !sight) drawBoardHint(family) } // (Q597: riding, the hold-to-leave prompt)
   if (waypoint && !fight?.aim && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)
   if (SCENE && !cine && !docked && !fight && !SHOT) { // Q328: desktop right of the minimap (debug: top left); touch in the left column under the waypoint line
     const sl = hudNow(), sr = sl.scene, st = `scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`
@@ -4827,7 +4877,7 @@ function gameRenderPostBody(): void {
     else if (dockBuild) captionKept = buildCaptionStage(dockBuild) === 'built' ? (buildRoutes.length ? sceneText('routeOpen', { other: buildRoutes.join(' and ') }) : shoutText('buildDone', { village: world?.villages[dockBuild.vi]?.name })) : '' // (Q542: no announcer's line while it is built: the caption comes when the dock stands)
     else if (fight?.show) captionKept = fight.show.s.phase === 'result' ? fight.show.s.text : '' // (Q585: the result of the action just shown)
     else if (tour || sight) captionKept = '' // (Q375: the tour has the big title, no caption; Q536: nor the sighting scene)
-    else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
+    else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : trainDock.phase === 'coupling' ? 'captionCouple' : trainDock.phase === 'uncoupling' ? 'captionUncouple' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
     drawCaption(captionKept, W, H, bars, captionLogo)
     const title = tour ? sightTitle('village', tour.name) : sight?.title, sc = (tour ?? sight)?.show
     if (title && sc) { // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name

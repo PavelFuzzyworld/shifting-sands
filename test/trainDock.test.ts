@@ -304,7 +304,7 @@ describe('train lock-on: skip, the menu, the save pose', () => {
     const out = tick(r, s, { skip: true })
     expect(out.events.map((e) => e.type)).toEqual(['skipped', 'locked']); expect(s.phase).toBe('locked'); expect(trainFrozen(s)).toBe(true)
     const rel = relOf(carFrame(r.st.trains[0]!, 1), r.ship); expect(rel.u).toBeCloseTo(0, 6); expect(Math.abs(rel.w)).toBeCloseTo(sideGapFor(r.st, 0, 1), 6)
-    tick(r, s, { menu: { move: 0, select: true, back: false } }) // Undock (the only enabled row)
+    s.menu.sel = ROWS.length - 1; tick(r, s, { menu: { move: 0, select: true, back: false } }) // Undock (the last row)
     expect(s.phase).toBe('undocking')
     for (let i = 0; i < 20; i++) tick(r, s)
     tick(r, s, { skip: true, clearAt: (p) => Math.abs(relOf(carFrame(r.st.trains[0]!, 1), p).w) < K.releaseGap - 0.5 }); expect(s.phase).toBe('undocking') // a ship at the end pose: ignored
@@ -312,12 +312,11 @@ describe('train lock-on: skip, the menu, the save pose', () => {
     expect(o2.events.map((e) => e.type)).toEqual(['skipped', 'undocked']); expect(s.phase).toBe('idle')
     expect(Math.abs(relOf(carFrame(r.st.trains[0]!, 1), r.ship).w)).toBeGreaterThanOrEqual(K.releaseGap - 0.1)
   })
-  it('the menu: the selection starts on Undock, Back (Circle / Backspace / Esc) goes to Undock, a disabled row does not choose, and Undock starts the undocking', () => {
+  it('the menu: the selection starts on Ride along (Q597), Back (Circle / Backspace / Esc) goes to Undock, a disabled row does not choose, and Undock starts the undocking', () => {
     const r = rig(1), s = newTrainDock()
     lockAt(s, r.st, 0, 1, 1, ROWS)
-    expect(s.phase).toBe('locked'); expect(s.menu.sel).toBe(ROWS.length - 1)
-    for (const d of [-1, 1] as const) tick(r, s, { menu: { move: d, select: false, back: false } }), expect(s.menu.sel).toBe(ROWS.length - 1)
-    s.menu.sel = 0
+    expect(s.phase).toBe('locked'); expect(s.menu.sel).toBe(0) // (Q597: Ride along, the first row that works)
+    s.menu.sel = 1
     expect(tick(r, s, { menu: { move: 0, select: true, back: false } }).events).toEqual([]); expect(s.phase).toBe('locked') // 'Talk': soon, nothing happens
     tick(r, s, { menu: { move: 0, select: false, back: true } }); expect(s.menu.sel).toBe(ROWS.length - 1) // back -> Undock
     expect(s.phase).toBe('locked'); // (back only selects it; choosing it leaves)
@@ -329,7 +328,7 @@ describe('train lock-on: skip, the menu, the save pose', () => {
     expect(trainFrozen(s)).toBe(false)
     while (s.phase === 'approach') tick(r, s)
     expect(trainFrozen(s)).toBe(true)
-    tick(r, s, { menu: { move: 0, select: true, back: false } })
+    s.menu.sel = ROWS.length - 1; tick(r, s, { menu: { move: 0, select: true, back: false } })
     expect(trainFrozen(s)).toBe(false)
   })
   it('trainSavePose: beside the car at the release gap at the train\'s velocity in every kinematic phase; nothing when idle; abortTrainDock resets everything', () => {

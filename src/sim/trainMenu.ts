@@ -8,7 +8,7 @@ import type { MenuSpec } from './menuList.ts'
 import type { MenuRow } from './uiKit.ts'
 import type { TrainKind } from './trains.ts'
 
-export type TrainRowId = 'trade' | 'talk' | 'passengers' | 'cargo' | 'repair' | 'smuggle' | 'undock'
+export type TrainRowId = 'ride' | 'trade' | 'talk' | 'passengers' | 'cargo' | 'repair' | 'smuggle' | 'undock'
 /** A train menu row: a hold-list row (Q584: chosen by HOLDING Cross, src/sim/holdList.ts) with its description. */
 export type TrainRow = MenuRow<TrainRowId> & { desc: string }
 export interface TrainInfo {
@@ -19,7 +19,7 @@ export interface TrainInfo {
 /** Q376 slice 2: with the ship's hull (points now and when whole) the Repair row works while the hull is damaged: it costs coins (`coins` = the purse; src/sim/encounter.ts `repairOffer`). */
 export interface TrainHull { now: number; max: number; coins: number }
 
-const DESC: Record<TrainRowId, TrainTextId> = { trade: 'descTrade', talk: 'descTalk', passengers: 'descPassengers', cargo: 'descCargo', repair: 'descRepair', smuggle: 'descSmuggle', undock: 'descUndock' }
+const DESC: Record<TrainRowId, TrainTextId> = { ride: 'descRide', trade: 'descTrade', talk: 'descTalk', passengers: 'descPassengers', cargo: 'descCargo', repair: 'descRepair', smuggle: 'descSmuggle', undock: 'descUndock' }
 const desc = (id: TrainRowId): string => TRAIN_TEXT[DESC[id]]
 const soon = (id: TrainRowId, label: string): TrainRow => ({ id, label, enabled: false, note: TRAIN_TEXT.noteSoon, desc: desc(id) })
 
@@ -31,7 +31,8 @@ export function trainRows(i: Pick<TrainInfo, 'kind'> & { hull?: TrainHull }): Tr
   const T = TRAIN_TEXT
   const own = i.kind === 'passenger' ? [soon('talk', T.rowTalk), soon('passengers', T.rowPassengers), soon('trade', T.rowTrade)] : [soon('trade', T.rowTrade), soon('cargo', T.rowCargo), soon('talk', T.rowTalk)]
   const repair: TrainRow = !i.hull ? soon('repair', T.rowRepair) : i.hull.now < i.hull.max ? { id: 'repair', label: T.rowRepair, ...repairOffer(i.hull.now, i.hull.max, i.hull.coins), desc: desc('repair') } : { id: 'repair', label: T.rowRepair, enabled: false, note: battleText('hullWhole'), desc: desc('repair') }
-  const rows = [...own, repair, soon('smuggle', T.rowSmuggle)]
+  const ride: TrainRow = { id: 'ride', label: T.rowRide, enabled: true, desc: desc('ride') } // (Q597: couple the boat to the end and ride along; held like every row)
+  const rows = [ride, ...own, repair] // (Q597: six rows at most (Pavel's answer 1): Ride along took the place of the 'soon' Smuggle row, which comes back when smuggling is built)
   return [...rows, { id: 'undock', label: T.rowUndock, enabled: true, desc: desc('undock') }] // (Undock is the last row and the ONLY way off the train, Q584: Circle does nothing, like the village's Set sail)
 }
 
@@ -48,5 +49,5 @@ export function trainStatus(i: TrainInfo): string[] {
   return [trainText('statusAboard', { n: i.aboard })]
 }
 
-/** The first enabled row (the one focused when the menu opens): Undock, the only one that works for now (or Repair while the hull is damaged). */
+/** The first enabled row (the one focused when the menu opens, as the menu core does): Ride along (Q597). */
 export const trainFirstEnabled = (rows: readonly TrainRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))

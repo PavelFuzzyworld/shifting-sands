@@ -114,3 +114,12 @@ describe('the hull in the run save (Q376 slice 2)', () => {
     for (const bad of [-1, 1e9, 'x', null]) { o.hull = bad; const r = decodeRun(JSON.stringify(o), 768); expect(r, String(bad)).toBeDefined(); expect(r!.hull, String(bad)).toBeUndefined() }
   })
 })
+
+describe('Q597: the ride in the run save', () => {
+  it('round-trips the train and side; garbage or none = not riding (the run still loads)', () => {
+    const s = newShip(10, 20, 0.5)
+    expect(decodeRun(encodeRun(s, 100, undefined, undefined, { train: 1, side: -1 }), 768)!.ride).toEqual({ train: 1, side: -1 })
+    expect(decodeRun(encodeRun(s, 100), 768)!.ride).toBeUndefined()
+    for (const bad of [[2, 1], [0, 0], 'x', [0], null]) { const o = JSON.parse(encodeRun(s, 100)); o.ride = bad; const r = decodeRun(JSON.stringify(o), 768); expect(r).toBeDefined(); expect(r!.ride).toBeUndefined() }
+  })
+})

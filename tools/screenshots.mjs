@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -951,6 +951,59 @@ if (names.includes('timber')) { // Q473: timber from felled trees and lumber log
   }
   console.log('timber', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
+if (names.includes('train-ride')) { // Q597: riding a train: Ride along held in the train menu, the coupling, riding at the end of the express (the world runs: two frames), the hold-to-leave ring, the leaving; desktop keys, then the ride scene on a PlayStation pad and on touch 800x330 (the LEAVE button): screenshots/train-ride-*.png
+  const errors = []
+  const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  const state = (page) => page.evaluate(() => { const d = window.__spike.trainDock(); return { phase: d.phase, slot: d.slot, ride: d.ride, hold: +d.hold.toFixed(2), bars: +d.bars.toFixed(2), t: d.t && +d.t.toFixed(2), frozen: d.frozen, sim: { x: Math.round(d.sim.x), z: Math.round(d.sim.z), v: +Math.hypot(d.sim.vx, d.sim.vz).toFixed(1) } } })
+  const until = async (pg, pred) => { for (let i = 0; i < 400; i++) { const d = await pg.evaluate(() => { window.__spike.advance(0.25); return window.__spike.trainDock() }); if (pred(d)) return d } throw new Error('never') }
+  let page = await open('train-dock-menu')
+  await page.waitForTimeout(2500)
+  console.log('ride menu', JSON.stringify(await page.evaluate(() => window.__spike.trainDock().list)))
+  await page.screenshot({ path: shotPath('screenshots/train-ride-menu.png') })
+  await page.keyboard.down('Enter') // HOLD Enter on Ride along (the row the menu opens on)
+  await page.waitForFunction(() => window.__spike.trainDock().phase === 'coupling', null, { timeout: 120000, polling: 50 })
+  await page.waitForTimeout(1500)
+  console.log('ride coupling', JSON.stringify(await state(page)))
+  await page.screenshot({ path: shotPath('screenshots/train-ride-coupling.png') })
+  await until(page, (d) => d.phase === 'riding')
+  await page.keyboard.up('Enter')
+  await page.waitForTimeout(2000)
+  console.log('ride riding a', JSON.stringify(await state(page)))
+  await page.screenshot({ path: shotPath('screenshots/train-ride-riding-a.png') })
+  await page.evaluate(() => window.__spike.advance(8))
+  await page.mouse.move(640, 300); await page.mouse.down(); await page.mouse.move(900, 280, { steps: 8 }); await page.mouse.up() // (the player's camera: a mouse drag orbits)
+  await page.waitForTimeout(2000)
+  console.log('ride riding b', JSON.stringify(await state(page)))
+  await page.screenshot({ path: shotPath('screenshots/train-ride-riding-b.png') })
+  await page.keyboard.down('KeyE') // hold Interact to leave
+  await page.waitForFunction(() => window.__spike.trainDock().hold > 0.9, null, { timeout: 60000 })
+  await page.screenshot({ path: shotPath('screenshots/train-ride-leave-hold.png') })
+  await page.waitForFunction(() => window.__spike.trainDock().phase === 'uncoupling', null, { timeout: 60000 })
+  await page.keyboard.up('KeyE')
+  await page.waitForTimeout(900)
+  console.log('ride leaving', JSON.stringify(await state(page)))
+  await page.screenshot({ path: shotPath('screenshots/train-ride-leaving.png') })
+  await until(page, (d) => d.phase === 'idle')
+  await page.waitForTimeout(800)
+  console.log('ride left', JSON.stringify(await state(page)))
+  await page.close()
+  for (const [label, viewport, query] of [['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    page = await open('train-ride', viewport, query)
+    await page.evaluate(() => window.__spike.advance(2))
+    await page.waitForTimeout(2500)
+    console.log('ride scene', label, JSON.stringify(await state(page)))
+    await page.screenshot({ path: shotPath(`screenshots/train-ride-scene-${label}.png`) })
+    await page.close()
+  }
+  console.log('train-ride', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
 if (names.includes('train-dock')) { // locking onto a train (Q312): the prompt (and the match reason), the hold ring, the approach (two frames), the train menu (desktop, the freight, touch 800x330), the frozen world, the touch prompt and the undocking: screenshots/train-dock-*.png (not in the default list)
   const errors = []
   const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
@@ -990,7 +1043,8 @@ if (names.includes('train-dock')) { // locking onto a train (Q312): the prompt (
   const t1 = await page.evaluate(() => JSON.stringify(window.__spike.trains().trains))
   console.log('train locked', JSON.stringify(await state(page)), 'world frozen (trains did not move):', t0 === t1)
   await page.screenshot({ path: shotPath('screenshots/train-dock-menu.png') })
-  await page.keyboard.down('Enter') // Q584: the train menu is a hold list: it opens focused on Undock (the only usable row); HOLD Enter until the undocking starts
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(200) // (Q597: the menu opens on Ride along; Up wraps to Undock, the last row)
+  await page.keyboard.down('Enter') // Q584: the train menu is a hold list; HOLD Enter on Undock until the undocking starts
   await page.waitForFunction(() => window.__spike.trainDock().phase !== 'locked', null, { timeout: 120000, polling: 50 })
   await page.keyboard.up('Enter')
   await until(page, (d) => d.phase === 'undocking' && d.t > 1.2)

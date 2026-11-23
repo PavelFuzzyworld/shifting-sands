@@ -1,18 +1,20 @@
 // Locking onto a moving train (Q312). Pure: no engine, no DOM; the game (src/main.ts) feeds it once per sim tick AFTER the trains were stepped and applies the pose it returns.
 //   idle -> prompt (a car is in reach) -> holding (Interact held 2 s, only when the ship MATCHES the train) -> approach (cinematic) -> locked (the train menu; the world is FROZEN) -> undocking (cinematic) -> idle.
+//   Q597, riding: locked -> (the menu's Ride) coupling (cinematic: along the train's side behind the car, then in line) -> riding (the boat is a car of the train; the world RUNS; Interact held 2 s leaves)
+//   -> uncoupling (cinematic, out to the side) -> idle. While coupling / riding / uncoupling the frame is the train's RIDE SLOT (src/sim/trains.ts `slotFrame`), not the car's.
 // Everything is worked out in the CAR'S FRAME: u along the car's direction of travel, w along its outward normal n = (-dz, dx) (the car's left), psi = the ship's heading relative to the car's. The ship's world pose is
 // the car's frame now composed with its relative pose, so a car that turns carries the ship round with it and the ship never needs the train's speed. APPROACH = an eased cubic Hermite path in that frame from where the
 // ship is (its velocity relative to the car, rotation included, so there is no jump) to rest at `sideGap` m beside the car; it is checked ahead (every `sample` s, against the car's FUTURE frame) and every tick, and aborted
 // ('The train pulled away', a cooldown) if the car jumps, the train sinks or something solid would be touched. LOCKED: nothing moves (world time is frozen by the game: timeFreeze menu flag), the pose is the same every tick.
 // UNDOCKING: out to the release gap in the same frame (the world runs again), then handed back at the train's speed with a little outward velocity. The ship is KINEMATIC from the approach's start to the hand-back.
-import { carDiscs, carFrame, carHalfWidth, carOffsets, futureCarFrame, type CarFrame, type TrainsState } from './trains.ts'
+import { carDiscs, carFrame, carHalfWidth, carOffsets, futureCarFrame, futureSlotFrame, slotFrame, type CarFrame, type TrainsState } from './trains.ts'
 import { hullAt } from './autodock.ts'
 import { menuStep, stepBars, type MenuInput } from './dockFlow.ts'
 import { trainFirstEnabled, type TrainRow } from './trainMenu.ts'
 import { CONSISTS } from './trains.ts'
 import { TUNING } from './tuning.ts'
 
-export type TrainDockPhase = 'idle' | 'prompt' | 'holding' | 'approach' | 'locked' | 'undocking'
+export type TrainDockPhase = 'idle' | 'prompt' | 'holding' | 'approach' | 'locked' | 'undocking' | 'coupling' | 'riding' | 'uncoupling'
 export type TrainOfferState = 'ok' | 'match' | 'side' | 'busy'
 export interface TrainOffer { train: number; car: number; side: 1 | -1; /** Metres to the side of the car's line. */ dist: number; u: number; w: number; state: TrainOfferState }
 export type AbortWhy = 'sink' | 'jump' | 'hit' | 'other'
@@ -46,16 +48,26 @@ export interface TrainDockState {
   tick: number
   bars: number
   menu: { sel: number }
+  /** Q597: the boat rides in the train (coupling .. uncoupling): where ('end'; 'behind' a car comes with slice 2), the second leg of the coupling path (in line) and the ship's origin's place along the slot (u: the hull's middle sits on the slot's middle). */
+  slot?: 'end' | 'behind'
+  next?: RelPath
+  centre?: number
+  /** Q597: the coupling's seconds done in its earlier leg and its whole length (the camera's progress runs over both legs). */
+  span?: { before: number; total: number }
 }
 export const newTrainDock = (): TrainDockState => ({ phase: 'idle', train: -1, car: -1, side: 1, hold: 0, latch: false, cooldown: 0, t: 0, gap: 0, tick: 0, bars: 0, menu: { sel: 0 } })
 
-export const trainKinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'locked' || s.phase === 'undocking'
-export const trainCinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'undocking'
+export const trainKinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'locked' || s.phase === 'undocking' || s.phase === 'coupling' || s.phase === 'riding' || s.phase === 'uncoupling'
+export const trainCinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'undocking' || s.phase === 'coupling' || s.phase === 'uncoupling'
+/** Q597: the boat rides along as a car of the train (the world runs, the player looks round; holding Interact leaves). */
+export const trainRiding = (s: TrainDockState): boolean => s.phase === 'riding'
 /** The world holds still: the train menu is up. */
 export const trainFrozen = (s: TrainDockState): boolean => s.phase === 'locked'
 
 /** Any phase -> idle at once (a scene change, a reset, a teleport): the ship stays where it is. */
-export function abortTrainDock(s: TrainDockState): void {
+export function abortTrainDock(s: TrainDockState, st?: TrainsState): void {
+  if (s.slot && st?.trains[s.train]) st.trains[s.train]!.ride = undefined // (Q597: no phantom slot left in the train)
+  s.slot = undefined; s.next = undefined; s.centre = undefined; s.span = undefined
   s.phase = 'idle'; s.train = s.car = -1; s.hold = 0; s.latch = false; s.cooldown = 0; s.t = 0; s.path = undefined; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.bars = 0; s.menu.sel = 0
 }
 
@@ -162,10 +174,11 @@ export function undockPath(gap: number, side: 1 | -1, release: number): RelPath 
 }
 
 /** Is the ship's pose clear all along `path` from time `from` to its end, with the car at its predicted frame (`futureCarFrame`, every `sample` s)? */
-export function predictClear(st: TrainsState, train: number, car: number, path: RelPath, from: number, clearAt: (p: Pose) => boolean): boolean {
+export function predictClear(st: TrainsState, train: number, car: number, path: RelPath, from: number, clearAt: (p: Pose) => boolean, slot = false): boolean {
   const t = st.trains[train]!, K = TUNING.trainDock
   for (let tau = 0; tau <= path.T - from + 1e-9; tau += K.sample) {
-    const f = tau === 0 ? carFrame(t, car) : futureCarFrame(t, car, tau)
+    const f = slot ? (tau === 0 ? slotFrame(t) : futureSlotFrame(t, tau)) : tau === 0 ? carFrame(t, car) : futureCarFrame(t, car, tau) // (Q597: `slot` = in the ride slot's frame)
+    if (!f) return false
     if (!clearAt(toWorld(f, relAt(path, from + tau)))) return false
   }
   return true
@@ -179,6 +192,61 @@ function hullHitsTrains(st: TrainsState, train: number, car: number, p: Pose): A
   if (other && other.sink < 0.3 && Math.hypot(other.x - p.x, other.z - p.z) < 200)
     for (let i = 0; i < carOffsets(other.kind).length; i++) for (const [dx, dz, r] of carDiscs(other, i)) for (const [cx, cz] of circles) if (Math.hypot(cx - dx, cz - dz) < C.hullRadius + r + K.otherTrainHit) return 'other'
   return undefined
+}
+
+/** Q597: does the hull at `p` come within `otherTrainHit` m of the OTHER train's cars (its own train carries it)? */
+function hitsOtherTrain(st: TrainsState, train: number, p: Pose): boolean {
+  const K = TUNING.trainDock, C = TUNING.collision, other = st.trains[1 - train], circles = hullAt(p)
+  if (!other || other.sink >= 0.3 || Math.hypot(other.x - p.x, other.z - p.z) > 200) return false
+  for (let i = 0; i < carOffsets(other.kind).length; i++) for (const [dx, dz, r] of carDiscs(other, i)) for (const [cx, cz] of circles) if (Math.hypot(cx - dx, cz - dz) < C.hullRadius + r + K.otherTrainHit) return true
+  return false
+}
+/** Q597: the boat's length and the place of the ship's origin along it (the hull's middle is at `centre` m ahead of the origin), from its hull circles' offsets along the heading and their radius. */
+export function boatFit(offs: readonly number[], radius: number): { len: number; centre: number } {
+  const lo = Math.min(...offs), hi = Math.max(...offs)
+  return { len: hi - lo + 2 * radius, centre: (hi + lo) / 2 }
+}
+
+/** Q597: couples the boat (locked beside car `s.car`) into the train at its END: the slot opens behind the last car, and the coupling cinematic takes the boat along the side to behind the last car, then in line.
+ *  `boat` = its length, half width and the origin's offset (boatFit). Undefined (nothing changes) when the path is not clear. */
+export function beginCouple(s: TrainDockState, st: TrainsState, boat: { len: number; hw: number; centre: number }, ship: Pose, clearAt: (p: Pose) => boolean = () => true): TrainDockEvent | undefined {
+  const t = st.trains[s.train]
+  if (s.phase !== 'locked' || !t) return undefined
+  const last = carOffsets(t.kind).length - 1, R = TUNING.trainRide
+  t.ride = { after: last, len: boat.len, hw: boat.hw, open: 1, want: 1 } // (at the end nothing has to make room: open at once)
+  const f = slotFrame(t)!, side = s.side, gap = Math.max(s.gap || 0, sideGapFor(st, s.train, last)), u = -boat.centre
+  // the coupling starts BESIDE THE LAST CAR (the boat jumps there along the train's side, under a camera cut, unless it already lies there: a long trip along the cars would only be waiting, and a straight line in the slot's frame would cut across a curving train), then runs along the side to behind it and in line
+  const lc = carFrame(t, last), from: Rel = { u: relOf(f, { x: lc.x, z: lc.z, heading: lc.h }).u, w: side * gap, psi: 0 }
+  const leg1: RelPath = { from, vFrom: [0, 0], to: { u, w: side * gap, psi: 0 }, vTo: [0, 0], T: Math.max(1.5, Math.abs(from.u - u) / R.coupleRate), wMin: 0 }
+  const leg2: RelPath = { from: { u, w: side * gap, psi: 0 }, vFrom: [0, 0], to: { u, w: 0, psi: 0 }, vTo: [0, 0], T: R.inSeconds, wMin: 0 }
+  if (!predictClear(st, s.train, s.car, leg1, 0, clearAt, true)) { t.ride = undefined; return undefined }
+  s.slot = 'end'; s.centre = boat.centre; s.gap = gap; s.phase = 'coupling'; s.path = leg1; s.next = leg2; s.span = { before: 0, total: leg1.T + leg2.T }; s.t = 0; s.v = undefined; s.lastCar = undefined; s.hold = 0; s.latch = true // (latched: the Cross that chose Ride is still down)
+  const p = toWorld(f, from), moved = Math.hypot(p.x - ship.x, p.z - ship.z) > 1
+  s.prev = { x: p.x, z: p.z }
+  return moved ? { type: 'coupleStart', jumped: p } : { type: 'coupleStart' }
+}
+/** Q597 (Pavel 2026-11-22: "a reload should put me back to riding in the same car"; a scene that starts riding): puts the boat straight into the ride at the END of train `train`, coming in on `side`: no menu, no coupling scene, no world check (a riding boat is never checked against the world).
+ *  Returns its pose, or undefined (nothing changes) when the train is missing or sinking. Latched: a button still held does not start the leave. */
+export function resumeRide(s: TrainDockState, st: TrainsState, train: number, side: 1 | -1, boat: { len: number; hw: number; centre: number }): TrainPose | undefined {
+  const t = st.trains[train]
+  if (!t || t.sink > 0 || t.sinkDir !== 0) return undefined
+  const last = carOffsets(t.kind).length - 1, c = TUNING.trains.cruise
+  t.ride = { after: last, len: boat.len, hw: boat.hw, open: 1, want: 1, on: true }
+  s.train = train; s.car = last; s.side = side; s.slot = 'end'; s.centre = boat.centre; s.gap = sideGapFor(st, train, last); s.phase = 'riding'; s.path = undefined; s.next = undefined; s.span = undefined; s.t = 0; s.hold = 0; s.latch = true; s.bars = 0; s.v = undefined
+  const f = slotFrame(t)!, p = toWorld(f, { u: -boat.centre, w: 0, psi: 0 })
+  s.prev = { x: p.x, z: p.z }; s.lastCar = { x: f.x, z: f.z }
+  return { ...p, vx: f.dx * c, vz: f.dz * c }
+}
+/** Q597: starts the uncoupling (holding Interact while riding; the screenshot hook): out to the side the boat came in on, or the other side when that one is not clear. */
+export function beginUncouple(s: TrainDockState, st: TrainsState, clearAt: (p: Pose) => boolean = () => true): TrainDockEvent | undefined {
+  if (s.phase !== 'riding' || !s.slot) return undefined
+  const K = TUNING.trainDock, u = -(s.centre ?? 0)
+  const pathFor = (side: 1 | -1): RelPath => ({ from: { u, w: 0, psi: 0 }, vFrom: [0, 0], to: { u, w: side * K.releaseGap, psi: -side * K.releaseYaw }, vTo: [0, side * K.releaseOut], T: K.undockSeconds, wMin: 0 })
+  let side = s.side, path = pathFor(side)
+  if (!predictClear(st, s.train, s.car, path, 0, clearAt, true)) { const o = (-side) as 1 | -1, p2 = pathFor(o); if (predictClear(st, s.train, s.car, p2, 0, clearAt, true)) { side = o; path = p2 } }
+  const rd = st.trains[s.train]?.ride; if (rd) rd.on = false // (the ropes are cast off)
+  s.side = side; s.path = path; s.next = undefined; s.span = undefined; s.t = 0; s.phase = 'uncoupling'; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.hold = 0
+  return { type: 'uncoupleStart' }
 }
 
 // ---------- the state machine ----------
@@ -204,7 +272,9 @@ export type TrainDockEvent =
   | { type: 'locked'; train: number; car: number }
   | { type: 'row'; row: TrainRow['id'] }
   | { type: 'undockStart' } | { type: 'undocked'; vx: number; vz: number }
-  | { type: 'skipped' } | { type: 'aborted'; why: AbortWhy; vx: number; vz: number }
+  | { type: 'skipped' } | { type: 'aborted'; why: AbortWhy; vx: number; vz: number; /** The train it was (Q597 review: the right message when it sank). */ train?: number }
+  /** Q597: the coupling began / the boat is in the train / the leave hold started or was let go / the uncoupling began / the ride ended against the player's will (the train sank or jumped: the boat is left where it is, at rest). */
+  | { type: 'coupleStart'; jumped?: Pose } | { type: 'coupled' } | { type: 'leaveStart' } | { type: 'leaveCancel' } | { type: 'uncoupleStart' } | { type: 'rideEnded'; why: AbortWhy }
 
 /** Puts the ship straight into the locked state at car `car` of train `train` on `side` (a scene that starts at the train menu, the screenshot hook): returns the pose. */
 export function lockAt(s: TrainDockState, st: TrainsState, train: number, car: number, side: 1 | -1, rows: readonly TrainRow[]): TrainPose {
@@ -218,7 +288,7 @@ export function lockAt(s: TrainDockState, st: TrainsState, train: number, car: n
 /** The pose to save: the ship at the release gap beside the car at the train's speed (a reload never lands in the cinematic or the menu; the flow is not saved), or undefined when no lock is on. */
 export function trainSavePose(s: TrainDockState, st: TrainsState): TrainPose | undefined {
   if (!trainKinematic(s) || !st.trains[s.train]) return undefined
-  const f = carFrame(st.trains[s.train]!, s.car), p = toWorld(f, { u: 0, w: s.side * TUNING.trainDock.releaseGap, psi: 0 }), c = TUNING.trains.cruise
+  const f = (s.slot ? slotFrame(st.trains[s.train]!) : undefined) ?? carFrame(st.trains[s.train]!, s.car), p = toWorld(f, { u: 0, w: s.side * TUNING.trainDock.releaseGap, psi: 0 }), c = TUNING.trains.cruise
   return { ...p, vx: f.dx * c, vz: f.dz * c }
 }
 
@@ -251,9 +321,9 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
   const K = TUNING.trainDock, D = TUNING.dock, ev: TrainDockEvent[] = [], st = i.trains, clearAt = i.clearAt ?? (() => true)
   let pose: TrainPose | undefined
   s.cooldown = Math.max(0, s.cooldown - i.dt)
-  if (!i.holdDown) s.latch = false
+  if (!i.holdDown && !trainCinematic(s)) s.latch = false // (Q597 review: a scene's controls read no Interact at all: the Cross that chose Ride along stays latched through the coupling)
   s.tick++
-  const frameNow = (): CarFrame => carFrame(st.trains[s.train]!, s.car)
+  const frameNow = (): CarFrame => (s.slot ? slotFrame(st.trains[s.train]!) : undefined) ?? carFrame(st.trains[s.train]!, s.car) // (Q597: riding, the frame is the ride slot's)
   /** The pose of the relative pose `r` in the car's frame now, with the velocity from the last tick's place (the first tick: the ship's own). Not handed out yet: `commit` does that (a check may abort first). */
   const place = (r: Rel): TrainPose => {
     const f = frameNow(), p = toWorld(f, r), q = s.prev ?? { x: i.ship.x, z: i.ship.z }
@@ -261,10 +331,10 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
   }
   const commit = (p: TrainPose): TrainPose => { s.prev = { x: p.x, z: p.z }; s.v = { vx: p.vx, vz: p.vz }; return p }
   const lockedPose = (): TrainPose => commit({ ...toWorld(frameNow(), { u: 0, w: s.side * s.gap, psi: 0 }), vx: 0, vz: 0 })
-  const endLock = (): void => { s.phase = 'idle'; s.path = undefined; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.latch = true; s.hold = 0; s.cooldown = K.cooldown; s.train = s.car = -1 }
+  const endLock = (): void => { const rd = s.slot ? st.trains[s.train]?.ride : undefined; if (rd) { rd.want = 0; rd.on = false } s.slot = undefined; s.span = undefined; s.next = undefined; s.centre = undefined; s.phase = 'idle'; s.path = undefined; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.latch = true; s.hold = 0; s.cooldown = K.cooldown; s.train = s.car = -1 }
   const abort = (why: AbortWhy): void => {
     const v = s.v ?? { vx: i.ship.vx, vz: i.ship.vz } // (the ship is handed back where it is, at the velocity it had)
-    ev.push({ type: 'aborted', why, vx: v.vx, vz: v.vz })
+    ev.push({ type: 'aborted', why, vx: v.vx, vz: v.vz, train: s.train })
     pose = undefined
     endLock(); s.cooldown = K.cooldown
   }
@@ -332,6 +402,48 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
       const r = menuStep(s.menu.sel, i.rows, i.menu) // (Q584: the game runs the train menu as a hold list in src/main.ts and feeds no menu input here; this press-to-choose step stays for the tests and hooks)
       s.menu.sel = r.sel
       if (r.choose !== undefined) { const row = i.rows[r.choose]!.id; if (row === 'undock') startUndock(); else ev.push({ type: 'row', row }) }
+      break
+    }
+    case 'coupling': { // Q597: along the side to behind the last car, then in line (two legs); checks: the train sinking / jumping, the other train, the static world
+      const t = st.trains[s.train]
+      if (!t || !t.ride || t.sink > 0 || t.sinkDir !== 0) { abort('sink'); break }
+      if (i.skip) { const e = toWorld(frameNow(), { u: -(s.centre ?? 0), w: 0, psi: 0 }); ev.push({ type: 'skipped' }); s.phase = 'riding'; s.path = s.next = undefined; s.t = 0; t.ride.on = true; pose = commit({ ...e, vx: frameNow().dx * TUNING.trains.cruise, vz: frameNow().dz * TUNING.trains.cruise }); ev.push({ type: 'coupled' }); break }
+      s.t += i.dt
+      const cand = place(relAt(s.path!, s.t)), f = frameNow()
+      if (s.lastCar && Math.hypot(f.x - s.lastCar.x, f.z - s.lastCar.z) > K.jumpAbort) { abort('jump'); break }
+      s.lastCar = { x: f.x, z: f.z }
+      if (hitsOtherTrain(st, s.train, cand) ) { abort('other'); break }
+      if (s.path!.to.w !== 0 && !clearAt(cand)) { abort('hit'); break } // (the side leg checks the world; the leg in line is on the train's own track)
+      pose = commit(cand)
+      if (s.t >= s.path!.T) { if (s.next) { if (s.span) s.span.before += s.path!.T; s.path = s.next; s.next = undefined; s.t = 0 } else { s.phase = 'riding'; s.path = undefined; s.t = 0; t.ride.on = true; ev.push({ type: 'coupled' }) } }
+      break
+    }
+    case 'riding': { // Q597: the boat is a car: its pose is the slot's every tick, at the train's speed. Interact held (after a release) for the dock hold time leaves.
+      const t = st.trains[s.train]
+      const f = t?.ride ? slotFrame(t) : undefined
+      if (!t || !f || t.sink > 0 || t.sinkDir !== 0 || (s.lastCar && Math.hypot(f.x - s.lastCar.x, f.z - s.lastCar.z) > K.jumpAbort)) {
+        ev.push({ type: 'rideEnded', why: !t || !f || t.sink > 0 || t.sinkDir !== 0 ? 'sink' : 'jump' }); pose = undefined; endLock(); break // (the boat stays where it is, at rest)
+      }
+      s.lastCar = { x: f.x, z: f.z }
+      const c = TUNING.trains.cruise
+      pose = commit({ ...toWorld(f, { u: -(s.centre ?? 0), w: 0, psi: 0 }), vx: f.dx * c, vz: f.dz * c })
+      if (i.holdDown && !s.latch) {
+        if (s.hold === 0) ev.push({ type: 'leaveStart' })
+        s.hold += i.dt
+        if (s.hold >= D.holdSeconds) { const e = beginUncouple(s, st, clearAt); if (e) ev.push(e) }
+      } else if (s.hold > 0) { s.hold = 0; ev.push({ type: 'leaveCancel' }) }
+      break
+    }
+    case 'uncoupling': {
+      const path = s.path!
+      if (i.skip) { const e = toWorld(frameNow(), path.to); if (clearAt(e)) { ev.push({ type: 'skipped' }); finishUndock(); break } }
+      s.t += i.dt
+      if (s.t >= path.T) { finishUndock(); break }
+      const t = st.trains[s.train]
+      if (!t || t.sink > 0 || t.sinkDir !== 0) { abort('sink'); break }
+      const cand = place(relAt(path, s.t))
+      if (!clearAt(cand) || hitsOtherTrain(st, s.train, cand)) { const v = s.v ?? { vx: i.ship.vx, vz: i.ship.vz }; ev.push({ type: 'undocked', vx: v.vx, vz: v.vz }); endLock(); break } // (something in the way: handed back where it is, as an undocking)
+      pose = commit(cand)
       break
     }
     case 'undocking': {

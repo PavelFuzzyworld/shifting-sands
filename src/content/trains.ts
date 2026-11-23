@@ -4,6 +4,8 @@ export type TrainTextId =
   | 'nameExpress' | 'nameFreight'
   | 'hold' | 'match' | 'side' | 'busy' | 'noRoom' | 'tapReminder'
   | 'captionApproach' | 'captionUndock' | 'aborted'
+  // Q597: riding a train (the Ride row, the coupling / leaving captions, the hold to leave, the ride ended by the train)
+  | 'rowRide' | 'descRide' | 'captionCouple' | 'captionUncouple' | 'holdLeave' | 'rideEnded'
   | 'rowTrade' | 'rowTalk' | 'rowPassengers' | 'rowCargo' | 'rowRepair' | 'rowSmuggle' | 'rowUndock' | 'noteSoon'
   | 'statusAboard'
   | 'descTrade' | 'descTalk' | 'descPassengers' | 'descCargo' | 'descRepair' | 'descSmuggle' | 'descUndock'
@@ -20,6 +22,12 @@ export const TRAIN_TEXT: Record<TrainTextId, string> = {
   captionApproach: 'Coming alongside {train}',
   captionUndock: 'Leaving {train}',
   aborted: 'The train pulled away',
+  rowRide: 'Ride along',
+  descRide: 'Couple your boat to the end of the train and ride along.',
+  captionCouple: 'Coupling to {train}',
+  captionUncouple: 'Leaving {train}',
+  holdLeave: 'Hold to leave {train}',
+  rideEnded: 'The train sank into the sand',
   rowTrade: 'Trade',
   rowTalk: 'Talk',
   rowPassengers: 'Passengers',

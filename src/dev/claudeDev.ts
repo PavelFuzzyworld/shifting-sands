@@ -17,6 +17,8 @@ export interface ClaudeShotDeps {
 let deps: ClaudeShotDeps | undefined
 let want: 'note' | 'now' | undefined
 let extra: { perfReport?: string } = {}
+/** Q631: told whether the send worked (the pause menu's report row comes back after a failure). */
+let onDone: ((ok: boolean) => void) | undefined
 let box: HTMLInputElement | undefined
 
 /** Installs the end-of-frame plugin (once, in gameInit). */
@@ -28,11 +30,13 @@ export function installClaudeShot(d: ClaudeShotDeps): void {
 /** Q614: a picture is asked for and not taken yet: this frame's drawing leaves out the L1 debug view (collision circles, frame-time graph, debug panel), so it is not in the picture. */
 export const claudeShotWanted = (): boolean => want !== undefined
 
-/** Asks for a picture at the end of this frame; `note`: then open the note box (keyboard). Ignored while a note is being written. */
-export function requestClaudeShot(note: boolean, more: { perfReport?: string } = {}): void {
-  if (!deps || box || want) return
+/** Asks for a picture at the end of this frame; `note`: then open the note box (keyboard). Ignored while a note is being written or a picture is already asked for: returns whether it was taken on. `done` (Q631) hears whether the send worked. */
+export function requestClaudeShot(note: boolean, more: { perfReport?: string } = {}, done?: (ok: boolean) => void): boolean {
+  if (!deps || box || want) return false
   want = note ? 'note' : 'now'
   extra = more // (Q615: the pause menu's Send performance report row adds the report text)
+  onDone = done
+  return true
 }
 
 function takeIfWanted(): void {
@@ -51,9 +55,10 @@ function takeIfWanted(): void {
   try { saves = savesOf(localStorage) } catch { /* blocked storage: none */ }
   const base = { taken: new Date(), href: withoutRestore(location.href), version: __VERSION__, build: __BUILD__, game: deps.game(), saves, ...extra }
   extra = {}
-  const png = pngOf(c)
-  if (mode === 'now') { void png.then((p) => send(p, shotState(base))); return }
-  openNote((note) => void png.then((p) => send(p, shotState({ ...base, note }))))
+  const png = pngOf(c), done = onDone
+  onDone = undefined
+  if (mode === 'now') { void png.then((p) => send(p, shotState(base), done)); return }
+  openNote((note) => void png.then((p) => send(p, shotState({ ...base, note }), done)))
 }
 
 /** The canvas as a PNG data URL, encoded off the frame (toBlob, then a FileReader). */
@@ -84,13 +89,15 @@ function openNote(done: (note: string) => void): void {
   el.focus()
 }
 
-async function send(png: string, state: unknown): Promise<void> {
+async function send(png: string, state: unknown, done?: (ok: boolean) => void): Promise<void> {
   try {
     const r = await fetch('/__claude/shot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ png, state }) })
     if (!r.ok) throw new Error(await r.text())
     const { stem } = (await r.json()) as { stem: string }
     deps?.say(`Sent to Claude: ${stem}`)
+    done?.(true)
   } catch (e) {
     deps?.say(`Send to Claude failed: ${(e as Error).message}`)
+    done?.(false)
   }
 }

@@ -43,7 +43,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Not used while sailing (closes the pause menu)', works: true },
   { slot: 'west', label: 'Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight); horn / flare (planned)', works: true },
-  { slot: 'south', label: 'Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train / shout', works: true },
+  { slot: 'south', label: 'Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train / shout / leave a train you ride', works: true },
   { slot: 'rstick', label: 'Look around (R3: reset camera)', works: true },
 ]
 
