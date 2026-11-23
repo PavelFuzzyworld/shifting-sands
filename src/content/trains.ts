@@ -6,6 +6,8 @@ export type TrainTextId =
   | 'captionApproach' | 'captionUndock' | 'aborted'
   // Q597: riding a train (the Ride row, the coupling / leaving captions, the hold to leave, the ride ended by the train)
   | 'rowRide' | 'descRide' | 'captionCouple' | 'captionUncouple' | 'holdLeave' | 'rideEnded'
+  // Q630: look around while riding (the hold hint, the views' names, the hint line in the bottom bar)
+  | 'holdLook' | 'viewBoat' | 'viewTug' | 'viewTrackside' | 'lookView' | 'lookBack'
   | 'rowTrade' | 'rowTalk' | 'rowPassengers' | 'rowCargo' | 'rowRepair' | 'rowSmuggle' | 'rowUndock' | 'noteSoon'
   | 'statusAboard'
   | 'descTrade' | 'descTalk' | 'descPassengers' | 'descCargo' | 'descRepair' | 'descSmuggle' | 'descUndock'
@@ -28,6 +30,12 @@ export const TRAIN_TEXT: Record<TrainTextId, string> = {
   captionUncouple: 'Leaving {train}',
   holdLeave: 'Hold to leave {train}',
   rideEnded: 'The train sank into the sand',
+  holdLook: 'Hold to look around',
+  viewBoat: 'From your boat',
+  viewTug: 'From the tug',
+  viewTrackside: 'Trackside',
+  lookView: 'view',
+  lookBack: 'hold: back',
   rowTrade: 'Trade',
   rowTalk: 'Talk',
   rowPassengers: 'Passengers',
@@ -57,3 +65,6 @@ export const trainText = (id: TrainTextId, v: { train?: string; n?: number; m?: 
 
 /** The train's name: 'The Silver Express' / 'The Ridge Freight'. */
 export const trainName = (kind: 'passenger' | 'cargo'): string => TRAIN_TEXT[kind === 'passenger' ? 'nameExpress' : 'nameFreight']
+
+/** Q630: the name of a look-around view (shown for a few seconds after a cut). */
+export const lookViewName = (view: 'boat' | 'tug' | 'trackside'): string => TRAIN_TEXT[view === 'boat' ? 'viewBoat' : view === 'tug' ? 'viewTug' : 'viewTrackside']

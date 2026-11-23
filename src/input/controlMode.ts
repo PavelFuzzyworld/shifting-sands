@@ -24,6 +24,8 @@
 //           The sail logo screen is a screen of the village list since Q591 slice 3: Left / Right or Cross step Emblem / Colour at once, Back is held.
 //   talk  : a conversation (Q469, after the docking scene; the village menu waits behind it): Cross (Enter / Space / E, a click, a tap anywhere) finishes the line being typed, then goes to the next line, then the reply, then picks it
 //           (Q591 slice 8: with 2..4 replies they are a hold list: D-pad up / down select, Cross HELD 0.6 s chooses, a mouse / finger held on a reply too); Circle (Backspace) shows the rest of the talk's text at once (never skips lines or the reply); Options / P / Esc pause, the map, music and the ship's book still open.
+//   look  : looking around while the boat rides a train (Q630, Pavel 2026-11-22; src/sim/lookAround.ts; Frame.look): Circle / Backspace HELD 0.5 s goes in (in play, riding) and back out, D-pad left / right (Left / Right, A / D) = previous / next view, the right stick / a drag looks, R3 (R) turns back to the view's start,
+//           the touch VIEW button goes in and out, with < > for the views. Options / P / Esc, the map and the Logbook still open (look-around resumes in the same view when they close: they are checked first). Cross does NOTHING (no hold to leave the train: go back first), nor steering, lanterns, music, zoom or L1.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
 
 export type Ctl =
@@ -68,6 +70,9 @@ export type Ctl =
   | 'actUp' | 'actDown' | 'actLeft' | 'actRight' // pressed: the D-pad, the arrow keys (the targeting panel: the action strip; Pavel 2026-11-20)
   | 'aimUp' | 'aimDown' // pressed: the left stick up / down (one step per push, added by src/main.ts readControls), W / S (the targeting panel: the target label)
   | 'skip'         // pressed: Circle, Backspace, the touch SKIP button (skips the docking / leaving scene; only means something there)
+  | 'lookHold'     // HELD: Circle, Backspace (play mode while riding a train: held TUNING.lookAround.hold s goes into look-around, and out again; Q630)
+  | 'lookPrev' | 'lookNext' // pressed: D-pad left / right, Left / Right, A / D (look-around: the previous / next view; Q630)
+  | 'lookToggle'   // pressed: the touch VIEW button (goes into look-around while riding, and out again; Q630)
 
 export interface Frame {
   mapOpen: boolean
@@ -83,6 +88,8 @@ export interface Frame {
   dock?: 'cinematic' | 'menu'
   /** A conversation is up (Q469; only with dock 'menu'): it owns the controls (mode 'talk'). Optional, default false. */
   talk?: boolean
+  /** Q630: look-around is on (the boat rides a train and its camera looks around): in play it owns the controls (mode 'look') after the screens above it (title, map, Logbook, pause, fight, scenes, village). Optional, default false. */
+  look?: boolean
   held: ReadonlySet<Ctl>
   pressed: ReadonlySet<Ctl>
   /** Analog 0..1: R2 / Up arrow / W, and L2 / Down arrow / S / Space. */
@@ -91,7 +98,7 @@ export interface Frame {
 }
 
 export interface Actions {
-  mode: 'play' | 'debug' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'title' | 'battle' | 'talk'
+  mode: 'play' | 'debug' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'title' | 'battle' | 'talk' | 'look'
   /** The main menu's input (only filled in 'title' mode; Q373): `back` = Circle / Backspace / Esc (cancels a pending New game confirm), `hold` = Cross / Enter / Space held (Q591 slice 7). */
   title: { move: -1 | 0 | 1; select: boolean; back: boolean; /** Q591 slice 7: Cross / Enter / Space held (the shared core chooses a press row as it goes down). */ hold?: boolean }
   /** Open the Quests menu (R1 / Q / the touch QUEST button; play and dock modes, not with L1). Q346. */
@@ -128,6 +135,8 @@ export interface Actions {
   dockHold: boolean
   /** Skip the docking / leaving scene (Circle / Backspace / the touch SKIP button; only in the scene). */
   skipCinematic: boolean
+  /** Q630: look around while riding a train. `hold` = Circle / Backspace held (play and look mode; src/main.ts times it, and only counts it while the boat rides), `toggle` = the touch VIEW button (a press), `step` = -1 / +1 previous / next view (D-pad left / right), `reset` = R3 / R (look mode only). */
+  look: { hold: boolean; step: -1 | 0 | 1; reset: boolean; toggle: boolean }
   /** The conversation's input (only filled in 'talk' mode; Q469): `confirm` = Cross / Enter / Space / E / a click or tap, `skip` = Circle / Backspace / the touch SKIP button (show the rest of the talk's text at once). */
   talk: { confirm: boolean; skip: boolean; /** Q591 slice 8: at a reply with 2..4 choices (a hold list): up / down step the focus, Cross / Enter / Space HELD chooses. */ move?: -1 | 0 | 1; hold?: boolean }
   /** The village screen's input (only filled in 'dock' mode): `move` (up / down) and `hold` (Cross / Enter / Space held) for the village list (Q583; Circle / Backspace / Esc do nothing there since Q591, Pavel 2026-11-22: the held Back row goes up a level); the train menu is a hold list too (Q584, `move` + `hold`; Circle does nothing there); the sail logo screen is one of the village list's (Q591 slice 3: `adjust` = Left / Right on its value rows). Q591 slice 3 removed `select` and `back` (no village or train screen chooses by a press or backs out with Circle any more). */
@@ -186,6 +195,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     scrubBack: { pad: 'square', keys: ['Comma'] },
     scrubFwd: { pad: 'circle', keys: ['Period'] },
     storm: { pad: 'l3', keys: ['KeyG'] },
+    lookHold: { pad: 'circle', keys: ['Backspace'] }, // (Q630: Circle is unused in play: held while riding a train it is look-around)
   },
   pressed: {
     sceneBack: { pad: 'dpadLeft', keys: ['BracketLeft'] },
@@ -232,11 +242,13 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     menuSelect: { pad: 'cross', keys: ['Enter', 'Space'] },
     tabPrev: { pad: 'l1', keys: ['KeyQ'] }, // (Shift+Tab is added by src/main.ts readControls)
     tabNext: { pad: 'r1', keys: ['KeyE', 'Tab'] },
+    lookPrev: { pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] }, // (Q630: look-around's views)
+    lookNext: { pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] },
   },
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false } }
+  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), hold: f.held.has('doHold'), back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.mapOpen) return { ...off, mode: 'map', toggleMapReveal: f.held.has('debug') && f.pressed.has('mapReveal'), closeMap: f.pressed.has('mapClose') || (f.pressed.has('map') && !f.held.has('debug')) || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { // the ship's book (Q346, tabs Q384): its own controls, nothing else (not even L1)
@@ -260,6 +272,7 @@ export function decide(f: Frame): Actions {
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
   if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, hold: h('doHold') } } // a conversation (Q469; Q591 slice 8: move / hold run its 2..4-reply hold list)
   if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1 } }
+  if (f.look) return { ...off, mode: 'look', togglePause: p('pause') || p('escape'), openMap: p('map') || p('mapAlt'), openQuests: p('quests'), toggleControls: p('controls'), look: { hold: h('lookHold'), step: ((p('lookNext') ? 1 : 0) - (p('lookPrev') ? 1 : 0)) as -1 | 0 | 1, reset: p('resetCamera'), toggle: p('lookToggle') } } // Q630: look around while riding a train: the views, the turn, the way back; the menus still open; nothing else (no Cross, steering, lanterns, music, zoom, L1)
   return {
     mode: debug ? 'debug' : 'play',
     openQuests: !debug && p('quests'),
@@ -300,5 +313,6 @@ export function decide(f: Frame): Actions {
     battle: off.battle,
     openAim: !debug && p('aim'),
     talk: off.talk,
+    look: { hold: !debug && h('lookHold'), step: 0, reset: false, toggle: !debug && p('lookToggle') },
   }
 }

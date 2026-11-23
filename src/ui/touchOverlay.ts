@@ -5,12 +5,13 @@ import type { ButtonId, Rect, TouchLayout, TouchMode, TouchView } from '../input
 import { TOUCH } from '../input/touch.ts'
 import { touchCallouts } from '../input/touchCallouts.ts'
 import { drawIcon } from './icons.ts'
+import { TOUCH_LABEL } from '../content/dock.ts'
 
 const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode). */
-export interface TouchState2 { tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** A pirate is in reach: draw the AIM button (TouchState.aimOn, Q497). Optional, default false. */ aimOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean; /** The village screen's Back button (Circle on a pad, 2026-11-20): its word; never shown since Q591 slice 3 (the village list's held Back row goes up a level; the slot stays in the top row's layout). Undefined: not drawn. */ dockBack?: string; /** The fight HUD's block (Q529): the help's gesture labels keep clear of it. Optional. */ avoid?: Rect }
+export interface TouchState2 { tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** A pirate is in reach: draw the AIM button (TouchState.aimOn, Q497). Optional, default false. */ aimOn?: boolean; /** The boat rides a train: draw the VIEW button where AIM sits (TouchState.viewOn, Q630). Optional, default false. */ viewOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean; /** The village screen's Back button (Circle on a pad, 2026-11-20): its word; never shown since Q591 slice 3 (the village list's held Back row goes up a level; the slot stays in the top row's layout). Undefined: not drawn. */ dockBack?: string; /** Look-around is on (Q630): the VIEW button says Back. Optional, default false. */ lookOn?: boolean; /** The fight HUD's block (Q529): the help's gesture labels keep clear of it. Optional. */ avoid?: Rect }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -28,6 +29,9 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'interact') label(st.interactLabel ?? 'Aboard', 0.2)
   else if (id === 'aim') label('Aim', 0.26)
   else if (id === 'skip') label('Skip', 0.26)
+  else if (id === 'view') label(st.lookOn ? TOUCH_LABEL.lookBack : TOUCH_LABEL.view, 0.24) // (Q630: look-around)
+  else if (id === 'viewPrev') label('<', 0.5)
+  else if (id === 'viewNext') label('>', 0.5)
   else if (id === 'dockBack') label(st.dockBack ?? '', 0.22)
 }
 
@@ -35,13 +39,15 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   const k = l.scale
   if (mode === 'menu') return // the pause menu is tapped directly
   if (mode === 'cinematic') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.buttons.map, 'skip', v.down.has('skip'), k, st); return } // docking / leaving: Pause and Skip only
+  if (mode === 'look') { for (const id of ['pause', 'map', 'quests', 'view', 'viewPrev', 'viewNext'] as const) button(id === 'view' || id === 'viewPrev' || id === 'viewNext' ? l[id] : l.buttons[id], id, v.down.has(id), k, { ...st, lookOn: true }); return } // Q630: looking around: the menus' buttons and the views' three; a drag turns the view
   if (mode === 'battle') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); return } // the targeting panel (Q497): Pause only; the labels and the strip's rows are tapped directly (a hold on a row does its action)
   if (mode === 'quests') { for (const id of ['pause', 'quests'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the Quests menu is tapped directly (Q346)
   if (mode === 'talk') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); if (st.talkSkip !== false) button(l.buttons.map, 'skip', v.down.has('skip'), k, st); button(l.buttons.help, 'help', v.down.has('help'), k, st); return } // a conversation: Pause, Skip (show all the text) and Help; the talk itself is tapped directly (Q469)
   if (mode === 'dock') { for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st); if (st.dockBack) button(l.buttons.dockBack, 'dockBack', v.down.has('dockBack'), k, st); return } // the village menu is tapped directly
   if (mode === 'map') { button(l.mapClose, 'mapClose', v.down.has('mapClose'), k, st); button(l.waypoint, 'waypoint', v.down.has('waypoint'), k, st); button(l.legend, 'legend', v.down.has('legend'), k, st); return }
   for (const id of ['pause', 'map', 'quests', 'help'] as const) button(l.buttons[id], id, v.down.has(id), k, st)
-  if (st.aimOn) button(l.aim, 'aim', v.down.has('aim'), k, st)
+  if (st.viewOn) button(l.view, 'view', v.down.has('view'), k, st) // Q630: riding a train: VIEW goes into look-around (where AIM sits)
+  else if (st.aimOn) button(l.aim, 'aim', v.down.has('aim'), k, st)
   if (st.interactOn) {
     button(l.interact, 'interact', v.down.has('interact'), k, st)
     const hp = st.holdProgress ?? 0
@@ -73,6 +79,6 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (help) { // the "?" help: the steer area outlined, a label next to every widget and gesture
     const z = l.steerZone
     drawRect(vec2(z.x + z.w / 2, z.y + z.h / 2), vec2(z.w, z.h), new Color(1, 1, 1, 0.06), 0, false, true)
-    for (const c of touchCallouts(l, st.minimapOn, st.avoid, !!st.aimOn)) drawTextScreen(c.text, vec2(c.x, c.y), c.size, new Color(1, 1, 1, 0.95), 3 * k, BLACK, c.align)
+    for (const c of touchCallouts(l, st.minimapOn, st.avoid, !!st.aimOn, !!st.viewOn)) drawTextScreen(c.text, vec2(c.x, c.y), c.size, new Color(1, 1, 1, 0.95), 3 * k, BLACK, c.align)
   }
 }

@@ -7,6 +7,10 @@ import { abortTrainDock, beginCouple, resumeRide, beginUncouple, boatFit, lockAt
 import { trainRows } from '../src/sim/trainMenu.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { tier } from './soak.ts'
+import { heightAt } from '../src/sim/terrain.ts'
+import { boatEye, lookTarget, tugEye } from '../src/sim/lookAround.ts'
+import { carFrame, carPoseOf } from '../src/sim/trains.ts'
+import { VESSELS } from '../src/sim/vessel.ts'
 
 const DT = 1 / 60, C = TUNING.trains.cruise, BOAT = { len: 14, hw: 1.8, centre: 0.5 }
 const ROWS = trainRows({ kind: 'passenger' })
@@ -175,5 +179,29 @@ describe('Q597: coupling, riding and leaving', () => {
     expect(s.phase).toBe('riding'); expect(s.hold).toBe(0) // (a button held through the load does nothing)
     const b = rig(1, 1), s2 = newTrainDock(); b.st.trains[0]!.sinkDir = 1
     expect(resumeRide(s2, b.st, 0, 1, BOAT)).toBeUndefined(); expect(s2.phase).toBe('idle'); expect(b.st.trains[0]!.ride).toBeUndefined()
+  })
+})
+
+describe('Q630: the look-around eyes while riding', () => {
+  it('for 60 s (quick: 20 s) on 5 seeds (quick: 2) the boat view\'s eye (every vessel) and the tug view\'s eye stay at least 1 m above the ground, and the boat view opens looking against the train travel direction', () => {
+    for (const seed of tier([1, 3], [1, 2, 3, 4, 5])) { // (the quick tier: 2 seeds, 20 s; the soak: 5 seeds, 60 s)
+      const { r, s } = coupled(seed)
+      expect(trainRiding(s), `seed ${seed}`).toBe(true)
+      let low = Infinity
+      for (let i = 0; i < 60 * tier(20, 60); i++) {
+        tick(r, s)
+        const t = r.st.trains[0]!
+        if (i % 6 !== 0) continue
+        for (const v of VESSELS) { const e = boatEye({ x: r.ship.x, y: heightAt(seed, r.ship.x, r.ship.z), z: r.ship.z, heading: r.ship.heading }, v); low = Math.min(low, e.y - heightAt(seed, e.x, e.z)) }
+        const tg = tugEye(carPoseOf(t, 0, 0, seed), carFrame(t, 0)); low = Math.min(low, tg.y - heightAt(seed, tg.x, tg.z))
+        // the boat view looks back: the point it looks at is BEHIND the boat (the head is ahead of it), the tug view looks ahead of the tug
+        const b = boatEye({ x: r.ship.x, y: heightAt(seed, r.ship.x, r.ship.z), z: r.ship.z, heading: r.ship.heading }, 'sailboat'), bt = lookTarget(b, Math.PI, 0)
+        const sf = slotFrame(t)! // (the train's direction of travel at the boat's slot, from the trail: not the boat's own heading)
+        expect((bt.x - b.x) * sf.dx + (bt.z - b.z) * sf.dz, `seed ${seed} tick ${i}`).toBeLessThan(0)
+        const ahead = lookTarget(tg, 0, 0), f = carFrame(t, 0)
+        expect((ahead.x - tg.x) * f.dx + (ahead.z - tg.z) * f.dz).toBeGreaterThan(0)
+      }
+      expect(low, `seed ${seed}`).toBeGreaterThanOrEqual(1)
+    }
   })
 })

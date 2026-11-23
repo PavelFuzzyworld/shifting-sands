@@ -9,6 +9,7 @@
 //   map tap  : a single finger that lands and lifts on the map without moving (tapSlop) is a TAP (TouchOut.mapTap): the game moves the map cursor there (a second tap on the cursor sets the waypoint).
 //   aim      : the AIM button (Q497), one button size left of the interact button; only while a pirate is in reach (TouchState.aimOn). A tap = Ctl 'aim'.
 //   interact : the ABOARD / DOCK / HOME / TRAIN button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302; hold to come alongside a train, Q312).
+//   look     : looking around while the boat rides a train (Q630; TouchState.viewOn shows the VIEW button where AIM sits, tap = Ctl 'lookToggle'): in look mode the VIEW button (now 'Back') stays, `<` (viewPrev) left of it and `>` (viewNext, where ABOARD / LEAVE sat) step the views, Pause / Map / Quests keep their buttons, a free finger drags the view (lookDx / lookDy), pinch does nothing there (src/main.ts).
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
 //   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the sail logo screen) or a PRESS AND HOLD on the village list or the train menu (TouchOut.menuHold, Q471 / Q583 / Q584: the game finds the row under the finger, focuses it and counts 0.6 s while its ring fills).
 //   battle   : the targeting panel (Q497): Pause keeps its button, any other finger is a tap on the panel's labels and entries (TouchOut.menuTap) or a PRESS AND HOLD on one of its entries (TouchOut.menuHold; src/sim/aimLayout.ts).
@@ -22,8 +23,10 @@ import { hudLayout } from '../sim/hudLayout.ts'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
-export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'dockBack'
+export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk' | 'look'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'dockBack' | 'view' | 'viewPrev' | 'viewNext'
+/** The buttons of the top-right row (`TouchLayout.buttons`): all but the ones with a rect of their own. */
+export type RowButton = Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip' | 'view' | 'viewPrev' | 'viewNext'>
 /** The top-right buttons, rightmost first: Pause in the corner (2026-11-21), then Map, Book, ?; the last slot belongs to the village screen's Back button ('dockBack', drawn only while docked; the play row leaves it empty). */
 export const TOP_ROW: readonly ButtonId[] = ['pause', 'map', 'quests', 'help', 'dockBack']
 
@@ -52,8 +55,14 @@ export interface TouchLayout {
   interact: Rect
   /** The AIM button (Ctl 'aim', Q497): one button size left of the ABOARD button; only while a pirate is in reach (TouchState.aimOn). Not in `buttons`. */
   aim: Rect
+  /** The VIEW button (Ctl 'lookToggle', Q630): where the AIM button sits; shown while the boat rides a train (TouchState.viewOn) and in look mode (then it says Back). Not in `buttons`. */
+  view: Rect
+  /** Look mode: the `<` button (previous view), one button size left of VIEW. Not in `buttons`. */
+  viewPrev: Rect
+  /** Look mode: the `>` button (next view), where the ABOARD / LEAVE button sits. Not in `buttons`. */
+  viewNext: Rect
   /** Pause, and the top-right row (pause in the corner, map, quests, help, dockBack; mapClose = pause's place on the map screen). */
-  buttons: Record<Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip'>, Rect>
+  buttons: Record<RowButton, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
   buttonSize: number
@@ -91,7 +100,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const interact: Rect = { x: lever.x + lever.w - B, y: lever.y - 6 * scale - B, w: B, h: B }
   const aim: Rect = { x: interact.x - B - 6 * scale, y: interact.y, w: B, h: B }
   const btn = {} as TouchLayout['buttons']
-  TOP_ROW.forEach((id, i) => { if (id !== 'mapClose' && id !== 'waypoint' && id !== 'legend' && id !== 'minimap' && id !== 'interact' && id !== 'aim' && id !== 'skip') btn[id] = rects[i]! })
+  TOP_ROW.forEach((id, i) => { btn[id as RowButton] = rects[i]! })
   // The minimap (Q328: top left; since 2026-11-21 the corner is its alone): left of the centre of the screen (x 0.3 of the safe width; side 140, at most 36 % of the safe height).
   const colRight = safe.x + 0.3 * safe.w
   const mx = safe.x + M, my = safe.y + M, D = Math.max(60 * scale, Math.min(TOUCH.minimap * scale, 0.36 * safe.h, colRight - M - mx)) // (2026-11-21: Pause moved to the top right, the minimap has the top left corner to itself)
@@ -99,7 +108,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
     lever, notchY: lever.y + lever.h * TOUCH.notch,
-    pause: btn.pause, map: btn.map, mapClose: btn.pause, waypoint: { x: btn.pause.x - B - 8 * scale, y: btn.pause.y, w: B, h: B }, legend: { x: btn.pause.x - 2 * (B + 8 * scale), y: btn.pause.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, aim, buttons: btn, rows, buttonSize: size,
+    pause: btn.pause, map: btn.map, mapClose: btn.pause, waypoint: { x: btn.pause.x - B - 8 * scale, y: btn.pause.y, w: B, h: B }, legend: { x: btn.pause.x - 2 * (B + 8 * scale), y: btn.pause.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, aim, view: aim, viewPrev: { x: aim.x - B - 6 * scale, y: aim.y, w: B, h: B }, viewNext: interact, buttons: btn, rows, buttonSize: size,
   }
 }
 
@@ -147,6 +156,8 @@ export interface TouchState {
   minimapOn: boolean
   /** Someone is in reach to take aboard (the game sets it every frame): only then is the ABOARD button drawn and does it take taps. */
   interactOn: boolean
+  /** The boat rides a train and look-around can start (the game sets it every frame): only then is the VIEW button drawn and does it take taps (Q630). In look mode the VIEW (Back), < and > buttons are there whatever this says. */
+  viewOn: boolean
   /** A pirate is in reach of Square (the game sets it every frame): only then is the AIM button drawn and does it take taps (Q497). */
   aimOn: boolean
   /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else). The game sets it every frame. */
@@ -159,10 +170,10 @@ export interface TouchState {
   holdProgress: number
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, skipOn: true, dockBackOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, viewOn: false, skipOn: true, dockBackOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', dockBack: 'mapClose' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', dockBack: 'mapClose', view: 'lookToggle', viewPrev: 'lookPrev', viewNext: 'lookNext' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
@@ -170,10 +181,12 @@ const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
   if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint], ['legend', l.legend]]
-  const out = TOP_ROW.filter((id) => id !== 'dockBack').map((id) => [id, l.buttons[id as Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip'>]] as [ButtonId, Rect])
+  if (s.mode === 'look') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['view', l.view], ['viewPrev', l.viewPrev], ['viewNext', l.viewNext]] // (Q630: the HUD is hidden: the menus' buttons stay, the views' three; the rest of the screen is a drag that turns the view)
+  const out = TOP_ROW.filter((id) => id !== 'dockBack').map((id) => [id, l.buttons[id as RowButton]] as [ButtonId, Rect])
   if (s.minimapOn) out.push(['minimap', l.minimap])
   if (s.interactOn) out.push(['interact', l.interact])
-  if (s.aimOn) out.push(['aim', l.aim])
+  if (s.viewOn) out.push(['view', l.view])
+  else if (s.aimOn) out.push(['aim', l.aim])
   return out
 }
 

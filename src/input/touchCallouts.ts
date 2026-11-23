@@ -6,7 +6,7 @@ import type { Rect, TouchLayout } from './touch.ts'
 export interface Callout { text: string; x: number; y: number; align: 'left' | 'center' | 'right'; target: TouchTarget; size: number }
 
 /** `avoid`: a block the gesture labels must keep clear of (the fight HUD, Q529: at 800x330 it covered 'Drag here to steer' and 'Drag anywhere else: camera'); they move up above it, in the same order. `aimOn`: the AIM button shows (a pirate in reach); its label shows only then (Pavel 2026-11-21: a label under an empty spot confuses). */
-export function touchCallouts(l: TouchLayout, minimapOn = true, avoid?: Rect, aimOn = true): Callout[] {
+export function touchCallouts(l: TouchLayout, minimapOn = true, avoid?: Rect, aimOn = true, viewOn = false): Callout[] {
   const k = l.scale, out: Callout[] = []
   const shorts = (t: TouchTarget): string[] => [...TOUCH_CONTROLS, ...TOUCH_GESTURES].filter((c) => 'target' in c && c.target === t && c.short).map((c) => c.short)
   const z = l.steerZone
@@ -24,6 +24,7 @@ export function touchCallouts(l: TouchLayout, minimapOn = true, avoid?: Rect, ai
   // The ABOARD button: its label to the left, level with it (the help shows it even while nobody is in reach, so the button is known before it appears).
   out.push({ text: shorts('interact')[0]!, x: l.aim.x - 8 * k, y: l.interact.y + l.interact.h / 2, align: 'right', target: 'interact', size: 13 * k }) // (the AIM button, Q497, sits left of it: the label goes left of both)
   if (aimOn) out.push({ text: shorts('aim')[0]!, x: l.aim.x + l.aim.w / 2, y: l.aim.y + l.aim.h + 10 * k, align: 'center', target: 'aim', size: 11 * k })
+  if (viewOn) out.push({ text: shorts('view')[0]!, x: l.view.x + l.view.w / 2, y: l.view.y + l.view.h + 10 * k, align: 'center', target: 'view', size: 11 * k }) // (Q630: riding a train: VIEW sits where AIM does)
   if (minimapOn) { // right of the disc (under it sit the clock and the waypoint line, Q328); when the top row reaches the disc (six buttons, 2026-11-18) it goes on the disc's lower edge instead
     const text = shorts('minimap')[0]!, size = 11 * k, x = l.minimap.x + l.minimap.w + 8 * k, need = text.length * size * 0.58
     const blocked = Object.values(l.buttons).some((b) => b.x < x + need && b.x + b.w > x && b.y < l.minimap.y + l.minimap.h / 2 + size && b.y + b.h + 22 * k > l.minimap.y + l.minimap.h / 2 - size)

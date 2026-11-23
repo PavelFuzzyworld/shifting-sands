@@ -9,11 +9,11 @@ import { padGlyphId } from './glyphs.ts'
 
 const BLACK = new Color(0, 0, 0)
 export const smooth = (u: number): number => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k) }
-/** The height (px) of one visible bar when the letterbox is `bars` (0..1) in. */
-export const barHeight = (H: number, bars: number): number => TUNING.dock.bars * H * smooth(bars)
+/** The height (px) of one visible bar when the letterbox is `bars` (0..1) in; `share` = the bar's share of the height when fully in (the scenes' TUNING.dock.bars; look-around's own thinner one, Q630). */
+export const barHeight = (H: number, bars: number, share: number = TUNING.dock.bars): number => share * H * smooth(bars)
 
-export function drawLetterbox(W: number, H: number, bars: number): void {
-  const h = barHeight(H, bars)
+export function drawLetterbox(W: number, H: number, bars: number, share?: number): void {
+  const h = barHeight(H, bars, share)
   if (h < 0.5) return
   const ink = new Color(0, 0, 0, 1)
   drawRect(vec2(W / 2, h / 2), vec2(W, h), ink, 0, false, true)
@@ -73,4 +73,21 @@ export function drawHoldRing(cx: number, cy: number, radius: number, progress: n
   const pt = (i: number): ReturnType<typeof vec2> => { const a = -Math.PI / 2 + (i / n) * 2 * Math.PI; return vec2(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius) }
   for (let i = 0; i < n; i++) drawLine(pt(i), pt(i + 1), 6, new Color(0, 0, 0, 0.35), vec2(), 0, false, true) // the empty track
   for (let i = 0; i < last; i++) drawLine(pt(i), pt(i + 1), 5, new Color(1, 0.85, 0.25, 0.95), vec2(), 0, false, true)
+}
+
+/** Q630: look-around's hint in the thin bottom bar (`bars` = the look bars 0..1, `share` their height share): the view's name for TUNING.lookAround.nameSeconds after a cut (fading over the last half second),
+ *  then the way to step the views and the hold that goes back, with the hold's ring (`ring` 0..1) round the Circle glyph. Pad: the D-pad and east glyphs; keys: the arrows and Backspace glyphs; touch has its own buttons (not drawn). */
+export function drawLookHint(family: PadFamily | null, W: number, H: number, bars: number, share: number, name: string, cutT: number, ring: number, viewWord: string, backWord: string): void {
+  const h = barHeight(H, bars, share), k = smooth(bars)
+  if (h < 8) return
+  const y = H - h / 2, fs = Math.min(22, h * 0.45), gs = Math.min(34, h * 0.8), N = TUNING.lookAround.nameSeconds
+  if (cutT < N && ring <= 0) { drawTextScreen(name, vec2(W / 2, y), fs * 1.15, new Color(1, 1, 1, k * Math.min(1, (N - cutT) / 0.5)), 0, BLACK, 'center'); return }
+  const col = new Color(1, 1, 1, 0.85 * k), wv = fs * 0.55 * viewWord.length, wb = fs * 0.55 * backWord.length, gap = gs * 1.6
+  const total = gs + 6 + wv + gap + gs + 6 + wb, x0 = W / 2 - total / 2
+  drawGlyph(family ? padGlyphId(family, 'dpad') : 'key_arrows_horizontal', x0 + gs / 2, y, gs, k)
+  drawTextScreen(viewWord, vec2(x0 + gs + 6, y), fs, col, 0, BLACK, 'left')
+  const x1 = x0 + gs + 6 + wv + gap
+  drawGlyph(family ? padGlyphId(family, 'east') : 'key_backspace', x1 + gs / 2, y, gs, k)
+  if (ring > 0) drawHoldRing(x1 + gs / 2, y, gs * 0.65, ring)
+  drawTextScreen(backWord, vec2(x1 + gs + 6, y), fs, col, 0, BLACK, 'left')
 }

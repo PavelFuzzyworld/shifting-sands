@@ -4,8 +4,8 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean } = {}): Frame =>
-  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean; look?: boolean } = {}): Frame =>
+  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, look: o.look, mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
   it('pause screen: Circle and Options resume (there is no rumble switch any more: the strength row stops it)', () => {
@@ -397,5 +397,41 @@ describe('the outcome scene after a Standoff (Q395)', () => {
     expect(decide(b({ battle: 'scene', pressed: ['interact'] })).battle.select).toBe(true)
     expect(decide(b({ battle: 'scene', pressed: ['skip'] })).battle.skip).toBe(true)
     expect(decide(b({ battle: 'scene', pressed: ['pause'] })).togglePause).toBe(true)
+  })
+})
+
+describe('Q630: look around while riding a train', () => {
+  it('play: Circle / Backspace held = look.hold, the touch VIEW button = look.toggle (neither with L1 held); no views yet', () => {
+    expect(decide(frame({ held: ['lookHold'] }))).toMatchObject({ mode: 'play', look: { hold: true, step: 0, reset: false, toggle: false } })
+    expect(decide(frame({ pressed: ['lookToggle'] })).look.toggle).toBe(true)
+    expect(decide(frame({ held: ['debug', 'lookHold'], pressed: ['lookToggle'] })).look).toMatchObject({ hold: false, toggle: false })
+    expect(decide(frame({ pressed: ['lookNext'] })).look.step).toBe(0) // (the D-pad is the lanterns / music in play)
+    expect(PHYSICAL.held.lookHold).toEqual({ pad: 'circle', keys: ['Backspace'] })
+    expect(PHYSICAL.pressed.lookPrev).toEqual({ pad: 'dpadLeft', keys: ['ArrowLeft', 'KeyA'] }); expect(PHYSICAL.pressed.lookNext).toEqual({ pad: 'dpadRight', keys: ['ArrowRight', 'KeyD'] })
+  })
+  it('look mode: the D-pad steps the views, Circle held goes back, R3 resets, Options / the map / the Logbook still open', () => {
+    expect(decide(frame({ look: true, pressed: ['lookNext'] }))).toMatchObject({ mode: 'look', look: { step: 1 } })
+    expect(decide(frame({ look: true, pressed: ['lookPrev'] })).look.step).toBe(-1)
+    expect(decide(frame({ look: true, pressed: ['lookPrev', 'lookNext'] })).look.step).toBe(0)
+    expect(decide(frame({ look: true, held: ['lookHold'] })).look.hold).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['resetCamera'] })).look.reset).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['lookToggle'] })).look.toggle).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['pause'] })).togglePause).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['escape'] })).togglePause).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['map'] })).openMap).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['mapAlt'] })).openMap).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['quests'] })).openQuests).toBe(true)
+  })
+  it('look mode: Cross does nothing (no hold to leave the train, no interact), nor steering, lanterns, music, zoom, the debug keys', () => {
+    const a = decide(frame({ look: true, held: ['interactHold', 'doHold', 'debug', 'musicHold', 'boost2'], pressed: ['interact', 'lanterns', 'music', 'minimap', 'northUp', 'aim', 'freeze', 'sceneBack'], throttle: 1, brake: 1 }))
+    expect(a).toMatchObject({ mode: 'look', dockHold: false, interact: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, toggleNorthUp: false, openAim: false, toggleFreeze: false, stepScene: 0, boost: 0, throttle: 0, brake: 0 })
+    expect(a.look.step).toBe(0)
+  })
+  it('the screens above look mode keep their own controls (look-around stays on behind them and resumes)', () => {
+    expect(decide(frame({ look: true, paused: true, pressed: ['circle', 'lookNext'] }))).toMatchObject({ mode: 'menu', togglePause: true })
+    expect(decide(frame({ look: true, map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true })
+    expect(decide(frame({ look: true, quests: true }))).toMatchObject({ mode: 'quests' })
+    expect(decide(frame({ look: true, dock: 'cinematic', pressed: ['skip'] }))).toMatchObject({ mode: 'cinematic', skipCinematic: true })
+    expect(decide(frame({ look: true, battle: 'aim' })).mode).toBe('battle')
   })
 })

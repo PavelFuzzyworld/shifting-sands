@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -1003,6 +1003,54 @@ if (names.includes('train-ride')) { // Q597: riding a train: Ride along held in 
     await page.close()
   }
   console.log('train-ride', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('train-look')) { // Q630: look around while riding a train (src/sim/lookAround.ts): the riding prompt's Circle / Backspace hold ring half full, the BOAT view (looking back along the track), the TUG view (ahead down the track), the pause menu and back in the same view; desktop keys, a PlayStation pad and touch 800x330 (VIEW button, < >): screenshots/train-look-*.png (not in the default list)
+  const errors = []
+  const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=${scene}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  const lk = (page) => page.evaluate(() => { const l = window.__spike.lookState(); const r = (v) => v === undefined ? v : +v.toFixed(2); return { on: l.on, view: l.view, yaw: r(l.yaw), cutT: r(l.cutT), bars: r(l.bars), eye: l.eye && { x: r(l.eye.x), y: r(l.eye.y), z: r(l.eye.z) }, ground: r(l.ground) } })
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, '&vessel=sailboat'], ['pad', { width: 1280, height: 720 }, '&vessel=sailboat&pad=playstation'], ['touch', { width: 800, height: 330 }, '&vessel=sailboat&touch'], ['ship', { width: 1280, height: 720 }, '&vessel=ship'], ['shipSmall', { width: 1280, height: 720 }, '&vessel=shipSmall'], ['shipLarge', { width: 1280, height: 720 }, '&vessel=shipLarge']]) { // (the sailboat is what every game sails; the sand ships are tier tests)
+    const page = await open('train-ride', viewport, query)
+    await page.evaluate(() => window.__spike.advance(2))
+    await page.waitForTimeout(2500)
+    if (label === 'desktop' || label === 'pad') { // the hold: Backspace down a moment = the ring part full
+      await page.keyboard.down('Backspace'); await page.evaluate(() => window.__spike.lookHoldSet(-0.1)) // (a headless page runs ~17 fps: a negative start keeps the ring about half full when the picture is taken)
+      await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-hold.png`) })
+      console.log('look hold ring', label, JSON.stringify(await page.evaluate(() => window.__spike.lookState().hold)))
+      await page.waitForFunction(() => window.__spike.lookState().on, null, { timeout: 20000, polling: 50 }) // (the real hold goes in)
+      await page.keyboard.up('Backspace')
+      console.log('look hold in', label, JSON.stringify(await lk(page)))
+      await page.evaluate(() => window.__spike.lookOff())
+    }
+    console.log('look now boat', label, await page.evaluate(() => window.__spike.lookNow(0)))
+    await page.waitForTimeout(1600)
+    await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-boat.png`) })
+    console.log('look boat', label, JSON.stringify(await lk(page)))
+    if (label.startsWith('ship')) { await page.close(); continue } // (the sand ships: the boat view only)
+    await page.waitForTimeout(3000)
+    await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-boat-hint.png`) }) // (after the name's seconds: the hint line)
+    await page.evaluate(() => window.__spike.lookNow(1))
+    await page.waitForTimeout(1600)
+    await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-tug.png`) })
+    console.log('look tug', label, JSON.stringify(await lk(page)))
+    if (label === 'desktop') { // the pause menu keeps the view: it comes back in the same view when it closes (the Circle / Backspace that resumed must be let go first)
+      await page.keyboard.press('KeyP'); await page.waitForTimeout(700)
+      await page.screenshot({ path: shotPath('screenshots/train-look-desktop-paused.png') })
+      await page.keyboard.press('KeyP'); await page.waitForTimeout(1200)
+      await page.screenshot({ path: shotPath('screenshots/train-look-desktop-resumed.png') })
+      console.log('look resumed', JSON.stringify(await lk(page)))
+      await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(800) // the D-pad / arrow steps to the previous view (the boat)
+      console.log('look arrow left', JSON.stringify(await lk(page)))
+    }
+    await page.close()
+  }
+  console.log('train-look', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('train-dock')) { // locking onto a train (Q312): the prompt (and the match reason), the hold ring, the approach (two frames), the train menu (desktop, the freight, touch 800x330), the frozen world, the touch prompt and the undocking: screenshots/train-dock-*.png (not in the default list)
   const errors = []

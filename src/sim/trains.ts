@@ -843,16 +843,20 @@ export function census(st: TrainsState): { waiting: number; runner: number; trai
 /** A car's pose on the ground: the middle's place, the ground height there (a little sunk in), and the model's turn (rad, the engine's Euler angles: rotX tips the bow down) from the ground between its two ends: it pitches with the slope along it and follows the trail's direction there. */
 export interface CarPose { x: number; y: number; z: number; rotX: number; rotY: number; model: string; flip: boolean; train: number; car: number; fx: number; fz: number; len: number; hw: number }
 
+/** The pose of car `ci` of train `ti` (`t`), see `carPoses`. Q630: the look-around's tug eye reads it too. */
+export function carPoseOf(t: Train, ti: number, ci: number, seed: number): CarPose {
+  const c = trainCars(t)[ci]!
+  const h = c.len * 0.4, a = bodyPoint(t, c.off - h), b = bodyPoint(t, c.off + h), m = bodyPoint(t, c.off)
+  const ha = heightAt(seed, a.x, a.z), hb = heightAt(seed, b.x, b.z), hm = heightAt(seed, m.x, m.z)
+  const dx = a.x - b.x, dz = a.z - b.z, run = Math.hypot(dx, dz) || 1, sg = c.flip ? -1 : 1
+  return { x: m.x, y: Math.max(hm, (ha + hb) / 2) - 0.6 - t.sink * 9, z: m.z, rotX: -Math.atan2((ha - hb) * sg, run), rotY: Math.atan2(dx * sg, dz * sg), model: c.model, flip: c.flip, train: ti, car: ci, fx: dx / run, fz: dz / run, len: c.len, hw: c.hw }
+}
+
 /** The poses of every car of every train (every car rides the terrain: y from `heightAt`; each follows the head's trail). */
 export function carPoses(st: TrainsState, seed: number): CarPose[] {
   const out: CarPose[] = []
   st.trains.forEach((t, ti) => {
-    trainCars(t).forEach((c, ci) => {
-      const h = c.len * 0.4, a = bodyPoint(t, c.off - h), b = bodyPoint(t, c.off + h), m = bodyPoint(t, c.off)
-      const ha = heightAt(seed, a.x, a.z), hb = heightAt(seed, b.x, b.z), hm = heightAt(seed, m.x, m.z)
-      const dx = a.x - b.x, dz = a.z - b.z, run = Math.hypot(dx, dz) || 1, sg = c.flip ? -1 : 1
-      out.push({ x: m.x, y: Math.max(hm, (ha + hb) / 2) - 0.6 - t.sink * 9, z: m.z, rotX: -Math.atan2((ha - hb) * sg, run), rotY: Math.atan2(dx * sg, dz * sg), model: c.model, flip: c.flip, train: ti, car: ci, fx: dx / run, fz: dz / run, len: c.len, hw: c.hw })
-    })
+    trainCars(t).forEach((_c, ci) => out.push(carPoseOf(t, ti, ci, seed)))
   })
   return out
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -192,5 +192,18 @@ describe('button names in the controls panel (Pavel, 2026-11-16: name the button
     expect(['south', 'east', 'west', 'north'].map((s) => padButtonName(s as 'south', 'playstation'))).toEqual(['Cross', 'Circle', 'Square', 'Triangle'])
     expect(['south', 'east', 'west', 'north'].map((s) => padButtonName(s as 'south', 'xbox'))).toEqual(['A', 'B', 'X', 'Y'])
     expect(['south', 'east', 'west', 'north'].map((s) => padButtonName(s as 'south', 'nintendo'))).toEqual(['B', 'A', 'Y', 'X'])
+  })
+})
+
+describe('Q630: look-around rows', () => {
+  it('the look list keeps every pad slot once and names the way back, the views, the turn and the menus; the keys list says the same', () => {
+    expect(PAD_LOOK_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
+    const row = (slot: string) => PAD_LOOK_CONTROLS.find((c) => c.slot === slot)!
+    expect(row('east').label).toMatch(/hold.*back/i); expect(row('dpad').label).toMatch(/view/i); expect(row('rstick').label).toMatch(/turn/i)
+    expect(row('options').label).toMatch(/resumes/i); expect(row('south').label).toMatch(/not used/i); expect(row('south').label).toMatch(/leave the train/i)
+    expect(PAD_CONTROLS.find((c) => c.slot === 'east')!.label).toMatch(/look around/i) // (the regular list says how to go in)
+    expect(KEY_CONTROLS.some((c) => /look around/i.test(c.label) && c.works && c.glyphs.includes('key_backspace'))).toBe(true)
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'look')).toMatchObject({ works: true })
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'look')!.gesture).toMatch(/VIEW/)
   })
 })

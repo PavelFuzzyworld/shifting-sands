@@ -554,9 +554,9 @@ it('inside() includes the edges', () => expect(inside({ x: 0, y: 0, w: 10, h: 10
 describe('stage 2: callouts, tilt, vibration, menu rows', () => {
   it('every callout target has a label and every label is on screen (800x330 and 844x390)', () => {
     for (const [w, h] of [[800, 330], [844, 390]] as [number, number][]) {
-      const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l)
-      for (const t of new Set([...TOUCH_CONTROLS, ...TOUCH_GESTURES].flatMap((c) => ('target' in c && c.target ? [c.target] : [])))) expect(cs.some((c) => c.target === t), `${t} @${w}`).toBe(true)
-      for (const c of cs) { expect(c.text).not.toBe(''); expect(c.x).toBeGreaterThan(0); expect(c.x).toBeLessThan(w); expect(c.y).toBeGreaterThan(0); expect(c.y).toBeLessThan(h) }
+      const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l), cv = touchCallouts(l, true, undefined, false, true) // (riding a train: VIEW's callout takes AIM's place)
+      for (const t of new Set([...TOUCH_CONTROLS, ...TOUCH_GESTURES].flatMap((c) => ('target' in c && c.target ? [c.target] : [])))) expect([...cs, ...cv].some((c) => c.target === t), `${t} @${w}`).toBe(true)
+      for (const c of [...cs, ...cv]) { expect(c.text).not.toBe(''); expect(c.x).toBeGreaterThan(0); expect(c.x).toBeLessThan(w); expect(c.y).toBeGreaterThan(0); expect(c.y).toBeLessThan(h) }
     }
   })
   it('the Aim label shows only while the AIM button does (2026-11-21)', () => {
@@ -868,5 +868,44 @@ describe('the touch AIM button (Q497)', () => {
       if (!(dev && w === 568)) for (const t of ['steer', 'look', 'pinch']) if (g(t).y !== before.find((c) => c.target === t)!.y) for (const o of cs) if (o !== g(t)) expect(overlap(boxOf(g(t)), boxOf(o)), `${w}x${h} dev ${dev} ${t} / ${o.target}`).toBe(false) // (lifted onto the lever's labels: the review found it; a dev build at 568x320 has no room left, accepted)
       expect(touchCallouts(l)).toEqual(touchCallouts(l, true, { x: -100, y: -100, w: 1, h: 1 })) // (nothing in the way: nothing moves)
     }
+  })
+})
+
+describe('Q630: look-around buttons', () => {
+  for (const [w, h] of [[800, 330], [667, 375], [844, 390]] as const) for (const ins of INSETS) {
+    it(`VIEW, < and > are at least 44 px, on screen, clear of each other and of the top row, lever and minimap (${w}x${h}, insets ${ins.left})`, () => {
+      const l = touchLayout(w, h, ins, 1), box = { x: 0, y: 0, w, h }
+      expect(l.view).toEqual(l.aim); expect(l.viewNext).toEqual(l.interact) // (VIEW sits where AIM does, > where ABOARD / LEAVE does)
+      for (const [n, r] of [['view', l.view], ['viewPrev', l.viewPrev], ['viewNext', l.viewNext]] as [string, Rect][]) {
+        expect(Math.min(r.w, r.h), n).toBeGreaterThanOrEqual(TOUCH.minTarget); expect(within(r, l.safe), n).toBe(true)
+        for (const o of [l.lever, l.minimap, ...Object.values(l.buttons)]) expect(overlap(r, o), n).toBe(false)
+        expect(within(r, box)).toBe(true)
+      }
+      expect(overlap(l.view, l.viewPrev)).toBe(false); expect(overlap(l.view, l.viewNext)).toBe(false); expect(overlap(l.viewPrev, l.viewNext)).toBe(false)
+      expect(l.viewPrev.x + l.viewPrev.w).toBeLessThan(l.view.x)
+    })
+  }
+  it('VIEW takes taps only while viewOn (riding); a tap is Ctl lookToggle, and AIM gives way to it', () => {
+    const l = touchLayout(800, 330, NONE, 1), v = l.view, s = newTouch()
+    pointerDown(s, 1, v.x + 3, v.y + 3, l); expect(s.fingers.get(1)!.role).not.toBe('button'); pointerUp(s, 1, v.x + 3, v.y + 3, l); consumeTouch(s)
+    s.viewOn = true; s.aimOn = true
+    pointerDown(s, 2, v.x + 3, v.y + 3, l); expect(s.fingers.get(2)!.role).toBe('button'); pointerUp(s, 2, v.x + 3, v.y + 3, l)
+    expect(consumeTouch(s).pressed).toEqual(['lookToggle']) // (the AIM button is not drawn nor hit while VIEW is there)
+    pointerDown(s, 3, l.viewPrev.x + 3, l.viewPrev.y + 3, l); expect(s.fingers.get(3)!.role).not.toBe('button') // (the arrows exist in look mode only)
+  })
+  it('in look mode: VIEW (Back), < and > and Pause / Map / Quests are buttons, LEAVE and the lever are not, a free finger drags the view (lookDx / lookDy), a pinch is not a camera drag', () => {
+    const l = touchLayout(800, 330, NONE, 1), s = newTouch()
+    s.interactOn = true; s.viewOn = true
+    setTouchMode(s, 'look')
+    const tap = (id: number, r: Rect, ctl: string): void => { pointerDown(s, id, r.x + 3, r.y + 3, l); expect(s.fingers.get(id)!.role, ctl).toBe('button'); pointerUp(s, id, r.x + 3, r.y + 3, l); expect(consumeTouch(s).pressed, ctl).toEqual([ctl]) }
+    tap(1, l.view, 'lookToggle'); tap(2, l.viewPrev, 'lookPrev'); tap(3, l.viewNext, 'lookNext'); tap(4, l.buttons.pause, 'pause'); tap(5, l.buttons.map, 'map'); tap(6, l.buttons.quests, 'quests')
+    pointerDown(s, 7, l.lever.x + 5, l.lever.y + 5, l); expect(s.fingers.get(7)!.role).toBe('look') // (steering and the lever are off while looking around: a finger there is a drag)
+    pointerMove(s, 7, l.lever.x + 25, l.lever.y + 35, l); pointerUp(s, 7, l.lever.x + 25, l.lever.y + 35, l)
+    const o = consumeTouch(s); expect(o.lookDx).toBeCloseTo(20, 9); expect(o.lookDy).toBeCloseTo(30, 9); expect(o.steer).toBe(0); expect(o.throttle).toBe(0)
+    pointerDown(s, 8, 300, 150, l); pointerDown(s, 9, 340, 150, l); pointerMove(s, 9, 380, 150, l) // (a pinch changes `zoom`: main.ts ignores it in look mode)
+    expect(consumeTouch(s).zoom).toBeGreaterThan(1)
+  })
+  it('the touch controls table has a row for the look action', () => {
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'look')!.gesture).toMatch(/VIEW/)
   })
 })

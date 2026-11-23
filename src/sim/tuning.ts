@@ -701,6 +701,28 @@ export const TUNING = {
     occlusionMinHeight: 6,
     minHeightAboveShip: 3,
   },
+  /** Q630 (Pavel 2026-11-22: "hold Circle for a short time to enable cinematic mode, where train cameras allow us to take in the views from a first person POV"; src/sim/lookAround.ts, docs/look-around-plan.md): look around while riding a train. `hold` = seconds Circle / Backspace is held to go in / back; `bars` = the letterbox's share of the height (the scenes' is dock.bars); `nameSeconds` = how long the view's name stays up after a cut. `fov` = vertical field of view (deg) per view, `turn` = rad/s at full stick, `eyeSmooth` = time constant (s) of the low-pass on the eye's height (the ground under a car bumps), `yawMax` = how far the view turns each way (the BOAT view turns all the way round and wraps), `yawStart` = the view's first yaw offset from the eye's heading (Pavel: the boat view opens looking BACKWARDS), `pitchMin` / `pitchMax` = how far down / up (rad), `relax` = s (a view with a fixed aim springs back when the stick is idle: trackside, slice 2). `eye` = the BOAT view's eye per vessel: `bow` m ahead of the boat's middle along its heading (negative = aft: the view opens looking BACK, so the eye stands at the stern, clear of the cabin / aft castle; tuned by screenshot, screenshots/*train-look-*-boat.png), `up` m above the boat's pivot (just above the stern deck); `tugEye` = the TUG view's eye: `u` = share of the tug's length ahead of its middle, `up` m above its pivot (on the foredeck, in front of the wheelhouse). */
+  lookAround: {
+    hold: 0.5,
+    bars: 0.06,
+    nameSeconds: 2.5,
+    fov: { boat: 65, tug: 65, trackside: 42 },
+    turn: 1.8,
+    eyeSmooth: 0.2,
+    yawMax: { boat: Math.PI, tug: 2.0, trackside: 0.8 },
+    yawStart: { boat: Math.PI, tug: 0, trackside: 0 },
+    pitchMin: -0.5,
+    pitchMax: 0.6,
+    relax: 1.0,
+    eye: {
+      dinghy: { bow: -1.0, up: 1.6 },
+      sailboat: { bow: -3.55, up: 2.0 },
+      shipSmall: { bow: -5.0, up: 4.0 },
+      ship: { bow: -6.0, up: 4.2 },
+      shipLarge: { bow: -8.0, up: 5.0 },
+    },
+    tugEye: { u: 0.3, up: 3.8 },
+  },
   render: {
     /** Sun shadows cover a square of this many metres around the camera (Pavel, 2026-11-10: shadows popped in and out at 70 m; fog is fully opaque at 420 m). */
     shadowRange: 300, // 400 m cured the pop-in at ~240 m but made the bias trade-off worse (detached shadows / dawn stripes); 300 is the compromise Pavel judged much improved (2026-11-12)

@@ -19,9 +19,10 @@ import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarge
 import { adjustAt, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginCouple, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
-import { trainName, trainText } from './content/trains.ts'
+import { lookViewName, trainName, trainText } from './content/trains.ts'
+import { LOOK_VIEWS, boatEye, holdShare as lookHoldShare, lookTarget, newLookHold, newLookState, resetLook, smoothEyeY, stepLookHold, stepView, tugEye, turnLook, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
 import { drawTrainMenu } from './ui/trainMenu.ts'
-import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawSkipHint } from './ui/cinematic.ts'
+import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawLookHint, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
 import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
@@ -152,7 +153,7 @@ import { fishPoses, newSchoolState, spawnSchool, stepSchool, type SchoolState } 
 import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/animals.ts'
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
 import { makeTrainCtx, type TrainCtx } from './sim/trainWorld.ts'
-import { CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
+import { CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
@@ -459,6 +460,31 @@ const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !
 const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
 const anyMenu = (): boolean => dock.phase === 'docked' || trainDock.phase === 'locked'
+/** Q630 (Pavel 2026-11-22: "look around" while riding a train; src/sim/lookAround.ts, docs/look-around-plan.md): the look-around camera. `lookS` = what it is doing (on, the view, the turn); `lookH` = the Circle / Backspace hold; `lookBars` = its thin letterbox (0..1; NOT in `barsNow`:
+ *  the scenes' captions and the Skip hint read that); `lookPose` = the eye and the point it looks at this tick (undefined = the orbit camera: the cam.placeCamera wrapper puts the camera there). The orbit state (cam.yaw / pitch / distance) is never touched. */
+let lookS = newLookState()
+let lookH = newLookHold()
+let lookBars = 0
+let lookRel = 0 // the orbit camera's yaw relative to the boat's heading when look-around began
+let lookPose: { eye: EyePose; at: { x: number; y: number; z: number } } | undefined
+/** Can look-around be on now? The boat rides a train and nothing else owns the screen (a fight, a scene, a village, a conversation, the sleep fade). The pause menu, the map and the Logbook are NOT here: look-around stays on behind them and resumes in the same view when they close (Pavel, answer 4). */
+const lookAllowed = (): boolean => trainRiding(trainDock) && !fight && !outScene && !anyCine() && !anyMenu() && !talk && !blackout && !tour && !sight && !titleUp
+/** Is the look-around picture up (on, and no menu over it)? */
+const lookShown = (): boolean => lookS.on && !pause.paused && !pause.map && !questsOpen
+function startLook(): void {
+  if (lookS.on) return
+  lookRel = cam.yaw - sim.heading // (the orbit camera's angle to the boat, kept while looking around: the boat turns with the train, the orbit comes back at the same angle TO THE BOAT)
+  lookS.on = true; lookS.cutT = 0; lookS.eyeY = undefined; resetLook(lookS) // (the view is kept from the last use this session; its turn starts at the view's first yaw)
+  uiPlay('select')
+}
+function endLook(): void { // back to the riding orbit camera, exactly as it was (the orbit state was never touched)
+  const was = lookS.on || !!lookPose
+  if (was && cam) cam.yaw = sim.heading + lookRel
+  lookS.on = false; lookS.eyeY = undefined; lookPose = undefined; fovNow = undefined
+  if (was && cam) cutCamera({ yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance })
+}
+/** A new world, a reset, a scene: look-around starts over (off, bars gone, the hold needs a release). */
+function resetLookNow(): void { lookS = newLookState(); lookH = newLookHold(); lookBars = 0; lookPose = undefined; fovNow = undefined }
 const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, vig?.bars ?? 0, introBars, fight?.show?.s.bars ?? 0)
 let interactNow: InteractOffer
 /** Q469 / Q470: the conversation on screen (the docking welcome; the village menu waits behind it), and a docking that must not open the welcome (the ship stayed at its dock while a new one was built). */
@@ -1733,8 +1759,8 @@ function onTrainEvent(e: TrainDockEvent): void {
     case 'row': if (e.row === 'repair') repairHull(); else if (e.row === 'ride') rideNow(); break // Q376 slice 2: the train menu's Repair row works on the ship's hull; Q597: Ride along couples the boat to the end of the train
     case 'coupleStart': dockLife = 0; releaseAll(touch); if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }); camCut = true } break // (a long coupling shows only its end: a declared relocation under a camera cut)
     case 'coupled': rumblePulse(0.35, 0.5, 140); if (camCut) { camCut = false; ownCut = true } restoreCamera(); break // (Q597: riding: the player's own camera again, the world runs)
-    case 'uncoupleStart': dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); break
-    case 'rideEnded': sim.vx = 0; sim.vz = 0; restoreCamera(); notify(trainText(e.why === 'sink' ? 'rideEnded' : 'aborted'), 3); break // (the train sank or jumped: the boat is left where it is, at rest)
+    case 'uncoupleStart': endLook(); dockCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; dockLife = 0; releaseAll(touch); break
+    case 'rideEnded': sim.vx = 0; sim.vz = 0; endLook(); restoreCamera(); notify(trainText(e.why === 'sink' ? 'rideEnded' : 'aborted'), 3); break // (the train sank or jumped: the boat is left where it is, at rest)
     case 'undockStart': dockLife = 0; break
     case 'skipped': jumpWatch.respawn('player'); camCut = true; break // a declared relocation (Q436: under a camera cut)
     case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (camCut) { camCut = false; ownCut = true } restoreCamera(); break
@@ -2623,6 +2649,7 @@ const titleRowsNow = (): TitleRowId[] => titleRows({ returning: returningPlayer 
  *  Free sailing: saves the world, then the main menu comes up over it (Resume carries on, New game starts over). A test scene or Utopia (which save nothing
  *  and are not the player's world) reload the plain game with the menu forced (`?title`). */
 function exitToTitle(): void {
+  endLook() // (Q630: look-around ends with the run on screen: the title's own orbit camera must not stay frozen in first person)
   if (SCENE || UTOPIA) { const u = new URL(location.href), keep = new URLSearchParams(); for (const k of ['touch', 'pad']) { const v = u.searchParams.get(k); if (v !== null) keep.set(k, v) } keep.set('title', ''); u.search = `?${keep.toString()}`; saveUi(undefined); location.assign(u.toString()); return } // (the open-screen record must not reopen this pause menu over the real world; ?touch / ?pad previews stay)
   saveMap()
   stopRumble()
@@ -3368,6 +3395,7 @@ function loadScene(next: Scene | undefined): void {
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
   if (dockBuild || vig || tour || sight) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536)
+  resetLookNow() // (Q630)
   tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
   vig = undefined; vigCam = undefined
@@ -3495,6 +3523,13 @@ async function gameInit(): Promise<void> {
   // off. The ground is handled here instead: the camera is lifted above it, and the lift is released slowly so it never snaps back.
   cam.collideWalls = false
   cam.placeCamera = () => {
+    if (lookPose && !titleUp) { // Q630: look-around: the eye and the point it looks at (the orbit camera's state is untouched)
+      const e = lookPose.eye, a = lookPose.at, p = vec3(e.x, e.y, e.z)
+      render3D.camera.pos = p
+      render3D.camera.lookAt(vec3(a.x, a.y, a.z))
+      cam.pos3D = p.copy()
+      return
+    }
     place()
     const p = render3D.camera.pos
     // Giant rocks between the ship and the camera: pull the camera in to just before them (fast), release slowly; the lift below then keeps it above the ground.
@@ -3710,6 +3745,14 @@ async function gameInit(): Promise<void> {
     /** Q597: chooses the train menu's Ride along (the coupling starts), and starts leaving the ride at once (as a full Interact hold would). */
     trainRideNow: (): boolean => rideNow(),
     trainLeaveNow: (): boolean => { if (!trainsState) return false; const e = beginUncouple(trainDock, trainsState, trainClearAt); if (e) onTrainEvent(e); return !!e },
+    /** Q630: look around while riding: goes in on view `view` (an index of LOOK_VIEWS; 0 = the boat, 1 = the tug), false when it cannot (not riding, a scene up). `lookOff` goes back; `lookState` = what it is doing and where the eye is. */
+    lookNow: (view = 0): boolean => { if (!lookAllowed()) return false; startLook(); lookS.view = LOOK_VIEWS[Math.max(0, Math.min(LOOK_VIEWS.length - 1, view))]!; resetLook(lookS); lookS.cutT = 0; lookS.eyeY = undefined; return true },
+    lookOff: (): void => endLook(),
+    /** Q630, for screenshots: sets the Circle / Backspace hold's seconds (a negative start delays the ring while a slow headless page takes its picture). */
+    lookHoldSet: (t: number): void => { lookH.t = t },
+    /** Q630, for tuning by screenshot: sets the BOAT view's eye row of `vessel` ({ bow, up }) or, with no vessel, the TUG view's eye ({ u, up }). */
+    lookTune: (v: { bow?: number; u?: number; up: number }, vessel?: PlayerVessel): void => { if (vessel) Object.assign(TUNING.lookAround.eye[vessel], v); else Object.assign(TUNING.lookAround.tugEye, v) },
+    lookState: () => ({ on: lookS.on, view: lookS.view, yaw: lookS.yaw, pitch: lookS.pitch, cutT: lookS.cutT, bars: lookBars, hold: lookH.t, eye: lookPose?.eye, at: lookPose?.at, ground: lookPose ? heightAt(SEED, lookPose.eye.x, lookPose.eye.z) : undefined }),
     trainUndockNow: (): boolean => { if (trainDock.phase !== 'locked' || !trainsState) return false; onTrainEvent(beginUndock(trainDock, trainsState)); freeze.menu = false; return true },
     /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
     resetEverything: () => resetEverything(),
@@ -4097,9 +4140,10 @@ function readControls(): Frame {
   touch.skipOn = !talk || canShowAll(talk) // Q488: the conversation's SKIP button only while show all is offered
   touch.interactOn = ((interactNow?.state === 'ok' || lineNow) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : touchLabel(interactNow?.kind)
-  touch.aimOn = !!aimNow && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused // Q497: the AIM button only while Square would work
+  touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
+  touch.aimOn = !!aimNow && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
-  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : questsOpen ? 'quests' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
+  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
   for (const c of touchOut.held) held.add(c) // the DOCK button held down (Q302)
@@ -4108,7 +4152,7 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), held, pressed, throttle: m.throttle, brake: m.brake }
+  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let claudeMode = 'play' // Q609: the last tick's control mode (for a "send to Claude" drop's state)
 /** Q614 (local runs): the pause menu's and the Logbook's tab when L1 was last pressed. L1 + Share sends a picture, but that L1 press already moved to the previous tab
@@ -4266,7 +4310,7 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
-  if (pause.paused || questsOpen || titleUp) { listsOff(); if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
@@ -4446,20 +4490,46 @@ function gameUpdateBody(): void {
     if (isShipTier(playerVessel)) shipSet[playerVessel]?.marks.set(shown ?? damageLook({ hull: playerHull, hullMax: hullMax(playerVessel), sailHp: [] }, false))
     rig.update(w.dx * fx + w.dz * fz, w.dx * -fz + w.dz * fx, 1 / 60, simTime, shown?.sails.map((x) => x === 'lost'))
   }
+  { // Q630 (Pavel 2026-11-22: "hold Circle for a short time to enable cinematic mode"): look around while riding a train: Circle / Backspace HELD 0.5 s (the touch VIEW button) goes in and back out
+    if (lookS.on && !lookAllowed()) endLook() // (uncoupling, a train that sank, a fight, a scene, a new world; the pause menu, the map and the Logbook never end it: the update returns before this while they are up)
+    if (!trainRiding(trainDock)) lookH = newLookHold()
+    else if (act.mode === 'play' || act.mode === 'look') {
+      const fire = stepLookHold(lookH, act.look.hold, 1 / 60) || act.look.toggle
+      if (fire) { if (lookS.on) endLook(); else if (lookAllowed()) startLook() }
+    } else { lookH.armed = false; lookH.t = 0 } // (debug mode and the like: Circle means something else there; a Circle still down when it ends must be let go first)
+  }
   const kin = (shipKin() && !trainRiding(trainDock)) || !!fight?.aim || !!fight?.show || !!tour || !!sight // (Q597: riding a train, the camera is the player's: orbit, zoom, mouse look)
-  cam.autoSwing = !kin && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
+  cam.autoSwing = !kin && !lookS.on && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
   if (act.resetCamera && !kin) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R3 / R: back behind the ship (R1 until Q346)
-  const look = kin || dock.phase === 'waiting' ? { x: 0, y: 0 } : gamepadStick(1)
+  const look = kin || lookS.on || dock.phase === 'waiting' ? { x: 0, y: 0 } : gamepadStick(1) // (Q630: look-around turns its own view)
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
   if (Math.hypot(look.x, look.y) > TUNING.camera.lookDeadzone) cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
   // A finger dragged over a free area acts like the right stick (the same directions, so invert look applies); CSS px x radians per px.
-  if (!kin && (touchOut.lookDx !== 0 || touchOut.lookDy !== 0)) cam.turn(-touchOut.lookDx * TUNING.touch.look, (TUNING.camera.invertY ? 1 : -1) * -touchOut.lookDy * TUNING.touch.look)
+  if (!kin && !lookS.on && (touchOut.lookDx !== 0 || touchOut.lookDy !== 0)) cam.turn(-touchOut.lookDx * TUNING.touch.look, (TUNING.camera.invertY ? 1 : -1) * -touchOut.lookDy * TUNING.touch.look)
   // Left-button mouse drag orbits like the stick (turn() restarts the swing-back timer, so it swings back after the usual delay once released). Not in touch mode (?touch: the mouse is a finger).
   if (!mouseIsDown(0)) mouseSwallow = false
-  if (!kin && !touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, TUNING.camera.invertY); cam.turn(t.yaw, t.pitch) }
-  const fovTarget = fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
-  fovNow = fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
+  if (!kin && !lookS.on && !touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, TUNING.camera.invertY); cam.turn(t.yaw, t.pitch) }
+  lookBars = stepBars(lookBars, lookShown(), 1 / 60)
+  if (lookS.on) { // Q630: the look-around camera: the view's eye (on the deck / on the tug) and the point it looks at; the stick, a drag or the mouse turns it (the same directions as the orbit camera's, so inverted vertical look applies)
+    const K = TUNING.lookAround, dt = 1 / 60
+    if (act.look.step !== 0) stepView(lookS, act.look.step)
+    if (act.look.reset) resetLook(lookS)
+    let tx = 0, ty = 0 // right / up positive, rad
+    const st = gamepadStick(1)
+    if (Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone) { tx += st.x * K.turn * dt; ty += st.y * K.turn * dt }
+    if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx += touchOut.lookDx * TUNING.touch.look; ty -= touchOut.lookDy * TUNING.touch.look }
+    if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw; ty += t.pitch }
+    if (tx !== 0 || ty !== 0) turnLook(lookS, tx, ty, lookS.view, TUNING.camera.invertY)
+    lookS.cutT += dt
+    cam.yaw = sim.heading + lookRel // (the orbit follows the boat's heading, so the run save keeps its angle to the boat and leaving brings it back at that angle)
+    const tug = lookS.view === 'tug' ? trainsState?.trains[trainDock.train] : undefined
+    const e = tug ? tugEye(carPoseOf(tug, trainDock.train, 0, SEED), carFrame(tug, 0)) : boatEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel)
+    const eye = { ...e, y: smoothEyeY(lookS, e.y, dt) }
+    lookPose = { eye, at: lookTarget(eye, lookS.yaw, lookS.pitch) }
+  } else lookPose = undefined
+  const fovTarget = lookS.on ? TUNING.lookAround.fov[lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
+  fovNow = lookS.on || fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
   render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
   const dpadZoom = act.mode !== 'debug' // in debug mode the D-pad up / down are the burn and dust cycles, not zoom
@@ -4469,7 +4539,7 @@ function gameUpdateBody(): void {
   if (fight?.aim || fight?.show) { /* Q497: the panel cut the camera (updateAimCamera, every tick of stepAim); Q585: an action's show cuts it every tick (stepFightShow) */ }
   else if (vig || dockBuild) { /* Q347: a scene frames the camera itself (no zoom either) */ } else if (kin) updateDockCamera()
   else if (dock.phase === 'waiting') updateQueueCamera() // Q365
-  else cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor))
+  else if (!lookS.on) cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor)) // (Q630: no zoom while looking around)
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
   haptics.scale = hapticsScale() // no rumble while the window is not in front
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
@@ -4671,6 +4741,7 @@ function toastSlot(W: number, H: number, toast: string): MessageSlot {
   if (pause.map) return messageSlot(L, 'map', toast)
   if (talkUp()) return messageSlot(L, 'map', toast) // (Q469: a conversation fills the bottom: toasts go to the top, like on the map)
   if (anyCine() || fight?.show) return messageSlot(L, 'cine', toast, barHeight(H, barsNow())) // (Q585: an action's show has the letterbox too)
+  if (lookShown()) return messageSlot(L, 'cine', toast, barHeight(H, lookBars, TUNING.lookAround.bars)) // (Q630: look-around's thin bars)
   if (fight?.on && !fight.aim && !pause.paused && !questsOpen) return messageSlot(L, 'fight', toast) // Q497: the fight's HUD block stands at the bottom: a toast goes to the top, like on the map; Q525: on touch the 'map' spot lies over the top-right buttons, so it goes into the free band between the minimap and the first button (fightBand)
   if (fight?.aim && !pause.paused) { const st = fight.aim.layout.stage, k = battleScale(); return { cx: st.x + st.w / 2, cy: H - 22 * k, maxW: st.w - 16 * k, text: toast, size: (touchWidgets() ? 20 : 28) * k, lines: 1 } } // Q497: the targeting panel covers the left: a toast goes along the bottom of the free stage, never over the parchment
   if (pause.paused) {
@@ -4699,6 +4770,12 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
     drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
     if (trainDock.hold > 0) drawHoldRing(g.gx, y, 32 * k, trainDock.hold / TUNING.dock.holdSeconds)
     drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
+    { // Q630: the second line: Circle / Backspace held goes into look-around (its ring fills while held)
+      const lt = trainText('holdLook'), lg = group(lt), ly = y + 40 * k
+      drawGlyph(family ? padGlyphId(family, 'east') : 'key_backspace', lg.gx, ly, 34 * k, 1)
+      if (lookHoldShare(lookH) > 0) drawHoldRing(lg.gx, ly, 24 * k, lookHoldShare(lookH))
+      drawTextScreen(lt, vec2(lg.tx, ly + 2 * k), Math.min(lg.size, 22 * k), WHITE, 3, BLACK, 'left')
+    }
     return
   }
   if (!io) { if (boardFull && !boarding) say(vesselText(boardWhy === 'lumber' ? 'noRoomLumber' : 'noRoomFull')); return } // (Q607 / Q608: a traveller in reach and no room aboard: nothing is offered, so say why)
@@ -4824,8 +4901,8 @@ function gameRenderPostBody(): void {
       legend: { page: legendNow(), part: legendPart, wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan, scale: touchWidgets() && touchDom ? touchDom.layout().scale : 1 },
     })
   }
-  const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene || !!fight?.show) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
-  if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
+  const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene || !!fight?.show || lookShown()) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
+  if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), lookS.on ? 'look' : undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   if (pause.paused && !pause.map && !touchWidgets() && menu.tab === CONTROLS_TAB) { // Q606: the Controls tab's diagram inside the panel, under its rows (it used to lie behind the panel at the bottom of the screen)
     const items = pauseItems(false), l = menuLay(false)
@@ -4846,7 +4923,7 @@ function gameRenderPostBody(): void {
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) { const tv = menuView(trainList, trainSpec(trainRowsNow())); drawTrainMenu({ info, rows: tv.rows, focus: tv.focus, progress: holdShare(trainList, TUNING.holdList.hold), hideCard: msgs.list.length > 0, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) } }
@@ -4864,7 +4941,7 @@ function gameRenderPostBody(): void {
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
   if (!cine) touchUi()
-  if (((interactNow || boardFull) && !shipKin()) || trainRiding(trainDock)) { if (!fight && !pause.paused && !pause.map && !questsOpen && !tour && !sight) drawBoardHint(family) } // (Q597: riding, the hold-to-leave prompt)
+  if (((interactNow || boardFull) && !shipKin()) || trainRiding(trainDock)) { if (!fight && !pause.paused && !pause.map && !questsOpen && !tour && !sight && !lookShown()) drawBoardHint(family) } // (Q597: riding, the hold-to-leave prompt)
   if (waypoint && !fight?.aim && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)
   if (SCENE && !cine && !docked && !fight && !SHOT) { // Q328: desktop right of the minimap (debug: top left); touch in the left column under the waypoint line
     const sl = hudNow(), sr = sl.scene, st = `scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`
@@ -4889,6 +4966,10 @@ function gameRenderPostBody(): void {
       }
     }
     if (!touchWidgets() && (anyCine() || fight?.show)) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase; Q620 review: not while the bars only fade out after a scene)
+  }
+  if (barsNow() <= 0.001 && lookBars > 0.001 && !pause.map && !pause.paused && !questsOpen) { // Q630: look-around's thin letterbox (not part of barsNow: the scenes' captions and Skip hint read that); its hint in the bottom bar
+    drawLetterbox(W, H, lookBars, TUNING.lookAround.bars)
+    if (lookS.on && !touchWidgets()) drawLookHint(family, W, H, lookBars, TUNING.lookAround.bars, lookViewName(lookS.view), lookS.cutT, lookHoldShare(lookH), trainText('lookView'), trainText('lookBack'))
   }
   if (cine) touchUi() // (Pause and SKIP over the top bar)
   drawToast(W, H) // (after the letterbox: a toast in a docking scene sits in the top bar)
