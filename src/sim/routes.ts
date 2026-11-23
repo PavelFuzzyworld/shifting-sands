@@ -359,7 +359,7 @@ const NEAREST = 3
  * Routes of a seed's world (Q259 slice 4): candidate pairs are each village's NEAREST nearest neighbours; every pair is planned both ways (a pair with no clear path in
  * either direction is dropped); a minimum spanning tree over the planned pairs by path cost joins the villages those pairs connect (a world can still fall into separate groups), then up to EXTRA_LINKS of the cheapest
  * other pairs make loops; at most MAX_ROUTES. Route 0 is the cheapest one that starts at the home village (village 0), as in stage 1, unless the home village has no route (seed 29: route 0 is then 1-4); the rest follow in the order they were chosen.
- * A route runs from the lower village index to the higher. A village that no pair could reach has no route (seed 29's home village is boxed in).
+ * A route runs from the lower village index to the higher. A village that no pair could reach has no route (seed 29's home village is boxed in); such a world (or one split into groups) is never played: Q623 `worldSeedFor` rerolls it.
  */
 export function planRoutes(seed: number): Route[] {
   const places = placeVillages(seed)
@@ -475,6 +475,35 @@ export function getRoutes(seed: number): readonly Route[] {
 }
 /** Forget the routes if what they were planned from has changed (the seed, the world, villages, islands, biomes, terrain or grid tuning); an unchanged world keeps its plan, so a rebuild with the same inputs does not replan. */
 export const resetRouteCache = (): void => { if (cache && cache.key !== inputsKey(cache.seed)) cache = undefined }
+
+/** Q623: how well the trade routes join `villages` villages: how many villages have no trade route, and into how many groups the routes split them (1 = every village reachable from every other). Liners carry nobody, so they do not count. */
+export function routeLinks(villages: number, routes: readonly Route[]): { unrouted: number; groups: number } {
+  const g = [...Array(villages).keys()]
+  const find = (i: number): number => (g[i] === i ? i : (g[i] = find(g[i]!)))
+  const routed = new Set<number>()
+  for (const r of routes) if (r.kind === 'trade') { routed.add(r.from); routed.add(r.to); g[find(r.from)] = find(r.to) }
+  return { unrouted: villages - routed.size, groups: new Set(g.map((_, i) => find(i))).size }
+}
+
+/** Q623 (Pavel, 2026-11-22: "reject/reroll worlds that don't fit our tests, such as 'all villages are reachable' and 'all villages are reachable from all other villages'"): a world passes when every village has a
+ *  trade route and the routes join all the villages into one group. */
+export const worldFits = (seed: number): boolean => { const l = routeLinks(placeVillages(seed).length, getRoutes(seed)); return l.unrouted === 0 && l.groups === 1 }
+
+/** The k-th reroll of world `base` (k 0 = the world itself). A large odd step, so a reroll never lands near another small seed (the terrain adds small offsets to the seed). */
+export const rerollSeed = (base: number, k: number): number => (base + k * 1_000_003) >>> 0
+/** How many rerolls are tried before giving up (about 38 % of raw worlds fail, so 20 all failing is about 4e-9). */
+export const REROLL_MAX = 20
+const fitted = new Map<number, number>()
+/** Q623: the seed the game really builds for world `base`: `base` itself when it fits (`worldFits`), else its first reroll that does (and with none in REROLL_MAX tries, `base`). A fitting world maps to
+ *  itself, so `?seed=` with a rerolled seed opens the same world. Remembered per base (each try plans the routes, ~160 ms). */
+export function worldSeedFor(base: number): number {
+  const known = fitted.get(base)
+  if (known !== undefined) return known
+  let seed = base >>> 0
+  for (let k = 0; k < REROLL_MAX; k++) { const s = rerollSeed(base, k); if (worldFits(s)) { seed = s; break } }
+  fitted.set(base, seed)
+  return seed
+}
 
 /** Segments (flat ax, az, bx, bz) of every route leg that come within `pad` metres of the box x0..x1, z0..z1: the coarse lookup `layoutTile` uses for lane clearing. */
 export function laneSegments(routes: readonly Route[], x0: number, z0: number, x1: number, z1: number, pad: number): number[] {

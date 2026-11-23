@@ -221,7 +221,7 @@ import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
 import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, spawnTraffic, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
-import { directionAt, legDashes, pointAt, type Route } from './sim/routes.ts'
+import { directionAt, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
 import { createAudio } from './audio/engine.ts'
@@ -264,7 +264,9 @@ const FORCE_TOUCH = PARAMS.has('touch')
 /** ?scene=<name> stages a test scene (src/sim/testScenes.ts); &auto runs its scripted input. */
 let SCENE: Scene | undefined = sceneByName(PARAMS.get('scene') ?? '')
 const AUTO = PARAMS.has('auto')
-const BASE_SEED = Number(PARAMS.get('seed') ?? 1)
+/** The world played in free sailing: `?seed=` (default 1), rerolled when it fails the world checks (Q623, `worldSeedFor`: every village has a trade route and all are joined). Test scenes keep their own seeds. */
+const ASKED_SEED = ((n: number): number => (Number.isFinite(n) ? Math.floor(n) >>> 0 : 1))(Number(PARAMS.get('seed') ?? 1)) // (review: ?seed=1.5 / -1 / abc become a whole seed in 0..2^32, abc the default 1)
+const BASE_SEED = worldSeedFor(ASKED_SEED)
 if (SCENE) setTerrainOverride(SCENE.terrain) // laid over TUNING.terrain (the tuning panel's values stay untouched); before any terrain is built
 let SEED = SCENE ? SCENE.seed : BASE_SEED
 
@@ -3597,6 +3599,8 @@ async function gameInit(): Promise<void> {
     props: () => ({ felled: felled.size, felledKeys: [...felled.keys()], tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
+    /** Q623, for checks: the seed asked for (?seed=), the seed the world is built from (rerolled when the asked one fails the world checks), and the village count. */
+    seed: () => ({ asked: ASKED_SEED, built: BASE_SEED, world: world?.seed, villages: world?.villages.length }),
     /** Q620, for checks: the chase camera now (its target pivot, pole, ground lift) and where the view really is. */
     camNow: () => ({ pivot: [cam.pivot.x, cam.pivot.y, cam.pivot.z], yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance, pole: cam.poleLength, lift, pos: [render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z], tour: tour ? introPhase(tour.show) : undefined }),
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from '../src/sim/islands.ts'
 import { layoutTile } from '../src/sim/props.ts'
-import { directionAt, getRoutes, inLane, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
+import { directionAt, getRoutes, inLane, rerollSeed, routeLinks, worldFits, worldSeedFor, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
 import { hullColliders } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { anchorOf, berthOf, DOCK_SLOTS, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
@@ -300,3 +300,27 @@ describe('dock berths on the route legs (Q338: one lane per dock; the routes end
     }
   })
 })
+
+describe('worlds that fail the checks are rerolled (Q623)', () => {
+  it('routeLinks counts villages without a trade route and the groups the routes make; liners do not count', () => {
+    const r = (from: number, to: number, kind: Route['kind'] = 'trade'): Route => ({ index: 0, kind, from, to } as Route)
+    expect(routeLinks(4, [r(0, 1), r(1, 2), r(2, 3)])).toEqual({ unrouted: 0, groups: 1 })
+    expect(routeLinks(4, [r(0, 1), r(2, 3)])).toEqual({ unrouted: 0, groups: 2 })
+    expect(routeLinks(4, [r(0, 1), r(1, 2), r(2, 3, 'liner')])).toEqual({ unrouted: 1, groups: 2 })
+  })
+  it('a fitting world is kept (seed 1, the default world, is unchanged); a failing one becomes a fitting reroll; the mapping is stable and a reroll maps to itself', () => {
+    expect(worldSeedFor(1)).toBe(1)
+    expect(worldFits(2)).toBe(false) // (seed 2: one village boxed in)
+    const s = worldSeedFor(2)
+    expect(s).toBe(rerollSeed(2, 1))
+    expect(worldFits(s)).toBe(true)
+    expect(worldSeedFor(s)).toBe(s)
+  }, ciTime(30000))
+  it(`every world played fits: each village has a trade route and all are joined (seeds ${SOAK ? '1-100' : '1-8 and 27, 29, 43'})`, () => {
+    for (const b of SOAK ? Array.from({ length: 100 }, (_, i) => i + 1) : [1, 2, 3, 4, 5, 6, 7, 8, 27, 29, 43]) {
+      const s = worldSeedFor(b)
+      expect(routeLinks(placeVillages(s).length, getRoutes(s)), `world ${b} (built from seed ${s})`).toEqual({ unrouted: 0, groups: 1 })
+    }
+  }, ciTime(SOAK ? 600000 : 60000))
+})
+
