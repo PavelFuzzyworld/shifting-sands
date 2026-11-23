@@ -552,6 +552,13 @@ export function interceptTime(rx: number, rz: number, speed: number, tx: number,
   return lo >= 0 ? lo : hi >= 0 ? hi : undefined
 }
 
+/** Q639 (Pavel 2026-11-23, answer 6: at the cap the runner still on its way out to the train "turns back home", its passengers waiting for another train): every runner out to `train` on `side` (phase 2) goes home (phase 4, the `giveUp` transition); a runner already transferring people (phase 3) is never touched. Returns how many turned back. */
+export function waveOffRunners(st: TrainsState, train: number, side: 1 | -1): number {
+  let n = 0
+  for (const r of st.runners) if (r.ph === 2 && r.btr === train && r.sd === side) { r.ph = 4; r.t = 0; r.btr = -1; n++ }
+  return n
+}
+
 /** Where the transfer door is, m behind the head: the middle of the car nearest the train's middle. */
 export function doorOffset(kind: TrainKind): number {
   const half = trainLength(kind) / 2

@@ -25,7 +25,7 @@ import { heightAt } from './terrain.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
 import { sceneAnimals, type AnimalSceneKind } from './animals.ts'
 import { placeVillages } from './villagePlacement.ts'
-import { alongsidePoint, carOffsets, decodeTrains, encodeTrains, newTrains, placeTrain, roadClear, stepTrains, tailClear, type TrainsState } from './trains.ts'
+import { alongsidePoint, carFrame, carOffsets, decodeTrains, encodeTrains, newTrains, placeTrain, roadClear, stepTrains, tailClear, type TrainsState } from './trains.ts'
 import { blockedAt, checkRadius, makeTrainCtx } from './trainWorld.ts'
 import { layoutTile } from './props.ts'
 import { isOpen } from './routes.ts'
@@ -87,7 +87,7 @@ export interface Scene {
   /** Q260: the trains of this scene (they wander in free sailing; a scene forces its own state, held in memory): `at` = 'runner' (the home village's runner is about 10 s from locking onto the express: a villager waits, a person aboard is bound for that village; the ship starts 45 m from the meeting place) 'obstacle' (the express heads straight for the biggest scattered rock near the world's middle; the ship starts 60 m beside the rock) or 'bump' (the ship is parked, gear 0, on the express's path 150 m ahead of it: trains never yield, the ship is shoved aside). */
   trains?: { at: 'runner' | 'obstacle' | 'bump' | 'behind' | 'alongside' }
   /** Q312: the lock-on scenes (with `trains.at: 'alongside'`): train `train`'s car `car` is beside the ship (14 m out on `side`: +1 = the car's left), both at the train's speed (the scene's `speed`); `at`: 'approach' = the ship is free, the prompt is up when it matches (the screenshot hooks lock it), 'locked' = the train menu is up from the first frame. */
-  trainDock?: { train: 0 | 1; car: number; side: 1 | -1; at: 'approach' | 'locked' | 'riding' }
+  trainDock?: { train: 0 | 1; car: number; side: 1 | -1; at: 'approach' | 'locked' | 'riding'; /** Q639: the train is BUSY: the village runner is booked on it and chasing it from 120 m behind the car (about 20 world s of busy: 12 s to catch up and 7 s of transfer), so the prompt says to catch up. */ busy?: 'runner' }
   /** Q376: a fight (Q497: real-time) is made on the first tick against a pirate ship of `kind` (the dice are `seed`); `start` = a prepared state: 'near-win' (the pirate's hull is nearly gone), 'near-loss' (yours is). The ship is stopped; the pirate lies parallel, TUNING.battle.gap m to starboard (src/sim/battleSetup.ts). */
   battle?: { kind: HullKind; seed: number; start?: 'near-win' | 'near-loss' | 'sail-down' }
   /** Q376 slice 2: ONE pirate on trade route `route` (a `pirates` start), `ahead` m ahead of the player along the leg (the player faces it), `hull`, `state`; `sight`: the player stands where the pirate is in 'clear' sight, or 'hidden' by the ground (the first such spot along the leg: the sight rule). Free sailing and Utopia have their own pirates (src/sim/pirates.ts spawnPirates); a scene without this has none. */
@@ -290,6 +290,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'bump' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 30 },
   { name: 'train-dock-approach', description: 'Q312: noon, your ship rides 14 m beside car 2 of the express (the second car: a houseboat) at the train\'s speed and heading, in a clear stretch of desert. Keep matching it (the throttle) and the prompt "Hold to come alongside The Silver Express" shows (touch: the TRAIN button); if you are off in speed (4 m/s) or heading (35 degrees) it says to match them, if you are ahead of or behind the car it says to draw up alongside. HOLD Interact (Cross / E / Enter) about 2 s: the letterbox bars slide in, the ship is carried to 6.6 m from the car on an eased path (Circle / Backspace / SKIP skips it) and locks on: the world FREEZES and the train menu shows (Talk / Passengers / Trade say soon; Undock leaves; mouse, touch, D-pad and arrows all work, Circle / Backspace / Esc go to Undock). Undock plays 2.5 s out to about 13 m and gives the ship back at the train\'s speed.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'alongside' }, trainDock: { train: 0, car: 1, side: 1, at: 'approach' }, gear: 0, speed: 14, time: { at: 'noon' }, script: () => none, seconds: 60 },
+  { name: 'train-dock-busy', description: 'Q639: noon, like train-dock-approach (14 m beside car 2 of the express at its speed) but the train is BUSY: the village runner is out chasing it from 120 m behind (about 20 world seconds of busy: the catch-up, then the transfer). The prompt says "The train is busy: hold to catch up" (touch: the CATCH button; the ship need not match the train): HOLD Interact about 2 s: the letterbox bars slide in, 2 s of chase behind the train, the screen goes black while the world runs until the train is free (Skip: the runner still on its way out turns home and the scene ends at once at the train menu, with no approach; one already transferring keeps it going until it is done), then a CUT to the last 2.5 s of coming alongside and the train menu.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'alongside' }, trainDock: { train: 0, car: 1, side: 1, at: 'approach', busy: 'runner' }, gear: 0, speed: 14, time: { at: 'noon' }, script: () => none, seconds: 60 },
   { name: 'train-dock-freight', description: 'Q312: the same lock-on beside car 3 of the freight (a cargo ship with containers), on the car\'s right side: the freight\'s menu is Trade / Cargo / Talk (all soon) and Undock. See train-dock-approach for the controls.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'alongside' }, trainDock: { train: 1, car: 2, side: -1, at: 'approach' }, gear: 0, speed: 14, time: { at: 'noon' }, script: () => none, seconds: 60 },
   { name: 'train-dock-menu', description: 'Q312: locked beside car 2 of the express with the train menu up from the first frame (the world is frozen: the train, the sand and the sky hold still): D-pad / arrows / mouse select, Cross / Enter / click choose, Circle / Backspace / Esc jump to Undock, tap on touch.',
@@ -449,7 +451,7 @@ function bigRock(scene: Scene): { x: number; z: number; r: number } | undefined 
 const LATERALS = [330, 300, 270, 360]
 /** Builds a `trains` scene once (cached): the state held in memory, where it looks, and which way the ship stands off. 'runner': the express passes the home village at 150 m, the runner books it, and the state 10 s before it locks on is kept. 'obstacle': the express starts 260 m from the big rock heading straight at it. */
 function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
-  const key = `${scene.seed}:${scene.trains?.at}:${scene.trainDock?.train ?? ''}:${scene.trainDock?.car ?? ''}:${scene.trainDock?.side ?? ''}`, hit = trainInfoCache.get(key)
+  const key = `${scene.seed}:${scene.trains?.at}:${scene.trainDock?.train ?? ''}:${scene.trainDock?.car ?? ''}:${scene.trainDock?.side ?? ''}:${scene.trainDock?.busy ?? ''}`, hit = trainInfoCache.get(key)
   if (hit) return hit
   if (!scene.trains) return undefined
   const world = getWorld(scene.seed), ctx = makeTrainCtx(world), st = newTrains(ctx), R = checkRadius(), ex = st.trains[0]!
@@ -476,6 +478,12 @@ function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
       info = { state: st, focus: { x: gx + nx * td.side * 14, z: gz + nz * td.side * 14, r: 0 }, away: { x: 0, z: 0 }, heading: h }
     }
     if (!info) return undefined
+    if (td.busy === 'runner') { // Q639: the runner of village 0 is out to the train: booked on it and its side, 120 m behind the car, 9.5 m out (the others stay docked)
+      const f = carFrame(tr, td.car), rn = st.runners[0]!, K = TUNING.trains
+      for (const q of st.runners.slice(1)) q.wait = 1e6
+      rn.ph = 2; rn.btr = td.train; rn.sd = td.side; rn.t = K.runnerBack / K.runnerBackSpeed + 0.5; rn.v = K.runnerSpeed; rn.bt = st.clock + 15; rn.dep = st.clock
+      rn.x = f.x - f.dx * 120 - f.dz * td.side * K.side; rn.z = f.z - f.dz * 120 + f.dx * td.side * K.side; rn.heading = f.h
+    }
     for (let gx = -450; gx <= 450; gx += 50) for (let gz = -450; gz <= 450; gz += 50) for (let k = 0; k < 4; k++) { // the other train 500+ m away (not 'busy')
       if (Math.hypot(other.x - info.focus.x, other.z - info.focus.z) > 500) break
       const h = k * Math.PI / 2

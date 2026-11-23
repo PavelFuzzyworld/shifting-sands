@@ -6,17 +6,19 @@
 // the car's frame now composed with its relative pose, so a car that turns carries the ship round with it and the ship never needs the train's speed. APPROACH = an eased cubic Hermite path in that frame from where the
 // ship is (its velocity relative to the car, rotation included, so there is no jump) to rest at `sideGap` m beside the car; it is checked ahead (every `sample` s, against the car's FUTURE frame) and every tick, and aborted
 // ('The train pulled away', a cooldown) if the car jumps, the train sinks or something solid would be touched. LOCKED: nothing moves (world time is frozen by the game: timeFreeze menu flag), the pose is the same every tick.
-// UNDOCKING: out to the release gap in the same frame (the world runs again), then handed back at the train's speed with a little outward velocity. The ship is KINEMATIC from the approach's start to the hand-back.
-import { carDiscs, carFrame, carHalfWidth, carOffsets, futureCarFrame, futureSlotFrame, slotFrame, type CarFrame, type TrainsState } from './trains.ts'
+// CATCHUP (Q639): beside a BUSY train a hold shows a short chase, runs the world (hidden: the lapse) until the train is free, then cuts to the approach's last seconds. UNDOCKING: out to the release gap in the same frame (the world runs again), then handed back at the train's speed with a little outward velocity. The ship is KINEMATIC from the approach's start to the hand-back.
+import { carDiscs, carFrame, carHalfWidth, carOffsets, futureCarFrame, futureSlotFrame, slotFrame, waveOffRunners, type CarFrame, type TrainsState } from './trains.ts'
 import { hullAt } from './autodock.ts'
 import { menuStep, stepBars, type MenuInput } from './dockFlow.ts'
 import { trainFirstEnabled, type TrainRow } from './trainMenu.ts'
 import { CONSISTS } from './trains.ts'
 import { TUNING } from './tuning.ts'
 
-export type TrainDockPhase = 'idle' | 'prompt' | 'holding' | 'approach' | 'locked' | 'undocking' | 'coupling' | 'riding' | 'uncoupling'
+export type TrainDockPhase = 'idle' | 'prompt' | 'holding' | 'approach' | 'locked' | 'undocking' | 'coupling' | 'riding' | 'uncoupling' | 'catchup'
 export type TrainOfferState = 'ok' | 'match' | 'side' | 'busy'
-export interface TrainOffer { train: number; car: number; side: 1 | -1; /** Metres to the side of the car's line. */ dist: number; u: number; w: number; state: TrainOfferState }
+/** Q639: why a train is busy: a runner is booked on that train and side, the other train is near, or the debug time freeze (the cars stand still: nothing to catch up with). */
+export type BusyWhy = 'runner' | 'other' | 'frozen'
+export interface TrainOffer { train: number; car: number; side: 1 | -1; /** Metres to the side of the car's line. */ dist: number; u: number; w: number; state: TrainOfferState; /** Why, when state is 'busy' (Q639). */ why?: BusyWhy }
 export type AbortWhy = 'sink' | 'jump' | 'hit' | 'other'
 export interface Pose { x: number; z: number; heading: number }
 export interface TrainPose extends Pose { vx: number; vz: number }
@@ -54,20 +56,31 @@ export interface TrainDockState {
   centre?: number
   /** Q597: the coupling's seconds done in its earlier leg and its whole length (the camera's progress runs over both legs). */
   span?: { before: number; total: number }
+  /** Q639: the hold that is running started on a busy train (it follows the offer's car and side; at its end the catch-up begins, or today's approach when the train has become free). */
+  holdCatch?: boolean
+  /** Q639: the catch-up: the chase path (car frame), the world seconds lapsed so far, the cap's wave-off done, Skip pressed. */
+  catch?: { chase: RelPath; lapse: number; forced: boolean; skip: boolean; /** The train is free but the approach cannot be planned yet (a runner that just finished its transfer is still leaving the place beside the car): wait, the world still running, and try again. */ wait?: boolean; /** The last pose that was clear (a hit after a lapse hands the ship back there when the release gap is not clear either). */ safe?: Pose }
 }
 export const newTrainDock = (): TrainDockState => ({ phase: 'idle', train: -1, car: -1, side: 1, hold: 0, latch: false, cooldown: 0, t: 0, gap: 0, tick: 0, bars: 0, menu: { sel: 0 } })
 
-export const trainKinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'locked' || s.phase === 'undocking' || s.phase === 'coupling' || s.phase === 'riding' || s.phase === 'uncoupling'
-export const trainCinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'undocking' || s.phase === 'coupling' || s.phase === 'uncoupling'
+export const trainKinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'locked' || s.phase === 'undocking' || s.phase === 'coupling' || s.phase === 'riding' || s.phase === 'uncoupling' || s.phase === 'catchup'
+export const trainCinematic = (s: TrainDockState): boolean => s.phase === 'approach' || s.phase === 'catchup' || s.phase === 'undocking' || s.phase === 'coupling' || s.phase === 'uncoupling'
 /** Q597: the boat rides along as a car of the train (the world runs, the player looks round; holding Interact leaves). */
 export const trainRiding = (s: TrainDockState): boolean => s.phase === 'riding'
 /** The world holds still: the train menu is up. */
+/** Q639: the hidden lapse is running: the chase is over, the world is being run (by the game, `TrainDockInput.lapse`) until the train is free. */
+export const trainLapsing = (s: TrainDockState): boolean => s.phase === 'catchup' && !!s.catch && s.t >= TUNING.trainDock.catchShow
+/** Q639: the black of the hidden lapse, one tick: it fades in over `catchFade` s, ending when the chase does (so the lapse's first frames are never seen), and out again after the cut, an abort or a give-up (the phase is no longer 'catchup'). */
+export function catchBlackStep(black: number, s: TrainDockState, dt: number): number {
+  const K = TUNING.trainDock, up = s.phase === 'catchup' && s.t >= K.catchShow - K.catchFade
+  return Math.max(0, Math.min(1, black + (up ? 1 : -1) * dt / Math.max(1e-3, K.catchFade)))
+}
 export const trainFrozen = (s: TrainDockState): boolean => s.phase === 'locked'
 
 /** Any phase -> idle at once (a scene change, a reset, a teleport): the ship stays where it is. */
 export function abortTrainDock(s: TrainDockState, st?: TrainsState): void {
   if (s.slot && st?.trains[s.train]) st.trains[s.train]!.ride = undefined // (Q597: no phantom slot left in the train)
-  s.slot = undefined; s.next = undefined; s.centre = undefined; s.span = undefined
+  s.slot = undefined; s.next = undefined; s.centre = undefined; s.span = undefined; s.catch = undefined; s.holdCatch = undefined
   s.phase = 'idle'; s.train = s.car = -1; s.hold = 0; s.latch = false; s.cooldown = 0; s.t = 0; s.path = undefined; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.bars = 0; s.menu.sel = 0
 }
 
@@ -130,6 +143,41 @@ export function releaseGapFor(st: TrainsState, train: number, car: number, side:
 // ---------- the offer ----------
 
 /** The car (of either train) the ship could come alongside, the side it is on and why it can or cannot (the nearest car within `offerRange` m, those inside the ahead / behind window first). 'busy' > 'match' > 'side' > 'ok'. */
+/** Q639: is the car busy on that side, and why (a runner is booked on the train and side: it is out to the train or transferring; the other train is within `otherTrainRange` m of the car; `frozen` = the debug time freeze: the cars stand still, the lock-on assumes they cruise)? Precedence: frozen, runner, other. */
+export function trainBusy(st: TrainsState, train: number, car: number, side: 1 | -1, frozen = false): BusyWhy | undefined {
+  const K = TUNING.trainDock
+  if (frozen) return 'frozen'
+  if (st.runners.some((r) => (r.ph === 2 || r.ph === 3) && r.btr === train && r.sd === side)) return 'runner'
+  const t = st.trains[train], other = st.trains[1 - train]
+  if (!t || !other || other.sink >= 0.3) return undefined
+  const f = carFrame(t, car)
+  return carOffsets(other.kind).some((_c, i) => { const g = carFrame(other, i); return Math.hypot(g.x - f.x, g.z - f.z) < K.otherTrainRange }) ? 'other' : undefined
+}
+/** Q639: a busy offer worth a catch-up (not under the debug freeze: waiting for it to pass stays). */
+export const canCatch = (o: TrainOffer | undefined): boolean => o?.state === 'busy' && o.why !== 'frozen'
+/** Q639: is the scene still waiting for the train to be free? Once the cap forced it (the runner out to the train turned home) only a runner already transferring people (phase 3: never interrupted) keeps it busy, the other train no longer does. */
+export function trainCatchBusy(s: TrainDockState, st: TrainsState): boolean {
+  if (!s.catch || s.train < 0) return false
+  return trainCatchHeld(s, st) || (!!s.catch.wait && catchCrowded(s, st))
+}
+/** Q639: a runner within `catchRunnerClear` m of the lock place on the boat's side of the car (a runner that just finished its transfer leaves at up to 24 m/s along the very side the boat comes in on: the cut waits until it is gone; a runner on the other side, or far off, does not count). */
+export function catchCrowded(s: TrainDockState, st: TrainsState): boolean {
+  const t = st.trains[s.train]
+  if (!t || s.car < 0) return false
+  const f = carFrame(t, s.car)
+  return st.runners.some((q) => { const r = relOf(f, { x: q.x, z: q.z, heading: q.heading }); return r.w * s.side > -1 && Math.hypot(r.u, r.w - s.side * s.gap) < TUNING.trainDock.catchRunnerClear })
+}
+/** Q639: should the game's lapse stop now? `extra` = the world seconds it has run already this frame (not yet in `catch.lapse`). Stops when the scene no longer waits, and at the cap `catchMax` (the scene gives up at its next step): the total never passes it by more than a tick. */
+export function trainCatchLapseDone(s: TrainDockState, st: TrainsState, extra: number): boolean {
+  return !trainCatchBusy(s, st) || (s.catch?.lapse ?? 0) + extra >= TUNING.trainDock.catchMax
+}
+/** Q639: the train itself is still busy (a runner transferring when the cap forced it; otherwise any busy cause). */
+function trainCatchHeld(s: TrainDockState, st: TrainsState): boolean {
+  if (!s.catch) return false
+  if (s.catch.forced) return st.runners.some((r) => r.ph === 3 && r.btr === s.train && r.sd === s.side)
+  return trainBusy(st, s.train, s.car, s.side) !== undefined
+}
+
 export function trainOffer(st: TrainsState, ship: Pose & { vx: number; vz: number }, frozen = false): TrainOffer | undefined {
   const K = TUNING.trainDock
   let best: (TrainOffer & { score: number }) | undefined
@@ -148,10 +196,8 @@ export function trainOffer(st: TrainsState, ship: Pose & { vx: number; vz: numbe
   if (!best) return undefined
   const { score: _s, ...o } = best
   const t = st.trains[o.train]!, f = carFrame(t, o.car), cruise = TUNING.trains.cruise
-  const other = st.trains[1 - o.train]
-  const booked = st.runners.some((r) => (r.ph === 2 || r.ph === 3) && r.btr === o.train && r.sd === o.side)
-  const near = !!other && other.sink < 0.3 && carOffsets(other.kind).some((_c, i) => { const g = carFrame(other, i); return Math.hypot(g.x - f.x, g.z - f.z) < K.otherTrainRange })
-  if (booked || near || frozen) o.state = 'busy' // (frozen = the debug time freeze: the cars stand still, the lock-on assumes they cruise)
+  const why = trainBusy(st, o.train, o.car, o.side, frozen)
+  if (why) { o.state = 'busy'; o.why = why }
   else if (Math.abs(Math.hypot(ship.vx, ship.vz) - cruise) > K.matchSpeed || Math.abs(wrap(ship.heading - f.h)) > K.matchAngle) o.state = 'match'
   return o
 }
@@ -265,10 +311,14 @@ export interface TrainDockInput {
   clearAt?: (p: Pose) => boolean
   ship: Pose & { vx: number; vz: number }
   dt: number
+  /** Q639: the world seconds the game ran ahead this frame (the hidden lapse of a catch-up; 0 otherwise). */
+  lapse?: number
 }
 export type TrainDockEvent =
   | { type: 'holdStart' } | { type: 'holdCancel' } | { type: 'planFail' }
-  | { type: 'approachStart'; train: number; car: number; jumped?: Pose }
+  | { type: 'approachStart'; train: number; car: number; jumped?: Pose; /** Q639: the approach that follows a catch-up (the camera is already on the train's side: it cuts to the closing shot). */ fromCatch?: boolean }
+  /** Q639: the catch-up began (the chase), and the one that gave up (the train stayed busy: the ship goes on at the train's velocity). */
+  | { type: 'catchStart'; train: number; car: number } | { type: 'catchGiveUp'; vx: number; vz: number }
   | { type: 'locked'; train: number; car: number }
   | { type: 'row'; row: TrainRow['id'] }
   | { type: 'undockStart' } | { type: 'undocked'; vx: number; vz: number }
@@ -302,11 +352,25 @@ export function beginUndock(s: TrainDockState, st: TrainsState): TrainDockEvent 
 /** Where an approach of `T` s starts: only its last TUNING.cine.last seconds are shown (the ship jumps there in the car's frame; the whole path was checked clear). */
 const lastStart = (T: number): number => Math.max(0, T - TUNING.cine.last)
 /** The approach start event; a late start (lastStart) carries the world pose the ship jumps to (the game applies it under a camera cut, a declared relocation), and `prev` is set to it, so the first tick's velocity is the train's plus the path's, not the jump (an abort before then hands the ship back at its own velocity). */
-function approachEvent(s: TrainDockState, st: TrainsState, ship: { vx: number; vz: number }): TrainDockEvent {
-  if (!(s.t > 0) || !s.path) return { type: 'approachStart', train: s.train, car: s.car }
+function approachEvent(s: TrainDockState, st: TrainsState, ship: { vx: number; vz: number }, always = false): TrainDockEvent {
+  if ((!(s.t > 0) && !always) || !s.path) return { type: 'approachStart', train: s.train, car: s.car }
   const p = toWorld(carFrame(st.trains[s.train]!, s.car), relAt(s.path, s.t))
   s.prev = { x: p.x, z: p.z }; s.v = { vx: ship.vx, vz: ship.vz } // (the ship is put at p this tick: the next tick's velocity is measured from there)
   return { type: 'approachStart', train: s.train, car: s.car, jumped: p }
+}
+
+/** Q639 (Pavel 2026-11-23: "maybe show us following the train from the current point, then camera cut to pulling up closer, and then the conversation menu"): starts the catch-up beside a BUSY train: the chase path in the car's frame from where the ship is to a place `catchOut`..`catchOutMax` m beyond the side gap, at least `catchBack` m behind the car's middle ("following"), at most `catchFarBack`, in `catchShow` s. Undefined (nothing changes) when the train is gone or sinking. */
+export function beginCatch(s: TrainDockState, st: TrainsState, train: number, car: number, side: 1 | -1, ship: Pose & { vx: number; vz: number }): TrainDockEvent | undefined {
+  const t = st.trains[train], K = TUNING.trainDock
+  if (!t || t.sink > 0 || t.sinkDir !== 0) return undefined
+  const f = carFrame(t, car), { rel, v } = relativeStart(f, ship, t.omega), gap = sideGapFor(st, train, car), clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x))
+  // (a runner booked on this train and side sails in a lane `trains.side` m out and keeps station there: the carried boat stays OUTSIDE it, `lane` = the lane + the runner's and the ship's half widths + a clear gap, or it would be steered round / pushed out of, and the pose would not be clear once the runner is alongside)
+  const booked = st.runners.some((r) => (r.ph === 2 || r.ph === 3) && r.btr === train && r.sd === side), lane = TUNING.trains.side + 2 * TUNING.collision.hullRadius + K.catchLaneClear
+  const to: Rel = { u: clamp(Math.min(rel.u, -K.catchBack), -K.catchFarBack, K.aheadAllow), w: side * Math.max(clamp(Math.abs(rel.w), gap + K.catchOut, gap + K.catchOutMax), booked ? lane : 0), psi: 0 }
+  const chase: RelPath = { from: rel, vFrom: v, to, vTo: [0, 0], T: K.catchShow, wMin: Math.min(Math.abs(rel.w), gap) }
+  s.train = train; s.car = car; s.side = side; s.gap = gap; s.phase = 'catchup'; s.t = 0; s.catch = { chase, lapse: 0, forced: false, skip: false }
+  s.path = undefined; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.hold = 0; s.holdCatch = false
+  return { type: 'catchStart', train, car }
 }
 
 /** Starts the approach at once (the hold is skipped; the screenshot hook): the path from the ship's pose now, or undefined when it is not clear. */
@@ -331,7 +395,7 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
   }
   const commit = (p: TrainPose): TrainPose => { s.prev = { x: p.x, z: p.z }; s.v = { vx: p.vx, vz: p.vz }; return p }
   const lockedPose = (): TrainPose => commit({ ...toWorld(frameNow(), { u: 0, w: s.side * s.gap, psi: 0 }), vx: 0, vz: 0 })
-  const endLock = (): void => { const rd = s.slot ? st.trains[s.train]?.ride : undefined; if (rd) { rd.want = 0; rd.on = false } s.slot = undefined; s.span = undefined; s.next = undefined; s.centre = undefined; s.phase = 'idle'; s.path = undefined; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.latch = true; s.hold = 0; s.cooldown = K.cooldown; s.train = s.car = -1 }
+  const endLock = (): void => { s.catch = undefined; s.holdCatch = undefined; const rd = s.slot ? st.trains[s.train]?.ride : undefined; if (rd) { rd.want = 0; rd.on = false } s.slot = undefined; s.span = undefined; s.next = undefined; s.centre = undefined; s.phase = 'idle'; s.path = undefined; s.prev = undefined; s.v = undefined; s.lastCar = undefined; s.latch = true; s.hold = 0; s.cooldown = K.cooldown; s.train = s.car = -1 }
   const abort = (why: AbortWhy): void => {
     const v = s.v ?? { vx: i.ship.vx, vz: i.ship.vz } // (the ship is handed back where it is, at the velocity it had)
     ev.push({ type: 'aborted', why, vx: v.vx, vz: v.vz, train: s.train })
@@ -366,19 +430,31 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
       const o = i.offer
       if (!o || s.cooldown > 0) { s.phase = 'idle'; s.train = s.car = -1; s.hold = 0; break }
       s.phase = 'prompt'; s.train = o.train; s.car = o.car; s.side = o.side
-      if (i.holdDown && o.state === 'ok' && !i.busy && !s.latch) { s.phase = 'holding'; s.hold = 0; ev.push({ type: 'holdStart' }) }
+      if (i.holdDown && (o.state === 'ok' || canCatch(o)) && !i.busy && !s.latch) { s.phase = 'holding'; s.hold = 0; s.holdCatch = o.state !== 'ok'; ev.push({ type: 'holdStart' }) } // (Q639: a busy train too: the hold ends in a catch-up)
       break
     }
     case 'holding': {
       const o = i.offer
-      if (!o || o.train !== s.train || o.car !== s.car || o.state !== 'ok' || !i.holdDown || s.cooldown > 0) {
-        ev.push({ type: 'holdCancel' }); s.hold = 0
+      // (Q639: a hold that began on a busy train follows the offer's car as it changes (the train goes by the stopped ship), and goes on as the train turns free)
+      const holds = !!o && o.train === s.train && i.holdDown && s.cooldown <= 0 && ((o.state === 'ok' && (o.car === s.car || !!s.holdCatch)) || canCatch(o))
+      if (!o || !holds) {
+        ev.push({ type: 'holdCancel' }); s.hold = 0; s.holdCatch = undefined
         if (o) { s.phase = 'prompt'; s.train = o.train; s.car = o.car; s.side = o.side } else { s.phase = 'idle'; s.train = s.car = -1 }
         break
       }
       s.side = o.side
+      if (canCatch(o)) s.holdCatch = true
+      if (s.holdCatch) s.car = o.car
       s.hold += i.dt
+      if (s.hold >= D.holdSeconds && o.state !== 'ok') { // Q639: the train is still busy: catch up with it
+        s.hold = 0
+        const e = beginCatch(s, st, s.train, s.car, s.side, i.ship)
+        if (e) ev.push(e); else { ev.push({ type: 'planFail' }); s.latch = true; s.phase = 'prompt' }
+        s.holdCatch = undefined
+        break
+      }
       if (s.hold >= D.holdSeconds) {
+        s.holdCatch = undefined
         const path = planApproach(st, s.train, s.car, s.side, i.ship, clearAt) // fresh pose
         s.hold = 0
         if (!path) { ev.push({ type: 'planFail' }); s.latch = true; s.phase = 'prompt'; break }
@@ -395,6 +471,63 @@ export function stepTrainDock(s: TrainDockState, i: TrainDockInput): { pose?: Tr
       if (why) { abort(why); break }
       pose = commit(cand)
       if (s.t >= path.T) toLocked()
+      break
+    }
+    case 'catchup': { // Q639: the chase (catchShow s at normal speed), then the hidden lapse until the train is free, then the cut to the approach. The ship is carried at the chase's end place (|w| beyond the side gap, behind the car); the game runs the world `lapse` s ahead of this step.
+      const c = s.catch!, t = st.trains[s.train], lapse = i.lapse ?? 0, cruise = TUNING.trains.cruise
+      /** An abort of the catch-up: the ship was carried unchecked through the lapse, so it is never handed back at a colliding pose: the release gap beside the car (either side), else the last clear pose. */
+      const abortCatch = (why: AbortWhy): void => {
+        const train = s.train, tt = st.trains[train], car = s.car, side = s.side, clearHere = (p: Pose): boolean => clearAt(p) && !hullHitsTrains(st, train, car, p)
+        abort(why)
+        if (c.lapse <= 0 || !tt || clearHere(i.ship)) return
+        const f = carFrame(tt, car), cr = TUNING.trains.cruise
+        for (const sd of [side, -side] as const) {
+          const p = toWorld(f, { u: 0, w: sd * K.releaseGap, psi: 0 })
+          if (clearHere(p)) { pose = { ...p, vx: f.dx * cr, vz: f.dz * cr }; s.prev = { x: p.x, z: p.z }; return }
+        }
+        if (c.safe && clearHere(c.safe)) pose = { ...c.safe, vx: f.dx * cr, vz: f.dz * cr } // (the last clear pose may be far behind the train after a lapse, and the world has moved on: only if it is clear NOW; else the ship is left where it is, never moved onto a blocked spot)
+      }
+      s.t += i.dt; c.lapse += lapse // (before the sink check: abortCatch sees a lapse on its first frame)
+      if (!t || t.sink > 0 || t.sinkDir !== 0) { abortCatch('sink'); break }
+      const f = frameNow()
+      if (s.lastCar && Math.hypot(f.x - s.lastCar.x, f.z - s.lastCar.z) > K.jumpAbort + cruise * lapse) { abortCatch('jump'); break } // (the car moved by what the lapse ran, not by a jump)
+      s.lastCar = { x: f.x, z: f.z }
+      /** The cap (Skip, or the scene's `cine.max` s): the runner still out to the train turns home, a runner already transferring is never interrupted. */
+      const force = (): void => { if (c.forced) return; c.forced = true; waveOffRunners(st, s.train, s.side) }
+      if (i.skip) { c.skip = true; force() }
+      if (s.t >= TUNING.cine.max) force()
+      // the lock-on's pose, when the approach cannot be planned (or Skip): straight to the menu if that is clear
+      const lockDirect = (): void => {
+        const e = toWorld(frameNow(), { u: 0, w: s.side * s.gap, psi: 0 })
+        s.catch = undefined
+        if (clearAt(e) && !hullHitsTrains(st, s.train, s.car, e)) { ev.push({ type: 'skipped' }); toLocked() } else abortCatch('hit')
+      }
+      const cut = (ship: TrainPose): void => {
+        const path = c.skip ? undefined : planApproach(st, s.train, s.car, s.side, ship, clearAt)
+        const crowded = !c.skip && catchCrowded(s, st)
+        if ((!path || crowded) && !c.skip && s.t < TUNING.cine.max + 4 && c.lapse < K.catchMax) { c.wait = true; return } // (not clear yet, e.g. the runner is still leaving its place: the world runs on, tried again every tick)
+        if (!path) { lockDirect(); return }
+        s.catch = undefined; s.phase = 'approach'; s.path = path; s.t = Math.max(0, path.T - K.catchIn); s.lastCar = undefined; s.hold = 0
+        const e = approachEvent(s, st, ship, true)
+        ev.push({ ...e, fromCatch: true } as TrainDockEvent)
+        pose = undefined // (the ship is put at the event's pose: a declared relocation under the camera cut)
+      }
+      const chase = c.chase
+      let cand: TrainPose
+      if (s.t < chase.T) cand = place(relAt(chase, s.t))
+      else cand = { ...toWorld(f, chase.to), vx: f.dx * cruise, vz: f.dz * cruise } // (never the lapse-inflated difference: the dust, the wake and the rumble read it)
+      const why = hullHitsTrains(st, s.train, s.car, cand) ?? (clearAt(cand) ? undefined : 'hit' as AbortWhy)
+      if (why) {
+        force()
+        if (trainCatchBusy(s, st)) { abortCatch(why); break }
+        lockDirect(); break // (the carried pose touches something and the train is free: the lock pose if it is clear, else handed back clear)
+      }
+      pose = commit(cand); c.safe = { x: cand.x, z: cand.z, heading: cand.heading }
+      c.wait = false
+      if (!trainCatchHeld(s, st) && (s.t >= K.catchShow || c.skip)) { cut(cand); if (s.phase !== 'catchup') break } // (waiting for a runner to leave: on to the give-up check below)
+      if (c.lapse >= K.catchMax || s.t >= 2 * TUNING.cine.max) {
+        ev.push({ type: 'catchGiveUp', vx: f.dx * cruise, vz: f.dz * cruise }); endLock(); break
+      }
       break
     }
     case 'locked': {

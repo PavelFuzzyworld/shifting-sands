@@ -49,10 +49,11 @@ export function blendCam(cur: CamPose, tgt: CamPose, dt: number): CamPose {
   return { yaw: cur.yaw + wrap(tgt.yaw - cur.yaw) * k, pitch: lerp(cur.pitch, tgt.pitch, k), distance: lerp(cur.distance, tgt.distance, k) }
 }
 
-export type TrainCamPhase = 'approach' | 'locked' | 'undocking'
+export type TrainCamPhase = 'approach' | 'locked' | 'undocking' | 'chase'
 /** Where the camera wants to be while the ship comes alongside a train, lies locked beside it and leaves (Q312): on the OUTER side of the ship (away from the train, so the ship is in front and the train fills the view behind it), a little behind it. `psi` = the car's heading, `side` = the side of the car the ship is on (+1 = the car's left, n = (-dz, dx)), `u` = progress 0..1 of the cinematic, `life` seconds since it began; undocking ends at `own` (behind the ship, `ownYaw` = its heading). With yaw = psi + side * (PI / 2 - rake) the camera's offset from the ship is (sin yaw, cos yaw) = n * side swung back by `rake`.
  *  Q436 shots (dockShot): the approach opens low on the outer side AHEAD of the ship (it and the train come toward the camera), then cuts to the usual view behind; `alt` = the locked view's mirror ahead (after a cut from a view close to the usual one). */
 export function trainCamTarget(phase: TrainCamPhase, psi: number, side: 1 | -1, u: number, life: number, own: CamPose, ownYaw: number, alt = false): CamPose {
+  if (phase === 'chase') return { yaw: psi + side * 0.3, pitch: 0.28, distance: 26 } // Q639: behind the boat, swung a little out: the train lies beside and ahead, the ship follows it
   const k = Math.max(0, Math.min(1, u)), out = psi + side * (Math.PI / 2 - 0.35), ahead = psi + side * (Math.PI / 2 + 0.6)
   if (phase === 'approach') return dockShot(phase, life) === 0 ? { yaw: ahead, pitch: 0.2, distance: 20 } : { yaw: out + side * 0.03 * Math.min(life, 8), pitch: lerp(0.4, 0.34, k), distance: lerp(30, 24, k) }
   if (phase === 'locked') return { yaw: alt ? ahead : out, pitch: 0.3, distance: 22 }

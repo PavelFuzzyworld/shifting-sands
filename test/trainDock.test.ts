@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import { getWorld } from '../src/sim/world.ts'
 import { hullAt } from '../src/sim/autodock.ts'
-import { carDiscs, carFrame, carOffsets, newTrains, stepTrains, type TrainsState } from '../src/sim/trains.ts'
+import { carDiscs, alongsidePoint, carFrame, carOffsets, newTrains, stepTrains, waveOffRunners, type TrainsState } from '../src/sim/trains.ts'
 import { makeTrainCtx, solidsNear, type TrainCtx } from '../src/sim/trainWorld.ts'
-import { abortTrainDock, lockAt, newTrainDock, planApproach, predictClear, relAt, relOf, relativeStart, releaseGapFor, sideGapFor, stepTrainDock, toWorld, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, undockPath, type Pose, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
+import { abortTrainDock, canCatch, lockAt, newTrainDock, planApproach, predictClear, relAt, relOf, relativeStart, releaseGapFor, sideGapFor, stepTrainDock, toWorld, catchBlackStep, catchCrowded as catchCrowdedFor, trainBusy, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainSavePose, undockPath, type Pose, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
 import { trainRows } from '../src/sim/trainMenu.ts'
 import { newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { addColliders, buildHash, type Collider } from '../src/sim/collision.ts'
@@ -384,5 +384,308 @@ describe('TUNING.cine (Pavel, 2026-11-17): the approach shows only its last seco
     let n = 0
     for (; n < 20 * 60 && s.phase === 'approach'; n++) tick(r, s)
     expect(s.phase).toBe('locked'); expect(n / 60).toBeLessThanOrEqual(TUNING.cine.last + 0.1)
+  })
+})
+
+// ---------- Q639: catching up with a busy train ----------
+
+/** A runner booked on train `ti`'s side `side`, in phase `ph` (the rig clears the runners: this one is put in by hand), `behind` m behind car 1's middle. */
+function bookRunner(r: Rig, ti: number, side: 1 | -1, ph: 2 | 3, behind = 120): void {
+  const base = newTrains(r.ctx).runners[0]!, f = carFrame(r.st.trains[ti]!, 1)
+  r.st.runners = [{ ...base, ph, btr: ti, sd: side, t: ph === 2 ? TUNING.trains.runnerBack / TUNING.trains.runnerBackSpeed + 0.5 : 0, v: ph === 2 ? TUNING.trains.runnerSpeed : TUNING.trains.cruise, bt: r.st.clock + 15, dep: r.st.clock, x: f.x - f.dx * behind - f.dz * side * 9.5, z: f.z - f.dz * behind + f.dx * side * 9.5, heading: f.h }]
+}
+/** The game's frame with the hidden lapse: while the scene lapses, the world runs extra ticks (at most `per` of them) with the ship carried at the chase's end place, then the train flow gets the seconds. */
+/** Set by a test that wants the runners to see the player's hull (`ctx.player`, as the game does). */
+let PLAYER_HULL = false
+function catchFrame(r: Rig, s: TrainDockState, per: number, o: Partial<TrainDockInput> = {}): { events: ReturnType<typeof stepTrainDock>['events']; lapse: number } {
+  let n = 0
+  if (trainLapsing(s)) while (n < per && !trainCatchLapseDone(s, r.st, n * DT)) {
+    const f = carFrame(r.st.trains[s.train]!, s.car), p = toWorld(f, s.catch!.chase.to)
+    r.ship = { ...r.ship, x: p.x, z: p.z, heading: p.heading }
+    r.ctx.viewer = { x: r.ship.x, z: r.ship.z }; if (PLAYER_HULL) r.ctx.player = { x: r.ship.x, z: r.ship.z, r: TUNING.collision.hullRadius, kind: 'ship' as never }; stepTrains(r.st, r.ctx, DT); n++
+  }
+  const out = tick(r, s, { lapse: n * DT, ...o })
+  return { events: out.events, lapse: n * DT }
+}
+
+describe('Q639: a BUSY train is caught up with', () => {
+  it('waveOffRunners turns the runners out to that train and side home, never one transferring (phase 3)', () => {
+    const r = rig(1)
+    bookRunner(r, 0, 1, 2)
+    expect(waveOffRunners(r.st, 0, -1)).toBe(0); expect(r.st.runners[0]!.ph).toBe(2)
+    expect(waveOffRunners(r.st, 0, 1)).toBe(1); expect(r.st.runners[0]).toMatchObject({ ph: 4, btr: -1 })
+    bookRunner(r, 0, 1, 3)
+    expect(waveOffRunners(r.st, 0, 1)).toBe(0); expect(r.st.runners[0]).toMatchObject({ ph: 3, btr: 0 })
+  })
+  it('trainBusy / trainOffer say why: frozen, then runner, then the other train; canCatch refuses the debug freeze', () => {
+    const r = rig(1)
+    beside(r, 0, 1, 1, 14)
+    expect(trainBusy(r.st, 0, 1, 1)).toBeUndefined(); expect(trainOffer(r.st, r.ship)).toMatchObject({ state: 'ok' })
+    bookRunner(r, 0, 1, 2)
+    expect(trainOffer(r.st, r.ship)).toMatchObject({ state: 'busy', why: 'runner' }); expect(canCatch(trainOffer(r.st, r.ship))).toBe(true)
+    bookRunner(r, 0, 1, 3); expect(trainOffer(r.st, r.ship)!.why).toBe('runner')
+    bookRunner(r, 0, -1, 2); expect(trainBusy(r.st, 0, 1, 1)).toBeUndefined() // (the other side)
+    bookRunner(r, 0, 1, 2)
+    expect(trainOffer(r.st, r.ship, true)).toMatchObject({ state: 'busy', why: 'frozen' }); expect(canCatch(trainOffer(r.st, r.ship, true))).toBe(false)
+    r.st.runners = []
+    const t = r.st.trains[0]!, o = r.st.trains[1]!, f = carFrame(t, 1); o.x = f.x + 30; o.z = f.z; for (let i = 0; i < o.trail.length; i += 2) { o.trail[i]! += f.x + 30 - o.trail[0]!; o.trail[i + 1]! += f.z - o.trail[1]! }
+    expect(trainBusy(r.st, 0, 1, 1)).toBe('other')
+    expect(canCatch(undefined)).toBe(false); expect(canCatch({ ...trainOffer(r.st, r.ship)!, state: 'match' })).toBe(false)
+  })
+  it('a hold beside a busy train starts the chase after the hold time, even unmatched; a frozen-busy train or a free unmatched one does nothing', () => {
+    const r = rig(1), s = newTrainDock(), ev: string[] = []
+    beside(r, 0, 1, 1, 14, 0, 0, 0) // (stopped: not matching: the lock-on would say 'match')
+    r.pilot = undefined
+    bookRunner(r, 0, 1, 2)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) for (const e of tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) }).events) ev.push(e.type)
+    expect(s.phase).toBe('catchup'); expect(ev).toContain('holdStart'); expect(ev).toContain('catchStart')
+    expect(s.catch).toMatchObject({ lapse: 0, forced: false, skip: false }); expect(s.catch!.chase.T).toBe(K.catchShow)
+    expect(trainKinematic(s) && trainCinematic(s) && !trainFrozen(s) && !trainLapsing(s)).toBe(true)
+    // frozen: never
+    const r2 = rig(1), s2 = newTrainDock(); beside(r2, 0, 1, 1, 14); r2.pilot = undefined; bookRunner(r2, 0, 1, 2)
+    for (let i = 0; i < 60 * 3; i++) tick(r2, s2, { holdDown: true, offer: trainOffer(r2.st, r2.ship, true) })
+    expect(s2.phase).toBe('prompt')
+    // a FREE train and an unmatched ship: nothing
+    const r3 = rig(1), s3 = newTrainDock(); beside(r3, 0, 1, 1, 14, 0, 0, 0); r3.pilot = undefined
+    expect(trainOffer(r3.st, r3.ship)!.state).toBe('match')
+    for (let i = 0; i < 60 * 3; i++) tick(r3, s3, { holdDown: true })
+    expect(s3.phase).toBe('prompt')
+  })
+  it('a stopped ship beside a passing busy train: the hold follows the changing car; with the offer gone it cancels', () => {
+    const r = rig(1), s = newTrainDock(), cars = new Set<number>()
+    beside(r, 0, 3, 1, 14, 0, 0, 0); r.pilot = undefined
+    bookRunner(r, 0, 1, 2, 400)
+    const first = trainOffer(r.st, r.ship)!.car
+    for (let i = 0; i < 60 * 4 && s.phase !== 'catchup'; i++) { const o = trainOffer(r.st, r.ship); if (o) cars.add(o.car); tick(r, s, { holdDown: true, offer: o }) }
+    expect(s.phase).toBe('catchup'); expect(cars.size).toBeGreaterThan(1); expect(s.car).not.toBe(first) // (the train went by: the hold followed the offer's car)
+    // cancelled: the ship far away mid-hold
+    const r2 = rig(1), s2 = newTrainDock(), evs: string[] = []
+    beside(r2, 0, 1, 1, 14, 0, 0, 0); r2.pilot = undefined; bookRunner(r2, 0, 1, 2)
+    for (let i = 0; i < 30; i++) tick(r2, s2, { holdDown: true })
+    expect(s2.phase).toBe('holding')
+    r2.ship = { ...r2.ship, x: r2.ship.x + 900 }
+    for (const e of tick(r2, s2, { holdDown: true }).events) evs.push(e.type)
+    expect(evs).toContain('holdCancel'); expect(s2.phase).toBe('idle'); expect(s2.holdCatch).toBeUndefined()
+  })
+  it('the honest path (scene train-dock-busy): the chase shows 2 s, the world runs until the runner has been and gone, then the cut to the approach, the lock and the menu; never faster than the train + 1 m/s, no abort', () => {
+    for (const seed of tier([1], [1, 2, 3])) {
+      const sc = { ...sceneByName('train-dock-busy')!, seed }, st = sceneTrains(sc)
+      if (!st) continue
+      const ctx = makeTrainCtx(getWorld(seed)), r: Rig = { ctx, st, ship: { ...sceneStart(sc) }, clearAt: rig(seed, 0).clearAt }, s = newTrainDock(), types: string[] = [], speeds: number[] = []
+      const td = sc.trainDock!; r.pilot = { ti: td.train, ci: td.car, rel: { u: 0, w: td.side * 14, psi: 0 } }
+      expect(trainOffer(st, r.ship)).toMatchObject({ state: 'busy', why: 'runner' })
+      let lapsed = 0, ph3 = false, ph4 = false, early = false
+      for (let i = 0; i < 60 * 30 && s.phase !== 'locked'; i++) {
+        if (s.phase === 'catchup' && s.t < K.catchShow && trainLapsing(s)) early = true
+        const { events, lapse } = catchFrame(r, s, 20, { holdDown: true, offer: s.phase === 'idle' || s.phase === 'prompt' || s.phase === 'holding' ? trainOffer(r.st, r.ship) : undefined })
+        lapsed += lapse; if (st.runners[0]!.ph === 3) ph3 = true; if (ph3 && st.runners[0]!.ph === 4) ph4 = true
+        for (const e of events) { types.push(e.type); if (e.type === 'approachStart') { expect(e.fromCatch).toBe(true); expect(e.jumped).toBeDefined(); r.ship = { ...r.ship, ...e.jumped! } } }
+        speeds.push(Math.hypot(r.ship.vx, r.ship.vz))
+      }
+      expect(s.phase, `seed ${seed}: ${types.join()}`).toBe('locked')
+      expect(early).toBe(false)
+      expect(types).toContain('catchStart'); expect(types).toContain('approachStart'); expect(types).toContain('locked'); expect(types).not.toContain('aborted')
+      expect(types.indexOf('catchStart')).toBeLessThan(types.indexOf('approachStart'))
+      expect(ph3 && ph4, `seed ${seed}: the runner transferred and went home by itself`).toBe(true)
+      expect(lapsed).toBeGreaterThan(5)
+      expect(Math.max(...speeds)).toBeLessThanOrEqual(C + 1)
+    }
+  })
+  it('the cap: a runner still far out turns home at cine.max and the boat is locked (a runner already transferring is never interrupted)', () => {
+    const r = rig(1), s = newTrainDock(), types: string[] = []
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined
+    bookRunner(r, 0, 1, 2, 900) // (about 90 s from catching: the cap comes first)
+    let lastT = 0, turned = -1
+    for (let i = 0; i < 60 * 20 && s.phase !== 'locked'; i++) {
+      if (s.phase === 'catchup') lastT = s.t
+      const { events } = catchFrame(r, s, 3, { holdDown: true, offer: s.phase === 'idle' || s.phase === 'prompt' || s.phase === 'holding' ? trainOffer(r.st, r.ship) : undefined })
+      if (turned < 0 && r.st.runners[0]!.ph === 4) turned = lastT
+      for (const e of events) { types.push(e.type); if (e.type === 'approachStart') r.ship = { ...r.ship, ...e.jumped! } }
+    }
+    expect(turned).toBeGreaterThanOrEqual(TUNING.cine.max - 0.05); expect(turned).toBeLessThan(TUNING.cine.max + 0.1)
+    expect(s.phase).toBe('locked')
+    expect(r.st.runners[0]).toMatchObject({ ph: 4, btr: -1 })
+    expect(types).toContain('approachStart')
+  })
+  it('give-up: a runner transferring keeps it busy; the trains not stepped, at 2 x cine.max the scene ends: catchGiveUp at the train\'s velocity, idle, latched, cooling down', () => {
+    const r = rig(1), s = newTrainDock(), types: string[] = []
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined
+    bookRunner(r, 0, 1, 3)
+    let giveUp: { vx: number; vz: number } | undefined, i = 0
+    for (; i < 60 * 30; i++) {
+      const out = stepTrainDock(s, inp(r, { holdDown: true, offer: s.phase === 'idle' || s.phase === 'prompt' || s.phase === 'holding' ? trainOffer(r.st, r.ship) : undefined }))
+      if (out.pose) r.ship = out.pose
+      for (const e of out.events) { types.push(e.type); if (e.type === 'catchGiveUp') giveUp = e }
+      if (giveUp) break
+    }
+    expect(giveUp).toBeDefined(); expect(r.st.runners[0]!.ph).toBe(3) // (phase 3 never interrupted)
+    const f = carFrame(r.st.trains[0]!, 1)
+    expect(Math.hypot(giveUp!.vx - f.dx * C, giveUp!.vz - f.dz * C)).toBeLessThan(1e-6)
+    expect(i / 60).toBeGreaterThan(2 * TUNING.cine.max)
+    expect(s).toMatchObject({ phase: 'idle', latch: true }); expect(s.cooldown).toBeGreaterThan(0); expect(s.catch).toBeUndefined()
+  })
+  it('Skip mid-chase forces the cap: the runner turns home and the boat is locked at once', () => {
+    const r = rig(1), s = newTrainDock(), types: string[] = []
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined
+    bookRunner(r, 0, 1, 2, 600)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    for (let i = 0; i < 30; i++) tick(r, s)
+    expect(s.phase).toBe('catchup')
+    for (let i = 0; i < 5 && s.phase === 'catchup'; i++) for (const e of tick(r, s, { skip: i === 0 }).events) types.push(e.type)
+    expect(r.st.runners[0]).toMatchObject({ ph: 4, btr: -1 })
+    expect(types).toContain('skipped'); expect(types).toContain('locked'); expect(s.phase).toBe('locked')
+  })
+  it('the other train near: forced by Skip, the boat locks when the way is clear (the near train no longer holds it)', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined
+    const t = r.st.trains[0]!, o = r.st.trains[1]!, f = carFrame(t, 1), sx = f.x - f.dz * -40, sz = f.z + f.dx * -40 // (40 m to the OTHER side of the car)
+    o.x = sx; o.z = sz; for (let i = 0; i < o.trail.length; i += 2) { o.trail[i]! += sx - o.trail[0]!; o.trail[i + 1]! += sz - o.trail[1]! }
+    expect(trainBusy(r.st, 0, 1, 1)).toBe('other')
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    expect(s.phase).toBe('catchup')
+    for (let i = 0; i < 60 && s.phase === 'catchup'; i++) tick(r, s, { skip: i === 5 })
+    expect(s.phase).toBe('locked')
+    expect(s.catch).toBeUndefined()
+  })
+  it('trainSavePose covers the catch-up (a reload lands free beside the train); abortTrainDock clears it', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2, 600)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    expect(trainSavePose(s, r.st)).toBeDefined()
+    abortTrainDock(s, r.st)
+    expect(s).toMatchObject({ phase: 'idle', catch: undefined, holdCatch: undefined })
+  })
+  it('the chase starts where the ship is and ends behind the car, out beyond the side gap', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 2, 1, 16, 15, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    const ch = s.catch!.chase, gap = sideGapFor(r.st, 0, s.car)
+    expect(ch.to.u).toBeLessThanOrEqual(-K.catchBack + 1e-9); expect(ch.to.u).toBeGreaterThanOrEqual(-K.catchFarBack - 1e-9)
+    expect(ch.to.w).toBeGreaterThanOrEqual(gap + K.catchOut - 1e-9); expect(ch.to.w).toBeLessThanOrEqual(Math.max(gap + K.catchOutMax, TUNING.trains.side + 2 * TUNING.collision.hullRadius + K.catchLaneClear) + 1e-9) // (a booked runner's lane pushes it out further)
+  })
+})
+
+describe('Q639 review: the runner lane, a hit after the lapse, the black', () => {
+  it('a start about 9 m out (in the booked runner\'s lane): the chase ends outside the lane and the scene reaches locked with ship-aware clearing and the runners seeing the player', () => {
+    PLAYER_HULL = true
+    try {
+      const r = rig(1), s = newTrainDock(), types: string[] = [], base = r.clearAt
+      beside(r, 0, 1, 1, 9, -8); bookRunner(r, 0, 1, 2)
+      r.clearAt = (p) => base(p) && r.st.runners.every((q) => hullAt(p).every(([x, z]) => Math.hypot(x - q.x, z - q.z) > 2 * TUNING.collision.hullRadius + 1))
+      for (let i = 0; i < 60 * 30 && s.phase !== 'locked' && !(s.phase === 'idle' && types.length > 2); i++) {
+        r.ctx.player = { x: r.ship.x, z: r.ship.z, r: TUNING.collision.hullRadius, kind: 'ship' as never }
+        const { events } = catchFrame(r, s, 20, { holdDown: true, offer: s.phase === 'idle' || s.phase === 'prompt' || s.phase === 'holding' ? trainOffer(r.st, r.ship) : undefined })
+        for (const e of events) { types.push(e.type === 'aborted' ? `aborted:${e.why}` : e.type); if (e.type === 'approachStart') r.ship = { ...r.ship, ...e.jumped! } }
+        if (s.phase === 'catchup') expect(Math.abs(s.catch!.chase.to.w)).toBeGreaterThanOrEqual(TUNING.trains.side + 2 * TUNING.collision.hullRadius + K.catchLaneClear - 1e-9)
+      }
+      expect(s.phase, types.join()).toBe('locked'); expect(types).not.toContain('aborted')
+    } finally { PLAYER_HULL = false }
+  })
+  it('a hit after the lapse (the carried pose is blocked, a runner still transferring): the ship is handed back at a CLEAR pose, never the colliding one', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2, 600)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    expect(s.phase).toBe('catchup')
+    bookRunner(r, 0, 1, 3) // (transferring: keeps it busy, never interrupted)
+    s.t = K.catchShow + 0.5; s.catch!.lapse = 5
+    const f = carFrame(r.st.trains[0]!, s.car), carried = toWorld(f, s.catch!.chase.to)
+    r.ship = { ...carried, vx: f.dx * C, vz: f.dz * C }
+    const blocked = (p: Pose): boolean => Math.hypot(p.x - carried.x, p.z - carried.z) < 1.5
+    const out = stepTrainDock(s, inp(r, { clearAt: (p) => r.clearAt(p) && !blocked(p), lapse: 1 }))
+    expect(out.events.map((e) => e.type)).toContain('aborted')
+    expect(out.pose).toBeDefined(); expect(blocked(out.pose!)).toBe(false); expect(r.clearAt(out.pose!)).toBe(true)
+    expect(s.phase).toBe('idle')
+  })
+  it('catchBlackStep: black by the end of the chase, never before it, fading out after the cut, an abort or a give-up', () => {
+    const s = newTrainDock(); s.phase = 'catchup'
+    let b = 0
+    for (s.t = 0; s.t < K.catchShow - K.catchFade - 0.02; s.t += DT) { b = catchBlackStep(b, s, DT); expect(b).toBe(0) }
+    for (; s.t < K.catchShow + 0.02; s.t += DT) b = catchBlackStep(b, s, DT)
+    expect(b).toBeGreaterThan(0.99)
+    for (const next of ['approach', 'idle'] as const) {
+      const q = { ...s, phase: next } as TrainDockState; let bb = b
+      for (let i = 0; i < Math.ceil((K.catchFade + 0.1) / DT); i++) bb = catchBlackStep(bb, q, DT)
+      expect(bb, next).toBe(0)
+    }
+  })
+})
+
+describe('Q639 second review: the lapse cap, the crowd, the fallback', () => {
+  it('the total lapse never passes catchMax by more than one frame, with a runner that never finishes: the scene gives up', () => {
+    const save = TUNING.trains.transferTime
+    TUNING.trains.transferTime = 1e9
+    try {
+      const r = rig(1), s = newTrainDock(), types: string[] = []
+      beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 3)
+      { const a = alongsidePoint(r.st.trains[0]!, 1), q = r.st.runners[0]!; q.x = a.x; q.z = a.z; q.heading = Math.atan2(-a.dx, -a.dz) }
+      let worst = 0, frames = 0
+      for (; frames < 60 * 40 && !types.includes('catchGiveUp'); frames++) {
+        const { events } = catchFrame(r, s, 50, { clearAt: () => true, holdDown: true, offer: s.phase === 'idle' || s.phase === 'prompt' || s.phase === 'holding' ? trainOffer(r.st, r.ship) : undefined })
+        if (s.catch) worst = Math.max(worst, s.catch.lapse)
+        for (const e of events) types.push(e.type === 'aborted' ? `aborted:${e.why}` : e.type)
+      }
+      expect(types, `${types.join()} worst ${worst} phase ${s.phase}`).toContain('catchGiveUp')
+      expect(worst).toBeLessThanOrEqual(K.catchMax + 50 * DT + 1e-9)
+      expect(worst).toBeGreaterThan(K.catchMax - 50 * DT - 1e-9)
+    } finally { TUNING.trains.transferTime = save }
+  })
+  it('a runner that never leaves the lock place: the wait is bounded (the scene ends, the lapse within the cap)', () => {
+    const r = rig(1), s = newTrainDock(), types: string[] = []
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2, 600)
+    let worst = 0
+    for (let i = 0; i < 60 * 40 && !(s.phase === 'idle' && types.length > 1) && s.phase !== 'locked' && s.phase !== 'approach'; i++) {
+      if (s.phase === 'catchup') { const f = carFrame(r.st.trains[0]!, s.car), q = toWorld(f, { u: 0, w: s.side * (s.gap || 6.6), psi: 0 }); const rn = r.st.runners[0]!; rn.ph = 0; rn.wait = 1e9; rn.x = q.x; rn.z = q.z } // (parked at the lock place: always crowded)
+      const { events } = catchFrame(r, s, 20, { holdDown: true, offer: s.phase === 'idle' || s.phase === 'prompt' || s.phase === 'holding' ? trainOffer(r.st, r.ship) : undefined })
+      if (s.catch) worst = Math.max(worst, s.catch.lapse)
+      for (const e of events) types.push(e.type)
+    }
+    expect(['idle', 'locked', 'approach']).toContain(s.phase)
+    expect(worst).toBeLessThanOrEqual(K.catchMax + 20 * DT + 1e-9)
+  })
+  it('a runner on the OTHER side of the train does not crowd the lock place', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2, 600)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    const f = carFrame(r.st.trains[0]!, s.car), mine = toWorld(f, { u: 0, w: s.side * s.gap, psi: 0 }), other = toWorld(f, { u: 0, w: -s.side * s.gap, psi: 0 }), rn = r.st.runners[0]!
+    rn.x = other.x; rn.z = other.z
+    expect(catchCrowdedFor(s, r.st)).toBe(false)
+    rn.x = mine.x; rn.z = mine.z
+    expect(catchCrowdedFor(s, r.st)).toBe(true)
+  })
+  it('the fallback pose is clear at hand-back time, else the ship is not moved onto a blocked spot', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2, 600)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    bookRunner(r, 0, 1, 3)
+    s.t = K.catchShow + 0.5; s.catch!.lapse = 5; s.catch!.safe = { x: r.ship.x - 500, z: r.ship.z, heading: 0 } // (far behind, and blocked)
+    const f = carFrame(r.st.trains[0]!, s.car), carried = toWorld(f, s.catch!.chase.to)
+    r.ship = { ...carried, vx: f.dx * C, vz: f.dz * C }
+    // everything is blocked: the carried pose, both release gaps, the safe pose
+    const out = stepTrainDock(s, inp(r, { clearAt: () => false, lapse: 1 }))
+    expect(out.events.map((e) => e.type)).toContain('aborted'); expect(out.pose).toBeUndefined()
+  })
+  it('a sink on the first lapse frame is handed back through the lapse-aware fallback', () => {
+    const r = rig(1), s = newTrainDock()
+    beside(r, 0, 1, 1, 14, 0, 0, 0); r.pilot = undefined; bookRunner(r, 0, 1, 2, 600)
+    for (let i = 0; i < 60 * 3 && s.phase !== 'catchup'; i++) tick(r, s, { holdDown: true, offer: trainOffer(r.st, r.ship) })
+    const f = carFrame(r.st.trains[0]!, s.car), carried = toWorld(f, s.catch!.chase.to)
+    r.ship = { ...carried, vx: f.dx * C, vz: f.dz * C }
+    r.st.trains[0]!.sink = 1
+    const blocked = (p: Pose): boolean => Math.hypot(p.x - carried.x, p.z - carried.z) < 1.5
+    const out = stepTrainDock(s, inp(r, { clearAt: (p) => !blocked(p), lapse: 2 }))
+    expect(out.events.map((e) => e.type)).toContain('aborted')
+    expect(out.pose).toBeDefined(); expect(blocked(out.pose!)).toBe(false)
+  })
+})
+
+describe('Q639: the wiring', () => {
+  it('main.ts runs the hidden lapse, fades to black, cuts to the approach; the controls and the content say catch up', async () => {
+    const { readFileSync } = await import('node:fs')
+    const main = readFileSync('src/main.ts', 'utf8'), bind = readFileSync('src/input/bindings.ts', 'utf8'), dock = readFileSync('src/content/dock.ts', 'utf8')
+    expect(main).toMatch(/trainLapsing\(trainDock\)/); expect(main).toMatch(/lapse: trainLapse/); expect(main).toMatch(/lapseTicks\(true,/)
+    expect(main).toMatch(/e\.fromCatch/); expect(main).toMatch(/catchBlack/); expect(main).toMatch(/TOUCH_LABEL\.catch/)
+    expect(main).toMatch(/const queueTicks = \(\): number => lapseTicks\(queueRush, queueFreeNow,/) // (Q365's time-lapse is the same loop)
+    expect(dock).toMatch(/catch: 'Catch'/)
+    expect(bind).toMatch(/a busy train: catch up/); expect(bind).toMatch(/catching up with a train/)
   })
 })

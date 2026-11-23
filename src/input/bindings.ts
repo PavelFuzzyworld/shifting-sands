@@ -43,7 +43,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu)', works: true },
   { slot: 'west', label: 'Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight); horn / flare (planned)', works: true },
-  { slot: 'south', label: 'Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train / shout / leave a train you ride', works: true },
+  { slot: 'south', label: 'Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout / leave a train you ride', works: true },
   { slot: 'rstick', label: 'Look around (R3: reset camera); looking around on a train: turn the view', works: true },
 ]
 
@@ -128,7 +128,7 @@ export const titleFooter = (): string => KEY_TITLE_CONTROLS.map((c) => `${c.keys
 
 /** While the ship docks or leaves (Q302; the panel itself is hidden then, this list is for the README and tests): the controls are off, only Skip and Pause work. */
 const CINEMATIC_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  east: { slot: 'east', label: 'Skip the docking / coming alongside / leaving scene', works: true },
+  east: { slot: 'east', label: 'Skip the docking / coming alongside / catching up with a train / leaving scene', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
   dpad: { slot: 'dpad', label: 'Docking: controls are off', works: true },
   south: { slot: 'south', label: 'Docking: controls are off', works: true },
@@ -275,7 +275,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
   { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
-  { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train / shout', works: true },
+  { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
   { glyphs: [], label: 'Spyglass, horn / flare (planned)', works: false },
@@ -317,9 +317,9 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'cycleLanterns', gesture: 'Pause menu, Display tab, Ship lanterns row', label: 'Ship lanterns auto / on / off (the pause menu\'s Display tab; there is no button on the play screen)', short: '', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
   { action: 'interact', gesture: 'Aboard / Home / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or salvage a sunk pirate ship\'s wreck for lumber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },
-  { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Shout button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading)', label: 'Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },
+  { action: 'dockHold', gesture: 'Hold the Dock / Line / Train / Catch / Shout button above the lever (Dock: only near a free dock of a found village, slow; Shout: near a village with no dock, slow; Line: the dock is in use, hold to get in line; Train: only beside a car of a train, matching its speed and heading; Catch: shown instead of Train when the train is busy, hold to catch up with it)', label: 'Docking, shouting or coming alongside: hold the button about 2 s, the ring fills, then the ship docks (heaves to and shouts, or comes alongside the train) itself', short: '', target: 'interact', works: true },
   { action: 'look', gesture: 'VIEW button above the lever while riding a train; then < > step the views, a drag turns, VIEW again goes back', label: 'Look around while riding a train: tap VIEW (above the lever, left of LEAVE), then the < and > buttons step the views (from your boat, from the tug, trackside), drag to turn the view, VIEW again goes back (the pause menu, the map and the Logbook keep your place)', short: 'View: look around', target: 'view', works: true },
-  { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / leaving scene', short: '', target: 'map', works: true },
+  { action: 'skipCinematic', gesture: 'Skip button, top right, while docking, waiting in line or leaving', label: 'Skip the docking / waiting in line / coming alongside / catching up with a train / leaving scene', short: '', target: 'map', works: true },
   { action: 'talk', gesture: 'tap the conversation (next line, then your reply); the SKIP button shows all the text at once', label: 'Conversation: a tap finishes the line being typed, then goes to the next line, then picks your reply; Skip shows the rest of the text at once (it never skips your reply)', short: '', works: true },
   { action: 'dockMenu', gesture: 'press and HOLD a row of the village list until its ring fills (let go early to cancel)', label: 'Village list and train menu: press and HOLD a row until its ring fills (let go early to cancel); sail logo screen: tap an arrow of Emblem / Colour to step it that way, the rest of the row steps it forward, press and hold Back to return; the village list has no Back button (Q591: press and hold its Back row to go up a level, Set sail to leave)', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
