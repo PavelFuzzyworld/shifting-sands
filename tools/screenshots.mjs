@@ -223,7 +223,7 @@ if (names.includes('pirates') || CINE_ONLY) { // Q376 slice 2, pirates in the wo
     }
   }
 }
-if (names.includes('arrival')) { // Q375: the first-arrival tour of village 1, one picture per shot, desktop and touch (800x330). Writes screenshots/arrival-<desktop|touch>-<1|2|3>.png only.
+if (names.includes('arrival')) { // Q375 / Q620: the first-arrival tour of village 1, one picture per phase (the player view with the bars coming in, the flight in, the orbit, the flight back) and one just after (the bars going, the time running again), desktop and touch (800x330). Logs the clock and the ship at each picture: frozen until the end.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     const page = await browser.newPage({ viewport })
     const errors = []
@@ -231,11 +231,19 @@ if (names.includes('arrival')) { // Q375: the first-arrival tour of village 1, o
     await page.addInitScript(() => { navigator.getGamepads = () => [] })
     await page.goto(`${base}?x=1${query}`)
     await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForTimeout(3000) // (the chase camera settles first: the scene starts from the player's real view)
+    await page.screenshot({ path: shotPath(`screenshots/arrival-${label}-0-before.png`) })
     await page.evaluate(() => window.__spike.arrivalTour(1))
-    for (const shot of [1, 2, 3]) {
-      await page.waitForFunction((k) => { const t = window.__spike.tour(); return !t || t.t >= (k - 0.5) * t.length / 3 }, shot, { timeout: 60000 })
-      await page.screenshot({ path: shotPath(`screenshots/arrival-${label}-${shot}.png`) })
+    const state = () => page.evaluate(() => { const t = window.__spike.tour(), s = window.__spike.sim(); return { phase: t?.phase ?? 'over', t: t ? Math.round(t.t * 100) / 100 : undefined, tod: Math.round(window.__spike.time().tod * 1000) / 1000, ship: [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100] } })
+    for (const [name, at] of [['1-hold', 0.3], ['2-in', 0.6 + 0.65], ['3-orbit', 0.6 + 1.3 + 2.4], ['4-out', -0.65]]) { // (scene seconds, each about halfway through its phase; negative = from the end. The scene steps 1/60 s a frame, so headless at ~8 fps is slow, not wrong)
+      await page.waitForFunction((a) => { const t = window.__spike.tour(); return !t || t.t >= (a < 0 ? t.length + a : a) }, at, { timeout: 120000, polling: 16 })
+      console.log('arrival', label, name, JSON.stringify(await state()))
+      await page.screenshot({ path: shotPath(`screenshots/arrival-${label}-${name}.png`) })
     }
+    await page.waitForFunction(() => !window.__spike.tour(), null, { timeout: 120000 })
+    await page.waitForTimeout(1000)
+    console.log('arrival', label, '5-after', JSON.stringify(await state()))
+    await page.screenshot({ path: shotPath(`screenshots/arrival-${label}-5-after.png`) })
     console.log('arrival', label, errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
     await page.close()
   }

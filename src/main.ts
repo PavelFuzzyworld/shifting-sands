@@ -41,8 +41,8 @@ import { personName, speakerName, speakerOf, speakerTitle, type SpeakerRole } fr
 import { type Job } from './sim/speakerTag.ts'
 import { drawStormWall, setStormWall } from './render/stormWall.ts'
 import { drawRiftFog } from './render/riftFog.ts'
-import { newArrivalTour, stepTour, titleAlpha, tourPose, villageReach, type ArrivalTour } from './sim/arrivalTour.ts'
-import { newSightScene, sightPose, stepSightScene, type SightKind, type SightScene } from './sim/sightScene.ts'
+import { newArrivalTour, introPhase, introPose, introTitleAlpha, stepIntro, villageReach, type ArrivalTour, type ShowOff, type ShowPose } from './sim/arrivalTour.ts'
+import { newSightScene, type SightKind, type SightScene } from './sim/sightScene.ts'
 import { sightTitle, type SightTitle } from './content/sighting.ts'
 import { newVignette, sceneShot, secondShot, stepVignette, vignetteBack, vignetteLine, type Vignette, type VignetteKind } from './sim/vignette.ts'
 import { launchShow, newFireworks, stepFireworks } from './sim/fireworks.ts'
@@ -456,7 +456,7 @@ const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !
 const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
 const anyMenu = (): boolean => dock.phase === 'docked' || trainDock.phase === 'locked'
-const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, vig?.bars ?? 0, tour?.bars ?? 0, sight?.bars ?? 0, fight?.show?.s.bars ?? 0)
+const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, vig?.bars ?? 0, introBars, fight?.show?.s.bars ?? 0)
 let interactNow: InteractOffer
 /** Q469 / Q470: the conversation on screen (the docking welcome; the village menu waits behind it), and a docking that must not open the welcome (the ship stayed at its dock while a new one was built). */
 let talk: TalkState | undefined
@@ -1445,30 +1445,59 @@ function frameShot(shot: 0 | 1, focus: { x: number; z: number }, away: { x: numb
 const ROLE_JOB: Record<SpeakerRole, Job> = { mayor: 'mayor', shopkeeper: 'merchant', mechanic: 'mechanic' }
 /** Q377: a village's logo for a caption's speaker (none before the atlas is in or for vi -1). */
 const captionLogo = (vi: number): { tile: TileInfo; color: Color } | undefined => { const l = villageLogoList[vi]; return logoAtlas && l ? { tile: logoAtlas.tile(l.icon), color: logoColor(l.colour) } : undefined }
-/** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts): three shots of the village with its name in big white letters. `tourWant` = a
- *  village found while another scene, a menu or the map was up: its tour starts as soon as nothing else is. `tourCam` = the player's camera, given back after. */
-let tour: (ArrivalTour & { bars: number }) | undefined
+/** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts); Q620: like every introduction scene, from the player's view with the time frozen: the camera flies to the village, circles it
+ *  with its name in big white letters, and flies back. `tourWant` = a village found while another scene, a menu or the map was up: its tour starts as soon as nothing else is. `tourCam` = the
+ *  player's camera, given back after. `introBars` = the letterbox of the introduction scenes: in while one plays, out after it (the time already runs again then, Pavel's order). */
+let tour: ArrivalTour | undefined
 let tourWant: number | undefined, tourCam: CamPose | undefined
+let introBars = 0
+/** The player's view now, as a ShowOff pose (the camera's eased pivot less the engine's pivot offset, and its pole). */
+function playerView(): ShowPose {
+  const p = cam.pivot.subtract(cam.pivotOffset)
+  return { x: p.x, y: p.y, z: p.z, yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
+}
+/** Q620: the scene begins: the player's camera is kept, the world is frozen (the ship too: it goes on as it was afterwards). */
+function beginIntro(): void {
+  tourCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
+  freeze.scene = true
+  sim.impact = 0; sim.scrape = 0; sim.broken = undefined // (review: the ship is not stepped while frozen, so a hit of the last tick would rumble and thump the whole scene)
+  captionKept = ''
+  releaseAll(touch)
+}
 function startTour(vi: number): void {
   const v = world?.villages[vi]
   if (!v) return
-  tourCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
-  tour = { ...newArrivalTour(vi, v.name, v.village, villageReach(v.village.bounds)), bars: 0 }
-  captionKept = ''
-  sim.vx *= 0.3; sim.vz *= 0.3
-  releaseAll(touch)
+  const from = playerView()
+  beginIntro()
+  tour = newArrivalTour(vi, v.name, v.village, villageReach(v.village.bounds), from)
 }
 function endTour(): void {
   tour = undefined
   restoreAfterScene()
 }
-/** The player's camera back after a first-arrival tour or a first-sighting scene (Q536). */
+/** The player's camera back after a first-arrival tour or a first-sighting scene (Q536), and the time runs again (Q620). */
 function restoreAfterScene(): void {
+  freeze.scene = false
   cam.target = ship
-  if (tourCam) { cam.yaw = tourCam.yaw; cam.pitch = tourCam.pitch; cam.distance = tourCam.distance; cam.snap(); tourCam = undefined }
+  if (tourCam) {
+    cam.yaw = tourCam.yaw; cam.pitch = tourCam.pitch; cam.distance = tourCam.distance
+    const pv = cam.pivot.copy() // (the flight back ends on the player's eased pivot: keep it, so the chase lag eases out instead of popping)
+    cam.snap(); cam.pivot = pv; cam.placeCamera()
+    tourCam = undefined
+  }
+}
+/** Q620: one tick of an introduction scene's camera, the thing at (x, z): the pose now, put on the camera at once (the path is already smooth); Skip flies back from here. */
+function stepShowCam(sh: ShowOff, x: number, z: number, skip: boolean): boolean {
+  const now = introPose(sh, x, heightAt(SEED, x, z), z)
+  const done = stepIntro(sh, 1 / 60, skip, now).done
+  const p = done ? now : introPose(sh, x, heightAt(SEED, x, z), z)
+  cam.target = vec3(p.x, p.y, p.z)
+  cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = Math.min(TUNING.camera.distanceMax, p.distance)
+  cam.snap()
+  return done
 }
 /** Q536 (Pavel, 2026-11-21): the first time the player sees a pirate ship, and the first time each train, a short letterboxed scene (src/sim/sightScene.ts) follows it with a big white title ("You've just seen a pirate ship" / "You've just discovered sand train ..."). `sightWant` = one noticed while another scene, a menu, a fight or the map was up: it starts as soon as nothing else is, and is dropped after `sightWantMax` s or when its target is gone or a fight is on. `storyFlags` = what was shown already (saved with the story flags: src/sim/story.ts). `sightSaw` = trains checked for sight (a tick counter). */
-let sight: (SightScene & { bars: number; title: SightTitle }) | undefined
+let sight: (SightScene & { title: SightTitle; gone?: { x: number; z: number } }) | undefined
 let sightWant: { kind: SightKind; id: number; age: number; toast?: string } | undefined
 let storyFlags: StoryFlags = loadStory(BASE_SEED) ?? { intro: false }
 let sightCheckT = 0
@@ -1532,26 +1561,19 @@ function startSight(kind: SightKind, id: number, mark = true): boolean {
   if (mark) { const n = firstSeen(storyFlags, kind, id); if (n) { storyFlags = n; saveStoryNow() } }
   if (kind === 'train') unlockAlmanac('trains') // (Q547: its scene says it: no notice)
   if (kind === 'pirate' && sightedToast) msgs = { ...msgs, list: msgs.list.filter((m) => m.text !== sightedToast) } // (the scene's title says it: no "Pirate sighted" in the top bar)
-  tourCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
-  sight = { ...newSightScene(kind, id, tg.h), bars: 0, title: sightTitle(kind, kind === 'train' ? trainName(trainsState?.trains[id]?.kind ?? 'passenger') : '') }
-  captionKept = ''
-  sim.vx *= 0.3; sim.vz *= 0.3
-  releaseAll(touch)
+  const from = playerView()
+  beginIntro()
+  sight = { ...newSightScene(kind, id, tg.x, tg.z, from), title: sightTitle(kind, kind === 'train' ? trainName(trainsState?.trains[id]?.kind ?? 'passenger') : '') }
   return true
 }
-/** One tick of a sight scene: the letterbox, the camera on the thing's place now, the end (Skip, the time, or the thing gone). */
+/** One tick of a sight scene: the camera on the thing's place (Q620: it holds still, the time is frozen), the end (Skip, the time, or the thing gone: then the camera flies back from where it is). */
 function stepSight_(skip: boolean): void {
   const sc = sight
   if (!sc) return
-  sc.bars = stepBars(sc.bars, true, 1 / 60)
-  const tg = sightTarget(sc.kind, sc.id), done = stepSightScene(sc, 1 / 60, skip || !tg).done
-  if (tg) {
-    const p = sightPose(sc)
-    cam.target = vec3(tg.x, heightAt(SEED, tg.x, tg.z) + p.up, tg.z)
-    cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = Math.min(TUNING.camera.distanceMax, p.distance)
-    cam.snap()
-  }
-  if (done) { sight = undefined; restoreAfterScene() }
+  const tg = sightTarget(sc.kind, sc.id)
+  if (!tg && !sc.gone) sc.gone = { x: cam.pivot.x, z: cam.pivot.z } // (gone: the flight back starts from the place it was)
+  const at = tg ?? sc.gone!
+  if (stepShowCam(sc.show, at.x, at.z, skip || (!tg && introPhase(sc.show) !== 'out'))) { sight = undefined; restoreAfterScene() }
 }
 /** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
 function updateSights(): void {
@@ -1570,17 +1592,12 @@ function updateSights(): void {
   sightWant.age += 1 / 60
   if (free && startSight(sightWant.kind, sightWant.id)) sightWant = undefined
 }
-/** One tick of the tour: the letterbox, the camera (a hard cut between shots), the end. Skip ends it. */
+/** One tick of the tour: the camera (Q620: flies to the village, circles it, flies back), the end. Skip flies back at once. */
 function stepTour_(skip: boolean): void {
   const t = tour
-  if (!t) return
-  t.bars = stepBars(t.bars, true, 1 / 60)
-  const done = stepTour(t, 1 / 60, skip).done
-  const p = tourPose(t)
-  cam.target = vec3(p.x, heightAt(SEED, p.x, p.z) + p.up, p.z)
-  cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = Math.min(TUNING.camera.distanceMax, p.distance)
-  cam.snap() // (each frame: the pose is already smooth within a shot, and a cut must not glide)
-  if (done) endTour()
+  const v = t && world?.villages[t.vi]
+  if (!t || !v) return
+  if (stepShowCam(t.show, v.village.cx, v.village.cz, skip)) endTour()
 }
 /** Q347: starts an action scene (one at a time: a new one replaces a running one, whose end action still runs). */
 function startVig(kind: VignetteKind, o: Parameters<typeof newVignette>[1]): void {
@@ -3318,7 +3335,7 @@ function loadScene(next: Scene | undefined): void {
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
   if (dockBuild || vig || tour || sight) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536)
-  tour = undefined; tourWant = undefined; tourCam = undefined // (Q375: no old village's tour in a new world)
+  tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
   vig = undefined; vigCam = undefined
   fireworks = newFireworks()
@@ -3510,9 +3527,9 @@ async function gameInit(): Promise<void> {
     arrivalTour: (vi: number) => startTour(vi),
     /** Q536, for screenshots: start the first-sighting scene of the pirate `id` / the train `id` now (not marked as seen); `sight()` reports it. */
     sightScene: (kind: SightKind, id: number) => startSight(kind, id, false),
-    sight: () => (sight ? { kind: sight.kind, id: sight.id, t: sight.t, length: sight.length, head: sight.title.head, name: sight.title.name } : undefined),
+    sight: () => (sight ? { kind: sight.kind, id: sight.id, t: sight.show.t, length: sight.show.length, phase: introPhase(sight.show), head: sight.title.head, name: sight.title.name } : undefined),
     story: () => ({ ...storyFlags, want: sightWant }),
-    tour: () => (tour ? { vi: tour.vi, name: tour.name, t: tour.t, length: tour.length } : undefined),
+    tour: () => (tour ? { vi: tour.vi, name: tour.name, t: tour.show.t, length: tour.show.length, phase: introPhase(tour.show) } : undefined),
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
     /** Q346, for tests and screenshots: the Quests menu (open, selection, rows), open it, and set the timber jobs (villages waiting, loads aboard). */
@@ -3580,6 +3597,8 @@ async function gameInit(): Promise<void> {
     props: () => ({ felled: felled.size, felledKeys: [...felled.keys()], tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,
+    /** Q620, for checks: the chase camera now (its target pivot, pole, ground lift) and where the view really is. */
+    camNow: () => ({ pivot: [cam.pivot.x, cam.pivot.y, cam.pivot.z], yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance, pole: cam.poleLength, lift, pos: [render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z], tour: tour ? introPhase(tour.show) : undefined }),
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
     setControls: (v: boolean) => { showControls = v },
     ghostNow: () => (ghostNow ? { x: ghostNow.x, z: ghostNow.z, alpha: ghostNow.alpha } : null),
@@ -4329,7 +4348,7 @@ function gameUpdateBody(): void {
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, menu: menuIn })
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) applyDockPose(tr.pose)
-    else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show) stepShip(sim, vig || dockBuild || tour || sight || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
+    else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show && !freeze.scene) stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? speedMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) // (Q347: during a scene the controls are off and the ship brakes to a stop)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -4453,9 +4472,10 @@ function gameUpdateBody(): void {
   updateVillageSets()
   updatePropSets()
   if (vig) stepVig(act.skipCinematic) // (Q347 slice 2: the action scene)
+  introBars = stepBars(introBars, !!tour || !!sight, 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
-  else if (tourWant !== undefined && !anyCine() && !anyMenu() && !pause.map && !questsOpen) { startTour(tourWant); tourWant = undefined }
+  else if (tourWant !== undefined && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
   if (!tour && !sight) updateSights()
   pollAlmanac()
   stepAlmanacNotice()
@@ -4825,15 +4845,15 @@ function gameRenderPostBody(): void {
     else if (tour || sight) captionKept = '' // (Q375: the tour has the big title, no caption; Q536: nor the sighting scene)
     else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
     drawCaption(captionKept, W, H, bars, captionLogo)
-    const title = tour ? sightTitle('village', tour.name) : sight?.title, sc = tour ?? sight
+    const title = tour ? sightTitle('village', tour.name) : sight?.title, sc = (tour ?? sight)?.show
     if (title && sc) { // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name
-      const a = titleAlpha(sc), size = Math.min(W * 0.8 / Math.max(4, title.name.length * 0.55), H * 0.14, 110), head = Math.min(size * 0.42, W * 0.9 / Math.max(8, title.head.length * 0.55)), top = barHeight(H, bars) + H * 0.03
+      const a = introTitleAlpha(sc), size = Math.min(W * 0.8 / Math.max(4, title.name.length * 0.55), H * 0.14, 110), head = Math.min(size * 0.42, W * 0.9 / Math.max(8, title.head.length * 0.55)), top = barHeight(H, bars) + H * 0.03
       if (a > 0) {
         drawTextScreen(title.head, vec2(W / 2, top + head * 0.75), head, new Color(1, 1, 1, a), head * 0.07, new Color(0, 0, 0, 0.55 * a), 'center')
         drawTextScreen(title.name, vec2(W / 2, top + head * 1.5 + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center')
       }
     }
-    if (!touchWidgets()) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase)
+    if (!touchWidgets() && (anyCine() || fight?.show)) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase; Q620 review: not while the bars only fade out after a scene)
   }
   if (cine) touchUi() // (Pause and SKIP over the top bar)
   drawToast(W, H) // (after the letterbox: a toast in a docking scene sits in the top bar)

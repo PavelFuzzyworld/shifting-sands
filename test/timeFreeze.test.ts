@@ -86,3 +86,14 @@ describe('docked at a village freezes the world (Q540)', () => {
     expect(worldDt(s, 1 / 60)).toBe(1 / 60)
   })
 })
+
+describe('an introduction scene freezes the world (Q620)', () => {
+  it('the scene flag gives the world a zero step, independent of the others', () => {
+    const s = newFreeze()
+    expect(s.scene).toBe(false)
+    s.scene = true
+    expect(worldDt(s, 1 / 60)).toBe(0)
+    s.scene = false
+    expect(worldDt(s, 1 / 60)).toBe(1 / 60)
+  })
+})

@@ -293,8 +293,10 @@ export const TUNING = {
   talk: { cps: 45, blipEvery: 3 },
   /** The hold list (src/sim/holdList.ts; Q471 + Q583: shared by the village list and the battle strip's FIRE / DO): a row is chosen by HOLDING Cross (Enter / Space, a press on a row of the mouse or a finger) for `hold` seconds while a ring on it fills; letting go early cancels. (Not `hold`: that is the cargo hold.) */
   holdList: { hold: 0.6 },
-  /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts): three shots in `seconds` (capped by cine.max). */
-  arrival: { seconds: 7.5, tour: true, /** Q536: the first-sighting scene of a pirate ship / a train (src/sim/sightScene.ts): its length in seconds (capped by cine.max). */ sightSeconds: 4.2 },
+  /** Q375 / Q536 / Q620: the introduction scenes (src/sim/arrivalTour.ts `ShowOff`): the first-arrival tour of a village and the first sighting of a pirate ship / a train. The time is frozen and the
+   *  bars come in (dock.barSeconds), the camera flies to the thing in `flyIn` s, circles it (`villageSeconds` / `sightSeconds`, `villageTurn` / `sightTurn` turns: 1 = a full circle), flies back in
+   *  `flyOut` s; the whole is capped by cine.max (the circling is shortened). `tour` off = no tours or sighting scenes (the old 'Arrived at' toast). */
+  arrival: { tour: true, flyIn: 1.3, flyOut: 1.3, /** the flights rise in an arc: this x the ground covered at the middle */ flyArc: 0.12, villageSeconds: 4.8, villageTurn: 0.6, sightSeconds: 3.8, sightTurn: 0.5 },
   dock: {
     offerRange: 50, offerSpeed: 4, holdSeconds: 2, actionHold: 1,
     /** Pavel, 2026-11-18: after undocking (or 'Sail on' after a shout) the village offers nothing (dock, shout, bring home) until the ship has been more than rearmRange m from all of its docks and dock sites (beyond the 50 m dock offer and the 60 m shout range), then comes back. */
