@@ -2983,7 +2983,8 @@ const traderPoints: MiniPoint[] = []
 function fxVessels(): ShipFxState[] {
   const moving = worldDt(freeze, 1) > 0 // (frozen time, the train menu or the debug freeze: nothing is moving, so nothing kicks up spray)
   const hk = vesselCls().hull, dh = hk ? MODEL_FOOTPRINTS[HULLS[hk].model]!.size : playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? MODEL_FOOTPRINTS[TUNING.tiers[playerVessel].model]!.size : undefined // (the dinghy's and the sailboat's own length and width for their wake and dust)
-  const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, ...(dh ? { halfLength: dh[2] / 2 * (hk ? HULLS[hk].scale : 1), halfWidth: dh[0] / 2 * (hk ? HULLS[hk].scale : 1) } : {}) }]
+  const looking = lookS.on, ridden = `train${trainDock.train}:` // Q630 (Pavel 2026-11-23: "dust is a detriment, drop it when we're in this mode"): while looking around, the boat and the train it rides kick up no dust (their wakes run on)
+  const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, noDust: looking, ...(dh ? { halfLength: dh[2] / 2 * (hk ? HULLS[hk].scale : 1), halfWidth: dh[0] / 2 * (hk ? HULLS[hk].scale : 1) } : {}) }]
   for (const t of traffic.ships) {
     const H = hullOf(t), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
     if (Math.hypot(t.x - sim.x, t.z - sim.z) > 250) continue
@@ -2996,7 +2997,7 @@ function fxVessels(): ShipFxState[] {
     const [fx, fz] = forward(k.heading)
     out.push({ id: `s${k.id}`, x: k.x, z: k.z, heading: k.heading, vx: moving ? fx * k.speed : 0, vz: moving ? fz * k.speed : 0, halfLength: hl, halfWidth: hw })
   }
-  if (trainsState && trainCtx) out.push(...trainVessels(trainsState, trainCtx.seed, sim.x, sim.z, moving)) // the trains kick up sand and leave a wake and a furrow like any vessel (they are readable without tracks)
+  if (trainsState && trainCtx) for (const v of trainVessels(trainsState, trainCtx.seed, sim.x, sim.z, moving)) out.push(looking && v.id.startsWith(ridden) ? { ...v, noDust: true } : v) // the trains kick up sand and leave a wake and a furrow like any vessel (they are readable without tracks)
   return out
 }
 

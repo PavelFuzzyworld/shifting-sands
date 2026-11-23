@@ -135,3 +135,15 @@ describe('Q630: the wiring in main.ts', () => {
     expect(src).toMatch(/lookRel = cam\.yaw - sim\.heading/)
   })
 })
+
+describe('Q630: no dust while looking around (Pavel 2026-11-23)', () => {
+  it('the boat and the ridden train get noDust while looking; shipFx spawns no dust or debris for them', async () => {
+    const { readFileSync } = await import('node:fs')
+    const main = readFileSync('src/main.ts', 'utf8'), fx = readFileSync('src/render/shipFx.ts', 'utf8')
+    expect(main).toMatch(/const looking = lookS\.on, ridden = `train\$\{trainDock\.train\}:`/)
+    expect(main).toMatch(/id: 'player', vx: sim\.vx, vz: sim\.vz, noDust: looking,/)
+    expect(main).toMatch(/looking && v\.id\.startsWith\(ridden\) \? \{ \.\.\.v, noDust: true \}/)
+    expect(fx).toMatch(/if \(!s\.noDust\) for \(let i = 0; i < d\.n; i\+\+\) spawnDust/)
+    expect(fx).toMatch(/if \(!s\.noDust\) for \(let i = 0; i < b\.n; i\+\+\) spawnDebris/)
+  })
+})

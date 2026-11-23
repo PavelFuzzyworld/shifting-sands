@@ -20,6 +20,8 @@ export interface ShipFxState {
   /** Velocity (m/s). */
   vx: number
   vz: number
+  /** Q630 (Pavel 2026-11-23: "dust is a detriment, drop it when we're in this mode"): no new dust or debris from this vessel (its wake ribbon still runs); the ones in the air fade out over their life. */
+  noDust?: boolean
 }
 export interface ShipFxDeps {
   groundAt(x: number, z: number): number
@@ -107,10 +109,10 @@ export function makeShipFx(deps: ShipFxDeps): ShipFx {
     debris.colorStartA = gc; debris.colorStartB = new Color(gc.r * 0.7, gc.g * 0.7, gc.b * 0.7, 1); debris.colorEndA = new Color(gc.r, gc.g, gc.b, 0); debris.colorEndB = debris.colorEndA
     const d = takeCount(v.accDust, dustPerSecond(speed) * CAPS.particleScale, dt, dust.particleCount, F.dustMax * CAPS.particleScale)
     v.accDust = d.acc
-    for (let i = 0; i < d.n; i++) spawnDust(s, wind)
+    if (!s.noDust) for (let i = 0; i < d.n; i++) spawnDust(s, wind)
     const b = takeCount(v.accDebris, debrisPerSecond(speed) * CAPS.particleScale, dt, debris.particleCount, F.debrisMax * CAPS.particleScale)
     v.accDebris = b.acc
-    for (let i = 0; i < b.n; i++) spawnDebris(s)
+    if (!s.noDust) for (let i = 0; i < b.n; i++) spawnDebris(s)
     // the wake: the head at the stern's centre, flat on the sand, as light as the dust; invisible when slow; wider on a wider hull
     const k = wakeStrength(speed), [rx, rz] = right(s.heading), t = v.trail
     const [px, pz] = wakePoint(s.x, s.z, s.heading, 0, s.halfLength)
