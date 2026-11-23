@@ -936,6 +936,15 @@ export function glowFacing(g: TrainGlow, x: number, y: number, z: number): numbe
   const c = (vx * g.dx + vz * g.dz) / d, k = Math.max(0, (c + 0.3) / 1.3)
   return k * k
 }
+/** Q641 (Pavel 2026-11-23): where the ridden train's headlamp lights the sand: TUNING.trains.poolAhead m ahead of the head lamp along its facing, poolUp m over the ground there (undefined for a sinking train). */
+export function headPool(t: Train, seed: number): { x: number; y: number; z: number } | undefined {
+  if (t.sink > 0.5) return undefined
+  const T = TUNING.trains, f = bodyPoint(t, -0.5), b = bodyPoint(t, 4), l = Math.hypot(f.x - b.x, f.z - b.z) || 1
+  const x = f.x + (f.x - b.x) / l * T.poolAhead, z = f.z + (f.z - b.z) / l * T.poolAhead
+  return { x, y: heightAt(seed, x, z) + T.poolUp, z }
+}
+/** Q641: the pool light's on-share 0..1 eased toward `want` over TUNING.trains.poolFade s (linear: no pop at the coupling's end or the leaving's start). */
+export const poolStep = (on: number, want: boolean, dt: number): number => Math.max(0, Math.min(1, on + (want ? 1 : -1) * dt / TUNING.trains.poolFade))
 /** The ends' headlights (the leading end bright, the other dim), each at the lamp height of the hull there, facing out of its end. */
 export function trainGlows(st: TrainsState, seed: number): TrainGlow[] {
   const T = TUNING.trains, out: TrainGlow[] = []

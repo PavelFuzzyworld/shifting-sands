@@ -329,3 +329,33 @@ describe('Q630: the headlights are directional (Pavel 2026-11-23: "can the torch
     expect(glowFacing(g, 30, 3, 30)).toBe(0)
   })
 })
+
+describe('Q641: the ridden train\'s headlamp pool (Pavel 2026-11-23: "yes please")', () => {
+  it('sits poolAhead m ahead of the head lamp, along the way the train travels, poolUp m over the ground', async () => {
+    const { headPool, trainGlows: tg } = await import('../src/sim/trains.ts')
+    const { TUNING: K } = await import('../src/sim/tuning.ts')
+    const { heightAt: h } = await import('../src/sim/terrain.ts')
+    const st = newTrains(ctx); run(st, 5)
+    const t = st.trains[0]!, p = headPool(t, 1)!, f = tg(st, 1)[0]!
+    expect(Math.hypot(p.x - f.x, p.z - f.z)).toBeCloseTo(K.trains.poolAhead, 1)
+    expect((p.x - f.x) * f.dx + (p.z - f.z) * f.dz).toBeGreaterThan(K.trains.poolAhead * 0.99)
+    expect(p.y).toBeCloseTo(h(1, p.x, p.z) + K.trains.poolUp, 6)
+    t.sink = 1; expect(headPool(t, 1)).toBeUndefined(); t.sink = 0
+  })
+})
+
+describe('Q641: the pool fades and is wired to the ridden train', () => {
+  it('poolStep eases 0..1 over poolFade s; main.ts passes the ridden train; the quality ladder step names it', async () => {
+    const { poolStep } = await import('../src/sim/trains.ts')
+    const { TUNING: K } = await import('../src/sim/tuning.ts')
+    const { readFileSync } = await import('node:fs')
+    let on = 0; for (let i = 0; i < Math.round(K.trains.poolFade * 60 / 2); i++) on = poolStep(on, true, 1 / 60)
+    expect(on).toBeGreaterThan(0.4); expect(on).toBeLessThan(0.6)
+    for (let i = 0; i < 120; i++) on = poolStep(on, true, 1 / 60); expect(on).toBe(1)
+    for (let i = 0; i < 120; i++) on = poolStep(on, false, 1 / 60); expect(on).toBe(0)
+    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/updateTrainGlows\(trainsState, trainCtx\?\.seed, daylight\.night, trainRiding\(trainDock\) \? trainDock\.train : undefined\)/)
+    expect(readFileSync('src/render/trains.ts', 'utf8')).toMatch(/CAPS\.lighthouseLight \? headPool\(t, seed\)/)
+    expect(readFileSync('src/sim/quality.ts', 'utf8')).toMatch(/lighthouse \/ train lamps off/)
+  })
+})
+

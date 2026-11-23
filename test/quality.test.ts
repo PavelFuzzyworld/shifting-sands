@@ -48,7 +48,7 @@ describe('quality ladder', () => {
   it('the lighthouse lamp light (Q268) is on through step 2 and off from step 3 (the torches step), at every level above', () => {
     expect(capsFor(0).lighthouseLight).toBe(true); expect(capsFor(2).lighthouseLight).toBe(true)
     expect(capsFor(3).lighthouseLight).toBe(false); expect(capsFor(LADDER.length).lighthouseLight).toBe(false)
-    expect(LADDER[2]!.name).toBe('torches 8 / 20 per s, lighthouse lamp off')
+    expect(LADDER[2]!.name).toBe('torches 8 / 20 per s, lighthouse / train lamps off')
     expect(effectiveCaps(capsFor(3), 1).lighthouseLight).toBe(false)
   })
   it('never raises a value that is already tuned lower than the step\'s target', () => {

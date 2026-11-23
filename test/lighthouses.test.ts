@@ -223,12 +223,12 @@ describe('lighthouses: the beam, the light and the marks', () => {
     expect(nearestLitLighthouse([a, b], 10, 0, 5)).toBeUndefined()
     expect(nearestLitLighthouse([], 0, 0)).toBeUndefined()
   })
-  it('the lighthouse light is one slot: 2 + 3 + 1 + 1 = 7 of the engine\'s 8, one left for pirates', () => {
+  it('the lighthouse light is one slot: 2 + 3 + 1 + 1 = 7 of the engine\'s 8; the 8th is the ridden train\'s headlamp pool (Q641)', async () => {
+    const { LIGHT_SLOTS_TRAIN } = await import('../src/sim/lanternLights.ts')
     expect(LIGHT_SLOTS_LIGHTHOUSE).toBe(1)
     const used = LIGHT_SLOTS_VILLAGE + LIGHT_SLOTS_SHIP + LIGHT_SLOTS_NPC + LIGHT_SLOTS_LIGHTHOUSE
     expect(used).toBe(7)
-    expect(used).toBeLessThanOrEqual(ENGINE_LIGHT_SLOTS)
-    expect(ENGINE_LIGHT_SLOTS - used).toBeGreaterThanOrEqual(1)
+    expect(used + LIGHT_SLOTS_TRAIN).toBe(ENGINE_LIGHT_SLOTS)
   })
   it('a lighthouse is found when its fog cell is explored', () => {
     const l1 = getLighthouses(1)[0]!, ex = newExplored()

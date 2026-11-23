@@ -154,7 +154,7 @@ import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/ani
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
 import { blockedAt, makeTrainCtx, solidsNear, type TrainCtx } from './sim/trainWorld.ts'
 import { CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
-import { buildTrainView, drawTrainGlows, updateTrainGlows, type TrainView } from './render/trains.ts'
+import { buildTrainView, drawTrainGlows, trainLightOn, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
 import { firstSeen, introLost, introPendingFor, type StoryFlags } from './sim/story.ts'
@@ -2875,7 +2875,7 @@ function ensureTrainViews(): void {
 /** Draws the trains this frame: the cars' poses and the night glows. */
 function updateTrains(): void {
   if (trainsState && trainCtx) trainView?.update(trainsState, trainCtx.seed)
-  updateTrainGlows(trainsState, trainCtx?.seed, daylight.night)
+  updateTrainGlows(trainsState, trainCtx?.seed, daylight.night, trainRiding(trainDock) ? trainDock.train : undefined) // (Q641: the ridden train's headlamp pool)
 }
 /** The broadcast schedules of the explored trains (faint dots) and the trains whose cell is explored, for the maps. */
 const railMarks = (): { dots: [number, number][] } | undefined => (trainsState ? { dots: planDots(trainsState, mapEx()) } : undefined)
@@ -4120,7 +4120,7 @@ function perfFrame(): void {
   if (!perf) return
   perfFrames++
   if (perfFrames % 1800 === 0) savePerfNow() // about every 30 s: the barred levels survive a reload
-  if ((perfFrames & 31) === 1) { perfCtx.key = perfKey(); perfCtx.lights = lightsOn() + shipLightsOn() + lighthouseLightOn(); perf.budget = perfBudget() }
+  if ((perfFrames & 31) === 1) { perfCtx.key = perfKey(); perfCtx.lights = lightsOn() + shipLightsOn() + lighthouseLightOn() + trainLightOn(); perf.budget = perfBudget() }
   if (perfSkip) { perfSkip = false; return }
   const f = perfSample
   f.t = probe.t; f.dt = probe.dt; f.cpu = probe.cpu
@@ -5059,7 +5059,7 @@ function debugLines(): string[] {
   const rel = Math.atan2(w.dx * -fz + w.dz * fx, w.dx * fx + w.dz * fz)
   const lines = [
     `chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
-    `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship, ${lighthouseLightOn()}/${LIGHT_SLOTS_LIGHTHOUSE} lighthouse (${lighthouseBeams()} beams)   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
+    `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship, ${lighthouseLightOn()}/${LIGHT_SLOTS_LIGHTHOUSE} lighthouse, ${trainLightOn()}/1 train (${lighthouseBeams()} beams)   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `dust ${currentDust().toFixed(2)}${dustOverride !== undefined ? ' (debug override)' : SCENE ? ' (scene)' : ` -> ${weather.target.toFixed(2)} (hold ${weather.hold.toFixed(0)} s)`}   fog ${daylight.fogStart.toFixed(0)}-${daylight.fogEnd.toFixed(0)} m   sky r ${daylight.skyRadius.toFixed(0)}   motes ${dustMoteCount()}   storm ${stormHere.toFixed(2)}`,
     `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
     perfDebug,

@@ -3,9 +3,10 @@
 // All moved every frame from the sim's poses (one scratch set of vectors: nothing is allocated per frame beyond the sim's pose list). The hulls' lit windows glow at night with the fleet's lantern level.
 // The glows (the ends' headlights) are additive billboards, drawn at dusk and night within TUNING.trains.lampRange, DIRECTIONAL (glowFacing: full ahead of the lamp, none from behind it; Q630, 2026-11-23). The people on the piers go through the character view (main.ts).
 import type { InstancedMesh3D as InstancedMesh3DType } from 'littlejsengine'
-import { Color, InstancedMesh3D, render3D, vec2, vec3 } from 'littlejsengine'
+import { Color, InstancedMesh3D, Light3D, render3D, vec2, vec3 } from 'littlejsengine'
+import { CAPS } from '../sim/quality.ts'
 import { lanternLevel } from '../sim/daylight.ts'
-import { CONSISTS, carPoses, glowFacing, slotLugs, trainGlows, type CarPose, type TrainGlow, type TrainsState } from '../sim/trains.ts'
+import { CONSISTS, carPoses, glowFacing, headPool, poolStep, slotLugs, trainGlows, type CarPose, type TrainGlow, type TrainsState } from '../sim/trains.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { Catalog } from './modelCatalog.ts'
 import { glowTexture } from './sky.ts'
@@ -94,10 +95,20 @@ let glows: readonly TrainGlow[] = []
 let level = 0
 const posTmp = vec3(), sizeTmp = vec2(1), colHead = new Color(1, 0.96, 0.82, 1)
 
-/** Call every frame: the night factor (0 day .. 1 night) and the trains' state. */
-export function updateTrainGlows(st: TrainsState | undefined, seed: number | undefined, night: number): void {
+let pool: Light3D | undefined, poolOn = 0, poolLevel = 0
+const poolCol = new Color(1, 0.9, 0.7, 1), poolAt = { x: 0, y: -1000, z: 0 }
+/** Q641: whether the ridden train's headlamp pool is lit (for the debug line and the perf report's light count). */
+export const trainLightOn = (): number => (pool && pool.intensity > 0 ? 1 : 0)
+/** Call every frame: the night factor (0 day .. 1 night), the trains' state and the train the player rides (Q641: its headlamp lights the sand ahead with the one train light slot, LIGHT_SLOTS_TRAIN; off by day, when not riding, and on the quality ladder's lighthouse-lamp step). */
+export function updateTrainGlows(st: TrainsState | undefined, seed: number | undefined, night: number, ridden?: number): void {
   level = lanternLevel(night)
   glows = st && seed !== undefined && level > 0 ? trainGlows(st, seed) : []
+  const T = TUNING.trains
+  if (!pool) pool = new Light3D(vec3(0, 0, 0), T.poolRadius, poolCol, 0)
+  const t = st && ridden !== undefined ? st.trains[ridden] : undefined, p = t && seed !== undefined && level > 0 && CAPS.lighthouseLight ? headPool(t, seed) : undefined
+  poolOn = poolStep(poolOn, !!p, 1 / 60) // (eased in and out over poolFade s: no pop when the coupling ends or the leaving starts)
+  if (p) { poolAt.x = p.x; poolAt.y = p.y; poolAt.z = p.z; poolLevel = level }
+  pool.pos3D.set(poolAt.x, poolAt.y, poolAt.z); pool.radius = T.poolRadius; pool.intensity = T.poolIntensity * poolLevel * poolOn
   submitTorches('train', glows, level, 0) // (Q484: the headlamps burn: a real flame on each, in the hull's bow or stern that holds it)
 }
 

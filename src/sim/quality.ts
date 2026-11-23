@@ -34,7 +34,7 @@ export interface QualityCaps {
   chunkView: number
   /** Forest interior thinning: keep every k-th interior tree (setForestInteriorKeep(k); 1 = all, 2 = half). Integer >= 1, so "keep 1 -> 0.5" is k 1 -> 2. */
   forestInteriorKeep: number
-  /** The lighthouse's one real light (Q268, src/render/lighthouses.ts) is on; ladder step 3 switches it off (the beam and the glows stay). */
+  /** The lighthouse's one real light (Q268, src/render/lighthouses.ts) and the ridden train's headlamp pool (Q641, src/render/trains.ts) are on; ladder step 3 switches both off (the beam and the glows stay). */
   lighthouseLight: boolean
 }
 
@@ -47,7 +47,7 @@ export interface LadderStep { name: string; apply: (c: QualityCaps) => void }
 export const LADDER: readonly LadderStep[] = [
   { name: 'pixel ratio cap 2', apply: (c) => { c.dprMax = Math.min(c.dprMax, 2) } },
   { name: 'AO off', apply: (c) => { c.ao = false } },
-  { name: 'torches 8 / 20 per s, lighthouse lamp off', apply: (c) => { c.torchMax = Math.min(c.torchMax, 8); c.torchRate = Math.min(c.torchRate, 20); c.lighthouseLight = false } },
+  { name: 'torches 8 / 20 per s, lighthouse / train lamps off', apply: (c) => { c.torchMax = Math.min(c.torchMax, 8); c.torchRate = Math.min(c.torchRate, 20); c.lighthouseLight = false } },
   { name: 'shadows 2048 / 220 m', apply: (c) => { c.shadowMapSize = Math.min(c.shadowMapSize, 2048); c.shadowRange = Math.min(c.shadowRange, 220) } },
   { name: 'characters and animals 12 / 100 m', apply: (c) => { c.charMax = Math.min(c.charMax, 12); c.charRange = Math.min(c.charRange, 100); c.animalMax = Math.min(c.animalMax, 8); c.animalRange = Math.min(c.animalRange, 100) } },
   { name: 'half the particles', apply: (c) => { c.particleScale = Math.min(c.particleScale, 0.5) } },
