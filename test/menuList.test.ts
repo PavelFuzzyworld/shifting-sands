@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { holdShare } from '../src/sim/holdList.ts'
-import { disarm, gridMove, MENU_ROWS_MAX, pressConfirm, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
+import { disarm, gridMove, MENU_ROWS_MAX, pressConfirm, stepTab, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
 import { newPointer, pointerStep } from '../src/sim/menuPointer.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -268,5 +268,23 @@ describe('Q591 slice 6: the one press-twice confirm (pressConfirm), shared by th
     pressConfirm(s, 'new'); disarm(s)
     expect(s.armed).toBeUndefined()
     expect(pressConfirm(s, 'new')).toBe(false) // (disarmed: the next press arms again)
+  })
+})
+
+describe('Q591 slice 7: Circle with a row armed, and the shared tab step', () => {
+  it('Circle with a press-twice row armed only takes the arming back, also in a menu Circle leaves; the next Circle leaves', () => {
+    const spec: MenuSpec = { id: 't', choose: 'press', circle: 'back', rows: [{ id: 'reset', label: 'Reset', enabled: true, confirm: true }, { id: 'x', label: 'X', enabled: true }] }
+    const s = newMenu(spec)
+    stepMenu(s, spec, { move: 0, hold: false }, 1 / 60)
+    expect(stepMenu(s, spec, { move: 0, hold: true }, 1 / 60).kind).toBe('armed')
+    expect(stepMenu(s, spec, { move: 0, hold: false, back: true }, 1 / 60).kind).toBe('none')
+    expect(s.armed).toBeUndefined()
+    expect(stepMenu(s, spec, { move: 0, hold: false, back: true }, 1 / 60).kind).toBe('back')
+  })
+  it('stepTab wraps both ways', () => {
+    expect(stepTab(0, -1, 7)).toBe(6)
+    expect(stepTab(6, 1, 7)).toBe(0)
+    expect(stepTab(2, 1, 5)).toBe(3)
+    expect(stepTab(0, 1, 0)).toBe(0)
   })
 })

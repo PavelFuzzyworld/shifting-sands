@@ -5,13 +5,15 @@ import { titleFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { TITLE_TEXT } from '../content/menu.ts'
 import { menuRowRects } from '../sim/villageMenu.ts'
-import { titleLayout, type TitleRowId, type TitleState } from '../sim/titleMenu.ts'
+import { titleLayout, type TitleRowId } from '../sim/titleMenu.ts'
+import type { MenuState } from '../sim/menuList.ts'
 import type { Rect } from '../sim/uiKit.ts'
 import { drawPadFooter, drawPanel, drawRow, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 export interface TitleView {
   rows: readonly TitleRowId[]
-  state: TitleState
+  /** The shared core's state (Q591 slice 7): `focus` = the focused row, `armed` = 'new' while New game waits for its second press. */
+  state: MenuState
   /** The version line, e.g. "v0.1.0 (upcoming)". */
   version: string
   family: PadFamily | null
@@ -33,7 +35,7 @@ export function drawTitle(v: TitleView): void {
   menuRowRects(lay, v.rows.length).forEach((slot, i) => {
     const gap = (v.touch ? 1 : 2) * s, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
     const id = v.rows[i]!, label = v.state.armed === id ? TITLE_TEXT.confirmNew : TITLE_TEXT.rows[id]
-    drawRow(rect, label, undefined, i === v.state.sel ? 'focus' : 'normal', theme, s)
+    drawRow(rect, label, undefined, i === v.state.focus ? 'focus' : 'normal', theme, s)
   })
   if (!v.touch) {
     if (v.family) drawPadFooter([['dpad', 'select'], ['south', 'choose'], ['east', 'cancel']], v.family, cx, tl.footerY, s, theme, lay.w - 2 * lay.pad)

@@ -446,7 +446,7 @@ if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's
     }
     await page.close()
   }
-  // Q474: the Inventory tab in the sailboat (hold 4 of 8: 1 load of timber + 2 travellers) and the toss question on the timber row, desktop, pad and touch 800x330: screenshots/book-toss-<size>-<inventory|ask>.png; the second choose tosses (the hold shrinks, a log lies behind)
+  // Q474 / Q591 slice 7: the Inventory tab in the sailboat (hold 4 of 8: 1 load of timber + 2 travellers), the lumber row HELD (Enter down for half the hold: the ring half full), then held to the end (one load tossed: the hold shrinks, a log lies behind), desktop, pad and touch 800x330: screenshots/book-toss-<size>-<inventory|holding|after>.png
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
     page.on('pageerror', (e) => errors.push(e.message))
@@ -457,17 +457,19 @@ if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's
     await page.keyboard.press('KeyK')
     await page.evaluate(() => window.__spike.openQuests?.())
     await page.waitForTimeout(500)
-    await page.evaluate(() => window.__spike.setBookTab?.(2))
+    await page.evaluate(() => { const s = window.__spike; s.setBookTab?.(s.quests().tabs.indexOf('inventory')) })
     await page.waitForTimeout(400)
     await page.screenshot({ path: shotPath(`screenshots/book-toss-${label}-inventory.png`) })
-    const rows = () => page.evaluate(() => { const q = window.__spike.quests(); return q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}`) })
+    const rows = () => page.evaluate(() => { const q = window.__spike.quests(); return { page: q.page, sel: q.sel, rows: q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}`) } })
     console.log('toss', label, 'before', JSON.stringify(await rows()))
-    await page.evaluate(() => window.__spike.chooseQuestRow?.(0))
-    await page.waitForTimeout(400)
-    await page.screenshot({ path: shotPath(`screenshots/book-toss-${label}-ask.png`) })
-    console.log('toss', label, 'ask', JSON.stringify(await rows()))
-    await page.evaluate(() => window.__spike.chooseQuestRow?.(0))
+    await page.keyboard.down('Enter')
+    await page.waitForTimeout(300) // (half of TUNING.holdList.hold: nothing tossed yet, the ring half full)
+    await page.screenshot({ path: shotPath(`screenshots/book-toss-${label}-holding.png`) })
+    console.log('toss', label, 'holding', JSON.stringify(await rows()))
+    await page.waitForTimeout(900)
+    await page.keyboard.up('Enter')
     await page.waitForTimeout(300)
+    await page.screenshot({ path: shotPath(`screenshots/book-toss-${label}-after.png`) })
     console.log('toss', label, 'after', JSON.stringify(await rows()), JSON.stringify(await page.evaluate(() => window.__spike.timber?.())))
     await page.close()
   }

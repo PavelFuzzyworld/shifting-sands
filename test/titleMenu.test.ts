@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { decide, type Ctl, type Frame } from '../src/input/controlMode.ts'
 import { TOUCH_CONTROLS } from '../src/input/bindings.ts'
 import { TITLE_TEXT } from '../src/content/menu.ts'
-import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout, titleRows, type TitleGate, type TitleInput } from '../src/sim/titleMenu.ts'
+import { newTitle, showTitle, storyFinished, titleLayout, titleRows, titleSpec, type TitleGate } from '../src/sim/titleMenu.ts'
+import { menuProblems, stepMenu, type MenuInput, type MenuResult, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
 import { menuRowRects, villageMenuPick } from '../src/sim/villageMenu.ts'
 
-const none: TitleInput = { move: 0, select: false, back: false }
 const gate = (o: Partial<TitleGate> = {}): TitleGate => ({ scene: false, webdriver: false, forced: false, skipped: false, ...o })
 
 describe('title menu rows (Q373)', () => {
@@ -28,63 +28,75 @@ describe('title menu rows (Q373)', () => {
   })
 })
 
-describe('title menu stepping', () => {
-  const rows = titleRows({ returning: true, storyDone: true })
-  it('opens with the first row selected (Resume for a returning player)', () => {
-    expect(newTitle()).toEqual({ sel: 0 })
-    const t = newTitle(), r = stepTitle(t, rows, { ...none, select: true }, true)
-    expect(r.choose).toBe('resume')
+describe('title menu stepping (Q591 slice 7: the shared core, titleSpec)', () => {
+  const rows = titleRows({ returning: true, storyDone: true }), spec = titleSpec(rows, true), DT = 1 / 60
+  const tick = (t: MenuState, sp: MenuSpec, i: Partial<MenuInput> = {}): MenuResult => stepMenu(t, sp, { move: 0, hold: false, ...i }, DT)
+  /** Cross goes down (this tick's answer), then up. */
+  const press = (t: MenuState, sp: MenuSpec, i: Partial<MenuInput> = {}): MenuResult => { const r = tick(t, sp, { ...i, hold: true }); tick(t, sp); return r }
+  /** A new menu, Cross up once (a new menu is latched until then). */
+  const fresh = (sp: MenuSpec = spec): MenuState => { const t = newTitle(); tick(t, sp); return t }
+  it('opens with the first row focused (Resume for a returning player), latched: a Cross held from before does nothing until released', () => {
+    expect(newTitle()).toMatchObject({ focus: 0, latch: true })
+    const t = newTitle()
+    expect(tick(t, spec, { hold: true }).kind).toBe('none')
+    tick(t, spec)
+    expect(press(t, spec)).toMatchObject({ kind: 'picked', row: { id: 'resume' } })
   })
   it('moves with wrap-around', () => {
-    const t = newTitle()
-    stepTitle(t, rows, { ...none, move: -1 }, true)
-    expect(t.sel).toBe(3)
-    stepTitle(t, rows, { ...none, move: 1 }, true)
-    expect(t.sel).toBe(0)
+    const t = fresh()
+    tick(t, spec, { move: -1 })
+    expect(t.focus).toBe(3)
+    tick(t, spec, { move: 1 })
+    expect(t.focus).toBe(0)
   })
-  it('a new player\'s New game starts at once', () => {
-    expect(stepTitle(newTitle(), ['new'], { ...none, select: true }, false).choose).toBe('new')
+  it('a new player\'s New game starts at once (no press-twice: nothing to erase)', () => {
+    const sp = titleSpec(['new'], false)
+    expect(press(fresh(sp), sp)).toMatchObject({ kind: 'picked', row: { id: 'new' } })
   })
-  it('a returning player\'s New game needs a second press; moving or backing out cancels it', () => {
-    const t = newTitle()
-    stepTitle(t, rows, { ...none, move: 1 }, true)
-    expect(stepTitle(t, rows, { ...none, select: true }, true)).toEqual({})
+  it('a returning player\'s New game needs a second press; moving or Circle takes it back (Circle never leaves the menu)', () => {
+    const t = fresh()
+    tick(t, spec, { move: 1 })
+    expect(press(t, spec).kind).toBe('armed')
     expect(t.armed).toBe('new')
-    stepTitle(t, rows, { ...none, back: true }, true)
+    expect(tick(t, spec, { back: true }).kind).toBe('none')
     expect(t.armed).toBeUndefined()
-    stepTitle(t, rows, { ...none, select: true }, true)
-    stepTitle(t, rows, { ...none, move: 1 }, true)
+    expect(tick(t, spec, { back: true }).kind).toBe('none') // (nothing armed: Circle does nothing, the menu cannot be left)
+    press(t, spec)
+    tick(t, spec, { move: 1 })
     expect(t.armed).toBeUndefined()
-    stepTitle(t, rows, { ...none, move: -1 }, true)
-    stepTitle(t, rows, { ...none, select: true }, true)
+    tick(t, spec, { move: -1 })
+    press(t, spec)
     expect(t.armed).toBe('new')
-    expect(stepTitle(t, rows, { ...none, select: true }, true).choose).toBe('new')
+    expect(press(t, spec)).toMatchObject({ kind: 'picked', row: { id: 'new' } })
     expect(t.armed).toBeUndefined()
   })
-  it('a click or tap picks a row and chooses it; New game again on the same row confirms, another row cancels', () => {
-    const t = newTitle()
-    expect(stepTitle(t, rows, { ...none, pick: 1 }, true)).toEqual({})
-    expect(t).toEqual({ sel: 1, armed: 'new' })
-    expect(stepTitle(t, rows, { ...none, pick: 2 }, true).choose).toBe('freeRoam')
+  it('a click or finger down on a row focuses and chooses it; New game again on the same row confirms, another row takes it back', () => {
+    const t = fresh(), at = (i: number): MenuResult => { const r = tick(t, spec, { press: i, pointerRow: i }); tick(t, spec, { pointerRow: -1 }); return r }
+    expect(at(1).kind).toBe('armed')
+    expect(t).toMatchObject({ focus: 1, armed: 'new' })
+    expect(at(2)).toMatchObject({ kind: 'picked', row: { id: 'freeRoam' } })
     expect(t.armed).toBeUndefined()
-    stepTitle(t, rows, { ...none, pick: 1 }, true)
-    expect(stepTitle(t, rows, { ...none, pick: 1 }, true).choose).toBe('new')
-    expect(stepTitle(newTitle(), rows, { ...none, pick: 3 }, true).choose).toBe('race')
-    expect(stepTitle(newTitle(), rows, { ...none, pick: 9 }, true)).toEqual({})
-    expect(stepTitle(newTitle(), rows, { ...none, pick: -1 }, true)).toEqual({})
+    at(1)
+    expect(at(1)).toMatchObject({ kind: 'picked', row: { id: 'new' } })
+    expect(at(9).kind).toBe('none')
   })
-  it('hover selects the row and drops a pending confirm; the same row is no change', () => {
-    const t = { sel: 1, armed: 'new' }
-    expect(titleHover(t, 1, 4)).toBe(false)
+  it('hover focuses the row and takes a pending confirm back; the same row is no change', () => {
+    const t = fresh()
+    tick(t, spec, { move: 1 }); press(t, spec)
+    tick(t, spec, { hover: 1 })
     expect(t.armed).toBe('new')
-    expect(titleHover(t, 2, 4)).toBe(true)
-    expect(t).toEqual({ sel: 2 })
-    expect(titleHover(t, -1, 4)).toBe(false)
-    expect(titleHover(t, 4, 4)).toBe(false)
+    tick(t, spec, { hover: 2 })
+    expect(t).toMatchObject({ focus: 2, armed: undefined })
   })
-  it('clamps a stale selection into the rows', () => {
-    const t = { sel: 3 }
-    expect(stepTitle(t, ['new'], { ...none, select: true }, false).choose).toBe('new')
+  it('clamps a stale focus into the rows', () => {
+    const sp = titleSpec(['new'], false), t = fresh(sp)
+    t.focus = 3
+    expect(press(t, sp)).toMatchObject({ kind: 'picked', row: { id: 'new' } })
+  })
+  it('is a valid menu: only New game is press-twice, and only for a returning player', () => {
+    expect(menuProblems(spec)).toEqual([])
+    expect(spec.rows.filter((r) => r.confirm).map((r) => r.id)).toEqual(['new'])
+    expect(titleSpec(rows, false).rows.some((r) => r.confirm)).toBe(false)
   })
 })
 
@@ -123,7 +135,8 @@ describe('title layout', () => {
 describe('control mode "title"', () => {
   const frame = (pressed: Ctl[], o: Partial<Frame> = {}): Frame => ({ mapOpen: false, held: new Set(), pressed: new Set(pressed), throttle: 0, brake: 0, title: true, ...o })
   it('D-pad / arrows move, Cross / Enter choose, Circle / Backspace / Esc cancel', () => {
-    expect(decide(frame(['menuDown'])).title).toEqual({ move: 1, select: false, back: false })
+    expect(decide(frame(['menuDown'])).title).toEqual({ move: 1, select: false, hold: false, back: false })
+    expect(decide(frame([], { held: new Set<Ctl>(['doHold']) })).title.hold).toBe(true) // (Q591 slice 7: Cross held: the shared core chooses as it goes down)
     expect(decide(frame(['menuUp'])).title.move).toBe(-1)
     expect(decide(frame(['menuUp', 'menuDown'])).title.move).toBe(0)
     expect(decide(frame(['menuSelect'])).title.select).toBe(true)

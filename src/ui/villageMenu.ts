@@ -14,8 +14,9 @@ import { VISIT_CHOOSE, type Screen } from '../sim/visit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { bookTabRects } from '../sim/book.ts'
+import { ringOf } from '../sim/holdList.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
-import { drawHoldList, type HoldListView } from './holdList.ts'
+import { crossGlyph, drawHoldList, drawRowRing, type HoldListView } from './holdList.ts'
 import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
@@ -44,6 +45,8 @@ export interface HubMenuView {
   list?: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'hideCard'> & { /** Q584: the row places the panel is laid out for (default VISIT_ROWS_BASE, the village's usual four, `visitPlaces`; the train menu's six); `rows` / `focus` are the rows ON SCREEN (src/sim/menuList.ts `menuView`). */ slots?: number }
   /** Q583: touch: the buttons of the top band (Pause, Map, ...): the list's description card stands clear of them. */
   avoid?: readonly Rect[]
+  /** Q591 slice 7: the row (by id) chosen by HOLDING Cross in a press menu (the Logbook's lumber row): it carries the hold list's ring (`drawRowRing`; the Cross glyph when focused, touch: only while a finger holds it), filled to `progress` (0..1) while held. */
+  held?: { id: string; progress: number }
   /** Q544: the panel is laid out for this many row slots (default: `rows.length`), so a list page and an opened entry have the same size. */
   slots?: number
   /** Q544: an opened Almanac entry instead of the rows: its text lines in an inset (`text`), and `rows` drawn as the buttons at `buttons` (the layout's last row slot; `sel` is the selected button). */
@@ -131,6 +134,13 @@ export function drawHubMenu(v: HubMenuView): void {
     })
   } else menuRowRects(lay, nslots).slice(0, v.rows.length).forEach((slot, i) => {
     const r = v.rows[i]!, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
+    if (v.held?.id === r.id && r.enabled) { // (Q591 slice 7: a held row in a press menu: the hold list's ring at its right end, the note left of it)
+      const q = ringOf(rect, s, v.touch), focus = i === v.sel
+      drawRow(rect, r.label, r.note, focus ? 'focus' : 'normal', theme, s, q.w + 14 * s)
+      if (v.touch) { if (focus && v.held.progress > 0) drawRowRing(q, true, v.held.progress, undefined, s, 1) }
+      else if (focus) drawRowRing(q, true, v.held.progress, crossGlyph(v.family), s, 1)
+      return
+    }
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s)
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
   })

@@ -16,7 +16,7 @@ import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint 
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
-import { adjustAt, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, villageHover, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
+import { adjustAt, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginUndock, lockAt, newTrainDock, stepTrainDock, trainCinematic, trainFrozen, trainKinematic, trainOffer, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { trainName, trainText } from './content/trains.ts'
@@ -29,15 +29,14 @@ import { canShowAll, lineOf, newTalk, nodeOf, stepTalk, type Talk, type TalkStat
 import { askTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
 import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { menuView, newMenu as newMenuList, openMenu, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
-import { newPointer, pointerStep } from './sim/menuPointer.ts'
+import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
-import { allQuests, firstQuest, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
+import { BOOK_HOLD_ROWS, BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { allQuests, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
 import { OUTCOME_ONGOING, actText, addLanded, groupAddAct, groupAddShot, newGroup, newVolleys, packGroup, reportOfShot, shotText, takeVolleys, unpackGroup, type ActId, type FightGroup } from './sim/shotReport.ts'
 import { eventPageText } from './content/events.ts'
-import { moveSel } from './sim/uiKit.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
 import { personName, speakerName, speakerOf, speakerTitle, type SpeakerRole } from './sim/speakers.ts'
 import { type Job } from './sim/speakerTag.ts'
@@ -66,7 +65,7 @@ import { burn, deviceInfo, hasGpuTimer, installProbeEnd, installProbeStart, lap,
 import { torchesOn } from './render/torches.ts'
 import { setForestInteriorKeep } from './sim/forests.ts'
 import { holdCap, holdUsed, noRoomWhy, roomFor, timberCapFor, type HoldContents } from './sim/hold.ts'
-import { tossOne, tossStep, type TossEvent } from './sim/toss.ts'
+import { tossOne } from './sim/toss.ts'
 import { dropLog, fellOutcome, hulkLogSpots, logYaw, pickupRoom, pickUpLogs, type Log } from './sim/logs.ts'
 import { timberGot, timberLeft } from './content/timber.ts'
 import { setWallTorches } from './render/wallTorches.ts'
@@ -125,7 +124,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './s
 import { MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
-import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout, titleRows, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
+import { newTitle, showTitle, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
 import { CHANNEL_TEXT, TITLE_TEXT } from './content/menu.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
@@ -1127,13 +1126,13 @@ function switchShip(to: TierVessel): void {
 function adjustDockRow(id: VillageRowId, dir: -1 | 1): void {
   if (id === 'logoIcon' || id === 'logoColour') { playerLogo = cycleLogo(playerLogo, id === 'logoIcon' ? 'icon' : 'colour', dir, villageLogoList); playerLogoView?.set(playerLogo); if (persistent && world) savePlayerLogo(world.seed, playerLogo); uiPlay('move') }
 }
-/** Q583 / Q584: one tick of a HOLD LIST on screen (the village list, the train menu) with the player's input: the D-pad / arrow keys / the wheel step the focus, holding Cross / Enter / Space chooses; desktop: hover focuses an enabled row,
- *  a mouse press that STARTS on a row focuses it and holding it there fills it (a camera drag that slides over a row does not); touch: a finger that goes down on a row focuses and holds it while it stays there. `rects` = where the rows are drawn. */
-/** Q591: one tick of a hub hold list (the village list, the train menu) with the mouse / finger and the D-pad / keys: the pointer through src/sim/menuPointer.ts, the step through src/sim/menuList.ts. Plays the focus sound and sets the cursor. */
-function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Rect[] }, m: { move: -1 | 0 | 1; hold?: boolean; adjust?: -1 | 0 | 1 }): MenuResult {
+/** Q583 / Q584 / Q591: one tick of a menu on the shared core (the village list, the train menu; since slice 7 also the Logbook and the main menu) with the player's input: the D-pad / arrow keys / the wheel step the focus, Cross / Enter / Space chooses (held on a hold row,
+ *  as it goes down on a press row); desktop: hover focuses an enabled row, a mouse press that STARTS on a row focuses it and holding it there fills it (a camera drag that slides over a row does not); touch: a finger that goes down on a row focuses and holds it while it stays there.
+ *  The pointer goes through src/sim/menuPointer.ts, the step through src/sim/menuList.ts. `rects` = where the rows are drawn (or `opt.at` picks them). Plays the focus sound and sets the cursor. */
+function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Rect[] }, m: { move: -1 | 0 | 1; hold?: boolean; adjust?: -1 | 0 | 1; /** Circle / Esc / Backspace (a `circle: 'back'` menu answers 'back'; an armed press-twice row is taken back). */ back?: boolean }, opt: { /** The row on screen under (x, y), -1 none (default: the one of `rects.rows`). */ at?: (x: number, y: number) => number; /** Default: the hub lists' `listPointer` (Q591 slice 7: the Logbook has its own). */ pointer?: PointerState } = {}): MenuResult {
   const touchOn = touchWidgets(), held = touchOn ? touchOut.menuHold : undefined
-  const at = (x: number, y: number) => villageListAt(rects, Math.min(windowOf(list, spec).count, rects.rows.length), x, y) // (the rows ON SCREEN: a hidden row has no place, a long list shows a window)
-  const o = pointerStep(listPointer, touchOn ? { touch: true, down: !!held, over: held ? at(held.x, held.y) : -1 } : { touch: false, down: mouseIsDown(0), pressed: mouseWasPressed(0), moved: mouseMoved(), over: at(mousePosScreen.x, mousePosScreen.y) })
+  const at = opt.at ?? ((x: number, y: number) => villageListAt(rects, Math.min(windowOf(list, spec).count, rects.rows.length), x, y)) // (the rows ON SCREEN: a hidden row has no place, a long list shows a window)
+  const o = pointerStep(opt.pointer ?? listPointer, touchOn ? { touch: true, down: !!held, over: held ? at(held.x, held.y) : -1 } : { touch: false, down: mouseIsDown(0), pressed: mouseWasPressed(0), moved: mouseMoved(), over: at(mousePosScreen.x, mousePosScreen.y) })
   if (o.swallow) mouseSwallow = true // (the click is on a row: the camera must not orbit)
   const rows = shownRows(spec), first = windowOf(list, spec).first // (the rows as stepMenu sees them, and the window clamped as it will be: Q592's dev view may add rows)
   if (!touchOn) cursorWant = o.over >= 0 && rows[o.over + first]?.enabled ? 'pointer' : ''
@@ -1143,7 +1142,7 @@ function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Re
     if (dir !== 0 && row) { const moved = list.focus !== k; list.first = first; list.focus = k; list.focusId = row.id; list.hold = 0; list.latch = true; return { kind: 'adjust', row, dir, moved } } // (latched: the press held on the arrow does not step it again)
   }
   const move = ((!touchOn ? wheelStep() : 0) || m.move) as -1 | 0 | 1
-  const r = stepMenuList(list, spec, { move, hold: !!m.hold, adjust: m.adjust, press: o.press, pointerRow: o.pointerRow, hover: o.hover }, 1 / 60)
+  const r = stepMenuList(list, spec, { move, hold: !!m.hold, adjust: m.adjust, back: m.back, press: o.press, pointerRow: o.pointerRow, hover: o.hover }, 1 / 60)
   if (r.moved && r.kind === 'none') uiPlay('move')
   return r
 }
@@ -1776,7 +1775,7 @@ function enterSceneDock(): void {
   dockAt(dock, f)
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
   resetVisitList(); visitScreen = 'top'; pendingTalks = []
-  if (SCENE?.almanac === 'all') { openQuests(); bookTab = BOOK_TABS.indexOf('almanac'); const q = questWorldNow(); if (q) questSel = firstRowOf(questMenuRows(q)) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
+  if (SCENE?.almanac === 'all') { openQuests(); bookTab = BOOK_TABS.indexOf('almanac'); const q = questWorldNow(); if (q) setBookFocus(firstRowOf(questMenuRows(q))) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
   if (SCENE?.talk === 'sailTips') talk = newTalk(sailTipsTalk(d!.village, sailTipsButtonsNow())) // (Q545: the first-sail tips scene)
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
   if (SCENE?.talk === 'welcome') talk = newTalk(welcomeTalk(d!.village, world!.villages[d!.village]!.name, true)) // (Q470: the conversation scene: the first-visit welcome)
@@ -2330,9 +2329,9 @@ function villageRescue(vi: number): { home: number; lost: number; aboard: boolea
   return p.lost ? { home: p.home, lost: p.lost, aboard: aboardFor(strandedList, rescued, vi).length > 0 } : undefined
 }
 /** Q346: the Quests menu (R1 / Q / the touch QUEST button), since Q384 the SHIP'S BOOK: five tabs (src/sim/book.ts: Quests, News, Inventory, Personnel, Ship; L1 / R1, Tab, Left / Right or a tap switch). Open = the world stands still (like the pause menu) and the menu owns the controls (controlMode 'quests'). It always opens on the Quests tab. */
-let questsOpen = false, questSel = 0, questCheckT = 0, bookTab = 0
-/** Q474: the Inventory's timber row has asked "Toss one timber overboard?": the next choose tosses it; moving, another tab, Circle (back) or closing the book cancels. */
-let tossAsk = false
+let questsOpen = false, questCheckT = 0, bookTab = 0
+/** Q591 slice 7: the open tab as a menu on the shared core (src/sim/menuList.ts): its focus (the selected row), the hold of a held row (the Inventory's lumber), and the mouse / finger on it. */
+const bookList: MenuListState = newMenuList(), bookPointer = newPointer()
 /** Q354: the event log (src/sim/eventLog.ts), shown on the News tab (`logPage` = 0 for the newest entries). */
 let eventLog: LogEvent[] = [], logPage = 0, logOpen: number | undefined // (logOpen: the battle group opened on the News tab, by its index in the log)
 /** Q354: a world-changing event happened: it goes at the end of the log, saved at once in free sailing (a scene's log stays in memory). */
@@ -2370,7 +2369,7 @@ function openQuests(): void {
   questsOpen = true
   for (const id of almanac.unlocked) preloadAlmanacPicture(id) // (review fix: the pictures load before an entry opens, so its text does not wrap full width first and re-wrap a moment later)
   bookTab = 0; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined
-  questSel = firstQuest(questRowsNow(q).rows)
+  Object.assign(bookList, newMenuList(bookSpecNow(q))); Object.assign(bookPointer, newPointer()) // (latched: a Cross still held does nothing until released; the focus on the first quest, else Close)
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg) && almanac.unlocked.includes(almanacNotice.id)) { // Q547: the notice is up: the book opens on its entry (R1, Q and the touch Book button all come here)
     const n = almanacNotice
     bookTab = BOOK_TABS.indexOf('almanac')
@@ -2381,9 +2380,18 @@ function openQuests(): void {
   stopRumble()
   uiPlay('select')
 }
-const closeQuests = (): void => { questsOpen = false; tossAsk = tossStep(tossAsk, 'close').ask }
-/** Q474: runs the toss question's state machine (src/sim/toss.ts) for `ev`; returns what the caller must do. */
-const tossEvent = (ev: TossEvent): { toss: boolean; closeBook: boolean } => { const r = tossStep(tossAsk, ev); tossAsk = r.ask; return r }
+const closeQuests = (): void => { questsOpen = false; holdOff(bookList) }
+/** Q591 slice 7: the open tab as a menu (src/sim/menuList.ts): rows chosen as Cross goes down (a click, a finger down), the Inventory's lumber row HELD (Pavel's answer 2: tossing is a costly in-world choice; `BOOK_HOLD_ROWS`). Circle closes the book (an open Almanac entry: back to the list).
+ *  No scrolling here: each tab already fits its rows to the screen (`questCap`), so the limit is the rows' count. */
+function bookSpecNow(q = questWorldNow()): MenuSpec {
+  const rows = q ? questMenuRows(q) : [], inv = BOOK_TABS[bookTab] === 'inventory'
+  return { id: `book:${BOOK_TABS[bookTab]}${almanacView ? ':entry' : ''}`, rows: rows.map((r) => (inv && BOOK_HOLD_ROWS.has(r.id) ? { ...r, choose: 'hold' as const } : r)), choose: 'press', circle: 'back', limit: Math.max(1, rows.length) }
+}
+/** Focuses row `i` of the open tab (its rows as they are now): the hold restarts. */
+function setBookFocus(i: number): void {
+  const rows = shownRows(bookSpecNow())
+  bookList.focus = Math.max(0, Math.min(i, rows.length - 1)); bookList.focusId = rows[bookList.focus]?.id; bookList.first = 0; bookList.hold = 0
+}
 /** The touch layout and the safe area the book is laid out in (undefined on a desktop). */
 const bookScreen = (): { t: boolean; l: ReturnType<NonNullable<typeof touchDom>['layout']> | undefined } => { const t = touchWidgets(); return { t, l: t && touchDom ? touchDom.layout() : undefined } }
 /** The quest list for this screen (fewer rows on a small touch screen, src/sim/quests.ts questCap). */
@@ -2414,20 +2422,20 @@ function openAlmanacEntry(id: AlmanacId): void {
   if (at >= 0) almanacPage = Math.floor(at / Math.max(1, almanacPer())) // (Back returns to the page that lists it, also when the notice opened it)
   almanac = markRead(almanac, id)
   saveAlmanacNow()
-  questSel = 0
+  setBookFocus(0)
 }
 /** Back from an entry to the list: the selection returns to that entry's row. */
 function almanacBack(): void {
   const id = almanacView?.id
   almanacView = undefined
   const rows = almanacRowsNow().rows, at = rows.findIndex((r) => r.entry === id)
-  questSel = at >= 0 ? at : Math.max(0, rows.findIndex((r) => r.enabled))
+  setBookFocus(at >= 0 ? at : Math.max(0, rows.findIndex((r) => r.enabled)))
 }
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ name: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [{ name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), ...(tossAsk ? { tossAsk: (devices.last === 'pad' || !!FORCE_PAD) && !touchWidgets() && currentPadFamily() ? { button: padButtonName('south', currentPadFamily()!) } : {} } : {}), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name })), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name })), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -2442,8 +2450,9 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
 const questsLayout = (rows: number) => { const { t, l } = bookScreen(); return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined, true) }
 /** Q384: open tab `i` (the selection goes to its first enabled row: Close on the information tabs). */
 function openBookTab(q: QuestWorld, i: number): void {
-  bookTab = i; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined; tossEvent('tab')
-  questSel = firstRowOf(questMenuRows(q))
+  bookTab = i; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined
+  setBookFocus(firstRowOf(questMenuRows(q)))
+  bookList.latch = true // (review fix: a Cross still held from the last tab (a lumber hold) must not choose the new tab's first row; released, the next tick unlatches)
 }
 /** Q353: the quest waypoint's step `key` is done: it moves on to the next step (Cut timber -> Bring timber, questNextStep) or clears; the toast is added to an event toast showing now. */
 function checkQuestWaypoint(key: string): void {
@@ -2486,11 +2495,8 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   if (tab === 'quests') chooseQuest(questRowsNow(q).rows[i]!)
   else if (tab === 'news') chooseLog(logRowsNow().rows[i]!)
   else if (tab === 'almanac') chooseAlmanac(rows[i]!)
-  else if (tab === 'inventory' && rows[i]!.id === 'timber') { // Q474: the first choose asks, the second tosses one load
-    if (!tossEvent('choose').toss) { uiPlay('select'); return }
-    tossTimber()
-    questSel = firstRowOf(questMenuRows(q)) // (the row greys out when that was the last load: the selection moves on)
-  } else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
+  else if (tab === 'inventory' && rows[i]!.id === 'timber') tossTimber() // Q474 / Q591 slice 7: held to the end, one load goes (the row greys out when that was the last load: the menu core moves the focus on)
+  else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
 }
 /** Q544: a row of the Almanac tab chosen. The list: an entry opens (its text, a More button and Back); Older / Newer turn the page; Close closes the book. An opened entry: More shows the next page of its text (round to the first), Back returns to the list. */
 function chooseAlmanac(r: { id: string; kind?: string; entry?: AlmanacId }): void {
@@ -2503,37 +2509,29 @@ function chooseAlmanac(r: { id: string; kind?: string; entry?: AlmanacId }): voi
   if (r.kind !== 'older' && r.kind !== 'newer') return
   almanacPage = almanacRowsNow().page + (r.kind === 'older' ? 1 : -1) // (from the page really shown: the stored one may be past the end after the screen changed)
   const rows = almanacRowsNow().rows, same = rows.findIndex((o) => o.kind === r.kind)
-  questSel = same >= 0 ? same : Math.max(0, rows.findIndex((o) => o.kind === 'older' || o.kind === 'newer'))
+  setBookFocus(same >= 0 ? same : Math.max(0, rows.findIndex((o) => o.kind === 'older' || o.kind === 'newer')))
   uiPlay('select')
 }
 /** One tick of the open book: D-pad / arrows / the wheel move, Cross / Enter / a click / a tap choose, L1 / R1, Tab, Left / Right or a click / tap on the strip switch tabs, Circle / Q / Esc / Backspace close, Options / P close it and pause. */
 function stepQuests(act: Actions): void {
   const q = questWorldNow()
   if (!q) { closeQuests(); return }
-  const rows = questMenuRows(q), slots = bookSlots(rows.length), lay = questsLayout(slots), before = questSel
+  const spec = bookSpecNow(q), rows = spec.rows, slots = bookSlots(rows.length), lay = questsLayout(slots)
   const view = BOOK_TABS[bookTab] === 'almanac' && almanacView ? almanacPageNow(almanacView.id, almanacView.page) : undefined // (Q544: an opened entry: its two buttons are picked by their own rectangles)
   const pickAt = (x: number, y: number): number => { if (view) return almanacPagePick(view.rects, x, y); const i = villageMenuPick(lay, x, y, slots); return i < rows.length ? i : -1 }
-  questSel = Math.max(0, Math.min(questSel, rows.length - 1))
-  if (act.quests.back && view) { almanacBack(); uiPlay('back'); return } // (Q544: Circle / Esc / Backspace / Q first go back from an entry to the list)
-  if (act.quests.back) { if (!tossEvent('back').closeBook) { uiPlay('back'); return } closeQuests(); uiPlay('back'); return } // (Q474: Circle first cancels a toss question)
+  if (act.quests.back) { if (view) almanacBack(); else closeQuests(); uiPlay('back'); return } // (Circle / Esc / Backspace / Q: an open Almanac entry goes back to the list (Q544), else the book closes)
   if (act.quests.pause) { closeQuests(); if (!pause.paused) togglePause(pause); stopRumble(); return }
-  let pick = -1, move = act.quests.move, tabTo = act.quests.tab !== 0 ? stepBookTab(bookTab, act.quests.tab) : -1
-  if (touchWidgets()) { if (touchOut.menuTap) { const tt = bookTabAt(lay.tabs, touchOut.menuTap.x, touchOut.menuTap.y); if (tt >= 0) tabTo = tt; else pick = pickAt(touchOut.menuTap.x, touchOut.menuTap.y) } }
-  else {
-    const hov = pickAt(mousePosScreen.x, mousePosScreen.y), over = bookTabAt(lay.tabs, mousePosScreen.x, mousePosScreen.y)
-    if (mouseMoved()) questSel = villageHover(rows, questSel, hov)
-    if (mouseWasPressed(0)) { mouseSwallow = true; if (over >= 0) tabTo = over; else if (hov >= 0) pick = hov }
-    cursorWant = over >= 0 || (hov >= 0 && rows[hov]!.enabled) ? 'pointer' : ''
-    if (wheelStep() !== 0) move = wheelStep()
-  }
+  let tabTo = act.quests.tab !== 0 ? stepBookTab(bookTab, act.quests.tab) : -1, overTab = -1
+  if (touchWidgets()) { if (touchOut.menuTap) { const tt = bookTabAt(lay.tabs, touchOut.menuTap.x, touchOut.menuTap.y); if (tt >= 0) tabTo = tt } }
+  else { overTab = bookTabAt(lay.tabs, mousePosScreen.x, mousePosScreen.y); if (mouseWasPressed(0) && overTab >= 0) { mouseSwallow = true; tabTo = overTab } }
   if (tabTo >= 0) { if (tabTo !== bookTab) { openBookTab(q, tabTo); uiPlay('move') } return }
-  if (move !== 0) questSel = moveSel(rows, questSel, move)
-  if (questSel !== before) tossEvent('move') // (Q474: moving off the timber row withdraws the question)
-  const choose = (i: number): void => chooseBookRow(q, rows, i)
-  if (pick >= 0 && rows[pick]!.enabled) { if (rows[pick]!.id !== 'timber') tossEvent('chooseOther'); questSel = pick; choose(pick); return }
-  if (pick >= 0 && tossAsk) { tossEvent('greyTap'); uiPlay('back'); return } // (a tap on a greyed row withdraws the question: the touch way to say no)
-  if (act.quests.select && rows[questSel]?.enabled) { choose(questSel); return }
-  if (questSel !== before) uiPlay('move')
+  if (!touchWidgets() && mouseWasPressed(0)) mouseSwallow = true // (any click on the open book is the book's: the camera must not orbit behind it)
+  const r = runMenu(bookList, spec, { rows: [] }, { move: act.quests.move, hold: !!act.quests.hold || act.quests.select }, { at: pickAt, pointer: bookPointer }) // (Q591 slice 7: the shared core; a row is chosen as Cross goes down, the lumber row held; a click / finger-down chooses, a held one fills)
+  if (overTab >= 0) cursorWant = 'pointer'
+  if (r.kind !== 'picked') return // (a greyed row refuses quietly: the information tabs' rows are display-only)
+  if (touchWidgets()) spendMenuFingers(touch) // (the finger that chose: its lift taps nothing, e.g. a tab where the next page's row was)
+  const i = rows.findIndex((x) => x.id === r.row.id)
+  if (i >= 0) chooseBookRow(q, rows, i)
 }
 /** Q354: a row of the News tab chosen: Older / Newer turn the page (the same row stays selected when it is still there), Close closes the book; an entry does nothing. */
 function chooseLog(r: ReturnType<typeof eventRows>['rows'][number]): void {
@@ -2541,14 +2539,14 @@ function chooseLog(r: ReturnType<typeof eventRows>['rows'][number]): void {
   if (r.kind === 'group') { // a battle group opens (its lines follow it) or closes: the selection stays on its row
     logOpen = logOpen === r.index ? undefined : r.index
     const rows = logRowsNow().rows, same = rows.findIndex((o) => o.id === r.id)
-    if (same >= 0) questSel = same
+    if (same >= 0) setBookFocus(same)
     uiPlay('select')
     return
   }
   if (r.kind !== 'older' && r.kind !== 'newer') return
   logPage += r.kind === 'older' ? 1 : -1
   const rows = logRowsNow().rows, same = rows.findIndex((o) => o.kind === r.kind)
-  questSel = same >= 0 ? same : Math.max(0, rows.findIndex((o) => o.kind === 'older' || o.kind === 'newer'))
+  setBookFocus(same >= 0 ? same : Math.max(0, rows.findIndex((o) => o.kind === 'older' || o.kind === 'newer')))
   uiPlay('select')
 }
 /** Draws the open book (the village menu's panel with the tab strip, src/ui/villageMenu.ts drawHubMenu). */
@@ -2556,7 +2554,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   const q = questWorldNow()
   if (!q) return
   const { t, l } = bookScreen(), tab = BOOK_TABS[bookTab]!
-  const base = { sel: questSel, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: BOOK_TABS.map(bookTabName), sel: bookTab },
+  const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: BOOK_TABS.map(bookTabName), sel: bookTab },
     footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', 'choose'], ['east', BOOK_TABS[bookTab] === 'almanac' && almanacView ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter() } }
   if (tab === 'news') { const lr = logRowsNow(); drawHubMenu({ ...base, title: eventPageText('title'), lines: eventStatus(eventLog, lr.page, lr.pages), rows: lr.rows }); return }
   if (tab === 'almanac') {
@@ -2568,8 +2566,8 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
     return
   }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
-  const b = bookInfoNow()
-  drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
+  const b = bookInfoNow(), hid = questMenuRows(q).find((r) => BOOK_HOLD_ROWS.has(r.id))?.id, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
+  drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
 }
 /** Q373: where the main menu's panel sits this frame (the same call for drawing, taps and hover). */
 const titleLayoutNow = (rows: number) => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return titleLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)), l ? menuSafe(l) : undefined) }
@@ -2614,26 +2612,19 @@ function chooseTitleRow(id: TitleRowId): void {
   if (id === 'utopia') { const u = new URL(location.href); u.searchParams.set('utopia', ''); u.searchParams.set('vessel', 'ship'); u.searchParams.set('notitle', ''); location.assign(u.toString()); return } // (Q378: a local run only; the title stays up, so nothing is saved on the way out)
   if (id === 'new') startNewGame(); else leaveTitle()
 }
-/** One tick of the main menu: D-pad / left stick / arrows / the wheel move, Cross / Enter / Space / a click / a tap choose, Circle / Esc / Backspace cancel a pending New game confirm. The camera circles the ship slowly. */
+/** One tick of the main menu (Q591 slice 7: on the shared core, `titleSpec`): D-pad / left stick / arrows / the wheel move, Cross / Enter / Space / a click / a finger down choose (New game for a returning player: twice), Circle / Esc / Backspace take a pending New game back. The camera circles the ship slowly. */
 function stepTitleMenu(act: Actions): void {
-  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), before = { sel: title.sel, armed: title.armed }
+  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), spec = titleSpec(rows, returningPlayer || STORY_DONE)
   if (cam) { // a high, wide orbit (over the home village's walls, which hid the ship from the play camera), put back on leaving
     if (titleYaw === undefined) { titleYaw = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; cam.pitch = TITLE_CAM.pitch; cam.distance = TITLE_CAM.distance; cam.snap() }
     cam.autoSwing = false; cam.yaw += TITLE_ORBIT / 60
   }
-  let pick = -1, move = act.title.move
-  if (touchWidgets()) { if (touchOut.menuTap) pick = villageMenuPick(tl.lay, touchOut.menuTap.x, touchOut.menuTap.y, rows.length) }
-  else {
-    const hov = villageMenuPick(tl.lay, mousePosScreen.x, mousePosScreen.y, rows.length)
-    if (mouseMoved()) titleHover(title, hov, rows.length)
-    if (mouseWasPressed(0)) { mouseSwallow = true; if (hov >= 0) pick = hov }
-    cursorWant = hov >= 0 ? 'pointer' : ''
-    if (wheelStep() !== 0) move = wheelStep()
-  }
-  const r = stepTitle(title, rows, { move, select: act.title.select, back: act.title.back, pick }, returningPlayer || STORY_DONE)
-  if (r.choose) { chooseTitleRow(r.choose); return }
-  if (title.sel !== before.sel) uiPlay('move')
-  else if (title.armed !== undefined && title.armed !== before.armed) uiPlay('select')
+  if (!touchWidgets() && mouseWasPressed(0)) mouseSwallow = true // (any click on the main menu is the menu's: the camera keeps its slow orbit)
+  const r = runMenu(title, spec, { rows: [] }, { move: act.title.move, hold: !!act.title.hold || act.title.select, back: act.title.back }, { at: (x, y) => villageMenuPick(tl.lay, x, y, rows.length), pointer: titlePointer })
+  if (r.kind === 'armed') uiPlay('select')
+  if (r.kind !== 'picked') return
+  if (touchWidgets()) spendMenuFingers(touch) // (the finger that chose: its lift taps nothing)
+  chooseTitleRow(r.row.id as TitleRowId)
 }
 /** The found villages with one of their people aboard, for the minimap's person mark. */
 const homeBoundMarks = (): { cx: number; cz: number }[] => (world && rescued.length ? world.villages.filter((_, vi) => discovery.found.includes(vi) && aboardFor(strandedList, rescued, vi).length).map((v) => v.village) : [])
@@ -3081,7 +3072,7 @@ const STORY_DONE = storyFinished(PARAMS.get('story')) // (always false until the
 let titleUp = showTitle({ scene: !!SCENE, webdriver: !!navigator.webdriver, forced: PARAMS.has('title'), skipped: PARAMS.has('notitle') })
 titleReady = true
 if (almanacDirty) saveAlmanacNow() // (no main menu this load: write what the load filled in)
-const title = newTitle()
+const title = newTitle(), titlePointer = newPointer()
 /** Q373: the main menu's camera (pitch rad, distance m) and the play camera it replaced (put back on leaving). */
 const TITLE_CAM = { pitch: 0.55, distance: 75 }
 let titleYaw: { yaw: number; pitch: number; distance: number } | undefined, titleStick: -1 | 0 | 1 = 0
@@ -3497,7 +3488,7 @@ async function gameInit(): Promise<void> {
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
     /** Q373, for tests and screenshots: the main menu's state (up, rows, selection, pending confirm) and the player kind it was built for. */
-    title: () => ({ up: titleUp, rows: titleRowsNow(), sel: title.sel, confirming: title.armed === 'new', returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
+    title: () => ({ up: titleUp, rows: titleRowsNow(), sel: title.focus, confirming: title.armed === 'new', returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
     /** Q372: when each loading step started (ms after the page script ran) and when the game loop began. */
     loadMarks: () => loadingMarks(),
     /** For tests and screenshot tools (jump watch): the log of teleports seen (id, from, to, dist, inView) and the counts. */
@@ -3527,7 +3518,7 @@ async function gameInit(): Promise<void> {
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
     /** Q346, for tests and screenshots: the Quests menu (open, selection, rows), open it, and set the timber jobs (villages waiting, loads aboard). */
-    quests: () => { const q = questWorldNow(); return { open: questsOpen, page: BOOK_TABS[bookTab], tab: bookTab, tabs: BOOK_TABS.slice(), logPage, events: eventLog.length, sel: questSel, rows: q ? (BOOK_TABS[bookTab] === 'quests' ? questRowsNow(q).rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: r.target })) : questMenuRows(q).map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: undefined }))) : [] } }, // (Q384: the open tab's rows)
+    quests: () => { const q = questWorldNow(); return { open: questsOpen, page: BOOK_TABS[bookTab], tab: bookTab, tabs: BOOK_TABS.slice(), logPage, events: eventLog.length, sel: bookList.focus, rows: q ? (BOOK_TABS[bookTab] === 'quests' ? questRowsNow(q).rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: r.target })) : questMenuRows(q).map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: undefined }))) : [] } }, // (Q384: the open tab's rows)
     /** Q405, for tests and screenshots: income comes in as a job pays it (kind, gross; the purse after), and the purse now. */
     earn: (kind: IncomeKind, gross: number) => { earnCoins(kind, gross, 0); return purse },
     purse: () => purse,
@@ -3575,7 +3566,7 @@ async function gameInit(): Promise<void> {
     almanac: () => ({ unlocked: [...almanac.unlocked], unread: [...almanac.unread], view: almanacView ? { ...almanacView } : undefined, page: almanacPage, notice: almanacNotice ? { ...almanacNotice, showing: noticeShowing(msgs, almanacNotice.msg) } : undefined, pending: [...almanacPending] }),
     unlockAlmanac: (id: AlmanacId, notice = true): void => unlockAlmanac(id, notice),
     openAlmanac: (id?: AlmanacId): void => { if (!questsOpen) openQuests(); const q = questWorldNow(); if (!q) return; openBookTab(q, BOOK_TABS.indexOf('almanac')); if (id && almanac.unlocked.includes(id)) openAlmanacEntry(id) },
-    chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; questSel = i; const tab = BOOK_TABS[bookTab]!; if (tab === 'news') { const r = logRowsNow().rows[i]; if (r) chooseLog(r) } else if (tab === 'quests') { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } else if (tab === 'inventory' || tab === 'almanac') chooseBookRow(q, questMenuRows(q), i) }, // (Q354: choose a Quests menu row as Cross would; Q474: the Inventory's timber row asks, then tosses)
+    chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; setBookFocus(i); const tab = BOOK_TABS[bookTab]!; if (tab === 'news') { const r = logRowsNow().rows[i]; if (r) chooseLog(r) } else if (tab === 'quests') { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } else if (tab === 'inventory' || tab === 'almanac') chooseBookRow(q, questMenuRows(q), i) }, // (Q354: choose a Quests menu row as Cross would; Q474 / Q591 slice 7: the Inventory's lumber row tosses one load, as a full hold would)
     openQuests: () => openQuests(),
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber },
     showMap: () => openMap(),
@@ -4067,7 +4058,7 @@ function undoL1Tab(): void {
   l1TabAt = undefined
   if (!t) return
   if (pause.paused && menu.tab !== t.menu) { menu.tab = t.menu; menu.sel = t.sel; menu.armed = undefined }
-  if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined; questSel = t.bookSel; if (q && questSel >= questMenuRows(q).length) questSel = firstRowOf(questMenuRows(q)) }
+  if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined; setBookFocus(q && t.bookSel >= questMenuRows(q).length ? firstRowOf(questMenuRows(q)) : t.bookSel) }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let musicHoldT = 0, musicHoldFired = false // D-pad right: how long held, and whether the hold already turned the music off
@@ -4093,7 +4084,7 @@ function gameUpdateBody(): void {
   const frame = readControls()
   if (DEBUG_OK) { // Q609 / Q614 (local runs): "send to Claude": F8 (then a note box), or a pad: L1 held + Share / View / Minus pressed (that Share press then does nothing else: no map)
     const gp = navigator.getGamepads?.()[gamepadPrimary]
-    if (gp && gamepadWasPressed(PAD_BUTTON.l1)) l1TabAt = { menu: menu.tab, sel: menu.sel, book: bookTab, bookSel: questSel } // (the tabs before this L1 press: in the pause menu and the Logbook L1 is 'previous tab')
+    if (gp && gamepadWasPressed(PAD_BUTTON.l1)) l1TabAt = { menu: menu.tab, sel: menu.sel, book: bookTab, bookSel: bookList.focus } // (the tabs before this L1 press: in the pause menu and the Logbook L1 is 'previous tab')
     if (keyWasPressed('F8')) requestClaudeShot(true)
     else if (gp && padSend(!!gp.buttons[PAD_BUTTON.l1]?.pressed, gamepadWasPressed(PAD_BUTTON.share))) { requestClaudeShot(false); consumeSendPress(pressed as Set<string>); l1Used = true; undoL1Tab() } // (l1Used: this L1 press is not a tap, so the controller overlay does not toggle) // (`pressed` is the set this tick's frame reads)
   }

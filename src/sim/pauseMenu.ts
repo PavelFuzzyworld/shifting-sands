@@ -6,7 +6,7 @@ import { AO_MODES, stepAoMode } from './ambientOcclusion.ts'
 import { MINIMAP_MODES, stepMinimapMode } from './minimapView.ts'
 import { QUALITY_MODES, stepQualityMode } from './quality.ts'
 import { stepFromFrac } from './uiKit.ts'
-import { disarm, pressConfirm } from './menuList.ts'
+import { disarm, pressConfirm, stepTab } from './menuList.ts'
 import { TRACKS } from '../content/about.ts'
 
 /** A piece's check box row in the Sound tab (Pavel, 2026-11-18): `track:<file stem>`. */
@@ -171,7 +171,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
   const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false }
   const n = items.length
   if (i.pickTab !== undefined || (i.tab !== undefined && i.tab !== 0 && i.pick === undefined && !i.back)) { // a tab switch: the new tab opens with its first row selected, a pending confirm is dropped
-    const to = i.pickTab !== undefined ? i.pickTab : (m.tab + i.tab! + MENU_TABS.length) % MENU_TABS.length
+    const to = i.pickTab !== undefined ? i.pickTab : stepTab(m.tab, i.tab!, MENU_TABS.length) // (Q591 slice 7: the shared tab step)
     if (to >= 0 && to < MENU_TABS.length && to !== m.tab) { m.tab = to; m.sel = 0; disarm(m) }
     return r
   }

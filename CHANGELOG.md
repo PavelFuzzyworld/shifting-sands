@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tossing lumber in the Logbook is now a hold (Q591; Pavel, 2026-11-22): hold Cross (Enter, the mouse button or a finger) on the Lumber row while its ring fills; one hold tosses one load. It used to ask "Toss one load of lumber overboard?" and need a second press. On a phone, the Logbook's and the main menu's rows now react when your finger touches them (they waited for it to lift), like the village's. Under the hood the Logbook and the main menu run on the shared menu core.
 - Under the hood: Reset everything, Version and New game share one press-twice confirm (Q591); they work as before.
 - Battle panel on a phone: from Cannons, Down now reaches Patch when Brace is greyed (it skipped the right column). Under the hood the battle strip's controls (the D-pad grid, the ammunition, the mouse and finger) now run on the shared menu pieces (Q591).
 - From the dinghy, the Ships screen now lists all four ships (T1-T4) and Back; it stopped at T3 (Q591; Pavel, 2026-11-22: a menu shows up to six rows, Back included). On a narrow row whose name and note would overlap, the note now goes on a second line. A village screen with five or six rows gets a taller panel (on a short touch screen two columns); the usual screens look as before. Longer lists would scroll.

@@ -71,6 +71,7 @@ export type ListResult =
 /** One step of `dt` seconds of the list `rows` with input `inp`. `need` = the seconds to hold, or per row (Q591: 0 = a PRESS row, chosen the tick Cross goes down). */
 export function stepList<R extends HoldRow>(s: HoldList, rows: readonly R[], inp: ListInput, dt: number, need: number | ((row: R) => number) = TUNING.holdList.hold): ListResult {
   if (rows.length === 0) { s.focus = 0; s.hold = 0; return { kind: 'none', moved: false } }
+  const needOf = (r: R): number => (typeof need === 'number' ? need : need(r))
   let moved = false
   if (s.focus < 0 || s.focus >= rows.length) s.focus = 0
   if (!rows[s.focus]!.enabled) { const f = firstOk(rows); if (f >= 0 && f !== s.focus) { s.focus = f; s.hold = 0 } } // (the rows changed under the focus)
@@ -81,10 +82,10 @@ export function stepList<R extends HoldRow>(s: HoldList, rows: readonly R[], inp
   }
   if (inp.move !== 0) {
     const f = stepFocus(rows.length, s.focus, inp.move, (i) => rows[i]!.enabled)
-    if (f !== s.focus) { s.focus = f; s.hold = 0; moved = true } // (a focus change restarts the fill)
+    if (f !== s.focus) { s.focus = f; s.hold = 0; moved = true; if (inp.hold && needOf(rows[f]!) === 0) s.latch = true } // (a focus change restarts the fill; Q591 slice 7 review: onto a PRESS row with Cross still down (held for a hold row), it is latched, or it would be chosen this very tick)
   }
   const row = rows[s.focus]!, down = inp.hold || (inp.pointerRow !== undefined && inp.pointerRow === s.focus)
-  const r = stepHold(s, down, row.enabled, dt, typeof need === 'number' ? need : need(row))
+  const r = stepHold(s, down, row.enabled, dt, needOf(row))
   return r === 'done' ? { kind: 'picked', row, moved } : r === 'refused' ? { kind: 'refused', row, moved } : { kind: 'none', moved }
 }
 

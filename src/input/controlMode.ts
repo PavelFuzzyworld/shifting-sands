@@ -91,12 +91,12 @@ export interface Frame {
 
 export interface Actions {
   mode: 'play' | 'debug' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'title' | 'battle' | 'talk'
-  /** The main menu's input (only filled in 'title' mode; Q373): `back` = Circle / Backspace / Esc (cancels a pending New game confirm). */
-  title: { move: -1 | 0 | 1; select: boolean; back: boolean }
+  /** The main menu's input (only filled in 'title' mode; Q373): `back` = Circle / Backspace / Esc (cancels a pending New game confirm), `hold` = Cross / Enter / Space held (Q591 slice 7). */
+  title: { move: -1 | 0 | 1; select: boolean; back: boolean; /** Q591 slice 7: Cross / Enter / Space held (the shared core chooses a press row as it goes down). */ hold?: boolean }
   /** Open the Quests menu (R1 / Q / the touch QUEST button; play and dock modes, not with L1). Q346. */
   openQuests: boolean
   /** The ship's book's input (the Quests menu, only filled in 'quests' mode): `back` closes it (Circle, Backspace, Esc, Q, the touch QUEST button; NOT R1: Q384), `tab` = -1 / +1 previous / next tab (L1 / R1, Shift+Tab / Tab or E, D-pad or arrows left / right), `pause` closes it and opens the pause menu (Options, P). */
-  quests: { move: -1 | 0 | 1; select: boolean; back: boolean; pause: boolean; tab: -1 | 0 | 1 }
+  quests: { move: -1 | 0 | 1; select: boolean; back: boolean; pause: boolean; tab: -1 | 0 | 1; /** Q591 slice 7: Cross / Enter / Space held (the book's rows are chosen as Cross goes down; the Inventory's lumber row is HELD to toss one load). */ hold?: boolean }
   /** Minimap north up / heading up (Z; play mode only; the pad uses the pause-menu row). The old Circle / X rumble switch is gone: rumble stops at 0 % strength in the pause menu. */
   toggleNorthUp: boolean
   /** Map screen: set a waypoint at the cursor, or remove the one it is on (Cross / Enter / Space / the touch WP button). */
@@ -236,13 +236,13 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 
 export function decide(f: Frame): Actions {
   const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false } }
-  if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
+  if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), hold: f.held.has('doHold'), back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.mapOpen) return { ...off, mode: 'map', toggleMapReveal: f.held.has('debug') && f.pressed.has('mapReveal'), closeMap: f.pressed.has('mapClose') || (f.pressed.has('map') && !f.held.has('debug')) || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { // the ship's book (Q346, tabs Q384): its own controls, nothing else (not even L1)
     const q = (c: Ctl): number => (f.pressed.has(c) ? 1 : 0)
     const closeQ = q('quests') && !q('tabNext') // the Q key and the touch QUEST button close it; the pad's R1 is 'quests' AND 'tabNext' (it is next tab here), so it does not
     const tab = ((q('tabNext') || q('menuRight') ? 1 : 0) - ((q('tabPrev') && !closeQ) || q('menuLeft') ? 1 : 0)) as -1 | 0 | 1
-    return { ...off, mode: 'quests', togglePause: false, quests: { move: (q('menuDown') - q('menuUp')) as -1 | 0 | 1, select: !!q('menuSelect'), back: !!(q('circle') || q('mapClose') || q('escape') || closeQ), pause: !!q('pause'), tab } }
+    return { ...off, mode: 'quests', togglePause: false, quests: { move: (q('menuDown') - q('menuUp')) as -1 | 0 | 1, select: !!q('menuSelect'), hold: f.held.has('doHold'), back: !!(q('circle') || q('mapClose') || q('escape') || closeQ), pause: !!q('pause'), tab } }
   }
   const debug = f.held.has('debug')
   if (f.paused) { // the pause menu: Circle cancels out of it; the debug button (L1 / `) means nothing here (L1 is previous tab)

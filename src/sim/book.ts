@@ -10,12 +10,13 @@ import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
 import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
 import { holdSize, holdUsed, inHold, seatsOf } from './hold.ts'
+import { stepTab } from './menuList.ts'
 
 export type { BookTab }
 export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship']
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
-export const stepBookTab = (i: number, dir: number): number => (((i + dir) % BOOK_TABS.length) + BOOK_TABS.length) % BOOK_TABS.length
+export const stepBookTab = (i: number, dir: number): number => stepTab(i, dir, BOOK_TABS.length) // (Q591 slice 7: the shared tab step)
 /** Tabs whose rows are display-only (Close is the one row to choose). */
 export const isInfoTab = (tab: BookTab): boolean => tab === 'inventory' || tab === 'personnel' || tab === 'purse' || tab === 'ship'
 
@@ -25,8 +26,6 @@ export interface BookInfo {
   timber: number
   /** Q474 / Q608: the hold's size in units (src/sim/hold.ts): the Inventory tab's status line reads 'Seats: s of seats · Hold: used of cap'. */
   holdCap: number
-  /** Q474: the first choose on the timber row asked "Toss one timber overboard?": the row now reads the question. `button` = the pad's choose button's name for the player's pad ("Cross"; undefined on keyboard, mouse and touch: the row says "Choose again"). */
-  tossAsk?: { button?: string }
   /** The rescued travellers aboard, in the order they came. */
   travellers: readonly { name: string; village: string }[]
   /** The sail logo: icon and colour ids (src/sim/logos.ts). */
@@ -60,8 +59,8 @@ const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabl
 export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo, max = 6): MenuRow[] {
   if (tab === 'inventory') {
     return [
-      // Q474: timber can be tossed (a choosable row while there is any: the first choose asks, the second tosses); travellers cannot; coins take no room.
-      b.tossAsk && b.timber > 0 ? info('timber', b.tossAsk.button ? bookText('tossAsk', { button: b.tossAsk.button }) : bookText('tossAskOther'), undefined, true) : info('timber', bookText('timber', { n: b.timber }), bookText('each', { size: holdSize('timber') }), b.timber > 0),
+      // Q474: timber can be tossed (a choosable row while there is any; Q591 slice 7, Pavel's answer 2: HELD, like every costly in-world choice, `holdRows`); travellers cannot; coins take no room.
+      info('timber', bookText('timber', { n: b.timber }), b.timber > 0 ? bookText('eachToss', { size: holdSize('timber') }) : bookText('each', { size: holdSize('timber') }), b.timber > 0),
       info('travellers', bookText('travellers', { n: b.travellers.length }), travellersNote(b)),
       info('coins', bookText('coins'), bookText('noRoomNeeded')),
       closeRow(),
@@ -117,5 +116,7 @@ export function bookTabAt(strip: Rect | undefined, x: number, y: number, n = BOO
   return bookTabRects(strip, n).findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
 }
 
-/** The selection after a switch of tabs: Quests and News start on their first enabled row (Close when none), the information tabs on Close (their rows are display-only), except the Inventory's timber row (Q474: choosable while there is timber to toss). */
+/** The selection after a switch of tabs: Quests and News start on their first enabled row (Close when none), the information tabs on Close (their rows are display-only), except the Inventory's timber row (Q474: choosable while there is timber to toss; held, `BOOK_HOLD_ROWS`). */
 export const firstRowOf = (rows: readonly MenuRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))
+/** Q591 slice 7 (Pavel's answer 2: tossing lumber is a costly in-world choice, so it is HELD): the book's rows chosen by holding Cross (the ring fills); every other row is chosen as Cross goes down. */
+export const BOOK_HOLD_ROWS: ReadonlySet<string> = new Set(['timber'])

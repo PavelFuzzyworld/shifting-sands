@@ -1,10 +1,10 @@
 // The main menu / title screen (Q373, Pavel 2026-11-17: "we need to add a main menu. new player just sees 'new game'. returning player sees 'new game' and 'resume'. a player who finished the
-// story sees 'new game', 'resume', 'free roam', 'race', etc., other modes that will be unlocked after the story mode is finished."). Pure: which rows show, the selection, the "press again to confirm"
-// step of New game for a returning player (like Reset everything in the pause menu), whether the menu shows at all, and the layout. src/main.ts applies the result (src/ui/title.ts draws it).
+// story sees 'new game', 'resume', 'free roam', 'race', etc., other modes that will be unlocked after the story mode is finished."). Pure: which rows show, the menu (`titleSpec`, on the shared core src/sim/menuList.ts
+// since Q591 slice 7: press rows; New game a press-twice row for a returning player, like Reset everything in the pause menu), whether the menu shows at all, and the layout. src/main.ts applies the result (src/ui/title.ts draws it).
 // Controls come from `decide` (src/input/controlMode.ts, mode 'title'). Words: src/content/menu.ts TITLE_TEXT.
 import type { MenuLayout } from './villageMenu.ts'
 import type { Rect } from './uiKit.ts'
-import { disarm, pressConfirm, type Armable } from './menuList.ts'
+import { newMenu, type MenuSpec, type MenuState } from './menuList.ts'
 
 /** How fast the camera circles the ship behind the menu (rad per second: one turn in about a minute). */
 export const TITLE_ORBIT = 0.1
@@ -29,46 +29,14 @@ export function titleRows(w: TitleWho): TitleRowId[] {
  */
 export const storyFinished = (override: string | null): boolean => override === 'done'
 
-/** `armed` = 'new': New game was pressed once for a returning player and asks to be pressed again (Q591 slice 6: the shared press-twice, src/sim/menuList.ts pressConfirm). */
-export interface TitleState extends Armable {
-  sel: number
+/** Q591 slice 7: the main menu as a menu on the shared core (src/sim/menuList.ts): PRESS rows (an out-of-game menu: chosen as Cross goes down, a click, a finger down), New game a PRESS-TWICE row for a
+ *  returning player (`returning`: their saved world would be erased; the shared `pressConfirm`). Circle does not leave the menu (it cannot be left); with New game armed it takes the arming back.
+ *  Rows are their ids (the words are src/content/menu.ts TITLE_TEXT, drawn by src/ui/title.ts). What a pick means: `resume` = play as it was, `new` = a new game, `freeRoam` / `race` = not built yet, `utopia` = the dev world. */
+export function titleSpec(rows: readonly TitleRowId[], returning: boolean): MenuSpec {
+  return { id: 'title', rows: rows.map((id) => ({ id, label: id, enabled: true, ...(id === 'new' && returning ? { confirm: true } : {}) })), choose: 'press', circle: 'none', limit: Math.max(1, rows.length) }
 }
-export const newTitle = (): TitleState => ({ sel: 0, armed: undefined }) // (`armed` listed so Object.assign(title, newTitle()) clears a pending confirm)
-
-export interface TitleInput {
-  move: -1 | 0 | 1
-  select: boolean
-  /** Circle / Esc / Backspace: cancels a pending confirm (nothing else: the menu cannot be left). */
-  back: boolean
-  /** A mouse click or a tap on this row (-1 / undefined = none): selects it and chooses it. */
-  pick?: number
-}
-
-/** What a frame chose: `resume` = start play as it was, `new` = start a new game (already confirmed when it needed to be), `freeRoam` / `race` = not built yet. */
-export interface TitleResult { choose?: TitleRowId }
-
-/** One frame. `returning` decides whether New game needs the second press. Moving, picking another row or backing out drops a pending confirm. */
-export function stepTitle(t: TitleState, rows: readonly TitleRowId[], i: TitleInput, returning: boolean): TitleResult {
-  const n = rows.length
-  if (n === 0) return {}
-  t.sel = Math.max(0, Math.min(n - 1, t.sel))
-  if (i.back) disarm(t)
-  if (i.move !== 0) { t.sel = (t.sel + i.move + n) % n; disarm(t) }
-  let activate = i.select
-  if (i.pick !== undefined && i.pick >= 0 && i.pick < n) { if (i.pick !== t.sel) disarm(t); t.sel = i.pick; activate = true }
-  if (!activate) return {}
-  const row = rows[t.sel]!
-  if (row === 'new' && returning) return pressConfirm(t, row) ? { choose: row } : {}
-  disarm(t)
-  return { choose: row }
-}
-
-/** Mouse hover: the row under a MOVING pointer becomes the selection (a pending confirm is dropped). True when the selection changed. */
-export function titleHover(t: TitleState, hovered: number, rows: number): boolean {
-  if (hovered < 0 || hovered >= rows || hovered === t.sel) return false
-  t.sel = hovered; disarm(t)
-  return true
-}
+/** The menu's state (the shared core's): focused on the first row (Resume for a returning player), latched (a Cross still held, e.g. from the pause menu's Exit to main menu, does nothing until released). */
+export const newTitle = (): MenuState => newMenu()
 
 /** Everything that decides whether the menu shows on page load. */
 export interface TitleGate {

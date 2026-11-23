@@ -5,7 +5,7 @@
 //   - PRESS (system menus, cheap choices): Cross goes down = chosen.
 //   - VALUE (a value with Left / Right arrows, e.g. the sail Emblem / Colour): Left / Right step it, Cross steps it forward (Pavel's answer 5); always instant.
 //   - CONFIRM (Reset everything, New game: the one press-twice pattern, Pavel's answer 3): the first press ARMS the row, a second press on it chooses; moving away disarms.
-// A row with `back` is the menu's Back (it is chosen like the others and answers 'back'). Circle / Backspace / Esc answer 'back' only in a menu whose spec says `circle: 'back'`.
+// A row with `back` is the menu's Back (it is chosen like the others and answers 'back'). Circle / Backspace / Esc answer 'back' only in a menu whose spec says `circle: 'back'`; with a press-twice row armed they only disarm it (every menu).
 // At most `limit` rows (MENU_ROWS_MAX = 6 including Back, Pavel's answer 1) are on screen; past that the list scrolls (`first`). The pointer's `press` / `pointerRow` / `hover` are indices into the
 // rows ON SCREEN (the rects the drawer laid out), turned into list indices here.
 // Q592 dev view (Pavel's answer 7): with DevOverrides.menuAll a `hidden` row (e.g. the current ship tier) is shown and a greyed `devOk` row (e.g. one the player cannot afford) can be chosen; both
@@ -51,7 +51,7 @@ export interface MenuSpec {
 export interface MenuState extends HoldList, Armable { first: number; focusId?: string }
 /** A new menu (latched: a Cross still held from before does nothing until released), focused on the row `fromId` when it can be chosen, else the first one that can. */
 export function newMenu(spec?: MenuSpec, fromId?: string, dev: Readonly<DevOverrides> = NO_DEV): MenuState {
-  const s: MenuState = { ...newHoldList(), first: 0 }
+  const s: MenuState = { ...newHoldList(), first: 0, armed: undefined, focusId: undefined } // (both listed: Object.assign(state, newMenu()) clears them)
   if (spec) { const rows = shownRows(spec, dev); s.focus = focusOnOpen(rows, fromId); s.focusId = rows[s.focus]?.id; s.first = scrollWindow(s.focus, rows.length, limitOf(spec)) } // (opening: the focus near the middle)
   return s
 }
@@ -128,11 +128,12 @@ export function stepMenu(s: MenuState, spec: MenuSpec, inp: MenuInput, dt: numbe
   s.first = Math.max(0, Math.min(s.first, rows.length - limit))
   const abs = (i: number | undefined): number | undefined => (i === undefined || i < 0 ? i : i + s.first)
   const done = (r: MenuResult): MenuResult => { s.first = keepInView(s.first, Math.max(0, s.focus), rows.length, limit); s.focusId = rows[s.focus]?.id; return r }
-  if (inp.back && spec.circle === 'back') { s.armed = undefined; s.hold = 0; s.latch = true; return done({ kind: 'back', moved: false }) }
+  if (inp.back && s.armed !== undefined) { disarm(s); return done({ kind: 'none', moved: false }) } // (Q591 slice 7: Circle with a press-twice row armed only takes the arming back, in every menu; the pause menu's rule)
+  if (inp.back && spec.circle === 'back') { s.hold = 0; s.latch = true; return done({ kind: 'back', moved: false }) }
   const f0 = s.focus
   let moved = false
   const h = abs(inp.hover)
-  if (h !== undefined && h >= 0 && h < rows.length && rows[h]!.enabled && h !== s.focus) { s.focus = h; s.hold = 0; moved = true } // (the mouse moved onto an enabled row: it is focused)
+  if (h !== undefined && h >= 0 && h < rows.length && rows[h]!.enabled && h !== s.focus) { s.focus = h; s.hold = 0; moved = true; if (inp.hold && isInstant(spec, rows[h]!)) s.latch = true } // (the mouse moved onto an enabled row: it is focused; onto a press row with Cross down: latched, as a D-pad move, src/sim/holdList.ts stepList)
   const r = stepList(s, rows, { move: inp.move, hold: inp.hold, press: abs(inp.press), pointerRow: abs(inp.pointerRow) }, dt, (row) => (isInstant(spec, row) ? 0 : TUNING.holdList.hold))
   moved = moved || r.moved
   if (s.focus !== f0) s.armed = undefined // (moving away disarms a press-twice row)
@@ -182,3 +183,6 @@ export function gridMove(wide: readonly boolean[], i0: number, dir: GridDir, ok:
   }
   return i0
 }
+
+/** Q591 slice 7: the shared tab step (the pause menu's tabs, the Logbook's): tab `i` stepped by `dir` (L1 / R1, Q / E, Tab, Left / Right) among `n` tabs, wrapping. */
+export const stepTab = (i: number, dir: number, n: number): number => (n <= 0 ? 0 : (((i + dir) % n) + n) % n)

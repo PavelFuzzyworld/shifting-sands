@@ -7,7 +7,7 @@ export type BookTab = 'quests' | 'news' | 'almanac' | 'inventory' | 'personnel' 
 export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'Log', almanac: 'Almanac', inventory: 'Inventory', personnel: 'Crew', purse: 'Purse', ship: 'Ship' }
 
 export type BookTextId =
-  | 'inventoryStatus' | 'coins' | 'noRoomNeeded' | 'timber' | 'travellers' | 'each' | 'inSeats' | 'inSeatsHold' | 'fromInHold' | 'workUnassigned' | 'tossAsk' | 'tossAskOther' | 'inventoryOver'
+  | 'inventoryStatus' | 'coins' | 'noRoomNeeded' | 'timber' | 'travellers' | 'each' | 'inSeats' | 'inSeatsHold' | 'fromInHold' | 'workUnassigned' | 'eachToss' | 'inventoryOver'
   | 'personnelStatus' | 'personnelNone' | 'from' | 'andMore' | 'andMoreLines' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
   | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNoSeats' | 'hull'
 
@@ -23,8 +23,7 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   inSeatsHold: '{a} in the seats, {b} in the hold',
   fromInHold: 'from {village}, in the hold', // Q608: the Crew tab: a traveller past the seats
   workUnassigned: '{n} unassigned', // Q608: the Crew tab's working spots row: the spots besides the captain's that nobody is assigned to
-  tossAsk: 'Toss one load of lumber overboard? {button} again',
-  tossAskOther: 'Toss one load of lumber overboard? Choose again',
+  eachToss: '{size} each · hold to toss one', // Q591 slice 7: the lumber row's note while there is lumber: holding Cross on it tosses one load
   personnelStatus: 'Who is aboard: {n}',
   personnelNone: 'Nobody else yet',
   from: 'from {village}',

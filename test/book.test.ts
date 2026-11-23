@@ -1,6 +1,6 @@
 // Q384: the ship's book (src/sim/book.ts): the tabs, the information tabs' rows, the strip's rectangles and that everything fits at the four screen sizes.
 import { describe, expect, it } from 'vitest'
-import { BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
+import { BOOK_HOLD_ROWS, BOOK_TABS, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
 import { menuRowRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { menuSafe, touchLayout } from '../src/input/touch.ts'
@@ -31,17 +31,16 @@ describe('information tabs', () => {
     const rows = bookInfoRows('inventory', b)
     expect(rows.map((r) => r.id)).toEqual(['timber', 'travellers', 'coins', 'close'])
     expect(rows.map((r) => r.label)).toEqual(['Lumber x3', 'Travellers x1', 'Coins', 'Close'])
-    expect(rows.map((r) => r.note ?? '')).toEqual(['2 each', 'in the seats', 'no room needed', ''])
+    expect(rows.map((r) => r.note ?? '')).toEqual(['2 each · hold to toss one', 'in the seats', 'no room needed', ''])
     expect(rows.filter((r) => r.enabled).map((r) => r.id)).toEqual(['timber', 'close'])
     expect(bookInfoStatus('inventory', b)).toEqual(['Seats: 1 of 8 · Hold: 6 of 12']) // (Q608: the traveller sits; 3 loads x 2)
     expect(bookInfoRows('inventory', info({ travellers: [] })).find((r) => r.id === 'travellers')!.note).toBeUndefined()
     expect(bookInfoRows('inventory', info({ timber: 0 })).find((r) => r.id === 'timber')!.enabled).toBe(false)
   })
-  it('Inventory: the toss question replaces the timber row until it is answered (pad: Cross; other devices: choose)', () => {
-    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'Cross' } }))[0]).toMatchObject({ id: 'timber', label: 'Toss one load of lumber overboard? Cross again', enabled: true })
-    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'A' } }))[0]!.label).toBe('Toss one load of lumber overboard? A again') // (the player's own pad: Xbox A, Switch B, ...)
-    expect(bookInfoRows('inventory', info({ tossAsk: {} }))[0]!.label).toBe('Toss one load of lumber overboard? Choose again')
-    expect(bookInfoRows('inventory', info({ tossAsk: { button: 'Cross' }, timber: 0 }))[0]!.label).toBe('Lumber x0') // (nothing left to toss: no question)
+  it('Inventory: the lumber row is choosable while there is lumber and says it is held to toss one (Q591 slice 7: a HOLD row, BOOK_HOLD_ROWS)', () => {
+    expect(bookInfoRows('inventory', info({ timber: 2 }))[0]).toMatchObject({ id: 'timber', label: 'Lumber x2', enabled: true, note: '2 each · hold to toss one' })
+    expect(bookInfoRows('inventory', info({ timber: 0 }))[0]).toMatchObject({ id: 'timber', label: 'Lumber x0', enabled: false, note: '2 each' })
+    expect(BOOK_HOLD_ROWS.has('timber')).toBe(true)
   })
   it('Inventory: an overfull hold (a sand-ship save moved to the sailboat) says so instead of a plain "10 of 8"; travellers past the seats ride in the hold', () => {
     const six = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, village: 'X' }))
