@@ -6,7 +6,7 @@ import { AO_MODES, stepAoMode } from './ambientOcclusion.ts'
 import { MINIMAP_MODES, stepMinimapMode } from './minimapView.ts'
 import { QUALITY_MODES, stepQualityMode } from './quality.ts'
 import { stepFromFrac } from './uiKit.ts'
-import { disarm, pressConfirm, stepTab } from './menuList.ts'
+import { disarm, stepMenu as stepCore, stepTab, type MenuRow, type MenuSpec } from './menuList.ts'
 import { TRACKS } from '../content/about.ts'
 
 /** A piece's check box row in the Sound tab (Pavel, 2026-11-18): `track:<file stem>`. */
@@ -166,6 +166,19 @@ export interface MenuResult {
 
 /** The press-twice rows (Q591 slice 6: the shared confirm, `armed` = the row's item): Reset everything and the Version row (it leaves this page; Q371). */
 export const CONFIRM_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['reset', 'channel'])
+/** Q591 slice 8: the rows whose value Left / Right change (pickers, levels, check boxes, and Select all / Deselect all): VALUE rows of the shared core; the other rows are PRESS rows, Reset everything and Version the press-twice. */
+const isValueRow = (item: MenuItem): boolean => VALUE_ROWS.has(item) || isTrackItem(item) || item === 'musicAll' || item === 'invert' || item === 'minimapNorth' || item === 'tilt' || item === 'fullscreen' || item === 'allSound' || item === 'musicOn'
+/** The open tab as a menu of the shared core (src/sim/menuList.ts; row id = the item, the labels are the drawer's): its step moves the selection (wrapping), arms and confirms the press-twice rows, and says whether Cross or Left / Right reached a row. Made once per list (lists keep their identity). */
+const SPECS = new WeakMap<readonly MenuItem[], MenuSpec>()
+export function pauseSpec(items: readonly MenuItem[]): MenuSpec {
+  let spec = SPECS.get(items)
+  if (!spec) {
+    const rows: MenuRow[] = items.map((item) => ({ id: item, label: item, enabled: true, ...(CONFIRM_ROWS.has(item) ? { confirm: true } : isValueRow(item) ? { value: { text: '' } } : {}) }))
+    spec = { id: 'pause', rows, choose: 'press', circle: 'none', limit: rows.length } // (Circle / Options resume: handled before the core step; the layout scrolls the list itself, Q596)
+    SPECS.set(items, spec)
+  }
+  return spec
+}
 /** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
   const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false }
@@ -190,17 +203,17 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     else r.resume = true
     return r
   }
-  if (i.move !== 0) { m.sel = (m.sel + i.move + n) % n; disarm(m) }
+  // Q591 slice 8: the step on the shared core: Up / Down move the selection (wrapping; moving disarms), Cross picks a press row, steps a value row forward or presses a press-twice row (the first press arms it, a second chooses), Left / Right step a value row.
+  // The core's hold is not kept between frames (a press menu: `select` is the frame Cross went down), so every press counts.
+  if (i.adjust !== 0) disarm(m) // (Left / Right anywhere take back a pending press-twice: BEFORE the step, so Cross in the same frame only arms again, as before)
+  const st = { focus: Math.max(0, Math.min(m.sel, n - 1)), hold: 0, latch: false, first: 0, armed: m.armed, focusId: items[m.sel] }
+  const res = stepCore(st, pauseSpec(items), { move: i.move, hold: i.select, adjust: i.adjust }, 0)
+  m.sel = st.focus; m.armed = st.armed
   const item = items[m.sel]!
-  const act = i.select ? 1 : i.adjust // Cross acts like "right" on a value row
-  if (item === 'exit') { if (i.select) r.exit = true; if (i.adjust !== 0) disarm(m); return r } // (Q379)
-  if (CONFIRM_ROWS.has(item)) { // press twice: Reset everything, and the Version row (it leaves this page; Q371)
-    if (i.adjust !== 0) disarm(m)
-    if (i.select && pressConfirm(m, item)) { if (item === 'reset') r.resetMap = true; else r.channel = true }
-    return r
-  }
-  if (i.adjust !== 0) disarm(m)
-  if (act === 0) return r
+  if (res.kind === 'picked' && CONFIRM_ROWS.has(item)) { if (item === 'reset') r.resetMap = true; else r.channel = true; return r } // (press twice: Reset everything, and the Version row (it leaves this page; Q371))
+  if (res.kind !== 'picked' && res.kind !== 'adjust') return r // (nothing reached a row: a move, a first press on a press-twice row, Left / Right on a press row)
+  if (item === 'exit') { r.exit = true; return r } // (Q379)
+  const act = res.kind === 'adjust' && !i.select ? res.dir : 1 // Cross acts like "right" on a value row
   switch (item) {
     case 'resume': if (i.select) r.resume = true; break
     case 'worldMap': if (i.select) r.map = true; break
@@ -225,20 +238,20 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'invert': r.settings.invertY = !s.invertY; break
     case 'allSound': r.settings.allSound = !s.allSound; break // (Q561)
     case 'musicOn': r.settings.musicOn = !s.musicOn; if (r.settings.musicOn && s.musicVolume === 0) r.settings.musicVolume = DEFAULT_SETTINGS.musicVolume; break // (Q561: like Cross on the Music row)
-    case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, i.select ? 1 : i.adjust); break
-    case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, i.select ? 1 : i.adjust); break
+    case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, act); break
+    case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, act); break
     case 'minimapNorth': r.settings.minimapNorthUp = !s.minimapNorthUp; break
-    case 'ao': r.settings.ambientOcclusion = stepAoMode(s.ambientOcclusion, i.select ? 1 : i.adjust); break
-    case 'quality': r.settings.quality = stepQualityMode(s.quality, i.select ? 1 : i.adjust); break
-    case 'controllerView': m.device = stepDeviceMode(m.device, i.select ? 1 : i.adjust); break
-    case 'controlsView': m.panel = stepPanelMode(m.panel, i.select ? 1 : i.adjust); break // (not a setting: Auto again on the next pause)
+    case 'ao': r.settings.ambientOcclusion = stepAoMode(s.ambientOcclusion, act); break
+    case 'quality': r.settings.quality = stepQualityMode(s.quality, act); break
+    case 'controllerView': m.device = stepDeviceMode(m.device, act); break
+    case 'controlsView': m.panel = stepPanelMode(m.panel, act); break // (not a setting: Auto again on the next pause)
     case 'tilt': r.settings.tiltSteering = !s.tiltSteering; break
     case 'fullscreen': r.fullscreen = true; break
     case 'perfReport': if (i.select) r.report = true; break
-    case 'aboutPage': m.page = (m.page + (i.select ? 1 : i.adjust) + ABOUT_PAGE_COUNT) % ABOUT_PAGE_COUNT; break
+    case 'aboutPage': m.page = (m.page + (act) + ABOUT_PAGE_COUNT) % ABOUT_PAGE_COUNT; break
     case 'source': if (i.select) r.source = true; break
     case 'diary': if (i.select) r.diary = true; break
-    case 'scene': r.scene = i.select ? 1 : i.adjust; break
+    case 'scene': r.scene = act; break
     default: if (isTrackItem(item)) { const stem = trackStem(item); r.settings.musicOff = s.musicOff.includes(stem) ? s.musicOff.filter((t) => t !== stem) : [...s.musicOff, stem] } // a piece's check box
   }
   return r

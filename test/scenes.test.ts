@@ -110,8 +110,8 @@ describe('the pirate scenes (Q376 slice 2)', () => {
   it('only these scenes have pirates; free sailing has its own', () => {
     expect(SCENES.filter((s) => s.pirates).map((s) => s.name)).toEqual(['battle', 'battle-near-win', 'battle-near-loss', 'battle-small', 'battle-large', 'sail-sailboat', 'sail-small', 'sail-medium', 'sail-large', 'battle-approach', 'pirate-sight'])
   })
-  it('the pause menu steps through a short list (Pavel, 2026-11-20): the three ship tiers (Pavel took the battle scenes out of the menu), each a real scene', () => {
-    expect(MENU_SCENE_NAMES).toEqual(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large'])
+  it('the pause menu steps through a short list (Pavel, 2026-11-20): the three ship tiers (Pavel took the battle scenes out of the menu) and the replies test talk (Q591 slice 8), each a real scene', () => {
+    expect(MENU_SCENE_NAMES).toEqual(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large', 'talk-choices'])
     for (const [i, n] of MENU_SCENE_NAMES.entries()) expect(MENU_SCENES[i]).toBe(sceneByName(n))
     expect(['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large'].map((n) => scene(n).vessel)).toEqual(['sailboat', 'shipSmall', 'ship', 'shipLarge'])
     for (const n of ['sail-small', 'sail-medium', 'sail-large']) expect(scene(n)).toMatchObject({ world: true, props: true, pirates: { state: 'stalk' } })

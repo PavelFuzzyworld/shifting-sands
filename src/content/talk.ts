@@ -5,6 +5,8 @@ export type TalkTextId =
   | 'welcomeReply'
   // The new game's opening conversation with the home village's mayor (Q475).
   | 'introLine1' | 'introLine2' | 'introLine3' | 'introLine4' | 'introReply'
+  // Q591 slice 8: the DEV test conversation with several replies (the 'talk-choices' scene only; never in the game).
+  | 'testAsk' | 'testMore' | 'testMoreReply' | 'testPay' | 'testPayNote' | 'testAgain' | 'testBye'
   // The conversation screen's own words (the pad footer's labels; the keyboard's footer is `talkFooter()` in src/input/bindings.ts).
   | 'next' | 'finish' | 'showAll' | 'reply' | 'pause'
 
@@ -19,6 +21,13 @@ export const TALK_TEXT: Record<TalkTextId, string> = {
   introLine3: 'The sand has swallowed the old harbours and the other villages are cut off. But the sea of sand is not empty. Somebody out there will know who you are.',
   introLine4: 'Take the sailboat at the pier: it is yours now. Sail out, find some answers, and come back whenever you need a friend.',
   introReply: 'I will find out.',
+  testAsk: 'A test conversation with several replies. What would you like to do?',
+  testMore: 'There is nothing more to tell: this conversation only tests the replies.',
+  testMoreReply: 'Tell me more',
+  testPay: 'Pay 1000 coins',
+  testPayNote: 'too dear',
+  testAgain: 'Ask again',
+  testBye: 'Goodbye',
   next: 'next',
   finish: 'finish line',
   showAll: 'show all',

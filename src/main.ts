@@ -25,8 +25,9 @@ import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawSkip
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
 import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
-import { canShowAll, lineOf, newTalk, nodeOf, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
-import { askTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
+import { talkLayout } from './sim/talkLayout.ts'
+import { canShowAll, lineOf, newTalk, nodeOf, replySpec, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
+import { askTalk, choicesTestTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
 import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { menuView, newMenu as newMenuList, openMenu, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
@@ -465,6 +466,21 @@ let talk: TalkState | undefined
 let noWelcome = false
 /** The conversation is up: its controls, drawing and the touch Skip button (only while the ship lies at a dock). */
 const talkUp = (): boolean => !!talk && dock.phase === 'docked' && !pause.map
+/** Q591 slice 8: the reply hold list of a node with 2..4 choices (focus and hold), the talk and node it was opened for (a new node opens it afresh, latched: the Cross that ended the last line does nothing), its mouse / finger. */
+const talkList: MenuListState = newMenuList()
+let talkListFor: { talk: TalkState; node: string } | undefined
+const talkPointer = newPointer()
+/** The reply list of the talk now (undefined: no reply list up), opened afresh (focus on the first usable reply, latched) when the talk or its node changed since. */
+function syncTalkList(): ReturnType<typeof replySpec> {
+  const spec = talk ? replySpec(talk) : undefined
+  if (talk && spec && (talkListFor?.talk !== talk || talkListFor.node !== talk.node)) { Object.assign(talkList, newMenuList(spec)); Object.assign(talkPointer, newPointer()); talkListFor = { talk, node: talk.node } }
+  return spec
+}
+/** Where the conversation screen's parts are now (the drawing and the reply list's pointer use the same layout). */
+function talkLayoutNow(t: TalkState): ReturnType<typeof talkLayout> {
+  const n = nodeOf(t), withSpeaker = !n.message && !!speakerViewNow(n.speaker.role, n.speaker.vi)
+  return talkLayout(mainCanvasSize.x, mainCanvasSize.y, touchWidgets(), touchDom?.layout().scale ?? 1, touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, withSpeaker, n.choices.length)
+}
 /** Q471 / Q472: a visit to a village. `visitScreen` = the village list's screen (top, or a category); `pendingTalks` = conversations waiting for the current one to end (the rewards); `visitList` = the village list's focus and hold (src/sim/holdList.ts, Q583), `listScreen` = the screen its focus was set for, the mouse / finger on it = `listPointer` (Q591). */
 let visitScreen: Screen = 'top'
 let pendingTalks: Talk[] = []
@@ -1296,7 +1312,7 @@ function openWelcome(vi: number): void {
 /** Q545: the buttons the first-sail tips name, on the device the player uses now. */
 const sailTipsButtonsNow = (): ReturnType<typeof sailTipsButtons> => { const fam = currentPadFamily(); return touchWidgets() ? sailTipsButtons({ touch: true }) : (devices.last === 'pad' || !!FORCE_PAD) && fam ? sailTipsButtons({ pad: fam }) : sailTipsButtons({}) }
 /** One tick of the conversation: the controls in, the typing blips and the portrait's nod out; a finished talk closes (its act, later phases, is handled here). */
-function stepTalkNow(inp: { confirm: boolean; skip: boolean }): void {
+function stepTalkNow(inp: { confirm: boolean; skip: boolean; pick?: number }): void {
   if (!talk) return
   if (dock.phase !== 'docked') { dropTalk(); return }
   const r = stepTalk(talk, inp, 1 / 60)
@@ -1778,6 +1794,7 @@ function enterSceneDock(): void {
   if (SCENE?.almanac === 'all') { openQuests(); bookTab = BOOK_TABS.indexOf('almanac'); const q = questWorldNow(); if (q) setBookFocus(firstRowOf(questMenuRows(q))) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
   if (SCENE?.talk === 'sailTips') talk = newTalk(sailTipsTalk(d!.village, sailTipsButtonsNow())) // (Q545: the first-sail tips scene)
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
+  if (SCENE?.talk === 'choices') talk = newTalk(choicesTestTalk(d!.village)) // (Q591 slice 8: the several-replies test)
   if (SCENE?.talk === 'welcome') talk = newTalk(welcomeTalk(d!.village, world!.villages[d!.village]!.name, true)) // (Q470: the conversation scene: the first-visit welcome)
   stepOffHere(d!.village, true) // (Q550: travellers of other villages step off, as in a real docking)
   if (SCENE?.visit === 'events') homeAtDock(d!.village, true) // (Q549: the 'back home' message first, then the welcome)
@@ -3617,7 +3634,9 @@ async function gameInit(): Promise<void> {
     },
     /** Q366: chooses a village menu row by id, as a press on it would (the logo screen's rows, tools/logo-shots.mjs). */
     /** Q469 / Q470, for tests and screenshots: the conversation on screen (node, line, phase, the text shown, fast) or null; `endTalk` closes it (the village menu shows); `openWelcomeNow(first)` opens the docking welcome. */
-    talk: () => (talk ? { node: talk.node, line: talk.line, phase: talk.phase, shown: Math.floor(talk.shown), text: lineOf(talk), fast: talk.fast, up: talkUp() } : null),
+    talk: () => (talk ? { node: talk.node, line: talk.line, phase: talk.phase, shown: Math.floor(talk.shown), text: lineOf(talk), fast: talk.fast, up: talkUp(), ...(replySpec(talk) ? { replies: replySpec(talk)!.rows.map((r) => ({ id: r.id, enabled: r.enabled })), focus: replySpec(talk)!.rows[talkList.focus]?.id, progress: holdShare(talkList, TUNING.holdList.hold) } : {}) } : null),
+    /** Q591 slice 8: where reply `i` of the conversation is drawn (canvas px). */
+    talkReplyRect: (i: number) => (talk ? talkLayoutNow(talk).replies[i] : undefined),
     endTalk: () => { talk = undefined },
     /** Q471 / Q472: the visit's state (the village list's screen and choices, the events still queued, the conversations waiting, the village list's hold). */
     /** Q583, for screenshots: where row `i` of the village list (its index among the shown rows) is on screen now (canvas px). */
@@ -4265,10 +4284,17 @@ function gameUpdateBody(): void {
     if (dock.phase === 'docked') stepVisit() // Q472: the conversations waiting
     if (talk && (dock.phase !== 'docked' || (!nodeOf(talk).message && !speakerViewNow(nodeOf(talk).speaker.role, nodeOf(talk).speaker.vi)))) dropTalk() // (no speaker to show: no conversation; a MESSAGE needs none, Q549 review)
     if (talk && act.mode === 'talk') { // Q469: the conversation has the controls (the menu's input is off in this mode); a click or a tap anywhere = Cross
-      const click = !touchWidgets() && !pause.paused && mouseWasPressed(0)
-      if (click) mouseSwallow = true
-      stepTalkNow({ confirm: act.talk.confirm || click || (touchWidgets() && !!touchOut.menuTap), skip: act.talk.skip })
-    }
+      const spec = syncTalkList()
+      if (spec) { // (Q591 slice 8: 2..4 replies = a hold list on the shared core: the D-pad steps, Cross / the mouse / a finger HELD on a reply chooses it, a greyed one is refused; Circle does nothing here)
+        const r = runMenu(talkList, spec, { rows: talkLayoutNow(talk).replies }, { move: act.talk.move ?? 0, hold: !!act.talk.hold }, { pointer: talkPointer })
+        if (r.kind === 'picked' || r.kind === 'refused') { if (r.kind === 'picked' && touchWidgets()) spendMenuFingers(touch); stepTalkNow({ confirm: false, skip: false, pick: spec.rows.findIndex((x) => x.id === r.row.id) }) }
+      } else {
+        const click = !touchWidgets() && !pause.paused && mouseWasPressed(0)
+        if (click) mouseSwallow = true
+        stepTalkNow({ confirm: act.talk.confirm || click || (touchWidgets() && !!touchOut.menuTap), skip: act.talk.skip })
+        syncTalkList() // (the reply just came up: the list is opened now, so this frame draws it fresh)
+      }
+    } else holdOff(talkList) // (the reply list off screen (pause, map, Logbook): a Cross held into it again does nothing; the focus stays)
     if (listMode) { // Q471 / Q472 / Q583: the village list: the D-pad / arrow keys step the focus, HOLDING Cross / Enter / Space (or the mouse button, a finger, on a row) for TUNING.holdList.hold s chooses it; Circle / Backspace / Esc do nothing (Q591: the held Back row goes up a level; Set sail is a row)
       const spec = visitSpecNow()
       if (listScreen !== visitScreen) { openMenu(visitList, spec, listScreen); listScreen = visitScreen } // (a new screen: the first row that can be chosen; back up to the top: the category just left)
@@ -4773,7 +4799,7 @@ function gameRenderPostBody(): void {
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) { const tv = menuView(trainList, trainSpec(trainRowsNow())); drawTrainMenu({ info, rows: tv.rows, focus: tv.focus, progress: holdShare(trainList, TUNING.holdList.hold), hideCard: msgs.list.length > 0, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) } }
-  else if (docked && world && !pause.map && talk && talkUp()) { const n = nodeOf(talk), sv = n.message ? undefined : speakerViewNow(n.speaker.role, n.speaker.vi); if (sv || n.message) { setInlinePadFamily(family); drawTalk({ state: talk, speaker: sv, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, now: performance.now() / 1000 }) } }
+  else if (docked && world && !pause.map && talk && talkUp()) { const n = nodeOf(talk), sv = n.message ? undefined : speakerViewNow(n.speaker.role, n.speaker.vi); if (sv || n.message) { setInlinePadFamily(family); drawTalk({ state: talk, speaker: sv, family, ...(replySpec(talk) ? { menu: { focus: talkList.focus, progress: holdShare(talkList, TUNING.holdList.hold) } } : {}), w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, now: performance.now() / 1000 }) } }
   // (the sleep fade: nothing is drawn, not an old list footer without the list)
   else if (docked && world && !pause.map && !visitPending() && !blackout) { const info = villageInfoNow(), listOn = visitListUp(), vv = menuView(visitList, visitSpecNow()); if (info) drawVillageMenu({ info, rows: [], ...(listOn ? { list: { rows: vv.rows, focus: vv.focus, slots: visitPlaces(vv.total), progress: holdShare(visitList, TUNING.holdList.hold), hideCard: msgs.list.length > 0 } } : {}), screen: visitScreen, preview: info.logo?.editing && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, speaker: speakerViewNow(SCREEN_ROLE[visitScreen]), safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) }
   const fightHudUp = !!fight && !pause.paused && !pause.map && !fight.aim && !fight.show && fight.on && !!vesselCls().guns && !questsOpen // (the fight HUD's block: the touch help keeps clear of it, Q529)

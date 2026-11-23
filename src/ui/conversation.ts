@@ -4,12 +4,14 @@
 import type { PadFamily } from '../input/padLayouts.ts'
 import { talkFooter } from '../input/bindings.ts'
 import { talkText } from '../content/talk.ts'
-import { canShowAll, lineOf, nodeOf, type TalkState } from '../sim/conversation.ts'
+import { canShowAll, lineOf, nodeOf, replySpec, type TalkState } from '../sim/conversation.ts'
 import { talkLayout, textRoom, type TalkLayout } from '../sim/talkLayout.ts'
 import { wrapText, type Rect } from '../sim/uiKit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
+import { drawHoldRows } from './holdList.ts'
+import { menuFooter } from './villageMenu.ts'
 import type { PadSlot } from '../input/bindings.ts'
 import { drawInset, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
 
@@ -26,6 +28,8 @@ export interface TalkView {
   safe?: Rect
   /** Seconds (any clock): the "more" arrow blinks with it. */
   now: number
+  /** Q591 slice 8: the reply hold list (a node with 2..4 choices, at its reply): the focused reply and how far its ring has filled (0..1). */
+  menu?: { focus: number; progress: number }
 }
 
 /** The wrapped lines of the current line at the size that fits the area (shrinks a little for a long line). */
@@ -38,7 +42,7 @@ export function fitLines(text: string, lay: TalkLayout): { lines: string[]; size
 
 export function drawTalk(v: TalkView): TalkLayout {
   const st = v.state, node = nodeOf(st), withSpeaker = !node.message && !!v.speaker
-  const s = v.scale ?? 1, lay = talkLayout(v.w, v.h, v.touch, s, v.safe, withSpeaker), theme = THEMES.rpg
+  const s = v.scale ?? 1, lay = talkLayout(v.w, v.h, v.touch, s, v.safe, withSpeaker, node.choices.length), theme = THEMES.rpg
   if (withSpeaker) drawSpeaker(v.speaker!, lay.portrait, s, v.touch)
   drawPanel(lay.panel, theme, s * (v.touch ? 0.6 : 0.8))
   drawInset(lay.text, theme, s * 0.6)
@@ -55,10 +59,13 @@ export function drawTalk(v: TalkView): TalkLayout {
     drawRow(lay.reply, c.label, c.note, c.enabled === false ? 'disabled' : 'focus', theme, s)
     if (v.family) drawGlyph(padGlyphId(v.family, 'south'), lay.reply.x - 22 * s, lay.reply.y + lay.reply.h / 2, 32 * s, 1)
   }
+  const spec = replySpec(st), many = !!spec // (Q591 slice 8: 2..4 replies = a hold list, the village list's rows and ring)
+  if (spec) drawHoldRows({ rows: spec.rows, focus: v.menu?.focus ?? -1, progress: v.menu?.progress ?? 0, family: v.family, touch: v.touch, scale: s, rects: { rows: lay.replies } })
   if (lay.footer && !v.touch) {
     const f = lay.footer
     const all = canShowAll(st) // (Q488: 'show all' only while it would change something)
-    if (v.family) drawPadFooter([['south', st.phase === 'typing' ? talkText('finish') : st.phase === 'choose' ? talkText('reply') : talkText('next')], ...(all ? [['east', talkText('showAll')] as [PadSlot, string]] : []), ['options', talkText('pause')]], v.family, f.cx, f.y, s, theme, f.room)
+    if (many) { const m = menuFooter({ choose: 'hold', circle: 'none' }); if (v.family) drawPadFooter(m.pad, v.family, f.cx, f.y, s, theme, f.room); else drawTextFooter(m.keys, f.cx, f.y, s, theme, f.room) }
+    else if (v.family) drawPadFooter([['south', st.phase === 'typing' ? talkText('finish') : st.phase === 'choose' ? talkText('reply') : talkText('next')], ...(all ? [['east', talkText('showAll')] as [PadSlot, string]] : []), ['options', talkText('pause')]], v.family, f.cx, f.y, s, theme, f.room)
     else drawTextFooter(talkFooter(all), f.cx, f.y, s, theme, f.room)
   }
   return lay

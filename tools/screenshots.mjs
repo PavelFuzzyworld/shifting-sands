@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -812,6 +812,42 @@ if (names.includes('talk')) { // Q469 / Q470: the conversation (the mayor's welc
     }
   }
   console.log('talk', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('talk-choices')) { // Q591 slice 8: a conversation with several replies (the dev test talk): the reply hold list, a hold with the ring filling, the next node's two replies, then Goodbye ends it; desktop (keys), pad (PlayStation glyphs) and touch 800x330 (press and hold): screenshots/talk-choices-<ask|holding|more>-<label>.png
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const touch = label === 'touch'
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?scene=talk-choices${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    const talk = () => page.evaluate(() => window.__spike.talk())
+    const confirm = async () => { if (touch) await page.mouse.click(viewport.width / 2, viewport.height * 0.6); else await page.keyboard.press('Enter'); await page.waitForTimeout(350) }
+    for (let i = 0; i < 10 && (await talk())?.phase !== 'choose'; i++) await confirm()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: shotPath(`screenshots/talk-choices-ask-${label}.png`) })
+    console.log('choices ask', label, JSON.stringify(await talk()))
+    // hold the first reply (Tell me more): keys = Enter held, touch = a finger held on it
+    const r0 = await page.evaluate(() => window.__spike.talkReplyRect(0))
+    if (touch) { await page.mouse.move(r0.x + r0.w / 2, r0.y + r0.h / 2); await page.mouse.down() } else await page.keyboard.down('Enter')
+    await page.waitForFunction(() => (window.__spike.talk()?.progress ?? 0) > 0.4, null, { timeout: 20000 })
+    await page.screenshot({ path: shotPath(`screenshots/talk-choices-holding-${label}.png`) })
+    await page.waitForFunction(() => window.__spike.talk()?.node === 'more', null, { timeout: 20000 })
+    if (touch) await page.mouse.up(); else await page.keyboard.up('Enter')
+    for (let i = 0; i < 10 && (await talk())?.phase !== 'choose'; i++) await confirm()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: shotPath(`screenshots/talk-choices-more-${label}.png`) })
+    console.log('choices more', label, JSON.stringify(await talk()))
+    // Goodbye (the second reply): Down, then hold it
+    const r1 = await page.evaluate(() => window.__spike.talkReplyRect(1))
+    if (touch) { await page.mouse.move(r1.x + r1.w / 2, r1.y + r1.h / 2); await page.mouse.down() } else { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); await page.keyboard.down('Enter') }
+    await page.waitForFunction(() => window.__spike.talk() === null, null, { timeout: 20000 })
+    if (touch) await page.mouse.up(); else await page.keyboard.up('Enter')
+    console.log('choices done', label, JSON.stringify(await talk()), JSON.stringify(await page.evaluate(() => window.__spike.visit().screen)))
+    await page.close()
+  }
+  console.log('talk-choices', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('dial')) { // Q471 / Q472 / Q583: the village list (top, held with the ring filling, the Harbour master, the Mayor's news), the shout list and the homecoming at the dock (welcome, landing, reward conversation); desktop (keyboard), pad (PlayStation glyphs, the same keys) and touch 800x330 (press and hold): screenshots/dial-*.png
   const errors = []

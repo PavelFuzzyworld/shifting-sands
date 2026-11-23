@@ -69,7 +69,7 @@ export interface Scene {
   /** Q302: for a `dock` start, which village's dock (`slot`) and whether the ship starts out at sea ('approach', inside the offer range) or already docked ('docked': the village menu is up). */
   dock?: { village: number; slot: number; at: 'approach' | 'docked' }
   /** Q470: a `dock` scene that starts docked opens this conversation (the first-visit welcome) over the village menu. */
-  talk?: 'welcome' | 'intro' | 'sailTips'
+  talk?: 'welcome' | 'intro' | 'sailTips' | 'choices'
   /** Q544 / Q547: an Almanac scene: 'all' = every entry found (storms and big cats still new) with the Logbook open on the Almanac; 'notice' = sailing, the big cats' entry just found and its notice up. */
   almanac?: 'all' | 'notice'
   /** Q472: a `dock` scene that starts docked runs the one-off events after the welcome (travellers aboard are brought home, then the mayor's reward conversation). */
@@ -236,6 +236,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 2, at: 'approach' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'talk-welcome', description: 'Q469 / Q470: docked at dock 1 of village 1 (Saltwick) with the mayor\'s welcome up: her portrait at the left, the two first-visit lines typing out in the speech panel, then your reply. Cross / Enter / Space / E / a click or tap finishes the line, goes on to the next, then replies; Circle / Backspace / SKIP shows all the text at once (never skips your reply). The village menu is behind it.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, talk: 'welcome', gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'talk-choices', description: 'Q591 slice 8 (dev test): docked at dock 1 of village 1 (Saltwick) with a test conversation of several REPLIES: three (Tell me more, a greyed Pay 1000 coins: too dear, Goodbye), then two (Ask again, Goodbye). Several replies are a hold list in the speech panel, like the village list: D-pad / Up / Down select, HOLD Cross / Enter / Space (or the mouse button, a finger, on a reply) while the ring fills; a greyed reply is refused (the speaker shakes their head). Circle does nothing at a reply.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, talk: 'choices', gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'first-sail-tips', description: 'Q545: the FIRST-SAIL TIPS, the message box shown once, the first time you set sail (holding Cross on Set sail in the village list): the controls ({L1} / ` / the ? button), the Logbook (R1 / Q / the Book button), the world map (the touchpad / Share / M / the Map button), pirates leave small sailboats alone. The buttons are drawn as your pad\'s pictures, named for keys and touch. Its reply (Set sail) sets sail. Docked at the home village in the sailboat.',
     seed: 1, world: true, props: true, vessel: 'sailboat', wind: BEAM, start: 'dock', dock: { village: 0, slot: 0, at: 'docked' }, talk: 'sailTips', gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'almanac', description: 'Q544: the ALMANAC, the Logbook\'s tab of things you have come across: docked at the home village in the sailboat with every entry found (the storms and the big cats still new) and the Logbook open on the Almanac. Choose an entry to read it (More turns the text\'s pages, Back or Circle / Esc returns to the list); L1 / R1, Tab, Left / Right or a tap on the strip change tab.',
@@ -586,7 +588,7 @@ function strandedSpot(scene: Scene): { x: number; z: number; heading: number } {
 export const sceneByName = (name: string): Scene | undefined => SCENES.find((s) => s.name === name)
 
 /** The pause menu's Scene row (and the debug [ / ] keys) step only through free sailing and THESE scenes (Pavel, 2026-11-20: the long list was not used; keep it short, with what is being tested now). Every scene still loads by `?scene=<name>` (the tests and tools/screenshots.mjs use them). */
-export const MENU_SCENE_NAMES: readonly string[] = ['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large']
+export const MENU_SCENE_NAMES: readonly string[] = ['sail-sailboat', 'sail-small', 'sail-medium', 'sail-large', 'talk-choices']
 export const MENU_SCENES: readonly Scene[] = MENU_SCENE_NAMES.map((n) => sceneByName(n)!)
 
 /** A deterministic spot with a steep slope, and the heading that faces straight up it. */

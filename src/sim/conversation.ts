@@ -3,11 +3,14 @@
 //
 // A Talk is a graph of nodes. A node = who speaks (a role of the village's people), their lines (each a string, typed out one after another) and up to FOUR player choices. A choice either goes
 // to another node (`to`) or ends the talk, optionally with an `act`: a word the game turns into something that happens (a coin reward, a quest step, a village menu category). Later phases
-// reuse exactly this: several nodes, a dial that picks among 2..4 choices (the D-pad directions, held), `act` results. For now a node has ONE choice (no real choice): Cross picks it.
+// reuse exactly this: several nodes, 2..4 choices, `act` results.
+// Q591 slice 8: ONE reply is a press (Cross picks it); 2..4 replies are a HOLD LIST in the panel (`replySpec`: the shared menu core, src/sim/menuList.ts, run by src/main.ts: the D-pad steps, Cross held
+// 0.6 s chooses, a greyed reply is refused), which answers with `pick`.
 //
 // Controls: `confirm` (Cross / Enter / click / tap) finishes the line being typed, else goes to the next line, after the last line to the reply; with ONE choice it picks it.
 // `skip` (Circle / Backspace / the SKIP button) shows the rest of this talk's text at once: lines then appear whole, but never go by on their own and never answer for the player.
-// `pick` (an index) chooses one of 2..4 choices (the dial); a disabled choice is refused, not picked.
+// `pick` (an index) chooses one of 2..4 choices (the reply hold list); a disabled choice is refused, not picked.
+import type { MenuSpec } from './menuList.ts'
 import type { SpeakerRole } from './speakers.ts'
 import { TUNING } from './tuning.ts'
 
@@ -62,6 +65,13 @@ export const nodeOf = (s: TalkState): TalkNode => s.talk.nodes[s.node]!
 export const lineOf = (s: TalkState): string => nodeOf(s).lines[s.line] ?? ''
 /** The part of the current line shown now. */
 export const shownText = (s: TalkState): string => lineOf(s).slice(0, Math.floor(s.shown))
+
+/** Q591 slice 8: the reply HOLD LIST of the node at its reply, when it has 2..4 choices (one reply stays a press: Cross picks it, no menu); undefined otherwise. Row ids = choice ids, in order (the row picked = `pick`). Circle does nothing (it is show all). */
+export function replySpec(s: TalkState): MenuSpec | undefined {
+  const n = nodeOf(s)
+  if (s.phase !== 'choose' || n.choices.length < 2) return undefined
+  return { id: `talk:${n.id}`, rows: n.choices.map((c) => ({ id: c.id, label: c.label, enabled: c.enabled !== false, ...(c.note !== undefined ? { note: c.note } : {}) })), choose: 'hold', circle: 'none', limit: MAX_CHOICES }
+}
 
 export function newTalk(talk: Talk): TalkState {
   const s: TalkState = { talk, node: talk.start, line: 0, shown: 0, fast: false, phase: 'typing' }

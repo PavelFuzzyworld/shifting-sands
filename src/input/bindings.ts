@@ -132,12 +132,12 @@ const DOCK_ROWS: Partial<Record<PadSlot, PadControl>> = {
 }
 export const PAD_DOCK_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => DOCK_ROWS[c.slot] ?? c)
 
-/** While a conversation is up (Q469; the docking welcome): Cross is next / finish the line / reply, Circle shows all the text at once (it never skips a line or the reply), Options pauses; everything else is off. */
+/** While a conversation is up (Q469; the docking welcome): Cross is next / finish the line / reply, Circle shows all the text at once (it never skips a line or the reply), Options pauses; everything else is off. Q591 slice 8: several replies are a hold list (D-pad selects, Cross held chooses). */
 const TALK_ROWS: Partial<Record<PadSlot, PadControl>> = {
-  south: { slot: 'south', label: 'Conversation: finish the line, next line, then reply', works: true },
+  south: { slot: 'south', label: 'Conversation: finish the line, next line, then reply (several replies: HOLD it on the selected one while the ring fills)', works: true },
   east: { slot: 'east', label: 'Conversation: show all the text at once (never skips a line or your reply)', works: true },
   options: { slot: 'options', label: 'Pause menu', works: true },
-  dpad: { slot: 'dpad', label: 'Conversation: not used', works: true },
+  dpad: { slot: 'dpad', label: 'Conversation: select a reply (up / down; when there are several)', works: true },
   lstick: { slot: 'lstick', label: 'Conversation: steering is off', works: true },
   r1: { slot: 'r1', label: 'Logbook (the conversation comes back when it closes)', works: true },
 }

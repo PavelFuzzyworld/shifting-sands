@@ -22,7 +22,8 @@
 //           Circle / Backspace / Esc do nothing on any screen (Q591, Pavel 2026-11-22: "Remove everywhere"; the held Back row goes up a level, Set sail is the top screen's last row; supersedes Q583's back inside a category and Q302's Esc-goes-to-Undock);
 //           Options / P pause, touchpad / M the map, Triangle / C the controls panel. The Ships screen (under the Harbour master) and the TRAIN MENU are hold lists too (Q584, Pavel 2026-11-21: expensive choices are held; the train menu's last row Undock is its only way off, Circle does nothing there).
 //           The sail logo screen is a screen of the village list since Q591 slice 3: Left / Right or Cross step Emblem / Colour at once, Back is held.
-//   talk  : a conversation (Q469, after the docking scene; the village menu waits behind it): Cross (Enter / Space / E, a click, a tap anywhere) finishes the line being typed, then goes to the next line, then the reply, then picks it; Circle (Backspace) shows the rest of the talk's text at once (never skips lines or the reply); Options / P / Esc pause, the map, music and the ship's book still open.
+//   talk  : a conversation (Q469, after the docking scene; the village menu waits behind it): Cross (Enter / Space / E, a click, a tap anywhere) finishes the line being typed, then goes to the next line, then the reply, then picks it
+//           (Q591 slice 8: with 2..4 replies they are a hold list: D-pad up / down select, Cross HELD 0.6 s chooses, a mouse / finger held on a reply too); Circle (Backspace) shows the rest of the talk's text at once (never skips lines or the reply); Options / P / Esc pause, the map, music and the ship's book still open.
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
 
 export type Ctl =
@@ -128,7 +129,7 @@ export interface Actions {
   /** Skip the docking / leaving scene (Circle / Backspace / the touch SKIP button; only in the scene). */
   skipCinematic: boolean
   /** The conversation's input (only filled in 'talk' mode; Q469): `confirm` = Cross / Enter / Space / E / a click or tap, `skip` = Circle / Backspace / the touch SKIP button (show the rest of the talk's text at once). */
-  talk: { confirm: boolean; skip: boolean }
+  talk: { confirm: boolean; skip: boolean; /** Q591 slice 8: at a reply with 2..4 choices (a hold list): up / down step the focus, Cross / Enter / Space HELD chooses. */ move?: -1 | 0 | 1; hold?: boolean }
   /** The village screen's input (only filled in 'dock' mode): `move` (up / down) and `hold` (Cross / Enter / Space held) for the village list (Q583; Circle / Backspace / Esc do nothing there since Q591, Pavel 2026-11-22: the held Back row goes up a level); the train menu is a hold list too (Q584, `move` + `hold`; Circle does nothing there); the sail logo screen is one of the village list's (Q591 slice 3: `adjust` = Left / Right on its value rows). Q591 slice 3 removed `select` and `back` (no village or train screen chooses by a press or backs out with Circle any more). */
   dockMenu: { move: -1 | 0 | 1; /** Q380: left / right on a row with a value (the logo's Emblem and Colour): -1 / +1. */ adjust?: -1 | 0 | 1
     /** Q583: Cross / Enter / Space is held now (the village list and, Q584, the train menu: held 0.6 s it chooses the focused row; since Q591 the sail logo screen too). */ hold?: boolean }
@@ -257,7 +258,7 @@ export function decide(f: Frame): Actions {
     return { ...off, mode: 'battle', togglePause: p('pause') || p('escape'), battle: { target: dirs('aimUp', 'aimDown', 'aimLeft', 'aimRight'), act: dirs('actUp', 'actDown', 'actLeft', 'actRight'), select: p('menuSelect'), hold: h('doHold'), skip: false } }
   }
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
-  if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip') } } // a conversation (Q469)
+  if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, hold: h('doHold') } } // a conversation (Q469; Q591 slice 8: move / hold run its 2..4-reply hold list)
   if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1 } }
   return {
     mode: debug ? 'debug' : 'play',

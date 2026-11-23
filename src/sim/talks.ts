@@ -45,6 +45,15 @@ export function introTalk(vi: number, village: string): Talk {
   return { start: 'intro', nodes: { intro: { id: 'intro', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'intro', label: talkText('introReply'), act: 'introDone' }] } } }
 }
 
+/** Q591 slice 8: a DEV test conversation with several replies (the 'talk-choices' scene): three replies (one greyed, the refusal), one goes to a second node with two replies (one goes back). */
+export function choicesTestTalk(vi: number): Talk {
+  const speaker = { role: 'mayor' as const, vi }
+  return { start: 'ask', nodes: {
+    ask: { id: 'ask', speaker, lines: [talkText('testAsk')], choices: [{ id: 'more', label: talkText('testMoreReply'), to: 'more' }, { id: 'pay', label: talkText('testPay'), enabled: false, note: talkText('testPayNote') }, { id: 'bye', label: talkText('testBye') }] },
+    more: { id: 'more', speaker, lines: [talkText('testMore')], choices: [{ id: 'again', label: talkText('testAgain'), to: 'ask' }, { id: 'bye', label: talkText('testBye') }] },
+  } }
+}
+
 /** Q545: the buttons the first-sail tips name, on the player's device: a pad = the button pictures (inline glyphs; a PlayStation pad's map is the touchpad, named), keys = the key in quotes, touch = the button's name. */
 export function sailTipsButtons(device: { pad?: 'playstation' | 'xbox' | 'nintendo'; touch?: boolean }): { controls: string; logbook: string; map: string } {
   if (device.touch) return { controls: sailTipsText('touchControls'), logbook: sailTipsText('touchLogbook'), map: sailTipsText('touchMap') }

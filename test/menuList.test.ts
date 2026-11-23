@@ -288,3 +288,29 @@ describe('Q591 slice 7: Circle with a row armed, and the shared tab step', () =>
     expect(stepTab(0, 1, 0)).toBe(0)
   })
 })
+
+describe('Q591 slice 8: the pause menu steps on the core', () => {
+  it('its rows are core rows: Reset / Version press-twice, pickers, levels and check boxes value rows, actions press rows; every tab is a valid menu', async () => {
+    const { pauseSpec, menuItems, MENU_TABS, stepMenu: stepPause, newMenu: newPause } = await import('../src/sim/pauseMenu.ts')
+    const { DEFAULT_SETTINGS } = await import('../src/settings.ts')
+    for (const touch of [false, true]) for (let t = 0; t < MENU_TABS.length; t++) { const items = menuItems(touch, true, t); expect(menuProblems(pauseSpec(items)), `${touch} ${t}`).toEqual([]); expect(pauseSpec(items)).toBe(pauseSpec(items)) }
+    const game = menuItems(false, true, 0), row = (id: string) => pauseSpec(game).rows.find((r) => r.id === id)!
+    expect(row('reset').confirm).toBe(true); expect(row('channel').confirm).toBe(true)
+    expect(row('resume').value).toBeUndefined(); expect(row('scene').value).toBeDefined()
+    const sound = menuItems(false, true, 1, true), srow = (id: string) => pauseSpec(sound).rows.find((r) => r.id === id)!
+    expect(srow('music').value).toBeDefined(); expect(srow('allSound').value).toBeDefined(); expect(srow('musicAll').value).toBeDefined()
+    // the steps keep their meaning: Cross on Sound toggles it (Right raises the volume), Reset needs two presses, moving disarms
+    const m = newPause(); m.tab = 1
+    const sIdx = sound.indexOf('sound'); m.sel = sIdx
+    expect(stepPause(m, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, sound).settings.soundOn).toBe(!DEFAULT_SETTINGS.soundOn)
+    expect(stepPause(m, { move: 0, adjust: 1, select: false, back: false }, { ...DEFAULT_SETTINGS, soundVolume: 50 }, sound).settings.soundVolume).toBe(60)
+    const g = newPause(); g.sel = game.indexOf('reset')
+    expect(stepPause(g, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, game).resetMap).toBe(false); expect(g.armed).toBe('reset')
+    expect(stepPause(g, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, game).resetMap).toBe(true); expect(g.armed).toBeUndefined()
+    stepPause(g, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, game); stepPause(g, { move: -1, adjust: 0, select: false, back: false }, DEFAULT_SETTINGS, game)
+    expect(g.armed).toBeUndefined(); expect(g.sel).toBe(game.indexOf('reset') - 1)
+    const a = newPause(); a.sel = game.indexOf('reset'); a.armed = 'reset' // (review: Cross with Left / Right in one frame on an armed row only arms again, never confirms)
+    expect(stepPause(a, { move: 0, adjust: 1, select: true, back: false }, DEFAULT_SETTINGS, game).resetMap).toBe(false); expect(a.armed).toBe('reset')
+    const w = newPause(); stepPause(w, { move: -1, adjust: 0, select: false, back: false }, DEFAULT_SETTINGS, game); expect(w.sel).toBe(game.length - 1) // (wraps)
+  })
+})

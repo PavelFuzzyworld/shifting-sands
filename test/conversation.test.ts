@@ -4,9 +4,10 @@ import { decide, type Ctl } from '../src/input/controlMode.ts'
 import { newTouch, pointerDown, pointerUp, consumeTouch, setTouchMode, touchLayout, menuSafe } from '../src/input/touch.ts'
 import { PAD_CONTROLS, PAD_TALK_CONTROLS, TOUCH_CONTROLS, talkFooter } from '../src/input/bindings.ts'
 import { decodeDockProgress, encodeDockProgress, markVisited, newDockProgress } from '../src/sim/dockProgress.ts'
-import { canShowAll, lineOf, newTalk, nodeOf, shownText, stepTalk, talkProblems, type Talk } from '../src/sim/conversation.ts'
+import { canShowAll, lineOf, newTalk, nodeOf, replySpec, shownText, stepTalk, talkProblems, type Talk } from '../src/sim/conversation.ts'
+import { menuProblems, newMenu, stepMenu } from '../src/sim/menuList.ts'
 import { talkLayout, textRoom } from '../src/sim/talkLayout.ts'
-import { welcomeTalk } from '../src/sim/talks.ts'
+import { choicesTestTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { TALK_TEXT } from '../src/content/talk.ts'
 
@@ -182,7 +183,7 @@ describe('the conversation controls', () => {
   it('the controls panel rows keep every pad slot once and name the conversation controls; the key footer and touch route say the same', () => {
     expect(PAD_TALK_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
     const row = (slot: string) => PAD_TALK_CONTROLS.find((c) => c.slot === slot)!
-    expect(row('south').label).toMatch(/line.*reply/i); expect(row('east').label).toMatch(/all the text/i); expect(row('dpad').label).toMatch(/not used/i)
+    expect(row('south').label).toMatch(/line.*reply/i); expect(row('east').label).toMatch(/all the text/i); expect(row('dpad').label).toMatch(/select a reply/i)
     expect(talkFooter()).toMatch(/Enter.*next/); expect(talkFooter()).toMatch(/Backspace: show all/); expect(talkFooter()).toMatch(/click/)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'talk')).toMatchObject({ works: true })
   })
@@ -219,5 +220,64 @@ describe('the conversation controls', () => {
     expect(st.fast).toBe(false)
     stepTalk(st, { confirm: true, skip: false }, 1 / 60) // the next line types again
     expect(st.phase).toBe('typing'); expect(canShowAll(st)).toBe(true)
+  })
+})
+
+describe('Q591 slice 8: several replies are a hold list', () => {
+  it('replySpec: only at the reply of a node with 2..4 choices; rows = the choices in order, greyed ones disabled with their note; held, Circle does nothing', () => {
+    const s = newTalk(two)
+    expect(replySpec(s)).toBeUndefined() // (typing)
+    s.fast = true; until(s, 'choose'); expect(s.node).toBe('a'); expect(replySpec(s)).toBeUndefined() // (one reply: a press)
+    stepTalk(s, { confirm: true, skip: false }, 1 / 60); until(s, 'choose')
+    const spec = replySpec(s)!
+    expect(spec).toMatchObject({ choose: 'hold', circle: 'none' })
+    expect(spec.rows).toEqual([{ id: 'x', label: 'X', enabled: true }, { id: 'y', label: 'Y', enabled: false, note: 'no' }, { id: 'z', label: 'Z' , enabled: true }])
+    expect(menuProblems(spec)).toEqual([])
+  })
+  it('the hold list steps and chooses; the pick it answers ends the talk (or is refused)', () => {
+    const s = newTalk(two); s.fast = true; s.node = 'b'; s.line = 0; s.phase = 'choose'
+    const spec = replySpec(s)!, m = newMenu(spec)
+    expect(m.focus).toBe(0)
+    stepMenu(m, spec, { move: 0, hold: false }, 1 / 60) // (opened latched: release first)
+    expect(stepMenu(m, spec, { move: 1, hold: false }, 1 / 60).moved).toBe(true); expect(m.focus).toBe(2) // (the greyed reply is skipped)
+    let r = stepMenu(m, spec, { move: 0, hold: true }, 1 / 60)
+    for (let i = 0; i < 60 && r.kind === 'none'; i++) r = stepMenu(m, spec, { move: 0, hold: true }, 1 / 60)
+    expect(r).toMatchObject({ kind: 'picked', row: { id: 'z' } })
+    expect(stepTalk(s, { ...no, pick: spec.rows.findIndex((x) => x.id === 'z') }, 1 / 60).done).toMatchObject({ choice: { id: 'z' } })
+  })
+  it('the dev test talk: valid, three replies (one greyed) then two', () => {
+    const t = choicesTestTalk(1)
+    expect(talkProblems(t)).toEqual([])
+    expect(t.nodes.ask!.choices).toHaveLength(3); expect(t.nodes.ask!.choices.filter((c) => c.enabled === false)).toHaveLength(1)
+    expect(t.nodes.more!.choices).toHaveLength(2)
+  })
+  it('the controls: up / down move and Cross held reach the talk', () => {
+    expect(decide({ ...frame({ pressed: ['menuDown'] }) }).talk.move).toBe(1)
+    expect(decide({ ...frame({ pressed: ['menuUp'] }) }).talk.move).toBe(-1)
+    expect(decide({ ...frame({}), held: new Set<Ctl>(['doHold']) }).talk.hold).toBe(true)
+  })
+  const inside = (r: { x: number; y: number; w: number; h: number }, o: { x: number; y: number; w: number; h: number }): boolean => r.x >= o.x - 0.5 && r.y >= o.y - 0.5 && r.x + r.w <= o.x + o.w + 0.5 && r.y + r.h <= o.y + o.h + 0.5
+  const apart = (rs: { x: number; y: number; w: number; h: number }[]): boolean => rs.every((a, i) => rs.every((b, j) => i >= j || a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5))
+  it('layout, desktop: 2..4 replies in one column inside the panel, under the text, the text keeps 3 lines', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080], [1024, 600]] as const) for (const n of [2, 3, 4]) {
+      const l = talkLayout(w, h, false, 1, undefined, true, n), at = `${w}x${h} n=${n}`
+      expect(l.replies, at).toHaveLength(n)
+      expect(l.replies.every((r) => inside(r, l.panel)) && inside(l.panel, { x: 0, y: 0, w, h }), at).toBe(true)
+      expect(apart(l.replies), at).toBe(true)
+      expect(new Set(l.replies.map((r) => r.x)).size, at).toBe(1)
+      expect(l.text.y + l.text.h, at).toBeLessThanOrEqual(l.replies[0]!.y)
+      expect(textRoom(l).lines, at).toBeGreaterThanOrEqual(3)
+    }
+    expect(talkLayout(1280, 720, false).replies).toHaveLength(1) // (one reply: as before)
+  })
+  it('layout, touch 800x330 / 667x375 / 844x390: 2..4 replies two by two, at least 44 px tall, inside the safe area, the text keeps 2 lines', () => {
+    for (const [w, h] of [[800, 330], [667, 375], [844, 390]] as const) for (const n of [2, 3, 4]) {
+      const tl = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1), safe = menuSafe(tl), l = talkLayout(w, h, true, tl.scale, safe, true, n), at = `${w}x${h} n=${n}`
+      expect(l.replies.every((r) => inside(r, l.panel) && r.h >= 44 * tl.scale - 0.5), at).toBe(true)
+      expect(inside(l.panel, safe) && apart(l.replies), at).toBe(true)
+      expect(l.panel.y, at).toBeGreaterThanOrEqual(safe.y + 76 * tl.scale - 1)
+      expect(l.text.y + l.text.h, at).toBeLessThanOrEqual(l.replies[0]!.y)
+      expect(textRoom(l).lines, at).toBeGreaterThanOrEqual(2)
+    }
   })
 })

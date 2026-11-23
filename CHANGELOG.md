@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Conversations can offer several replies (Q591): when a person gives you 2 to 4 answers to choose from, they are a list in the speech panel like the village's: select one with up / down and HOLD Cross (Enter, the mouse button or a finger) while its ring fills; a greyed answer is refused. No conversation uses this yet; the dev scene `talk-choices` shows it. Under the hood the pause menu's row step now runs on the shared menu core too (it works as before).
 - Tossing lumber in the Logbook is now a hold (Q591; Pavel, 2026-11-22): hold Cross (Enter, the mouse button or a finger) on the Lumber row while its ring fills; one hold tosses one load. It used to ask "Toss one load of lumber overboard?" and need a second press. On a phone, the Logbook's and the main menu's rows now react when your finger touches them (they waited for it to lift), like the village's. Under the hood the Logbook and the main menu run on the shared menu core.
 - Under the hood: Reset everything, Version and New game share one press-twice confirm (Q591); they work as before.
 - Battle panel on a phone: from Cannons, Down now reaches Patch when Brace is greyed (it skipped the right column). Under the hood the battle strip's controls (the D-pad grid, the ammunition, the mouse and finger) now run on the shared menu pieces (Q591).

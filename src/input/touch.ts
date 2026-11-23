@@ -12,7 +12,7 @@
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
 //   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the sail logo screen) or a PRESS AND HOLD on the village list or the train menu (TouchOut.menuHold, Q471 / Q583 / Q584: the game finds the row under the finger, focuses it and counts 0.6 s while its ring fills).
 //   battle   : the targeting panel (Q497): Pause keeps its button, any other finger is a tap on the panel's labels and entries (TouchOut.menuTap) or a PRESS AND HOLD on one of its entries (TouchOut.menuHold; src/sim/aimLayout.ts).
-//   talk     : a conversation (Q469): Pause, Skip (shows the rest of the talk's text at once) and Help keep their buttons, any other finger is a tap = the next line / the reply (TouchOut.menuTap).
+//   talk     : a conversation (Q469): Pause, Skip (shows the rest of the talk's text at once) and Help keep their buttons, any other finger is a tap = the next line / the reply (TouchOut.menuTap); with 2..4 replies (Q591 slice 8) a PRESS AND HOLD on one chooses it (TouchOut.menuHold).
 //   quests   : the Quests menu (Q346): Pause and QUEST (closes it) keep their buttons, any other finger is a tap on its rows (TouchOut.menuTap).
 //   minimap  : a round disc beside Pause at the top left (below it on a narrow screen); a finger that lands on it is a TAP (cycles the range), never a steer or a camera drag. Only while the minimap is on (TouchState.minimapOn).
 // Every finger gets ONE role at pointerdown (hit-test order: button, lever, steer zone, look) until it lifts or is cancelled.
