@@ -19,18 +19,18 @@ describe('stable / upcoming versions (Q371)', () => {
     const items = menuItems(false, false, game), m = newMenu(), none: MenuInput = { move: 0, adjust: 0, select: false, back: false }
     m.sel = items.indexOf('channel')
     expect(stepMenu(m, { ...none, select: true }, DEFAULT_SETTINGS, items).channel).toBe(false)
-    expect(m.confirming).toBe(true)
+    expect(m.armed).toBe('channel')
     expect(stepMenu(m, { ...none, select: true }, DEFAULT_SETTINGS, items).channel).toBe(true)
     stepMenu(m, { ...none, select: true }, DEFAULT_SETTINGS, items)
     stepMenu(m, { ...none, move: 1 }, DEFAULT_SETTINGS, items)
-    expect(m.confirming).toBe(false)
+    expect(m.armed).toBeUndefined()
   })
   it('two taps on the row switch (the touch / mouse path); a tap elsewhere in between cancels', () => {
     const items = menuItems(true, false, MENU_TABS.indexOf('game')), m = newMenu(), none: MenuInput = { move: 0, adjust: 0, select: false, back: false }, row = items.indexOf('channel')
     expect(stepMenu(m, { ...none, pick: row }, DEFAULT_SETTINGS, items).channel).toBe(false)
     expect(stepMenu(m, { ...none, pick: row }, DEFAULT_SETTINGS, items).channel).toBe(true)
     stepMenu(m, { ...none, pick: row }, DEFAULT_SETTINGS, items); stepMenu(m, { ...none, pick: 0 }, DEFAULT_SETTINGS, items)
-    expect(m.confirming).toBe(false)
+    expect(m.armed).toBeUndefined()
   })
   it('the row shows this copy, and the other one while it waits for the second press', () => {
     const v = (confirming: boolean, ch: 'stable' | 'next' | 'dev'): string => menuValue('channel', DEFAULT_SETTINGS, undefined, confirming, false, 0, false, 'running', 'auto', 0, 'connected', ch)

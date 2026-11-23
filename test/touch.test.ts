@@ -443,11 +443,11 @@ describe('pause menu taps', () => {
     expect(tapRow(0).resume).toBe(true)
     const reset = MENU_ITEMS.indexOf('reset')
     expect(tapRow(reset).resetMap).toBe(false)
-    expect(m.confirming).toBe(true)
+    expect(m.armed).toBe('reset')
     expect(tapRow(reset).resetMap).toBe(true)
     tapRow(reset)
     expect(tapRow(1).resetMap).toBe(false)
-    expect(m.confirming).toBe(false)
+    expect(m.armed).toBeUndefined()
     expect(tapRow(-1).resume).toBe(true)
     expect(tapRow(-2).resume).toBe(false) // not a valid pick: ignored
   })
@@ -774,12 +774,12 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
   it('Esc and Circle step back from a pending Reset confirm (review L3); with none pending they resume; P / Options always resume', () => {
     const reset = MENU_ITEMS.indexOf('reset')
     for (const key of ['escape', 'circle'] as const) {
-      const m = { sel: reset, confirming: true, tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
+      const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(false)
-      expect(m.confirming).toBe(false)
+      expect(m.armed).toBeUndefined()
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(true)
     }
-    const m = { sel: reset, confirming: true, tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
+    const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true }, DEFAULTS).resume).toBe(true) // P / Options
   })
   it('row boundaries: the pointer at the top and bottom edge of a row picks it, one pixel past picks the neighbour', () => {
@@ -794,9 +794,9 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(menuHover(m, { kind: 'row', row: 2, side: 1 }, 12)).toBe(true)
     expect(m.sel).toBe(2)
     expect(menuHover(m, { kind: 'row', row: 2, side: -1 }, 12)).toBe(false) // same row: no second tick
-    m.confirming = true
+    m.armed = 'reset'
     expect(menuHover(m, { kind: 'row', row: 5, side: 1 }, 12)).toBe(true)
-    expect(m).toEqual({ sel: 5, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+    expect(m).toEqual({ sel: 5, tab: 0, panel: 'auto', device: 'connected', page: 0 })
     expect(menuHover(m, { kind: 'resume' }, 12)).toBe(false)
     expect(menuHover(m, { kind: 'none' }, 12)).toBe(false)
     expect(menuHover(m, { kind: 'row', row: 12, side: 1 }, 12)).toBe(false)
@@ -809,9 +809,9 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(first.x).toBeGreaterThan(p.x + 20 * ml.s) // room for the L1 / Q glyph at the left end
     expect(menuPick(ml, W, p.x + 8, ml.stripY, true)).toEqual({ kind: 'none' }) // the glyph area: not a tab, not outside
     const m = newMenu(), rows = (t: number) => menuItems(false, false, t)
-    m.sel = 3; m.confirming = true
+    m.sel = 3; m.armed = 'reset'
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pickTab: 2 }, DEFAULTS, rows(0))).toMatchObject({ resume: false })
-    expect(m).toEqual({ sel: 0, confirming: false, tab: 2, panel: 'auto', device: 'connected', page: 0 })
+    expect(m).toEqual({ sel: 0, tab: 2, panel: 'auto', device: 'connected', page: 0 })
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(2)); expect(m.tab).toBe(3)
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(3)); expect(m.tab).toBe(4)
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(4)); expect(m.tab).toBe(0) // wraps

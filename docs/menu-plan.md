@@ -14,7 +14,7 @@ Status: S1 BUILT 2026-11-22 (`src/sim/menuList.ts`, `src/sim/menuPointer.ts`, `t
 | 6 | Conversations, message talks, sail tips | `sim/conversation.ts` (`MAX_CHOICES` 4, `pick` never fed), `ui/conversation.ts` | PRESS (next / single reply) | 1 reply today |
 | 7 | Pause menu tabs | `sim/pauseMenu.ts`, `pauseMenuRows.ts` (action / toggle / picker / level), `ui/pauseMenu.ts` | PRESS; press-twice confirms (Reset everything, Version) | scrolls (Q596) |
 | 8 | Logbook (Quests, News, Almanac, Inventory / Crew / Purse / Ship) | `book.ts`, `quests.ts` (`QUEST_ROWS_MAX` 6), `eventLog.ts`, `almanac.ts`, `toss.ts`; main.ts `stepQuests` (~2518) | PRESS; toss lumber press-twice | pages |
-| 9 | Main / title menu | `sim/titleMenu.ts` (`confirming`), main.ts `stepTitleMenu` (~2625) | PRESS; New game press-twice | 2-5 |
+| 9 | Main / title menu | `sim/titleMenu.ts` (`confirming`; `armed` since S6), main.ts `stepTitleMenu` (~2625) | PRESS; New game press-twice | 2-5 |
 | 10-13 | Map cursor, prompts / holds (dock, board, Skip, build), toasts, dev rows | various | not menus: unchanged | |
 
 ## 2. Categories and odd ones
@@ -39,8 +39,8 @@ Odd ones: (1) the sail logo screen is the last press list in the village hub, on
 3. **S3 sail logo = village-list screen `'logo'` under the Harbour master:** Emblem / Colour value rows (instant), Back; deletes `logoRows` / `villageRows` / `dock.menu.sel` / the docked `menuStep` path / the main.ts tap block. Tests `dockFlow`, `villageMenuAdjust`, `visit`, `logos`; shots `logo-shots`.
 4. **S4 row limit** (`MENU_ROWS_MAX` = 6 exists since S1; Pavel's answer 1): apply it; `shipChoices` all tiers, current one `hidden: 'current'`; `menuProblems` over every builder; touch fit >= 44 px at all three sizes with the speaker. DONE 2026-11-22: the village panel has `visitPlaces(n)` places (4 on ordinary screens, up to 6), drawers take `menuView`; see decisions.md.
 5. **S5 battle on the shared pieces:** HoldList, `pointerStep`, grid nav, ammo as a value row. Tests `aimUi`, `aimLayout`, `fightFlow`, `fightShow`; shots q497 / q585. DONE 2026-11-22: `stripRows`, `gridMove`, held value rows, `pointerStep` for the strip and its lists; see decisions.md.
-6. **S6 one confirm pattern:** pause Reset / Version, title New game = `confirm` press rows; toss lumber a hold row (if Pavel agrees); remove the three `confirming` state machines.
-7. **S7 Logbook + title on press `MenuSpec`s,** a shared tab step.
+6. **S6 one confirm pattern:** pause Reset / Version, title New game = `confirm` press rows; toss lumber a hold row (if Pavel agrees); remove the three `confirming` state machines. DONE 2026-11-22: `pressConfirm` / `disarm` (menuList.ts) shared by the core, the pause menu and the title menu (`armed` = the row's id; both `confirming` fields gone); toss lumber moved to S7 (it needs the Logbook on the core to be a hold row); see decisions.md.
+7. **S7 Logbook + title on press `MenuSpec`s,** a shared tab step; the Logbook's toss lumber row becomes a HOLD row (`choose: 'hold'`, Pavel's answer 2; moved from S6) and `tossStep` (src/sim/toss.ts) goes.
 8. **S8 conversation replies** (2+ choices = a hold list in the talk panel; one reply = a press; a dev test scene with a 2-choice talk) and the pause menu's row step on the menuList row kinds (its layout, sliders, scrolling stay).
 
 ## 5. Questions for Pavel (recommended default in bold)

@@ -57,7 +57,7 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
       const rd = stepMenu(d, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, about)
       expect(rd.diary).toBe(true); expect(rd.source).toBe(false)
       expect(stepMenu(d, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS, about).diary).toBe(false)
-      expect(menuSound({ sel: 1, confirming: false }, { sel: 1, confirming: false }, DEFAULT_SETTINGS, r, { back: false, select: true })).toBe('select')
+      expect(menuSound({ sel: 1 }, { sel: 1 }, DEFAULT_SETTINGS, r, { back: false, select: true })).toBe('select')
       expect(stepMenu(m, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS, about).source).toBe(false)
     }
     expect(rowKind('source')).toBe('action'); expect(rowKind('diary')).toBe('action'); expect(rowKind('aboutPage')).toBe('picker')
@@ -69,7 +69,7 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
     step({ adjust: 1 }); expect(m.page).toBe(1)
     step({ select: true }); expect(m.page).toBe(2)
     step({ adjust: -1 }); step({ adjust: -1 }); step({ adjust: -1 }); expect(m.page).toBe(ABOUT_PAGE_COUNT - 1) // wraps
-    expect(menuSound({ sel: 0, confirming: false, page: 0 }, { sel: 0, confirming: false, page: 1 }, DEFAULT_SETTINGS, step({}), { back: false, select: false })).toBe('move')
+    expect(menuSound({ sel: 0, page: 0 }, { sel: 0, page: 1 }, DEFAULT_SETTINGS, step({}), { back: false, select: false })).toBe('move')
     expect(VALUE_ROWS.has('aboutPage')).toBe(true)
     for (const p of ABOUT_PAGES) { expect(p.title).not.toBe(''); expect(p.lines.length).toBeLessThanOrEqual(3); expect(p.lines.join(' ').length).toBeLessThan(480) }
   })

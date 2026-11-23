@@ -31,7 +31,7 @@ describe('title menu rows (Q373)', () => {
 describe('title menu stepping', () => {
   const rows = titleRows({ returning: true, storyDone: true })
   it('opens with the first row selected (Resume for a returning player)', () => {
-    expect(newTitle()).toEqual({ sel: 0, confirming: false })
+    expect(newTitle()).toEqual({ sel: 0 })
     const t = newTitle(), r = stepTitle(t, rows, { ...none, select: true }, true)
     expect(r.choose).toBe('resume')
   })
@@ -49,24 +49,24 @@ describe('title menu stepping', () => {
     const t = newTitle()
     stepTitle(t, rows, { ...none, move: 1 }, true)
     expect(stepTitle(t, rows, { ...none, select: true }, true)).toEqual({})
-    expect(t.confirming).toBe(true)
+    expect(t.armed).toBe('new')
     stepTitle(t, rows, { ...none, back: true }, true)
-    expect(t.confirming).toBe(false)
+    expect(t.armed).toBeUndefined()
     stepTitle(t, rows, { ...none, select: true }, true)
     stepTitle(t, rows, { ...none, move: 1 }, true)
-    expect(t.confirming).toBe(false)
+    expect(t.armed).toBeUndefined()
     stepTitle(t, rows, { ...none, move: -1 }, true)
     stepTitle(t, rows, { ...none, select: true }, true)
-    expect(t.confirming).toBe(true)
+    expect(t.armed).toBe('new')
     expect(stepTitle(t, rows, { ...none, select: true }, true).choose).toBe('new')
-    expect(t.confirming).toBe(false)
+    expect(t.armed).toBeUndefined()
   })
   it('a click or tap picks a row and chooses it; New game again on the same row confirms, another row cancels', () => {
     const t = newTitle()
     expect(stepTitle(t, rows, { ...none, pick: 1 }, true)).toEqual({})
-    expect(t).toEqual({ sel: 1, confirming: true })
+    expect(t).toEqual({ sel: 1, armed: 'new' })
     expect(stepTitle(t, rows, { ...none, pick: 2 }, true).choose).toBe('freeRoam')
-    expect(t.confirming).toBe(false)
+    expect(t.armed).toBeUndefined()
     stepTitle(t, rows, { ...none, pick: 1 }, true)
     expect(stepTitle(t, rows, { ...none, pick: 1 }, true).choose).toBe('new')
     expect(stepTitle(newTitle(), rows, { ...none, pick: 3 }, true).choose).toBe('race')
@@ -74,16 +74,16 @@ describe('title menu stepping', () => {
     expect(stepTitle(newTitle(), rows, { ...none, pick: -1 }, true)).toEqual({})
   })
   it('hover selects the row and drops a pending confirm; the same row is no change', () => {
-    const t = { sel: 1, confirming: true }
+    const t = { sel: 1, armed: 'new' }
     expect(titleHover(t, 1, 4)).toBe(false)
-    expect(t.confirming).toBe(true)
+    expect(t.armed).toBe('new')
     expect(titleHover(t, 2, 4)).toBe(true)
-    expect(t).toEqual({ sel: 2, confirming: false })
+    expect(t).toEqual({ sel: 2 })
     expect(titleHover(t, -1, 4)).toBe(false)
     expect(titleHover(t, 4, 4)).toBe(false)
   })
   it('clamps a stale selection into the rows', () => {
-    const t = { sel: 3, confirming: false }
+    const t = { sel: 3 }
     expect(stepTitle(t, ['new'], { ...none, select: true }, false).choose).toBe('new')
   })
 })

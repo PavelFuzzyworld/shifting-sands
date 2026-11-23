@@ -48,7 +48,7 @@ export interface MenuSpec {
   limit?: number
 }
 /** The hold list's state, plus the first row on screen, the armed press-twice row (its id) and the focused row's id (the focus follows its ROW when rows come and go, e.g. the dev view switched on). */
-export interface MenuState extends HoldList { first: number; armed?: string; focusId?: string }
+export interface MenuState extends HoldList, Armable { first: number; focusId?: string }
 /** A new menu (latched: a Cross still held from before does nothing until released), focused on the row `fromId` when it can be chosen, else the first one that can. */
 export function newMenu(spec?: MenuSpec, fromId?: string, dev: Readonly<DevOverrides> = NO_DEV): MenuState {
   const s: MenuState = { ...newHoldList(), first: 0 }
@@ -60,6 +60,17 @@ export function openMenu(s: MenuState, spec: MenuSpec, fromId?: string, dev: Rea
   const o = newMenu(spec, fromId, dev)
   s.focus = o.focus; s.focusId = o.focusId; s.first = o.first; s.armed = undefined; s.hold = 0
 }
+/** Q591 slice 6: THE press-twice confirm (Pavel's answer 3: Reset everything, Version, New game; and every `confirm` row here): a menu state that remembers which row is ARMED (its id; undefined = none).
+ *  The pause menu (src/sim/pauseMenu.ts) and the title menu (src/sim/titleMenu.ts) use it on their own states until they move onto this core (slices 7-8). */
+export interface Armable { armed?: string }
+/** A press on the press-twice row `id`: the first press arms it (false), a second press on the same armed row chooses it (true, and it is disarmed). A press on another row first moves the arming there. */
+export function pressConfirm(s: Armable, id: string): boolean {
+  if (s.armed === id) { s.armed = undefined; return true }
+  s.armed = id
+  return false
+}
+/** Drops a pending press-twice (moving away, another tab, Circle, a value changed). */
+export const disarm = (s: Armable): void => { s.armed = undefined }
 /** The first row on screen after a step: it moves only as far as needed to keep the focus on screen (a centred window would move under a finger or a still mouse that just focused a row), and never past the end. */
 export function keepInView(first: number, focus: number, total: number, limit: number): number {
   const f = Math.max(focus - limit + 1, Math.min(first, focus))
@@ -129,8 +140,8 @@ export function stepMenu(s: MenuState, spec: MenuSpec, inp: MenuInput, dt: numbe
   if (r.kind === 'picked') {
     const row = r.row as MenuRow
     if (row.value && isInstant(spec, row)) return done({ kind: 'adjust', row, dir: 1, moved }) // (a held value row is picked like any row)
-    if (row.confirm && s.armed !== row.id) { s.armed = row.id; return done({ kind: 'armed', row, moved }) }
-    s.armed = undefined
+    if (row.confirm && !pressConfirm(s, row.id)) return done({ kind: 'armed', row, moved })
+    disarm(s)
     return done(row.back ? { kind: 'back', row, moved } : { kind: 'picked', row, moved })
   }
   const row = rows[s.focus]

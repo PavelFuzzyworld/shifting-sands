@@ -6,7 +6,7 @@ import { menuArrowAt, menuSliderAt, type MenuView } from '../src/ui/pauseMenu.ts
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
 
 const fake = (t: string, size: number): number => t.length * size * 0.75
-const newState = (): MenuState => ({ sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+const newState = (): MenuState => ({ sel: 0, tab: 0, panel: 'auto', device: 'connected', page: 0 })
 
 describe('slider maths (Q527)', () => {
   const r = { x: 100, y: 50, w: 200, h: 10 }

@@ -4,6 +4,7 @@
 // Controls come from `decide` (src/input/controlMode.ts, mode 'title'). Words: src/content/menu.ts TITLE_TEXT.
 import type { MenuLayout } from './villageMenu.ts'
 import type { Rect } from './uiKit.ts'
+import { disarm, pressConfirm, type Armable } from './menuList.ts'
 
 /** How fast the camera circles the ship behind the menu (rad per second: one turn in about a minute). */
 export const TITLE_ORBIT = 0.1
@@ -28,12 +29,11 @@ export function titleRows(w: TitleWho): TitleRowId[] {
  */
 export const storyFinished = (override: string | null): boolean => override === 'done'
 
-export interface TitleState {
+/** `armed` = 'new': New game was pressed once for a returning player and asks to be pressed again (Q591 slice 6: the shared press-twice, src/sim/menuList.ts pressConfirm). */
+export interface TitleState extends Armable {
   sel: number
-  /** New game was pressed once for a returning player: the row asks to be pressed again. */
-  confirming: boolean
 }
-export const newTitle = (): TitleState => ({ sel: 0, confirming: false })
+export const newTitle = (): TitleState => ({ sel: 0, armed: undefined }) // (`armed` listed so Object.assign(title, newTitle()) clears a pending confirm)
 
 export interface TitleInput {
   move: -1 | 0 | 1
@@ -52,21 +52,21 @@ export function stepTitle(t: TitleState, rows: readonly TitleRowId[], i: TitleIn
   const n = rows.length
   if (n === 0) return {}
   t.sel = Math.max(0, Math.min(n - 1, t.sel))
-  if (i.back) t.confirming = false
-  if (i.move !== 0) { t.sel = (t.sel + i.move + n) % n; t.confirming = false }
+  if (i.back) disarm(t)
+  if (i.move !== 0) { t.sel = (t.sel + i.move + n) % n; disarm(t) }
   let activate = i.select
-  if (i.pick !== undefined && i.pick >= 0 && i.pick < n) { if (i.pick !== t.sel) t.confirming = false; t.sel = i.pick; activate = true }
+  if (i.pick !== undefined && i.pick >= 0 && i.pick < n) { if (i.pick !== t.sel) disarm(t); t.sel = i.pick; activate = true }
   if (!activate) return {}
   const row = rows[t.sel]!
-  if (row === 'new' && returning && !t.confirming) { t.confirming = true; return {} }
-  t.confirming = false
+  if (row === 'new' && returning) return pressConfirm(t, row) ? { choose: row } : {}
+  disarm(t)
   return { choose: row }
 }
 
 /** Mouse hover: the row under a MOVING pointer becomes the selection (a pending confirm is dropped). True when the selection changed. */
 export function titleHover(t: TitleState, hovered: number, rows: number): boolean {
   if (hovered < 0 || hovered >= rows || hovered === t.sel) return false
-  t.sel = hovered; t.confirming = false
+  t.sel = hovered; disarm(t)
   return true
 }
 

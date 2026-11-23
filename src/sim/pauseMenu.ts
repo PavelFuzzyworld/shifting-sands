@@ -6,6 +6,7 @@ import { AO_MODES, stepAoMode } from './ambientOcclusion.ts'
 import { MINIMAP_MODES, stepMinimapMode } from './minimapView.ts'
 import { QUALITY_MODES, stepQualityMode } from './quality.ts'
 import { stepFromFrac } from './uiKit.ts'
+import { disarm, pressConfirm } from './menuList.ts'
 import { TRACKS } from '../content/about.ts'
 
 /** A piece's check box row in the Sound tab (Pavel, 2026-11-18): `track:<file stem>`. */
@@ -86,8 +87,8 @@ export function keepSelection(sel: number, from: readonly MenuItem[], to: readon
 export interface MenuState {
   /** The selected row of the current tab. */
   sel: number
-  /** Reset everything was activated once and waits for a second press. */
-  confirming: boolean
+  /** Q591 slice 6 (the shared press-twice, src/sim/menuList.ts pressConfirm): the press-twice row (Reset everything 'reset' or Version 'channel') pressed once, waiting for a second press. */
+  armed?: string
   /** The open tab: an index into MENU_TABS. The pause menu opens on tab 0 (Game, Resume selected) and keeps the last tab while it stays paused (newMenu on resume). */
   tab: number
   /** Which controls the Controls tab's panel (pad picture / key list) shows: 'auto' alternates regular and debug every CONTROLS_AUTO_SECONDS, or one is picked with the Controls shown row. Not saved: Auto again on the next pause. */
@@ -99,7 +100,7 @@ export interface MenuState {
   /** Q596 (Pavel 2026-11-22: "we need scrolling asap"): the first row shown when the tab is taller than the desktop window (the Sound tab's piece list); followScroll keeps the selected row in view. 0 = from the top. */
   scroll?: number
 }
-export const newMenu = (): MenuState => ({ sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }) // (no `scroll` here (Q596; tests compare newMenu()): an old value left by Object.assign is clamped by menuLayout and fixed by followScroll in the same frame)
+export const newMenu = (): MenuState => ({ sel: 0, armed: undefined, tab: 0, panel: 'auto', device: 'connected', page: 0 }) // (no `scroll` here (Q596; tests compare newMenu()): an old value left by Object.assign is clamped by menuLayout and fixed by followScroll in the same frame)
 
 export type DeviceMode = 'connected' | 'playstation' | 'xbox' | 'nintendo' | 'keyboard'
 export const DEVICE_MODES: readonly DeviceMode[] = ['connected', 'playstation', 'xbox', 'nintendo', 'keyboard']
@@ -163,19 +164,21 @@ export interface MenuResult {
   map: boolean
 }
 
+/** The press-twice rows (Q591 slice 6: the shared confirm, `armed` = the row's item): Reset everything and the Version row (it leaves this page; Q371). */
+export const CONFIRM_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['reset', 'channel'])
 /** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
   const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false }
   const n = items.length
   if (i.pickTab !== undefined || (i.tab !== undefined && i.tab !== 0 && i.pick === undefined && !i.back)) { // a tab switch: the new tab opens with its first row selected, a pending confirm is dropped
     const to = i.pickTab !== undefined ? i.pickTab : (m.tab + i.tab! + MENU_TABS.length) % MENU_TABS.length
-    if (to >= 0 && to < MENU_TABS.length && to !== m.tab) { m.tab = to; m.sel = 0; m.confirming = false }
+    if (to >= 0 && to < MENU_TABS.length && to !== m.tab) { m.tab = to; m.sel = 0; disarm(m) }
     return r
   }
   if (i.pick !== undefined) { // a tap: outside resumes; a row is selected and activated (value rows: the left arrow `<` lowers, the right arrow `>` raises, anywhere else only selects: pickSide -1 / 1 / 0)
     if (i.pick === -1) { r.resume = true; return r }
     if (i.pick < 0 || i.pick >= n) return r
-    if (i.pick !== m.sel) m.confirming = false
+    if (i.pick !== m.sel) disarm(m)
     m.sel = i.pick
     const row = items[m.sel]!
     if (i.pickFrac !== undefined && (LEVEL_ROWS.has(row) || stepCount(row) >= 2)) { setByFrac(row, i.pickFrac, r.settings, m); return r } // (the slider: the value follows the pointer)
@@ -183,20 +186,20 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide!, select: false, back: false } : { move: 0, adjust: 0, select: true, back: false }, s, items)
   }
   if (i.back) {
-    if (m.confirming && (i.circle || i.escape)) m.confirming = false
+    if (m.armed !== undefined && (i.circle || i.escape)) disarm(m)
     else r.resume = true
     return r
   }
-  if (i.move !== 0) { m.sel = (m.sel + i.move + n) % n; m.confirming = false }
+  if (i.move !== 0) { m.sel = (m.sel + i.move + n) % n; disarm(m) }
   const item = items[m.sel]!
   const act = i.select ? 1 : i.adjust // Cross acts like "right" on a value row
-  if (item === 'exit') { if (i.select) r.exit = true; if (i.adjust !== 0) m.confirming = false; return r } // (Q379)
-  if (item === 'reset' || item === 'channel') { // press twice: Reset everything, and the Version row (it leaves this page; Q371)
-    if (i.adjust !== 0) m.confirming = false
-    if (i.select) { if (m.confirming) { m.confirming = false; if (item === 'reset') r.resetMap = true; else r.channel = true } else m.confirming = true }
+  if (item === 'exit') { if (i.select) r.exit = true; if (i.adjust !== 0) disarm(m); return r } // (Q379)
+  if (CONFIRM_ROWS.has(item)) { // press twice: Reset everything, and the Version row (it leaves this page; Q371)
+    if (i.adjust !== 0) disarm(m)
+    if (i.select && pressConfirm(m, item)) { if (item === 'reset') r.resetMap = true; else r.channel = true }
     return r
   }
-  if (i.adjust !== 0) m.confirming = false
+  if (i.adjust !== 0) disarm(m)
   if (act === 0) return r
   switch (item) {
     case 'resume': if (i.select) r.resume = true; break
@@ -387,7 +390,7 @@ export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywher
 export function menuHover(m: MenuState, t: MenuTap, count: number): boolean {
   if (t.kind !== 'row' || t.row < 0 || t.row >= count || t.row === m.sel) return false
   m.sel = t.row
-  m.confirming = false
+  disarm(m)
   return true
 }
 /** Q596: is row `i` inside the shown window of a (scrolled) layout? */

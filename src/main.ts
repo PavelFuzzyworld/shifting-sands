@@ -122,7 +122,7 @@ import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth,
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
-import { MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
+import { MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, showTitle, stepTitle, storyFinished, titleHover, titleLayout, titleRows, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
@@ -2616,7 +2616,7 @@ function chooseTitleRow(id: TitleRowId): void {
 }
 /** One tick of the main menu: D-pad / left stick / arrows / the wheel move, Cross / Enter / Space / a click / a tap choose, Circle / Esc / Backspace cancel a pending New game confirm. The camera circles the ship slowly. */
 function stepTitleMenu(act: Actions): void {
-  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), before = { sel: title.sel, confirming: title.confirming }
+  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), before = { sel: title.sel, armed: title.armed }
   if (cam) { // a high, wide orbit (over the home village's walls, which hid the ship from the play camera), put back on leaving
     if (titleYaw === undefined) { titleYaw = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; cam.pitch = TITLE_CAM.pitch; cam.distance = TITLE_CAM.distance; cam.snap() }
     cam.autoSwing = false; cam.yaw += TITLE_ORBIT / 60
@@ -2633,7 +2633,7 @@ function stepTitleMenu(act: Actions): void {
   const r = stepTitle(title, rows, { move, select: act.title.select, back: act.title.back, pick }, returningPlayer || STORY_DONE)
   if (r.choose) { chooseTitleRow(r.choose); return }
   if (title.sel !== before.sel) uiPlay('move')
-  else if (title.confirming && !before.confirming) uiPlay('select')
+  else if (title.armed !== undefined && title.armed !== before.armed) uiPlay('select')
 }
 /** The found villages with one of their people aboard, for the minimap's person mark. */
 const homeBoundMarks = (): { cx: number; cz: number }[] => (world && rescued.length ? world.villages.filter((_, vi) => discovery.found.includes(vi) && aboardFor(strandedList, rescued, vi).length).map((v) => v.village) : [])
@@ -3497,7 +3497,7 @@ async function gameInit(): Promise<void> {
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
     /** Q373, for tests and screenshots: the main menu's state (up, rows, selection, pending confirm) and the player kind it was built for. */
-    title: () => ({ up: titleUp, rows: titleRowsNow(), sel: title.sel, confirming: title.confirming, returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
+    title: () => ({ up: titleUp, rows: titleRowsNow(), sel: title.sel, confirming: title.armed === 'new', returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
     /** Q372: when each loading step started (ms after the page script ran) and when the game loop began. */
     loadMarks: () => loadingMarks(),
     /** For tests and screenshot tools (jump watch): the log of teleports seen (id, from, to, dist, inView) and the counts. */
@@ -3669,7 +3669,7 @@ async function gameInit(): Promise<void> {
     /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
     resetEverything: () => resetEverything(),
     /** For screenshots: the pause menu's selected row and its pending Reset confirm. */
-    setMenu: (sel: number, confirming = false) => { menu.sel = sel; menu.confirming = confirming },
+    setMenu: (sel: number, confirming = false) => { menu.sel = sel; const it = pauseItems()[sel]; menu.armed = confirming && it && CONFIRM_ROWS.has(it) ? it : undefined },
     menuLast: () => pauseItems().length - 1,
     /** Q362, for screenshots: what the Controls tab's panel shows (auto / regular / debug). */
     setPanel: (m: 'auto' | 'regular' | 'debug') => { menu.panel = m },
@@ -3678,7 +3678,7 @@ async function gameInit(): Promise<void> {
     /** Q362, for screenshots: the controller the Controls tab's panel draws. */
     setDevice: (d: DeviceMode) => { menu.device = d },
     /** Q362, for screenshots: opens tab `t` (0 Game, 1 Sound, 2 Controls, 3 Display, 4 About) with its first row selected. */
-    setTab: (t: number) => { menu.tab = t; menu.sel = 0; menu.confirming = false },
+    setTab: (t: number) => { menu.tab = t; menu.sel = 0; menu.armed = undefined },
     /** Q347, for screenshots: the timber delivery at village `vi` (its next dock site): the ship is put off the site on its lane, a task and one timber are set, the shout menu opens and Hand over is chosen. Returns false when the village has no site left. */
     deliverAt: (vi: number): boolean => { if (!w_shoutAt(vi, [vi], 1)) return false; timberRow('deliver'); return !!dockBuild },
     /** Q546, for screenshots: hove to off village `vi`'s next dock site with `timber` lumber aboard and `tasks` set (no scene), the shout list open. Returns false when the village has no site left. */
@@ -4066,7 +4066,7 @@ function undoL1Tab(): void {
   const t = l1TabAt
   l1TabAt = undefined
   if (!t) return
-  if (pause.paused && menu.tab !== t.menu) { menu.tab = t.menu; menu.sel = t.sel; menu.confirming = false }
+  if (pause.paused && menu.tab !== t.menu) { menu.tab = t.menu; menu.sel = t.sel; menu.armed = undefined }
   if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logPage = 0; logOpen = undefined; almanacPage = 0; almanacView = undefined; questSel = t.bookSel; if (q && questSel >= questMenuRows(q).length) questSel = firstRowOf(questMenuRows(q)) }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
@@ -4151,7 +4151,7 @@ function gameUpdateBody(): void {
   { const items = pauseItems(); if (menu.tab !== menuTabPrev) { menuTabPrev = menu.tab; menuListPrev = items } else if (items !== menuListPrev) { menu.sel = keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c); a tab switch (stepMenu) already chose its row
   if (act.mode === 'menu') {
     // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
-    const menuBefore = { sel: menu.sel, confirming: menu.confirming, tab: menu.tab, panel: menu.panel, page: menu.page, device: menu.device }
+    const menuBefore = { sel: menu.sel, armed: menu.armed, tab: menu.tab, panel: menu.panel, page: menu.page, device: menu.device }
     const mouseOn = !touchWidgets(), mt = mouseOn ? menuPick(menuLay(false), mainCanvasSize.x, mousePosScreen.x, mousePosScreen.y, true, false, pauseItems(false).length) : undefined, mouseClick = mouseOn && mouseWasPressed(0) && !(mt?.kind === 'resume' && performance.now() - lastFocusT < 400) // the mouse (desktop): hover selects, a left click picks like a touch tap
     if (mt && mouseMoved()) menuHover(menu, mt, pauseItems(false).length) // (menuSound below ticks once when the hovered row changed)
     if (mouseOn) cursorWant = mt?.kind === 'row' || mt?.kind === 'tab' ? 'pointer' : ''

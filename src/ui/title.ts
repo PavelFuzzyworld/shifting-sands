@@ -32,7 +32,7 @@ export function drawTitle(v: TitleView): void {
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
   menuRowRects(lay, v.rows.length).forEach((slot, i) => {
     const gap = (v.touch ? 1 : 2) * s, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
-    const id = v.rows[i]!, label = id === 'new' && v.state.confirming ? TITLE_TEXT.confirmNew : TITLE_TEXT.rows[id]
+    const id = v.rows[i]!, label = v.state.armed === id ? TITLE_TEXT.confirmNew : TITLE_TEXT.rows[id]
     drawRow(rect, label, undefined, i === v.state.sel ? 'focus' : 'normal', theme, s)
   })
   if (!v.touch) {

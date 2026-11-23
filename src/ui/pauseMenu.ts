@@ -135,7 +135,7 @@ function rowGeometry(v: MenuView, i: number, text: (t: string, size: number) => 
   const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items), v.menu.scroll, layoutTail(v.items)), compact = lay.cols >= 3, item = v.items[i]
   if (!item) return undefined
   const { s, colW, rowH } = lay, row = menuRow(lay, W, i), gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
-  const val = menuValue(item, v.settings, v.scene, v.menu.confirming && i === v.menu.sel, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
+  const val = menuValue(item, v.settings, v.scene, v.menu.armed === item && i === v.menu.sel, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
   const kind = rowKind(item)
   return { rect, parts: layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, text, stepCount(item), widestValue(v, item, compact, val, text)), touch }
 }
@@ -208,7 +208,7 @@ export function drawPauseMenu(v: MenuView): void {
   drawTabStrip(v, lay, touch)
   v.items.forEach((item, i) => {
     if (!rowShown(lay, i)) return // (Q596: outside the scrolled window)
-    const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = (item === 'reset' || item === 'channel') && v.menu.confirming && sel // (Q491: only the row being confirmed, the selected one; both used to turn red)
+    const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = v.menu.armed === item && sel // (Q491: only the row being confirmed, the selected one; both used to turn red)
     const gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
     const sprite = confirming ? kit.rowPressed : sel ? kit.rowFocus : kit.panel
     drawNine(sprite, rect, rect.h / 64, sprite === kit.panel ? SAND : WHITE)

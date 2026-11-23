@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { holdShare } from '../src/sim/holdList.ts'
-import { gridMove, MENU_ROWS_MAX, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
+import { disarm, gridMove, MENU_ROWS_MAX, pressConfirm, menuProblems, menuView, newMenu, openMenu, shownRows, stepMenu, windowOf, type MenuInput, type MenuResult, type MenuRow, type MenuSpec, type MenuState } from '../src/sim/menuList.ts'
 import { newPointer, pointerStep } from '../src/sim/menuPointer.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -253,5 +253,20 @@ describe('Q591 slice 5: the two-column grid and held value rows', () => {
     expect(r).toMatchObject({ kind: 'picked', row: { id: 'cannons' } })
     stepMenu(s, m, { move: 1, hold: false }, DT)
     expect(stepMenu(s, m, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'adjust', dir: 1, row: { id: 'logo' } })
+  })
+})
+
+describe('Q591 slice 6: the one press-twice confirm (pressConfirm), shared by the menu core, the pause menu and the title menu', () => {
+  it('the first press arms the row, a second press on it chooses (and disarms); a press on another row moves the arming; disarm drops it', () => {
+    const s: { armed?: string } = {}
+    expect(pressConfirm(s, 'reset')).toBe(false)
+    expect(s.armed).toBe('reset')
+    expect(pressConfirm(s, 'channel')).toBe(false)
+    expect(s.armed).toBe('channel')
+    expect(pressConfirm(s, 'channel')).toBe(true)
+    expect(s.armed).toBeUndefined()
+    pressConfirm(s, 'new'); disarm(s)
+    expect(s.armed).toBeUndefined()
+    expect(pressConfirm(s, 'new')).toBe(false) // (disarmed: the next press arms again)
   })
 })

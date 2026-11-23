@@ -104,7 +104,7 @@ describe('settings', () => {
 
 describe('pause menu', () => {
   const none: MenuInput = { move: 0, adjust: 0, select: false, back: false, circle: false }
-  const at = (item: (typeof MENU_ITEMS)[number]): MenuState => ({ sel: MENU_ITEMS.indexOf(item), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+  const at = (item: (typeof MENU_ITEMS)[number]): MenuState => ({ sel: MENU_ITEMS.indexOf(item), tab: 0, panel: 'auto', device: 'connected', page: 0 })
   const S = DEFAULT_SETTINGS
   it('starts on Resume; up / down move with wrap; Cross on Resume resumes', () => {
     const m = newMenu(), game = menuItems(false, false, 0)
@@ -191,22 +191,27 @@ describe('pause menu', () => {
   it('reset map needs a second press; moving, adjusting or Circle cancels the first; Circle cancelling does not resume, Options / P do', () => {
     const m = at('reset')
     expect(stepMenu(m, { ...none, select: true }, S).resetMap).toBe(false)
-    expect(m.confirming).toBe(true)
+    expect(m.armed).toBe('reset')
     const back = stepMenu(m, { ...none, back: true, circle: true }, S)
     expect(back).toMatchObject({ resume: false, resetMap: false })
-    expect(m.confirming).toBe(false)
+    expect(m.armed).toBeUndefined()
     stepMenu(m, { ...none, select: true }, S)
     stepMenu(m, { ...none, adjust: 1 }, S)
-    expect(m.confirming).toBe(false) // changing a value on the Reset row cancels too
+    expect(m.armed).toBeUndefined() // changing a value on the Reset row cancels too
     stepMenu(m, { ...none, select: true }, S)
     const opt = stepMenu(m, { ...none, back: true }, S) // Options / P: always resumes
     expect(opt).toMatchObject({ resume: true, resetMap: false })
     stepMenu(m, { ...none, move: -1 }, S)
-    expect(m.confirming).toBe(false)
+    expect(m.armed).toBeUndefined()
     const m2 = at('reset')
     stepMenu(m2, { ...none, select: true }, S)
     expect(stepMenu(m2, { ...none, select: true }, S)).toMatchObject({ resetMap: true, resume: false })
-    expect(m2.confirming).toBe(false)
+    expect(m2.armed).toBeUndefined()
+    stepMenu(m2, { ...none, select: true }, S) // armed again, then Options / P resume: the menu's reset (Object.assign(menu, newMenu()) in main.ts) drops it
+    stepMenu(m2, { ...none, back: true }, S)
+    expect(m2.armed).toBe('reset') // (a resume alone keeps it: the reset below clears it)
+    Object.assign(m2, newMenu())
+    expect(m2.armed).toBeUndefined()
   })
   it('never changes the settings it was given', () => {
     const s = { ...S }
@@ -234,7 +239,7 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
   })
   it('the Quality row follows Ambient occlusion and steps auto -> high -> medium -> low -> auto (right / Cross), left goes back', () => {
     for (const touch of [false, true]) { const items = menuItems(touch); expect(items.indexOf('quality')).toBe(items.indexOf('ao') + 1) }
-    const m: MenuState = { sel: MENU_ITEMS.indexOf('quality'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('quality'), tab: 0, panel: 'auto', device: 'connected', page: 0 }
     let st = DEFAULT_SETTINGS
     const seen: string[] = []
     for (let i = 0; i < 4; i++) { st = press(m, { adjust: 1 }, st).settings; seen.push(st.quality) }
@@ -248,7 +253,7 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
       const items = menuItems(touch, true)
       expect(items.indexOf('perfReport')).toBe(items.indexOf('reset') - 1)
       expect(menuItems(touch, true)).toBe(menuItems(touch, true)) // a constant list: its identity is how main.ts notices a change
-      const m: MenuState = { sel: items.indexOf('perfReport'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
+      const m: MenuState = { sel: items.indexOf('perfReport'), tab: 0, panel: 'auto', device: 'connected', page: 0 }
       const r = press(m, { select: true }, DEFAULT_SETTINGS, items)
       expect(r.report).toBe(true); expect(r.settings).toEqual(DEFAULT_SETTINGS); expect(r.resetMap).toBe(false)
       expect(press(m, { adjust: 1 }, DEFAULT_SETTINGS, items).report).toBe(false)
@@ -274,7 +279,7 @@ describe('sound settings (Q195)', () => {
     for (const touch of [false, true]) { expect(menuItems(touch, false, 0)[0]).toBe('resume'); expect(menuItems(touch, false, 1)[0]).toBe('allSound') }
   })
   it('left / right change the volume by 10; raising switches sound on; Cross toggles on / off and keeps the volume', () => {
-    const m: MenuState = { sel: MENU_ITEMS.indexOf('sound'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('sound'), tab: 0, panel: 'auto', device: 'connected', page: 0 }
     expect(press(m, { adjust: 1 }).settings.soundVolume).toBe(70)
     expect(press(m, { adjust: -1 }).settings.soundVolume).toBe(50)
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundOn: false }).settings.soundOn).toBe(true)
@@ -297,16 +302,16 @@ describe('sound settings (Q195)', () => {
     expect(decodeSettings('{"musicOn":false,"musicVolume":73}')).toMatchObject({ musicOn: false, musicVolume: 70 })
     expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 20 }))).toMatchObject({ musicOn: false, musicVolume: 20 })
     for (const touch of [false, true]) expect(menuItems(touch, false, 1)).toEqual(['allSound', 'sound', 'musicOn', 'music']) // (the Sound tab: All sound, Sound, Music on, Music; Q561)
-    const m: MenuState = { sel: MENU_ITEMS.indexOf('music'), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }
+    const m: MenuState = { sel: MENU_ITEMS.indexOf('music'), tab: 0, panel: 'auto', device: 'connected', page: 0 }
     expect(press(m, { adjust: 1 }).settings.musicVolume).toBe(60)
     expect(press(m, { adjust: -1 }).settings).toMatchObject({ musicVolume: 40, soundVolume: 60 })
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, musicOn: false }).settings.musicOn).toBe(true)
     const off = press(m, { select: true }).settings
     expect(off).toMatchObject({ musicOn: false, musicVolume: 50, soundOn: true })
     expect(press(m, { select: true }, { ...off, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 50 })
-    const tm: MenuState = { sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }, ti = menuItems(true), row = ti.indexOf('music') // a tap on the left `<` / right `>` arrow of the row (src/ui/pauseMenu.ts menuArrowAt)
+    const tm: MenuState = { sel: 0, tab: 0, panel: 'auto', device: 'connected', page: 0 }, ti = menuItems(true), row = ti.indexOf('music') // a tap on the left `<` / right `>` arrow of the row (src/ui/pauseMenu.ts menuArrowAt)
     for (const item of ['music', 'sound', 'strength', 'quality'] as const) { // (Pavel, 2026-11-16: a tap or click on a value row away from its arrows only selects it: nothing changes)
-      const m0: MenuState = { sel: 0, confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 }, k = ti.indexOf(item), r0 = stepMenu(m0, { move: 0, adjust: 0, select: false, back: false, pick: k, pickSide: 0 }, DEFAULT_SETTINGS, ti)
+      const m0: MenuState = { sel: 0, tab: 0, panel: 'auto', device: 'connected', page: 0 }, k = ti.indexOf(item), r0 = stepMenu(m0, { move: 0, adjust: 0, select: false, back: false, pick: k, pickSide: 0 }, DEFAULT_SETTINGS, ti)
       expect(r0.settings, item).toEqual(DEFAULT_SETTINGS)
       expect(m0.sel, item).toBe(k)
     }
@@ -344,7 +349,7 @@ describe('All sound silences everything (Q561)', () => {
 describe('the All sound and Music on check boxes (Q561)', () => {
   const press = (m: MenuState, input: Partial<MenuInput>, st = DEFAULT_SETTINGS, items = MENU_ITEMS) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, ...input }, st, items)
   it('Cross toggles them; Music on switched on at volume 0 restores the default volume', () => {
-    const at = (item: 'allSound' | 'musicOn'): MenuState => ({ sel: MENU_ITEMS.indexOf(item), confirming: false, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+    const at = (item: 'allSound' | 'musicOn'): MenuState => ({ sel: MENU_ITEMS.indexOf(item), tab: 0, panel: 'auto', device: 'connected', page: 0 })
     expect(press(at('allSound'), { select: true }).settings.allSound).toBe(false)
     expect(press(at('allSound'), { select: true }, { ...DEFAULT_SETTINGS, allSound: false }).settings.allSound).toBe(true)
     expect(press(at('musicOn'), { select: true }).settings.musicOn).toBe(false)

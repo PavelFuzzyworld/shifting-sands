@@ -8,8 +8,8 @@ const none: MenuInput = { move: 0, adjust: 0, select: false, back: false }
 /** One menu frame and the sound it makes. */
 function frame(i: Partial<MenuInput>, sel = 0, confirming = false, s = DEFAULT_SETTINGS): ReturnType<typeof menuSound> {
   const items = MENU_ITEMS, m = newMenu(), inp = { ...none, ...i }
-  m.sel = sel; m.confirming = confirming
-  const before = { sel: m.sel, confirming: m.confirming }, r = stepMenu(m, inp, s, items)
+  m.sel = sel; m.armed = confirming ? items[sel] : undefined
+  const before = { sel: m.sel, armed: m.armed }, r = stepMenu(m, inp, s, items)
   return menuSound(before, m, s, r, inp)
 }
 
@@ -56,7 +56,7 @@ describe('menu sounds (Q296 phase 6)', () => {
     const items = MENU_ITEMS, toggleRow = items.indexOf('sound')
     for (const [from, to, heard] of [[off, on, true], [on, off, false]] as const) {
       const m = newMenu(); m.sel = Math.max(0, toggleRow)
-      const before = { sel: m.sel, confirming: m.confirming }, r = stepMenu(m, { ...none, select: true }, from, items)
+      const before = { sel: m.sel, armed: m.armed }, r = stepMenu(m, { ...none, select: true }, from, items)
       const kind = menuSound(before, m, from, r, { ...none, select: true })
       expect(r.settings.soundOn, 'the frame flips Sound').toBe(to.soundOn)
       if (toggleRow < 0) continue

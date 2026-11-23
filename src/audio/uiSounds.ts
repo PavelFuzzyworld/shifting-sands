@@ -30,9 +30,9 @@ export function uiGain(s: { soundOn: boolean; soundVolume: number; allSound?: bo
   return UI_LEVEL * Math.max(0, Math.min(1, s.soundVolume / 100)) ** 2
 }
 
-/** What the pause menu frame sounded like: the sound for one `stepMenu` call, or null. `before` / `after` are the selection and pending-confirm and the settings round it. A tap on the backdrop or Circle / Options / P = back; a changed on / off value = toggle; a moved selection or a changed value = move (a tick); a chosen row = select. */
+/** What the pause menu frame sounded like: the sound for one `stepMenu` call, or null. `before` / `after` are the selection and the armed press-twice row (Q591 slice 6) and the settings round it. A tap on the backdrop or Circle / Options / P = back; a changed on / off value = toggle; a moved selection or a changed value = move (a tick); a chosen row = select. */
 export function menuSound(
-  before: { sel: number; confirming: boolean; tab?: number; panel?: string; page?: number; device?: string }, after: { sel: number; confirming: boolean; tab?: number; panel?: string; page?: number; device?: string },
+  before: { sel: number; armed?: string; tab?: number; panel?: string; page?: number; device?: string }, after: { sel: number; armed?: string; tab?: number; panel?: string; page?: number; device?: string },
   s0: Settings, r: MenuResult, i: { back: boolean; select: boolean; pick?: number },
 ): UiSound | null {
   if (i.back || i.pick === -1) return 'back'
@@ -49,7 +49,7 @@ export function menuSound(
   if ((after.device ?? 'connected') !== (before.device ?? 'connected')) return 'move' // the Controller shown row
   if ((after.page ?? 0) !== (before.page ?? 0)) return 'move' // the About tab's Page row
   if (r.scene !== 0) return 'move'
-  if (r.resetMap || r.report || r.source || r.channel || (after.confirming && !before.confirming)) return 'select'
+  if (r.resetMap || r.report || r.source || r.channel || (after.armed !== undefined && after.armed !== before.armed)) return 'select'
   if (ticked || after.sel !== before.sel) return 'move'
   return null
 }
