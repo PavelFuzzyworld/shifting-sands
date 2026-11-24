@@ -15,6 +15,8 @@ import { sleepText } from '../content/sleep.ts'
 import { vesselText } from '../content/vessel.ts'
 import { compactSkills, skillsText } from '../content/skills.ts'
 import { villageText } from '../content/village.ts'
+import { tradeText } from '../content/trade.ts'
+import { TUNING } from './tuning.ts'
 import type { HoldRow } from './holdList.ts'
 import { MENU_ROWS_MAX, type MenuSpec } from './menuList.ts'
 import { repairOffer } from './encounter.ts'
@@ -24,7 +26,7 @@ import type { SwitchBlock } from './shipSwitch.ts'
 import { TIER_NAMES } from '../content/vessel.ts'
 
 /** The village list's screens: the top, its three categories and, under the Harbour master, the Ships screen (Q584: a hold list like the rest, was a press-to-choose list, Q505). */
-export type Screen = 'top' | 'mayor' | 'harbour' | 'inn' | 'ships' | 'logo' | 'hire'
+export type Screen = 'top' | 'mayor' | 'harbour' | 'inn' | 'ships' | 'logo' | 'hire' | 'store'
 
 /** The coins paid for timber that built a dock: the mayor's thanks is a conversation after the ship docks again (the build scene runs first, `deadline` = Infinity until it ends, then `window` s). A docking that never comes must not leave it for a later visit. */
 export interface TimberReward { vi: number; coins: number; deadline: number }
@@ -67,6 +69,17 @@ export function hireChoices(h: NonNullable<VillageInfo['hire']>): VisitRow[] {
     return choice(`hire:${k}`, label, desc, ok, missing > 0 ? skillsText('hireLost') : h.free > 0 ? skillsText('hireNote', { skills, cut: o.cut }) : skillsText('noSpot'))
   })
 }
+/** Q662: the Inn's Store screen's choices: Buy supplies (a quantity, starting at the most the free hold and the purse allow: Left / Right step it, the note says how many for how much; greyed with the reason when this village does not trade yet, the hold is full or the purse is short), Sell supplies (while any bought elsewhere are aboard) and Sell back (while any bought here are aboard); all HELD like the rest of the village list. */
+export function storeChoices(t: NonNullable<VillageInfo['trade']>): VisitRow[] {
+  const price = TUNING.trade.price, out: VisitRow[] = []
+  const closed = tradeText('notTrading'), closedDesc = tradeText('descNotTrading', { n: t.missing })
+  if (!t.open) out.push(choice('buyGoods', tradeText('buy'), closedDesc, false, closed))
+  else if (t.buy.n > 0) out.push({ ...choice('buyGoods', tradeText('buy'), tradeText((t.buyMax ?? t.buy.n) > 1 ? 'descBuy' : 'descBuyOne', { price }), true, tradeText('buyNote', { n: t.buy.n, cost: t.buy.cost })), ...((t.buyMax ?? t.buy.n) > 1 ? { value: { text: String(t.buy.n) }, choose: 'hold' as const } : {}) }) // (Q669: with more than one to buy, the quantity: Left / Right step it, HOLD buys it)
+  else out.push(choice('buyGoods', tradeText('buy'), tradeText(t.buy.why === 'noRoom' ? 'descNoRoom' : 'descNoCoins', { price }), false, tradeText(t.buy.why === 'noRoom' ? 'noRoom' : 'noCoins')))
+  if (t.sale.n > 0) out.push(t.open ? choice('sellGoods', tradeText('sell'), tradeText('descSell', { n: t.sale.n, profit: t.sale.profit, pct: t.sale.pct }), true, tradeText('sellNote', { gross: t.sale.gross })) : choice('sellGoods', tradeText('sell'), closedDesc, false, closed))
+  if (t.back.n > 0) out.push(t.open ? choice('sellBack', tradeText('sellBack'), tradeText('descSellBack', { n: t.back.n }), true, tradeText('sellBackNote', { capital: t.back.capital })) : choice('sellBack', tradeText('sellBack'), closedDesc, false, closed))
+  return out
+}
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
 export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (screen === 'top') {
@@ -89,6 +102,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'ships') return i.ships ? shipChoices(i.ships) : []
   if (screen === 'hire') return i.hire ? hireChoices(i.hire) : []
+  if (screen === 'store') return i.trade ? storeChoices(i.trade) : []
   if (screen === 'logo') return i.logo && !i.dinghy ? [{ ...choice('logoIcon', logoText('icon', i.logo), logoText('descIcon')), value: { text: logoText('icon', i.logo) } }, { ...choice('logoColour', logoText('colour', i.logo), logoText('descColour')), value: { text: logoText('colour', i.logo) } }] : [] // (Q366 / Q591: cheap and freely changed, so instant value rows)
   if (screen === 'harbour') {
     const out: VisitRow[] = []
@@ -103,12 +117,13 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), villageText('descSleep')) : choice('sleep', sleepText('row'), villageText('descSleep'), false, sleepText('notTired')))
   if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp')) : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp'), false, vesselText('noRoom')))
   if (i.hire && i.hire.offers.length > 0) out.push(choice('hireCrew', skillsText('hireRow', { n: i.hire.offers.length }), skillsText('descHireRow'))) // (Q657 S3: always open to look at: the rows inside are greyed with the reason (lost people not home yet, or no free spot) when no spot is free)
+  if (i.trade) out.push(choice('store', tradeText('row'), tradeText('descRow'))) // (Q662: the Store, always open to look at: its rows are greyed with the reason)
   return out
 }
 
 /** True when a category has nothing of its own left (its last choice was used up): the game goes back to the top. */
 export const categoryEmpty = (screen: Screen, i: VillageInfo): boolean => screen !== 'top' && categoryChoices(screen, i).length === 0
 /** The screen the Back row goes back to: the Ships and sail logo screens to the Harbour master (Q584, Q591), a category to the top; the top has none (Circle does nothing there: Set sail is a row, Pavel 2026-11-21). */
-export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' || s === 'logo' ? 'harbour' : s === 'hire' ? 'inn' : 'top')
+export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' || s === 'logo' ? 'harbour' : s === 'hire' || s === 'store' ? 'inn' : 'top')
 /** The speaker role (src/sim/speakers.ts) whose portrait sits beside each screen: the Mayor, the Harbour master (the village's mechanic) and the Inn (the shopkeeper). */
-export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper' }
+export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper', store: 'shopkeeper' }

@@ -10,9 +10,13 @@ import type { SkillSet } from './skills.ts'
 import { skillsText } from '../content/skills.ts'
 import type { TierVessel } from './vessel.ts'
 import { MENU_ROWS_MAX } from './menuList.ts'
+import { ringOf } from './holdList.ts'
+import { tradeText } from '../content/trade.ts'
+import { TUNING } from './tuning.ts'
+import type { BuyQuote } from './goods.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | HireRowId | ShipRowId
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | HireRowId | ShipRowId
 /** Q657 S3: the Inn's hire screen's candidate rows (`hire:0` .. in the order shown). */
 export type HireRowId = `hire:${number}`
 export const hireRowIndex = (id: string): number => { const m = /^hire:(\d+)$/.exec(id); return m ? Number(m[1]) : -1 }
@@ -56,10 +60,13 @@ export interface VillageInfo {
   ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
   /** Q657 S3 (Q406): the Inn's hire crew screen: the villagers who can be hired now (at most TUNING.skills.hireShown: name, trait names, skills, the cut they ask in %), the Mate spots still free (0 = every row greyed: nobody is pushed out), `missing` = this village's lost people not home yet (Pavel 2026-11-24: "hiring only unlocks once the lost are back home": > 0 greys every row), `editing` = the village list shows that screen. */
   hire?: { offers: readonly { name: string; traits: readonly string[]; skills: SkillSet; cut: number }[]; free: number; missing?: number; editing: boolean }
+  /** Q662: the Inn's Store (a real dock only: never the shout form or the dinghy). `open` = this village trades (all its lost home and a built dock: src/sim/goods.ts canTradeAt), `missing` = its lost not home yet; `buy` = what the purse and the free hold pay for, `sale` = what selling here brings (supplies bought ELSEWHERE: the gross = capital + profit before the crew's cut, `pct` = the profit as a percentage of the capital), `back` = the supplies bought HERE, sold back at cost; `aboard` supplies, the hold `used` of `cap`; `editing` = the village list shows the Store screen. */
+  trade?: { open: boolean; missing: number; buy: BuyQuote; /** Q669: the most that can be bought (the quantity row's top; the arrows show above 1). */ buyMax?: number; sale: { n: number; gross: number; profit: number; pct: number }; back: { n: number; capital: number }; aboard: number; used: number; cap: number; editing: boolean }
 }
 
 export function statusLines(i: VillageInfo): string[] {
   if (i.ships?.editing && !i.shout) { const c = i.ships.current; return [vesselText('shipsDeal'), vesselText('shipsYours', { name: c === 'dinghy' ? 'Dinghy' : TIER_NAMES[c] }), vesselText('shipsAboard', { n: i.ships.travellers, used: i.ships.used, cap: i.ships.cap }), vesselText('shipsRule')] }
+  if (i.trade?.editing && !i.shout) { const t = i.trade; return [...(t.open ? [] : [tradeText('statusClosed', { n: t.missing })]), tradeText('statusAboard', { n: t.aboard, used: t.used, cap: t.cap }), tradeText('statusPrice', { price: TUNING.trade.price }), tradeText('statusRule')] }
   if (i.hire?.editing && !i.shout) return [skillsText('hireStatus', { village: i.name }), skillsText('hireStatusSpots', { n: i.hire.free }), skillsText('hireStatusRule')]
   if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
   if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber?.asked ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])] // (Q538: lumber only where this village asked for it)
@@ -155,14 +162,19 @@ export function scrollMarkRects(lay: MenuLayout, slots: number, touch: boolean, 
   return { up: { x, y: lay.top, w: cw, h: lay.rowH }, down: { x, y: lay.top + downLine * lay.rowH, w: cw, h: lay.rowH } }
 }
 
+/** Q669: a HELD value row (Buy supplies: Left / Right change the quantity, holding Cross buys) keeps its hold ring at the right end: its arrows sit this far (the ring's real width and padding, from `ringOf`; `k` = the UI scale) to the left of where an instant value row's are. */
+export function heldValueInset(slot: Rect, k = 1, touch = false, grow = touch ? 0.6 : 0.25): number {
+  const gap = (touch ? 1 : 2) * k, ring = ringOf({ x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }, k, touch), a = slot.h * 0.5
+  return slot.x + slot.w - ring.x + 2 * k + Math.max(0, grow * a - 0.4 * a) // (the ring's real width and its right padding, a small gap, and the right arrow's hit area growing past its edge)
+}
 /** Q380: a value row's two arrows (squares at the row's right end, left then right), from the row's slot rect. */
-export function adjustArrows(slot: Rect): { l: Rect; r: Rect } {
-  const a = slot.h * 0.5, y = slot.y + (slot.h - a) / 2, rx = slot.x + slot.w - a * 1.4
+export function adjustArrows(slot: Rect, inset = 0): { l: Rect; r: Rect } {
+  const a = slot.h * 0.5, y = slot.y + (slot.h - a) / 2, rx = slot.x + slot.w - a * 1.4 - inset
   return { l: { x: rx - a * 2.2, y, w: a, h: a }, r: { x: rx, y, w: a, h: a } }
 }
 /** Q380: which arrow of a value row the point x (on that row) is on: -1 left, 1 right, 0 neither. Each arrow's hit area grows by `grow` x its size (a finger is wider than the arrow). */
-export function adjustAt(slot: Rect, x: number, grow = 0.6): -1 | 0 | 1 {
-  const { l, r } = adjustArrows(slot), g = l.w * grow
+export function adjustAt(slot: Rect, x: number, grow = 0.6, inset = 0): -1 | 0 | 1 {
+  const { l, r } = adjustArrows(slot, inset), g = l.w * grow
   if (x >= l.x - g && x <= l.x + l.w + g) return -1
   if (x >= r.x - g && x <= r.x + r.w + g) return 1
   return 0

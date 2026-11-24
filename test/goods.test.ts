@@ -1,6 +1,6 @@
 // Q662 (Pavel 2026-11-23/24): ferrying Supplies between villages that trade (src/sim/goods.ts): the return by distance and Trader, buying, lots, selling vs selling back, the save, and the economy sim (Q320).
 import { describe, expect, it } from 'vitest'
-import { addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, cargoKey, decodeCargo, emptyCargo, encodeCargo, goodsCount, saleQuote, tradeRate } from '../src/sim/goods.ts'
+import { stepBuyQty, addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, cargoKey, decodeCargo, emptyCargo, encodeCargo, goodsCount, saleQuote, tradeRate } from '../src/sim/goods.ts'
 import { sellTrade, emptyPurse, earn, spend, type Hire } from '../src/sim/purse.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { holdCap } from '../src/sim/hold.ts'
@@ -173,4 +173,20 @@ describe('the economy sim (Q320): seeds 1..30, every ordered village pair, a ful
     }
   })
   it('it is no bounty: an income of the same coins through earn() is untouched', () => { expect(earn(emptyPurse(), 'bounty', 40).purse.coins).toBe(40) })
+})
+
+describe('the Buy quantity (Q669)', () => {
+  it('a wanted number below the most buys just that many at the flat price; above the most it is clamped; never under 1', () => {
+    expect(buyQuote(500, 8, undefined, 5)).toEqual({ n: 5, cost: 50 })
+    expect(buyQuote(500, 8, undefined, 20)).toEqual({ n: 8, cost: 80 })
+    expect(buyQuote(35, 8, undefined, 5)).toEqual({ n: 3, cost: 30 }) // (the purse limits it)
+    expect(buyQuote(500, 8, undefined, 0)).toEqual({ n: 1, cost: 10 })
+    expect(buyQuote(500, 8, undefined, 2.9)).toEqual({ n: 2, cost: 20 })
+    expect(buyQuote(5, 8, undefined, 3).why).toBe('noCoins')
+  })
+  it('the quantity steps by one and wraps like the other value rows; it stays inside 1..max', () => {
+    expect(stepBuyQty(8, 8, -1)).toBe(7); expect(stepBuyQty(1, 8, -1)).toBe(8); expect(stepBuyQty(8, 8, 1)).toBe(1); expect(stepBuyQty(3, 8, 1)).toBe(4)
+    expect(stepBuyQty(9, 8, 1)).toBe(1) // (a stale value above a smaller max is clamped first)
+    expect(stepBuyQty(5, 0, 1)).toBe(0); expect(stepBuyQty(1, 1, 1)).toBe(1)
+  })
 })

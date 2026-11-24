@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { focusOnOpen, rowsProblems } from '../src/sim/holdList.ts'
 import { MENU_ROWS_MAX, menuProblems, shownRows } from '../src/sim/menuList.ts'
 import { shipOffers, TIER_ORDER } from '../src/sim/shipSwitch.ts'
 import { stepOffMessageTalk, homeMessageTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
 import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitSpec, type Screen } from '../src/sim/visit.ts'
-import { VISIT_ROWS_BASE, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { statusLines, VISIT_ROWS_BASE, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12, coins: 100 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
@@ -99,7 +100,7 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   })
   it('Back goes from a category to the top, the top has no parent; each screen has a portrait role', () => {
     expect(parentScreen('harbour')).toBe('top'); expect(parentScreen('top')).toBeUndefined()
-    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper' }); expect(parentScreen('hire')).toBe('inn'); expect(parentScreen('ships')).toBe('harbour'); expect(parentScreen('logo')).toBe('harbour')
+    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper', store: 'shopkeeper' }); expect(parentScreen('hire')).toBe('inn'); expect(parentScreen('store')).toBe('inn'); expect(parentScreen('ships')).toBe('harbour'); expect(parentScreen('logo')).toBe('harbour')
   })
 })
 
@@ -168,5 +169,58 @@ describe('the back-home message (Q549)', () => {
     const { talkLayout } = await import('../src/sim/talkLayout.ts')
     const l = talkLayout(1280, 720, false, 1, undefined, false)
     expect(Math.abs(l.panel.x + l.panel.w / 2 - 640)).toBeLessThan(1)
+  })
+})
+
+describe('the Store under the Inn (Q662)', () => {
+  const trade = (o: Partial<NonNullable<VillageInfo['trade']>> = {}): NonNullable<VillageInfo['trade']> => ({ open: true, missing: 0, buy: { n: 8, cost: 80 }, sale: { n: 0, gross: 0, profit: 0, pct: 0 }, back: { n: 0, capital: 0 }, aboard: 0, used: 0, cap: 8, editing: false, ...o })
+  const withTrade = (o: Partial<NonNullable<VillageInfo['trade']>> = {}): VillageInfo => ({ ...full, trade: trade(o) })
+  it('the Inn has a Store row only while the village shows a Store (never in the shout form or without trade info)', () => {
+    expect(screenChoices('inn', withTrade()).map((c) => c.id)).toEqual(['sleep', 'pickUp', 'store', 'back'])
+    expect(screenChoices('inn', full).some((c) => c.id === 'store')).toBe(false)
+    expect(screenChoices('inn', { ...withTrade(), shout: true, slot: -1 }).map((c) => c.id)).toEqual(['back']) // (the shout form has no Inn rows)
+  })
+  it('Buy supplies: starts at the most that fits and is paid; its note says how many for how much', () => {
+    const r = screenChoices('store', withTrade()).find((c) => c.id === 'buyGoods')!
+    expect(r).toMatchObject({ enabled: true }); expect(r.note).toContain('8 for 80')
+  })
+  it('Buy supplies is a HELD value row (Left / Right: the quantity) when more than one can be bought; its note shows the chosen amount and cost (Q669)', () => {
+    const r = screenChoices('store', withTrade({ buy: { n: 5, cost: 50 }, buyMax: 8 })).find((c) => c.id === 'buyGoods')!
+    expect(r).toMatchObject({ enabled: true, choose: 'hold', value: { text: '5' } }); expect(r.note).toContain('5 for 50')
+    expect(screenChoices('store', withTrade({ buy: { n: 1, cost: 10 }, buyMax: 1 })).find((c) => c.id === 'buyGoods')!.value).toBeUndefined() // (nothing to choose between)
+    expect(menuProblems(visitSpec('store', withTrade({ buy: { n: 5, cost: 50 }, buyMax: 8 })))).toEqual([])
+  })
+  it('the quantity is main.ts state, reset to the new most when it changes and after a buy', () => {
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/function buyQtyNow\(\): number \{ const m = buyMaxNow\(\); if \(m !== buyQty\.max\) buyQty = \{ n: m, max: m \}/)
+    expect(src).toMatch(/buyQty = \{ n: 0, max: -1 \}/)
+    expect(src).toMatch(/if \(id === 'buyGoods'\) \{ const m = buyMaxNow\(\); buyQty = \{ n: stepBuyQty\(buyQtyNow\(\), m, dir\)/)
+  })
+  it('Buy supplies is greyed with the reason: not trading yet, hold full, no coins', () => {
+    const buy = (o: Partial<NonNullable<VillageInfo['trade']>>) => screenChoices('store', withTrade(o)).find((c) => c.id === 'buyGoods')!
+    expect(buy({ open: false, missing: 2 })).toMatchObject({ enabled: false, note: 'Not trading yet' }); expect(buy({ open: false, missing: 2 }).desc).toContain('2')
+    expect(buy({ buy: { n: 0, cost: 0, why: 'noRoom' } })).toMatchObject({ enabled: false, note: 'Hold full' })
+    expect(buy({ buy: { n: 0, cost: 0, why: 'noCoins' } })).toMatchObject({ enabled: false, note: 'Not enough coins' })
+  })
+  it('Sell supplies / Sell back appear only with something to sell, and say what they bring', () => {
+    expect(screenChoices('store', withTrade()).map((c) => c.id)).toEqual(['buyGoods', 'back'])
+    const rows = screenChoices('store', withTrade({ sale: { n: 5, gross: 62, profit: 12, pct: 24 }, back: { n: 3, capital: 30 }, aboard: 8, used: 8 }))
+    expect(rows.map((c) => c.id)).toEqual(['buyGoods', 'sellGoods', 'sellBack', 'back'])
+    expect(rows[1]!.note).toContain('+62'); expect(rows[1]!.desc).toContain('12'); expect(rows[1]!.desc).toContain('24 %'); expect(rows[1]!.desc).toContain('crew')
+    expect(rows[2]!.note).toContain('+30')
+  })
+  it('a village that does not trade greys the sell rows too, with the reason', () => {
+    const rows = screenChoices('store', withTrade({ open: false, missing: 1, sale: { n: 5, gross: 62, profit: 12, pct: 24 }, back: { n: 3, capital: 30 } }))
+    expect(rows.filter((c) => c.id !== 'back').every((c) => !c.enabled && c.note === 'Not trading yet')).toBe(true)
+  })
+  it('the Store is a HELD, well-formed menu: Back is the last row, Circle does nothing', () => {
+    const spec = visitSpec('store', withTrade({ sale: { n: 5, gross: 62, profit: 12, pct: 24 }, back: { n: 3, capital: 30 } }))
+    expect(spec.choose).toBe('hold'); expect(spec.circle).toBe('none'); expect(spec.rows.at(-1)).toMatchObject({ id: 'back', back: true })
+    expect(menuProblems(spec)).toEqual([]); expect(rowsProblems(spec.rows, Infinity)).toEqual([])
+  })
+  it('the status lines count what is aboard and the hold, with the closed reason first', () => {
+    expect(statusLines(withTrade({ editing: true, aboard: 5, used: 6, cap: 8 }))[0]).toContain('5 supplies')
+    expect(statusLines(withTrade({ editing: true, aboard: 5, used: 6, cap: 8 }))[0]).toContain('6 of 8')
+    expect(statusLines(withTrade({ editing: true, open: false, missing: 2 }))[0]).toContain('Not trading yet')
   })
 })

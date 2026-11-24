@@ -169,3 +169,30 @@ describe('the Repair row\'s offer (Pavel 2026-11-20: repairing costs coins)', ()
     expect(o.enabled).toBe(false); expect(o.note).toContain(`${per}`)
   })
 })
+
+describe('the Supplies in a loss and a yield (Q662, main.ts wiring)', () => {
+  const src = readFileSync('src/main.ts', 'utf8')
+  it('a sunk ship (wakeUp) and a yield lose the Supplies with the lumber, and it is saved at once', () => {
+    const wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function stepOutScene')), yielded = src.slice(src.indexOf('if (st.yielded)'), src.indexOf('if (st.yielded)') + 700)
+    expect(wake).toMatch(/dockProg\.timber = timberAfterLoss\(\)[\s\S]*cargo = emptyCargo\(\); saveCargoNow\(\)/)
+    expect(yielded).toMatch(/dockProg\.timber = timberAfterLoss\(\); saveDockProgressNow\(\)\n\s*cargo = emptyCargo\(\); saveCargoNow\(\)/)
+  })
+  it('every hold count includes the goods: the one holdNow builder carries them, no other builds a HoldContents', () => {
+    expect(src).toMatch(/const holdNow = \(\): HoldContents => \(\{ travellers: rescued\.length, timber: dockProg\.timber, goods: goodsCount\(cargo\) \}\)/)
+    expect([...src.matchAll(/travellers: rescued\.length, timber:/g)].length).toBe(1)
+  })
+  it('the cargo is loaded per seed (not in Utopia), saved behind persistent, and the Store rows exist only at a real dock', () => {
+    expect(src).toMatch(/cargo = persistent && world && !UTOPIA \? loadCargo\(world\.seed\) : emptyCargo\(\)/)
+    expect(src).toMatch(/const saveCargoNow = \(\): void => \{ if \(persistent && world && !UTOPIA\)/)
+    expect(src).toMatch(/function tradeInfoNow[^\n]*\n  if \(dock\.slot < 0 \|\| sim\.dinghy\) return undefined/)
+  })
+  it('the quantity starts at the max at every arrival and every opening of the Store (Q669)', () => {
+    expect(src).toMatch(/function openVisit[^\n]*\n  visitScreen = 'top'; pendingTalks = \[\]; resetVisitList\(\); buyQty = \{ n: 0, max: -1 \}/)
+    expect(src).toMatch(/e\.row === 'store'\) \{ visitScreen = 'store'; buyQty = \{ n: 0, max: -1 \} \}/)
+  })
+  it('Buy saves the purse before the cargo, Sell the cargo before the purse', () => {
+    const buy = src.slice(src.indexOf('function buySupplies'), src.indexOf('function sellSupplies')), sell = src.slice(src.indexOf('function sellSupplies'), src.indexOf('function hireHere'))
+    expect(buy.indexOf('savePurseNow()')).toBeGreaterThan(-1); expect(buy.indexOf('savePurseNow()')).toBeLessThan(buy.indexOf('saveCargoNow()'))
+    expect(sell.indexOf('saveCargoNow()')).toBeGreaterThan(-1); expect(sell.indexOf('saveCargoNow()')).toBeLessThan(sell.indexOf('savePurseNow()'))
+  })
+})

@@ -98,7 +98,7 @@ describe('the Logbook\'s Crew tab', () => {
   it('\'Your skills\': four skill rows (held to add a point while there is one and the skill is below the top), the traits, Respec, Back', () => {
     const b = info({ skills: S(5, 1, 1, 1), skillsOpen: true }), rows = bookInfoRows('personnel', b)
     expect(rows.map((r) => r.id)).toEqual(['skill:pilot', 'skill:fighter', 'skill:trader', 'skill:engineer', 'traits', BOOK_RESPEC_ROW, 'back'])
-    expect(rows.map((r) => r.label)).toEqual([...SKILL_IDS.map((k) => SKILL_NAMES[k]), 'Traits', 'Respec (buggy)', 'Back'])
+    expect(rows.map((r) => r.label)).toEqual([...SKILL_IDS.map((k) => SKILL_NAMES[k]), 'Traits', 'Respec (buggy, works for free, will be fixed eventually)', 'Back'])
     expect(rows[0]).toMatchObject({ note: '5 of 5', enabled: false }) // (at the top)
     expect(rows[1]).toMatchObject({ note: '1 of 5 · hold to add a point', enabled: true })
     expect(rows[4]).toMatchObject({ note: 'Speed demon, Faint-hearted', enabled: false })
@@ -120,10 +120,12 @@ describe('the Logbook\'s Crew tab', () => {
     expect(bookInfoStatus('personnel', { ...b, touch: true, skills: S(5, 2, 2, 2) })).toEqual(skillDescription('fighter', true))
     expect(bookInfoStatus('personnel', { ...b, skillFocus: undefined })).toEqual(['Skill points to spend: 5'])
   })
-  it('Q667: the Respec row (labelled buggy, "to be fixed eventually") is choosable whenever a point is spent, greyed with none spent', () => {
+  it('Q667: the Respec row (labelled buggy, "will be fixed eventually") is choosable whenever a point is spent, greyed with none spent', () => {
     const respec = (s: SkillSet) => bookInfoRows('personnel', info({ skills: s, skillsOpen: true })).find((r) => r.id === BOOK_RESPEC_ROW)!
-    expect(respec(S(5, 2, 2, 2))).toMatchObject({ enabled: true, note: 'All points back · to be fixed eventually' }) // (all spent: still free to respec)
+    expect(respec(S(5, 2, 2, 2))).toMatchObject({ enabled: true, note: 'All points back' }) // (all spent: still free to respec)
     expect(respec(S(2, 1, 1, 1)).enabled).toBe(true)
-    expect(respec(BASE_SKILLS)).toMatchObject({ enabled: false, note: 'No points spent · to be fixed eventually' })
+    expect(respec(BASE_SKILLS)).toMatchObject({ enabled: false, note: 'No points spent' })
+    const touch = bookInfoRows('personnel', info({ skills: S(2, 1, 1, 1), skillsOpen: true, touch: true })).find((r) => r.id === BOOK_RESPEC_ROW)!
+    expect(touch).toMatchObject({ label: 'Respec (buggy)', note: 'Works for free, will be fixed eventually · All points back', enabled: true }) // (a phone: the short label, the rest in the note)
   })
 })

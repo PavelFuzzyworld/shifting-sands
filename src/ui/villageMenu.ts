@@ -104,30 +104,24 @@ function streak(x: number, y: number, len: number, w: number, ang: number, c: Co
   drawRect(vec2(x, y), vec2(len + w, w * 2.2), rim, ang, false, true)
   drawRect(vec2(x, y), vec2(len, w), core, ang, false, true)
 }
-/** Q667 (Pavel 2026-11-24: the respec button is "buggy", "maybe add an electric spark/shower to it"): sparks spit from two loose spots on the row's top edge and fall, with a flickering arc
- *  between the spots now and then; livelier while the row is focused. Screen space, driven by the real clock (it runs while the game is paused). */
+/** One falling spark, `p` (0..1) through its `life` s, from `o`: an upward fan that gravity pulls down. */
+function spark(o: { x: number; y: number }, seed: number, p: number, life: number, s: number, c: Color): void {
+  const a = -Math.PI * (0.12 + 0.76 * hash01(seed)), sp = (70 + 110 * hash01(seed + 1)) * s // (screen y grows downward)
+  const vx = Math.cos(a) * sp, vy = Math.sin(a) * sp, g = 420 * s, tt = p * life
+  const x = o.x + vx * tt, y = o.y + vy * tt + 0.5 * g * tt * tt, vyNow = vy + g * tt
+  streak(x, y, Math.max(3 * s, 0.07 * Math.hypot(vx, vyNow)), 2 * s, Math.atan2(vyNow, vx), c, 1 - p * p)
+}
+/** Q667 (Pavel 2026-11-24: the respec button is "buggy", "maybe add an electric spark/shower to it"): ONE loose spot on the row's edge spits a shower of yellow and blue sparks and flashes now and then;
+ *  it jumps to a new random place every `hop` s (a spark in flight keeps the place it left from). Pavel 2026-11-24: no arc, one spark source (yellow and blue combined) moving at random. Livelier while
+ *  focused. Screen space, on the real clock (it runs while paused). */
 function drawSparks(r: Rect, s: number, focus: boolean): void {
-  const t = timeReal, n = focus ? 22 : 10, life = 0.6
-  const spots = [{ x: r.x + r.w * 0.58, y: r.y + 1 * s }, { x: r.x + r.w * 0.7, y: r.y + 1 * s }]
+  const t = timeReal, n = focus ? 20 : 10, life = 0.6, hop = 1.3
+  const spotAt = (epoch: number): { x: number; y: number } => ({ x: r.x + r.w * (0.08 + 0.84 * hash01(epoch * 29 + 0.25)), y: hash01(epoch * 29 + 0.75) < 0.6 ? r.y + 1 * s : r.y + r.h - 1 * s }) // (the top edge more often than the bottom)
   for (let i = 0; i < n; i++) {
-    const k = i % spots.length, o = spots[k]!, ph = t / life + i / n, cyc = Math.floor(ph), p = ph - cyc, seed = cyc * 31 + i * 7 + k * 101
-    if (hash01(seed + 5) < 0.2) continue // (a spark that never lit this time round: the shower stutters)
-    const a = -Math.PI * (0.12 + 0.76 * hash01(seed)), sp = (70 + 110 * hash01(seed + 1)) * s // (an upward fan; screen y grows downward)
-    const vx = Math.cos(a) * sp, vy = Math.sin(a) * sp, g = 420 * s, tt = p * life
-    const x = o.x + vx * tt, y = o.y + vy * tt + 0.5 * g * tt * tt, vyNow = vy + g * tt
-    streak(x, y, Math.max(3 * s, 0.07 * Math.hypot(vx, vyNow)), 2 * s, Math.atan2(vyNow, vx), hash01(seed + 2) < 0.6 ? SPARK_HOT : SPARK_BLUE, 1 - p * p)
+    const ph = t / life + i / n, cyc = Math.floor(ph), seed = cyc * 31 + i * 7, born = (cyc - i / n) * life // (when this spark left the spot)
+    if (hash01(seed + 5) >= 0.2) spark(spotAt(Math.floor(born / hop)), seed, ph - cyc, life, s, hash01(seed + 2) < 0.6 ? SPARK_HOT : SPARK_BLUE) // (a spark that never lit this time round: the shower stutters)
   }
-  const flick = Math.floor(t * 18)
-  if (hash01(flick) < (focus ? 0.5 : 0.2)) { // the arc: a jagged line between the two spots, and a flash at each end
-    const a = spots[0]!, b = spots[1]!, segs = 6
-    let px = a.x, py = a.y
-    for (let j = 1; j <= segs; j++) {
-      const nx = a.x + (b.x - a.x) * (j / segs), ny = a.y + (j === segs ? 0 : (hash01(flick * 13 + j) - 0.5) * 14 * s)
-      streak((px + nx) / 2, (py + ny) / 2, Math.hypot(nx - px, ny - py), 2 * s, Math.atan2(ny - py, nx - px), SPARK_BLUE, 0.95)
-      px = nx; py = ny
-    }
-    for (const q of spots) drawCircle(vec2(q.x, q.y), 9 * s, SPARK_HOT, 0, undefined, false, true)
-  }
+  if (hash01(Math.floor(t * 18)) < (focus ? 0.35 : 0.15)) { const q = spotAt(Math.floor(t / hop)); drawCircle(vec2(q.x, q.y), 9 * s, hash01(Math.floor(t * 18) + 0.5) < 0.5 ? SPARK_HOT : SPARK_BLUE, 0, undefined, false, true) } // (the loose spot flashes)
 }
 
 export function drawHubMenu(v: HubMenuView): void {

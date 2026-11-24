@@ -247,3 +247,23 @@ describe('Q633 / Q634: the Log and the Almanac list are one scrolled list with C
     expect(src).toMatch(/listIndex\(w, o\.press\)/); expect(src).toMatch(/listIndex\(w, o\.over\)/) // (runMenu maps the pointer's slots on screen to list rows)
   })
 })
+
+describe('Supplies in the book (Q662)', () => {
+  it('Inventory lists one display-only row per lot, after the lumber, and the status counts them in the hold', () => {
+    const b = info({ timber: 1, goods: [{ n: 5, village: 'Saltwick' }, { n: 3, village: 'Dunmere' }], holdCap: 12 })
+    const rows = bookInfoRows('inventory', b)
+    expect(rows.map((r) => r.id)).toEqual(['timber', 'goods:0', 'goods:1', 'close'])
+    expect(rows[1]).toMatchObject({ label: 'Supplies x5', enabled: false }); expect(rows[1]!.note).toContain('Saltwick'); expect(rows[2]!.note).toContain('Dunmere')
+    expect(bookInfoStatus('inventory', b)[0]).toContain('Hold: 10 of 12') // (1 lumber = 2 units + 8 supplies)
+    expect(bookInfoRows('inventory', info()).some((r) => r.id.startsWith('goods'))).toBe(false)
+  })
+  it('an overfull hold because of supplies says so', () => {
+    expect(bookInfoStatus('inventory', info({ timber: 0, goods: [{ n: 9, village: 'A' }], holdCap: 8 }))[0]).toContain('over capacity')
+  })
+  it('the Purse shows the supplies bought (a payment) and sold (shared like a job)', () => {
+    const rows = bookInfoRows('purse', info({ coins: 50, ledger: [{ kind: 'goods', gross: 80, kept: -80, village: 'Saltwick' }, { kind: 'trade', gross: 92, kept: 90, village: 'Dunmere' }] }))
+    const lines = rows.filter((r) => r.id.startsWith('ledger'))
+    expect(lines[0]!.label).toContain('sold'); expect(lines[0]!.note).toContain('90'); expect(lines[0]!.note).toContain('92')
+    expect(lines[1]!.label).toContain('bought'); expect(lines[1]!.note).toContain('-80')
+  })
+})

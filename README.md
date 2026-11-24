@@ -18,6 +18,7 @@ Version **0.7.0** (2026-11-23).
 - ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, lighthouses, and a day that turns into night every 8 minutes.
 - 🧍 **Bring people home.** Stranded travellers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
 - 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go.
+- 📦 **Ferry supplies.** Buy supplies at the Inn's Store in one village and sell them in another that trades, for a profit that grows with the distance and your crew's Trader skill.
 - 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a fight in real time: both ships keep sailing and shooting, and you press Square to pause and aim at its sails, crew, guns or hull (the cannons only reach where they point: you see the zones on the sand).
 - 🗺️ **Explore.** Dig up finds half-buried in the sand, ride out dust storms, and mark the map with a waypoint.
 - 📖 **Fill the Almanac.** Everything you meet, from big cats to the ghost ship, gets an entry with a picture in your Logbook.

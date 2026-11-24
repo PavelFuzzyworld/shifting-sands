@@ -87,3 +87,11 @@ describe('tossing timber (the ship\'s book, Inventory)', () => {
     expect(logs).toHaveLength(1)
   })
 })
+
+describe('goods make a ship switch refuse (Q662)', () => {
+  it('only goods overfilling the smaller hull refuse the switch', async () => {
+    const { switchBlock } = await import('../src/sim/shipSwitch.ts')
+    expect(switchBlock('shipSmall', 'sailboat', { travellers: 0, timber: 0, goods: 10 })).toMatchObject({ why: expect.any(String) })
+    expect(switchBlock('shipSmall', 'sailboat', { travellers: 0, timber: 0, goods: 8 })).toBeUndefined()
+  })
+})

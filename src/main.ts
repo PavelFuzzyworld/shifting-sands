@@ -16,7 +16,7 @@ import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint 
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
-import { adjustAt, hireRowIndex, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
+import { adjustAt, heldValueInset, hireRowIndex, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, switchRide, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
@@ -214,14 +214,16 @@ import { sleepText } from './content/sleep.ts'
 import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, type Choice } from './sim/encounter.ts'
 import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
-import { clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
+import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { castOf } from './sim/cast.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
-import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, spend, type IncomeKind, type Purse } from './sim/purse.ts'
+import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, sellTrade, spend, type IncomeKind, type Purse } from './sim/purse.ts'
 import { COIN, moneyText } from './content/money.ts'
+import { addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, emptyCargo, goodsCount, saleQuote, stepBuyQty, type Cargo } from './sim/goods.ts'
+import { tradeText } from './content/trade.ts'
 import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
 import { markMoving, stepFolk, syncFolk } from './sim/folk.ts'
 import { oweOwnWay, payOwed, scatterHome } from './sim/ownReward.ts'
@@ -444,6 +446,12 @@ let blackout: { t: number; done: boolean; sleep?: boolean; /** Q395: a loss: the
 let scatter: ScatterState = emptyScatter()
 /** Q405 (src/sim/purse.ts): the player's coins, hired hands and ledger; saved with the world in free sailing (never in a scene or Utopia). */
 let purse: Purse = emptyPurse()
+/** Q662: the Supplies aboard (src/sim/goods.ts), saved per world seed under its own key; a sunk or yielded ship loses them like lumber. */
+let cargo: Cargo = emptyCargo()
+/** Q669: the quantity the Store's Buy row will buy (not saved): the most there is, until Left / Right lower it; reset to the new most whenever that changes (coins, room) and after a buy. `max` = the most it was set for. */
+let buyQty = { n: 0, max: 0 }
+const buyMaxNow = (): number => buyQuote(purse.coins, roomFor('goods', holdNow(), playerVessel, cargoExtra())).n
+function buyQtyNow(): number { const m = buyMaxNow(); if (m !== buyQty.max) buyQty = { n: m, max: m }; return Math.min(buyQty.n, m) }
 /** Q657 (src/sim/skills.ts): the player's own skills (the point-buy; the Logbook's Crew tab); saved per world under its own key, never in a scene or Utopia. No gameplay effect yet (S1). */
 let playerSkills: SkillSet = BASE_SKILLS
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
@@ -803,6 +811,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   scatter = persistent && world ? loadScatter(world.seed, strandedList.length, world.villages.length, TUNING.world.size / 2) : emptyScatter() // (Q395)
   purse = persistent && world && !UTOPIA ? loadPurse(world.seed, world.villages.length) : emptyPurse() // (Q405)
   { const ok = validHires(world?.seed ?? 0, rosterPeople, purse.hires); if (ok.length !== purse.hires.length) { purse = { ...purse, hires: ok }; savePurseNow() } } // (Q657 S3: a saved hire who is no longer a villager of theirs goes home silently)
+  cargo = persistent && world && !UTOPIA ? loadCargo(world.seed) : emptyCargo() // (Q662)
   refreshAgentPeople() // (Q657 S3: the hired hands are not in their village)
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
@@ -1035,6 +1044,7 @@ function homecomingVillage(): number {
   return best
 }
 const savePurseNow = (): void => { if (persistent && world && !UTOPIA) savePurse(world.seed, purse) }
+const saveCargoNow = (): void => { if (persistent && world && !UTOPIA) saveCargo(world.seed, cargo) } // (Q662)
 const saveSkillsNow = (): void => { if (persistent && world && !UTOPIA) saveSkills(world.seed, playerSkills) } // (Q657)
 /** Q405: coins come in (a job's pay): the hired hands take their cuts, the purse and its ledger are saved at once. Returns the text for the toast ('+25 coins'). */
 function earnCoins(kind: IncomeKind, gross: number, v = -1, fx = incomeFxNow()): { text: string; kept: number } {
@@ -1150,6 +1160,40 @@ function pickUpHere(vi: number): void {
 const hireNameOf = (h: Hire): string => { const p = rosterPeople[h.vi]?.find((x) => x.key === hireKey(h)); return p && world ? personName(world.seed, p.key, p.model).name : 'A hand' }
 /** Q657 S3 (Q406): the villagers of the docked village the Inn offers now (src/sim/hiring.ts). */
 const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires, undefined, castOf(world)) : [])
+/** Q662: the straight-line distance (m) between the centres of villages `a` and `b`. */
+const villageDist = (a: number, b: number): number => { const va = world?.villages[a]?.village, vb = world?.villages[b]?.village; return va && vb ? Math.hypot(va.cx - vb.cx, va.cz - vb.cz) : NaN }
+/** Q662: this village trades (its lost home AND a built dock; the ship lies at a real dock then). */
+const tradesHere = (): boolean => !!world && canTradeAt(tradesAt(strandedList, world.seed, dock.vi, { home: homeList }), world.villages[dock.vi]?.village.docks.length ?? 0)
+const saleHere = (): ReturnType<typeof saleQuote> => saleQuote(cargo, dock.vi, (from) => villageDist(from, dock.vi), crewNow().trader)
+/** Q662: the Store's numbers for the village list (the Inn's Store row and screen): undefined in the shout form and the dinghy (the caller leaves it out). */
+function tradeInfoNow(w: NonNullable<typeof world>['villages'][number], p: ReturnType<typeof villageProgress>, trading: boolean): VillageInfo['trade'] {
+  if (dock.slot < 0 || sim.dinghy) return undefined
+  const sale = saleHere(), back = backQuote(cargo, dock.vi), open = canTradeAt(trading, w.village.docks.length)
+  return { open, missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, buy: buyQuote(purse.coins, roomFor('goods', holdNow(), playerVessel, cargoExtra()), undefined, buyQtyNow()), buyMax: buyMaxNow(), sale: { n: sale.lines.reduce((a, l) => a + l.n, 0), gross: sale.capital + sale.profit, profit: sale.profit, pct: sale.capital > 0 ? Math.round(sale.profit / sale.capital * 100) : 0 }, back, aboard: goodsCount(cargo), used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'store' }
+}
+/** Q662: Buy supplies, held to the end: fills the free hold with Supplies at the price each (as many as fit and the purse pays). The purse is saved BEFORE the cargo: a crash between loses the goods, it can never give them twice. */
+function buySupplies(): void {
+  if (!world || dock.slot < 0 || sim.dinghy || !tradesHere()) { uiPlay('back'); return }
+  const q = buyQuote(purse.coins, roomFor('goods', holdNow(), playerVessel, cargoExtra()), undefined, buyQtyNow())
+  if (q.n <= 0) { uiPlay('back'); return } // (the row is greyed with its reason; a stray call does nothing)
+  purse = spend(purse, 'goods', q.cost, dock.vi).purse; savePurseNow()
+  cargo = addLot(cargo, 'supplies', dock.vi, q.n, q.cost); saveCargoNow()
+  buyQty = { n: 0, max: -1 } // (reset to the new most at the next look)
+  notify(tradeText('bought', { n: q.n }), 2.5)
+  uiPlay('select'); rumblePulse(0.2, 0.3, 90)
+}
+/** Q662: Sell supplies / Sell back, held to the end. `back`: what was bought HERE, returned at what was paid (no profit, no cuts); else everything bought elsewhere, the price back plus the profit, the crew's cuts taking from the PROFIT only. The cargo is saved BEFORE the purse: a crash between loses the pay, it can never pay twice. */
+function sellSupplies(back: boolean): void {
+  if (!world || dock.slot < 0 || sim.dinghy || !tradesHere()) { uiPlay('back'); return }
+  const sale = saleHere(), bq = backQuote(cargo, dock.vi), capital = back ? bq.capital : sale.capital, profit = back ? 0 : sale.profit
+  if (back ? bq.n <= 0 : sale.lines.length === 0) { uiPlay('back'); return }
+  cargo = back ? afterBack(cargo, dock.vi) : afterSale(cargo, dock.vi); saveCargoNow()
+  const r = sellTrade(purse, capital, profit, dock.vi, back ? [] : incomeFxNow().cuts.map((cut) => ({ cut })))
+  purse = r.purse; savePurseNow()
+  const kept = capital + r.kept
+  notify(r.payouts.some((x) => x.amount > 0) ? moneyText('earnedShared', { kept, gross: r.gross }) : moneyText('earned', { kept }), 2.5)
+  uiPlay('select'); rumblePulse(0.2, 0.3, 90)
+}
 /** Q657 S3: the Inn's hire screen, row `k` held to the end: that villager joins at the lowest free Mate spot for the cut they were shown (haggled by the crew's best Trader), leaves the village's agents (keys stay, the others carry on) and is saved at once. */
 function hireHere(k: number): void {
   const c = hireOffersNow()[k]
@@ -1275,7 +1319,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { hire: { offers: hireOffersNow().map((c) => ({ name: c.name, traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
 }
 /** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
 function switchShip(to: TierVessel): void {
@@ -1288,6 +1332,7 @@ function switchShip(to: TierVessel): void {
 }
 /** Q380: left / right (or a tap on a row's arrows) on a value row of the village menu: the logo's Emblem / Colour step back or on. */
 function adjustDockRow(id: VillageRowId, dir: -1 | 1): void {
+  if (id === 'buyGoods') { const m = buyMaxNow(); buyQty = { n: stepBuyQty(buyQtyNow(), m, dir), max: m }; uiPlay('move'); return } // (Q669: the Store's quantity)
   if (id === 'logoIcon' || id === 'logoColour') { playerLogo = cycleLogo(playerLogo, id === 'logoIcon' ? 'icon' : 'colour', dir, villageLogoList); playerLogoView?.set(playerLogo); if (persistent && world) savePlayerLogo(world.seed, playerLogo); uiPlay('move') }
 }
 /** Q583 / Q584 / Q591: one tick of a menu on the shared core (the village list, the train menu; since slice 7 also the Logbook and the main menu) with the player's input: the D-pad / arrow keys / the wheel step the focus, Cross / Enter / Space chooses (held on a hold row,
@@ -1309,7 +1354,7 @@ function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Re
   if (!touchOn) cursorWant = o.over >= 0 && rows[listIndex(w, o.over)]?.enabled ? 'pointer' : sm && rects.marks && (sm.up && inRect(rects.marks.up, mousePosScreen.x, mousePosScreen.y) || sm.down && inRect(rects.marks.down, mousePosScreen.x, mousePosScreen.y)) ? 'pointer' : ''
   if (o.press !== undefined) { // (Q380 / Q591: a press on a value row's arrow steps it that way at once; elsewhere on the row it steps forward, like Cross)
     const k = listIndex(w, o.press), row = rows[k], slot = rects.rows[o.press], px = touchOn ? held?.x : mousePosScreen.x
-    const dir = row?.value && row.enabled && slot && px !== undefined ? adjustAt(slot, px, touchOn ? 0.6 : 0.25) : 0
+    const dir = row?.value && row.enabled && slot && px !== undefined ? adjustAt(slot, px, touchOn ? 0.6 : 0.25, (row as { choose?: string }).choose === 'hold' ? heldValueInset(slot, touchDom?.layout().scale ?? 1, touchOn) : 0) : 0
     if (dir !== 0 && row) { const moved = list.focus !== k; list.first = first; list.focus = k; list.focusId = row.id; list.hold = 0; list.latch = true; return { kind: 'adjust', row, dir, moved } } // (latched: the press held on the arrow does not step it again)
   }
   const move = ((!touchOn ? wheelStep() : 0) || m.move) as -1 | 0 | 1
@@ -1452,7 +1497,7 @@ function updateQueueCamera(): void {
 }
 /** Q471 / Q472: a visit begins (the docking ended, or the ship hove to for a shout): the village list starts on its top screen; the welcome (docking only), the reward for timber just handed over and the one-off events (travellers brought home; Q546: timber is handed over only from the Mayor's screen) run first, each as a conversation or a scene. */
 function openVisit(vi: number, welcome: boolean, events = true): void {
-  visitScreen = 'top'; pendingTalks = []; resetVisitList()
+  visitScreen = 'top'; pendingTalks = []; resetVisitList(); buyQty = { n: 0, max: -1 } // (Q669: the Store's quantity starts at the max at every arrival)
   if (welcome) openWelcome(vi)
   if (events && dock.slot >= 0) { learnOfTravellers(vi, aboardFor(strandedList, rescued, vi).length > 0 || stepOffAt(strandedList, rescued, rescued.map((id) => rescuedAt.get(id) ?? -1), vi).length > 0); stepOffHere(vi, true); homeAtDock(vi, true, true) } // (Q550: the step-off message, then Q549: its message goes FIRST, before the welcome)
   const w = world?.villages[vi]
@@ -1526,6 +1571,10 @@ function onDockEvent(e: DockEvent): void {
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505); Q591: the sail logo screen (Q366)
       else if (e.row === 'hireCrew') visitScreen = 'hire' // Q657 S3: the Inn's hire screen
+      else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Inn's Store
+      else if (e.row === 'buyGoods') buySupplies()
+      else if (e.row === 'sellGoods') sellSupplies(false)
+      else if (e.row === 'sellBack') sellSupplies(true)
       else if (hireRowIndex(e.row) >= 0) hireHere(hireRowIndex(e.row))
       else if (e.row === 'back') visitScreen = parentScreen(visitScreen) ?? 'top' // (Q583: the list's last row Back on a sub-screen, the only way up since Q591; Q584: from Ships back to the Harbour master)
       else if (e.row === 'logoIcon' || e.row === 'logoColour') adjustDockRow(e.row, 1) // (a value row picked as a row: one step forward, as Cross does; `__spike.dockRow`)
@@ -2181,6 +2230,7 @@ function resolveBattle(choice?: Choice): void {
   if (st.wake) { startLoss(); return } // (the world changes under the black; the fight stays saved until wakeUp, so a reload during the scene meets the loss again)
   if (st.yielded) { // Pavel 2026-11-20: a yield costs the lumber and a share of the coins (TUNING.money.yieldShare), the ship sails on as the fight left it (the hull just kept), crew, hires and travellers stay aboard
     dockProg.timber = timberAfterLoss(); saveDockProgressNow()
+    cargo = emptyCargo(); saveCargoNow() // (Q662: a yield costs the Supplies too, like the lumber)
     const lost = loseCoins(purse, yieldCoins(purse.coins, shipOf(F.f, 'you:0')?.skills.fighter ?? 1)); purse = lost.purse; savePurseNow()
     if (persistent && world) clearFight(world.seed)
     endBattle(); saveRunNow()
@@ -2301,6 +2351,7 @@ function wakeUp(): void {
   if (blackout) blackout.done = true
   dockProg.timber = timberAfterLoss()
   saveDockProgressNow()
+  cargo = emptyCargo(); saveCargoNow() // (Q662: the Supplies go down with the ship)
   sendHiresHome(purse.hires) // (no permadeath: the hired hands go home)
   playerVessel = LOSS_VESSEL; applyVessel(); saveVesselNow()
   playerHull = hullMax(playerVessel)
@@ -2670,7 +2721,7 @@ function almanacBack(): void {
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveller', village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, castOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '' } }), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, castOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '' } }), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -3494,7 +3545,7 @@ function cargoExtraOn(to: TierVessel): number {
 /** The price of a hull point at a dock with the crew's Engineer. */
 const repairPointNow = (): number => repairPointPrice(TUNING.money.repairPoint, crewNow())
 /** Q474: what the one shared hold holds now (src/sim/hold.ts): the travellers aboard and the loads of timber. */
-const holdNow = (): HoldContents => ({ travellers: rescued.length, timber: dockProg.timber })
+const holdNow = (): HoldContents => ({ travellers: rescued.length, timber: dockProg.timber, goods: goodsCount(cargo) }) // (Q662: the Supplies take hold slots too: every pick-up, the ship switch and the book's count go through here)
 /** Q474: the most loads of timber the hold takes now (aboard + room), for `loadTimber` and the log helpers. */
 const timberCapNow = (): number => timberCapFor(holdNow(), playerVessel, cargoExtra())
 /** How far the keel sits below the ground (m): the vessel's own (the dinghy's and the sailboat's hull entries, else the ship's). */
@@ -4009,6 +4060,9 @@ async function gameInit(): Promise<void> {
     /** Q473, for screenshots: a lumber log at (x, z), and the hold set to `n` loads. */
     putLog: (x: number, z: number) => { dropLog(logs, x, z); refreshLogView() },
     setTimber: (n: number) => { dockProg.timber = n },
+    /** Q662, for screenshots and tests: the Supplies aboard as lots (units n bought at village `from` for `paid` coins), and what is aboard now. */
+    setCargo: (lots: { from: number; n: number; paid: number }[]) => { cargo = lots.reduce((c, l) => addLot(c, 'supplies', l.from, l.n, l.paid), emptyCargo()); saveCargoNow() },
+    cargo: () => ({ lots: cargo.lots.map((l) => ({ ...l })), n: goodsCount(cargo), hold: holdNow(), room: roomFor('goods', holdNow(), playerVessel, cargoExtra()) }),
     props: () => ({ felled: felled.size, felledKeys: [...felled.keys()], tiles: propStream?.tiles.size ?? 0, sets: propSets.size, colliders: propStream?.hash.all.length ?? 0 }),
     fps: () => averageFPS,
     shipPos: () => ship.pos3D,

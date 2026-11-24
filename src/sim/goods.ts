@@ -27,11 +27,13 @@ export function tradeRate(dist: number, trader = 1): number {
 }
 
 export interface BuyQuote { n: number; cost: number; why?: 'noRoom' | 'noCoins' }
-/** What `coins` buy with `room` hold units free (one unit each) at `price`: as many as fit and can be paid; `why` when none (the room first). */
-export function buyQuote(coins: number, room: number, price = TUNING.trade.price): BuyQuote {
-  const p = Math.max(1, Math.floor(price)), r = Math.max(0, Math.floor(room)), n = Math.min(r, Math.floor(Math.max(0, coins) / p))
+/** What `coins` buy with `room` hold units free (one unit each) at `price`: as many as fit and can be paid, or the `want`ed number when less (Q669, Pavel 2026-11-24: Buy takes a quantity, starting at the max; never under 1); `why` when none (the room first). */
+export function buyQuote(coins: number, room: number, price = TUNING.trade.price, want = Infinity): BuyQuote {
+  const p = Math.max(1, Math.floor(price)), r = Math.max(0, Math.floor(room)), max = Math.min(r, Math.floor(Math.max(0, coins) / p)), n = max > 0 ? Math.max(1, Math.min(max, Number.isFinite(want) ? Math.floor(want) : max)) : 0
   return n > 0 ? { n, cost: n * p } : { n: 0, cost: 0, why: r <= 0 ? 'noRoom' : 'noCoins' }
 }
+/** Q669: the quantity row stepped by `dir` (-1 / 1) inside 1..`max`, wrapping round like the sail logo's value rows (0 when nothing can be bought). */
+export const stepBuyQty = (n: number, max: number, dir: -1 | 1): number => (max <= 0 ? 0 : ((Math.min(Math.max(1, Math.floor(n)), max) - 1 + dir + max) % max) + 1)
 
 /** Adds `n` units bought at village `from` for `paid` coins; a lot of the same good and village is merged. */
 export function addLot(c: Cargo, good: GoodId, from: number, n: number, paid: number): Cargo {

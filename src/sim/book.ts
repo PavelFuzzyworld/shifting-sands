@@ -9,6 +9,7 @@ import { moneyText } from '../content/money.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
 import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
+import { tradeText } from '../content/trade.ts'
 import { holdSize, holdUsed, seatsOf } from './hold.ts'
 import { stepTab } from './menuList.ts'
 import { TUNING } from './tuning.ts'
@@ -29,6 +30,8 @@ export const isInfoTab = (tab: BookTab): boolean => tab === 'inventory' || tab =
 export interface BookInfo {
   vessel: Vessel
   timber: number
+  /** Q662: the Supplies aboard, one entry per lot (units and the village they were bought at); each takes one hold slot per unit. */
+  goods?: readonly { n: number; village: string }[]
   /** Q474 / Q608: the hold's size in units (src/sim/hold.ts): the Inventory tab's status line reads 'Seats: s of seats · Hold: used of cap'. */
   holdCap: number
   /** The rescued travellers aboard, in the order they came (`id` = their stranded-site id, Q636: what a working spot holds). */
@@ -116,6 +119,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
       // Q474: timber can be tossed (a choosable row while there is any; Q591 slice 7, Pavel's answer 2: HELD, like every costly in-world choice, `holdRows`).
       // Q635 (Pavel 2026-11-22: "remove 'coins' and 'travellers' entries, no reason to have these"): the status line counts the seats and the hold, the Crew tab names the travellers, the Purse the coins.
       info('timber', bookText('timber', { n: b.timber }), b.timber > 0 ? bookText('eachToss', { size: holdSize('timber') }) : bookText('each', { size: holdSize('timber') }), b.timber > 0),
+      ...(b.goods ?? []).filter((g) => g.n > 0).map((g, i) => info(`goods:${i}`, tradeText('inventory', { n: g.n }), tradeText('inventoryFrom', { village: g.village }))), // (Q662: one row per lot, display-only: sold at another village, or back where it was bought)
       closeRow(),
     ]
   }
@@ -126,7 +130,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
       const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
       return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; const c = b.crew && b.crew[k] > b.skills![k] ? b.crew[k] : 0; return info(`skill:${k}`, SKILL_NAMES[k], skillsText(c ? (add ? 'levelAddCrew' : 'levelCrew') : (add ? 'levelAdd' : 'level'), { v: b.skills![k], max: TUNING.skills.max, c }), add) }),
         info('traits', skillsText('traits'), tr || skillsText('traitsNone')),
-        info(BOOK_RESPEC_ROW, skillsText('respec'), skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone'), pointsSpent(b.skills) > 0), { id: 'back', label: skillsText('back'), enabled: true }]
+        info(BOOK_RESPEC_ROW, skillsText(b.touch ? 'respecTouch' : 'respec'), b.touch ? skillsText('respecTouchNote', { note: skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone') }) : skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone'), pointsSpent(b.skills) > 0) /* (a phone: the short label, Pavel 2026-11-24) */, { id: 'back', label: skillsText('back'), enabled: true }]
     }
     const hireAt = (k: number): NonNullable<BookInfo['hired']>[number] | undefined => b.hired?.find((h) => h.spot === k)
     if (b.crewPick !== undefined && hireAt(b.crewPick)) { // Q657 S3: a hired spot chosen: 'Let them go' (HELD: they go home) and Back
@@ -167,14 +171,14 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
 /** Q666: a skill's description lines (`short`: the one touch line) with the numbers from TUNING, all per level above 1. */
 export function skillDescription(k: SkillId, short = false): string[] {
   const e = TUNING.skills.effect, b = TUNING.battle.skill, pc = (x: number): string => String(Math.round(x * 1000) / 10)
-  const v: Record<string, string> = { pilot: pc(b.pilot), hit: String(e.fighterHit), hail: String(e.fighterHail), reload: pc(b.fighter), handOver: pc(e.handOver), trader: pc(e.trader), haggle: String(TUNING.skills.haggle), floor: String(TUNING.skills.cutFloor), repair: pc(e.engineerRepair), cargo: String(e.engineerCargo), cargoAt: String(e.engineerCargoAt), cool: pc(b.engineer) }
+  const v: Record<string, string> = { pilot: pc(b.pilot), hit: String(e.fighterHit), hail: String(e.fighterHail), reload: pc(b.fighter), handOver: pc(e.handOver), trader: pc(e.trader), trade: pc(TUNING.trade.perTrader), haggle: String(TUNING.skills.haggle), floor: String(TUNING.skills.cutFloor), repair: pc(e.engineerRepair), cargo: String(e.engineerCargo), cargoAt: String(e.engineerCargoAt), cool: pc(b.engineer) }
   const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (m, id: string) => v[id] ?? m)
   return short ? [fill(SKILL_DESC[k].short)] : SKILL_DESC[k].long.map(fill)
 }
 
 /** The status lines over an information tab's rows (touch shows the first). */
 export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo): string[] {
-  if (tab === 'inventory') { const c = { travellers: b.travellers.length, timber: b.timber }, used = holdUsed(c, b.vessel), seats = seatsOf(b.vessel); return [bookText(used > b.holdCap ? 'inventoryOver' : 'inventoryStatus', { s: Math.min(seats, c.travellers), seats, n: used, cap: b.holdCap })] } // (an overfull hold, e.g. a sand-ship save moved to the sailboat: nothing new fits until something goes)
+  if (tab === 'inventory') { const c = { travellers: b.travellers.length, timber: b.timber, goods: (b.goods ?? []).reduce((a, g) => a + g.n, 0) }, used = holdUsed(c, b.vessel), seats = seatsOf(b.vessel); return [bookText(used > b.holdCap ? 'inventoryOver' : 'inventoryStatus', { s: Math.min(seats, c.travellers), seats, n: used, cap: b.holdCap })] } // (an overfull hold, e.g. a sand-ship save moved to the sailboat: nothing new fits until something goes)
   if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
   if (tab === 'personnel' && b.skills && b.skillsOpen) { // (Q657; Q666: a focused skill is described under the points line; touch has one line: the points left and the short description)
     const n = pointsLeft(b.skills), head = n > 0 ? skillsText('statusLeft', { n }) : skillsText('statusDone')

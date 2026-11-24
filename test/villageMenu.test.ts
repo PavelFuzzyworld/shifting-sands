@@ -173,3 +173,13 @@ describe('Q627: the scroll markers column (Pavel 2026-11-23: small buttons right
     expect(scrollMarkRects(lay, 1, false, 1, false)).toBeUndefined(); expect(scrollMarkRects(lay, 2, false, 1, true)).toBeUndefined()
   })
 })
+
+describe('the held value row keeps its ring clear of the arrows (Q669)', () => {
+  it('the right arrow and its hit area never reach the ring, at the smallest and largest row heights, desktop and touch', async () => {
+    const { adjustArrows, heldValueInset } = await import('../src/sim/villageMenu.ts'), { ringOf } = await import('../src/sim/holdList.ts')
+    for (const [touch, k, grow] of [[true, 1, 0.6], [true, 1.5, 0.6], [false, 1, 0.25], [false, 0.75, 0.25]] as const) for (const h of [44 * k, 56 * k, 48 * k]) {
+      const slot = { x: 100, y: 50, w: 400, h }, gap = (touch ? 1 : 2) * k, ring = ringOf({ x: slot.x, y: slot.y + gap, w: slot.w, h: h - 2 * gap }, k, touch), ar = adjustArrows(slot, heldValueInset(slot, k, touch, grow))
+      expect(ar.r.x + ar.r.w + ar.r.w * grow, `${touch} ${k} ${h}`).toBeLessThanOrEqual(ring.x)
+    }
+  })
+})
