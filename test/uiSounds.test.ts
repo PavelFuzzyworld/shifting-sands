@@ -25,8 +25,8 @@ describe('menu sounds (Q296 phase 6)', () => {
     expect(frame({ adjust: 1 }, items.indexOf('quality'))).toBe('move')
     expect(frame({ select: true }, 0)).toBe('select') // Resume
     expect(frame({ back: true })).toBe('back')
-    expect(frame({ select: true }, items.indexOf('reset'))).toBe('select') // arms the confirm
-    expect(frame({ back: true, circle: true }, items.indexOf('reset'), true)).toBe('back')
+    expect(frame({ select: true }, items.indexOf('channel'))).toBe('select') // arms the confirm
+    expect(frame({ back: true, circle: true }, items.indexOf('channel'), true)).toBe('back')
     expect(frame({ pick: -1 })).toBe('back')
     expect(frame({ pick: items.indexOf('invert') })).toBe('toggle')
     expect(frame({})).toBeNull()

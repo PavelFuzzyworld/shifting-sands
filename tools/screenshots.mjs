@@ -654,7 +654,7 @@ if (names.includes('battle-crew')) { // Q657 S4: the targeting panel with the pi
   }
   console.log('battle-crew', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('book-skills')) { // Q657: 'Your skills' in the sailboat's Crew tab, desktop 1280x720 and touch 667x375: the Crew list (Captain row: '6 points to spend'), 'Your skills' (Enter), the Pilot row half held (Enter down 300 ms: the ring half full), after the hold (a point added), then the first-sail tips scene (the skills line): screenshots/book-skills-<size>-<list|open|holding|added|tips>.png only (not in the default list)
+if (names.includes('book-skills')) { // Q657: 'Your skills' in the sailboat's Crew tab, desktop 1280x720 and touch 667x375: the Crew list (Captain row: '6 points to spend'), 'Your skills' (Enter), the Pilot row half held (Enter down 300 ms: the ring half full), after the hold (a point added), then the respec row focused and held (Q667: the sparks, every point back), then the first-sail tips scene (the skills line): screenshots/book-skills-<size>-<list|open|holding|added|respec|respec-holding|respecced|tips>.png only (not in the default list)
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
@@ -674,6 +674,9 @@ if (names.includes('book-skills')) { // Q657: 'Your skills' in the sailboat's Cr
     await page.keyboard.press('Enter'); await snap('open')
     await page.keyboard.down('Enter'); await page.waitForTimeout(300); await snap('holding')
     await page.waitForTimeout(900); await page.keyboard.up('Enter'); await snap('added')
+    for (let i = 0; i < 8; i++) { const q = await rows(); if (q.rows[q.sel]?.startsWith('Respec')) break; await page.keyboard.press('ArrowDown'); await page.waitForTimeout(120) } // (Q667: down to the sparking respec row, then hold it: every point back)
+    await snap('respec')
+    await page.keyboard.down('Enter'); await page.waitForTimeout(300); await snap('respec-holding'); await page.waitForTimeout(900); await page.keyboard.up('Enter'); await snap('respecced') // (as the Pilot hold: the screenshot in the middle keeps the frames coming in the headless browser)
     await page.close()
     const tp = await browser.newPage({ viewport, deviceScaleFactor: 1 })
     tp.on('pageerror', (e) => errors.push(e.message))
@@ -973,7 +976,7 @@ if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): deskt
     await page.evaluate(() => window.__spike.setMenu(1)) // Music (Q333)
     await page.waitForTimeout(400)
     await page.screenshot({ path: shotPath(`screenshots/menu-pause-${label}-music.png`) })
-    await page.evaluate(() => { window.__spike.setTab(0); window.__spike.setMenu(window.__spike.menuLast(), true) }) // Reset everything, armed: red (Game tab)
+    await page.evaluate(() => { window.__spike.setTab(0); window.__spike.setMenu(window.__spike.menuIndexOf('channel'), true) }) // the Version row (the press-twice row since Q668), armed: red (file name kept: -reset)
     await page.waitForTimeout(500)
     await page.screenshot({ path: shotPath(`screenshots/menu-pause-${label}-reset.png`) })
     await page.close()

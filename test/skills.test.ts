@@ -1,7 +1,7 @@
 // Q657 / Q659 / Q406: the skills model, the traits and the player's point-buy (src/sim/skills.ts): pure rules, the save, the Logbook rows.
 import { describe, expect, it } from 'vitest'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, cutOf, decodeSkills, effectiveSkills, encodeSkills, haggledCut, personSkills, pointsLeft, pointsSpent, skillsKey, traitsOf, type SkillSet } from '../src/sim/skills.ts'
-import { BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, type BookInfo } from '../src/sim/book.ts'
+import { BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, type BookInfo } from '../src/sim/book.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { TRAIT_NAMES, SKILL_NAMES } from '../src/content/skills.ts'
 
@@ -95,17 +95,23 @@ describe('the Logbook\'s Crew tab', () => {
     expect(cap(S(5, 2, 2, 1)).note).toBe('Speed demon, Butterfingers')
     expect(bookInfoRows('personnel', info()).find((r) => r.id === 'crew:0')).toMatchObject({ note: 'you', enabled: false }) // (no skills given: as before)
   })
-  it('\'Your skills\': four skill rows (held to add a point while there is one and the skill is below the top), the traits, Back', () => {
+  it('\'Your skills\': four skill rows (held to add a point while there is one and the skill is below the top), the traits, Respec, Back', () => {
     const b = info({ skills: S(5, 1, 1, 1), skillsOpen: true }), rows = bookInfoRows('personnel', b)
-    expect(rows.map((r) => r.id)).toEqual(['skill:pilot', 'skill:fighter', 'skill:trader', 'skill:engineer', 'traits', 'back'])
-    expect(rows.map((r) => r.label)).toEqual([...SKILL_IDS.map((k) => SKILL_NAMES[k]), 'Traits', 'Back'])
+    expect(rows.map((r) => r.id)).toEqual(['skill:pilot', 'skill:fighter', 'skill:trader', 'skill:engineer', 'traits', BOOK_RESPEC_ROW, 'back'])
+    expect(rows.map((r) => r.label)).toEqual([...SKILL_IDS.map((k) => SKILL_NAMES[k]), 'Traits', 'Respec (buggy)', 'Back'])
     expect(rows[0]).toMatchObject({ note: '5 of 5', enabled: false }) // (at the top)
     expect(rows[1]).toMatchObject({ note: '1 of 5 · hold to add a point', enabled: true })
     expect(rows[4]).toMatchObject({ note: 'Speed demon, Faint-hearted', enabled: false })
-    expect(rows.every((r) => BOOK_SKILL_ROW.test(r.id) || ['traits', 'back'].includes(r.id))).toBe(true)
+    expect(rows.every((r) => BOOK_SKILL_ROW.test(r.id) || ['traits', BOOK_RESPEC_ROW, 'back'].includes(r.id))).toBe(true)
     expect(bookInfoStatus('personnel', b)).toEqual(['Skill points to spend: 2'])
     const done = info({ skills: S(5, 2, 2, 2), skillsOpen: true }); expect(bookInfoStatus('personnel', done)).toEqual(['Your skills'])
     expect(bookInfoRows('personnel', done).filter((r) => r.id.startsWith('skill:')).every((r) => !r.enabled)).toBe(true) // (no points left)
     expect(bookInfoRows('personnel', info({ skills: BASE_SKILLS, skillsOpen: true })).find((r) => r.id === 'traits')!.note).toBe('Greenhorn')
+  })
+  it('Q667: the Respec row (labelled buggy, "to be fixed eventually") is choosable whenever a point is spent, greyed with none spent', () => {
+    const respec = (s: SkillSet) => bookInfoRows('personnel', info({ skills: s, skillsOpen: true })).find((r) => r.id === BOOK_RESPEC_ROW)!
+    expect(respec(S(5, 2, 2, 2))).toMatchObject({ enabled: true, note: 'All points back · to be fixed eventually' }) // (all spent: still free to respec)
+    expect(respec(S(2, 1, 1, 1)).enabled).toBe(true)
+    expect(respec(BASE_SKILLS)).toMatchObject({ enabled: false, note: 'No points spent · to be fixed eventually' })
   })
 })

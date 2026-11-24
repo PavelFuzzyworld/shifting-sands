@@ -2,7 +2,7 @@
 // lines in a beige inset, the rows as wooden buttons (the selected one beige with the pointer arrow, disabled ones grey with their note at the right) and the
 // pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
 import type { Color, TileInfo } from 'littlejsengine'
-import { Color as ColorClass, drawCircle, drawTile, vec2 } from 'littlejsengine'
+import { Color as ColorClass, drawCircle, drawRect, drawTile, timeReal, vec2 } from 'littlejsengine'
 import { listKeyFooter, dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
@@ -47,6 +47,8 @@ export interface HubMenuView {
   avoid?: readonly Rect[]
   /** Q591 slice 7: the row (by id) chosen by HOLDING Cross in a press menu (the Logbook's lumber row): it carries the hold list's ring (`drawRowRing`; the Cross glyph when focused, touch: only while a finger holds it), filled to `progress` (0..1) while held. */
   held?: { id: string; progress: number }
+  /** Q667: the row (by id) that throws electric sparks (the 'buggy' respec row of 'Your skills'); none when that row is not on screen. */
+  spark?: string
   /** Q627: the plain rows' scroll markers (the Logbook's Log / Almanac lists; `menuView().marks`): the rows give up a column at the right for them. */
   scroll?: { up: boolean; down: boolean; pinned: boolean }
   /** Q544: the panel is laid out for this many row slots (default: `rows.length`), so a list page and an opened entry have the same size. */
@@ -91,6 +93,41 @@ function drawTabs(t: NonNullable<HubMenuView['tabs']>, lay: ReturnType<typeof vi
   const g = lay.tabGlyph, first = lay.tabs!, gx = (lay.tabs!.x - lay.x - lay.pad) / 2 // (half the room each side of the strip)
   drawGlyph(padGlyphId(family, 'l1'), first.x - gx, g.cy, g.size, 1)
   drawGlyph(padGlyphId(family, 'r1'), first.x + first.w + gx, g.cy, g.size, 1)
+}
+
+const SPARK_HOT = new ColorClass(1, 0.86, 0.2), SPARK_BLUE = new ColorClass(0.25, 0.6, 1), SPARK_RIM = new ColorClass(0.08, 0.12, 0.35)
+/** A cheap repeatable hash in 0..1. */
+const hash01 = (n: number): number => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
+/** One glowing streak (a dark rim under a bright core, so it reads on the beige focus row and on the wood), screen space. */
+function streak(x: number, y: number, len: number, w: number, ang: number, c: Color, alpha: number): void {
+  const rim = SPARK_RIM.copy(), core = c.copy(); rim.a = 0.55 * alpha; core.a = alpha
+  drawRect(vec2(x, y), vec2(len + w, w * 2.2), rim, ang, false, true)
+  drawRect(vec2(x, y), vec2(len, w), core, ang, false, true)
+}
+/** Q667 (Pavel 2026-11-24: the respec button is "buggy", "maybe add an electric spark/shower to it"): sparks spit from two loose spots on the row's top edge and fall, with a flickering arc
+ *  between the spots now and then; livelier while the row is focused. Screen space, driven by the real clock (it runs while the game is paused). */
+function drawSparks(r: Rect, s: number, focus: boolean): void {
+  const t = timeReal, n = focus ? 22 : 10, life = 0.6
+  const spots = [{ x: r.x + r.w * 0.58, y: r.y + 1 * s }, { x: r.x + r.w * 0.7, y: r.y + 1 * s }]
+  for (let i = 0; i < n; i++) {
+    const k = i % spots.length, o = spots[k]!, ph = t / life + i / n, cyc = Math.floor(ph), p = ph - cyc, seed = cyc * 31 + i * 7 + k * 101
+    if (hash01(seed + 5) < 0.2) continue // (a spark that never lit this time round: the shower stutters)
+    const a = -Math.PI * (0.12 + 0.76 * hash01(seed)), sp = (70 + 110 * hash01(seed + 1)) * s // (an upward fan; screen y grows downward)
+    const vx = Math.cos(a) * sp, vy = Math.sin(a) * sp, g = 420 * s, tt = p * life
+    const x = o.x + vx * tt, y = o.y + vy * tt + 0.5 * g * tt * tt, vyNow = vy + g * tt
+    streak(x, y, Math.max(3 * s, 0.07 * Math.hypot(vx, vyNow)), 2 * s, Math.atan2(vyNow, vx), hash01(seed + 2) < 0.6 ? SPARK_HOT : SPARK_BLUE, 1 - p * p)
+  }
+  const flick = Math.floor(t * 18)
+  if (hash01(flick) < (focus ? 0.5 : 0.2)) { // the arc: a jagged line between the two spots, and a flash at each end
+    const a = spots[0]!, b = spots[1]!, segs = 6
+    let px = a.x, py = a.y
+    for (let j = 1; j <= segs; j++) {
+      const nx = a.x + (b.x - a.x) * (j / segs), ny = a.y + (j === segs ? 0 : (hash01(flick * 13 + j) - 0.5) * 14 * s)
+      streak((px + nx) / 2, (py + ny) / 2, Math.hypot(nx - px, ny - py), 2 * s, Math.atan2(ny - py, nx - px), SPARK_BLUE, 0.95)
+      px = nx; py = ny
+    }
+    for (const q of spots) drawCircle(vec2(q.x, q.y), 9 * s, SPARK_HOT, 0, undefined, false, true)
+  }
 }
 
 export function drawHubMenu(v: HubMenuView): void {
@@ -152,6 +189,8 @@ export function drawHubMenu(v: HubMenuView): void {
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s, 0, stack, one)
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
     })
+    const k = v.spark === undefined ? -1 : v.rows.findIndex((r) => r.id === v.spark) // (Q667: after every row, so no later row covers the falling sparks)
+    if (k >= 0 && slots[k]) drawSparks(inner(slots[k]!), s, k === v.sel)
   }
   const sm = v.scroll && !v.page ? scrollMarkRects(lay, nslots, v.touch, s0, v.scroll.pinned) : undefined
   if (v.scroll && sm) drawScrollMarks({ ...(v.scroll.up ? { up: sm.up } : {}), ...(v.scroll.down ? { down: sm.down } : {}) }) // (Q627)

@@ -9,7 +9,7 @@
 //           Square / Circle = time of day back / forward, D-pad up (U) = cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (Q294), D-pad down (H) = cycle the dust live / 0 / 0.5 / 1 (Q235; the D-pad does not zoom in debug mode), Share = (local runs) send a picture to Claude (Q614, src/main.ts; was the debug info text). The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   Esc (Pavel, 2026-11-15) is the second pause key and the 'step back' key: play / debug / the docking scene it pauses (like P), in the pause menu it resumes, on the map it closes the map, in the village menu it goes to Undock (like Backspace; P / Options still pause there). It never skips a docking scene (Backspace / Circle do).
 //   menu  : the pause menu (Options / P / Esc, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
-//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Reset everything / Version confirm; Options / P always resume).
+//           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Version confirm; Options / P always resume).
 //           Q362 tabs (Game, Sound, Controls, Display, About): R1 / E / Tab = next tab, L1 / Q / Shift+Tab = previous (wrapping), a click or tap on the tab strip opens one.
 //           L1 is a plain press = previous tab: "l1 is a debug button during play, not during menus" (Pavel, 2026-11-16), so L1 / ` held mean nothing in the pause menu.
 //   cinematic : the docking / leaving scene (Q302): only Options / P (pause) and Circle / Backspace (skip the scene) work; Cross, the sticks, triggers and L1 do nothing.
@@ -52,7 +52,7 @@ export type Ctl =
   | 'triangle'     // pressed: Triangle (play mode: nothing of its own; since 2026-11-18 Triangle is the pad's 'minimap' key, it changed the music before)
   | 'musicHold'    // HELD: D-pad right (play mode only): held TUNING.audio.musicHold s = music OFF; a short press = the next piece, or music back ON when it is off (Pavel, 2026-11-18)
   | 'music'        // pressed: D-pad right (play mode only: the next piece of music; Pavel, 2026-11-18. With L1 held D-pad right steps the scene)
-  | 'circle'       // pressed: Circle (the pause menu: resume / cancel a pending Reset everything or Version confirm)
+  | 'circle'       // pressed: Circle (the pause menu: resume / cancel a pending Version confirm)
   | 'northUp'      // pressed: Z (minimap north up / heading up; play mode only; the pad has the pause-menu row only since Q346)
   | 'waypoint'     // pressed: Cross, Enter, Space, the touch WP button (the map screen only: set a waypoint at the cursor, or remove the one under it)
   | 'legend'        // pressed: Triangle, L, the touch LEGEND button (the map screen only: shows / hides the legend)
@@ -167,7 +167,7 @@ export interface Actions {
   boost: 0 | 2
   throttle: number
   brake: number
-  /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P / Esc; `circle` = Circle alone; `escape` = Esc alone (Circle and Esc step back from a pending Reset confirm; Options and P always resume). */
+  /** The pause menu's input (only filled in 'menu' mode). `back` = Circle / Options / P / Esc; `circle` = Circle alone; `escape` = Esc alone (Circle and Esc step back from a pending Version confirm; Options and P always resume). */
   menu: { move: -1 | 0 | 1; adjust: -1 | 0 | 1; tab: -1 | 0 | 1; select: boolean; back: boolean; circle: boolean; escape: boolean }
   /** The targeting panel's input (only filled in 'battle' mode; Q497). `target` = the left stick / W A S D (the labels), `act` = the D-pad / arrow keys (the action strip), `select` = Cross / Enter, `hold` = Cross / Enter / Space held (do: every row), `skip` = Circle / Backspace in the outcome scene and in an action's show. Q585: Circle / Square / F / Backspace do nothing in the panel (Back to the helm is a row). */
   battle: { target: 'up' | 'down' | 'left' | 'right' | undefined; act: 'up' | 'down' | 'left' | 'right' | undefined; select: boolean; hold: boolean; skip: boolean }

@@ -110,7 +110,7 @@ describe('pause menu', () => {
     const m = newMenu(), game = menuItems(false, false, 0)
     expect(game[m.sel]).toBe('resume')
     stepMenu(m, { ...none, move: -1 }, S, game)
-    expect(game[m.sel]).toBe('reset')
+    expect(game[m.sel]).toBe('channel')
     stepMenu(m, { ...none, move: 1 }, S, game)
     expect(m.sel).toBe(0)
     expect(stepMenu(m, { ...none, select: true }, S, game).resume).toBe(true)
@@ -188,28 +188,28 @@ describe('pause menu', () => {
     expect(stepMenu(at('scene'), { ...none, adjust: 1 }, S).scene).toBe(1)
     expect(stepMenu(at('scene'), { ...none, select: true }, S).scene).toBe(1)
   })
-  it('reset map needs a second press; moving, adjusting or Circle cancels the first; Circle cancelling does not resume, Options / P do', () => {
-    const m = at('reset')
-    expect(stepMenu(m, { ...none, select: true }, S).resetMap).toBe(false)
-    expect(m.armed).toBe('reset')
+  it('the Version row needs a second press; moving, adjusting or Circle cancels the first; Circle cancelling does not resume, Options / P do', () => {
+    const m = at('channel')
+    expect(stepMenu(m, { ...none, select: true }, S).channel).toBe(false)
+    expect(m.armed).toBe('channel')
     const back = stepMenu(m, { ...none, back: true, circle: true }, S)
-    expect(back).toMatchObject({ resume: false, resetMap: false })
+    expect(back).toMatchObject({ resume: false, channel: false })
     expect(m.armed).toBeUndefined()
     stepMenu(m, { ...none, select: true }, S)
     stepMenu(m, { ...none, adjust: 1 }, S)
-    expect(m.armed).toBeUndefined() // changing a value on the Reset row cancels too
+    expect(m.armed).toBeUndefined() // changing a value on the Version row cancels too
     stepMenu(m, { ...none, select: true }, S)
     const opt = stepMenu(m, { ...none, back: true }, S) // Options / P: always resumes
-    expect(opt).toMatchObject({ resume: true, resetMap: false })
+    expect(opt).toMatchObject({ resume: true, channel: false })
     stepMenu(m, { ...none, move: -1 }, S)
     expect(m.armed).toBeUndefined()
-    const m2 = at('reset')
+    const m2 = at('channel')
     stepMenu(m2, { ...none, select: true }, S)
-    expect(stepMenu(m2, { ...none, select: true }, S)).toMatchObject({ resetMap: true, resume: false })
+    expect(stepMenu(m2, { ...none, select: true }, S)).toMatchObject({ channel: true, resume: false })
     expect(m2.armed).toBeUndefined()
     stepMenu(m2, { ...none, select: true }, S) // armed again, then Options / P resume: the menu's reset (Object.assign(menu, newMenu()) in main.ts) drops it
     stepMenu(m2, { ...none, back: true }, S)
-    expect(m2.armed).toBe('reset') // (a resume alone keeps it: the reset below clears it)
+    expect(m2.armed).toBe('channel') // (a resume alone keeps it: the reset below clears it)
     Object.assign(m2, newMenu())
     expect(m2.armed).toBeUndefined()
   })
@@ -224,7 +224,7 @@ describe('pause menu', () => {
     expect(menuValue('strength', { ...S, rumbleStrength: 30 }, undefined, false)).toBe('30%')
     expect(menuValue('scene', S, undefined, false)).toBe('free sailing')
     expect(menuValue('scene', S, 'rim', false)).toBe('rim')
-    expect(menuValue('reset', S, undefined, true)).toMatch(/again/)
+    expect(menuValue('channel', S, undefined, true)).toMatch(/again/i)
   })
 })
 
@@ -247,15 +247,15 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
     expect(press(m, { select: true }, st).settings.quality).toBe('high')
     expect(press(m, { adjust: -1 }, st).settings.quality).toBe('low')
   })
-  it('the report row exists only when a report is ready, sits before Reset everything, and activating it opens the panel (nothing else changes)', () => {
+  it('the report row exists only when a report is ready, is the last row (after the Version row), and activating it opens the panel (nothing else changes)', () => {
     for (const touch of [false, true]) {
       expect(menuItems(touch)).not.toContain('perfReport')
       const items = menuItems(touch, true)
-      expect(items.indexOf('perfReport')).toBe(items.indexOf('reset') - 1)
+      expect(items.indexOf('perfReport')).toBe(items.indexOf('channel') + 1)
       expect(menuItems(touch, true)).toBe(menuItems(touch, true)) // a constant list: its identity is how main.ts notices a change
       const m: MenuState = { sel: items.indexOf('perfReport'), tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }
       const r = press(m, { select: true }, DEFAULT_SETTINGS, items)
-      expect(r.report).toBe(true); expect(r.settings).toEqual(DEFAULT_SETTINGS); expect(r.resetMap).toBe(false)
+      expect(r.report).toBe(true); expect(r.settings).toEqual(DEFAULT_SETTINGS); expect(r.channel).toBe(false)
       expect(press(m, { adjust: 1 }, DEFAULT_SETTINGS, items).report).toBe(false)
     }
   })

@@ -51,7 +51,7 @@ export function saveProgress(seed: number, p: Progress): boolean {
   }
 }
 
-/** Forgets the saved progress of a world seed (the pause menu's Reset everything). Returns false when storage is unavailable. */
+/** Forgets the saved progress of a world seed (New game). Returns false when storage is unavailable. */
 export function clearProgress(seed: number): boolean {
   try {
     localStorage.removeItem(progressKey(seed))
@@ -134,7 +134,7 @@ export function saveTraffic(seed: number, text: string): boolean {
 }
 
 /**
- * Q373 (the main menu): is this a RETURNING player? True when a run save exists for this world seed (the ship's place and the day clock; every play session writes one, and Reset everything clears it).
+ * Q373 (the main menu): is this a RETURNING player? True when a run save exists for this world seed (the ship's place and the day clock; every play session writes one, and New game clears it).
  * The one place that decides it. Read it before anything of this session can write a save (src/main.ts does, at start-up).
  */
 export function hasSavedWorld(seed: number, limit: number): boolean {
@@ -169,7 +169,7 @@ export function clearRun(seed: number): boolean {
   }
 }
 
-/** Forgets the saved ship positions of a world seed (Reset everything). */
+/** Forgets the saved ship positions of a world seed (New game). */
 export function clearTraffic(seed: number): boolean {
   try {
     localStorage.removeItem(trafficStorageKey(seed))
@@ -199,7 +199,7 @@ export function saveWaypoint(seed: number, w: Waypoint | null): boolean {
   }
 }
 
-/** Forgets the saved waypoint of a world seed (Reset everything). */
+/** Forgets the saved waypoint of a world seed (New game). */
 export function clearWaypoint(seed: number): boolean {
   try {
     localStorage.removeItem(waypointKey(seed))
@@ -443,7 +443,7 @@ export function saveEvents(seed: number, log: readonly LogEvent[]): boolean {
   }
 }
 
-/** Forgets the event log of a world seed (Reset everything). */
+/** Forgets the event log of a world seed (New game). */
 export function clearEvents(seed: number): boolean {
   try {
     localStorage.removeItem(eventLogKey(seed))
@@ -471,7 +471,7 @@ export function savePlayerLogo(seed: number, l: Logo): boolean {
   }
 }
 
-/** Forgets the player's logo of a world seed (Reset everything). */
+/** Forgets the player's logo of a world seed (New game). */
 export function clearPlayerLogo(seed: number): boolean {
   try {
     localStorage.removeItem(playerLogoKey(seed))
@@ -499,7 +499,7 @@ export function saveVessel(seed: number, v: Vessel): boolean {
   }
 }
 
-/** Forgets the saved vessel of a world seed (Reset everything). */
+/** Forgets the saved vessel of a world seed (New game). */
 export function clearVessel(seed: number): boolean {
   try {
     localStorage.removeItem(vesselKey(seed))
@@ -575,7 +575,7 @@ export function loadPurse(seed: number, villages: number): Purse {
 export function savePurse(seed: number, p: Purse): boolean {
   try { localStorage.setItem(purseKey(seed), encodePurse(p)); localStorage.setItem(hiresKey(seed), encodeHires(p.hires)); return true } catch { return false }
 }
-/** Forgets the purse of a world seed (Reset everything). */
+/** Forgets the purse of a world seed (New game). */
 export function clearPurse(seed: number): boolean {
   try { localStorage.removeItem(purseKey(seed)); localStorage.removeItem(hiresKey(seed)); return true } catch { return false }
 }
@@ -586,7 +586,7 @@ export function loadSkills(seed: number): SkillSet {
 export function saveSkills(seed: number, s: SkillSet): boolean {
   try { localStorage.setItem(skillsKey(seed), encodeSkills(s)); return true } catch { return false }
 }
-/** Forgets the skills of a world seed (Reset everything). */
+/** Forgets the skills of a world seed (New game). */
 export function clearSkills(seed: number): boolean {
   try { localStorage.removeItem(skillsKey(seed)); return true } catch { return false }
 }
@@ -610,7 +610,7 @@ export function saveStory(seed: number, s: StoryFlags): boolean {
     return false
   }
 }
-/** Forgets the story flags of a world seed (Reset everything / New game: the intro plays again). */
+/** Forgets the story flags of a world seed (New game: the intro plays again). */
 export function clearStory(seed: number): boolean {
   try {
     localStorage.removeItem(storyKey(seed))
@@ -636,7 +636,7 @@ export function saveAlmanac(seed: number, s: AlmanacState): boolean {
     return false
   }
 }
-/** Forgets the Almanac of a world seed (Reset everything / New game). */
+/** Forgets the Almanac of a world seed (New game). */
 export function clearAlmanac(seed: number): boolean {
   try {
     localStorage.removeItem(almanacKey(seed))

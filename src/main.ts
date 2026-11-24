@@ -33,7 +33,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_HOLD_ROWS, BOOK_LETGO_ROW, BOOK_SKILL_ROW, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { BOOK_HOLD_ROWS, BOOK_LETGO_ROW, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -215,7 +215,7 @@ import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLengt
 import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
 import { clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
-import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
+import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { castOf } from './sim/cast.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
@@ -2118,7 +2118,7 @@ function closeAim(): void {
 function endBattle(): void {
   if (fight) { battleView?.end(); playerLogoView?.set(playerLogo); const own = fight.aim?.own ?? fight.show?.own; if (own) { cam.target = ship; cam.yaw = own.yaw; cam.pitch = own.pitch; cam.distance = own.distance } }
   if (persistent && world) clearLossPending(world.seed) // (the loss scene is abandoned with the rest: a stale marker would start a loss out of nowhere after a reload)
-  fight = undefined; fightStarted = false; blackout = undefined; outScene = undefined; freeze.battle = false; sleepTarget = undefined // (review: a sleep cut short by Reset everything / Exit / a scene must not leave its target behind)
+  fight = undefined; fightStarted = false; blackout = undefined; outScene = undefined; freeze.battle = false; sleepTarget = undefined // (review: a sleep cut short by New game / Exit / a scene must not leave its target behind)
 }
 /** Q518: the sailboat and the dinghy cannot fight, but the pirate line's ships still meet them: the same free-of-docks-and-menus rules as `canFight` without the guns. */
 function canMeet(): boolean {
@@ -2620,10 +2620,10 @@ let skillsOpen = false
  *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen with Close pinned in the last slot (Q627). */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
   const rows = q ? questMenuRows(q) : [], tab = BOOK_TABS[bookTab], inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || (tab === 'almanac' && !almanacView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
-  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && BOOK_HOLD_ROWS.has(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && BOOK_SKILL_ROW.test(r.id)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
+  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && BOOK_HOLD_ROWS.has(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
-const crewHoldLabel = (): string | undefined => (BOOK_TABS[bookTab] !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
+const crewHoldLabel = (): string | undefined => (BOOK_TABS[bookTab] !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
 /** Focuses row `i` of the open tab (its rows as they are now): the hold restarts; the window moves only as far as needed to keep it on screen (Q627). */
 function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
 /** The touch layout and the safe area the book is laid out in (undefined on a desktop). */
@@ -2740,6 +2740,7 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
  *  in the picker a traveller takes the spot, Back (or Circle) returns to the list on that spot's row. A Mate works for the crew's skills and takes a cut (Q657 S2); a HIRED spot (Q657 S3) opens 'Let them go' (held) instead. */
 function chooseCrew(id: string): void {
   if (skillsOpen) { // Q657: 'Your skills': a skill row (held) adds a point; Back returns to the Crew list on the Captain's row
+    if (id === BOOK_RESPEC_ROW) { if (pointsSpent(playerSkills) > 0) { playerSkills = BASE_SKILLS; saveSkillsNow(); openMenu(bookList, bookSpecNow(), 'skill:pilot'); uiPlay('select') } else uiPlay('back'); return } // (Q667: every point back, any time; the focus goes to the first skill to spend again)
     const k = BOOK_SKILL_ROW.exec(id)?.[1] as SkillId | undefined, next = k ? addPoint(playerSkills, k) : undefined
     if (next) { playerSkills = next; saveSkillsNow(); uiPlay('select') } else { if (!k) skillsBack(); uiPlay('back') }
     return
@@ -2842,7 +2843,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
     return
   }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
-  if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && BOOK_SKILL_ROW.test(fid)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q636: a scrolled list like the Log)
+  if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && (BOOK_SKILL_ROW.test(fid) || fid === BOOK_RESPEC_ROW)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(skillsOpen ? { spark: BOOK_RESPEC_ROW } : {}), ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q667: the respec row throws sparks; Q636: a scrolled list like the Log)
   if (tab === 'villages') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && BOOK_TRAVEL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [villagesStatus()], slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q655: a scrolled list like the Crew tab; the village row being held shows its ring)
   const b = bookInfoNow(), hid = questMenuRows(q).find((r) => BOOK_HOLD_ROWS.has(r.id))?.id, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
@@ -2943,7 +2944,7 @@ function leaveTitle(): void {
   titleYaw = undefined
 }
 /**
- * New game (confirmed when the player had a saved world): exactly the pause menu's Reset everything, then play. HOOK for Q374: the opening fly-over will play HERE, after the reset (which docks the sailboat at the home village, Q475) and before the mayor's intro conversation (enterIntroDock opens it).
+ * New game (confirmed when the player had a saved world): exactly `resetEverything` (once the pause menu's row too; Q668 removed that row), then play. HOOK for Q374: the opening fly-over will play HERE, after the reset (which docks the sailboat at the home village, Q475) and before the mayor's intro conversation (enterIntroDock opens it).
  * A new player has nothing to erase, so the world just starts as it is.
  */
 function startNewGame(): void {
@@ -3418,7 +3419,7 @@ function freeStart(): ShipState {
 }
 const trails = newTrails() // long-lasting sand trails (Q285): saved per world seed in free sailing (src/sim/sandTrailSave.ts); a scene or a new world starts clean
 let trailView: SandTrailsView | undefined
-/** Q475: the intro (the mayor's opening conversation) is still to play in this world: a brand-new world, or one Reset everything / New game just cleared. Kept until the reply is chosen (a reload before it replays it); no run save is written meanwhile, so the next boot is a brand-new world again. */
+/** Q475: the intro (the mayor's opening conversation) is still to play in this world: a brand-new world, or one New game just cleared. Kept until the reply is chosen (a reload before it replays it); no run save is written meanwhile, so the next boot is a brand-new world again. */
 /** `?nointro` (tools and tests only): a new world starts in free sailing at the home dock without the intro (the screenshot tools expect to land in play). */
 const NO_INTRO = import.meta.env.DEV && PARAMS.has('nointro')
 let introPending = !SCENE && !UTOPIA && !NO_INTRO && introPendingFor(loadStory(BASE_SEED), loadRun(BASE_SEED, TUNING.world.size / 2) !== undefined, loadVessel(BASE_SEED)?.v)
@@ -3718,7 +3719,7 @@ let fovNow: number | undefined // the smoothed field of view (deg); undefined = 
 const occlusion = newOcclusion() // share of the camera pole left after the occlusion pull-in (src/sim/cameraOcclusion.ts); reset with the lift
 let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
 function loadScene(next: Scene | undefined): void {
-  closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. Reset everything from a pause that came while it was open)
+  closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. New game while it was open)
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
   if (dockBuild || vig || tour || sight) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536)
@@ -4103,12 +4104,14 @@ async function gameInit(): Promise<void> {
     trainUndockNow: (): boolean => { if (trainDock.phase !== 'locked' || !trainsState) return false; onTrainEvent(beginUndock(trainDock, trainsState)); freeze.menu = false; return true },
     /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
     resetEverything: () => resetEverything(),
-    /** For screenshots: the pause menu's selected row and its pending Reset confirm. */
+    /** For screenshots: the pause menu's selected row and its pending Version confirm. */
     /** Q631: the open pause tab's rows and the toasts up now. */
     pauseRows: () => [...pauseItems()],
     toasts: () => msgs.list.map((m) => m.text),
     setMenu: (sel: number, confirming = false) => { menu.sel = sel; const it = pauseItems()[sel]; menu.armed = confirming && it && CONFIRM_ROWS.has(it) ? it : undefined },
     menuLast: () => pauseItems().length - 1,
+    /** Q668, for screenshots: the open pause tab's row index of `item` (-1 if absent). */
+    menuIndexOf: (item: string) => (pauseItems() as readonly string[]).indexOf(item),
     /** Q362, for screenshots: what the Controls tab's panel shows (auto / regular / debug). */
     setPanel: (m: 'auto' | 'regular' | 'debug') => { menu.panel = m },
     /** Q646, for screenshots: the About text's first shown line (clamped to the text by the next menu step). */
@@ -4277,7 +4280,7 @@ async function enableTilt(): Promise<void> {
   setTimeout(() => { if (settings.tiltSteering && !tiltDom?.got()) { notify('Tilt: the phone sends no motion data', 3) } }, 1500)
 }
 /**
- * Pause menu: Reset everything (was Reset map). Forgets every save of the current seed (free sailing only; a test scene never saved): the map and discoveries, the felled palms,
+ * Q668: New game row is gone; New game (the main menu) and the test hook call this (was Reset map). Forgets every save of the current seed (free sailing only; a test scene never saved): the map and discoveries, the felled palms,
  * the trade ships' positions, the rescued travellers, the ship's place, the day clock and the vessel (Q374). Then the world is set up again exactly as at a first visit (docked at the home village in the sailboat with the intro, every
  * palm standing, fresh ships) through the same path as a scene switch.
  */
@@ -4458,7 +4461,7 @@ function openSource(fromGesture = false, url = SOURCE_URL): void {
 let leavingCopy = false // set by switchChannel: the page is about to go, nothing may write the open-screen record again (the hidden-tab handler would save 'paused')
 function switchChannel(): void {
   saveMap()
-  uiForget() // the other copy shares this tab's sessionStorage: without this it would reopen paused on the same row index, which an older copy's Game tab maps to Reset everything
+  uiForget() // the other copy shares this tab's sessionStorage: without this it would reopen paused on the same row index, which an older copy's Game tab maps to a different row
   leavingCopy = true
   location.assign(channelUrl(otherChannel(THIS_CHANNEL)))
 }
@@ -4647,7 +4650,6 @@ function gameUpdateBody(): void {
     if (r.scene !== 0) stepScene(r.scene)
     if (r.travelStep !== 0) travelChoice = stepTravelChoice(travelPlacesNow(), travelNow()?.vi, r.travelStep) // Q655: the Travel row's arrows
     const travelled = r.travel && (() => { const t = travelNow(); return !!t && fastTravel(t.vi) })() // Q655: Cross (a tap off the arrows): travel there; the pause menu ends with it
-    if (r.resetMap) resetEverything()
     if (r.channel) switchChannel()
     if (r.reload) location.reload() // Q490 (dev only): pick up the code changed since the page loaded
     if (r.exit) exitToTitle()

@@ -14,10 +14,10 @@ const longest = [...SCENES].map((sc) => sc.name).sort((a, b) => b.length - a.len
 const LONG = 'INVERT VERTICAL LOOK' // the longest real label (desktop)
 
 describe('layoutRow (Q296 phase 6)', () => {
-  it('row kinds: switches are check boxes, Sound and Rumble have sliders, Reset and Version are actions', () => {
+  it('row kinds: switches are check boxes, Sound and Rumble have sliders, Version is an action', () => {
     for (const i of ['invert', 'minimapNorth', 'tilt', 'fullscreen'] as const) expect(rowKind(i)).toBe('toggle')
     expect(rowKind('sound')).toBe('level'); expect(rowKind('strength')).toBe('level')
-    for (const i of ['resume', 'perfReport', 'channel', 'reset'] as const) expect(rowKind(i)).toBe('action')
+    for (const i of ['resume', 'perfReport', 'channel'] as const) expect(rowKind(i)).toBe('action')
     for (const i of ['lanterns', 'minimap', 'ao', 'quality', 'scene'] as const) expect(rowKind(i)).toBe('picker')
   })
   it('a picker has an arrow each side of the value, a toggle a check box, a level row a slider too', () => {
@@ -38,7 +38,7 @@ describe('layoutRow (Q296 phase 6)', () => {
     expect(layoutRow('picker', 560, 36, 1, 'Quality', 'Auto (medium)', fake, 4).sliderEnds).toBeUndefined()
   })
   for (const [w, h, s] of [[560, 26, 1], [560, 24, 1], [400, 44, 0.9], [255, 44, 0.62], [330, 56, 0.9], [220, 44, 0.62]] as const) {
-    for (const kind of ['action', 'toggle', 'picker', 'level'] as const) for (const [label, value] of [['Resume', ''], ['Sound', '100% (click or tap to start)'], [LONG, longest], ['Reset everything', 'Press again'], ['Quality', 'Auto (medium)'], [LONG, '']] as const) {
+    for (const kind of ['action', 'toggle', 'picker', 'level'] as const) for (const [label, value] of [['Resume', ''], ['Sound', '100% (click or tap to start)'], [LONG, longest], ['Version', 'Press again'], ['Quality', 'Auto (medium)'], [LONG, '']] as const) {
       it(`${kind} ${w}x${h}: ${label.slice(0, 12)} / ${value.slice(0, 8)} stays inside the row, nothing overlaps`, () => {
         const p = layoutRow(kind, w, h, s, label, kind === 'toggle' ? '' : value, fake), row: Rect = { x: 0, y: 0, w, h }
         const lw = fake(label, p.label.size)
@@ -77,7 +77,7 @@ describe('layoutRow (Q296 phase 6)', () => {
       }
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 'playstation')).toBe('PlayStation')
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(28) // (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(27) // (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
   })
 })
 const s1 = (s: number): number => s

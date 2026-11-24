@@ -1,4 +1,4 @@
-// The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of Reset everything. Pure: the game applies the
+// The pause menu (M2 slice 6): its items, the selection and the "press again to confirm" step of the Version row. Pure: the game applies the
 // returned events (src/main.ts) and draws it (src/ui/pauseMenu.ts). Controls come from `decide` (src/input/controlMode.ts, mode 'menu').
 import { STRENGTH_STEP, clampStrength, clampVolume, clampMusicVolume, DEFAULT_SETTINGS, type Settings } from '../settings.ts'
 import { LANTERN_MODES, stepLanternMode } from './shipLanterns.ts'
@@ -14,7 +14,7 @@ export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reset' | 'reload'
+export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
@@ -28,7 +28,7 @@ export const ABOUT_ROWS = 2
 export const ABOUT_SCROLL_STEP = 2
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
-  game: ['resume', 'worldMap', 'travel', 'exit', 'scene', 'reload', 'channel', 'reset'], // travel (Q655): Travel to < village > (a value row; only while there is a place to go: `menuItems(..., travel)`; touch has it right after Resume); reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
+  game: ['resume', 'worldMap', 'travel', 'exit', 'scene', 'reload', 'channel'], // travel (Q655): Travel to < village > (a value row; only while there is a place to go: `menuItems(..., travel)`; touch has it right after Resume); reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
   sound: ['allSound', 'sound', 'musicOn', 'music'], // (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
@@ -39,8 +39,8 @@ const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game
 /** Q615 (Pavel 2026-11-22: "keep it local for now"): whether the pause menu offers 'Send performance report': ONLY in a local run (`local` = import.meta.env.DEV), and
  *  there once the monitor has a report ready, debug mode was used this session, or the page has ?perfreport. A published build never offers it. */
 export const reportOffered = (local: boolean, ready: boolean, debugSeen: boolean, param: boolean): boolean => local && (ready || debugSeen || param)
-/** The Game tab with 'Send performance report' before Reset everything: shown only in a LOCAL run once the monitor has a report ready (or debug mode was used, or ?perfreport; Q615: src/main.ts reportAvail). */
-const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l.slice(0, -1), 'perfReport', 'reset']
+/** The Game tab with 'Send performance report' after the Version row (the last row; Q668 removed Reset everything): shown only in a LOCAL run once the monitor has a report ready (or debug mode was used, or ?perfreport; Q615: src/main.ts reportAvail). */
+const withReport = (l: readonly MenuItem[]): readonly MenuItem[] => [...l, 'perfReport']
 /** Every list is a constant, so a list keeps its identity between frames (src/main.ts notices a change of list by that). */
 const LISTS = (rows: Record<MenuTab, readonly MenuItem[]>, report: boolean): readonly (readonly MenuItem[])[] => MENU_TABS.map((t) => (report && t === 'game' ? withReport(rows[t]) : rows[t]))
 /** Published builds have no debug mode (DEBUG_OK in main.ts), so no Controls shown row there: the panel always shows the regular controls (Pavel, 2026-11-18). */
@@ -94,7 +94,7 @@ export function keepSelection(sel: number, from: readonly MenuItem[], to: readon
 export interface MenuState {
   /** The selected row of the current tab. */
   sel: number
-  /** Q591 slice 6 (the shared press-twice, src/sim/menuList.ts pressConfirm): the press-twice row (Reset everything 'reset' or Version 'channel') pressed once, waiting for a second press. */
+  /** Q591 slice 6 (the shared press-twice, src/sim/menuList.ts pressConfirm): the press-twice row (Version 'channel') pressed once, waiting for a second press. */
   armed?: string
   /** The open tab: an index into MENU_TABS. The pause menu opens on tab 0 (Game, Resume selected) and keeps the last tab while it stays paused (newMenu on resume). */
   tab: number
@@ -133,9 +133,9 @@ export interface MenuInput {
   tab?: -1 | 0 | 1
   /** Circle / Options / P: resume. */
   back: boolean
-  /** Circle was among the back presses: with a Reset everything confirm pending it only cancels that. Options / P always resume. */
+  /** Circle was among the back presses: with a Version confirm pending it only cancels that. Options / P always resume. */
   circle?: boolean
-  /** Esc alone (the keyboard's Circle): with a Reset confirm pending it only cancels the confirm. */
+  /** Esc alone (the keyboard's Circle): with a Version confirm pending it only cancels the confirm. */
   escape?: boolean
   /** A tap (touch): the row index it hit, -1 = the backdrop (resumes). Handled before everything else. */
   pick?: number
@@ -155,7 +155,6 @@ export interface MenuResult {
   /** Step the test scene: -1 previous, +1 next. */
   scene: -1 | 0 | 1
   /** Reset the saved map for the current seed (confirmed). */
-  resetMap: boolean
   resume: boolean
   /** Toggle fullscreen (the Fullscreen row; the game does it, the browser decides). */
   fullscreen: boolean
@@ -179,9 +178,9 @@ export interface MenuResult {
   travelStep: -1 | 0 | 1
 }
 
-/** The press-twice rows (Q591 slice 6: the shared confirm, `armed` = the row's item): Reset everything and the Version row (it leaves this page; Q371). */
-export const CONFIRM_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['reset', 'channel'])
-/** Q591 slice 8: the rows whose value Left / Right change (pickers, levels, check boxes, and Select all / Deselect all): VALUE rows of the shared core; the other rows are PRESS rows, Reset everything and Version the press-twice. */
+/** The press-twice rows (Q591 slice 6: the shared confirm, `armed` = the row's item): the Version row (it leaves this page; Q371). Q668: Reset everything is gone (New game on the main menu starts a world over). */
+export const CONFIRM_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['channel'])
+/** Q591 slice 8: the rows whose value Left / Right change (pickers, levels, check boxes, and Select all / Deselect all): VALUE rows of the shared core; the other rows are PRESS rows, Version the press-twice. */
 const isValueRow = (item: MenuItem): boolean => VALUE_ROWS.has(item) || isTrackItem(item) || item === 'musicAll' || item === 'invert' || item === 'minimapNorth' || item === 'tilt' || item === 'fullscreen' || item === 'allSound' || item === 'musicOn' || item === 'travel'
 /** The open tab as a menu of the shared core (src/sim/menuList.ts; row id = the item, the labels are the drawer's): its step moves the selection (wrapping), arms and confirms the press-twice rows, and says whether Cross or Left / Right reached a row. Made once per list (lists keep their identity). */
 const SPECS = new WeakMap<readonly MenuItem[], MenuSpec>()
@@ -196,7 +195,7 @@ export function pauseSpec(items: readonly MenuItem[]): MenuSpec {
 }
 /** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false, travel: false, travelStep: 0 }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false, travel: false, travelStep: 0 }
   const n = items.length
   const textRow = items.indexOf('aboutText'), textMax = Math.max(0, Math.floor(i.textMax ?? 0))
   if (textRow >= 0 && i.textMax !== undefined) m.aboutTop = Math.max(0, Math.min(m.aboutTop, textMax)) // (Q646: the box can grow, e.g. a resized window; no textMax (a tap's inner step) = leave it)
@@ -238,7 +237,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
   const res = stepCore(st, pauseSpec(items), { move: i.move, hold: i.select, adjust: i.adjust }, 0)
   m.sel = st.focus; m.armed = st.armed
   const item = items[m.sel]!
-  if (res.kind === 'picked' && CONFIRM_ROWS.has(item)) { if (item === 'reset') r.resetMap = true; else r.channel = true; return r } // (press twice: Reset everything, and the Version row (it leaves this page; Q371))
+  if (res.kind === 'picked' && CONFIRM_ROWS.has(item)) { r.channel = true; return r } // (press twice: the Version row (it leaves this page; Q371))
   if (res.kind !== 'picked' && res.kind !== 'adjust') return r // (nothing reached a row: a move, a first press on a press-twice row, Left / Right on a press row)
   if (item === 'exit') { r.exit = true; return r } // (Q379)
   const act = res.kind === 'adjust' && !i.select ? res.dir : 1 // Cross acts like "right" on a value row
@@ -428,7 +427,7 @@ export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywher
   if (anywhere) { const p = menuPanel(l, w, touch); return x < p.x || x > p.x + p.w || y < p.y || y > p.y + p.h ? { kind: 'resume' } : { kind: 'none' } }
   return Math.abs(x - w / 2) <= w / 4 && (y < b.top || y > b.bottom) ? { kind: 'resume' } : { kind: 'none' }
 }
-/** Mouse hover (Pavel, 2026-11-15): the row under a MOVING pointer becomes the selection (a pending Reset confirm is cancelled, like moving with the keys). Returns true when the selection changed (the caller plays the tick once, not every frame). Not a row, or the same row: nothing. */
+/** Mouse hover (Pavel, 2026-11-15): the row under a MOVING pointer becomes the selection (a pending Version confirm is cancelled, like moving with the keys). Returns true when the selection changed (the caller plays the tick once, not every frame). Not a row, or the same row: nothing. */
 export function menuHover(m: MenuState, t: MenuTap, count: number): boolean {
   if (t.kind !== 'row' || t.row < 0 || t.row >= count || t.row === m.sel) return false
   m.sel = t.row

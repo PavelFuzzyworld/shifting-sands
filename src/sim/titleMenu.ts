@@ -1,6 +1,6 @@
 // The main menu / title screen (Q373, Pavel 2026-11-17: "we need to add a main menu. new player just sees 'new game'. returning player sees 'new game' and 'resume'. a player who finished the
 // story sees 'new game', 'resume', 'free roam', 'race', etc., other modes that will be unlocked after the story mode is finished."). Pure: which rows show, the menu (`titleSpec`, on the shared core src/sim/menuList.ts
-// since Q591 slice 7: press rows; New game a press-twice row for a returning player, like Reset everything in the pause menu), whether the menu shows at all, and the layout. src/main.ts applies the result (src/ui/title.ts draws it).
+// since Q591 slice 7: press rows; New game a press-twice row for a returning player, like the Version row in the pause menu), whether the menu shows at all, and the layout. src/main.ts applies the result (src/ui/title.ts draws it).
 // Controls come from `decide` (src/input/controlMode.ts, mode 'title'). Words: src/content/menu.ts TITLE_TEXT.
 import type { MenuLayout } from './villageMenu.ts'
 import type { Rect } from './uiKit.ts'

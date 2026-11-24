@@ -14,7 +14,7 @@ import { stepTab } from './menuList.ts'
 import { TUNING } from './tuning.ts'
 import { TRAVEL_TEXT } from '../content/menu.ts'
 import type { TravelRow } from './fastTravel.ts'
-import { SKILL_IDS, cutOf, haggledCut, pointsLeft, traitsOf, type SkillSet } from './skills.ts'
+import { SKILL_IDS, cutOf, haggledCut, pointsLeft, pointsSpent, traitsOf, type SkillSet } from './skills.ts'
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
@@ -100,6 +100,8 @@ const captainNote = (s: SkillSet): string => { const n = pointsLeft(s); return n
 export const BOOK_LETGO_ROW = /^letgo:\d+$/
 /** Q657: the Crew tab's rows that add a point to a skill (HELD, like every costly choice). */
 export const BOOK_SKILL_ROW = /^skill:(pilot|fighter|trader|engineer)$/
+/** Q667 (Pavel 2026-11-24): 'Your skills' respec row: HELD, takes every point back to spend again. Labelled buggy (sparks fly off it, src/ui/villageMenu.ts `spark`): a joke for now, to be "fixed eventually". */
+export const BOOK_RESPEC_ROW = 'respec'
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
 const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabled: true })
 
@@ -119,7 +121,8 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     if (b.skills && b.skillsOpen) { // Q657: 'Your skills': one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
       const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
       return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; const c = b.crew && b.crew[k] > b.skills![k] ? b.crew[k] : 0; return info(`skill:${k}`, SKILL_NAMES[k], skillsText(c ? (add ? 'levelAddCrew' : 'levelCrew') : (add ? 'levelAdd' : 'level'), { v: b.skills![k], max: TUNING.skills.max, c }), add) }),
-        info('traits', skillsText('traits'), tr || skillsText('traitsNone')), { id: 'back', label: skillsText('back'), enabled: true }]
+        info('traits', skillsText('traits'), tr || skillsText('traitsNone')),
+        info(BOOK_RESPEC_ROW, skillsText('respec'), skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone'), pointsSpent(b.skills) > 0), { id: 'back', label: skillsText('back'), enabled: true }]
     }
     const hireAt = (k: number): NonNullable<BookInfo['hired']>[number] | undefined => b.hired?.find((h) => h.spot === k)
     if (b.crewPick !== undefined && hireAt(b.crewPick)) { // Q657 S3: a hired spot chosen: 'Let them go' (HELD: they go home) and Back

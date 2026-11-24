@@ -4,7 +4,7 @@
 //   - HOLD (in-world choices that cost something: the village list, the train menu, the battle): Cross held for TUNING.holdList.hold s while a ring fills.
 //   - PRESS (system menus, cheap choices): Cross goes down = chosen.
 //   - VALUE (a value with Left / Right arrows, e.g. the sail Emblem / Colour): Left / Right step it, Cross steps it forward (Pavel's answer 5); always instant.
-//   - CONFIRM (Reset everything, New game: the one press-twice pattern, Pavel's answer 3): the first press ARMS the row, a second press on it chooses; moving away disarms.
+//   - CONFIRM (Version, New game: the one press-twice pattern, Pavel's answer 3): the first press ARMS the row, a second press on it chooses; moving away disarms.
 // A row with `back` is the menu's Back (it is chosen like the others and answers 'back'). Circle / Backspace / Esc answer 'back' only in a menu whose spec says `circle: 'back'`; with a press-twice row armed they only disarm it (every menu).
 // At most `limit` rows (MENU_ROWS_MAX = 6 including Back, Pavel's answer 1) are on screen; past that the list scrolls (`first`). The pointer's `press` / `pointerRow` / `hover` are indices into the
 // rows ON SCREEN (the rects the drawer laid out), turned into list indices here.
@@ -64,7 +64,7 @@ export function openMenu(s: MenuState, spec: MenuSpec, fromId?: string, dev: Rea
   const o = newMenu(spec, fromId, dev)
   s.focus = o.focus; s.focusId = o.focusId; s.first = o.first; s.armed = undefined; s.hold = 0
 }
-/** Q591 slice 6: THE press-twice confirm (Pavel's answer 3: Reset everything, Version, New game; and every `confirm` row here): a menu state that remembers which row is ARMED (its id; undefined = none).
+/** Q591 slice 6: THE press-twice confirm (Pavel's answer 3: Version, New game; and every `confirm` row here): a menu state that remembers which row is ARMED (its id; undefined = none).
  *  The pause menu (src/sim/pauseMenu.ts) and the title menu (src/sim/titleMenu.ts) use it on their own states until they move onto this core (slices 7-8). */
 export interface Armable { armed?: string }
 /** A press on the press-twice row `id`: the first press arms it (false), a second press on the same armed row chooses it (true, and it is disarmed). A press on another row first moves the arming there. */

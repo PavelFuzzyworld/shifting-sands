@@ -1,6 +1,6 @@
 // Q405 (Pavel 2026-11-17: "coins now"): the player's money. Coins come from jobs (a traveller brought home, timber sold, a pirate's strongbox, a wreck) and are kept in a purse with a short ledger of what came in. A
 // hired hand (Q403 phase 6: a villager who joins the crew) and a traveller working a Mate spot (Q657 S2) take a cut of every income: `splitIncome` shares it out, the player keeps the rest. A hull repair at a dock costs coins (`spend`, `repairQuote`; Pavel 2026-11-20); nothing else does yet. Pure: no engine, no DOM; saved per world seed
-// (src/mapStore.ts) under its own key, not with the run: Utopia and the test scenes never touch it, Reset everything clears it. Names come from the villager at display time, never from here.
+// (src/mapStore.ts) under its own key, not with the run: Utopia and the test scenes never touch it, New game clears it. Names come from the villager at display time, never from here.
 import { TUNING } from './tuning.ts'
 import { handOverMul } from './skills.ts'
 

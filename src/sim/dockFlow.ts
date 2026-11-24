@@ -2,7 +2,7 @@
 //   idle -> prompt (a dock is offered) -> holding (Interact held, 2 s) -> docking (cinematic, autopilot) -> docked (the village menu) -> undocking (cinematic) -> idle.
 //   Q365: a dock in use ('taken') can be held too: holding -> waiting (in line: a letterboxed time-lapse, the game runs the world faster) -> docking once the dock is free.
 // Releasing Interact while holding goes back to the prompt; the offer going away (too fast, out of range) cancels the hold (a dock that is taken meanwhile turns the hold into getting in line, Q365). Skip jumps to the end of a
-// cinematic (a declared relocation). A scene change, Reset everything or a teleport calls `abortDock` (idle at once, the pose untouched). From docking start until the
+// cinematic (a declared relocation). A scene change, New game or a teleport calls `abortDock` (idle at once, the pose untouched). From docking start until the
 // undocking ends the ship is kinematic: the game does not run the ship physics, it writes the pose this returns.
 import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type DockOffer, type DockPlan, type PathRun, type PlanFail, type Pose } from './autodock.ts'
 import { TUNING } from './tuning.ts'

@@ -418,19 +418,19 @@ describe('pause menu taps', () => {
     expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, s, items).settings.ambientOcclusion).toBe('off')
     expect(menuValue('ao', s, undefined, false)).toBe('Auto')
   })
-  it('the desktop layout (Q362): a tab strip where the title bar was, 36 x s rows for the longest tab (7: the Game tab with World map (Q419) and Send report), the same panel on every tab', () => {
+  it('the desktop layout (Q362): a tab strip where the title bar was, 36 x s rows for the longest tab (6, was 7 before Q668: the Game tab with World map (Q419) and Send report), the same panel on every tab', () => {
     const K = DESKTOP_MENU_K // (Q527: the desktop menu is drawn larger than the 1280 x 720 design)
-    expect(menuLayout(1280, 720)).toMatchObject({ s: K, colW: 560 * K, top: 68 * K + 18 * K + 4 * K, rowH: 36 * K, cols: 1, gap: 0, count: 7, stripY: 38 * K, stripH: 40 * K })
+    expect(menuLayout(1280, 720)).toMatchObject({ s: K, colW: 560 * K, top: 68 * K + 18 * K + 4 * K, rowH: 36 * K, cols: 1, gap: 0, count: 6, stripY: 38 * K, stripH: 40 * K })
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
     expect(p.y + p.h).toBeLessThanOrEqual(720) // (inside the screen)
-    expect(menuItems(false)).toHaveLength(23) // the flat list: every row of every tab (Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on)
-    expect(menuItems(false, true)).toHaveLength(24) // with the report row
+    expect(menuItems(false)).toHaveLength(22) // the flat list: every row of every tab (Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on)
+    expect(menuItems(false, true)).toHaveLength(23) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([7, 4, 4, 5, 3])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([6, 4, 4, 5, 3])
     expect(menuItems(false, false, 0, false, false)).not.toContain('reload'); expect(menuItems(true, false, 0)).not.toContain('reload') // (Q490: published builds and touch have no Reload page row)
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([5, 4, 3, 6, 3])
-    expect(maxTabRows(false)).toBe(7); expect(maxTabRows(true)).toBe(6) // (desktop: the Game tab with World map + Send report; touch has no World map row)
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([4, 4, 3, 6, 3])
+    expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(6) // (desktop: the Game tab with World map + Send report; touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
     const m = newMenu(), s = { ...DEFAULTS }
@@ -441,12 +441,12 @@ describe('pause menu taps', () => {
     expect(tapRow(strength, 1, { ...s, rumbleStrength: 50 }).settings.rumbleStrength).toBeGreaterThan(50)
     expect(tapRow(MENU_ITEMS.indexOf('invert'), -1).settings.invertY).toBe(!s.invertY)
     expect(tapRow(0).resume).toBe(true)
-    const reset = MENU_ITEMS.indexOf('reset')
-    expect(tapRow(reset).resetMap).toBe(false)
-    expect(m.armed).toBe('reset')
-    expect(tapRow(reset).resetMap).toBe(true)
-    tapRow(reset)
-    expect(tapRow(1).resetMap).toBe(false)
+    const ver = MENU_ITEMS.indexOf('channel')
+    expect(tapRow(ver).channel).toBe(false)
+    expect(m.armed).toBe('channel')
+    expect(tapRow(ver).channel).toBe(true)
+    tapRow(ver)
+    expect(tapRow(1).channel).toBe(false)
     expect(m.armed).toBeUndefined()
     expect(tapRow(-1).resume).toBe(true)
     expect(tapRow(-2).resume).toBe(false) // not a valid pick: ignored
@@ -688,7 +688,7 @@ describe('Q255d: every touch menu row fits its column, selected (with the < > ar
     for (const item of items) for (const st of sets) for (const lvl of [0, 5, 11]) {
       const val = menuValue(item, st, longest, true, true, lvl, compact) // the longest scene name
       const label = menuLabel(item, compact)
-      const need = (label.length + (val ? (item === 'reset' || item === 'channel' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
+      const need = (label.length + (val ? (item === 'channel' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
       expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW * (item === 'scene' ? 1.15 : 1)) // (a long scene name shrinks its text in the row: src/sim/pauseMenuRows.ts)
     }
   })
@@ -773,15 +773,15 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(menuPick(ml, W, p.x - 3, p.y + p.h / 2, true)).toEqual({ kind: 'resume' })
     expect(menuPick(ml, W, p.x + p.w + 3, p.y + p.h / 2, true)).toEqual({ kind: 'resume' })
   })
-  it('Esc and Circle step back from a pending Reset confirm (review L3); with none pending they resume; P / Options always resume', () => {
-    const reset = MENU_ITEMS.indexOf('reset')
+  it('Esc and Circle step back from a pending Version confirm (review L3); with none pending they resume; P / Options always resume', () => {
+    const reset = MENU_ITEMS.indexOf('channel')
     for (const key of ['escape', 'circle'] as const) {
-      const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, aboutTop: 0 }
+      const m = { sel: reset, armed: 'channel', tab: 0, panel: 'auto' as const, device: 'connected' as const, aboutTop: 0 }
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(false)
       expect(m.armed).toBeUndefined()
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(true)
     }
-    const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, aboutTop: 0 }
+    const m = { sel: reset, armed: 'channel', tab: 0, panel: 'auto' as const, device: 'connected' as const, aboutTop: 0 }
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true }, DEFAULTS).resume).toBe(true) // P / Options
   })
   it('row boundaries: the pointer at the top and bottom edge of a row picks it, one pixel past picks the neighbour', () => {
@@ -796,7 +796,7 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(menuHover(m, { kind: 'row', row: 2, side: 1 }, 12)).toBe(true)
     expect(m.sel).toBe(2)
     expect(menuHover(m, { kind: 'row', row: 2, side: -1 }, 12)).toBe(false) // same row: no second tick
-    m.armed = 'reset'
+    m.armed = 'channel'
     expect(menuHover(m, { kind: 'row', row: 5, side: 1 }, 12)).toBe(true)
     expect(m).toEqual({ sel: 5, tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 })
     expect(menuHover(m, { kind: 'resume' }, 12)).toBe(false)
@@ -811,7 +811,7 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(first.x).toBeGreaterThan(p.x + 20 * ml.s) // room for the L1 / Q glyph at the left end
     expect(menuPick(ml, W, p.x + 8, ml.stripY, true)).toEqual({ kind: 'none' }) // the glyph area: not a tab, not outside
     const m = newMenu(), rows = (t: number) => menuItems(false, false, t)
-    m.sel = 3; m.armed = 'reset'
+    m.sel = 3; m.armed = 'channel'
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pickTab: 2 }, DEFAULTS, rows(0))).toMatchObject({ resume: false })
     expect(m).toEqual({ sel: 0, tab: 2, panel: 'auto', device: 'connected', aboutTop: 0 })
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(2)); expect(m.tab).toBe(3)

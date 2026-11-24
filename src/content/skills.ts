@@ -14,6 +14,7 @@ export const TRAIT_NAMES: Record<TraitId, string> = {
 
 export type SkillsTextId = 'pointsLeft' | 'pointLeft' | 'statusLeft' | 'statusDone' | 'level' | 'levelAdd' | 'traits' | 'traitsNone' | 'back' | 'holdAdd' | 'toast' | 'levelCrew' | 'levelAddCrew' | 'mateNote' | 'mateNoTrait'
   // Q657 S3: hiring at the Inn and the Crew tab's hired spot
+  | 'respec' | 'respecNote' | 'respecNone' | 'holdRespec' // Q667
   | 'hireRow' | 'descHireRow' | 'hireLabel' | 'hireNote' | 'noSpot' | 'descHire' | 'descHireFull' | 'hireStatus' | 'hireStatusSpots' | 'hireStatusRule' | 'hired' | 'hiredNote' | 'letGo' | 'letGoNote' | 'letGoStatus' | 'holdLetGo' | 'goHome' | 'goHomeMany' | 'hireLost' | 'descHireLost' | 'descHireLost1'
 export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   pointsLeft: '{n} points to spend', // the Captain row's note while points are left
@@ -30,6 +31,10 @@ export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   levelAddCrew: '{v} of {max} · crew {c} · hold to add a point',
   mateNote: '{name} · {trait} · {cut} %', // Q657 S2: a filled Mate row: who, their first trait, the cut of every income they take
   mateNoTrait: '{name} · {cut} %',
+  respec: 'Respec (buggy)', // Q667 (Pavel 2026-11-24): the 'Your skills' row that takes every point back, any time; it throws sparks: "buggy, will be fixed eventually"
+  respecNote: 'All points back · to be fixed eventually',
+  respecNone: 'No points spent · to be fixed eventually',
+  holdRespec: 'respec', // the footer's label for Cross / Enter on the respec row
   hireRow: 'Hire crew ({n})', // Q657 S3: the Inn's row; {n} = the villagers who can be hired
   descHireRow: 'Villagers who would sail with you. A hand takes a cut of every income.',
   hireLabel: '{name} · {trait}', // a candidate's row: name, first trait
