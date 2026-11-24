@@ -1,10 +1,10 @@
 // PLACEHOLDER TEXT (Q304): the ship's book (Q384), the tabbed menu the Quests button opens: its tab names and the words of the Inventory, Personnel and Ship tabs.
 // (The Quests, Log and Almanac tabs keep their words in src/content/quests.ts, src/content/events.ts and src/content/almanac.ts.) Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{n}`, `{cap}`, `{s}`, `{seats}`, `{a}`, `{b}`, `{size}`, `{village}`, `{emblem}`, `{colour}` and `{speed}` are filled by `bookText`. Keep the lines short: a 667 px wide phone shows two columns of rows.
-export type BookTab = 'quests' | 'news' | 'almanac' | 'inventory' | 'personnel' | 'purse' | 'ship' | 'villages'
+export type BookTab = 'quests' | 'news' | 'almanac' | 'photos' | 'inventory' | 'personnel' | 'purse' | 'ship' | 'villages'
 
 /** (Pavel, 2026-11-21: the Personnel tab is called Crew: seven names share the strip; Q655: the Villages tab, fast travel, makes eight.) */
-export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'Log', almanac: 'Almanac', inventory: 'Inventory', personnel: 'Crew', purse: 'Purse', ship: 'Ship', villages: 'Villages' }
+export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'Log', almanac: 'Almanac', photos: 'Photos', inventory: 'Inventory', personnel: 'Crew', purse: 'Purse', ship: 'Ship', villages: 'Villages' }
 
 export type BookTextId =
   | 'inventoryStatus' | 'coins' | 'timber' | 'each' | 'fromInHold' | 'spotEmpty' | 'pickBack' | 'pickStatus' | 'crewStatus' | 'eachToss' | 'inventoryOver'

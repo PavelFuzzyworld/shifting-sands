@@ -8,7 +8,7 @@ export const CHARACTER_WORDS: Partial<Record<CharacterId, { name: string; title:
 }
 
 export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNoteTouch' | 'crewNoteMaxTouch' | 'fromSource' | 'fromSourceTouch' | 'perkSkill' | 'perkCamera' | 'perkJobs' | 'perkRange' | 'perkNew' | 'descPerk'
-  | 'photoTitle' | 'rowTake' | 'rowLeave' | 'descWanted' | 'descPlain' | 'descLeave' | 'subjectLine' | 'hidden' | 'noSubjects' | 'hintPhoto' | 'touchPhoto'
+  | 'photoTitle' | 'rowTake' | 'rowLeave' | 'descWanted' | 'descPlain' | 'descPlainLost' | 'descLeave' | 'subjectLine' | 'hidden' | 'noSubjects' | 'hintPhoto' | 'touchPhoto'
   | 'subjLighthouse' | 'subjTrain' | 'subjShip' | 'subjHerd' | 'jobDone' | 'levelUp' | 'newJob' | 'questRow' | 'questNote' | 'toastSet'
 const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   hireLabel: '{name} · {title}', // the Inn's hire row (the title stands where the first trait does for everybody else)
@@ -29,7 +29,8 @@ const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   rowTake: 'Take photo',
   rowLeave: 'Back to the helm',
   descWanted: 'Wanted by {name}: {n} {coin} for this photo.', // the focused subject is the open job
-  descPlain: 'No one asked for this one. The photo is kept.', // ... it is not
+  descPlain: 'No one asked for this one. The photo goes in the Photos tab.', // ... it is not (the Logbook's Photos tab keeps it: src/photoStore.ts)
+  descPlainLost: 'No one asked for this one. This browser cannot keep photos.', // ... and the browser has no IndexedDB
   descLeave: 'Time runs on again.',
   subjectLine: '{what} · {n} m', // the label on a subject
   hidden: 'Something is in the way.', // the reason Take photo is greyed

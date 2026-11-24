@@ -11,7 +11,9 @@ const names = process.argv.slice(2)
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' })
 await server.listen()
 const base = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}` // the port vite really got: 5197 is taken by a concurrent run, vite then moves on, and the old fixed URL pointed at the OTHER run's server (which dies when that run ends)
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })
+// Q673 (Pavel 2026-11-24): on macOS the WebGL runs on the Mac's GPU (ANGLE over Metal): SwiftShader (software WebGL) took ~8 cores. SHOT_GL=swiftshader forces software rendering (the default off macOS, e.g. CI without a GPU).
+const gl = process.env.SHOT_GL ?? (process.platform === 'darwin' ? 'metal' : 'swiftshader')
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', `--use-angle=${gl}`, ...(gl === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : []), '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })
 if (!names.includes('intro')) { // Q475: a new world starts docked with the mayor's intro: every other group expects to land in play, so its pages carry ?nointro
   const newPage = browser.newPage.bind(browser)
   browser.newPage = async (...a) => { const page = await newPage(...a), goto = page.goto.bind(page); page.goto = (url, o) => goto(typeof url === 'string' && url.startsWith(base) ? `${url}${url.includes('?') ? '&' : '?'}nointro` : url, o); return page }
@@ -25,7 +27,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'photo' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'photo-keys' && n !== 'photo' && n !== 'photos-tab' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -777,6 +779,69 @@ if (names.includes('photo')) { // Q660 S1b: the photo panel, desktop 1280x720 an
     await page.close()
   }
   console.log('photo', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('photo-keys')) { // Q671: the photo panel driven by REAL keys (no spike shortcuts): F opens it, ArrowDown / ArrowUp step the rows (the camera distance must not change), Enter HELD takes the photo; desktop 1280x720: screenshots/photo-keys-<open|holding|after>.png; the console says whether the photo was recorded
+  const errors = []
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+  await page.goto(`${base}?x=1&vessel=ship`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => { window.__spike.setTime(200); window.__spike.advance(1) })
+  const l = (await page.evaluate(() => window.__spike.lighthouses()))[0]
+  await page.evaluate((l) => { const px = l.x + 105, pz = l.z + 50, dx = l.x - px, dz = l.z - pz; window.__spike.teleport(px, pz, Math.atan2(-dx, -dz)); window.__spike.exploreAll(500); window.__spike.advance(2) }, l)
+  await page.evaluate(() => window.__spike.hirePhotographer())
+  await page.waitForTimeout(1500); await page.evaluate(() => window.__spike.advance(3)); await page.waitForTimeout(2500)
+  const st = async (step) => { const p = await page.evaluate(() => ({ ...window.__spike.photo(), dist: window.__spike.camDistance?.() })); console.log('photo-keys', step, JSON.stringify({ open: p.open, focus: p.focus, rows: p.rows.map((r) => `${r.id}${r.enabled ? '' : ' (grey)'}`), photos: p.state?.[0]?.photos, dist: p.dist })) }
+  await page.keyboard.press('KeyF'); await page.waitForTimeout(800); await st('open'); await page.screenshot({ path: shotPath('screenshots/photo-keys-open.png') })
+  for (const k of ['ArrowDown', 'ArrowUp']) { await page.keyboard.down(k); await page.waitForTimeout(400); await page.keyboard.up(k); await page.waitForTimeout(300); await st(k) }
+  await page.keyboard.down('Enter')
+  for (let i = 0; i < 8; i++) { await page.waitForTimeout(150); await page.screenshot({ path: shotPath('screenshots/photo-keys-holding.png') }) } // (screenshots keep the headless frames coming while the hold fills)
+  await page.keyboard.up('Enter'); await page.waitForTimeout(500); await st('after'); await page.screenshot({ path: shotPath('screenshots/photo-keys-after.png') })
+  await page.close()
+  console.log('photo-keys', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('photos-tab')) { // Q660 S1c: two photos taken (a lighthouse, then the home village), then the Logbook's Photos tab (the grid / list with thumbnails) and one photo opened big; desktop 1280x720 and touch 667x375. The kept pictures are also written (screenshots/photos-tab-<label>-<key>.jpg) to check that they show the world and no UI.
+  const errors = []
+  const { writeFileSync } = await import('node:fs')
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear(); indexedDB.deleteDatabase('shifting-sands-photos') } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1&vessel=ship${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => { window.__spike.setTime(200); window.__spike.advance(1) })
+    const l = (await page.evaluate(() => window.__spike.lighthouses()))[0]
+    const v0 = (await page.evaluate(() => window.__spike.dockSpots().find((d) => d.vi === 0)))
+    await page.evaluate((l) => { const px = l.x + 105, pz = l.z + 50; window.__spike.teleport(px, pz, Math.atan2(-(l.x - px), -(l.z - pz))); window.__spike.exploreAll(500); window.__spike.advance(2) }, l)
+    await page.evaluate(() => window.__spike.hirePhotographer())
+    await page.waitForTimeout(1500); await page.evaluate(() => window.__spike.advance(3)); await page.waitForTimeout(2500)
+    const shoot = async (what) => { let ok = false; for (let i = 0; i < 12 && !ok; i++) { ok = await page.evaluate(() => window.__spike.openPhotoNow()); if (!ok) { await page.evaluate(() => window.__spike.advance(1)); await page.waitForTimeout(800) } } await page.waitForTimeout(1200); const f = await page.evaluate(() => window.__spike.photo().focus); await page.evaluate(() => window.__spike.takePhotoNow()); await page.waitForTimeout(4000); await page.evaluate(() => window.__spike.closePhotoNow()); console.log('photos-tab', label, what, ok, f, JSON.stringify((await page.evaluate(() => window.__spike.photos())).stored.map((r) => r.key))) }
+    await shoot('first')
+    await page.evaluate((d) => { const px = d.x + 40, pz = d.z + 40; window.__spike.teleport(px, pz, Math.atan2(-(d.x - px), -(d.z - pz))); window.__spike.advance(3) }, v0)
+    await page.waitForTimeout(2500)
+    await shoot('second')
+    const st = await page.evaluate(() => window.__spike.photos())
+    console.log('photos-tab', label, 'stored', JSON.stringify(st.stored))
+    for (const r of st.stored) { const d = await page.evaluate((k) => window.__spike.photoData(k), r.key); if (d) writeFileSync(shotPath(`screenshots/photos-tab-${label}-${r.key.replace(':', '')}.jpg`), Buffer.from(d.split(',')[1], 'base64')) }
+    await page.evaluate(() => { window.__spike.openQuests(); const s = window.__spike; s.setBookTab(s.quests().tabs.indexOf('photos')) })
+    await page.waitForTimeout(2000)
+    console.log('photos-tab', label, 'list', JSON.stringify((await page.evaluate(() => window.__spike.photos())).shelf))
+    await page.screenshot({ path: shotPath(`screenshots/photos-tab-${label}-list.png`) })
+    await page.evaluate(() => window.__spike.chooseQuestRow(0))
+    await page.waitForTimeout(1500)
+    console.log('photos-tab', label, 'view', JSON.stringify((await page.evaluate(() => window.__spike.photos())).view))
+    await page.screenshot({ path: shotPath(`screenshots/photos-tab-${label}-big.png`) })
+    console.log('photos-tab', label, 'seeded', await page.evaluate(() => window.__spike.seedPhotos(12)))
+    await page.evaluate(() => { const s = window.__spike; s.setBookTab(s.quests().tabs.indexOf('news')); s.setBookTab(s.quests().tabs.indexOf('photos')) })
+    await page.waitForTimeout(3000)
+    for (let i = 0; i < 5; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(80) }
+    await page.waitForTimeout(500)
+    console.log('photos-tab', label, 'many', JSON.stringify((await page.evaluate(() => window.__spike.photos())).shelf?.keys.length))
+    await page.screenshot({ path: shotPath(`screenshots/photos-tab-${label}-many.png`) })
+    await page.close()
+  }
+  console.log('photos-tab', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('store')) { // Q662: the Store under the Inn, desktop 1280x720 and touch 667x375, the sailboat at the home village with coins: the Inn (Store row), the Store with supplies to buy, the quantity lowered with Left (qty), after the buy (bought: the hold is not full), supplies from village 1 added (sell: Buy greyed 'Hold full', Sell rows), focus moved down (dpad), a row held (holding), the Inventory tab (Supplies row per lot): screenshots/store-<size>-<inn|inn5|store|qty|bought|sell|dpad|holding|inventory>.png only (not in the default list)
   const errors = []

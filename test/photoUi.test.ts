@@ -81,6 +81,7 @@ describe('the rows and the controls', () => {
     expect(none.map((r) => r.id)).toEqual(['take', 'leave']); expect(none[0]!.enabled).toBe(false); expect(none[1]!.enabled).toBe(true)
     const job = photoRows({ wantedBy: 'Marcy', pay: 15 })
     expect(job[0]!.enabled).toBe(true); expect(job[0]!.desc).toContain('Wanted by Marcy'); expect(job[0]!.desc).toContain('15')
+    expect(photoRows({ kept: false })[0]!.desc).toMatch(/cannot keep photos/); expect(photoRows({ kept: false })[0]!.desc).not.toMatch(/Photos tab/); expect(photoRows({})[0]!.desc).toMatch(/Photos tab/); expect(photoRows({ kept: true })[0]!.desc).toMatch(/Photos tab/)
     const plain = photoRows({})
     expect(plain[0]!.enabled).toBe(true); expect(plain[0]!.desc).not.toContain('Wanted'); expect(plain[0]!.desc).not.toMatch(/ · \d+ m/) // (no repeat of the label's name and distance)
     const no = photoRows({ why: 'hidden' })
@@ -157,5 +158,15 @@ describe('the wiring in main.ts', () => {
     expect(src).toMatch(/function takePhoto\(key: SubjectKey\): void \{\s*onPhotoTaken\(key\)\s*photoFlash = 0/)
     expect(src).toMatch(/earnCoins\('photo', photoPay\(\)\)/); expect(src).toMatch(/saveCharacters\(world\.seed, charStates\)/)
     expect(src).toMatch(/extra: photoRows0/)
+  })
+})
+
+describe('Q671: the photo panel with a real pad / keys', () => {
+  const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
+  it('the D-pad does not zoom the camera while the panel is open (it steps the rows)', () => {
+    expect(src).toMatch(/const dpadZoom = act\.mode !== 'debug' && !photo\b/)
+  })
+  it("the dock branch's per-tick list reset leaves the photo panel's list and pointer alone (else its hold never fills)", () => {
+    expect(src).toMatch(/\} else if \(photo\) \{ holdOff\(visitList\); holdOff\(trainList\) \} else listsOff\(\)/)
   })
 })

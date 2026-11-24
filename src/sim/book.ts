@@ -20,7 +20,7 @@ import { SKILL_IDS, type SkillSource, type SkillId, cutOf, haggledCut, pointsLef
 import { SKILL_DESC, SKILL_DESC_TOUCH, SKILL_NAMES, TRAIT_NAMES, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
-export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship', 'villages'] // (Q655: Villages = fast travel, last so the other tabs keep their places)
+export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages'] // (Q660 S1c: Photos after the Almanac; Q655: Villages = fast travel, last so the other tabs keep their places)
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
 export const stepBookTab = (i: number, dir: number): number => stepTab(i, dir, BOOK_TABS.length) // (Q591 slice 7: the shared tab step)

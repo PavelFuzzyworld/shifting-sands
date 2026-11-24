@@ -49,6 +49,8 @@ export interface HubMenuView {
   held?: { id: string; progress: number }
   /** Q667: the row (by id) that throws electric sparks (the 'buggy' respec row of 'Your skills'); none when that row is not on screen. */
   spark?: string
+  /** Q660 S1c: room (canvas px) kept free at the right end of a row (by id) for something drawn there afterwards (the Photos tab's thumbnail): the name fits the rest. */
+  reserve?: ReadonlyMap<string, number>
   /** Q627: the plain rows' scroll markers (the Logbook's Log / Almanac lists; `menuView().marks`): the rows give up a column at the right for them. */
   scroll?: { up: boolean; down: boolean; pinned: boolean }
   /** Q544: the panel is laid out for this many row slots (default: `rows.length`), so a list page and an opened entry have the same size. */
@@ -167,7 +169,7 @@ export function drawHubMenu(v: HubMenuView): void {
     })
   } else {
     const slots = menuRowRects(lay, nslots, v.scroll ? scrollGutterW(lay, v.touch, s0) : 0).slice(0, v.rows.length), inner = (slot: Rect): Rect => ({ x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap })
-    const padOf = (i: number, rect: Rect) => { const r = v.rows[i]!; return v.held?.id === r.id && r.enabled ? ringOf(rect, s, v.touch).w + 14 * s : 0 }
+    const padOf = (i: number, rect: Rect) => { const r = v.rows[i]!; return (v.held?.id === r.id && r.enabled ? ringOf(rect, s, v.touch).w + 14 * s : 0) + (v.reserve?.get(r.id) ?? 0) }
     const fits = slots.map((slot, i) => { const rect = inner(slot), r = v.rows[i]!; return { rect, label: r.label, note: r.note, padRight: padOf(i, rect) } })
     const stack = fits.some((q) => rowTextFit(q.rect, q.label, q.note, s, q.padRight).stack) || undefined // (Q636: one row's note under its name: every row's, as the hold lists do (Q591 slice 4), so the list reads evenly)
     const one = listTextSize(fits, s, !!stack) // (Q647: every row of the list at one text size, stacked or not)
@@ -180,7 +182,7 @@ export function drawHubMenu(v: HubMenuView): void {
       else if (focus) drawRowRing(q, true, v.held.progress, crossGlyph(v.family), s, 1)
       return
     }
-    drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s, 0, stack, one)
+    drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s, v.reserve?.get(r.id) ?? 0, stack, one)
     if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
     })
     const k = v.spark === undefined ? -1 : v.rows.findIndex((r) => r.id === v.spark) // (Q667: after every row, so no later row covers the falling sparks)

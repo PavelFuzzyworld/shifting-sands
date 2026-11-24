@@ -912,7 +912,7 @@ export const TUNING = {
   /** Q660 (Pavel 2026-11-24; src/sim/characters.ts): the character ROLES (not the render pool `characters` above). The Photographer (a hireable villager at village 0): `pay` coins a photo job (slice S1b), `upgradeAt` = the jobs done for level 2 and level 3, his skills (Pilot `pilot`, the others `other`), the Pilot points he adds to the crew while working a Mate spot per level (index 0 = level 1), and the range multiplier of level 3. */
   characterRoles: { photographer: { pay: 15, upgradeAt: [3, 8], pilot: 3, other: 1, pilotBonus: [1, 2, 2], rangeMul: 1.5 } },
   /** Q660 / Q556 (Pavel 2026-11-24): photography (slice S1b): how far (m) a subject can be and still be photographed; the Photographer's level 3 multiplies it. */
-  photo: { range: 150 },
+  photo: { range: 150, /** Q660 S1c (Pavel 2026-11-24: real images): the kept picture is a JPEG of `width` x `height` (a centre crop to 16:9) at `quality`, one per subject per world, at most `max` (the oldest is dropped past that). */ width: 480, height: 270, quality: 0.8, max: 40 },
   sailboat: {
     /** Q403, the sailboat (src/sim/vessel.ts; the Kenney Watercraft `boat-sail-a` at scale 2, hull `sailboat` in src/sim/hulls.ts): the vessel the player takes at the home village. Top speed (m/s), acceleration (m/s^2) and turn rate (rad/s at full stick) of the throttle's drive; the sink of the keel (m); the camera pole (m). */
     speed: 15,

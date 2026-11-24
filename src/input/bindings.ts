@@ -39,7 +39,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music', works: true },
   { slot: 'lstick', label: 'Steer (Q644: held left / right while the hold to leave a train you ride completes: the boat leaves to that side)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
-  { slot: 'r1', label: 'Logbook: quests, log, almanac, inventory, crew (Cross on the Captain: your skills, hold Cross on one to add a point; Cross on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
+  { slot: 'r1', label: 'Logbook: quests, log, almanac, photos (Cross on a photo: see it big, Cross on Back returns), inventory, crew (Cross on the Captain: your skills, hold Cross on one to add a point; Cross on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu)', works: true },
@@ -48,12 +48,12 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'rstick', label: 'Look around (R3: reset camera); looking around on a train: turn the view', works: true },
 ]
 
-/** While the Quests menu (the ship's book, Q384: tabs Quests, Log, Almanac, Inventory, Personnel, Purse, Ship) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
+/** While the Quests menu (the ship's book, Q384: tabs Quests, Log, Almanac, Photos, Inventory, Personnel, Purse, Ship, Villages) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Logbook: select (up / down; hold to repeat; a long Log or Almanac scrolls), previous / next tab (left / right)', works: true },
-  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Inventory: HOLD on the lumber row to toss one load, on a supplies row to toss the lot; Villages: HOLD on a village with a dock to travel there, free)', works: true },
-  east: { slot: 'east', label: 'Logbook: close (an open Almanac entry: back to the list)', works: true },
-  r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Almanac, Inventory, Personnel, Purse, Ship, Villages)', works: true },
+  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Photos: open a photo, then Back to the photos; Inventory: HOLD on the lumber row to toss one load, on a supplies row to toss the lot; Villages: HOLD on a village with a dock to travel there, free)', works: true },
+  east: { slot: 'east', label: 'Logbook: close (an open Almanac entry or photo: back to the list)', works: true },
+  r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Almanac, Photos, Inventory, Personnel, Purse, Ship, Villages)', works: true },
   options: { slot: 'options', label: 'Logbook: close and open the pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Logbook open: steering is off', works: true },
   rstick: { slot: 'rstick', label: 'Logbook open: camera is off', works: true },
@@ -287,7 +287,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, inventory, crew (Enter on the Captain: your skills, hold Enter on one to add a point; Enter on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
+  { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, photos (Enter on a photo: see it big, Enter on Back returns), inventory, crew (Enter on the Captain: your skills, hold Enter on one to add a point; Enter on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight); with a camera aboard and nothing to shoot at: photograph what is in sight', works: true },

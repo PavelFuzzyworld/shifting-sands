@@ -50,10 +50,10 @@ export const labelAt = (labels: readonly PhotoLabel[], x: number, y: number): Su
 /** The rows: Take photo (greyed with the reason when the focused subject is hidden, or nothing is in sight) and Back to the helm, both HELD. The description of Take photo says what the label does not: the job asked (who wants it, the pay) or that nobody did, or why not. */
 export type PhotoRowId = 'take' | 'leave'
 export type PhotoRow = MenuRow<PhotoRowId> & { desc: string }
-export function photoRows(focus: { why?: Refusal; wantedBy?: string; pay?: number } | undefined): PhotoRow[] {
+export function photoRows(focus: { why?: Refusal; wantedBy?: string; pay?: number; /** The photo will be kept (the browser has a store; default yes). */ kept?: boolean } | undefined): PhotoRow[] {
   const take: PhotoRow = !focus ? { id: 'take', label: characterText('rowTake'), enabled: false, note: characterText('noSubjects'), desc: characterText('noSubjects') }
     : focus.why ? { id: 'take', label: characterText('rowTake'), enabled: false, note: characterText('hidden'), desc: characterText('hidden') } // (only a hidden subject is listed and refused: the others are not in the list)
-    : { id: 'take', label: characterText('rowTake'), enabled: true, desc: focus.wantedBy ? characterText('descWanted', { name: focus.wantedBy, n: focus.pay ?? 0 }) : characterText('descPlain') }
+    : { id: 'take', label: characterText('rowTake'), enabled: true, desc: focus.wantedBy ? characterText('descWanted', { name: focus.wantedBy, n: focus.pay ?? 0 }) : characterText(focus.kept === false ? 'descPlainLost' : 'descPlain') }
   return [take, { id: 'leave', label: characterText('rowLeave'), enabled: true, desc: characterText('descLeave') }]
 }
 /** The panel's menu: two held rows; Circle does nothing (Back to the helm is the only way out). */
