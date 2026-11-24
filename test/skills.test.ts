@@ -1,7 +1,7 @@
 // Q657 / Q659 / Q406: the skills model, the traits and the player's point-buy (src/sim/skills.ts): pure rules, the save, the Logbook rows.
 import { describe, expect, it } from 'vitest'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, cutOf, decodeSkills, effectiveSkills, encodeSkills, haggledCut, personSkills, pointsLeft, pointsSpent, skillsKey, traitsOf, type SkillSet } from '../src/sim/skills.ts'
-import { BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, type BookInfo } from '../src/sim/book.ts'
+import { BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, skillDescription, type BookInfo } from '../src/sim/book.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { TRAIT_NAMES, SKILL_NAMES } from '../src/content/skills.ts'
 
@@ -107,6 +107,18 @@ describe('the Logbook\'s Crew tab', () => {
     const done = info({ skills: S(5, 2, 2, 2), skillsOpen: true }); expect(bookInfoStatus('personnel', done)).toEqual(['Your skills'])
     expect(bookInfoRows('personnel', done).filter((r) => r.id.startsWith('skill:')).every((r) => !r.enabled)).toBe(true) // (no points left)
     expect(bookInfoRows('personnel', info({ skills: BASE_SKILLS, skillsOpen: true })).find((r) => r.id === 'traits')!.note).toBe('Greenhorn')
+  })
+  it('Q666: a focused skill is described under the points line, numbers from TUNING, fights named; touch gets one short line', () => {
+    const b = info({ skills: S(2, 1, 1, 1), skillsOpen: true, skillFocus: 'fighter' })
+    expect(bookInfoStatus('personnel', b)).toEqual(['Skill points to spend: 5', ...skillDescription('fighter')])
+    expect(skillDescription('pilot').join(' ')).toContain('+8 %')
+    expect(skillDescription('fighter').join(' ')).toMatch(/fights.*\+4 % to hit.*\+5 % for a Hail.*reload 8 %/)
+    expect(skillDescription('trader').join(' ')).toContain('+5 %')
+    expect(skillDescription('engineer').join(' ')).toMatch(/repairs cost 10 % less.*level 4 gives \+1 cargo.*Brace, Patch and Hail come back 8 % sooner/)
+    for (const k of SKILL_IDS) { for (const l of [...skillDescription(k), ...skillDescription(k, true)]) { expect(l).not.toMatch(/[{}]/); expect(l.length).toBeLessThanOrEqual(72) } }
+    expect(bookInfoStatus('personnel', { ...b, touch: true })).toEqual([`5 left · ${skillDescription('fighter', true)[0]}`])
+    expect(bookInfoStatus('personnel', { ...b, touch: true, skills: S(5, 2, 2, 2) })).toEqual(skillDescription('fighter', true))
+    expect(bookInfoStatus('personnel', { ...b, skillFocus: undefined })).toEqual(['Skill points to spend: 5'])
   })
   it('Q667: the Respec row (labelled buggy, "to be fixed eventually") is choosable whenever a point is spent, greyed with none spent', () => {
     const respec = (s: SkillSet) => bookInfoRows('personnel', info({ skills: s, skillsOpen: true })).find((r) => r.id === BOOK_RESPEC_ROW)!

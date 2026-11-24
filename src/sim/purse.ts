@@ -7,9 +7,9 @@ import { handOverMul } from './skills.ts'
 /** A hired hand (Q657 S3, src/sim/hiring.ts): the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts; their skills are `hireSkills` of that key: `personSkills`, or the world's cast, Q664), the Mate spot they work (0-based) and the cut (% of every income, may end in .5) they were hired for, and what they have earned so far. In memory the purse holds them; they are SAVED under their own key (hiresKey) and the purse's own key writes `hires: []`, so 0.7.0 still reads it. */
 export interface Hire { vi: number; idx: number; spot: number; cut: number; earned: number }
 
-export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find'
-/** One line of the ledger: what happened (`robbed` = coins lost to pirates, `repair` = coins paid for a hull repair), the gross amount, what the player kept (negative for a robbery or a payment), and the village it concerns (-1 none). */
-export interface LedgerEntry { kind: IncomeKind | 'robbed' | 'repair'; gross: number; kept: number; v: number }
+export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' // (review: not 'trade': a sale goes through `sellTrade`, so `earn` can never cut the capital or add the Trader twice)
+/** One line of the ledger: what happened (`robbed` = coins lost to pirates, `repair` = coins paid for a hull repair, `goods` = coins paid for trade goods, Q662; a `trade` line is a sale: gross = capital + profit, kept = capital + what the crew left), the gross amount, what the player kept (negative for a robbery or a payment), and the village it concerns (-1 none). */
+export interface LedgerEntry { kind: IncomeKind | 'robbed' | 'repair' | 'goods' | 'trade'; gross: number; kept: number; v: number }
 export interface Payout { hire: number; amount: number }
 export interface Purse { coins: number; hires: Hire[]; ledger: LedgerEntry[] }
 
@@ -30,6 +30,14 @@ export function earn(p: Purse, kind: IncomeKind, gross: number, v = -1, grossMul
   return { purse: { coins: p.coins + kept, hires, ledger }, kept, payouts, gross: g }
 }
 
+/** Q662: sells trade goods bought for `capital` coins at a profit of `profit` (0 for selling back where they were bought): the hires and the working `mates` take their cuts of the PROFIT only (no trader bonus here: the Trader's skill is already in the profit's rate), the capital comes back whole. One ledger line: gross = capital + profit, kept = capital + what the player kept of the profit. Returns the new purse, the profit kept, the payouts (hires first, then the mates) and the gross. */
+export function sellTrade(p: Purse, capital: number, profit: number, v = -1, mates: readonly Pick<Hire, 'cut'>[] = []): { purse: Purse; kept: number; payouts: Payout[]; gross: number } {
+  const cap = Math.max(0, Math.floor(capital)), { kept, payouts } = splitIncome(Number.isFinite(profit) ? profit : 0, [...p.hires, ...mates])
+  const hires = p.hires.map((h, i) => ({ ...h, earned: h.earned + (payouts[i]?.amount ?? 0) }))
+  const gross = cap + (Number.isFinite(profit) ? Math.max(0, Math.floor(profit)) : 0), ledger = [...p.ledger, { kind: 'trade' as const, gross, kept: cap + kept, v }].slice(-TUNING.money.ledger)
+  return { purse: { coins: p.coins + cap + kept, hires, ledger }, kept, payouts, gross }
+}
+
 /** Loses up to `n` coins (a robbery): returns the new purse and how many were really lost (never more than the purse holds). */
 export function loseCoins(p: Purse, n: number, v = -1): { purse: Purse; lost: number } {
   const lost = Math.max(0, Math.min(p.coins, Math.floor(n)))
@@ -37,8 +45,8 @@ export function loseCoins(p: Purse, n: number, v = -1): { purse: Purse; lost: nu
   return { purse: { ...p, coins: p.coins - lost, ledger: [...p.ledger, { kind: 'robbed' as const, gross: lost, kept: -lost, v }].slice(-TUNING.money.ledger) }, lost }
 }
 
-/** Pays `n` coins (never more than the purse holds) for `kind` (a hull repair): the ledger notes it (gross n, kept -n). Returns the new purse and what was really paid. */
-export function spend(p: Purse, kind: 'repair', n: number, v = -1): { purse: Purse; paid: number } {
+/** Pays `n` coins (never more than the purse holds) for `kind` (a hull repair, or trade goods: Q662): the ledger notes it (gross n, kept -n). Returns the new purse and what was really paid. */
+export function spend(p: Purse, kind: 'repair' | 'goods', n: number, v = -1): { purse: Purse; paid: number } {
   const paid = Math.max(0, Math.min(p.coins, Math.floor(n)))
   if (paid === 0) return { purse: p, paid }
   return { purse: { ...p, coins: p.coins - paid, ledger: [...p.ledger, { kind, gross: paid, kept: -paid, v }].slice(-TUNING.money.ledger) }, paid }
@@ -55,7 +63,7 @@ export function repairQuote(now: number, max: number, coins: number, perPoint: n
 export const yieldShareOf = (fighter = 1): number => TUNING.money.yieldShare * handOverMul(fighter)
 export const yieldCoins = (coins: number, fighter = 1): number => Math.floor(Math.max(0, coins) * yieldShareOf(fighter) + 1e-9)
 
-const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find', 'repair']
+const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find', 'repair', 'goods', 'trade']
 export const encodePurse = (p: Purse): string => JSON.stringify({ v: 1, coins: p.coins, hires: [], ledger: p.ledger.map((e) => [KINDS.indexOf(e.kind), e.gross, e.kept, e.v]) })
 
 /** A saved purse; an empty one for anything missing, malformed or of another version. Bad ledger lines are dropped one by one; numbers are clamped to sane integers. The hires are NOT in it (their own key, src/sim/hiring.ts). */

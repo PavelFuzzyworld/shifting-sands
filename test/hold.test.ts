@@ -6,9 +6,26 @@ import { dropLog, tossSpot, type Log } from '../src/sim/logs.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { vesselClass, type Vessel } from '../src/sim/vessel.ts'
 
+describe('trade goods in the hold (Q662)', () => {
+  it('a unit of goods takes 1 hold unit; a missing count is 0', () => {
+    expect(holdSize('goods')).toBe(1)
+    expect(holdUsed({ travellers: 0, timber: 0 }, 'sailboat')).toBe(0)
+    expect(holdUsed({ travellers: 0, timber: 0, goods: 5 }, 'sailboat')).toBe(5)
+    expect(holdUsed({ travellers: 6, timber: 1, goods: 3 }, 'sailboat')).toBe(2 + 2 + 3)
+  })
+  it('roomFor goods is the free hold; goods cut into the room for lumber and for travellers past the seats', () => {
+    expect(roomFor('goods', { travellers: 0, timber: 0 }, 'sailboat')).toBe(8)
+    expect(roomFor('goods', { travellers: 0, timber: 1, goods: 3 }, 'sailboat')).toBe(3)
+    expect(roomFor('goods', { travellers: 0, timber: 0 }, 'dinghy')).toBe(0)
+    expect(roomFor('goods', { travellers: 0, timber: 0 }, 'sailboat', 1)).toBe(9)
+    expect(roomFor('timber', { travellers: 0, timber: 0, goods: 6 }, 'sailboat')).toBe(1)
+    expect(roomFor('traveller', { travellers: 4, timber: 0, goods: 8 }, 'sailboat')).toBe(0)
+  })
+})
+
 describe('seats and the hold', () => {
   it('the tuning: dinghy 0, sailboat 8, small 10, sand ship 12, large 16 units; a traveller in the hold 1, a load of timber 2', () => {
-    expect(TUNING.hold).toEqual({ cap: { dinghy: 0 }, size: { traveller: 1, timber: 2 } })
+    expect(TUNING.hold).toEqual({ cap: { dinghy: 0 }, size: { traveller: 1, timber: 2, goods: 1 } })
     expect([holdCap('dinghy'), holdCap('sailboat'), holdCap('shipSmall'), holdCap('ship'), holdCap('shipLarge')]).toEqual([0, 8, 10, 12, 16])
     expect([holdSize('traveller'), holdSize('timber')]).toEqual([1, 2])
     expect((['dinghy', 'sailboat', 'shipSmall', 'ship', 'shipLarge'] as Vessel[]).map(seatsOf)).toEqual([0, 4, 4, 8, 10])

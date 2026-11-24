@@ -363,7 +363,9 @@ export const TUNING = {
   /** Q473: lumber logs lying where a tree fell with no room for its timber (src/sim/logs.ts): a safety cap only (Pavel 2026-11-19: logs stay until picked up; 500 guards against a runaway save; the oldest is forgotten past it), the metres from the ship's middle at which one is picked up, and its drawn scale (Nature Kit log, 0.71 m long at 1). */
   logs: { max: 500, reach: 4, scale: 6 },
   /** Q474 / Q608 (src/sim/hold.ts): the hold, for CARGO: how many units each vessel holds (`cap.dinghy`: none; the ships' are `hold` in `tiers`) and what a load of timber / a lost traveller past the seats takes (`size`). People sit in the seats (`tiers.seats`) and take no hold space; coins and finds take no room. */
-  hold: { cap: { dinghy: 0 }, size: { traveller: 1, timber: 2 } },
+  hold: { cap: { dinghy: 0 }, size: { traveller: 1, timber: 2, goods: 1 } },
+  /** Q662 (Pavel 2026-11-23/24: "buy goods at village A, sell at most any other village for more; a good trading mate raises the rate"; src/sim/goods.ts): ferrying Supplies between villages that trade. A unit costs `price` coins (flat) and takes `hold.size.goods` hold units; sold at ANOTHER village it returns the price plus a profit of `rate` x what was paid: `rate` runs from `rateNear` (villages `near` m apart or closer, straight line between the village centres) to `rateFar` (`far` m or more), plus `perTrader` for every Trader level above 1 (the crew's best Trader, percentage points: Trader 5 adds 0.20). Selling back where it was bought returns the price, no profit. The crew's cuts take only from the profit; the capital comes back whole. The NUMBERS are Claude's placeholders (Pavel has not chosen them). */
+  trade: { price: 10, near: 400, far: 1200, rateNear: 0.1, rateFar: 0.2, perTrader: 0.05 },
   islands: {
     /** Islands in the desert (Q215): fixed by the seed, always there. How many (inclusive range), plateau radius (m) and height (m). Not in the T panel (placement is deterministic from the seed). */
     countMin: 8,

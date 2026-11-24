@@ -59,6 +59,17 @@ export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   toast: 'Your skills are in the Logbook, on the Crew tab: you have {n} points to spend.', // Q657: once, for a game that was past the first-sail tips
 }
 
+/** Q666 (Pavel 2026-11-24): what each skill does, incl. in FIGHTS, for 'Your skills' (the status block while a skill row is focused). `long` = the desktop's lines (keep each under ~70 characters), `short` = the touch line.
+ *  Placeholders are filled from TUNING (src/sim/book.ts skillDescription): {pilot} {hit} {hail} {reload} {handOver} {trader} {haggle} {floor} {repair} {cargo} {cargoAt} {cool}, all per level above 1. */
+export const SKILL_DESC: Record<SkillId, { long: readonly string[]; short: string }> = {
+  pilot: { long: ['Pilot: sail faster, pick up speed sooner and turn tighter:', '+{pilot} % to each for every level above 1. In fights too:', 'catch a pirate, or get away from one.'], short: 'Pilot: speed, pick-up and turning +{pilot} % a level' },
+  fighter: { long: ['Fighter (fights): +{hit} % to hit and +{hail} % for a Hail,', 'and the cannons reload {reload} % sooner, for every level above 1.', 'Hand over to pirates and they take {handOver} % less a level.'], short: 'Fighter: hit +{hit} %, Hail +{hail} %, reload -{reload} % a level' },
+  trader: { long: ['Trader: every income pays +{trader} % for every level above 1.', 'Mates ask {haggle} points less of a cut a level (never under {floor} %),', 'and so do hands you hire then. No effect in fights.'], short: 'Trader: income +{trader} % a level; cuts haggled down' },
+  engineer: { long: ['Engineer: dock repairs cost {repair} % less for every level above 1,', 'and level {cargoAt} gives +{cargo} cargo space.', 'In fights: Brace, Patch and Hail come back {cool} % sooner a level.'], short: 'Engineer: repairs -{repair} %, cooldowns -{cool} % a level; +{cargo} cargo at {cargoAt}' },
+}
+/** The touch status line in 'Your skills' with a skill focused: the points left, then the skill's short line. */
+export const SKILL_DESC_TOUCH = '{n} left · {desc}'
+
 /** The words with `{n}` / `{v}` / `{max}` filled. */
 export const skillsText = (id: SkillsTextId, v: { n?: number; v?: number; max?: number; c?: number; name?: string; trait?: string; cut?: number; skills?: string; traits?: string; village?: string } = {}): string =>
   SKILLS_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{v}', String(v.v ?? 0)).replace('{max}', String(v.max ?? 0)).replace('{c}', String(v.c ?? 0)).replace('{name}', v.name ?? '').replace('{trait}', v.trait ?? '').replace('{cut}', String(v.cut ?? 0)).replace('{skills}', v.skills ?? '').replace('{traits}', v.traits ?? '').replace('{village}', v.village ?? '')

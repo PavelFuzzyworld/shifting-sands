@@ -28,6 +28,7 @@ import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms
 import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
 import { decodeSaved, encodeSaved, fightKey, LOSS_PENDING, lossKey, lossPendingOf, type SavedFight } from './sim/fightSave.ts'
 import { BASE_SKILLS, decodeSkills, encodeSkills, skillsKey, type SkillSet } from './sim/skills.ts'
+import { cargoKey, decodeCargo, emptyCargo, encodeCargo, type Cargo } from './sim/goods.ts'
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeHires, encodeHires, hiresKey } from './sim/hiring.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
@@ -578,6 +579,17 @@ export function savePurse(seed: number, p: Purse): boolean {
 /** Forgets the purse of a world seed (New game). */
 export function clearPurse(seed: number): boolean {
   try { localStorage.removeItem(purseKey(seed)); localStorage.removeItem(hiresKey(seed)); return true } catch { return false }
+}
+/** Q662: the trade goods (Supplies) aboard for a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. */
+export function loadCargo(seed: number): Cargo {
+  try { return decodeCargo(localStorage.getItem(cargoKey(seed))) } catch { return emptyCargo() }
+}
+export function saveCargo(seed: number, c: Cargo): boolean {
+  try { localStorage.setItem(cargoKey(seed), encodeCargo(c)); return true } catch { return false }
+}
+/** Forgets the cargo of a world seed (New game). */
+export function clearCargo(seed: number): boolean {
+  try { localStorage.removeItem(cargoKey(seed)); return true } catch { return false }
 }
 /** Q657: the player's skills of a world seed (src/sim/skills.ts): their own key (older builds never read it); all ones when nothing is saved or storage is unavailable. */
 export function loadSkills(seed: number): SkillSet {

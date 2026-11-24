@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
-import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, repairQuote, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
+import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, repairQuote, sellTrade, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { COIN } from '../src/content/money.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
@@ -101,6 +101,20 @@ describe('the save', () => {
     expect(p.coins).toBe(7)
     expect(p.hires).toEqual([]) // (any hires an old purse key held are ignored: none was ever saved by a released build)
     expect(p.ledger).toEqual([{ kind: 'bounty', gross: 40, kept: 30, v: 1 }, { kind: 'robbed', gross: 5, kept: -5, v: -1 }])
+  })
+})
+
+describe('trade goods (Q662)', () => {
+  it('spend goods pays the coins and writes a ledger line that survives a save (ledger kinds 7 goods and 8 trade, appended)', () => {
+    const r = spend({ ...emptyPurse(), coins: 50 }, 'goods', 30, 2)
+    expect(r.purse.coins).toBe(20)
+    expect(r.purse.ledger.at(-1)).toEqual({ kind: 'goods', gross: 30, kept: -30, v: 2 })
+    const sold = sellTrade(r.purse, 30, 8, 3)
+    expect(sold.purse.ledger.at(-1)).toEqual({ kind: 'trade', gross: 38, kept: 38, v: 3 })
+    const text = encodePurse(sold.purse)
+    expect(JSON.parse(text).ledger).toEqual([[7, 30, -30, 2], [8, 38, 38, 3]])
+    expect(decodePurse(text).ledger).toEqual(sold.purse.ledger)
+    expect(decodePurse('{"v":1,"coins":1,"ledger":[[9,1,1,1],[8,1,1,1]]}').ledger).toEqual([{ kind: 'trade', gross: 1, kept: 1, v: 1 }])
   })
 })
 

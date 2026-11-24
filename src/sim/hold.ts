@@ -7,9 +7,9 @@
 import { TUNING } from './tuning.ts'
 import { vesselClass, type Vessel } from './vessel.ts'
 
-export type HoldKind = 'traveller' | 'timber'
-/** What is aboard: travellers (people in the seats, the overflow in the hold) and loads of timber (lumber). */
-export interface HoldContents { travellers: number; timber: number }
+export type HoldKind = 'traveller' | 'timber' | 'goods'
+/** What is aboard: travellers (people in the seats, the overflow in the hold), loads of timber (lumber) and, from Q662, units of trade goods (Supplies, src/sim/goods.ts; missing = 0). */
+export interface HoldContents { travellers: number; timber: number; goods?: number }
 
 /** The hold's size in units for a vessel, plus `extra` (Q657 S2: the crew's Engineer at 4+ stows 1 more; only a vessel that has a hold at all gets it, so the dinghy stays at 0). */
 export const holdCap = (vessel: Vessel, extra = 0): number => { const base = vessel === 'dinghy' ? TUNING.hold.cap.dinghy : TUNING.tiers[vessel].hold; return base > 0 ? base + Math.max(0, extra) : base }
@@ -19,8 +19,8 @@ export const holdSize = (kind: HoldKind): number => TUNING.hold.size[kind]
 export const seatsOf = (vessel: Vessel): number => vesselClass(vessel).seats
 /** Q608: the travellers who ride in the hold: those past the seats (seating follows the order they came aboard). */
 export const inHold = (c: HoldContents, vessel: Vessel): number => Math.max(0, c.travellers - seatsOf(vessel))
-/** Units of the hold used by `c` on `vessel`: the lumber and the travellers past the seats. */
-export const holdUsed = (c: HoldContents, vessel: Vessel): number => inHold(c, vessel) * TUNING.hold.size.traveller + c.timber * TUNING.hold.size.timber
+/** Units of the hold used by `c` on `vessel`: the lumber, the trade goods and the travellers past the seats. */
+export const holdUsed = (c: HoldContents, vessel: Vessel): number => inHold(c, vessel) * TUNING.hold.size.traveller + c.timber * TUNING.hold.size.timber + (c.goods ?? 0) * TUNING.hold.size.goods
 
 /** How many MORE things of `kind` fit. Timber: the free hold units divided by its size. Travellers: the free seats, plus what fits in the free hold units. Never negative. */
 export function roomFor(kind: HoldKind, c: HoldContents, vessel: Vessel, extra = 0): number {
