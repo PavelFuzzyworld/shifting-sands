@@ -1,7 +1,8 @@
 // Q405 (Pavel 2026-11-17: "coins now"): the player's money. Coins come from jobs (a traveller brought home, timber sold, a pirate's strongbox, a wreck) and are kept in a purse with a short ledger of what came in. A
-// hired hand (Q403 phase 6: a villager who joins the crew) takes a cut of every income: `splitIncome` shares it out, the player keeps the rest. A hull repair at a dock costs coins (`spend`, `repairQuote`; Pavel 2026-11-20); nothing else does yet. Pure: no engine, no DOM; saved per world seed
+// hired hand (Q403 phase 6: a villager who joins the crew) and a traveller working a Mate spot (Q657 S2) take a cut of every income: `splitIncome` shares it out, the player keeps the rest. A hull repair at a dock costs coins (`spend`, `repairQuote`; Pavel 2026-11-20); nothing else does yet. Pure: no engine, no DOM; saved per world seed
 // (src/mapStore.ts) under its own key, not with the run: Utopia and the test scenes never touch it, Reset everything clears it. Names come from the villager at display time, never from here.
 import { TUNING } from './tuning.ts'
+import { handOverMul } from './skills.ts'
 
 /** PLACEHOLDER, to be replaced in S3 (Q657: hiring) by the skills of src/sim/skills.ts (SkillId pilot / fighter / trader / engineer, each 1-5, derived from the villager: `personSkills`; the cut is `cutOf` = 5 + sum(skill - 1) %). No hire has ever been saved, so the v1 hire shape may still change freely. */
 export type Skill = 'sailor' | 'lookout' | 'trader' | 'stevedore'
@@ -24,9 +25,9 @@ export function splitIncome(gross: number, hires: readonly Pick<Hire, 'cut'>[]):
   return { kept: Math.max(0, g - payouts.reduce((a, p) => a + p.amount, 0)), payouts }
 }
 
-/** Earns `gross` coins (a job's pay, times the trader's bonus `grossMul`, rounded): the hires take their cuts, the player keeps the rest, the ledger notes it (the newest last, at most TUNING.money.ledger). Returns the new purse and what was kept and paid out. */
-export function earn(p: Purse, kind: IncomeKind, gross: number, v = -1, grossMul = 1): { purse: Purse; kept: number; payouts: Payout[]; gross: number } {
-  const g = Math.max(0, Math.round(gross * grossMul)), { kept, payouts } = splitIncome(g, p.hires)
+/** Earns `gross` coins (a job's pay, times the trader's bonus `grossMul`, rounded): the hires and the working `mates` (Q657 S2: travellers in Mate spots, each `{ cut }` in %) take their cuts, the player keeps the rest, the ledger notes it (the newest last, at most TUNING.money.ledger). Returns the new purse and what was kept and paid out. */
+export function earn(p: Purse, kind: IncomeKind, gross: number, v = -1, grossMul = 1, mates: readonly Pick<Hire, 'cut'>[] = []): { purse: Purse; kept: number; payouts: Payout[]; gross: number } {
+  const g = Math.max(0, Math.round(gross * grossMul)), { kept, payouts } = splitIncome(g, [...p.hires, ...mates]) // (Q657 S2: the working Mates' cuts follow the hires' in `payouts`; a Mate's earnings are not saved, only the ledger notes the sharing)
   const hires = p.hires.map((h, i) => ({ ...h, earned: h.earned + (payouts[i]?.amount ?? 0) }))
   const ledger = [...p.ledger, { kind, gross: g, kept, v }].slice(-TUNING.money.ledger)
   return { purse: { coins: p.coins + kept, hires, ledger }, kept, payouts, gross: g }
@@ -53,8 +54,9 @@ export function repairQuote(now: number, max: number, coins: number, perPoint: n
   return { points, cost: points * per, full: points === gap }
 }
 
-/** What the pirates take of the coins on a yield: floor(coins x TUNING.money.yieldShare). */
-export const yieldCoins = (coins: number): number => Math.floor(Math.max(0, coins) * TUNING.money.yieldShare)
+/** What the pirates take of the coins on a yield: floor(coins x TUNING.money.yieldShare x the hand-over discount of the player's Fighter level, Q657 S2: 10 % less per level above 1). */
+export const yieldShareOf = (fighter = 1): number => TUNING.money.yieldShare * handOverMul(fighter)
+export const yieldCoins = (coins: number, fighter = 1): number => Math.floor(Math.max(0, coins) * yieldShareOf(fighter) + 1e-9)
 
 const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find', 'repair']
 export const encodePurse = (p: Purse): string => JSON.stringify({ v: 1, coins: p.coins, hires: p.hires.map((h) => [h.vi, h.idx, SKILLS.indexOf(h.skill), h.cut, h.earned]), ledger: p.ledger.map((e) => [KINDS.indexOf(e.kind), e.gross, e.kept, e.v]) })

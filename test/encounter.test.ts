@@ -122,7 +122,7 @@ describe('the wiring of the scatter and the scene in main.ts (Q395)', () => {
     const resolve = src.slice(src.indexOf('function startLoss'), src.indexOf('function applyLoss')), wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function stepOutScene'))
     expect(resolve).toMatch(/scatterPeople\(/)
     expect(wake).toMatch(/applyLoss\(sc\?\.loss/)
-    expect(src).toMatch(/playerShip\(playerVessel, \{ hull: playerHull, crew: aboardCrew\(\)\.length \}\)/)
+    expect(src).toMatch(/playerShip\(playerVessel, \{ hull: playerHull, crew: aboardCrew\(\)\.length, skills: fightSkills\(\) \}\)/)
   })
 })
 

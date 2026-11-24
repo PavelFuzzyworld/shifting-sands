@@ -6,6 +6,7 @@
 import type { BattleTextId } from '../content/battle.ts'
 import { battleText } from '../content/battle.ts'
 import { speedMul, sailsOfHull, type Part } from './battle.ts'
+import { fighterHailBonus, fighterHitBonus } from './skills.ts'
 import { geoOf, sideToward, zoneCheck, type Geo, type Pose2 } from './fightGeometry.ts'
 import { applyShot, cloneStats, gunsTotal, partPoints, hailChance, hitChance, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
 import { HULLS, type HullKind } from './hulls.ts'
@@ -126,8 +127,8 @@ export function newFight(seed: number, ships: FightShip[], hostile?: readonly (r
   return f
 }
 /** The usual duel: the player's vessel ('you:0') against one pirate of `kind` (band 0). */
-export const newDuel = (seed: number, kind: HullKind, vessel: Vessel = 'ship', playerHull?: number, playerCrew?: number, band = 0): Fight =>
-  newFight(seed, [playerShip(vessel, { hull: playerHull, crew: playerCrew }), pirateShip(kind, band)])
+export const newDuel = (seed: number, kind: HullKind, vessel: Vessel = 'ship', playerHull?: number, playerCrew?: number, band = 0, skills?: Skills): Fight =>
+  newFight(seed, [playerShip(vessel, { hull: playerHull, crew: playerCrew, skills }), pirateShip(kind, band)])
 
 export const shipOf = (f: Fight, id: ShipId): FightShip | undefined => f.ships.find((s) => s.id === id)
 export const isHostile = (f: Fight, a: ShipId, b: ShipId): boolean => f.hostile.includes(pairKey(a, b))
@@ -154,8 +155,10 @@ export const cannonTotal = (ship: FightShip): number => Math.max(ship.reloadTota
 export const cannonShare = (ship: FightShip): number => ship.reload <= 0 ? 1 : Math.max(0, Math.min(1, 1 - ship.reload / Math.max(0.01, cannonTotal(ship))))
 /** Seconds of cooldown after Brace / Patch / Hail: the base x the tier's `coolRate` x the Engineer skill. */
 export const coolOf = (ship: FightShip, kind: keyof Cooldowns): number => B().cool[kind] * ship.coolRate * skillMuls(ship.skills).cool
-/** The share of its top speed a ship keeps: sails lost (src/sim/battle.ts speedMul) x the Pilot skill. */
-export const speedMulOf = (ship: FightShip): number => speedMul(ship.stats.sailHp.filter((h) => h <= 0).length, ship.stats.sailHp.length) * skillMuls(ship.skills).speed
+/** The share of its top speed a ship keeps for its SAILS lost alone (src/sim/battle.ts speedMul): the panel's 'Speed -n %' and the player's throttle (whose Pilot part is already in `sim.speedMul`) use it. */
+export const sailMulOf = (ship: FightShip): number => speedMul(ship.stats.sailHp.filter((h) => h <= 0).length, ship.stats.sailHp.length)
+/** The share of its top speed a ship keeps: sails lost x the Pilot skill. */
+export const speedMulOf = (ship: FightShip): number => sailMulOf(ship) * skillMuls(ship.skills).speed
 /** The ship's top speed now (m/s). */
 export const topSpeedOf = (ship: FightShip): number => ship.baseSpeed * speedMulOf(ship)
 
@@ -210,7 +213,7 @@ export function aimChance(f: Fight, shooter: ShipId, target: ShipId, part: Part,
   if (!me || !t || t.status !== 'in' || !targetsOf(t.stats).includes(part)) return undefined
   const w = weaponDef('cannons'), geo = geoBetween(shooter, target, poses, fr)
   if (!geo || gunsTotal(me.stats) <= 0 || (!fr.frozen && !zoneCheck(geo.dist, geo.bearing).ok)) return undefined
-  const c = hitChance(t.stats, part, geo, w, ammo, f.dust)
+  const c = hitChance(t.stats, part, geo, w, ammo, f.dust, fighterHitBonus(me.skills.fighter))
   return c > 0 ? c : undefined
 }
 
@@ -238,14 +241,14 @@ export function act(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): { o
   } else if (a.kind === 'hail') {
     const target = shipOf(f, a.target)!
     if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
-    const chance = hailChance(target.stats, target.who !== 'player'), success = roll(f) * 100 < chance
+    const chance = hailChance(target.stats, target.who !== 'player', fighterHailBonus(me.skills.fighter)), success = roll(f) * 100 < chance
     me.cool.hail = coolOf(me, 'hail')
     ev.push({ kind: 'hail', by: me.id, target: target.id, chance, success })
     if (success) { leave(f, target, 'struck', ev); endCheck(f, ev) }
   } else {
     const target = shipOf(f, a.target)!, w = weaponDef(a.weapon), geo = geoBetween(me.id, target.id, poses, fr)!, near = sideToward(poses[me.id]!, poses[target.id]!), mount = me.stats.guns[near] > 0 ? near : near === 'port' ? 'starboard' : 'port' // (the guns are ornaments: the shot is drawn from the side that faces the target, or the other one when that side's guns are silenced)
     if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
-    const chance = hitChance(target.stats, a.part, geo, w, a.ammo, f.dust)
+    const chance = hitChance(target.stats, a.part, geo, w, a.ammo, f.dust, fighterHitBonus(me.skills.fighter))
     for (let i = 0; i < me.stats.guns[mount]; i++) {
       const r = resolveShot(() => roll(f), a.part, chance, a.ammo)
       const shot: Shot = { from: me.id, to: target.id, weapon: a.weapon, ammo: a.ammo, mount, part: a.part, gun: i, facing: geo.facing, chance, hit: r.hit, crit: r.crit, damage: r.damage, firedAt: f.t + i * w.stagger, landsAt: f.t + i * w.stagger + geo.dist / w.speed }

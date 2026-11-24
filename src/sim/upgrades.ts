@@ -92,8 +92,8 @@ export const TRADE_IN = 0.5
 export const TOP_LEVEL_FROM: SizeClass = 'L'
 /** A shipyard is open at a village in these condition tiers (it is a village service: restoring the village opens it). */
 export const SHIPYARD_TIERS: readonly VillageTier[] = ['restored', 'ultimate']
-/** Q608: how much of a person's skill effect counts: someone assigned to a working spot in full (they take a cut), a passenger half (no cut), a lost traveller nothing (wherever they ride). */
-export const RIDE_SHARE = { work: 1, passenger: 0.5, lost: 0 } as const
+/** Q608 / Q657 S2: how much of a person's skill effect counts: someone assigned to a working spot in full (they take a cut), a passenger NOTHING (Pavel 2026-11-24: "only working people count ... let's try that"; it was half in Q608), a lost traveller nothing (wherever they ride). */
+export const RIDE_SHARE = { work: 1, passenger: 0, lost: 0 } as const
 /** The balance target in real minutes of play: every ship and fitting bought within `allUpgrades`, the whole story about `wholeGame`. Measured by the economy simulation (to be built) and the in-game milestone log. */
 export const PACING = { allUpgrades: [150, 210] as const, wholeGame: 360 }
 
@@ -212,7 +212,7 @@ export function upgradesDocTables(): string {
     ...FITTING_IDS.map((f) => { const s = FITTINGS[f]; return `| ${FITTING_TEXT[f].name} | ${effectText(s.each)} | ${s.prices.join(' / ')} |` })]
   const ones = ['| One-off | Unlocks | Price | Queue |', '|---|---|---|---|', ...ONE_OFF_IDS.map((id) => `| ${ONE_OFF_TEXT[id].name} | ${ONE_OFFS[id].unlocks} | ${ONE_OFFS[id].price} | ${ONE_OFFS[id].queue} |`)]
   const rules = [`- A traded-in ship is worth ${pct(TRADE_IN)} of its price.`, `- Fitting levels 3 and up are sold only at shipyards of size ${TOP_LEVEL_FROM} and larger.`,
-    `- A shipyard is open in villages of condition ${SHIPYARD_TIERS.join(' or ')}.`, `- Skill help by who a person is (Q608): assigned to a working spot ${pct(RIDE_SHARE.work)} (takes a cut), a passenger ${pct(RIDE_SHARE.passenger)} (no cut), a lost traveller ${pct(RIDE_SHARE.lost)}.`,
+    `- A shipyard is open in villages of condition ${SHIPYARD_TIERS.join(' or ')}.`, `- Skill help by who a person is (Q608): assigned to a working spot ${pct(RIDE_SHARE.work)} (takes a cut), a passenger ${pct(RIDE_SHARE.passenger)} (no cut; Q657 S2), a lost traveller ${pct(RIDE_SHARE.lost)}.`,
     `- Everything together costs ${totalPrice()} coins at full prices (${totalPrice() - tradeInBack()} after trading each ship in for the next); target: all of it bought in ${PACING.allUpgrades[0]}-${PACING.allUpgrades[1]} real minutes, the whole game about ${PACING.wholeGame}.`]
   return ['### Ships', '', ...ships, '', '### Fittings', '', ...fits, '', '### One-offs', '', ...ones, '', '### Numbers', '', ...rules].join('\n')
 }

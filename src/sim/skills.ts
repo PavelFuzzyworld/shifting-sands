@@ -2,7 +2,8 @@
 // Pavel's decisions: four skills PILOT / FIGHTER / TRADER / ENGINEER, each 1-5, all start at 1, the player spends 6 points (the first sail's tips say so; no respec). TRAITS are names for stat profiles, good and bad
 // ("speed demon" = a high Pilot, later racing quests), shown before hiring. Skills GROW from more than points: characters, equipment, upgrades you buy, artifacts you hold (a truth ring): so the number the game uses
 // is a MODIFIER STACK, `effectiveSkills(base, sources)`, where each source adds (or takes) a delta to one skill; only the player's own points exist in S1, the stack is the hook (Q660 characters, Q360 upgrades, artifacts).
-// S1 has NO gameplay effect: the player spends points and sees the traits; the effects (S2) and hiring (S3) come after, with their numbers in TUNING.skills.effect.
+// S1 had NO gameplay effect. S2 (Q657, Pavel 2026-11-24): ONLY WORKING PEOPLE COUNT for the ship's skills (the Captain and the travellers in Mate spots, Q636; passengers count for nothing: "let's try that"), and a Mate TAKES A CUT of every income
+// (the hire formula, `cutOf` haggled by the crew's best Trader; the player takes no cut). The effects: the Pilot's is TUNING.battle.skill.pilot (src/sim/fight.ts skillMuls: speed, acceleration, turning), the rest TUNING.skills.effect; hiring at the Inn is S3.
 import { TUNING } from './tuning.ts'
 import { stream } from './rng.ts'
 
@@ -38,6 +39,21 @@ export function crewSkills(working: readonly SkillSet[], shipSources: readonly S
   const best = { ...BASE_SKILLS } as SkillSet
   for (const k of SKILL_IDS) best[k] = Math.max(...working.map((w) => w[k]))
   return effectiveSkills(best, shipSources)
+}
+/** Q657 S2: the share of the income the Trader skill adds: x (1 + effect.trader per level above 1). */
+export const traderMul = (s: Pick<SkillSet, 'trader'>): number => 1 + TUNING.skills.effect.trader * (s.trader - TUNING.skills.min)
+/** Q657 S2: extra cargo units (the hold) from the Engineer: effect.engineerCargo at effect.engineerCargoAt or more, else 0. */
+export const engineerCargo = (s: Pick<SkillSet, 'engineer'>): number => (s.engineer >= TUNING.skills.effect.engineerCargoAt ? TUNING.skills.effect.engineerCargo : 0)
+/** Q657 S2: the price of one hull point at a dock: `base` less effect.engineerRepair per Engineer level above 1, whole coins, at least 1. */
+export const repairPointPrice = (base: number, s: Pick<SkillSet, 'engineer'>): number => Math.max(1, Math.floor(base * Math.max(0, 1 - TUNING.skills.effect.engineerRepair * (s.engineer - TUNING.skills.min)) + 1e-9))
+/** Q657 S2: a Fighter's bonus (whole % points) to a shot's hit chance / a Hail's chance: per level above 1. */
+export const fighterHitBonus = (fighter: number): number => TUNING.skills.effect.fighterHit * Math.max(0, fighter - TUNING.skills.min)
+export const fighterHailBonus = (fighter: number): number => TUNING.skills.effect.fighterHail * Math.max(0, fighter - TUNING.skills.min)
+/** Q657 S2: what the pirates take on a hand-over is x (1 - effect.handOver per Fighter level above 1), never below 0. */
+export const handOverMul = (fighter: number): number => Math.max(0, 1 - TUNING.skills.effect.handOver * Math.max(0, fighter - TUNING.skills.min))
+/** Q657 S2: what an income meets on this crew: the Trader's multiplier on the gross and each working Mate's (haggled) cut in %, in spot order. */
+export function incomeFx(crew: SkillSet, mates: readonly SkillSet[]): { grossMul: number; cuts: number[] } {
+  return { grossMul: traderMul(crew), cuts: mates.map((m) => haggledCut(cutOf(m), crew.trader)) }
 }
 /** A hired hand's cut of every income (%): TUNING.skills.cutBase plus cutPerPoint for each point they carry (1111 = 5, 5555 = 21). */
 export const cutOf = (s: SkillSet): number => TUNING.skills.cutBase + TUNING.skills.cutPerPoint * pointsSpent(s)

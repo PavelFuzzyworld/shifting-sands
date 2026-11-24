@@ -58,14 +58,14 @@ export function targetsOf(target: ShipStats): Part[] {
 
 /**
  * The chance (whole %) a `ammo` shot from a weapon `w` hits `part` of `target` in geometry `geo`, in dust `dust` (0..1): (the part's base + the ammunition's + the position's (aspect) + each lost sail of the target - Brace)
- * x the range factor x the end-on penalty (1 - endOn x (1 - |sin bearing|): smooth, hardest dead ahead or astern of the shooter, none abeam; Pavel 2026-11-20: no firing arcs) x (1 - dustAim x dust), clamped to hitMin..hitMax; 0 out of range.
+ * x the range factor x the end-on penalty (1 - endOn x (1 - |sin bearing|): smooth, hardest dead ahead or astern of the shooter, none abeam; Pavel 2026-11-20: no firing arcs) x (1 - dustAim x dust), plus the shooter's `bonus` (Q657 S2: the Fighter skill, whole % points), clamped to hitMin..hitMax; 0 out of range.
  */
-export function hitChance(target: ShipStats, part: Part, geo: Pick<Geo, 'dist' | 'aspect'> & { bearing?: number }, w: WeaponDef, ammo: Ammo = 'round', dust = 0): number {
+export function hitChance(target: ShipStats, part: Part, geo: Pick<Geo, 'dist' | 'aspect'> & { bearing?: number }, w: WeaponDef, ammo: Ammo = 'round', dust = 0, bonus = 0): number {
   const K = B(), rf = rangeFactor(geo.dist, w)
   if (rf <= 0) return 0
   const base = K.hit[part] + ammoDef(ammo).chance[part] + K.aspect[geo.aspect][part] + K.sailsLostHit * sailsGone(target) - (target.braced ? K.braceCut : 0)
   const end = 1 - K.endOn * (1 - broadside(geo.bearing ?? Math.PI / 2))
-  return clamp(Math.round(base * rf * end * (1 - K.dustAim * clamp(dust, 0, 1))), K.hitMin, K.hitMax)
+  return clamp(Math.round(base * rf * end * (1 - K.dustAim * clamp(dust, 0, 1))) + bonus, K.hitMin, K.hitMax)
 }
 
 /** Would this ship strike its colours on its own now? Morale at or under `yieldMorale`, or the hull at `yieldHull` of full with morale at half or less; a PIRATE also with no crew left (Q397). */
@@ -73,11 +73,11 @@ export function wouldStrike(s: ShipStats, isPirate: boolean): boolean {
   const K = B()
   return s.morale <= K.yieldMorale || (s.hull <= s.hullMax * K.yieldHull && s.morale <= s.moraleMax / 2) || (isPirate && s.crewMax > 0 && s.crew <= 0)
 }
-/** The chance (whole %) a Hail makes `target` strike: the more morale, hull and crew it has lost, the likelier; 100 when it would strike on its own anyway (Q397). */
-export function hailChance(target: ShipStats, isPirate: boolean): number {
+/** The chance (whole %) a Hail makes `target` strike (plus the hailer's Fighter `bonus`, Q657 S2): the more morale, hull and crew it has lost, the likelier; 100 when it would strike on its own anyway (Q397). */
+export function hailChance(target: ShipStats, isPirate: boolean, bonus = 0): number {
   const K = B()
   if (wouldStrike(target, isPirate)) return 100
-  return clamp(Math.round(K.hailMorale * (1 - target.morale / target.moraleMax) + K.hailHull * (1 - target.hull / target.hullMax) + K.hailCrew * (target.crewMax > 0 ? 1 - target.crew / target.crewMax : 0)), K.hitMin, K.hitMax)
+  return clamp(Math.round(K.hailMorale * (1 - target.morale / target.moraleMax) + K.hailHull * (1 - target.hull / target.hullMax) + K.hailCrew * (target.crewMax > 0 ? 1 - target.crew / target.crewMax : 0)) + bonus, K.hitMin, K.hitMax)
 }
 
 /** The dice of a shot fired at `part` with `chance`: `rollFn` gives numbers in [0, 1). Hit first, then (round shot at the hull) the crit. Nothing is applied: that is `applyShot`, when the ball lands. */

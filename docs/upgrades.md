@@ -19,13 +19,14 @@ The official description of everything coins buy in Shifting Sands. Decided with
 
 ## People aboard
 
-Q608 (Pavel, 2026-11-22: "a ship has room for people, and room for cargo. those are separate") replaced the earlier rule (a seat gave half help, the hold none).
+Q608 (Pavel, 2026-11-22: "a ship has room for people, and room for cargo. those are separate") replaced the earlier rule (a seat gave half help, the hold none); Pavel 2026-11-24 (Q657 S2) made a passenger's help none and gave a traveller in a Mate spot full help and a cut.
 
 | Who | Where they ride | Their skill help |
 |---|---|---|
 | The captain (you) | the helm (a working spot of its own) | full |
-| Crew: someone aboard ASSIGNED to a working spot (not built yet: Q403 phase 6) | a seat | full, and they take a cut |
-| Passenger (not built yet: Q321) | a seat | half, and no cut is taken |
+| Rescued traveller in a Mate spot (Q636, Q657 S2) | a seat | counts in full, and takes a cut of every income |
+| Crew: someone aboard ASSIGNED to a working spot (hired hands: not built yet, Q403 phase 6 / Q657 S3) | a seat | full, and they take a cut |
+| Passenger (anyone aboard not in a working spot) | a seat | none (Pavel 2026-11-24: "only working people count"), and no cut is taken |
 | Lost traveller (found out in the sand, or waiting at an Inn) | a free seat; only when every seat is taken, the hold (one unit each, shared with lumber and goods) | none |
 
 Crew and paying passengers must have a seat (Berths add seats); they never ride in the hold. Smuggling people in the hold is a later idea (Q408).
@@ -97,6 +98,6 @@ Target: every ship and fitting bought in about **3 hours** of real play; with th
 - A traded-in ship is worth 50 % of its price.
 - Fitting levels 3 and up are sold only at shipyards of size L and larger.
 - A shipyard is open in villages of condition restored or ultimate.
-- Skill help by who a person is (Q608): assigned to a working spot 100 % (takes a cut), a passenger 50 % (no cut), a lost traveller 0 %.
+- Skill help by who a person is (Q608): assigned to a working spot 100 % (takes a cut), a passenger 0 % (no cut; Q657 S2), a lost traveller 0 %.
 - Everything together costs 6460 coins at full prices (5910 after trading each ship in for the next); target: all of it bought in 150-210 real minutes, the whole game about 360.
 <!-- upgrades:tables:end -->

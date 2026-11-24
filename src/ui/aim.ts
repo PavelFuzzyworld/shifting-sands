@@ -12,7 +12,7 @@ import { holdShare as listShare } from '../sim/holdList.ts'
 import { listDesc, listRows, ringOf, type AimLayout } from '../sim/aimLayout.ts'
 import { choiceOf, entryState, rowEnabled, holdShare, isValueRow, outcomeRows, questionRows, valueText, type AimCtx, type AimUi, type StripId } from '../sim/aimUi.ts'
 import { describeEntry } from '../sim/aimDescribe.ts'
-import { aimChance, cannonShare, cannonTotal, coolOf, outcomeText, partCondition, reasonText, shipOf, speedMulOf, type Fight, type FightShip, type ShipId } from '../sim/fight.ts'
+import { aimChance, cannonShare, cannonTotal, coolOf, outcomeText, partCondition, reasonText, shipOf, sailMulOf, type Fight, type FightShip, type ShipId } from '../sim/fight.ts'
 import { positionId, geoOf } from '../sim/fightGeometry.ts'
 import { oddsNow, type OddsRating } from '../sim/fightOdds.ts'
 import type { Rect } from '../sim/uiKit.ts'
@@ -61,7 +61,7 @@ function status(r: Rect, ship: FightShip, p: AimDraw): void {
   const youTeam = ship.side === 'player'
   drawUiText(battleText(youTeam ? 'you' : 'them'), x0, r.y + line * 0.5, line * 0.85, youTeam ? GREEN : RED, 'left', 0)
   if (ship.fire !== undefined && ship.status === 'in') drawUiText(battleText('burnLeft', { n: Math.ceil(ship.fire) }), r.x + r.w - 8 * k, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
-  else if (ship.status === 'in' && speedMulOf(ship) < 0.999) drawUiText(battleText('speedDown', { n: Math.round((1 - speedMulOf(ship)) * 100) }), r.x + r.w, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
+  else if (ship.status === 'in' && sailMulOf(ship) < 0.999) drawUiText(battleText('speedDown', { n: Math.round((1 - sailMulOf(ship)) * 100) }), r.x + r.w, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
   else if (ship.status !== 'in') drawUiText(battleText(ship.status === 'sunk' ? 'shipSunk' : ship.status === 'struck' ? 'struck' : 'escaped', { who: '' }).replace(/^: /, ''), r.x + r.w, r.y + line * 0.5, ts * 0.9, GREY, 'right', 0)
   const rows: [Part | 'morale', string, number, number][] = [['hull', partName('hull'), s.hull, s.hullMax], ['sails', partName('sails'), s.sailHp.filter((h) => h > 0).length, s.sailHp.length], ['gun', partName('gun'), s.guns.port + s.guns.starboard, s.gunsMax.port + s.gunsMax.starboard], ['crew', partName('crew'), s.crew, s.crewMax], ['morale', battleText('morale'), s.morale, s.moraleMax]]
   const numW = measure('88/88', ts), nameW = Math.max(...rows.map((q) => measure(q[1], ts)))
@@ -156,7 +156,7 @@ export function drawAim(p: AimDraw): void {
   const ships = [...f.ships].sort((a, b) => Number(b.side === 'player') - Number(a.side === 'player'))
   ships.forEach((s, i) => { if (L.status[i]) status(L.status[i]!, s, p) })
   if (p.mode === 'outcome' || ui.confirm) { // Q585: the outcome panel and the Yield question are hold rows like the strip: the focused row has the ring (the Cross glyph on a desktop), its description under them
-    const rows = p.mode === 'outcome' ? outcomeRows(p.ending) : questionRows(), list = p.mode === 'outcome' ? ui.out : ui.ask
+    const rows = p.mode === 'outcome' ? outcomeRows(p.ending) : questionRows(shipOf(f, ui.actor)?.skills.fighter), list = p.mode === 'outcome' ? ui.out : ui.ask
     drawHoldRows({ rows, focus: list.focus, progress: listShare(list, TUNING.holdList.hold), rects: { rows: listRows(L, rows.length) }, family: p.family, touch: L.touch, scale: k })
     text(p, rows[list.focus]?.desc, listDesc(L, rows.length))
     footer(p, true)

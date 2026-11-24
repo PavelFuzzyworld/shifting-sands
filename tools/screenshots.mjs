@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -613,7 +613,7 @@ if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's
   }
   console.log('book', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('book-crew')) { // Q636: the Crew tab's working spots on the large ship (3 Mates) with 4 travellers aboard, desktop 1280x720 and touch 667x375: the list (spots empty), the picker (Enter on the first spot), the list again (Enter on a traveller: the spot filled), then Down x3 (onto Close: a phone's list scrolls there): screenshots/book-crew-<size>-<list|pick|filled|end>.png only (not in the default list)
+if (names.includes('book-crew')) { // Q636: the Crew tab's working spots on the large ship (3 Mates) with 4 travellers aboard, desktop 1280x720 and touch 667x375: the list (spots empty), the picker (Down onto the first spot, Enter), the list again (Enter on a traveller: the spot filled), then Down x3 (onto Close: a phone's list scrolls there): screenshots/book-crew-<size>-<list|pick|filled|end>.png only (not in the default list)
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
@@ -629,6 +629,7 @@ if (names.includes('book-crew')) { // Q636: the Crew tab's working spots on the 
     await page.waitForTimeout(400)
     const rows = () => page.evaluate(() => { const q = window.__spike.quests(); return { sel: q.sel, rows: q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}${r.enabled ? '' : ' (grey)'}`) } })
     for (const [step, key] of [['list', null], ['pick', 'Enter'], ['filled', 'Enter'], ['end', 'End']]) {
+      if (step === 'pick') { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(100) } // (the Captain row is enabled since Q657 and holds the focus: step onto the first spot first)
       if (key === 'End') { for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(40) } } else if (key) await page.keyboard.press(key)
       await page.waitForTimeout(400)
       await page.screenshot({ path: shotPath(`screenshots/book-crew-${label}-${step}.png`) })
@@ -672,6 +673,31 @@ if (names.includes('book-skills')) { // Q657: 'Your skills' in the sailboat's Cr
     await tp.close()
   }
   console.log('book-skills', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('book-mates')) { // Q657 S2: a traveller working a Mate spot on the large ship (4 travellers aboard), desktop 1280x720 and touch 667x375: the picker (each row names the first trait), the list with the spot filled (name, trait and cut), 'Your skills' (Up onto the Captain, Enter: the crew's level beside yours where a Mate beats you): screenshots/book-mates-<size>-<pick|filled|skills>.png only (not in the default list)
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1&vessel=shipLarge${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => { const s = window.__spike; s.setRescued?.(4); s.advance(1) })
+    await page.keyboard.press('KeyK')
+    await page.evaluate(() => window.__spike.openQuests?.())
+    await page.waitForTimeout(500)
+    await page.evaluate(() => { const s = window.__spike; s.setBookTab?.(s.quests().tabs.indexOf('personnel')) })
+    await page.waitForTimeout(400)
+    const rows = () => page.evaluate(() => { const q = window.__spike.quests(); return { sel: q.sel, rows: q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}${r.enabled ? '' : ' (grey)'}`) } })
+    const snap = async (step) => { await page.waitForTimeout(400); await page.screenshot({ path: shotPath(`screenshots/book-mates-${label}-${step}.png`) }); console.log('book-mates', label, step, JSON.stringify(await rows())) }
+    await page.keyboard.press('ArrowDown'); await page.waitForTimeout(100)
+    await page.keyboard.press('Enter'); await snap('pick')
+    await page.keyboard.press('Enter'); await snap('filled')
+    await page.keyboard.press('ArrowUp'); await page.waitForTimeout(100)
+    await page.keyboard.press('Enter'); await snap('skills')
+    await page.close()
+  }
+  console.log('book-mates', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('book-scroll')) { // Q627 / Q633 / Q634: the Logbook's Log (40 events) and Almanac (all 13 entries) as ONE scrolled list with Close pinned and the up / down markers at the right, desktop 1280x720 and touch 800x330 / 667x375 / 844x390: the top of each list, then scrolled (desktop: ArrowDown x12; touch: a tap on the down marker): screenshots/book-scroll-<size>-<log|almanac>-<top|scrolled>.png only (not in the default list)
   const errors = [], kinds = ['found', 'boarded', 'timberLoaded', 'home', 'dockBuilt', 'routeOpen', 'restored', 'pirateSighted']

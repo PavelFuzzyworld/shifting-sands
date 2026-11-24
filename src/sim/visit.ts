@@ -79,7 +79,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (screen === 'logo') return i.logo && !i.dinghy ? [{ ...choice('logoIcon', logoText('icon', i.logo), logoText('descIcon')), value: { text: logoText('icon', i.logo) } }, { ...choice('logoColour', logoText('colour', i.logo), logoText('descColour')), value: { text: logoText('colour', i.logo) } }] : [] // (Q366 / Q591: cheap and freely changed, so instant value rows)
   if (screen === 'harbour') {
     const out: VisitRow[] = []
-    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins); out.push(choice('repair', battleText('repairRow'), villageText('descRepair'), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
+    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins, i.hull.per); out.push(choice('repair', battleText('repairRow'), villageText('descRepair'), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
     if (i.logo && !i.dinghy) out.push(choice('logo', logoText('row'), villageText('descLogo')))
     if (i.ships) out.push(choice('ships', vesselText('shipsRow'), villageText('descShips'))) // (Q505)
     return out

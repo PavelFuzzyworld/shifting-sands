@@ -11,8 +11,8 @@ export type HoldKind = 'traveller' | 'timber'
 /** What is aboard: travellers (people in the seats, the overflow in the hold) and loads of timber (lumber). */
 export interface HoldContents { travellers: number; timber: number }
 
-/** The hold's size in units for a vessel. */
-export const holdCap = (vessel: Vessel): number => (vessel === 'dinghy' ? TUNING.hold.cap.dinghy : TUNING.tiers[vessel].hold)
+/** The hold's size in units for a vessel, plus `extra` (Q657 S2: the crew's Engineer at 4+ stows 1 more; only a vessel that has a hold at all gets it, so the dinghy stays at 0). */
+export const holdCap = (vessel: Vessel, extra = 0): number => { const base = vessel === 'dinghy' ? TUNING.hold.cap.dinghy : TUNING.tiers[vessel].hold; return base > 0 ? base + Math.max(0, extra) : base }
 /** Units a thing of `kind` takes in the hold (a traveller only when no seat is free). */
 export const holdSize = (kind: HoldKind): number => TUNING.hold.size[kind]
 /** The seats for people (the captain stands at the helm, not in a seat). */
@@ -23,8 +23,8 @@ export const inHold = (c: HoldContents, vessel: Vessel): number => Math.max(0, c
 export const holdUsed = (c: HoldContents, vessel: Vessel): number => inHold(c, vessel) * TUNING.hold.size.traveller + c.timber * TUNING.hold.size.timber
 
 /** How many MORE things of `kind` fit. Timber: the free hold units divided by its size. Travellers: the free seats, plus what fits in the free hold units. Never negative. */
-export function roomFor(kind: HoldKind, c: HoldContents, vessel: Vessel): number {
-  const free = Math.max(0, holdCap(vessel) - holdUsed(c, vessel)), n = Math.floor(free / holdSize(kind))
+export function roomFor(kind: HoldKind, c: HoldContents, vessel: Vessel, extra = 0): number {
+  const free = Math.max(0, holdCap(vessel, extra) - holdUsed(c, vessel)), n = Math.floor(free / holdSize(kind))
   return kind === 'traveller' ? Math.max(0, seatsOf(vessel) - c.travellers) + n : n
 }
 
@@ -32,4 +32,4 @@ export function roomFor(kind: HoldKind, c: HoldContents, vessel: Vessel): number
 export const noRoomWhy = (c: HoldContents): 'lumber' | 'full' => (c.timber > 0 ? 'lumber' : 'full')
 
 /** The most timber loads this vessel could hold with the CURRENT travellers: what `loadTimber(progress, cap)` and src/sim/logs.ts take as `cap` (aboard + the room left). */
-export const timberCapFor = (c: HoldContents, vessel: Vessel): number => c.timber + roomFor('timber', c, vessel)
+export const timberCapFor = (c: HoldContents, vessel: Vessel, extra = 0): number => c.timber + roomFor('timber', c, vessel, extra)

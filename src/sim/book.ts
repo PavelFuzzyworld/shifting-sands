@@ -14,7 +14,7 @@ import { stepTab } from './menuList.ts'
 import { TUNING } from './tuning.ts'
 import { TRAVEL_TEXT } from '../content/menu.ts'
 import type { TravelRow } from './fastTravel.ts'
-import { SKILL_IDS, pointsLeft, traitsOf, type SkillSet } from './skills.ts'
+import { SKILL_IDS, cutOf, haggledCut, pointsLeft, traitsOf, type SkillSet } from './skills.ts'
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
@@ -32,11 +32,13 @@ export interface BookInfo {
   /** Q474 / Q608: the hold's size in units (src/sim/hold.ts): the Inventory tab's status line reads 'Seats: s of seats · Hold: used of cap'. */
   holdCap: number
   /** The rescued travellers aboard, in the order they came (`id` = their stranded-site id, Q636: what a working spot holds). */
-  travellers: readonly { id?: number; name: string; village: string }[]
+  travellers: readonly { id?: number; name: string; village: string; /** Q657 S2: their skills (a Mate's cut and traits show on the Crew tab). */ skills?: SkillSet }[]
   /** Q636: the working spots after the captain's, in order: the traveller id working there, or -1 (empty). Shorter than the spots = the rest empty. */
   mates?: readonly number[]
   /** Q657: the player's skills (src/sim/skills.ts): the Captain row shows the points left or the traits and opens 'Your skills'. Absent in older tests: the row says 'you'. */
   skills?: SkillSet
+  /** Q657 S2: the CREW's skills (the best of you and the working Mates): 'Your skills' shows the crew's level next to yours when a Mate beats you, and a Mate's cut is haggled by its Trader. */
+  crew?: SkillSet
   /** Q657: the Crew tab shows 'Your skills' (a skill row adds a point, held; Back returns). */
   skillsOpen?: boolean
   /** Q636: the Crew tab is choosing who works at spot k (its picker shows instead of the list). */
@@ -82,6 +84,14 @@ export function pruneMates(mates: readonly number[], aboard: readonly number[], 
   return out.length === mates.length && out.every((x, i) => x === mates[i]) ? mates : out
 }
 
+/** Q657 S2: the first trait's name of a person's skills ('' if none). */
+const firstTrait = (s: SkillSet | undefined): string => { const t = s ? traitsOf(s)[0] : undefined; return t ? TRAIT_NAMES[t.id] : '' }
+/** Q657 S2: a filled Mate row's note: who, their first trait, and the cut they take of every income (the hire formula, haggled by the crew's best Trader). Plain name when their skills are not known. */
+const mateNote = (name: string, s: SkillSet | undefined, crew: SkillSet | undefined): string => {
+  if (!s) return name
+  const cut = haggledCut(cutOf(s), crew?.trader ?? s.trader), trait = firstTrait(s)
+  return skillsText(trait ? 'mateNote' : 'mateNoTrait', { name, trait, cut })
+}
 /** Q657: the Captain row's note: the points still to spend, else the traits (or 'you' when there are none). */
 const captainNote = (s: SkillSet): string => { const n = pointsLeft(s); return n > 0 ? skillsText(n === 1 ? 'pointLeft' : 'pointsLeft', { n }) : traitsOf(s).map((t) => TRAIT_NAMES[t.id]).join(', ') || bookText('you') }
 /** Q657: the Crew tab's rows that add a point to a skill (HELD, like every costly choice). */
@@ -104,14 +114,14 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list with Close pinned (src/main.ts), so `max` does not cut it.
     if (b.skills && b.skillsOpen) { // Q657: 'Your skills': one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
       const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
-      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; return info(`skill:${k}`, SKILL_NAMES[k], skillsText(add ? 'levelAdd' : 'level', { v: b.skills![k], max: TUNING.skills.max }), add) }),
+      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; const c = b.crew && b.crew[k] > b.skills![k] ? b.crew[k] : 0; return info(`skill:${k}`, SKILL_NAMES[k], skillsText(c ? (add ? 'levelAddCrew' : 'levelCrew') : (add ? 'levelAdd' : 'level'), { v: b.skills![k], max: TUNING.skills.max, c }), add) }),
         info('traits', skillsText('traits'), tr || skillsText('traitsNone')), { id: 'back', label: skillsText('back'), enabled: true }]
     }
     if (b.crewPick !== undefined) { // the picker: who works at this spot
       const seats = seatsOf(b.vessel), order = new Map(b.travellers.map((t, i) => [t.id, i]))
-      return [...freeTravellers(b.travellers, b.mates, b.vessel).map((t) => info(`pick:${t.id}`, t.name, bookText((order.get(t.id) ?? 0) >= seats ? 'fromInHold' : 'from', { village: t.village }), true)), { id: 'back', label: bookText('pickBack'), enabled: true }] // (no `back: true`: chooseCrew handles it as a row, as the Almanac entry's Back)
+      return [...freeTravellers(b.travellers, b.mates, b.vessel).map((t) => info(`pick:${t.id}`, t.name, bookText((order.get(t.id) ?? 0) >= seats ? 'fromInHold' : 'from', { village: t.village }) + (firstTrait(t.skills) ? ` · ${firstTrait(t.skills)}` : ''), true)), { id: 'back', label: bookText('pickBack'), enabled: true }] // (no `back: true`: chooseCrew handles it as a row, as the Almanac entry's Back)
     }
-    const seats = seatsOf(b.vessel), nameOf = new Map(b.travellers.map((t) => [t.id, t.name])), canFill = freeTravellers(b.travellers, b.mates, b.vessel).length > 0
+    const seats = seatsOf(b.vessel), nameOf = new Map(b.travellers.map((t) => [t.id, mateNote(t.name, t.skills, b.crew)])), canFill = freeTravellers(b.travellers, b.mates, b.vessel).length > 0
     const spots = Array.from({ length: mateSpots(b.vessel) }, (_, k) => { const id = mateAt(b.mates, k), name = id >= 0 ? nameOf.get(id) : undefined; return info(`spot:${k}`, MATE_ROLE, name ?? bookText('spotEmpty'), name !== undefined || canFill) })
     const working = new Set(Array.from({ length: mateSpots(b.vessel) }, (_, k) => mateAt(b.mates, k)))
     const folk = b.travellers.flatMap((t, i) => (t.id !== undefined && working.has(t.id) ? [] : [info(`traveller:${i}`, t.name, bookText(i >= seats ? 'fromInHold' : 'from', { village: t.village }))]))

@@ -10,6 +10,7 @@ import { targetsOf } from './fightRules.ts'
 import { battleText, describeText } from '../content/battle.ts'
 import { holdOff, holdShare as shareOf, newHoldList, stepFocus, stepHold, stepList, type HoldList, type HoldRow, type ListInput } from './holdList.ts'
 import { TUNING } from './tuning.ts'
+import { yieldShareOf } from './purse.ts'
 import type { MenuRow } from './menuList.ts'
 import { AMMOS, DEFENCES, INTERACTS, weaponsOf, type Ammo, type DefenceId, type EntryId, type InteractId } from './weapons.ts'
 
@@ -90,9 +91,9 @@ function firstTarget(f: Fight, actor: ShipId, poses: Poses): ShipId | undefined 
 }
 
 /** The question's rows (Q585): Yield (its description is the question: what a yield costs) and Fight on. */
-export function questionRows(): HoldRow[] {
+export function questionRows(fighter = 1): HoldRow[] {
   return [
-    { id: 'yield', label: battleText('confirmYes'), enabled: true, desc: battleText('confirmYield', { pct: Math.round(TUNING.money.yieldShare * 100) }) },
+    { id: 'yield', label: battleText('confirmYes'), enabled: true, desc: battleText('confirmYield', { pct: Math.round(yieldShareOf(fighter) * 100) }) },
     { id: 'fightOn', label: battleText('confirmNo'), enabled: true, desc: describeText('fightOn') },
   ]
 }

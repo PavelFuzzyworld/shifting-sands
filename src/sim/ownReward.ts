@@ -27,10 +27,10 @@ export function scatterHome(home: readonly number[], owed: readonly number[], id
 }
 
 /** The player docked at village `vi` (a REAL docking: the 'docked' arrival, fast travel included; never the shout form at a dockless village, the Inn's pick-up row, or the wake-up after a lost fight: Pavel 2026-11-23 "only when you dock at their village"): everybody owed whose home it is is paid the bounty (the purse's ledger gets a line each, like a delivery), once. Returns the new purse and owed list, who was paid and the coins kept. */
-export function payOwed(purse: Purse, owed: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'home'>[], vi: number): { purse: Purse; owed: number[]; ids: number[]; kept: number } {
+export function payOwed(purse: Purse, owed: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'home'>[], vi: number, fx: { grossMul?: number; mates?: readonly { cut: number }[] } = {}): { purse: Purse; owed: number[]; ids: number[]; kept: number } {
   const ids = owedAt(sites, owed, vi)
   let p = purse, kept = 0
-  for (let k = 0; k < ids.length; k++) { const r = earn(p, 'bounty', TUNING.money.bounty, vi); p = r.purse; kept += r.kept }
+  for (let k = 0; k < ids.length; k++) { const r = earn(p, 'bounty', TUNING.money.bounty, vi, fx.grossMul ?? 1, fx.mates ?? []); p = r.purse; kept += r.kept }
   return { purse: p, owed: settleOwed(owed, ids), ids, kept }
 }
 

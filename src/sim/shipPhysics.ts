@@ -42,8 +42,10 @@ export interface ShipState {
   sailboat?: boolean
   /** Q497: the vessel is the small or the large sand ship (TUNING.tiers: its own top speed, and its hull circles are stretched to its length). Absent = the medium ship (T3), or the dinghy / sailboat when their flag is set. */
   tier?: 'shipSmall' | 'shipLarge'
-  /** Q403: a hire's skill: multiplies the top speed and the acceleration (1 = none). */
+  /** Q403 / Q657 S2: the crew's Pilot skill (src/main.ts, TUNING.battle.skill.pilot): multiplies the top speed and the acceleration (1 = none). */
   speedMul?: number
+  /** Q657 S2: the crew's Pilot skill: multiplies the turn rate (1 = none). */
+  turnMul?: number
 }
 
 /** The small vessel's tuning block (speed, accel, turn), or undefined for the sand ship. */
@@ -156,7 +158,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
     : Math.max(atGear(T.motorSpeed, eg) * dip, boost ? boost.speed : 0) * open
   let vf = s.vx * fx + s.vz * fz
   let vl = s.vx * rx + s.vz * rz
-  const accel = Math.max(thr !== undefined ? (V ? V.accel * mul : T.throttleAccel) : atGear(T.accel, eg), boost ? boost.accel : 0)
+  const accel = Math.max(thr !== undefined ? ((V ? V.accel : T.throttleAccel) * mul) : atGear(T.accel, eg), boost ? boost.accel : 0)
   vf += Math.max(-(thr !== undefined ? T.throttleCoastDecel : T.maxDecel) * dt, Math.min(accel * dt, target - vf))
 
   // Slope: uphill drains, downhill adds.
@@ -198,7 +200,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   // Steering is weak at rest (so a ship in irons can still be pointed away) and loses authority in high gears.
   const speed = Math.hypot(vf, vl)
-  const turn = (V ? V.turn : T.turnRate) * (1 / (1 + T.turnGearPenalty * eg)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed))
+  const turn = (V ? V.turn : T.turnRate) * (s.turnMul ?? 1) * (1 / (1 + T.turnGearPenalty * eg)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed))
   s.heading -= input.steer * turn * dt
 
   s.x += s.vx * dt
