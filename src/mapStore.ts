@@ -12,6 +12,7 @@ import { decodeRun, encodeRun, runKey, type CameraSave, type RideSave, type RunS
 import type { ShipState } from './sim/shipPhysics.ts'
 import { decodeEventLog, encodeEventLog, eventLogKey, type LogEvent } from './sim/eventLog.ts'
 import { decodeDockProgress, dockProgressKey, encodeDockProgress, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
+import { decodeMet, decodeOwed, encodeMet, encodeOwed, metKey, owedKey } from './sim/ownReward.ts'
 import { decodeRescue, emptyRescue, encodeRescue, rescueKeyV2, rescuedKey, type RescueState } from './sim/stranded.ts'
 import { decodeProgress, encodeProgress, progressKey, type Progress } from './sim/explored.ts'
 import { decodeTrails, encodeTrails, trailsKey, trailsKeyV1, TRAILS_PREFIXES } from './sim/sandTrailSave.ts'
@@ -216,6 +217,15 @@ export function loadRescue(seed: number, count: number): RescueState {
   }
 }
 
+/** Q621: the rewards owed (src/sim/ownReward.ts), under their own key. */
+export function loadOwed(seed: number, count: number): number[] { try { return decodeOwed(localStorage.getItem(owedKey(seed)), count) } catch { return [] } }
+export function saveOwed(seed: number, owed: readonly number[]): boolean {
+  try { if (owed.length) localStorage.setItem(owedKey(seed), encodeOwed(owed)); else localStorage.removeItem(owedKey(seed)); return true } catch { return false }
+}
+/** Q621: who the player was told of at which village (once per person per village). */
+export function loadMet(seed: number, count: number, villages: number): [number, number][] { try { return decodeMet(localStorage.getItem(metKey(seed)), count, villages) } catch { return [] } }
+export function saveMet(seed: number, met: readonly (readonly [number, number])[]): boolean { try { localStorage.setItem(metKey(seed), encodeMet(met)); return true } catch { return false } }
+
 /** Saves the v2 state (the old v1 key is dropped: its list is in the new one). */
 export function saveRescue(seed: number, r: RescueState): boolean {
   try {
@@ -231,6 +241,8 @@ export function clearRescue(seed: number): boolean {
   try {
     localStorage.removeItem(rescueKeyV2(seed))
     localStorage.removeItem(rescuedKey(seed))
+    localStorage.removeItem(owedKey(seed)) // (Q621: the reward owed and who has been told about whom live beside it; a reset clears them with it)
+    localStorage.removeItem(metKey(seed))
     return true
   } catch {
     return false

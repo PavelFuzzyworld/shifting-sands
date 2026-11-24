@@ -45,6 +45,17 @@ export function stepFolk(pass: Person[], ships: readonly RideShip[], routes: rea
   return changed
 }
 
+/** After a load (the trains and the scatter lists are saved at different times): who of the pool is on the move and where the others wait, from the pool itself, so the first frame draws nobody twice and counts nobody waiting who is aboard a runner. Mutates the entries of `waiting`. */
+export function markMoving(pass: readonly Person[], waiting: readonly Waiting[]): void {
+  for (const w of waiting) {
+    if (!w.tv) continue
+    const p = pass.find((q) => q.site === w.id)
+    if (!p) continue
+    w.mv = p.loc !== 0
+    if (p.loc === 0) w.vi = p.at
+  }
+}
+
 export interface FolkIo {
   homeOf: (id: number) => number
   modelOf: (id: number) => string | undefined

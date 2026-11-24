@@ -938,7 +938,7 @@ export function personPoses(st: TrainsState, seed: number, now: number): PersonP
     return { x: q.x, z: q.z, y: heightAt(seed, q.x, q.z) + 2.2 }
   }
   st.pass.forEach((p, i) => {
-    if (p.loc === 2 || p.loc === 4 || (p.site !== undefined && p.loc === 0)) return // (Q621: a traveller of the Q550 pool waiting at a village is drawn by main.ts with the others waiting there; aboard a trade ship, by its deck spots)
+    if (p.loc === 2 || p.loc === 4 || (p.site !== undefined && p.loc === 0)) return // (Q621: a traveller of the Q550 pool waiting at a village is drawn by main.ts with the others waiting there; anybody of the pool aboard a trade ship, by main.ts too, on the deck spots after Q550's riders)
     const key = p.site !== undefined ? `rails:s${p.site}` : `rails:${i}`, idle = actionClip('chat', key, now), r = runnerOf(p.at)
     if (p.loc === 0) {
       const w = waitingSpot(seed, p.at, i)
@@ -1173,7 +1173,10 @@ export function encodeTrains(st: TrainsState): string {
     v: 3, key: st.key, clock: r3(st.clock),
     trains: st.trains.map((t) => [t.kind === 'passenger' ? 0 : 1, r3(t.x), r3(t.z), +t.h.toFixed(5), +t.omega.toFixed(5), t.tick, t.rng, r3(t.wx), r3(t.wz), r3(t.age), r3(t.blockedT), r3(t.trailAcc), t.trail.map(r3), r3(t.sink), t.sinkDir]),
     runners: st.runners.map((r) => [r.vi, r.ph, r3(r.x), r3(r.z), r3(r.heading), r3(r.v), r3(r.t), r3(r.wait), r.rng, r.btr, r3(r.bt), r3(r.dep), r.sd]),
-    pass: st.pass.map((p) => [p.loc, p.at, p.dest, p.tr, p.to, r3(p.d), r3(p.t), p.rng, p.model, ...(p.site !== undefined || p.loc === 4 || p.rv?.length ? [p.site ?? -1, p.rt ?? -1, p.hv ?? -1, p.rv ?? []] : [])]), // (Q621: the 10th..13th fields only for a person who has them: an older copy of the game still reads the others)
+    // (Q621: `pass` stays exactly the pool's six villagers as 9-field tuples, loc 0-3, tr 0 | 1, so a copy of the game from before the merge (0.7.0, the Version row) still reads the save; what is new rides in separate optional fields it ignores, like `speeds`: `px` = [index, loc, tr, rt, hv, recent villages] of a villager aboard a trade ship or with recent villages (its tuple says loc 0, waiting where it boarded), `folk` = the Q550 travellers of the pool, in full)
+    pass: st.pass.filter((p) => p.site === undefined).map((p) => [p.loc === 4 ? 0 : p.loc, p.at, p.dest, p.loc === 4 ? 0 : p.tr, p.to, r3(p.d), r3(p.t), p.rng, p.model]),
+    ...(st.pass.some((p) => p.site === undefined && (p.loc === 4 || p.rv?.length)) ? { px: st.pass.filter((p) => p.site === undefined).flatMap((p, i) => (p.loc === 4 || p.rv?.length ? [[i, p.loc, p.tr, p.rt ?? -1, p.hv ?? -1, p.rv ?? []]] : [])) } : {}),
+    ...(st.pass.some((p) => p.site !== undefined) ? { folk: st.pass.filter((p) => p.site !== undefined).map((p) => [p.loc, p.at, p.dest, p.tr, p.to, r3(p.d), r3(p.t), p.rng, p.model, p.site, p.rt ?? -1, p.hv ?? -1, p.rv ?? []]) } : {}),
     ...(st.trains.some((t) => t.v !== undefined) ? { speeds: st.trains.map((t) => [r3(trainSpeed(t)), t.slow ? 1 : 0]) } : {}), // (Q650 review: a slowed train goes on at its speed after a load; a separate field, so an older copy of the game reading this save ignores it)
   })
 }
@@ -1184,9 +1187,9 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 export function decodeTrains(text: string | null | undefined, ctx: TrainCtx): TrainsState | undefined {
   if (!text) return undefined
   try {
-    const a = JSON.parse(text) as { v?: unknown; key?: unknown; clock?: unknown; trains?: unknown; runners?: unknown; pass?: unknown; speeds?: unknown }
+    const a = JSON.parse(text) as { v?: unknown; key?: unknown; clock?: unknown; trains?: unknown; runners?: unknown; pass?: unknown; speeds?: unknown; px?: unknown; folk?: unknown }
     const n = ctx.world.villages.length
-    if (a.v !== 3 || a.key !== stateKey(ctx) || !isNum(a.clock) || a.clock < 0 || !Array.isArray(a.trains) || !Array.isArray(a.runners) || !Array.isArray(a.pass) || a.trains.length !== 2 || a.runners.length !== n || a.pass.length < TUNING.trains.passengers) return undefined
+    if (a.v !== 3 || a.key !== stateKey(ctx) || !isNum(a.clock) || a.clock < 0 || !Array.isArray(a.trains) || !Array.isArray(a.runners) || !Array.isArray(a.pass) || a.trains.length !== 2 || a.runners.length !== n || a.pass.length !== TUNING.trains.passengers) return undefined
     const lim = TUNING.world.size
     const trains: Train[] = []
     for (const r of a.trains as unknown[]) {
@@ -1206,12 +1209,26 @@ export function decodeTrains(text: string | null | undefined, ctx: TrainCtx): Tr
     if (new Set(runners.map((r) => r.vi)).size !== runners.length) return undefined
     const pass: Person[] = []
     for (const r of a.pass as unknown[]) {
-      if (!Array.isArray(r) || (r.length !== 9 && r.length !== 13) || !r.slice(0, 8).every(isNum) || typeof r[8] !== 'string') return undefined
+      if (!Array.isArray(r) || r.length !== 9 || !r.slice(0, 8).every(isNum) || typeof r[8] !== 'string') return undefined
       const [loc, at, dest, tr, to, d, t, rng] = r as number[]
-      const x = r.length === 13 ? r.slice(9, 12) as number[] : [-1, -1, -1], rvIn = r.length === 13 && Array.isArray(r[12]) ? (r[12] as unknown[]).filter((v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n).slice(-3) : []
-      if (!x.every(isNum) || x[0]! < -1 || !Number.isInteger(x[0]) || (x[1]! < -1 || x[2]! < -1 || x[2]! >= n) || (loc === 4 && (x[1]! < 0 || x[2]! < 0))) return undefined
-      if (![0, 1, 2, 3, 4].includes(loc!) || at! < 0 || at! >= n || dest! < 0 || dest! >= n || (loc === 4 ? tr! < 0 : ![0, 1].includes(tr!)) || ![0, 1, 2].includes(to!) || d! < 0 || t! < 0 || rng! <= 0 || rng! > 4294967295 || !CIVILIANS.includes(r[8])) return undefined
-      pass.push({ loc: loc as 0 | 1 | 2 | 3 | 4, at: at!, dest: dest!, tr: tr!, to: to as 0 | 1 | 2, d: d!, t: t!, rng: rng! >>> 0, model: r[8], ...(x[0]! >= 0 ? { site: x[0] } : {}), ...(loc === 4 ? { rt: x[1], hv: x[2] } : {}), ...(rvIn.length ? { rv: rvIn } : {}) })
+      if (![0, 1, 2, 3].includes(loc!) || at! < 0 || at! >= n || dest! < 0 || dest! >= n || ![0, 1].includes(tr!) || ![0, 1, 2].includes(to!) || d! < 0 || t! < 0 || rng! <= 0 || rng! > 4294967295 || !CIVILIANS.includes(r[8])) return undefined
+      pass.push({ loc: loc as 0 | 1 | 2 | 3, at: at!, dest: dest!, tr: tr!, to: to as 0 | 1 | 2, d: d!, t: t!, rng: rng! >>> 0, model: r[8] })
+    }
+    const recent = (v: unknown): number[] => (Array.isArray(v) ? (v as unknown[]).filter((q): q is number => Number.isInteger(q) && (q as number) >= 0 && (q as number) < n).slice(-3) : [])
+    if (Array.isArray(a.px)) for (const q of a.px as unknown[]) { // (Q621, tolerant: anything odd is ignored)
+      if (!Array.isArray(q) || q.length !== 6 || !q.slice(0, 5).every(isNum)) continue
+      const p = pass[q[0] as number], rv = recent(q[5])
+      if (!p) continue
+      if (q[1] === 4 && p.loc === 0 && Number.isInteger(q[2]) && (q[2] as number) >= 0 && Number.isInteger(q[3]) && (q[3] as number) >= 0 && Number.isInteger(q[4]) && (q[4] as number) >= 0 && (q[4] as number) < n) { p.loc = 4; p.tr = q[2] as number; p.rt = q[3] as number; p.hv = q[4] as number }
+      if (rv.length) p.rv = rv
+    }
+    if (Array.isArray(a.folk)) for (const r of (a.folk as unknown[]).slice(0, 64)) { // (Q621: the Q550 travellers of the pool, tolerant)
+      if (!Array.isArray(r) || r.length !== 13 || !r.slice(0, 8).every(isNum) || typeof r[8] !== 'string' || !isNum(r[9]) || !isNum(r[10]) || !isNum(r[11])) continue
+      const [loc, at, dest, tr, to, d, t, rng, , site, rt, hv] = r as number[]
+      if (![0, 1, 2, 3, 4].includes(loc!) || at! < 0 || at! >= n || dest! < 0 || dest! >= n || tr! < 0 || ![0, 1, 2].includes(to!) || d! < 0 || t! < 0 || rng! <= 0 || rng! > 4294967295 || !CIVILIANS.includes(r[8]) || !Number.isInteger(site) || site! < 0 || pass.some((p) => p.site === site)) continue
+      if (loc === 4 ? !(rt! >= 0 && hv! >= 0 && hv! < n) : loc === 2 || loc === 3 ? tr! > 1 : false) continue
+      const rv = recent(r[12])
+      pass.push({ loc: loc as 0 | 1 | 2 | 3 | 4, at: at!, dest: dest!, tr: tr!, to: to as 0 | 1 | 2, d: d!, t: t!, rng: rng! >>> 0, model: r[8], site, ...(loc === 4 ? { rt, hv } : {}), ...(rv.length ? { rv } : {}) })
     }
     return { v: 3, key: stateKey(ctx), clock: a.clock, trains, runners, pass }
   } catch {

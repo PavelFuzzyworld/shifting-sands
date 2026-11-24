@@ -196,7 +196,7 @@ export interface RescueState {
   at?: number[]
   /** Q636: the working spots after the captain's (the Mates'): the traveller id at each (one of `aboard`), or -1 empty; absent = all empty. */
   mates?: number[]
-  /** Q621: the travellers (ids in `home`) who got home on their own and whose reward the player has not been paid yet: it is paid at the next docking at their village (src/sim/ownReward.ts). Absent = nobody is owed (an older save). */
+  /** Q621: the travellers (ids in `home`) who got home on their own and whose reward the player has not been paid yet: paid at the next docking at their village (src/sim/ownReward.ts). SAVED under its own key (`owedKey`), not in this one; read here only to migrate a save an earlier build of Q621 wrote. Absent = nobody is owed. */
   owed?: number[]
 }
 export const emptyRescue = (): RescueState => ({ aboard: [], home: [] })
@@ -204,7 +204,7 @@ export const emptyRescue = (): RescueState => ({ aboard: [], home: [] })
 /** The old (v1) key: only the list of everyone aboard. Read for migration and cleared with the v2 one. */
 export const rescuedKey = (seed: number): string => `shifting-sands:rescued:v1:seed${seed}`
 export const rescueKeyV2 = (seed: number): string => `shifting-sands:rescued:v2:seed${seed}`
-export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home, at: r.aboard.map((_, k) => r.at?.[k] ?? -1), ...(r.mates?.some((m) => m >= 0) ? { mates: r.mates } : {}), ...(r.owed?.length ? { owed: r.owed } : {}) })
+export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home, at: r.aboard.map((_, k) => r.at?.[k] ?? -1), ...(r.mates?.some((m) => m >= 0) ? { mates: r.mates } : {}) }) // (Q621: `owed` is no longer written here: a 0.7.0 build rewrites this key without it. It has its own key, src/sim/ownReward.ts; decodeRescue still reads one an earlier build wrote here)
 
 /** Reads a saved rescue state: v2 {aboard, home}, or v1 {rescued} (the old save: everyone was aboard, so they all are). Ids are integers in [0, count) with no repeats across both lists (Q608: so never more aboard than the world's travellers; seats and the hold limit new boardings, not the save); anything missing or malformed gives empty lists. */
 export function decodeRescue(text: string | null, count: number): RescueState {

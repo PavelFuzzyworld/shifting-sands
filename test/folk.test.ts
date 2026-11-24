@@ -100,15 +100,22 @@ describe('saves', () => {
     expect(decodeScatter(text, 10, 5, 5000).waiting).toEqual([{ id: 5, vi: 3, tv: true }, { id: 6, vi: 1 }])
     expect(decodeScatter(JSON.stringify({ v: 1, n: 0, crew: [], stray: [], wait: [[5, 3]] }), 10, 5, 5000).waiting).toEqual([{ id: 5, vi: 3 }])
   })
-  it('the trains save keeps the pool\'s people aboard trade ships and the traveller people, and still reads the old shape', () => {
-    const ctx = makeTrainCtx(getWorld(1)), st = newTrains(ctx)
-    const old = decodeTrains(encodeTrains(st), ctx)
-    expect(old?.pass).toHaveLength(st.pass.length)
+  it('the trains save keeps the pool\'s people aboard trade ships and the traveller people, and stays readable by 0.7.0: `pass` is exactly six 9-field tuples (loc 0-3, tr 0 | 1)', () => {
+    const ctx = makeTrainCtx(getWorld(1)), st = newTrains(ctx), n = st.pass.length
+    expect(decodeTrains(encodeTrains(st), ctx)?.pass).toHaveLength(n)
     st.pass[0]!.loc = 4; st.pass[0]!.tr = 77; st.pass[0]!.rt = 3; st.pass[0]!.hv = 1; st.pass[0]!.rv = [0, 2]
-    st.pass.push({ ...st.pass[1]!, site: 4, rv: undefined })
-    const back = decodeTrains(encodeTrains(st), ctx)!
+    st.pass.push({ ...st.pass[1]!, site: 4, loc: 4, tr: 12, rt: 2, hv: 1, rv: undefined })
+    const text = encodeTrains(st), raw = JSON.parse(text) as { pass: unknown[][] }
+    // (the 0.7.0 rules: exactly the pool's six, 9 fields each, loc in 0-3, tr in 0-1)
+    expect(raw.pass).toHaveLength(6)
+    for (const t of raw.pass) { expect(t).toHaveLength(9); expect([0, 1, 2, 3]).toContain(t[0]); expect([0, 1]).toContain(t[3]) }
+    const back = decodeTrains(text, ctx)!
+    expect(back.pass).toHaveLength(7)
     expect(back.pass[0]).toMatchObject({ loc: 4, tr: 77, rt: 3, hv: 1, rv: [0, 2] })
-    expect(back.pass[st.pass.length - 1]).toMatchObject({ site: 4 })
+    expect(back.pass[6]).toMatchObject({ site: 4, loc: 4, tr: 12, rt: 2, hv: 1 })
     expect(back.pass[1]!.site).toBeUndefined()
+    // an older save (no extras) and junk extras both load
+    const junk = JSON.stringify({ ...JSON.parse(text), px: [[99, 4], 'x'], folk: [[1], 'x'] })
+    expect(decodeTrains(junk, ctx)!.pass).toHaveLength(6)
   })
 })

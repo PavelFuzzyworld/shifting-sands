@@ -33,3 +33,32 @@ export function payOwed(purse: Purse, owed: readonly number[], sites: readonly P
   for (let k = 0; k < ids.length; k++) { const r = earn(p, 'bounty', TUNING.money.bounty, vi); p = r.purse; kept += r.kept }
   return { purse: p, owed: settleOwed(owed, ids), ids, kept }
 }
+
+// ---------- the saves (their own keys: a build from before Q621 rewrites the rescue key without them, 0.7.0's Version row, Q371) ----------
+
+export const owedKey = (seed: number): string => `shifting-sands:owed:v1:seed${seed}`
+export const encodeOwed = (owed: readonly number[]): string => JSON.stringify(owed)
+/** The saved owed list: integers in [0, count), each once; anything else gives []. */
+export function decodeOwed(text: string | null | undefined, count: number): number[] {
+  if (!text) return []
+  try {
+    const o = JSON.parse(text) as unknown
+    return Array.isArray(o) ? [...new Set((o as unknown[]).filter((id): id is number => Number.isInteger(id) && (id as number) >= 0 && (id as number) < count))] : []
+  } catch {
+    return []
+  }
+}
+
+/** Q621 (Pavel 2026-11-23, "once per person per village"): which travellers the player was already told about at which village: [id, village] pairs, saved per seed so a reload does not tell again. */
+export const metKey = (seed: number): string => `shifting-sands:met:v1:seed${seed}`
+export const encodeMet = (met: readonly (readonly [number, number])[]): string => JSON.stringify(met)
+export function decodeMet(text: string | null | undefined, count: number, villages: number): [number, number][] {
+  if (!text) return []
+  try {
+    const o = JSON.parse(text) as unknown
+    if (!Array.isArray(o)) return []
+    return (o as unknown[]).flatMap((q): [number, number][] => (Array.isArray(q) && q.length === 2 && Number.isInteger(q[0]) && q[0] >= 0 && q[0] < count && Number.isInteger(q[1]) && q[1] >= 0 && q[1] < villages ? [[q[0], q[1]]] : [])).slice(-2000)
+  } catch {
+    return []
+  }
+}

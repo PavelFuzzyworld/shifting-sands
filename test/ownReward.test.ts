@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { oweOwnWay, owedAt, payOwed, scatterHome, settleOwed } from '../src/sim/ownReward.ts'
+import { decodeMet, decodeOwed, encodeMet, encodeOwed, oweOwnWay, owedAt, payOwed, scatterHome, settleOwed } from '../src/sim/ownReward.ts'
 import { syncFolk } from '../src/sim/folk.ts'
 import { decodeRescue, encodeRescue } from '../src/sim/stranded.ts'
 import { earn, emptyPurse } from '../src/sim/purse.ts'
@@ -31,12 +31,15 @@ describe('Q621: the owed reward', () => {
     expect(owedAt(sites, owed, 1)).toEqual([]) // (the next docking pays nothing more)
   })
 
-  it('it survives a save and a load; junk and people not home are dropped; an older save has none', () => {
-    const text = encodeRescue({ aboard: [], home: [0, 1], owed: [1] })
-    expect(decodeRescue(text, 5).owed).toEqual([1])
+  it('it survives a save and a load under its own key (never in the rescue key); junk is dropped; an owed read from an older rescue key still migrates; the told-set round-trips', () => {
+    expect(decodeOwed(encodeOwed([1, 2]), 5)).toEqual([1, 2])
+    expect(decodeOwed(JSON.stringify([0, 0, 9, 'x', -1, 3]), 5)).toEqual([0, 3])
+    expect(decodeOwed(null, 5)).toEqual([])
+    expect(JSON.parse(encodeRescue({ aboard: [], home: [0, 1], owed: [1] })).owed).toBeUndefined() // (a 0.7.0 build rewrites that key without it)
+    expect(decodeRescue(JSON.stringify({ v: 2, aboard: [], home: [0, 1], owed: [1] }), 5).owed).toEqual([1])
     expect(decodeRescue(JSON.stringify({ v: 2, aboard: [], home: [0], owed: [0, 0, 3, 'x', -1] }), 5).owed).toEqual([0])
-    expect(decodeRescue(encodeRescue({ aboard: [], home: [0] }), 5).owed).toBeUndefined()
-    expect(decodeRescue(JSON.stringify({ v: 2, aboard: [], home: [0] }), 5).owed).toBeUndefined()
+    expect(decodeMet(encodeMet([[1, 2], [3, 0]]), 5, 4)).toEqual([[1, 2], [3, 0]])
+    expect(decodeMet(JSON.stringify([[1, 9], [9, 1], 'x', [2, 2]]), 5, 4)).toEqual([[2, 2]])
   })
 })
 

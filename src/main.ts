@@ -120,7 +120,7 @@ import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
 import type { Rect } from './sim/uiKit.ts'
 import { almanacPictureTile, preloadAlmanacPicture } from './ui/almanacPicture.ts'
 import { fitSize, fitText, hudLayout, hullBar, speedBand, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
-import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
+import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadOwed, saveOwed, loadMet, saveMet, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun, type RideSave } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
 import { ABOUT_SCROLL_STEP, MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
@@ -218,7 +218,7 @@ import { clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLos
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, spend, type IncomeKind, type Purse } from './sim/purse.ts'
 import { COIN, moneyText } from './content/money.ts'
 import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
-import { stepFolk, syncFolk } from './sim/folk.ts'
+import { markMoving, stepFolk, syncFolk } from './sim/folk.ts'
 import { oweOwnWay, payOwed, scatterHome } from './sim/ownReward.ts'
 import { applyScatter, emptyScatter, scatterPeople, strayedSite, waitingAt, type ScatterResult, type ScatterState } from './sim/scatter.ts'
 import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats, type OutScene, type SceneSkip } from './sim/outcomeScene.ts'
@@ -358,6 +358,9 @@ const rescuedAt = new Map<number, number>()
 let homeList: number[] = []
 /** Q621: travellers (in `homeList`) who got home on their own: their reward is paid at the next docking at their village (src/sim/ownReward.ts). Saved with the rescue state. */
 let owedList: number[] = []
+/** Q621: who the player has been told of at which village ([traveller, village]; saved), and who Q550's traders put ashore at a village since the player last docked there (traveller * 1000 + village; not saved). */
+let metList: [number, number][] = []
+const arrivedHere = new Set<number>()
 let rescuedSet = new Set<number>()
 let campList: readonly StrandedSite[] = []
 let boarding: { id: number; t: number } | undefined
@@ -787,7 +790,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   strandedList = propStream && world && sc?.terrain?.biome !== 'dunes' ? strandedSites(world.seed) : [] // computed (and cached) now, not on the first frame
   scatter = persistent && world ? loadScatter(world.seed, strandedList.length, world.villages.length, TUNING.world.size / 2) : emptyScatter() // (Q395)
   purse = persistent && world && !UTOPIA ? loadPurse(world.seed, world.villages.length) : emptyPurse() // (Q405)
-  owedList = []
+  if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
+  owedList = persistent && world ? loadOwed(world.seed, strandedList.length) : []; arrivedHere.clear(); metList = persistent && world ? loadMet(world.seed, strandedList.length, world.villages.length) : []
   applyRescue(persistent && world ? loadRescue(world.seed, strandedList.length) : (sc && sceneRescue(sc)) || { aboard: [], home: [] })
   boarding = undefined
   boardHint = undefined
@@ -991,7 +995,7 @@ function applyRescue(r: RescueState): void {
   for (const id of [...rescuedAt.keys()]) if (!rescued.includes(id)) rescuedAt.delete(id)
   mates = pruneMates(fromSelf ? mates : r.mates ?? [], rescued, 16) // (Q636: loaded / a scene: its spots; re-applied: ours; anyone no longer aboard leaves their spot (the vessel's own count is cut in applyVessel))
   homeList = [...r.home]
-  if (r.owed) owedList = [...r.owed] // (Q621: a loaded state or a scene's; main.ts's own re-applications carry none and keep the list)
+  if (r.owed) owedList = [...new Set([...owedList, ...r.owed])] // (Q621: an `owed` read from the rescue key (an earlier build wrote it there) or a scene's joins the list; main.ts's own re-applications carry none and keep it)
   owedList = owedList.filter((id) => homeList.includes(id)) // (Q621: only people who are home are owed: a test hook or a scene that puts somebody back on the road, or a reset, drops theirs)
   rescuedSet = new Set([...rescued, ...homeList])
   for (const id of [...campFadeAt.keys()]) if (!rescuedSet.has(id)) campFadeAt.delete(id) // (a reset un-rescues)
@@ -1022,7 +1026,7 @@ function earnCoins(kind: IncomeKind, gross: number, v = -1): { text: string; kep
   savePurseNow()
   return { kept: r.kept, text: r.payouts.some((p) => p.amount > 0) ? moneyText('earnedShared', { kept: r.kept, gross: r.gross }) : moneyText('earned', { kept: r.kept }) }
 }
-const saveRescueNow = (): void => { if (persistent && world) { saveRescue(world.seed, { aboard: rescued, home: homeList, at: rescued.map((id) => rescuedAt.get(id) ?? -1), mates: [...mates], owed: owedList }); saveScatter(world.seed, scatter) } }
+const saveRescueNow = (): void => { if (persistent && world) { saveRescue(world.seed, { aboard: rescued, home: homeList, at: rescued.map((id) => rescuedAt.get(id) ?? -1), mates: [...mates] }); saveOwed(world.seed, owedList); saveScatter(world.seed, scatter) } }
 /** The stranded travellers, once per tick: a boarding in progress walks on and finishes (saved, toast, a pulse); otherwise the nearest one in reach is offered (HUD hint, touch button) and Interact starts the boarding. At a village's pier with one of its people aboard (Q280) the same Interact brings them home: they walk from the deck to the pier in landSeconds, then count as home (saved, toast), and a new villager moves in. */
 /** Where a traveller put ashore walks to (Q302): the seaward end of the pier of the dock the ship lies at (the pier-end spot of the home pier, moved over to that pier). */
 function landingStand(v: Village): { x: number; y: number; z: number } | undefined {
@@ -1040,15 +1044,19 @@ function messageFirst(msg: Talk, first: boolean): void {
   if (first && talk) { pendingTalks.unshift(talk.talk); talk = newTalk(msg) }
   else pendingTalks.unshift(msg)
 }
-/** Q621 (Pavel 2026-11-23: "they might learn of it, might even encounter that person while they are traveling"): docking at village `vi`, each traveller the player rescued who waits here on the way home (src/sim/scatter.ts waiting; in the pool or Q550's) is told once per village: a line in the log and a toast. They can be taken aboard from the Inn's pick-up row like anybody waiting here (`pickUpHere`; the delivery reward is then the usual one). Before `stepOffHere`: the people just put ashore are not "passing through". */
-function learnOfTravellers(vi: number): void {
+/** Q621 (Pavel 2026-11-23: "they might learn of it, might even encounter that person while they are traveling"): docking at village `vi`, each traveller the player rescued who waits here on the way home is told once per person per village (`metList`, saved: a line in the log and a toast): those in the travelling pool, and those Q550's traders put ashore here since the player last docked (`arrivedHere`). Never somebody the player stepped off here (`stepOffHere` marks them met), and no toast (only the log) while a step-off or back-home message is opening (`quiet`). They can be taken aboard from the Inn's pick-up row like anybody waiting here (`pickUpHere`; the delivery reward is then the usual one). Called before `stepOffHere`. */
+function learnOfTravellers(vi: number, quiet: boolean): void {
   if (!world) return
+  let told = false
   for (const w of scatter.waiting) {
     const home = strandedList[w.id]?.home
-    if (w.vi !== vi || w.mv || home === undefined || home === vi || eventLog.some((e) => e.kind === 'passedThrough' && e.v === vi && e.n === w.id)) continue
+    if (w.vi !== vi || w.mv || home === undefined || home === vi || !(w.tv || arrivedHere.has(w.id * 1000 + vi)) || metList.some((m) => m[0] === w.id && m[1] === vi)) continue
+    metList.push([w.id, vi]); told = true
     addEvent({ kind: 'passedThrough', v: vi, n: w.id, to: home })
-    notify(vesselText('passedThrough', { name: travellerName(w.id), village: world.villages[home]!.name }), 4)
+    if (!quiet) notify(vesselText('passedThrough', { name: travellerName(w.id), village: world.villages[home]!.name }), 4)
   }
+  for (const k of [...arrivedHere]) if (k % 1000 === vi) arrivedHere.delete(k) // (the player has docked here: whoever came since is dealt with)
+  if (told && persistent) saveMet(world.seed, metList)
 }
 /** Q403 / Q550: docking at village `vi`: the travellers aboard whose home is not this village and who did not come aboard here step off and wait here (src/sim/stranded.ts stepOffAt); a MESSAGE says they will find their own way home (the world takes them: src/sim/ownWayHome.ts). Travellers waiting here come aboard again by the menu's "Take travellers aboard" row (pickUpHere). */
 function stepOffHere(vi: number, first = false): void {
@@ -1057,6 +1065,8 @@ function stepOffHere(vi: number, first = false): void {
   if (!off.length) return
   rescued = rescued.filter((id) => !off.includes(id))
   scatter = { ...scatter, waiting: [...scatter.waiting.filter((x) => !off.includes(x.id)), ...off.map((id) => ({ id, vi }))] }
+  for (const id of off) if (!metList.some((m) => m[0] === id && m[1] === vi)) metList.push([id, vi]) // (Q621: put ashore here by the player: never "came through" for them here)
+  if (persistent && world) saveMet(world.seed, metList)
   applyRescue({ aboard: rescued, home: homeList })
   saveRescueNow()
   addEvent({ kind: 'steppedOff', v: vi, n: off.length })
@@ -1073,7 +1083,7 @@ function stepRidersNow(force = false): void {
   if (!r.events.length) return
   scatter = { ...scatter, waiting: r.waiting, riding: r.riding }
   let homeNow = false
-  for (const e of r.events) if (e.type === 'home' && ownWayArrived(e.id, e.vi, apart.has(e.id))) homeNow = true
+  for (const e of r.events) { if (e.type === 'home' && ownWayArrived(e.id, e.vi, apart.has(e.id))) homeNow = true; if (e.type === 'arrived') arrivedHere.add(e.id * 1000 + e.vi) }
   if (homeNow) applyRescue({ aboard: rescued, home: homeList })
   saveRescueNow()
 }
@@ -1397,7 +1407,7 @@ function updateQueueCamera(): void {
 function openVisit(vi: number, welcome: boolean, events = true): void {
   visitScreen = 'top'; pendingTalks = []; resetVisitList()
   if (welcome) openWelcome(vi)
-  if (events && dock.slot >= 0) { learnOfTravellers(vi); stepOffHere(vi, true); homeAtDock(vi, true, true) } // (Q550: the step-off message, then Q549: its message goes FIRST, before the welcome)
+  if (events && dock.slot >= 0) { learnOfTravellers(vi, aboardFor(strandedList, rescued, vi).length > 0 || stepOffAt(strandedList, rescued, rescued.map((id) => rescuedAt.get(id) ?? -1), vi).length > 0); stepOffHere(vi, true); homeAtDock(vi, true, true) } // (Q550: the step-off message, then Q549: its message goes FIRST, before the welcome)
   const w = world?.villages[vi]
   const tr = takeTimberReward(timberReward, vi, simTime)
   if (tr.talk && w) queueTalk(vi, timberRewardTalk(vi, w.name, moneyText('coinsNote', { n: tr.talk.coins })))
@@ -2947,8 +2957,9 @@ function updateCharacters(_dt: number): void {
     const a = strandedClip(site, sim, simTime, night)
     reqs.push({ key: `stranded:${site.id}`, model: site.model, x: site.x, y: site.y, z: site.z, rotX: 0, rotY: a.rotY, rotZ: 0, clip: a.clip })
   }
+  const decks = new Map<number, number>() // (ship id -> spots taken: Q550's riders first, then the pool's people, Q621)
   if (scatter.riding.length) { // Q550: the travellers riding a trader stand on its deck (their own look); each ship's k-th rider takes its k-th spot
-    const seen = new Map<number, number>()
+    const seen = decks
     for (const r of scatter.riding) {
       const i = traffic.ships.findIndex((t) => t.id === r.ship), t = traffic.ships[i], it = fleetItems[i], site = strandedList[r.id], k = seen.get(r.ship) ?? 0
       seen.set(r.ship, k + 1)
@@ -2957,6 +2968,14 @@ function updateCharacters(_dt: number): void {
       reqs.push({ key: `stranded:${site.id}`, model: site.model, ...crewPlacement(it.p, { ...spot }), clip: { name: 'idle', loop: true } })
     }
   }
+  if (trainsState) trainsState.pass.forEach((p, i) => { // Q621: the travelling pool's people aboard a trader (src/sim/folk.ts, loc 4) stand on its deck after Q550's riders
+    if (p.loc !== 4) return
+    const si = traffic.ships.findIndex((t) => t.id === p.tr), t = traffic.ships[si], it = fleetItems[si], k = decks.get(p.tr) ?? 0
+    decks.set(p.tr, k + 1)
+    const spot = t && riderSpot(t.hull, k)
+    if (!it || !spot || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30) return
+    reqs.push({ key: p.site !== undefined ? `rails:s${p.site}` : `rails:${i}`, model: p.model, ...crewPlacement(it.p, { ...spot }), clip: { name: 'idle', loop: true } })
+  })
   if (scatter.waiting.length && world) { // Q550: the travellers waiting at a village stand at its pier (the pier-end standing places, spread out)
     const seen = new Map<number, number>()
     for (const w of scatter.waiting) {
