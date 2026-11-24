@@ -9,7 +9,7 @@ export type RowKind = 'action' | 'toggle' | 'picker' | 'level'
 export function rowKind(item: MenuItem): RowKind {
   if (isTrackItem(item)) return 'toggle' // a piece's check box (Sound tab)
   switch (item) {
-    case 'resume': case 'worldMap': case 'exit': case 'perfReport': case 'source': case 'diary': case 'channel': case 'reset': case 'reload': case 'musicAll': return 'action'
+    case 'resume': case 'worldMap': case 'exit': case 'perfReport': case 'source': case 'diary': case 'aboutText': case 'channel': case 'reset': case 'reload': case 'musicAll': return 'action'
     case 'invert': case 'minimapNorth': case 'tilt': case 'fullscreen': case 'allSound': case 'musicOn': return 'toggle'
     case 'sound': case 'music': case 'strength': return 'level'
     default: return 'picker'

@@ -19,7 +19,7 @@ Status: S1 BUILT 2026-11-22 (`src/sim/menuList.ts`, `src/sim/menuPointer.ts`, `t
 
 ## 2. Categories and odd ones
 
-A. in-world hold list (1, 3, 4, 5) · B. system list (7, 8, 9) · C. value rows (2, pause toggles / pickers / levels) · D. paged text with replies (6, Almanac entry, About) · E. not menus (10-13).
+A. in-world hold list (1, 3, 4, 5) · B. system list (7, 8, 9) · C. value rows (2, pause toggles / pickers / levels) · D. paged text with replies (6, Almanac entry, About; About became one scrolled text in Q646) · E. not menus (10-13).
 
 Odd ones: (1) the sail logo screen is the last press list in the village hub, on its own engine (`dockFlow` `menuStep`, `dock.menu.sel`, ~50 lines in main.ts), Circle = Done; (2) four copies of press-twice confirm (pause Reset / Version, title New game, Logbook toss; tossing lumber is an expensive in-world decision, so by the hold rule it should be held); (3) the battle strip has its own hold state and pointer code; (4) pointer handling (hover, press-on-row, finger hold, `spendMenuFingers`) is written three times in main.ts; (5) the "hold off" release is a hand-kept fan-out (~4225) each new menu must join (it caused review bugs); (6) conversation choices have a `pick` index but nothing draws or steps 2-4 replies; (7) the Ships screen truncates to 3 because of 3 + Back (also blocks a Q592 show-all); (8) footers are hand-written per drawer.
 

@@ -1,4 +1,4 @@
-// Q574 screenshots: the pause menu's About tab with the What's new row (every About page, desktop and touch, incl. the 3-column 667x300 phone), and the developer
+// Q574 screenshots: the pause menu's About tab with the What's new row (the About text at several scroll positions (Q646), desktop and touch, incl. the 3-column 667x300 phone), and the developer
 // diary pages served by the dev server (the index and the newest release page, desktop and phone width).
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q574-shots.mjs   (writes screenshots/q574/*.png)
 import { mkdirSync, readdirSync } from 'node:fs'
@@ -27,7 +27,7 @@ for (const [name, vp, touch] of [['desk', { width: 1280, height: 720 }, false], 
   await page.waitForTimeout(700)
   await page.evaluate((t) => window.__spike.setTab(t), ABOUT)
   for (let p = 0; p < PAGES; p++) {
-    await page.evaluate((i) => window.__spike.setPage(i), p); await page.waitForTimeout(500)
+    await page.evaluate((i) => window.__spike.setAboutTop(i), p * 4); await page.waitForTimeout(500) // (Q646: the text scrolls; it used to be pages: PAGES = scroll positions, 4 lines apart)
     await page.screenshot({ path: shotPath(`screenshots/q574/${name}-about-${p + 1}.png`) })
   }
   await ctx.close()

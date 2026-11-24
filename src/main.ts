@@ -123,8 +123,8 @@ import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth,
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun, type RideSave } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
-import { MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
-import { THIS_CHANNEL, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
+import { ABOUT_SCROLL_STEP, MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
+import { THIS_CHANNEL, aboutTextMetrics, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, seenTrains, showTitle, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
@@ -3852,8 +3852,8 @@ async function gameInit(): Promise<void> {
     menuLast: () => pauseItems().length - 1,
     /** Q362, for screenshots: what the Controls tab's panel shows (auto / regular / debug). */
     setPanel: (m: 'auto' | 'regular' | 'debug') => { menu.panel = m },
-    /** Q362, for screenshots: the About tab's page (0 to ABOUT_PAGE_COUNT - 1). */
-    setPage: (p: number) => { menu.page = p },
+    /** Q646, for screenshots: the About text's first shown line (clamped to the text by the next menu step). */
+    setAboutTop: (n: number) => { menu.aboutTop = n },
     /** Q362, for screenshots: the controller the Controls tab's panel draws. */
     setDevice: (d: DeviceMode) => { menu.device = d },
     /** Q362, for screenshots: opens tab `t` (0 Game, 1 Sound, 2 Controls, 3 Display, 4 About) with its first row selected. */
@@ -3975,6 +3975,10 @@ let lastFocusT = -1e9 // when the window last gained focus: the click that focus
 try { window.addEventListener('focus', () => { lastFocusT = performance.now() }) } catch { /* no DOM */ }
 try { window.addEventListener('keydown', (e) => { if (e.code === 'Tab' && (pause.paused || questsOpen)) e.preventDefault() }) } catch { /* no DOM */ } // Q362: Tab / Shift+Tab switch the pause menu's tabs, not the browser's focus
 const mouseMoved = (): boolean => mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0
+/** Q646: the About text's row in the open tab's list (-1 = another tab): menuPick takes its whole box as the row. */
+const aboutRow = (touch = touchWidgets()): number => pauseItems(touch).indexOf('aboutText')
+/** Q646: a drag on the About text (mouse button or finger went down on it): where it started and the first line shown then; `live` once it moved past the tap slop (a finger that wobbles while tapping must not scroll). */
+let aboutDrag: { y: number; top: number; live: boolean } | null = null
 const wheelStep = (): -1 | 0 | 1 => (mouseWheel > 0 ? 1 : mouseWheel < 0 ? -1 : 0)
 /** The pointer cursor over a clickable menu row, the normal arrow elsewhere (the canvas shows no custom cursor; only written when it changes). */
 let cursorNow = '', cursorWant = ''
@@ -4005,7 +4009,7 @@ let tiltDom: ReturnType<typeof installTilt> | undefined
 /** A finger lifted (a user gesture): where iOS may be asked for the motion permission, when tilt is saved as on or this tap hits the pause menu's Tilt row (the row's own toggle runs a frame later, outside the gesture). */
 function tiltGesture(x: number, y: number): void {
   if (!tiltDom?.needsGesture() || !touchDom) return
-  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length); return t.kind === 'row' && menuItems(true, reportAvail(), menu.tab, showPieces(settings))[t.row] === 'tilt' })()
+  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length, aboutRow(true)); return t.kind === 'row' && menuItems(true, reportAvail(), menu.tab, showPieces(settings))[t.row] === 'tilt' })()
   if (settings.tiltSteering || onRow) void enableTilt()
 }
 async function enableTilt(): Promise<void> {
@@ -4202,11 +4206,12 @@ function switchChannel(): void {
 /** A finger lifted (a user gesture; iOS Safari blocks window.open from the update tick): a tap on the About tab's Source code row opens the link right here. */
 function sourceGesture(x: number, y: number): void {
   if (!pause.paused || pause.map || !touchWidgets() || menu.tab !== MENU_TABS.indexOf('about')) return
-  const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length)
+  const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length, aboutRow(true))
   const item = t.kind === 'row' ? pauseItems(true)[t.row] : undefined
   if (item === 'source') openSource(true)
   else if (item === 'diary') openSource(true, diaryUrl())
 }
+let aboutHoldPrev = false // Q646: a finger was down last frame (a drag on the About text starts where it went down)
 let mapFromMenu = false // the World map row opened the map this frame (Q419)
 let controlsT = 0 // seconds the Controls tab has been open (Auto alternates regular / debug by it)
 const CONTROLS_TAB = MENU_TABS.indexOf('controls') // the controls panel (pad diagram / key list) shows on this pause-menu tab only
@@ -4342,11 +4347,11 @@ function gameUpdateBody(): void {
   { const items = pauseItems(); if (menu.tab !== menuTabPrev) { menuTabPrev = menu.tab; menuListPrev = items } else if (items !== menuListPrev) { const gone = menuListPrev[menu.sel] === 'perfReport' && !items.includes('perfReport'); menu.sel = gone ? Math.max(0, menu.sel - 1) : keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // (Q631: the sent report's row goes: the selection moves UP, not onto Reset everything below it) // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c); a tab switch (stepMenu) already chose its row
   if (act.mode === 'menu') {
     // The pause menu (src/sim/pauseMenu.ts): D-pad / arrows move and change, Cross / Enter activates, Circle / Options / P resume (or cancel a pending Reset map).
-    const menuBefore = { sel: menu.sel, armed: menu.armed, tab: menu.tab, panel: menu.panel, page: menu.page, device: menu.device }
-    const mouseOn = !touchWidgets(), mt = mouseOn ? menuPick(menuLay(false), mainCanvasSize.x, mousePosScreen.x, mousePosScreen.y, true, false, pauseItems(false).length) : undefined, mouseClick = mouseOn && mouseWasPressed(0) && !(mt?.kind === 'resume' && performance.now() - lastFocusT < 400) // the mouse (desktop): hover selects, a left click picks like a touch tap
-    if (mt && mouseMoved()) menuHover(menu, mt, pauseItems(false).length) // (menuSound below ticks once when the hovered row changed)
+    const menuBefore = { sel: menu.sel, armed: menu.armed, tab: menu.tab, panel: menu.panel, aboutTop: menu.aboutTop, device: menu.device }
+    const mouseOn = !touchWidgets(), mt = mouseOn ? menuPick(menuLay(false), mainCanvasSize.x, mousePosScreen.x, mousePosScreen.y, true, false, pauseItems(false).length, aboutRow(false)) : undefined, mouseClick = mouseOn && mouseWasPressed(0) && !(mt?.kind === 'resume' && performance.now() - lastFocusT < 400) // the mouse (desktop): hover selects, a left click picks like a touch tap
+    if (mt && mouseMoved() && !aboutDrag) menuHover(menu, mt, pauseItems(false).length) // (Q646: not while dragging the About text) // (menuSound below ticks once when the hovered row changed)
     if (mouseOn) cursorWant = mt?.kind === 'row' || mt?.kind === 'tab' ? 'pointer' : ''
-    const tap = mouseClick && mt ? mt : touchOut.menuTap && touchDom ? menuPick(menuLay(true), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y, false, true, pauseItems(true).length) : undefined
+    const tap = mouseClick && mt ? mt : touchOut.menuTap && touchDom ? menuPick(menuLay(true), mainCanvasSize.x, touchOut.menuTap.x, touchOut.menuTap.y, false, true, pauseItems(true).length, aboutRow(true)) : undefined
     if (mouseClick) mouseSwallow = true // (this click must not leak into play: orbit)
     const wheel = mouseOn ? wheelStep() : 0
     const tapX = mouseClick && mt ? mousePosScreen.x : touchOut.menuTap?.x ?? 0
@@ -4354,14 +4359,24 @@ function gameUpdateBody(): void {
     const tapY = mouseClick && mt ? mousePosScreen.y : touchOut.menuTap?.y ?? 0
     const fingerHold = mouseOn ? null : touchOut.menuHold // Q527: touch: a finger that went DOWN on a slider drags it (only the pause menu reads menuHold here); it follows the finger's x until it lifts, and the lift's tap sets the value where it landed
     if (mouseOn ? !mouseIsDown(0) : !fingerHold) menuSliderDrag = -1
-    if (fingerHold && !menuHoldPrev && touchDom) { const pk = menuPick(menuLay(true), mainCanvasSize.x, fingerHold.x, fingerHold.y, false, true, pauseItems(true).length); if (pk.kind === 'row' && menuSliderAt(pauseView(), pk.row, fingerHold.x, fingerHold.y) !== undefined) menuSliderDrag = pk.row }
+    if (fingerHold && !menuHoldPrev && touchDom) { const pk = menuPick(menuLay(true), mainCanvasSize.x, fingerHold.x, fingerHold.y, false, true, pauseItems(true).length, aboutRow(true)); if (pk.kind === 'row' && menuSliderAt(pauseView(), pk.row, fingerHold.x, fingerHold.y) !== undefined) menuSliderDrag = pk.row }
     menuHoldPrev = fingerHold !== null
     const dragX = fingerHold ? fingerHold.x : mousePosScreen.x, dragY = fingerHold ? fingerHold.y : mousePosScreen.y
     const grab = tap?.kind === 'row' ? menuSliderAt(pauseView(), tap.row, tapX, tapY) : undefined
     if (mouseClick && tap?.kind === 'row' && grab !== undefined) menuSliderDrag = tap.row
     const dragFrac = menuSliderDrag >= 0 && !(mouseClick && tap?.kind === 'row') ? menuSliderAt(pauseView(), menuSliderDrag, dragX, dragY, true) : undefined
-    const menuIn: MenuInput = tap?.kind === 'tab' ? { ...act.menu, pickTab: tap.tab } : tap && tap.kind === 'row' && grab !== undefined ? { ...act.menu, pick: tap.row, pickSide: 0, pickFrac: grab } : tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : dragFrac !== undefined ? { ...act.menu, pick: menuSliderDrag, pickSide: 0, pickFrac: dragFrac } : wheel !== 0 ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows and the slider change the value, Pavel 2026-11-16)
-    const r = stepMenu(menu, menuIn, settings, pauseItems())
+    // Q646: the About text scrolls with the wheel over it and with a drag on it (mouse or finger; a finger that moves is no tap, src/input/touch.ts tapSlop)
+    const aboutM = aboutRow() >= 0 ? aboutTextMetrics(pauseView()) : undefined, inBox = (x: number, y: number): boolean => !!aboutM && x >= aboutM.box.x && x <= aboutM.box.x + aboutM.box.w && y >= aboutM.box.y && y <= aboutM.box.y + aboutM.box.h
+    const dragDown = mouseOn ? (mouseWasPressed(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null) : fingerHold && !aboutHoldPrev ? fingerHold : null
+    if (dragDown && inBox(dragDown.x, dragDown.y)) aboutDrag = { y: dragDown.y, top: menu.aboutTop, live: false }
+    if (!aboutM || (mouseOn ? !mouseIsDown(0) : !fingerHold)) aboutDrag = null
+    aboutHoldPrev = fingerHold !== null
+    if (aboutDrag && !aboutDrag.live && Math.abs(dragY - aboutDrag.y) > (mouseOn ? 4 : TOUCH.tapSlop * (touchDom?.layout().scale ?? 1))) aboutDrag = { y: dragY, top: menu.aboutTop, live: true } // (it counts from where it went live)
+    const dragTo = aboutDrag?.live && aboutM ? aboutDrag.top + Math.trunc((aboutDrag.y - dragY) / aboutM.lineH) : undefined
+    const textScroll = dragTo !== undefined ? dragTo - menu.aboutTop : aboutDrag ? 0 : wheel !== 0 && inBox(mousePosScreen.x, mousePosScreen.y) ? wheel * ABOUT_SCROLL_STEP : 0
+    const menuIn: MenuInput = textScroll !== 0 && !tap ? { ...act.menu, textScroll } : tap?.kind === 'tab' ? { ...act.menu, pickTab: tap.tab } : tap && tap.kind === 'row' && grab !== undefined ? { ...act.menu, pick: tap.row, pickSide: 0, pickFrac: grab } : tap && tap.kind !== 'none' ? { ...act.menu, pick: tap.kind === 'row' ? tap.row : -1, pickSide: tap.kind === 'row' ? menuArrowAt(pauseView(), tap.row, tapX) : 1 } : dragFrac !== undefined ? { ...act.menu, pick: menuSliderDrag, pickSide: 0, pickFrac: dragFrac } : wheel !== 0 && !aboutDrag ? { ...act.menu, move: wheel } : act.menu // (value rows: only the < and > arrows and the slider change the value, Pavel 2026-11-16)
+    const r = stepMenu(menu, aboutM ? { ...menuIn, textMax: aboutM.max } : menuIn, settings, pauseItems())
+    if (aboutDrag?.live && dragTo !== undefined && menu.aboutTop !== dragTo) aboutDrag = { y: dragY, top: menu.aboutTop, live: true } // (dragged past an end: start again from here, no dead zone on the way back)
     if (!touchWidgets()) menu.scroll = followScroll(menu.sel, menuLay(false)) // Q596: the wheel / keys / pad move the selection; a long list scrolls to keep it in view
     audio.setUi(uiGain(r.settings, document.hidden)) // the click is played at the loudness the Sound setting will have AFTER this frame: turning Sound on clicks, turning it off is silent
     uiPlay(menuSound(menuBefore, menu, settings, r, menuIn))

@@ -33,7 +33,7 @@ describe('stable / upcoming versions (Q371)', () => {
     expect(m.armed).toBeUndefined()
   })
   it('the row shows this copy, and the other one while it waits for the second press', () => {
-    const v = (confirming: boolean, ch: 'stable' | 'next' | 'dev'): string => menuValue('channel', DEFAULT_SETTINGS, undefined, confirming, false, 0, false, 'running', 'auto', 0, 'connected', ch)
+    const v = (confirming: boolean, ch: 'stable' | 'next' | 'dev'): string => menuValue('channel', DEFAULT_SETTINGS, undefined, confirming, false, 0, false, 'running', 'auto', 'connected', ch)
     expect(v(false, 'stable')).toBe('Stable'); expect(v(false, 'next')).toBe('Upcoming'); expect(v(false, 'dev')).toBe('Dev build')
     expect(v(true, 'stable')).toBe('Press again: Upcoming'); expect(v(true, 'next')).toBe('Press again: Stable')
   })

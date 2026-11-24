@@ -4,10 +4,10 @@
 import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { ABOUT_PAGE_COUNT, MENU_TABS, layoutRows, SOUND_TEXT_SLOTS, stepCount, stepIndex, stepStates, LEVEL_ROWS, isTrackItem, trackStem, aboutTextRect, menuLayout, layoutTail, menuPanel, menuRow, rowShown, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
+import { MENU_TABS, layoutRows, SOUND_TEXT_SLOTS, stepCount, stepIndex, stepStates, LEVEL_ROWS, isTrackItem, trackStem, aboutTextRect, menuLayout, layoutTail, menuPanel, menuRow, rowShown, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
 import { CHANNEL_TEXT, DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES } from '../content/menu.ts'
 import { channelOf, otherChannel, type Channel } from '../sim/channel.ts'
-import { ABOUT_PAGES, ABOUT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, fillAbout } from '../content/about.ts'
+import { ABOUT_SECTIONS, ABOUT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, fillAbout } from '../content/about.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
@@ -29,6 +29,8 @@ const FOOT_THEME = { ...kit, inkPanel: new Color(1, 1, 1) }
 const ARROW_IDLE = new Color(0.55, 0.4, 0.22)
 const WHITE = new Color(1, 1, 1)
 const HANDLE_SELECTED = new Color(0.5, 0.3, 0.14)
+/** Q646: the About text's section headings, and the frame round the text while it is focused. */
+const ABOUT_HEAD = new Color(1, 0.85, 0.45), ABOUT_FRAME = new Color(1, 0.78, 0.25)
 
 export interface MenuView {
   menu: MenuState
@@ -49,16 +51,16 @@ export interface MenuView {
   items: readonly MenuItem[]
   /** The quality monitor's current level (the Quality row's 'Auto (medium)'). */
   qualityLevel: number
-  /** The version, build and build date for the About tab's first page. */
+  /** The version, build and build date for the About text's version line. */
   about?: { version: string; build: string; date: string }
   /** The sound engine's state: while 'locked' the Sound row says how to start it. */
   audioState?: 'locked' | 'running' | 'off'
 }
 
 // (Q615: the performance report row is local-runs only (src/main.ts reportAvail); its labels are empty in a build, so no 'performance report' text ships)
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutPage: 'Page', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reset: 'Reset everything', reload: 'Reload page to pick up new changes' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reset: 'Reset everything', reload: 'Reload page to pick up new changes' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutPage: 'Page', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reset: 'Reset', reload: 'Reload page' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reset: 'Reset', reload: 'Reload page' }
 export const menuLabel = (item: MenuItem, compact = false): string => {
   if (isTrackItem(item)) { const t = TRACKS[trackStem(item)]; return t ? (compact ? t.title : `${t.title} - ${t.composer}`) : trackStem(item) } // (a piece: title - composer; the narrow touch layout: the title)
   return (compact ? COMPACT_LABEL : LABEL)[item]
@@ -67,7 +69,7 @@ export const menuLabel = (item: MenuItem, compact = false): string => {
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
 
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
-export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running', panel: PanelMode = 'auto', page = 0, device: DeviceMode = 'connected', channel: Channel = THIS_CHANNEL): string {
+export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running', panel: PanelMode = 'auto', device: DeviceMode = 'connected', channel: Channel = THIS_CHANNEL): string {
   switch (item) {
     case 'resume': case 'worldMap': case 'exit': return ''
     case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
@@ -82,8 +84,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
     case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
     case 'quality': return compact ? qualityLabel(s.quality, qualityLevel).replace('medium', 'med') : qualityLabel(s.quality, qualityLevel)
-    case 'aboutPage': return `${page + 1} / ${ABOUT_PAGE_COUNT}`
-    case 'perfReport': case 'source': case 'diary': return ''
+    case 'perfReport': case 'source': case 'diary': case 'aboutText': return ''
     case 'controlsView': return PANEL_MODE_NAMES[panel]
     case 'controllerView': return DEVICE_MODE_NAMES[device]
     case 'tilt': return s.tiltSteering ? 'On' : 'Off'
@@ -126,7 +127,7 @@ function arrowHit(g: NonNullable<ReturnType<typeof rowGeometry>>, x: number): -1
 /** Row `i`'s rectangle (canvas px) and the places of its parts: the one geometry the drawing and the hit tests share. */
 /** The widest value a row can show (its layout is sized for it, so the slider never moves under the pointer when the value changes; Pavel 2026-11-20): every step of a stepped row, '100%' for a volume row. */
 function widestValue(v: MenuView, item: MenuItem, compact: boolean, val: string, text: (t: string, size: number) => number): string {
-  const all = [val, ...(LEVEL_ROWS.has(item) ? ['100%'] : []), ...stepStates(item, v.settings, v.menu).map((o) => menuValue(item, o.s, v.scene, false, v.fullscreen, v.qualityLevel, compact, v.audioState, o.m.panel, v.menu.page, o.m.device))]
+  const all = [val, ...(LEVEL_ROWS.has(item) ? ['100%'] : []), ...stepStates(item, v.settings, v.menu).map((o) => menuValue(item, o.s, v.scene, false, v.fullscreen, v.qualityLevel, compact, v.audioState, o.m.panel, o.m.device))]
   return all.reduce((a, b) => (text(b, 20) > text(a, 20) ? b : a), val)
 }
 
@@ -135,7 +136,7 @@ function rowGeometry(v: MenuView, i: number, text: (t: string, size: number) => 
   const lay = menuLayout(W, H, touch, v.scale ?? 1, layoutRows(touch, v.items), v.menu.scroll, layoutTail(v.items)), compact = lay.cols >= 3, item = v.items[i]
   if (!item) return undefined
   const { s, colW, rowH } = lay, row = menuRow(lay, W, i), gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
-  const val = menuValue(item, v.settings, v.scene, v.menu.armed === item && i === v.menu.sel, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
+  const val = menuValue(item, v.settings, v.scene, v.menu.armed === item && i === v.menu.sel, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.device)
   const kind = rowKind(item)
   return { rect, parts: layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, text, stepCount(item), widestValue(v, item, compact, val, text)), touch }
 }
@@ -164,23 +165,44 @@ function drawTabStrip(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: bo
   drawGlyph(v.family ? padGlyphId(v.family, 'r1') : 'key_e', last.x + last.w + stripGlyphW(lay) / 2, cy, gs, 1)
 }
 
-/** The About tab's page text (src/content/about.ts ABOUT_PAGES) in `aboutTextRect`: a title and the page's lines wrapped to the box; the text shrinks (down to 8 x s) when a page needs more room. The wrap is cached (it only changes with the page, the box or the version line). */
-let aboutCache: { key: string; size: number; wrapped: string[] } | undefined
-function drawAboutText(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: boolean): void {
-  const { w: W } = v, pageNo = Math.min(v.menu.page, ABOUT_PAGES.length - 1), page = ABOUT_PAGES[pageNo]!, box = aboutTextRect(lay, W)
-  const x0 = box.x + 10 * lay.s, room = box.w - 20 * lay.s, top = box.y + 4 * lay.s, height = box.h - 8 * lay.s
+/** Q646: the About tab's text (src/content/about.ts ABOUT_SECTIONS) as one list of lines, wrapped to its box (`aboutTextRect`) at one readable size: each section's heading (`head`, gold), its paragraphs, an empty line between sections. `view` = the lines the box shows, `max` = the last first line (lines - view; 0 = it all fits), `lineH` = the line pitch (canvas px; a drag of one line height scrolls one line).
+ *  The wrap is cached (it only changes with the box, the size or the version line). */
+type AboutLines = { key: string; box: ReturnType<typeof aboutTextRect>; x0: number; y0: number; size: number; headSize: number; lineH: number; lines: { t: string; head: boolean }[]; view: number; max: number }
+let aboutCache: AboutLines | undefined
+function aboutLines(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: boolean): AboutLines {
+  const box = aboutTextRect(lay, v.w), pad = 10 * lay.s
+  const x0 = box.x + pad, room = box.w - 2 * pad - 8 * lay.s, y0 = box.y + 6 * lay.s, height = box.h - 12 * lay.s // (8 s: room for the scroll bar at the box's right edge)
   const vars = { version: v.about?.version ?? '', build: v.about?.build ?? '', date: v.about?.date ?? '' }
-  const titleSize = Math.min(22 * lay.s, height * 0.2), start = touch ? 15 * (v.scale ?? 1) : 18 * lay.s
-  const key = `${pageNo}|${Math.round(room)}|${Math.round(height)}|${Math.round(start * 100)}|${vars.version}${vars.build}${vars.date}`
-  if (aboutCache?.key !== key) {
-    const lines = (size: number): string[] => page.lines.flatMap((l) => wrapText(fillAbout(l, vars), room, (t) => measure(t, size)))
-    let size = start, wrapped = lines(size)
-    while (size > 8 * lay.s && wrapped.length * size * 1.25 + titleSize * 1.3 > height) { size *= 0.93; wrapped = lines(size) }
-    aboutCache = { key, size, wrapped }
+  const size = touch ? 15 * (v.scale ?? 1) : 18 * lay.s, headSize = size * 1.15, lineH = size * 1.3
+  const key = `${Math.round(box.x)}|${Math.round(box.y)}|${Math.round(room)}|${Math.round(height)}|${Math.round(size * 100)}|${vars.version}${vars.build}${vars.date}`
+  if (aboutCache?.key === key) return aboutCache
+  const lines: { t: string; head: boolean }[] = []
+  ABOUT_SECTIONS.forEach((sec, k) => {
+    if (k > 0) lines.push({ t: '', head: false })
+    for (const t of wrapText(sec.title, room, (q) => measure(q, headSize))) lines.push({ t, head: true })
+    for (const l of sec.lines) for (const t of wrapText(fillAbout(l, vars), room, (q) => measure(q, size))) lines.push({ t, head: false })
+  })
+  const view = Math.max(1, Math.floor(height / lineH))
+  aboutCache = { key, box, x0, y0, size, headSize, lineH, lines, view, max: Math.max(0, lines.length - view) }
+  return aboutCache
+}
+/** Q646: what the game needs to scroll the About text (src/main.ts): its box, the last first line (MenuInput.textMax) and the line pitch. */
+export function aboutTextMetrics(v: MenuView): { box: ReturnType<typeof aboutTextRect>; max: number; lineH: number } {
+  const touch = v.touch === true, a = aboutLines(v, menuLayout(v.w, v.h, touch, v.scale ?? 1, layoutRows(touch, v.items), v.menu.scroll, layoutTail(v.items)), touch)
+  return { box: a.box, max: a.max, lineH: a.lineH }
+}
+/** Q646: the About text, from line `aboutTop`, as many lines as the box shows; a scroll bar at the box's right edge when it does not all fit (like the Sound tab's, Q596); focused (the 'aboutText' row selected), the box gets the selected row's gold frame. */
+function drawAboutText(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: boolean, focused: boolean): void {
+  const a = aboutLines(v, lay, touch), box = a.box, s = lay.s
+  if (focused) { const t = Math.max(2, 3 * s), c = ABOUT_FRAME; for (const [x, y, w, h] of [[box.x, box.y, box.w, t], [box.x, box.y + box.h - t, box.w, t], [box.x, box.y, t, box.h], [box.x + box.w - t, box.y, t, box.h]] as const) drawRect(vec2(x + w / 2, y + h / 2), vec2(w, h), c, 0, false, true) }
+  const top = Math.max(0, Math.min(v.menu.aboutTop, a.max)), ol = Math.max(2, 2.5 * s)
+  a.lines.slice(top, top + a.view).forEach((l, k) => { if (l.t) drawUiText(l.t, a.x0, a.y0 + (k + 0.5) * a.lineH, l.head ? a.headSize : a.size, l.head ? ABOUT_HEAD : FOOT_THEME.inkPanel, 'left', ol, kit.outline) })
+  if (a.max > 0) {
+    const x = box.x + box.w - 9 * s, y0 = box.y + 6 * s, hh = box.h - 12 * s, n = a.lines.length
+    const t0 = y0 + (hh * top) / n, th = (hh * a.view) / n
+    drawRect(vec2(x, y0 + hh / 2), vec2(4 * s, hh), new Color(0, 0, 0, 0.25), 0, false, true)
+    drawRect(vec2(x, t0 + th / 2), vec2(6 * s, th), SAND, 0, false, true)
   }
-  const { size, wrapped } = aboutCache
-  drawUiText(page.title, x0, top + titleSize * 0.6, titleSize, WHITE, 'left', Math.max(2, 2.5 * lay.s), kit.outline)
-  drawTextLines(wrapped, x0, top + titleSize * 1.3 + size * 0.7, size, size * 1.25, FOOT_THEME.inkPanel, 'left', Math.max(2, 2.5 * lay.s), kit.outline)
 }
 
 /** The Sound tab's piece list: the selected piece's score credit and the shared sound credit, in the free row after the list (Pavel, 2026-11-18: correct attribution for every piece). */
@@ -207,7 +229,7 @@ export function drawPauseMenu(v: MenuView): void {
   drawPanel(panel, kit, ps, PANEL_TINT)
   drawTabStrip(v, lay, touch)
   v.items.forEach((item, i) => {
-    if (!rowShown(lay, i)) return // (Q596: outside the scrolled window)
+    if (!rowShown(lay, i) || item === 'aboutText') return // (Q596: outside the scrolled window; Q646: the About text is drawn as its box)
     const row = menuRow(lay, W, i), sel = i === v.menu.sel, confirming = v.menu.armed === item && sel // (Q491: only the row being confirmed, the selected one; both used to turn red)
     const gap = (touch ? 1 : 1.5) * s, rect = { x: row.cx - colW / 2, y: row.cy - rowH / 2 + gap, w: colW, h: rowH - 2 * gap }
     const sprite = confirming ? kit.rowPressed : sel ? kit.rowFocus : kit.panel
@@ -215,7 +237,7 @@ export function drawPauseMenu(v: MenuView): void {
     const deep = confirming || sel // the coloured buttons have a drop shadow at the bottom: text sits above it
     const cy = rect.y + (rect.h * (deep ? 1 - kit.shadow : 1)) / 2
     const ink = confirming ? WHITE : sel ? kit.inkFocus : kit.inkInset, outline = confirming ? Math.max(2, 2 * s) : 0
-    const val = menuValue(item, v.settings, v.scene, confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.page, v.menu.device)
+    const val = menuValue(item, v.settings, v.scene, confirming, v.fullscreen, v.qualityLevel, compact, v.audioState, v.menu.panel, v.menu.device)
     const kind = rowKind(item), parts = layoutRow(kind, rect.w, rect.h, s, menuLabel(item, compact), kind === 'toggle' ? '' : val, measure, stepCount(item), widestValue(v, item, compact, val, measure))
     drawUiText(menuLabel(item, compact), rect.x + parts.label.x, cy, parts.label.size, ink, 'left', outline, kit.outline)
     if (parts.value) drawUiText(val, rect.x + parts.value.x, cy, parts.value.size, ink, parts.value.right ? 'right' : 'center', outline, kit.outline)
@@ -235,7 +257,7 @@ export function drawPauseMenu(v: MenuView): void {
       if (parts.sliderEnds) { const e = parts.sliderEnds, ey = rect.y + e.y - (deep ? rect.h * kit.shadow * 0.5 : 0); drawUiText('0', rect.x + e.x0, ey, e.size, ink, 'center'); drawUiText('100', rect.x + e.x1, ey, e.size, ink, 'center') }
     }
   })
-  if (v.menu.tab === MENU_TABS.indexOf('about')) drawAboutText(v, lay, touch)
+  if (v.menu.tab === MENU_TABS.indexOf('about')) drawAboutText(v, lay, touch, v.items[v.menu.sel] === 'aboutText')
   drawPieceCredit(v, lay)
   if (lay.total > lay.view) { // Q596: a scroll bar right of the rows (the panel's padding): the track spans the shown rows, the thumb shows which part of the list is on screen
     const r0 = menuRow(lay, W, lay.first), x = r0.cx + colW / 2 + 7 * s, y0 = r0.cy - rowH / 2, hh = lay.view * rowH

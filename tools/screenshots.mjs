@@ -638,8 +638,8 @@ if (names.includes('now-playing')) { // the music's title on the pause screen an
     await page.waitForTimeout(700)
     await page.screenshot({ path: shotPath(`screenshots/now-playing-${label}${tag}.png`) })
     if (label === 'desktop' && !tag) {
-      await page.evaluate(() => { window.__spike.setTab(4); window.__spike.setMenu(0) }) // the About tab's Page row (Q362 tabs; Q371 put the Version row before Reset everything)
-      await page.keyboard.press('Enter')
+      await page.evaluate(() => { window.__spike.setTab(4); window.__spike.setMenu(2) }) // the About tab's text row (Q646; it was the Page row, Enter turned a page): Down scrolls it
+      await page.keyboard.press('ArrowDown')
       await page.waitForTimeout(500)
       await page.screenshot({ path: shotPath('screenshots/about-desktop.png') })
     }
@@ -703,13 +703,13 @@ if (names.includes('pause-tabs')) { // Q362: every tab of the pause menu, deskto
     for (const [t, name] of TABS.entries()) {
       if ((label.startsWith('xbox') || label.startsWith('nintendo')) && name !== 'controls') continue // (those two only show the glyph callouts)
       if (label.startsWith('short') && name !== 'about') continue // (the short touch screens, 2 and 3 columns: only the About text needs checking)
-      await page.evaluate((i) => { window.__spike.setTab(i); window.__spike.setPanel('regular'); window.__spike.setPage(0) }, t)
+      await page.evaluate((i) => { window.__spike.setTab(i); window.__spike.setPanel('regular'); window.__spike.setAboutTop(0) }, t)
       await page.waitForTimeout(350)
       await page.screenshot({ path: shotPath(`screenshots/pause-tabs-${label}-${name}.png`) })
-      if (name === 'about' && (label === 'pad-1280x720' || label.startsWith('touch-800') || label.startsWith('touch-667') || label.startsWith('short'))) for (const pg of [1, 2, 3, 4, 5]) { // (every page after the first; Q596 added the third music page)
-        await page.evaluate((i) => window.__spike.setPage(i), pg)
+      if (name === 'about' && (label === 'pad-1280x720' || label.startsWith('touch-800') || label.startsWith('touch-667') || label.startsWith('short'))) for (const [k, top] of [[2, 6], [3, 12], [4, 999]]) { // (Q646: the text scrolled down a little, further, and to its end (999 clamps to the last line))
+        await page.evaluate((i) => { window.__spike.setMenu(2); window.__spike.setAboutTop(i) }, top) // (the text row focused: its frame)
         await page.waitForTimeout(250)
-        await page.screenshot({ path: shotPath(`screenshots/pause-tabs-${label}-${name}-p${pg + 1}.png`) })
+        await page.screenshot({ path: shotPath(`screenshots/pause-tabs-${label}-${name}-p${k}.png`) })
       }
       if (name === 'controls' && !query.includes('touch')) {
         await page.evaluate(() => window.__spike.setPanel('debug'))

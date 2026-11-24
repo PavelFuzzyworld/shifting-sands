@@ -37,9 +37,9 @@ export const ABOUT_TEXT = {
     '3D models, button glyphs, menu art, icons, the menu font and menu sounds: Kenney (kenney.nl), CC0.',
     'Controller drawings: "Controller style 1, 3 and 5" by xUMR (OpenGameArt), CC BY 4.0.',
     'Engine: LittleJS by Frank Force (MIT).',
-    // (Q574: the music credit is split in two (index 5), so each About page stays short enough for the 3-column phone menu)
+    // (Q574: the music credit was split in two (index 5) when the About tab had pages; Q646 shows them as one section)
     'Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano: FreePats Upright Piano KW soundfont (CC0).',
-    // (Q596: the third music page)
+    // (Q596: more music)
     'More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin, Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud).',
   ],
   source: 'Source code',
@@ -50,13 +50,11 @@ export const ABOUT_TEXT = {
   padNote: 'If nothing opened (a pad press may not count as a click), tap or click the row.',
 } as const
 
-/** The About tab's pages (a Page row turns them; ABOUT_PAGE_COUNT in src/sim/pauseMenu.ts is pinned to this length by a test). Each page is a title and a few lines (wrapped to the panel; `{version}` / `{build}` / `{date}` are filled by fillAbout). Keep a page to about 6 lines on a phone. */
-export const ABOUT_PAGES: readonly { title: string; lines: readonly string[] }[] = [
+/** The About tab's text (Q646: one scrolled text; it used to be six pages turned by a Page row): its sections in order, each a heading and a few paragraphs (wrapped to the panel; `{version}` / `{build}` / `{date}` are filled by fillAbout). Any length: the text scrolls. */
+export const ABOUT_SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
   { title: ABOUT_TEXT.heading, lines: [ABOUT_TEXT.blurb, ABOUT_TEXT.version, SOURCE_URL] },
   { title: ABOUT_TEXT.creditsHeading, lines: [ABOUT_TEXT.credits[0], ABOUT_TEXT.credits[4]] },
-  { title: `${ABOUT_TEXT.creditsHeading}: music`, lines: [ABOUT_TEXT.credits[1]] },
-  { title: `${ABOUT_TEXT.creditsHeading}: music (2)`, lines: [ABOUT_TEXT.credits[5]] },
-  { title: `${ABOUT_TEXT.creditsHeading}: music (3)`, lines: [ABOUT_TEXT.credits[6]] },
+  { title: `${ABOUT_TEXT.creditsHeading}: music`, lines: [ABOUT_TEXT.credits[1], ABOUT_TEXT.credits[5], ABOUT_TEXT.credits[6]] },
   { title: `${ABOUT_TEXT.creditsHeading}: art and sound`, lines: [ABOUT_TEXT.credits[2], ABOUT_TEXT.credits[3]] },
 ]
 

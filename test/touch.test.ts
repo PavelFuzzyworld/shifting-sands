@@ -700,14 +700,14 @@ describe('Q255d: every touch menu row fits its column, selected (with the < > ar
 
 describe('About tab text box (Q362 review)', () => {
   const ov = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  for (const [W, H, touch, cols] of [[1280, 720, false, 1], [800, 330, true, 1], [844, 390, true, 1], [740, 320, true, 2], [852, 310, true, 2], [667, 300, true, 3]] as const) it(`the text sits inside the panel, clear of the two rows, with room for a page (${W}x${H}, ${cols} column${cols > 1 ? 's' : ''})`, () => {
+  for (const [W, H, touch, cols] of [[1280, 720, false, 1], [800, 330, true, 1], [844, 390, true, 1], [740, 320, true, 2], [852, 310, true, 2], [667, 300, true, 3]] as const) it(`the text sits inside the panel, clear of the two rows, with room for the scrolled text (${W}x${H}, ${cols} column${cols > 1 ? 's' : ''})`, () => {
     const l = menuLayout(W, H, touch, 1), box = aboutTextRect(l, W), p = menuPanel(l, W, touch)
     expect(l.cols).toBe(cols)
     expect(box.x).toBeGreaterThanOrEqual(p.x); expect(box.x + box.w).toBeLessThanOrEqual(p.x + p.w + 1e-6)
     expect(box.y).toBeGreaterThanOrEqual(p.y); expect(box.y + box.h).toBeLessThanOrEqual(p.y + p.h + 1e-6); expect(box.y + box.h).toBeLessThanOrEqual(H)
-    for (const i of [0, 1, 2]) { const r = menuRow(l, W, i); expect(ov(box, { x: r.cx - r.w / 2, y: r.cy - r.h / 2, w: r.w, h: r.h }), `row ${i}`).toBe(false) }
-    expect(box.h).toBeGreaterThanOrEqual((cols === 1 ? 2.9 : 1.9) * l.rowH) // ~7 lines in one column; the wide box of 2-3 columns is shorter and the text shrinks to it
-    expect(box.w).toBeGreaterThanOrEqual(touch ? (cols === 3 ? 200 : 300) : 500) // (Q574: with three About rows the 3-column phone layout's rows fill two columns, so the text gets the third)
+    for (const i of [0, 1]) { const r = menuRow(l, W, i); expect(ov(box, { x: r.cx - r.w / 2, y: r.cy - r.h / 2, w: r.w, h: r.h }), `row ${i}`).toBe(false) }
+    expect(box.h).toBeGreaterThanOrEqual((cols === 1 ? 3.9 : 1.9) * l.rowH) // (Q646: one column = the text row + 3 slots; the wide box of 2-3 columns is shorter: the text scrolls)
+    expect(box.w).toBeGreaterThanOrEqual(touch ? (cols === 3 ? 200 : 300) : 500) // (Q646: the two About rows fill the first column of the 3-column phone layout, the text gets the other two)
   })
 })
 
@@ -774,12 +774,12 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
   it('Esc and Circle step back from a pending Reset confirm (review L3); with none pending they resume; P / Options always resume', () => {
     const reset = MENU_ITEMS.indexOf('reset')
     for (const key of ['escape', 'circle'] as const) {
-      const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
+      const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, aboutTop: 0 }
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(false)
       expect(m.armed).toBeUndefined()
       expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true, [key]: true }, DEFAULTS).resume).toBe(true)
     }
-    const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, page: 0 }
+    const m = { sel: reset, armed: 'reset', tab: 0, panel: 'auto' as const, device: 'connected' as const, aboutTop: 0 }
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: true }, DEFAULTS).resume).toBe(true) // P / Options
   })
   it('row boundaries: the pointer at the top and bottom edge of a row picks it, one pixel past picks the neighbour', () => {
@@ -796,7 +796,7 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(menuHover(m, { kind: 'row', row: 2, side: -1 }, 12)).toBe(false) // same row: no second tick
     m.armed = 'reset'
     expect(menuHover(m, { kind: 'row', row: 5, side: 1 }, 12)).toBe(true)
-    expect(m).toEqual({ sel: 5, tab: 0, panel: 'auto', device: 'connected', page: 0 })
+    expect(m).toEqual({ sel: 5, tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 })
     expect(menuHover(m, { kind: 'resume' }, 12)).toBe(false)
     expect(menuHover(m, { kind: 'none' }, 12)).toBe(false)
     expect(menuHover(m, { kind: 'row', row: 12, side: 1 }, 12)).toBe(false)
@@ -811,7 +811,7 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     const m = newMenu(), rows = (t: number) => menuItems(false, false, t)
     m.sel = 3; m.armed = 'reset'
     expect(stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pickTab: 2 }, DEFAULTS, rows(0))).toMatchObject({ resume: false })
-    expect(m).toEqual({ sel: 0, tab: 2, panel: 'auto', device: 'connected', page: 0 })
+    expect(m).toEqual({ sel: 0, tab: 2, panel: 'auto', device: 'connected', aboutTop: 0 })
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(2)); expect(m.tab).toBe(3)
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(3)); expect(m.tab).toBe(4)
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(4)); expect(m.tab).toBe(0) // wraps

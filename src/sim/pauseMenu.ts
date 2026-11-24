@@ -14,23 +14,25 @@ export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutPage' | 'source' | 'diary' | 'channel' | 'reset' | 'reload'
+export type MenuItem = 'resume' | 'worldMap' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reset' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
 export const MENU_TABS: readonly MenuTab[] = ['game', 'sound', 'controls', 'display', 'about']
-/** The About tab (Pavel, 2026-11-16: "should we add an 'about' frame and just list all the info there?"): a Page row (arrows turn the pages of src/content/about.ts ABOUT_PAGES, `ABOUT_PAGE_COUNT` of them, pinned by a test) and a Source code row (opens the link), with the page's text drawn under them in ABOUT_TEXT_SLOTS more row heights. D-pad up / down move between the two rows, left / right (or Cross) turn the page. Chosen over scrolling because every device can turn a page (arrows), but a touch screen has no drag in the menu. */
-export const ABOUT_PAGE_COUNT = 6 // (Q574: the music credit is two pages; Q596: three)
-export const ABOUT_TEXT_SLOTS = 3 // (Q574: 4 before the What's new row: three rows + 3 slots keep the longest tab at 6 rows, so the phone menu stays one column)
-/** The About tab's rows (Page, What's new, Source code): the page text goes under (or beside) the last of them. */
-export const ABOUT_ROWS = 3
+/** The About tab (Pavel, 2026-11-16: "should we add an 'about' frame and just list all the info there?"): the What's new and Source code rows (they open their links), then the text (src/content/about.ts ABOUT_SECTIONS) as one more row, 'aboutText', drawn as a box ABOUT_TEXT_SLOTS row heights taller than a row.
+ *  Q646 (Pavel 2026-11-23: "what about flattening the 'About' page to use the scrolling feature?"; the details "your call"): the text used to be six pages turned by a Page row; now it is one text that scrolls. With the text focused, D-pad / arrows up / down scroll it ABOUT_SCROLL_STEP lines (held = repeat, Q627); at its top / bottom they move on to the next row as usual. The mouse wheel over the text and a drag on it (mouse or finger) scroll it too. */
+export const ABOUT_TEXT_SLOTS = 3 // (the text box = its own row + 3 slots: the About tab keeps 6 rows, so the phone menu stays one column)
+/** The About tab's rows above the text (What's new, Source code): the text box goes under (or beside) the last of them. */
+export const ABOUT_ROWS = 2
+/** Q646: lines one press of up / down scrolls the About text. */
+export const ABOUT_SCROLL_STEP = 2
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
   game: ['resume', 'worldMap', 'exit', 'scene', 'reload', 'channel', 'reset'], // reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
   sound: ['allSound', 'sound', 'musicOn', 'music'], // (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
-  about: ['aboutPage', 'diary', 'source'], // (Q574: What's new = this version's developer-diary page)
+  about: ['diary', 'source', 'aboutText'], // (Q574: What's new = this version's developer-diary page; Q646: the text is the last row)
 }
 /** (No panel on touch: no Controls shown / Controller shown rows there; no World map row either: touch has its Map button, and a 7th row would push the phone menu to two columns.) */
 const TOUCH_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game: TAB_ROWS.game.filter((r) => r !== 'worldMap' && r !== 'reload'), controls: ['strength', 'invert', 'tilt'], display: [...TAB_ROWS.display, 'fullscreen'] }
@@ -95,12 +97,12 @@ export interface MenuState {
   panel: PanelMode
   /** Which controller the Controls tab's panel draws: the connected one (or the key list without a pad), or a chosen family / the keyboard, to see another scheme. Only that panel follows it; every footer and hint keeps following the real device. Not saved. */
   device: DeviceMode
-  /** The About tab's page (0-based; kept while paused, like the tab). */
-  page: number
+  /** Q646: the About text's first shown line (0 = the top; kept while paused, like the tab; clamped by stepMenu to MenuInput.textMax). */
+  aboutTop: number
   /** Q596 (Pavel 2026-11-22: "we need scrolling asap"): the first row shown when the tab is taller than the desktop window (the Sound tab's piece list); followScroll keeps the selected row in view. 0 = from the top. */
   scroll?: number
 }
-export const newMenu = (): MenuState => ({ sel: 0, armed: undefined, tab: 0, panel: 'auto', device: 'connected', page: 0 }) // (no `scroll` here (Q596; tests compare newMenu()): an old value left by Object.assign is clamped by menuLayout and fixed by followScroll in the same frame)
+export const newMenu = (): MenuState => ({ sel: 0, armed: undefined, tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }) // (no `scroll` here (Q596; tests compare newMenu()): an old value left by Object.assign is clamped by menuLayout and fixed by followScroll in the same frame)
 
 export type DeviceMode = 'connected' | 'playstation' | 'xbox' | 'nintendo' | 'keyboard'
 export const DEVICE_MODES: readonly DeviceMode[] = ['connected', 'playstation', 'xbox', 'nintendo', 'keyboard']
@@ -138,6 +140,10 @@ export interface MenuInput {
   pickFrac?: number
   /** A click or tap on the tab strip: the tab's index. Handled before everything else. */
   pickTab?: number
+  /** Q646: the About text's last first-line (its lines minus those its box shows; 0 = it all fits; src/ui/pauseMenu.ts aboutTextMetrics). Without it the text does not scroll (and the shown line is left as it is). */
+  textMax?: number
+  /** Q646: scroll the About text by this many lines (the mouse wheel over it, a drag on it); it also focuses the text row. */
+  textScroll?: number
 }
 export interface MenuResult {
   settings: Settings
@@ -183,6 +189,8 @@ export function pauseSpec(items: readonly MenuItem[]): MenuSpec {
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
   const r: MenuResult = { settings: { ...s }, scene: 0, resetMap: false, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false }
   const n = items.length
+  const textRow = items.indexOf('aboutText'), textMax = Math.max(0, Math.floor(i.textMax ?? 0))
+  if (textRow >= 0 && i.textMax !== undefined) m.aboutTop = Math.max(0, Math.min(m.aboutTop, textMax)) // (Q646: the box can grow, e.g. a resized window; no textMax (a tap's inner step) = leave it)
   if (i.pickTab !== undefined || (i.tab !== undefined && i.tab !== 0 && i.pick === undefined && !i.back)) { // a tab switch: the new tab opens with its first row selected, a pending confirm is dropped
     const to = i.pickTab !== undefined ? i.pickTab : stepTab(m.tab, i.tab!, MENU_TABS.length) // (Q591 slice 7: the shared tab step)
     if (to >= 0 && to < MENU_TABS.length && to !== m.tab) { m.tab = to; m.sel = 0; disarm(m) }
@@ -196,7 +204,13 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     const row = items[m.sel]!
     if (i.pickFrac !== undefined && (LEVEL_ROWS.has(row) || stepCount(row) >= 2)) { setByFrac(row, i.pickFrac, r.settings, m); return r } // (the slider: the value follows the pointer)
     if (VALUE_ROWS.has(row) && !i.pickSide) return r // (Pavel, 2026-11-16: on a value row only the arrows change the value; a tap or click anywhere else on it only selects it)
-    return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide!, select: false, back: false } : { move: 0, adjust: 0, select: true, back: false }, s, items)
+    return stepMenu(m, VALUE_ROWS.has(row) ? { move: 0, adjust: i.pickSide!, select: false, back: false, textMax: i.textMax } : { move: 0, adjust: 0, select: true, back: false, textMax: i.textMax }, s, items)
+  }
+  if (i.textScroll && textRow >= 0 && !i.back) { // Q646: the wheel over the text or a drag on it: the text row is focused and scrolls
+    if (m.sel !== textRow) disarm(m)
+    m.sel = textRow
+    m.aboutTop = Math.max(0, Math.min(textMax, m.aboutTop + Math.round(i.textScroll)))
+    return r
   }
   if (i.back) {
     if (m.armed !== undefined && (i.circle || i.escape)) disarm(m)
@@ -205,6 +219,10 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
   }
   // Q591 slice 8: the step on the shared core: Up / Down move the selection (wrapping; moving disarms), Cross picks a press row, steps a value row forward or presses a press-twice row (the first press arms it, a second chooses), Left / Right step a value row.
   // The core's hold is not kept between frames (a press menu: `select` is the frame Cross went down), so every press counts.
+  if (i.move !== 0 && m.sel === textRow) { // Q646: up / down on the focused text scroll it; at its top (up) or bottom (down) they move on to the next row as usual
+    const to = Math.max(0, Math.min(textMax, m.aboutTop + i.move * ABOUT_SCROLL_STEP))
+    if (to !== m.aboutTop) { m.aboutTop = to; return r }
+  }
   if (i.adjust !== 0) disarm(m) // (Left / Right anywhere take back a pending press-twice: BEFORE the step, so Cross in the same frame only arms again, as before)
   const st = { focus: Math.max(0, Math.min(m.sel, n - 1)), hold: 0, latch: false, first: 0, armed: m.armed, focusId: items[m.sel] }
   const res = stepCore(st, pauseSpec(items), { move: i.move, hold: i.select, adjust: i.adjust }, 0)
@@ -248,7 +266,6 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'tilt': r.settings.tiltSteering = !s.tiltSteering; break
     case 'fullscreen': r.fullscreen = true; break
     case 'perfReport': if (i.select) r.report = true; break
-    case 'aboutPage': m.page = (m.page + (act) + ABOUT_PAGE_COUNT) % ABOUT_PAGE_COUNT; break
     case 'source': if (i.select) r.source = true; break
     case 'diary': if (i.select) r.diary = true; break
     case 'scene': r.scene = act; break
@@ -304,7 +321,7 @@ function setByFrac(item: MenuItem, f: number, st: Settings, m: MenuState): void 
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'controlsView', 'controllerView', 'aboutPage', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'controlsView', 'controllerView', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
@@ -364,7 +381,7 @@ export function menuTabRect(l: MenuLayout, w: number, i: number, touch: boolean,
   const end = touch ? 0 : stripGlyphW(l), x0 = w / 2 - blockWidth(l) / 2 + end, tw = (blockWidth(l) - 2 * end) / n
   return { x: x0 + i * tw, y: l.stripY - l.stripH / 2, w: tw, h: l.stripH }
 }
-/** Where the About tab's page text goes (canvas px): one column = under the three rows (Page, What's new, Source code), the full column width down to the bottom of the rows; two or three columns (a short touch screen) = right of the first column (which holds the two rows), across the other columns, as tall as the rows. Never overlaps a row. */
+/** Where the About tab's text goes (canvas px; the 'aboutText' row's box): one column = under the two rows (What's new, Source code), the full column width down to the bottom of the rows; two or three columns (a short touch screen) = right of the first column (which holds the two rows), across the other columns, as tall as the rows. Never overlaps a row. */
 export function aboutTextRect(l: MenuLayout, w: number): { x: number; y: number; w: number; h: number } {
   const r0 = menuRow(l, w, 0), rl = menuRow(l, w, ABOUT_ROWS - 1), bw = blockWidth(l), bottom = menuBounds(l).bottom
   const used = Math.ceil(ABOUT_ROWS / menuRowsPerCol(l)) // (columns the rows take: a very short screen may need two)
@@ -386,12 +403,13 @@ export function menuPanel(l: MenuLayout, w: number, touch: boolean): { x: number
 }
 /** What a tap at (x, y) means: a row (+ which half), a tab of the strip, `resume` = on the dimmed backdrop above or below the rows in the middle half of the screen (a resting thumb at the edges never resumes), or `none`. With `anywhere` (the mouse) `resume` = a click OUTSIDE the whole panel (title bar, border and footer included: they are not "outside"; `touch` picks the panel's shape). `n` = the rows of the open tab (rows past it do not exist). */
 export type MenuTap = { kind: 'row'; row: number; side: -1 | 1 } | { kind: 'tab'; tab: number } | { kind: 'resume' } | { kind: 'none' }
-export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywhere = false, touch = false, n = l.total): MenuTap {
+export function menuPick(l: MenuLayout, w: number, x: number, y: number, anywhere = false, touch = false, n = l.total, text = -1): MenuTap {
   for (let i = 0; i < MENU_TABS.length; i++) {
     const r = menuTabRect(l, w, i, touch)
     if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return { kind: 'tab', tab: i }
   }
   for (let i = l.first; i < Math.min(n, l.first + l.view); i++) {
+    if (i === text) { const b = aboutTextRect(l, w); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { kind: 'row', row: i, side: 1 }; continue } // (Q646: `text` = the About text's row: its box is the whole text)
     const r = menuRow(l, w, i)
     if (Math.abs(x - r.cx) <= r.w / 2 && Math.abs(y - r.cy) <= r.h / 2) return { kind: 'row', row: i, side: x < r.cx ? -1 : 1 }
   }

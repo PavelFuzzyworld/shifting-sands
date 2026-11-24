@@ -1,10 +1,10 @@
 // The "now playing" title on the pause screen (Pavel, 2026-11-16) and the About row / panel text (Pavel, 2026-11-16: "an info button ... version, and link to the repo").
 import { describe, expect, it } from 'vitest'
-import { ABOUT_PAGES, ABOUT_TEXT, SOURCE_URL, TRACKS, fillAbout } from '../src/content/about.ts'
+import { ABOUT_SECTIONS, ABOUT_TEXT, SOURCE_URL, TRACKS, fillAbout } from '../src/content/about.ts'
 import { menuSound } from '../src/audio/uiSounds.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
 import { nowPlayingLayout } from '../src/sim/nowPlaying.ts'
-import { ABOUT_PAGE_COUNT, ABOUT_TEXT_SLOTS, MENU_TABS, VALUE_ROWS, maxTabRows, menuItems, menuLayout, menuPanel, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
+import { ABOUT_ROWS, ABOUT_SCROLL_STEP, ABOUT_TEXT_SLOTS, MENU_TABS, aboutTextRect, menuPick, VALUE_ROWS, maxTabRows, menuItems, menuLayout, menuPanel, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { rowKind } from '../src/sim/pauseMenuRows.ts'
 
 const fake = (t: string, which: 'label' | 'title' | 'composer'): number => t.length * (which === 'title' ? 0.5 : 0.55)
@@ -43,43 +43,73 @@ describe('now playing title', () => {
 })
 
 describe('About tab (Q362; it replaced the About row and the pop-up panel)', () => {
-  it('the About tab is the last tab with a Page row and a Source code row; the Game tab has no About row; Cross on Source code asks to open the link, left / right do not', () => {
+  it('the About tab is the last tab: What\'s new, Source code, then the text row (Q646); the Game tab has no About row; Cross on Source code asks to open the link, left / right do not', () => {
     expect(MENU_TABS[MENU_TABS.length - 1]).toBe('about')
     for (const touch of [false, true]) {
       const about = menuItems(touch, false, MENU_TABS.indexOf('about'))
-      expect(about).toEqual(['aboutPage', 'diary', 'source'])
+      expect(about).toEqual(['diary', 'source', 'aboutText'])
       for (const t of [0, 1, 2, 3]) expect(menuItems(touch, true, t) as readonly string[]).not.toContain('about')
-      const m = newMenu(); m.tab = 4; m.sel = 2
+      const m = newMenu(); m.tab = 4; m.sel = 1
       const r = stepMenu(m, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, about)
       expect(r.source).toBe(true)
       expect(r.diary).toBe(false)
-      const d = newMenu(); d.tab = 4; d.sel = 1 // Q574: What's new
+      const d = newMenu(); d.tab = 4; d.sel = 0 // Q574: What's new
       const rd = stepMenu(d, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, about)
       expect(rd.diary).toBe(true); expect(rd.source).toBe(false)
       expect(stepMenu(d, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS, about).diary).toBe(false)
       expect(menuSound({ sel: 1 }, { sel: 1 }, DEFAULT_SETTINGS, r, { back: false, select: true })).toBe('select')
       expect(stepMenu(m, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS, about).source).toBe(false)
     }
-    expect(rowKind('source')).toBe('action'); expect(rowKind('diary')).toBe('action'); expect(rowKind('aboutPage')).toBe('picker')
+    expect(rowKind('source')).toBe('action'); expect(rowKind('diary')).toBe('action'); expect(rowKind('aboutText')).toBe('action')
+    expect(VALUE_ROWS.has('aboutText')).toBe(false)
   })
-  it('the Page row turns the pages with left / right / Cross (wrapping), arrows only on a tap; ABOUT_PAGES has ABOUT_PAGE_COUNT pages that each fit a few lines', () => {
-    expect(ABOUT_PAGES).toHaveLength(ABOUT_PAGE_COUNT)
-    const m = newMenu(); m.tab = 4
-    const rows = menuItems(false, false, 4), step = (i: object) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, ...i }, DEFAULT_SETTINGS, rows)
-    step({ adjust: 1 }); expect(m.page).toBe(1)
-    step({ select: true }); expect(m.page).toBe(2)
-    step({ adjust: -1 }); step({ adjust: -1 }); step({ adjust: -1 }); expect(m.page).toBe(ABOUT_PAGE_COUNT - 1) // wraps
-    expect(menuSound({ sel: 0, page: 0 }, { sel: 0, page: 1 }, DEFAULT_SETTINGS, step({}), { back: false, select: false })).toBe('move')
-    expect(VALUE_ROWS.has('aboutPage')).toBe(true)
-    for (const p of ABOUT_PAGES) { expect(p.title).not.toBe(''); expect(p.lines.length).toBeLessThanOrEqual(3); expect(p.lines.join(' ').length).toBeLessThan(480) }
+  it('Q646: up / down on the focused text scroll it ABOUT_SCROLL_STEP lines; at its top / bottom they move on to the next row (wrapping as usual)', () => {
+    const rows = menuItems(false, false, 4), m = newMenu(); m.tab = 4; m.sel = 1
+    const step = (i: object) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textMax: 5, ...i }, DEFAULT_SETTINGS, rows)
+    step({ move: 1 }); expect(m.sel).toBe(2); expect(m.aboutTop).toBe(0) // onto the text (Source code -> text)
+    step({ move: 1 }); expect(m.aboutTop).toBe(ABOUT_SCROLL_STEP); expect(m.sel).toBe(2)
+    step({ move: 1 }); step({ move: 1 }); expect(m.aboutTop).toBe(5) // clamped to the last first line
+    step({ move: 1 }); expect(m.sel).toBe(0); expect(m.aboutTop).toBe(5) // at the bottom: on to the next row (wraps to What's new); the text keeps its place
+    step({ move: -1 }); expect(m.sel).toBe(2) // back onto the text (wrapping up)
+    step({ move: -1 }); step({ move: -1 }); step({ move: -1 }); expect(m.aboutTop).toBe(0); expect(m.sel).toBe(2)
+    step({ move: -1 }); expect(m.sel).toBe(1) // at the top: on to Source code
+    expect(menuSound({ sel: 2, aboutTop: 0 }, { sel: 2, aboutTop: 2 }, DEFAULT_SETTINGS, step({}), { back: false, select: false })).toBe('move')
   })
-  it('the text slots fit: the layout leaves ABOUT_TEXT_SLOTS rows under the three About rows on every device', () => {
-    for (const touch of [false, true]) expect(maxTabRows(touch)).toBeGreaterThanOrEqual(3 + ABOUT_TEXT_SLOTS) // (Q574: Page, What's new, Source code)
+  it('Q646: the text does not scroll when it all fits (textMax 0), and a smaller textMax clamps the shown line', () => {
+    const rows = menuItems(true, false, 4), m = newMenu(); m.tab = 4; m.sel = 2
+    stepMenu(m, { move: 1, adjust: 0, select: false, back: false, textMax: 0 }, DEFAULT_SETTINGS, rows); expect(m.sel).toBe(0); expect(m.aboutTop).toBe(0)
+    m.sel = 2; m.aboutTop = 9
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textMax: 4 }, DEFAULT_SETTINGS, rows); expect(m.aboutTop).toBe(4)
+  })
+  it('Q646: the wheel / a drag (textScroll) focus the text row and scroll it, clamped to 0..textMax', () => {
+    const rows = menuItems(false, false, 4), m = newMenu(); m.tab = 4; m.sel = 0
+    const r = stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textScroll: 3, textMax: 10 }, DEFAULT_SETTINGS, rows)
+    expect(m.sel).toBe(2); expect(m.aboutTop).toBe(3); expect(r.diary).toBe(false)
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textScroll: -8, textMax: 10 }, DEFAULT_SETTINGS, rows); expect(m.aboutTop).toBe(0)
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textScroll: 40, textMax: 10 }, DEFAULT_SETTINGS, rows); expect(m.aboutTop).toBe(10)
+  })
+  it('Q646 review: a tap or click on any About row keeps the scrolled text where it is', () => {
+    const rows = menuItems(true, false, 4)
+    for (const pick of [0, 1, 2]) {
+      const m = newMenu(); m.tab = 4; m.sel = 2; m.aboutTop = 6
+      stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick, pickSide: 1, textMax: 10 }, DEFAULT_SETTINGS, rows)
+      expect(m.aboutTop, `pick ${pick}`).toBe(6)
+    }
+  })
+  it('Q646: a tap or click anywhere on the text box picks the text row (its box is the row)', () => {
+    for (const [W, H, touch] of [[1280, 720, false], [800, 330, true], [667, 300, true]] as const) {
+      const l = menuLayout(W, H, touch, 1), b = aboutTextRect(l, W)
+      expect(menuPick(l, W, b.x + b.w / 2, b.y + b.h * 0.8, false, touch, 3, 2)).toEqual({ kind: 'row', row: 2, side: 1 })
+    }
+  })
+  it('the text fits: the layout leaves the text row and ABOUT_TEXT_SLOTS more under the two About rows on every device; every section has a heading and text', () => {
+    for (const touch of [false, true]) expect(maxTabRows(touch)).toBeGreaterThanOrEqual(ABOUT_ROWS + 1 + ABOUT_TEXT_SLOTS)
+    for (const sec of ABOUT_SECTIONS) { expect(sec.title).not.toBe(''); expect(sec.lines.length).toBeGreaterThan(0) }
   })
   it('the version line names the version, the build and its date; the source link is the public code browser', () => {
     expect(fillAbout(ABOUT_TEXT.version, { version: '0.0.1', build: 'd2b58ce', date: '2026-11-15' })).toBe('Version 0.0.1, build d2b58ce (2026-11-15)')
     expect(SOURCE_URL).toBe('https://code.fuzzyworld.net/shifting-sands/')
     expect(ABOUT_TEXT.credits.join(' ')).toMatch(/xUMR.*CC BY 4\.0/) // (the controller drawings need their credit)
-    expect(ABOUT_PAGES.flatMap((p) => p.lines).join(' ')).toMatch(/xUMR/) // and it is on a page
+    expect(ABOUT_SECTIONS.flatMap((p) => p.lines).join(' ')).toMatch(/xUMR/) // and it is in the text
   })
 })
