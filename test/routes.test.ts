@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from '../src/sim/islands.ts'
 import { layoutTile } from '../src/sim/props.ts'
-import { directionAt, getRoutes, inLane, rerollSeed, routeLinks, worldFits, worldSeedFor, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
+import { berthStarts, outcropDoors, directionAt, floodReach, FILL_CELL, outcropsReached, isOpen, getRoutes, inLane, rerollSeed, routeLinks, worldFits, worldSeedFor, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
 import { hullColliders } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { anchorOf, berthOf, DOCK_SLOTS, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
+import { inCutOff } from '../src/sim/pirateLine.ts'
+import { getOutcrops } from '../src/sim/outcrops.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
 import { SOAK, tier, ciTime, CI_SLOW } from './soak.ts'
 
@@ -324,3 +326,37 @@ describe('worlds that fail the checks are rerolled (Q623)', () => {
   }, ciTime(SOAK ? 600000 : 60000))
 })
 
+describe('rock villages must be reachable by sailing (Q625)', () => {
+  // a 20 x 20 grid of 10 m cells, x and z from -100 to 100
+  it('floodReach: an open target is reached, one walled off by a ring is not, and a gap in the ring lets it through', () => {
+    const wall = (gap: boolean) => (x: number, z: number): boolean => { const d = Math.max(Math.abs(x - 50), Math.abs(z - 50)); return !(d > 15 && d < 35 && !(gap && x < 50 && Math.abs(z - 50) < 6)) }
+    const starts = [[-85, -85]] as const, targets = [[50, 50], [-50, 50]] as const
+    expect(floodReach(wall(false), 20, 10, starts, targets, 10)).toEqual([false, true])
+    expect(floodReach(wall(true), 20, 10, starts, targets, 10)).toEqual([true, true])
+  })
+  it('the pirate line is no wall: seed 1 reaches its south-west rock village over the line, and with the line as a wall (the NPC boats open water) it cannot', () => {
+    const sw = getOutcrops(1).findIndex((o) => o.x < -400 && o.z > 400)
+    expect(sw).toBeGreaterThanOrEqual(0)
+    expect(outcropsReached(1)).toBe(true)
+    const wallOpen = (x: number, z: number): boolean => isOpen(1, x, z, -1, -1, 0, true) && !inCutOff(1, x, z)
+    expect(outcropsReached(1, wallOpen)).toBe(false) // (the same open water, with the line's cut-off region as a wall)
+    const per = floodReach(wallOpen, Math.ceil(TUNING.world.size / FILL_CELL), FILL_CELL, berthStarts(1), outcropDoors(1), TUNING.traffic.islandMargin + 1.5 * FILL_CELL)
+    expect(per[sw], 'the south-west rock village is the one cut off').toBe(false)
+  })
+  it('worldFits needs the rock villages reached (review: no seed of 1-100 fails it, so the wiring is pinned with a failing check)', () => {
+    expect(worldFits(1)).toBe(true)
+    expect(worldFits(1, () => false)).toBe(false)
+    expect(worldFits(1, (s) => outcropsReached(s, (x, z) => isOpen(s, x, z, -1, -1, 0, true) && !inCutOff(s, x, z)))).toBe(false)
+  })
+  it(`worldFits adds the rock villages to the checks; every world played reaches its rock villages (seeds ${SOAK ? '1-100' : '1-8'})`, () => {
+    for (const b of SOAK ? Array.from({ length: 100 }, (_, i) => i + 1) : [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const s = worldSeedFor(b)
+      expect(worldFits(s), `world ${b} (built from seed ${s})`).toBe(true)
+      expect(outcropsReached(s), `world ${b}`).toBe(true)
+    }
+  }, ciTime(SOAK ? 600000 : 60000))
+  it('the fill is fast: under 100 ms a world (the cell is 12 m)', () => {
+    outcropsReached(1)
+    const t = performance.now(); outcropsReached(1); expect(performance.now() - t).toBeLessThan(ciTime(100))
+  })
+})

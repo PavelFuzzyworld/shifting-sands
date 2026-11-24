@@ -10,7 +10,7 @@ import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from './islands.ts'
 import { heightAt } from './terrain.ts'
 import { riftNear } from './rifts.ts'
-import { outcropNear, withoutOutcrops } from './outcrops.ts'
+import { getOutcrops, outcropNear, withoutOutcrops } from './outcrops.ts'
 import { forestNear } from './forests.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
@@ -97,7 +97,7 @@ let openChecks = 0
  * Is (x, z) open water for a ship on a route between villages `a` and `b`? The same blocked grid the planner searched (islands + margin, the rim, other villages' pad, badlands), cached per seed; the two villages' own area is open (the berths are there). `slack` metres more room
  * (negative: less, for a ship that cuts a corner of the lane). The steering (traffic.ts) asks this of points it is about to sail through.
  */
-export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack = 0): boolean {
+export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack = 0, badlandsOpen = false): boolean {
   if (!openCache || openCache.seed !== seed || (++openChecks & 255) === 0) { // the tuning-panel key check is a JSON.stringify: once in a while is enough (the panel is dev only)
     const key = inputsKey(seed)
     if (!openCache || openCache.key !== key || openCache.seed !== seed) openCache = { seed, key, o: obstaclesFor(seed, placeVillages(seed)) }
@@ -112,7 +112,7 @@ export function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack
     const v = o.villages[k]!
     if (Math.hypot(v.x - x, v.z - z) < V.padRadius + v.extra + V.padBlend + T.islandMargin + slack) return false
   }
-  return badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
+  return badlandsOpen || badAt(o, x, z) < BAD_LIMIT - 0.01 * slack
 }
 
 /** Q518 (Pavel, 2026-11-20: "block all npc boats from going into that region"): `isOpen` for a NPC BOAT (traders, skiffs, the ghost, the pirates): also not inside the pirate line's cut-off region (src/sim/pirateLine.ts). Everything else that reads `isOpen` (camps, finds, pastures, animals, trains) is unchanged. */
@@ -487,7 +487,64 @@ export function routeLinks(villages: number, routes: readonly Route[]): { unrout
 
 /** Q623 (Pavel, 2026-11-22: "reject/reroll worlds that don't fit our tests, such as 'all villages are reachable' and 'all villages are reachable from all other villages'"): a world passes when every village has a
  *  trade route and the routes join all the villages into one group. */
-export const worldFits = (seed: number): boolean => { const l = routeLinks(placeVillages(seed).length, getRoutes(seed)); return l.unrouted === 0 && l.groups === 1 }
+export const worldFits = (seed: number, reached: (seed: number) => boolean = outcropsReached): boolean => { // (`reached`: Q625's check, replaceable so a test can pin that it is wired in: no seed of 1-100 fails it)
+  const l = routeLinks(placeVillages(seed).length, getRoutes(seed))
+  return l.unrouted === 0 && l.groups === 1 && reached(seed)
+}
+
+/** Q625: metres per cell of the coarse flood fill below (the world is 128 x 128 cells; it must stay fast, it runs for every seed tried). */
+export const FILL_CELL = 12
+/** Q625: the radius (m) round a berth's exit point where the fill may start. */
+const START_R = 48
+
+/** Q625: a flood fill (4-neighbour) over a square grid of `n` x `n` cells of `cell` metres, the grid centred on the origin: from the `starts` points over every cell where `open(x, z)` is true (a start's own cell counts as open
+ *  even when `open` says no: a berth lies inside its village's blocked area); returns, per `targets` point, whether a reached cell lies within `tol` metres of it. Pure: a test feeds it a synthetic `open`. */
+export function floodReach(open: (x: number, z: number) => boolean, n: number, cell: number, starts: readonly (readonly [number, number])[], targets: readonly (readonly [number, number])[], tol: number): boolean[] {
+  const half = (n * cell) / 2, seen = new Uint8Array(n * n), stack: number[] = []
+  const at = (v: number): number => Math.floor((v + half) / cell)
+  const push = (i: number, j: number): void => { if (i >= 0 && j >= 0 && i < n && j < n && !seen[j * n + i]) { seen[j * n + i] = 1; stack.push(j * n + i) } }
+  for (const [x, z] of starts) push(at(x), at(z))
+  while (stack.length) {
+    const c = stack.pop()!, i = c % n, j = (c - i) / n
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const a = i + di, b = j + dj
+      if (a < 0 || b < 0 || a >= n || b >= n || seen[b * n + a]) continue
+      if (open(-half + (a + 0.5) * cell, -half + (b + 0.5) * cell)) push(a, b)
+    }
+  }
+  const r = Math.ceil(tol / cell)
+  return targets.map(([x, z]) => {
+    const ci = at(x), cj = at(z)
+    for (let j = cj - r; j <= cj + r; j++)
+      for (let i = ci - r; i <= ci + r; i++)
+        if (i >= 0 && j >= 0 && i < n && j < n && seen[j * n + i] && Math.hypot(-half + (i + 0.5) * cell - x, -half + (j + 0.5) * cell - z) <= tol) return true
+    return false
+  })
+}
+
+/** Q625 (Pavel, 2026-11-23: "the world check counts ROCK villages: a world passes only if every rock village can be REACHED by sailing", "sure" to the pirate line counting as crossable, "yes" to the reroll): can a ship sail from the villages' berths to the foot of
+ *  every rock village's staircase (Q286 outcrop, no dock, no trade route)? A flood fill over open water (`isOpen` with `badlandsOpen`: islands, rifts, forests, other outcrops, other villages and the rim keep it out; badlands do NOT: the trade planner avoids them for its lanes, but a ship sails over them, and Q286 puts rock villages there on purpose; the pirate line's cut-off region is NOT a wall,
+ *  `isOpen` is the not-NPC-boat test) from every berth's exit point; a staircase foot counts as reached when a reached cell lies within the margin + 1.5 cells of its door spot.
+ *  An APPROXIMATION (review): a reached cell 30 m off may lie round a footprint corner or across a thin forest / rift edge, and a start within START_R of an exit may sit in a pocket across a thin obstacle; both can only give a false PASS, never a needless reroll: a guard, not an exact proof. */
+export function outcropsReached(seed: number, open: (x: number, z: number) => boolean = (x, z) => isOpen(seed, x, z, -1, -1, 0, true)): boolean {
+  const outs = getOutcrops(seed)
+  if (!outs.length) return true
+  return floodReach(open, Math.ceil(TUNING.world.size / FILL_CELL), FILL_CELL, berthStarts(seed), outcropDoors(seed), TUNING.traffic.islandMargin + 1.5 * FILL_CELL).every(Boolean)
+}
+
+/** Q625: the fill's start cells: round each berth's exit point (within START_R) the cells open for the village's OWN area (isOpen's a = its index: the exit may lie inside its own pad's blend, which blocks every other village's ships); from there the fill needs plain open ground, so a village is no bridge between its two sides. */
+export function berthStarts(seed: number): [number, number][] {
+  const starts: [number, number][] = []
+  placeVillages(seed).forEach((p, k) => {
+    const b = berthOf(p.cx, p.cz, p.harbor, p.spec.front)
+    for (let dz = -START_R; dz <= START_R; dz += FILL_CELL)
+      for (let dx = -START_R; dx <= START_R; dx += FILL_CELL) if (Math.hypot(dx, dz) <= START_R && isOpen(seed, b.exit.x + dx, b.exit.z + dz, k, -1, 0, true)) starts.push([b.exit.x + dx, b.exit.z + dz])
+  })
+  return starts
+}
+
+/** Q625: the foot of each rock village's staircase (its 'door' spot, on the flat apron), in outcrop order. */
+export const outcropDoors = (seed: number): [number, number][] => getOutcrops(seed).map((o) => { const d = o.spots.find((sp) => sp.kind === 'door')!; return [d.x, d.z] })
 
 /** The k-th reroll of world `base` (k 0 = the world itself). A large odd step, so a reroll never lands near another small seed (the terrain adds small offsets to the seed). */
 export const rerollSeed = (base: number, k: number): number => (base + k * 1_000_003) >>> 0
