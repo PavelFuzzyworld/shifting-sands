@@ -14,7 +14,7 @@ export type VillageTextId =
   // status lines
   | 'statusDock' | 'statusPeople' | 'statusNoLost' | 'statusHome' | 'statusTrading' | 'statusNoTrade' | 'statusGoods'
   // the conversations
-  | 'homeBack' | 'homeBackMany' | 'homeBackWhole' | 'homeBackReply' | 'stepOff' | 'stepOffMany' | 'timberThanks' | 'timberReward' | 'timberReply' | 'askAccepted' | 'askAcceptedMore' | 'askReply' | 'newsReply'
+  | 'homeBack' | 'homeBackMany' | 'homeBackWhole' | 'homeBackReply' | 'ownHome' | 'ownHomeMany' | 'stepOff' | 'stepOffMany' | 'timberThanks' | 'timberReward' | 'timberReply' | 'askAccepted' | 'askAcceptedMore' | 'askReply' | 'newsReply'
   | 'newsIntro'
 
 export const VILLAGE_TEXT: Record<VillageTextId, string> = {
@@ -66,6 +66,9 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   homeBackMany: '{who} are back home in {village}. +{n}',
   homeBackWhole: 'Everyone is home again: {village} is whole! Trading can begin at last.',
   homeBackReply: 'Good',
+  // Q621 (Pavel 2026-11-23): somebody the player rescued got home on their own; the same reward is paid at the next docking here (placeholder words, Pavel rewrites)
+  ownHome: '{who} made it home to {village} on their own, and left you a reward. +{n}',
+  ownHomeMany: '{who} made it home to {village} on their own, and left you a reward. +{n}',
   // Q550 (Pavel 2026-11-21): the message when travellers from OTHER villages step off here (they find their own way home on the traders)
   stepOff: '{who} will find their own way home from {village}.',
   stepOffMany: '{who} will find their own way home from {village}.',

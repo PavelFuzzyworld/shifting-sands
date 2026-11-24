@@ -196,19 +196,21 @@ export interface RescueState {
   at?: number[]
   /** Q636: the working spots after the captain's (the Mates'): the traveller id at each (one of `aboard`), or -1 empty; absent = all empty. */
   mates?: number[]
+  /** Q621: the travellers (ids in `home`) who got home on their own and whose reward the player has not been paid yet: it is paid at the next docking at their village (src/sim/ownReward.ts). Absent = nobody is owed (an older save). */
+  owed?: number[]
 }
 export const emptyRescue = (): RescueState => ({ aboard: [], home: [] })
 
 /** The old (v1) key: only the list of everyone aboard. Read for migration and cleared with the v2 one. */
 export const rescuedKey = (seed: number): string => `shifting-sands:rescued:v1:seed${seed}`
 export const rescueKeyV2 = (seed: number): string => `shifting-sands:rescued:v2:seed${seed}`
-export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home, at: r.aboard.map((_, k) => r.at?.[k] ?? -1), ...(r.mates?.some((m) => m >= 0) ? { mates: r.mates } : {}) })
+export const encodeRescue = (r: RescueState): string => JSON.stringify({ v: 2, aboard: r.aboard, home: r.home, at: r.aboard.map((_, k) => r.at?.[k] ?? -1), ...(r.mates?.some((m) => m >= 0) ? { mates: r.mates } : {}), ...(r.owed?.length ? { owed: r.owed } : {}) })
 
 /** Reads a saved rescue state: v2 {aboard, home}, or v1 {rescued} (the old save: everyone was aboard, so they all are). Ids are integers in [0, count) with no repeats across both lists (Q608: so never more aboard than the world's travellers; seats and the hold limit new boardings, not the save); anything missing or malformed gives empty lists. */
 export function decodeRescue(text: string | null, count: number): RescueState {
   if (!text) return emptyRescue()
   try {
-    const o = JSON.parse(text) as { v?: unknown; rescued?: unknown; aboard?: unknown; home?: unknown; at?: unknown; mates?: unknown }
+    const o = JSON.parse(text) as { v?: unknown; rescued?: unknown; aboard?: unknown; home?: unknown; at?: unknown; mates?: unknown; owed?: unknown }
     if (!o) return emptyRescue()
     let aboardIn: unknown, homeIn: unknown = []
     if (o.v === 1 && Array.isArray(o.rescued)) aboardIn = o.rescued
@@ -221,7 +223,9 @@ export function decodeRescue(text: string | null, count: number): RescueState {
     for (const id of homeIn as unknown[]) if (ok(id)) { seen.add(id); home.push(id) }
     const on = new Set(aboard), used = new Set<number>(), mates = (Array.isArray(o.mates) ? (o.mates as unknown[]) : []).slice(0, 16).map((m) => { if (Number.isInteger(m) && on.has(m as number) && !used.has(m as number)) { used.add(m as number); return m as number } return -1 }) // (Q636: only travellers aboard, each at one spot)
     while (mates.length && mates[mates.length - 1]! < 0) mates.pop()
-    return { aboard, home, ...(at.some((a) => a !== -1) ? { at } : {}), ...(mates.length ? { mates } : {}) } // (`at` only when somebody boarded at a village: an older save, or only camp boardings, has none)
+    const owed: number[] = []
+    if (Array.isArray(o.owed)) for (const id of o.owed as unknown[]) if (Number.isInteger(id) && home.includes(id as number) && !owed.includes(id as number)) owed.push(id as number) // (Q621: only people who are home, each once; junk is dropped)
+    return { aboard, home, ...(owed.length ? { owed } : {}), ...(at.some((a) => a !== -1) ? { at } : {}), ...(mates.length ? { mates } : {}) } // (`at` only when somebody boarded at a village: an older save, or only camp boardings, has none)
   } catch {
     return emptyRescue()
   }

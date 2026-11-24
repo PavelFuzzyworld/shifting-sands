@@ -606,7 +606,7 @@ function wanted(st: TrainsState, vi: number): boolean {
 function startTransfer(st: TrainsState, r: Runner): void {
   const K = TUNING.trains
   for (const p of st.pass) {
-    const gaveUp = p.loc === 2 && p.tr === r.btr && p.t >= K.riderGiveUp // (Q331: a rider whose own village's runner never met this train gets off with any runner that does, and lives there from now on)
+    const gaveUp = p.loc === 2 && p.tr === r.btr && p.t >= K.riderGiveUp // (Q331: a rider whose own village's runner never met this train gets off with any runner that does; since Q621 they keep their wish and set off again from there)
     const hopTo = p.loc === 1 && p.at === r.vi ? 2 : p.loc === 2 && p.tr === r.btr && (p.dest === r.vi || gaveUp) ? 1 : 0
     if (hopTo === 0) continue
     p.loc = 3; p.to = hopTo as 1 | 2; p.tr = r.btr; p.at = r.vi; p.d = next(p) * Math.max(0.1, K.transferTime - K.hopTime - 1); p.t = K.hopTime
@@ -639,8 +639,8 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
     p.t = Math.max(0, p.t - dt)
     if (p.t <= 0) {
       p.loc = p.to; p.t = 0; p.d = 0
-      if (p.to === 1) p.dest = p.at // (onto a runner: they live where it goes; the same village for a normal rider, the runner's for one who gave up, Q331. Set on landing, not when the hop starts: an undone hop leaves them as they were)
-      if (p.to === 0) p.dest = pickDest(p, st.runners.length, p.at) // arrived at the village: wants to go somewhere else
+      // (Q621, Pavel 2026-11-22/23: nobody settles. A rider who gave up (Q331) gets off with the runner that met the train but KEEPS the village they want to reach: on landing at the pier p.dest is still not p.at, so they stand there waiting for the next way onward -- the runner's next trip to a train -- and try again, indefinitely. Only a person who has reached the village they wanted (dest = at) picks a new wish.)
+      if (p.to === 0 && p.dest === p.at) p.dest = pickDest(p, st.runners.length, p.at) // arrived at the village they wanted: wants to go somewhere else
     }
   }
 }

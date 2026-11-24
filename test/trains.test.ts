@@ -191,7 +191,7 @@ describe('runners: meeting the scheduled train', () => {
     runUntil(st, 700, () => arrivedAt >= 0, () => { if (arrivedAt < 0 && rider.loc === 0) arrivedAt = rider.at })
     expect(arrivedAt).toBe(3)
   }, ciTime(120000))
-  it('Q331: a rider who has ridden riderGiveUp s gets off with the first runner that meets the train, and lives in that village from then on (never stuck aboard)', () => {
+  it('Q331: a rider who has ridden riderGiveUp s gets off with the first runner that meets the train (never stuck aboard)', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = TUNING.trains.riderGiveUp // (bound for the far XS outpost, which its runner seldom reaches)
     let off = -1
@@ -199,6 +199,19 @@ describe('runners: meeting the scheduled train', () => {
     expect(off).toBeGreaterThanOrEqual(0)
     expect(off).not.toBe(2) // (it got off before the outpost's runner came: the give-up path)
   }, ciTime(120000))
+  it('Q621: a rider who gave up does not settle where they got off: they keep the village they want, set off again (a runner to a train) and are not given a new wish', () => {
+    const st = newTrains(ctx), rider = st.pass[1]!
+    rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = TUNING.trains.riderGiveUp
+    let off = -1
+    runUntil(st, 600, () => off >= 0, () => { if (off < 0 && rider.loc === 0) off = rider.at })
+    expect(off).toBeGreaterThanOrEqual(0)
+    expect(off).not.toBe(2)
+    expect(rider.dest).toBe(2) // (Q331 gave them the village they got off at as their wish: they lived there)
+    // ... and the next leg: they leave that village again, aboard a runner, on their way to a train
+    let left = false
+    run(st, 900, () => { if (!left && rider.loc !== 0 && rider.dest === 2) left = true; if (rider.dest !== 2) left = left || rider.at === 2 })
+    expect(left).toBe(true)
+  }, ciTime(180000))
   it('Q331: a rider under riderGiveUp stays aboard a train its own runner does not meet, and its ride time counts up', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = 0

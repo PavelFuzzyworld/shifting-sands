@@ -1,0 +1,18 @@
+// Q621 (Pavel 2026-11-23: "there's a reward for bringing a person to their village. if the person gets to their village on their own, the next time the player goes to that village, the player will get
+// the reward money. same amount, no matter how a villager that they rescued actually made it home."): a traveller the player RESCUED (took aboard at least once: every id the scatter lists and the
+// rescue lists hold) who reaches their home village by any other means (the traders, src/sim/ownWayHome.ts; a lost fight's scattering that left them at home, src/sim/scatter.ts) leaves the player the
+// same bounty (TUNING.money.bounty) as a delivery would. It is OWED, saved (RescueState.owed) and paid the next time the player's ship docks at that village (src/main.ts homeAtDock). Once per
+// person: they are added when they come home and removed when paid, and nobody comes home twice. Pure: no engine, no DOM.
+import type { StrandedSite } from './stranded.ts'
+
+/** `id` reached home on their own: owed once. `rescued` = the player had rescued them (they were aboard, waiting or riding): anybody else (never rescued) owes nothing. Returns the same array when nothing is added. */
+export function oweOwnWay(owed: readonly number[], id: number, rescued: boolean): readonly number[] {
+  return !rescued || owed.includes(id) ? owed : [...owed, id]
+}
+
+/** The owed people whose home is village `vi`, in the order they came home. */
+export const owedAt = (sites: readonly Pick<StrandedSite, 'id' | 'home'>[], owed: readonly number[], vi: number): number[] =>
+  owed.filter((id) => sites.find((s) => s.id === id)?.home === vi)
+
+/** Takes `ids` (just paid) off the owed list. */
+export const settleOwed = (owed: readonly number[], ids: readonly number[]): number[] => owed.filter((id) => !ids.includes(id))

@@ -26,6 +26,10 @@ export function homeMessageTalk(vi: number, village: string, names: readonly str
   const lines = [villageText(names.length <= 1 ? 'homeBack' : 'homeBackMany', { who, village, n: coins }), ...(restored ? [villageText('homeBackWhole', { village })] : [])]
   return { start: 'homeBack', nodes: { homeBack: { id: 'homeBack', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'ok', label: villageText('homeBackReply') }], message: true } } }
 }
+/** Q621: the MESSAGE when the player docks at a village where somebody rescued earlier got home on their own: the same reward as a delivery (`coins`, the text with the coin icon). */
+export function ownHomeMessageTalk(vi: number, village: string, names: readonly string[], coins: string): Talk {
+  return { start: 'ownHome', nodes: { ownHome: { id: 'ownHome', speaker: { role: 'mayor', vi }, lines: [villageText(names.length <= 1 ? 'ownHome' : 'ownHomeMany', { who: joinNames(names), village, n: coins })], choices: [{ id: 'ok', label: villageText('homeBackReply') }], message: true } } }
+}
 /** Q472: the thanks after the asked-for timber was handed over (the dock was built) and the coins paid. */
 export function timberRewardTalk(vi: number, village: string, coins: string): Talk {
   return one('timberReward', vi, [villageText('timberThanks', { village }), villageText('timberReward', { village, n: coins })], villageText('timberReply'))
