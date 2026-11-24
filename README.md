@@ -8,7 +8,7 @@ A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**). B
 
 **▶ Play it in the browser: [apps.fuzzyworld.net/shifting-sands](https://apps.fuzzyworld.net/shifting-sands/)**
 
-Version **0.6.0** (2026-11-22).
+Version **0.7.0** (2026-11-23).
 
 📓 **[Developer diary](https://apps.fuzzyworld.net/shifting-sands/releases/)**: every release, with pictures of what changed and why. The full list of changes: [CHANGELOG.md](CHANGELOG.md).
 

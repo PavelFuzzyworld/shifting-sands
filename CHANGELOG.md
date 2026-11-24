@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 (2026-11-23)
+
 - The pause menu's About tab is one scrolled text instead of six pages (Q646; Pavel, 2026-11-23: "what about flattening the 'About' page to use the scrolling feature?"): What's new and Source code come first, then the text with a gold heading per section, at one readable size (it no longer shrinks to fit a page). Move onto the text and press up / down to scroll it (hold to repeat); at its top or bottom the selection moves on. The mouse wheel over the text and a drag on it (mouse or finger) scroll it too; a scroll bar shows where you are. The Page row is gone.
 - The Logbook's Crew tab lists your ship's working spots (Q636; Pavel, 2026-11-22: "list the working spots and allow them to be filled with travelers"): the Captain (you), then one **Mate** row per other spot (1 on the sailboat and small ship, 2 on the sand ship, 3 on the large ship). Choose an empty Mate to pick a traveller aboard for it; choose a filled one to free it. A traveller who leaves frees their spot. Mates do not change play yet. The status line now reads "Working spots: n of N" instead of "Who is aboard", and the tab scrolls like the Log. In every Logbook list, when one row's note has to go under its name (a narrow phone), every row's does, at one size.
 - Every row of a Logbook list now uses the same text size (Q647; Pavel, 2026-11-23: "same text size"): a long entry no longer shrinks its own text below its neighbours'; the whole list takes the smallest size that fits on screen.
