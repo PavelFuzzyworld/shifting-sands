@@ -5,7 +5,7 @@
 import { CHARACTER_WORDS } from '../content/characters.ts'
 import { castOf, type Cast, type CastWorld } from './cast.ts'
 import { hireOrder, hireKey } from './hiring.ts'
-import { hashString } from './rng.ts'
+import { hashString, stream } from './rng.ts'
 import { SKILL_IDS, type SkillId, type SkillSet, type SkillSource } from './skills.ts'
 import { TUNING } from './tuning.ts'
 import { villagersOf } from './villagers.ts'
@@ -134,4 +134,39 @@ export function decodeCharacters(text: string | null | undefined): Map<Character
     }
   } catch { out.clear() }
   return out
+}
+
+// ---- Photo jobs (Q660 S1b) ----
+/** What can be photographed: `lh:<i>` an explored lighthouse, `v:<vi>` a found village, `train:<i>`, `ship:<id>` a trade ship, `herd:<id>`; S2 adds `pet:<id>` and `chubs` (the type stays open for them). */
+export type SubjectKey = `${'lh' | 'v' | 'train' | 'ship' | 'herd' | 'pet'}:${string}` | 'chubs'
+/** The jobs a Photographer can ask for: only things that stay known (an explored lighthouse, a found village, a seen train, a seen herd): `ship:<id>` traffic is photographable but never a job. */
+export const JOB_KINDS: readonly string[] = ['lh', 'v', 'train']
+/** The next job: drawn from the known, not yet photographed subjects (sorted, so the draw does not depend on discovery order) by `stream(seed, 'photojob:' + done)`; undefined when none is known. */
+export function nextJob(seed: number, done: number, known: readonly SubjectKey[], photos: readonly string[]): SubjectKey | undefined {
+  const pool = [...new Set(known)].filter((k) => JOB_KINDS.includes(k.split(':')[0]!) && !photos.includes(k)).sort()
+  return pool.length ? pool[Math.floor(stream(seed, `photojob:${done}`)() * pool.length)] : undefined
+}
+/** A state with a job asked: the same object when it has a still-valid one (or none can be found now), else with the next job. `unchecked` = the subject kinds that cannot be judged yet (`train` before the trains exist): an open job of such a kind is kept. */
+export function ensureJob(seed: number, st: CharState, known: readonly SubjectKey[], unchecked: readonly string[] = []): CharState {
+  if (st.active !== undefined && !st.photos.includes(st.active) && (known.includes(st.active as SubjectKey) || unchecked.includes(st.active.split(':')[0]!))) return st
+  const job = nextJob(seed, st.done, known, st.photos)
+  if (job === st.active) return st
+  const { active: _drop, ...rest } = st
+  return job === undefined ? rest : { ...rest, active: job }
+}
+/** The result of taking a photo of `key`: the subject is recorded once; when it is the job asked, the job is done (a job counted, the level may rise, the next job is asked). */
+export function afterPhoto(def: Pick<CharacterDef, 'upgradeAt'>, seed: number, st: CharState, key: SubjectKey, known: readonly SubjectKey[]): { state: CharState; jobDone: boolean; levelUp?: number } {
+  const photos = st.photos.includes(key) ? st.photos : [...st.photos, key].slice(-200)
+  if (st.active !== key) return { state: { ...st, photos }, jobDone: false }
+  const done = st.done + 1, level = levelOf(def, done), next = nextJob(seed, done, known, photos)
+  const state: CharState = { level, done, ...(next !== undefined ? { active: next } : {}), photos }
+  return { state, jobDone: true, ...(level > st.level ? { levelUp: level } : {}) }
+}
+/** Coins a photo job pays (before the Trader's bonus and the cuts). */
+export const photoPay = (): number => TUNING.characterRoles.photographer.pay
+
+/** What is NEW at `level` (1-based) against the level before it: a skill perk whose delta grew (as the increase's new total), a perk kind not there before. Level 1: everything. */
+export function newPerks(def: Pick<CharacterDef, 'perks'>, level: number): Perk[] {
+  const now = def.perks[Math.min(def.perks.length, Math.max(1, level)) - 1] ?? [], before = level > 1 ? def.perks[Math.min(def.perks.length, level - 1) - 1] ?? [] : []
+  return now.filter((p) => !before.some((q) => q.kind === p.kind && (p.kind !== 'skill' || (q.kind === 'skill' && q.skill === p.skill && q.delta >= p.delta)) && (p.kind !== 'photoRange' || (q.kind === 'photoRange' && q.mul >= p.mul)) && (p.kind !== 'speed' || (q.kind === 'speed' && q.mul >= p.mul))))
 }

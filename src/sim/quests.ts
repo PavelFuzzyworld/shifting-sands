@@ -31,16 +31,20 @@ export interface QuestWorld {
   camps: readonly { x: number; z: number; home: number }[]
   /** Q395, travellers a lost fight scattered or who stepped off: those waiting at a village (`key` = 't12' for traveller 12) to be picked up by docking there. (Q608: the fixed crew, who could be missing in the desert too, were removed.) */
   scattered?: { waiting: readonly { key: string; name: string; vi: number }[] }
+  /** Q660: the characters' own quests (src/sim/characters.ts: the Photographer's photo job), after the crew pick-ups and before the rescues. Built by the game with the subject's position as of now. */
+  extra?: readonly QuestRow[]
   ship: { x: number; z: number }
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'photo'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
   /** The village the quest is about (the toast names it). */
   village?: string
+  /** Q660: what a character's job is about, as it reads mid-sentence ('a lighthouse'): the toast names it. */
+  what?: string
   kind?: QuestKind | 'none' | 'close'
 }
 
@@ -66,6 +70,7 @@ export function allQuests(q: QuestWorld): QuestRow[] {
     const v = q.villages[w.vi]
     if (v) out.push({ id: `crew:pick:${w.key}`, kind: 'crewPick', label: questText('crewPick', { name: w.name, village: v.name }), note: questText('travellerPickNote'), enabled: true, target: { x: v.x, z: v.z }, village: v.name })
   }
+  for (const r of q.extra ?? []) out.push(r) // (Q660: a character's job)
   q.villages.forEach((v, vi) => {
     const r = q.rescue[vi]
     if (!v.found || !r || r.lost <= 0 || r.home >= r.lost) return
@@ -88,12 +93,12 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
-  const crew = all.filter((r) => r.kind === 'crewPick')
-  const listed = [...timber, ...crew, ...rescue].slice(0, Math.max(1, max))
+  const crew = all.filter((r) => r.kind === 'crewPick'), photo = all.filter((r) => r.kind === 'photo')
+  const listed = [...timber, ...crew, ...photo, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
   rows.push({ id: 'close', kind: 'close', label: questText('close'), enabled: true })
-  return { rows, more: Math.max(0, timber.length + crew.length + rescue.length - listed.length) }
+  return { rows, more: Math.max(0, timber.length + crew.length + photo.length + rescue.length - listed.length) }
 }
 
 /** How many quests the menu lists on this screen: QUEST_ROWS_MAX, fewer on a small touch screen where the rows (+ `extra` rows: Close, or Close + Older + Newer on the News tab) would not fit below the buttons (`safe` = touch.ts menuSafe). */

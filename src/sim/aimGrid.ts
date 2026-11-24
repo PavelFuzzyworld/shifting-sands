@@ -84,7 +84,23 @@ export function buildGrid(ships: readonly GridShip[], stage: Rect, chip: { w: nu
   return out
 }
 
-const centre = (s: GridSlot): Pt => ({ x: s.rect.x + s.rect.w / 2, y: s.rect.y + s.rect.h / 2 })
+const centre = (s: { rect: Rect }): Pt => ({ x: s.rect.x + s.rect.w / 2, y: s.rect.y + s.rect.h / 2 })
+/**
+ * The item the pad lands on when it presses `dir` from `here`, GENERIC over what is on screen (Q660: the photo panel's subject labels use it too): of `items` (not `skip`ped) strictly further in that direction on screen, the one with the smallest
+ * `along + 2 x |across|`; a tie goes to the one `tie(candidate, best)` prefers. Nothing further: `here` (no wrap).
+ */
+export function nearestInDir<T extends { rect: Rect }>(items: readonly T[], here: T, dir: Dir, skip: (s: T) => boolean = () => false, tie: (cand: T, best: T) => boolean = () => false): T {
+  const c = centre(here), v = DIR_VEC[dir]
+  let best: { s: T; score: number } | undefined
+  for (const s of items) {
+    if (s === here || skip(s)) continue
+    const q = centre(s), dx = q.x - c.x, dy = q.y - c.y, along = dx * v.x + dy * v.y, across = Math.abs(dx * v.y - dy * v.x)
+    if (along <= 0.5) continue
+    const score = along + 2 * across
+    if (!best || score < best.score - 1e-9 || (Math.abs(score - best.score) <= 1e-9 && tie(s, best.s))) best = { s, score }
+  }
+  return best ? best.s : here
+}
 /**
  * The label the pad lands on when it presses `dir` from `from`: of the labels (not `skip`ped) strictly further in that direction on screen, the one with the smallest `along + 2 x |across|`; ties go to the same ship, then to PARTS order. Nothing
  * further: stay where you are (no wrap).
@@ -92,15 +108,6 @@ const centre = (s: GridSlot): Pt => ({ x: s.rect.x + s.rect.w / 2, y: s.rect.y +
 export function neighbour(slots: readonly GridSlot[], from: { ship: string; part: Part }, dir: Dir, skip: (s: GridSlot) => boolean = () => false): { ship: string; part: Part } {
   const here = slots.find((s) => s.ship === from.ship && s.part === from.part)
   if (!here) return from
-  const c = centre(here), v = DIR_VEC[dir]
-  let best: { s: GridSlot; score: number } | undefined
-  for (const s of slots) {
-    if (s === here || skip(s)) continue
-    const q = centre(s), dx = q.x - c.x, dy = q.y - c.y, along = dx * v.x + dy * v.y, across = Math.abs(dx * v.y - dy * v.x)
-    if (along <= 0.5) continue
-    const score = along + 2 * across
-    const tie = (): boolean => (s.ship === from.ship) !== (best!.s.ship === from.ship) ? s.ship === from.ship : PARTS.indexOf(s.part) < PARTS.indexOf(best!.s.part)
-    if (!best || score < best.score - 1e-9 || (Math.abs(score - best.score) <= 1e-9 && tie())) best = { s, score }
-  }
-  return best ? { ship: best.s.ship, part: best.s.part } : from
+  const best = nearestInDir(slots, here, dir, skip, (s, b) => ((s.ship === from.ship) !== (b.ship === from.ship) ? s.ship === from.ship : PARTS.indexOf(s.part) < PARTS.indexOf(b.part)))
+  return best === here ? from : { ship: best.ship, part: best.part }
 }

@@ -6,12 +6,13 @@ import { TOUCH } from '../input/touch.ts'
 import { touchCallouts } from '../input/touchCallouts.ts'
 import { drawIcon } from './icons.ts'
 import { TOUCH_LABEL } from '../content/dock.ts'
+import { characterText } from '../content/characters.ts'
 
 const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode). */
-export interface TouchState2 { tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** A pirate is in reach: draw the AIM button (TouchState.aimOn, Q497). Optional, default false. */ aimOn?: boolean; /** The boat rides a train: draw the VIEW button where AIM sits (TouchState.viewOn, Q630). Optional, default false. */ viewOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean; /** Look-around is on (Q630): the VIEW button says Back. Optional, default false. */ lookOn?: boolean; /** The fight HUD's block (Q529): the help's gesture labels keep clear of it. Optional. */ avoid?: Rect }
+export interface TouchState2 { tilt: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** A pirate is in reach: draw the AIM button (TouchState.aimOn, Q497). Optional, default false. */ aimOn?: boolean; /** Q660: the button's target is a photo, not a pirate: it says Photo. Optional, default false. */ photoLabel?: boolean; /** The boat rides a train: draw the VIEW button where AIM sits (TouchState.viewOn, Q630). Optional, default false. */ viewOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean; /** Look-around is on (Q630): the VIEW button says Back. Optional, default false. */ lookOn?: boolean; /** The fight HUD's block (Q529): the help's gesture labels keep clear of it. Optional. */ avoid?: Rect }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -27,7 +28,7 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'quests') label('Book', 0.24) // (Q548: short; the caption under it says Logbook)
   else if (id === 'help') label('?', 0.5)
   else if (id === 'interact') label(st.interactLabel ?? 'Aboard', 0.2)
-  else if (id === 'aim') label('Aim', 0.26)
+  else if (id === 'aim') label(st.photoLabel ? characterText('touchPhoto') : 'Aim', 0.26)
   else if (id === 'skip') label('Skip', 0.26)
   else if (id === 'view') label(st.lookOn ? TOUCH_LABEL.lookBack : TOUCH_LABEL.view, 0.24) // (Q630: look-around)
   else if (id === 'viewPrev') label('<', 0.5)

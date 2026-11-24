@@ -43,7 +43,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu)', works: true },
-  { slot: 'west', label: 'Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight); horn / flare (planned)', works: true },
+  { slot: 'west', label: 'Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight); with a camera aboard (a Photographer working a Mate spot) and no pirate in reach: photograph what is in sight (frozen time too); horn / flare (planned)', works: true },
   { slot: 'south', label: 'Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout / leave a train you ride', works: true },
   { slot: 'rstick', label: 'Look around (R3: reset camera); looking around on a train: turn the view', works: true },
 ]
@@ -100,6 +100,16 @@ const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
   share: { slot: 'share', label: 'Targeting: not used', works: true },
 }
 export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => BATTLE_ROWS[c.slot] ?? c)
+/** The photo panel's hint line on the keyboard (touch: tap a label, press and hold a row). */
+export const KEY_PHOTO_CONTROLS: readonly MapControl[] = [
+  { keys: 'W A S D', label: 'subject label' },
+  { keys: 'Up / Down', label: 'Take photo / Back to the helm' },
+  { keys: 'Left / Right', label: 'next subject' },
+  { keys: 'Hold Enter / Space', label: 'do it' },
+  { keys: 'Mouse', label: 'click a label or row, hold a row to do it; drag: camera' },
+  { keys: 'P', label: 'pause' },
+]
+export const photoFooter = (): string => KEY_PHOTO_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 /** The targeting panel's hint line on the keyboard (touch: tap a label or an entry, press and hold a row to do it). */
 export const KEY_BATTLE_CONTROLS: readonly MapControl[] = [
   { keys: 'W A S D', label: 'target label' },
@@ -280,7 +290,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, inventory, crew (Enter on the Captain: your skills, hold Enter on one to add a point; Enter on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
-  { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
+  { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight); with a camera aboard and nothing to shoot at: photograph what is in sight', works: true },
   { glyphs: [], label: 'Spyglass, horn / flare (planned)', works: false },
   ...(DEBUG_LOCAL ? [{ glyphs: [], label: 'F8: send a picture + the game state to Claude, with a note (local runs, every screen)', works: true }] : []), // (Q609)
 ]
@@ -313,8 +323,8 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, almanac (what you have come across), inventory, crew (tap the Captain for your skills, a hired hand to let them go: hold), purse, ship, villages (hold a village to travel there); the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a tab or a row of the Logbook (the lumber row, a supplies row, a skill: hold)', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on a long Log or Almanac tap the up / down arrows at the right of the rows to scroll a page; on the Almanac tap an entry to read it (More turns its pages, Back returns); on Inventory hold a finger on the lumber row to toss one load, or on a supplies row to toss the whole lot (its ring fills); on Crew tap the Captain for your skills and hold a finger on a skill to add a point (its ring fills), tap Back to return; Close closes it', short: '', works: true },
   { action: 'title', gesture: 'touch a row of the main menu (shown when the game starts)', label: 'Main menu: touch a row = select + choose (New game for a returning player: touch it twice; another row cancels; Ride a train, once a train has been seen: touch the left / right arrow to pick the train, anywhere else on the row to ride it)', short: '', works: true },
-  { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Defence, Interact, Back to the helm) to choose it, tap an arrow on a row to switch its choice (Cannons: round shot / chain shot; Defence: Brace / Patch; Interact: Hail / Yield; round and round), and press and HOLD a row until its ring is full to do it (Interact with Yield chosen asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
-  { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment', short: 'Aim', target: 'aim', works: true },
+  { action: 'battle', gesture: 'tap a part\'s label (or, in the photo panel, a subject\'s label) or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome; in the photo panel Take photo and Back to the helm); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Defence, Interact, Back to the helm) to choose it, tap an arrow on a row to switch its choice (Cannons: round shot / chain shot; Defence: Brace / Patch; Interact: Hail / Yield; round and round), and press and HOLD a row until its ring is full to do it (Interact with Yield chosen asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
+  { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment. With a camera aboard and no pirate in reach the button reads Photo and opens the photo panel', short: 'Aim', target: 'aim', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'no button on touch (pad R3, key R)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },
   { action: 'cycleLanterns', gesture: 'Pause menu, Display tab, Ship lanterns row', label: 'Ship lanterns auto / on / off (the pause menu\'s Display tab; there is no button on the play screen)', short: '', works: true },

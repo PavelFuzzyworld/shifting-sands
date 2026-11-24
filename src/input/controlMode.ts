@@ -86,7 +86,7 @@ export interface Frame {
   /** The game is paused (Options / P) and the map is closed: Circle resumes. Optional, default false. */
   paused?: boolean
   /** The fight's panel (Q497): 'aim' = the targeting panel, 'show' = an action playing out then its result (Q585), 'scene' = the outcome scene. It owns the controls (mode 'battle') after the pause menu, before the dock. Optional, default none. */
-  battle?: 'aim' | 'scene' | 'show'
+  battle?: 'aim' | 'scene' | 'show' | 'photo'
   /** The auto-dock state (Q302): 'cinematic' while the ship docks or leaves (controls off), 'menu' while it lies at the dock (the village menu). Optional, default none. */
   dock?: 'cinematic' | 'menu'
   /** A conversation is up (Q469; only with dock 'menu'): it owns the controls (mode 'talk'). Optional, default false. */
@@ -281,7 +281,7 @@ export function decide(f: Frame): Actions {
   }
   const h = (c: Ctl): boolean => f.held.has(c), p = (c: Ctl): boolean => f.pressed.has(c)
   if (f.battle === 'scene' || f.battle === 'show') return { ...off, mode: 'battle', battle: { ...off.battle, skip: p('skip') || p('mapClose'), select: p('menuSelect') || p('interact') }, togglePause: p('pause') || p('escape') } // Q395 / Q585 ('show' = an action's show: the result text continues with Cross / Enter / E / Space or Circle / Backspace): the scene after a Standoff (src/sim/outcomeScene.ts): Cross / Enter / E / Space = the next line, Circle / Backspace = skip it all, Pause
-  if (f.battle === 'aim') { // Q497, the targeting panel: its own controls, nothing else (not even L1). The left stick / W A S D move over the labels; the D-pad / arrow keys step the strip; L1 / R1 are unused; left / right on Cannons the ammunition; Cross (Enter / Space) held = DO (every row, Back to the helm too); Circle / Backspace / Square / F do nothing (Q585).
+  if (f.battle === 'aim' || f.battle === 'photo') { // (Q660: the photo panel takes the same controls: the left stick / W A S D move over the labels, the D-pad / arrows step its two rows, Cross held chooses, Circle does nothing) Q497, the targeting panel: its own controls, nothing else (not even L1). The left stick / W A S D move over the labels; the D-pad / arrow keys step the strip; L1 / R1 are unused; left / right on Cannons the ammunition; Cross (Enter / Space) held = DO (every row, Back to the helm too); Circle / Backspace / Square / F do nothing (Q585).
     const dirs = (u: Ctl, d: Ctl, l: Ctl, r: Ctl) => (p(u) ? 'up' : p(d) ? 'down' : p(l) ? 'left' : p(r) ? 'right' : undefined) as 'up' | 'down' | 'left' | 'right' | undefined
     return { ...off, mode: 'battle', togglePause: p('pause') || p('escape'), battle: { target: dirs('aimUp', 'aimDown', 'aimLeft', 'aimRight'), act: dirs('actUp', 'actDown', 'actLeft', 'actRight'), select: p('menuSelect'), hold: h('doHold'), skip: false } }
   }

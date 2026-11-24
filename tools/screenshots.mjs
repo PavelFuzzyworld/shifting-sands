@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'photo' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -751,6 +751,32 @@ if (names.includes('inn-hire')) { // Q657 S3 (Q406): hiring at the Inn, desktop 
     await page.close()
   }
   console.log('inn-hire', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('photo')) { // Q660 S1b: the photo panel, desktop 1280x720 and touch 667x375, the medium ship with the Photographer hired, 115 m from a lighthouse and facing it: Square's hint / the touch Photo button, the panel open (labels, the two held rows, the description), the shutter's white flash
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1&vessel=ship${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => { window.__spike.setTime(200); window.__spike.advance(1) })
+    const l = (await page.evaluate(() => window.__spike.lighthouses()))[0]
+    const at = await page.evaluate((l) => { const h = (a) => a; const px = l.x + 105, pz = l.z + 50, dx = l.x - px, dz = l.z - pz; window.__spike.teleport(px, pz, Math.atan2(-dx, -dz)); window.__spike.exploreAll(500); window.__spike.advance(2); return { px, pz } }, l)
+    console.log('photo', label, 'hired', await page.evaluate(() => window.__spike.hirePhotographer()))
+    await page.waitForTimeout(1500)
+    await page.evaluate(() => window.__spike.advance(3))
+    await page.waitForTimeout(2500)
+    const st = async (step) => { const p = await page.evaluate(() => window.__spike.photo()); console.log('photo', label, step, JSON.stringify({ open: p.open, focus: p.focus, ready: p.ready, available: p.available, labels: p.labels.map((x) => `${x.key}${x.why ? ' ' + x.why : ''}`), rows: p.rows.map((r) => `${r.id}${r.enabled ? '' : ' (grey)'}`), line: p.line, job: p.job, state: p.state, frozen: p.frozen })) }
+    await st('start'); await page.screenshot({ path: shotPath(`screenshots/photo-${label}-hint.png`) })
+    console.log('photo', label, 'open', await page.evaluate(() => window.__spike.openPhotoNow()))
+    await page.waitForTimeout(1200); await st('open'); await page.screenshot({ path: shotPath(`screenshots/photo-${label}-panel.png`) })
+    await page.evaluate(() => { window.__spike.holdPhotoFlash(true); window.__spike.takePhotoNow() })
+    await page.waitForTimeout(500); await page.screenshot({ path: shotPath(`screenshots/photo-${label}-flash.png`) })
+    await page.evaluate(() => window.__spike.holdPhotoFlash(false)); await page.waitForTimeout(900); await st('after'); await page.screenshot({ path: shotPath(`screenshots/photo-${label}-after.png`) })
+    await page.close()
+  }
+  console.log('photo', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('store')) { // Q662: the Store under the Inn, desktop 1280x720 and touch 667x375, the sailboat at the home village with coins: the Inn (Store row), the Store with supplies to buy, the quantity lowered with Left (qty), after the buy (bought: the hold is not full), supplies from village 1 added (sell: Buy greyed 'Hold full', Sell rows), focus moved down (dpad), a row held (holding), the Inventory tab (Supplies row per lot): screenshots/store-<size>-<inn|inn5|store|qty|bought|sell|dpad|holding|inventory>.png only (not in the default list)
   const errors = []

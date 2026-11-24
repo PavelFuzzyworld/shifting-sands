@@ -138,7 +138,7 @@ describe('an unarmed vessel has no cannon zone, no Aim hint and no Square (Q497,
     expect(src.slice(src.indexOf('function drawCannonZonesNow'), src.indexOf('function drawCannonZonesNow') + 500)).toMatch(/!vesselCls\(\)\.guns/)
     expect(src).toMatch(/fightHudUp = .*fight\.on && !!vesselCls\(\)\.guns && !questsOpen/); expect(src).toMatch(/else if \(fightHudUp\) drawFightHud/); expect(src).toMatch(/aimNow && vesselCls\(\)\.guns && !touchWidgets\(\)/)
     expect(src.slice(src.indexOf('function makeFight'), src.indexOf('function makeFight') + 200)).toMatch(/!vesselCls\(\)\.guns/)
-    expect(src).toMatch(/touch\.aimOn = !!aimNow/) // (aimNow is only set while canFight(): no AIM button either)
+    expect(src).toMatch(/touch\.aimOn = \(!!aimNow \|\| photoReadyNow\)/) // (aimNow is only set while canFight(): no AIM button for a pirate either; Q660: with a camera aboard the button is the Photo one)
   })
 })
 

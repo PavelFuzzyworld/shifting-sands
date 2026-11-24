@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { bookInfoRows, type BookInfo } from '../src/sim/book.ts'
 import { hireChoices } from '../src/sim/visit.ts'
 import { buildCast, castOf } from '../src/sim/cast.ts'
-import { CHARACTERS, CHARACTER_IDS, buildCharacters, characterNames, characterPerks, characterSources, charactersKey, charactersOf, decodeCharacters, encodeCharacters, fullCastOf, levelOf, nextAt, stateOf } from '../src/sim/characters.ts'
+import { CHARACTERS, CHARACTER_IDS, JOB_KINDS, afterPhoto, ensureJob, newPerks, nextJob, photoPay, buildCharacters, characterNames, characterPerks, characterSources, charactersKey, charactersOf, decodeCharacters, encodeCharacters, fullCastOf, levelOf, nextAt, stateOf } from '../src/sim/characters.ts'
 import { hireCandidates, hireKey, hireSkills } from '../src/sim/hiring.ts'
 import { crewSkills, effectiveSkills, BASE_SKILLS } from '../src/sim/skills.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -99,7 +99,7 @@ describe('the words and rows (Q660)', () => {
   it('the Inn row of a character: name and title, the perk first in the description, the cut in the note', () => {
     const rows = hireChoices({ offers: [{ name: 'Marcy', title: 'Photographer', perk: 'Pilot +1 while working', traits: [], skills: sk, cut: 7 }, { name: 'Bo', traits: ['Haggler'], skills: sk, cut: 7 }], free: 2, editing: true })
     expect(rows[0]!.label).toBe('Marcy · Photographer'); expect(rows[0]!.desc).toContain('Pilot +1 while working. ')
-    expect(rows[0]!.note).toContain('7 %'); expect(rows[0]!.desc).not.toMatch(/camera|photo job/i)
+    expect(rows[0]!.note).toContain('7 %')
     expect(rows[1]!.label).toBe('Bo · Haggler'); expect(rows[1]!.desc).not.toContain('while working')
   })
   it('the Crew row: title, level and jobs; short on a phone; no jobs to go at the top', () => {
@@ -122,5 +122,56 @@ describe('the words and rows (Q660)', () => {
     expect(src).toMatch(/crewSkills\(\[effectiveSkills\(playerSkills\), \.\.\.ms, \.\.\.hs\], all\)|crewSkills\(working, all\)/)
     expect(src).toMatch(/crewSkills\(\[effectiveSkills\(playerSkills\), \.\.\.keep, \.\.\.hired\], characterSources\(/)
     expect(src).toMatch(/charStates = persistent && world && !UTOPIA \? loadCharacters\(world\.seed\)/)
+  })
+})
+
+describe('photo jobs (Q660 S1b)', () => {
+  const d = CHARACTERS.photographer!, known = ['lh:0', 'lh:1', 'v:0', 'v:2', 'train:1', 'ship:9', 'herd:3'] as const
+  it('a job is drawn from the known, lasting, not yet photographed subjects: deterministic per seed and count, never a ship or herd', () => {
+    for (let seed = 1; seed <= 30; seed++) for (let done = 0; done < 6; done++) {
+      const a = nextJob(seed, done, [...known], []), b = nextJob(seed, done, [...known].reverse(), [])
+      expect(a, `${seed}/${done}`).toBe(b); expect(a).toBeDefined(); expect(['lh', 'v', 'train']).toContain(a!.split(':')[0])
+    }
+    expect(JOB_KINDS).toEqual(['lh', 'v', 'train'])
+    expect(nextJob(1, 0, ['lh:0', 'lh:1'], ['lh:0', 'lh:1'])).toBeUndefined() // (all photographed)
+    expect(nextJob(1, 0, ['ship:1', 'herd:2'], [])).toBeUndefined()
+    expect(nextJob(1, 0, ['lh:0', 'lh:1'], ['lh:0'])).toBe('lh:1')
+    expect(new Set(Array.from({ length: 30 }, (_, i) => nextJob(i + 1, 0, [...known], []))).size).toBeGreaterThan(1) // (the seed matters)
+  })
+  it('ensureJob asks one job when none is open, keeps a valid one and drops one that is no longer possible', () => {
+    const fresh = stateOf(d, 0), asked = ensureJob(1, fresh, [...known])
+    expect(asked.active).toBe(nextJob(1, 0, [...known], [])); expect(ensureJob(1, asked, [...known])).toBe(asked)
+    expect(ensureJob(1, asked, [])).not.toHaveProperty('active') // (nothing known: no job)
+    expect(ensureJob(1, stateOf(d, 0, 'lh:0', ['lh:0']), ['lh:0', 'v:0']).active).toBe('v:0') // (a job that was photographed anyway is replaced)
+  })
+  it('a photo of the job counts it, the level rises at 3 and 8 jobs, the next job follows; any other photo is only recorded once', () => {
+    const lots = [...known, ...Array.from({ length: 12 }, (_, i) => `lh:${i + 10}`)] as never[]
+    let st = ensureJob(1, stateOf(d, 0), lots), levelUps: number[] = [], jobs = 0
+    for (let i = 0; i < 9; i++) {
+      const r = afterPhoto(d, 1, st, st.active as never, lots)
+      expect(r.jobDone).toBe(true); jobs++; if (r.levelUp) levelUps.push(jobs)
+      st = r.state
+      expect(st.level).toBe(levelOf(d, st.done)); expect(st.photos.length).toBe(Math.min(jobs, 200))
+    }
+    expect(levelUps).toEqual([3, 8]); expect(st.done).toBe(9)
+    const other = afterPhoto(d, 1, stateOf(d, 0, 'lh:0', []), 'ship:4', [...known])
+    expect(other.jobDone).toBe(false); expect(other.state.done).toBe(0); expect(other.state.photos).toEqual(['ship:4'])
+    expect(afterPhoto(d, 1, other.state, 'ship:4', [...known]).state.photos).toEqual(['ship:4']) // (a retake: one record)
+    expect(photoPay()).toBe(15)
+  })
+  it('the save keeps the job and the photos', () => {
+    const st = new Map([['photographer' as const, stateOf(d, 4, 'v:2', ['lh:0', 'ship:9'])]])
+    expect(decodeCharacters(encodeCharacters(st))).toEqual(st)
+  })
+  it('an open job whose kind cannot be checked yet (no trains) is kept; one that can be checked and is gone is replaced', () => {
+    const st = stateOf(d, 2, 'train:1', [])
+    expect(ensureJob(1, st, ['lh:0'], ['train'])).toBe(st)
+    expect(ensureJob(1, st, ['lh:0']).active).toBe('lh:0')
+    expect(ensureJob(1, stateOf(d, 2, 'v:3', []), ['lh:0'], ['train']).active).toBe('lh:0')
+  })
+  it('a level-up names only what is new: Pilot +2 at level 2, only the range at level 3, everything at level 1', () => {
+    expect(newPerks(d, 1)).toEqual([{ kind: 'camera' }, { kind: 'skill', skill: 'pilot', delta: 1 }])
+    expect(newPerks(d, 2)).toEqual([{ kind: 'skill', skill: 'pilot', delta: 2 }])
+    expect(newPerks(d, 3)).toEqual([{ kind: 'photoRange', mul: 1.5 }])
   })
 })

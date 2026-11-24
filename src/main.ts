@@ -77,7 +77,7 @@ import { buildHighlights, type Highlight } from './sim/highlights.ts'
 import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Waypoint } from './sim/waypoint.ts'
 import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
-import { beamAngle, exploredLighthouses, getLighthouses, lampPos, type Lighthouse } from './sim/lighthouses.ts'
+import { beamAngle, exploredLighthouses, getLighthouses, lampPos, sightHidden, type Lighthouse } from './sim/lighthouses.ts'
 import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
@@ -214,11 +214,13 @@ import { sleepText } from './content/sleep.ts'
 import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, type Choice } from './sim/encounter.ts'
 import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
-import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter, clearCharacters, loadCharacters } from './mapStore.ts'
+import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter, clearCharacters, loadCharacters, saveCharacters } from './mapStore.ts'
 import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from './content/skills.ts'
-import { characterText } from './content/characters.ts'
-import { charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, nextAt, stateFor, type CharState, type CharacterId } from './sim/characters.ts'
+import { CHARACTER_WORDS, characterText } from './content/characters.ts'
+import { afterPhoto, charactersOf, characterNames, characterOfHire, characterPerks, characterSources, CHARACTERS, ensureJob, fullCastOf, newPerks, nextAt, photoPay, type Perk, stateFor, type CharState, type CharacterId, type SubjectKey } from './sim/characters.ts'
+import { PHOTO_FLASH, flashAlpha, type PhotoRoom, labelAt, photoLabels, photoLayout, photoSide, photoRows, photoSpec, refusalOf, stepLabel, subjectsInSight, type PhotoLabel, type PhotoRow, type PhotoSubject } from './sim/photoUi.ts'
+import { drawFlash, drawPhoto } from './ui/photo.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, sellTrade, spend, type IncomeKind, type Purse } from './sim/purse.ts'
@@ -457,6 +459,13 @@ function buyQtyNow(): number { const m = buyMaxNow(); if (m !== buyQty.max) buyQ
 let playerSkills: SkillSet = BASE_SKILLS
 /** Q660: the characters' progress (src/sim/characters.ts; saved under its own key; S1a only reads it: the jobs that raise it are S1b). */
 let charStates: ReadonlyMap<CharacterId, CharState> = new Map()
+/** Q660 S1b: the photo panel (src/sim/photoUi.ts; Square with a camera aboard and a subject in sight): the labels, the rows, the focused subject. `photoFlash` = seconds since the shutter (-1: no flash); `photoReadyNow` = Square would open it (the touch button says Photo). */
+let photo: { side: 'left' | 'right'; focus?: SubjectKey; labels: PhotoLabel[]; names: Map<SubjectKey, string>; rows: PhotoRow[]; rects: ReturnType<typeof photoRectsNow> } | undefined
+const photoList: MenuListState = newMenuList()
+let photoFlash = -1
+let photoReadyNow = false
+let photoChk = 0
+let photoFlashHold = false // (screenshots: keeps the flash on screen)
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
 let shipGuns: ShipGuns | undefined
 let wreckView: WreckView | undefined
@@ -555,7 +564,7 @@ let listScreen: Screen | undefined
 /** Q591: the mouse / finger on the hub's hold lists (the village list, the train menu; one is on screen at a time): the row a held mouse button / finger started on and whether a finger is down (src/sim/menuPointer.ts). */
 const listPointer = newPointer()
 /** The hub's hold lists are not on screen (paused, the map, a scene, a talk): both latched (a Cross still held does nothing until released), the pointer's press forgotten. One place, so a new list cannot be missed (it was a hand-kept fan-out, Q585 review). */
-function listsOff(): void { holdOff(visitList); holdOff(trainList); Object.assign(listPointer, newPointer()) }
+function listsOff(): void { holdOff(visitList); holdOff(trainList); holdOff(photoList); Object.assign(listPointer, newPointer()) }
 /** The list is not (or no longer) up for this visit: latches the hold (a Cross still held from the docking, a talk or the last screen does nothing until released) and forgets the focus and the press. */
 function resetVisitList(): void { holdOff(visitList); listScreen = undefined; Object.assign(listPointer, newPointer()) }
 /** Q584: the train menu's hold list (focus and hold), and whether its focus was set for the lock now up (a new lock focuses the first row that can be chosen: Undock, or Repair while the hull is damaged). */
@@ -1162,10 +1171,12 @@ function pickUpHere(vi: number): void {
 }
 /** A hired hand's name (their villager's own). */
 const hireNameOf = (h: Hire): string => { const p = rosterPeople[h.vi]?.find((x) => x.key === hireKey(h)); return p && world ? characterNames(charactersOf(world)).get(p.key)?.name ?? personName(world.seed, p.key, p.model).name : 'A hand' } // (Q660: a character has their own name)
-/** Q660: what a character gives NOW at their first level, for the Inn's description (only what works today: the Pilot points; the camera and photo jobs join it in S1b). */
+/** Q660: what a character gives at their level now, for the Inn's description, from their perks' own words (the Pilot points, the camera, the longer photo range) and whether they give jobs. */
 function hirePerkLine(key: string): string {
-  const id = world ? charactersOf(world).get(key) : undefined, p = id ? CHARACTERS[id]?.perks[0]?.find((x) => x.kind === 'skill') : undefined
-  return p && p.kind === 'skill' ? characterText('perkSkill', { skill: SKILL_NAMES[p.skill], n: p.delta }) : ''
+  const id = world ? charactersOf(world).get(key) : undefined, def = id ? CHARACTERS[id] : undefined
+  if (!id || !def) return ''
+  const perks = def.perks[Math.min(def.perks.length, Math.max(1, stateFor(charStates, id).level)) - 1] ?? []
+  return [...perks.map((x) => perkWords([x])), ...(CHARACTER_WORDS[id]?.jobs ? [characterText('perkJobs')] : [])].filter(Boolean).join(', ')
 }
 /** Q660: a hire who is a character: their title, level and jobs (the Crew tab's row); nothing for anybody else. */
 function hireCharacter(h: Hire): { character?: { title: string; level: number; done: number; next?: number } } {
@@ -2135,6 +2146,154 @@ function moveCam(tgt: CamPose, cut: boolean): void {
   cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance
 }
 function cutCamera(p: CamPose): void { cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = p.distance; lift = 0; occlusion.occl = 1; cam.snap() }
+// ---- Q660 S1b: PHOTOGRAPHY (src/sim/photoUi.ts, src/ui/photo.ts; the Photographer's camera and jobs: src/sim/characters.ts)
+const saveCharsNow = (): void => { if (persistent && world && !UTOPIA) saveCharacters(world.seed, charStates) }
+/** The perks of the characters working a Mate spot of the ship now (a camera, the photo range multiplier). */
+const charPerksNow = (): ReturnType<typeof characterPerks> => (world ? characterPerks(purse.hires, charactersOf(world), charStates, mateSpots(playerVessel)) : { camera: false, photoRange: 1, speedMul: 1 })
+const photoRangeNow = (): number => TUNING.photo.range * charPerksNow().photoRange
+/** Everything that can be photographed now, with a point to aim at: the explored lighthouses (the tower's middle), the found villages, the trains seen, the trade ships and herds in sight. */
+function photoCandidates(): { key: SubjectKey; name: string; x: number; y: number; z: number }[] {
+  const out: { key: SubjectKey; name: string; x: number; y: number; z: number }[] = []
+  if (!world) return out
+  lighthouseList.forEach((l, i) => { if (explored.bits[cellIndex(explored, l.x, l.z)] === 1) out.push({ key: `lh:${i}`, name: characterText('subjLighthouse'), x: l.x, y: (l.baseY + lampPos(l).y) / 2, z: l.z }) })
+  world.villages.forEach((v, vi) => { if (discovery.found.includes(vi)) out.push({ key: `v:${vi}`, name: v.name, x: v.village.cx, y: heightAt(SEED, v.village.cx, v.village.cz) + 5, z: v.village.cz }) })
+  if (trainsState) for (const i of seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length)) { const t = trainsState.trains[i]!; out.push({ key: `train:${i}`, name: characterText('subjTrain'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z }) }
+  for (const t of traffic.ships) if (!/^(pirate|ghost)/.test(t.hull) && canSeeAt(t.x, t.z)) out.push({ key: `ship:${t.id}`, name: characterText('subjShip'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z })
+  for (const h of agents.animals?.herds ?? []) if (canSeeAt(h.x, h.z)) out.push({ key: `herd:${h.id}`, name: characterText('subjHerd'), x: h.x, y: heightAt(SEED, h.x, h.z) + 2, z: h.z })
+  return out
+}
+const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1) // (the subject names read mid-sentence in the Logbook, 'a lighthouse'; the panel's labels start a line)
+/** The subjects a Photographer can ask for now (known and lasting: lighthouses, villages, trains). */
+const photoKnownJobs = (): SubjectKey[] => photoCandidates().map((c) => c.key).filter((k) => /^(lh|v|train):/.test(k))
+/** The things in range with their screen points and whether the ground (or a collider) hides them from the ship's deck. */
+function photoSubjectsNow(): PhotoSubject[] {
+  const eye = { x: sim.x, y: ship.pos3D.y + 3, z: sim.z }, range = photoRangeNow(), out: PhotoSubject[] = []
+  for (const c of photoCandidates()) {
+    const dist = Math.hypot(c.x - sim.x, c.z - sim.z)
+    if (dist > range) continue
+    const sp = render3D.worldToScreen(vec3(c.x, c.y, c.z)), l = c.key.startsWith('lh:') ? lighthouseList[Number(c.key.slice(3))] : undefined
+    out.push({ ...c, name: capFirst(c.name), dist, ...(sp ? { scr: { x: sp.x, y: sp.y } } : {}), blocked: sightHidden(SEED, eye.x, eye.y, eye.z, c, colliders, l && l.source === 'mesa' ? l.ref : -1) }) // (Q660 review: the ground, every mesa's body and the colliders hide every kind of subject, as they hide a lamp)
+  }
+  return out
+}
+/** What the touch screen keeps free for the panel: the insets' safe rectangle and the Pause button (the only top button in this mode). Desktop: nothing. */
+const photoRoomNow = (): PhotoRoom => { const l = touchWidgets() && touchDom ? touchDom.layout() : undefined; return l ? { safe: l.safe, keep: [l.buttons.pause] } : {} }
+/** The photo panel's places (src/sim/photoUi.ts photoLayout: a parchment at one side, the rest of the screen is the view and the stage the labels stand in). */
+function photoRectsNow(side: 'left' | 'right' = 'left') {
+  const k = battleScale(), room = photoRoomNow(), L = photoLayout(mainCanvasSize.x, mainCanvasSize.y, k, touchWidgets(), side, room)
+  return { L, list: { rows: L.rows }, view: L.view, stage: L.stage, avoid: [...(room.keep ?? [])] as Rect[], k, room }
+}
+/** The photographer is hired and working a Mate spot of this ship: the character, or undefined. */
+const photographerNow = (): { id: CharacterId; name: string } | undefined => {
+  if (!world) return undefined
+  const chars = charactersOf(world), h = purse.hires.find((x) => chars.get(hireKey(x)) === 'photographer' && x.spot < mateSpots(playerVessel))
+  return h ? { id: 'photographer', name: CHARACTER_WORDS.photographer?.name ?? '' } : undefined
+}
+/** Q660 S1b: the Photographer's job: asked while they work (a new one when none is open), saved when it changes. */
+function ensurePhotoJob(): void {
+  const p = photographerNow()
+  if (!p || !world) return
+  const st = stateFor(charStates, p.id), next = ensureJob(SEED, st, photoKnownJobs(), trainsState ? [] : ['train']) // (a train job is kept while the trains do not exist yet)
+  if (next !== st) {
+    charStates = new Map(charStates).set(p.id, next); saveCharsNow()
+    if (next.active !== undefined && next.active !== st.active) announceJob(p.name, next.active as SubjectKey)
+  }
+}
+/** The Logbook's button on this device (the touch Book button, the pad's R1, the key Q). */
+const logbookButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? 'Book' : devices.last === 'pad' && fam ? padButtonName('r1', fam) : 'Q' }
+/** The button that opens the photo panel on this device (the touch Photo button, the pad's Square, the key F). */
+const aimButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? characterText('touchPhoto') : devices.last === 'pad' && fam ? padButtonName('west', fam) : 'F' }
+/** A new photo job: one toast, like a new quest's (the job is in the Logbook). */
+function announceJob(name: string, key: SubjectKey): void {
+  const c = photoCandidates().find((x) => x.key === key)
+  if (c) notify(characterText('newJob', { name, what: c.name, button: logbookButtonName() }), 5)
+}
+/** Where the photographer's open job is (its subject's position now), or undefined: the Logbook's quest row and its waypoint. */
+function photoJobTarget(): { key: SubjectKey; name: string; x: number; z: number } | undefined {
+  const p = photographerNow(), key = p ? stateFor(charStates, p.id).active : undefined
+  const c = key ? photoCandidates().find((x) => x.key === key) : undefined
+  return c ? { key: c.key, name: c.name, x: c.x, z: c.z } : undefined
+}
+/** The quest rows the characters add (src/sim/quests.ts QuestWorld.extra): the Photographer's job, a waypoint at the subject as it stands now. */
+function characterQuestRows(): QuestRow[] {
+  const p = photographerNow(), t = p ? photoJobTarget() : undefined
+  if (!p || !t) return []
+  return [{ id: `photo:${p.id}:${t.key}`, kind: 'photo', label: characterText('questRow', { name: p.name, what: t.name }), note: characterText('questNote', { button: aimButtonName() }), enabled: true, target: { x: t.x, z: t.z }, what: t.name }]
+}
+/** Is Square's photo panel available: a camera aboard (the Photographer working) and at least one subject in range and on screen? */
+function photoAvailable(): boolean {
+  if (!photoGate() || !charPerksNow().camera) return false
+  const all = photoSubjectsNow(), side = photoSide(all, mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), photoRoomNow()), r = photoRectsNow(side)
+  return subjectsInSight(all, photoRangeNow(), r.view, r.avoid).length > 0
+}
+/** Q660 review: where the panel may open: free sailing as `canMeet` has it (no scene, boarding, landing, blackout, menu, dock or train in the way), minus the pirate parts, and not while riding a train. */
+function photoGate(): boolean {
+  return !!world && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu() && !fight
+    && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') && !trainRiding(trainDock)
+}
+/** HOOK for slice S1c (real images): the shutter has just been pressed on `key`, BEFORE the white flash is drawn this frame; the capture of the 3D canvas (a JPEG into IndexedDB, one per subject) plugs in here. */
+function onPhotoTaken(_key: SubjectKey): void { /* S1c */ }
+function openPhoto(): void {
+  if (photo || fight?.aim || fight?.show) return
+  freeze.battle = true
+  clearMessages(); stopRumble()
+  const side = photoSide(photoSubjectsNow(), mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), photoRoomNow())
+  photo = { side, labels: [], names: new Map(), rows: [], rects: photoRectsNow(side) }
+  refreshPhoto()
+  openMenu(photoList, photoSpec(photo.rows)) // (opened on the rows as they are: Take photo is the first usable one when there is a subject to take)
+  uiPlay('select')
+}
+function closePhoto(): void { photo = undefined; freeze.battle = false; holdOff(photoList) }
+/** The labels, rows and description of the open panel from the picture now (the camera may orbit while it is open). */
+function refreshPhoto(): void {
+  const P = photo
+  if (!P) return
+  const r = photoRectsNow(P.side), k = r.k, range = photoRangeNow(), touch = touchWidgets()
+  const seen = subjectsInSight(photoSubjectsNow(), range, r.view, r.avoid).map((s) => { const why = refusalOf(s, range, r.view, r.avoid); return why ? { ...s, why } : s })
+  P.rects = r
+  P.labels = photoLabels(seen, r.stage, r.L.chip, 8 * k, k, touch ? TOUCH.minTarget * k : 0, r.avoid)
+  P.names = new Map(seen.map((s) => [s.key, characterText('subjectLine', { what: s.name, n: Math.round(s.dist) })]))
+  if (!P.labels.some((l) => l.key === P.focus)) P.focus = P.labels[0]?.key
+  const f = seen.find((s) => s.key === P.focus) as (PhotoSubject & { why?: ReturnType<typeof refusalOf> }) | undefined, ph = photographerNow()
+  P.rows = photoRows(f ? { ...(f.why ? { why: f.why } : {}), ...(ph && stateFor(charStates, ph.id).active === f.key ? { wantedBy: ph.name, pay: photoPay() } : {}) } : undefined)
+}
+/** The shutter: the subject is recorded, a done job pays (the Trader's bonus and the cuts: `earn`), a level-up is said; a flash, no toast of its own. */
+function takePhoto(key: SubjectKey): void {
+  onPhotoTaken(key)
+  photoFlash = 0
+  const p = photographerNow(), def = CHARACTERS.photographer
+  if (!p || !def) return
+  const r = afterPhoto(def, SEED, stateFor(charStates, p.id), key, photoKnownJobs())
+  charStates = new Map(charStates).set(p.id, r.state); saveCharsNow()
+  if (!r.jobDone) return
+  const e = earnCoins('photo', photoPay())
+  notify(characterText('jobDone', { name: p.name, n: e.kept }), 4)
+  if (r.levelUp) notify(characterText('levelUp', { name: p.name, done: r.state.done, lv: r.levelUp, perk: perkWords(newPerks(def, r.levelUp)) }), 5) // (only what is new at the level)
+  if (r.state.active !== undefined) announceJob(p.name, r.state.active as SubjectKey)
+}
+/** The words of a list of perks, joined: 'Pilot +2 and sees 50 % farther'. */
+function perkWords(perks: readonly Perk[]): string {
+  return perks.map((x) => (x.kind === 'skill' ? characterText('perkSkill', { skill: SKILL_NAMES[x.skill], n: x.delta }) : x.kind === 'camera' ? characterText('perkCamera') : x.kind === 'photoRange' ? characterText('perkRange', { pct: Math.round((x.mul - 1) * 100) }) : '')).filter(Boolean).join(' and ')
+}
+/** One tick of the open panel: the left stick / W A S D and the D-pad's left / right move over the labels, the D-pad's up / down step the two rows, Cross held chooses; a click or tap on a label focuses it. */
+function stepPhoto(act: Actions): void {
+  const P = photo
+  if (!P) return
+  refreshPhoto()
+  const before = P.focus, t = act.battle.target, a = act.battle.act
+  if (t) P.focus = stepLabel(P.labels, P.focus, t)
+  else if (a === 'left' || a === 'right') P.focus = stepLabel(P.labels, P.focus, a)
+  const tap = touchWidgets() ? touchOut.menuTap : mouseWasPressed(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
+  const hit = tap ? labelAt(P.labels, tap.x, tap.y) : undefined
+  if (hit) { P.focus = hit; if (!touchWidgets()) mouseSwallow = true }
+  if (P.focus !== before) { uiPlay('move'); refreshPhoto() }
+  const spec = photoSpec(P.rows), r = runMenu(photoList, spec, P.rects.list, { move: a === 'up' ? -1 : a === 'down' ? 1 : 0, hold: act.battle.hold })
+  if (r.kind === 'refused') uiPlay('back')
+  else if (r.kind === 'picked') {
+    if (touchWidgets()) spendMenuFingers(touch)
+    if (r.row.id === 'leave') { uiPlay('back'); closePhoto() } else if (P.focus) takePhoto(P.focus)
+  }
+}
 /** Q497, the targeting panel: the UI scale and layout (src/sim/aimLayout.ts), the ship's pose for the view, the fight's poses, start and end. */
 const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout().scale : Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)))
 const aimLayoutNow = (entries?: readonly StripId[], ships = 2): AimLayout => { const t = touchWidgets() && touchDom ? touchDom.layout() : undefined; return aimLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), !!t, 0, entries, ships) }
@@ -2662,13 +2821,14 @@ function timberSpotsNow(): { x: number; z: number }[] {
 /** What the Quests menu lists (src/sim/quests.ts), from the live state; undefined without a world. */
 function questWorldNow(): QuestWorld | undefined {
   if (!world) return undefined
-  const w = world
+  const w = world, photoRows0 = characterQuestRows() // (once)
   return {
     villages: w.villages.map((v, vi) => ({ name: v.name, x: v.village.cx, z: v.village.cz, found: discovery.found.includes(vi), docks: v.village.docks.length })),
     tasks: dockProg.tasks, timber: dockProg.timber, timberCap: timberCapNow(), timberSpots: timberSpotsNow(),
     rescue: w.villages.map((_, vi) => { if (!strandedList.length) return undefined; const p = villageProgress(w.seed, vi, { home: homeList }); return p.lost ? { lost: p.lost, home: p.home, aboard: aboardFor(strandedList, rescued, vi).length } : undefined }),
     camps: campList.filter((st) => !rescuedSet.has(st.id) && explored.bits[cellIndex(explored, st.x, st.z)] === 1).map((st) => ({ x: st.x, z: st.z, home: st.home })),
     scattered: scatter.waiting.some((x) => !x.mv) ? { waiting: scatter.waiting.filter((x) => !x.mv).map((x) => ({ key: `t${x.id}`, name: travellerName(x.id), vi: x.vi })) } : undefined,
+    ...(photoRows0.length ? { extra: photoRows0 } : {}),
     ship: { x: sim.x, z: sim.z }, waypoint,
   }
 }
@@ -2799,7 +2959,7 @@ function chooseQuest(r: QuestRow): void {
   const key = questKey(r), mine = waypoint?.quest === key || (!!waypoint && !waypoint.quest && Math.hypot(waypoint.x - r.target.x, waypoint.z - r.target.z) <= WAYPOINT_REMOVE_R) // (this quest's own waypoint, or a map waypoint on its spot: choosing it again removes it; another quest's waypoint at the same place is taken over)
   const wp = mine ? null : setWaypoint(null, r.target.x, r.target.z).wp
   setWaypointNow(wp ? { ...wp, quest: key } : null) // (Q353: the waypoint remembers its quest step and clears itself when the step is done)
-  notify(mine ? questText('toastRemoved') : questText('toastSet', { village: r.village }), 3)
+  notify(mine ? questText('toastRemoved') : r.kind === 'photo' ? characterText('toastSet', { what: r.what }) : questText('toastSet', { village: r.village }), 3)
   uiPlay('select')
   closeQuests()
 }
@@ -3838,7 +3998,7 @@ function loadScene(next: Scene | undefined): void {
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
-  freeze.frozen = false; freeze.village = false; villageExtra = 0
+  if (photo) freeze.battle = false; freeze.frozen = false; freeze.village = false; villageExtra = 0; photo = undefined; photoFlash = -1; photoReadyNow = false
   dayTime = next ? sceneTime(next) : resume!.dayTime
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
   hitState.lastT = -1
@@ -4083,6 +4243,13 @@ async function gameInit(): Promise<void> {
     openAlmanac: (id?: AlmanacId): void => { if (!questsOpen) openQuests(); const q = questWorldNow(); if (!q) return; openBookTab(q, BOOK_TABS.indexOf('almanac')); if (id && almanac.unlocked.includes(id)) openAlmanacEntry(id) },
     chooseQuestRow: (i: number) => { const q = questWorldNow(); if (!q || !questsOpen) return; setBookFocus(i); const tab = BOOK_TABS[bookTab]!; if (tab === 'news') { const r = logRowsNow().rows[i]; if (r) chooseLog(r) } else if (tab === 'quests') { const r = questRowsNow(q).rows[i]; if (r) chooseQuest(r) } else if (tab === 'inventory' || tab === 'almanac') chooseBookRow(q, questMenuRows(q), i) }, // (Q354: choose a Quests menu row as Cross would; Q474 / Q591 slice 7: the Inventory's lumber row tosses one load, as a full hold would)
     openQuests: () => openQuests(),
+    /** Q660 S1b, for screenshots and tests: the Photographer joins the crew at the lowest free Mate spot at once (how many hires after). */
+    hirePhotographer: () => { if (!world) return 0; const e = [...charactersOf(world)].find(([, id]) => id === 'photographer'); if (!e) return 0; const [vi, idx] = e[0].slice(1).split(':').map(Number) as [number, number]; purse = { ...purse, hires: addHire(purse.hires, { vi, idx }, mateSpots(playerVessel), mates, 5) }; savePurseNow(); refreshAgentPeople(); return purse.hires.length },
+    /** Q660 S1b: the photo panel now (open, focus, labels, rows, flash), the camera / job state and what Square would do. */
+    photo: () => ({ open: !!photo, focus: photo?.focus, labels: photo?.labels.map((l) => ({ key: l.key, why: l.why, rect: l.rect })) ?? [], rows: photo?.rows.map((r) => ({ id: r.id, enabled: r.enabled, note: r.note, desc: r.desc })) ?? [], flash: photoFlash, ready: photoReadyNow, available: photoAvailable(), camera: charPerksNow().camera, range: photoRangeNow(), job: photoJobTarget(), state: [...charStates].map(([id, s]) => ({ id, ...s })), frozen: freeze.battle }),
+    openPhotoNow: () => { if (!photoAvailable()) return false; openPhoto(); return !!photo },
+    takePhotoNow: () => { const f = photo?.focus; if (f) takePhoto(f); return !!f },
+    holdPhotoFlash: (on: boolean) => { photoFlashHold = on },
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber },
     showMap: () => openMap(),
     setCursor: (x: number, z: number) => { mapCursor = clampCursor({ x, z }); followCursor(mapView, mapLayoutNow().map.w, mapLayoutNow().map.h, mapCursor) },
@@ -4575,9 +4742,9 @@ function readControls(): Frame {
   for (const [name, src] of Object.entries(PHYSICAL.pressed) as [Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }][])
     if ((src.pad !== undefined && gamepadWasPressed(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyWasPressed(k))) pressed.add(name)
   if ((pause.paused || questsOpen) && keyWasPressed('Tab')) { pressed.delete('tabNext'); pressed.add(keyIsDown('ShiftLeft') || keyIsDown('ShiftRight') ? 'tabPrev' : 'tabNext') } // Q362: Tab = next tab, Shift+Tab = previous (L1 / R1 / Q / E are in PHYSICAL)
-  if (fight?.aim && !titleUp && !pause.paused && pad && gp) { const st = gamepadStick(0), d = Math.abs(st.x) > Math.abs(st.y) ? (st.x > 0.6 ? 'r' : st.x < -0.6 ? 'l' : '') : (st.y > 0.6 ? 'u' : st.y < -0.6 ? 'd' : ''); if (d !== '' && d !== aimStickDir) pressed.add(d === 'u' ? 'aimUp' : d === 'd' ? 'aimDown' : d === 'l' ? 'aimLeft' : 'aimRight'); aimStickDir = d } else aimStickDir = '' // Q388 / Q497: the left stick moves over the panel's labels, one step per push
+  if ((fight?.aim || photo) && !titleUp && !pause.paused && pad && gp) { const st = gamepadStick(0), d = Math.abs(st.x) > Math.abs(st.y) ? (st.x > 0.6 ? 'r' : st.x < -0.6 ? 'l' : '') : (st.y > 0.6 ? 'u' : st.y < -0.6 ? 'd' : ''); if (d !== '' && d !== aimStickDir) pressed.add(d === 'u' ? 'aimUp' : d === 'd' ? 'aimDown' : d === 'l' ? 'aimLeft' : 'aimRight'); aimStickDir = d } else aimStickDir = '' // Q388 / Q497: the left stick moves over the panel's labels, one step per push
   if (titleUp && pad && gp) { const y = gamepadStick(0).y, d: -1 | 0 | 1 = y > 0.6 ? -1 : y < -0.6 ? 1 : 0; if (d !== 0 && d !== titleStick) pressed.add(d < 0 ? 'menuUp' : 'menuDown'); titleStick = d } // Q373: the left stick moves the main menu's selection like the D-pad (one step per push; y is up-positive)
-  if (titleUp || (anyMenu() || questsOpen || (pause.paused && !pause.map)) && !fight?.aim) { // Q627 (Pavel 2026-11-23: "holding D-pad / arrow keys up / down REPEATS the step in EVERY menu"): the held direction re-presses after 0.35 s, then every 0.07 s (the first press is the normal one)
+  if (titleUp || (anyMenu() || questsOpen || (pause.paused && !pause.map)) && !fight?.aim && !photo) { // Q627 (Pavel 2026-11-23: "holding D-pad / arrow keys up / down REPEATS the step in EVERY menu"): the held direction re-presses after 0.35 s, then every 0.07 s (the first press is the normal one)
     const heldDir = (c: Ctl): boolean => { const src = PHYSICAL.pressed[c]; return !!src && ((src.pad !== undefined && gamepadIsDown(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyIsDown(k))) }
     const up = heldDir('menuUp'), down = heldDir('menuDown')
     if (menuRepeat(menuRep, up === down ? 0 : up ? -1 : 1, 1 / 60, pressed.has(up ? 'menuUp' : 'menuDown')) && !pressed.has('menuUp') && !pressed.has('menuDown')) pressed.add(up ? 'menuUp' : 'menuDown')
@@ -4590,9 +4757,9 @@ function readControls(): Frame {
   touch.interactOn = ((interactNow?.state === 'ok' || lineNow || catchNow()) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
-  touch.aimOn = !!aimNow && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
+  touch.aimOn = (!!aimNow || photoReadyNow) && !photo && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
-  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
+  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene || photo) ? 'battle' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
   for (const c of touchOut.held) held.add(c) // the DOCK button held down (Q302)
@@ -4601,7 +4768,7 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : photo ? 'photo' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let claudeMode = 'play' // Q609: the last tick's control mode (for a "send to Claude" drop's state)
 /** Q614 (local runs): the pause menu's and the Logbook's tab when L1 was last pressed. L1 + Share sends a picture, but that L1 press already moved to the previous tab
@@ -4771,7 +4938,7 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
-  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
@@ -4789,7 +4956,13 @@ function gameUpdateBody(): void {
   let input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
   lapSkip() // (the toast, menu, settings and map handling above belongs to no phase)
   aimNow = canFight() ? (fight ? fight.pirate : aimTarget(pirates, sim)) : undefined // Q497: the pirate Square aims at (in sight within 120 m)
-  if (act.openAim && !fight?.aim && !fight?.show) { if (aimNow) openAim(aimNow); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
+  { // Q660 S1b: the camera aboard: the job is asked, and Square opens the photo panel when no pirate is in reach (a pirate always wins the button)
+    const idle = !photo && photoGate() && !UTOPIA
+    if (idle && (photoChk = (photoChk + 1) % 6) === 0) { ensurePhotoJob(); photoReadyNow = !aimNow && photoAvailable() } else if (!idle || aimNow) photoReadyNow = false
+    if (photoFlash >= 0 && !photoFlashHold && (photoFlash += 1 / 60) > PHOTO_FLASH) photoFlash = -1
+  }
+  if (act.openAim && !fight?.aim && !fight?.show && !photo) { if (aimNow) openAim(aimNow); else if (photoAvailable()) openPhoto(); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
+  if (photo) stepPhoto(act)
   if (fight?.aim) stepAim(act)
   else if (fight?.show) stepFightShow(act)
   else if (fight) stepFightLive(wdt)
@@ -4883,7 +5056,7 @@ function gameUpdateBody(): void {
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, lapse: trainLapse, steer: leaveSteerNow(padStick.x) }) // (Q584: the train menu is run as a hold list above)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
-    else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show && !photo && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -5440,17 +5613,17 @@ function gameRenderPostBody(): void {
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused && !cine && !fight?.aim && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
-  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap !== 'off') {
+  if (!pause.map && !touchPaused && !cine && !fight?.aim && !photo && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
+  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
       data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
-  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
+  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, photoLabel: !aimNow && photoReadyNow, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) { const tv = menuView(trainList, trainSpec(trainRowsNow())); drawTrainMenu({ info, rows: tv.rows, focus: tv.focus, ...(tv.marks ? { scroll: tv.marks } : {}), progress: holdShare(trainList, TUNING.holdList.hold), hideCard: msgs.list.length > 0, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) } }
@@ -5467,6 +5640,12 @@ function gameRenderPostBody(): void {
       drawAim({ f: F.f, ui: A.ui, ctx: { f: F.f, poses: fightPoses(F), grid: A.grid, fightOn: F.on, coins: purse.coins }, layout: A.layout, mode: A.mode, ending: A.ending, family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, doDown: A.doDown || A.ui.hold > 0 })
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
+  else if (photoReadyNow && !photo && !touchWidgets() && !pause.paused && !pause.map && !outScene && !questsUp && !docked && !cine) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, hintText: characterText('hintPhoto'), ...fightHudBox() }) // (Q660: Square with a camera aboard)
+  if (photo && !pause.paused && !pause.map) { // Q660 S1b: the photo panel (src/ui/photo.ts)
+    const P = photo, tv = menuView(photoList, photoSpec(P.rows))
+    drawPhoto({ layout: P.rects.L, labels: P.labels, texts: P.names, ...(P.focus ? { focus: P.focus } : {}), rows: tv.rows as PhotoRow[], rowFocus: tv.focus, progress: holdShare(photoList, TUNING.holdList.hold), family })
+  }
+  if (photoFlash >= 0 && !pause.paused && !pause.map) drawFlash(mainCanvasSize.x, mainCanvasSize.y, flashAlpha(photoFlash)) // (Q660: the shutter's white flash, over everything)
   if (!cine) touchUi()
   if (((interactNow || boardFull) && !shipKin()) || trainRiding(trainDock)) { if (!fight && !pause.paused && !pause.map && !questsOpen && !tour && !sight && !lookShown()) drawBoardHint(family) } // (Q597: riding, the hold-to-leave prompt)
   if (waypoint && !fight?.aim && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)

@@ -97,7 +97,7 @@ describe('the save', () => {
     for (const bad of [null, undefined, '', 'x', '{', '[]', '{"v":2,"coins":5}', 'null']) expect(decodePurse(bad as string | null), String(bad)).toEqual(emptyPurse())
     expect(decodePurse('{"v":1,"coins":-3}').coins).toBe(0)
     expect(decodePurse('{"v":1,"coins":2.5}').coins).toBe(0)
-    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[9,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}')
+    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[10,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}')
     expect(p.coins).toBe(7)
     expect(p.hires).toEqual([]) // (any hires an old purse key held are ignored: none was ever saved by a released build)
     expect(p.ledger).toEqual([{ kind: 'bounty', gross: 40, kept: 30, v: 1 }, { kind: 'robbed', gross: 5, kept: -5, v: -1 }])
@@ -114,7 +114,7 @@ describe('trade goods (Q662)', () => {
     const text = encodePurse(sold.purse)
     expect(JSON.parse(text).ledger).toEqual([[7, 30, -30, 2], [8, 38, 38, 3]])
     expect(decodePurse(text).ledger).toEqual(sold.purse.ledger)
-    expect(decodePurse('{"v":1,"coins":1,"ledger":[[9,1,1,1],[8,1,1,1]]}').ledger).toEqual([{ kind: 'trade', gross: 1, kept: 1, v: 1 }])
+    expect(decodePurse('{"v":1,"coins":1,"ledger":[[10,1,1,1],[8,1,1,1]]}').ledger).toEqual([{ kind: 'trade', gross: 1, kept: 1, v: 1 }])
   })
 })
 
@@ -171,5 +171,13 @@ describe('the wiring in main.ts', () => {
   it('every income goes through earnCoins (the hands\' cuts and the ledger), saved at once', () => {
     expect([...src.matchAll(/\bearn\(purse,/g)].length).toBe(1)
     for (const kind of ['bounty', 'loot', 'salvage', 'timber']) expect(src, kind).toMatch(new RegExp(`earnCoins\\('${kind}'`))
+  })
+})
+
+describe('the photo job income (Q660 S1b)', () => {
+  it("'photo' pays through earn with the cuts and Trader bonus, and the ledger line survives a save", () => {
+    const r = earn({ ...emptyPurse(), hires: [{ vi: 0, idx: 1, spot: 0, cut: 20, earned: 0 }] }, 'photo', 15, 0, 1, [])
+    expect(r.gross).toBe(15); expect(r.kept).toBe(12); expect(r.purse.ledger.at(-1)!.kind).toBe('photo')
+    expect(decodePurse(encodePurse(r.purse)).ledger.at(-1)).toMatchObject({ kind: 'photo', gross: 15, kept: 12 })
   })
 })

@@ -315,16 +315,23 @@ function rayHitsBelow(seed: number, o: Collider, sx: number, sy: number, sz: num
  * 15 m of the lamp). Pure.
  */
 export function lampHidden(seed: number, cx: number, cy: number, cz: number, l: Lighthouse, hash?: ColliderHash): boolean {
-  const K = TUNING.lighthouses, lamp = lampPos(l), dx = lamp.x - cx, dy = lamp.y - cy, dz = lamp.z - cz, len = Math.hypot(dx, dy, dz)
+  return sightHidden(seed, cx, cy, cz, lampPos(l), hash, l.source === 'mesa' ? l.ref : -1)
+}
+/**
+ * Is the point `to` hidden from (cx, cy, cz)? The line of sight `lampHidden` uses for every subject (Q660: the photo panel asks it for villages, trains, ships and herds too): marched every `losStep` m against the ground, against every mesa's body
+ * (except the island `ownMesa`, which `to` stands on) and, with a `hash`, against the colliders (`colliderBlocks`); nothing within 15 m of `to` counts. Pure.
+ */
+export function sightHidden(seed: number, cx: number, cy: number, cz: number, to: { x: number; y: number; z: number }, hash?: ColliderHash, ownMesa = -1): boolean {
+  const K = TUNING.lighthouses, dx = to.x - cx, dy = to.y - cy, dz = to.z - cz, len = Math.hypot(dx, dy, dz)
   if (len < 1) return false
   const n = Math.max(1, Math.ceil(len / K.losStep))
   const mesas = mesasOf(seed)
-  for (let i = 1; i < n; i++) { // (the last step is the lamp itself)
+  for (let i = 1; i < n; i++) { // (the last step is the target itself)
     const t = i / n, x = cx + dx * t, z = cz + dz * t, y = cy + dy * t
-    if (len - len * t < 15) break // the lamp's own tower and rim: never what hides it
+    if (len - len * t < 15) break // the target's own tower and rim: never what hides it
     let top = heightAt(seed, x, z) + 0.5
-    for (const m of mesas) if ((l.source !== 'mesa' || l.ref !== m.index) && Math.hypot(x - m.x, z - m.z) < m.radius * 0.5) top = Math.max(top, m.height + K.mesaBulk)
+    for (const m of mesas) if (ownMesa !== m.index && Math.hypot(x - m.x, z - m.z) < m.radius * 0.5) top = Math.max(top, m.height + K.mesaBulk)
     if (y < top) return true
   }
-  return !!hash && colliderBlocks(seed, hash, cx, cy, cz, lamp)
+  return !!hash && colliderBlocks(seed, hash, cx, cy, cz, to)
 }

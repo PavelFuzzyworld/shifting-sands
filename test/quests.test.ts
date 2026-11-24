@@ -208,3 +208,23 @@ describe('the scattered travellers (Q395; Q608: no fixed crew to find any more)'
     expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'rescueBring', 'close'])
   })
 })
+
+describe('a character\'s quest rows (Q660 S1b)', () => {
+  const photoRow = (key: string) => ({ id: `photo:photographer:${key}`, kind: 'photo' as const, label: 'Photograph A lighthouse for Marcy', enabled: true, target: { x: 50, z: 60 } })
+  it('the photo job is listed after the pick-ups and before the rescues, with its own key and the waypoint at the subject', () => {
+    const q = base({ extra: [photoRow('lh:2')], tasks: [1], timber: 1, rescue: [undefined, { lost: 2, home: 0, aboard: 1 }], scattered: { waiting: [{ key: 't1', name: 'Ada', vi: 0 }] } })
+    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'photo', 'rescueBring', 'close'])
+    const row = allQuests(q).find((r) => r.kind === 'photo')!
+    expect(questKey(row)).toBe('photo:photographer:lh:2|photo'); expect(row.target).toEqual({ x: 50, z: 60 })
+  })
+  it('a waypoint set from it is marked, and clears itself once that job is done (another job is another key)', () => {
+    const q = base({ extra: [photoRow('lh:2')] }), key = questKey(photoRow('lh:2'))
+    expect(questStepOpen(q, key)).toBe(true)
+    expect(questRows({ ...q, waypoint: { x: 50, z: 60, quest: key } }).rows.find((r) => r.kind === 'photo')!.note).toMatch(/waypoint set/)
+    expect(questStepOpen(base({ extra: [photoRow('v:1')] }), key)).toBe(false); expect(questStepOpen(base(), key)).toBe(false)
+  })
+  it('the cap counts it among the quests left out', () => {
+    const q = base({ extra: [photoRow('lh:2')], tasks: [1, 2], timber: 1 })
+    const r = questRows(q, 2); expect(r.rows.map((x) => x.kind)).toEqual(['timberBring', 'timberBring', 'close']); expect(r.more).toBe(1)
+  })
+})

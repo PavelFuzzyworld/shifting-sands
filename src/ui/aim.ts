@@ -31,7 +31,7 @@ const GOLD = new Color(0.78, 0.5, 0.05, 1), GOLD_BRIGHT = new Color(1, 0.8, 0.3,
 const T = THEMES.rpg
 const STAT_ICON: Record<Part | 'morale', IconId> = { morale: 'award', hull: 'shield', sails: 'flag', gun: 'blast', crew: 'crew' }
 const partName = (p: Part): string => battleText(p === 'hull' ? 'partHull' : p === 'sails' ? 'partSails' : p === 'gun' ? 'partGun' : 'partCrew')
-const rect = (r: Rect, c: Color): void => drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), c, 0, false, true)
+export const rect = (r: Rect, c: Color): void => drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), c, 0, false, true)
 const hover = (r: Rect, m: { x: number; y: number } | null): boolean => !!m && m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h
 const ink = (c: Color, a: number): Color => new Color(c.r, c.g, c.b, a)
 
@@ -133,17 +133,17 @@ const ODDS_COLOR: Record<OddsRating, Color> = { easy: GREEN, good: new Color(0.4
 const ODDS_ID: Record<OddsRating, 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly'> = { easy: 'oddsEasy', good: 'oddsGood', even: 'oddsEven', hard: 'oddsHard', deadly: 'oddsDeadly' }
 
 /** The footer on the parchment: the pad's buttons (when a pad is connected) or the keys, in dark ink. */
-function footer(p: AimDraw, list = false): void {
+export function footer(p: { layout: Pick<AimLayout, 'k' | 'touch' | 'footer'>; family: PadFamily | null }, list = false, items?: [PadSlot, string][], keys?: string): void {
   const L = p.layout, k = L.k, f = L.footer
   if (L.touch) return
   if (p.family) {
-    const items: [PadSlot, string][] = list ? [['dpad', 'choose'], ['south', 'hold: do']] : [['lstick', 'target'], ['rstick', 'camera'], ['dpad', 'action / choice'], ['south', 'hold: do']]
-    const lay = (z: number) => { const gs = 26 * k * z, ts = 15 * k * z, gap = 4 * k * z, sp = 12 * k * z, ws = items.map(([, t]) => gs + gap + measure(t, ts)); return { gs, ts, gap, sp, ws, total: ws.reduce((a, b) => a + b, 0) + sp * (items.length - 1) } }
+    const its: [PadSlot, string][] = items ?? (list ? [['dpad', 'choose'], ['south', 'hold: do']] : [['lstick', 'target'], ['rstick', 'camera'], ['dpad', 'action / choice'], ['south', 'hold: do']])
+    const lay = (z: number) => { const gs = 26 * k * z, ts = 15 * k * z, gap = 4 * k * z, sp = 12 * k * z, ws = its.map(([, t]) => gs + gap + measure(t, ts)); return { gs, ts, gap, sp, ws, total: ws.reduce((a, b) => a + b, 0) + sp * (its.length - 1) } }
     let q = lay(1); if (q.total > f.maxW) q = lay(Math.max(0.4, f.maxW / q.total * 0.98))
     let x = f.cx - q.total / 2
-    items.forEach(([slot, t], i) => { drawGlyph(padGlyphId(p.family!, slot), x + q.gs / 2, f.cy, q.gs, 1); drawUiText(t, x + q.gs + q.gap, f.cy, q.ts, PARCH_INK, 'left', 0); x += q.ws[i]! + q.sp })
+    its.forEach(([slot, t], i) => { drawGlyph(padGlyphId(p.family!, slot), x + q.gs / 2, f.cy, q.gs, 1); drawUiText(t, x + q.gs + q.gap, f.cy, q.ts, PARCH_INK, 'left', 0); x += q.ws[i]! + q.sp })
   } else {
-    const size = 14 * k, lines = wrapText((list ? battleListFooter() : battleFooter()).replace(/ {3,}/g, '  |  '), f.maxW, (t) => measure(t, size))
+    const size = 14 * k, lines = wrapText((keys ?? (list ? battleListFooter() : battleFooter())).replace(/ {3,}/g, '  |  '), f.maxW, (t) => measure(t, size))
     drawTextLines(lines, f.cx, f.cy - ((lines.length - 1) * 17 * k) / 2, size, 17 * k, PARCH_INK, 'center', 0)
   }
 }
@@ -187,7 +187,7 @@ function oddsLine(p: AimDraw): void {
 }
 
 /** A description (the chosen row's, src/sim/aimDescribe.ts, or a hold row's): wrapped dark ink in `r`: under the rows on the parchment (desktop), or on a small parchment card at the top of the view (touch); shrinks to fit its box. */
-function text(p: AimDraw, words: string | undefined, r: Rect): void {
+export function text(p: { layout: Pick<AimLayout, 'k' | 'touch'> }, words: string | undefined, r: Rect): void {
   const L = p.layout, k = L.k
   if (!words || r.w <= 0) return
   const pad = L.touch ? 6 * k : 0, room = r.w - 2 * pad
@@ -235,6 +235,8 @@ export interface HudDraw {
   family: PadFamily | null
   /** Square (F) works now: show the small Aim hint (desktop; touch has the AIM button). */
   aimHint: boolean
+  /** Q660: the hint chip's words when it is not the Aim hint ('Photograph': Square with a camera aboard). */
+  hintText?: string
   /** The block's bottom edge and the free span (left / right edges) it may stand in. */
   bottom: number; left: number; right: number
 }
@@ -292,7 +294,7 @@ export function drawFightHud(p: HudDraw): void {
     top = r.y
   }
   if (p.aimHint && !p.touch) { // the small hint: the button's glyph and the words
-    const text = battleText('aimHint'), ts = 14 * k, w = 40 * k + measure(text, ts) + 14 * k, h = 32 * k, r: Rect = { x: (p.left + p.right) / 2 - w / 2, y: top - h - 4 * k, w, h }
+    const text = p.hintText ?? battleText('aimHint'), ts = 14 * k, w = 40 * k + measure(text, ts) + 14 * k, h = 32 * k, r: Rect = { x: (p.left + p.right) / 2 - w / 2, y: top - h - 4 * k, w, h }
     drawParchment(r, k, true)
     if (p.family) drawGlyph(padGlyphId(p.family, 'west'), r.x + 22 * k, r.y + h / 2, 24 * k, 1); else drawGlyph('key_f', r.x + 22 * k, r.y + h / 2, 24 * k, 1)
     drawUiText(text, r.x + 38 * k, r.y + h / 2, ts, PARCH_INK, 'left', 0)
