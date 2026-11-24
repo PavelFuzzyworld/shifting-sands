@@ -10,6 +10,7 @@ import { roomFor } from './hold.ts'
 import { dockFrame, lanePoint } from './autodock.ts'
 import { layered, type ColliderHash } from './collision.ts'
 import { newPropStream, updatePropStream, type PropStream } from './props.ts'
+import { pirateSkills, type PirateKind } from './skills.ts'
 import { fell, regrow, type Felled } from './trees.ts'
 import { forward, gradientAt, newShip, right, speedOf, stepShip, type ShipInput, type ShipState } from './shipPhysics.ts'
 import type { Wind } from './wind.ts'
@@ -349,7 +350,7 @@ export const SCENES: readonly Scene[] = [
 export function sceneFight(scene: Scene, vessel: Vessel | undefined = scene.vessel, band = 0): Fight | undefined {
   const b = scene.battle
   if (!b || (vessel !== undefined && vessel !== 'shipSmall' && vessel !== 'ship' && vessel !== 'shipLarge')) return undefined
-  const f = newDuel(b.seed, b.kind, vessel ?? 'ship', undefined, 1, band), me = f.ships[0]!.stats, en = f.ships[1]!.stats // (Q608: the player's fight crew is the captain alone, as in play: the other working spots are unassigned)
+  const f = newDuel(b.seed, b.kind, vessel ?? 'ship', undefined, 1, band, undefined, pirateSkills(b.seed, band, b.kind as PirateKind)), me = f.ships[0]!.stats, en = f.ships[1]!.stats // (Q608: the player's fight crew is the captain alone, as in play: the other working spots are unassigned)
   if (b.start === 'near-win') en.hull = 3
   else if (b.start === 'sail-down') en.sailHp[0] = 0
   else if (b.start === 'near-loss') me.hull = 3

@@ -260,6 +260,18 @@ describe('the pirates in a real-time fight (Q497)', () => {
     for (let i = 0; i < 600; i++) stepPirates(st, ctxOf({ hunt: true, player: pl, fight: { pirate: p.id, target: pl, speedMul: 1 } }), FRAME)
     expect(Math.hypot(p.x - x, p.z - z)).toBeGreaterThan(5); expect(p.heading).not.toBe(h0); expect(p.state).toBe('engage')
   })
+  it('Q657 S4: the fight\'s turnMul (the pirate\'s Pilot) raises an engaged pirate\'s yaw rate; a pirate that is not the engaged one ignores it', () => {
+    const peak = (turnMul: number, engage: boolean): number => {
+      const { p, st } = engaged(), pl = { x: p.x, z: p.z - 60, vx: 0, vz: 0 }; p.speed = 8; p.heading = 0 // (the player abeam-behind: it has to turn hard)
+      if (!engage) { p.state = 'stalk' }
+      let m = 0
+      for (let i = 0; i < 180; i++) { stepPirates(st, ctxOf({ hunt: true, player: pl, fight: { pirate: engage ? p.id : p.id + 99, target: pl, speedMul: 1, turnMul } }), FRAME); m = Math.max(m, Math.abs(p.yawRate)) }
+      return m
+    }
+    expect(peak(2, true)).toBeGreaterThan(peak(1, true) * 1.3)
+    expect(peak(1, true)).toBeLessThanOrEqual(HULLS.pirateMedium.maxYawRate + 1e-6)
+    expect(peak(3, false)).toBeCloseTo(peak(1, false), 9)
+  })
   it('the speed cap follows the sails lost (speedMul): a pirate with 0.6 of its speed never exceeds it', () => {
     const { p, st } = engaged(), pl = player(p, 120)
     for (let i = 0; i < 1800; i++) stepPirates(st, ctxOf({ hunt: true, player: pl, fight: { pirate: p.id, target: pl, speedMul: 0.6 } }), FRAME)

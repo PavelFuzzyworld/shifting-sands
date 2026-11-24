@@ -6,6 +6,7 @@
 // (the hire formula, `cutOf` haggled by the crew's best Trader; the player takes no cut). The effects: the Pilot's is TUNING.battle.skill.pilot (src/sim/fight.ts skillMuls: speed, acceleration, turning), the rest TUNING.skills.effect; hiring at the Inn is S3.
 import { TUNING } from './tuning.ts'
 import { stream } from './rng.ts'
+import type { HullKind } from './hulls.ts'
 
 /** The skills, in the order they are saved and shown (append-only: a save holds them by position). */
 export type SkillId = 'pilot' | 'fighter' | 'trader' | 'engineer'
@@ -74,6 +75,25 @@ export function personSkills(seed: number, key: string): SkillSet {
   for (const k of SKILL_IDS) out[k] = Math.max(min, Math.min(max, out[k]))
   return out
 }
+
+/** The pirate hulls. */
+export type PirateKind = Extract<HullKind, 'pirateSmall' | 'pirateMedium' | 'pirateLarge'>
+/** Q657 S4 (Pavel, Q497 answers 2026-11-20: pirates have skilled crews too, shown on the targeting screen): a pirate band's crew skills, the same in every game of this world `seed`. `kind` is the pirate hull: it draws TUNING.skills.pirate.extra[size] + 0..spread points over all-ones into Pilot / Fighter / Engineer (a pirate has no Trader: it stays 1), each point to the favourite skill with chance person.favourite, else to a random skill below the top; so a bigger ship's crew is better on average. */
+export function pirateSkills(seed: number, band: number, kind: PirateKind): { pilot: number; fighter: number; engineer: number } {
+  const r = stream(seed, `skills:pirate:${band}`), { max, person, pirate } = TUNING.skills
+  const size = kind === 'pirateSmall' ? 'small' : kind === 'pirateLarge' ? 'large' : 'medium'
+  const out = { pilot: 1, fighter: 1, engineer: 1 }, ks = ['pilot', 'fighter', 'engineer'] as const
+  const extra = pirate.extra[size] + Math.floor(r() * (pirate.spread + 1)), fav = ks[Math.floor(r() * ks.length)]!
+  for (let n = 0; n < extra; n++) {
+    const open = ks.filter((k) => out[k] < max)
+    if (!open.length) break
+    if (r() < person.favourite && out[fav] < max) out[fav]++
+    else out[open[Math.floor(r() * open.length)]!]++
+  }
+  return out
+}
+/** The traits of a pirate crew (what the targeting screen names): `traitsOf` with a middling Trader, so a pirate is never a Greenhorn nor Soft-touch for a skill it has no use for. */
+export const pirateTraits = (s: { pilot: number; fighter: number; engineer: number }): Trait[] => traitsOf({ ...s, trader: TUNING.skills.traits.allRound })
 
 /** The traits (names for a profile of skills), in the order they are saved (append-only). */
 export type TraitId = 'speedDemon' | 'sharpshooter' | 'haggler' | 'tinkerer' | 'landlubber' | 'fainthearted' | 'softTouch' | 'butterfingers' | 'allRounder' | 'greenhorn'

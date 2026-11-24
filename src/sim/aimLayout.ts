@@ -16,7 +16,7 @@ export interface AimLayout {
   parch: Rect
   /** The title / distance line (touch: the left part of the title row). */
   title: Rect
-  /** The status blocks: one cell per ship (two columns), each `statLines` lines of `statLine` px (a name line, hull, sails, guns, crew, morale). */
+  /** The status blocks: one cell per ship (two columns), each `statLines` lines of `statLine` px (a name line, hull, sails, guns, crew, morale, the crew's skills: Q657 S4). */
   status: Rect[]
   statLine: number
   statLines: number
@@ -48,11 +48,11 @@ export function aimLayout(W: number, H: number, k: number, touch: boolean, left 
   const M = (touch ? 6 : 12) * k, P = (touch ? 6 : 22) * k, g = (touch ? 4 : 4) * k
   const px = Math.max(M, left), pw = touch ? Math.min(0.4 * W, 380 * k) : Math.min(0.4 * W, 470 * k)
   const ix = px + P, iw = pw - 2 * P
-  const statLine = (touch ? 12 : 21) * k, statLines = 6, rows = Math.max(1, Math.ceil(ships / 2)), cols = Math.min(2, Math.max(1, ships))
+  const statLine = (touch ? 12 : 21) * k, statLines = 7, rows = Math.max(1, Math.ceil(ships / 2)), cols = Math.min(2, Math.max(1, ships))
   const rowH = (touch ? 44 : 48) * k
   // the panel is as tall as its content (the village menu's sizes on a desktop: a 30 px title, 21 px status lines, 48 px rows); the touch one hangs from the top margin
   const top = M, titleH = touch ? 30 * k : 44 * k
-  const sy = top + titleH + g, sh = (statLines * statLine + (touch ? 4 : 8) * k) * (rows > 1 ? 0.8 : 1) * rows, cw = (iw - g * (cols - 1)) / cols, ch = sh / rows
+  const sy = top + titleH + g, sh = (statLines * statLine + (touch ? 4 : 8) * k) * rows, cw = (iw - g * (cols - 1)) / cols, ch = sh / rows
   const stripY = sy + sh + g * (touch ? 1.5 : 3)
   const strip: { id: StripId; rect: Rect }[] = []
   // ONE column on a desktop and on touch (Q637: Defence | Interact as a pair left a ~37 px slot for the choice at 667x375; four full-width lines are as tall as the old Cannons / pair / pair / Back grid)

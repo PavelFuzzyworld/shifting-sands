@@ -14,6 +14,8 @@ import { choiceOf, entryState, rowEnabled, holdShare, isValueRow, outcomeRows, q
 import { describeEntry } from '../sim/aimDescribe.ts'
 import { aimChance, cannonShare, cannonTotal, coolOf, outcomeText, partCondition, reasonText, shipOf, sailMulOf, type Fight, type FightShip, type ShipId } from '../sim/fight.ts'
 import { positionId, geoOf } from '../sim/fightGeometry.ts'
+import { fightCrewLine } from '../content/skills.ts'
+import { pirateTraits } from '../sim/skills.ts'
 import { oddsNow, type OddsRating } from '../sim/fightOdds.ts'
 import type { Rect } from '../sim/uiKit.ts'
 import { wrapText } from '../sim/uiKit.ts'
@@ -73,6 +75,11 @@ function status(r: Rect, ship: FightShip, p: AimDraw): void {
     rect({ x: bx, y: cy - bh / 2, w: bw, h: bh }, TRACK); rect({ x: bx, y: cy - bh / 2, w: bw * f, h: bh }, col)
     drawUiText(`${v}/${max}`, r.x + r.w, cy, ts, f <= 0 ? GREY : PARCH_INK, 'right', 0)
   })
+  // Q657 S4 (Pavel, Q497 answers): the crew's skills, and the pirates' traits (good / bad), under the bars
+  const ts7 = youTeam ? [] : pirateTraits(ship.skills), shown = [ts7.find((t) => t.good), ts7.find((t) => !t.good)].filter((t) => !!t).map((t) => t!.id) // (at most ONE good trait and the bad one: the line must fit a phone's half block)
+  let crew = fightCrewLine(ship.skills, shown)
+  if (shown.length > 1 && measure(crew, ts) > r.w - 4 * k) crew = fightCrewLine(ship.skills, [ts7[0]!.id]) // (still too long: the first trait only)
+  fit(crew, x0, r.y + line * 6.5, ts, r.w - 4 * k, PARCH_INK)
 }
 
 /** Progress 0..1 of what an entry is waiting for (a reload or a cooldown), or undefined when it is ready. */

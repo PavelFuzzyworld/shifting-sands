@@ -127,8 +127,8 @@ export function newFight(seed: number, ships: FightShip[], hostile?: readonly (r
   return f
 }
 /** The usual duel: the player's vessel ('you:0') against one pirate of `kind` (band 0). */
-export const newDuel = (seed: number, kind: HullKind, vessel: Vessel = 'ship', playerHull?: number, playerCrew?: number, band = 0, skills?: Skills): Fight =>
-  newFight(seed, [playerShip(vessel, { hull: playerHull, crew: playerCrew, skills }), pirateShip(kind, band)])
+export const newDuel = (seed: number, kind: HullKind, vessel: Vessel = 'ship', playerHull?: number, playerCrew?: number, band = 0, skills?: Skills, foeSkills?: Skills): Fight =>
+  newFight(seed, [playerShip(vessel, { hull: playerHull, crew: playerCrew, skills }), pirateShip(kind, band, foeSkills)])
 
 export const shipOf = (f: Fight, id: ShipId): FightShip | undefined => f.ships.find((s) => s.id === id)
 export const isHostile = (f: Fight, a: ShipId, b: ShipId): boolean => f.hostile.includes(pairKey(a, b))
@@ -157,8 +157,10 @@ export const cannonShare = (ship: FightShip): number => ship.reload <= 0 ? 1 : M
 export const coolOf = (ship: FightShip, kind: keyof Cooldowns): number => B().cool[kind] * ship.coolRate * skillMuls(ship.skills).cool
 /** The share of its top speed a ship keeps for its SAILS lost alone (src/sim/battle.ts speedMul): the panel's 'Speed -n %' and the player's throttle (whose Pilot part is already in `sim.speedMul`) use it. */
 export const sailMulOf = (ship: FightShip): number => speedMul(ship.stats.sailHp.filter((h) => h <= 0).length, ship.stats.sailHp.length)
-/** The share of its top speed a ship keeps: sails lost x the Pilot skill. */
-export const speedMulOf = (ship: FightShip): number => sailMulOf(ship) * skillMuls(ship.skills).speed
+/** The share of its top speed a ship keeps: sails lost x, for the PLAYER's ship only, the Pilot skill (a pirate's Pilot does not speed it up: see below). */
+export const speedMulOf = (ship: FightShip): number => sailMulOf(ship) * (ship.who === 'player' ? skillMuls(ship.skills).speed : 1) // (Q657 S4: a PIRATE's Pilot does not raise its top speed: the sailing-away rules (T2 / T3 outrun every pirate, a Pilot-5 T4 outruns even a whole one) hold at any pirate skill; it sharpens its turning, `turnMulOf`)
+/** Q657 S4: how much sharper a ship turns (x the hull's turn rate): the Pilot's multiplier. The player's goes through `sim.turnMul` (main.ts); this is the pirates' (pirates.ts). */
+export const turnMulOf = (ship: FightShip): number => skillMuls(ship.skills).speed
 /** The ship's top speed now (m/s). */
 export const topSpeedOf = (ship: FightShip): number => ship.baseSpeed * speedMulOf(ship)
 

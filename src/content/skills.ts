@@ -59,3 +59,6 @@ export const skillsText = (id: SkillsTextId, v: { n?: number; v?: number; max?: 
   SKILLS_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{v}', String(v.v ?? 0)).replace('{max}', String(v.max ?? 0)).replace('{c}', String(v.c ?? 0)).replace('{name}', v.name ?? '').replace('{trait}', v.trait ?? '').replace('{cut}', String(v.cut ?? 0)).replace('{skills}', v.skills ?? '').replace('{traits}', v.traits ?? '').replace('{village}', v.village ?? '')
 /** A person's skills on one line: 'P3 F1 T2 E1' (the letters of SKILL_SHORT, in the order the skills are saved). */
 export const compactSkills = (s: Record<SkillId, number>): string => (Object.keys(SKILL_SHORT) as SkillId[]).map((k) => `${SKILL_SHORT[k]}${s[k]}`).join(' ')
+/** Q657 S4: a fighting crew on one line for the targeting screen: 'P3 F1 E2' (a ship's crew has no Trader there) and, when `traits` are given, ' - Sharpshooter, Landlubber' (the pirates', from `pirateTraits`). */
+export const fightCrewLine = (s: { pilot: number; fighter: number; engineer: number }, traits: readonly TraitId[] = []): string =>
+  `${(['pilot', 'fighter', 'engineer'] as const).map((k) => `${SKILL_SHORT[k]}${s[k]}`).join(' ')}${traits.length ? ` - ${traits.map((t) => TRAIT_NAMES[t]).join(', ')}` : ''}`

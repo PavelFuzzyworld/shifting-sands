@@ -187,7 +187,7 @@ import { damageLook, lookOf, type ShipLook } from './sim/damageLook.ts'
 import { attachDamageMarks, makeDamageTextures, type DamageMarks, type DamageTextures } from './render/damageMarks.ts'
 import { aimLayout, listRowAt, listRows, pickAim, rowAt, type AimLayout } from './sim/aimLayout.ts'
 import { buildGrid, shipBoxOf, type GridSlot } from './sim/aimGrid.ts'
-import { act as doFightAction, landNow, strikeNow, newFight, outcomeId, pirateShip, playerShip, saveDue, sailMulOf, shipOf, skillMuls, speedMulOf, stepFight, type Fight, type FightAction, type FightEvent, type Poses, type Skills } from './sim/fight.ts'
+import { act as doFightAction, landNow, strikeNow, newFight, outcomeId, pirateShip, playerShip, saveDue, sailMulOf, shipOf, skillMuls, speedMulOf, stepFight, turnMulOf, type Fight, type FightAction, type FightEvent, type Poses, type Skills } from './sim/fight.ts'
 import { PLAYER_TEAM, endingOfFight, lossReplays, settleAll, type SavedFight } from './sim/fightSave.ts'
 import { aimTakesInput, beginResolve, hullKept, mayDo, otherPiratesMayHunt } from './sim/fightFlow.ts'
 import { aimTarget, fightTrigger } from './sim/fightSteer.ts'
@@ -215,7 +215,7 @@ import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLengt
 import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
 import { clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
-import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pointsLeft, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
+import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
@@ -2069,7 +2069,7 @@ const piratePoseNow = (p: Pirate): ShipPose => placementAt(SEED, p, p.hull)
 /** A fight with pirate `p` (the dice from the world seed, the band and its fight count: a reload cannot re-roll) and the picture of it: nothing is on yet (`on` false) until a shot or hail is made or the pirate closes to the trigger. */
 function makeFight(p: Pirate, seed: number, f?: Fight): void {
   if (!battleView || !vesselCls().guns) return
-  const fi = f ?? newFight(seed, [playerShip(playerVessel, { hull: playerHull, crew: aboardCrew().length, skills: fightSkills() }), pirateShip(p.hull, p.id)])
+  const fi = f ?? newFight(seed, [playerShip(playerVessel, { hull: playerHull, crew: aboardCrew().length, skills: fightSkills() }), pirateShip(p.hull, p.id, pirateSkills(SEED, p.id, p.hull))])
   fi.dust = localDust() // (a reloaded fight starts at 0: the first shot and the labels' odds must see the dust)
   fight = { f: fi, pirate: p, on: false, resolving: false }
   battleView.begin(p.hull, ship, shipPoseNow(), piratePoseNow(p), fi.seed, { vessel: playerVessel, enemyId: pirateShipId(p) })
@@ -2488,7 +2488,7 @@ const pirateFightCtx = (): PirateCtx['fight'] => {
   const F = fight
   if (!F || !F.on || F.f.over) return undefined
   const me = shipOf(F.f, pirateShipId(F.pirate))
-  return me ? { pirate: F.pirate.id, target: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, speedMul: speedMulOf(me) } : undefined
+  return me ? { pirate: F.pirate.id, target: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, speedMul: speedMulOf(me), turnMul: turnMulOf(me) } : undefined
 }
 /** Pavel 2026-11-20: the right stick turns the targeting panel's camera round its framing (yaw, and pitch within `orbitPitch`); reset each time the panel opens. */
 let aimOrbit = { yaw: 0, pitch: 0 }

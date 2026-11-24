@@ -85,7 +85,7 @@ export interface PirateCtx {
   /** The train cars as moving discs (given way to; they never yield). */
   trains?: readonly { x: number; z: number; vx: number; vz: number; r: number }[]
   /** Q497: the pirate in a real-time fight (state 'engage') steers to bring a broadside to bear on `target` (a better position, never a condition for firing) (src/sim/fightSteer.ts fightAim); `speedMul` = what lost sails and skills leave of its top speed. Without it an engaged pirate stands still. */
-  fight?: { pirate: number; target: { x: number; z: number; vx: number; vz: number }; speedMul: number }
+  fight?: { pirate: number; target: { x: number; z: number; vx: number; vz: number }; speedMul: number; /** Q657 S4: the pirate's Pilot sharpens its turning (x maxYawRate). */ turnMul?: number }
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
@@ -309,14 +309,15 @@ function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number, regionHunte
     ;[ax, az] = pointAt(leg, clamp(p.along + p.dir * K.look, end * 0.5, leg.length - end * 0.5))
   }
   const want = turnTo(p.heading, headingToward(ax - p.x, az - p.z))
-  let omega = clamp(want / Math.max(dt, 1e-3), -h.maxYawRate, h.maxYawRate), speed = cap
+  const maxYaw = h.maxYawRate * (p.state === 'engage' && ctx.fight?.pirate === p.id ? ctx.fight.turnMul ?? 1 : 1)
+  let omega = clamp(want / Math.max(dt, 1e-3), -maxYaw, maxYaw), speed = cap
   if (full) {
     const sweep = Math.max(3, Math.min(cap, p.speed + K.accel * 0.5)), reach = sweep * K.looks[K.looks.length - 1]! + 10
     p.near = staticsNear(p, ctx, reach + 8)
     const solids = [...p.near, ...solidsFor(p, st, ctx, reach)]
     const isOpen = p.leg ? isOpenPlain : isOpenBoat // (Q518: a line ship may follow a vessel deep into the cut-off region: only the other NPC boats keep out)
     const open = isOpen(ctx.seed, p.x, p.z, r?.from ?? -1, r?.to ?? -1, SLACK)
-    const arc = chooseArc({ x: p.x, z: p.z, heading: p.heading, speed: sweep, maxYaw: h.maxYawRate, aimX: ax, aimZ: az, circles: h.circles, solids, margin: K.margin, looks: K.looks, prefer: clamp(want * 2.5, -h.maxYawRate, h.maxYawRate), blocked: (x, z) => open && !isOpen(ctx.seed, x, z, r?.from ?? -1, r?.to ?? -1, SLACK) })
+    const arc = chooseArc({ x: p.x, z: p.z, heading: p.heading, speed: sweep, maxYaw, aimX: ax, aimZ: az, circles: h.circles, solids, margin: K.margin, looks: K.looks, prefer: clamp(want * 2.5, -maxYaw, maxYaw), blocked: (x, z) => open && !isOpen(ctx.seed, x, z, r?.from ?? -1, r?.to ?? -1, SLACK) })
     omega = arc.omega
     if (arc.hitT !== Infinity) speed = cap * clamp((arc.hitT - 0.4) / 2, 0.1, 1)
   }
