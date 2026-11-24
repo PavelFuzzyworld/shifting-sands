@@ -157,11 +157,11 @@ describe('the step-off message (Q550)', () => {
 
 describe('the back-home message (Q549)', () => {
   it('is a MESSAGE (no speaker window) naming who is back, the village and the coins; one more line when the village is whole', () => {
-    const one = homeMessageTalk(1, 'Saltwick', ['Ann Smith'], '40 COIN', false), n1 = one.nodes[one.start]!
+    const one = homeMessageTalk(1, 'Saltwick', ['Ann'], '40 COIN', false), n1 = one.nodes[one.start]!
     expect(talkProblems(one)).toEqual([]); expect(n1.message).toBe(true)
-    expect(n1.lines).toEqual(['Ann Smith is back home in Saltwick. +40 COIN'])
-    const many = homeMessageTalk(1, 'Saltwick', ['Ann Smith', 'Bo Lee', 'Cy Park'], '120 COIN', true), n3 = many.nodes[many.start]!
-    expect(n3.lines[0]).toBe('Ann Smith, Bo Lee and Cy Park are back home in Saltwick. +120 COIN')
+    expect(n1.lines).toEqual(['Ann is back home in Saltwick. +40 COIN'])
+    const many = homeMessageTalk(1, 'Saltwick', ['Ann', 'Bo', 'Cy'], '120 COIN', true), n3 = many.nodes[many.start]!
+    expect(n3.lines[0]).toBe('Ann, Bo and Cy are back home in Saltwick. +120 COIN')
     expect(n3.lines[1]).toMatch(/whole/)
   })
   it('the layout without a speaker centres the panel', async () => {

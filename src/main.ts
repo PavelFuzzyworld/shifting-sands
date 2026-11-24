@@ -1038,7 +1038,7 @@ function landingStand(v: Village): { x: number; y: number; z: number } | undefin
 /** Q608: who works the vessel: the captain (the fixed crew were removed; travellers put at the other working spots in the Crew tab (Q636) have no effect on play yet, Q403 phase 6). */
 const aboardCrew = (): readonly CrewMember[] => vesselCls().crew
 /** A traveller's name for the toasts and the quests (src/sim/speakers.ts personName). */
-function travellerName(id: number): string { const st = strandedList[id], n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return n ? `${n.first} ${n.last}` : 'A traveller' }
+function travellerName(id: number): string { const st = strandedList[id], n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return n ? n.name : 'A traveller' }
 /** Shows `msg` (a message box) before everything else of the visit: the welcome already up waits behind it. */
 function messageFirst(msg: Talk, first: boolean): void {
   if (first && talk) { pendingTalks.unshift(talk.talk); talk = newTalk(msg) }
@@ -2609,7 +2609,7 @@ function almanacBack(): void {
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
-  const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
+  const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
   return { vessel: playerVessel, mates, ...(crewPick !== undefined ? { crewPick } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */

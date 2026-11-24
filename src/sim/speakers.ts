@@ -1,8 +1,8 @@
 // Speakers (Q327): the person who speaks for a village in a menu. PURE: no engine, no DOM. v1 roles: the MAYOR (shown in the dock's village menu) and the SHOPKEEPER (selected now,
 // shown on the Trade screen once it exists); Q377 adds the MECHANIC (the docker; speaks in the dock-build scene). A speaker is one of the village's real people (src/sim/villagers.ts, the same character model the town agent wears), chosen from the BASE
-// roster only (a traveller who came home later, key `v<vi>:r<site>`, never changes who speaks), deterministic from the seed, never saved. Names come from src/content/people.ts (placeholders).
+// roster only (a traveller who came home later, key `v<vi>:r<site>`, never changes who speaks), deterministic from the seed, never saved. Names come from src/content/people.ts (placeholders); every name is a MONONYM, one word, no surname (Q663).
 // The portrait is an animated atlas baked from the person's model (tools/bake-portraits.mjs, src/sim/portraitAtlas.ts).
-import { FEMALE_FIRST, MALE_FIRST, ROLE_TITLE, SURNAMES } from '../content/people.ts'
+import { FEMALE_NAMES, MALE_NAMES, ROLE_TITLE } from '../content/people.ts'
 import { CIVILIANS, WORKER } from './crew.ts'
 import { hashString } from './rng.ts'
 import type { Villager } from './villagers.ts'
@@ -15,8 +15,8 @@ export interface Speaker {
   /** The town person (Villager.key) who speaks. */
   key: string
   model: string
-  first: string
-  last: string
+  /** One word (Q663: everybody goes by a single name). */
+  name: string
 }
 
 /** The character models that can have a portrait: every model a villager can wear. */
@@ -28,12 +28,12 @@ export const portraitSpriteId = (model: string): string => `portrait.${portraitN
 
 /** The player-facing title ('Mayor', 'Storekeeper'). */
 export const speakerTitle = (role: SpeakerRole): string => ROLE_TITLE[role]
-export const speakerName = (s: Pick<Speaker, 'first' | 'last'>): string => `${s.first} ${s.last}`
+export const speakerName = (s: Pick<Speaker, 'name'>): string => s.name
 
-/** First names follow the model: the female-looking characters take a female name. */
-export function personName(seed: number, key: string, model: string): { first: string; last: string } {
-  const firsts = model.includes('female') ? FEMALE_FIRST : MALE_FIRST
-  return { first: firsts[hashString(`${seed}:${key}:first`) % firsts.length]!, last: SURNAMES[hashString(`${seed}:${key}:last`) % SURNAMES.length]! }
+/** A person's one name (Q663: a mononym); it follows the model: the female-looking characters take a female name. Same hash as the first name had before, so nobody is renamed. */
+export function personName(seed: number, key: string, model: string): { name: string } {
+  const names = model.includes('female') ? FEMALE_NAMES : MALE_NAMES
+  return { name: names[hashString(`${seed}:${key}:first`) % names.length]! }
 }
 
 const cache = new WeakMap<readonly Villager[], Map<string, Speaker[]>>()

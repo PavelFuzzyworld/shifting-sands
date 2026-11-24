@@ -32,7 +32,7 @@ describe('tab model', () => {
 
 describe('information tabs', () => {
   it('Inventory (Q474, Q608, Q635): Seats s of N and Hold used of cap; timber xn (2 each, choosable), then Close; no Travellers, Coins or More goods row', () => {
-    const b = info({ travellers: [{ name: 'Ada Moss', village: 'Saltwick' }] })
+    const b = info({ travellers: [{ name: 'Ada', village: 'Saltwick' }] })
     const rows = bookInfoRows('inventory', b)
     expect(rows.map((r) => r.id)).toEqual(['timber', 'close']) // (Q635, Pavel: "remove 'coins' and 'travellers' entries, no reason to have these")
     expect(rows.map((r) => r.label)).toEqual(['Lumber x3', 'Close'])
@@ -58,8 +58,8 @@ describe('information tabs', () => {
     expect(crew2.find((r) => r.label === 'P4')!.note).toBe('from X'); expect(crew2.find((r) => r.label === 'P5')!.note).toBe('from X, in the hold')
   })
   it('Personnel (Q636): the captain, one Mate row per working spot, the rower of the dinghy, then each traveller not working with their home village', () => {
-    const ship = bookInfoRows('personnel', info({ travellers: [{ id: 4, name: 'Ada Moss', village: 'Saltwick' }] }), 9)
-    expect(ship.map((r) => r.label)).toEqual(['Captain', 'Mate', 'Mate', 'Ada Moss', 'Close'])
+    const ship = bookInfoRows('personnel', info({ travellers: [{ id: 4, name: 'Ada', village: 'Saltwick' }] }), 9)
+    expect(ship.map((r) => r.label)).toEqual(['Captain', 'Mate', 'Mate', 'Ada', 'Close'])
     expect(ship.map((r) => r.note)).toEqual(['you', 'empty', 'empty', 'from Saltwick', undefined])
     expect(ship.map((r) => r.enabled)).toEqual([false, true, true, false, true]) // (an empty spot is choosable while someone aboard is free)
     expect(bookInfoRows('personnel', info({ vessel: 'dinghy' })).map((r) => r.label)).toEqual(['Rower', 'Close'])
@@ -158,40 +158,40 @@ describe('the Ship tab\'s hull (Q376 slice 2)', () => {
 
 describe('Personnel: a rider (Q550)', () => {
   it('a traveller riding a trader is listed as on a trade ship to the village', () => {
-    const rows = bookInfoRows('personnel', info({ apart: [{ name: 'Emma Perez', riding: 'Saltwick' }] }), 9)
-    expect(rows.find((r) => r.label === 'Emma Perez')?.note).toBe('on a trade ship to Saltwick')
+    const rows = bookInfoRows('personnel', info({ apart: [{ name: 'Emma', riding: 'Saltwick' }] }), 9)
+    expect(rows.find((r) => r.label === 'Emma')?.note).toBe('on a trade ship to Saltwick')
   })
 })
 
 describe('Personnel after a lost fight (Q395)', () => {
   it('scattered travellers are listed after the others and are not counted aboard', () => {
-    const b = info({ travellers: [{ id: 1, name: 'Ada Moss', village: 'Saltwick' }], apart: [{ name: 'Bo Lee' }, { name: 'Cy Fox', village: 'Dune' }] })
+    const b = info({ travellers: [{ id: 1, name: 'Ada', village: 'Saltwick' }], apart: [{ name: 'Bo' }, { name: 'Cy', village: 'Dune' }] })
     const rows = bookInfoRows('personnel', b, 9)
-    expect(rows.map((r) => r.label)).toEqual(['Captain', 'Mate', 'Mate', 'Ada Moss', 'Bo Lee', 'Cy Fox', 'Close'])
+    expect(rows.map((r) => r.label)).toEqual(['Captain', 'Mate', 'Mate', 'Ada', 'Bo', 'Cy', 'Close'])
     expect(rows.map((r) => r.note)).toEqual(['you', 'empty', 'empty', 'from Saltwick', 'missing in the desert', 'waiting at Dune', undefined])
   })
 })
 
 describe('Q636: the Crew tab\'s working spots', () => {
-  const folk = [{ id: 7, name: 'Ada Moss', village: 'Saltwick' }, { id: 3, name: 'Bo Lee', village: 'Dune' }, { id: 9, name: 'Cy Fox', village: 'Ember' }]
+  const folk = [{ id: 7, name: 'Ada', village: 'Saltwick' }, { id: 3, name: 'Bo', village: 'Dune' }, { id: 9, name: 'Cy', village: 'Ember' }]
   it('Mate spots by tier: the vessel\'s work less the captain\'s (sailboat 1, small ship 1, sand ship 2, large ship 3, dinghy 0)', () => {
     expect((['sailboat', 'shipSmall', 'ship', 'shipLarge', 'dinghy'] as const).map(mateSpots)).toEqual([1, 1, 2, 3, 0])
   })
   it('a filled spot names its traveller (choosable: choosing frees it), who leaves the travellers\' list; the Ship tab counts the spots taken', () => {
     const b = info({ travellers: folk, mates: [3] }), rows = bookInfoRows('personnel', b)
-    expect(rows.map((r) => [r.id, r.label, r.note, r.enabled])).toEqual([['crew:0', 'Captain', 'you', false], ['spot:0', 'Mate', 'Bo Lee', true], ['spot:1', 'Mate', 'empty', true], ['traveller:0', 'Ada Moss', 'from Saltwick', false], ['traveller:2', 'Cy Fox', 'from Ember', false], ['close', 'Close', undefined, true]])
+    expect(rows.map((r) => [r.id, r.label, r.note, r.enabled])).toEqual([['crew:0', 'Captain', 'you', false], ['spot:0', 'Mate', 'Bo', true], ['spot:1', 'Mate', 'empty', true], ['traveller:0', 'Ada', 'from Saltwick', false], ['traveller:2', 'Cy', 'from Ember', false], ['close', 'Close', undefined, true]])
     expect(bookInfoRows('ship', b).find((r) => r.id === 'work')!.note).toBe('2 of 3')
     expect(workTaken('ship', [3, 9])).toBe(3); expect(workTaken('sailboat', [3, 9])).toBe(2) // (spots past the vessel's are not counted)
   })
   it('an empty spot is greyed when nobody aboard is free (no travellers, or all working)', () => {
     expect(bookInfoRows('personnel', info({ travellers: [] })).filter((r) => r.id.startsWith('spot:')).map((r) => r.enabled)).toEqual([false, false])
     const one = info({ vessel: 'sailboat', travellers: folk.slice(0, 1), mates: [7] })
-    expect(bookInfoRows('personnel', one).find((r) => r.id === 'spot:0')).toMatchObject({ note: 'Ada Moss', enabled: true })
+    expect(bookInfoRows('personnel', one).find((r) => r.id === 'spot:0')).toMatchObject({ note: 'Ada', enabled: true })
     expect(bookInfoRows('personnel', { ...info({ travellers: folk.slice(0, 1), mates: [7] }) }).find((r) => r.id === 'spot:1')!.enabled).toBe(false)
   })
   it('the picker lists the travellers aboard who are not working, then Back; its status asks who works there', () => {
     const b = info({ travellers: folk, mates: [3], crewPick: 1 })
-    expect(bookInfoRows('personnel', b).map((r) => [r.id, r.label, r.enabled])).toEqual([['pick:7', 'Ada Moss', true], ['pick:9', 'Cy Fox', true], ['back', 'Back', true]])
+    expect(bookInfoRows('personnel', b).map((r) => [r.id, r.label, r.enabled])).toEqual([['pick:7', 'Ada', true], ['pick:9', 'Cy', true], ['back', 'Back', true]])
     expect(bookInfoStatus('personnel', b)).toEqual(['Who works this spot?'])
     expect(freeTravellers(folk, [3], 'ship').map((t) => t.id)).toEqual([7, 9])
   })

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { FEMALE_FIRST, MALE_FIRST, SURNAMES } from '../src/content/people.ts'
+import { FEMALE_NAMES, MALE_NAMES } from '../src/content/people.ts'
 import { PORTRAIT, PORTRAIT_FRAMES, PORTRAIT_H, PORTRAIT_W, frameRect, clipSeconds } from '../src/sim/portraitAtlas.ts'
-import { PORTRAIT_MODELS, portraitName, speakerOf, speakersOf } from '../src/sim/speakers.ts'
+import { PORTRAIT_MODELS, portraitName, speakerName, speakerOf, speakersOf } from '../src/sim/speakers.ts'
 import { CIVILIANS, WORKER } from '../src/sim/crew.ts'
 import { villagersOf } from '../src/sim/villagers.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -38,13 +38,14 @@ describe('speakers (Q327)', () => {
       })
     }
   })
-  it('names come from the tables, first names follow the model', () => {
+  it('names come from the tables and follow the model; every name is one word (Q663: mononyms)', () => {
     everyVillage((seed, vi, people) => {
       for (const s of speakersOf(seed, vi, people)) {
-        expect(SURNAMES).toContain(s.last)
-        expect(s.model.includes('female') ? FEMALE_FIRST : MALE_FIRST).toContain(s.first)
+        expect(s.model.includes('female') ? FEMALE_NAMES : MALE_NAMES).toContain(s.name)
+        expect(speakerName(s)).toBe(s.name)
       }
     })
+    for (const n of [...FEMALE_NAMES, ...MALE_NAMES]) expect(n).toMatch(/^\S+$/)
   })
   it('the mayor wears a different model than the storekeeper when the village has a choice', () => {
     let different = 0, total = 0
