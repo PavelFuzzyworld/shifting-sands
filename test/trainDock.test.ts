@@ -4,8 +4,7 @@ import { getWorld } from '../src/sim/world.ts'
 import { hullAt } from '../src/sim/autodock.ts'
 import { carDiscs, alongsidePoint, carFrame, carOffsets, newTrains, stepTrains, waveOffRunners, type TrainsState } from '../src/sim/trains.ts'
 import { makeTrainCtx, solidsNear, type TrainCtx } from '../src/sim/trainWorld.ts'
-import { abortTrainDock, canCatch, lockAt, newTrainDock, planApproach, predictClear, relAt, relOf, relativeStart, releaseGapFor, sideGapFor, stepTrainDock, toWorld, catchBlackStep, catchCrowded as catchCrowdedFor, trainBusy, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainSavePose, undockPath, type Pose, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
-import { trainRows } from '../src/sim/trainMenu.ts'
+import { abortTrainDock, beginUndock, canCatch, lockAt, newTrainDock, planApproach, predictClear, relAt, relOf, relativeStart, releaseGapFor, sideGapFor, stepTrainDock, toWorld, catchBlackStep, catchCrowded as catchCrowdedFor, trainBusy, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainSavePose, undockPath, type Pose, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
 import { newShip, stepShip } from '../src/sim/shipPhysics.ts'
 import { addColliders, buildHash, type Collider } from '../src/sim/collision.ts'
 import { trainColliders } from '../src/sim/trains.ts'
@@ -14,7 +13,6 @@ import { sceneByName, sceneStart, sceneTrains } from '../src/sim/testScenes.ts'
 import { tier, ciTime } from './soak.ts'
 
 const DT = 1 / 60, K = TUNING.trainDock, C = TUNING.trains.cruise
-const ROWS = trainRows({ kind: 'passenger' })
 
 interface Rig { ctx: TrainCtx; st: TrainsState; ship: TrainPose; clearAt: (p: Pose) => boolean; /** A good pilot: while no lock is running the ship keeps its place in this car's frame (the test has no ship physics). */ pilot?: { ti: number; ci: number; rel: { u: number; w: number; psi: number } } }
 /** A world at `seed` with the trains run `warm` s (default 20 s; the quick tier warms them 6 s: the rig is built by every test). */
@@ -32,7 +30,7 @@ function beside(r: Rig, ti: number, ci: number, side: 1 | -1, lateral: number, a
   r.ship = { ...p, vx: f.dx * speed, vz: f.dz * speed }
   r.pilot = { ti, ci, rel: { u: ahead, w: side * lateral, psi: dpsi } }
 }
-const inp = (r: Rig, o: Partial<TrainDockInput> = {}): TrainDockInput => ({ offer: trainOffer(r.st, r.ship), holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: trainRows({ kind: 'passenger' }), trains: r.st, clearAt: r.clearAt, ship: r.ship, dt: DT, ...o })
+const inp = (r: Rig, o: Partial<TrainDockInput> = {}): TrainDockInput => ({ offer: trainOffer(r.st, r.ship), holdDown: false, busy: false, skip: false, trains: r.st, clearAt: r.clearAt, ship: r.ship, dt: DT, ...o })
 /** One game tick: the trains step (unless frozen), then the train flow, then the pose is applied to the ship. */
 function tick(r: Rig, s: TrainDockState, o: Partial<TrainDockInput> = {}): ReturnType<typeof stepTrainDock> {
   if (!trainFrozen(s)) { r.ctx.viewer = { x: r.ship.x, z: r.ship.z }; stepTrains(r.st, r.ctx, DT) }
@@ -128,13 +126,12 @@ describe('train lock-on: the cinematics against the real trains (seeds 1-10; SOA
       const r = rig(seed, 20 + seed * 3), s = newTrainDock()
       beside(r, ti, ci, side, 11, 4, 0.15, C - 1.5)
       if (!r.clearAt(r.ship)) continue
-      const rows = trainRows({ kind: r.st.trains[ti]!.kind })
-      for (let i = 0; i < 400 && s.phase !== 'approach'; i++) tick(r, s, { holdDown: true, rows })
+      for (let i = 0; i < 400 && s.phase !== 'approach'; i++) tick(r, s, { holdDown: true })
       if (s.phase !== 'approach') continue // (planFail: no room here)
       started++
       let minGap = Infinity, ended = false
       for (let i = 0; i < 12 * 60 && s.phase === 'approach'; i++) {
-        const out = tick(r, s, { rows })
+        const out = tick(r, s)
         if (out.events.some((e) => e.type === 'aborted')) { aborted++; ended = true; break }
         minGap = Math.min(minGap, gapTo(r, ti, ci))
       }
@@ -145,14 +142,12 @@ describe('train lock-on: the cinematics against the real trains (seeds 1-10; SOA
       expect(rel.u).toBeCloseTo(0, 3); expect(Math.abs(rel.w)).toBeCloseTo(sideGapFor(r.st, ti, ci), 3); expect(Math.sign(rel.w)).toBe(side); expect(rel.psi).toBeCloseTo(0, 3)
       // locked: the world is frozen (the game gives the trains dt 0), the pose is the same every tick
       const p0 = { ...r.ship }
-      for (let i = 0; i < 300; i++) { stepTrains(r.st, r.ctx, 0); const out = stepTrainDock(s, inp(r, { rows })); expect(out.pose).toBeDefined(); expect(out.pose!.x).toBe(p0.x); expect(out.pose!.z).toBe(p0.z); expect(out.pose!.heading).toBe(p0.heading); expect(out.pose!.vx).toBe(0) }
+      for (let i = 0; i < 300; i++) { stepTrains(r.st, r.ctx, 0); const out = stepTrainDock(s, inp(r)); expect(out.pose).toBeDefined(); expect(out.pose!.x).toBe(p0.x); expect(out.pose!.z).toBe(p0.z); expect(out.pose!.heading).toBe(p0.heading); expect(out.pose!.vx).toBe(0) }
       // Undock (the menu's row): the cinematic, the hand-back
-      const sel = rows.findIndex((x) => x.id === 'undock')
-      s.menu.sel = sel
-      tick(r, s, { rows, menu: { move: 0, select: true, back: false } })
+      beginUndock(s, r.st)
       expect(s.phase).toBe('undocking')
       let done: Extract<ReturnType<typeof stepTrainDock>['events'][number], { type: 'undocked' }> | undefined
-      for (let i = 0; i < 4 * 60 && !done; i++) { const out = tick(r, s, { rows }); done = out.events.find((e) => e.type === 'undocked') as typeof done }
+      for (let i = 0; i < 4 * 60 && !done; i++) { const out = tick(r, s); done = out.events.find((e) => e.type === 'undocked') as typeof done }
       expect(done, `seed ${seed} undocked`).toBeDefined()
       const f = carFrame(r.st.trains[ti]!, ci), rel2 = relOf(f, r.ship)
       if (Math.abs(rel2.w) < K.releaseGap - 0.1) { early++; expect(r.clearAt(toWorld(f, { u: 0, w: side * K.releaseGap, psi: 0 })), `seed ${seed}: an early hand-back needs something solid at the release pose`).toBe(false); continue } // (something solid lies out there: the ship is handed back where it is)
@@ -304,7 +299,7 @@ describe('train lock-on: skip, the menu, the save pose', () => {
     const out = tick(r, s, { skip: true })
     expect(out.events.map((e) => e.type)).toEqual(['skipped', 'locked']); expect(s.phase).toBe('locked'); expect(trainFrozen(s)).toBe(true)
     const rel = relOf(carFrame(r.st.trains[0]!, 1), r.ship); expect(rel.u).toBeCloseTo(0, 6); expect(Math.abs(rel.w)).toBeCloseTo(sideGapFor(r.st, 0, 1), 6)
-    s.menu.sel = ROWS.length - 1; tick(r, s, { menu: { move: 0, select: true, back: false } }) // Undock (the last row)
+    beginUndock(s, r.st) // Undock (the menu's row, chosen by the game's hold list)
     expect(s.phase).toBe('undocking')
     for (let i = 0; i < 20; i++) tick(r, s)
     tick(r, s, { skip: true, clearAt: (p) => Math.abs(relOf(carFrame(r.st.trains[0]!, 1), p).w) < K.releaseGap - 0.5 }); expect(s.phase).toBe('undocking') // a ship at the end pose: ignored
@@ -312,29 +307,26 @@ describe('train lock-on: skip, the menu, the save pose', () => {
     expect(o2.events.map((e) => e.type)).toEqual(['skipped', 'undocked']); expect(s.phase).toBe('idle')
     expect(Math.abs(relOf(carFrame(r.st.trains[0]!, 1), r.ship).w)).toBeGreaterThanOrEqual(K.releaseGap - 0.1)
   })
-  it('the menu: the selection starts on Ride along (Q597), Back (Circle / Backspace / Esc) goes to Undock, a disabled row does not choose, and Undock starts the undocking', () => {
+  it('Undock (the train menu\'s row, chosen in src/main.ts\'s hold list) starts the undocking and unfreezes the world (Q626: the press-to-choose menu input this once had is gone)', () => {
     const r = rig(1), s = newTrainDock()
-    lockAt(s, r.st, 0, 1, 1, ROWS)
-    expect(s.phase).toBe('locked'); expect(s.menu.sel).toBe(0) // (Q597: Ride along, the first row that works)
-    s.menu.sel = 1
-    expect(tick(r, s, { menu: { move: 0, select: true, back: false } }).events).toEqual([]); expect(s.phase).toBe('locked') // 'Talk': soon, nothing happens
-    tick(r, s, { menu: { move: 0, select: false, back: true } }); expect(s.menu.sel).toBe(ROWS.length - 1) // back -> Undock
-    expect(s.phase).toBe('locked'); // (back only selects it; choosing it leaves)
-    const e = tick(r, s, { menu: { move: 0, select: false, back: false, pick: ROWS.length - 1 } }).events // a tap / click on the Undock row
-    expect(e.map((x) => x.type)).toEqual(['undockStart']); expect(s.phase).toBe('undocking'); expect(trainFrozen(s)).toBe(false)
+    lockAt(s, r.st, 0, 1, 1)
+    expect(s.phase).toBe('locked')
+    expect(tick(r, s).events).toEqual([]); expect(s.phase).toBe('locked') // (nothing is chosen by itself)
+    const e = beginUndock(s, r.st)
+    expect(e.type).toBe('undockStart'); expect(s.phase).toBe('undocking'); expect(trainFrozen(s)).toBe(false)
   })
   it('the world is frozen only while locked: the approach and the undocking run on the live world', () => {
     const { r, s } = approaching()
     expect(trainFrozen(s)).toBe(false)
     while (s.phase === 'approach') tick(r, s)
     expect(trainFrozen(s)).toBe(true)
-    s.menu.sel = ROWS.length - 1; tick(r, s, { menu: { move: 0, select: true, back: false } })
+    beginUndock(s, r.st)
     expect(trainFrozen(s)).toBe(false)
   })
   it('trainSavePose: beside the car at the release gap at the train\'s velocity in every kinematic phase; nothing when idle; abortTrainDock resets everything', () => {
     const r = rig(1), s = newTrainDock()
     expect(trainSavePose(s, r.st)).toBeUndefined()
-    lockAt(s, r.st, 0, 1, -1, ROWS)
+    lockAt(s, r.st, 0, 1, -1)
     const p = trainSavePose(s, r.st)!, f = carFrame(r.st.trains[0]!, 1), rel = relOf(f, p)
     expect(rel.u).toBeCloseTo(0, 6); expect(rel.w).toBeCloseTo(-K.releaseGap, 6)
     expect(Math.hypot(p.vx - f.dx * C, p.vz - f.dz * C)).toBeLessThan(1e-9)

@@ -106,7 +106,7 @@ describe('Quests menu fits (Q346)', () => {
     const one = touchLayout(844, 390, { top: 0, right: 47, bottom: 21, left: 47 })
     expect(one.rows).toBe(1)
     expect(menuSafe(one)).toEqual(one.safe)
-    const two = touchLayout(420, 375, { top: 0, right: 47, bottom: 21, left: 47 }) // (Q328: 667x375 with the notch fits one row now that the clock left the middle: a narrower screen wraps)
+    const two = touchLayout(380, 375, { top: 0, right: 47, bottom: 21, left: 47 }) // (Q328: 667x375 with the notch fits one row now that the clock left the middle: a narrower screen wraps; Q626: 420 fits one row since the row has four buttons, not five)
     expect(two.rows).toBeGreaterThan(1)
     expect(menuSafe(two).y).toBeGreaterThan(two.safe.y)
   })

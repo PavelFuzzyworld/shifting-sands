@@ -24,11 +24,11 @@ import { hudLayout } from '../sim/hudLayout.ts'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk' | 'look'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'dockBack' | 'view' | 'viewPrev' | 'viewNext'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'view' | 'viewPrev' | 'viewNext'
 /** The buttons of the top-right row (`TouchLayout.buttons`): all but the ones with a rect of their own. */
 export type RowButton = Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip' | 'view' | 'viewPrev' | 'viewNext'>
-/** The top-right buttons, rightmost first: Pause in the corner (2026-11-21), then Map, Book, ?; the last slot belongs to the village screen's Back button ('dockBack', drawn only while docked; the play row leaves it empty). */
-export const TOP_ROW: readonly ButtonId[] = ['pause', 'map', 'quests', 'help', 'dockBack']
+/** The top-right buttons, rightmost first: Pause in the corner (2026-11-21), then Map, Book, ? (Q626: the village screen's round Back button had a fifth slot here until Q591 slice 3 stopped showing it; no slot is reserved for a hidden button). */
+export const TOP_ROW: readonly ButtonId[] = ['pause', 'map', 'quests', 'help']
 
 /** Sizes in CSS pixels. */
 export const TOUCH = { tapSlop: 14, button: 56, margin: 12, leverW: 70, leverH: 220, notch: 0.78, steerRadius: 60, steerDead: 0.08, steerZone: 0.4, steerTop: 0.25, minTarget: 44, minimap: 140 } as const
@@ -61,7 +61,7 @@ export interface TouchLayout {
   viewPrev: Rect
   /** Look mode: the `>` button (next view), where the ABOARD / LEAVE button sits. Not in `buttons`. */
   viewNext: Rect
-  /** Pause, and the top-right row (pause in the corner, map, quests, help, dockBack; mapClose = pause's place on the map screen). */
+  /** Pause, and the top-right row (pause in the corner, map, quests, help; mapClose = pause's place on the map screen). */
   buttons: Record<RowButton, Rect>
   /** Rows the top-right buttons needed (1 on a wide screen; more on a narrow one) and their size in CSS px. */
   rows: number
@@ -116,7 +116,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
 export const menuButtons = (l: Pick<TouchLayout, 'buttons'>): Rect[] => Object.values(l.buttons)
 
 /** The rectangle the touch menus (village, train, Quests) lay out in (src/sim/villageMenu.ts villageMenuLayout `safe`): the safe area, with its top moved down when the top-right
- *  buttons wrapped to more rows than the menus' one-row top band (TOUCH_TOP_BAND) leaves room for (Q346: five buttons wrap on a narrow screen with notch insets). One row = the safe area itself. */
+ *  buttons wrapped to more rows than the menus' one-row top band (TOUCH_TOP_BAND) leaves room for (Q346: the buttons wrap on a narrow screen with notch insets; four since Q626). One row = the safe area itself. */
 export function menuSafe(l: TouchLayout): Rect {
   const lowest = Math.max(...menuButtons(l).map((r) => r.y + r.h)), y = Math.max(l.safe.y, lowest + 8 * l.scale - TOUCH_TOP_BAND * l.scale)
   return { x: l.safe.x, y, w: l.safe.w, h: l.safe.y + l.safe.h - y }
@@ -162,27 +162,25 @@ export interface TouchState {
   aimOn: boolean
   /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else). The game sets it every frame. */
   skipOn: boolean
-  /** The village screen's Back / Sail / Done button (Circle, 2026-11-20) is shown: only while it does something (the village list or a list up; not the train menu or a landing). */
-  dockBackOn: boolean
   /** What the interact button says (the game sets it every frame): ABOARD (take a traveller), DOCK (hold to dock) or HOME (bring one home). */
   interactLabel: string
   /** 0..1: how far the dock hold has come (the game sets it every frame); the overlay draws a ring round the button. */
   holdProgress: number
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, viewOn: false, skipOn: true, dockBackOn: false, interactLabel: 'ABOARD', holdProgress: 0 })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, viewOn: false, skipOn: true, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', dockBack: 'mapClose', view: 'lookToggle', viewPrev: 'lookPrev', viewNext: 'lookNext' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', view: 'lookToggle', viewPrev: 'lookPrev', viewNext: 'lookNext' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
-  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ...(s.dockBackOn ? [['dockBack', l.buttons.dockBack] as [ButtonId, Rect]] : []), ['help', l.buttons.help]] // (2026-11-20: this button is Circle; Q583: on the village list's sub-screens it works alongside the Back row, and on the top screen it is hidden, Set sail being a row there; (it sends the map's close, which the dock reads as Circle))
+  if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['help', l.buttons.help]]
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
   if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint], ['legend', l.legend]]
   if (s.mode === 'look') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['view', l.view], ['viewPrev', l.viewPrev], ['viewNext', l.viewNext]] // (Q630: the HUD is hidden: the menus' buttons stay, the views' three; the rest of the screen is a drag that turns the view)
-  const out = TOP_ROW.filter((id) => id !== 'dockBack').map((id) => [id, l.buttons[id as RowButton]] as [ButtonId, Rect])
+  const out = TOP_ROW.map((id) => [id, l.buttons[id as RowButton]] as [ButtonId, Rect])
   if (s.minimapOn) out.push(['minimap', l.minimap])
   if (s.interactOn) out.push(['interact', l.interact])
   if (s.viewOn) out.push(['view', l.view])

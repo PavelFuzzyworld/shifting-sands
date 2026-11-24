@@ -50,4 +50,5 @@ export function trainStatus(i: TrainInfo): string[] {
 }
 
 /** The first enabled row (the one focused when the menu opens, as the menu core does): Ride along (Q597). */
+/** (Q626: the game's hold list (main.ts trainList) opens via the shared focusOnOpen; this stays as the tests' statement that Ride along is the first enabled row.) */
 export const trainFirstEnabled = (rows: readonly TrainRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))

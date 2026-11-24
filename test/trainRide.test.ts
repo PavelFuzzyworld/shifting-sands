@@ -4,7 +4,6 @@ import { getWorld } from '../src/sim/world.ts'
 import { bodyLength, carOffsets, decodeTrains, encodeTrains, futureSlotFrame, newTrains, slotFrame, slotOffset, stepTrains, trainCars, trainLength, type TrainsState } from '../src/sim/trains.ts'
 import { makeTrainCtx, type TrainCtx } from '../src/sim/trainWorld.ts'
 import { abortTrainDock, beginCouple, resumeRide, beginUncouple, uncoupleSide, boatFit, lockAt, newTrainDock, relOf, stepTrainDock, toWorld, trainFrozen, trainKinematic, trainRiding, trainSavePose, type TrainDockEvent, type TrainDockInput, type TrainDockState, type TrainPose } from '../src/sim/trainDock.ts'
-import { trainRows } from '../src/sim/trainMenu.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { ciTime, tier } from './soak.ts'
 import { heightAt } from '../src/sim/terrain.ts'
@@ -15,7 +14,6 @@ import { carFrame, carPoseOf } from '../src/sim/trains.ts'
 import { VESSELS } from '../src/sim/vessel.ts'
 
 const DT = 1 / 60, C = TUNING.trains.cruise, BOAT = { len: 14, hw: 1.8, centre: 0.5 }
-const ROWS = trainRows({ kind: 'passenger' })
 
 /** The game's own viewer (the ship): the ridden train is SEEN, so it never respawns under the player. Off (the viewer far away) for the older tests: a blocked train may sink, which ends the ride, and they test that. */
 let VIEWER_NEAR = false
@@ -28,7 +26,7 @@ function rig(seed: number, warm = tier(6, 20)): Rig {
   if (Math.hypot(o.x - t.x, o.z - t.z) < 250) { o.x += 500; for (let i = 0; i < o.trail.length; i += 2) o.trail[i]! += 500 }
   return { ctx, st, ship: { x: 0, z: 0, heading: 0, vx: 0, vz: 0 } }
 }
-const inp = (r: Rig, o: Partial<TrainDockInput> = {}): TrainDockInput => ({ offer: undefined, holdDown: false, busy: false, skip: false, menu: { move: 0, select: false, back: false }, rows: ROWS, trains: r.st, ship: r.ship, dt: DT, ...o })
+const inp = (r: Rig, o: Partial<TrainDockInput> = {}): TrainDockInput => ({ offer: undefined, holdDown: false, busy: false, skip: false, trains: r.st, ship: r.ship, dt: DT, ...o })
 function tick(r: Rig, s: TrainDockState, o: Partial<TrainDockInput> = {}): TrainDockEvent[] {
   if (!trainFrozen(s)) { r.ctx.viewer = { x: r.ship.x + (VIEWER_NEAR ? 0 : 2000), z: r.ship.z } ; stepTrains(r.st, r.ctx, DT) } // (the viewer far away: a blocked train may sink, which ends the ride: tested on its own)
   const out = stepTrainDock(s, inp(r, o))
@@ -38,7 +36,7 @@ function tick(r: Rig, s: TrainDockState, o: Partial<TrainDockInput> = {}): Train
 /** Locked beside car 1 of the express, then Ride along. */
 function coupled(seed = 1): { r: Rig; s: TrainDockState; events: TrainDockEvent[] } {
   const r = rig(seed), s = newTrainDock()
-  r.ship = lockAt(s, r.st, 0, 1, 1, ROWS)
+  r.ship = lockAt(s, r.st, 0, 1, 1)
   const e = beginCouple(s, r.st, BOAT, r.ship)!
   const events: TrainDockEvent[] = [e]
   if (e.type === 'coupleStart' && e.jumped) r.ship = { ...e.jumped, vx: 0, vz: 0 }
@@ -89,7 +87,7 @@ describe('Q597: coupling, riding and leaving', () => {
   })
   it('the coupling moves smoothly after its start (no step bigger than the train\'s plus the coupling\'s speed)', () => {
     const r = rig(2), s = newTrainDock()
-    r.ship = lockAt(s, r.st, 0, 1, -1, ROWS)
+    r.ship = lockAt(s, r.st, 0, 1, -1)
     const e = beginCouple(s, r.st, BOAT, r.ship)!
     if (e.type === 'coupleStart' && e.jumped) r.ship = { ...e.jumped, vx: 0, vz: 0 }
     let prev = { x: r.ship.x, z: r.ship.z }, worst = 0
@@ -146,7 +144,7 @@ describe('Q597: coupling, riding and leaving', () => {
   })
   it('a coupling with no room (the world not clear along the side) is refused and leaves no slot', () => {
     const r = rig(1), s = newTrainDock()
-    r.ship = lockAt(s, r.st, 0, 1, 1, ROWS)
+    r.ship = lockAt(s, r.st, 0, 1, 1)
     expect(beginCouple(s, r.st, BOAT, r.ship, () => false)).toBeUndefined()
     expect(s.phase).toBe('locked'); expect(r.st.trains[0]!.ride).toBeUndefined()
   })
@@ -158,7 +156,7 @@ describe('Q597: coupling, riding and leaving', () => {
   })
   it('Skip during the coupling goes straight into the ride; the ropes show only while riding (ride.on)', () => {
     const r = rig(1), s = newTrainDock()
-    r.ship = lockAt(s, r.st, 0, 1, 1, ROWS)
+    r.ship = lockAt(s, r.st, 0, 1, 1)
     beginCouple(s, r.st, BOAT, r.ship)
     expect(r.st.trains[0]!.ride!.on).toBeFalsy()
     const ev = tick(r, s, { skip: true }).map((e) => e.type)

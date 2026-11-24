@@ -470,14 +470,16 @@ describe('pause menu taps', () => {
     pointerUp(s, 3, 100, 100, L)
     expect(consumeTouch(s).menuTap).toBeNull()
   })
-  it('2026-11-20: the village screen\'s round Back / Sail / Done button (the slot left of ?) sends mapClose (the dock reads it as Circle), only while dockBackOn', () => {
-    const s = newTouch(), r = L.buttons.dockBack, cx = r.x + r.w / 2, cy = r.y + r.h / 2
+  it('Q626: no top-row slot is reserved for a hidden button: the row is exactly the four buttons that are drawn, and the dock mode taps only those', () => {
+    expect([...TOP_ROW]).toEqual(['pause', 'map', 'quests', 'help'])
+    expect(Object.keys(L.buttons).sort()).toEqual(['help', 'map', 'pause', 'quests'])
+    const s = newTouch()
     setTouchMode(s, 'dock')
-    pointerDown(s, 1, cx, cy, L); pointerUp(s, 1, cx, cy, L)
-    expect(consumeTouch(s).pressed).not.toContain('mapClose') // (off: the train menu, a landing)
-    s.dockBackOn = true
-    pointerDown(s, 2, cx, cy, L); pointerUp(s, 2, cx, cy, L)
-    expect(consumeTouch(s).pressed).toContain('mapClose')
+    const want = { pause: 'pause', map: 'map', quests: 'quests', help: 'controls' } as const
+    for (const id of ['pause', 'map', 'quests', 'help'] as const) { const r = L.buttons[id]; pointerDown(s, 1, r.x + r.w / 2, r.y + r.h / 2, L); pointerUp(s, 1, r.x + r.w / 2, r.y + r.h / 2, L); expect(consumeTouch(s).pressed, id).toEqual([want[id]]) }
+    const h = L.buttons.help, ox = h.x - h.w / 2 - 4, oy = h.y + h.h / 2 // (where the old fifth slot was, left of '?': no button there any more)
+    pointerDown(s, 1, ox, oy, L); pointerUp(s, 1, ox, oy, L); expect(consumeTouch(s).pressed).toEqual([])
+    for (const [w, h] of [[800, 330], [667, 375], [844, 390]] as const) { const l = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }); expect(l.rows).toBe(1) } // (the four buttons fit one row on every phone size)
   })
   it('Q471: a dial pick spends the finger: its lift gives no menuTap (it cannot land on the logo list the pick opened) and it is no longer a hold; a later finger still taps', () => {
     const s = newTouch()

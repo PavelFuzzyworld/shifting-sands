@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -520,6 +520,23 @@ if (names.includes('homecoming') || names.includes('homecoming-whole')) { // hom
     await page.close()
   }
   console.log('homecoming', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('top-row')) { // Q626: the touch top row (Pause, Map, Book, ?: no slot for the old Back button) at 800x330, 667x375 and 844x390 in the village list (dock-menu), the train menu (train-dock-menu) and play (dock-menu-less scene 'village-home'): screenshots/top-row-<screen>-<size>.png (not in the default list)
+  const errors = []
+  for (const [size, viewport] of [['800x330', { width: 800, height: 330 }], ['667x375', { width: 667, height: 375 }], ['844x390', { width: 844, height: 390 }]]) {
+    for (const [screen, scene] of [['village', 'dock-menu'], ['train', 'train-dock-menu'], ['play', 'village-home']]) {
+      const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.addInitScript(() => { navigator.getGamepads = () => [] })
+      await page.goto(`${base}?scene=${scene}&touch`)
+      await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+      await page.evaluate(() => window.__spike.advance(1))
+      await page.waitForTimeout(2000)
+      await page.screenshot({ path: shotPath(`screenshots/top-row-${screen}-${size}.png`) })
+      await page.close()
+    }
+  }
+  console.log('top-row', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('menu-ui')) { // the village (dock) menu skin (Q296 phase 1): desktop 1280x720, keyboard path, and touch at 800x330, 844x390, 667x375, and a night one: screenshots/menu-dock-*.png (with the mayor's portrait window, Q327) only (not in the default list)
   const errors = []
