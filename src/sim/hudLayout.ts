@@ -186,6 +186,12 @@ export function hullBar(speed: HudRect, hull: number, max: number, k = 1): { bac
 /** Q364 (Pavel, 2026-11-16: "replace the speed text indicator with a visual of some kind. let's start with a bar similar to the mobile speed control"): the speed bar in rect `r`
  *  (the HUD's speed rect): a dark backing, a thin track, the fill from the left to the share `speed / top` (0..1, clamped: ludicrous speed just fills it), and the thumb at its end like the
  *  touch lever's. All in screen px; `k` the HUD scale. */
+/** Q624: the blue band on the speed bar `b` (speedBar's result) for the speeds lo..hi (m/s) of a speed-gated offer (src/sim/dockFlow.ts speedWindow), on the bar's scale 0..`top`: across the track, a little taller than it (it shows above and below the yellow fill). Clamped to the bar; undefined when the band lies wholly past its end. */
+export function speedBand(b: { back: HudRect; track: HudRect }, lo: number, hi: number, top: number, k = 1): HudRect | undefined {
+  if (top <= 0 || lo >= top || hi <= lo) return undefined
+  const f0 = Math.max(0, lo / top), f1 = Math.min(1, hi / top), h = Math.min(b.back.h - 4 * k, b.track.h + 10 * k)
+  return { x: b.track.x + b.track.w * f0, y: b.track.y + b.track.h / 2 - h / 2, w: Math.max(2 * k, b.track.w * (f1 - f0)), h }
+}
 export function speedBar(r: HudRect, speed: number, top: number, k = 1): { back: HudRect; track: HudRect; fill: HudRect; thumb: HudRect; f: number } {
   const f = Math.max(0, Math.min(1, top > 0 ? speed / top : 0)), pad = 6 * k, th = Math.max(4, 6 * k), tw = Math.max(6, 10 * k)
   const back = { x: r.x, y: r.y + r.h * 0.2, w: r.w, h: r.h * 0.6 }

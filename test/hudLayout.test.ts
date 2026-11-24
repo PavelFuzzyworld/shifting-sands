@@ -192,3 +192,37 @@ describe('the fight toast on touch', () => {
   }
   it('desktop: the same spot as the map\'s', () => { const l = hudLayout(1280, 720); expect(messageSlot(l, 'fight', 'x')).toEqual(messageSlot(l, 'map', 'x')) })
 })
+
+import { speedBand } from '../src/sim/hudLayout.ts'
+import { speedWindow } from '../src/sim/dockFlow.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+describe('Q624: the speed window on the speedometer', () => {
+  it('speedWindow: each speed-gated offer gives the speeds that satisfy it; offers with no speed condition give none', () => {
+    const slow = { lo: 0, hi: TUNING.dock.offerSpeed }
+    expect(speedWindow({ kind: 'dock', state: 'tooFast' })).toEqual(slow)
+    expect(speedWindow({ kind: 'dock', state: 'ok' })).toEqual(slow)
+    expect(speedWindow({ kind: 'dock', state: 'taken' })).toEqual(slow) // (getting in line, Q365)
+    expect(speedWindow({ kind: 'dock', state: 'busy' })).toBeUndefined()
+    expect(speedWindow({ kind: 'dock', state: 'noPath' })).toBeUndefined()
+    expect(speedWindow({ kind: 'shout', state: 'tooFast' })).toEqual(slow)
+    expect(speedWindow({ kind: 'board', state: 'tooFast' })).toEqual({ lo: 0, hi: TUNING.stranded.pickupSpeed })
+    expect(speedWindow({ kind: 'land', state: 'ok', count: 1 })).toEqual({ lo: 0, hi: TUNING.stranded.pickupSpeed })
+    expect(speedWindow({ kind: 'dig', state: 'tooFast' })).toEqual({ lo: 0, hi: TUNING.finds.offerSpeed })
+    expect(speedWindow({ kind: 'search', state: 'ok' })).toEqual({ lo: 0, hi: TUNING.finds.offerSpeed })
+    expect(speedWindow({ kind: 'shout', state: 'ok' })).toEqual(slow)
+    const c = TUNING.trains.cruise, m = TUNING.trainDock.matchSpeed
+    for (const st of ['ok', 'match', 'side'] as const) expect(speedWindow({ kind: 'train', state: st })).toEqual({ lo: c - m, hi: c + m })
+    expect(speedWindow({ kind: 'train', state: 'busy' })).toBeUndefined() // (catching up needs no speed)
+    expect(speedWindow({ kind: 'wreck', state: 'ok' })).toBeUndefined()
+    expect(speedWindow(undefined)).toBeUndefined()
+  })
+  it('speedBand: the band covers lo..hi on the bar\'s 0..top scale, taller than the track, clamped to it', () => {
+    const r = { x: 100, y: 50, w: 150, h: 44 }, b = speedBar(r, 3, 20)
+    const s = speedBand(b, 0, 5, 20)!
+    expect(s.x).toBeCloseTo(b.track.x); expect(s.w).toBeCloseTo(b.track.w / 4)
+    expect(s.h).toBeGreaterThan(b.track.h); expect(s.y).toBeGreaterThanOrEqual(b.back.y); expect(s.y + s.h).toBeLessThanOrEqual(b.back.y + b.back.h)
+    const t = speedBand(b, 10, 30, 20)! // (a train faster than this vessel's top: clamped at the end)
+    expect(t.x).toBeCloseTo(b.track.x + b.track.w / 2); expect(t.x + t.w).toBeCloseTo(b.track.x + b.track.w)
+    expect(speedBand(b, 25, 30, 20)).toBeUndefined()
+  })
+})

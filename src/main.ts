@@ -10,7 +10,7 @@ import { TUNING } from './sim/tuning.ts'
 import { mouseLookTurn } from './input/mouseLook.ts'
 import { gradientAt, newShip, settleAttitude, speedOf, stepShip, forward, right, type ShipState } from './sim/shipPhysics.ts'
 import { dockFrame, feasibilityJob, blockingBerths, lanePoint, offerDock, type DockFrame, planDocking, planMakeWay, planUndocking, poseClear, poseClearOfShips, yieldBlocked, type DockOffer } from './sim/autodock.ts'
-import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, nearVillage, newDock, savePose, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer, type MenuInput as DockMenuInput } from './sim/dockFlow.ts'
+import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, nearVillage, newDock, savePose, speedWindow, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer, type MenuInput as DockMenuInput } from './sim/dockFlow.ts'
 import { BUILD, buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild, type DockBuild } from './sim/dockBuild.ts'
 import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint } from './sim/dockHint.ts'
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
@@ -119,7 +119,7 @@ import { ALMANAC_ORDER, almanacLinesFit, almanacPictureLayout, almanacPagePick, 
 import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
 import type { Rect } from './sim/uiKit.ts'
 import { almanacPictureTile, preloadAlmanacPicture } from './ui/almanacPicture.ts'
-import { fitSize, fitText, hudLayout, hullBar, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
+import { fitSize, fitText, hudLayout, hullBar, speedBand, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun, type RideSave } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
@@ -4831,6 +4831,9 @@ function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark 
   const box = (r: { x: number; y: number; w: number; h: number }, c: Color): void => drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), c, 0, false, true)
   box(b.back, new Color(0.04, 0.05, 0.09, 0.38))
   box(b.track, new Color(1, 1, 1, 0.18))
+  const prompted = !shipKin() && !fight && !pause.paused && !pause.map && !questsOpen && !tour && !sight && !lookShown() // (Q624 review: only while the prompt itself shows, the same flags as drawBoardHint's)
+  const win = prompted ? speedWindow(interactNow) : undefined, band = win && speedBand(b, win.lo, win.hi, vesselCls().speed, L.scale) // Q624: the speeds the offered action needs, in blue (brighter while the ship is inside them)
+  if (win && band) { const v = speedOf(sim), inside = v >= win.lo && v <= win.hi; box(band, new Color(0.3, 0.6, 1, inside ? 0.85 : 0.5)) }
   if (b.f > 0) box(b.fill, new Color(1, 0.85, 0.3, 0.75))
   drawIcon('steps', b.thumb.x + b.thumb.w / 2, b.thumb.y + b.thumb.h / 2, Math.max(b.thumb.h, b.back.h) * 0.95, new Color(1, 0.85, 0.3, 1), { outline: '#2a1a05' }) // (Pavel 2026-11-20: footsteps instead of a plain bar)
   // the hull above it (Pavel 2026-11-20): in a fight the fight's own number (it changes with every hit), else the saved one; a vessel with no hull (the sailboat, the dinghy) shows none
