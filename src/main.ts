@@ -8,7 +8,7 @@ import {
 } from 'littlejsengine'
 import { TUNING } from './sim/tuning.ts'
 import { mouseLookTurn } from './input/mouseLook.ts'
-import { gradientAt, newShip, settleAttitude, speedOf, stepShip, forward, right, type ShipState } from './sim/shipPhysics.ts'
+import { gradientAt, newShip, settleAttitude, speedOf, stepShip, throttleTop, forward, right, type ShipState } from './sim/shipPhysics.ts'
 import { dockFrame, feasibilityJob, blockingBerths, lanePoint, offerDock, type DockFrame, planDocking, planMakeWay, planUndocking, poseClear, poseClearOfShips, yieldBlocked, type DockOffer } from './sim/autodock.ts'
 import { abortDock, canQueue, cinematic, dockAt, interactOffer, kinematic, nearVillage, newDock, savePose, speedWindow, startDocking, startUndock, stepBars, stepDock, type DockEvent, type InteractOffer, type MenuInput as DockMenuInput } from './sim/dockFlow.ts'
 import { BUILD, buildCaptionStage, buildLength, newDockBuild, piecePose, stepDockBuild, type DockBuild } from './sim/dockBuild.ts'
@@ -153,7 +153,7 @@ import { fishPoses, newSchoolState, spawnSchool, stepSchool, type SchoolState } 
 import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/animals.ts'
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
 import { blockedAt, makeTrainCtx, solidsNear, type TrainCtx } from './sim/trainWorld.ts'
-import { CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
+import { trainSpeed, CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, trainLightOn, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
@@ -1327,7 +1327,7 @@ function worldTick(dt: number): void {
   stepDustStorms(dt)
   stepAgents(ghostClock())
   stepAnimalsNow(ghostClock())
-  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, dt) }
+  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, dt) }
   updateGhost(dt)
   watchJumps(dt)
   simTime += dt
@@ -1816,13 +1816,16 @@ function rideNow(): boolean {
 }
 /** Is the ship's hull clear of every static solid and other ship (not the trains) at this pose (the train flow's check)? */
 const trainClearAt = (p: { x: number; z: number; heading: number }): boolean => poseClear(staticColliders, SEED, p) && poseClearOfShips(p, shipsNear(p.x, p.z).filter((c) => !c.owner?.startsWith('train')))
+/** Q650 (Pavel 2026-11-23: "dropping train speed to 10 ms when player's t4 is round"): the top speed a train near the player slows to (src/sim/trains.ts easeSpeed: only when below cruise, i.e. a T4). Not in a test scene or while a village dock / tour / sighting scene has the ship; during a train flow (lock-on, catch-up, ride) its train holds its speed (trainHold). */
+const trainSlowFor = (): number | undefined => (SCENE || (shipKin() && !trainKinematic(trainDock)) ? undefined : throttleTop(sim))
+const trainHold = (): number => (trainKinematic(trainDock) ? trainDock.train : -1)
 /** The test / screenshot hook's pilot: while no lock runs, the ship keeps its place in the car's frame (a perfect pilot matching the train). */
 function applyTrainPilot(): void {
   if (!trainPilot || !trainsState || !(trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding')) return
   const t = trainsState.trains[trainPilot.train]
   if (!t) return
   const f = carFrame(t, trainPilot.car)
-  sim.x = f.x + f.dx * trainPilot.u - f.dz * trainPilot.w; sim.z = f.z + f.dz * trainPilot.u + f.dx * trainPilot.w; sim.heading = f.h + trainPilot.psi; sim.vx = f.dx * TUNING.trains.cruise; sim.vz = f.dz * TUNING.trains.cruise
+  sim.x = f.x + f.dx * trainPilot.u - f.dz * trainPilot.w; sim.z = f.z + f.dz * trainPilot.u + f.dx * trainPilot.w; sim.heading = f.h + trainPilot.psi; sim.vx = f.dx * trainSpeed(t); sim.vz = f.dz * trainSpeed(t)
 }
 /** One tick of the train lock-on (called AFTER the trains were stepped): the state machine for the offer the caller chose (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer), and the pose it returns, if the flow has the ship. */
 /** Q644: the steering that picks the side a ride is left toward: the pad's left stick / the keys and the touch steering stick, NOT tilt steering (a phone held a little askew would choose for the player; review). */
@@ -3926,7 +3929,7 @@ async function gameInit(): Promise<void> {
     storms: () => ({ on: stormsOn, here: stormHere, region: !!storms.region, puffs: stormPuffs.length, puff0: stormPuffs[0] ? { ...stormPuffs[0] } : null, strengthAt: (x: number, z: number) => stormStrengthAt(storms, x, z), list: storms.list.map((t) => ({ ...t })), next: storms.next }),
     spawnStorm: (kind: 'coming' | 'top') => { if (!stormsOn) return false; if (kind === 'top') spawnStormOnTop(storms, sim.x, sim.z, windNow()); else spawnStormComing(storms, sim, windNow()); return true },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), menu: { move: 0, select: false, back: false }, lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), menu: { move: 0, select: false, back: false }, lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
     /** For screenshots and checks (Q261): the animals now (groups with their mode and position, the pastures' grass, the school) and a way to hold the sim for `s` seconds (without rendering). */
     animals: () => agents.animals ? { herds: agents.animals.herds.map((h) => ({ id: h.id, species: h.species, mode: h.mode, count: h.count, x: Math.round(h.x), z: Math.round(h.z), pasture: h.pasture })), cats: agents.animals.cats.map((c) => ({ id: c.id, species: c.species, mode: c.mode, count: c.count, hunger: Math.round(c.hunger * 100) / 100, cool: Math.round(c.cool), x: Math.round(c.x), z: Math.round(c.z) })), grass: agents.animals.grass.map((g) => Math.round(g * 100) / 100), pastures: getPastures(SEED), drawn: animalView?.alive(), fish: schoolState.school?.fish.map((f) => ({ x: Math.round(f.x), z: Math.round(f.z), leap: f.leap })) } : undefined,
     /** For screenshots: the first n travellers are aboard at once (in memory; nothing saved). */
@@ -3938,7 +3941,7 @@ async function gameInit(): Promise<void> {
     /** The rifts of this scene's seed (Q258), for the screenshots: the widest point of each. */
     rifts: () => getRifts(SEED).map((r) => { const i = r.hw.indexOf(Math.max(...r.hw)); return { x: r.x[i]!, z: r.z[i]!, hw: r.hw[i]!, index: r.index } }),
     /** The Ridge Line (Q260) of this scene's world, for the screenshots: the line's ends and middle, the trains and the passengers' census. */
-    trains: () => trainsState ? { trains: trainsState.trains.map((t) => ({ kind: t.kind, x: Math.round(t.x), z: Math.round(t.z), wx: Math.round(t.wx), wz: Math.round(t.wz), plan: t.plan ? t.plan.pts.length / 4 : 0 })), runners: trainsState.runners.map((r) => ({ vi: r.vi, ph: r.ph, x: Math.round(r.x), z: Math.round(r.z), v: Math.round(r.v * 10) / 10 })), census: census(trainsState), clock: Math.round(trainsState.clock) } : undefined,
+    trains: () => trainsState ? { trains: trainsState.trains.map((t) => ({ kind: t.kind, x: Math.round(t.x), z: Math.round(t.z), v: Math.round(trainSpeed(t) * 100) / 100, wx: Math.round(t.wx), wz: Math.round(t.wz), plan: t.plan ? t.plan.pts.length / 4 : 0 })), runners: trainsState.runners.map((r) => ({ vi: r.vi, ph: r.ph, x: Math.round(r.x), z: Math.round(r.z), v: Math.round(r.v * 10) / 10 })), census: census(trainsState), clock: Math.round(trainsState.clock) } : undefined,
     /** Where train `i`'s middle is (for the screenshots' camera focus). */
     trainAt: (i: number, d = 20) => { const t = trainsState?.trains[i]; if (!t) return undefined; const p = bodyPoint(t, d); return { x: p.x, z: p.z, y: heightAt(SEED, p.x, p.z) } },
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
@@ -4450,7 +4453,7 @@ function gameUpdateBody(): void {
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
   stepAnimalsNow(ghostClock())
-  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
+  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
   lap('agents')
   updateGhost(wdt)
   watchJumps(wdt)
@@ -4832,7 +4835,7 @@ function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark 
   box(b.back, new Color(0.04, 0.05, 0.09, 0.38))
   box(b.track, new Color(1, 1, 1, 0.18))
   const prompted = !shipKin() && !fight && !pause.paused && !pause.map && !questsOpen && !tour && !sight && !lookShown() // (Q624 review: only while the prompt itself shows, the same flags as drawBoardHint's)
-  const win = prompted ? speedWindow(interactNow) : undefined, band = win && speedBand(b, win.lo, win.hi, vesselCls().speed, L.scale) // Q624: the speeds the offered action needs, in blue (brighter while the ship is inside them)
+  const win = prompted ? speedWindow(interactNow, trainOfferNow && trainsState?.trains[trainOfferNow.train] ? trainSpeed(trainsState.trains[trainOfferNow.train]!) : undefined) : undefined, band = win && speedBand(b, win.lo, win.hi, vesselCls().speed, L.scale) // Q624: the speeds the offered action needs, in blue (brighter while the ship is inside them)
   if (win && band) { const v = speedOf(sim), inside = v >= win.lo && v <= win.hi; box(band, new Color(0.3, 0.6, 1, inside ? 0.85 : 0.5)) }
   if (b.f > 0) box(b.fill, new Color(1, 0.85, 0.3, 0.75))
   drawIcon('steps', b.thumb.x + b.thumb.w / 2, b.thumb.y + b.thumb.h / 2, Math.max(b.thumb.h, b.back.h) * 0.95, new Color(1, 0.85, 0.3, 1), { outline: '#2a1a05' }) // (Pavel 2026-11-20: footsteps instead of a plain bar)

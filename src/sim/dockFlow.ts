@@ -251,15 +251,15 @@ export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state
 }
 
 /** Q624 (Pavel 2026-11-22: "whenever we are dealing with a 'slow down to dock'/'match speed' type of events, mark in blue the speed range on the speedometer that will satisfy the challenge"): the speeds (m/s, lo..hi) at which the offered Interact action's SPEED condition holds, or undefined when the offer has none (a wreck, a busy train (catching up needs no speed), a dock in use by a walk or with no way in).
- *  Take aboard / bring home: up to `stranded.pickupSpeed`; a dock (and getting in line, Q365), a village shout: up to `dock.offerSpeed`; a find: up to `finds.offerSpeed`; a train: the train's cruise +- `trainDock.matchSpeed` (its heading must match too: not a speed, not shown). */
-export function speedWindow(o: InteractOffer): { lo: number; hi: number } | undefined {
+ *  Take aboard / bring home: up to `stranded.pickupSpeed`; a dock (and getting in line, Q365), a village shout: up to `dock.offerSpeed`; a find: up to `finds.offerSpeed`; a train: its speed now (`trainSpeed`; cruise unless it slowed for the player, Q650) +- `trainDock.matchSpeed` (its heading must match too: not a speed, not shown). */
+export function speedWindow(o: InteractOffer, trainSpeed = TUNING.trains.cruise): { lo: number; hi: number } | undefined {
   if (!o) return undefined
   switch (o.kind) {
     case 'board': case 'land': return o.state === 'ok' || o.state === 'tooFast' ? { lo: 0, hi: TUNING.stranded.pickupSpeed } : undefined
     case 'dock': return o.state === 'ok' || o.state === 'tooFast' || o.state === 'taken' ? { lo: 0, hi: TUNING.dock.offerSpeed } : undefined
     case 'shout': return { lo: 0, hi: TUNING.dock.offerSpeed }
     case 'dig': case 'search': return { lo: 0, hi: TUNING.finds.offerSpeed }
-    case 'train': return o.state === 'busy' ? undefined : { lo: Math.max(0, TUNING.trains.cruise - TUNING.trainDock.matchSpeed), hi: TUNING.trains.cruise + TUNING.trainDock.matchSpeed }
+    case 'train': return o.state === 'busy' ? undefined : { lo: Math.max(0, trainSpeed - TUNING.trainDock.matchSpeed), hi: trainSpeed + TUNING.trainDock.matchSpeed } // (Q650: `trainSpeed` = the train's speed now: one that slowed for a T4 is matched at its slower speed)
     default: return undefined
   }
 }

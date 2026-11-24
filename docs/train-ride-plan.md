@@ -4,7 +4,7 @@ Status: S1 BUILT 2026-11-22 (riding at the END). Pavel's request (2026-11-22, bi
 
 ## 1. What the code already gives
 
-- Trains never stop: they wander between whims at a constant `TUNING.trains.cruise` (14 m/s), the cars following the head's trail (`bodyPoint`). No stations, no end of the line.
+- Trains never stop: they wander between whims at a `TUNING.trains.cruise` (14 m/s; since Q650 a train near a T4 slows to 10 m/s, held during a ride), the cars following the head's trail (`bodyPoint`). No stations, no end of the line.
 - A blocked head in view sinks as a last resort, then respawns elsewhere: a ride can end against the player's will.
 - The ship locks alongside a car (Q312, `src/sim/trainDock.ts`: approach -> locked = the train menu with the world frozen -> undocking); the ship's pose is the car's frame composed with a relative pose.
 - Fights, offers, finds and the village dock flow are already off while the train flow holds the ship (`canMeet`, `shipKin`, `trainOn`).

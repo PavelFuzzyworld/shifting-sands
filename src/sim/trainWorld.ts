@@ -25,6 +25,10 @@ export interface TrainCtx {
   ships?: readonly Collider[]
   /** The player's hull as one circle (Q368 review): kept apart from `ships` because a runner in the last 12 m of its pier lane passes it. Omitted: none. */
   player?: Collider
+  /** Q650: the player's top speed (m/s; the caller sets it every tick): a train near the player (TUNING.trains.slowNear) slows to it when it is below cruise, so a slow ship (a T4) can come alongside. Omitted: no train slows. */
+  slowFor?: number
+  /** Q650 review: the train (index) whose speed is held as it is (no easing either way): the one a lock-on, catch-up, ride or uncoupling is running on, whose cinematics were planned at its speed of that moment. Omitted / -1: none. */
+  holdTrain?: number
 }
 
 /** Metres of extra room asked of the open-water grid (`isOpen`'s `slack`). */

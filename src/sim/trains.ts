@@ -1,8 +1,8 @@
 // The trains of the Ridge Line (Q260; Pavel's final design) and the runners that serve them.
 //
 // There is NO fixed route and no stations. An express (Q317: a tug at its head pulling houseboats with ferries between them, the watercraft pack's boats linked by ropes) and a freight (a tug at each end, cargo ships and a tow barge with containers and piles) are FREE-STEERING simulated agents that
-// wander the map ON A WHIM: each picks its next destination from a seeded, saved rng (a village, a landmark or a random open spot), steers toward it at a constant `cruise` m/s with a limited turn rate
-// (never stopping, slowing or reversing), and avoids EVERYTHING solid with a look-ahead (src/sim/trainWorld.ts: the world's and the props' colliders, islands, outcrops, forests, rifts, villages, steep
+// wander the map ON A WHIM: each picks its next destination from a seeded, saved rng (a village, a landmark or a random open spot), steers toward it at `cruise` m/s with a limited turn rate
+// (never stopping or reversing; Q650: it slows to a slow player ship's top speed while near it, see easeSpeed), and avoids EVERYTHING solid with a look-ahead (src/sim/trainWorld.ts: the world's and the props' colliders, islands, outcrops, forests, rifts, villages, steep
 // ground). The head leads along a path; the cars follow the TRAIL the head laid (a long train bends round curves, it is not a rigid line), which also suits a train that rings a village (Q295, backlog).
 // If the head is ever blocked it picks another whim; if it stays blocked it is re-spawned at a clear spot.
 //
@@ -126,7 +126,12 @@ export interface Train {
   replan: boolean
   /** Q597: the player's boat coupled into this train (not saved). */
   ride?: RideSlot
+  /** Q650: the train's speed now (m/s; undefined = cruise) and whether it is slowing for the player's slow ship (not saved: a load starts at cruise and eases again). */
+  v?: number
+  slow?: boolean
 }
+/** Q650: a train's speed now (m/s): cruise unless it slowed for the player (src/sim/trains.ts easeSpeed). `omega` stays the turn rate AT CRUISE (omega / cruise = the curvature of its path), so a slowed train follows the same path, only slower. */
+export const trainSpeed = (t: Pick<Train, 'v'>): number => t.v ?? TUNING.trains.cruise
 
 interface PlanJob { core: Train; t0: number; pts: number[]; steps: number; every: number; others: Circle[] }
 
@@ -465,15 +470,31 @@ function stepTrain(ctx: TrainCtx, t: Train, dt: number): void {
   t.tick++
   t.age += dt
   if ((t.sinkDir as number) === 1) return // (decide just started a sink)
-  advance(t, K.cruise * dt)
+  advance(t, trainSpeed(t) * dt)
 }
+
+/** Q650: eases the train's speed toward cruise, or toward the player's top speed (ctx.slowFor) while its body is within slowNear m of the player (released beyond slowFar m). A change of mind makes the schedule again (it was made at cruise). */
+function easeSpeed(ctx: TrainCtx, t: Train, dt: number, ti: number): void {
+  const K = TUNING.trains, top = ctx.slowFor, p = ctx.viewer
+  if (ti === ctx.holdTrain) return // (a train flow is running on it: its speed stays as it was, Q650 review)
+  let slow = false
+  if (top !== undefined && top < K.cruise && p && t.sinkDir === 0) {
+    let d = Infinity
+    for (const c of trainCars(t)) { bodyInto(t, c.off, SPEED_PT); d = Math.min(d, Math.hypot(SPEED_PT.x - p.x, SPEED_PT.z - p.z) - c.len / 2) }
+    slow = d < (t.slow ? K.slowFar : K.slowNear)
+  }
+  if (slow !== !!t.slow) { t.slow = slow || undefined; t.replan = true }
+  const want = slow ? Math.max(0, top!) : K.cruise, v = trainSpeed(t), next = v + Math.max(-K.slowAccel * dt, Math.min(K.slowAccel * dt, want - v))
+  t.v = Math.abs(next - K.cruise) < 1e-9 ? undefined : next
+}
+const SPEED_PT = { x: 0, z: 0, dx: 0, dz: 0 }
 
 // ---------- the broadcast schedule ----------
 
 /** The schedule horizon in seconds of the trains' clock. */
 export const horizonSeconds = (): number => TUNING.trains.horizonHours / 24 * TUNING.day.length
 
-const cloneTrain = (t: Train): Train => ({ ...t, ...(t.ride ? { ride: { ...t.ride } } : {}), trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0 })
+const cloneTrain = (t: Train): Train => ({ ...t, ...(t.ride ? { ride: { ...t.ride } } : {}), trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0, v: undefined, slow: undefined }) // (Q650: the schedule is made at cruise)
 
 function startPlan(st: TrainsState, t: Train): void {
   t.dem = DEMAND.slice() // (Q331: the demand the whims weigh is fixed when the schedule is made, so the schedule and the live train pick the same whims)
@@ -600,9 +621,10 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
   if (DEMAND.length !== ctx.world.villages.length) DEMAND = new Array<number>(ctx.world.villages.length)
   DEMAND.fill(0)
   for (const p of st.pass) { if (p.loc === 0) DEMAND[p.at] = (DEMAND[p.at] ?? 0) + 1; else if (p.loc === 2) DEMAND[p.dest] = (DEMAND[p.dest] ?? 0) + 1 }
-  for (const t of st.trains) {
+  for (const [ti, t] of st.trains.entries()) {
     if (t.ride) { const r = t.ride; r.open = r.want === 1 ? Math.min(1, r.open + dt / TUNING.trainRide.open) : Math.max(0, r.open - dt / TUNING.trainRide.open); if (r.want === 0 && r.open <= 0) t.ride = undefined } // (Q597: the gap for a coupled boat opens and closes smoothly)
     AVOID = t.tick % K.decide === 0 ? st.trains.filter((o) => o !== t).flatMap((o) => circlesOf(o, K.lookAhead / 2)) : []
+    easeSpeed(ctx, t, dt, ti)
     stepTrain(ctx, t, dt)
     AVOID = []
     if ((t.replan || !t.plan || st.clock - t.plan.t0 > K.planEvery) && (!t.job || t.replan) && t.tick % K.decide === 0) startPlan(st, t) // (only on a decision tick: the plan's steps are the live ticks' blocks)
@@ -683,7 +705,7 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
         r.v = 0; r.x += V.harbor[0] * K.runnerBackSpeed * dt; r.z += V.harbor[1] * K.runnerBackSpeed * dt
         finish(ctx, r); return
       }
-      if (Math.hypot(dx, dz) <= K.catchRange) { r.ph = 3; r.t = 0; r.v = K.cruise; startTransfer(st, r); return }
+      if (Math.hypot(dx, dz) <= K.catchRange) { r.ph = 3; r.t = 0; r.v = trainSpeed(t); startTransfer(st, r); return }
       if (r.t > K.giveUp) { r.ph = 4; r.t = 0; r.btr = -1; return } // it could not catch the train (it changed course): back with whoever is aboard
       const own = villageKeepOuts(ctx.world, K.runnerKeepOut)[r.vi]!
       if (Math.hypot(r.x - own.x, r.z - own.z) < own.r) { const E = laneEntry(dock, V.harbor, K.runnerLane); sail(ctx, r, dt, E.x, E.z, K.runnerSpeed, true) } // still in its own village's disc: out along the lane first
@@ -694,7 +716,7 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
         const d = Math.hypot(dx, dz), along = -dx * a.dx - dz * a.dz // (metres the runner is ahead of its place, along the train's way)
         const near = d < 30, k = near ? -(Math.max(0, along) + 12) : Math.min(20, d * 0.6), // (near: 12 m ahead of whichever is further on, the runner or its place: a runner already ahead never aims behind itself)
         aim = routeAim(ctx, r, dt, a.x - a.dx * k, a.z - a.dz * k, 0.5)
-        const cap = near ? Math.max(3, Math.min(K.runnerSpeed, K.cruise - along)) : K.runnerSpeed
+        const cap = near ? Math.max(3, Math.min(K.runnerSpeed, trainSpeed(t) - along)) : K.runnerSpeed
         sail(ctx, r, dt, aim[0], aim[1], cap, true)
       }
       return
@@ -708,7 +730,7 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
       const f = Math.min(1, dt * 8) // eases onto the place alongside (it arrives within catchRange of it: no pop)
       r.x += (a.x - r.x) * f; r.z += (a.z - r.z) * f; r.heading = wrapAngle(r.heading + wrapAngle(headingTo(a.dx, a.dz) - r.heading) * f); r.t += dt
       finish(ctx, r)
-      r.v = K.cruise // (after the push-out, which halves the speed of a hull heading into a solid: alongside, the runner moves with the train whatever it grazes; Q443: a run that grazed a rock read 7 m/s)
+      r.v = trainSpeed(t) // (after the push-out, which halves the speed of a hull heading into a solid: alongside, the runner moves with the train whatever it grazes; Q443: a run that grazed a rock read 7 m/s)
       if (r.t >= K.transferTime && !st.pass.some((p) => p.loc === 3 && p.at === r.vi)) { r.ph = 4; r.t = 0; r.btr = -1 }
       return
     }
@@ -965,7 +987,7 @@ export function trainVessels(st: TrainsState, seed: number, px: number, pz: numb
   const out: { id: string; x: number; z: number; heading: number; vx: number; vz: number; halfLength: number; halfWidth: number }[] = []
   for (const c of carPoses(st, seed)) {
     if (Math.hypot(c.x - px, c.z - pz) > TUNING.trains.fxRange) continue
-    out.push({ id: `train${c.train}:${c.car}`, x: c.x, z: c.z, heading: headingTo(c.fx, c.fz), vx: moving ? c.fx * TUNING.trains.cruise : 0, vz: moving ? c.fz * TUNING.trains.cruise : 0, halfLength: c.len / 2, halfWidth: c.hw })
+    out.push({ id: `train${c.train}:${c.car}`, x: c.x, z: c.z, heading: headingTo(c.fx, c.fz), vx: moving ? c.fx * trainSpeed(st.trains[c.train]!) : 0, vz: moving ? c.fz * trainSpeed(st.trains[c.train]!) : 0, halfLength: c.len / 2, halfWidth: c.hw })
   }
   const hull = HULLS[RUNNER_HULL], fp = MODEL_FOOTPRINTS[hull.model]!.size
   for (const r of st.runners) if (r.v > 0.5 && Math.hypot(r.x - px, r.z - pz) <= TUNING.trains.fxRange) out.push({ id: `run${r.vi}`, x: r.x, z: r.z, heading: r.heading, vx: moving ? -Math.sin(r.heading) * r.v : 0, vz: moving ? -Math.cos(r.heading) * r.v : 0, halfLength: fp[2] / 2 * hull.scale, halfWidth: fp[0] / 2 * hull.scale })
@@ -1027,7 +1049,7 @@ export function futureCarFrame(t: Train, ci: number, tau: number): CarFrame {
   return futureFrameAt(t, c.off, c.len, tau)
 }
 function futureFrameAt(t: Train, off: number, len: number, tau: number): CarFrame {
-  const c = { off, len }, reach = TUNING.trains.cruise * tau, h = c.len * 0.4
+  const c = { off, len }, reach = trainSpeed(t) * tau, h = c.len * 0.4
   const at = (off: number, o: { x: number; z: number; dx: number; dz: number }): void => { const s = off - reach; if (s >= 0) bodyInto(t, s, o); else pointAhead(t, -s, o) }
   const a = { x: 0, z: 0, dx: 0, dz: 0 }, b = { x: 0, z: 0, dx: 0, dz: 0 }, m = { x: 0, z: 0, dx: 0, dz: 0 }
   at(c.off - h, a); at(c.off + h, b); at(c.off, m)
@@ -1096,7 +1118,7 @@ export function trainColliders(st: TrainsState, px: number, pz: number, out: Col
         bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, SCRATCH)
         if (Math.hypot(SCRATCH.x - px, SCRATCH.z - pz) > K.collideRange) continue
         const o = POOL[n] ?? (POOL[n] = { x: 0, z: 0, r: 0, kind: 'ship', vx: 0, vz: 0 })
-        o.x = SCRATCH.x; o.z = SCRATCH.z; o.r = r; o.vx = moving ? SCRATCH.dx * K.cruise : 0; o.vz = moving ? SCRATCH.dz * K.cruise : 0; o.owner = TRAIN_OWNER[ti] ?? `train${ti}`
+        o.x = SCRATCH.x; o.z = SCRATCH.z; o.r = r; o.vx = moving ? SCRATCH.dx * trainSpeed(t) : 0; o.vz = moving ? SCRATCH.dz * trainSpeed(t) : 0; o.owner = TRAIN_OWNER[ti] ?? `train${ti}`
         out.push(o)
         n++
       }
@@ -1109,7 +1131,7 @@ export function trainColliders(st: TrainsState, px: number, pz: number, out: Col
 export interface TrainDisc { x: number; z: number; vx: number; vz: number; r: number }
 /** The cars' discs (the same as `trainColliders`: 0.9 x each hull's half width, one every 1.7 radii) of every car within `range` m of (px, pz), with the train's velocity unless `moving` is false (Q332: the trade ships and the skiffs steer round them and are pushed out of them; the trains never yield). */
 export function trainDiscs(st: TrainsState, px: number, pz: number, range: number, moving = true): TrainDisc[] {
-  const K = TUNING.trains, out: TrainDisc[] = [], o = { x: 0, z: 0, dx: 0, dz: 0 }
+  const out: TrainDisc[] = [], o = { x: 0, z: 0, dx: 0, dz: 0 }
   for (const t of st.trains) {
     if (t.sink > 0.3 || Math.hypot(t.x - px, t.z - pz) > range + bodyLength(t)) continue
     for (const c of trainCars(t)) {
@@ -1117,7 +1139,7 @@ export function trainDiscs(st: TrainsState, px: number, pz: number, range: numbe
       for (let j = 0; j < m; j++) {
         bodyInto(t, c.off - c.len / 2 + (j + 0.5) * c.len / m, o)
         if (Math.hypot(o.x - px, o.z - pz) > range) continue
-        out.push({ x: o.x, z: o.z, vx: moving ? o.dx * K.cruise : 0, vz: moving ? o.dz * K.cruise : 0, r })
+        out.push({ x: o.x, z: o.z, vx: moving ? o.dx * trainSpeed(t) : 0, vz: moving ? o.dz * trainSpeed(t) : 0, r })
       }
     }
   }
@@ -1135,6 +1157,7 @@ export function encodeTrains(st: TrainsState): string {
     trains: st.trains.map((t) => [t.kind === 'passenger' ? 0 : 1, r3(t.x), r3(t.z), +t.h.toFixed(5), +t.omega.toFixed(5), t.tick, t.rng, r3(t.wx), r3(t.wz), r3(t.age), r3(t.blockedT), r3(t.trailAcc), t.trail.map(r3), r3(t.sink), t.sinkDir]),
     runners: st.runners.map((r) => [r.vi, r.ph, r3(r.x), r3(r.z), r3(r.heading), r3(r.v), r3(r.t), r3(r.wait), r.rng, r.btr, r3(r.bt), r3(r.dep), r.sd]),
     pass: st.pass.map((p) => [p.loc, p.at, p.dest, p.tr, p.to, r3(p.d), r3(p.t), p.rng, p.model]),
+    ...(st.trains.some((t) => t.v !== undefined) ? { speeds: st.trains.map((t) => [r3(trainSpeed(t)), t.slow ? 1 : 0]) } : {}), // (Q650 review: a slowed train goes on at its speed after a load; a separate field, so an older copy of the game reading this save ignores it)
   })
 }
 
@@ -1144,7 +1167,7 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 export function decodeTrains(text: string | null | undefined, ctx: TrainCtx): TrainsState | undefined {
   if (!text) return undefined
   try {
-    const a = JSON.parse(text) as { v?: unknown; key?: unknown; clock?: unknown; trains?: unknown; runners?: unknown; pass?: unknown }
+    const a = JSON.parse(text) as { v?: unknown; key?: unknown; clock?: unknown; trains?: unknown; runners?: unknown; pass?: unknown; speeds?: unknown }
     const n = ctx.world.villages.length
     if (a.v !== 3 || a.key !== stateKey(ctx) || !isNum(a.clock) || a.clock < 0 || !Array.isArray(a.trains) || !Array.isArray(a.runners) || !Array.isArray(a.pass) || a.trains.length !== 2 || a.runners.length !== n || a.pass.length !== TUNING.trains.passengers) return undefined
     const lim = TUNING.world.size
@@ -1155,6 +1178,7 @@ export function decodeTrains(text: string | null | undefined, ctx: TrainCtx): Tr
       if ((k !== 0 && k !== 1) || Math.abs(x!) > lim || Math.abs(z!) > lim || Math.abs(wx!) > lim * 2 || Math.abs(wz!) > lim * 2 || age! < 0 || blockedT! < 0 || trailAcc! < 0 || tick! < 0 || rng! <= 0 || rng! > 4294967295) return undefined
       trains.push({ kind: k === 0 ? 'passenger' : 'cargo', x: x!, z: z!, h: h!, omega: omega!, tick: tick!, rng: rng! >>> 0, wx: wx!, wz: wz!, age: age!, blockedT: blockedT!, trail: r[12] as number[], trailAcc: trailAcc!, sink: r[13] as number, sinkDir: r[14] as -1 | 0 | 1, replan: true })
     }
+    if (Array.isArray(a.speeds)) (a.speeds as unknown[]).forEach((q, i) => { const t = trains[i]; if (t && Array.isArray(q) && isNum(q[0]) && q[0] >= 0 && q[0] < TUNING.trains.cruise) { t.v = q[0]; if (q[1] === 1) t.slow = true } }) // (Q650: tolerant: anything odd = cruise)
     const runners: Runner[] = []
     for (const r of a.runners as unknown[]) {
       if (!Array.isArray(r) || r.length !== 13 || !r.every(isNum)) return undefined
