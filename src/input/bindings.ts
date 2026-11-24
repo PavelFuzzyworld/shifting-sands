@@ -42,10 +42,10 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'r1', label: 'Logbook: quests, log, almanac, photos (Cross on a photo: see it big, Cross on Back returns), inventory, crew (Cross on the Captain: your skills, hold Cross on one to add a point; Cross on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
-  { slot: 'east', label: 'Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu)', works: true },
+  { slot: 'east', label: 'Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu and the spyglass)', works: true },
   { slot: 'west', label: 'Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight); with a camera aboard (a Photographer working a Mate spot) and no pirate in reach: photograph what is in sight (frozen time too); horn / flare (planned)', works: true },
   { slot: 'south', label: 'Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout / leave a train you ride', works: true },
-  { slot: 'rstick', label: 'Look around (R3: reset camera); looking around on a train: turn the view', works: true },
+  { slot: 'rstick', label: 'Look around; R3: spyglass (time stands still: aim with the right stick, D-pad up / down zoom, Circle or R3 closes); looking around on a train: turn the view (R3: back to the view\'s start)', works: true },
 ]
 
 /** While the Quests menu (the ship's book, Q384: tabs Quests, Log, Almanac, Photos, Inventory, Personnel, Purse, Ship, Villages) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
@@ -100,6 +100,31 @@ const BATTLE_ROWS: Partial<Record<PadSlot, PadControl>> = {
   share: { slot: 'share', label: 'Targeting: not used', works: true },
 }
 export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => BATTLE_ROWS[c.slot] ?? c)
+/** Q677: the spyglass (src/sim/spyglass.ts): it owns the right stick, the D-pad and Circle; the world stands still. */
+const GLASS_ROWS: Partial<Record<PadSlot, PadControl>> = {
+  rstick: { slot: 'rstick', label: 'Spyglass: aim (R3 closes it)', works: true },
+  dpad: { slot: 'dpad', label: 'Spyglass: zoom in / out (up / down)', works: true },
+  east: { slot: 'east', label: 'Spyglass: close', works: true },
+  options: { slot: 'options', label: 'Pause menu (the spyglass stays up after)', works: true },
+  lstick: { slot: 'lstick', label: 'Spyglass: steering is off (time stands still)', works: true },
+  r2: { slot: 'r2', label: 'Spyglass: throttle is off (time stands still)', works: true },
+  l2: { slot: 'l2', label: 'Spyglass: brake is off (time stands still)', works: true },
+  l1: { slot: 'l1', label: 'Spyglass: not used', works: true },
+  r1: { slot: 'r1', label: 'Spyglass: not used', works: true },
+  south: { slot: 'south', label: 'Spyglass: not used', works: true },
+  west: { slot: 'west', label: 'Spyglass: not used', works: true },
+  north: { slot: 'north', label: 'Spyglass: not used', works: true },
+  share: { slot: 'share', label: 'Spyglass: not used', works: true },
+}
+export const PAD_GLASS_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) => GLASS_ROWS[c.slot] ?? c)
+/** The spyglass's hint line on the keyboard (a pad shows glyphs, touch has its Back button and drags). */
+export const KEY_GLASS_CONTROLS: readonly MapControl[] = [
+  { keys: 'arrows / W A S D / drag', label: 'aim' },
+  { keys: '- / = / wheel', label: 'zoom' },
+  { keys: 'Y / Esc / Backspace', label: 'close' },
+  { keys: 'P', label: 'pause' },
+]
+export const glassFooter = (): string => KEY_GLASS_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 /** The photo panel's hint line on the keyboard (touch: tap a label, press and hold a row). */
 export const KEY_PHOTO_CONTROLS: readonly MapControl[] = [
   { keys: 'W A S D', label: 'subject label' },
@@ -291,7 +316,8 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight); with a camera aboard and nothing to shoot at: photograph what is in sight', works: true },
-  { glyphs: [], label: 'Spyglass, horn / flare (planned)', works: false },
+  { glyphs: ['key_y'], label: 'Spyglass (time stands still): arrows / W A S D or mouse drag aim, - / = or wheel zoom, Y / Esc / Backspace close', works: true },
+  { glyphs: [], label: 'Horn / flare (planned)', works: false },
   ...(DEBUG_LOCAL ? [{ glyphs: [], label: 'F8: send a picture + the game state to Claude, with a note (local runs, every screen)', works: true }] : []), // (Q609)
 ]
 
@@ -311,7 +337,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
-export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'view'
+export type TouchTarget = 'steer' | 'look' | 'pinch' | 'lever' | 'pause' | 'map' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'view' | 'glass'
 /** The touch route of every game action (Q251; every `Actions` field has a row, a test pins that) plus the touch-only settings (tilt, fullscreen). `short` = the callout text. */
 export interface TouchControl { action: keyof Actions | 'tilt' | 'fullscreen'; gesture: string; label: string; short: string; target?: TouchTarget; works: boolean }
 export const TOUCH_CONTROLS: readonly TouchControl[] = [
@@ -325,8 +351,10 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'title', gesture: 'touch a row of the main menu (shown when the game starts)', label: 'Main menu: touch a row = select + choose (New game for a returning player: touch it twice; another row cancels; Ride a train, once a train has been seen: touch the left / right arrow to pick the train, anywhere else on the row to ride it)', short: '', works: true },
   { action: 'battle', gesture: 'tap a part\'s label (or, in the photo panel, a subject\'s label) or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome; in the photo panel Take photo and Back to the helm); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Defence, Interact, Back to the helm) to choose it, tap an arrow on a row to switch its choice (Cannons: round shot / chain shot; Defence: Brace / Patch; Interact: Hail / Yield; round and round), and press and HOLD a row until its ring is full to do it (Interact with Yield chosen asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment. With a camera aboard and no pirate in reach the button reads Photo and opens the photo panel', short: 'Aim', target: 'aim', works: true },
+  { action: 'openGlass', gesture: 'GLASS button left of the AIM button (play mode)', label: 'Spyglass: the world stands still; it shows the name of what is in the middle, and a pirate ship\'s crew', short: 'Spyglass', target: 'glass', works: true },
+  { action: 'glass', gesture: 'drag to aim, two fingers pinch to zoom, the Back button closes it', label: 'Spyglass: drag to turn it, pinch to zoom in and out, Back closes it', short: '', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
-  { action: 'resetCamera', gesture: 'no button on touch (pad R3, key R)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },
+  { action: 'resetCamera', gesture: 'no button on touch (key R; the pad has none since Q677)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },
   { action: 'cycleLanterns', gesture: 'Pause menu, Display tab, Ship lanterns row', label: 'Ship lanterns auto / on / off (the pause menu\'s Display tab; there is no button on the play screen)', short: '', works: true },
   { action: 'cycleMinimap', gesture: 'tap the minimap, top left', label: 'Minimap range near / mid / far (the pause menu rows Minimap and Minimap north up switch it off and turn it)', short: 'Minimap range', target: 'minimap', works: true },
   { action: 'interact', gesture: 'Aboard / Home / Salvage button above the lever (only while someone or something is in reach)', label: 'Take a stranded traveller aboard (Aboard), bring one home at their village pier where no dock is free (Home; stop close first), or salvage a sunk pirate ship\'s wreck for lumber (Salvage)', short: 'Aboard / dock / train / home / shout / salvage', target: 'interact', works: true },

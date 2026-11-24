@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, PAD_GLASS_CONTROLS, KEY_GLASS_CONTROLS, glassFooter, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -27,7 +27,10 @@ describe('controls table', () => {
     expect(row('dpad').label).toMatch(/music \(right[;)]/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
     expect(row('options').label).toMatch(/rumble.*0 % = off/i) // the controls panel says how to stop rumble (there is no Circle / X switch any more)
     expect(row('east').label).toMatch(/pause menu/i)
-    expect(row('rstick').label).toMatch(/R3.*reset camera/i)
+    expect(row('rstick').label).toMatch(/R3.*spyglass/i) // (Q677: R3 is the spyglass; the pad has no reset camera any more, the key R keeps it)
+    expect(row('rstick').label).not.toMatch(/reset camera/i)
+    expect(KEY_CONTROLS.some((k) => /spyglass.*\(planned\)/i.test(k.label) || (!k.works && /spyglass/i.test(k.label)))).toBe(false)
+    expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_y') && k.works && /spyglass/i.test(k.label))).toBe(true)
     expect(row('north').label).toMatch(/minimap/i) // (Pavel, 2026-11-18: Triangle = minimap range)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_q') && /quests/i.test(k.label))).toBe(true)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openQuests')!.target).toBe('quests')
@@ -205,5 +208,23 @@ describe('Q630: look-around rows', () => {
     expect(KEY_CONTROLS.some((c) => /look around/i.test(c.label) && c.works && c.glyphs.includes('key_backspace'))).toBe(true)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'look')).toMatchObject({ works: true })
     expect(TOUCH_CONTROLS.find((c) => c.action === 'look')!.gesture).toMatch(/VIEW/)
+  })
+})
+
+describe('Q677 the spyglass rows', () => {
+  it('the glass list keeps every pad slot once (stick aims, D-pad zooms, Circle closes), every glyph exists, the key footer and the touch rows say the same', () => {
+    expect(PAD_GLASS_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
+    const row = (slot: string) => PAD_GLASS_CONTROLS.find((c) => c.slot === slot)!
+    expect(row('rstick').label).toMatch(/aim/i); expect(row('rstick').label).toMatch(/R3 closes/i)
+    expect(row('dpad').label).toMatch(/zoom/i); expect(row('east').label).toMatch(/close/i)
+    for (const slot of ['lstick', 'r2', 'l2']) expect(row(slot).label).toMatch(/off \(time stands still\)/i)
+    for (const f of ['playstation', 'xbox', 'nintendo'] as const) for (const c of PAD_GLASS_CONTROLS) expect(GLYPH_IDS).toContain(padGlyphId(f, c.slot))
+    expect(GLYPH_IDS).toContain('key_y')
+    expect(KEY_GLASS_CONTROLS.every((k) => k.keys && k.label)).toBe(true)
+    expect(glassFooter()).toMatch(/aim.*zoom.*close.*pause/)
+    expect(PAD_CONTROLS.find((c) => c.slot === 'rstick')!.label).toMatch(/R3.*spyglass/i)
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'openGlass')!.target).toBe('glass')
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'glass')!.label).toMatch(/pinch/i)
+    expect(TOUCH_CONTROLS.find((c) => c.action === 'resetCamera')!.gesture).toMatch(/key R/)
   })
 })

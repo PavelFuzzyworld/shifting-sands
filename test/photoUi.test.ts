@@ -143,7 +143,7 @@ describe('the wiring in main.ts', () => {
     const gate = src.slice(src.indexOf('function photoGate()'), src.indexOf('function photoGate()') + 700)
     for (const w of ['blackout', 'outScene', 'titleUp', 'pause.paused', 'pause.map', 'questsOpen', 'shipKin()', 'vig', 'tour', 'dockBuild', 'boarding', 'landing', 'anyCine()', 'anyMenu()', 'trainRiding(trainDock)']) expect(gate, w).toContain(w)
     expect(gate).not.toMatch(/piratesOn|vesselCls/)
-    expect(src).toMatch(/function photoAvailable\(\): boolean \{\s*if \(!photoGate\(\)/); expect(src).toMatch(/const idle = !photo && photoGate\(\)/)
+    expect(src).toMatch(/function photoAvailable\(\): boolean \{\s*if \(!photoGate\(\)/); expect(src).toMatch(/const idle = !photo && !glass\.on && photoGate\(\)/)
   })
   it('the flash is not drawn over the pause menu or the map, and pausing ends it', () => {
     expect(src).toMatch(/if \(photoFlash >= 0 && !pause\.paused && !pause\.map\) drawFlash/); expect(src).toMatch(/listsOff\(\); photoFlash = -1;/)

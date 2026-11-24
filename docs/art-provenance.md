@@ -411,6 +411,7 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 - keyboard_e.png
 - keyboard_f.png
 - keyboard_q.png
+- keyboard_y.png
 - keyboard_escape.png
 - keyboard_backspace.png
 - keyboard_enter.png

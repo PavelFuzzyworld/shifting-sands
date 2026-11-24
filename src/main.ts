@@ -20,7 +20,7 @@ import { adjustAt, heldValueInset, hireRowIndex, menuRowRects, scrollGutterW, sc
 import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, switchRide, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
-import { LOOK_VIEWS, aerialEye, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
+import { LOOK_VIEWS, aerialEye, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, wrapAngle, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawLookHint, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
@@ -219,12 +219,15 @@ import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLengt
 import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
 import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter, clearCharacters, loadCharacters, saveCharacters } from './mapStore.ts'
-import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
+import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pirateTraits, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { CHARACTER_WORDS, characterText } from './content/characters.ts'
 import { afterPhoto, charactersOf, characterNames, characterOfHire, characterPerks, characterSources, CHARACTERS, ensureJob, fullCastOf, newPerks, nextAt, photoPay, type Perk, stateFor, type CharState, type CharacterId, type SubjectKey } from './sim/characters.ts'
 import { PHOTO_FLASH, flashAlpha, type PhotoRoom, labelAt, photoLabels, photoLayout, photoSide, photoRows, photoSpec, refusalOf, stepLabel, subjectsInSight, type PhotoLabel, type PhotoRow, type PhotoSubject } from './sim/photoUi.ts'
 import { drawFlash, drawPhoto } from './ui/photo.ts'
+import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
+import { drawSpyglass } from './ui/spyglass.ts'
+import { glassCrewLine, glassText } from './content/spyglass.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, sellTrade, spend, type IncomeKind, type Purse } from './sim/purse.ts'
@@ -1795,7 +1798,7 @@ function unlockAlmanac(id: AlmanacId, notice = false): void {
 }
 /** Q547: when nothing else is up (no cinematic, scene, fight, menu but the village / train menu, conversation), ONE message for the newest unlock waiting ("Almanac: new entry: ..."); the older ones wait in the list as 'new'. Opening the Logbook while it shows opens that entry (openQuests). */
 function stepAlmanacNotice(): void {
-  if (!almanacPending.length || !world || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || introPending || anyMenu()) return // (Q544 review: not over the village list or the train menu either: e.g. skiffs seen during the intro would pop up over the dial; it waits until you sail)
+  if (!almanacPending.length || !world || glass.on || photo || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || introPending || anyMenu()) return // (Q544 review: not over the village list or the train menu either: e.g. skiffs seen during the intro would pop up over the dial; it waits until you sail)
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) return // (one notice at a time: the next waits for this one to go)
   const id = almanacPending.filter((x) => almanac.unread.includes(x)).pop() // (the newest still unread: one opened from the list already needs no notice, and must not swallow the others)
   almanacPending = []
@@ -1822,7 +1825,7 @@ function pollAlmanac(): void {
 /** Q657: a game that was already past the first-sail tips never heard where the skills are: once, while points are unspent, a toast says so (then the flag is saved). */
 function skillsTipPoll(): void {
   if (!world || !persistent || SCENE || UTOPIA || introPending || !storyFlags.sailTips || storyFlags.skillsTip || pointsLeft(playerSkills) <= 0) return
-  if (sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || anyMenu()) return // (review: the same quiet moment as the Almanac notice, stepAlmanacNotice: not over the village list, a cinematic or a blackout)
+  if (glass.on || photo || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || anyMenu()) return // (review: the same quiet moment as the Almanac notice, stepAlmanacNotice: not over the village list, a cinematic or a blackout)
   storyFlags = { ...storyFlags, skillsTip: true }; saveStoryNow()
   notify(skillsText('toast', { n: pointsLeft(playerSkills) }), 7)
 }
@@ -1833,7 +1836,7 @@ function tradeStartsPoll(): void {
   if ((tradePollT -= 1 / 60) > 0) return; tradePollT = 0.5 // (twice a second is plenty)
   const w = world, r = tradeStarts(storyFlags, w.villages.map((v, vi) => canTradeAt(tradesAt(strandedList, w.seed, vi, { home: homeList }), v.village.docks.length)))
   if (r.flags === storyFlags) return
-  if (r.fresh.length && (sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing)) return // (not in the middle of something: the next quiet frame; review: a dock menu is fine, so the toast comes as the dock is built / the last lost person lands, not on undocking)
+  if (r.fresh.length && (glass.on || photo || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing)) return // (not in the middle of something: the next quiet frame; review: a dock menu is fine, so the toast comes as the dock is built / the last lost person lands, not on undocking)
   storyFlags = r.flags; saveStoryNow()
   for (const vi of r.fresh) notify(tradeText('starts', { village: w.villages[vi]?.name ?? '' }), 5)
 }
@@ -1866,7 +1869,7 @@ function stepSight_(skip: boolean): void {
 /** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
 function updateSights(): void {
   if (SCENE || UTOPIA || !TUNING.arrival.tour || !world || introPending) return
-  const free = !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
+  const free = !glass.on && !photo && !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
   if (sightWant && (fight || sightWant.age > SIGHT_WANT_MAX || !sightTarget(sightWant.kind, sightWant.id) || (sightWant.kind === 'pirate' && storyFlags.pirate))) { // (a fight introduces the pirate itself; a want that waited too long or whose target left is dropped: the pirate's held-back toast is shown now, the flag stays unset)
     if (sightWant.toast && !storyFlags.pirate) notify(sightedToast = sightWant.toast, 4)
     sightWant = undefined
@@ -2235,20 +2238,30 @@ function photoGate(): boolean {
   return !!world && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu() && !fight
     && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') && !trainRiding(trainDock)
 }
+/** The name of the village nearest (x, z), or '' with no world. */
+function nearestVillageName(x: number, z: number): string {
+  let nearest = '', bd = Infinity
+  if (world) for (const v of world.villages) { const d = Math.hypot(v.village.cx - x, v.village.cz - z); if (d < bd) { bd = d; nearest = v.name } }
+  return nearest
+}
+/** What a subject is called in the stored photo and in the spyglass: a village by its name, anything else 'A trade ship near Saltwick'. */
+function subjectTitle(c: { key: string; name: string; x: number; z: number }): string {
+  const nearest = c.key.startsWith('v:') ? '' : nearestVillageName(c.x, c.z)
+  return nearest ? photoText('near', { what: capFirst(c.name), village: nearest }) : capFirst(c.name)
+}
 /** The shutter has just been pressed on `key`: the picture of the 3D canvas (no panel, no labels, no flash: those are the 2D overlay) is taken at the end of this frame and kept, one per subject per world. */
 function onPhotoTaken(key: SubjectKey): void {
   if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
   const seed = world.seed, c = photoCandidates().find((x) => x.key === key)
-  let nearest = '', bd = Infinity
-  if (c && !key.startsWith('v:')) for (const v of world.villages) { const d = Math.hypot(v.village.cx - c.x, v.village.cz - c.z); if (d < bd) { bd = d; nearest = v.name } } // (the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
-  const name = c ? (nearest ? photoText('near', { what: capFirst(c.name), village: nearest }) : capFirst(c.name)) : key
+  const nearest = c && !key.startsWith('v:') ? nearestVillageName(c.x, c.z) : '' // (the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
+  const name = c ? subjectTitle(c) : key
   const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined // (the half-width rows on a phone)
   requestPhotoCapture((blob) => { if (blob) void photoStore.put(seed, key, name, blob, short) }) // (the 3D picture of this frame's end, no UI: src/photoCapture.ts; kept in IndexedDB, off the frame; no store: not kept)
 }
 function openPhoto(): void {
   if (photo || fight?.aim || fight?.show) return
   freeze.battle = true
-  clearMessages(); stopRumble()
+  clearMessagesKeepNotice(); stopRumble()
   const side = photoSide(photoSubjectsNow(), mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), photoRoomNow())
   photo = { side, labels: [], names: new Map(), rows: [], rects: photoRectsNow(side) }
   refreshPhoto()
@@ -2305,6 +2318,79 @@ function stepPhoto(act: Actions): void {
     if (touchWidgets()) spendMenuFingers(touch)
     if (r.row.id === 'leave') { uiPlay('back'); closePhoto() } else if (P.focus) takePhoto(P.focus)
   }
+}
+// ---- Q677: THE SPYGLASS (src/sim/spyglass.ts, src/ui/spyglass.ts; Pavel 2026-11-24): a first person view from the bow with the world standing still (freeze.battle, like the photo panel and a fight: never two at once), the name of what is centred
+let glass = newGlass()
+/** What the glass can name, built when it opens (the world stands still): the photo list's subjects and the pirates in sight; whether each is hidden is worked out when it first comes under the reticle and kept. */
+let glassCands: GlassCand[] = []
+const glassSight = new Map<string, boolean>(), glassTitles = new Map<string, string>()
+/** What is in the middle now and the lines that name it (empty: nothing named). */
+let glassPick: { cand: GlassCand; dist: number } | undefined
+let glassLines: string[] = []
+/** Where the spyglass may open: free sailing as the photo panel has it, not while it or look-around is up, not in Utopia. */
+const glassGate = (): boolean => photoGate() && !photo && !UTOPIA && !lookS.on
+const glassEyeNow = (): EyePose => glassEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel, (x, z) => heightAt(SEED, x, z))
+const glassLayoutNow = (): ReturnType<typeof glassLayout> => glassLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), touchWidgets() && touchDom ? touchDom.layout().safe : undefined)
+/** The things the glass names: the photo list's subjects (what is known and in sight) and the pirate ships in sight, each with its size by the key's prefix. */
+function glassCandidates(): GlassCand[] {
+  const R = TUNING.spyglass.radius, out: GlassCand[] = photoCandidates().map((c) => ({ ...c, r: R[c.key.split(':')[0]!] ?? 6 }))
+  if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && canSeeAt(q.x, q.z)) out.push({ key: `pirate:${q.id}`, name: glassText('subjPirate'), x: q.x, y: heightAt(SEED, q.x, q.z) + 3, z: q.z, r: R.pirate ?? 6, crew: pirateSkills(SEED, q.id, q.hull) })
+  return out
+}
+function openGlass(): void {
+  if (glass.on) return
+  if (!glassGate()) { uiPlay('back'); return }
+  startGlass(glass, wrapAngle(cam.yaw - sim.heading)) // (the way the orbit camera looked, from the bow)
+  freeze.battle = true
+  clearMessagesKeepNotice(); stopRumble()
+  fovNow = undefined
+  glassCands = glassCandidates(); glassSight.clear(); glassTitles.clear(); glassPick = undefined; glassLines = []
+  uiPlay('select')
+}
+function closeGlass(silent = false): void {
+  endGlass(glass)
+  freeze.battle = !!(fight?.aim || fight?.show || photo) // (never unfreezes a panel that opened meanwhile)
+  lookPose = undefined; fovNow = undefined
+  glassPick = undefined; glassLines = []
+  if (!silent) uiPlay('back')
+}
+/** The line of sight from the glass's eye to `c` is blocked (the ground, a mesa, a collider), kept per subject while the world stands still. */
+function glassHidden(c: GlassCand, eye: EyePose): boolean {
+  let h = glassSight.get(c.key)
+  if (h === undefined) { const l = c.key.startsWith('lh:') ? lighthouseList[Number(c.key.slice(3))] : undefined; h = sightHidden(SEED, eye.x, eye.y, eye.z, c, colliders, l && l.source === 'mesa' ? l.ref : -1); glassSight.set(c.key, h) }
+  return h
+}
+/** The lines that name what is in the middle: its name and distance and, for a pirate ship, its crew's skills and (at most one good and one bad) traits. */
+function glassLinesOf(p: { cand: GlassCand; dist: number }): string[] {
+  const c = p.cand
+  let title = glassTitles.get(c.key)
+  if (title === undefined) { title = subjectTitle(c); glassTitles.set(c.key, title) }
+  const out = [glassText('nameLine', { what: title, n: Math.round(p.dist) })]
+  if (c.crew) {
+    out.push(glassCrewLine(c.crew))
+    const ts = pirateTraits(c.crew), shown = [ts.find((t) => t.good), ts.find((t) => !t.good)].filter((t) => !!t).map((t) => TRAIT_NAMES[t!.id])
+    if (shown.length) out.push(shown.join(', '))
+  }
+  return out
+}
+/** One tick of the open glass: zoom (D-pad / - = / wheel / pinch), turn (right stick, arrows / W A S D, mouse drag, finger drag: slower the more it magnifies), the eye on the bow and the field of view; then what is in the middle. */
+function stepGlassView(act: Actions): void {
+  const K = TUNING.spyglass, dt = 1 / 60
+  if (act.glass.zoom !== 0) stepZoom(glass, act.glass.zoom)
+  if (mouseWheel !== 0) pinchZoom(glass, Math.exp(-mouseWheel * K.wheel))
+  if (touchOut.zoom !== 1) pinchZoom(glass, touchOut.zoom)
+  const turn = glassTurn(glass.zoom) * dt, z = glass.zoom
+  let tx = 0, ty = 0 // right / up positive, rad
+  const st = gamepadStick(1), kd = keyDirection()
+  if (Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone) { tx += st.x * turn; ty += st.y * turn }
+  tx += kd.x * turn; ty += kd.y * turn
+  if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx += touchOut.lookDx * TUNING.touch.look / z; ty -= touchOut.lookDy * TUNING.touch.look / z }
+  if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw / z; ty += t.pitch / z }
+  if (tx !== 0 || ty !== 0) turnGlass(glass, tx, ty, TUNING.camera.invertY)
+  const fov = easeFov(glass, dt), eye = glassEyeNow()
+  lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
+  glassPick = centredSubject(eye, viewDir(eye, glass.yaw, glass.pitch), glassCands, pickCone(fov, glassLayoutNow().reticle, mainCanvasSize.y), K.range, (c) => glassHidden(c, eye))
+  glassLines = glassPick ? glassLinesOf(glassPick) : []
 }
 /** Q497, the targeting panel: the UI scale and layout (src/sim/aimLayout.ts), the ship's pose for the view, the fight's poses, start and end. */
 const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout().scale : Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)))
@@ -3267,6 +3353,7 @@ function rideTrainFromTitle(train: number): boolean {
  *  and are not the player's world) reload the plain game with the menu forced (`?title`). */
 function exitToTitle(): void {
   endLook() // (Q630: look-around ends with the run on screen: the title's own orbit camera must not stay frozen in first person)
+  if (glass.on) closeGlass(true) // (Q677: the spyglass ends with the run: its field of view and camera must not stay on the title's backdrop)
   if (SCENE || UTOPIA) { const u = new URL(location.href), keep = new URLSearchParams(); for (const k of ['touch', 'pad']) { const v = u.searchParams.get(k); if (v !== null) keep.set(k, v) } keep.set('title', ''); u.search = `?${keep.toString()}`; saveUi(undefined); location.assign(u.toString()); return } // (the open-screen record must not reopen this pause menu over the real world; ?touch / ?pad previews stay)
   saveMap()
   stopRumble()
@@ -3998,6 +4085,11 @@ function updateChunks(): void {
 let msgs: MessageLog = newMessageLog()
 /** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
 function notify(text: string, seconds = 0): void { msgs = pushMessage(msgs, text, seconds) }
+/** The photo panel and the spyglass clear the toasts like a fight panel does, but an Almanac notice still on screen goes back in the queue (its pending list was already emptied): it shows again after, so the Logbook shortcut it carries is not lost. */
+function clearMessagesKeepNotice(): void {
+  if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) { almanacPending = [...almanacPending, almanacNotice.id]; almanacNotice = undefined }
+  clearMessages()
+}
 /** No old message over what comes next (the fight panel, an outcome scene). */
 function clearMessages(): void { msgs = { ...msgs, list: [] } }
 let portraitToasted = false
@@ -4103,6 +4195,7 @@ function loadScene(next: Scene | undefined): void {
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
+  if (glass.on) { freeze.battle = false; lookPose = undefined; fovNow = undefined } glass = newGlass(); glassPick = undefined; glassLines = [] // (Q677)
   if (photo) freeze.battle = false; freeze.frozen = false; freeze.village = false; villageExtra = 0; photo = undefined; photoFlash = -1; photoReadyNow = false
   dayTime = next ? sceneTime(next) : resume!.dayTime
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
@@ -4362,6 +4455,15 @@ async function gameInit(): Promise<void> {
     takePhotoNow: () => { const f = photo?.focus; if (f) takePhoto(f); return !!f },
     holdPhotoFlash: (on: boolean) => { photoFlashHold = on },
     closePhotoNow: () => { closePhoto(); return !photo },
+    /** Q677, for screenshots and tests: the spyglass now (state, field of view, eye, whether the world is frozen, what is in the middle and the lines that name it). */
+    glass: () => ({ heading: sim.heading, on: glass.on, yaw: glass.yaw, pitch: glass.pitch, zoom: glass.zoom, fov: glass.fov, eye: lookPose?.eye, frozen: freeze.battle, focus: glassPick?.cand.key, lines: glassLines, cands: glassCands.map((c) => ({ key: c.key, name: c.name, x: c.x, y: c.y, z: c.z })), available: glassGate(), hidden: lookPose ? glassCands.filter((c) => glassHidden(c, lookPose!.eye)).map((c) => c.key) : [] }),
+    openGlassNow: () => { openGlass(); return glass.on },
+    closeGlassNow: () => { if (glass.on) closeGlass(); return !glass.on },
+    /** Turns the open glass to look at (x, y, z). */
+    aimGlassAt: (x: number, y: number, z: number) => { if (glass.on) aimAt(glass, glassEyeNow(), { x, y, z }) },
+    glassZoomTo: (z: number) => { if (glass.on) glass.zoom = z },
+    /** Sets the eye of a vessel (bow m forward, up m) for tuning from a screenshot run. */
+    glassTune: (vessel: keyof typeof TUNING.spyglass.eye, v: { bow?: number; up?: number }) => { Object.assign(TUNING.spyglass.eye[vessel], v); glassSight.clear() },
     /** Q660 S1c, for screenshots: stores `n` made-up photos of this world (coloured frames, varied names) so the Photos tab can be seen scrolling. */
     seedPhotos: async (n: number): Promise<number> => { if (!world) return 0; let ok = 0; for (let i = 0; i < n; i++) { const c = document.createElement('canvas'); c.width = 480; c.height = 270; const g = c.getContext('2d')!; const grad = g.createLinearGradient(0, 0, 480, 270); grad.addColorStop(0, `hsl(${(i * 47) % 360}, 60%, 70%)`); grad.addColorStop(1, `hsl(${(i * 47 + 90) % 360}, 50%, 35%)`); g.fillStyle = grad; g.fillRect(0, 0, 480, 270); g.fillStyle = '#fff'; g.font = '80px sans-serif'; g.fillText(String(i + 1), 30, 150); const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.8)); if (blob && await photoStore.put(world.seed, `lh:${100 + i}`, `${capFirst(characterText('subjLighthouse'))} near ${world.villages[i % world.villages.length]?.name ?? ''}`, blob, `${PHOTO_SHORT.lh} · ${world.villages[i % world.villages.length]?.name ?? ''}`)) ok++ } return ok },
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber },
@@ -4872,9 +4974,10 @@ function readControls(): Frame {
   touch.interactOn = ((interactNow?.state === 'ok' || lineNow || catchNow()) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
-  touch.aimOn = (!!aimNow || photoReadyNow) && !photo && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
+  touch.glassOn = !glass.on && glassGate() // Q677: the GLASS button (left of AIM) whenever the spyglass may open
+  touch.aimOn = (!!aimNow || photoReadyNow) && !photo && !glass.on && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
-  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene || photo) ? 'battle' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
+  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene || photo) ? 'battle' : glass.on ? 'glass' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
   for (const c of touchOut.held) held.add(c) // the DOCK button held down (Q302)
@@ -4883,7 +4986,7 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : photo ? 'photo' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : photo ? 'photo' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, glass: glass.on, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let claudeMode = 'play' // Q609: the last tick's control mode (for a "send to Claude" drop's state)
 /** Q614 (local runs): the pause menu's and the Logbook's tab when L1 was last pressed. L1 + Share sends a picture, but that L1 press already moved to the previous tab
@@ -5072,11 +5175,13 @@ function gameUpdateBody(): void {
   lapSkip() // (the toast, menu, settings and map handling above belongs to no phase)
   aimNow = canFight() ? (fight ? fight.pirate : aimTarget(pirates, sim)) : undefined // Q497: the pirate Square aims at (in sight within 120 m)
   { // Q660 S1b: the camera aboard: the job is asked, and Square opens the photo panel when no pirate is in reach (a pirate always wins the button)
-    const idle = !photo && photoGate() && !UTOPIA
+    const idle = !photo && !glass.on && photoGate() && !UTOPIA
     if (idle && (photoChk = (photoChk + 1) % 6) === 0) { ensurePhotoJob(); photoReadyNow = !aimNow && photoAvailable() } else if (!idle || aimNow) photoReadyNow = false
     if (photoFlash >= 0 && !photoFlashHold && (photoFlash += 1 / 60) > PHOTO_FLASH) photoFlash = -1
   }
-  if (act.openAim && !fight?.aim && !fight?.show && !photo) { if (aimNow) openAim(aimNow); else if (photoAvailable()) openPhoto(); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
+  if (act.openGlass) openGlass() // Q677 (R3 / Y / the GLASS button)
+  if (glass.on && (act.glass.close || (!pause.paused && !pause.map && !glassGate()))) closeGlass() // (closed by its own key, or by something the glass must not stay open over: a fight, a scene, a blackout)
+  if (act.openAim && !glass.on && !fight?.aim && !fight?.show && !photo) { if (aimNow) openAim(aimNow); else if (photoAvailable()) openPhoto(); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
   if (photo) stepPhoto(act)
   if (fight?.aim) stepAim(act)
   else if (fight?.show) stepFightShow(act)
@@ -5171,7 +5276,7 @@ function gameUpdateBody(): void {
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, lapse: trainLapse, steer: leaveSteerNow(padStick.x) }) // (Q584: the train menu is run as a hold list above)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
-    else if (!trainKinematic(trainDock) && !fight?.aim && !fight?.show && !photo && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !photo && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -5252,17 +5357,17 @@ function gameUpdateBody(): void {
     } else { lookH.armed = false; lookH.t = 0 } // (debug mode and the like: Circle means something else there; a Circle still down when it ends must be let go first)
   }
   const kin = (shipKin() && !trainRiding(trainDock)) || !!fight?.aim || !!fight?.show || !!tour || !!sight // (Q597: riding a train, the camera is the player's: orbit, zoom, mouse look)
-  cam.autoSwing = !kin && !lookS.on && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
+  cam.autoSwing = !kin && !lookS.on && !glass.on && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
   if (act.resetCamera && !kin) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R3 / R: back behind the ship (R1 until Q346)
-  const look = kin || lookS.on || dock.phase === 'waiting' ? { x: 0, y: 0 } : gamepadStick(1) // (Q630: look-around turns its own view)
+  const look = glass.on || kin || lookS.on || dock.phase === 'waiting' ? { x: 0, y: 0 } : gamepadStick(1) // (Q630: look-around turns its own view)
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
   if (Math.hypot(look.x, look.y) > TUNING.camera.lookDeadzone) cam.turn(-look.x * k, (TUNING.camera.invertY ? 1 : -1) * look.y * k)
   // A finger dragged over a free area acts like the right stick (the same directions, so invert look applies); CSS px x radians per px.
-  if (!kin && !lookS.on && (touchOut.lookDx !== 0 || touchOut.lookDy !== 0)) cam.turn(-touchOut.lookDx * TUNING.touch.look, (TUNING.camera.invertY ? 1 : -1) * -touchOut.lookDy * TUNING.touch.look)
+  if (!kin && !lookS.on && (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) && !glass.on) cam.turn(-touchOut.lookDx * TUNING.touch.look, (TUNING.camera.invertY ? 1 : -1) * -touchOut.lookDy * TUNING.touch.look)
   // Left-button mouse drag orbits like the stick (turn() restarts the swing-back timer, so it swings back after the usual delay once released). Not in touch mode (?touch: the mouse is a finger).
   if (!mouseIsDown(0)) mouseSwallow = false
-  if (!kin && !lookS.on && !touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, TUNING.camera.invertY); cam.turn(t.yaw, t.pitch) }
+  if (!kin && !lookS.on && !touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0) && !glass.on) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, TUNING.camera.invertY); cam.turn(t.yaw, t.pitch) }
   lookBars = stepBars(lookBars, lookShown(), 1 / 60)
   if (lookS.on) { // Q630: the look-around camera: the view's eye (on the deck / on the tug) and the point it looks at; the stick, a drag or the mouse turns it (the same directions as the orbit camera's, so inverted vertical look applies)
     const K = TUNING.lookAround, dt = 1 / 60
@@ -5287,18 +5392,19 @@ function gameUpdateBody(): void {
     const eye = shot || tug ? e : { ...e, y: Math.max(smoothEyeY(lookS, e.y, dt), heightAt(SEED, e.x, e.z) + TUNING.lookAround.eyeFloor) } // (Q642: the floor again after the low-pass: on a quickly rising dune the smoothed eye lags below it) (the tug's eye is rigid with its hull, Pavel 2026-11-23: a low-passed height lagged a climbing bow and sank into it; the boat's eye keeps the low-pass)
     lookPose = { eye, at: lookTarget(eye, lookS.yaw, lookS.pitch) }
   } else lookPose = undefined
-  const fovTarget = lookS.on ? TUNING.lookAround.fov[lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
-  fovNow = lookS.on || fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
+  if (glass.on) stepGlassView(act) // Q677: the spyglass's view (after look-around's: never both)
+  const fovTarget = glass.on ? glass.fov! : lookS.on ? TUNING.lookAround.fov[lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
+  fovNow = glass.on || lookS.on || fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
   render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
-  const dpadZoom = act.mode !== 'debug' && !photo // in debug mode the D-pad up / down are the burn and dust cycles, not zoom; Q671: in the photo panel they step its rows (the camera is not cut there, so it must not zoom too)
+  const dpadZoom = act.mode !== 'debug' && !photo && !glass.on // in debug mode the D-pad up / down are the burn and dust cycles, not zoom; Q671: in the photo panel they step its rows (the camera is not cut there, so it must not zoom too)
   const zoomOut = ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadDown)) || keyIsDown('Minus') ? 1 : 0) - ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadUp)) || keyIsDown('Equal') ? 1 : 0)
-  const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer
+  const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer (the spyglass zooms itself: its own pinch and wheel)
   if (ownCut) { ownCut = false; if (!kin) cutCamera({ yaw: sim.heading, pitch: cam.pitch, distance: cam.distance }) } // (Q436: an undocking cut short: straight behind the ship)
   if (fight?.aim || fight?.show) { /* Q497: the panel cut the camera (updateAimCamera, every tick of stepAim); Q585: an action's show cuts it every tick (stepFightShow) */ }
   else if (vig || dockBuild) { /* Q347: a scene frames the camera itself (no zoom either) */ } else if (kin) updateDockCamera()
   else if (dock.phase === 'waiting') updateQueueCamera() // Q365
-  else if (!lookS.on) cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor)) // (Q630: no zoom while looking around)
+  else if (!lookS.on && !glass.on) cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor)) // (Q630: no zoom while looking around)
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
   haptics.scale = hapticsScale() // no rumble while the window is not in front
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
@@ -5331,7 +5437,7 @@ function gameUpdateBody(): void {
   introBars = stepBars(introBars, !!tour || !!sight, 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
-  else if (tourWant !== undefined && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
+  else if (tourWant !== undefined && !glass.on && !photo && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
   if (!tour && !sight) updateSights()
   pollAlmanac()
   skillsTipPoll()
@@ -5717,7 +5823,10 @@ function gameRenderPostBody(): void {
     })
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene || !!fight?.show || lookShown()) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
-  if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), lookS.on ? 'look' : undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
+  const controlsPanelNow = (): void => {
+    if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), glass.on ? 'glass' : lookS.on ? 'look' : undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
+  }
+  if (!glass.on) controlsPanelNow() // (with the glass up it is drawn after the glass: the barrel would hide it)
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   if (pause.paused && !pause.map && !touchWidgets() && menu.tab === CONTROLS_TAB) { // Q606: the Controls tab's diagram inside the panel, under its rows (it used to lie behind the panel at the bottom of the screen)
     const items = pauseItems(false), l = menuLay(false)
@@ -5728,17 +5837,17 @@ function gameRenderPostBody(): void {
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused && !cine && !fight?.aim && !photo && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
-  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && settings.minimap !== 'off') {
+  if (!pause.map && !touchPaused && !cine && !fight?.aim && !photo && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
+  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && !glass.on && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
       data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
-  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
+  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, aimOn: touch.aimOn, photoLabel: !aimNow && photoReadyNow, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, glassOn: touch.glassOn, aimOn: touch.aimOn, photoLabel: !aimNow && photoReadyNow, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) { const tv = menuView(trainList, trainSpec(trainRowsNow())); drawTrainMenu({ info, rows: tv.rows, focus: tv.focus, ...(tv.marks ? { scroll: tv.marks } : {}), progress: holdShare(trainList, TUNING.holdList.hold), hideCard: msgs.list.length > 0, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) } }
@@ -5754,16 +5863,18 @@ function gameRenderPostBody(): void {
       if (A.mode === 'aim') A.grid = buildAimGrid(F, A) // (worked out from this frame's picture: it moves with a ship that is moved or a screen that is resized)
       drawAim({ f: F.f, ui: A.ui, ctx: { f: F.f, poses: fightPoses(F), grid: A.grid, fightOn: F.on, coins: purse.coins }, layout: A.layout, mode: A.mode, ending: A.ending, family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, doDown: A.doDown || A.ui.hold > 0 })
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
-  } else if (aimNow && vesselCls().guns && !touchWidgets() && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
-  else if (photoReadyNow && !photo && !touchWidgets() && !pause.paused && !pause.map && !outScene && !questsUp && !docked && !cine) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, hintText: characterText('hintPhoto'), ...fightHudBox() }) // (Q660: Square with a camera aboard)
+  } else if (aimNow && vesselCls().guns && !touchWidgets() && !glass.on && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
+  else if (photoReadyNow && !photo && !glass.on && !touchWidgets() && !pause.paused && !pause.map && !outScene && !questsUp && !docked && !cine) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, hintText: characterText('hintPhoto'), ...fightHudBox() }) // (Q660: Square with a camera aboard)
   if (photo && !pause.paused && !pause.map) { // Q660 S1b: the photo panel (src/ui/photo.ts)
     const P = photo, tv = menuView(photoList, photoSpec(P.rows))
     drawPhoto({ layout: P.rects.L, labels: P.labels, texts: P.names, ...(P.focus ? { focus: P.focus } : {}), rows: tv.rows as PhotoRow[], rowFocus: tv.focus, progress: holdShare(photoList, TUNING.holdList.hold), family })
   }
+  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), family }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
+  if (glass.on) controlsPanelNow()
   if (photoFlash >= 0 && !pause.paused && !pause.map) drawFlash(mainCanvasSize.x, mainCanvasSize.y, flashAlpha(photoFlash)) // (Q660: the shutter's white flash, over everything)
   if (!cine) touchUi()
-  if (((interactNow || boardFull) && !shipKin()) || trainRiding(trainDock)) { if (!fight && !pause.paused && !pause.map && !questsOpen && !tour && !sight && !lookShown()) drawBoardHint(family) } // (Q597: riding, the hold-to-leave prompt)
-  if (waypoint && !fight?.aim && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)
+  if (((interactNow || boardFull) && !shipKin()) || trainRiding(trainDock)) { if (!fight && !glass.on && !pause.paused && !pause.map && !questsOpen && !tour && !sight && !lookShown()) drawBoardHint(family) } // (Q597: riding, the hold-to-leave prompt)
+  if (waypoint && !glass.on && !fight?.aim && !pause.paused && !pause.map && !cine && !questsUp) { const wl = hudNow(), wr = wl.waypoint, wt = waypointHint(waypoint, sim.x, sim.z); drawTextScreen(wt, vec2(wr.x, wr.y + wr.h / 2), fitSize(wt.length, wr.w, wl.size.waypoint, 10), new Color(0.45, 1, 0.85), 3, BLACK, 'left', undefined, undefined, wr.w) } // the HUD line, e.g. 'Waypoint 420 m NE' (Q328: under the minimap, top left)
   if (SCENE && !cine && !docked && !fight && !SHOT) { // Q328: desktop right of the minimap (debug: top left); touch in the left column under the waypoint line
     const sl = hudNow(), sr = sl.scene, st = `scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`
     const sf = fitText(st, sr.w, sr.h, sl.size.scene, 2); drawTextScreen(sf.text, vec2(sr.x, sr.y + sr.h / 2), Math.max(sf.size, 9 * sl.scale), new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, sr.w)

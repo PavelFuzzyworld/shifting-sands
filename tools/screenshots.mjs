@@ -27,7 +27,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'photo-keys' && n !== 'photo' && n !== 'photos-tab' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'photo-keys' && n !== 'photo' && n !== 'photos-tab' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -800,6 +800,41 @@ if (names.includes('photo-keys')) { // Q671: the photo panel driven by REAL keys
   await page.keyboard.up('Enter'); await page.waitForTimeout(500); await st('after'); await page.screenshot({ path: shotPath('screenshots/photo-keys-after.png') })
   await page.close()
   console.log('photo-keys', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('spyglass')) { // Q677: the spyglass near lighthouse 0 with a pirate ship between the ship and it, to one side; desktop 1280x720 (a REAL Y key opens it, Equal zooms, Escape closes) and touch 667x375 with insets (openGlassNow); screenshots/spyglass-<label>-<open|zoom|lighthouse|pirate>.png; the console says what is named, whether the world stood still and whether the orbit camera was left alone
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1&vessel=ship${query}`)
+    await page.waitForFunction(() => window.__spike && window.__spike.pirates, null, { timeout: 30000 })
+    await page.evaluate(() => { window.__spike.setTime(200); window.__spike.advance(1) })
+    const l = (await page.evaluate(() => window.__spike.lighthouses()))[0]
+    await page.evaluate((l) => { const px = l.x + 105, pz = l.z + 50, dx = l.x - px, dz = l.z - pz; window.__spike.teleport(px, pz, Math.atan2(-dx, -dz)); window.__spike.exploreAll(500); window.__spike.advance(2) }, l)
+    await page.waitForTimeout(1500)
+    const px = l.x + 105, pz = l.z + 50, len = Math.hypot(l.x - px, l.z - pz), ux = (l.x - px) / len, uz = (l.z - pz) / len, bx = px + ux * len * 0.55 - uz * 22, bz = pz + uz * len * 0.55 + ux * 22 // (between the ship and the lighthouse, to one side: in sight, in range, clear of the tower)
+    const before = await page.evaluate(() => ({ dist: window.__spike.camDistance(), tod: window.__spike.time().tod }))
+    await page.evaluate(([x, z]) => { window.__spike.placePirate(0, x, z, 0); window.__spike.advance(0) }, [bx, bz])
+    if (label === 'desktop') await page.keyboard.press('KeyY'); else await page.evaluate(() => window.__spike.openGlassNow())
+    await page.waitForTimeout(900)
+    const gl = () => page.evaluate(() => { const g = window.__spike.glass(); return { on: g.on, zoom: g.zoom, fov: g.fov && Math.round(g.fov * 10) / 10, frozen: g.frozen, focus: g.focus, lines: g.lines, cands: g.cands.map((c) => c.key), hidden: g.hidden } })
+    console.log('spyglass', label, 'open', JSON.stringify(await gl()))
+    await page.screenshot({ path: shotPath(`screenshots/spyglass-${label}-open.png`) })
+    if (label === 'desktop') { for (let i = 0; i < 2; i++) { await page.keyboard.press('Equal'); await page.waitForTimeout(150) } await page.waitForTimeout(700); console.log('spyglass', label, 'zoom', JSON.stringify(await gl())); await page.screenshot({ path: shotPath(`screenshots/spyglass-${label}-zoom.png`) }) }
+    await page.evaluate((l) => { const g = window.__spike.glass(); window.__spike.aimGlassAt(l.x, g.cands.find((c) => c.key === 'lh:0')?.y ?? l.baseY + 10, l.z) }, l)
+    await page.waitForTimeout(800); console.log('spyglass', label, 'lighthouse', JSON.stringify(await gl())); await page.screenshot({ path: shotPath(`screenshots/spyglass-${label}-lighthouse.png`) })
+    await page.evaluate(() => { const c = window.__spike.glass().cands.find((c) => c.key.startsWith('pirate:')); if (c) window.__spike.aimGlassAt(c.x, c.y, c.z) })
+    await page.waitForTimeout(800); console.log('spyglass', label, 'pirate', JSON.stringify(await gl())); await page.screenshot({ path: shotPath(`screenshots/spyglass-${label}-pirate.png`) })
+    const todA = await page.evaluate(() => window.__spike.time().tod); await page.waitForTimeout(1000); const todB = await page.evaluate(() => window.__spike.time().tod)
+    console.log('spyglass', label, 'time stood still:', todA === todB, 'tod', todA, todB)
+    if (label === 'desktop') await page.keyboard.press('Escape'); else await page.evaluate(() => window.__spike.closeGlassNow())
+    await page.waitForTimeout(500)
+    const after = await page.evaluate(() => ({ dist: window.__spike.camDistance(), on: window.__spike.glass().on, frozen: window.__spike.glass().frozen }))
+    console.log('spyglass', label, 'closed:', JSON.stringify(after), 'camDistance unchanged:', after.dist === before.dist, `(${before.dist} -> ${after.dist})`)
+    await page.close()
+  }
+  console.log('spyglass', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('photos-tab')) { // Q660 S1c: two photos taken (a lighthouse, then the home village), then the Logbook's Photos tab (the grid / list with thumbnails) and one photo opened big; desktop 1280x720 and touch 667x375. The kept pictures are also written (screenshots/photos-tab-<label>-<key>.jpg) to check that they show the world and no UI.
   const errors = []

@@ -48,7 +48,8 @@ The main controls. **[docs/controls.md](docs/controls.md)** has every control, i
 | Throttle | R2 | Up / W | the lever on the right edge (stays where you leave it) |
 | Brake | L2 | Down / S / Space | the lever below the notch |
 | Look around | right stick | drag with the mouse | drag on a free area |
-| Camera back behind the ship | R3 | R | - |
+| Camera back behind the ship | - | R | - |
+| Spyglass (time stands still; names what is in the middle) | R3 | Y | Glass button |
 | Help labels for every control | - | - | ? button |
 | Interact (take aboard, dock, dig, ...) | Cross (hold) | E or Enter (hold) | the button that appears |
 | World map | touchpad press | M | Map button |

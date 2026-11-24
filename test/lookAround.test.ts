@@ -147,7 +147,7 @@ describe('Q630: the wiring in main.ts', () => {
     expect(src).toMatch(/kin \|\| lookS\.on \|\| dock\.phase === 'waiting' \? \{ x: 0, y: 0 \}/) // the right stick
     expect(src).toMatch(/!kin && !lookS\.on && \(touchOut\.lookDx/) // touch drag
     expect(src).toMatch(/!kin && !lookS\.on && !touchWidgets\(\) && !mouseSwallow/) // mouse drag
-    expect(src).toMatch(/else if \(!lookS\.on\) cam\.distance =/) // zoom
+    expect(src).toMatch(/else if \(!lookS\.on && !glass\.on\) cam\.distance =/) // zoom (Q677: the spyglass has its own)
     expect(src).toMatch(/cam\.yaw = sim\.heading \+ lookRel/) // the orbit keeps its angle to the boat
     expect(src).toMatch(/lookRel = cam\.yaw - sim\.heading/)
     expect(src).toMatch(/lookS\.eyeY = undefined; clearShot\(lookS\); resetLook\(lookS\)/) // startLook: no shot from an earlier look-around

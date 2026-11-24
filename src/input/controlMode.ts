@@ -1,7 +1,7 @@
 // What the controls mean right now (Pavel, 2026-11-10: "the controls on the map screen and outside of it should be entirely different";
 // L1 held = debug mode). Pure: the game turns the physical pad and keys into the logical controls below, `decide` says what they do.
 //
-//   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, R1 (Q) the Quests menu, R3 (R) reset camera (Pavel 2026-11-14: Circle no longer toggles rumble: rumble is stopped in the pause menu by taking its strength to 0 %).
+//   play  : L stick steer, R2 throttle, L2 brake, R stick camera, D-pad up / down zoom, D-pad left (N) ship lanterns auto / on / off, R1 (Q) the Quests menu, R3 (Y) the spyglass (Q677; the pad's reset camera went away with it, the key R keeps it) (Pavel 2026-11-14: Circle no longer toggles rumble: rumble is stopped in the pause menu by taking its strength to 0 %).
 //           Q346 (Pavel 2026-11-16): R1 opens the Quests menu, reset camera moved from R1 to R3, and the pad no longer sets the minimap (D-pad right and R3 used to): range and north up are pause-menu rows; the keys V and Z still do it.
 //           Triangle (C) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
@@ -26,6 +26,7 @@
 //           (Q591 slice 8: with 2..4 replies they are a hold list: D-pad up / down select, Cross HELD 0.6 s chooses, a mouse / finger held on a reply too); Circle (Backspace) shows the rest of the talk's text at once (never skips lines or the reply); Options / P / Esc pause, the map, music and the ship's book still open.
 //   look  : looking around while the boat rides a train (Q630, Pavel 2026-11-22; src/sim/lookAround.ts; Frame.look): Circle / Backspace HELD 0.5 s goes in (in play, riding) and back out, D-pad up / down (Up / Down, W / S) = previous / next view (Pavel 2026-11-23: "the camera buttons should be different, so that we can continue to use dpad right to change music"; D-pad right = music and left = the lanterns work as in play), the right stick / a drag looks, R3 (R) turns back to the view's start,
 //           the touch VIEW button goes in and out, with < > for the views. Options / P / Esc, the map and the Logbook still open (look-around resumes in the same view when they close: they are checked first). Cross does NOTHING (no hold to leave the train: go back first), nor steering, zoom or L1.
+//   glass : the spyglass (Q677, Pavel 2026-11-24; src/sim/spyglass.ts, Frame.glass; reuses freeze.battle so the world stands still): R3 / Y / the touch GLASS button opens it in play (not with L1: L1 + R3 is the perfect world), the right stick / arrows / W A S D / a drag aim it, D-pad up / down (- / = , the wheel, a pinch) zoom, Circle / Backspace / Esc / R3 / Y close it, Options / P still pause. It owns the controls: no steering, Cross, L1, the map or the Logbook (check order: after the targeting / photo panel, before the docking scene).
 //   map   : its own set: Circle (or Backspace, M, touchpad) closes it. The left stick (W A S D) moves the map CURSOR, the right stick (arrows) pans, Cross (Enter / Space) sets a WAYPOINT at the cursor (or removes the one it is on), Square (Delete) clears it (Q297 highlights), Triangle (L, the touch LEGEND button) cycles the legend off / marks / ground colours (Q299). A mouse click or a touch tap moves the cursor too (src/main.ts; tapping the cursor again sets the waypoint). Nothing from play or debug works there (Options pauses / resumes).
 
 import { TUNING } from '../sim/tuning.ts'
@@ -59,7 +60,10 @@ export type Ctl =
   | 'waypointClear' // pressed: Square, Delete / X (the map screen only: clear the waypoint)
   | 'lanterns'     // pressed: D-pad left, N (the ship's lanterns auto -> on -> off; play mode only: with L1 held D-pad left steps the scene)
   | 'minimap'      // pressed: Triangle, V, a tap on the touch minimap (the minimap's range near -> mid -> far -> off; play mode only; Triangle since 2026-11-18)
-  | 'resetCamera'  // pressed: R3, R (play mode only; with L1 held R3 is the perfect world)
+  | 'resetCamera'  // pressed: R (play mode only; Q677: the pad's R3 is the spyglass now)
+  | 'glass'        // pressed: R3, Y, the touch GLASS button (Q677: opens the spyglass in play, closes it in glass mode; with L1 held R3 is the perfect world)
+  | 'glassIn' | 'glassOut' // pressed: D-pad up / down, = / - (the spyglass's zoom steps; Q677)
+  | 'lookReset'    // pressed: R3 (look-around only: back to the view's start; Q630. In play R3 is the spyglass, Q677)
   | 'quests'       // pressed: R1, Q, the touch QUEST button (play and dock: open the ship's book; in it: Q and the touch button close it, R1 is next tab, Q384; with L1 held R1 builds a dock)
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu, the main menu's Ride a train row)
   | 'tabPrev' | 'tabNext' // pressed: Q / Shift+Tab, E / Tab / R1 (the pause menu's tabs; Q362). L1 is the debug key in play, but in the pause menu it is only 'previous tab' (Pavel, 2026-11-16)
@@ -93,6 +97,8 @@ export interface Frame {
   talk?: boolean
   /** Q630: look-around is on (the boat rides a train and its camera looks around): in play it owns the controls (mode 'look') after the screens above it (title, map, Logbook, pause, fight, scenes, village). Optional, default false. */
   look?: boolean
+  /** Q677: the spyglass is up (the world stands still): it owns the controls (mode 'glass') after the fight / photo panel, before the scenes. Optional, default false. */
+  glass?: boolean
   held: ReadonlySet<Ctl>
   pressed: ReadonlySet<Ctl>
   /** Analog 0..1: R2 / Up arrow / W, and L2 / Down arrow / S / Space. */
@@ -101,7 +107,7 @@ export interface Frame {
 }
 
 export interface Actions {
-  mode: 'play' | 'debug' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'title' | 'battle' | 'talk' | 'look'
+  mode: 'play' | 'debug' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'title' | 'battle' | 'talk' | 'look' | 'glass'
   /** The main menu's input (only filled in 'title' mode; Q373): `back` = Circle / Backspace / Esc (cancels a pending New game confirm), `hold` = Cross / Enter / Space held (Q591 slice 7). */
   title: { move: -1 | 0 | 1; select: boolean; back: boolean; /** Q640: Left / Right (D-pad, arrow keys, A / D) on the Ride a train row: which train. */ adjust?: -1 | 0 | 1; /** Q591 slice 7: Cross / Enter / Space held (the shared core chooses a press row as it goes down). */ hold?: boolean }
   /** Open the Quests menu (R1 / Q / the touch QUEST button; play and dock modes, not with L1). Q346. */
@@ -138,6 +144,10 @@ export interface Actions {
   dockHold: boolean
   /** Skip the docking / leaving scene (Circle / Backspace / the touch SKIP button; only in the scene). */
   skipCinematic: boolean
+  /** Q677: open the spyglass (R3 / Y / the touch GLASS button; play mode, not with L1; the game decides whether it may). */
+  openGlass: boolean
+  /** Q677: the spyglass's input (only filled in 'glass' mode): `close` = R3 / Y / Circle / Backspace / Esc / the touch Back button, `zoom` = D-pad up / down (- / =): -1 out, +1 in. */
+  glass: { close: boolean; zoom: -1 | 0 | 1 }
   /** Q630: look around while riding a train. `hold` = Circle / Backspace held (play and look mode; src/main.ts times it, and only counts it while the boat rides), `toggle` = the touch VIEW button (a press), `step` = -1 / +1 previous / next view (D-pad left / right), `reset` = R3 / R (look mode only). */
   look: { hold: boolean; step: -1 | 0 | 1; reset: boolean; toggle: boolean }
   /** The conversation's input (only filled in 'talk' mode; Q469): `confirm` = Cross / Enter / Space / E / a click or tap, `skip` = Circle / Backspace / the touch SKIP button (show the rest of the talk's text at once). */
@@ -222,6 +232,10 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     peace: { pad: 'options', keys: ['KeyO'] },
     buildDock: { pad: 'r1', keys: ['KeyK'] },
     perfectDocks: { pad: 'r3', keys: ['KeyJ'] },
+    glass: { pad: 'r3', keys: ['KeyY'] }, // (Q677: L1 + R3 stays the perfect world)
+    glassIn: { pad: 'dpadUp', keys: ['Equal'] },
+    glassOut: { pad: 'dpadDown', keys: ['Minus'] },
+    lookReset: { pad: 'r3', keys: [] },
     mapReveal: { pad: 'touchpad', keys: ['KeyM'] }, // (Q565: with L1 / ` held)
     map: { pad: 'touchpad', keys: ['KeyM'] },
     mapAlt: { pad: 'share', keys: [] }, // (Q419: Xbox and Nintendo pads have no touchpad button)
@@ -238,7 +252,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     lanterns: { pad: 'dpadLeft', keys: ['KeyN'] },
     music: { pad: 'dpadRight', keys: [] }, // (the keyboard's C reaches the music through 'controls', src/main.ts)
     minimap: { pad: 'triangle', keys: ['KeyV'] }, // (Pavel, 2026-11-18: Triangle, in play only; on the map Triangle is the legend, with L1 held it is ludicrous speed)
-    resetCamera: { pad: 'r3', keys: ['KeyR'] },
+    resetCamera: { keys: ['KeyR'] }, // (Q677: the pad's R3 opens the spyglass)
     quests: { pad: 'r1', keys: ['KeyQ'] },
     interact: { pad: 'cross', keys: ['KeyE', 'Enter'] },
     skip: { pad: 'circle', keys: ['Backspace'] },
@@ -264,7 +278,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false } }
+  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false }, openGlass: false, glass: { close: false, zoom: 0 } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), hold: f.held.has('doHold'), adjust: ((q('menuRight') ? 1 : 0) - (q('menuLeft') ? 1 : 0)) as -1 | 0 | 1, back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.mapOpen) return { ...off, mode: 'map', toggleMapReveal: f.held.has('debug') && f.pressed.has('mapReveal'), closeMap: f.pressed.has('mapClose') || (f.pressed.has('map') && !f.held.has('debug')) || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { // the ship's book (Q346, tabs Q384): its own controls, nothing else (not even L1)
@@ -285,10 +299,11 @@ export function decide(f: Frame): Actions {
     const dirs = (u: Ctl, d: Ctl, l: Ctl, r: Ctl) => (p(u) ? 'up' : p(d) ? 'down' : p(l) ? 'left' : p(r) ? 'right' : undefined) as 'up' | 'down' | 'left' | 'right' | undefined
     return { ...off, mode: 'battle', togglePause: p('pause') || p('escape'), battle: { target: dirs('aimUp', 'aimDown', 'aimLeft', 'aimRight'), act: dirs('actUp', 'actDown', 'actLeft', 'actRight'), select: p('menuSelect'), hold: h('doHold'), skip: false } }
   }
+  if (f.glass) return { ...off, mode: 'glass', togglePause: p('pause'), glass: { close: p('glass') || p('mapClose') || p('escape'), zoom: ((p('glassIn') ? 1 : 0) - (p('glassOut') ? 1 : 0)) as -1 | 0 | 1 } } // Q677: the spyglass: aim, zoom, close; Options / P pause (Esc closes it)
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
   if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, hold: h('doHold') } } // a conversation (Q469; Q591 slice 8: move / hold run its 2..4-reply hold list)
   if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1 } }
-  if (f.look) return { ...off, mode: 'look', cycleLanterns: p('lanterns'), nextMusic: p('music'), musicHeld: h('musicHold'), togglePause: p('pause') || p('escape'), openMap: p('map') || p('mapAlt'), openQuests: p('quests'), toggleControls: p('controls'), look: { hold: h('lookHold'), step: ((p('lookNext') ? 1 : 0) - (p('lookPrev') ? 1 : 0)) as -1 | 0 | 1, reset: p('resetCamera'), toggle: p('lookToggle') } } // Q630: look around while riding a train: the views, the turn, the way back; the menus still open; nothing else (no Cross, steering, zoom, L1; the lanterns and music work as in play)
+  if (f.look) return { ...off, mode: 'look', cycleLanterns: p('lanterns'), nextMusic: p('music'), musicHeld: h('musicHold'), togglePause: p('pause') || p('escape'), openMap: p('map') || p('mapAlt'), openQuests: p('quests'), toggleControls: p('controls'), look: { hold: h('lookHold'), step: ((p('lookNext') ? 1 : 0) - (p('lookPrev') ? 1 : 0)) as -1 | 0 | 1, reset: p('resetCamera') || p('lookReset'), toggle: p('lookToggle') } } // Q630: look around while riding a train: the views, the turn, the way back; the menus still open; nothing else (no Cross, steering, zoom, L1; the lanterns and music work as in play)
   return {
     mode: debug ? 'debug' : 'play',
     openQuests: !debug && p('quests'),
@@ -328,6 +343,8 @@ export function decide(f: Frame): Actions {
     menu: off.menu,
     battle: off.battle,
     openAim: !debug && p('aim'),
+    openGlass: !debug && p('glass'),
+    glass: off.glass,
     talk: off.talk,
     look: { hold: !debug && h('lookHold'), step: 0, reset: false, toggle: !debug && p('lookToggle') },
   }

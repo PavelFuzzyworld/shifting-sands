@@ -4,8 +4,8 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean; look?: boolean } = {}): Frame =>
-  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, look: o.look, mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean; look?: boolean; glass?: boolean } = {}): Frame =>
+  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, look: o.look, glass: o.glass, mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
   it('pause screen: Circle and Options resume (there is no rumble switch any more: the strength row stops it)', () => {
@@ -239,7 +239,11 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.minimap).toEqual({ pad: 'triangle', keys: ['KeyV'] }) // (Pavel, 2026-11-18)
     expect(P.pressed.quests).toEqual({ pad: 'r1', keys: ['KeyQ'] })
     expect(P.pressed.controls?.pad).toBeUndefined()
-    expect(P.pressed.resetCamera?.pad).toBe('r3')
+    expect(P.pressed.resetCamera).toEqual({ keys: ['KeyR'] }) // (Q677: the pad's R3 is the spyglass; the key R still resets the camera)
+    expect(P.pressed.glass).toEqual({ pad: 'r3', keys: ['KeyY'] })
+    expect(P.pressed.perfectDocks).toEqual({ pad: 'r3', keys: ['KeyJ'] })
+    expect(P.pressed.glassIn).toEqual({ pad: 'dpadUp', keys: ['Equal'] }); expect(P.pressed.glassOut).toEqual({ pad: 'dpadDown', keys: ['Minus'] })
+    expect(P.pressed.lookReset).toEqual({ pad: 'r3', keys: [] })
     for (const [c, e] of [...Object.entries(P.held), ...Object.entries(P.pressed)]) if (c !== 'storm') expect(e!.pad).not.toBe('l3')
     expect(P.held.storm).toEqual({ pad: 'l3', keys: ['KeyG'] })
   })
@@ -421,6 +425,24 @@ describe('Q630: look around while riding a train', () => {
     expect(decide(frame({ look: true, pressed: ['map'] })).openMap).toBe(true)
     expect(decide(frame({ look: true, pressed: ['mapAlt'] })).openMap).toBe(true)
     expect(decide(frame({ look: true, pressed: ['quests'] })).openQuests).toBe(true)
+  })
+  it('Q677 the spyglass: R3 / Y opens it in play (not with L1: that is the perfect world), in glass mode R3 / Circle / Esc close it, the D-pad zooms, Options pauses, everything else does nothing', () => {
+    expect(decide(frame({ pressed: ['glass'] }))).toMatchObject({ mode: 'play', openGlass: true, resetCamera: false })
+    const dbg = decide(frame({ held: ['debug'], pressed: ['glass', 'perfectDocks'] }))
+    expect(dbg).toMatchObject({ mode: 'debug', openGlass: false, togglePerfectDocks: true })
+    const g = (pressed: Ctl[] = [], held: Ctl[] = []) => decide(frame({ glass: true, pressed, held, throttle: 1, brake: 1 }))
+    expect(g()).toMatchObject({ mode: 'glass', openGlass: false, glass: { close: false, zoom: 0 }, throttle: 0, brake: 0 })
+    for (const c of ['glass', 'mapClose', 'escape'] as const) expect(g([c]).glass.close, c).toBe(true)
+    expect(g(['glassIn']).glass.zoom).toBe(1); expect(g(['glassOut']).glass.zoom).toBe(-1); expect(g(['glassIn', 'glassOut']).glass.zoom).toBe(0)
+    expect(g(['pause']).togglePause).toBe(true)
+    expect(g(['escape']).togglePause).toBe(false)
+    expect(g(['map', 'mapAlt', 'quests', 'interact', 'aim', 'resetCamera', 'lanterns', 'minimap', 'freeze', 'buildDock', 'perfectDocks', 'northUp'], ['interactHold', 'debug', 'boost2'])).toMatchObject({ mode: 'glass', openMap: false, openQuests: false, interact: false, openAim: false, resetCamera: false, cycleLanterns: false, cycleMinimap: false, toggleFreeze: false, buildDock: false, togglePerfectDocks: false, dockHold: false, boost: 0, toggleNorthUp: false })
+    expect(decide(frame({ glass: true, paused: true, pressed: ['pause'] })).mode).toBe('menu') // (the pause menu is above the glass; it stays up after)
+    expect(decide(frame({ glass: true, battle: 'aim', pressed: ['glass'] })).mode).toBe('battle')
+  })
+  it('Q677 look mode: R3 (lookReset) still turns the view back to its start', () => {
+    expect(decide(frame({ look: true, pressed: ['lookReset'] })).look.reset).toBe(true)
+    expect(decide(frame({ look: true, pressed: ['glass'] })).openGlass).toBe(false) // (not while riding: look-around has its own mode)
   })
   it('look mode: D-pad right = music (a press: the next piece; held: off) and D-pad left = lanterns, as in play; the keys are the same ones', () => {
     expect(decide(frame({ look: true, pressed: ['music'], held: ['musicHold'] }))).toMatchObject({ mode: 'look', nextMusic: true, musicHeld: true, cycleLanterns: false })

@@ -6,6 +6,7 @@ import { newTilt, tiltCalibrate, tiltFeed, tiltSteer, wheelAngle } from '../src/
 import { vibrationMs } from '../src/input/vibrate.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
 import { hudLayout } from '../src/sim/hudLayout.ts'
+import { glassLayout } from '../src/sim/spyglass.ts'
 import { touchCallouts } from '../src/input/touchCallouts.ts'
 import { fightHudRect } from '../src/ui/aim.ts'
 import { TOUCH_CONTROLS, TOUCH_GESTURES } from '../src/input/bindings.ts'
@@ -556,9 +557,9 @@ it('inside() includes the edges', () => expect(inside({ x: 0, y: 0, w: 10, h: 10
 describe('stage 2: callouts, tilt, vibration, menu rows', () => {
   it('every callout target has a label and every label is on screen (800x330 and 844x390)', () => {
     for (const [w, h] of [[800, 330], [844, 390]] as [number, number][]) {
-      const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l), cv = touchCallouts(l, true, undefined, false, true) // (riding a train: VIEW's callout takes AIM's place)
-      for (const t of new Set([...TOUCH_CONTROLS, ...TOUCH_GESTURES].flatMap((c) => ('target' in c && c.target ? [c.target] : [])))) expect([...cs, ...cv].some((c) => c.target === t), `${t} @${w}`).toBe(true)
-      for (const c of [...cs, ...cv]) { expect(c.text).not.toBe(''); expect(c.x).toBeGreaterThan(0); expect(c.x).toBeLessThan(w); expect(c.y).toBeGreaterThan(0); expect(c.y).toBeLessThan(h) }
+      const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l), cv = touchCallouts(l, true, undefined, false, true), cg = touchCallouts(l, true, undefined, true, false, true) // (riding a train: VIEW's callout takes AIM's place; Q677: GLASS sits left of AIM)
+      for (const t of new Set([...TOUCH_CONTROLS, ...TOUCH_GESTURES].flatMap((c) => ('target' in c && c.target ? [c.target] : [])))) expect([...cs, ...cv, ...cg].some((c) => c.target === t), `${t} @${w}`).toBe(true)
+      for (const c of [...cs, ...cv, ...cg]) { expect(c.text).not.toBe(''); expect(c.x).toBeGreaterThan(0); expect(c.x).toBeLessThan(w); expect(c.y).toBeGreaterThan(0); expect(c.y).toBeLessThan(h) }
     }
   })
   it('the Aim label shows only while the AIM button does (2026-11-21)', () => {
@@ -909,5 +910,66 @@ describe('Q630: look-around buttons', () => {
   })
   it('the touch controls table has a row for the look action', () => {
     expect(TOUCH_CONTROLS.find((c) => c.action === 'look')!.gesture).toMatch(/VIEW/)
+  })
+})
+
+describe('Q677 the GLASS button (the spyglass)', () => {
+  const PHONES: [number, number][] = [[800, 330], [844, 390], [667, 375], [568, 320]]
+  const IN: Insets[] = [NONE, { top: 0, right: 47, bottom: 21, left: 47 }]
+  it('sits left of AIM, clear of AIM, the interact button, the lever, the steer zone buttons and the top row, inside the safe area, at least 44 px', () => {
+    for (const [w, h] of PHONES) for (const ins of IN) {
+      const l = touchLayout(w, h, ins, 1), g = l.glass, name = `${w}x${h} insets ${ins.left}`
+      expect(within(g, l.safe), name).toBe(true)
+      expect(g.w, name).toBeGreaterThanOrEqual(44)
+      for (const [n, r] of Object.entries({ ...l.buttons, aim: l.aim, interact: l.interact, lever: l.lever, minimap: l.minimap })) expect(overlap(g, r), `${name} glass / ${n}`).toBe(false)
+      expect(g.x + g.w, name).toBeLessThanOrEqual(l.aim.x)
+    }
+  })
+  it('a tap on it sends Ctl glass in play (when it is on); in glass mode the Back button (bottom right) sends it too; only Pause and Back take fingers, a drag turns the view, two fingers pinch', () => {
+    const l = touchLayout(844, 390, NONE, 1), c = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
+    const s = newTouch(); s.glassOn = true
+    pointerDown(s, 1, ...c(l.glass), l); pointerUp(s, 1, ...c(l.glass), l)
+    expect(consumeTouch(s).pressed).toEqual(['glass'])
+    const off = newTouch() // (not available: no button, the finger is a camera drag)
+    pointerDown(off, 1, ...c(l.glass), l); pointerUp(off, 1, ...c(l.glass), l)
+    expect(consumeTouch(off).pressed).toEqual([])
+    const g = newTouch(); setTouchMode(g, 'glass')
+    pointerDown(g, 1, ...c(l.glassBack), l); pointerUp(g, 1, ...c(l.glassBack), l)
+    pointerDown(g, 2, ...c(l.buttons.pause), l); pointerUp(g, 2, ...c(l.buttons.pause), l)
+    pointerDown(g, 3, ...c(l.buttons.map), l); pointerUp(g, 3, ...c(l.buttons.map), l) // (the Map button does nothing here: a drag finger)
+    expect(consumeTouch(g).pressed).toEqual(['glass', 'pause'])
+    pointerDown(g, 4, 300, 200, l); pointerMove(g, 4, 330, 180, l)
+    const o = consumeTouch(g)
+    expect(o.lookDx).toBeCloseTo(30); expect(o.lookDy).toBeCloseTo(-20)
+    pointerDown(g, 5, 400, 200, l); pointerMove(g, 5, 440, 200, l) // (a second finger: the pinch)
+    expect(consumeTouch(g).zoom).toBeGreaterThan(1)
+    const lev = c(l.lever), st = newTouch(); setTouchMode(st, 'glass'); pointerDown(st, 1, ...lev, l); expect(st.throttle + st.brake).toBe(0) // (no lever in glass mode)
+    const z = l.steerZone, sx = z.x + z.w / 2, sy = z.y + z.h / 2, sg = newTouch(); setTouchMode(sg, 'glass')
+    pointerDown(sg, 1, sx, sy, l); pointerMove(sg, 1, sx + 50, sy, l)
+    expect(sg.steer).toBe(0); expect(consumeTouch(sg).lookDx).toBeCloseTo(50) // (a finger in the steer zone aims the glass, it does not steer)
+  })
+  it('callouts: the Glass label sits under its button and the interact label goes left of it; neither covers the button; all on screen', () => {
+    for (const [w, h] of PHONES) for (const ins of IN) {
+      const l = touchLayout(w, h, ins, 1), cs = touchCallouts(l, true, undefined, true, false, true), gl = cs.find((c) => c.target === 'glass')!, it = cs.find((c) => c.target === 'interact')!
+      const box = (c: { text: string; size: number; x: number; y: number; align: string }): Rect => { const cw = c.text.length * c.size * 0.58; return { x: c.align === 'left' ? c.x : c.align === 'right' ? c.x - cw : c.x - cw / 2, y: c.y - c.size * 0.6, w: cw, h: c.size * 1.2 } }
+      expect(gl.text).toMatch(/spyglass/i)
+      expect(overlap(box(gl), l.glass), `${w}x${h} glass label / button`).toBe(false)
+      expect(overlap(box(it), l.glass), `${w}x${h} interact label / glass`).toBe(false)
+      expect(overlap(box(gl), l.aim), `${w}x${h} glass label / aim`).toBe(false)
+      expect(it.x, `${w}x${h}`).toBeLessThan(l.glass.x)
+      expect(touchCallouts(l, true, undefined, true, false, false).some((c) => c.target === 'glass')).toBe(false)
+    }
+  })
+})
+
+describe('Q677 the glass-mode Back button is outside the circle', () => {
+  it('on the phone sizes', () => {
+    for (const [w, h, ins] of [[568, 320, NONE], [667, 375, { top: 0, right: 47, bottom: 21, left: 47 }], [844, 390, NONE], [800, 330, NONE]] as [number, number, Insets][]) {
+      const l = touchLayout(w, h, ins, 1), L = glassLayout(w, h, 1, true, l.safe), b = l.glassBack
+      expect(within(b, l.safe), `${w}x${h}`).toBe(true)
+      const nx = Math.max(b.x, Math.min(L.cx, b.x + b.w)), ny = Math.max(b.y, Math.min(L.cy, b.y + b.h))
+      expect(Math.hypot(nx - L.cx, ny - L.cy), `${w}x${h} Back clear of the circle`).toBeGreaterThan(L.r)
+      expect(overlap(b, l.buttons.pause), `${w}x${h}`).toBe(false)
+    }
   })
 })
