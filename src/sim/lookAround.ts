@@ -33,11 +33,11 @@ export interface EyePose { x: number; y: number; z: number; yaw: number; pitch: 
 export interface Shot { x: number; y: number; z: number; fx: number; fz: number; dx: number; dz: number; side: 1 | -1; age: number; blocked: number; /** Q642: the train has been within shotMiss of the camera at some time in the shot. */ came?: boolean }
 export interface Vec3 { x: number; y: number; z: number }
 /** What look-around is doing: `on`, the `view`, how far the stick has turned it (`yaw` from the eye's heading, `pitch` up positive), the seconds since the view was entered (`cutT`: the view's name), the low-passed eye height (`eyeY`, undefined = take the next one at once). Trackside: the current `shot`, the `side` of the last one (kept), the low-passed `aim` point (undefined = snap to the next) and `retry` = the lead (m) to try next while no shot could be planned. */
-export interface LookState { on: boolean; /** Q642: seconds the broadcast plan has not been stale (trackside shots wait for shotCalm). */ calm?: number; view: LookView; yaw: number; pitch: number; cutT: number; eyeY?: number; shot?: Shot; side: 1 | -1; aim?: Vec3; /** Trackside: the shot camera's own yaw (sim heading convention), turned slowly toward the train's middle. */ aimYaw?: number; retry?: number; /** Ticks to wait before the next attempt to plan a shot (planning is not free: with no clear spot it tries every 8 ticks). */ wait?: number; /** Why each shot ended, oldest first (the last 40; for tests and the debug state). */ ends?: ShotEnd[] }
+export interface LookState { on: boolean; /** Q642: seconds the broadcast plan has not been stale (trackside shots wait for shotCalm). */ calm?: number; view: LookView; yaw: number; pitch: number; cutT: number; eyeY?: number; shot?: Shot; side: 1 | -1; aim?: Vec3; /** Trackside: the shot camera's own yaw (sim heading convention), turned slowly toward the train's middle. */ aimYaw?: number; retry?: number; /** Q652: the aerial camera (shown while trackside has no ground shot): its low-passed offset from the train's middle (x, z), the low-passed height of the ground under the middle (y) and of the eye (ey); undefined = snap to the next. */ air?: { x: number; z: number; y: number; ey: number }; /** Ticks to wait before the next attempt to plan a shot (planning is not free: with no clear spot it tries every 8 ticks). */ wait?: number; /** Why each shot ended, oldest first (the last 40; for tests and the debug state). */ ends?: ShotEnd[] }
 /** Why a shot ended: the boat passed the foot, the shot ran out of time, the train missed the camera, or the line of sight to the foot stayed blocked. */
 export type ShotEnd = 'past' | 'max' | 'miss' | 'blocked'
 /** Forgets the trackside shot (a new look-around, a new view): a shot from before must never come back. */
-export function clearShot(s: LookState): void { s.shot = undefined; s.aim = undefined; s.aimYaw = undefined; s.retry = undefined; s.wait = undefined; s.calm = undefined } // (Q642 review: `calm` too, or a trackside entry after time in another view would cut at once on a plan that recovered only just now)
+export function clearShot(s: LookState): void { s.shot = undefined; s.aim = undefined; s.aimYaw = undefined; s.retry = undefined; s.wait = undefined; s.calm = undefined; s.air = undefined } // (Q642 review: `calm` too, or a trackside entry after time in another view would cut at once on a plan that recovered only just now)
 export const newLookState = (): LookState => ({ on: false, view: 'boat', yaw: TUNING.lookAround.yawStart.boat, pitch: 0, cutT: 0, side: 1 })
 
 /** Wraps an angle into (-PI, PI]. */
@@ -190,7 +190,7 @@ export function shotOver(sh: Shot, path: LookPath): ShotEnd | undefined {
   return undefined
 }
 
-/** One tick of the trackside view: ends the shot when it is over (the reason is kept in `s.ends`), plans the next (while no spot is clear the lead grows by 10 m, wrapping back to shotLead at the longest a shot could still finish in time, and the plan is tried every 8 ticks: undefined = none yet, the caller shows the tug's eye meanwhile), pans the aim (snapping on a cut) and returns the eye looking at it; `cut` = a new shot began this tick. */
+/** One tick of the trackside view: ends the shot when it is over (the reason is kept in `s.ends`), plans the next (while no spot is clear the lead grows by 10 m, wrapping back to shotLead at the longest a shot could still finish in time, and the plan is tried every 8 ticks: undefined = none yet, the caller shows the aerial camera meanwhile (Q652: aerialEye)), pans the aim (snapping on a cut) and returns the eye looking at it; `cut` = a new shot began this tick. */
 export function stepTrackside(s: LookState, path: LookPath, env: ShotEnv, dt: number): { eye: EyePose; cut: boolean } | undefined {
   const K = TUNING.lookAround
   s.calm = path.planned === -1 ? 0 : (s.calm ?? 0) + dt // (Q642: how long the plan has been trusted: reset whenever the train is off it)
@@ -211,6 +211,7 @@ export function stepTrackside(s: LookState, path: LookPath, env: ShotEnv, dt: nu
     s.shot = sh; s.side = sh.side; s.retry = undefined; s.wait = undefined; s.aim = undefined; cut = true
   }
   const sh = s.shot, tgt = shotAim(path, sh, env.ground)
+  s.air = undefined // (Q652: the aerial camera after this shot starts afresh, not from where it was before it)
   sh.age += dt
   if (!sh.came && (path.body(0).x - sh.fx) * sh.dx + (path.body(0).z - sh.fz) * sh.dz >= 0 && nearestBody(path, sh).dist <= K.shotMiss) sh.came = true // (Q642: only once the head has reached the foot line while in reach: the cut's 10 m-ahead sample is ~48 m away, which is not the train coming)
   // a steady, slow pan (Pavel 2026-11-23): the camera's own yaw eases toward the train's middle over aimSmooth s and never turns faster than aimRate rad/s; the pitch is fixed for the shot (level with the foot); a cut snaps
@@ -222,4 +223,17 @@ export function stepTrackside(s: LookState, path: LookPath, env: ShotEnv, dt: nu
   sh.blocked = env.los(sh, { x: sh.fx, y: env.ground(sh.fx, sh.fz) + 2.5, z: sh.fz }) ? 0 : sh.blocked + dt // (the line to the FOOT, where the train will pass: a far train behind a dune is just not in view yet; props streaming in later can still block the foot)
   const dx = s.aim.x - sh.x, dz = s.aim.z - sh.z
   return { eye: { x: sh.x, y: sh.y, z: sh.z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(s.aim.y - sh.y, Math.hypot(dx, dz)) }, cut }
+}
+
+/** Q652 (Pavel 2026-11-23: "it would be nice to get an instant camera angle when going to trackside. can/should we expand this definition to also include cameras in the sky? maybe we can switch to a quick overhead shot?"): the AERIAL camera of the trackside view, shown whenever no ground shot is planned (on entering trackside and between shots; stepTrackside returned undefined). It needs no schedule, so it is there at once: `airUp` m above the ground under the train's MIDDLE, `airOut` m to the side of the last shot (`s.side`, so the train keeps moving the same way across the picture), `airBack` m back along the train, looking down at the middle. The offset and the heights are low-passed over `airSmooth` s (a turn swings the camera round, a dune does not bob it); the middle itself is not, so the train never drifts out of the picture. The eye is always at least `airFloor` m above the ground under itself; with `env` it climbs by `airRaise` while the line to the middle is blocked or a solid stands at its spot. The first call (s.air undefined) snaps. */
+export function aerialEye(s: LookState, path: LookPath, ground: (x: number, z: number) => number, dt: number, env?: Pick<ShotEnv, 'ok' | 'los'>): EyePose {
+  const K = TUNING.lookAround, m = path.body(path.tail / 2), nx = -m.dz * s.side, nz = m.dx * s.side
+  const ox = nx * K.airOut - m.dx * K.airBack, oz = nz * K.airOut - m.dz * K.airBack, gy = ground(m.x, m.z)
+  let ey = Math.max(gy + K.airUp, ground(m.x + ox, m.z + oz) + K.airFloor)
+  if (env) { const base = ey, mid = { x: m.x, y: gy + 2.5, z: m.z }; for (const r of K.airRaise) { ey = base + r; if ((r > 0 || env.ok(m.x + ox, m.z + oz)) && env.los({ x: m.x + ox, y: ey, z: m.z + oz }, mid)) break } } // (review: a tall prop (a rock, a tower) by the track must not hide the train or hold the eye: climb until clear; a raised eye is over any 3 m solid round the spot; none clear = the highest. The heights are low-passed below, so it climbs smoothly)
+  if (!s.air) s.air = { x: ox, z: oz, y: gy, ey }
+  else { const k = 1 - Math.exp(-dt / K.airSmooth), a = s.air; a.x += (ox - a.x) * k; a.z += (oz - a.z) * k; a.y += (gy - a.y) * k; a.ey += (ey - a.ey) * k }
+  const x = m.x + s.air.x, z = m.z + s.air.z, y = Math.max(s.air.ey, ground(x, z) + K.airFloor)
+  const dx = m.x - x, dz = m.z - z, ty = s.air.y + 2.5
+  return { x, y, z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(ty - y, Math.hypot(dx, dz)) }
 }

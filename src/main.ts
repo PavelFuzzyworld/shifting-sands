@@ -20,7 +20,7 @@ import { adjustAt, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, ti
 import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, switchRide, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
-import { LOOK_VIEWS, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
+import { LOOK_VIEWS, aerialEye, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawLookHint, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
@@ -3872,7 +3872,7 @@ async function gameInit(): Promise<void> {
     lookHoldSet: (t: number): void => { lookH.t = t },
     /** Q630, for tuning by screenshot: sets the BOAT view's eye row of `vessel` ({ bow, up }) or, with no vessel, the TUG view's eye ({ u, up }). */
     lookTune: (v: { bow?: number; u?: number; up: number }, vessel?: PlayerVessel): void => { if (vessel) Object.assign(TUNING.lookAround.eye[vessel], v); else Object.assign(TUNING.lookAround.tugEye, v) },
-    lookState: () => ({ on: lookS.on, view: lookS.view, yaw: lookS.yaw, pitch: lookS.pitch, cutT: lookS.cutT, bars: lookBars, hold: lookH.t, eye: lookPose?.eye, at: lookPose?.at, ground: lookPose ? heightAt(SEED, lookPose.eye.x, lookPose.eye.z) : undefined, shot: lookS.shot ? { age: lookS.shot.age, foot: [lookS.shot.fx, lookS.shot.fz], side: lookS.shot.side } : undefined, aim: lookS.aim, calm: lookS.calm, retry: lookS.retry, planned: trainsState?.trains[trainDock.train] ? trainPath(trainsState.trains[trainDock.train]!, trainsState.clock).planned : undefined, clock: trainsState?.clock }),
+    lookState: () => ({ on: lookS.on, view: lookS.view, yaw: lookS.yaw, pitch: lookS.pitch, cutT: lookS.cutT, bars: lookBars, hold: lookH.t, eye: lookPose?.eye, at: lookPose?.at, ground: lookPose ? heightAt(SEED, lookPose.eye.x, lookPose.eye.z) : undefined, shot: lookS.shot ? { age: lookS.shot.age, foot: [lookS.shot.fx, lookS.shot.fz], side: lookS.shot.side } : undefined, aerial: lookS.on && lookS.view === 'trackside' && !lookS.shot && !!trainsState?.trains[trainDock.train], aim: lookS.aim, calm: lookS.calm, retry: lookS.retry, planned: trainsState?.trains[trainDock.train] ? trainPath(trainsState.trains[trainDock.train]!, trainsState.clock).planned : undefined, clock: trainsState?.clock }),
     trainUndockNow: (): boolean => { if (trainDock.phase !== 'locked' || !trainsState) return false; onTrainEvent(beginUndock(trainDock, trainsState)); freeze.menu = false; return true },
     /** For screenshots: puts the ship at a spot (facing `heading`) and refills the skiff bubble round it (unless `refill` is false). */
     resetEverything: () => resetEverything(),
@@ -4665,20 +4665,21 @@ function gameUpdateBody(): void {
     if (Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone) { tx += st.x * K.turn * dt; ty += st.y * K.turn * dt }
     if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx += touchOut.lookDx * TUNING.touch.look; ty -= touchOut.lookDy * TUNING.touch.look }
     if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw; ty += t.pitch }
-    const shown = lookS.view === 'trackside' && !lookS.shot ? 'tug' : lookS.view // (trackside with no shot planned yet shows the tug's eye: its clamp, no spring back, its field of view)
-    if (tx !== 0 || ty !== 0) turnLook(lookS, tx, ty, shown, TUNING.camera.invertY)
-    else if (shown === 'trackside') relaxLook(lookS, dt) // (trackside: the turn springs back to the shot's own aim)
+    if (tx !== 0 || ty !== 0) turnLook(lookS, tx, ty, lookS.view, TUNING.camera.invertY) // (Q652: trackside with no ground shot shows the aerial camera, with the trackside clamp, spring back and field of view)
+    else if (lookS.view === 'trackside') relaxLook(lookS, dt) // (trackside: the turn springs back to the shot's own aim)
     lookS.cutT += dt
     cam.yaw = sim.heading + lookRel // (the orbit follows the boat's heading, so the run save keeps its angle to the boat and leaving brings it back at that angle)
     const rt = trainsState?.trains[trainDock.train]
-    const shot = lookS.view === 'trackside' && rt && trainsState ? stepTrackside(lookS, trainPath(rt, trainsState.clock), lookEnv, dt) : undefined // (a fixed camera beside the track ahead, panning to follow the train; none planned yet: the tug's eye below)
+    const path = lookS.view === 'trackside' && rt && trainsState ? trainPath(rt, trainsState.clock) : undefined
+    const sh = path ? stepTrackside(lookS, path, lookEnv, dt) : undefined // (a fixed camera beside the track ahead, panning to follow the train)
+    const shot = sh ?? (path ? { eye: aerialEye(lookS, path, lookEnv.ground, dt, lookEnv) } : undefined) // (Q652: none planned yet, or between shots: the aerial camera, at once)
     const tug = lookS.view !== 'boat' ? rt : undefined
     const e = shot ? shot.eye : tug ? tugEye(carPoseOf(tug, trainDock.train, 0, SEED), carFrame(tug, 0)) : boatEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel, (x, z) => heightAt(SEED, x, z))
     if (shot || tug) lookS.eyeY = undefined
     const eye = shot || tug ? e : { ...e, y: Math.max(smoothEyeY(lookS, e.y, dt), heightAt(SEED, e.x, e.z) + TUNING.lookAround.eyeFloor) } // (Q642: the floor again after the low-pass: on a quickly rising dune the smoothed eye lags below it) (the tug's eye is rigid with its hull, Pavel 2026-11-23: a low-passed height lagged a climbing bow and sank into it; the boat's eye keeps the low-pass)
     lookPose = { eye, at: lookTarget(eye, lookS.yaw, lookS.pitch) }
   } else lookPose = undefined
-  const fovTarget = lookS.on ? TUNING.lookAround.fov[lookS.view === 'trackside' && !lookS.shot ? 'tug' : lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
+  const fovTarget = lookS.on ? TUNING.lookAround.fov[lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
   fovNow = lookS.on || fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
   render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).

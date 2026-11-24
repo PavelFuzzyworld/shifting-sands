@@ -1,6 +1,6 @@
 // Q630: look around while riding a train (src/sim/lookAround.ts), pure parts. The routing (controlMode, touch, bindings) and the 60 s ride are in controls / touch / bindings / trainRide tests.
 import { describe, expect, it } from 'vitest'
-import { LOOK_VIEWS, boatEye, holdShare, lookTarget, newLookHold, newLookState, relaxLook, resetLook, clearShot, groundLos, planShot, shotAim, shotOver, stepTrackside, type LookPath, type ShotEnv, smoothEyeY, stepLookHold, stepView, tugEye, trainPath, turnLook, wrapAngle } from '../src/sim/lookAround.ts'
+import { LOOK_VIEWS, aerialEye, boatEye, holdShare, lookTarget, newLookHold, newLookState, relaxLook, resetLook, clearShot, groundLos, planShot, shotAim, shotOver, stepTrackside, type LookPath, type ShotEnv, smoothEyeY, stepLookHold, stepView, tugEye, trainPath, turnLook, wrapAngle } from '../src/sim/lookAround.ts'
 import { trainLength, type Train } from '../src/sim/trains.ts'
 import { VESSELS } from '../src/sim/vessel.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -334,5 +334,33 @@ describe('Q642: a trackside shot is cut only on a trusted plan', () => {
     expect(at(K.shotLead - 1, K.shotCalm + 1)).toBe(false) // (the plan is replaced before the foot arrives: wait, lead kept)
     s.calm = 0; s.wait = 0; expect(at(500, K.shotCalm - 0.5)).toBe(false) // (a fresh plan: not yet calm)
     expect(at(500, 1.5)).toBe(true)
+  })
+})
+
+describe('Q652: the aerial camera (trackside with no ground shot)', () => {
+  it('is there at once: airUp above the middle, airOut to the side of the last shot, airBack back along the train, looking down at the middle', () => {
+    const s = newLookState(); s.view = 'trackside'; s.side = 1
+    const p = stub(0), m = p.body(p.tail / 2), e = aerialEye(s, p, () => 0, DT)
+    expect(e.x).toBeCloseTo(m.x + K.airOut, 9); expect(e.z).toBeCloseTo(m.z + K.airBack, 9); expect(e.y).toBeCloseTo(K.airUp, 9) // (heading -z: the left normal is +x, back is +z)
+    expect(e.pitch).toBeLessThan(-0.5) // (looking down)
+    const at = lookTarget(e, 0, 0), d = Math.hypot(at.x - e.x, at.z - e.z); expect((at.x - e.x) / d).toBeCloseTo((m.x - e.x) / Math.hypot(m.x - e.x, m.z - e.z), 9) // (aimed at the middle)
+    const o = newLookState(); o.side = -1; expect(aerialEye(o, p, () => 0, DT).x).toBeCloseTo(m.x - K.airOut, 9)
+  })
+  it('follows the train without lag on a straight; a turn swings it round smoothly; never below airFloor over the ground under itself', () => {
+    const s = newLookState(); s.side = 1
+    aerialEye(s, stub(0), () => 0, DT)
+    const e = aerialEye(s, stub(100), () => 0, DT), m = stub(100).body(stub(100).tail / 2)
+    expect(e.x - m.x).toBeCloseTo(K.airOut, 9); expect(e.z - m.z).toBeCloseTo(K.airBack, 9) // (the same offset: the train never drifts out of the picture)
+    const east: LookPath = { ...stub(0), body: (d) => ({ x: -d, z: 0, dx: 1, dz: 0 }) } // (the train now runs along +x: the wanted offset turns by 90 degrees)
+    const a = aerialEye(s, east, () => 0, DT), ma = east.body(east.tail / 2); expect(Math.hypot(a.x - ma.x + K.airBack, a.z - ma.z - K.airOut)).toBeGreaterThan(10) // (one tick: still swinging)
+    for (let i = 0; i < 60 * 10; i++) aerialEye(s, east, () => 0, DT)
+    const b = aerialEye(s, east, () => 0, DT), mb = east.body(east.tail / 2); expect(b.x - mb.x).toBeCloseTo(-K.airBack, 1); expect(b.z - mb.z).toBeCloseTo(K.airOut, 1) // (the planner's normal of +x is +z)
+    const hill = (x: number): number => (x > 10 ? 60 : 0), h = newLookState(); h.side = 1
+    const c = aerialEye(h, stub(0), hill, DT); expect(c.y).toBeGreaterThanOrEqual(60 + K.airFloor - 1e-9)
+  })
+  it('clearShot and a ground shot forget it (the next aerial snaps)', () => {
+    const s = newLookState(); aerialEye(s, stub(0), () => 0, DT); expect(s.air).toBeDefined(); clearShot(s); expect(s.air).toBeUndefined()
+    s.view = 'trackside'; aerialEye(s, stub(0), () => 0, DT); s.calm = K.shotCalm + 1
+    stepTrackside(s, stub(0), flat, DT); expect(s.shot).toBeDefined(); expect(s.air).toBeUndefined()
   })
 })

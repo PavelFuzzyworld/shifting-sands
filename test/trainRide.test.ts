@@ -8,7 +8,7 @@ import { trainRows } from '../src/sim/trainMenu.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { ciTime, tier } from './soak.ts'
 import { heightAt } from '../src/sim/terrain.ts'
-import { boatEye, groundLos, lookTarget, newLookState, stepTrackside, trainPath, tugEye, type ShotEnv } from '../src/sim/lookAround.ts'
+import { aerialEye, boatEye, groundLos, lookTarget, newLookState, stepTrackside, trainPath, tugEye, type ShotEnv } from '../src/sim/lookAround.ts'
 import { blockedAt, solidsNear } from '../src/sim/trainWorld.ts'
 import { freeFraction } from '../src/sim/collision.ts'
 import { carFrame, carPoseOf } from '../src/sim/trains.ts'
@@ -292,7 +292,7 @@ describe('Q630 slice 2: the trackside shots on the real trains', () => {
         los: (a, b) => groundLos(env.ground, a, b) && freeFraction(r.ctx.world.hash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999 && freeFraction(r.ctx.tileHash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999,
       }
       const ls = newLookState(); ls.view = 'trackside'
-      let shots = 0, closest = Infinity, low = Infinity
+      let shots = 0, closest = Infinity, low = Infinity, aerialT = 0, blindAir = 0
       const ended: { why: string; closest: number }[] = []
       VIEWER_NEAR = true
       try {
@@ -301,7 +301,7 @@ describe('Q630 slice 2: the trackside shots on the real trains', () => {
           if (s.phase !== 'riding') break
           const t = r.st.trains[0]!, path = trainPath(t, r.st.clock), before = ls.ends?.length ?? 0, res = stepTrackside(ls, path, env, DT)
           if ((ls.ends?.length ?? 0) > before) { ended.push({ why: ls.ends![ls.ends!.length - 1]!, closest }); closest = Infinity }
-          if (!res) continue
+          if (!res) { const a = aerialEye(ls, path, env.ground, DT, env), mid = path.body(path.tail / 2); aerialT++; if (!env.los(a, { x: mid.x, y: heightAt(seed, mid.x, mid.z) + 2.5, z: mid.z })) blindAir++; continue } // (Q652: no ground shot = the aerial camera)
           if (res.cut) { shots++; const f = ls.shot!; expect(env.los(f, { x: f.fx, y: env.ground(f.fx, f.fz) + 2.5, z: f.fz }), `seed ${seed}: the foot is seen`).toBe(true) }
           low = Math.min(low, res.eye.y - heightAt(seed, res.eye.x, res.eye.z))
           const hd = path.body(0), f0 = ls.shot!; if ((hd.x - f0.fx) * f0.dx + (hd.z - f0.fz) * f0.dz < 0) continue // (Q642: reach is measured from the moment the head crosses the foot line, not from the cut, when the head is ~57 m off anyway)
@@ -311,6 +311,7 @@ describe('Q630 slice 2: the trackside shots on the real trains', () => {
       const why = `seed ${seed}: ${shots} shots, phase ${s.phase}, ended ${ended.map((e) => `${e.why}@${e.closest.toFixed(0)}m`).join(' ')}`
       expect(s.phase, why).toBe('riding') // (the ride lasted: the ridden train is seen, so it does not respawn)
       expect(shots, why).toBeGreaterThanOrEqual(tier(3, 5)); expect(low, why).toBeGreaterThanOrEqual(1.5)
+      expect(aerialT, why).toBeGreaterThan(0); expect(blindAir / aerialT, why).toBeLessThan(0.05) // (Q652: the aerial camera fills the gaps and sees the train's middle (the low-pass may lag a climb for a moment))
       expect(ended.length - ended.filter((e) => e.why === 'past').length, why).toBeLessThanOrEqual(1) // (all but at most one shot end because the boat went by; a share would fail 8 of 9)
       for (const e of ended) if (e.why === 'max') expect(e.closest, why).toBeLessThanOrEqual(TUNING.lookAround.shotMiss) // (a shot that ran out of time still had the train near)
       const within = ended.filter((e) => e.closest <= TUNING.lookAround.shotMiss).length

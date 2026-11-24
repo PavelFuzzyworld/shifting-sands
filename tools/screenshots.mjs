@@ -1121,7 +1121,7 @@ if (names.includes('train-ride')) { // Q597: riding a train: Ride along held in 
   }
   console.log('train-ride', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('train-look')) { // Q630: look around while riding a train (src/sim/lookAround.ts): the riding prompt's Circle / Backspace hold ring half full, the BOAT view (looking back along the track), the TUG view (ahead down the track), the pause menu and back in the same view; desktop keys, a PlayStation pad and touch 800x330 (VIEW button, < >): screenshots/train-look-*.png (not in the default list)
+if (names.includes('train-look')) { // Q630: look around while riding a train (src/sim/lookAround.ts): the riding prompt's Circle / Backspace hold ring half full, the BOAT view (looking back along the track), the TUG view (ahead down the track), trackside (Q652: the aerial camera at once, then the ground shots), the pause menu and back in the same view; desktop keys, a PlayStation pad and touch 800x330 (VIEW button, < >): screenshots/train-look-*.png (not in the default list)
   const errors = []
   const open = async (scene, viewport = { width: 1280, height: 720 }, query = '') => {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
@@ -1158,6 +1158,9 @@ if (names.includes('train-look')) { // Q630: look around while riding a train (s
     console.log('look tug', label, JSON.stringify(await lk(page)))
     if (label === 'desktop' || label === 'touch') { // Q630 slice 2: the trackside shots: a shot early, the same shot a few seconds of game later (the camera stands still and pans to follow the train), then the cut to the next shot
       await page.evaluate(() => window.__spike.lookNow(2))
+      await page.waitForTimeout(800) // Q652: at once, the aerial camera (no ground shot planned yet)
+      await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-trackside-aerial.png`) })
+      console.log('look trackside aerial', label, JSON.stringify(await lk(page)), JSON.stringify(await page.evaluate(() => window.__spike.lookState().aerial)))
       await page.waitForFunction(() => window.__spike.lookState().shot, null, { timeout: 60000, polling: 200 })
       await page.waitForTimeout(2500)
       await page.screenshot({ path: shotPath(`screenshots/train-look-${label}-trackside-a.png`) })
