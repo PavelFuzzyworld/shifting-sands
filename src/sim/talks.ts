@@ -4,6 +4,7 @@ import { talkText } from '../content/talk.ts'
 import { villageText } from '../content/village.ts'
 import { sailTipsText } from '../content/sailTips.ts'
 import { padGlyphChar } from './inlineGlyphs.ts'
+import { TUNING } from './tuning.ts'
 import type { Talk } from './conversation.ts'
 
 /** The welcome after docking (every docking, once the docking scene is over): the mayor says three lines on the first visit to a village, one after that; the player's one reply ends the talk. */
@@ -65,7 +66,7 @@ export function sailTipsButtons(device: { pad?: 'playstation' | 'xbox' | 'ninten
   return { controls: sailTipsText('keyControls'), logbook: sailTipsText('keyLogbook'), map: sailTipsText('keyMap') }
 }
 /** Q545 (Pavel 2026-11-21): the first-sail tips, a MESSAGE box shown once, the first time the player sets sail: the controls, the Logbook, the map, pirates and small sailboats. Its reply sets sail (act 'sailTips'). */
-export function sailTipsTalk(vi: number, buttons: { controls: string; logbook: string; map: string }): Talk {
-  const lines = [sailTipsText('intro'), sailTipsText('controls', buttons), sailTipsText('logbook', buttons), sailTipsText('map', buttons), sailTipsText('pirates')]
+export function sailTipsTalk(vi: number, buttons: { controls: string; logbook: string; map: string }, pointsLeft: number = TUNING.skills.playerPoints): Talk {
+  const lines = [sailTipsText('intro'), sailTipsText('controls', buttons), sailTipsText('logbook', buttons), pointsLeft > 0 ? sailTipsText('skills', { points: pointsLeft }) : sailTipsText('skillsDone'), sailTipsText('map', buttons), sailTipsText('pirates')] // (Q657: the skills line follows the Logbook's)
   return { start: 'sailTips', nodes: { sailTips: { id: 'sailTips', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'sail', label: sailTipsText('reply'), act: 'sailTips' }], message: true } } }
 }

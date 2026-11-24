@@ -3,7 +3,7 @@
 // (src/mapStore.ts) under its own key, not with the run: Utopia and the test scenes never touch it, Reset everything clears it. Names come from the villager at display time, never from here.
 import { TUNING } from './tuning.ts'
 
-/** PLACEHOLDER, to be replaced in phase 6 by Q406 (Pavel 2026-11-17): four skills pilot / fighter / trader / engineer, each 1-5, derived from the villager, cut = 5 + sum(skill - 1) %. No hire has ever been saved, so the v1 hire shape may still change freely. */
+/** PLACEHOLDER, to be replaced in S3 (Q657: hiring) by the skills of src/sim/skills.ts (SkillId pilot / fighter / trader / engineer, each 1-5, derived from the villager: `personSkills`; the cut is `cutOf` = 5 + sum(skill - 1) %). No hire has ever been saved, so the v1 hire shape may still change freely. */
 export type Skill = 'sailor' | 'lookout' | 'trader' | 'stevedore'
 export const SKILLS: readonly Skill[] = ['sailor', 'lookout', 'trader', 'stevedore']
 /** A hired hand: the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts), the skill and the cut (% of every income) they were hired with, and what they have earned for themselves so far. */

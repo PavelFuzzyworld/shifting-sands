@@ -27,6 +27,7 @@ import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pi
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
 import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
 import { decodeSaved, encodeSaved, fightKey, LOSS_PENDING, lossKey, lossPendingOf, type SavedFight } from './sim/fightSave.ts'
+import { BASE_SKILLS, decodeSkills, encodeSkills, skillsKey, type SkillSet } from './sim/skills.ts'
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
@@ -574,6 +575,17 @@ export function savePurse(seed: number, p: Purse): boolean {
 /** Forgets the purse of a world seed (Reset everything). */
 export function clearPurse(seed: number): boolean {
   try { localStorage.removeItem(purseKey(seed)); return true } catch { return false }
+}
+/** Q657: the player's skills of a world seed (src/sim/skills.ts): their own key (older builds never read it); all ones when nothing is saved or storage is unavailable. */
+export function loadSkills(seed: number): SkillSet {
+  try { return decodeSkills(localStorage.getItem(skillsKey(seed))) } catch { return BASE_SKILLS }
+}
+export function saveSkills(seed: number, s: SkillSet): boolean {
+  try { localStorage.setItem(skillsKey(seed), encodeSkills(s)); return true } catch { return false }
+}
+/** Forgets the skills of a world seed (Reset everything). */
+export function clearSkills(seed: number): boolean {
+  try { localStorage.removeItem(skillsKey(seed)); return true } catch { return false }
 }
 export function clearScatter(seed: number): boolean {
   try { localStorage.removeItem(scatterKey(seed)); return true } catch { return false }

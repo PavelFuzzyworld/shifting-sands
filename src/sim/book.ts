@@ -11,8 +11,11 @@ import { battleText } from '../content/battle.ts'
 import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
 import { holdSize, holdUsed, seatsOf } from './hold.ts'
 import { stepTab } from './menuList.ts'
+import { TUNING } from './tuning.ts'
 import { TRAVEL_TEXT } from '../content/menu.ts'
 import type { TravelRow } from './fastTravel.ts'
+import { SKILL_IDS, pointsLeft, traitsOf, type SkillSet } from './skills.ts'
+import { SKILL_NAMES, TRAIT_NAMES, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
 export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship', 'villages'] // (Q655: Villages = fast travel, last so the other tabs keep their places)
@@ -32,6 +35,10 @@ export interface BookInfo {
   travellers: readonly { id?: number; name: string; village: string }[]
   /** Q636: the working spots after the captain's, in order: the traveller id working there, or -1 (empty). Shorter than the spots = the rest empty. */
   mates?: readonly number[]
+  /** Q657: the player's skills (src/sim/skills.ts): the Captain row shows the points left or the traits and opens 'Your skills'. Absent in older tests: the row says 'you'. */
+  skills?: SkillSet
+  /** Q657: the Crew tab shows 'Your skills' (a skill row adds a point, held; Back returns). */
+  skillsOpen?: boolean
   /** Q636: the Crew tab is choosing who works at spot k (its picker shows instead of the list). */
   crewPick?: number
   /** The sail logo: icon and colour ids (src/sim/logos.ts). */
@@ -75,6 +82,10 @@ export function pruneMates(mates: readonly number[], aboard: readonly number[], 
   return out.length === mates.length && out.every((x, i) => x === mates[i]) ? mates : out
 }
 
+/** Q657: the Captain row's note: the points still to spend, else the traits (or 'you' when there are none). */
+const captainNote = (s: SkillSet): string => { const n = pointsLeft(s); return n > 0 ? skillsText(n === 1 ? 'pointLeft' : 'pointsLeft', { n }) : traitsOf(s).map((t) => TRAIT_NAMES[t.id]).join(', ') || bookText('you') }
+/** Q657: the Crew tab's rows that add a point to a skill (HELD, like every costly choice). */
+export const BOOK_SKILL_ROW = /^skill:(pilot|fighter|trader|engineer)$/
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
 const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabled: true })
 
@@ -91,6 +102,11 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
   if (tab === 'personnel') {
     // Q636 (Pavel 2026-11-22: "list the working spots and allow them to be filled with travelers"): the captain (you), one Mate row per working spot (filled: the traveller, chosen = freed; empty: chosen = pick a traveller aboard,
     // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list with Close pinned (src/main.ts), so `max` does not cut it.
+    if (b.skills && b.skillsOpen) { // Q657: 'Your skills': one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
+      const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
+      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; return info(`skill:${k}`, SKILL_NAMES[k], skillsText(add ? 'levelAdd' : 'level', { v: b.skills![k], max: TUNING.skills.max }), add) }),
+        info('traits', skillsText('traits'), tr || skillsText('traitsNone')), { id: 'back', label: skillsText('back'), enabled: true }]
+    }
     if (b.crewPick !== undefined) { // the picker: who works at this spot
       const seats = seatsOf(b.vessel), order = new Map(b.travellers.map((t, i) => [t.id, i]))
       return [...freeTravellers(b.travellers, b.mates, b.vessel).map((t) => info(`pick:${t.id}`, t.name, bookText((order.get(t.id) ?? 0) >= seats ? 'fromInHold' : 'from', { village: t.village }), true)), { id: 'back', label: bookText('pickBack'), enabled: true }] // (no `back: true`: chooseCrew handles it as a row, as the Almanac entry's Back)
@@ -100,7 +116,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     const working = new Set(Array.from({ length: mateSpots(b.vessel) }, (_, k) => mateAt(b.mates, k)))
     const folk = b.travellers.flatMap((t, i) => (t.id !== undefined && working.has(t.id) ? [] : [info(`traveller:${i}`, t.name, bookText(i >= seats ? 'fromInHold' : 'from', { village: t.village }))]))
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
-    return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, bookText('you')), ...spots, ...folk, ...apart, closeRow()]
+    return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart, closeRow()]
   }
   if (tab === 'purse') { // Q405: the coins, then what came in lately (newest first; as many lines as fit, then 'and n more')
     const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
@@ -126,6 +142,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
 export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo): string[] {
   if (tab === 'inventory') { const c = { travellers: b.travellers.length, timber: b.timber }, used = holdUsed(c, b.vessel), seats = seatsOf(b.vessel); return [bookText(used > b.holdCap ? 'inventoryOver' : 'inventoryStatus', { s: Math.min(seats, c.travellers), seats, n: used, cap: b.holdCap })] } // (an overfull hold, e.g. a sand-ship save moved to the sailboat: nothing new fits until something goes)
   if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
+  if (tab === 'personnel' && b.skills && b.skillsOpen) { const n = pointsLeft(b.skills); return [n > 0 ? skillsText('statusLeft', { n }) : skillsText('statusDone')] } // (Q657)
   if (tab === 'personnel') return [b.crewPick !== undefined ? bookText('pickStatus') : bookText('crewStatus', { n: workTaken(b.vessel, b.mates), cap: vesselClass(b.vessel).work })] // (Q636: "remove 'who is aboard' text": the spots taken of all; the picker asks who works there)
   return [bookText(b.vessel === 'ship' ? 'shipStatusShip' : b.vessel === 'shipSmall' ? 'shipStatusShipSmall' : b.vessel === 'shipLarge' ? 'shipStatusShipLarge' : b.vessel === 'sailboat' ? 'shipStatusSailboat' : 'shipStatusDinghy')]
 }

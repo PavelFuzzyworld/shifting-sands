@@ -22,9 +22,18 @@ describe('the first-sail tips (Q545)', () => {
     const l = sailTipsTalk(0, sailTipsButtons({ pad: 'xbox' })).nodes.sailTips!.lines[1]!
     expect(l.startsWith(padGlyphChar('l1'))).toBe(true)
   })
+  it('Q657: a skills line follows the Logbook\'s: the points to spend (6 in a new game), or only where they are when none are left', () => {
+    const lines = (n?: number) => (n === undefined ? sailTipsTalk(0, sailTipsButtons({})) : sailTipsTalk(0, sailTipsButtons({}), n)).nodes.sailTips!.lines
+    expect(lines()[3]).toBe('Your skills are in the Logbook, on the Crew tab: you have 6 points to spend.')
+    expect(lines(2)[3]).toMatch(/you have 2 points to spend/)
+    expect(lines(0)[3]).toBe('Your skills are in the Logbook, on the Crew tab.')
+    expect(lines().length).toBe(6); expect(lines().every((l) => !/\{\w+\}/.test(l))).toBe(true)
+  })
   it('is shown once: the story flag saves and reads back; old saves have none', () => {
     expect(decodeStory(encodeStory({ intro: true, sailTips: true }))).toEqual({ intro: true, sailTips: true })
     expect(decodeStory(encodeStory({ intro: true }))).toEqual({ intro: true })
+    expect(decodeStory(encodeStory({ intro: true, sailTips: true, skillsTip: true }))).toEqual({ intro: true, sailTips: true, skillsTip: true }) // (Q657: told where the skills are)
+    expect(decodeStory(JSON.stringify({ v: 1, intro: true, sailTips: true }))!.skillsTip).toBeUndefined() // (an older game: the one toast is still to come)
     expect(decodeStory(JSON.stringify({ v: 1, intro: true, sailTips: 'yes' }))).toEqual({ intro: true })
   })
 })
