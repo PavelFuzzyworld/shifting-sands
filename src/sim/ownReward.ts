@@ -3,7 +3,9 @@
 // rescue lists hold) who reaches their home village by any other means (the traders, src/sim/ownWayHome.ts; a lost fight's scattering that left them at home, src/sim/scatter.ts) leaves the player the
 // same bounty (TUNING.money.bounty) as a delivery would. It is OWED, saved (RescueState.owed) and paid the next time the player's ship docks at that village (src/main.ts homeAtDock). Once per
 // person: they are added when they come home and removed when paid, and nobody comes home twice. Pure: no engine, no DOM.
+import { earn, type Purse } from './purse.ts'
 import type { StrandedSite } from './stranded.ts'
+import { TUNING } from './tuning.ts'
 
 /** `id` reached home on their own: owed once. `rescued` = the player had rescued them (they were aboard, waiting or riding): anybody else (never rescued) owes nothing. Returns the same array when nothing is added. */
 export function oweOwnWay(owed: readonly number[], id: number, rescued: boolean): readonly number[] {
@@ -16,3 +18,18 @@ export const owedAt = (sites: readonly Pick<StrandedSite, 'id' | 'home'>[], owed
 
 /** Takes `ids` (just paid) off the owed list. */
 export const settleOwed = (owed: readonly number[], ids: readonly number[]): number[] => owed.filter((id) => !ids.includes(id))
+
+/** A lost fight's scattering left `ids` at their own village (src/sim/scatter.ts `home`): they join `home` (the ones not there yet) and, all of them having been aboard, are owed. Returns the new lists (same arrays when nothing changed). */
+export function scatterHome(home: readonly number[], owed: readonly number[], ids: readonly number[]): { home: readonly number[]; owed: readonly number[] } {
+  let h = home, o = owed
+  for (const id of ids) if (!h.includes(id)) { h = [...h, id]; o = oweOwnWay(o, id, true) }
+  return { home: h, owed: o }
+}
+
+/** The player docked at village `vi` (a REAL docking: the 'docked' arrival, fast travel included; never the shout form at a dockless village, the Inn's pick-up row, or the wake-up after a lost fight: Pavel 2026-11-23 "only when you dock at their village"): everybody owed whose home it is is paid the bounty (the purse's ledger gets a line each, like a delivery), once. Returns the new purse and owed list, who was paid and the coins kept. */
+export function payOwed(purse: Purse, owed: readonly number[], sites: readonly Pick<StrandedSite, 'id' | 'home'>[], vi: number): { purse: Purse; owed: number[]; ids: number[]; kept: number } {
+  const ids = owedAt(sites, owed, vi)
+  let p = purse, kept = 0
+  for (let k = 0; k < ids.length; k++) { const r = earn(p, 'bounty', TUNING.money.bounty, vi); p = r.purse; kept += r.kept }
+  return { purse: p, owed: settleOwed(owed, ids), ids, kept }
+}

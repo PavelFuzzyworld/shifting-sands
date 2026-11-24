@@ -95,3 +95,12 @@ describe('Q550 ownWayHome entry', () => {
   })
 })
 
+describe('Q621 passedThrough entry', () => {
+  it('saves and reads back (v = where, n = the traveller, to = home), and has a line naming both villages', () => {
+    const log: LogEvent[] = [{ kind: 'passedThrough', v: 1, n: 4, to: 2 }]
+    expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)
+    expect(eventLine(log[0]!, names)).toContain(names[1]!)
+    expect(eventLine(log[0]!, names)).toContain(names[2]!)
+  })
+})
+

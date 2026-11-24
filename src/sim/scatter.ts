@@ -16,7 +16,8 @@ import type { StrandedSite } from './stranded.ts'
 export interface Desert { x: number; z: number; face: number }
 /** A traveller stranded again: the same site id at a new place. */
 export interface Stray { id: number; x: number; z: number; face: number }
-export interface Waiting { id: number; vi: number }
+/** `tv` (Q621): the traveller was handed to the travelling pool (src/sim/folk.ts): they have no trade route home, so they move by runner and train like the pool's villagers; `vi` is where they last waited. `mv`: right now they are on the move (not saved: the pool says so each tick); a moving traveller is not at `vi` (not drawn there, not offered a ride). */
+export interface Waiting { id: number; vi: number; tv?: boolean; mv?: boolean }
 /** Q550: a traveller riding a trade ship (route `route`, ship `ship`) from village `from` toward `to` on their own way home (src/sim/ownWayHome.ts). */
 export interface Riding { id: number; ship: number; route: number; from: number; to: number }
 
@@ -99,7 +100,7 @@ export function applyScatter(s: ScatterState, r: ScatterResult): ScatterState {
 }
 
 /** Who can rejoin at village `vi` (the ship lies at its dock): the travellers waiting there. */
-export const waitingAt = (s: ScatterState, vi: number): { travellers: number[] } => ({ travellers: s.waiting.filter((w) => w.vi === vi).map((w) => w.id) })
+export const waitingAt = (s: ScatterState, vi: number): { travellers: number[] } => ({ travellers: s.waiting.filter((w) => w.vi === vi && !w.mv).map((w) => w.id) })
 
 /** The camp site of a stranded traveller: their own site (model, home) at the new place; no camp props (they are on their own). */
 export function strayedSite(seed: number, base: StrandedSite, s: Stray): StrandedSite {
@@ -115,6 +116,7 @@ export const encodeScatter = (s: ScatterState): string => JSON.stringify({
   crew: [],
   stray: s.strays.map((x) => [x.id, r1(x.x), r1(x.z), r1(x.face)]),
   wait: s.waiting.map((w) => [w.id, w.vi]),
+  ...(s.waiting.some((w) => w.tv) ? { pool: s.waiting.filter((w) => w.tv).map((w) => w.id) } : {}), // (Q621: who is in the travelling pool; a separate field so an older copy of the game still reads `wait`)
   ...(s.riding.length ? { ride: s.riding.map((r) => [r.id, r.ship, r.route, r.from, r.to]) } : {}),
 })
 
@@ -122,7 +124,7 @@ export const encodeScatter = (s: ScatterState): string => JSON.stringify({
 export function decodeScatter(text: string | null | undefined, count: number, villages: number, limit: number): ScatterState {
   if (!text) return emptyScatter()
   try {
-    const o = JSON.parse(text) as { v?: unknown; n?: unknown; crew?: unknown; stray?: unknown; wait?: unknown; ride?: unknown }
+    const o = JSON.parse(text) as { v?: unknown; n?: unknown; crew?: unknown; stray?: unknown; wait?: unknown; ride?: unknown; pool?: unknown }
     if (!o || o.v !== 1 || !Array.isArray(o.stray) || !Array.isArray(o.wait)) return emptyScatter()
     const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
     const int = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) < hi
@@ -139,6 +141,8 @@ export function decodeScatter(text: string | null | undefined, count: number, vi
       if (!Array.isArray(r) || r.length !== 5 || !int(r[0], 0, count) || seenT.has(r[0]) || !int(r[1], 0, 1e6) || !int(r[2], 0, 1e6) || !int(r[3], 0, villages) || !int(r[4], 0, villages) || r[3] === r[4]) continue
       seenT.add(r[0]); riding.push({ id: r[0], ship: r[1], route: r[2], from: r[3], to: r[4] })
     }
+    const pool = new Set(Array.isArray(o.pool) ? (o.pool as unknown[]) : [])
+    for (const w of waiting) if (pool.has(w.id)) w.tv = true
     return { fights: int(o.n, 0, 1e6) ? (o.n as number) : 0, strays, waiting, riding }
   } catch {
     return emptyScatter()

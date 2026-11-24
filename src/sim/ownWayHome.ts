@@ -63,6 +63,7 @@ export function stepRiders(waiting: readonly Waiting[], riding: readonly Riding[
   const hopOf = (vi: number, home: number): number | undefined => { const k = vi * 1000 + home; if (!hops.has(k)) hops.set(k, nextHop(routes, dormant, vi, home)); return hops.get(k) }
   const stay: Waiting[] = []
   for (const w of nowWaiting) {
+    if (w.tv) { stay.push(w); continue } // (Q621: in the travelling pool, src/sim/folk.ts)
     const home = homeOf(w.id)
     if (w.vi === home) { events.push({ type: 'home', id: w.id, vi: w.vi }); continue } // (waiting at their own village: home)
     const ship = ships.find((s) => berthedFor(s, routes, w.vi))

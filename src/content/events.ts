@@ -22,6 +22,7 @@ export const EVENT_TEXT: Record<Exclude<EventKind, FightEventKind>, string> = {
   crewBack: 'Crew back aboard at {village}',
   steppedOff: 'Stepped off at {village}: {n}',
   ownWayHome: 'Made it home on their own: {village} {n}/{of}',
+  passedThrough: 'A traveller of {other} came through {village}, still on the way home', // Q621 (placeholder)
   timberSold: 'Lumber sold at {village}: +{n} {coin}',
 }
 

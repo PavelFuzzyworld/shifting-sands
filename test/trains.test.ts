@@ -199,19 +199,29 @@ describe('runners: meeting the scheduled train', () => {
     expect(off).toBeGreaterThanOrEqual(0)
     expect(off).not.toBe(2) // (it got off before the outpost's runner came: the give-up path)
   }, ciTime(120000))
-  it('Q621: a rider who gave up does not settle where they got off: they keep the village they want, set off again (a runner to a train) and are not given a new wish', () => {
+  it('Q621: landing at a village they did not want, a person keeps what they want (nobody settles); landing at the one they wanted, they pick a new place they have not been at lately', () => {
+    const st = newTrains(ctx), stranded = st.pass[1]!, arrived = st.pass[2]!
+    // (the end of the hop from a runner to the pier: the rider who gave up got off at village 3, wanting village 2; the other got to the village she wanted)
+    stranded.loc = 3; stranded.to = 0; stranded.at = 3; stranded.dest = 2; stranded.d = 0; stranded.t = 0.01
+    arrived.loc = 3; arrived.to = 0; arrived.at = 3; arrived.dest = 3; arrived.d = 0; arrived.t = 0.01; arrived.rv = [0, 1]
+    run(st, 0.1)
+    expect(stranded.loc).toBe(0); expect(stranded.at).toBe(3); expect(stranded.dest).toBe(2) // (Q331 set dest to 3: they lived there)
+    expect(arrived.loc).toBe(0); expect(arrived.dest).not.toBe(3)
+    expect(arrived.rv).toEqual([0, 1, 3])
+    expect([0, 1, 3]).not.toContain(arrived.dest) // (a place not recently visited, while there is one)
+  })
+  it.skipIf(!SOAK)('SOAK: Q621: a rider who gave up gets off elsewhere, then boards a train again with the village they want unchanged and a fresh ride time', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = TUNING.trains.riderGiveUp
-    let off = -1
-    runUntil(st, 600, () => off >= 0, () => { if (off < 0 && rider.loc === 0) off = rider.at })
+    let off = -1, again = false
+    run(st, 3000, () => {
+      if (off < 0 && rider.loc === 0) off = rider.at
+      if (off >= 0 && !again && rider.loc === 2) { again = true; expect(rider.dest).toBe(2); expect(rider.t).toBeLessThan(60) }
+    })
     expect(off).toBeGreaterThanOrEqual(0)
     expect(off).not.toBe(2)
-    expect(rider.dest).toBe(2) // (Q331 gave them the village they got off at as their wish: they lived there)
-    // ... and the next leg: they leave that village again, aboard a runner, on their way to a train
-    let left = false
-    run(st, 900, () => { if (!left && rider.loc !== 0 && rider.dest === 2) left = true; if (rider.dest !== 2) left = left || rider.at === 2 })
-    expect(left).toBe(true)
-  }, ciTime(180000))
+    expect(again).toBe(true)
+  }, ciTime(900000))
   it('Q331: a rider under riderGiveUp stays aboard a train its own runner does not meet, and its ride time counts up', () => {
     const st = newTrains(ctx), rider = st.pass[1]!
     rider.loc = 2; rider.tr = 0; rider.dest = 2; rider.at = 3; rider.t = 0

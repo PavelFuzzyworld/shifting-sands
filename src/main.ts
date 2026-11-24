@@ -217,8 +217,9 @@ import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms }
 import { clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, spend, type IncomeKind, type Purse } from './sim/purse.ts'
 import { COIN, moneyText } from './content/money.ts'
-import { riderSpot, stepRiders } from './sim/ownWayHome.ts'
-import { oweOwnWay, owedAt, settleOwed } from './sim/ownReward.ts'
+import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
+import { stepFolk, syncFolk } from './sim/folk.ts'
+import { oweOwnWay, payOwed, scatterHome } from './sim/ownReward.ts'
 import { applyScatter, emptyScatter, scatterPeople, strayedSite, waitingAt, type ScatterResult, type ScatterState } from './sim/scatter.ts'
 import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats, type OutScene, type SceneSkip } from './sim/outcomeScene.ts'
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
@@ -991,6 +992,7 @@ function applyRescue(r: RescueState): void {
   mates = pruneMates(fromSelf ? mates : r.mates ?? [], rescued, 16) // (Q636: loaded / a scene: its spots; re-applied: ours; anyone no longer aboard leaves their spot (the vessel's own count is cut in applyVessel))
   homeList = [...r.home]
   if (r.owed) owedList = [...r.owed] // (Q621: a loaded state or a scene's; main.ts's own re-applications carry none and keep the list)
+  owedList = owedList.filter((id) => homeList.includes(id)) // (Q621: only people who are home are owed: a test hook or a scene that puts somebody back on the road, or a reset, drops theirs)
   rescuedSet = new Set([...rescued, ...homeList])
   for (const id of [...campFadeAt.keys()]) if (!rescuedSet.has(id)) campFadeAt.delete(id) // (a reset un-rescues)
   const apart = new Set([...scatter.strays.map((x) => x.id), ...scatter.waiting.map((x) => x.id), ...scatter.riding.map((x) => x.id)]) // (Q395: scattered again: their old camp stays gone)
@@ -1038,6 +1040,16 @@ function messageFirst(msg: Talk, first: boolean): void {
   if (first && talk) { pendingTalks.unshift(talk.talk); talk = newTalk(msg) }
   else pendingTalks.unshift(msg)
 }
+/** Q621 (Pavel 2026-11-23: "they might learn of it, might even encounter that person while they are traveling"): docking at village `vi`, each traveller the player rescued who waits here on the way home (src/sim/scatter.ts waiting; in the pool or Q550's) is told once per village: a line in the log and a toast. They can be taken aboard from the Inn's pick-up row like anybody waiting here (`pickUpHere`; the delivery reward is then the usual one). Before `stepOffHere`: the people just put ashore are not "passing through". */
+function learnOfTravellers(vi: number): void {
+  if (!world) return
+  for (const w of scatter.waiting) {
+    const home = strandedList[w.id]?.home
+    if (w.vi !== vi || w.mv || home === undefined || home === vi || eventLog.some((e) => e.kind === 'passedThrough' && e.v === vi && e.n === w.id)) continue
+    addEvent({ kind: 'passedThrough', v: vi, n: w.id, to: home })
+    notify(vesselText('passedThrough', { name: travellerName(w.id), village: world.villages[home]!.name }), 4)
+  }
+}
 /** Q403 / Q550: docking at village `vi`: the travellers aboard whose home is not this village and who did not come aboard here step off and wait here (src/sim/stranded.ts stepOffAt); a MESSAGE says they will find their own way home (the world takes them: src/sim/ownWayHome.ts). Travellers waiting here come aboard again by the menu's "Take travellers aboard" row (pickUpHere). */
 function stepOffHere(vi: number, first = false): void {
   if (!rescued.length || !world) return
@@ -1051,27 +1063,47 @@ function stepOffHere(vi: number, first = false): void {
   messageFirst(stepOffMessageTalk(vi, world.villages[vi]!.name, off.map(travellerName)), first)
   rumblePulse(0.2, 0.3, 90)
 }
-/** Q550: once per traffic sub-step, the people finding their own way home board berthed traders, change ships and arrive (src/sim/ownWayHome.ts). Nobody pays coins; the player is told by the News and a toast wherever they are. Scenes keep their people where the scene put them (`force`: the test hook). */
+/** Q550: once per traffic sub-step, the people finding their own way home board berthed traders, change ships and arrive (src/sim/ownWayHome.ts). Nobody pays coins on the spot (Q621: the reward is OWED and paid at the next docking at their village, `ownWayArrived`, `payOwedAt`); the player is told by the News and a toast wherever they are. Scenes keep their people where the scene put them (`force`: the test hook). */
 function stepRidersNow(force = false): void {
-  if ((SCENE && !force) || !world || (!scatter.waiting.length && !scatter.riding.length)) return
+  if ((SCENE && !force) || !world) return
+  stepFolkNow()
+  if (!scatter.waiting.length && !scatter.riding.length) return
   const apart = new Set([...scatter.waiting, ...scatter.riding].map((x) => x.id)) // (Q621: everybody on these lists was rescued by the player at some time)
   const r = stepRiders(scatter.waiting, scatter.riding, traffic.ships, world.routes ?? [], dormantNow(), (id) => strandedList[id]?.home ?? 0)
   if (!r.events.length) return
   scatter = { ...scatter, waiting: r.waiting, riding: r.riding }
   let homeNow = false
-  for (const e of r.events) {
-    if (e.type !== 'home') continue
-    const st = strandedList[e.id]
-    if (!st || homeList.includes(e.id)) continue
-    homeList.push(e.id)
-    owedList = [...oweOwnWay(owedList, e.id, apart.has(e.id))] // (Q621: the player is paid for them at the next docking here)
-    homeNow = true
-    const p = villageProgress(world.seed, e.vi, { home: homeList })
-    addEvent({ kind: 'ownWayHome', v: e.vi, n: p.home, of: p.lost })
-    if (p.restored) addEvent({ kind: 'restored', v: e.vi })
-    notify(vesselText('ownWayHome', { name: travellerName(e.id), village: world.villages[e.vi]!.name }), 4)
-  }
+  for (const e of r.events) if (e.type === 'home' && ownWayArrived(e.id, e.vi, apart.has(e.id))) homeNow = true
   if (homeNow) applyRescue({ aboard: rescued, home: homeList })
+  saveRescueNow()
+}
+/** Q550 / Q621: somebody the player rescued got home without the player (on the traders, or on the runners and trains of the pool): the lists, the News, a toast, and the reward the village owes (paid at the next docking: src/sim/ownReward.ts). False when they were home already. */
+function ownWayArrived(id: number, vi: number, rescuedByPlayer = true): boolean {
+  if (!world) return false
+  const st = strandedList[id]
+  if (!st || homeList.includes(id)) return false
+  homeList.push(id)
+  owedList = [...oweOwnWay(owedList, id, rescuedByPlayer)]
+  const p = villageProgress(world.seed, vi, { home: homeList })
+  addEvent({ kind: 'ownWayHome', v: vi, n: p.home, of: p.lost })
+  if (p.restored) addEvent({ kind: 'restored', v: vi })
+  notify(vesselText('ownWayHome', { name: travellerName(id), village: world.villages[vi]!.name }), 4)
+  return true
+}
+/** Q621: once per traffic sub-step, the travelling pool (src/sim/folk.ts): its people board and leave the trade ships, the travellers with no trade route home are handed to it (and back), and those who got home leave it. Scenes keep their people. */
+function stepFolkNow(): void {
+  if (!world || !trainsState || (!trainsState.pass.length && !scatter.waiting.length)) return
+  const routes = world.routes ?? [], dormant = dormantNow(), hops = new Map<number, boolean>()
+  stepFolk(trainsState.pass, traffic.ships, routes, dormant, world.villages.length)
+  const sync = syncFolk(trainsState.pass, scatter.waiting, {
+    homeOf: (id) => strandedList[id]?.home ?? 0,
+    modelOf: (id) => strandedList[id]?.model,
+    hasHop: (vi, home) => { const k = vi * 1000 + home; let h = hops.get(k); if (h === undefined) { h = nextHop(routes, dormant, vi, home) !== undefined; hops.set(k, h) } return h },
+  })
+  if (!sync.changed) return
+  scatter = { ...scatter, waiting: sync.waiting }
+  for (const h of sync.home) ownWayArrived(h.id, h.vi)
+  applyRescue({ aboard: rescued, home: homeList })
   saveRescueNow()
 }
 /** Q403: the village menu's "Take travellers aboard (n)" row: the travellers waiting at this village come aboard again (as many as there is room for: Q608, the free seats, then the hold). */
@@ -1150,7 +1182,7 @@ function arriveHome(id: number, vi: number): { p: ReturnType<typeof villageProgr
     fireworksAt(vi, p.restored) }
   return { p, paid }
 }
-/** Q549 (Pavel 2026-11-21): docked at village `vi`, its people aboard are home at once: no walk ashore, no mayor's reward; one MESSAGE pops up FIRST (before the welcome and any other conversation) with who is back, the coins and whether the village is whole. */
+/** Q549 (Pavel 2026-11-21): docked at village `vi`, its people aboard are home at once: no walk ashore, no mayor's reward; one MESSAGE pops up FIRST (before the welcome and any other conversation) with who is back, the coins and whether the village is whole. `owed` (Q621, Pavel 2026-11-23: "only when you dock at their village"): a REAL docking (openVisit: the 'docked' arrival, fast travel's resumeAtVillage) also pays the people of this village who got home on their own (`payOwedAt`, its message AFTER the delivery's); the shout form at a dockless village, the Inn's pick-up row and the wake-up after a lost fight are not dockings and pay nothing: it waits for the next one. */
 function homeAtDock(vi: number, first = false, owed = false): void {
   const w = world?.villages[vi]
   if (!w) return
@@ -1169,13 +1201,12 @@ function homeAtDock(vi: number, first = false, owed = false): void {
 function payOwedAt(vi: number, first: boolean): void {
   const w = world?.villages[vi]
   if (!w) return
-  const ids = owedAt(strandedList, owedList, vi)
-  if (!ids.length) return
-  let coins = 0
-  for (let k = 0; k < ids.length; k++) coins += earnCoins('bounty', TUNING.money.bounty, vi).kept
-  owedList = settleOwed(owedList, ids)
+  const paid = payOwed(purse, owedList, strandedList, vi)
+  if (!paid.ids.length) return
+  purse = paid.purse; savePurseNow()
+  owedList = paid.owed
   saveRescueNow()
-  messageFirst(ownHomeMessageTalk(vi, w.name, ids.map(travellerName), moneyText('coinsNote', { n: coins })), first)
+  messageFirst(ownHomeMessageTalk(vi, w.name, paid.ids.map(travellerName), moneyText('coinsNote', { n: paid.kept })), first)
   rumblePulse(0.2, 0.4, 100)
 }
 /** The found villages, for the dock offer (Q302). */
@@ -1366,7 +1397,7 @@ function updateQueueCamera(): void {
 function openVisit(vi: number, welcome: boolean, events = true): void {
   visitScreen = 'top'; pendingTalks = []; resetVisitList()
   if (welcome) openWelcome(vi)
-  if (events && dock.slot >= 0) { stepOffHere(vi, true); homeAtDock(vi, true, true) } // (Q550: the step-off message, then Q549: its message goes FIRST, before the welcome)
+  if (events && dock.slot >= 0) { learnOfTravellers(vi); stepOffHere(vi, true); homeAtDock(vi, true, true) } // (Q550: the step-off message, then Q549: its message goes FIRST, before the welcome)
   const w = world?.villages[vi]
   const tr = takeTimberReward(timberReward, vi, simTime)
   if (tr.talk && w) queueTalk(vi, timberRewardTalk(vi, w.name, moneyText('coinsNote', { n: tr.talk.coins })))
@@ -2187,7 +2218,7 @@ function startLoss(): void {
 function applyLoss(r: ScatterResult | undefined, vi: number): void {
   if (!r || !world) return
   scatter = applyScatter(scatter, r)
-  for (const id of r.home) if (!homeList.includes(id)) { homeList.push(id); owedList = [...oweOwnWay(owedList, id, true)] } // (Q621: taken home by the scattering, not by the player: the reward is owed; they were all aboard, so all were rescued)
+  { const h = scatterHome(homeList, owedList, r.home); homeList = [...h.home]; owedList = [...h.owed] } // (Q621: taken home by the scattering, not by the player: the reward is owed; they were all aboard, so all were rescued)
   rescued = []
   boarding = undefined; landing = undefined
   applyRescue({ aboard: [], home: homeList })
@@ -2493,7 +2524,7 @@ function questWorldNow(): QuestWorld | undefined {
     tasks: dockProg.tasks, timber: dockProg.timber, timberCap: timberCapNow(), timberSpots: timberSpotsNow(),
     rescue: w.villages.map((_, vi) => { if (!strandedList.length) return undefined; const p = villageProgress(w.seed, vi, { home: homeList }); return p.lost ? { lost: p.lost, home: p.home, aboard: aboardFor(strandedList, rescued, vi).length } : undefined }),
     camps: campList.filter((st) => !rescuedSet.has(st.id) && explored.bits[cellIndex(explored, st.x, st.z)] === 1).map((st) => ({ x: st.x, z: st.z, home: st.home })),
-    scattered: scatter.waiting.length ? { waiting: scatter.waiting.map((x) => ({ key: `t${x.id}`, name: travellerName(x.id), vi: x.vi })) } : undefined,
+    scattered: scatter.waiting.some((x) => !x.mv) ? { waiting: scatter.waiting.filter((x) => !x.mv).map((x) => ({ key: `t${x.id}`, name: travellerName(x.id), vi: x.vi })) } : undefined,
     ship: { x: sim.x, z: sim.z }, waypoint,
   }
 }
@@ -2569,7 +2600,7 @@ function almanacBack(): void {
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? `${n.first} ${n.last}` : 'A traveller', village: world?.villages[st.home]?.name ?? '' }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, mates, ...(crewPick !== undefined ? { crewPick } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => ({ name: travellerName(x.id), village: world?.villages[x.vi]?.name })), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, mates, ...(crewPick !== undefined ? { crewPick } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel), travellers, logo, topSpeed: vesselCls().speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -2929,6 +2960,7 @@ function updateCharacters(_dt: number): void {
   if (scatter.waiting.length && world) { // Q550: the travellers waiting at a village stand at its pier (the pier-end standing places, spread out)
     const seen = new Map<number, number>()
     for (const w of scatter.waiting) {
+      if (w.mv) continue // (Q621: on the move in the travelling pool: drawn by src/sim/trains.ts personPoses)
       const v = world.villages[w.vi]?.village, site = strandedList[w.id], k = seen.get(w.vi) ?? 0
       seen.set(w.vi, k + 1)
       if (!v || !site || Math.hypot(v.cx - cam3.x, v.cz - cam3.z) > range + 60) continue

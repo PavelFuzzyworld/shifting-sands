@@ -1,5 +1,5 @@
 // PLACEHOLDER TEXT (Q304): the player's vessel (Q374 / Q403): the sailboat every game sails (the mayor gives it in the intro, src/content/talk.ts) and the dinghy's one note. Pavel rewrites ALL of this before launch; keep the ids, change the words.
-export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'noRoomLumber' | 'noRoomFull' | 'rescued' | 'rescuedHold' | 'allAboard' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome'
+export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'noRoomLumber' | 'noRoomFull' | 'rescued' | 'rescuedHold' | 'allAboard' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome' | 'passedThrough'
   | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsCurrent' | 'shipsDesc' | 'shipsDescGuns' | 'letGo' | 'letGoMany'
 
 export const VESSEL_TEXT: Record<VesselTextId, string> = {
@@ -14,6 +14,7 @@ export const VESSEL_TEXT: Record<VesselTextId, string> = {
   allAboard: 'Every stranded traveller is aboard',
   tookAboard: '{name} is aboard again',
   tookAboardMany: '{n} travellers are aboard again',
+  passedThrough: '{name} is here, still on the way home to {village}', // Q621: docking where a rescued traveller waits on the way home (placeholder)
   ownWayHome: '{name} made it home to {village}', // Q550: a traveller finished their own way home on the traders
   // Q505: the Harbour master's ship switch, free at every dock for now (real prices come with Q498, dock limits with Q506)
   shipsRow: 'Ships',

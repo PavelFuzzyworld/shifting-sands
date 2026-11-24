@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { oweOwnWay, owedAt, settleOwed } from '../src/sim/ownReward.ts'
+import { oweOwnWay, owedAt, payOwed, scatterHome, settleOwed } from '../src/sim/ownReward.ts'
+import { syncFolk } from '../src/sim/folk.ts'
 import { decodeRescue, encodeRescue } from '../src/sim/stranded.ts'
 import { earn, emptyPurse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -36,5 +37,35 @@ describe('Q621: the owed reward', () => {
     expect(decodeRescue(JSON.stringify({ v: 2, aboard: [], home: [0], owed: [0, 0, 3, 'x', -1] }), 5).owed).toEqual([0])
     expect(decodeRescue(encodeRescue({ aboard: [], home: [0] }), 5).owed).toBeUndefined()
     expect(decodeRescue(JSON.stringify({ v: 2, aboard: [], home: [0] }), 5).owed).toBeUndefined()
+  })
+})
+
+describe('Q621: the wiring main.ts runs (pure parts)', () => {
+  it('payOwed at a docking pays each owed person of that village once, with a ledger line each, the same coins as a delivery; the next docking pays nothing', () => {
+    const purse = emptyPurse()
+    const first = payOwed(purse, [0, 1, 2], sites, 1)
+    expect(first.ids).toEqual([0, 2])
+    expect(first.kept).toBe(TUNING.money.bounty * 2)
+    expect(first.purse.coins).toBe(TUNING.money.bounty * 2)
+    expect(first.purse.ledger.filter((e) => e.kind === 'bounty' && e.v === 1)).toHaveLength(2)
+    expect(first.owed).toEqual([1]) // (village 2's person waits for a docking at village 2)
+    const again = payOwed(first.purse, first.owed, sites, 1)
+    expect(again.ids).toEqual([]); expect(again.purse).toBe(first.purse) // (no double pay: nothing changed)
+    expect(payOwed(first.purse, first.owed, sites, 2).ids).toEqual([1])
+  })
+  it('a lost fight that leaves people at their own village owes for them (once), whatever the lists held', () => {
+    const r = scatterHome([5], [], [0, 5, 2])
+    expect(r.home).toEqual([5, 0, 2])
+    expect(r.owed).toEqual([0, 2]) // (5 was home already: not owed again)
+    expect(scatterHome(r.home, r.owed, [0, 2])).toEqual(r)
+  })
+  it('a person who gets home in the pool (src/sim/folk.ts) is owed once and paid at the next docking at their village, and a never-rescued person owes nothing', () => {
+    const pass = [{ loc: 0 as const, at: 1, dest: 1, tr: 0, to: 0 as const, d: 0, t: 0, rng: 7, model: 'character-a', site: 0 }]
+    const sync = syncFolk(pass, [{ id: 0, vi: 1, tv: true }], { homeOf: (id) => sites.find((x) => x.id === id)!.home, modelOf: () => 'character-a', hasHop: () => false })
+    expect(sync.home).toEqual([{ id: 0, vi: 1 }])
+    const owed = oweOwnWay([], 0, true)
+    expect(payOwed(emptyPurse(), owed, sites, 3).ids).toEqual([]) // (a docking elsewhere pays nothing)
+    expect(payOwed(emptyPurse(), owed, sites, 1).ids).toEqual([0])
+    expect(oweOwnWay([], 1, false)).toEqual([])
   })
 })

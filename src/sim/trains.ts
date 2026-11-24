@@ -160,7 +160,16 @@ export interface Runner {
 }
 
 /** A person: 0 waits at village `at`, 1 aboard the runner of village `at`, 2 aboard train `tr`, 3 hopping (after `d` s of delay, `t` s to go) to `to` (0 | 1 | 2). `dest` = the village they want to go to. Aboard a train (2), `t` counts the seconds of the ride (riderGiveUp, Q331). */
-export interface Person { loc: 0 | 1 | 2 | 3; at: number; dest: number; tr: number; to: 0 | 1 | 2; d: number; t: number; rng: number; model: string }
+export interface Person {
+  loc: 0 | 1 | 2 | 3 | 4; at: number; dest: number; tr: number; to: 0 | 1 | 2; d: number; t: number; rng: number; model: string
+  /** Q621: the traveller of the Q550 pool this person is (a stranded traveller's site id, src/sim/stranded.ts): their `dest` is their home and never changes; they are taken out when they get there (src/sim/folk.ts). Absent for the pool's own six villagers. */
+  site?: number
+  /** Q621: aboard a trade ship (loc 4, src/sim/folk.ts): `tr` = the ship's id, `rt` = its route, `hv` = the village it is bound for. */
+  rt?: number
+  hv?: number
+  /** Q621: the villages this person was at lately (the last three, newest last): a person with no home to go to picks a place they have not been at lately (pickDest). */
+  rv?: number[]
+}
 
 export interface TrainsState {
   v: 3
@@ -554,11 +563,18 @@ export function newTrains(ctx: TrainCtx): TrainsState {
   return { v: 3, key: stateKey(ctx), clock: 0, trains, runners, pass }
 }
 
-/** A destination for a person at village `at`: another village. */
-function pickDest(p: { rng: number }, villages: number, at: number): number {
+/** A destination for a person at village `at`: another village, and one they have not been at lately (`recent`, Q621: Pavel 2026-11-22, "a random spot they haven't recently visited") unless every other village is recent. One draw, whatever the lists: with none recent it is the old pick. */
+export function pickDest(p: { rng: number }, villages: number, at: number, recent: readonly number[] = []): number {
   if (villages < 2) return at
-  const d = Math.floor(next(p) * (villages - 1))
-  return d >= at ? d + 1 : d
+  let ok: number[] = []
+  for (let v = 0; v < villages; v++) if (v !== at && !recent.includes(v)) ok.push(v)
+  if (!ok.length) { ok = []; for (let v = 0; v < villages; v++) if (v !== at) ok.push(v) }
+  return ok[Math.floor(next(p) * ok.length)]!
+}
+/** A person who has reached the village they wanted picks the next place to go (Q621: nobody settles): the villages they were at lately are remembered (the last three) and avoided. */
+export function wander(p: Person, villages: number): number {
+  p.rv = [...(p.rv ?? []).filter((v) => v !== p.at), p.at].slice(-3)
+  return pickDest(p, villages, p.at, p.rv)
 }
 
 // ---------- the pure maths of meeting a train ----------
@@ -640,7 +656,7 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
     if (p.t <= 0) {
       p.loc = p.to; p.t = 0; p.d = 0
       // (Q621, Pavel 2026-11-22/23: nobody settles. A rider who gave up (Q331) gets off with the runner that met the train but KEEPS the village they want to reach: on landing at the pier p.dest is still not p.at, so they stand there waiting for the next way onward -- the runner's next trip to a train -- and try again, indefinitely. Only a person who has reached the village they wanted (dest = at) picks a new wish.)
-      if (p.to === 0 && p.dest === p.at) p.dest = pickDest(p, st.runners.length, p.at) // arrived at the village they wanted: wants to go somewhere else
+      if (p.to === 0 && p.site === undefined && p.dest === p.at) p.dest = wander(p, st.runners.length) // arrived at the village they wanted: wants to go somewhere else
     }
   }
 }
@@ -864,7 +880,7 @@ function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap:
 /** Where the people are: waiting in the villages, aboard the runners, aboard the trains, hopping. The categories always add up to the pool. */
 export function census(st: TrainsState): { waiting: number; runner: number; train: number; hopping: number } {
   const c = { waiting: 0, runner: 0, train: 0, hopping: 0 }
-  for (const p of st.pass) c[p.loc === 0 ? 'waiting' : p.loc === 1 ? 'runner' : p.loc === 2 ? 'train' : 'hopping']++
+  for (const p of st.pass) c[p.loc === 0 ? 'waiting' : p.loc === 1 ? 'runner' : p.loc === 2 ? 'train' : 'hopping']++ // (loc 4, aboard a trade ship, counts with the hoppers: not in a village, not on a runner or train)
   return c
 }
 
@@ -922,8 +938,8 @@ export function personPoses(st: TrainsState, seed: number, now: number): PersonP
     return { x: q.x, z: q.z, y: heightAt(seed, q.x, q.z) + 2.2 }
   }
   st.pass.forEach((p, i) => {
-    if (p.loc === 2) return
-    const key = `rails:${i}`, idle = actionClip('chat', key, now), r = runnerOf(p.at)
+    if (p.loc === 2 || p.loc === 4 || (p.site !== undefined && p.loc === 0)) return // (Q621: a traveller of the Q550 pool waiting at a village is drawn by main.ts with the others waiting there; aboard a trade ship, by its deck spots)
+    const key = p.site !== undefined ? `rails:s${p.site}` : `rails:${i}`, idle = actionClip('chat', key, now), r = runnerOf(p.at)
     if (p.loc === 0) {
       const w = waitingSpot(seed, p.at, i)
       out.push({ key, model: p.model, x: w.x, y: heightAt(seed, w.x, w.z), z: w.z, rotX: 0, rotY: w.face, rotZ: 0, clip: idle })
@@ -1157,7 +1173,7 @@ export function encodeTrains(st: TrainsState): string {
     v: 3, key: st.key, clock: r3(st.clock),
     trains: st.trains.map((t) => [t.kind === 'passenger' ? 0 : 1, r3(t.x), r3(t.z), +t.h.toFixed(5), +t.omega.toFixed(5), t.tick, t.rng, r3(t.wx), r3(t.wz), r3(t.age), r3(t.blockedT), r3(t.trailAcc), t.trail.map(r3), r3(t.sink), t.sinkDir]),
     runners: st.runners.map((r) => [r.vi, r.ph, r3(r.x), r3(r.z), r3(r.heading), r3(r.v), r3(r.t), r3(r.wait), r.rng, r.btr, r3(r.bt), r3(r.dep), r.sd]),
-    pass: st.pass.map((p) => [p.loc, p.at, p.dest, p.tr, p.to, r3(p.d), r3(p.t), p.rng, p.model]),
+    pass: st.pass.map((p) => [p.loc, p.at, p.dest, p.tr, p.to, r3(p.d), r3(p.t), p.rng, p.model, ...(p.site !== undefined || p.loc === 4 || p.rv?.length ? [p.site ?? -1, p.rt ?? -1, p.hv ?? -1, p.rv ?? []] : [])]), // (Q621: the 10th..13th fields only for a person who has them: an older copy of the game still reads the others)
     ...(st.trains.some((t) => t.v !== undefined) ? { speeds: st.trains.map((t) => [r3(trainSpeed(t)), t.slow ? 1 : 0]) } : {}), // (Q650 review: a slowed train goes on at its speed after a load; a separate field, so an older copy of the game reading this save ignores it)
   })
 }
@@ -1170,7 +1186,7 @@ export function decodeTrains(text: string | null | undefined, ctx: TrainCtx): Tr
   try {
     const a = JSON.parse(text) as { v?: unknown; key?: unknown; clock?: unknown; trains?: unknown; runners?: unknown; pass?: unknown; speeds?: unknown }
     const n = ctx.world.villages.length
-    if (a.v !== 3 || a.key !== stateKey(ctx) || !isNum(a.clock) || a.clock < 0 || !Array.isArray(a.trains) || !Array.isArray(a.runners) || !Array.isArray(a.pass) || a.trains.length !== 2 || a.runners.length !== n || a.pass.length !== TUNING.trains.passengers) return undefined
+    if (a.v !== 3 || a.key !== stateKey(ctx) || !isNum(a.clock) || a.clock < 0 || !Array.isArray(a.trains) || !Array.isArray(a.runners) || !Array.isArray(a.pass) || a.trains.length !== 2 || a.runners.length !== n || a.pass.length < TUNING.trains.passengers) return undefined
     const lim = TUNING.world.size
     const trains: Train[] = []
     for (const r of a.trains as unknown[]) {
@@ -1190,10 +1206,12 @@ export function decodeTrains(text: string | null | undefined, ctx: TrainCtx): Tr
     if (new Set(runners.map((r) => r.vi)).size !== runners.length) return undefined
     const pass: Person[] = []
     for (const r of a.pass as unknown[]) {
-      if (!Array.isArray(r) || r.length !== 9 || !r.slice(0, 8).every(isNum) || typeof r[8] !== 'string') return undefined
+      if (!Array.isArray(r) || (r.length !== 9 && r.length !== 13) || !r.slice(0, 8).every(isNum) || typeof r[8] !== 'string') return undefined
       const [loc, at, dest, tr, to, d, t, rng] = r as number[]
-      if (![0, 1, 2, 3].includes(loc!) || at! < 0 || at! >= n || dest! < 0 || dest! >= n || ![0, 1].includes(tr!) || ![0, 1, 2].includes(to!) || d! < 0 || t! < 0 || rng! <= 0 || rng! > 4294967295 || !CIVILIANS.includes(r[8])) return undefined
-      pass.push({ loc: loc as 0 | 1 | 2 | 3, at: at!, dest: dest!, tr: tr!, to: to as 0 | 1 | 2, d: d!, t: t!, rng: rng! >>> 0, model: r[8] })
+      const x = r.length === 13 ? r.slice(9, 12) as number[] : [-1, -1, -1], rvIn = r.length === 13 && Array.isArray(r[12]) ? (r[12] as unknown[]).filter((v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n).slice(-3) : []
+      if (!x.every(isNum) || x[0]! < -1 || !Number.isInteger(x[0]) || (x[1]! < -1 || x[2]! < -1 || x[2]! >= n) || (loc === 4 && (x[1]! < 0 || x[2]! < 0))) return undefined
+      if (![0, 1, 2, 3, 4].includes(loc!) || at! < 0 || at! >= n || dest! < 0 || dest! >= n || (loc === 4 ? tr! < 0 : ![0, 1].includes(tr!)) || ![0, 1, 2].includes(to!) || d! < 0 || t! < 0 || rng! <= 0 || rng! > 4294967295 || !CIVILIANS.includes(r[8])) return undefined
+      pass.push({ loc: loc as 0 | 1 | 2 | 3 | 4, at: at!, dest: dest!, tr: tr!, to: to as 0 | 1 | 2, d: d!, t: t!, rng: rng! >>> 0, model: r[8], ...(x[0]! >= 0 ? { site: x[0] } : {}), ...(loc === 4 ? { rt: x[1], hv: x[2] } : {}), ...(rvIn.length ? { rv: rvIn } : {}) })
     }
     return { v: 3, key: stateKey(ctx), clock: a.clock, trains, runners, pass }
   } catch {
