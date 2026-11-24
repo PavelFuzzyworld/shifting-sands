@@ -313,7 +313,7 @@ The Inn's list has a **Store** row at a real dock (never in the shout form or th
 
 **Both villages must trade**: a village trades when ALL its lost people are home (`tradesAt`, the village's "trading" status) AND it has at least one built dock (`canTradeAt`). Buying and selling are both closed at a village that does not (its rows are greyed).
 
-**The return** is a fraction of what was paid for that lot: `rate = lerp(10 %, 20 %, clamp((d - 400 m) / 800 m)) + 5 points x (Trader - 1)`, where `d` is the STRAIGHT-LINE distance between the two villages' centres and Trader is the CREW's best (the captain and the working Mates, the same as every skill), rounded per lot. Nothing spoils and nothing is time-limited. The crew's cuts (hired hands, working Mates) take only from the PROFIT; the capital comes back whole. The Trader's +5 % on incomes is NOT applied on top (the Trader level is already in the rate). The Purse tab lists "Supplies bought: <village>" (a payment) and "Supplies sold: <village>" (shared like a job); the Inventory tab lists one row per lot ("Supplies x5", "from <village>, 1 each"); every unit counts in the hold (the status line, the ship switch, every pick-up).
+**The return** is a fraction of what was paid for that lot: `rate = lerp(10 %, 20 %, clamp((d - 400 m) / 800 m)) + 5 points x (Trader - 1)`, where `d` is the STRAIGHT-LINE distance between the two villages' centres and Trader is the CREW's best (the captain and the working Mates, the same as every skill), rounded per lot. Nothing spoils and nothing is time-limited. The crew's cuts (hired hands, working Mates) take only from the PROFIT; the capital comes back whole. The Trader's +5 % on incomes is NOT applied on top (the Trader level is already in the rate). The Purse tab lists "Supplies bought: <village>" (a payment) and "Supplies sold: <village>" (shared like a job); the Inventory tab lists one row per lot ("Supplies x5", "from <village>, 1 each · hold to toss them all"); every unit counts in the hold (the status line, the ship switch, every pick-up).
 
 Profit of a full hold, before the cuts (10 coins a unit; villages are 350-1540 m apart, the median about 700 m):
 
@@ -326,7 +326,11 @@ Profit of a full hold, before the cuts (10 coins a unit; villages are 350-1540 m
 
 A rescue bounty is 40 coins, so rescues stay the better single job and trading is steady income.
 
-Fast travel, the title's Resume-at-village and the train ride stay ALLOWED with Supplies aboard (Pavel 2026-11-24: no block). A **sunk** ship (a lost fight) or a **yield** loses the Supplies with the lumber (they are saved gone at once); the coins and the world are kept.
+Fast travel, the title's Resume-at-village and the train ride stay ALLOWED with Supplies aboard (Pavel 2026-11-24: no block). A **sunk** ship (a lost fight) or a **yield** loses the Supplies with the lumber (they are saved gone at once); the coins and the world are kept. The yield's confirm and description, the yield result and the sinking / waking-in-a-sailboat lines all say so ("lumber and supplies"; Q662 slice 3).
+
+**Toss supplies (slice 3).** On the Logbook's Inventory tab each lot's row is HELD like the lumber row (hold Cross / Enter / a finger; the ring fills): one hold tosses the WHOLE lot overboard (the coins paid for it are lost, no toast; the row goes and the hold line shows it). It is saved at once. The "no room" hint for a traveller in reach names lumber first (toss lumber), then, when supplies are what fill the hold, supplies (toss supplies in the Logbook).
+
+**"Trade starts up at <village>"** is a one-time toast the first time a village can trade (all its lost home AND at least one built dock). It shows as soon as nothing else is going on (no scene, fight, talk, pause or map; a dock menu is fine), so usually right after the dock is built or the last lost person lands there. The villages already announced are kept in the story save (`StoryFlags.trade`, survives a reload, cleared by New game). The first check of a world records the villages that already trade, and the home village, without a word, so an older save is not told about villages it has long traded at.
 
 ## Skills and traits (Q657 / Q659 / Q406; S1: the model and the player's point-buy, S2: the effects, S3: hiring at the Inn)
 

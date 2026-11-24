@@ -119,7 +119,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
       // Q474: timber can be tossed (a choosable row while there is any; Q591 slice 7, Pavel's answer 2: HELD, like every costly in-world choice, `holdRows`).
       // Q635 (Pavel 2026-11-22: "remove 'coins' and 'travellers' entries, no reason to have these"): the status line counts the seats and the hold, the Crew tab names the travellers, the Purse the coins.
       info('timber', bookText('timber', { n: b.timber }), b.timber > 0 ? bookText('eachToss', { size: holdSize('timber') }) : bookText('each', { size: holdSize('timber') }), b.timber > 0),
-      ...(b.goods ?? []).filter((g) => g.n > 0).map((g, i) => info(`goods:${i}`, tradeText('inventory', { n: g.n }), tradeText('inventoryFrom', { village: g.village }))), // (Q662: one row per lot, display-only: sold at another village, or back where it was bought)
+      ...(b.goods ?? []).map((g, i) => ({ g, i })).filter(({ g }) => g.n > 0).map(({ g, i }) => info(`goods:${i}`, tradeText('inventory', { n: g.n }), tradeText('inventoryToss', { village: g.village }), true)), // (Q662: one row per lot, `i` = its place in the cargo: HELD, one hold tosses the whole lot, slice 3)
       closeRow(),
     ]
   }
@@ -206,6 +206,10 @@ export function bookTabAt(strip: Rect | undefined, x: number, y: number, n = BOO
 export const firstRowOf = (rows: readonly MenuRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))
 /** Q591 slice 7 (Pavel's answer 2: tossing lumber is a costly in-world choice, so it is HELD): the book's rows chosen by holding Cross (the ring fills); every other row is chosen as Cross goes down. */
 export const BOOK_HOLD_ROWS: ReadonlySet<string> = new Set(['timber'])
+/** Q662 slice 3: an Inventory row for a lot of Supplies (`goods:<place in the cargo>`): HELD too, tossing the whole lot. */
+export const BOOK_GOODS_ROW = /^goods:\d+$/
+/** An Inventory row chosen by holding Cross: the lumber row or a lot of Supplies. */
+export const isBookHoldRow = (id: string): boolean => BOOK_HOLD_ROWS.has(id) || BOOK_GOODS_ROW.test(id)
 
 /** The Villages tab's rows (Q655, Pavel 2026-11-23: fast travel "from the logbook"): every found village in the order found (`travelRows`, src/sim/fastTravel.ts), then Close. A village you can travel to is a HOLD row (BOOK_TRAVEL_ROW; the note says so); a greyed one says why (you are here, no dock yet, a fight, a scene). */
 export const BOOK_TRAVEL_ROW = /^village:\d+$/

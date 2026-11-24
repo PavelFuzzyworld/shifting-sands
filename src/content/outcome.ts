@@ -3,7 +3,7 @@
 import { withCoin } from './money.ts'
 export type OutcomeTextId =
   | 'sunk' | 'sunkSub' | 'surrender' | 'robbedSub' | 'robbedMendSub' | 'fullSub' | 'fullMendSub' | 'sparedSub' | 'noCargoSub' | 'drawn' | 'drawnSub' | 'yielded' | 'yieldedSub' | 'yieldedNone'
-  | 'lostOverrun' | 'lostTimber' | 'lostNoTimber' | 'lostScattered' | 'wake' | 'wakeSub'
+  | 'lostOverrun' | 'lostTimber' | 'lostGoods' | 'lostBoth' | 'lostNoTimber' | 'lostScattered' | 'wake' | 'wakeSub'
   | 'foundSome' | 'foundNone' | 'lostSome' | 'lostNone' | 'nobodyAboard'
   | 'hintNext' | 'hintSkip' | 'hintKeys' | 'skip' | 'tapNext'
 
@@ -20,10 +20,12 @@ export const OUTCOME_TEXT: Record<OutcomeTextId, string> = {
   drawn: 'Neither ship can go on',
   drawnSub: 'The pirates limp away',
   yielded: 'You strike your colours',
-  yieldedSub: 'The pirates take your lumber and {n} {coin}, and let you sail on',
-  yieldedNone: 'The pirates take your lumber and let you sail on',
+  yieldedSub: 'The pirates take your cargo and {n} {coin}, and let you sail on',
+  yieldedNone: 'The pirates take your cargo and let you sail on',
   lostOverrun: 'Your ship is overrun',
   lostTimber: 'The pirates take your lumber',
+  lostGoods: 'The pirates take your supplies', // Q662 slice 3
+  lostBoth: 'The pirates take your lumber and supplies',
   lostNoTimber: 'The pirates search the hold and find it empty',
   lostScattered: 'Your passengers are scattered across the sands', // (Q608: only travellers scatter; alone aboard, this line is left out)
   wake: 'You wake in {village}',

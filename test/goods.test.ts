@@ -1,6 +1,6 @@
 // Q662 (Pavel 2026-11-23/24): ferrying Supplies between villages that trade (src/sim/goods.ts): the return by distance and Trader, buying, lots, selling vs selling back, the save, and the economy sim (Q320).
 import { describe, expect, it } from 'vitest'
-import { stepBuyQty, addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, cargoKey, decodeCargo, emptyCargo, encodeCargo, goodsCount, saleQuote, tradeRate } from '../src/sim/goods.ts'
+import { stepBuyQty, addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, cargoKey, decodeCargo, emptyCargo, encodeCargo, goodsCount, saleQuote, tradeRate, tossLot } from '../src/sim/goods.ts'
 import { sellTrade, emptyPurse, earn, spend, type Hire } from '../src/sim/purse.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { holdCap } from '../src/sim/hold.ts'
@@ -188,5 +188,15 @@ describe('the Buy quantity (Q669)', () => {
     expect(stepBuyQty(8, 8, -1)).toBe(7); expect(stepBuyQty(1, 8, -1)).toBe(8); expect(stepBuyQty(8, 8, 1)).toBe(1); expect(stepBuyQty(3, 8, 1)).toBe(4)
     expect(stepBuyQty(9, 8, 1)).toBe(1) // (a stale value above a smaller max is clamped first)
     expect(stepBuyQty(5, 0, 1)).toBe(0); expect(stepBuyQty(1, 1, 1)).toBe(1)
+  })
+})
+
+describe('Toss supplies (Q662 slice 3)', () => {
+  it('tossLot drops the whole lot at its place and keeps the others; the coins paid are simply gone', () => {
+    const c = addLot(addLot(emptyCargo(), 'supplies', 1, 5, 50), 'supplies', 2, 3, 30)
+    const t = tossLot(c, 0)
+    expect(t.lots).toEqual([{ good: 'supplies', from: 2, n: 3, paid: 30 }]); expect(goodsCount(t)).toBe(3)
+    expect(tossLot(c, 5)).toEqual(c); expect(c.lots).toHaveLength(2) // (a missing place changes nothing; the input is not changed)
+    expect(decodeCargo(encodeCargo(tossLot(t, 0)))).toEqual(emptyCargo())
   })
 })

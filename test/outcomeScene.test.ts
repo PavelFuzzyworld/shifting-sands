@@ -122,6 +122,7 @@ describe('the summary line', () => {
     expect([lossDarkBeats(alone), lossDarkBeats(info)]).toEqual([2, LOSS_DARK_BEATS])
     expect(lossBeats(info)[2]!.text).toMatch(/passengers/); expect(lossBeats(info)[2]!.text).not.toMatch(/crew/)
     expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toMatch(/empty/)
+    expect(lossBeats({ ...info, hadGoods: true })[1]!.text).toBe(outcomeText('lostBoth')); expect(lossBeats({ ...info, hadTimber: false, hadGoods: true })[1]!.text).toBe(outcomeText('lostGoods')); expect(lossBeats(info)[1]!.text).toBe(outcomeText('lostTimber')) // (Q662 slice 3: what was aboard)
   })
 })
 

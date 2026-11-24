@@ -784,6 +784,10 @@ if (names.includes('store')) { // Q662: the Store under the Inn, desktop 1280x72
     await page.waitForTimeout(500)
     await page.evaluate(() => { const s = window.__spike; s.setBookTab?.(s.quests().tabs.indexOf('inventory')) })
     await page.waitForTimeout(500); await page.screenshot({ path: shotPath(`screenshots/store-${label}-inventory.png`) })
+    await page.keyboard.down('Enter'); await page.waitForTimeout(250); await page.screenshot({ path: shotPath(`screenshots/store-${label}-toss-holding.png`) }) // (Q662 slice 3: the supplies row is held: its ring fills)
+    for (let i = 0; i < 6; i++) { await page.waitForTimeout(150); await page.screenshot({ path: shotPath(`screenshots/store-${label}-toss-holding.png`) }) } // (screenshots keep the headless frames coming while the hold fills; the last one stays as the holding shot)
+    await page.keyboard.up('Enter'); await page.waitForTimeout(400); await page.screenshot({ path: shotPath(`screenshots/store-${label}-toss-done.png`) }) // (the first lot is gone; the cargo after: console)
+    console.log('store', label, 'cargo after toss', JSON.stringify(await page.evaluate(() => window.__spike.cargo().lots)))
     await page.close()
   }
   console.log('store', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')

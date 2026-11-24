@@ -9,7 +9,7 @@ export type TradeTextId =
   | 'notTrading' | 'descNotTrading' | 'noRoom' | 'descNoRoom' | 'noCoins' | 'descNoCoins'
   | 'statusAboard' | 'statusPrice' | 'statusRule' | 'statusClosed'
   | 'bought'
-  | 'inventory' | 'inventoryFrom'
+  | 'inventory' | 'inventoryFrom' | 'inventoryToss' | 'starts'
 
 export const TRADE_TEXT: Record<TradeTextId, string> = {
   row: 'Store',
@@ -38,6 +38,8 @@ export const TRADE_TEXT: Record<TradeTextId, string> = {
   bought: '{n} supplies loaded',
   inventory: 'Supplies x{n}',
   inventoryFrom: 'from {village}, 1 each',
+  inventoryToss: 'from {village}, 1 each · hold to toss them all', // Q662 slice 3: the Inventory's supplies row is held: one hold tosses the whole lot (the coins paid are lost)
+  starts: 'Trade starts up at {village}', // Q662 slice 3: shown once, the first time a village can trade (all its lost home and a dock built)
 }
 
 export type TradeVars = { n?: number; cost?: number; gross?: number; profit?: number; pct?: number; price?: number; used?: number; cap?: number; capital?: number; village?: string }

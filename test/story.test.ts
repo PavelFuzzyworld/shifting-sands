@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { newTalk, stepTalk } from '../src/sim/conversation.ts'
 import { introTalk } from '../src/sim/talks.ts'
-import { decodeStory, encodeStory, firstSeen, introLost, introPendingFor, storyKey } from '../src/sim/story.ts'
+import { decodeStory, encodeStory, firstSeen, introLost, introPendingFor, storyKey, tradeStarts } from '../src/sim/story.ts'
 
 describe('the story flag', () => {
   it('has a versioned key per seed', () => { expect(storyKey(7)).toBe('shifting-sands:story:v1:seed7') })
@@ -79,5 +79,27 @@ describe('the wiring in main.ts', () => {
     expect(src).toMatch(/function saveMap\([^)]*\): void \{\n  if \(introPending\) return/)
     expect(src).toMatch(/const NO_INTRO = import\.meta\.env\.DEV && PARAMS\.has\('nointro'\)/)
     expect(src).not.toMatch(/dinghyStart|updateStorm|drawHomeBeacon|takeShip/)
+  })
+})
+
+describe('Trade starts up (Q662 slice 3)', () => {
+  it('the first check records what trades now (and home) silently, even a village that trades already', () => {
+    const r = tradeStarts({ intro: true }, [false, true, false, true])
+    expect(r.fresh).toEqual([]); expect(r.flags.trade).toEqual([0, 1, 3])
+    expect(tradeStarts({ intro: true }, [false, false]).flags.trade).toEqual([0]) // (home is always recorded: no message for it)
+  })
+  it('after that a village that starts trading is announced once, then never again', () => {
+    const a = tradeStarts({ intro: true, trade: [0] }, [true, false, true])
+    expect(a.fresh).toEqual([2]); expect(a.flags.trade).toEqual([0, 2])
+    const b = tradeStarts(a.flags, [true, false, true])
+    expect(b.fresh).toEqual([]); expect(b.flags).toBe(a.flags) // (nothing new: the same object, so nothing is saved)
+    expect(tradeStarts(b.flags, [true, true, true]).fresh).toEqual([1])
+  })
+  it('does not change its input, and the record survives the codec (and a reload does not re-announce)', () => {
+    const f = { intro: true, trade: [0, 2] }; tradeStarts(f, [true, true, true]); expect(f.trade).toEqual([0, 2])
+    const back = decodeStory(encodeStory(f))!
+    expect(back).toEqual(f); expect(tradeStarts(back, [true, false, true]).fresh).toEqual([])
+    expect(decodeStory('{"v":1,"intro":true,"trade":[1,-2,"a",3.5,4]}')).toEqual({ intro: true, trade: [1, 4] })
+    expect(encodeStory({ intro: true })).toBe('{"v":1,"intro":true}') // (older saves: no record = the first check seeds it)
   })
 })

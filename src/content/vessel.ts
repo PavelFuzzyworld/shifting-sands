@@ -1,5 +1,5 @@
 // PLACEHOLDER TEXT (Q304): the player's vessel (Q374 / Q403): the sailboat every game sails (the mayor gives it in the intro, src/content/talk.ts) and the dinghy's one note. Pavel rewrites ALL of this before launch; keep the ids, change the words.
-export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'noRoomLumber' | 'noRoomFull' | 'rescued' | 'rescuedHold' | 'allAboard' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome' | 'passedThrough'
+export type VesselTextId = 'tooSmallBoard' | 'pickUp' | 'noRoom' | 'noRoomLumber' | 'noRoomGoods' | 'noRoomFull' | 'rescued' | 'rescuedHold' | 'allAboard' | 'tookAboard' | 'tookAboardMany' | 'ownWayHome' | 'passedThrough'
   | 'shipsRow' | 'shipsTitle' | 'shipsDeal' | 'shipsYours' | 'shipsAboard' | 'shipsRule' | 'shipsNote' | 'shipsNoteGuns' | 'shipsHold' | 'shipsCurrent' | 'shipsDesc' | 'shipsDescGuns' | 'letGo' | 'letGoMany'
 
 export const VESSEL_TEXT: Record<VesselTextId, string> = {
@@ -8,6 +8,7 @@ export const VESSEL_TEXT: Record<VesselTextId, string> = {
   pickUp: 'Take travellers aboard ({n})',
   noRoom: 'no room aboard',
   noRoomLumber: 'No free seat, and lumber fills the hold: toss lumber in the Logbook', // Q607 / Q608: a traveller in reach and no room aboard: the real reason
+  noRoomGoods: 'No free seat, and supplies fill the hold: toss supplies in the Logbook',
   noRoomFull: 'No room aboard: every seat and the hold are taken',
   rescued: 'Traveller rescued: {n} aboard', // Q608 (was hard-coded in main.ts, 'crew of n')
   rescuedHold: 'Traveller rescued: riding in the hold', // Q608: no seat was free

@@ -46,7 +46,7 @@ describe('the action descriptions', () => {
   })
   it('Hail gives the surrender chance; Yield says what giving up costs; no acting ship = nothing', () => {
     expect(describeEntry(at(), ui('hail'), name)).toMatch(/\d+ % chance they lower their flag/)
-    expect(describeEntry(at(), ui('yield'), name)).toMatch(/take your lumber/)
+    expect(describeEntry(at(), ui('yield'), name)).toMatch(/take your lumber, your supplies/)
     expect(describeEntry({ ...at(), coins: 41 }, ui('yield'), name)).toContain('50 % of your coins (20)')
     expect(describeEntry(at(), { ...ui('patch'), actor: 'nobody' }, name)).toBe('')
   })

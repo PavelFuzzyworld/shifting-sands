@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ferrying supplies, polish (Q662 slice 3; Pavel, 2026-11-24): on the Logbook's Inventory each lot of Supplies is a held row ("hold to toss them all"): one hold tosses the whole lot overboard and the coins paid are lost. A village that becomes able to trade (all its lost home and a built dock) says "Trade starts up at <village>" once (older saves are not told about villages that already trade). Giving up a fight, being sunk and waking in a sailboat say the pirates take your lumber and supplies, and the "no room aboard" hint names supplies when they fill the hold.
 - The skills screen explains each skill (Q666; Pavel, 2026-11-24): with a skill row selected, the box above the list says what it does, fights included (Pilot speed and turning, Fighter hit / Hail / reload / hand-over, Trader income and trades and cuts, Engineer repairs / cargo / cooldowns), with the game's real numbers.
 - A free respec (Q667; Pavel, 2026-11-24): the skills screen has a held **Respec (buggy, works for free, will be fixed eventually)** row that gives every point back any time; sparks fly off it from a loose spot that keeps jumping around the row. Phones show "Respec (buggy)" with the rest in the note.
 - The pause menu's Reset everything row is gone (Q668; Pavel, 2026-11-24: "new game already exists"): New game on the main menu starts a world over.

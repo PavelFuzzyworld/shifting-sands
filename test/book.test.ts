@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { eventRows, type LogEvent } from '../src/sim/eventLog.ts'
 import { almanacRows, ALMANAC_ORDER } from '../src/sim/almanac.ts'
 import { focusRow, menuProblems, menuView, newMenu, openMenu, scrollMarks, stepMenu, type MenuSpec } from '../src/sim/menuList.ts'
-import { BOOK_HOLD_ROWS, BOOK_TABS, freeTravellers, mateSpots, pruneMates, setMate, workTaken, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
+import { isBookHoldRow, BOOK_HOLD_ROWS, BOOK_TABS, freeTravellers, mateSpots, pruneMates, setMate, workTaken, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
 import { menuRowRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { menuSafe, touchLayout } from '../src/input/touch.ts'
@@ -253,9 +253,13 @@ describe('Supplies in the book (Q662)', () => {
     const b = info({ timber: 1, goods: [{ n: 5, village: 'Saltwick' }, { n: 3, village: 'Dunmere' }], holdCap: 12 })
     const rows = bookInfoRows('inventory', b)
     expect(rows.map((r) => r.id)).toEqual(['timber', 'goods:0', 'goods:1', 'close'])
-    expect(rows[1]).toMatchObject({ label: 'Supplies x5', enabled: false }); expect(rows[1]!.note).toContain('Saltwick'); expect(rows[2]!.note).toContain('Dunmere')
+    expect(rows[1]).toMatchObject({ label: 'Supplies x5', enabled: true }); expect(rows[1]!.note).toContain('hold to toss'); expect(rows[1]!.note).toContain('Saltwick'); expect(rows[2]!.note).toContain('Dunmere')
     expect(bookInfoStatus('inventory', b)[0]).toContain('Hold: 10 of 12') // (1 lumber = 2 units + 8 supplies)
     expect(bookInfoRows('inventory', info()).some((r) => r.id.startsWith('goods'))).toBe(false)
+  })
+  it('a supplies row is a HELD row (isBookHoldRow), like the lumber row; Close and the villages are not', () => {
+    expect(isBookHoldRow('goods:0')).toBe(true); expect(isBookHoldRow('goods:12')).toBe(true); expect(isBookHoldRow('timber')).toBe(true)
+    expect(isBookHoldRow('close')).toBe(false); expect(isBookHoldRow('goods')).toBe(false); expect(isBookHoldRow('village:1')).toBe(false)
   })
   it('an overfull hold because of supplies says so', () => {
     expect(bookInfoStatus('inventory', info({ timber: 0, goods: [{ n: 9, village: 'A' }], holdCap: 8 }))[0]).toContain('over capacity')

@@ -29,7 +29,7 @@ export function roomFor(kind: HoldKind, c: HoldContents, vessel: Vessel, extra =
 }
 
 /** Q607 / Q608: why a traveller in reach cannot come aboard (every seat and the hold are taken): lumber is aboard (tossing some makes room) or not. */
-export const noRoomWhy = (c: HoldContents): 'lumber' | 'full' => (c.timber > 0 ? 'lumber' : 'full')
+export const noRoomWhy = (c: HoldContents): 'lumber' | 'goods' | 'full' => (c.timber > 0 ? 'lumber' : (c.goods ?? 0) > 0 ? 'goods' : 'full') // (Q662 slice 3: Supplies fill the hold too; lumber is named first)
 
 /** The most timber loads this vessel could hold with the CURRENT travellers: what `loadTimber(progress, cap)` and src/sim/logs.ts take as `cap` (aboard + the room left). */
 export const timberCapFor = (c: HoldContents, vessel: Vessel, extra = 0): number => c.timber + roomFor('timber', c, vessel, extra)

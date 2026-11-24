@@ -99,7 +99,7 @@ export function winBeats(kind: SceneKind, n = 0, mend?: { a: number; b: number; 
 }
 
 /** What the loss's summary line says: `at` = the names of the villages people wait at (the first two are named), `pickedUp` / `lost` as in scatter.ts. */
-export interface LossInfo { hadTimber: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
+export interface LossInfo { hadTimber: boolean; /** Q662 slice 3: supplies were aboard. */ hadGoods?: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
 
 /** The beats of a loss: over the black the overrun, the timber and (Q608: only with travellers aboard) the scattering, then at the village (the wake, where everyone is). The beats over the black are `dark` (`lossDarkBeats`). */
 export function lossBeats(i: LossInfo): OutBeat[] {
@@ -109,7 +109,7 @@ export function lossBeats(i: LossInfo): OutBeat[] {
     : { text: i.pickedUp ? outcomeText('foundSome', { n: i.pickedUp, villages }) : outcomeText('foundNone'), sub: i.lost ? outcomeText('lostSome', { m: i.lost }) : outcomeText('lostNone') }
   return [
     { text: outcomeText('lostOverrun') },
-    { text: outcomeText(i.hadTimber ? 'lostTimber' : 'lostNoTimber') },
+    { text: outcomeText(i.hadTimber && i.hadGoods ? 'lostBoth' : i.hadGoods ? 'lostGoods' : i.hadTimber ? 'lostTimber' : 'lostNoTimber') },
     ...(alone(i) ? [] : [{ text: outcomeText('lostScattered') }]),
     { text: outcomeText('wake', { village: i.village }), sub: outcomeText('wakeSub') },
     summary,

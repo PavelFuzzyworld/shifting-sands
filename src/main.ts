@@ -33,7 +33,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_HOLD_ROWS, BOOK_LETGO_ROW, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { BOOK_GOODS_ROW, BOOK_LETGO_ROW, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -158,7 +158,7 @@ import { trainSpeed, CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, sl
 import { buildTrainView, drawTrainGlows, trainLightOn, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
-import { firstSeen, introLost, introPendingFor, type StoryFlags } from './sim/story.ts'
+import { firstSeen, introLost, introPendingFor, tradeStarts, type StoryFlags } from './sim/story.ts'
 import { isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { shipOffers, switchBlock, wantsLargeBand } from './sim/shipSwitch.ts'
 import { vesselText } from './content/vessel.ts'
@@ -222,7 +222,7 @@ import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireS
 import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, sellTrade, spend, type IncomeKind, type Purse } from './sim/purse.ts'
 import { COIN, moneyText } from './content/money.ts'
-import { addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, emptyCargo, goodsCount, saleQuote, stepBuyQty, type Cargo } from './sim/goods.ts'
+import { addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, emptyCargo, goodsCount, saleQuote, stepBuyQty, tossLot, type Cargo } from './sim/goods.ts'
 import { tradeText } from './content/trade.ts'
 import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
 import { markMoving, stepFolk, syncFolk } from './sim/folk.ts'
@@ -379,7 +379,7 @@ let boardHint: 'ok' | 'tooFast' | undefined
 /** Q474 / Q608: a traveller stands in reach but there is no free seat and no hold unit left: the HUD says why (`boardWhy`), nothing is offered. */
 let boardFull = false
 /** Q607 / Q608: why nobody can board (while `boardFull`): lumber in the hold (tossing helps) or simply every seat and the hold taken. */
-let boardWhy: 'lumber' | 'full' = 'full'
+let boardWhy: 'lumber' | 'goods' | 'full' = 'full'
 /** Q374: seconds until the dinghy may say again that it is too small to take anyone aboard. */
 let dinghyNoteT = 0
 let landing: (LandingState & { vi: number }) | undefined
@@ -1795,6 +1795,17 @@ function skillsTipPoll(): void {
   storyFlags = { ...storyFlags, skillsTip: true }; saveStoryNow()
   notify(skillsText('toast', { n: pointsLeft(playerSkills) }), 7)
 }
+/** Q662 slice 3: the first time a village can trade (all its lost home and a built dock), a toast says so, once (`StoryFlags.trade`, saved). The first check of a world records the villages that trade already (and home) without a word, so an older save is not told about villages it has long traded at. */
+let tradePollT = 0
+function tradeStartsPoll(): void {
+  if (!world || !persistent || SCENE || UTOPIA || introPending) return
+  if ((tradePollT -= 1 / 60) > 0) return; tradePollT = 0.5 // (twice a second is plenty)
+  const w = world, r = tradeStarts(storyFlags, w.villages.map((v, vi) => canTradeAt(tradesAt(strandedList, w.seed, vi, { home: homeList }), v.village.docks.length)))
+  if (r.flags === storyFlags) return
+  if (r.fresh.length && (sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing)) return // (not in the middle of something: the next quiet frame; review: a dock menu is fine, so the toast comes as the dock is built / the last lost person lands, not on undocking)
+  storyFlags = r.flags; saveStoryNow()
+  for (const vi of r.fresh) notify(tradeText('starts', { village: w.villages[vi]?.name ?? '' }), 5)
+}
 /** Where the thing a sight scene follows is now (and which way it heads), or undefined when it is gone (a pirate that left or was beaten). */
 function sightTarget(k: SightKind, id: number): { x: number; z: number; h: number } | undefined {
   if (k === 'train') { const t = trainsState?.trains[id]; return t ? { x: t.x, z: t.z, h: t.h } : undefined }
@@ -2325,7 +2336,7 @@ function startLoss(): void {
   const places = every.some((vi) => vi !== wakeVi) ? every.filter((vi) => vi !== wakeVi) : every // (nobody is "picked up" to the very dock the player wakes at, who would just be aboard again: unless it is the only village there is)
   const res = scatterPeople(w?.seed ?? SEED, scatter.fights, { x: sim.x, z: sim.z, travellers: rescued.map((id) => ({ id, home: strandedList[id]?.home ?? 0 })), places }, campList.filter((c) => !rescuedSet.has(c.id)))
   const vi = wakeVi
-  const li = { hadTimber: dockProg.timber > 0, village: w?.villages[vi]?.name ?? 'the village', pickedUp: res.pickedUp, lost: res.lost, at: res.at.map((v) => w?.villages[v]?.name ?? 'a village') }
+  const li = { hadTimber: dockProg.timber > 0, hadGoods: goodsCount(cargo) > 0, village: w?.villages[vi]?.name ?? 'the village', pickedUp: res.pickedUp, lost: res.lost, at: res.at.map((v) => w?.villages[v]?.name ?? 'a village') }
   outScene = { s: newOutScene(lossBeats(li), lossDarkBeats(li)), loss: res }
   blackout = { t: 0, done: false, loss: true }
   stopRumble()
@@ -2671,7 +2682,7 @@ let skillsOpen = false
  *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen with Close pinned in the last slot (Q627). */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
   const rows = q ? questMenuRows(q) : [], tab = BOOK_TABS[bookTab], inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || (tab === 'almanac' && !almanacView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
-  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && BOOK_HOLD_ROWS.has(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
+  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
 const crewHoldLabel = (): string | undefined => (BOOK_TABS[bookTab] !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
@@ -2783,6 +2794,7 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else if (tab === 'news') chooseLog(logRowsNow().rows[i]!)
   else if (tab === 'almanac') chooseAlmanac(rows[i]!)
   else if (tab === 'inventory' && rows[i]!.id === 'timber') tossTimber() // Q474 / Q591 slice 7: held to the end, one load goes (the row greys out when that was the last load: the menu core moves the focus on)
+  else if (tab === 'inventory' && BOOK_GOODS_ROW.test(rows[i]!.id)) tossGoods(Number(rows[i]!.id.slice(6))) // Q662 slice 3: held to the end, the whole lot goes
   else if (tab === 'personnel' && rows[i]!.id !== 'close') chooseCrew(rows[i]!.id)
   else if (tab === 'villages' && BOOK_TRAVEL_ROW.test(rows[i]!.id)) uiPlay(fastTravel(Number(rows[i]!.id.slice(8))) ? 'select' : 'back') // Q655: held to the end, the boat is docked at that village (the book closes)
   else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
@@ -2896,7 +2908,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
   if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && (BOOK_SKILL_ROW.test(fid) || fid === BOOK_RESPEC_ROW)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(skillsOpen ? { spark: BOOK_RESPEC_ROW } : {}), ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q667: the respec row throws sparks; Q636: a scrolled list like the Log)
   if (tab === 'villages') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && BOOK_TRAVEL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [villagesStatus()], slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q655: a scrolled list like the Crew tab; the village row being held shows its ring)
-  const b = bookInfoNow(), hid = questMenuRows(q).find((r) => BOOK_HOLD_ROWS.has(r.id))?.id, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
+  const b = bookInfoNow(), iv = menuView(bookList, bookSpecNow(q)), hid = iv.rows[iv.focus]?.enabled && isBookHoldRow(iv.rows[iv.focus]!.id) ? iv.rows[iv.focus]!.id : undefined, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
 }
 /** Q373: where the main menu's panel sits this frame (the same call for drawing, taps and hover). */
@@ -3417,6 +3429,12 @@ function tossTimber(): void {
   const ph = playerHullOf(sim), free = (x: number, z: number): boolean => rimRise(x, z) <= 0 && !fishSolid(x, z) // (not inside a collider, not on the world's rim; else the next spot, src/sim/logs.ts tossSpot)
   if (!tossOne(dockProg, logs, sim, Math.max(...ph.offs.map((o) => Math.abs(o) + ph.radius)), free)) return
   saveTimberNow(); saveLogsNow(); refreshLogView()
+  uiPlay('select')
+}
+/** Q662 slice 3: tosses the whole lot of Supplies at `idx` (its place in the cargo) overboard from the book's Inventory; the coins paid for it are lost. Saved at once; no toast (the row goes and the hold line shows it). */
+function tossGoods(idx: number): void {
+  if (!cargo.lots[idx]) return
+  cargo = tossLot(cargo, idx); saveCargoNow()
   uiPlay('select')
 }
 /** Q473: the hold changed (timber from a tree or a log): saved at once in free sailing with the felled map (a scene keeps it in memory: `saveDockProgressNow` refuses it). */
@@ -5013,6 +5031,7 @@ function gameUpdateBody(): void {
   if (!tour && !sight) updateSights()
   pollAlmanac()
   skillsTipPoll()
+  tradeStartsPoll()
   stepAlmanacNotice()
   if (dockBuild) stepBuild(act.skipCinematic) // (Q347: after the village sets: the new dock's pieces are posed in the frame their set is made)
   lap('props')
@@ -5261,7 +5280,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
     }
     return
   }
-  if (!io) { if (boardFull && !boarding) say(vesselText(boardWhy === 'lumber' ? 'noRoomLumber' : 'noRoomFull')); return } // (Q607 / Q608: a traveller in reach and no room aboard: nothing is offered, so say why)
+  if (!io) { if (boardFull && !boarding) say(vesselText(boardWhy === 'lumber' ? 'noRoomLumber' : boardWhy === 'goods' ? 'noRoomGoods' : 'noRoomFull')); return } // (Q607 / Q608: a traveller in reach and no room aboard: nothing is offered, so say why)
   if (io.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim))) { // Q365: hold to get in line (the glyph and the ring, like Hold to dock)
     if (touchWidgets()) return
     const o = dockOfferNow!, text = dockText('line', { village: world?.villages[o.vi]?.name }), g = group(text)

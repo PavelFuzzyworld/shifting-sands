@@ -62,6 +62,9 @@ export const backQuote = (c: Cargo, at: number): { n: number; capital: number } 
 export const afterSale = (c: Cargo, at: number): Cargo => ({ lots: c.lots.filter((l) => l.from === at) })
 export const afterBack = (c: Cargo, at: number): Cargo => ({ lots: c.lots.filter((l) => l.from !== at) })
 
+/** Q662 slice 3: the cargo without the lot at `idx` (tossed overboard; what was paid for it is lost). */
+export const tossLot = (c: Cargo, idx: number): Cargo => ({ lots: c.lots.filter((_, i) => i !== idx) })
+
 export const encodeCargo = (c: Cargo): string => JSON.stringify({ v: 1, lots: c.lots.map((l) => [GOOD_IDS.indexOf(l.good), l.from, l.n, l.paid]) })
 /** A saved cargo; empty for anything missing, malformed or of another version. Bad lots are dropped one by one; numbers must be sane integers. */
 export function decodeCargo(text: string | null | undefined): Cargo {

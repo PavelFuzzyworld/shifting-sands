@@ -68,6 +68,8 @@ describe('seats and the hold', () => {
     expect(timberCapFor({ travellers: 2, timber: 1 }, 'sailboat')).toBe(1 + 3)
     expect(timberCapFor({ travellers: 0, timber: 0 }, 'dinghy')).toBe(0)
     expect(noRoomWhy({ travellers: 12, timber: 0 })).toBe('full')
+    expect(noRoomWhy({ travellers: 12, timber: 0, goods: 8 })).toBe('goods') // (Q662 slice 3: supplies fill the hold)
+    expect(noRoomWhy({ travellers: 12, timber: 2, goods: 8 })).toBe('lumber') // (lumber is named first)
   })
 })
 

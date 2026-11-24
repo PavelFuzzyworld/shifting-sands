@@ -29,7 +29,7 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   patch: 'Patch',
   hail: 'Hail',
   yield: 'Yield',
-  confirmYield: 'Give up the fight? The pirates take your lumber and {pct} % of your coins. You keep your ship.',
+  confirmYield: 'Give up the fight? The pirates take your lumber, your supplies and {pct} % of your coins. You keep your ship.',
   confirmYes: 'Yield',
   confirmNo: 'Fight on',
   chance: '{part} {pct}% hit',
@@ -112,7 +112,7 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   salvaged: 'You salvage the wreck: {n} lumber',
   salvageMend: 'Hull +{d} ({a} → {b})',
   wreckEmpty: 'The wreck is picked clean',
-  wakeLost: 'You wake at {village}. The pirates took your lumber; your ship is lost',
+  wakeLost: 'You wake at {village}. The pirates took your lumber and supplies; your ship is lost',
   wakeBare: 'You wake at {village}. Your ship is lost',
 }
 
@@ -146,7 +146,7 @@ export const DESCRIBE_TEXT = {
   patch: 'Mends {n} hull ({from} to {to}) and puts out a fire. Then {cool} s to get ready again.',
   patchFull: 'Your hull is whole: nothing to mend.',
   hail: 'Call on them to surrender: {pct} % chance they lower their flag. Lower morale, hull and crew make it likelier. Then {cool} s to try again.',
-  yield: 'Give up the fight: the pirates take your lumber and {pct} % of your coins ({n}), then let you sail on. You keep your ship as it is and everyone aboard.',
+  yield: 'Give up the fight: the pirates take your lumber, your supplies and {pct} % of your coins ({n}), then let you sail on. You keep your ship as it is and everyone aboard.',
   // Q585 (PLACEHOLDER): the panel's last row, and the rows of the Yield question and the outcome panel (every choice in the fight is a row you hold)
   leave: 'Leave this screen: the fight runs on while you sail. Take action again when something is ready.',
   leaveBefore: 'Leave this screen: nothing has happened yet.',
