@@ -21,14 +21,14 @@ export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   pointLeft: '1 point to spend',
   statusLeft: 'Skill points to spend: {n}', // the status line over 'Your skills' while points are left
   statusDone: 'Your skills', // ... and when all are spent
-  level: '{v} of {max}',
-  levelAdd: '{v} of {max} · hold to add a point', // a skill row while there is a point to spend
+  level: '{v} of {max}{from}',
+  levelAdd: '{v} of {max}{from} · hold to add a point', // a skill row while there is a point to spend
   traits: 'Traits', // the row that names them
   traitsNone: 'none',
   back: 'Back',
   holdAdd: 'add a point', // the footer's label for the Cross / Enter button on a skill row
-  levelCrew: '{v} of {max} · crew {c}', // Q657 S2: a Mate on the crew is better at it than you: the crew's level counts
-  levelAddCrew: '{v} of {max} · crew {c} · hold to add a point',
+  levelCrew: '{v} of {max} · crew {c}{from}', // Q657 S2: a Mate on the crew is better at it than you: the crew's level counts
+  levelAddCrew: '{v} of {max} · crew {c}{from} · hold to add a point',
   mateNote: '{name} · {trait} · {cut} %', // Q657 S2: a filled Mate row: who, their first trait, the cut of every income they take
   mateNoTrait: '{name} · {cut} %',
   respec: 'Respec (buggy, works for free, will be fixed eventually)', // Q667 (Pavel 2026-11-24): the 'Your skills' row that takes every point back, any time; it throws sparks: "buggy, will be fixed eventually"
@@ -73,8 +73,8 @@ export const SKILL_DESC: Record<SkillId, { long: readonly string[]; short: strin
 export const SKILL_DESC_TOUCH = '{n} left · {desc}'
 
 /** The words with `{n}` / `{v}` / `{max}` filled. */
-export const skillsText = (id: SkillsTextId, v: { n?: number; v?: number; max?: number; c?: number; name?: string; trait?: string; cut?: number; skills?: string; traits?: string; village?: string; note?: string } = {}): string =>
-  SKILLS_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{v}', String(v.v ?? 0)).replace('{max}', String(v.max ?? 0)).replace('{c}', String(v.c ?? 0)).replace('{name}', v.name ?? '').replace('{trait}', v.trait ?? '').replace('{cut}', String(v.cut ?? 0)).replace('{skills}', v.skills ?? '').replace('{traits}', v.traits ?? '').replace('{village}', v.village ?? '').replace('{note}', v.note ?? '')
+export const skillsText = (id: SkillsTextId, v: { n?: number; v?: number; max?: number; c?: number; name?: string; trait?: string; cut?: number; skills?: string; traits?: string; village?: string; note?: string; /** Q660: ' · +1 from Marcy' or '' (the slot is inside the level rows). */ from?: string } = {}): string =>
+  SKILLS_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{v}', String(v.v ?? 0)).replace('{max}', String(v.max ?? 0)).replace('{c}', String(v.c ?? 0)).replace('{name}', v.name ?? '').replace('{trait}', v.trait ?? '').replace('{cut}', String(v.cut ?? 0)).replace('{skills}', v.skills ?? '').replace('{traits}', v.traits ?? '').replace('{village}', v.village ?? '').replace('{note}', v.note ?? '').replace('{from}', v.from ?? '')
 /** A person's skills on one line: 'P3 F1 T2 E1' (the letters of SKILL_SHORT, in the order the skills are saved). */
 export const compactSkills = (s: Record<SkillId, number>): string => (Object.keys(SKILL_SHORT) as SkillId[]).map((k) => `${SKILL_SHORT[k]}${s[k]}`).join(' ')
 /** Q657 S4: a fighting crew on one line for the targeting screen: 'P3 F1 E2' (a ship's crew has no Trader there) and, when `traits` are given, ' - Sharpshooter, Landlubber' (the pirates', from `pirateTraits`). */

@@ -14,6 +14,7 @@ import { shoutText } from '../content/shout.ts'
 import { sleepText } from '../content/sleep.ts'
 import { vesselText } from '../content/vessel.ts'
 import { compactSkills, skillsText } from '../content/skills.ts'
+import { characterText } from '../content/characters.ts'
 import { villageText } from '../content/village.ts'
 import { tradeText } from '../content/trade.ts'
 import { TUNING } from './tuning.ts'
@@ -63,9 +64,9 @@ export function shipChoices(sh: NonNullable<VillageInfo['ships']>): VisitRow[] {
 export function hireChoices(h: NonNullable<VillageInfo['hire']>): VisitRow[] {
   return h.offers.map((o, k) => {
     const first = o.traits[0], traits = o.traits.length ? o.traits.join(', ') : '-', skills = compactSkills(o.skills)
-    const label = first ? skillsText('hireLabel', { name: o.name, trait: first }) : o.name
+    const label = o.title ? characterText('hireLabel', { name: o.name, title: o.title }) : first ? skillsText('hireLabel', { name: o.name, trait: first }) : o.name // (Q660: a character's title stands where the first trait does)
     const missing = h.missing ?? 0, ok = missing === 0 && h.free > 0 // (Pavel 2026-11-24: "hiring only unlocks once the lost are back home": that reason first, then a free spot)
-    const desc = missing > 0 ? skillsText(missing === 1 ? 'descHireLost1' : 'descHireLost', { n: missing }) : h.free > 0 ? skillsText('descHire', { traits, skills, cut: o.cut }) : skillsText('descHireFull')
+    const desc = missing > 0 ? skillsText(missing === 1 ? 'descHireLost1' : 'descHireLost', { n: missing }) : h.free > 0 ? (o.perk ? characterText('descPerk', { perk: o.perk }) : '') + skillsText('descHire', { traits, skills, cut: o.cut }) : skillsText('descHireFull')
     return choice(`hire:${k}`, label, desc, ok, missing > 0 ? skillsText('hireLost') : h.free > 0 ? skillsText('hireNote', { skills, cut: o.cut }) : skillsText('noSpot'))
   })
 }

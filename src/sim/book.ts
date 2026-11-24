@@ -15,7 +15,8 @@ import { stepTab } from './menuList.ts'
 import { TUNING } from './tuning.ts'
 import { TRAVEL_TEXT } from '../content/menu.ts'
 import type { TravelRow } from './fastTravel.ts'
-import { SKILL_IDS, type SkillId, cutOf, haggledCut, pointsLeft, pointsSpent, traitsOf, type SkillSet } from './skills.ts'
+import { characterText } from '../content/characters.ts'
+import { SKILL_IDS, type SkillSource, type SkillId, cutOf, haggledCut, pointsLeft, pointsSpent, traitsOf, type SkillSet } from './skills.ts'
 import { SKILL_DESC, SKILL_DESC_TOUCH, SKILL_NAMES, TRAIT_NAMES, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
@@ -49,7 +50,9 @@ export interface BookInfo {
   /** Q666: touch shows one status line: the points left and the focused skill's short line. */
   touch?: boolean
   /** Q657 S3: the hired hands, each at its Mate spot (a spot holds a traveller OR a hire): name, skills, the cut they were hired for (%), their home village. */
-  hired?: readonly { spot: number; name: string; skills: SkillSet; cut: number; village: string }[]
+  hired?: readonly { spot: number; name: string; skills: SkillSet; cut: number; village: string; /** Q660: a character's title, level and jobs (done / the jobs for the next level, none at the top). */ character?: { title: string; level: number; done: number; next?: number } }[]
+  /** Q660: what the working characters add to the crew's skills (src/sim/characters.ts): 'Your skills' says '+1 from {name}'. */
+  crewFrom?: readonly SkillSource[]
   /** Q636: the Crew tab is choosing who works at spot k (its picker shows instead of the list; Q657 S3: at a hired spot it is the 'Let them go' screen). */
   crewPick?: number
   /** The sail logo: icon and colour ids (src/sim/logos.ts). */
@@ -128,7 +131,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list with Close pinned (src/main.ts), so `max` does not cut it.
     if (b.skills && b.skillsOpen) { // Q657: 'Your skills': one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
       const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
-      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; const c = b.crew && b.crew[k] > b.skills![k] ? b.crew[k] : 0; return info(`skill:${k}`, SKILL_NAMES[k], skillsText(c ? (add ? 'levelAddCrew' : 'levelCrew') : (add ? 'levelAdd' : 'level'), { v: b.skills![k], max: TUNING.skills.max, c }), add) }),
+      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; const c = b.crew && b.crew[k] > b.skills![k] ? b.crew[k] : 0; const from = (b.crewFrom ?? []).filter((x) => x.skill === k && x.delta !== 0).map((x) => characterText(b.touch ? 'fromSourceTouch' : 'fromSource', { n: x.delta, name: x.source })).join(', '); /* (Q660: '+1 from Marcy'; main.ts keeps only the sources that raise the crew's level) */ return info(`skill:${k}`, SKILL_NAMES[k], skillsText(c ? (add ? 'levelAddCrew' : 'levelCrew') : (add ? 'levelAdd' : 'level'), { v: b.skills![k], max: TUNING.skills.max, c, from: from ? ` · ${from}` : '' }), add) }),
         info('traits', skillsText('traits'), tr || skillsText('traitsNone')),
         info(BOOK_RESPEC_ROW, skillsText(b.touch ? 'respecTouch' : 'respec'), b.touch ? skillsText('respecTouchNote', { note: skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone') }) : skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone'), pointsSpent(b.skills) > 0) /* (a phone: the short label, Pavel 2026-11-24) */, { id: 'back', label: skillsText('back'), enabled: true }]
     }
@@ -142,7 +145,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
       return [...freeTravellers(b.travellers, b.mates, b.vessel).map((t) => info(`pick:${t.id}`, t.name, bookText((order.get(t.id) ?? 0) >= seats ? 'fromInHold' : 'from', { village: t.village }) + (firstTrait(t.skills) ? ` · ${firstTrait(t.skills)}` : ''), true)), { id: 'back', label: bookText('pickBack'), enabled: true }] // (no `back: true`: chooseCrew handles it as a row, as the Almanac entry's Back)
     }
     const seats = seatsOf(b.vessel), nameOf = new Map(b.travellers.map((t) => [t.id, mateNote(t.name, t.skills, b.crew)])), canFill = freeTravellers(b.travellers, b.mates, b.vessel).length > 0 && Array.from({ length: mateSpots(b.vessel) }, (_, k) => k).some((k) => mateAt(b.mates, k) < 0 && !hireAt(k))
-    const spots = Array.from({ length: mateSpots(b.vessel) }, (_, k) => { const id = mateAt(b.mates, k), h = hireAt(k), name = id >= 0 ? nameOf.get(id) : h ? skillsText('hiredNote', { name: h.name, cut: h.cut }) : undefined; return info(`spot:${k}`, MATE_ROLE, name ?? bookText('spotEmpty'), name !== undefined || canFill) })
+    const spots = Array.from({ length: mateSpots(b.vessel) }, (_, k) => { const id = mateAt(b.mates, k), h = hireAt(k), name = id >= 0 ? nameOf.get(id) : h ? (h.character ? characterText(`${h.character.next !== undefined ? 'crewNote' : 'crewNoteMax'}${b.touch ? 'Touch' : ''}` as 'crewNote', { name: h.name, title: h.character.title, lv: h.character.level, done: h.character.done, next: h.character.next, cut: h.cut }) : skillsText('hiredNote', { name: h.name, cut: h.cut })) : undefined; return info(`spot:${k}`, MATE_ROLE, name ?? bookText('spotEmpty'), name !== undefined || canFill) })
     const working = new Set(Array.from({ length: mateSpots(b.vessel) }, (_, k) => mateAt(b.mates, k)))
     const folk = b.travellers.flatMap((t, i) => (t.id !== undefined && working.has(t.id) ? [] : [info(`traveller:${i}`, t.name, bookText(i >= seats ? 'fromInHold' : 'from', { village: t.village }))]))
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))

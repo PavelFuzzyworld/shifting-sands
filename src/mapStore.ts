@@ -31,6 +31,7 @@ import { BASE_SKILLS, decodeSkills, encodeSkills, skillsKey, type SkillSet } fro
 import { cargoKey, decodeCargo, emptyCargo, encodeCargo, type Cargo } from './sim/goods.ts'
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeHires, encodeHires, hiresKey } from './sim/hiring.ts'
+import { charactersKey, decodeCharacters, encodeCharacters, type CharacterId, type CharState } from './sim/characters.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
@@ -579,6 +580,17 @@ export function savePurse(seed: number, p: Purse): boolean {
 /** Forgets the purse of a world seed (New game). */
 export function clearPurse(seed: number): boolean {
   try { localStorage.removeItem(purseKey(seed)); localStorage.removeItem(hiresKey(seed)); return true } catch { return false }
+}
+/** Q660: the characters' progress (src/sim/characters.ts) of a world seed: their own key (older builds never read it); nothing when nothing is saved or storage is unavailable. */
+export function loadCharacters(seed: number): Map<CharacterId, CharState> {
+  try { return decodeCharacters(localStorage.getItem(charactersKey(seed))) } catch { return new Map() }
+}
+export function saveCharacters(seed: number, c: ReadonlyMap<CharacterId, CharState>): boolean {
+  try { localStorage.setItem(charactersKey(seed), encodeCharacters(c)); return true } catch { return false }
+}
+/** Forgets the characters' progress of a world seed (New game). */
+export function clearCharacters(seed: number): boolean {
+  try { localStorage.removeItem(charactersKey(seed)); return true } catch { return false }
 }
 /** Q662: the trade goods (Supplies) aboard for a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. */
 export function loadCargo(seed: number): Cargo {

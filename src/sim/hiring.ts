@@ -17,7 +17,7 @@ export const hireKey = (h: Pick<Hire, 'vi' | 'idx'>): string => `v${h.vi}:${h.id
 export const hireSkills = (seed: number, h: Pick<Hire, 'vi' | 'idx'>, cast?: Cast): SkillSet => cast?.get(hireKey(h)) ?? personSkills(seed, hireKey(h))
 
 /** A villager who can be hired: who, their model, skills, traits. The cut is for the crew that hires (`hireCut`). */
-export interface HireCandidate { vi: number; idx: number; key: string; model: string; name: string; skills: SkillSet; traits: Trait[] }
+export interface HireCandidate { vi: number; idx: number; key: string; model: string; name: string; skills: SkillSet; traits: Trait[]; /** Q660: a character's title ('Photographer'; their name above is already theirs). */ title?: string }
 
 /** Everyone of village `vi` who can be hired, in the fixed order drawn from the seed and the village (not cut to the Inn's few): the BASE roster (the people who came home later, `v<vi>:r<id>`, are not villagers to hire) less the speakers (mayor, storekeeper, mechanic) and less the ones already hired. `roster` = the village's FULL roster (villagersOf, hired people included: the speakers are chosen from all of it). */
 export function hireOrder(seed: number, vi: number, roster: readonly Villager[], hired: readonly Pick<Hire, 'vi' | 'idx'>[]): Villager[] {
@@ -28,10 +28,10 @@ export function hireOrder(seed: number, vi: number, roster: readonly Villager[],
     .map(({ p }) => p)
 }
 
-/** The people of village `vi` the Inn shows (at most TUNING.skills.hireShown, the first of `hireOrder`), so a person who is hired makes room for the next in line. `cast` (src/sim/cast.ts, Q664) names the people the world casts as specialists; without it everyone has `personSkills`. */
-export function hireCandidates(seed: number, vi: number, roster: readonly Villager[], hired: readonly Pick<Hire, 'vi' | 'idx'>[], n: number = TUNING.skills.hireShown, cast?: Cast): HireCandidate[] {
+/** The people of village `vi` the Inn shows (at most TUNING.skills.hireShown, the first of `hireOrder`), so a person who is hired makes room for the next in line. `cast` (src/sim/cast.ts, Q664) names the people the world casts as specialists; without it everyone has `personSkills`. `names` (Q660: src/sim/characters.ts) gives a character their own name and title. */
+export function hireCandidates(seed: number, vi: number, roster: readonly Villager[], hired: readonly Pick<Hire, 'vi' | 'idx'>[], n: number = TUNING.skills.hireShown, cast?: Cast, names?: ReadonlyMap<string, { name: string; title: string }>): HireCandidate[] {
   return hireOrder(seed, vi, roster, hired).slice(0, Math.max(0, n))
-    .map((p) => { const skills = cast?.get(p.key) ?? personSkills(seed, p.key); return { vi, idx: p.index, key: p.key, model: p.model, name: personName(seed, p.key, p.model).name, skills, traits: traitsOf(skills) } })
+    .map((p) => { const skills = cast?.get(p.key) ?? personSkills(seed, p.key); const o = names?.get(p.key); return { vi, idx: p.index, key: p.key, model: p.model, name: o?.name ?? personName(seed, p.key, p.model).name, skills, traits: traitsOf(skills), ...(o ? { title: o.title } : {}) } })
 }
 
 /** The cut (%, may end in .5) a hire asks of every income when hired by a crew whose best Trader is `bestTrader`. */

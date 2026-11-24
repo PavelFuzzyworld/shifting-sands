@@ -214,10 +214,11 @@ import { sleepText } from './content/sleep.ts'
 import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, type Choice } from './sim/encounter.ts'
 import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
-import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
-import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
-import { TRAIT_NAMES, skillsText } from './content/skills.ts'
-import { castOf } from './sim/cast.ts'
+import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter, clearCharacters, loadCharacters } from './mapStore.ts'
+import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
+import { SKILL_NAMES, TRAIT_NAMES, skillsText } from './content/skills.ts'
+import { characterText } from './content/characters.ts'
+import { charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, nextAt, stateFor, type CharState, type CharacterId } from './sim/characters.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, sellTrade, spend, type IncomeKind, type Purse } from './sim/purse.ts'
@@ -454,6 +455,8 @@ const buyMaxNow = (): number => buyQuote(purse.coins, roomFor('goods', holdNow()
 function buyQtyNow(): number { const m = buyMaxNow(); if (m !== buyQty.max) buyQty = { n: m, max: m }; return Math.min(buyQty.n, m) }
 /** Q657 (src/sim/skills.ts): the player's own skills (the point-buy; the Logbook's Crew tab); saved per world under its own key, never in a scene or Utopia. No gameplay effect yet (S1). */
 let playerSkills: SkillSet = BASE_SKILLS
+/** Q660: the characters' progress (src/sim/characters.ts; saved under its own key; S1a only reads it: the jobs that raise it are S1b). */
+let charStates: ReadonlyMap<CharacterId, CharState> = new Map()
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
 let shipGuns: ShipGuns | undefined
 let wreckView: WreckView | undefined
@@ -814,6 +817,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   cargo = persistent && world && !UTOPIA ? loadCargo(world.seed) : emptyCargo() // (Q662)
   refreshAgentPeople() // (Q657 S3: the hired hands are not in their village)
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
+  charStates = persistent && world && !UTOPIA ? loadCharacters(world.seed) : new Map() // (Q660)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
   owedList = persistent && world ? loadOwed(world.seed, strandedList.length) : []; arrivedHere.clear(); metList = persistent && world ? loadMet(world.seed, strandedList.length, world.villages.length) : []
   applyRescue(persistent && world ? loadRescue(world.seed, strandedList.length) : (sc && sceneRescue(sc)) || { aboard: [], home: [] })
@@ -1157,9 +1161,21 @@ function pickUpHere(vi: number): void {
   rumblePulse(0.3, 0.5, 120)
 }
 /** A hired hand's name (their villager's own). */
-const hireNameOf = (h: Hire): string => { const p = rosterPeople[h.vi]?.find((x) => x.key === hireKey(h)); return p && world ? personName(world.seed, p.key, p.model).name : 'A hand' }
+const hireNameOf = (h: Hire): string => { const p = rosterPeople[h.vi]?.find((x) => x.key === hireKey(h)); return p && world ? characterNames(charactersOf(world)).get(p.key)?.name ?? personName(world.seed, p.key, p.model).name : 'A hand' } // (Q660: a character has their own name)
+/** Q660: what a character gives NOW at their first level, for the Inn's description (only what works today: the Pilot points; the camera and photo jobs join it in S1b). */
+function hirePerkLine(key: string): string {
+  const id = world ? charactersOf(world).get(key) : undefined, p = id ? CHARACTERS[id]?.perks[0]?.find((x) => x.kind === 'skill') : undefined
+  return p && p.kind === 'skill' ? characterText('perkSkill', { skill: SKILL_NAMES[p.skill], n: p.delta }) : ''
+}
+/** Q660: a hire who is a character: their title, level and jobs (the Crew tab's row); nothing for anybody else. */
+function hireCharacter(h: Hire): { character?: { title: string; level: number; done: number; next?: number } } {
+  const id = world ? characterOfHire(charactersOf(world), h) : undefined, def = id ? CHARACTERS[id] : undefined, title = id && world ? characterNames(charactersOf(world)).get(hireKey(h))?.title : undefined
+  if (!id || !def || title === undefined) return {}
+  const st = stateFor(charStates, id), next = nextAt(def, st.done)
+  return { character: { title, level: st.level, done: st.done, ...(next !== undefined ? { next } : {}) } }
+}
 /** Q657 S3 (Q406): the villagers of the docked village the Inn offers now (src/sim/hiring.ts). */
-const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires, undefined, castOf(world)) : [])
+const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires, undefined, fullCastOf(world), characterNames(charactersOf(world))) : [])
 /** Q662: the straight-line distance (m) between the centres of villages `a` and `b`. */
 const villageDist = (a: number, b: number): number => { const va = world?.villages[a]?.village, vb = world?.villages[b]?.village; return va && vb ? Math.hypot(va.cx - vb.cx, va.cz - vb.cz) : NaN }
 /** Q662: this village trades (its lost home AND a built dock; the ship lies at a real dock then). */
@@ -1319,7 +1335,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
 }
 /** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
 function switchShip(to: TierVessel): void {
@@ -2732,7 +2748,7 @@ function almanacBack(): void {
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveller', village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, castOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '' } }), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, fullCastOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '', ...hireCharacter(h) } }), crewFrom: crewMemoNow().from, ...(touchWidgets() ? { touch: true } : {}), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -3539,11 +3555,11 @@ function vesselCls(): VesselClass { return vesselClass(playerVessel) }
 function mateKeys(): string[] {
   return world ? mates.flatMap((id) => { const st = id >= 0 && rescued.includes(id) ? strandedList.find((x) => x.id === id) : undefined; return st ? [`v${st.home}:r${st.id}`] : [] }) : []
 }
-let crewMemo: { k: string; crew: SkillSet; mates: SkillSet[] } | undefined
+let crewMemo: { k: string; crew: SkillSet; mates: SkillSet[]; from: SkillSource[] } | undefined
 /** Q657 S2: the crew's skills (the best of the Captain and the working Mates; passengers count for nothing) and the Mates' own, cached until a skill or a spot changes. */
-function crewMemoNow(): { crew: SkillSet; mates: SkillSet[] } {
-  const keys = mateKeys(), hk = purse.hires.map(hireKey), k = `${world?.seed}|${SKILL_IDS.map((i) => playerSkills[i])}|${keys}|${hk}`
-  if (crewMemo?.k !== k) { const ms = world ? keys.map((key) => personSkills(world!.seed, key)) : [], hs = world ? purse.hires.map((h) => hireSkills(world!.seed, h, castOf(world!))) : []; crewMemo = { k, crew: crewSkills([effectiveSkills(playerSkills), ...ms, ...hs]), mates: ms } } // (Q657 S3: a hired hand works like a Mate for the crew's skills; their cut is paid by `earn` out of purse.hires, so `mates` stays the travellers')
+function crewMemoNow(): { crew: SkillSet; mates: SkillSet[]; from: SkillSource[] } {
+  const keys = mateKeys(), hk = purse.hires.map(hireKey), k = `${world?.seed}|${SKILL_IDS.map((i) => playerSkills[i])}|${keys}|${hk}|${[...charStates].map(([id, c]) => `${id}${c.level}`)}|${mateSpots(playerVessel)}`
+  if (crewMemo?.k !== k) { const ms = world ? keys.map((key) => personSkills(world!.seed, key)) : [], hs = world ? purse.hires.map((h) => hireSkills(world!.seed, h, fullCastOf(world!))) : []; const working = [effectiveSkills(playerSkills), ...ms, ...hs], all = world ? characterSources(purse.hires, charactersOf(world), charStates, mateSpots(playerVessel)) : [], crew = crewSkills(working, all), plain = crewSkills(working), from = all.filter((x) => crew[x.skill] > plain[x.skill]); crewMemo = { k, crew, mates: ms, from } } // (Q660: `from` = only the sources that raise the crew's level: none at the cap) // (Q657 S3: a hired hand works like a Mate for the crew's skills; their cut is paid by `earn` out of purse.hires, so `mates` stays the travellers')
   return crewMemo
 }
 const crewNow = (): SkillSet => crewMemoNow().crew
@@ -3557,8 +3573,8 @@ const cargoExtra = (): number => engineerCargo(crewNow())
 function cargoExtraOn(to: TierVessel): number {
   if (!world) return 0
   const keep = pruneMates(mates, rescued, mateSpots(to)).flatMap((id) => { const st = id >= 0 ? strandedList.find((x) => x.id === id) : undefined; return st ? [personSkills(world!.seed, `v${st.home}:r${st.id}`)] : [] })
-  const hired = hiresAfterSwitch(purse.hires, mateSpots(to)).keep.map((h) => hireSkills(world!.seed, h, castOf(world!))) // (Q657 S3: the hires that keep a spot on it)
-  return engineerCargo(crewSkills([effectiveSkills(playerSkills), ...keep, ...hired]))
+  const hired = hiresAfterSwitch(purse.hires, mateSpots(to)).keep.map((h) => hireSkills(world!.seed, h, fullCastOf(world!))) // (Q657 S3: the hires that keep a spot on it)
+  return engineerCargo(crewSkills([effectiveSkills(playerSkills), ...keep, ...hired], characterSources(purse.hires, charactersOf(world), charStates, mateSpots(to)))) // (Q660: a working character adds his skill sources)
 }
 /** The price of a hull point at a dock with the crew's Engineer. */
 const repairPointNow = (): number => repairPointPrice(TUNING.money.repairPoint, crewNow())
@@ -4364,7 +4380,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed)].every(Boolean) // all twenty-six run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed)].every(Boolean) // all twenty-seven run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
