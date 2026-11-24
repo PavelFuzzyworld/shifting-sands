@@ -140,6 +140,16 @@ describe('the Inn\'s screen', () => {
     for (const r of rows.slice(0, offers.length)) { expect(r.enabled).toBe(false); expect(r.note).toBe('No free working spot') }
     expect(categoryChoices('inn', i).find((r) => r.id === 'hireCrew')!.enabled).toBe(true)
   })
+  it('hiring unlocks only once the village\'s lost are back home (Pavel 2026-11-24): greyed with that reason first, even with a free spot', () => {
+    for (const free of [0, 2]) {
+      const rows = screenChoices('hire', info({ hire: { offers, free, missing: 2, editing: true } }))
+      for (const r of rows.slice(0, offers.length)) { expect(r.enabled).toBe(false); expect(r.note).toBe('Bring everyone home first'); expect(r.desc).toContain('2 of our people') }
+    }
+    expect(screenChoices('hire', info({ hire: { offers, free: 2, missing: 1, editing: true } }))[0]!.desc).toContain('One of our people')
+    expect(readFileSync('src/main.ts', 'utf8')).toContain('missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0') // (a world without camps: nobody can be brought home, so it hires from the start, like trading)
+    expect(screenChoices('hire', info({ hire: { offers, free: 2, missing: 0, editing: true } })).slice(0, offers.length).every((r) => r.enabled)).toBe(true)
+    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/function hireHere[\s\S]{0,200}if \(!tradesAt\(strandedList, world\.seed, dock\.vi/)
+  })
   it('the status lines of the hire screen say whose villagers and how many spots are free', () => {
     const l = statusLines(info({ hire: { offers, free: 2, editing: true } }))
     expect(l[0]).toContain('Brin'); expect(l[1]).toContain('2')

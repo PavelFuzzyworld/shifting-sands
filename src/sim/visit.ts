@@ -62,8 +62,9 @@ export function hireChoices(h: NonNullable<VillageInfo['hire']>): VisitRow[] {
   return h.offers.map((o, k) => {
     const first = o.traits[0], traits = o.traits.length ? o.traits.join(', ') : '-', skills = compactSkills(o.skills)
     const label = first ? skillsText('hireLabel', { name: o.name, trait: first }) : o.name
-    const desc = h.free > 0 ? skillsText('descHire', { traits, skills, cut: o.cut }) : skillsText('descHireFull')
-    return choice(`hire:${k}`, label, desc, h.free > 0, h.free > 0 ? skillsText('hireNote', { skills, cut: o.cut }) : skillsText('noSpot'))
+    const missing = h.missing ?? 0, ok = missing === 0 && h.free > 0 // (Pavel 2026-11-24: "hiring only unlocks once the lost are back home": that reason first, then a free spot)
+    const desc = missing > 0 ? skillsText(missing === 1 ? 'descHireLost1' : 'descHireLost', { n: missing }) : h.free > 0 ? skillsText('descHire', { traits, skills, cut: o.cut }) : skillsText('descHireFull')
+    return choice(`hire:${k}`, label, desc, ok, missing > 0 ? skillsText('hireLost') : h.free > 0 ? skillsText('hireNote', { skills, cut: o.cut }) : skillsText('noSpot'))
   })
 }
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
@@ -101,7 +102,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   // (Q540: `ok` is always true now; the greyed branch and `notTired` are kept on purpose for a later rule)
   if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), villageText('descSleep')) : choice('sleep', sleepText('row'), villageText('descSleep'), false, sleepText('notTired')))
   if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp')) : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp'), false, vesselText('noRoom')))
-  if (i.hire && i.hire.offers.length > 0) out.push(choice('hireCrew', skillsText('hireRow', { n: i.hire.offers.length }), skillsText('descHireRow'))) // (Q657 S3: always open to look at: the rows inside are greyed with the reason when no spot is free)
+  if (i.hire && i.hire.offers.length > 0) out.push(choice('hireCrew', skillsText('hireRow', { n: i.hire.offers.length }), skillsText('descHireRow'))) // (Q657 S3: always open to look at: the rows inside are greyed with the reason (lost people not home yet, or no free spot) when no spot is free)
   return out
 }
 

@@ -14,7 +14,7 @@ export const TRAIT_NAMES: Record<TraitId, string> = {
 
 export type SkillsTextId = 'pointsLeft' | 'pointLeft' | 'statusLeft' | 'statusDone' | 'level' | 'levelAdd' | 'traits' | 'traitsNone' | 'back' | 'holdAdd' | 'toast' | 'levelCrew' | 'levelAddCrew' | 'mateNote' | 'mateNoTrait'
   // Q657 S3: hiring at the Inn and the Crew tab's hired spot
-  | 'hireRow' | 'descHireRow' | 'hireLabel' | 'hireNote' | 'noSpot' | 'descHire' | 'descHireFull' | 'hireStatus' | 'hireStatusSpots' | 'hireStatusRule' | 'hired' | 'hiredNote' | 'letGo' | 'letGoNote' | 'letGoStatus' | 'holdLetGo' | 'goHome' | 'goHomeMany'
+  | 'hireRow' | 'descHireRow' | 'hireLabel' | 'hireNote' | 'noSpot' | 'descHire' | 'descHireFull' | 'hireStatus' | 'hireStatusSpots' | 'hireStatusRule' | 'hired' | 'hiredNote' | 'letGo' | 'letGoNote' | 'letGoStatus' | 'holdLetGo' | 'goHome' | 'goHomeMany' | 'hireLost' | 'descHireLost' | 'descHireLost1'
 export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   pointsLeft: '{n} points to spend', // the Captain row's note while points are left
   pointLeft: '1 point to spend',
@@ -35,6 +35,9 @@ export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   hireLabel: '{name} · {trait}', // a candidate's row: name, first trait
   hireNote: '{skills} · {cut} %', // ... its note: P3 F1 T2 E1 and the cut they ask (after your best Trader haggled it)
   noSpot: 'No free working spot', // the greyed reason: free one in the Logbook's Crew tab
+  hireLost: 'Bring everyone home first', // Pavel 2026-11-24: hiring unlocks once all of this village's lost people are home
+  descHireLost: '{n} of our people are still lost. Nobody here will sail with you until they are all home.',
+  descHireLost1: 'One of our people is still lost. Nobody here will sail with you until they are all home.',
   descHire: '{traits}. {skills}. Asks {cut} % of every income. Hold to hire.',
   descHireFull: 'No free working spot: free one in the Logbook\'s Crew tab.',
   hireStatus: 'Villagers of {village} who would sail with you',

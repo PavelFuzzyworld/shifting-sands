@@ -54,8 +54,8 @@ export interface VillageInfo {
   sleep?: { ok: boolean }
   /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the village list shows the Ships screen (Q584: its title and status lines). */
   ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
-  /** Q657 S3 (Q406): the Inn's hire crew screen: the villagers who can be hired now (at most TUNING.skills.hireShown: name, trait names, skills, the cut they ask in %), the Mate spots still free (0 = every row greyed: nobody is pushed out), `editing` = the village list shows that screen. */
-  hire?: { offers: readonly { name: string; traits: readonly string[]; skills: SkillSet; cut: number }[]; free: number; editing: boolean }
+  /** Q657 S3 (Q406): the Inn's hire crew screen: the villagers who can be hired now (at most TUNING.skills.hireShown: name, trait names, skills, the cut they ask in %), the Mate spots still free (0 = every row greyed: nobody is pushed out), `missing` = this village's lost people not home yet (Pavel 2026-11-24: "hiring only unlocks once the lost are back home": > 0 greys every row), `editing` = the village list shows that screen. */
+  hire?: { offers: readonly { name: string; traits: readonly string[]; skills: SkillSet; cut: number }[]; free: number; missing?: number; editing: boolean }
 }
 
 export function statusLines(i: VillageInfo): string[] {
