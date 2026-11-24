@@ -4,7 +4,7 @@
 import { TUNING } from './tuning.ts'
 import { handOverMul } from './skills.ts'
 
-/** A hired hand (Q657 S3, src/sim/hiring.ts): the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts; their skills are `personSkills` of that key), the Mate spot they work (0-based) and the cut (% of every income, may end in .5) they were hired for, and what they have earned so far. In memory the purse holds them; they are SAVED under their own key (hiresKey) and the purse's own key writes `hires: []`, so 0.7.0 still reads it. */
+/** A hired hand (Q657 S3, src/sim/hiring.ts): the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts; their skills are `hireSkills` of that key: `personSkills`, or the world's cast, Q664), the Mate spot they work (0-based) and the cut (% of every income, may end in .5) they were hired for, and what they have earned so far. In memory the purse holds them; they are SAVED under their own key (hiresKey) and the purse's own key writes `hires: []`, so 0.7.0 still reads it. */
 export interface Hire { vi: number; idx: number; spot: number; cut: number; earned: number }
 
 export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find'

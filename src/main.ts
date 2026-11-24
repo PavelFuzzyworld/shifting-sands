@@ -217,6 +217,7 @@ import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms }
 import { clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pointsLeft, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { TRAIT_NAMES, skillsText } from './content/skills.ts'
+import { castOf } from './sim/cast.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, spend, type IncomeKind, type Purse } from './sim/purse.ts'
@@ -1148,7 +1149,7 @@ function pickUpHere(vi: number): void {
 /** A hired hand's name (their villager's own). */
 const hireNameOf = (h: Hire): string => { const p = rosterPeople[h.vi]?.find((x) => x.key === hireKey(h)); return p && world ? personName(world.seed, p.key, p.model).name : 'A hand' }
 /** Q657 S3 (Q406): the villagers of the docked village the Inn offers now (src/sim/hiring.ts). */
-const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires) : [])
+const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires, undefined, castOf(world)) : [])
 /** Q657 S3: the Inn's hire screen, row `k` held to the end: that villager joins at the lowest free Mate spot for the cut they were shown (haggled by the crew's best Trader), leaves the village's agents (keys stay, the others carry on) and is saved at once. */
 function hireHere(k: number): void {
   const c = hireOffersNow()[k]
@@ -2669,7 +2670,7 @@ function almanacBack(): void {
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveller', village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '' } }), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, castOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '' } }), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -3472,7 +3473,7 @@ let crewMemo: { k: string; crew: SkillSet; mates: SkillSet[] } | undefined
 /** Q657 S2: the crew's skills (the best of the Captain and the working Mates; passengers count for nothing) and the Mates' own, cached until a skill or a spot changes. */
 function crewMemoNow(): { crew: SkillSet; mates: SkillSet[] } {
   const keys = mateKeys(), hk = purse.hires.map(hireKey), k = `${world?.seed}|${SKILL_IDS.map((i) => playerSkills[i])}|${keys}|${hk}`
-  if (crewMemo?.k !== k) { const ms = world ? keys.map((key) => personSkills(world!.seed, key)) : [], hs = world ? purse.hires.map((h) => hireSkills(world!.seed, h)) : []; crewMemo = { k, crew: crewSkills([effectiveSkills(playerSkills), ...ms, ...hs]), mates: ms } } // (Q657 S3: a hired hand works like a Mate for the crew's skills; their cut is paid by `earn` out of purse.hires, so `mates` stays the travellers')
+  if (crewMemo?.k !== k) { const ms = world ? keys.map((key) => personSkills(world!.seed, key)) : [], hs = world ? purse.hires.map((h) => hireSkills(world!.seed, h, castOf(world!))) : []; crewMemo = { k, crew: crewSkills([effectiveSkills(playerSkills), ...ms, ...hs]), mates: ms } } // (Q657 S3: a hired hand works like a Mate for the crew's skills; their cut is paid by `earn` out of purse.hires, so `mates` stays the travellers')
   return crewMemo
 }
 const crewNow = (): SkillSet => crewMemoNow().crew
@@ -3486,7 +3487,7 @@ const cargoExtra = (): number => engineerCargo(crewNow())
 function cargoExtraOn(to: TierVessel): number {
   if (!world) return 0
   const keep = pruneMates(mates, rescued, mateSpots(to)).flatMap((id) => { const st = id >= 0 ? strandedList.find((x) => x.id === id) : undefined; return st ? [personSkills(world!.seed, `v${st.home}:r${st.id}`)] : [] })
-  const hired = hiresAfterSwitch(purse.hires, mateSpots(to)).keep.map((h) => hireSkills(world!.seed, h)) // (Q657 S3: the hires that keep a spot on it)
+  const hired = hiresAfterSwitch(purse.hires, mateSpots(to)).keep.map((h) => hireSkills(world!.seed, h, castOf(world!))) // (Q657 S3: the hires that keep a spot on it)
   return engineerCargo(crewSkills([effectiveSkills(playerSkills), ...keep, ...hired]))
 }
 /** The price of a hull point at a dock with the crew's Engineer. */
