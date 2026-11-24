@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -698,6 +698,41 @@ if (names.includes('book-mates')) { // Q657 S2: a traveller working a Mate spot 
     await page.close()
   }
   console.log('book-mates', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('inn-hire')) { // Q657 S3 (Q406): hiring at the Inn, desktop 1280x720 and touch 667x375, the medium ship at the home village: the Inn (Hire crew (n)), the candidates (name, trait, P3 F1 T2 E1, cut), the first row held half way (the ring), after the hold (the villager is aboard: the Inn row counts one fewer), the Crew tab (the spot reads 'Name · hired · n %'), its 'Let them go' screen: screenshots/inn-hire-<size>-<inn|list|holding|hired|crew|letgo>.png only (not in the default list)
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?x=1&vessel=ship${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    const sp = await page.evaluate(() => window.__spike.dockSpots().find((d) => d.vi === 0))
+    await page.evaluate((d) => { window.__spike.teleport(d.x, d.z, d.heading); window.__spike.advance(1) }, sp)
+    await page.evaluate(() => window.__spike.dockNow())
+    for (let i = 0; i < 400; i++) { if (await page.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock().phase === 'docked' })) break }
+    await page.waitForTimeout(2500)
+    for (let i = 0; i < 8 && await page.evaluate(() => window.__spike.talk() !== null); i++) { await page.evaluate(() => window.__spike.endTalk()); await page.waitForTimeout(400) }
+    const rows = () => page.evaluate(() => { const v = window.__spike.visit(); return { screen: v.screen, choices: v.choices.map((r) => `${r.id}${r.enabled ? '' : ' (grey)'}`) } })
+    const snap = async (step) => { await page.waitForTimeout(500); await page.screenshot({ path: shotPath(`screenshots/inn-hire-${label}-${step}.png`) }); console.log('inn-hire', label, step, JSON.stringify(await rows())) }
+    await page.evaluate(() => window.__spike.dockRow('inn')); await snap('inn')
+    await page.evaluate(() => window.__spike.dockRow('hireCrew')); await snap('list')
+    await page.keyboard.down('Enter'); await page.waitForTimeout(350); await snap('holding')
+    await page.waitForTimeout(3500); await page.keyboard.up('Enter'); await snap('hired') // (headless draws slowly: the hold needs a few seconds of frames)
+    await page.keyboard.press('KeyK')
+    await page.evaluate(() => window.__spike.openQuests?.())
+    await page.waitForTimeout(500)
+    await page.evaluate(() => { const s = window.__spike; s.setBookTab?.(s.quests().tabs.indexOf('personnel')) })
+    await page.waitForTimeout(400)
+    const qrows = () => page.evaluate(() => { const q = window.__spike.quests(); return { sel: q.sel, rows: q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}${r.enabled ? '' : ' (grey)'}`) } })
+    await page.waitForTimeout(300); await page.screenshot({ path: shotPath(`screenshots/inn-hire-${label}-crew.png`) }); console.log('inn-hire', label, 'crew', JSON.stringify(await qrows()))
+    await page.keyboard.press('ArrowDown'); await page.waitForTimeout(100)
+    await page.keyboard.press('Enter'); await page.waitForTimeout(500)
+    await page.screenshot({ path: shotPath(`screenshots/inn-hire-${label}-letgo.png`) }); console.log('inn-hire', label, 'letgo', JSON.stringify(await qrows()))
+    await page.close()
+  }
+  console.log('inn-hire', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('book-scroll')) { // Q627 / Q633 / Q634: the Logbook's Log (40 events) and Almanac (all 13 entries) as ONE scrolled list with Close pinned and the up / down markers at the right, desktop 1280x720 and touch 800x330 / 667x375 / 844x390: the top of each list, then scrolled (desktop: ArrowDown x12; touch: a tap on the down marker): screenshots/book-scroll-<size>-<log|almanac>-<top|scrolled>.png only (not in the default list)
   const errors = [], kinds = ['found', 'boarded', 'timberLoaded', 'home', 'dockBuilt', 'routeOpen', 'restored', 'pirateSighted']

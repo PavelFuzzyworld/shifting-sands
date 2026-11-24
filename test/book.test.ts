@@ -214,7 +214,7 @@ describe('Q636: the Crew tab\'s working spots', () => {
     expect(src).toMatch(/else if \(crewPick !== undefined\) crewBack\(crewPick\)/)
     expect(src).toMatch(/mates: \[\.\.\.mates\]/)
     expect(src).toMatch(/mates = pruneMates\(fromSelf \? mates : r\.mates \?\? \[\], rescued/)
-    expect(src).toMatch(/pruneMates\(mates, rescued, mateSpots\(playerVessel\)\)/)
+    expect(src).toMatch(/pruneMates\(mateSpotsFor\(mates, purse\.hires\), rescued, mateSpots\(playerVessel\)\)/) // (Q657 S3: a spot a hire holds cannot also hold a traveller)
   })
 })
 

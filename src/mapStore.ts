@@ -29,6 +29,7 @@ import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from 
 import { decodeSaved, encodeSaved, fightKey, LOSS_PENDING, lossKey, lossPendingOf, type SavedFight } from './sim/fightSave.ts'
 import { BASE_SKILLS, decodeSkills, encodeSkills, skillsKey, type SkillSet } from './sim/skills.ts'
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
+import { decodeHires, encodeHires, hiresKey } from './sim/hiring.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
@@ -567,14 +568,16 @@ export function saveScatter(seed: number, s: ScatterState): boolean {
 }
 /** Q405: the player's purse (coins, hired hands, ledger) of a world seed: its own key, empty when nothing is saved or storage is unavailable. `villages` bounds the hires' villages. */
 export function loadPurse(seed: number, villages: number): Purse {
-  try { return decodePurse(localStorage.getItem(purseKey(seed)), villages) } catch { return emptyPurse() }
+  let p = emptyPurse()
+  try { p = decodePurse(localStorage.getItem(purseKey(seed))) } catch { /* empty */ }
+  try { return { ...p, hires: decodeHires(localStorage.getItem(hiresKey(seed)), villages) } } catch { return p } // (Q657 S3: the hired hands have their own key; the purse's keeps `hires: []` for 0.7.0)
 }
 export function savePurse(seed: number, p: Purse): boolean {
-  try { localStorage.setItem(purseKey(seed), encodePurse(p)); return true } catch { return false }
+  try { localStorage.setItem(purseKey(seed), encodePurse(p)); localStorage.setItem(hiresKey(seed), encodeHires(p.hires)); return true } catch { return false }
 }
 /** Forgets the purse of a world seed (Reset everything). */
 export function clearPurse(seed: number): boolean {
-  try { localStorage.removeItem(purseKey(seed)); return true } catch { return false }
+  try { localStorage.removeItem(purseKey(seed)); localStorage.removeItem(hiresKey(seed)); return true } catch { return false }
 }
 /** Q657: the player's skills of a world seed (src/sim/skills.ts): their own key (older builds never read it); all ones when nothing is saved or storage is unavailable. */
 export function loadSkills(seed: number): SkillSet {

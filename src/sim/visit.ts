@@ -7,12 +7,13 @@
 //   3. The village LIST (src/sim/holdList.ts; Q583, Pavel 2026-11-21, was the four-direction dial of Q471): every screen has up to THREE choices (four rows with Back; Q591 slice 4: a menu shows up to six, the Ships screen from the dinghy has five), each a name, an optional note and a description, all of them actions (Pavel, 2026-11-20); the D-pad
 //      steps the focus, HOLDING Cross chooses the focused row (like the battle strip); the last row is Back below the top screen and Set sail on it (Pavel 2026-11-21: the only way to set sail). Circle / Backspace / Esc do nothing on any screen (Q591, Pavel 2026-11-22: the held Back row goes up a level). `screenChoices` builds them.
 //      Top: Mayor, Harbour master, Inn. Mayor: ask for timber for a new dock (once asked and with lumber aboard: hand it over, Q546), news of the village. Harbour master: repair the hull, sail logo, Ships (Q505: switch to any tier, 100% off; Q584: its own hold-list screen under the Harbour master, Back returns there).
-//      Inn: sleep, take waiting travellers aboard (the travellers wait at the bar). The top screen's last row is Set sail. The shout form (no dock): the Mayor (asks for timber) and Sail on.
+//      Inn: sleep, take waiting travellers aboard, Hire crew (Q657 S3: the villagers who would sail with you, their own hold-list screen under the Inn) (the travellers wait at the bar). The top screen's last row is Set sail. The shout form (no dock): the Mayor (asks for timber) and Sail on.
 import { battleText } from '../content/battle.ts'
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
 import { sleepText } from '../content/sleep.ts'
 import { vesselText } from '../content/vessel.ts'
+import { compactSkills, skillsText } from '../content/skills.ts'
 import { villageText } from '../content/village.ts'
 import type { HoldRow } from './holdList.ts'
 import { MENU_ROWS_MAX, type MenuSpec } from './menuList.ts'
@@ -23,7 +24,7 @@ import type { SwitchBlock } from './shipSwitch.ts'
 import { TIER_NAMES } from '../content/vessel.ts'
 
 /** The village list's screens: the top, its three categories and, under the Harbour master, the Ships screen (Q584: a hold list like the rest, was a press-to-choose list, Q505). */
-export type Screen = 'top' | 'mayor' | 'harbour' | 'inn' | 'ships' | 'logo'
+export type Screen = 'top' | 'mayor' | 'harbour' | 'inn' | 'ships' | 'logo' | 'hire'
 
 /** The coins paid for timber that built a dock: the mayor's thanks is a conversation after the ship docks again (the build scene runs first, `deadline` = Infinity until it ends, then `window` s). A docking that never comes must not leave it for a later visit. */
 export interface TimberReward { vi: number; coins: number; deadline: number }
@@ -51,8 +52,18 @@ export function shipChoices(sh: NonNullable<VillageInfo['ships']>): VisitRow[] {
     const t = tierOf(o.id), name = TIER_NAMES[o.id], desc = vesselText(t.gunsPerSide > 0 ? 'shipsDescGuns' : 'shipsDesc', { name, speed: t.speed, seats: t.seats, cap: t.hold })
     if (o.block?.why === 'current') return { ...choice(shipRowId(o.id), `T${t.tier} ${name}`, desc, false, vesselText('shipsCurrent')), hidden: 'current' }
     const b = o.block as Exclude<SwitchBlock, { why: 'current' }> | undefined
-    const note = !b ? vesselText(t.gunsPerSide > 0 ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold }) : vesselText('shipsHold', { used: b.n, cap: b.cap })
-    return choice(shipRowId(o.id), `T${t.tier} ${name}`, desc, !b, note)
+    const home = !b && o.goHome?.length ? (o.goHome.length === 1 ? skillsText('goHome', { name: o.goHome[0]! }) : skillsText('goHomeMany', { n: o.goHome.length })) : '' // (Q657 S3: said BEFORE the switch)
+    const note = home || (!b ? vesselText(t.gunsPerSide > 0 ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold }) : vesselText('shipsHold', { used: b.n, cap: b.cap }))
+    return choice(shipRowId(o.id), `T${t.tier} ${name}`, home ? `${desc} ${home}.` : desc, !b, note)
+  })
+}
+/** Q657 S3 (Q406): the Inn's hire screen's choices: each villager who can be hired, name and first trait, their skills ('P3 F1 T2 E1') and the cut they ask as the note, all their traits in the description (traits are shown BEFORE hiring); every row greyed with the reason when no Mate spot is free (2026-11-24: nobody is pushed out silently). Chosen HELD (the village list's rule: expensive in-world choices). */
+export function hireChoices(h: NonNullable<VillageInfo['hire']>): VisitRow[] {
+  return h.offers.map((o, k) => {
+    const first = o.traits[0], traits = o.traits.length ? o.traits.join(', ') : '-', skills = compactSkills(o.skills)
+    const label = first ? skillsText('hireLabel', { name: o.name, trait: first }) : o.name
+    const desc = h.free > 0 ? skillsText('descHire', { traits, skills, cut: o.cut }) : skillsText('descHireFull')
+    return choice(`hire:${k}`, label, desc, h.free > 0, h.free > 0 ? skillsText('hireNote', { skills, cut: o.cut }) : skillsText('noSpot'))
   })
 }
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
@@ -76,6 +87,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   }
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'ships') return i.ships ? shipChoices(i.ships) : []
+  if (screen === 'hire') return i.hire ? hireChoices(i.hire) : []
   if (screen === 'logo') return i.logo && !i.dinghy ? [{ ...choice('logoIcon', logoText('icon', i.logo), logoText('descIcon')), value: { text: logoText('icon', i.logo) } }, { ...choice('logoColour', logoText('colour', i.logo), logoText('descColour')), value: { text: logoText('colour', i.logo) } }] : [] // (Q366 / Q591: cheap and freely changed, so instant value rows)
   if (screen === 'harbour') {
     const out: VisitRow[] = []
@@ -89,12 +101,13 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   // (Q540: `ok` is always true now; the greyed branch and `notTired` are kept on purpose for a later rule)
   if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), villageText('descSleep')) : choice('sleep', sleepText('row'), villageText('descSleep'), false, sleepText('notTired')))
   if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp')) : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp'), false, vesselText('noRoom')))
+  if (i.hire && i.hire.offers.length > 0) out.push(choice('hireCrew', skillsText('hireRow', { n: i.hire.offers.length }), skillsText('descHireRow'))) // (Q657 S3: always open to look at: the rows inside are greyed with the reason when no spot is free)
   return out
 }
 
 /** True when a category has nothing of its own left (its last choice was used up): the game goes back to the top. */
 export const categoryEmpty = (screen: Screen, i: VillageInfo): boolean => screen !== 'top' && categoryChoices(screen, i).length === 0
 /** The screen the Back row goes back to: the Ships and sail logo screens to the Harbour master (Q584, Q591), a category to the top; the top has none (Circle does nothing there: Set sail is a row, Pavel 2026-11-21). */
-export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' || s === 'logo' ? 'harbour' : 'top')
+export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' || s === 'logo' ? 'harbour' : s === 'hire' ? 'inn' : 'top')
 /** The speaker role (src/sim/speakers.ts) whose portrait sits beside each screen: the Mayor, the Harbour master (the village's mechanic) and the Inn (the shopkeeper). */
-export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic' }
+export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper' }

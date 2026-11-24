@@ -64,7 +64,7 @@ export interface VesselClass {
   seats: number
   guns: boolean
   logo: boolean
-  /** Who stands on it from the start: the captain (Q608). Someone assigned to a working spot stands at the next of `hireSpots` (Q403 phase 6, not built). */
+  /** Who stands on it from the start: the captain (Q608). Someone assigned to a working spot stands at the next of `hireSpots` (a hired hand, Q657 S3: src/main.ts draws them at `hireSpots[spot]`; a traveller in a Mate spot sits at a seat). */
   crew: readonly CrewMember[]
   /** The working spots after the captain's (where someone assigned to work stands; unassigned while there is just the captain). */
   hireSpots: readonly Spot[]

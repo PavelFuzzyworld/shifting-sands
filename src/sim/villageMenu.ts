@@ -6,11 +6,16 @@ import { shoutText } from '../content/shout.ts'
 import { villageText } from '../content/village.ts'
 import { TIER_NAMES, vesselText } from '../content/vessel.ts'
 import { TIER_ORDER, type ShipOffer } from './shipSwitch.ts'
+import type { SkillSet } from './skills.ts'
+import { skillsText } from '../content/skills.ts'
 import type { TierVessel } from './vessel.ts'
 import { MENU_ROWS_MAX } from './menuList.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | ShipRowId
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | HireRowId | ShipRowId
+/** Q657 S3: the Inn's hire screen's candidate rows (`hire:0` .. in the order shown). */
+export type HireRowId = `hire:${number}`
+export const hireRowIndex = (id: string): number => { const m = /^hire:(\d+)$/.exec(id); return m ? Number(m[1]) : -1 }
 /** Q505: the Ships screen's tier rows (T1..T4, in TIER_ORDER). */
 export type ShipRowId = 'shipT1' | 'shipT2' | 'shipT3' | 'shipT4'
 export const shipRowId = (v: TierVessel): ShipRowId => `shipT${TIER_ORDER.indexOf(v) + 1}` as ShipRowId
@@ -49,10 +54,13 @@ export interface VillageInfo {
   sleep?: { ok: boolean }
   /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the village list shows the Ships screen (Q584: its title and status lines). */
   ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
+  /** Q657 S3 (Q406): the Inn's hire crew screen: the villagers who can be hired now (at most TUNING.skills.hireShown: name, trait names, skills, the cut they ask in %), the Mate spots still free (0 = every row greyed: nobody is pushed out), `editing` = the village list shows that screen. */
+  hire?: { offers: readonly { name: string; traits: readonly string[]; skills: SkillSet; cut: number }[]; free: number; editing: boolean }
 }
 
 export function statusLines(i: VillageInfo): string[] {
   if (i.ships?.editing && !i.shout) { const c = i.ships.current; return [vesselText('shipsDeal'), vesselText('shipsYours', { name: c === 'dinghy' ? 'Dinghy' : TIER_NAMES[c] }), vesselText('shipsAboard', { n: i.ships.travellers, used: i.ships.used, cap: i.ships.cap }), vesselText('shipsRule')] }
+  if (i.hire?.editing && !i.shout) return [skillsText('hireStatus', { village: i.name }), skillsText('hireStatusSpots', { n: i.hire.free }), skillsText('hireStatusRule')]
   if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
   if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber?.asked ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])] // (Q538: lumber only where this village asked for it)
   const out = [villageText('statusDock', { slot: i.slot + 1, slots: i.slots }), villageText('statusPeople', { n: i.people }), i.lost === 0 ? villageText('statusNoLost') : villageText('statusHome', { n: i.home, lost: i.lost }), i.trading ? villageText('statusTrading') : villageText('statusNoTrade')]

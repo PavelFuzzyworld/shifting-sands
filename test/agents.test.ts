@@ -416,3 +416,24 @@ describe('beds (Q291)', () => {
     expect(back.villages[0]!.agents.map(a => a.goal)).toEqual(s.agents.map(a => a.goal))
   })
 })
+
+describe('a hired villager leaves the village (Q657 S3)', () => {
+  it('splicing agent i out with the person: the others keep their agent (the same walks), no fresh settle', () => {
+    const w = world(4), s = fresh(w, noon()), n = s.agents.length, i = 2
+    const before = s.agents.map((a) => ({ goal: a.goal, to: a.to, from: a.from }))
+    const people = w.people.filter((_, k) => k !== i)
+    s.agents.splice(i, 1)
+    stepVillage(s, { ...w.ctx, people }, s.lastT + 0.05) // (less than a tick: nobody moves)
+    expect(s.agents.length).toBe(n - 1)
+    const want = before.filter((_, k) => k !== i)
+    s.agents.forEach((a, k) => expect({ goal: a.goal, to: a.to, from: a.from }, `agent ${k}`).toEqual(want[k]))
+    run(s, w, noon() + 20, 0.25, undefined, { ...w.ctx, people })
+    expect(s.agents.length).toBe(n - 1)
+  })
+  it('a let-go (agents emptied, the roster back to full) settles the village afresh; a save with the list emptied does too', () => {
+    const w = world(4), s = fresh(w, noon()), n = s.agents.length
+    s.agents = []
+    stepVillage(s, w.ctx, s.lastT + 0.05)
+    expect(s.agents.length).toBe(n)
+  })
+})

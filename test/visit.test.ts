@@ -99,7 +99,7 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   })
   it('Back goes from a category to the top, the top has no parent; each screen has a portrait role', () => {
     expect(parentScreen('harbour')).toBe('top'); expect(parentScreen('top')).toBeUndefined()
-    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic' }); expect(parentScreen('ships')).toBe('harbour'); expect(parentScreen('logo')).toBe('harbour')
+    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper' }); expect(parentScreen('hire')).toBe('inn'); expect(parentScreen('ships')).toBe('harbour'); expect(parentScreen('logo')).toBe('harbour')
   })
 })
 

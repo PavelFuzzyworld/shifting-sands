@@ -25,7 +25,7 @@ Q608 (Pavel, 2026-11-22: "a ship has room for people, and room for cargo. those 
 |---|---|---|
 | The captain (you) | the helm (a working spot of its own) | full |
 | Rescued traveller in a Mate spot (Q636, Q657 S2) | a seat | counts in full, and takes a cut of every income |
-| Crew: someone aboard ASSIGNED to a working spot (hired hands: not built yet, Q403 phase 6 / Q657 S3) | a seat | full, and they take a cut |
+| Hired hand (Q657 S3: a villager hired at the Inn) | a working spot (a Mate spot holds a traveller OR a hire; the hire stands at the spot, takes no seat of the hold's count) | full, and they take a cut |
 | Passenger (anyone aboard not in a working spot) | a seat | none (Pavel 2026-11-24: "only working people count"), and no cut is taken |
 | Lost traveller (found out in the sand, or waiting at an Inn) | a free seat; only when every seat is taken, the hold (one unit each, shared with lumber and goods) | none |
 

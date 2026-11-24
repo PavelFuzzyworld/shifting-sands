@@ -1,6 +1,6 @@
-// Q505 "Limited time only, 100% off": every tier free at every dock; a ship too small is greyed with the reason; hires without a working spot are let go; the large pirate band follows a T4.
+// Q505 "Limited time only, 100% off": every tier free at every dock; a ship too small is greyed with the reason; the large pirate band follows a T4.
 import { describe, expect, it } from 'vitest'
-import { dockTiers, hiresAfterSwitch, shipOffers, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
+import { dockTiers, shipOffers, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
 import { shipRowId, tierOfRow, statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { parentScreen, screenChoices, shipChoices } from '../src/sim/visit.ts'
 import { LARGE_BAND_ID, decodePirates, pirateAt, encodePirates, spawnPirates, syncLargeBand } from '../src/sim/pirates.ts'
@@ -50,12 +50,6 @@ describe('Q505 ship switching', () => {
   it('the village screen shows the deal on the status block while the Ships screen is open; no press-to-choose rows (Q584)', () => {
     const base: VillageInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, ships: { current: 'ship', offers: shipOffers('ship', empty), travellers: 0, used: 0, cap: 12, editing: true } }
     expect(statusLines(base)[1]).toBe('You sail: Medium ship')
-  })
-  it('hires without a working spot are let go, the newest first (the captain takes a spot)', () => {
-    const h = ['a', 'b', 'c']
-    expect(hiresAfterSwitch(h, 'shipLarge')).toEqual({ keep: ['a', 'b', 'c'], letGo: [] })
-    expect(hiresAfterSwitch(h, 'ship')).toEqual({ keep: ['a', 'b'], letGo: ['c'] })
-    expect(hiresAfterSwitch(h, 'sailboat')).toEqual({ keep: ['a'], letGo: ['b', 'c'] })
   })
 })
 

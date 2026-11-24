@@ -13,6 +13,8 @@ export const TRAIT_NAMES: Record<TraitId, string> = {
 }
 
 export type SkillsTextId = 'pointsLeft' | 'pointLeft' | 'statusLeft' | 'statusDone' | 'level' | 'levelAdd' | 'traits' | 'traitsNone' | 'back' | 'holdAdd' | 'toast' | 'levelCrew' | 'levelAddCrew' | 'mateNote' | 'mateNoTrait'
+  // Q657 S3: hiring at the Inn and the Crew tab's hired spot
+  | 'hireRow' | 'descHireRow' | 'hireLabel' | 'hireNote' | 'noSpot' | 'descHire' | 'descHireFull' | 'hireStatus' | 'hireStatusSpots' | 'hireStatusRule' | 'hired' | 'hiredNote' | 'letGo' | 'letGoNote' | 'letGoStatus' | 'holdLetGo' | 'goHome' | 'goHomeMany'
 export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   pointsLeft: '{n} points to spend', // the Captain row's note while points are left
   pointLeft: '1 point to spend',
@@ -28,9 +30,29 @@ export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   levelAddCrew: '{v} of {max} · crew {c} · hold to add a point',
   mateNote: '{name} · {trait} · {cut} %', // Q657 S2: a filled Mate row: who, their first trait, the cut of every income they take
   mateNoTrait: '{name} · {cut} %',
+  hireRow: 'Hire crew ({n})', // Q657 S3: the Inn's row; {n} = the villagers who can be hired
+  descHireRow: 'Villagers who would sail with you. A hand takes a cut of every income.',
+  hireLabel: '{name} · {trait}', // a candidate's row: name, first trait
+  hireNote: '{skills} · {cut} %', // ... its note: P3 F1 T2 E1 and the cut they ask (after your best Trader haggled it)
+  noSpot: 'No free working spot', // the greyed reason: free one in the Logbook's Crew tab
+  descHire: '{traits}. {skills}. Asks {cut} % of every income. Hold to hire.',
+  descHireFull: 'No free working spot: free one in the Logbook\'s Crew tab.',
+  hireStatus: 'Villagers of {village} who would sail with you',
+  hireStatusSpots: 'Free working spots: {n}',
+  hireStatusRule: 'A hand takes a cut of every income. Skills: Pilot, Fighter, Trader, Engineer.',
+  hired: '{name} joins your crew', // the toast after a hire
+  hiredNote: '{name} · hired · {cut} %', // Q657 S3: the Crew tab's hired spot row
+  letGo: 'Let them go', // the Crew tab: a hired spot, chosen: the held row that sends them home
+  letGoNote: '{name} heads home to {village} · hold',
+  letGoStatus: 'Let {name} go?',
+  holdLetGo: 'let them go',
+  goHome: '{name} goes home', // the Ships screen: this ship has no working spot for a hired hand
+  goHomeMany: '{n} hands go home',
   toast: 'Your skills are in the Logbook, on the Crew tab: you have {n} points to spend.', // Q657: once, for a game that was past the first-sail tips
 }
 
 /** The words with `{n}` / `{v}` / `{max}` filled. */
-export const skillsText = (id: SkillsTextId, v: { n?: number; v?: number; max?: number; c?: number; name?: string; trait?: string; cut?: number } = {}): string =>
-  SKILLS_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{v}', String(v.v ?? 0)).replace('{max}', String(v.max ?? 0)).replace('{c}', String(v.c ?? 0)).replace('{name}', v.name ?? '').replace('{trait}', v.trait ?? '').replace('{cut}', String(v.cut ?? 0))
+export const skillsText = (id: SkillsTextId, v: { n?: number; v?: number; max?: number; c?: number; name?: string; trait?: string; cut?: number; skills?: string; traits?: string; village?: string } = {}): string =>
+  SKILLS_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{v}', String(v.v ?? 0)).replace('{max}', String(v.max ?? 0)).replace('{c}', String(v.c ?? 0)).replace('{name}', v.name ?? '').replace('{trait}', v.trait ?? '').replace('{cut}', String(v.cut ?? 0)).replace('{skills}', v.skills ?? '').replace('{traits}', v.traits ?? '').replace('{village}', v.village ?? '')
+/** A person's skills on one line: 'P3 F1 T2 E1' (the letters of SKILL_SHORT, in the order the skills are saved). */
+export const compactSkills = (s: Record<SkillId, number>): string => (Object.keys(SKILL_SHORT) as SkillId[]).map((k) => `${SKILL_SHORT[k]}${s[k]}`).join(' ')

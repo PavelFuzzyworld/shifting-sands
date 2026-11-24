@@ -16,7 +16,7 @@ import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint 
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
-import { adjustAt, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
+import { adjustAt, hireRowIndex, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, switchRide, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
@@ -33,7 +33,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_HOLD_ROWS, BOOK_SKILL_ROW, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { BOOK_HOLD_ROWS, BOOK_LETGO_ROW, BOOK_SKILL_ROW, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -160,7 +160,7 @@ import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
 import { firstSeen, introLost, introPendingFor, type StoryFlags } from './sim/story.ts'
 import { isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
-import { hiresAfterSwitch, shipOffers, switchBlock, wantsLargeBand } from './sim/shipSwitch.ts'
+import { shipOffers, switchBlock, wantsLargeBand } from './sim/shipSwitch.ts'
 import { vesselText } from './content/vessel.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, callOut, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
@@ -216,7 +216,9 @@ import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
 import { clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, saveLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter } from './mapStore.ts'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pointsLeft, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
-import { skillsText } from './content/skills.ts'
+import { TRAIT_NAMES, skillsText } from './content/skills.ts'
+import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
+import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, spend, type IncomeKind, type Purse } from './sim/purse.ts'
 import { COIN, moneyText } from './content/money.ts'
 import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
@@ -302,6 +304,10 @@ let ghostOn = false
 /** The simulated villagers and the ghost (Q293, src/sim/agents.ts): the agents of each village (made when the village first comes within TUNING.agents.simRange of the player, or loaded), the people they belong to and the layout key of the save. Saved in free sailing. */
 let agents: WorldAgents = newWorldAgents(0)
 let agentPeople: Villager[][] = []
+/** Q657 S3: every village's FULL roster (hired people included: the speakers and the agents' save key come from all of it); `agentPeople` is the same without the people who are hired (they are aboard), so the agents step and draw only whom the village still has. Keys stay the same; the agents' list is spliced, never re-numbered. */
+let rosterPeople: Villager[][] = []
+/** Rebuilds `agentPeople` from the roster less the hired hands (after a hire, a let-go, a load). */
+function refreshAgentPeople(): void { const gone = new Set(purse.hires.map(hireKey)); agentPeople = gone.size ? rosterPeople.map((l) => l.filter((p) => !gone.has(p.key))) : rosterPeople }
 let agentsKey = ''
 /** The people of the rock villages (Q286 slice C, src/sim/inhabitants.ts), one entry per outcrop (empty without props): the roster and the walk graph; their simulation state is `agents.outcrops`. */
 let outcropFolk: InhCtx[] = []
@@ -561,7 +567,7 @@ const fleetLogoItems: FleetLogoItem[] = []
 const portrait = newPortrait(0) // the village menu's speaker portrait animation (Q327): idle, with a nod / head shake on a choice
 /** The mayor beside the village menu (Q327): the town person's model, the frame now, the title and the name. */
 const NO_PEOPLE: readonly never[] = [] // (one shared empty list: speakers are cached per people-array identity, a fresh [] each frame would fill that cache)
-const speakerViewNow = (role: SpeakerRole = 'mayor', vi = dock.vi): SpeakerView | undefined => { const sp = world && speakerOf(world.seed, vi, agentPeople[vi] ?? NO_PEOPLE, role); return sp ? { model: sp.model, frame: portraitFrame(portrait, performance.now() / 1000), title: speakerTitle(sp.role), name: speakerName(sp), color: jobColor(ROLE_JOB[sp.role]), logo: captionLogo(vi) } : undefined } // (Q377: the job colour and the village logo)
+const speakerViewNow = (role: SpeakerRole = 'mayor', vi = dock.vi): SpeakerView | undefined => { const sp = world && speakerOf(world.seed, vi, rosterPeople[vi] ?? NO_PEOPLE, role); return sp ? { model: sp.model, frame: portraitFrame(portrait, performance.now() / 1000), title: speakerTitle(sp.role), name: speakerName(sp), color: jobColor(ROLE_JOB[sp.role]), logo: captionLogo(vi) } : undefined } // (Q377: the job colour and the village logo)
 let holdHintT = 0
 const dockFeas = newFeasibility() // is there a docking plan from here? cached (src/sim/dockHint.ts)
 /** The plan for the offered dock from the ship's pose now, or the failure (the hold's start and end, and the availability check). */
@@ -734,8 +740,9 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   traffic = newTraffic(sc)
   skiffsOn = !!world && (sc ? !!sc.traffic?.skiffs : true)
   ghostOn = !!world && (sc ? !!sc.ghost : true)
-  agentPeople = world ? world.villages.map((w, vi) => villagersOf(world!.seed, vi, w.village)) : []
-  agentsKey = world ? agentsLayoutKey(world.seed, agentPeople, world.villages.map((w) => w.village)) : ''
+  rosterPeople = world ? world.villages.map((w, vi) => villagersOf(world!.seed, vi, w.village)) : []
+  agentPeople = rosterPeople
+  agentsKey = world ? agentsLayoutKey(world.seed, rosterPeople, world.villages.map((w) => w.village)) : ''
   agents = (persistent && world ? loadAgents(world.seed, agentsKey) : undefined) ?? newWorldAgents(world?.villages.length ?? 0) // free sailing carries on; a scene starts fresh
   outcropFolk = world && propStream && sc?.terrain?.biome !== 'dunes' ? getOutcrops(world.seed).map(inhCtxOf) : [] // (an outcrop is drawn only with props)
   if (agents.outcrops) agents.outcrops.length = outcropFolk.length
@@ -794,6 +801,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   strandedList = propStream && world && sc?.terrain?.biome !== 'dunes' ? strandedSites(world.seed) : [] // computed (and cached) now, not on the first frame
   scatter = persistent && world ? loadScatter(world.seed, strandedList.length, world.villages.length, TUNING.world.size / 2) : emptyScatter() // (Q395)
   purse = persistent && world && !UTOPIA ? loadPurse(world.seed, world.villages.length) : emptyPurse() // (Q405)
+  { const ok = validHires(world?.seed ?? 0, rosterPeople, purse.hires); if (ok.length !== purse.hires.length) { purse = { ...purse, hires: ok }; savePurseNow() } } // (Q657 S3: a saved hire who is no longer a villager of theirs goes home silently)
+  refreshAgentPeople() // (Q657 S3: the hired hands are not in their village)
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
   owedList = persistent && world ? loadOwed(world.seed, strandedList.length) : []; arrivedHere.clear(); metList = persistent && world ? loadMet(world.seed, strandedList.length, world.villages.length) : []
@@ -1010,7 +1019,8 @@ function applyRescue(r: RescueState): void {
   campList = [...strandedList.filter((s) => !homeSet.has(s.id) && !waitSet.has(s.id)).map((s) => { const y = strayOf.get(s.id); return y ? strayedSite(world?.seed ?? SEED, s, y) : s })] // (Q395: a stranded traveller keeps their id at a new place)
   if (!world) return
   const w = world
-  agentPeople = w.villages.map((v, vi) => villagersOf(w.seed, vi, v.village, homeList.map((id) => strandedList[id]).filter((s): s is StrandedSite => !!s && s.home === vi)))
+  rosterPeople = w.villages.map((v, vi) => villagersOf(w.seed, vi, v.village, homeList.map((id) => strandedList[id]).filter((s): s is StrandedSite => !!s && s.home === vi)))
+  refreshAgentPeople()
 }
 /** The village whose pier the ship is at with one of its people aboard (the nearest dock within reach), or -1. */
 function homecomingVillage(): number {
@@ -1135,6 +1145,36 @@ function pickUpHere(vi: number): void {
   notify(take.length === 1 ? vesselText('tookAboard', { name: travellerName(take[0]!) }) : vesselText('tookAboardMany', { n: take.length }), 3)
   rumblePulse(0.3, 0.5, 120)
 }
+/** A hired hand's name (their villager's own). */
+const hireNameOf = (h: Hire): string => { const p = rosterPeople[h.vi]?.find((x) => x.key === hireKey(h)); return p && world ? personName(world.seed, p.key, p.model).name : 'A hand' }
+/** Q657 S3 (Q406): the villagers of the docked village the Inn offers now (src/sim/hiring.ts). */
+const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires) : [])
+/** Q657 S3: the Inn's hire screen, row `k` held to the end: that villager joins at the lowest free Mate spot for the cut they were shown (haggled by the crew's best Trader), leaves the village's agents (keys stay, the others carry on) and is saved at once. */
+function hireHere(k: number): void {
+  const c = hireOffersNow()[k]
+  if (!c || !world) return
+  const before = agentPeople[dock.vi] ?? [], ai = before.findIndex((p) => p.key === c.key), hires = addHire(purse.hires, c, mateSpots(playerVessel), mates, hireCut(c.skills, crewNow().trader))
+  if (hires.length === purse.hires.length) { uiPlay('back'); return } // (no free spot: the row was greyed; nobody is pushed out)
+  purse = { ...purse, hires }; savePurseNow()
+  const sv = agents.villages[dock.vi]
+  if (sv && ai >= 0 && sv.agents.length === before.length) sv.agents.splice(ai, 1) // (the others keep their walks)
+  refreshAgentPeople()
+  saveAgentsNow()
+  notify(skillsText('hired', { name: c.name }), 4)
+  uiPlay('select'); rumblePulse(0.2, 0.3, 90)
+}
+/** Q657 S3: these hired hands go home (let go in the Logbook, no working spot on the new ship, a lost fight): they leave the crew and the village has them again (its agents settle afresh, the garden kept); one toast says where. `say` = false: silently (a load). */
+/** Writes the villagers' agents now (after a hire's splice or a let-go: the list must match the roster on disk too, a crash before the periodic save must not leave one agent fewer than people). */
+const saveAgentsNow = (): void => { if (persistent && world) saveAgents(world.seed, encodeAgents(agents, agentsKey)) }
+function sendHiresHome(gone: readonly Hire[], say = true): void {
+  if (!gone.length) return
+  const keys = new Set(gone.map(hireKey))
+  purse = { ...purse, hires: purse.hires.filter((h) => !keys.has(hireKey(h))) }; savePurseNow()
+  refreshAgentPeople()
+  for (const vi of new Set(gone.map((h) => h.vi))) { const sv = agents.villages[vi]; if (sv) sv.agents = [] } // (a different roster length: stepVillage settles the village afresh, its garden kept)
+  saveAgentsNow()
+  if (say) notify(gone.length === 1 ? vesselText('letGo', { village: world?.villages[gone[0]!.vi]?.name }) : vesselText('letGoMany', { n: gone.length }), 4)
+}
 function updateStranded(interact: boolean): void {
   updateCamps()
   boardHint = undefined
@@ -1233,14 +1273,12 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' } }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { hire: { offers: hireOffersNow().map((c) => ({ name: c.name, traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), editing: visitScreen === 'hire' } }) }) }
 }
 /** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
 function switchShip(to: TierVessel): void {
   if (dock.phase !== 'docked' || dock.slot < 0 || switchBlock(playerVessel, to, holdNow(), cargoExtraOn(to))) return
-  const { keep, letGo } = hiresAfterSwitch(purse.hires, to)
-  if (letGo.length) { purse = { ...purse, hires: keep }; savePurseNow(); notify(letGo.length === 1 ? vesselText('letGo', { village: world?.villages[letGo[0]!.vi]?.name }) : vesselText('letGoMany', { n: letGo.length }), 4) } // (hires are not built yet, Q403 phase 6: their walk home comes with them)
-  playerVessel = to
+  playerVessel = to // (the hired hands without a working spot on it are let go and head home, in applyVessel)
   applyVessel()
   playerHull = hullMax(to)
   if (dockCam) dockCam.distance = vesselCamDistance() // (the camera free sailing returns to after the undocking: the NEW ship's pole, as a reload would give)
@@ -1485,6 +1523,8 @@ function onDockEvent(e: DockEvent): void {
     case 'row':
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505); Q591: the sail logo screen (Q366)
+      else if (e.row === 'hireCrew') visitScreen = 'hire' // Q657 S3: the Inn's hire screen
+      else if (hireRowIndex(e.row) >= 0) hireHere(hireRowIndex(e.row))
       else if (e.row === 'back') visitScreen = parentScreen(visitScreen) ?? 'top' // (Q583: the list's last row Back on a sub-screen, the only way up since Q591; Q584: from Ships back to the Harbour master)
       else if (e.row === 'logoIcon' || e.row === 'logoColour') adjustDockRow(e.row, 1) // (a value row picked as a row: one step forward, as Cross does; `__spike.dockRow`)
       else if (e.row === 'news') { const w = world?.villages[dock.vi], i = villageInfoNow(); if (w && i) queueTalk(dock.vi, newsTalk(dock.vi, w.name, statusLines({ ...i, logo: undefined, timber: undefined }))) } // Q472: the mayor reads out today's status lines (Q489, Pavel 2026-11-20: not the timber in the player's hold: that is not village news)
@@ -2259,7 +2299,7 @@ function wakeUp(): void {
   if (blackout) blackout.done = true
   dockProg.timber = timberAfterLoss()
   saveDockProgressNow()
-  if (purse.hires.length) { const n = purse.hires.length, home = purse.hires[0]!.vi; purse = { ...purse, hires: [] }; savePurseNow(); notify(n === 1 ? vesselText('letGo', { village: world?.villages[home]?.name }) : vesselText('letGoMany', { n }), 4) } // (hires are not built yet, Q403 phase 6: their walk home comes with them)
+  sendHiresHome(purse.hires) // (no permadeath: the hired hands go home)
   playerVessel = LOSS_VESSEL; applyVessel(); saveVesselNow()
   playerHull = hullMax(playerVessel)
   const vi = wakeVillageNow(), v = world?.villages[vi], f = v ? dockFrame(v.village, vi, wakeSlot(v.village.docks.map((d) => d.slot), berthClaims(traffic, world!.routes, vi))) : undefined // (a built dock no trade ship holds)
@@ -2578,8 +2618,10 @@ let skillsOpen = false
  *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen with Close pinned in the last slot (Q627). */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
   const rows = q ? questMenuRows(q) : [], tab = BOOK_TABS[bookTab], inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || (tab === 'almanac' && !almanacView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
-  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && BOOK_HOLD_ROWS.has(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && BOOK_SKILL_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
+  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && BOOK_HOLD_ROWS.has(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && BOOK_SKILL_ROW.test(r.id)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
 }
+/** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
+const crewHoldLabel = (): string | undefined => (BOOK_TABS[bookTab] !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
 /** Focuses row `i` of the open tab (its rows as they are now): the hold restarts; the window moves only as far as needed to keep it on screen (Q627). */
 function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
 /** The touch layout and the safe area the book is laid out in (undefined on a desktop). */
@@ -2626,7 +2668,7 @@ function almanacBack(): void {
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveller', village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, mates, ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '' } }), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -2693,7 +2735,7 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
 }
 /** Q636 (Pavel 2026-11-23: choosing an empty spot = pick a traveller aboard, a filled one = free it; instant, like the sail logo: cheap and undone the same way): a Crew row chosen. A Mate's spot: filled = freed (they go back to the travellers' list), empty = the picker (the travellers aboard not working, and Back);
- *  in the picker a traveller takes the spot, Back (or Circle) returns to the list on that spot's row. No effect on play yet (Pavel: "no gameplay effect yet"). */
+ *  in the picker a traveller takes the spot, Back (or Circle) returns to the list on that spot's row. A Mate works for the crew's skills and takes a cut (Q657 S2); a HIRED spot (Q657 S3) opens 'Let them go' (held) instead. */
 function chooseCrew(id: string): void {
   if (skillsOpen) { // Q657: 'Your skills': a skill row (held) adds a point; Back returns to the Crew list on the Captain's row
     const k = BOOK_SKILL_ROW.exec(id)?.[1] as SkillId | undefined, next = k ? addPoint(playerSkills, k) : undefined
@@ -2701,6 +2743,12 @@ function chooseCrew(id: string): void {
     return
   }
   if (id === 'crew:0') { skillsOpen = true; openMenu(bookList, bookSpecNow()); uiPlay('select'); return } // (Q657: the Captain row opens 'Your skills')
+  if (crewPick !== undefined && purse.hires.some((h) => h.spot === crewPick)) { // Q657 S3: a hired spot chosen: 'Let them go' (held) sends them home, Back returns
+    const k = crewPick, h = purse.hires.find((x) => x.spot === k)
+    if (BOOK_LETGO_ROW.test(id) && h) { sendHiresHome([h]); uiPlay('select') } else uiPlay('back')
+    crewBack(k)
+    return
+  }
   if (crewPick !== undefined) {
     const k = crewPick, who = id.startsWith('pick:') ? Number(id.slice(5)) : -1
     if (who >= 0 && rescued.includes(who)) { mates = setMate(mates, k, who); saveRescueNow(); uiPlay('select') } else uiPlay('back')
@@ -2709,6 +2757,7 @@ function chooseCrew(id: string): void {
   }
   if (!id.startsWith('spot:')) return
   const k = Number(id.slice(5))
+  if (purse.hires.some((h) => h.spot === k)) { crewPick = k; openMenu(bookList, bookSpecNow()); uiPlay('select'); return } // (Q657 S3: a hired hand: the 'Let them go' screen)
   if ((mates[k] ?? -1) >= 0) { mates = setMate(mates, k, -1); saveRescueNow(); uiPlay('select'); return } // (the row stays where it was: now 'empty')
   crewPick = k
   openMenu(bookList, bookSpecNow()) // (the picker's first traveller focused)
@@ -2780,7 +2829,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (!q) return
   const { t, l } = bookScreen(), tab = BOOK_TABS[bookTab]!
   const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: BOOK_TABS.map(bookTabName), sel: bookTab },
-    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', BOOK_TABS[bookTab] === 'villages' ? TRAVEL_TEXT.hold : BOOK_TABS[bookTab] === 'personnel' && skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : 'choose'], ['east', (BOOK_TABS[bookTab] === 'almanac' && almanacView) || (BOOK_TABS[bookTab] === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(BOOK_TABS[bookTab] === 'villages', BOOK_TABS[bookTab] === 'personnel' && skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '')) } }
+    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', BOOK_TABS[bookTab] === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? 'choose'], ['east', (BOOK_TABS[bookTab] === 'almanac' && almanacView) || (BOOK_TABS[bookTab] === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(BOOK_TABS[bookTab] === 'villages', crewHoldLabel()) } }
   if (tab === 'news') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: eventPageText('title'), lines: eventStatus(eventLog), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return }
   if (tab === 'almanac') {
     const slots = bookListSlots()
@@ -2791,7 +2840,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
     return
   }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
-  if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = skillsOpen && fid && BOOK_SKILL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q636: a scrolled list like the Log)
+  if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && BOOK_SKILL_ROW.test(fid)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q636: a scrolled list like the Log)
   if (tab === 'villages') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && BOOK_TRAVEL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [villagesStatus()], slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q655: a scrolled list like the Crew tab; the village row being held shows its ring)
   const b = bookInfoNow(), hid = questMenuRows(q).find((r) => BOOK_HOLD_ROWS.has(r.id))?.id, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
@@ -2966,6 +3015,10 @@ function updateCharacters(_dt: number): void {
   const fightCrew = fight && battleView ? battleView.crew(fight.f, 'you:0') : undefined // (Q376: the sailors still aboard, standing in the ship as it sinks)
   const dig = digRun
   for (const m of fightCrew ? aboardCrew().slice(0, fightCrew.members.length) : aboardCrew()) if (dig && dig.walkers.includes(m)) { const w = digWalkerPose(dig, dig.walkers.indexOf(m), pose, (x, z) => heightAt(SEED, x, z)); reqs.push({ key: `player:${m.index}`, model: m.model, x: w.x, y: w.y, z: w.z, rotX: 0, rotY: w.rotY, rotZ: 0, clip: w.clip, hold: w.hold, keep: true }) } else reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(fightCrew?.pose ?? pose, m), clip: crewAnimation(m, 'player', feelT), keep: true }) // (Q374: the dinghy has its one rower; Q403: the sailboat's captain)
+  for (const h of purse.hires) { // Q657 S3: the hired hands stand at their working spots (the villager's own model), like the captain
+    const sp = vesselCls().hireSpots[h.spot], p = rosterPeople[h.vi]?.find((x) => x.key === hireKey(h))
+    if (sp && p) { const m: CrewMember = { index: 40 + h.spot, model: p.model, bow: sp.bow, side: sp.side, up: sp.up, yaw: sp.yaw, pose: sp.pose }; reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(fightCrew?.pose ?? pose, m), clip: crewAnimation(m, 'player', feelT), keep: true }) }
+  }
   if (fight && battleView) { const e = battleView.crew(fight.f, pirateShipId(fight.pirate)); for (const m of e.members) reqs.push({ key: `pirate:${m.index}`, model: m.model, ...crewPlacement(e.pose, m), clip: crewAnimation(m, 'pirate', feelT), keep: true }) }
   const deck = joinedCrew(SEED, rescued, vesselCls().joinSpots, Math.max(PLAYER_CREW.length, vesselCls().crew.length + vesselCls().hireSpots.length)) // (the indices after the stations: the captain and the working spots)
   deck.forEach((m, k) => { if (rescued[k] !== landing?.id) reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(pose, m), clip: crewAnimation(m, 'player', feelT), keep: true }) }) // the rescued, on the deck (the one being put ashore walks on the pier below)
@@ -3417,8 +3470,8 @@ function mateKeys(): string[] {
 let crewMemo: { k: string; crew: SkillSet; mates: SkillSet[] } | undefined
 /** Q657 S2: the crew's skills (the best of the Captain and the working Mates; passengers count for nothing) and the Mates' own, cached until a skill or a spot changes. */
 function crewMemoNow(): { crew: SkillSet; mates: SkillSet[] } {
-  const keys = mateKeys(), k = `${world?.seed}|${SKILL_IDS.map((i) => playerSkills[i])}|${keys}`
-  if (crewMemo?.k !== k) { const ms = world ? keys.map((key) => personSkills(world!.seed, key)) : []; crewMemo = { k, crew: crewSkills([effectiveSkills(playerSkills), ...ms]), mates: ms } }
+  const keys = mateKeys(), hk = purse.hires.map(hireKey), k = `${world?.seed}|${SKILL_IDS.map((i) => playerSkills[i])}|${keys}|${hk}`
+  if (crewMemo?.k !== k) { const ms = world ? keys.map((key) => personSkills(world!.seed, key)) : [], hs = world ? purse.hires.map((h) => hireSkills(world!.seed, h)) : []; crewMemo = { k, crew: crewSkills([effectiveSkills(playerSkills), ...ms, ...hs]), mates: ms } } // (Q657 S3: a hired hand works like a Mate for the crew's skills; their cut is paid by `earn` out of purse.hires, so `mates` stays the travellers')
   return crewMemo
 }
 const crewNow = (): SkillSet => crewMemoNow().crew
@@ -3432,7 +3485,8 @@ const cargoExtra = (): number => engineerCargo(crewNow())
 function cargoExtraOn(to: TierVessel): number {
   if (!world) return 0
   const keep = pruneMates(mates, rescued, mateSpots(to)).flatMap((id) => { const st = id >= 0 ? strandedList.find((x) => x.id === id) : undefined; return st ? [personSkills(world!.seed, `v${st.home}:r${st.id}`)] : [] })
-  return engineerCargo(crewSkills([effectiveSkills(playerSkills), ...keep]))
+  const hired = hiresAfterSwitch(purse.hires, mateSpots(to)).keep.map((h) => hireSkills(world!.seed, h)) // (Q657 S3: the hires that keep a spot on it)
+  return engineerCargo(crewSkills([effectiveSkills(playerSkills), ...keep, ...hired]))
 }
 /** The price of a hull point at a dock with the crew's Engineer. */
 const repairPointNow = (): number => repairPointPrice(TUNING.money.repairPoint, crewNow())
@@ -3453,8 +3507,9 @@ function showDeep(o: EngineObject3D, on: boolean): void {
   for (const c of o.children as EngineObject3D[]) showDeep(c, on)
 }
 /** Q374: shows the vessel the player sails. The sand ship is the model in `ship` (sails, logo); the dinghy is drawn by the fleet view (updateTraffic) and `ship` stays as the invisible object the camera follows. The sim's hull and the lanterns follow too. */
-function applyVessel(): void {
-  { const m = pruneMates(mates, rescued, mateSpots(playerVessel)); if (m !== mates) { mates = m; saveRescueNow() } } // (Q636: a vessel with fewer working spots (a ship switch, a load whose vessel and rescue saves disagree): the Mates past them stand down)
+function applyVessel(quiet = false): void {
+  sendHiresHome(hiresAfterSwitch(purse.hires, mateSpots(playerVessel)).letGo, !quiet) // (Q657 S3: a hire past the new vessel's spots goes home, "by spot")
+  { const m = pruneMates(mateSpotsFor(mates, purse.hires), rescued, mateSpots(playerVessel)); if (m !== mates) { mates = m; saveRescueNow() } } // (Q636: a vessel with fewer working spots (a ship switch, a load whose vessel and rescue saves disagree): the Mates past them stand down)
   sim.dinghy = playerVessel === 'dinghy' || undefined
   sim.sailboat = playerVessel === 'sailboat' || undefined
   sim.tier = playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? playerVessel : undefined
@@ -3683,7 +3738,7 @@ function loadScene(next: Scene | undefined): void {
   Object.assign(sim, next ? sceneStart(next) : resume!.ship)
   playerHull = next || !persistent ? hullMax(playerVessel) : clampHull(savedUsable?.hull, playerVessel) // (Q376 slice 2)
   pendingFight = !next && persistent && world ? loadFight(world.seed, TUNING.world.size / 2) : undefined
-  applyVessel()
+  applyVessel(true) // (a scene switch / load: silently)
   lift = 0
   occlusion.occl = 1
   fovNow = undefined
@@ -3780,7 +3835,7 @@ async function gameInit(): Promise<void> {
   for (const k of ['shipSmall', 'ship', 'shipLarge'] as const) shipSet[k] = { obj: shipObjs[k] as unknown as EngineObject3D, rig: makeShipRig(shipObjs[k], TUNING.tiers[k].model), logo: attachPlayerLogo(shipObjs[k], logoAtlas, playerLogo, TUNING.tiers[k].model), marks: attachDamageMarks(shipObjs[k], TUNING.tiers[k].model, SEED, 'you', damageTex!) }
   rig = shipSet[isShipTier(playerVessel) ? playerVessel : 'ship']!.rig
   playerLogoView = shipSet[isShipTier(playerVessel) ? playerVessel : 'ship']!.logo
-  applyVessel() // (Q374: the dinghy hides the ship's model)
+  applyVessel(true) // (Q374: the dinghy hides the ship's model; a load says nothing of hires let go)
   shipFx = makeShipFx({ groundAt: (x, z) => heightAt(SEED, x, z), colorAt: groundColorAt })
   trailView = makeSandTrailsView(trails)
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z)
@@ -4668,7 +4723,7 @@ function gameUpdateBody(): void {
     if (trainLapsing(trainDock) !== wasLapsing) { wasLapsing = trainLapsing(trainDock); if (perf) noteDiscontinuity(perf, performance.now() / 1000) }
     const idleish = dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding'
     const trainOn = trainKinematic(trainDock) // (a train lock has the ship: the village dock flow stays idle)
-    if (world && dockOfferNow) { const sp = speakerOf(world.seed, dockOfferNow.vi, agentPeople[dockOfferNow.vi] ?? NO_PEOPLE, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
+    if (world && dockOfferNow) { const sp = speakerOf(world.seed, dockOfferNow.vi, rosterPeople[dockOfferNow.vi] ?? NO_PEOPLE, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
     const fighting = !!fight || !!blackout || !!outScene // (Q376 / Q497: no dock, shout, train or traveller offer during a fight)
     if (undockLock >= 0 && (!world?.villages[undockLock] || !nearVillage(world.villages[undockLock]!.village, sim.x, sim.z, TUNING.dock.offerRange + TUNING.dock.rearmMargin, SHOUT_RANGE + TUNING.dock.rearmMargin))) undockLock = -1 // out of reach of the village's offers: it may be docked at again on the way back (2026-11-23: just past the offer ranges)
     dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting ? offerDock(foundVillages().filter((e) => e.vi !== undockLock), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined

@@ -9,7 +9,7 @@ import type { VillageInfo } from '../src/sim/villageMenu.ts'
 import { screenChoices } from '../src/sim/visit.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
 
-const hire = (cut: number, vi = 1, idx = 0): Hire => ({ vi, idx, skill: 'sailor', cut, earned: 0 })
+const hire = (cut: number, vi = 1, idx = 0): Hire => ({ vi, idx, spot: 0, cut, earned: 0 })
 
 describe('splitIncome', () => {
   it('nobody hired: the player keeps it all', () => {
@@ -83,10 +83,11 @@ describe('paying for a hull repair (Pavel 2026-11-20)', () => {
 })
 
 describe('the save', () => {
-  it('round-trips coins, hires and the ledger', () => {
-    let p: Purse = { ...emptyPurse(), hires: [{ vi: 2, idx: 3, skill: 'trader', cut: 20, earned: 5 }] }
+  it('round-trips coins and the ledger; the hires are NOT in this key (they have their own, src/sim/hiring.ts): it writes hires [] so 0.7.0 still reads it', () => {
+    let p: Purse = { ...emptyPurse(), hires: [{ vi: 2, idx: 3, spot: 0, cut: 20, earned: 5 }] }
     p = earn(earn(p, 'bounty', 40, 2).purse, 'salvage', 20).purse
-    expect(decodePurse(encodePurse(p))).toEqual(p)
+    expect(JSON.parse(encodePurse(p)).hires).toEqual([])
+    expect(decodePurse(encodePurse(p))).toEqual({ ...p, hires: [] })
   })
   it('is its own key per seed', () => {
     expect(purseKey(1)).not.toBe(purseKey(2))
@@ -96,9 +97,9 @@ describe('the save', () => {
     for (const bad of [null, undefined, '', 'x', '{', '[]', '{"v":2,"coins":5}', 'null']) expect(decodePurse(bad as string | null), String(bad)).toEqual(emptyPurse())
     expect(decodePurse('{"v":1,"coins":-3}').coins).toBe(0)
     expect(decodePurse('{"v":1,"coins":2.5}').coins).toBe(0)
-    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],[9,0,0,10,0],[1,0,9,10,0],[1,0,0,150,0],[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[9,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}', 3)
+    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[9,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}')
     expect(p.coins).toBe(7)
-    expect(p.hires).toEqual([{ vi: 1, idx: 0, skill: 'sailor', cut: 10, earned: 0 }]) // out of range / duplicate / junk dropped
+    expect(p.hires).toEqual([]) // (any hires an old purse key held are ignored: none was ever saved by a released build)
     expect(p.ledger).toEqual([{ kind: 'bounty', gross: 40, kept: 30, v: 1 }, { kind: 'robbed', gross: 5, kept: -5, v: -1 }])
   })
 })

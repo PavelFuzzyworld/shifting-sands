@@ -4,11 +4,8 @@
 import { TUNING } from './tuning.ts'
 import { handOverMul } from './skills.ts'
 
-/** PLACEHOLDER, to be replaced in S3 (Q657: hiring) by the skills of src/sim/skills.ts (SkillId pilot / fighter / trader / engineer, each 1-5, derived from the villager: `personSkills`; the cut is `cutOf` = 5 + sum(skill - 1) %). No hire has ever been saved, so the v1 hire shape may still change freely. */
-export type Skill = 'sailor' | 'lookout' | 'trader' | 'stevedore'
-export const SKILLS: readonly Skill[] = ['sailor', 'lookout', 'trader', 'stevedore']
-/** A hired hand: the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts), the skill and the cut (% of every income) they were hired with, and what they have earned for themselves so far. */
-export interface Hire { vi: number; idx: number; skill: Skill; cut: number; earned: number }
+/** A hired hand (Q657 S3, src/sim/hiring.ts): the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts; their skills are `personSkills` of that key), the Mate spot they work (0-based) and the cut (% of every income, may end in .5) they were hired for, and what they have earned so far. In memory the purse holds them; they are SAVED under their own key (hiresKey) and the purse's own key writes `hires: []`, so 0.7.0 still reads it. */
+export interface Hire { vi: number; idx: number; spot: number; cut: number; earned: number }
 
 export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find'
 /** One line of the ledger: what happened (`robbed` = coins lost to pirates, `repair` = coins paid for a hull repair), the gross amount, what the player kept (negative for a robbery or a payment), and the village it concerns (-1 none). */
@@ -59,31 +56,24 @@ export const yieldShareOf = (fighter = 1): number => TUNING.money.yieldShare * h
 export const yieldCoins = (coins: number, fighter = 1): number => Math.floor(Math.max(0, coins) * yieldShareOf(fighter) + 1e-9)
 
 const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find', 'repair']
-export const encodePurse = (p: Purse): string => JSON.stringify({ v: 1, coins: p.coins, hires: p.hires.map((h) => [h.vi, h.idx, SKILLS.indexOf(h.skill), h.cut, h.earned]), ledger: p.ledger.map((e) => [KINDS.indexOf(e.kind), e.gross, e.kept, e.v]) })
+export const encodePurse = (p: Purse): string => JSON.stringify({ v: 1, coins: p.coins, hires: [], ledger: p.ledger.map((e) => [KINDS.indexOf(e.kind), e.gross, e.kept, e.v]) })
 
-/** A saved purse; an empty one for anything missing, malformed or of another version. Bad hires and ledger lines are dropped one by one; numbers are clamped to sane integers. */
-export function decodePurse(text: string | null | undefined, villages = 1e6): Purse {
+/** A saved purse; an empty one for anything missing, malformed or of another version. Bad ledger lines are dropped one by one; numbers are clamped to sane integers. The hires are NOT in it (their own key, src/sim/hiring.ts). */
+export function decodePurse(text: string | null | undefined): Purse {
   if (!text) return emptyPurse()
   try {
     const o = JSON.parse(text) as { v?: unknown; coins?: unknown; hires?: unknown; ledger?: unknown }
     if (!o || o.v !== 1) return emptyPurse()
     const int = (n: unknown, lo: number, hi: number): number | undefined => (typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi ? n : undefined)
     const coins = int(o.coins, 0, 1e9) ?? 0
-    const hires: Hire[] = [], ledger: LedgerEntry[] = []
-    if (Array.isArray(o.hires)) for (const r of o.hires) {
-      if (!Array.isArray(r) || r.length !== 5) continue
-      const [vi, idx, sk, cut, earned] = [int(r[0], 0, villages - 1), int(r[1], 0, 1e4), int(r[2], 0, SKILLS.length - 1), int(r[3], 0, 100), int(r[4], 0, 1e9)]
-      if (vi === undefined || idx === undefined || sk === undefined || cut === undefined || earned === undefined) continue
-      if (hires.some((h) => h.vi === vi && h.idx === idx)) continue // (one villager is one hand)
-      hires.push({ vi, idx, skill: SKILLS[sk]!, cut, earned })
-    }
+    const ledger: LedgerEntry[] = []
     if (Array.isArray(o.ledger)) for (const r of o.ledger) {
       if (!Array.isArray(r) || r.length !== 4) continue
       const [k, gross, kept, v] = [int(r[0], 0, KINDS.length - 1), int(r[1], 0, 1e9), int(r[2], -1e9, 1e9), int(r[3], -1, 1e6)]
       if (k === undefined || gross === undefined || kept === undefined || v === undefined) continue
       ledger.push({ kind: KINDS[k]!, gross, kept, v })
     }
-    return { coins, hires, ledger: ledger.slice(-TUNING.money.ledger) }
+    return { coins, hires: [], ledger: ledger.slice(-TUNING.money.ledger) } // (the hires are read from their own key, src/mapStore.ts loadPurse)
   } catch {
     return emptyPurse()
   }
