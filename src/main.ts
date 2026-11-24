@@ -100,7 +100,7 @@ import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, typ
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
 import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, markVisited, migrateVisited, flagLegacyVisited, savesFreeSailing, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
-import { shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
+import { SHOUT_RANGE, shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
 import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, isExplored, newExplored, reveal, type Explored } from './sim/explored.ts'
@@ -126,7 +126,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './s
 import { ABOUT_SCROLL_STEP, MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, aboutTextMetrics, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
-import { newTitle, seenTrains, showTitle, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
+import { newTitle, resumeVillages, seenTrains, showTitle, stepResumeChoice, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
 import { CHANNEL_TEXT, TITLE_TEXT } from './content/menu.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
@@ -860,7 +860,7 @@ function newTraffic(sc: Scene | undefined): Traffic {
 const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.villages[vi]?.village.dockLevel ?? 0)
 /** Steps the trade ships one tick and puts the hull circles of the ones near the player into the collision hash (called once per tick, before the player's step). */
 /** Any world change, scene switch or reset: the auto-dock state goes back to idle at once (no pose change; the camera's auto-swing comes back in the next tick). */
-/** The village just undocked from (or shouted to and sailed on from): it offers nothing until the ship has left its bounds (TUNING.dock.rearmRange) and comes back; -1 = none (Pavel, 2026-11-18). */
+/** The village just undocked from (or shouted to and sailed on from): it offers nothing until the ship is out of reach of its offers (nearVillage, TUNING.dock.rearmMargin) and comes back; -1 = none (Pavel, 2026-11-18). */
 let undockLock = -1
 function resetDock(): void { talk = undefined; pendingTalks = []; timberReward = undefined; visitScreen = 'top'; resetVisitList(); undockLock = -1; abortDock(dock); abortTrainDock(trainDock, trainsState); freeze.menu = false; freeze.village = false; villageExtra = 0; trainOfferNow = undefined; shoutOfferNow = undefined; trainPilot = undefined; dockCam = undefined; dockOfferNow = undefined; interactNow = undefined; holdHintT = 0; camCut = ownCut = camAlt = false; camShot = ''; camFrom = 0; sceneShotNow = 0 } // (Q436: no shot state from an earlier scene)
 /** The train cars' moving discs this tick (Q332), shared by the trade ships and the skiffs. */
@@ -2708,12 +2708,34 @@ const titleLayoutNow = (rows: number) => { const t = touchWidgets(), l = t && to
 /** The rows the main menu shows now (src/sim/titleMenu.ts): a finished story counts as a returning player. */
 const titleRowsNow = (): TitleRowId[] => titleRows({ returning: returningPlayer || STORY_DONE, storyDone: STORY_DONE, dev: import.meta.env.DEV, trains: titleTrainsNow() })
 /** Q640 (Pavel 2026-11-23: "after discovering either train, add a new launch game type to the main menu: ride on the train"): the trains the main menu offers to ride, the ones the player has SEEN (src/sim/titleMenu.ts seenTrains: the saved sightings, backfilled from the Almanac's trains entry); none for a new player, in a test scene or Utopia, or while the intro is still to play (no world of the player's own yet). */
-const titleTrainsNow = (): number[] => (SCENE || UTOPIA || introPending || !trainsState ? [] : seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length))
+const titleTrainsNow = (): number[] => (SCENE || UTOPIA || introPending || titleHeld() || !trainsState ? [] : seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length))
 /** The train the Ride a train row shows (Left / Right step it among the seen ones), and its name; undefined when none was seen. */
 let rideChoice: number | undefined
 const titleRideNow = (): { train: number; name: string; several: boolean } | undefined => {
   const seen = titleTrainsNow(), train = stepRideChoice(seen, rideChoice, 0), t = train === undefined ? undefined : trainsState?.trains[train]
   return train === undefined || !t ? undefined : { train, name: trainName(t.kind), several: seen.length > 1 }
+}
+/** Q651 (Pavel 2026-11-23: "change the 'resume' option to say 'resume from last location', and allow the last part to change, by listing all the known villages"): the villages the main menu's Resume can start docked at (found, with a built dock: src/sim/titleMenu.ts resumeVillages). None while a fight or a loss is waiting to come back (resuming elsewhere would slip out of it), before the intro, in a test scene or Utopia. */
+/** Q651: a fight (saved or on), a lost fight's outcome, or a scene still running (a dock being built, a tour, a sighting, a vignette, a traveller stepping aboard or ashore, a blackout, a dig): the main menu offers neither another place to resume from nor a train ride (Pavel 2026-11-23: "let's block train rides from main menu if there's a fight going"; review: a scene left running would carry on at the old place). */
+const titleHeld = (): boolean => !!(pendingFight || pendingLoss || fight || outScene || dockBuild || tour || sight || vig || boarding || landing || blackout || digRun)
+const titleResumePlaces = (): number[] => (SCENE || UTOPIA || introPending || titleHeld() || !world ? [] : resumeVillages(discovery.found, (vi) => world!.villages[vi]?.village.docks.length ?? 0))
+/** Q651: the place the Resume row shows (undefined = the last location; Left / Right step it) and its words. */
+let resumeChoice: number | undefined
+const titleResumeNow = (): { vi: number | undefined; name: string; several: boolean } => {
+  const places = titleResumePlaces(), vi = stepResumeChoice(places, resumeChoice, 0), name = vi === undefined ? undefined : world?.villages[vi]?.name
+  return name === undefined ? { vi: undefined, name: TITLE_TEXT.lastLocation, several: places.length > 0 } : { vi, name, several: true }
+}
+/** Q651: Resume from a village: the saved run goes on, but the boat starts DOCKED at village `vi` (a built dock no trade ship holds, as the wake after a lost fight; a declared jump of the jump watch); a ride or a lock-on of the save ends. Then the arrival of any docking (the 'docked' event: openVisit, so travellers bound here step off, a first visit is welcomed and marked, a timber reward is paid). */
+function resumeAtVillage(vi: number): boolean {
+  const w = world?.villages[vi]
+  if (!w || !w.village.docks.length || !world) return false
+  const f = dockFrame(w.village, vi, wakeSlot(w.village.docks.map((d) => d.slot), berthClaims(traffic, world.routes, vi)))
+  if (!f) return false
+  endLook(); resetDock(); trainPilot = undefined; releaseAll(touch) // (review: a touch lever left held before Exit to main menu)
+  jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap()
+  onDockEvent({ type: 'docked', vi, slot: f.slot }) // (review: the arrival of a real docking)
+  saveRunNow() // (a quick reload starts there too)
+  return true
 }
 /** Q640: the saved run goes on, only the boat is put into the chosen train at its END, as a reload mid-ride would (Q597 resumeRide: the same path, the declared jump of the jump watch); a train that cannot take it (it is sinking): the boat stays where the run left it, with a short toast. Leaving the ride later puts the boat beside the train wherever it is then. */
 function rideTrainFromTitle(train: number): boolean {
@@ -2736,6 +2758,7 @@ function exitToTitle(): void {
   pause.paused = false; autoPaused = false
   Object.assign(menu, newMenu())
   Object.assign(title, newTitle())
+  resumeChoice = undefined // (Q651: the menu offers the last location first again)
   returningPlayer = true // (the world was just saved)
   titleYaw = undefined
   titleUp = true
@@ -2764,13 +2787,15 @@ function chooseTitleRow(id: TitleRowId): void {
   uiPlay('select')
   if (id === 'utopia') { const u = new URL(location.href); u.searchParams.set('utopia', ''); u.searchParams.set('vessel', 'ship'); u.searchParams.set('notitle', ''); location.assign(u.toString()); return } // (Q378: a local run only; the title stays up, so nothing is saved on the way out)
   if (id === 'new') { startNewGame(); return }
-  const ride = id === 'ride' ? titleRideNow() : undefined
+  const ride = id === 'ride' ? titleRideNow() : undefined, at = id === 'resume' ? titleResumeNow().vi : undefined
   leaveTitle()
+  resumeChoice = undefined
   if (ride && !rideTrainFromTitle(ride.train)) notify(TITLE_TEXT.rideFailed, 3)
+  if (at !== undefined) resumeAtVillage(at) // (Q651; a village that cannot be docked at now: the run goes on where it was)
 }
 /** One tick of the main menu (Q591 slice 7: on the shared core, `titleSpec`): D-pad / left stick / arrows / the wheel move, Cross / Enter / Space / a click / a finger down choose (New game for a returning player: twice), Circle / Esc / Backspace take a pending New game back. The camera circles the ship slowly. */
 function stepTitleMenu(act: Actions): void {
-  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), spec = titleSpec(rows, returningPlayer || STORY_DONE, titleRideNow())
+  const rows = titleRowsNow(), tl = titleLayoutNow(rows.length), spec = titleSpec(rows, returningPlayer || STORY_DONE, titleRideNow(), titleResumeNow())
   if (cam) { // a high, wide orbit (over the home village's walls, which hid the ship from the play camera), put back on leaving
     if (titleYaw === undefined) { titleYaw = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }; cam.pitch = TITLE_CAM.pitch; cam.distance = TITLE_CAM.distance; cam.snap() }
     cam.autoSwing = false; cam.yaw += TITLE_ORBIT / 60
@@ -2779,6 +2804,7 @@ function stepTitleMenu(act: Actions): void {
   const r = runMenu(title, spec, { rows: menuRowRects(tl.lay, rows.length) }, { move: act.title.move, hold: !!act.title.hold || act.title.select, adjust: act.title.adjust, back: act.title.back }, { at: (x, y) => villageMenuPick(tl.lay, x, y, rows.length), pointer: titlePointer })
   if (r.kind === 'armed') uiPlay('select')
   if (r.kind === 'adjust' && r.row.id === 'ride') { rideChoice = stepRideChoice(titleTrainsNow(), titleRideNow()?.train, r.dir); uiPlay('move'); return } // (Q640: Left / Right or a tap on an arrow: the next train seen)
+  if (r.kind === 'adjust' && r.row.id === 'resume') { resumeChoice = stepResumeChoice(titleResumePlaces(), titleResumeNow().vi, r.dir); uiPlay('move'); return } // (Q651: the last location, then each village with a dock the player has been to)
   if (r.kind !== 'picked') return
   if (touchWidgets()) spendMenuFingers(touch) // (the finger that chose: its lift taps nothing)
   chooseTitleRow(r.row.id as TitleRowId)
@@ -3686,7 +3712,10 @@ async function gameInit(): Promise<void> {
     story: () => ({ ...storyFlags, want: sightWant }),
     /** Q640, for tests and screenshots: marks trains as seen (their ids; [] clears the record) so the main menu offers Ride a train, and the main menu's row chosen as a Cross press would (the Ride row rides the train its arrows show; `train` first sets that choice). */
     markTrainsSeen: (ids: number[]) => { storyFlags = { ...storyFlags, trains: ids.length ? ids : undefined }; if (!ids.length) delete storyFlags.trains },
-    titleChoose: (id: TitleRowId, train?: number) => { if (!titleUp) return false; if (train !== undefined) rideChoice = train; chooseTitleRow(id); return true },
+    titleChoose: (id: TitleRowId, train?: number, place?: number) => { if (!titleUp) return false; if (train !== undefined) rideChoice = train; if (place !== undefined) resumeChoice = place; chooseTitleRow(id); return true },
+    /** Q651, for screenshots and checks: the Resume row's place now and the villages it offers. */
+    titleResume: () => ({ ...titleResumeNow(), places: titleResumePlaces() }),
+    setResumeChoice: (vi?: number) => { resumeChoice = vi },
     tour: () => (tour ? { vi: tour.vi, name: tour.name, t: tour.show.t, length: tour.show.length, phase: introPhase(tour.show) } : undefined),
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
@@ -4468,7 +4497,7 @@ function gameUpdateBody(): void {
     const trainOn = trainKinematic(trainDock) // (a train lock has the ship: the village dock flow stays idle)
     if (world && dockOfferNow) { const sp = speakerOf(world.seed, dockOfferNow.vi, agentPeople[dockOfferNow.vi] ?? NO_PEOPLE, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
     const fighting = !!fight || !!blackout || !!outScene // (Q376 / Q497: no dock, shout, train or traveller offer during a fight)
-    if (undockLock >= 0 && (!world?.villages[undockLock] || !nearVillage(world.villages[undockLock]!.village, sim.x, sim.z, TUNING.dock.rearmRange))) undockLock = -1 // out of the village's bounds: it may be docked at again on the way back
+    if (undockLock >= 0 && (!world?.villages[undockLock] || !nearVillage(world.villages[undockLock]!.village, sim.x, sim.z, TUNING.dock.offerRange + TUNING.dock.rearmMargin, SHOUT_RANGE + TUNING.dock.rearmMargin))) undockLock = -1 // out of reach of the village's offers: it may be docked at again on the way back (2026-11-23: just past the offer ranges)
     dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting ? offerDock(foundVillages().filter((e) => e.vi !== undockLock), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined
     if (dock.phase !== 'holding') dockOfferNow = applyAvailability(dockOfferNow, !!boarding || !!landing, dockFeasible) // busy / no way from here: said instead of 'hold to dock' (a running hold keeps its offer)
     shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting ? shoutOffer(foundVillages().filter((e) => e.vi !== undockLock), sim) : undefined // (the village just left is skipped, so a neighbour in reach is still offered; Q343: free sailing only; test scenes are the perfect world)
@@ -5019,7 +5048,7 @@ function gameRenderPostBody(): void {
   if ((pause.paused || pause.map || questsOpen) && !titleUp && (catchBlack > 0.002 || trainLapsing(trainDock))) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, trainLapsing(trainDock) ? 1 : catchBlack), 0, false, true) // Q639: a pause (the menu, the map, the Logbook) in the middle of the hidden lapse: the world behind it stays hidden, the black is drawn under the menus
   if (titleUp) { // Q373: the main menu: the frozen world behind it, no HUD (minimap, speed, clock, hints, touch widgets)
     const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined
-    drawTitle({ rows: titleRowsNow(), ride: titleRideNow(), state: title, version: `v${__VERSION__}${THIS_CHANNEL === 'stable' ? '' : ` (${CHANNEL_TEXT[THIS_CHANNEL]})`}`, family, w: W, h: H, touch: t, scale: l?.scale ?? Math.max(0.5, Math.min(W / 1280, H / 720)), safe: l ? menuSafe(l) : undefined })
+    drawTitle({ rows: titleRowsNow(), ride: titleRideNow(), resume: titleResumeNow(), state: title, version: `v${__VERSION__}${THIS_CHANNEL === 'stable' ? '' : ` (${CHANNEL_TEXT[THIS_CHANNEL]})`}`, family, w: W, h: H, touch: t, scale: l?.scale ?? Math.max(0.5, Math.min(W / 1280, H / 720)), safe: l ? menuSafe(l) : undefined })
     drawToast(W, H)
     return
   }

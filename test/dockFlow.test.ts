@@ -287,17 +287,21 @@ describe('the docking scene shows at most TUNING.cine.last (Pavel, 2026-11-16: "
 })
 
 describe('leave and come back after undocking (Pavel, 2026-11-18)', () => {
-  it('nearVillage: within rearmRange of any dock or dock site, beyond the dock offer and the shout range', async () => {
+  it('nearVillage (toned down 2026-11-23): a village with docks is near within the dock offer range + rearmMargin of ANY of its docks (its unbuilt sites do not count); one with none within the shout range + margin of any site', async () => {
     const { nearVillage } = await import('../src/sim/dockFlow.ts')
     const { TUNING } = await import('../src/sim/tuning.ts')
-    const v = { docks: [{ x: 0, z: 0 }], sites: [{ quay: { x: 0, z: 0 } }, { quay: { x: 40, z: 0 } }] }
-    const R = TUNING.dock.rearmRange
-    expect(R).toBeGreaterThan(TUNING.dock.offerRange)
-    expect(R).toBeGreaterThan(60) // the shout range (src/sim/shout.ts SHOUT_RANGE)
-    expect(nearVillage(v, 10, 0, R)).toBe(true)
-    expect(nearVillage(v, 40 + R - 1, 0, R)).toBe(true) // (the second site still counts)
-    expect(nearVillage(v, 40 + R + 1, 0, R)).toBe(false)
-    expect(nearVillage({ docks: [], sites: [] }, 0, 0, R)).toBe(false)
+    const { SHOUT_RANGE } = await import('../src/sim/shout.ts')
+    const D = TUNING.dock.offerRange + TUNING.dock.rearmMargin, S = SHOUT_RANGE + TUNING.dock.rearmMargin
+    expect(TUNING.dock.rearmMargin).toBeGreaterThan(0); expect(TUNING.dock.rearmMargin).toBeLessThanOrEqual(10) // (just past the offers: Pavel "I have to drive quite a ways off right now", 90 m from everything was too far)
+    const v = { docks: [{ x: 0, z: 0 }, { x: 50, z: 0 }], sites: [{ quay: { x: 200, z: 0 } }] }
+    expect(nearVillage(v, D - 1, 0, D, S)).toBe(true)
+    expect(nearVillage(v, 50 + D - 1, 0, D, S)).toBe(true) // (the other dock still counts: it would offer at once)
+    expect(nearVillage(v, 50 + D + 1, 0, D, S)).toBe(false)
+    expect(nearVillage(v, 200, 0, D, S)).toBe(false) // (an unbuilt site of a village with docks offers nothing)
+    const sh = { docks: [], sites: [{ quay: { x: 0, z: 0 } }, { quay: { x: 40, z: 0 } }] }
+    expect(nearVillage(sh, 40 + S - 1, 0, D, S)).toBe(true)
+    expect(nearVillage(sh, 40 + S + 1, 0, D, S)).toBe(false)
+    expect(nearVillage({ docks: [], sites: [] }, 0, 0, D, S)).toBe(false)
   })
 
   it('Q443: make-way only while in line: a prompt or idle player is never moved, a waiting one follows the plan at world speed, then stays aside (no second plan)', () => {

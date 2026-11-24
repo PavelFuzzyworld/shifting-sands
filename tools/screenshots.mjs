@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -97,6 +97,32 @@ if (names.includes('title-ride')) { // Q640: the main menu's Ride a train row (a
     await page.waitForTimeout(1500)
     const after = await page.evaluate(() => window.__spike.title())
     console.log('title-ride', label, JSON.stringify({ rowsBefore: none, rows: st.rows, ride: st.ride, chosen: ok, riding: after.riding, up: after.up, arrowTap: tapped }), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+}
+if (names.includes('title-resume')) { // Q651: the main menu's Resume row: a returning player who has found every village: "Resume from last location", then (Right) a village, then choosing it: the boat must start DOCKED there. Desktop and touch (800x330). Writes screenshots/title-resume-<desktop-a|desktop-b|desktop-docked|touch>.png only (not in the default list)
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, hasTouch: label === 'touch' })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?notitle${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForTimeout(1000)
+    await page.evaluate(() => { window.__spike.exploreAll(500); window.dispatchEvent(new Event('pagehide')) })
+    await page.goto(`${base}?title${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForTimeout(2000)
+    const a = await page.evaluate(() => window.__spike.titleResume())
+    await page.screenshot({ path: shotPath(`screenshots/title-resume-${label === 'desktop' ? 'desktop-a' : 'touch'}.png`) })
+    if (label === 'desktop') { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300); await page.screenshot({ path: shotPath('screenshots/title-resume-desktop-b.png') }) }
+    const b = await page.evaluate(() => window.__spike.titleResume())
+    const place = b.vi ?? a.places[0]
+    const ok = await page.evaluate((vi) => window.__spike.titleChoose('resume', undefined, vi), place)
+    await page.waitForTimeout(2000)
+    const d = await page.evaluate(() => ({ dock: window.__spike.dock(), up: window.__spike.title().up }))
+    if (label === 'desktop') await page.screenshot({ path: shotPath('screenshots/title-resume-desktop-docked.png') })
+    console.log('title-resume', label, JSON.stringify({ first: a.name, places: a.places, after: b.name, chosen: ok, place, phase: d.dock.phase, vi: d.dock.vi, up: d.up, docked: d.dock.phase === 'docked' && d.dock.vi === place }), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
     await page.close()
   }
 }

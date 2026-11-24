@@ -264,7 +264,8 @@ export function speedWindow(o: InteractOffer, trainSpeed = TUNING.trains.cruise)
   }
 }
 
-/** Pavel, 2026-11-18 ("once the player undocks from a village, they need to leave its bounds and then come back, before they can interact with the village"): is the ship still within `range` m (TUNING.dock.rearmRange) of any dock or dock site of the village it just left? While it is, that village offers no dock, shout or bring-home; once it is out, the lock is dropped. */
-export function nearVillage(v: { docks: readonly { x: number; z: number }[]; sites: readonly { quay: { x: number; z: number } }[] }, x: number, z: number, range: number): boolean {
-  return v.docks.some((d) => Math.hypot(x - d.x, z - d.z) <= range) || v.sites.some((st) => Math.hypot(x - st.quay.x, z - st.quay.z) <= range)
+/** Pavel, 2026-11-18 ("once the player undocks from a village, they need to leave its bounds and then come back, before they can interact with the village"); toned down 2026-11-23 (Pavel: "can you please remove or tone down the 'must get X meters away from village in order to dock again'? I have to drive quite a ways off right now"):
+ *  is the ship still near enough to the village it just left that the village could OFFER something? A village with built docks: within `dockRange` m (the dock offer's range + TUNING.dock.rearmMargin) of any of them; a village with none: within `siteRange` m (the shout range + the margin) of any dock site. While it is, that village offers no dock, shout or bring-home; once it is out, the lock is dropped, and no offer of that village can show at once. (Before: more than 90 m from EVERY dock AND dock site.) */
+export function nearVillage(v: { docks: readonly { x: number; z: number }[]; sites: readonly { quay: { x: number; z: number } }[] }, x: number, z: number, dockRange: number, siteRange: number): boolean {
+  return v.docks.length ? v.docks.some((d) => Math.hypot(x - d.x, z - d.z) <= dockRange) : v.sites.some((st) => Math.hypot(x - st.quay.x, z - st.quay.z) <= siteRange)
 }

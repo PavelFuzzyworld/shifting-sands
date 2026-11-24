@@ -22,13 +22,16 @@ export const LOADING_TEXT = {
 /** Q373: the main menu (title screen; src/sim/titleMenu.ts rows, src/ui/title.ts drawing). Placeholders until Pavel rewrites them (Q304). */
 export const TITLE_TEXT = {
   title: 'Shifting Sands',
-  rows: { resume: 'Resume', ride: 'Ride a train', new: 'New game', freeRoam: 'Free roam', race: 'Race', utopia: 'Free sail - Utopia' },
+  rows: { resume: 'Resume from', ride: 'Ride a train', new: 'New game', freeRoam: 'Free roam', race: 'Race', utopia: 'Free sail - Utopia' },
   /** The New game row while its confirm is pending (a returning player's saved world is erased). */
   confirmNew: 'Press again: start over (your saved world is erased)',
   /** Shown as a toast by the modes that are not built yet (story finished: Free roam, Race). */
   comingSoon: 'Coming soon',
   /** Q640 (Pavel 2026-11-23): the Ride a train row once a train was seen: the label, a colon, the chosen train's name (src/content/trains.ts trainName; Left / Right choose among the trains seen). */
   rideRow: '{label}: {name}',
+  /** Q651 (Pavel 2026-11-23): the Resume row: the label, a space, the place (`lastLocation`, or a village's name: Left / Right choose among the villages the player has been to that have a dock; resuming there starts docked). */
+  resumeRow: '{label} {name}',
+  lastLocation: 'last location',
   /** Shown as a toast when the chosen train cannot take the boat (it is sinking): the run carries on where it was. */
   rideFailed: 'The train cannot take you aboard now',
 } as const

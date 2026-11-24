@@ -121,11 +121,11 @@ export const battleListFooter = (): string => KEY_BATTLE_LIST_CONTROLS.map((c) =
 /** The main menu's footer on the keyboard (Q373); the pad's glyph footer is in src/ui/title.ts. */
 export const KEY_TITLE_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
-  { keys: 'Left / Right', label: 'train' },
+  { keys: 'Left / Right', label: 'change' }, // (Q640 the train to ride, Q651 the place to resume from)
   { keys: 'Enter', label: 'choose' },
   { keys: 'Esc', label: 'cancel' },
 ]
-export const titleFooter = (train = true): string => KEY_TITLE_CONTROLS.filter((c) => train || c.label !== 'train').map((c) => `${c.keys}: ${c.label}`).join('   ')
+export const titleFooter = (change = true): string => KEY_TITLE_CONTROLS.filter((c) => change || c.label !== 'change').map((c) => `${c.keys}: ${c.label}`).join('   ')
 
 /** While the ship docks or leaves (Q302; the panel itself is hidden then, this list is for the README and tests): the controls are off, only Skip and Pause work. */
 const CINEMATIC_ROWS: Partial<Record<PadSlot, PadControl>> = {

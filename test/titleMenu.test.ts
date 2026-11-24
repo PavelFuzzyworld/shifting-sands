@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { decide, type Ctl, type Frame } from '../src/input/controlMode.ts'
 import { TOUCH_CONTROLS } from '../src/input/bindings.ts'
 import { TITLE_TEXT } from '../src/content/menu.ts'
-import { newTitle, seenTrains, showTitle, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, type TitleGate } from '../src/sim/titleMenu.ts'
+import { newTitle, resumeVillages, seenTrains, showTitle, stepResumeChoice, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, type TitleGate } from '../src/sim/titleMenu.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { newTrains } from '../src/sim/trains.ts'
 import { makeTrainCtx } from '../src/sim/trainWorld.ts'
@@ -242,3 +242,29 @@ describe('Q640: Ride a train (Pavel 2026-11-23: "after discovering either train,
     expect(src).toMatch(/r\.kind === 'adjust' && r\.row\.id === 'ride'/)
   })
 })
+
+describe('Q651: Resume from the last location or a village', () => {
+  it('the villages offered are the found ones with a built dock, in the order found, each once', () => {
+    const docks = (vi: number): number => (vi === 2 ? 0 : 1)
+    expect(resumeVillages([3, 0, 2, 3, 5], docks)).toEqual([3, 0, 5])
+    expect(resumeVillages([], docks)).toEqual([])
+  })
+  it('Left / Right step from the last location (undefined) through the villages and wrap; a place no longer offered falls back to the last location', () => {
+    expect(stepResumeChoice([4, 1], undefined, 0)).toBeUndefined()
+    expect(stepResumeChoice([4, 1], undefined, 1)).toBe(4)
+    expect(stepResumeChoice([4, 1], 4, 1)).toBe(1)
+    expect(stepResumeChoice([4, 1], 1, 1)).toBeUndefined() // (wraps to the last location)
+    expect(stepResumeChoice([4, 1], undefined, -1)).toBe(1)
+    expect(stepResumeChoice([4, 1], 7, 0)).toBeUndefined()
+    expect(stepResumeChoice([], undefined, 1)).toBeUndefined()
+  })
+  it('the Resume row is a value row that still chooses (pick) only when there is a village to offer; its words read "Resume from last location"', () => {
+    const rows = titleRows({ returning: true, storyDone: false })
+    const plain = titleSpec(rows, true, undefined, { name: TITLE_TEXT.lastLocation, several: false }).rows.find((r) => r.id === 'resume')!
+    expect(plain.value).toBeUndefined()
+    const choice = titleSpec(rows, true, undefined, { name: 'Saltwick', several: true }).rows.find((r) => r.id === 'resume')!
+    expect(choice.value?.text).toBe('Saltwick'); expect(choice.pick).toBe(true)
+    expect(TITLE_TEXT.resumeRow.replace('{label}', TITLE_TEXT.rows.resume).replace('{name}', TITLE_TEXT.lastLocation)).toBe('Resume from last location')
+  })
+})
+

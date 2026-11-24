@@ -45,6 +45,20 @@ export function stepRideChoice(seen: readonly number[], cur: number | undefined,
 }
 
 /**
+ * Q651 (Pavel 2026-11-23: "from the main menu, change the 'resume' option to say 'resume from last location', and allow the last part to change, by listing all the known villages. so from the main menu, the player can choose to respawn where they last were, or in dock at any village that they've been to"):
+ * the villages Resume can start docked at: the FOUND villages (`found`, in the order they were found) that have a built dock (`docks(vi)` > 0; one with no dock yet cannot be docked at). Pure.
+ */
+export function resumeVillages(found: readonly number[], docks: (vi: number) => number): number[] {
+  return [...new Set(found)].filter((vi) => Number.isInteger(vi) && vi >= 0 && docks(vi) > 0)
+}
+/** Q651: the place the Resume row shows after Left / Right (`dir`) from `cur` (undefined = the last location, first in the list) among the last location and the villages `places` (wrapping); a `cur` no longer offered: the last location. */
+export function stepResumeChoice(places: readonly number[], cur: number | undefined, dir: -1 | 0 | 1): number | undefined {
+  const all: (number | undefined)[] = [undefined, ...places], i = cur === undefined ? 0 : all.indexOf(cur)
+  if (i < 0) return undefined
+  return all[(((i + dir) % all.length) + all.length) % all.length]
+}
+
+/**
  * Whether the story is finished. False for now (the story, Q340, is not built); `?story=done` pretends it is, to preview the extra rows. Later this reads the saved story progress.
  * `override` = the URL's `story` value (null when absent).
  */
@@ -53,8 +67,8 @@ export const storyFinished = (override: string | null): boolean => override === 
 /** Q591 slice 7: the main menu as a menu on the shared core (src/sim/menuList.ts): PRESS rows (an out-of-game menu: chosen as Cross goes down, a click, a finger down), New game a PRESS-TWICE row for a
  *  returning player (`returning`: their saved world would be erased; the shared `pressConfirm`). Circle does not leave the menu (it cannot be left); with New game armed it takes the arming back.
  *  Rows are their ids (the words are src/content/menu.ts TITLE_TEXT, drawn by src/ui/title.ts). What a pick means: `resume` = play as it was, `new` = a new game, `freeRoam` / `race` = not built yet, `utopia` = the dev world, `ride` = Q640's Ride a train (the chosen train; Left / Right step which one when several were seen, Cross / a click chooses it, the press rule like the others). */
-export function titleSpec(rows: readonly TitleRowId[], returning: boolean, /** Q640: the Ride row's chosen train's name, and whether more than one train was seen (then Left / Right step it: a value row whose Cross still CHOOSES, `pick`). */ ride?: { name: string; several: boolean }): MenuSpec {
-  return { id: 'title', rows: rows.map((id) => ({ id, label: id, enabled: true, ...(id === 'new' && returning ? { confirm: true } : {}), ...(id === 'ride' && ride?.several ? { value: { text: ride.name }, pick: true } : {}) })), choose: 'press', circle: 'none', limit: Math.max(1, rows.length) }
+export function titleSpec(rows: readonly TitleRowId[], returning: boolean, /** Q640: the Ride row's chosen train's name, and whether more than one train was seen (then Left / Right step it: a value row whose Cross still CHOOSES, `pick`). */ ride?: { name: string; several: boolean }, /** Q651: the Resume row's place (the last location or a village), and whether there is a choice (a village to start docked at: then Left / Right step it, the same kind of row). */ resume?: { name: string; several: boolean }): MenuSpec {
+  return { id: 'title', rows: rows.map((id) => ({ id, label: id, enabled: true, ...(id === 'new' && returning ? { confirm: true } : {}), ...(id === 'ride' && ride?.several ? { value: { text: ride.name }, pick: true } : {}), ...(id === 'resume' && resume?.several ? { value: { text: resume.name }, pick: true } : {}) })), choose: 'press', circle: 'none', limit: Math.max(1, rows.length) }
 }
 /** The menu's state (the shared core's): focused on the first row (Resume for a returning player), latched (a Cross still held, e.g. from the pause menu's Exit to main menu, does nothing until released). */
 export const newTitle = (): MenuState => newMenu()
