@@ -92,7 +92,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'scene': return scene === undefined ? (compact ? 'free' : 'free sailing') : compact ? shortName(scene) : scene
     case 'channel': return confirming ? (compact ? CHANNEL_TEXT.confirmCompact : CHANNEL_TEXT.confirm).replace('{other}', CHANNEL_TEXT[otherChannel(channel)]) : CHANNEL_TEXT[channel]
     case 'reset': return confirming ? 'Press again' : ''
-    case 'reload': return updateReady() ? updateSummary(true) : '' // Q495: the banner's information (files changed, time since the page loaded)
+    case 'reload': return updateReady() ? updateSummary(true) : '' // Q495: the banner's information (how recent the newest change is, how old the build; no file count, Pavel 2026-11-23)
     default: return '' // a piece's check box
   }
 }

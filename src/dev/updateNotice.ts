@@ -20,13 +20,13 @@ export function loadedAgo(ms: number): string {
   if (m < 60) return `${m} min`
   return `${Math.floor(m / 60)} h ${m % 60} min`
 }
-/** What the banner and the pause menu's Reload row say (Q495; Q543, Pavel 2026-11-21: "say how recently a change was made, and how old the current build is"): "3 files changed, the last 40 s ago; this build is 12 min old"; `compact`: "3 files, last 40 s ago; build 12 min old". `last` = performance.now() of the newest change (undefined: no change yet). */
+/** What the banner and the pause menu's Reload row say (Q495; Q543, Pavel 2026-11-21: "say how recently a change was made, and how old the current build is"): "changed 40 s ago; this build is 12 min old"; `compact`: "changed 40 s ago; build 12 min old" (Pavel 2026-11-23: no file count, "the new version banner actually shouldn't say files at all, just that there were changes"). `last` = performance.now() of the newest change (undefined: no change yet). */
 export function updateSummary(compact = false, ms = performance.now(), last = lastChange): string {
-  const n = changed.size, files = `${n} file${n === 1 ? '' : 's'}`, ago = last === undefined ? undefined : loadedAgo(Math.max(0, ms - last))
-  return compact ? `${files}${ago ? `, last ${ago} ago` : ''}; build ${loadedAgo(ms)} old` : `${files} changed${ago ? `, the last ${ago} ago` : ''}; this build is ${loadedAgo(ms)} old`
+  const ago = last === undefined ? '' : `changed ${loadedAgo(Math.max(0, ms - last))} ago; `
+  return compact ? `${ago}build ${loadedAgo(ms)} old` : `${ago}this build is ${loadedAgo(ms)} old`
 }
 
-function showBanner(files: string[]): void {
+function showBanner(): void {
   let el = document.getElementById('shift-update-ready')
   if (!el) {
     el = document.createElement('button')
@@ -35,12 +35,11 @@ function showBanner(files: string[]): void {
     el.addEventListener('click', () => location.reload())
     el.addEventListener('pointerdown', (e) => e.stopPropagation()) // (the game must not read the tap as a steering touch)
     document.body.appendChild(el)
-    setInterval(() => showBanner([...changed]), 5000) // (the times keep up)
+    setInterval(() => showBanner(), 5000) // (the times keep up)
   }
   el.textContent = `New version ready (${updateSummary()}): click here, or Pause menu > Reload page`
-  el.title = files.join('\n')
 }
 
 if (import.meta.hot) {
-  import.meta.hot.on('shift:update-ready', (data: { file: string }) => { changed.add(data.file); lastChange = performance.now(); showBanner([...changed]) })
+  import.meta.hot.on('shift:update-ready', (data: { file: string }) => { changed.add(data.file); lastChange = performance.now(); showBanner() })
 }
