@@ -62,6 +62,8 @@ export interface CursorReadout {
   village: string
   /** `waypoint 90 m SW of the cursor` (when one is set), else ''. */
   waypoint: string
+  /** Q655: fast travel: 'Hold: travel to <village>' while the cursor (or a hold) is on a village with a dock, and how far the hold has got (0..1: the ring at the cursor). */
+  travel?: { text: string; share: number }
 }
 export function cursorReadout(c: MapCursor, ship: { x: number; z: number }, villages: readonly { name: string; cx: number; cz: number; known: boolean }[], wp: Waypoint | null): CursorReadout {
   const d = Math.hypot(c.x - ship.x, c.z - ship.z)

@@ -11,9 +11,11 @@ import { battleText } from '../content/battle.ts'
 import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
 import { holdSize, holdUsed, seatsOf } from './hold.ts'
 import { stepTab } from './menuList.ts'
+import { TRAVEL_TEXT } from '../content/menu.ts'
+import type { TravelRow } from './fastTravel.ts'
 
 export type { BookTab }
-export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship']
+export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship', 'villages'] // (Q655: Villages = fast travel, last so the other tabs keep their places)
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
 export const stepBookTab = (i: number, dir: number): number => stepTab(i, dir, BOOK_TABS.length) // (Q591 slice 7: the shared tab step)
@@ -143,3 +145,10 @@ export function bookTabAt(strip: Rect | undefined, x: number, y: number, n = BOO
 export const firstRowOf = (rows: readonly MenuRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))
 /** Q591 slice 7 (Pavel's answer 2: tossing lumber is a costly in-world choice, so it is HELD): the book's rows chosen by holding Cross (the ring fills); every other row is chosen as Cross goes down. */
 export const BOOK_HOLD_ROWS: ReadonlySet<string> = new Set(['timber'])
+
+/** The Villages tab's rows (Q655, Pavel 2026-11-23: fast travel "from the logbook"): every found village in the order found (`travelRows`, src/sim/fastTravel.ts), then Close. A village you can travel to is a HOLD row (BOOK_TRAVEL_ROW; the note says so); a greyed one says why (you are here, no dock yet, a fight, a scene). */
+export const BOOK_TRAVEL_ROW = /^village:\d+$/
+export function villagesRows(rows: readonly TravelRow[], name: (vi: number) => string): MenuRow[] {
+  const list = rows.map((r) => info(`village:${r.vi}`, name(r.vi), r.why ? TRAVEL_TEXT[r.why] : TRAVEL_TEXT.hold, !r.why))
+  return [...(list.length ? list : [info('empty', TRAVEL_TEXT.empty)]), closeRow()]
+}

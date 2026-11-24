@@ -25,7 +25,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'minimap' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -123,6 +123,67 @@ if (names.includes('title-resume')) { // Q651: the main menu's Resume row: a ret
     const d = await page.evaluate(() => ({ dock: window.__spike.dock(), up: window.__spike.title().up }))
     if (label === 'desktop') await page.screenshot({ path: shotPath('screenshots/title-resume-desktop-docked.png') })
     console.log('title-resume', label, JSON.stringify({ first: a.name, places: a.places, after: b.name, chosen: ok, place, phase: d.dock.phase, vi: d.dock.vi, up: d.up, docked: d.dock.phase === 'docked' && d.dock.vi === place }), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+    await page.close()
+  }
+}
+if (names.includes('fast-travel')) { // Q655: fast travel to villages with docks, from the pause menu's Travel row, the Logbook's Villages tab and the world map's hold; desktop (keys) and touch (800x330, the mouse is the finger). Writes screenshots/fast-travel-<desktop|touch>-<pause|pause-b|book|map|arrived|book-here>.png only (not in the default list)
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, hasTouch: label === 'touch' })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}?notitle${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.waitForTimeout(1500)
+    await page.evaluate(() => { window.__spike.exploreAll(500); window.__spike.perfectDocks() }) // (every village found, every dock built)
+    await page.waitForTimeout(2500)
+    const info = await page.evaluate(() => window.__spike.travel())
+    const out = { places: info.places, here: info.here }
+    const shot = (n) => page.screenshot({ path: shotPath(`screenshots/fast-travel-${label}-${n}.png`) })
+    // 1. the pause menu's Travel row
+    await page.evaluate(() => window.__spike.setPaused(true))
+    await page.waitForTimeout(400)
+    const ms = await page.evaluate(() => { const m = window.__spike.menuState(); window.__spike.setMenu(m.rows.indexOf('travel')); return window.__spike.menuState() })
+    await page.waitForTimeout(400)
+    await shot('pause')
+    if (label === 'desktop') { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(400); await shot('pause-b') }
+    out.pauseRows = ms.rows
+    out.choice = (await page.evaluate(() => window.__spike.travel())).choice
+    await page.evaluate(() => window.__spike.setPaused(false))
+    // 2. the Logbook's Villages tab, a hold half done
+    await page.waitForTimeout(300)
+    await page.evaluate(() => window.__spike.openBookTab(7))
+    await page.waitForTimeout(500)
+    const first = info.places[0]
+    if (label === 'desktop') { await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp') } // (focus a village row)
+    await page.waitForTimeout(300)
+    if (label === 'desktop') { await page.keyboard.down('Enter'); await page.waitForFunction(() => window.__spike.bookHold() > 0.4, null, { timeout: 20000 }).catch(() => {}); await shot('book'); await page.keyboard.up('Enter') }
+    else await shot('book')
+    await page.evaluate(() => window.__spike.closeBook())
+    // 3. the map: the cursor on a village, the hold part done, then travel
+    const target = info.places[info.places.length - 1]
+    await page.evaluate(() => window.__spike.setPaused(false))
+    await page.evaluate(() => window.__spike.showMap())
+    await page.waitForTimeout(600)
+    const sp = await page.evaluate((v) => window.__spike.mapScreen(v), target)
+    await page.evaluate((p) => window.__spike.setCursor(p.wx, p.wz), sp)
+    await page.waitForTimeout(500)
+    if (label === 'desktop') await page.keyboard.down('Enter')
+    else { const sp2 = await page.evaluate((v) => window.__spike.mapScreen(v), target); await page.mouse.move(sp2.x, sp2.y); await page.mouse.down() }
+    await page.waitForFunction(() => (window.__spike.travel().hold?.share ?? 0) > 0.4, null, { timeout: 20000 }).catch(() => {})
+    out.hold = (await page.evaluate(() => window.__spike.travel())).hold
+    await shot('map')
+    await page.waitForFunction(() => !window.__spike.travel().ui.map, null, { timeout: 20000 }).catch(() => {})
+    if (label === 'desktop') await page.keyboard.up('Enter'); else await page.mouse.up()
+    await page.waitForTimeout(2500)
+    const after = await page.evaluate(() => ({ t: window.__spike.travel(), d: window.__spike.dock() }))
+    await shot('arrived')
+    await page.evaluate(() => window.__spike.openBookTab(7)) // (docked there: its row is greyed, 'you are here')
+    await page.waitForTimeout(600)
+    await shot('book-here')
+    await page.evaluate(() => window.__spike.closeBook())
+    out.after = { ui: after.t.ui, here: after.t.here, target, phase: after.d.phase, vi: after.d.vi, docked: after.d.phase === 'docked' && after.d.vi === target }
+    console.log('fast-travel', label, JSON.stringify(out), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
     await page.close()
   }
 }

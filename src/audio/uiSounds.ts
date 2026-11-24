@@ -48,7 +48,8 @@ export function menuSound(
   if ((after.panel ?? 'auto') !== (before.panel ?? 'auto')) return 'move' // the Controls shown row
   if ((after.device ?? 'connected') !== (before.device ?? 'connected')) return 'move' // the Controller shown row
   if ((after.aboutTop ?? 0) !== (before.aboutTop ?? 0)) return 'move' // the About text scrolled (Q646)
-  if (r.scene !== 0) return 'move'
+  if (r.scene !== 0 || r.travelStep) return 'move' // (Q655: the Travel row's place stepped)
+  if (r.travel) return null // (Q655: travelling from the pause menu: main.ts plays 'select' once it worked, 'back' when no berth was free)
   if (r.resetMap || r.report || r.source || r.channel || (after.armed !== undefined && after.armed !== before.armed)) return 'select'
   if (ticked || after.sel !== before.sel) return 'move'
   return null

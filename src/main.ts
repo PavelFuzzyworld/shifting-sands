@@ -33,7 +33,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_HOLD_ROWS, BOOK_TABS, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { BOOK_HOLD_ROWS, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -75,7 +75,7 @@ import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './ren
 import { drawHighlights, updateHighlights } from './render/highlights.ts'
 import { buildHighlights, type Highlight } from './sim/highlights.ts'
 import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Waypoint } from './sim/waypoint.ts'
-import { clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
+import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
 import { beamAngle, exploredLighthouses, getLighthouses, lampPos, type Lighthouse } from './sim/lighthouses.ts'
 import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
@@ -128,7 +128,8 @@ import { THIS_CHANNEL, aboutTextMetrics, drawPauseMenu, menuArrowAt, menuSliderA
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, resumeVillages, seenTrains, showTitle, stepResumeChoice, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
-import { CHANNEL_TEXT, TITLE_TEXT } from './content/menu.ts'
+import { CHANNEL_TEXT, TITLE_TEXT, TRAVEL_TEXT } from './content/menu.ts'
+import { stepMapHold, stepTravelChoice, travelPlaces, travelRows, type MapHold, type TravelWorld } from './sim/fastTravel.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
 import { channelUrl, otherChannel } from './sim/channel.ts'
@@ -2500,8 +2501,8 @@ let crewPick: number | undefined
 /** Q591 slice 7: the open tab as a menu (src/sim/menuList.ts): rows chosen as Cross goes down (a click, a finger down), the Inventory's lumber row HELD (Pavel's answer 2: tossing is a costly in-world choice; `BOOK_HOLD_ROWS`). Circle closes the book (an open Almanac entry: back to the list).
  *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen with Close pinned in the last slot (Q627). */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
-  const rows = q ? questMenuRows(q) : [], tab = BOOK_TABS[bookTab], inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || (tab === 'almanac' && !almanacView) // (Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
-  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}`, rows: rows.map((r) => (inv && BOOK_HOLD_ROWS.has(r.id) ? { ...r, choose: 'hold' as const } : r)), choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
+  const rows = q ? questMenuRows(q) : [], tab = BOOK_TABS[bookTab], inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || (tab === 'almanac' && !almanacView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
+  return { id: `book:${tab}${almanacView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}`, rows: rows.map((r) => ((inv && BOOK_HOLD_ROWS.has(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
 }
 /** Focuses row `i` of the open tab (its rows as they are now): the hold restarts; the window moves only as far as needed to keep it on screen (Q627). */
 function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
@@ -2531,7 +2532,7 @@ function almanacViewRows(v: { id: AlmanacId; page: number }): { id: string; labe
   return [...(pg.pages.length > 1 ? [{ id: 'more', label: almanacText('more', { n: pg.page + 1, of: pg.pages.length }), enabled: true }] : []), { id: 'back', label: almanacText('back'), enabled: true }]
 }
 /** The row slots the open tab's panel is laid out in (the Almanac keeps one size for its list and its entries). */
-const bookSlots = (rows: number): number => (BOOK_TABS[bookTab] === 'almanac' ? bookListSlots() : BOOK_TABS[bookTab] === 'news' || BOOK_TABS[bookTab] === 'personnel' ? Math.min(rows, bookListSlots()) : rows)
+const bookSlots = (rows: number): number => (BOOK_TABS[bookTab] === 'almanac' ? bookListSlots() : BOOK_TABS[bookTab] === 'news' || BOOK_TABS[bookTab] === 'personnel' || BOOK_TABS[bookTab] === 'villages' ? Math.min(rows, bookListSlots()) : rows)
 /** An Almanac entry opened: no longer new; the first button is selected. */
 function openAlmanacEntry(id: AlmanacId): void {
   almanacView = { id, page: 0 }
@@ -2557,6 +2558,7 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
   if (tab === 'quests') return questRowsNow(q).rows
   if (tab === 'news') return logRowsNow().rows
   if (tab === 'almanac') return almanacView ? almanacViewRows(almanacView) : almanacRowsNow().rows
+  if (tab === 'villages') return villagesRows(travelRows(travelWorldNow()), (vi) => world?.villages[vi]?.name ?? '') // (Q655)
   const { t, l } = bookScreen()
   return bookInfoRows(tab, bookInfoNow(), questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 1))
 }
@@ -2611,6 +2613,7 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else if (tab === 'almanac') chooseAlmanac(rows[i]!)
   else if (tab === 'inventory' && rows[i]!.id === 'timber') tossTimber() // Q474 / Q591 slice 7: held to the end, one load goes (the row greys out when that was the last load: the menu core moves the focus on)
   else if (tab === 'personnel' && rows[i]!.id !== 'close') chooseCrew(rows[i]!.id)
+  else if (tab === 'villages' && BOOK_TRAVEL_ROW.test(rows[i]!.id)) uiPlay(fastTravel(Number(rows[i]!.id.slice(8))) ? 'select' : 'back') // Q655: held to the end, the boat is docked at that village (the book closes)
   else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
 }
 /** Q636 (Pavel 2026-11-23: choosing an empty spot = pick a traveller aboard, a filled one = free it; instant, like the sail logo: cheap and undone the same way): a Crew row chosen. A Mate's spot: filled = freed (they go back to the travellers' list), empty = the picker (the travellers aboard not working, and Back);
@@ -2682,13 +2685,18 @@ function chooseLog(r: ReturnType<typeof eventRows>['rows'][number]): void {
   }
   uiPlay('select')
 }
+/** Q655: the Villages tab's status line: how to travel while there is a place to go, else where the ship is docked now, else why not (a fight, a scene) or that nothing is found yet. */
+function villagesStatus(): string {
+  const w = travelWorldNow(), at = w.here !== undefined ? world?.villages[w.here]?.name : undefined, n = travelPlacesNow().length
+  return n ? TRAVEL_TEXT.status : at ? `${TRAVEL_TEXT.here}: ${at}` : w.blocked === 'fight' ? TRAVEL_TEXT.fight : w.blocked === 'scene' ? TRAVEL_TEXT.scene : TRAVEL_TEXT.empty
+}
 /** Draws the open book (the village menu's panel with the tab strip, src/ui/villageMenu.ts drawHubMenu). */
 function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   const q = questWorldNow()
   if (!q) return
   const { t, l } = bookScreen(), tab = BOOK_TABS[bookTab]!
   const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: BOOK_TABS.map(bookTabName), sel: bookTab },
-    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', 'choose'], ['east', (BOOK_TABS[bookTab] === 'almanac' && almanacView) || (BOOK_TABS[bookTab] === 'personnel' && crewPick !== undefined) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter() } }
+    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', BOOK_TABS[bookTab] === 'villages' ? TRAVEL_TEXT.hold : 'choose'], ['east', (BOOK_TABS[bookTab] === 'almanac' && almanacView) || (BOOK_TABS[bookTab] === 'personnel' && crewPick !== undefined) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(BOOK_TABS[bookTab] === 'villages') } }
   if (tab === 'news') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: eventPageText('title'), lines: eventStatus(eventLog), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return }
   if (tab === 'almanac') {
     const slots = bookListSlots()
@@ -2700,6 +2708,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
   if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q636: a scrolled list like the Log)
+  if (tab === 'villages') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && BOOK_TRAVEL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [villagesStatus()], slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q655: a scrolled list like the Crew tab; the village row being held shows its ring)
   const b = bookInfoNow(), hid = questMenuRows(q).find((r) => BOOK_HOLD_ROWS.has(r.id))?.id, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
 }
@@ -2726,16 +2735,42 @@ const titleResumeNow = (): { vi: number | undefined; name: string; several: bool
   return name === undefined ? { vi: undefined, name: TITLE_TEXT.lastLocation, several: places.length > 0 } : { vi, name, several: true }
 }
 /** Q651: Resume from a village: the saved run goes on, but the boat starts DOCKED at village `vi` (a built dock no trade ship holds, as the wake after a lost fight; a declared jump of the jump watch); a ride or a lock-on of the save ends. Then the arrival of any docking (the 'docked' event: openVisit, so travellers bound here step off, a first visit is welcomed and marked, a timber reward is paid). */
-function resumeAtVillage(vi: number): boolean {
+const arrivalFrame = (vi: number): ReturnType<typeof dockFrame> | undefined => {
   const w = world?.villages[vi]
-  if (!w || !w.village.docks.length || !world) return false
-  const f = dockFrame(w.village, vi, wakeSlot(w.village.docks.map((d) => d.slot), berthClaims(traffic, world.routes, vi)))
+  if (!w || !w.village.docks.length || !world) return undefined
+  return dockFrame(w.village, vi, wakeSlot(w.village.docks.map((d) => d.slot), berthClaims(traffic, world.routes, vi)))
+}
+function resumeAtVillage(vi: number): boolean {
+  const f = arrivalFrame(vi)
   if (!f) return false
   endLook(); resetDock(); trainPilot = undefined; releaseAll(touch) // (review: a touch lever left held before Exit to main menu)
   jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap()
   onDockEvent({ type: 'docked', vi, slot: f.slot }) // (review: the arrival of a real docking)
   saveRunNow() // (a quick reload starts there too)
   return true
+}
+/** Q655 (Pavel 2026-11-23: "please add fast travel to villages with docks from within the map, from the pause screen, and from the logbook"): why fast travel is off as a whole, or undefined. Blocked exactly like Q651's main-menu village choice (`titleHeld`: a fight on, saved or just lost, or a scene running; also a test scene, Utopia, the intro still to play). A fight (or its outcome) says 'fight', the rest 'scene'. */
+const travelBlocked = (): 'fight' | 'scene' | undefined => (pendingFight || pendingLoss || fight || outScene ? 'fight' : SCENE || UTOPIA || introPending || !world || titleHeld() ? 'scene' : undefined)
+/** Q655: the world as fast travel sees it (src/sim/fastTravel.ts): the villages found, the docks built, the village the ship is docked at at a berth, and why it is off. */
+const travelWorldNow = (): TravelWorld => ({ found: discovery.found, docks: (vi) => world?.villages[vi]?.village.docks.length ?? 0, here: dock.phase === 'docked' && dock.slot >= 0 ? dock.vi : undefined, blocked: travelBlocked() })
+/** Q655: where the player can travel now (found, a built dock, not the one docked at; none while blocked): the pause menu's row, the map's hold and the Logbook's Villages tab all use this one list. */
+const travelPlacesNow = (): number[] => travelPlaces(travelWorldNow())
+/** Q655: the pause menu's Travel row: the place it shows (Left / Right step it among `travelPlacesNow`), its name and every name it can show. Undefined while there is no place. */
+let travelChoice: number | undefined
+const travelNow = (): { vi: number; name: string; names: string[] } | undefined => {
+  const places = travelPlacesNow(), vi = stepTravelChoice(places, travelChoice, 0)
+  return vi === undefined ? undefined : { vi, name: world?.villages[vi]?.name ?? '', names: places.map((p) => world?.villages[p]?.name ?? '') }
+}
+/** Q655: FAST TRAVEL to village `vi` (from the pause menu's Travel row, the map's hold or the Logbook's Villages tab; free: no coins, no time): the boat is docked at a free berth there exactly as Q651's Resume from a village does (`resumeAtVillage`: it ends a ride or a lock-on, look-around, the village / talk / dock state of the place left (resetDock),
+ *  the undock lock, the autodock and the train pilot, and fires the 'docked' event: travellers bound there step off, a first visit is welcomed), after the screen it was chosen on is closed and play goes on (a map opened from the pause menu does not fall back to it). False, and nothing changed, when it cannot be done now (not a place, no free berth). No toast: the arrival is the feedback; the caller plays the sound. */
+function fastTravel(vi: number): boolean {
+  if (!travelPlacesNow().includes(vi) || !arrivalFrame(vi)) return false
+  closeQuests(); mapHold = undefined; mapFromMenu = false
+  pause.map = false; pause.paused = false; autoPaused = false; Object.assign(menu, newMenu()) // (the pause menu, the map and the book all end; the next pause opens on its first tab)
+  stopRumble(); tiltCalibrate(tilt)
+  travelChoice = undefined
+  if (timberReward) { notify(moneyText('earned', { kept: timberReward.coins }), 3); timberReward = undefined } // (review: travelling during the docking after a dock build: resetDock would drop the mayor's thanks unsaid; the coins were paid, so they are said as the stale toast)
+  return resumeAtVillage(vi)
 }
 /** Q640: the saved run goes on, only the boat is put into the chosen train at its END, as a reload mid-ride would (Q597 resumeRide: the same path, the declared jump of the jump watch); a train that cannot take it (it is sinking): the boat stays where the run left it, with a short toast. Leaving the ride later puts the boat beside the train wherever it is then. */
 function rideTrainFromTitle(train: number): boolean {
@@ -3447,8 +3482,11 @@ function setWaypointNow(w: Waypoint | null, save = true): void {
   highlightList = buildHighlights({ waypoint })
   if (save && persistent && world) saveWaypoint(world.seed, w)
 }
+/** Q655: the map's hold on a village with a dock (src/sim/fastTravel.ts MapHold; undefined = none), and whether the touch finger / WP button was already down last frame (a hold begins when it goes down). */
+let mapHold: MapHold | undefined, mapFingerPrev = false, mapWpPrev = false
 const openMap = (zoom?: number): void => {
   if (pause.map) return
+  mapHold = undefined; mapFingerPrev = mapWpPrev = false
   toggleMap(pause)
   stopRumble()
   saveMap()
@@ -3486,8 +3524,8 @@ function uiRestore(): void {
   if (SCENE || !world || titleUp) return // (the main menu is up: a stale record from this tab must not open a screen under it)
   const s = loadUi(world.seed, 99)
   if (!s) return
-  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, showPieces(settings), DEBUG_OK, updateReady())
-  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady()).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady()); pause.paused = true; stopRumble() } else {
+  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0)
+  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0); pause.paused = true; stopRumble() } else {
     pause.paused = s.pausedBefore
     openMap()
     if (s.zoom !== undefined) mapView.zoom = s.zoom
@@ -3716,6 +3754,18 @@ async function gameInit(): Promise<void> {
     /** Q651, for screenshots and checks: the Resume row's place now and the villages it offers. */
     titleResume: () => ({ ...titleResumeNow(), places: titleResumePlaces() }),
     setResumeChoice: (vi?: number) => { resumeChoice = vi },
+    /** Q655, for tests and screenshots: fast travel's places now, the pause row's choice, why it is blocked, the village docked at, and the map's hold (its village and share); `fastTravel(vi)` does it. */
+    travel: () => { const w = travelWorldNow(); return { places: travelPlacesNow(), choice: travelNow()?.vi, here: w.here, blocked: w.blocked, hold: mapHold ? { vi: mapHold.vi, src: mapHold.src, share: mapHold.t / TUNING.holdList.hold } : undefined, ui: { paused: pause.paused, map: pause.map, book: questsOpen } } },
+    fastTravel: (vi: number) => fastTravel(vi),
+    /** Q655, for screenshots: where village `vi` is on the screen while the map is open (canvas px), and open the Logbook on tab `i`. */
+    mapScreen: (vi: number) => { const v = world?.villages[vi], lay = mapLayoutNow(); if (!v) return undefined; const [x, y] = worldToMap(mapView, lay.map.w, lay.map.h, v.village.cx, v.village.cz); return { x: lay.map.x + x, y: lay.map.y + y, wx: v.village.cx, wz: v.village.cz } },
+    closeBook: () => closeQuests(),
+    perfectDocks: () => { if (DEBUG_OK) devDocks('perfect') }, // (review: the debug perfect world only in a local run)
+    /** Q655: how far the Logbook's held row has got (0..1). */
+    bookHold: () => holdShare(bookList, TUNING.holdList.hold),
+    setPaused: (on: boolean) => { if (pause.paused !== on) togglePause(pause) },
+    menuState: () => ({ sel: menu.sel, tab: menu.tab, rows: [...pauseItems()] }),
+    openBookTab: (i: number) => { if (!questsOpen) openQuests(); const q = questWorldNow(); if (q) openBookTab(q, i) },
     tour: () => (tour ? { vi: tour.vi, name: tour.name, t: tour.show.t, length: tour.show.length, phase: introPhase(tour.show) } : undefined),
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
@@ -4016,7 +4066,7 @@ const wheelStep = (): -1 | 0 | 1 => (mouseWheel > 0 ? 1 : mouseWheel < 0 ? -1 : 
 let cursorNow = '', cursorWant = ''
 const setCursor = (c: string): void => { if (c !== cursorNow) { cursorNow = c; try { document.body.style.cursor = c } catch { /* no DOM */ } } }
 let menuListPrev = menuItems(false, false, 0, false, DEBUG_OK, updateReady()), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
-const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady()) // the rows of the open tab
+const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0) // the rows of the open tab (Q655: the Travel row only while there is a place to go)
 /** Rumble strength (percent) times the tuning master gain, while the window is in front. */
 const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
 /** Makes `next` the current settings: applies them to the game and saves them when they changed. */
@@ -4418,12 +4468,15 @@ function gameUpdateBody(): void {
     if (r.fullscreen) toggleFullscreen()
     if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings) // only on a change: it also writes TUNING.camera.invertY (the T panel's live edit survives otherwise)
     if (r.scene !== 0) stepScene(r.scene)
+    if (r.travelStep !== 0) travelChoice = stepTravelChoice(travelPlacesNow(), travelNow()?.vi, r.travelStep) // Q655: the Travel row's arrows
+    const travelled = r.travel && (() => { const t = travelNow(); return !!t && fastTravel(t.vi) })() // Q655: Cross (a tap off the arrows): travel there; the pause menu ends with it
     if (r.resetMap) resetEverything()
     if (r.channel) switchChannel()
     if (r.reload) location.reload() // Q490 (dev only): pick up the code changed since the page loaded
     if (r.exit) exitToTitle()
     if (r.map) { if (fight?.aim || fight?.show || outScene || anyCine()) notify('The map opens once this is over', 2); else { openMap(); mapFromMenu = true } } // the World map row (Q419): closing the map returns to the pause menu (toggleMap keeps pausedBeforeMap); not during a Standoff, its outcome scene or a docking scene (the map was never reachable there)
-    if (r.resume) { togglePause(pause); tiltCalibrate(tilt) }
+    if (r.travel) uiPlay(travelled ? 'select' : 'back') // (review: the sound says whether it worked: no free berth = nothing happens)
+    if (r.resume && !travelled) { togglePause(pause); tiltCalibrate(tilt) }
   } else if (act.togglePause) {
     togglePause(pause) // with the map open this closes the map and resumes
     if (pause.paused) stopRumble()
@@ -4782,10 +4835,34 @@ function updateMapView(act: Actions): void {
   let place = act.placeWaypoint
   let tap = touchOut.mapTap ?? (!touchWidgets() && mouseWasPressed(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null)
   if (tap && !inRect(lay.map, tap.x, tap.y)) tap = null // a tap on the parchment outside the map rectangle (the legend, the footer) is not a tap on the map
+  let tapOnCursor = false
   if (tap) {
     const [tx, ty] = toMap(lay.map, tap.x, tap.y)
-    if (onCursor(mapCursor, mapView, W, H, tx, ty)) place = true
+    if (onCursor(mapCursor, mapView, W, H, tx, ty)) place = tapOnCursor = true
     else { mapCursor = cursorAt(mapView, W, H, tx, ty); followCursor(mapView, W, H, mapCursor) }
+  }
+  // Q655 (Pavel 2026-11-23: fast travel "from within the map"): HOLD Cross / Enter / Space (the cursor on a village with a dock), the mouse button (on the village), a finger (on the village) or the WP button (cursor on the village) for TUNING.holdList.hold seconds: a ring fills at the cursor; full, the boat travels there (free).
+  // A SHORT press still sets the waypoint as before: the press is held back while the village is under it and set on release if the hold did not finish (so travelling leaves no stray waypoint and no 'Waypoint set' toast). The finger and the WP button set theirs on lift, as before.
+  {
+    const near = (p: { x: number; y: number } | null): number | undefined => (p && inRect(lay.map, p.x, p.y) ? travelVillageNear(...toMap(lay.map, p.x, p.y), W, H) : undefined)
+    const cv = travelVillageNear(...worldToMap(mapView, W, H, mapCursor.x, mapCursor.z), W, H)
+    const keyDown = held.has('doHold'), mouseDown = !touchWidgets() && mouseIsDown(0), finger = touchWidgets() ? touchOut.mapHold : null, wpDown = held.has('waypointHold')
+    let begin: Omit<MapHold, 't'> | undefined
+    if (!mapHold) {
+      if (act.placeWaypoint && keyDown && cv !== undefined) begin = { src: 'key', vi: cv, place: true }
+      else if (tap && !touchWidgets() && mouseWasPressed(0) && near(tap) !== undefined) begin = { src: 'mouse', vi: near(tap)!, place: tapOnCursor }
+      else if (finger && !mapFingerPrev && near(finger) !== undefined) begin = { src: 'finger', vi: near(finger)!, place: false }
+      else if (wpDown && !mapWpPrev && cv !== undefined) begin = { src: 'wp', vi: cv, place: false }
+      if (begin?.place) place = false
+    }
+    mapFingerPrev = !!finger; mapWpPrev = wpDown
+    if (mapHold) {
+      const h = mapHold, down = h.src === 'key' ? keyDown : h.src === 'mouse' ? mouseDown : h.src === 'finger' ? !!finger : wpDown
+      const r = stepMapHold(h, down, h.src === 'mouse' ? near(mousePosScreen) : h.src === 'finger' ? near(finger) : cv, 1 / 60, TUNING.holdList.hold)
+      mapHold = r.hold
+      if (r.end === 'place') place = true
+      if (r.end === 'travel' && fastTravel(h.vi)) { uiPlay('select'); if (h.src === 'mouse') mouseSwallow = true; return }
+    } else if (begin) mapHold = { ...begin, t: 0 }
   }
   if (place) {
     const r = setWaypoint(waypoint, mapCursor.x, mapCursor.z)
@@ -4793,6 +4870,24 @@ function updateMapView(act: Actions): void {
     notify(r.event === 'removed' ? 'Waypoint removed' : r.event === 'replaced' ? 'Waypoint moved' : 'Waypoint set', 2)
   }
   if (act.clearWaypoint && waypoint) { setWaypointNow(null); notify('Waypoint cleared', 2) }
+}
+
+/** Q655: the village with a dock the player can travel to nearest the map point (sx, sy) (the map's own coordinates, as `toMap` gives) within CURSOR_TAP_R px of its mark, or undefined. */
+function travelVillageNear(sx: number, sy: number, W: number, H: number): number | undefined {
+  let best: number | undefined, bd = CURSOR_TAP_R
+  for (const vi of travelPlacesNow()) {
+    const v = world?.villages[vi]
+    if (!v) continue
+    const [x, y] = worldToMap(mapView, W, H, v.village.cx, v.village.cz), d = Math.hypot(x - sx, y - sy)
+    if (d <= bd) { bd = d; best = vi }
+  }
+  return best
+}
+/** Q655: what the map's readout says about fast travel: while the cursor is on a village with a dock (or a hold is on one) 'Hold: travel to <village>', and how far the hold has got (0..1, the ring at the cursor). */
+function mapTravelNow(): { text: string; share: number } | undefined {
+  const lay = mapLayoutNow(), W = lay.map.w, H = lay.map.h
+  const vi = mapHold ? mapHold.vi : travelVillageNear(...worldToMap(mapView, W, H, mapCursor.x, mapCursor.z), W, H)
+  return vi === undefined ? undefined : { text: TRAVEL_TEXT.mapHint.replace('{village}', world?.villages[vi]?.name ?? ''), share: mapHold ? Math.min(1, mapHold.t / TUNING.holdList.hold) : 0 }
 }
 
 /** Which d-pad arm is held (up wins over down, left over right), or null. Up/down zoom; left/right change scene (debug mode only). */
@@ -4888,7 +4983,7 @@ function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMen
 let menuSliderDrag = -1
 let menuHoldPrev = false // (touch: a menu finger was down last frame)
 /** What the pause menu shows this frame (the drawing and the arrow hit test, menuArrowAt, use the same view). */
-const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), about: { version: __VERSION__, build: __BUILD__, date: __BUILD_DATE__ }, items: pauseItems(), qualityLevel: perf?.level ?? 0, audioState: audio.state() })
+const pauseView = () => ({ menu, settings, scene: SCENE?.name, family: null, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: touchWidgets(), scale: touchDom?.layout().scale, fullscreen: isFullscreen(), about: { version: __VERSION__, build: __BUILD__, date: __BUILD_DATE__ }, items: pauseItems(), qualityLevel: perf?.level ?? 0, audioState: audio.state(), travel: travelNow() })
 /** Where a toast goes (Q328): the bottom band in play (a desktop's centre-bottom, a touch's band left of the speed); a menu on touch: the top band (toastInBand, Q331); a cinematic: the top letterbox bar; the map: the top; paused: under the menu (desktop: below its footer; touch: in the free band under the rows, never on them). See messageSlot in src/sim/hudLayout.ts. */
 function toastSlot(W: number, H: number, toast: string): MessageSlot {
   const L = hudNow()
@@ -5059,7 +5154,7 @@ function gameRenderPostBody(): void {
       villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, size: v.village.size, known: mapKnown(i), rescue: villageRescue(i), logo: logoAtlas && villageLogoList[i] ? { tile: logoAtlas.tile(villageLogoList[i]!.icon), color: logoColor(villageLogoList[i]!.colour) } : undefined })) : [],
       routes: routeLines().filter((r) => mapKnown(r.from) && mapKnown(r.to)),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(), family,
-      cursor: mapCursor, readout: { coord: cursorDescription(), fromShip: '', village: '', waypoint: '' }, waypoint, // (Pavel, 2026-11-18: no position: what the cursor points at)
+      cursor: mapCursor, readout: { coord: cursorDescription(), fromShip: '', village: '', waypoint: '', travel: mapTravelNow() }, waypoint, // (Pavel, 2026-11-18: no position: what the cursor points at)
       stranded: strandedMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
       legend: { page: legendNow(), part: legendPart, wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan, scale: touchWidgets() && touchDom ? touchDom.layout().scale : 1 },
     })

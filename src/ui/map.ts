@@ -238,8 +238,9 @@ export function drawWorldMap(a: MapArgs): void {
   if (a.cursor) {
     const [cx, cy] = worldToMap(view, mw, mh, a.cursor.x, a.cursor.z)
     drawCursorMark(cx, cy)
+    if (a.readout?.travel && a.readout.travel.share > 0) drawHoldRing(cx, cy, a.readout.travel.share) // Q655: fast travel: the hold on a village with a dock fills this ring
   }
-  const lines = a.readout ? [a.readout.coord, a.readout.fromShip, a.readout.village, a.readout.waypoint].filter(Boolean) : []
+  const lines = a.readout ? [a.readout.coord, a.readout.fromShip, a.readout.travel?.text ?? a.readout.village, a.readout.waypoint].filter(Boolean) : []
   if (lay.touch) lines.forEach((t, i) => drawTextScreen(t, vec2(8, 14 + i * 18), i === 0 ? 17 : 14, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 3, BLACK, 'left')) // (touch: the readout over the map's corner, there is no room for a strip)
   mainContext.restore()
   // The parchment's writing, all dark ink: the title and stats, the readout strip, the controls, the legend.
@@ -255,7 +256,7 @@ export function drawWorldMap(a: MapArgs): void {
     const sx = t.x + 4 + measure('World map', ts) + 36 * lay.s
     drawFit(`${pct}% explored   villages found ${found} / ${a.villages.length}`, sx, my, 17 * lay.s + 2, t.x + t.w - sx, INK, false)
     const r = lay.readout!
-    const l1 = [a.readout?.coord, a.readout?.fromShip].filter(Boolean).join('    '), l2 = [a.readout?.village, a.readout?.waypoint].filter(Boolean).join('    ')
+    const l1 = [a.readout?.coord, a.readout?.fromShip].filter(Boolean).join('    '), l2 = [a.readout?.travel?.text ?? a.readout?.village, a.readout?.waypoint].filter(Boolean).join('    ')
     drawFit(l1, r.x + 4, r.y + r.h * 0.3, 19 * lay.s + 1, r.w - 8, INK, false)
     if (l2) drawFit(l2, r.x + 4, r.y + r.h * 0.74, 16 * lay.s + 1, r.w - 8, INK, false)
   }
@@ -265,6 +266,15 @@ export function drawWorldMap(a: MapArgs): void {
   const ruleC = new Color(INK.r, INK.g, INK.b, 0.45)
   drawLine(vec2(lay.footer.x, lay.footer.y - 4), vec2(lay.footer.x + lay.footer.w, lay.footer.y - 4), 2, ruleC, vec2(), 0, false, true)
   if (P.L) drawLegend(a, P)
+}
+
+/** Q655: the ring round the cursor that fills (0..1, clockwise from the top) while a village with a dock is held for fast travel (drawn in the map's own coordinates). */
+function drawHoldRing(cx: number, cy: number, share: number): void {
+  const c = mainContext, r = 34
+  c.save(); c.lineCap = 'round'
+  c.lineWidth = 9; c.strokeStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
+  c.lineWidth = 6; c.strokeStyle = '#ffd34d'; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.001, Math.min(1, share))); c.stroke()
+  c.restore()
 }
 
 /** Fits one line of text into `room` px (the size shrinks when it would be wider); `title` = the book's Future font, else the plain one. */

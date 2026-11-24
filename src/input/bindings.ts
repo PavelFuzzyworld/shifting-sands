@@ -3,6 +3,7 @@
 // so the same table serves every pad family. Pure data: no engine, no DOM. `works: false` means planned (shown dimmed, "soon"). Three sets: play (the default), debug (L1 held: what the buttons do then) and the map screen. The logic that decides which applies is src/input/controlMode.ts.
 
 import type { Actions } from './controlMode.ts'
+import { TRAVEL_TEXT } from '../content/menu.ts'
 
 import type { PadSlot } from '../sim/inlineGlyphs.ts'
 export type { PadSlot }
@@ -34,11 +35,11 @@ const DEBUG_LOCAL = !!import.meta.env?.DEV
 export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'l2', label: 'Brake / slow down (analog)', works: true },
   { slot: 'l1', label: DEBUG_LOCAL ? 'Tap: show / hide this panel; hold: debug mode' : 'Tap: show / hide this panel', works: true },
-  { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press); with L1: send a picture to Claude' : 'World map (also the touchpad press)', works: true }, // (Q609 / Q614: the send is local runs only, on every screen)
+  { slot: 'share', label: DEBUG_LOCAL ? 'World map (also the touchpad press; hold Cross on a village with a dock there: travel); with L1: send a picture to Claude' : 'World map (also the touchpad press; hold Cross on a village with a dock there: travel)', works: true }, // (Q609 / Q614: the send is local runs only, on every screen)
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music', works: true },
   { slot: 'lstick', label: 'Steer (Q644: held left / right while the hold to leave a train you ride completes: the boat leaves to that side)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
-  { slot: 'r1', label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
+  { slot: 'r1', label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship, villages (fast travel)', works: true },
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu)', works: true },
@@ -50,9 +51,9 @@ export const PAD_CONTROLS: readonly PadControl[] = [
 /** While the Quests menu (the ship's book, Q384: tabs Quests, Log, Almanac, Inventory, Personnel, Purse, Ship) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Logbook: select (up / down; hold to repeat; a long Log or Almanac scrolls), previous / next tab (left / right)', works: true },
-  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Inventory: HOLD on the lumber row to toss one load)', works: true },
+  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Inventory: HOLD on the lumber row to toss one load; Villages: HOLD on a village with a dock to travel there, free)', works: true },
   east: { slot: 'east', label: 'Logbook: close (an open Almanac entry: back to the list)', works: true },
-  r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Almanac, Inventory, Personnel, Purse, Ship)', works: true },
+  r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Almanac, Inventory, Personnel, Purse, Ship, Villages)', works: true },
   options: { slot: 'options', label: 'Logbook: close and open the pause menu', works: true },
   lstick: { slot: 'lstick', label: 'Logbook open: steering is off', works: true },
   rstick: { slot: 'rstick', label: 'Logbook open: camera is off', works: true },
@@ -197,11 +198,12 @@ export const listKeyFooter = (m: { choose: 'hold' | 'press'; circle: 'back' | 'n
 export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
   { keys: 'Left / Right / Tab', label: 'tab' },
-  { keys: 'Enter', label: 'choose (lumber: hold to toss)' },
+  { keys: 'Enter', label: 'choose (lumber: hold to toss; Villages: hold to travel)' },
   { keys: 'Q / Esc', label: 'close / back' },
 ]
 /** The ship's book's key footer (Q384: it also names the tab keys). */
-export const questsFooter = (): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
+/** (Q655: on the Villages tab Enter is a hold to travel.) */
+export const questsFooter = (villages = false): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${villages && c.keys === 'Enter' ? TRAVEL_TEXT.hold : c.label}`).join('   ')
 export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 export const dockFooter = (): string => KEY_DOCK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
@@ -239,7 +241,7 @@ export const PAD_MAP_CONTROLS: readonly MapGlyphControl[] = [
   { keys: 'left stick', label: 'move cursor', glyphs: ['lstick'] },
   { keys: 'right stick', label: 'pan', glyphs: ['rstick'] },
   { keys: 'D-pad up / down', label: 'zoom', glyphs: ['dpad_up', 'dpad_down'] },
-  { keys: 'Cross', label: 'waypoint here (again: remove)', glyphs: ['south'] },
+  { keys: 'Cross', label: 'waypoint here (again: remove); hold on a village: travel', glyphs: ['south'] },
   { keys: 'Square', label: 'clear waypoint', glyphs: ['west'] },
   { keys: 'Triangle', label: 'legend (show / hide)', glyphs: ['north'] },
 ]
@@ -248,12 +250,12 @@ export const KEY_MAP_CONTROLS: readonly MapGlyphControl[] = [
   { keys: 'W A S D', label: 'move cursor (or click)', glyphs: ['key_w', 'key_a', 'key_s', 'key_d'] },
   { keys: 'arrows', label: 'pan', glyphs: ['key_arrows'] },
   { keys: '- / =', label: 'zoom', glyphs: ['key_minus', 'key_equals'] },
-  { keys: 'Enter / Space', label: 'waypoint here (again: remove)', glyphs: ['key_enter', 'key_space'] },
+  { keys: 'Enter / Space', label: 'waypoint here (again: remove); hold on a village: travel', glyphs: ['key_enter', 'key_space'] },
   { keys: 'Delete / X', label: 'clear waypoint', glyphs: ['key_delete', 'key_x'] },
   { keys: 'L', label: 'legend (show / hide)', glyphs: ['key_l'] },
 ]
 /** The map screen's footer in touch mode (no key or pad names). */
-export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close   Legend: show / hide what the marks mean\ntap: move cursor   WP button (or tap the cursor again): waypoint here, again to remove   WP button on the waypoint: remove'
+export const TOUCH_MAP_FOOTER = 'one finger: pan   two fingers: zoom   X: close   Legend: show / hide what the marks mean\ntap: move cursor   WP button (or tap the cursor again): waypoint, again to remove   hold WP or a finger on a village with a dock: travel'
 /** The footer of the map screen (lines joined by a newline: the hints are many, so they are split over two lines). */
 export const mapFooter = (pad: boolean): string => {
   const parts = (pad ? PAD_MAP_CONTROLS : KEY_MAP_CONTROLS).map((c) => `${c.keys}: ${c.label}`), half = Math.ceil(parts.length / 2)
@@ -269,13 +271,13 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_r'], label: 'Reset camera behind the ship', works: true },
   { glyphs: ['key_tilde'], label: DEBUG_LOCAL ? 'Tap: show / hide this list; hold: debug mode (not in the pause menu)' : 'Tap: show / hide this list', works: true },
   { glyphs: ['key_p'], label: 'Pause menu, also Esc (Q / E: tabs; Controls tab: rumble 0 % = off)', works: true },
-  { glyphs: ['key_m'], label: 'World map (W A S D cursor, L legend)', works: true },
+  { glyphs: ['key_m'], label: 'World map (W A S D cursor, L legend, hold Enter on a village with a dock: travel)', works: true },
   { glyphs: ['key_c'], label: 'Change music (the next piece)', works: true },
   { glyphs: ['mouse_click'], label: 'Click the speaker (top right, left of the clock): music off / on', works: true },
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship', works: true },
+  { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, inventory, crew, purse, ship, villages (fast travel)', works: true },
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
@@ -306,9 +308,9 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'mode', gesture: 'automatic', label: 'Play, debug, map and pause screens follow what is open (debug mode: planned, stage 3)', short: '', works: true },
   { action: 'throttle', gesture: 'lever, right edge, above the notch', label: 'Throttle: slide the lever up; it STAYS where you leave it (slide down to the notch for 0)', short: 'Throttle: slide up, it stays', target: 'lever', works: true },
   { action: 'brake', gesture: 'lever, below the notch', label: 'Brake: slide the lever below the notch; it springs back to 0 when you let go', short: 'Brake: below the line', target: 'lever', works: true },
-  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings in five tabs (Game, Sound, Controls, Display, About; the controller picture is the Controls tab on a desktop, touch has the ? callouts instead: tap a tab on the strip at the top; then tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes)', short: 'Pause menu', target: 'pause', works: true },
+  { action: 'togglePause', gesture: 'Pause button, top left', label: 'Pause menu: sound, rumble (Rumble row: tap its left arrow down to Off) and settings in five tabs (Game, Sound, Controls, Display, About; the controller picture is the Controls tab on a desktop, touch has the ? callouts instead: tap a tab on the strip at the top; then tap a row; the left / right arrow of a value row changes it; the dimmed area above or below the rows resumes; Game tab, once a village with a dock is found: Travel to < village >, the arrows pick the village, a tap anywhere else on the row travels there, Q655)', short: 'Pause menu', target: 'pause', works: true },
   { action: 'openMap', gesture: 'Map button, top right', label: 'World map (one finger pans, two fingers zoom, a tap moves the cursor; the WP button sets a waypoint there)', short: 'Map', target: 'map', works: true },
-  { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, almanac (what you have come across), inventory, personnel, purse, ship; the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
+  { action: 'openQuests', gesture: 'Logbook button, top right row', label: 'Logbook: quests (lumber jobs, lost travellers), log, almanac (what you have come across), inventory, personnel, purse, ship, villages (hold a village to travel there); the world stands still while it is open', short: 'Logbook', target: 'quests', works: true },
   { action: 'quests', gesture: 'tap a tab or a row of the Logbook (the lumber row: hold)', label: 'Logbook: tap a tab to open it; on Quests tap a quest = waypoint there (again: remove it); on a long Log or Almanac tap the up / down arrows at the right of the rows to scroll a page; on the Almanac tap an entry to read it (More turns its pages, Back returns); on Inventory hold a finger on the lumber row to toss one load (its ring fills); Close closes it', short: '', works: true },
   { action: 'title', gesture: 'touch a row of the main menu (shown when the game starts)', label: 'Main menu: touch a row = select + choose (New game for a returning player: touch it twice; another row cancels; Ride a train, once a train has been seen: touch the left / right arrow to pick the train, anywhere else on the row to ride it)', short: '', works: true },
   { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Defence, Interact, Back to the helm) to choose it, tap an arrow on a row to switch its choice (Cannons: round shot / chain shot; Defence: Brace / Patch; Interact: Hail / Yield; round and round), and press and HOLD a row until its ring is full to do it (Interact with Yield chosen asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
@@ -324,7 +326,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'talk', gesture: 'tap the conversation (next line, then your reply); the SKIP button shows all the text at once', label: 'Conversation: a tap finishes the line being typed, then goes to the next line, then picks your reply; Skip shows the rest of the text at once (it never skips your reply)', short: '', works: true },
   { action: 'dockMenu', gesture: 'press and HOLD a row of the village list until its ring fills (let go early to cancel)', label: 'Village list and train menu: press and HOLD a row until its ring fills (let go early to cancel); sail logo screen: tap an arrow of Emblem / Colour to step it that way, the rest of the row steps it forward, press and hold Back to return; a long list shows up / down arrows at its right: tap one to scroll a page; the village list has no Back button (Q591: press and hold its Back row to go up a level, Set sail to leave)', short: '', works: true },
   { action: 'toggleNorthUp', gesture: 'pause menu row Minimap north up', label: 'Minimap north up / heading up (key Z; the pad uses this pause-menu row)', short: '', works: true },
-  { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it', short: '', works: true },
+  { action: 'placeWaypoint', gesture: 'WP button on the map (below the X), or tap the cursor again', label: 'Map: set a waypoint at the cursor (a tap moves the cursor); on the waypoint it removes it. HOLD the WP button (cursor on a village with a dock), or a finger on such a village: fast travel there (Q655)', short: '', works: true },
   { action: 'cycleLegend', gesture: 'Legend button on the map (left of WP)', label: 'Map legend: show / hide (a phone that cannot hold it all steps through its parts first)', short: '', works: true },
   { action: 'clearWaypoint', gesture: 'WP button while the cursor is on the waypoint', label: 'Map: clear the waypoint', short: '', works: true },
   { action: 'musicHeld', gesture: 'pad: hold D-pad right (a tap = the next piece)', label: 'Music off / on (hold D-pad right; the pause menu\'s Music row also sets it)', short: '', works: true },

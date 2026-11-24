@@ -65,6 +65,7 @@ export type Ctl =
   | 'tabPrev' | 'tabNext' // pressed: Q / Shift+Tab, E / Tab / R1 (the pause menu's tabs; Q362). L1 is the debug key in play, but in the pause menu it is only 'previous tab' (Pavel, 2026-11-16)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
   | 'interact'     // pressed: Cross, E, Enter, the touch ABOARD / HOME button (play mode only; in debug Cross freezes time)
+  | 'waypointHold' // HELD (touch only, the map screen): the WP button is down (Q655: held with the cursor on a village with a dock, it travels there; the pad / keys' hold is 'doHold')
   | 'interactHold' // HELD: Cross, E, Enter, the touch DOCK button (play mode only): hold near a free dock to dock (Q302)
   | 'aim'          // pressed: Square, F (play mode: opens the targeting panel with a pirate in reach, Q497; in the panel: closes it)
   | 'doHold'       // HELD: Cross, Enter, Space (the targeting panel: FIRE / DO is a hold, Q497; the village list's hold to choose, Q583)

@@ -131,7 +131,7 @@ export function touchHud(l: TouchLayout): { clock: Rect; speed: Rect; speedCx: n
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
 
 type Role = 'steer' | 'lever' | 'look' | 'button' | 'menu' | 'spent'
-interface Finger { role: Role; x: number; y: number; ox: number; oy: number; button?: ButtonId; /** A second free finger was down at some point (a pinch: never a tap). */ multi?: boolean }
+interface Finger { role: Role; x: number; y: number; ox: number; oy: number; button?: ButtonId; /** A second free finger was down at some point (a pinch: never a tap). */ multi?: boolean; /** Q655: the finger moved past the tap slop (a pan, not a hold). */ slip?: boolean }
 
 export interface TouchState {
   mode: TouchMode
@@ -247,6 +247,7 @@ export function pointerMove(s: TouchState, id: number, x: number, y: number, l: 
     else { s.lookDx += dx / l.scale; s.lookDy += dy / l.scale } // CSS pixels
   }
   f.x = x; f.y = y
+  if (Math.hypot(x - f.ox, y - f.oy) > TOUCH.tapSlop * l.scale) f.slip = true
 }
 
 export function pointerUp(s: TouchState, id: number, x: number, y: number, l: TouchLayout): void {
@@ -295,6 +296,8 @@ export interface TouchOut {
   /** Where the pinch is centred (canvas px): the map zooms about it. */
   mapZoomX: number
   mapZoomY: number
+  /** Q655: the map: where the one finger that is down and has not moved is now (canvas px), else null (a hold on a village with a dock travels there). */
+  mapHold: { x: number; y: number } | null
   /** Pause menu: a tap since the last read (canvas pixels). */
   menuTap: { x: number; y: number } | null
   /** Q471: where the first menu finger that is still DOWN is now (canvas px): the village list is chosen by press and hold. Null when no menu finger is down. */
@@ -306,8 +309,11 @@ export interface TouchOut {
 /** What the fingers did since the last call; clears the taps and the deltas (the continuous values stay). */
 export function consumeTouch(s: TouchState): TouchOut {
   const menuFinger = [...s.fingers.values()].find((f) => f.role === 'menu')
-  const held: Ctl[] = [...s.fingers.values()].some((f) => f.role === 'button' && f.button === 'interact') ? ['interactHold'] : []
-  const o: TouchOut = { steer: s.steer, throttle: s.throttle, brake: s.brake, lookDx: s.lookDx, lookDy: s.lookDy, zoom: s.zoom, held, pressed: s.pressed, mapPanDx: s.mapPanDx, mapPanDy: s.mapPanDy, mapZoom: s.mapZoom, mapZoomX: s.mapZoomX, mapZoomY: s.mapZoomY, menuTap: s.menuTap, menuHold: menuFinger ? { x: menuFinger.x, y: menuFinger.y } : null, mapTap: s.mapTap }
+  const fingers = [...s.fingers.values()]
+  const held: Ctl[] = fingers.some((f) => f.role === 'button' && f.button === 'interact') ? ['interactHold'] : []
+  if (s.mode === 'map' && fingers.some((f) => f.role === 'button' && f.button === 'waypoint')) held.push('waypointHold') // (Q655: the WP button is down: held on a village with a dock it travels)
+  const mf = s.mode === 'map' ? fingers.find((f) => f.role === 'look' && !f.multi && !f.slip) : undefined // (Q655: one finger that has not moved: a hold on the map)
+  const o: TouchOut = { steer: s.steer, throttle: s.throttle, brake: s.brake, lookDx: s.lookDx, lookDy: s.lookDy, zoom: s.zoom, held, pressed: s.pressed, mapPanDx: s.mapPanDx, mapPanDy: s.mapPanDy, mapZoom: s.mapZoom, mapZoomX: s.mapZoomX, mapZoomY: s.mapZoomY, mapHold: mf ? { x: mf.x, y: mf.y } : null, menuTap: s.menuTap, menuHold: menuFinger ? { x: menuFinger.x, y: menuFinger.y } : null, mapTap: s.mapTap }
   s.lookDx = s.lookDy = s.mapPanDx = s.mapPanDy = 0
   s.zoom = s.mapZoom = 1
   s.pressed = []

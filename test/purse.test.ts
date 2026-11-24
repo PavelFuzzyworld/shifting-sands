@@ -124,7 +124,7 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
 describe('the book: Inventory coins and the Purse tab', () => {
   const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'sailboat', timber: 0, holdCap: 8, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 15, coins: 70, ...o })
   it('Purse sits between Personnel and Ship and is an info tab', () => {
-    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship'])
+    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'inventory', 'personnel', 'purse', 'ship', 'villages'])
     expect(isInfoTab('purse')).toBe(true)
   })
   it('Inventory has no Coins row (Q635: the count is on the Purse tab)', () => {

@@ -35,3 +35,8 @@ export const TITLE_TEXT = {
   /** Shown as a toast when the chosen train cannot take the boat (it is sinking): the run carries on where it was. */
   rideFailed: 'The train cannot take you aboard now',
 } as const
+
+/** Q655 (Pavel 2026-11-23: "please add fast travel to villages with docks from within the map, from the pause screen, and from the logbook"): the words of fast travel (src/sim/fastTravel.ts). Placeholders until Pavel rewrites them (Q304).
+ *  `row` / `rowCompact` = the pause menu's Game-tab row (a value row: the village's name between arrows); `mapHint` = the map's readout while the cursor is on a village with a dock ({village}); `here` / `noDock` / `fight` / `scene` = the Logbook's Villages tab
+ *  notes on a greyed row (the village you are docked at; a found village with no dock built; a fight is on or waiting; something else is going on); `hold` = the note on a village you can travel to; `status` = the tab's line while there is one; `empty` = nothing found yet. */
+export const TRAVEL_TEXT = { row: 'Travel to', rowCompact: 'Travel', mapHint: 'Hold: travel to {village}', hold: 'hold to travel', status: 'Hold a village to travel there, free', here: 'you are here', noDock: 'no dock yet', fight: 'not during a fight', scene: 'not right now', empty: 'No villages found yet' } as const
