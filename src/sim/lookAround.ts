@@ -4,7 +4,7 @@
 // The orbit camera (cam.yaw / pitch / distance) is never touched: leaving look-around gives the riding orbit back exactly.
 import { TUNING } from './tuning.ts'
 import type { Vessel } from './vessel.ts'
-import { aheadOfHead, bodyLength, bodyPoint, slotOffset, trainLength, type CarFrame, type Train } from './trains.ts'
+import { aheadOfHead, bodyLength, bodyPoint, slotOffset, trainLength, trainSpeed, type CarFrame, type Train } from './trains.ts'
 
 export type LookView = 'boat' | 'tug' | 'trackside'
 /** The views D-pad up / down step through (Q630 slice 2 added the trackside shots). */
@@ -102,9 +102,9 @@ export function lookTarget(e: EyePose, yawOff: number, pitchOff: number): { x: n
 /** A point of the train's way and the direction there. */
 export interface PathPoint { x: number; z: number; dx: number; dz: number }
 /** The train's way for a shot: `ahead(a)` = the point `a` m ahead of the head along the broadcast schedule (beyond it, the head's arc), `body(d)` = the point `d` m behind the head along the train (d < 0: ahead of it), `tail` = how far behind the head the boat's middle is. */
-export interface LookPath { ahead(a: number): PathPoint; body(d: number): PathPoint; tail: number; /** Q642: how many m ahead of the head the broadcast plan can be trusted: until the next plan replaces it (planEvery s after its start; a fresh plan sees the other train moved and may steer elsewhere) (beyond it `ahead` is the head's own arc, which cannot foresee the next steering decision); -1 = the plan is stale (the train is off it); undefined = no plan at all (always the head's arc). */ planned?: number }
+export interface LookPath { ahead(a: number): PathPoint; body(d: number): PathPoint; tail: number; /** Q650: the train's speed now (m/s; cruise unless it slowed for a T4). Omitted: cruise. */ speed?: number; /** Q642: how many m ahead of the head the broadcast plan can be trusted: until the next plan replaces it (planEvery s after its start; a fresh plan sees the other train moved and may steer elsewhere) (beyond it `ahead` is the head's own arc, which cannot foresee the next steering decision); -1 = the plan is stale (the train is off it); undefined = no plan at all (always the head's arc). */ planned?: number }
 
-/** `trainPath` of train `t` at the trains' clock `clock`: the broadcast plan holds where the train's MIDDLE will be each `planStep` s, so a point `a` m ahead of the head is where the middle is (L/2 + a) / cruise s from now. */
+/** `trainPath` of train `t` at the trains' clock `clock`: the broadcast plan holds where the train's MIDDLE will be each `planStep` s, so a point `a` m ahead of the head is where the middle is (L/2 + a) / speed s (the train's speed now, trainSpeed) from now. */
 export function trainPath(t: Train, clock: number): LookPath {
   const K = TUNING.trains, half = trainLength(t.kind) / 2, pts = t.plan?.pts
   let n = pts ? pts.length / 4 : 0
@@ -119,12 +119,13 @@ export function trainPath(t: Train, clock: number): LookPath {
       stale = Math.hypot(pts[i0 * 4 + 1]! + (pts[i0 * 4 + 5]! - pts[i0 * 4 + 1]!) * u0 - mid.x, pts[i0 * 4 + 2]! + (pts[i0 * 4 + 6]! - pts[i0 * 4 + 2]!) * u0 - mid.z) > TUNING.lookAround.planStale
     }
   }
-  const planned = pts && n >= 2 ? stale ? -1 : (Math.min(t.plan!.t0 + (n - 1) * K.planStep, t.plan!.t0 + K.planEvery) - clock) * K.cruise - half : undefined
+  const planned = pts && n >= 2 ? stale ? -1 : (Math.min(t.plan!.t0 + (n - 1) * K.planStep, t.plan!.t0 + K.planEvery) - clock) * trainSpeed(t) - half : undefined
   return {
+    speed: trainSpeed(t),
     planned,
     ahead: (a) => {
       if (pts && n >= 2 && !stale) {
-        const f = (clock + (half + a) / K.cruise - t.plan!.t0) / K.planStep, i = Math.floor(f)
+        const f = (clock + (half + a) / trainSpeed(t) - t.plan!.t0) / K.planStep, i = Math.floor(f)
         if (f >= 0 && i + 1 < n) {
           const u = f - i, x0 = pts[i * 4 + 1]!, z0 = pts[i * 4 + 2]!, x1 = pts[i * 4 + 5]!, z1 = pts[i * 4 + 6]!, l = Math.hypot(x1 - x0, z1 - z0)
           const h = pts[i * 4 + 3]!
@@ -203,7 +204,7 @@ export function stepTrackside(s: LookState, path: LookPath, env: ShotEnv, dt: nu
     if (path.planned !== undefined && (s.calm ?? 0) < K.shotCalm) { s.wait = 7; return undefined } // (Q642: a plan that has not been stale for shotCalm s yet is not trusted (a new plan does not restart the count): seed 3's fresh plan was off by more than planStale 2 s after a cut, mid U-turn, and the shot stared at empty sand for 20 s)
     const sh = planShot(path, env, s.side, lead)
     if (!sh) {
-      const cap = Math.min(K.shotLeadMax, (K.shotMax - 2) * TUNING.trains.cruise - path.tail - K.shotPast) // (Q642: also at most shotLeadMax: a foot farther out is read from the broadcast so far ahead (plus its age) that a replan sends the train elsewhere: seed 3 stared 20 s at empty sand from a lead-134 shot) (a shot whose foot is farther than this cannot be over by 'past' within shotMax; 2 s of margin so a shot at the cap ends 'past', not 'max' in the same tick)
+      const cap = Math.min(K.shotLeadMax, (K.shotMax - 2) * (path.speed ?? TUNING.trains.cruise) - path.tail - K.shotPast) // (Q642: also at most shotLeadMax: a foot farther out is read from the broadcast so far ahead (plus its age) that a replan sends the train elsewhere: seed 3 stared 20 s at empty sand from a lead-134 shot) (a shot whose foot is farther than this cannot be over by 'past' within shotMax; 2 s of margin so a shot at the cap ends 'past', not 'max' in the same tick)
       s.retry = lead + 10 > cap ? K.shotLead : lead + 10; s.wait = 7
       return undefined
     }

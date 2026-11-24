@@ -5,6 +5,7 @@ import { carFrame, decodeTrains, encodeTrains, newTrains, stepTrains, trainSpeed
 import { makeTrainCtx, type TrainCtx } from '../src/sim/trainWorld.ts'
 import { relVelocity, toWorld, trainOffer } from '../src/sim/trainDock.ts'
 import { speedWindow } from '../src/sim/dockFlow.ts'
+import { newLookState, stepTrackside, trainPath, type ShotEnv } from '../src/sim/lookAround.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const DT = 1 / 60, T = TUNING.trains, C = T.cruise, T4 = TUNING.tiers.shipLarge.speed
@@ -72,5 +73,18 @@ describe('Q650: trains slow down for a slow ship', () => {
     const odd = JSON.parse(encodeTrains(w.st)); odd.speeds = [['x', 1], [99, 0]]
     const b2 = decodeTrains(JSON.stringify(odd), w.ctx)!; expect(trainSpeed(b2.trains[0]!)).toBe(C); expect(trainSpeed(b2.trains[1]!)).toBe(C)
     expect(t.v).toBeDefined()
+  })
+  it('trackside fix: the schedule of a train held slow (a T4 riding it) is made at its speed, so the look-around trusts it (planned reaches shotLead; at cruise speed the plan was always stale and only the tug view showed)', () => {
+    const w = world(), t = w.st.trains[0]!
+    run(w, 6, T4, 20)
+    let best = -Infinity, stale = 0
+    for (let i = 0; i < 40 * 60; i++) { run(w, 1 / 60, T4, 20, 0); const p = trainPath(t, w.st.clock).planned; if (p === -1) stale++; else if (p !== undefined) best = Math.max(best, p) }
+    expect(trainSpeed(t)).toBeCloseTo(T4, 6)
+    expect(best).toBeGreaterThanOrEqual(TUNING.lookAround.shotLead)
+    expect(stale).toBeLessThan(40 * 60 * 0.05) // (held at one speed: the plan is almost never stale)
+    const flat: ShotEnv = { ground: () => 0, ok: () => true, los: () => true }, ls = newLookState(); ls.view = 'trackside'
+    let shots = 0
+    for (let i = 0; i < 40 * 60; i++) { run(w, 1 / 60, T4, 20, 0); if (stepTrackside(ls, trainPath(t, w.st.clock), flat, DT)?.cut) shots++ }
+    expect(shots).toBeGreaterThanOrEqual(2) // (the symptom: no shot ever, only the tug's eye)
   })
 })

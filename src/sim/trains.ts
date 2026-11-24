@@ -126,7 +126,7 @@ export interface Train {
   replan: boolean
   /** Q597: the player's boat coupled into this train (not saved). */
   ride?: RideSlot
-  /** Q650: the train's speed now (m/s; undefined = cruise) and whether it is slowing for the player's slow ship (not saved: a load starts at cruise and eases again). */
+  /** Q650: the train's speed now (m/s; undefined = cruise) and whether it is slowing for the player's slow ship (saved in the trains save's optional `speeds` field). */
   v?: number
   slow?: boolean
 }
@@ -473,7 +473,7 @@ function stepTrain(ctx: TrainCtx, t: Train, dt: number): void {
   advance(t, trainSpeed(t) * dt)
 }
 
-/** Q650: eases the train's speed toward cruise, or toward the player's top speed (ctx.slowFor) while its body is within slowNear m of the player (released beyond slowFar m). A change of mind makes the schedule again (it was made at cruise). */
+/** Q650: eases the train's speed toward cruise, or toward the player's top speed (ctx.slowFor) while its body is within slowNear m of the player (released beyond slowFar m). A change of mind, and the end of an ease, make the schedule again (it is made at the speed of that moment). */
 function easeSpeed(ctx: TrainCtx, t: Train, dt: number, ti: number): void {
   const K = TUNING.trains, top = ctx.slowFor, p = ctx.viewer
   if (ti === ctx.holdTrain) return // (a train flow is running on it: its speed stays as it was, Q650 review)
@@ -485,6 +485,7 @@ function easeSpeed(ctx: TrainCtx, t: Train, dt: number, ti: number): void {
   }
   if (slow !== !!t.slow) { t.slow = slow || undefined; t.replan = true }
   const want = slow ? Math.max(0, top!) : K.cruise, v = trainSpeed(t), next = v + Math.max(-K.slowAccel * dt, Math.min(K.slowAccel * dt, want - v))
+  if (v !== want && next === want) t.replan = true // (the ease is over: the schedule again, at the speed it now keeps; review)
   t.v = Math.abs(next - K.cruise) < 1e-9 ? undefined : next
 }
 const SPEED_PT = { x: 0, z: 0, dx: 0, dz: 0 }
@@ -494,7 +495,7 @@ const SPEED_PT = { x: 0, z: 0, dx: 0, dz: 0 }
 /** The schedule horizon in seconds of the trains' clock. */
 export const horizonSeconds = (): number => TUNING.trains.horizonHours / 24 * TUNING.day.length
 
-const cloneTrain = (t: Train): Train => ({ ...t, ...(t.ride ? { ride: { ...t.ride } } : {}), trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0, v: undefined, slow: undefined }) // (Q650: the schedule is made at cruise)
+const cloneTrain = (t: Train): Train => ({ ...t, ...(t.ride ? { ride: { ...t.ride } } : {}), trail: t.trail.slice(), plan: undefined, job: undefined, replan: false, sink: 0, sinkDir: 0 }) // (Q650: the schedule is made at the train's speed NOW (the copy is never eased: runPlan steps it without easeSpeed), so a train held slow for a ride keeps to it)
 
 function startPlan(st: TrainsState, t: Train): void {
   t.dem = DEMAND.slice() // (Q331: the demand the whims weigh is fixed when the schedule is made, so the schedule and the live train pick the same whims)
@@ -1043,7 +1044,7 @@ export function aheadOfHead(t: Train, a: number): { x: number; z: number; dx: nu
   return o
 }
 
-/** Where car `ci` will be (frame) in `tau` seconds, the head carrying on along its present arc at cruise: exact on the part of the path already laid as trail, an arc extrapolation beyond the head (a new decision may bend it: the caller re-checks every tick). */
+/** Where car `ci` will be (frame) in `tau` seconds, the head carrying on along its present arc at its speed now (trainSpeed): exact on the part of the path already laid as trail, an arc extrapolation beyond the head (a new decision may bend it: the caller re-checks every tick). */
 export function futureCarFrame(t: Train, ci: number, tau: number): CarFrame {
   const c = trainCars(t)[ci]!
   return futureFrameAt(t, c.off, c.len, tau)
