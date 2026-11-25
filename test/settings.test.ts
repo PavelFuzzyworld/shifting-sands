@@ -8,7 +8,7 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
   })
   it('round-trips', () => {
     const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
@@ -269,9 +269,9 @@ describe('Q294 slice C: the Quality setting and the report row', () => {
 
 describe('sound settings (Q195)', () => {
   const press = (m: MenuState, input: Partial<MenuInput>, st = DEFAULT_SETTINGS, items = MENU_ITEMS) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, ...input }, st, items)
-  it('old saved data has sound on at 60 %; junk falls back; the volume rounds and clamps', () => {
-    expect(decodeSettings('{"rumbleOn":false}')).toMatchObject({ soundOn: true, soundVolume: 60, mapLegend: 'auto' })
-    expect(decodeSettings('{"soundOn":"no","soundVolume":"loud"}')).toMatchObject({ soundOn: true, soundVolume: 60, mapLegend: 'auto' })
+  it('old saved data has sound on at 30 % (Q689; was 60 %); junk falls back; the volume rounds and clamps', () => {
+    expect(decodeSettings('{"rumbleOn":false}')).toMatchObject({ soundOn: true, soundVolume: 30, mapLegend: 'auto' })
+    expect(decodeSettings('{"soundOn":"no","soundVolume":"loud"}')).toMatchObject({ soundOn: true, soundVolume: 30, mapLegend: 'auto' })
     expect(decodeSettings('{"soundOn":false,"soundVolume":37}')).toMatchObject({ soundOn: false, soundVolume: 40 })
     expect(clampVolume(250)).toBe(100); expect(clampVolume(-4)).toBe(0)
   })
@@ -280,46 +280,46 @@ describe('sound settings (Q195)', () => {
   })
   it('left / right change the volume by 10; raising switches sound on; Cross toggles on / off and keeps the volume', () => {
     const m: MenuState = { sel: MENU_ITEMS.indexOf('sound'), tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }
-    expect(press(m, { adjust: 1 }).settings.soundVolume).toBe(70)
-    expect(press(m, { adjust: -1 }).settings.soundVolume).toBe(50)
+    expect(press(m, { adjust: 1 }).settings.soundVolume).toBe(40)
+    expect(press(m, { adjust: -1 }).settings.soundVolume).toBe(20)
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundOn: false }).settings.soundOn).toBe(true)
     const off = press(m, { select: true }).settings
-    expect(off).toMatchObject({ soundOn: false, soundVolume: 60 })
-    expect(press(m, { select: true }, off).settings).toMatchObject({ soundOn: true, soundVolume: 60, mapLegend: 'auto' })
+    expect(off).toMatchObject({ soundOn: false, soundVolume: 30 })
+    expect(press(m, { select: true }, off).settings).toMatchObject({ soundOn: true, soundVolume: 30, mapLegend: 'auto' })
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, soundVolume: 100 }).settings.soundVolume).toBe(100)
   })
   it('the value reads Off at volume 0 or when off, else the percent; while the engine is locked it says how to start it', () => {
-    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false)).toBe('60%')
+    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false)).toBe('30%')
     expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundOn: false }, undefined, false)).toBe('Off')
     expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundVolume: 0 }, undefined, false)).toBe('Off')
-    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'locked')).toBe('60% (click or tap to start)')
-    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, true, 'locked')).toBe('60% (tap)')
+    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'locked')).toBe('30% (click or tap to start)')
+    expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, true, 'locked')).toBe('30% (tap)')
     expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundOn: false }, undefined, false, false, 0, false, 'locked')).toBe('Off')
   })
-  it('Music (Q333): old saved data has music on at 50 %; junk falls back; the row is right after Sound and works like it', () => {
-    expect(decodeSettings('{"soundOn":false}')).toMatchObject({ musicOn: true, musicVolume: 50 })
-    expect(decodeSettings('{"musicOn":"no","musicVolume":"loud"}')).toMatchObject({ musicOn: true, musicVolume: 50 })
+  it('Music (Q333): old saved data has music on at 70 % (Q689; was 50); junk falls back; the row is right after Sound and works like it', () => {
+    expect(decodeSettings('{"soundOn":false}')).toMatchObject({ musicOn: true, musicVolume: 70 })
+    expect(decodeSettings('{"musicOn":"no","musicVolume":"loud"}')).toMatchObject({ musicOn: true, musicVolume: 70 })
     expect(decodeSettings('{"musicOn":false,"musicVolume":73}')).toMatchObject({ musicOn: false, musicVolume: 70 })
     expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 20 }))).toMatchObject({ musicOn: false, musicVolume: 20 })
     for (const touch of [false, true]) expect(menuItems(touch, false, 1)).toEqual(['allSound', 'sound', 'musicOn', 'music']) // (the Sound tab: All sound, Sound, Music on, Music; Q561)
     const m: MenuState = { sel: MENU_ITEMS.indexOf('music'), tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }
-    expect(press(m, { adjust: 1 }).settings.musicVolume).toBe(60)
-    expect(press(m, { adjust: -1 }).settings).toMatchObject({ musicVolume: 40, soundVolume: 60 })
+    expect(press(m, { adjust: 1 }).settings.musicVolume).toBe(80)
+    expect(press(m, { adjust: -1 }).settings).toMatchObject({ musicVolume: 60, soundVolume: 30 })
     expect(press(m, { adjust: 1 }, { ...DEFAULT_SETTINGS, musicOn: false }).settings.musicOn).toBe(true)
     const off = press(m, { select: true }).settings
-    expect(off).toMatchObject({ musicOn: false, musicVolume: 50, soundOn: true })
-    expect(press(m, { select: true }, { ...off, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 50 })
+    expect(off).toMatchObject({ musicOn: false, musicVolume: 70, soundOn: true })
+    expect(press(m, { select: true }, { ...off, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 70 })
     const tm: MenuState = { sel: 0, tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }, ti = menuItems(true), row = ti.indexOf('music') // a tap on the left `<` / right `>` arrow of the row (src/ui/pauseMenu.ts menuArrowAt)
     for (const item of ['music', 'sound', 'strength', 'quality'] as const) { // (Pavel, 2026-11-16: a tap or click on a value row away from its arrows only selects it: nothing changes)
       const m0: MenuState = { sel: 0, tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }, k = ti.indexOf(item), r0 = stepMenu(m0, { move: 0, adjust: 0, select: false, back: false, pick: k, pickSide: 0 }, DEFAULT_SETTINGS, ti)
       expect(r0.settings, item).toEqual(DEFAULT_SETTINGS)
       expect(m0.sel, item).toBe(k)
     }
-    expect(stepMenu(tm, { move: 0, adjust: 0, select: false, back: false, pick: row, pickSide: -1 }, DEFAULT_SETTINGS, ti).settings.musicVolume).toBe(40)
-    expect(stepMenu(tm, { move: 0, adjust: 0, select: false, back: false, pick: row, pickSide: 1 }, DEFAULT_SETTINGS, ti).settings.musicVolume).toBe(60)
-    expect(menuValue('music', DEFAULT_SETTINGS, undefined, false)).toBe('50%')
+    expect(stepMenu(tm, { move: 0, adjust: 0, select: false, back: false, pick: row, pickSide: -1 }, DEFAULT_SETTINGS, ti).settings.musicVolume).toBe(60)
+    expect(stepMenu(tm, { move: 0, adjust: 0, select: false, back: false, pick: row, pickSide: 1 }, DEFAULT_SETTINGS, ti).settings.musicVolume).toBe(80)
+    expect(menuValue('music', DEFAULT_SETTINGS, undefined, false)).toBe('70%')
     expect(menuValue('music', { ...DEFAULT_SETTINGS, musicOn: false }, undefined, false)).toBe('Off')
-    expect(menuValue('music', DEFAULT_SETTINGS, undefined, false, false, 0, true, 'locked')).toBe('50% (tap)')
+    expect(menuValue('music', DEFAULT_SETTINGS, undefined, false, false, 0, true, 'locked')).toBe('70% (tap)')
   })
   it('ambient occlusion: an old save with a stored value (no aoV2 mark) is reset once to off; a save made now keeps the choice', () => {
     expect(decodeSettings('{"ambientOcclusion":"auto"}').ambientOcclusion).toBe('off')
@@ -353,6 +353,6 @@ describe('the All sound and Music on check boxes (Q561)', () => {
     expect(press(at('allSound'), { select: true }).settings.allSound).toBe(false)
     expect(press(at('allSound'), { select: true }, { ...DEFAULT_SETTINGS, allSound: false }).settings.allSound).toBe(true)
     expect(press(at('musicOn'), { select: true }).settings.musicOn).toBe(false)
-    expect(press(at('musicOn'), { select: true }, { ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 50 })
+    expect(press(at('musicOn'), { select: true }, { ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 0 }).settings).toMatchObject({ musicOn: true, musicVolume: 70 })
   })
 })

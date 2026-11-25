@@ -1,10 +1,11 @@
 // Q384: the ship's book (src/sim/book.ts): the tabs, the information tabs' rows, the strip's rectangles and that everything fits at the four screen sizes.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { TUNING } from '../src/sim/tuning.ts'
 import { eventRows, type LogEvent } from '../src/sim/eventLog.ts'
 import { almanacRows, ALMANAC_ORDER } from '../src/sim/almanac.ts'
 import { focusRow, menuProblems, menuView, newMenu, openMenu, scrollMarks, stepMenu, type MenuSpec } from '../src/sim/menuList.ts'
-import { isBookHoldRow, BOOK_HOLD_ROWS, BOOK_TABS, freeTravellers, mateSpots, pruneMates, setMate, workTaken, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
+import { bookTabs, isBookHoldRow, BOOK_HOLD_ROWS, BOOK_TABS, freeTravellers, mateSpots, pruneMates, setMate, workTaken, bookInfoRows, bookInfoStatus, bookTabAt, bookTabRects, firstRowOf, isInfoTab, stepBookTab, travellerRoom, type BookInfo } from '../src/sim/book.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
 import { menuRowRects, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { menuSafe, touchLayout } from '../src/input/touch.ts'
@@ -269,5 +270,37 @@ describe('Supplies in the book (Q662)', () => {
     const lines = rows.filter((r) => r.id.startsWith('ledger'))
     expect(lines[0]!.label).toContain('sold'); expect(lines[0]!.note).toContain('92'); expect(lines[0]!.note).toContain('-2 for crew') // (Q684)
     expect(lines[1]!.label).toContain('bought'); expect(lines[1]!.note).toContain('-80')
+  })
+})
+
+describe('Q688: the Photos tab appears with the camera', () => {
+  it('bookTabs(false) leaves Photos out; bookTabs(true) is the full list', () => {
+    expect(bookTabs(false)).not.toContain('photos')
+    expect(bookTabs(false).length).toBe(BOOK_TABS.length - 1)
+    expect(bookTabs(true)).toEqual(BOOK_TABS)
+  })
+  it('stepping over the visible list skips Photos', () => {
+    const t = bookTabs(false), almanac = t.indexOf('almanac')
+    expect(t[stepBookTab(almanac, 1, t.length)]).toBe('inventory')
+    expect(t[stepBookTab(0, -1, t.length)]).toBe('villages')
+  })
+  it('hit-testing uses the visible count', () => {
+    const strip = { x: 0, y: 0, w: 900, h: 10 }, n = bookTabs(false).length
+    expect(bookTabRects(strip, n)).toHaveLength(8)
+    expect(bookTabAt(strip, 899, 5, n)).toBe(n - 1)
+    expect(bookTabAt(strip, 899, 5)).toBe(BOOK_TABS.length - 1)
+  })
+  it('main.ts builds the strip, the stepping and the hit-test from the camera state', () => {
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/const bookTabsNow = \(\)[^\n]*bookTabs\(cameraNow\(\)\)/)
+    expect(src).toContain('names: bookTabsNow().map(bookTabName)')
+    expect(src.split('\n').filter((l) => !l.startsWith('import') && /\bBOOK_TABS\b/.test(l))).toEqual([])
+  })
+})
+
+describe('Q687: the undock lock is off', () => {
+  it('TUNING.dock.undockLock is false and main.ts clears the lock on it', () => {
+    expect(TUNING.dock.undockLock).toBe(false)
+    expect(readFileSync('src/main.ts', 'utf8')).toContain('undockLock >= 0 && (!TUNING.dock.undockLock ||')
   })
 })

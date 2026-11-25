@@ -21,9 +21,11 @@ import { SKILL_DESC, SKILL_DESC_TOUCH, SKILL_NAMES, TRAIT_NAMES, skillsText } fr
 
 export type { BookTab }
 export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages'] // (Q660 S1c: Photos after the Almanac; Q655: Villages = fast travel, last so the other tabs keep their places)
+/** Q688 (Pavel 2026-11-24: "the Photos tab shouldn't appear in the Logbook until the camera is picked up"): the tabs the strip shows. `bookTab` in src/main.ts is an index into THIS list, so L1 / R1, the touch / mouse hit and the jumps all use the same one. */
+export const bookTabs = (camera: boolean): readonly BookTab[] => (camera ? BOOK_TABS : BOOK_TABS.filter((t) => t !== 'photos'))
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
-export const stepBookTab = (i: number, dir: number): number => stepTab(i, dir, BOOK_TABS.length) // (Q591 slice 7: the shared tab step)
+export const stepBookTab = (i: number, dir: number, n: number = BOOK_TABS.length): number => stepTab(i, dir, n) // (Q591 slice 7: the shared tab step)
 /** The information tabs (not lists of quests / log / entries): mostly display-only rows; the Inventory's lumber row (Q474) and the Crew tab's Mate spots (Q636) can be chosen. */
 export const isInfoTab = (tab: BookTab): boolean => tab === 'inventory' || tab === 'personnel' || tab === 'purse' || tab === 'ship'
 

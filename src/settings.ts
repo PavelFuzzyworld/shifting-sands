@@ -31,11 +31,11 @@ export interface Settings {
   allSound: boolean
   /** Sound on (Q195); the volume below is kept while it is off. Old saved data has none and gets on. */
   soundOn: boolean
-  /** Sound volume in percent, 0..100 in steps of 10 (default 60; the master gain follows (v / 100)^2). */
+  /** Sound volume in percent, 0..100 in steps of 10 (default 30 since Q689, Pavel 2026-11-24; was 60; the master gain follows (v / 100)^2). */
   soundVolume: number
   /** Music on (Q333, Q350: the soundtrack, a playlist of pieces, src/content/about.ts TRACKS); independent of Sound, and it keeps playing while paused or on the map. Old saved data has none and gets on. */
   musicOn: boolean
-  /** Music volume in percent, 0..100 in steps of 10 (default 50; the music gain follows (v / 100)^2). */
+  /** Music volume in percent, 0..100 in steps of 10 (default 70 since Q689, Pavel 2026-11-24; was 50; the music gain follows (v / 100)^2). */
   musicVolume: number
   /** The pieces switched OFF in the Sound tab's list (file stems, src/content/about.ts TRACKS; Pavel, 2026-11-18). The OFF set is stored so a piece added later plays by default. Unknown stems are kept (harmless; a removed piece comes back switched off if it returns). Old saved data has none: every piece on. */
   musicOff: string[]
@@ -47,7 +47,7 @@ export interface Settings {
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, allSound: true, soundOn: true, soundVolume: 60, musicOn: true, musicVolume: 50, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -55,13 +55,13 @@ export function clampStrength(v: unknown): number {
   return Math.max(0, Math.min(100, Math.round(v / STRENGTH_STEP) * STRENGTH_STEP))
 }
 
-/** Sound volume: rounds to a step of 10 and clamps to 0..100; a non-number gives the default (60). */
+/** Sound volume: rounds to a step of 10 and clamps to 0..100; a non-number gives the default (30). */
 export function clampVolume(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_SETTINGS.soundVolume
   return Math.max(0, Math.min(100, Math.round(v / STRENGTH_STEP) * STRENGTH_STEP))
 }
 
-/** Music volume: as clampVolume, but a non-number gives the music default (50). */
+/** Music volume: as clampVolume, but a non-number gives the music default (70). */
 export function clampMusicVolume(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_SETTINGS.musicVolume
   return clampVolume(v)

@@ -166,7 +166,7 @@ if (names.includes('fast-travel')) { // Q655: fast travel to villages with docks
     await page.evaluate(() => window.__spike.setPaused(false))
     // 2. the Logbook's Villages tab, a hold half done
     await page.waitForTimeout(300)
-    await page.evaluate(() => window.__spike.openBookTab(7))
+    await page.evaluate(() => window.__spike.openBookTab(window.__spike.quests().tabs.indexOf('villages')))
     await page.waitForTimeout(500)
     const first = info.places[0]
     if (label === 'desktop') { await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp') } // (focus a village row)
@@ -192,7 +192,7 @@ if (names.includes('fast-travel')) { // Q655: fast travel to villages with docks
     await page.waitForTimeout(2500)
     const after = await page.evaluate(() => ({ t: window.__spike.travel(), d: window.__spike.dock() }))
     await shot('arrived')
-    await page.evaluate(() => window.__spike.openBookTab(7)) // (docked there: its row is greyed, 'you are here')
+    await page.evaluate(() => window.__spike.openBookTab(window.__spike.quests().tabs.indexOf('villages'))) // (docked there: its row is greyed, 'you are here')
     await page.waitForTimeout(600)
     await shot('book-here')
     await page.evaluate(() => window.__spike.closeBook())
@@ -590,12 +590,15 @@ if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's
     if (query.includes('touch')) await page.evaluate(() => window.__spike.openQuests?.())
     else await page.keyboard.press('KeyQ')
     await page.waitForTimeout(600)
-    for (const [i, tab] of tabs.entries()) {
-      await page.evaluate((k) => window.__spike.setBookTab?.(k), i)
+    for (const tab of tabs) {
+      await page.evaluate((n) => { const s = window.__spike; s.setBookTab?.(s.quests().tabs.indexOf(n)) }, tab) // (Q688: by name: the strip has no Photos tab before the camera)
       await page.waitForTimeout(400)
       await page.screenshot({ path: shotPath(`screenshots/book-${label}-${tab}.png`) })
       console.log('book', label, tab, JSON.stringify(await page.evaluate(() => { const q = window.__spike.quests(); return { tab: q.page, sel: q.sel, rows: q.rows.map((r) => `${r.label}${r.note ? ` [${r.note}]` : ''}`) } })))
     }
+    await page.evaluate(() => window.__spike.setHaroldStage(1)); await page.waitForTimeout(400) // (Q688: with Harold's camera the strip gains Photos)
+    console.log('book', label, 'tabs with the camera', JSON.stringify(await page.evaluate(() => window.__spike.quests().tabs)))
+    await page.screenshot({ path: shotPath(`screenshots/book-${label}-camera-strip.png`) })
     await page.close()
   }
   // Q474 / Q591 slice 7: the Inventory tab in the sailboat (hold 4 of 8: 1 load of timber + 2 travellers), the lumber row HELD (Enter down for half the hold: the ring half full), then held to the end (one load tossed: the hold shrinks, a log lies behind), desktop, pad and touch 800x330: screenshots/book-toss-<size>-<inventory|holding|after>.png
