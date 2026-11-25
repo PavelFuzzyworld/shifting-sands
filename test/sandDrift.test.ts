@@ -15,19 +15,20 @@ import { getLighthouses } from '../src/sim/lighthouses.ts'
 import { strandedSites } from '../src/sim/stranded.ts'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
 import { mulberry32 } from '../src/sim/rng.ts'
+import { edithSwell, nearEdith } from '../src/sim/edith.ts'
 
 const SEED = 5
 const DAY = TUNING.day.length
 const PERIOD_T = TUNING.terrain.duneWavelength / TUNING.sand.driftPerDay * DAY // sand time for one wavelength of drift (2 days)
 
-/** Points on open dune ground (dune weight about 1, nothing else near), for the seed. */
+/** Points on open dune ground (dune weight about 1, nothing else near, outside Edith's swell: Q715, test/edith.test.ts), for the seed. */
 function dunePoints(n: number): [number, number][] {
   const rng = mulberry32(17), out: [number, number][] = [], w = [0, 0, 0, 0]
   for (let k = 0; out.length < n && k < 20000; k++) {
     const x = (rng() * 2 - 1) * 650, z = (rng() * 2 - 1) * 650
     biomeWeightsAt(SEED, x, z, w)
     const p = heightParts(SEED, x, z)
-    if (w[0]! > 0.999 && p.gainStill === 0 && p.gainMove > 0.999) out.push([x, z])
+    if (w[0]! > 0.999 && p.gainStill === 0 && p.gainMove > 0.999 && !nearEdith(SEED, x, z)) out.push([x, z])
   }
   return out
 }
@@ -57,7 +58,7 @@ describe('Q681 shifting dunes: the height function', () => {
       for (let i = 0; i < 400; i++) {
         const x = (rng() * 2 - 1) * 800, z = (rng() * 2 - 1) * 800, t = rng() * 3 * DAY
         const p = heightParts(SEED, x, z)
-        const want = Math.min(MAX_HEIGHT, p.base + p.gainStill * duneProfile(p.phase0) + p.gainMove * duneProfile(p.phase0 - sandPhaseAt(t)))
+        const want = Math.min(MAX_HEIGHT, p.base + p.gainStill * duneProfile(p.phase0) + p.gainMove * duneProfile(p.phase0 - sandPhaseAt(t)) - edithSwell(SEED, x, z, t)) // (Q715: less Edith's swell, inside her bowl)
         expect(heightAtTime(SEED, x, z, t)).toBeCloseTo(want, 9)
         const rest = Math.min(MAX_HEIGHT, p.base + (p.gainStill + p.gainMove) * duneProfile(p.phase0))
         expect(heightAtRest(SEED, x, z)).toBeCloseTo(rest, 9)

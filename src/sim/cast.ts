@@ -69,3 +69,12 @@ export function castOf(world: CastWorld): Cast {
   if (!c) { c = buildCast(world); memo.set(world.villages, c) }
   return c
 }
+
+/** Harold's village (Q660: the village nearest the home village, other than home); -1 in a world with one village. src/sim/characters.ts buildHarold uses it. */
+export function haroldVillageIndex(villages: readonly { village: { cx: number; cz: number } }[]): number {
+  const w0 = villages[0]
+  let vi = -1, best = Infinity
+  if (!w0) return vi
+  villages.forEach((w, i) => { if (i === 0) return; const d = Math.hypot(w.village.cx - w0.village.cx, w.village.cz - w0.village.cz); if (d < best) { best = d; vi = i } })
+  return vi
+}

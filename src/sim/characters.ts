@@ -4,7 +4,7 @@
 // other than home, gives the player a CAMERA (permanent, saved) with the first photo quest, 'Photograph Chubs': his progress is `stage` 0..3 (not asked / asked and the camera handed over / Chubs photographed / delivered and paid), kept in the saved `done` count.
 // Pure, no clock, deterministic from the seed. The cast (src/sim/cast.ts) is NOT touched: `fullCastOf` is the cast plus the characters' skills, `castOf` stays exactly what it was for every seed.
 import { CHARACTER_WORDS } from '../content/characters.ts'
-import { castOf, type Cast, type CastWorld } from './cast.ts'
+import { castOf, haroldVillageIndex, type Cast, type CastWorld } from './cast.ts'
 import { hireKey } from './hiring.ts'
 import { speakerOf } from './speakers.ts'
 import type { SkillId, SkillSet, SkillSource } from './skills.ts'
@@ -49,9 +49,7 @@ export interface HaroldPlace { vi: number; key: string }
 export function buildHarold(world: CastWorld): HaroldPlace | undefined {
   const w0 = world.villages[0]
   if (!w0) return undefined
-  let vi = -1, best = Infinity
-  world.villages.forEach((w, i) => { if (i === 0) return; const d = Math.hypot(w.village.cx - w0.village.cx, w.village.cz - w0.village.cz); if (d < best) { best = d; vi = i } })
-  const w = world.villages[vi]
+  const vi = haroldVillageIndex(world.villages), w = world.villages[vi]
   const sp = w ? speakerOf(world.seed, vi, villagersOf(world.seed, vi, w.village), 'shopkeeper') : undefined
   return sp ? { vi, key: sp.key } : undefined
 }

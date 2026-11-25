@@ -3,7 +3,9 @@
 // or still zones again). The grid is (n + 1) x (n + 1) samples `step` m apart from (x0, z0): one extra row and column for
 // the slope at the far edge (the ground colour's slope term reads the next sample, +step in x and in z). Row-major, row =
 // z. Pure: no engine, no DOM; main.ts makeChunk / remeshChunk use it.
-import { duneProfile, heightParts, MAX_HEIGHT, sandPhaseAt } from './terrain.ts'
+import { duneProfile, heightParts, MAX_HEIGHT, plainDunes, sandPhaseAt } from './terrain.ts'
+import { edithDip, edithSite, edithWeight, type EdithSite } from './edith.ts'
+import { TUNING } from './tuning.ts'
 
 export interface ChunkSand {
   /** Samples per side of the drawn grid (the arrays hold n + 1 per side). */
@@ -14,8 +16,11 @@ export interface ChunkSand {
   gm: Float64Array
   /** phase0: the sawtooth's phase at sand time 0. */
   ph: Float64Array
-  /** Any sample drifts at all (gainMove > 1e-4): only these chunks are ever re-meshed. */
+  /** Any sample drifts at all (gainMove > 1e-4, or Edith's swell reaches it): only these chunks are ever re-meshed. */
   drifts: boolean
+  /** Q715: Edith's swell weight per sample (src/sim/edith.ts edithWeight), only on the chunks her bowl reaches, and her site. */
+  sw?: Float64Array
+  edith?: EdithSite
 }
 
 /** The parts of the (n + 1)^2 grid from (x0, z0), `step` m apart. */
@@ -28,15 +33,21 @@ export function chunkSand(seed: number, x0: number, z0: number, n: number, step:
     gm[i] = p.gainMove; ph[i] = p.phase0
     if (p.gainMove > 1e-4) drifts = true
   }
+  const e = plainDunes() ? undefined : edithSite(seed), R = TUNING.edith.reach, span = n * step
+  if (e && e.x > x0 - R && e.x < x0 + span + R && e.z > z0 - R && e.z < z0 + span + R) {
+    const sw = new Float64Array(m * m)
+    for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) sw[r * m + c] = edithWeight(Math.hypot(x0 + c * step - e.x, z0 + r * step - e.z))
+    return { n, stat, gm, ph, drifts: true, sw, edith: e }
+  }
   return { n, stat, gm, ph, drifts }
 }
 
 /** The grid's heights at sand time `t` into `out` ((n + 1)^2): exactly terrain.ts heightAtTime there (up to rounding). */
 export function sandHeightsInto(s: ChunkSand, t: number, out: Float64Array): Float64Array {
-  const dp = sandPhaseAt(t)
+  const dp = sandPhaseAt(t), dip = s.sw && s.edith && t > 0 ? TUNING.edith.depth * edithDip(s.edith, t) : 0
   for (let i = 0; i < out.length; i++) {
-    const g = s.gm[i]!
-    out[i] = Math.min(MAX_HEIGHT, g > 0 ? s.stat[i]! + g * duneProfile(s.ph[i]! - dp) : s.stat[i]!)
+    const g = s.gm[i]!, sw = dip > 0 ? s.sw![i]! * dip : 0
+    out[i] = Math.min(MAX_HEIGHT, (g > 0 ? s.stat[i]! + g * duneProfile(s.ph[i]! - dp) : s.stat[i]!) - sw)
   }
   return out
 }

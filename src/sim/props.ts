@@ -20,6 +20,7 @@ import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { strandedSites } from './stranded.ts'
+import { edithSite, inEdithBowl } from './edith.ts'
 import { applyFelled } from './trees.ts'
 import { hashString, stream } from './rng.ts'
 import { groundFloorAt, heightAtRest, plainDunes } from './terrain.ts'
@@ -164,6 +165,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const lazyStumps = new Map<PropPlacement, PropPlacement>()
   const taken: { x: number; z: number; r: number }[] = []
   const w = [0, 0, 0, 0]
+  const edith = plainDunes() ? undefined : edithSite(seed) // Q715: nothing is scattered in Edith's bowl (her swell would leave it hanging over the sand)
   const camps = plainDunes() ? [] : strandedSites(seed) // Q274: a camp's clearing has no scattered rock or palm; its props are laid out below
   const islands = plainDunes() ? [] : getIslands(seed) // a scene's plain-dunes override has no islands (heightAt skips them too)
   // Trade-ship lanes (Q213): no rocks or palms scattered within laneHalf + their own radius of a route (islands are kept clear of by the route itself; the village berths lie on flat, prop-free pads).
@@ -249,6 +251,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       if (!isClear(x, z, r, centres, islands, plainDunes() ? undefined : seed)) continue
       if (lanes.length && kind !== 'grass' && !kind.startsWith('patch') && inLane(lanes, x, z, r)) continue // a lane stays open for the ships (grass and patches are not solid: they stay)
       if (camps.length && kind !== 'grass' && !kind.startsWith('patch') && camps.some((c) => Math.hypot(c.x - x, c.z - z) < TUNING.stranded.clearing + r)) continue // a stranded traveller's camp (grass and patches are not solid: they stay)
+      if (inEdithBowl(edith, x, z, r)) continue
       if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue
       taken.push({ x, z, r })
       commit(model, kind, x, z, yaw, scale)

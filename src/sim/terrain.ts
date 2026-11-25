@@ -9,6 +9,7 @@ import { islandsInto } from './islands.ts'
 import { riftsInto } from './rifts.ts'
 import { outcropsInto } from './outcrops.ts'
 import { strandedSites } from './stranded.ts'
+import { edithDipMax, edithSwell, edithWeight, edithSite } from './edith.ts'
 
 /** The highest the ground gets (m): badlands terraces and the rim. Chunk height maps are normalised by it. */
 export const MAX_HEIGHT = 26
@@ -182,11 +183,13 @@ function fill(W: Work, seed: number, x: number, z: number, windAngle: number, wa
 /** The ground at (x, z) at sand time `t` (m). Deterministic. */
 export function heightAtTime(seed: number, x: number, z: number, t: number, windAngle = 0.5): number {
   const dp = t === 0 ? 0 : sandPhaseAt(t)
+  const sw = dp === 0 || plainDunes() ? 0 : edithSwell(seed, x, z, t) // (Q715: Edith's slow swell, 0 at rest; a scene's plain dunes have none. BEFORE partsInto: finding her place reads the ground and would overwrite its scratch record)
   const p = partsInto(seed, x, z, windAngle, dp !== 0)
-  if (p.gain === 0) return Math.min(MAX_HEIGHT, p.base)
+  if (p.gain === 0) return Math.min(MAX_HEIGHT, p.base - sw)
   const d0 = duneProfile(p.phase0)
-  if (dp === 0 || p.gainMove === 0) return Math.min(MAX_HEIGHT, p.base + p.gain * d0)
-  return Math.min(MAX_HEIGHT, p.base + p.gainStill * d0 + p.gainMove * duneProfile(p.phase0 - dp))
+  if (dp === 0) return Math.min(MAX_HEIGHT, p.base + p.gain * d0)
+  if (p.gainMove === 0) return Math.min(MAX_HEIGHT, p.base + p.gain * d0 - sw)
+  return Math.min(MAX_HEIGHT, p.base + p.gainStill * d0 + p.gainMove * duneProfile(p.phase0 - dp) - sw)
 }
 
 /** World height in metres at (x, z) for a seed, at the current sand time (`setSandTime`). Deterministic. */
@@ -217,11 +220,12 @@ export function profileMin(a: number, b: number): number {
 
 /** Where a heavy item dropped at (x, z) at sand time `t0` rests at sand time `t` (>= t0): on the lowest the surface has been there since t0 (it sinks as the sand under it blows away, and stays when sand piles over it). */
 export function settledGround(seed: number, x: number, z: number, t0: number, t: number): number {
+  const e = t > 0 && !plainDunes() ? edithSite(seed) : undefined, w = e ? edithWeight(Math.hypot(x - e.x, z - e.z)) : 0, sw = e && w > 0 ? TUNING.edith.depth * w * edithDipMax(e, t0, t) : 0 // (Q715: in Edith's bowl an item settles as low as her swell has taken the sand since it was dropped; looked up BEFORE partsInto, whose scratch record a first lookup would overwrite)
   const p = partsInto(seed, x, z, 0.5, true)
   const still = p.gainStill > 0 ? p.gainStill * duneProfile(p.phase0) : 0
-  if (p.gainMove === 0) return Math.min(MAX_HEIGHT, p.base + still)
+  if (p.gainMove === 0) return Math.min(MAX_HEIGHT, p.base + still - sw)
   const lo = profileMin(p.phase0 - sandPhaseAt(t0), p.phase0 - sandPhaseAt(Math.max(t0, t)))
-  return Math.min(MAX_HEIGHT, p.base + still + p.gainMove * lo)
+  return Math.min(MAX_HEIGHT, p.base + still + p.gainMove * lo - sw)
 }
 
 /** How deep (m, >= 0) sand lies at sand time `t` over a heavy item dropped at (x, z) at `t0`. */

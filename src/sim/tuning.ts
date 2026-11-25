@@ -206,6 +206,11 @@ export const TUNING = {
     remeshPerFrameScrub: 4,
     remeshJump: 4,
   },
+  /** Q715 Edith, Harold's statue (src/sim/edith.ts; not in the T panel: her place is cached per seed). She is `height` m tall (the Kenney mini-arena statue, 1.336 m, scaled), her head `under` m below the ground's floor at her centre.
+   *  A slow sand swell `depth` m deep (full within `inner` m, easing out by `reach` m) lows every `every` dune passes, on a trough: then up to (depth - under) / height of her shows; at the troughs between, a peek.
+   *  Placed on a `grid` m lattice `minDist`..`maxDist` m from Harold's village, `findClear` m from the scatter finds, the prop layout skips any prop where the swell takes more than `propSwell` m from under it, gainMove >= `fullDrift` over the whole disc, and
+   *  `villageClear[k]` m from every village / `laneClear[k]` m off the lanes for the first rung k that has a place (seed 1's open dunes all carry lanes). Solid (a rock circle `collider` m, as high as her head) while she shows; drawn within `viewRange` m. */
+  edith: { height: 5, under: 0.5, depth: 4.5, inner: 10, reach: 45, every: 3, minDist: 400, maxDist: 1000, villageClear: [250, 200, 180, 150] as readonly number[], laneClear: [120, 80, 60, 45] as readonly number[], findClear: 100, propSwell: 0.1, fullDrift: 0.95, grid: 20, collider: 1.6, viewRange: 400 },
   village: {
     /** Height (m) of the flat pad a village stands on, how far the pad reaches (m) and how far beyond that it blends into the dunes (m). */
     baseHeight: 4,

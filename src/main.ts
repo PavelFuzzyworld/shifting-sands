@@ -207,6 +207,8 @@ import type { Part } from './sim/battle.ts'
 import { drawAim, drawFightHud, fightHudRect } from './ui/aim.ts'
 import { buildShipGuns, type ShipGuns } from './render/shipGuns.ts'
 import { buildWreckView, type WreckView } from './render/wrecks.ts'
+import { buildEdithView, type EdithView } from './render/edith.ts'
+import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite } from './sim/edith.ts'
 import { isLineBand } from './sim/pirateLine.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormStrengthAt, stormToWarn, stormWallPuffs, type Puff, type Storm, type Storms } from './sim/storms.ts'
@@ -268,7 +270,7 @@ import { vibrationMs } from './input/vibrate.ts'
 import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown, touchShown, useDevice } from './input/devices.ts'
 import { installTouchDom, type TouchDom } from './input/touchDom.ts'
 import { drawTouchOverlay } from './ui/touchOverlay.ts'
-import { MAX_HEIGHT, duneProfile, heightAt, heightParts, sandPhaseAt } from './sim/terrain.ts'
+import { MAX_HEIGHT, duneProfile, heightAt, heightParts, plainDunes, sandPhaseAt } from './sim/terrain.ts'
 import { chunkSand, sandHeightsInto, slopePen, type ChunkSand } from './sim/sandMesh.ts'
 import { claudeShotWanted, installClaudeShot, requestClaudeShot } from './dev/claudeDev.ts'
 import { consumeSendPress, padSend } from './dev/claudeShot.ts' // (Q609 / Q614, local runs: F8, or a pad's L1 + Share: the picture + the state to screenshots/inbox/)
@@ -538,6 +540,17 @@ let photoFlashHold = false // (screenshots: keeps the flash on screen)
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
 let shipGuns: ShipGuns | undefined
 let wreckView: WreckView | undefined
+let edithView: EdithView | undefined
+/** Q715: Edith's collider (a rock circle as high as her head: `buried` lets the ship over her while the sand covers her), made once per seed. */
+let edithCol: { site: EdithSite; c: Collider } | undefined
+/** Q715: Edith now, or undefined (none on this seed, or a scene's plain dunes: no swell there, so she would poke out of the flat ground). */
+const edithNow = (): EdithSite | undefined => (plainDunes() ? undefined : edithSite(SEED))
+const edithCollider = (): Collider | undefined => {
+  const e = edithNow()
+  if (!e) return undefined
+  if (edithCol?.site !== e) edithCol = { site: e, c: { x: e.x, z: e.z, r: TUNING.edith.collider, kind: 'rock', top: e.top } }
+  return edithCol.c
+}
 let dockLife = 0
 // Q436 camera cuts (src/sim/dockCamera.ts dockShot): `camCut` = the next dock / train camera update CUTS to its target (no glide: a scene's start, a scene cut short); `ownCut` = the next free-sailing
 // update cuts behind the ship (an undocking cut short). Both act after the ship's object was moved to its new pose this frame (a snap in the event itself saw the OLD place: the jump Pavel saw).
@@ -819,6 +832,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
   shelfNow = undefined; refreshShelf() // (Q676: the photo shelf's cache is read as the world loads, so the first shutter knows it)
   void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
+  if (world && !plainDunes()) edithSite(world.seed, true) // Q715: find Edith's place now (~0.3 s, once per seed and world build), not inside a later height read once the sand moves
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
   colliders = chained(world?.hash, propStream?.hash, npcHash)
   staticColliders = chained(world?.hash, propStream?.hash)
@@ -1024,6 +1038,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   })
   if (skiffsOn) near.push(...skiffColliders(skiffs, sim.x, sim.z, dt > 0))
   if (findsOn) for (const c of findCols) if (Math.hypot(c.x - sim.x, c.z - sim.z) < T.collideRange) near.push(c) // Q440: a half-buried wreck or chest is solid
+  { const ec = edithCollider(); if (ec && Math.hypot(ec.x - sim.x, ec.z - sim.z) < T.collideRange) near.push(ec) } // Q715: Edith is solid while she stands out of the sand
   if (piratesOn) near.push(...pirateColliders(pirates, sim.x, sim.z, dt > 0, undefined, SEED)) // (the pirates are solid: a wreck too)
   if (trainsState) trainColliders(trainsState, sim.x, sim.z, near, dt > 0) // the trains are solid for the ship (moving circles per car; they never yield)
   const runners = runnersNow
@@ -1042,6 +1057,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && !(fight && fight.pirate === q)) fleetItems.push({ id: `p${q.id}`, hull: q.hull, loaded: false, p: placementAt(SEED, q, q.hull) }) // (a pirate in a fight is the battle view's own object; a wreck is drawn by the wreck view)
   findView?.sync(findList, findsVersion, sim.x, sim.z, lieOfFind) // Q440 (Q681: settled into the sand, hidden under it)
   wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (q) => wreckLie(SEED, q))
+  { const e = edithNow(); edithView?.update(e, e ? edithShown(e, heightAt(SEED, e.x, e.z)) : 0, cam ? cam.pos3D.x : sim.x, cam ? cam.pos3D.z : sim.z) } // Q715 (drawn only while she shows, within range of the camera: the spyglass flies it)
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
   const drawn = !isShipTier(playerVessel) && !ownBoatHidden() ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull; Q678: not while the spyglass is open)
@@ -4260,7 +4276,7 @@ function remeshChunk(hm: HeightMap, c: ChunkCache, t: number): void {
     const hr = hm.heights[r]!, cr = hm.colors![r]!
     for (let k = 0; k < N; k++) {
       const j = r * m + k
-      if (c.sand.gm[j]! <= 0 && c.sand.gm[j + 1]! <= 0 && c.sand.gm[j + m]! <= 0) continue // (nothing here or next to it moves: height and slope as built)
+      if (c.sand.gm[j]! <= 0 && c.sand.gm[j + 1]! <= 0 && c.sand.gm[j + m]! <= 0 && !(c.sand.sw && (c.sand.sw[j]! > 0 || c.sand.sw[j + 1]! > 0 || c.sand.sw[j + m]! > 0))) continue // (nothing here or next to it moves: height and slope as built)
       const y = c.h[j]!, i = r * N + k
       hr[k] = y / MAX_HEIGHT
       const gi = c.g[i]!
@@ -4501,6 +4517,7 @@ async function gameInit(): Promise<void> {
   vesselLights = buildVesselLights()
   shipGuns = buildShipGuns(catalog)
   wreckView = buildWreckView(catalog)
+  edithView = buildEdithView(catalog)
   findView = buildFindView(catalog)
   damageTex = makeDamageTextures()
   battleView = buildBattleView({ catalog, shipModels: pirateModels, groundAt: (x, z) => heightAt(SEED, x, z), damage: damageTex })
@@ -4915,6 +4932,10 @@ async function gameInit(): Promise<void> {
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
     /** Q681: the sand time (s) and how far (m) the dunes have drifted; setSand moves the dunes to a sand time and remeshes every chunk. */
     sand: () => ({ t: sandTime(), drift: sandDriftAt(sandTime()), remesh: { ...remeshStats } }),
+    /** Q715: Edith (her place, how much of her shows now, the ground under her, the swell's next low point and period). */
+    edith: () => { const e = edithSite(SEED); if (!e) return undefined; const g = heightAt(SEED, e.x, e.z); return { ...e, ground: g, shown: edithShown(e, g), next: nextPeak(e, sandTime()), first: firstPeak(e), period: swellPeriod() } },
+    /** Q715: moves the dunes to `lead` s before the swell's next low point (her next window; she stands out from about 2 min before it). Returns the sand time, or undefined without an Edith. */
+    edithWindow: (lead = 60) => { const e = edithSite(SEED); if (!e) return undefined; const t = Math.max(0, nextPeak(e, sandTime() + lead) - lead); (window as unknown as { __spike: { setSand(t: number): void } }).__spike.setSand(t); return t },
     setSand: (t: number) => {
       setSandTime(Math.max(0, t))
       for (const [key, hm] of chunks) { const [x, z] = key.split(',').map(Number) as [number, number]; trailView?.detach(x, z); hm.destroy() }

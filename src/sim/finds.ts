@@ -3,6 +3,7 @@
 // dust storm dies it uncovers some along the path it swept: `uncoverAfterStorm`). The crew climb down from the ship in a short scene (src/sim/digScene.ts) to dig a chest or crate out or to walk over a wreck, and
 // the reward (coins, a little timber) is paid at once. What was taken is saved per seed (src/mapStore.ts, `findsKey`); a taken scatter find stays taken, a storm find is simply removed from the list.
 // Pure: no engine, no DOM; the view is src/render/finds.ts.
+import { nearEdith } from './edith.ts'
 import type { Collider } from './collision.ts'
 import { getRoutes, inLane, isOpen, laneSegments } from './routes.ts'
 import { stream } from './rng.ts'
@@ -165,7 +166,7 @@ export function uncoverAfterStorm(seed: number, st: FindsState, s: { id: number;
     if (Math.max(Math.abs(x), Math.abs(z)) > TUNING.world.size / 2) continue
     const near = (f: Find): boolean => Math.hypot(f.x - x, f.z - z) < T.spacing / 3
     if (scatter.some(near) || st.storm.some(near) || out.some(near)) continue
-    if (!goodGround(seed, segs, x, z)) continue
+    if (!goodGround(seed, segs, x, z) || nearEdith(seed, x, z, 15)) continue // (Q715: nothing new is dropped in Edith's bowl)
     const t0 = sandTime(), f: Find = { id: STORM_FIND_BASE + s.id * 100 + out.length, kind, source: 'storm', x, z, face, ...rw, ...(t0 > 0 ? { t0 } : {}) } // (Q681: dropped on the sand as it is now)
     out.push(f); st.storm.push(f)
   }
