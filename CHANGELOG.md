@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A mouse way to close the Logbook (Q704; Pavel, 2026-11-25): on a desktop a small wooden square with a cross sits on the panel's top right corner; a click closes the book (it lights up under the mouse).
+- Riding a train on a phone, the spyglass has a button (Q703; Pavel, 2026-11-25): in the boat and tug views a Glass button sits at the bottom right; a tap opens the spyglass, and its Back button then sits in the same place.
 - The Logbook's key line on a desktop fits on one line again (Q694; 2026-11-24): "Enter: choose", and on a held row it names the hold ("hold: toss", "hold: add a point", ...); the long list of held rows ran it over the panel's border.
 - Holding shows the way you hold (Q680; Pavel, 2026-11-24): with Cross or Enter the ring round the button picture fills as before; with a finger or the mouse on an on-screen button, a border runs round the whole button, clockwise, white turning blue, and the action happens when it closes. On a phone, held buttons say "(hold)".
 - Riding a train: coupling (Ride along) needs a hold of Cross (Q702; Pavel, 2026-11-24), and the look-around bar lists every control of the view: the views, the right stick to look, R3 for the spyglass (trackside: R3 turns back) and the hold to go back (Q701).

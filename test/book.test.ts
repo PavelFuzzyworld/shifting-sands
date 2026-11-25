@@ -118,6 +118,16 @@ describe('layout at the four sizes', () => {
         expect(bookTabAt(strip, strip.x - 3, strip.y + 5)).toBe(-1)
         for (const r of menuRowRects(lay, rows)) expect(r.y, `${w}x${h}`).toBeGreaterThanOrEqual(strip.y + strip.h)
         if (!touch) expect(lay.tabGlyph).toBeDefined()
+        // Q704: the desktop close square: on screen, at the panel's top right corner, clear of the strip and the R1 glyph; none on touch (the Book button closes it)
+        if (touch) expect(lay.close, `${w}x${h}`).toBeUndefined()
+        else {
+          const c = lay.close!, g = lay.tabGlyph!, gx = (strip.x - lay.x - lay.pad) / 2, r1 = { x: strip.x + strip.w + gx - g.size / 2, y: g.cy - g.size / 2, w: g.size, h: g.size }
+          const apart = (a: typeof c, b: typeof c): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+          expect(c.x, `${w}x${h}`).toBeGreaterThanOrEqual(0); expect(c.y).toBeGreaterThanOrEqual(0); expect(c.x + c.w).toBeLessThanOrEqual(w)
+          expect(c.x).toBeLessThan(lay.x + lay.w); expect(c.x + c.w).toBeGreaterThan(lay.x + lay.w) // (it straddles the right edge)
+          expect(apart(c, strip), `${w}x${h} close / strip`).toBe(true); expect(apart(c, r1), `${w}x${h} close / R1`).toBe(true)
+          expect(c.w).toBeGreaterThanOrEqual(22)
+        }
       }
     }
   })

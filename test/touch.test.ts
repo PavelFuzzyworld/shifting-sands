@@ -908,6 +908,20 @@ describe('Q630: look-around buttons', () => {
     pointerDown(s, 8, 300, 150, l); pointerDown(s, 9, 340, 150, l); pointerMove(s, 9, 380, 150, l) // (a pinch changes `zoom`: main.ts ignores it in look mode)
     expect(consumeTouch(s).zoom).toBeGreaterThan(1)
   })
+  it('Q703: in look mode GLASS (where the spyglass\'s Back sits) takes taps only while glassOn (boat / tug views) and sends Ctl glass; clear of the views\' buttons', () => {
+    for (const [w, h] of [[800, 330], [844, 390], [667, 375], [568, 320]] as const) for (const ins of [NONE, { top: 0, right: 47, bottom: 21, left: 47 }]) {
+      const lo = touchLayout(w, h, ins, 1)
+      expect(within(lo.glassBack, lo.safe), `${w}x${h}`).toBe(true)
+      for (const r of [lo.view, lo.viewPrev, lo.viewNext, lo.buttons.pause, lo.buttons.map, lo.buttons.quests, lo.buttons.help]) expect(overlap(lo.glassBack, r), `${w}x${h} insets ${ins.left}`).toBe(false)
+    }
+    const l = touchLayout(844, 390, NONE, 1), s = newTouch(), c = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
+    s.viewOn = true; setTouchMode(s, 'look')
+    pointerDown(s, 1, ...c(l.glassBack), l); expect(s.fingers.get(1)!.role).toBe('look'); pointerUp(s, 1, ...c(l.glassBack), l); consumeTouch(s) // (trackside: no GLASS, a drag)
+    s.glassOn = true
+    pointerDown(s, 2, ...c(l.glassBack), l); expect(s.fingers.get(2)!.role).toBe('button'); pointerUp(s, 2, ...c(l.glassBack), l)
+    expect(consumeTouch(s).pressed).toEqual(['glass'])
+    for (const r of [l.view, l.viewPrev, l.viewNext, l.buttons.pause, l.buttons.map, l.buttons.quests]) expect(overlap(l.glassBack, r)).toBe(false)
+  })
   it('the touch controls table has a row for the look action', () => {
     expect(TOUCH_CONTROLS.find((c) => c.action === 'look')!.gesture).toMatch(/VIEW/)
   })

@@ -97,6 +97,8 @@ export interface MenuLayout {
   /** Q384: the tab strip's rectangle (the ship's book, `tabs` = true; it takes the title's place; desktop: room at both ends for the L1 / R1 glyphs, `tabGlyph` = their size and centre y). */
   tabs?: Rect
   tabGlyph?: { size: number; cy: number }
+  /** Q704 (desktop Logbook only): the close button's square, straddling the panel's top right corner (clear of the R1 glyph and the strip); a click closes the book. */
+  close?: Rect
   /** Desktop only (Q579): the factor 0.6..1 the whole panel (sizes, text) was shrunk by so it fits a short screen; 1 (or absent) = full size. The drawing multiplies its scale by it. */
   fit?: number
 }
@@ -147,7 +149,7 @@ export function villageMenuLayout(w: number, h: number, rows: number, touch: boo
   }
   const pad = 22 * s, rowH = 48 * s, y = DESKTOP_TOP, header = 196 * s, foot = 44 * s, ph = header + rows * rowH + foot
   const gw = 34 * s // (the book's strip leaves this much at each end for the previous / next tab glyphs)
-  return place({ x, y, w: pw, h: ph, rowH, cols: 1, top: y + header, header, pad, titleY: y + 40 * s, titleSize: 30 * s, status: { x: x + pad, y: y + 66 * s, w: pw - 2 * pad, h: STATUS_LINES_DESKTOP * 22 * s + 16 * s }, ...(tabs ? { tabs: { x: x + pad + gw, y: y + 16 * s, w: pw - 2 * pad - 2 * gw, h: 40 * s }, tabGlyph: { size: 28 * s, cy: y + 36 * s } } : {}) })
+  return place({ x, y, w: pw, h: ph, rowH, cols: 1, top: y + header, header, pad, titleY: y + 40 * s, titleSize: 30 * s, status: { x: x + pad, y: y + 66 * s, w: pw - 2 * pad, h: STATUS_LINES_DESKTOP * 22 * s + 16 * s }, ...(tabs ? { tabs: { x: x + pad + gw, y: y + 16 * s, w: pw - 2 * pad - 2 * gw, h: 40 * s }, tabGlyph: { size: 28 * s, cy: y + 36 * s }, close: { x: x + pw - 22 * s, y: y - 8 * s, w: 30 * s, h: 30 * s } } : {}) })
 }
 
 /** The rows' slots (Q329): `cols` columns inside the panel's padding, column by column; a slot is the full row height (a tap anywhere in it picks it). Q627: `right` px of the inner width are left free at the right (the scroll markers' column). */

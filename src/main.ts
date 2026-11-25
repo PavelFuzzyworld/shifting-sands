@@ -3163,13 +3163,15 @@ function stepQuests(act: Actions): void {
   const pickAt = (x: number, y: number): number => { if (view) return almanacPagePick(view.rects, x, y); if (rects.marks) return villageListAt(rects, rects.rows.length, x, y); const i = villageMenuPick(lay, x, y, slots); return i < rows.length ? i : -1 }
   if (act.quests.back) { if (view && photosView) photosBack(); else if (view) almanacBack(); else if (skillsOpen) skillsBack(); else if (crewPick !== undefined) crewBack(crewPick); else closeQuests(); uiPlay('back'); return } // (Circle / Esc / Backspace / Q: an open Almanac entry goes back to the list (Q544), else the book closes)
   if (act.quests.pause) { closeQuests(); if (!pause.paused) togglePause(pause); stopRumble(); return }
+  const overClose = !touchWidgets() && !!lay.close && inRect(lay.close, mousePosScreen.x, mousePosScreen.y)
+  if (overClose) { if (mouseWasPressed(0)) { mouseSwallow = true; closeQuests(); uiPlay('back'); return } } // (Q704: the close button, top right: the mouse's way out, now that no row closes the book (Q696))
   let tabTo = act.quests.tab !== 0 ? stepBookTab(bookTab, act.quests.tab, bookTabsNow().length) : -1, overTab = -1
   if (touchWidgets()) { if (touchOut.menuTap) { const tt = bookTabAt(lay.tabs, touchOut.menuTap.x, touchOut.menuTap.y, bookTabsNow().length); if (tt >= 0) tabTo = tt } }
   else { overTab = bookTabAt(lay.tabs, mousePosScreen.x, mousePosScreen.y, bookTabsNow().length); if (mouseWasPressed(0) && overTab >= 0) { mouseSwallow = true; tabTo = overTab } }
   if (tabTo >= 0) { if (tabTo !== bookTab) { openBookTab(q, tabTo); uiPlay('move') } return }
   if (!touchWidgets() && mouseWasPressed(0)) mouseSwallow = true // (any click on the open book is the book's: the camera must not orbit behind it)
   const r = runMenu(bookList, spec, view ? { rows: [] } : rects, { move: act.quests.move, hold: !!act.quests.hold || act.quests.select }, { at: pickAt, pointer: bookPointer }) // (Q591 slice 7: the shared core; a row is chosen as Cross goes down, the lumber row held; a click / finger-down chooses, a held one fills)
-  if (overTab >= 0) cursorWant = 'pointer'
+  if (overTab >= 0 || overClose) cursorWant = 'pointer' // (after runMenu, which resets the cursor off its rows)
   if (r.kind !== 'picked') return // (a greyed row refuses quietly: the information tabs' rows are display-only)
   if (touchWidgets()) spendMenuFingers(touch) // (the finger that chose: its lift taps nothing, e.g. a tab where the next page's row was)
   const i = rows.findIndex((x) => x.id === r.row.id)
@@ -3207,7 +3209,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   const q = questWorldNow()
   if (!q) return
   const { t, l } = bookScreen(), tab = curBookTab()!
-  const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: bookTabsNow().map(bookTabName), sel: bookTab },
+  const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, close: { mouse: { x: mousePosScreen.x, y: mousePosScreen.y } }, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: bookTabsNow().map(bookTabName), sel: bookTab },
     footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', curBookTab() === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? 'choose'], ['east', (curBookTab() === 'almanac' && almanacView) || (curBookTab() === 'photos' && photosView) || (curBookTab() === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(curBookTab() === 'villages', crewHoldLabel()) } }
   if (tab === 'news') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: eventPageText('title'), lines: eventStatus(eventLog), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return }
   if (tab === 'almanac') {

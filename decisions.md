@@ -2018,3 +2018,9 @@ Pavel: gamepad / keyboard = "a circle around the button glyph (Cross, Enter...) 
 ### Q694: the Logbook's key footer fits (2026-11-24)
 The desktop footer's Enter label listed every held row and ran to three lines, past the panel's border (seen in the README's Almanac picture). Now `Enter: choose`; on a focused held row the footer names the hold (`crewHoldLabel` in src/main.ts: 'toss' on a lumber / supplies row (new, `bookText('holdToss')`), 'add a point', 'respec', 'let them go'; Villages: 'hold to travel'). The rows' notes still say 'hold to ...'.
 
+
+### Q703: a touch Glass button while riding a train (2026-11-25)
+Q697 opened the spyglass from the boat and tug look-around views with R3 / Y, but a phone had no way in. Pavel, 2026-11-25: "please build 703". In touch look mode (`buttonsFor` in src/input/touch.ts, `drawTouchOverlay` in src/ui/touchOverlay.ts) a GLASS button now shows while `glassOn` (the game's `glassGate`, so not in trackside), at the spyglass's Back position (`l.glassBack`, the bottom of the lever column, which look mode does not use): the button that opens the glass and the one that closes it sit in the same place. The play-mode GLASS spot left of AIM is taken by `<` in look mode, hence the different place.
+
+### Q704: a mouse way to close the Logbook (2026-11-25)
+Q696 removed the Close rows; keys and the touch Book button still closed the book, the mouse had nothing. Pavel, 2026-11-25: "please build 704". The desktop Logbook layout (`villageMenuLayout` with tabs, not touch) now has `close`: a 30 px square straddling the panel's top right corner (clear of the strip and the R1 glyph), drawn as the brown square button with the beige cross (beige square + brown cross under the mouse); a click closes the book (stepQuests in src/main.ts, before the tab hit). It closes the whole book even with an Almanac entry or a photo open (it is the close, not a back). Not on touch, where the Book button closes it.

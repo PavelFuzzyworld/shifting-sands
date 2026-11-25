@@ -21,6 +21,8 @@ import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, arrowC
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
 export interface HubMenuView {
+  /** Q704: the desktop Logbook's close button (layout `close`): drawn when set, lit while the mouse (screen px) is over it. */
+  close?: { mouse: { x: number; y: number } }
   title: string
   lines: readonly string[]
   rows: readonly MenuRow[]
@@ -141,6 +143,7 @@ export function drawHubMenu(v: HubMenuView): void {
     if (tw > room) tsize *= room / tw
     drawTitleText(v.title, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
   }
+  if (v.close && lay.close && !v.touch) { const c = lay.close, cx2 = c.x + c.w / 2, cy2 = c.y + c.h / 2; const m = v.close.mouse, hover = m.x >= c.x && m.y >= c.y && m.x < c.x + c.w && m.y < c.y + c.h; drawSprite(hover ? 'rpg.squareFocus' : 'rpg.square', cx2, cy2, c.w, c.h); drawSprite(hover ? 'rpg.cross' : 'rpg.close', cx2, cy2, c.w * 0.5) } // (Q704: a wooden square with the cross; the mouse's way to close the book)
   const lines = v.touch ? v.lines.slice(0, 1) : v.lines
   if (v.touch) lines.forEach((t) => drawUiText(t, cx, lay.status.y + lay.status.h / 2, Math.min(15 * s, 15 * s * (lay.w - 2 * lay.pad - 20 * s) / Math.max(1, measure(t, 15 * s))), theme.inkPanel, 'center', 2 * s, theme.outline))
   else {
