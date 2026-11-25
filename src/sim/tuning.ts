@@ -181,6 +181,9 @@ export const TUNING = {
     windwardShare: 0.6,
     /** Sharpness of the profile: > 1 gives broader troughs and sharper crests. */
     duneSharpness: 1.0,
+    /** Q681 (Pavel 2026-11-25, jagged lines along the drifting dunes' seams): how much the crest and trough corners are rounded (the fillet's width in the sawtooth's units, 0 = sharp corners; 0.25 = about
+     *  7 m across each corner, the crest about 0.5 m lower). The 2 m terrain grid draws a sharp corner across it as a staircase. */
+    duneRound: 0,
     /** Slow rolling swell under the dunes: height (m) and size (m). */
     undulationHeight: 3,
     undulationScale: 70,
@@ -195,6 +198,13 @@ export const TUNING = {
     campStill: 25,
     /** A buried chest or wreck (find or pirate wreck) is EXPOSED (dug, searched, salvaged, seen, on the maps) while less than this many metres of sand lie over its resting ground (src/sim/finds.ts heavyLie). */
     exposeCover: 0.3,
+    /** Slice 4, the re-mesh (main.ts remeshDunes): a drifting chunk is rebuilt once the dunes have moved `remeshStep` m since its mesh (the drawn ground lags the true one by at most about that times the
+     *  lee slope, ~7 cm), `remeshPerFrame` chunks a frame (`remeshPerFrameScrub` while the debug scrub runs), every one at once after a jump of `remeshJump` steps or more (a sleep, a catch-up, a load).
+     *  The light props (palms, grass, patches), logs and scattered people follow the live sand on the same step. */
+    remeshStep: 0.2,
+    remeshPerFrame: 1,
+    remeshPerFrameScrub: 4,
+    remeshJump: 4,
   },
   village: {
     /** Height (m) of the flat pad a village stands on, how far the pad reaches (m) and how far beyond that it blends into the dunes (m). */
@@ -978,6 +988,9 @@ export const TUNING = {
     vMax: [4, 9, 15, 21, 30] as readonly number[],
     /** Share of gravity along the slope that accelerates the ship (arcade). */
     slopeK: 0.25,
+    /** Q681 slice 4: the parking hold: a ship whose drive is not pushing (no throttle, no boost) and that moves slower than this (m/s) is not pulled by the slope, so the drifting dunes ride it up and
+     *  down where it stands instead of rolling it along with each passing trough (Pavel 2026-11-25: vessels ride the sand, no horizontal carry). 0 = off (a stopped ship rolls down a steep face). */
+    parkHold: 0.3,
     /** Sideways velocity decay per second per gear: lower = slides more. */
     latGrip: [6, 5, 3.5, 2.2, 1.2] as readonly number[],
     /** Rolling drag, and extra drag at full brake (1/s). */

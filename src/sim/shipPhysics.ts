@@ -8,6 +8,8 @@ import { applyRim } from './rim.ts'
 import type { Wind } from './wind.ts'
 
 export interface ShipState {
+  /** Q681 slice 4 (src/sim/collision.ts ignoreBuried): the colliders the hull overlapped while the sand buried them, ignored until it is clear of them. Not saved. */
+  overBuried?: Map<string, Collider>
   x: number
   z: number
   /** Heading (rad). */
@@ -163,8 +165,11 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   // Slope: uphill drains, downhill adds.
   const [gx, gz] = gradientAt(seed, s.x, s.z)
-  vf -= T.slopeK * 9.81 * (gx * fx + gz * fz) * dt
-  vl -= T.slopeK * 9.81 * (gx * rx + gz * rz) * dt
+  const parked = target <= 0 && Math.hypot(vf, vl) < T.parkHold // (Q681: the parking hold)
+  if (!parked) {
+    vf -= T.slopeK * 9.81 * (gx * fx + gz * fz) * dt
+    vl -= T.slopeK * 9.81 * (gx * rx + gz * rz) * dt
+  }
 
   // Sideways grip: high gears slide more (sand-yacht drift).
   const grip = atGear(T.latGrip, eg)

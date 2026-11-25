@@ -6,7 +6,7 @@
 // on the minimap and the world map, and it fades out `seenFade` s after it is lost; the first sight of a band is reported (the News tab), and a route where one was seen is remembered (`warned`, saved).
 // Seeds: the spawn comes from stream(seed, 'pirate:...'); the only other inputs are the world pieces, the player and the tick count. States: patrol, stalk, engage (a fight is on: the engaged pirate keeps sailing, steered by the fight, src/sim/fightSteer.ts), fled (keeps away for a while), beaten (a wreck).
 import { forward } from './axes.ts'
-import { buried, nearby, type Collider, type ColliderHash } from './collision.ts'
+import { buried, ignoreBuried, nearby, type BuriedMemory, type Collider, type ColliderHash } from './collision.ts'
 import { HULLS, type Hull } from './hulls.ts'
 import { stream, hashString } from './rng.ts'
 import { directionAt, isOpen as isOpenPlain, isOpenBoat, pointAt, type Leg, type Route } from './routes.ts'
@@ -25,7 +25,7 @@ export const PIRATE_STATES: readonly PirateState[] = ['patrol', 'stalk', 'engage
 /** The pirate hulls in SAVE order (the saved number is an index: append only). Worlds spawn only the first two (spawn below picks index 0 / 1): pirateLarge (Q497) waits for a player who owns a T4 and appears in the test scenes only. */
 const PIRATE_HULLS: readonly PirateHull[] = ['pirateMedium', 'pirateSmall', 'pirateLarge']
 
-export interface Pirate extends ShipPose {
+export interface Pirate extends ShipPose, BuriedMemory {
   /** The band: the index it was spawned with (never reused; the key of its dice). */
   id: number
   hull: PirateHull
@@ -286,7 +286,8 @@ const WRECK_SINK = 0.5, WRECK_H = 9.964, WRECK_DECK = 3
 export const wreckLie = (seed: number, p: Pirate, t = sandTime()): Lie => heavyLie(seed, p.x, p.z, p.sunkSand, WRECK_SINK, WRECK_H, WRECK_DECK, t)
 
 function staticsNear(p: Pirate, ctx: PirateCtx, reach: number): Collider[] {
-  return ctx.hash ? nearby(ctx.hash, p.x, p.z, reach).filter((c) => c.kind !== 'ship' && !buried(c, (x, z) => heightAt(ctx.seed, x, z), c.x, c.z)) : []
+  const own = HULLS[p.hull].circles.reduce((m, c) => Math.max(m, Math.abs(c.off) + c.r), 0) // (Q681: a rock coming out of the sand under the hull stays ignored until the hull is clear of it)
+  return ctx.hash ? nearby(ctx.hash, p.x, p.z, reach).filter((c) => c.kind !== 'ship' && !ignoreBuried(p, c, buried(c, (x, z) => heightAt(ctx.seed, x, z), c.x, c.z), Math.hypot(c.x - p.x, c.z - p.z) < c.r + own)) : []
 }
 
 function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number, regionHunter = false): void {

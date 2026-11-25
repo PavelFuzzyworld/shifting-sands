@@ -90,7 +90,7 @@ import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
-import { PACK_PROP_MODELS, PROP_MODELS, newPropStream, updatePropStream, type PropStream } from './sim/props.ts'
+import { PACK_PROP_MODELS, PROP_MODELS, newPropStream, solidPart, updatePropStream, type PropPlacement, type PropStream } from './sim/props.ts'
 import { fell, regrow, type Felled } from './sim/trees.ts'
 import { palmDebris } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
@@ -268,7 +268,8 @@ import { vibrationMs } from './input/vibrate.ts'
 import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown, touchShown, useDevice } from './input/devices.ts'
 import { installTouchDom, type TouchDom } from './input/touchDom.ts'
 import { drawTouchOverlay } from './ui/touchOverlay.ts'
-import { MAX_HEIGHT, heightAt, heightGrid } from './sim/terrain.ts'
+import { MAX_HEIGHT, duneProfile, heightAt, heightParts, sandPhaseAt } from './sim/terrain.ts'
+import { chunkSand, sandHeightsInto, slopePen, type ChunkSand } from './sim/sandMesh.ts'
 import { claudeShotWanted, installClaudeShot, requestClaudeShot } from './dev/claudeDev.ts'
 import { consumeSendPress, padSend } from './dev/claudeShot.ts' // (Q609 / Q614, local runs: F8, or a pad's L1 + Share: the picture + the state to screenshots/inbox/)
 import { updateReady } from './dev/updateNotice.ts' // (dev server only: a "New version ready" banner instead of automatic reloads; Q495: the pause menu's Reload row only while it is true)
@@ -279,7 +280,10 @@ const PARAMS = new URLSearchParams(location.search)
 /** Q378 (Pavel, 2026-11-17: "add a main menu button of 'free sail - utopia' and have it only be enabled on local runs"): `?utopia` on the dev server = free sailing in the PERFECT world (every dock built, as the test scenes), in the sand ship, with NOTHING saved and nothing of the saved world touched. The main menu's row reloads with `?utopia&vessel=ship&notitle`. */
 const UTOPIA = import.meta.env.DEV && PARAMS.has('utopia')
 /** Q681, local runs only: `?sand=<s>` starts the dunes at that sand time (seconds of drift), for screenshots of the shifting dunes. */
-{ const q = import.meta.env.DEV ? Number(PARAMS.get('sand') ?? NaN) : NaN; if (Number.isFinite(q) && q >= 0) setSandTime(q) }
+const SAND_PARAM = ((): number | undefined => { const q = import.meta.env.DEV ? Number(PARAMS.get('sand') ?? NaN) : NaN; return Number.isFinite(q) && q >= 0 ? q : undefined })()
+if (SAND_PARAM !== undefined) setSandTime(SAND_PARAM)
+/** Q681 slice 4: the sand time runs with the world (free sailing, beside the day clock: frames, world ticks of a sleep or a catch-up) and with the debug forward scrub; it is saved with the run. A scene's dunes stand still. */
+const advanceSand = (dt: number): void => { if (dt > 0) setSandTime(sandTime() + dt) }
 /** Debug mode (L1 / ` held) exists only in local runs (the dev server); the published sites have none (Pavel, 2026-11-18, 0.2.1). */
 const DEBUG_OK = import.meta.env.DEV
 /** Q586 seam: the developer overrides now (src/sim/devOverrides.ts). Q593 fills this in (e.g. DEBUG_OK && l1Raw for Q592's "hold L1"); until then nothing is overridden, in every build. */
@@ -370,7 +374,38 @@ let propStream: PropStream | undefined
 const propSets = new Map<string, PropSets>()
 /** Q473: per tile, the small set of the forest trees' revealed stumps (a felled forest tree rebuilds only this, not the tile's big set). */
 const stumpSets = new Map<string, PropSets>()
-const dropTileSets = (key: string): void => { propSets.get(key)?.destroy(); propSets.delete(key); stumpSets.get(key)?.destroy(); stumpSets.delete(key) }
+const dropTileSets = (key: string): void => { propSets.get(key)?.destroy(); propSets.delete(key); stumpSets.get(key)?.destroy(); stumpSets.delete(key); riders.delete(key) }
+/** Q681 slice 4 (Pavel 2026-11-25: palms and other light things ride the surface): per prop tile, its light props on drifting ground (palms, grass, patches, decoration; never rocks or mounds) and the sand
+ *  time they were last lifted for. Laid out on the ground at rest (props.ts), each is drawn `heightAt - heightAtRest` higher (lower) where it stands; `rideSand` re-poses a tile once the dunes have moved
+ *  `TUNING.sand.remeshStep` m. A felled palm leaves the list (its stump joins it). */
+/** A rider: the placement, and the ground's parts at its foot (a palm's trunk foot, not the model's middle), so lifting it costs one sawtooth: dy = ground(t) - ground(0). */
+interface Rider { p: Placed; stat: number; gm: number; ph: number }
+interface Riders { ps: PropSets; list: Rider[]; t: number }
+const riders = new Map<string, Riders>()
+const RIGID: ReadonlySet<string> = new Set(['rocks', 'rocksSand', 'kitRock', 'kitSolid']) // (a rock's mound patches are in the tile's `mounds`, never here; scattered sand patches ride)
+/** The rider for `p`, or undefined when it stays put (a rock, or still ground). */
+function riderOf(p: Placed): Rider | undefined {
+  if (RIGID.has((p as PropPlacement).kind)) return undefined
+  const sp = (p as PropPlacement).kind === 'palm' ? solidPart(p.model, p.scale ?? 1) : undefined, k = p.scale ?? 1
+  const fx = sp ? p.x + sp.ox * Math.cos(p.yaw) * k : p.x, fz = sp ? p.z - sp.ox * Math.sin(p.yaw) * k : p.z // (props.ts commit: the trunk's foot)
+  const q = heightParts(SEED, fx, fz)
+  if (q.gainMove <= 1e-4) return undefined
+  return { p, stat: q.base + (q.gainStill > 0 ? q.gainStill * duneProfile(q.phase0) : 0), gm: q.gainMove, ph: q.phase0 }
+}
+const riderDy = (r: Rider, dp: number): number => Math.min(MAX_HEIGHT, r.stat + r.gm * duneProfile(r.ph - dp)) - Math.min(MAX_HEIGHT, r.stat + r.gm * duneProfile(r.ph))
+const poseRiders = (r: Riders, t: number): void => { const dp = sandPhaseAt(t); for (const q of r.list) r.ps.pose(q.p, 1, riderDy(q, dp)); r.t = t }
+/** The logs and the tiles' riders that lag the sand by a step (all of them after a jump, else `remeshPerFrame` x 2 tiles a frame), and the logs. */
+function rideSand(scrubbing: boolean): void {
+  const S = TUNING.sand, t = sandTime(), now = sandDriftAt(t), lagOf = (u: number): number => Math.abs(now - sandDriftAt(u))
+  let budget = 2 * (scrubbing ? S.remeshPerFrameScrub : S.remeshPerFrame)
+  for (const r of riders.values()) {
+    const lag = lagOf(r.t)
+    if (lag < S.remeshStep) continue
+    if ((scrubbing || lag < S.remeshJump * S.remeshStep) && budget-- <= 0) continue // (a jump re-poses every tile at once, not while scrubbing)
+    poseRiders(r, t)
+  }
+  if (logsDrift && lagOf(logsSand) >= S.remeshStep) refreshLogView()
+}
 /** Palms the ship has torn down (Q222): key -> seconds until it grows back (sim/trees.ts), saved per seed in free sailing (separate from the map). */
 let felled: Felled = new Map()
 let felledDirty = false
@@ -378,6 +413,7 @@ let felledSaveT = 0
 /** Q473: the lumber logs lying about (src/sim/logs.ts; saved per seed in free sailing) and their drawn set, rebuilt when the list changes. */
 let logs: Log[] = []
 let logSets: PropSets | undefined
+let logsSand = 0, logsDrift = false
 let felledClockT = 0
 let discovery: Discovery = newDiscovery()
 /** The stranded travellers (Q274 slice 3, src/sim/stranded.ts): this world's camps (none without props), the site ids aboard the player's ship in order (`rescued`) and those already taken home (`homeList`; saved per seed in free sailing, scenes keep them in memory), `rescuedSet` = both (no longer at a camp), `campList` = the sites not yet home (what boarding looks at), the one walking to the hull now, the one walking to the pier now (`landing`, Q280) and what Interact would do right now (HUD hints, touch ABOARD / HOME button). */
@@ -697,7 +733,7 @@ function saveRunNow(): void {
   const riding = trainRiding(trainDock), camera = sp.still || (tp && !riding) || (shipKin() && !riding) || tour || sight || !cam ? undefined : cameraToSave(cam, sim.heading) // (Q597 review: riding, the camera is the player's: kept like free sailing's)
   camSaved = camera ? `${camera.yawRel.toFixed(3)}|${camera.pitch.toFixed(3)}|${camera.distance.toFixed(1)}` : ''
   const ride = rideNowSave() ?? pendingRide // (Q597, Pavel 2026-11-22: a reload puts the boat back in the train it rides; a save before the ride is resumed keeps it)
-  saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull, ride)
+  saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull, ride, sandTime())
 }
 /** The run saved at most once a second while the camera has changed since (the 5 s periodic save is too slow for an orbit). */
 let camSaveT = 0
@@ -769,6 +805,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   propSets.clear()
   for (const ps of stumpSets.values()) ps.destroy()
   stumpSets.clear()
+  riders.clear() // (Q681: their sets are gone)
   trafficView?.destroy()
   trafficView = undefined
   ghostView?.destroy()
@@ -912,6 +949,8 @@ function buildTileSets(t: { key: string; props: readonly Placed[]; mounds: reado
   dropTileSets(t.key)
   const own = t.revealed.length ? [...t.stumps.values()].filter((p) => !t.revealed.includes(p)) : [...t.stumps.values()]
   if (props.length || own.length) propSets.set(t.key, buildPropSets(catalog, [...props, ...t.mounds, ...own]))
+  const ps = propSets.get(t.key), list = ps ? [...props, ...own.filter((s) => !s.hidden)].map(riderOf).filter((r): r is Rider => !!r) : [] // (the tile's shown stumps ride too; a hidden one would be shown by a pose)
+  if (ps && list.length) { const r = { ps, list, t: 0 }; riders.set(t.key, r); if (sandTime() !== 0) poseRiders(r, sandTime()) } // (Q681: on the live sand from the start)
   buildStumpSet(t)
 }
 /** CAMPS GO (Pavel 2026-11-14: once a person is picked up, their boat, fire and pennant eventually disappear too): a rescued traveller's camp props are removed `TUNING.stranded.campFade` s after the pickup, and only when the ship is more than `campFadeRange` m away (nothing vanishes in front of the player); a rescue loaded from a save is gone at once. `campFadeAt` = site id -> time (simTime); `campGone` = the sites already cleared; `campGoneKeys` = their props' `model|x|z`. */
@@ -1549,7 +1588,7 @@ function endDig(): void {
   refreshFinds()
 }
 function worldTick(dt: number): void {
-  if (!SCENE) { dayTime += dt; stepWeather(weather, dt) }
+  if (!SCENE) { dayTime += dt; advanceSand(dt); stepWeather(weather, dt) }
   updateTraffic(dt)
   stepDustStorms(dt)
   stepAgents(ghostClock())
@@ -3588,7 +3627,7 @@ function updateCharacters(_dt: number): void {
     if (boarding?.id === site.id) { const b = boardingPose(site, { ...pose, vx: sim.vx, vz: sim.vz }, boarding.t); reqs.push({ key: `stranded:${site.id}`, model: site.model, x: b.x, y: b.y, z: b.z, rotX: 0, rotY: b.rotY, rotZ: 0, clip: b.clip }); continue }
     if (Math.hypot(site.x - cam3.x, site.z - cam3.z) > range + 30) continue
     const a = strandedClip(site, sim, simTime, night)
-    reqs.push({ key: `stranded:${site.id}`, model: site.model, x: site.x, y: site.y, z: site.z, rotX: 0, rotY: a.rotY, rotZ: 0, clip: a.clip })
+    reqs.push({ key: `stranded:${site.id}`, model: site.model, x: site.x, y: site.camp.length ? site.y : heightAt(SEED, site.x, site.z), z: site.z, rotX: 0, rotY: a.rotY, rotZ: 0, clip: a.clip }) // (Q681: a scattered traveller, with no camp, stands on the live sand; a camp is a still zone)
   }
   const decks = new Map<number, number>() // (ship id -> spots taken: Q550's riders first, then the pool's people, Q621)
   if (scatter.riding.length) { // Q550: the travellers riding a trader stand on its deck (their own look); each ship's k-th rider takes its k-th spot
@@ -3896,8 +3935,10 @@ function fellBroken(): void {
   const rebuild = new Set<string>()
   for (const f of fallen) {
     propSets.get(f.tileKey)?.hide(f.prop)
+    const rd = riders.get(f.tileKey), at = rd ? rd.list.findIndex((q) => q.p === f.prop) : -1 // (Q681: a felled palm stays hidden: off the riders; its stump rides in its place)
+    if (rd && at >= 0) rd.list.splice(at, 1)
     if (f.rebuild) rebuild.add(f.tileKey) // (Q473: a forest tree: its stump joins the tile's small revealed set, not the big one)
-    else if (f.stump) propSets.get(f.tileKey)?.show(f.stump)
+    else if (f.stump) { propSets.get(f.tileKey)?.show(f.stump); const sr = rd && at >= 0 ? riderOf(f.stump) : undefined; if (rd && sr) { rd.list.push(sr); rd.ps.pose(f.stump, 1, riderDy(sr, sandPhaseAt(sandTime()))) } }
     palmDebris(f.x, f.prop.y, f.z, false, MODEL_FOOTPRINTS[f.prop.model]!.size[1] * (f.prop.scale ?? 1)) // Q249: the burst from the felled tree's own canopy height
   }
   for (const k of rebuild) { const t = propStream.tiles.get(k); if (t) buildStumpSet(t) }
@@ -3916,6 +3957,7 @@ function refreshLogView(): void {
   if (!catalog || !logs.length) return
   const k = TUNING.logs.scale
   logSets = buildPropSets(catalog, logs.map((l): Placed => ({ model: 'nature-log', x: l.x, y: heightAt(SEED, l.x, l.z) + 0.04 * k, z: l.z, yaw: logYaw(l), scale: k })))
+  logsSand = sandTime(); logsDrift = logs.some((l) => heightParts(SEED, l.x, l.z).gainMove > 1e-4) // (Q681: rebuilt on the live sand as the dunes move, rideSand)
 }
 const saveLogsNow = (): void => { if (persistent && world) saveLogs(world.seed, logs) }
 /** Q474: tosses ONE load of timber overboard from the book's Inventory (the second choose on the timber row): it leaves the hold and DROPS A LUMBER LOG on the ground just behind the ship (the metres from the middle a bit more than the hull reaches, and more than a log is picked up from, so it is not taken straight back; a spot inside a collider or on the rim is skipped, `tossSpot`; docked, that is
@@ -4011,6 +4053,7 @@ const TITLE_CAM = { pitch: 0.55, distance: 75 }
 let titleYaw: { yaw: number; pitch: number; distance: number } | undefined, titleStick: -1 | 0 | 1 = 0
 let aimStickDir = '' // Q497: the left stick latch of the targeting panel (one step per push)
 const savedRun = usableRun(BASE_SEED, savedRun0) // a run saved inside a rift's half-width (older saves; Q258) starts at the dock instead
+if (!SCENE && SAND_PARAM === undefined) setSandTime(savedRun0?.sand ?? 0) // (Q681: the dunes as the run left them; a run moved to the dock keeps its sand time)
 /** Q597: the ride the page was loaded with (a run that starts at the dock instead has none), until the boat is put back in its train by enterSceneDock (the start's own saves must not drop it). */
 let pendingRide = savedRun?.ride
 /** Q374 / Q403 (src/sim/vessel.ts): the vessel the player sails, 'dinghy', 'sailboat' or 'ship', kept with the world. `?vessel=dinghy|sailboat|ship` forces one for tests and screenshots (never saved). Q475: every game (a brand-new world, a saved dinghy or sand ship) sails the sailboat; only a scene or `?vessel=` sails anything else. */
@@ -4129,32 +4172,26 @@ let lastIn = { sx: 0, brake: 0, thr: 0, pad: false }
 const WB = [0, 0, 0, 0]
 const ROCK = hsl(0.08, 0.25, 0.3)
 /** Ground colour per vertex: each biome's own colour (dunes sand-orange, flats paler, badlands red-brown in bands by height, green olive), mixed by the biome weights, darker toward the rim. */
-function chunkColors(x0: number, z0: number): Color[][] {
-  const rows: Color[][] = []
-  for (let r = 0; r < N; r++) {
-    const row: Color[] = []
-    for (let c = 0; c < N; c++) row.push(groundColorAt(x0 + c * 2, z0 + r * 2))
-    rows.push(row)
-  }
-  return rows
-}
-/** The ground colour at one point (the terrain's per-vertex colour; also the ship's dust and wake colour, Q231). */
-function groundColorAt(x: number, z: number): Color {
-  const h = heightAt(SEED, x, z)
-  const slope = Math.abs(heightAt(SEED, x + 2, z) - h) + Math.abs(heightAt(SEED, x, z + 2) - h)
-  const pen = Math.min(0.2, slope * 0.15)
-  const dunesOnly = TERRAIN_DUNES()
-  if (dunesOnly) return hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)
+/** Q681 slice 4: a chunk's ground colour split so the drifting dunes re-colour cheaply: colour = A + G x dune(h, pen), where dune() is the dunes biome's own sand colour (it alone follows the height and
+ *  slope that drift) and A / G gather every other biome, island, rift, forest, rock village and rim tint (each a lerp toward a fixed colour: linear, so the split is exact). `B` runs alongside A with the dune
+ *  colour set to white, so G = B - A. The other biomes' colours read the height when the chunk is built (they hardly drift: only at a biome's blend edge). */
+interface ColorSplit { ar: number; ag: number; ab: number; g: number }
+const SPLIT: ColorSplit = { ar: 0, ag: 0, ab: 0, g: 0 }
+const DUNE = new Color()
+const duneColor = (h: number, pen: number): Color => DUNE.setHSLA(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)
+function groundColorSplit(x: number, z: number, h: number, pen: number, out: ColorSplit): ColorSplit {
+  if (TERRAIN_DUNES()) { out.ar = out.ag = out.ab = 0; out.g = 1; return out }
   biomeWeightsAt(SEED, x, z, WB)
-  let cr = 0, cg = 0, cb = 0
+  let cr = 0, cg = 0, cb = 0, br = 0, bg = 0, bb = 0
   for (let k = 0; k < WB.length; k++) {
     const w = WB[k]!
     if (w < 0.001) continue
-    const col = k === 0 ? hsl(0.095, 0.55, 0.55 + 0.35 * (h / 12) - pen)
-      : k === 1 ? hsl(0.115, 0.38, 0.7 + 0.06 * Math.min(1, h / 3) - pen * 0.6)
+    if (k === 0) { br += w; bg += w; bb += w; continue } // (the dunes' own colour: in G)
+    const col = k === 1 ? hsl(0.115, 0.38, 0.7 + 0.06 * Math.min(1, h / 3) - pen * 0.6)
       : k === 2 ? (() => { const band = Math.floor(h / 1.6); return hsl(0.025 + 0.012 * (band % 3), 0.6, 0.34 + 0.05 * (band % 2) + 0.1 * Math.min(1, h / 16) - pen) })()
       : hsl(0.22 + 0.03 * Math.min(1, h / 8), 0.42, 0.34 + 0.12 * Math.min(1, h / 8) - pen)
     cr += w * col.r; cg += w * col.g; cb += w * col.b
+    br += w * col.r; bg += w * col.g; bb += w * col.b
   }
   // Islands (Q215): a green island is grassy, a wooded one forest green, a rock island bare rock, a spires island orange sand, a mesa kit green; the ground fades into them with the plateau weight.
   const isl = islandAt(SEED, x, z)
@@ -4167,25 +4204,95 @@ function groundColorAt(x: number, z: number): Color {
       : isl.kind === 'spires' ? hsl(0.085, 0.5, 0.5 + 0.05 * lift - pen) // sand with an orange tint (the spires are orange)
       : hsl(0.07, 0.12, 0.42 + 0.06 * lift - pen)
     cr += (col.r - cr) * tint; cg += (col.g - cg) * tint; cb += (col.b - cb) * tint
+    br += (col.r - br) * tint; bg += (col.g - bg) * tint; bb += (col.b - bb) * tint
   }
-  const rc = { r: cr, g: cg, b: cb }
-  riftTint(SEED, x, z, rc) // a rift (Q258): its floor and wall go near-black, its lip a little lighter
-  if (!TERRAIN_DUNES()) forestTint(SEED, x, z, rc) // a forest (Q289): the floor goes leaf green
+  const rc = { r: cr, g: cg, b: cb }, rb = { r: br, g: bg, b: bb }
+  riftTint(SEED, x, z, rc); riftTint(SEED, x, z, rb) // a rift (Q258): its floor and wall go near-black, its lip a little lighter
+  forestTint(SEED, x, z, rc); forestTint(SEED, x, z, rb) // a forest (Q289): the floor goes leaf green
   ;({ r: cr, g: cg, b: cb } = rc)
-  if (!TERRAIN_DUNES()) { // a rock village (Q286): its flat base is warm terracotta sand
-    const ow = outcropWeight(SEED, x, z) ** 1.5 * 0.55
-    if (ow > 0) { cr += (0.74 - cr) * ow; cg += (0.45 - cg) * ow; cb += (0.31 - cb) * ow }
-  }
+  ;({ r: br, g: bg, b: bb } = rb)
+  const ow = outcropWeight(SEED, x, z) ** 1.5 * 0.55 // a rock village (Q286): its flat base is warm terracotta sand
+  if (ow > 0) { cr += (0.74 - cr) * ow; cg += (0.45 - cg) * ow; cb += (0.31 - cb) * ow; br += (0.74 - br) * ow }
   const rim = Math.min(1, rimRise(x, z) / TUNING.world.rimHeight) * 0.75
-  return new Color(cr + (ROCK.r - cr) * rim, cg + (ROCK.g - cg) * rim, cb + (ROCK.b - cb) * rim)
+  out.ar = cr + (ROCK.r - cr) * rim; out.ag = cg + (ROCK.g - cg) * rim; out.ab = cb + (ROCK.b - cb) * rim
+  out.g = br + (ROCK.r - br) * rim - out.ar
+  return out
+}
+/** The ground colour at one point (the terrain's per-vertex colour; also the ship's dust and wake colour, Q231). */
+function groundColorAt(x: number, z: number): Color {
+  const h = heightAt(SEED, x, z)
+  const slope = Math.abs(heightAt(SEED, x + 2, z) - h) + Math.abs(heightAt(SEED, x, z + 2) - h)
+  const pen = Math.min(0.2, slope * 0.15)
+  const sp = groundColorSplit(x, z, h, pen, SPLIT), d = duneColor(h, pen)
+  return new Color(sp.ar + sp.g * d.r, sp.ag + sp.g * d.g, sp.ab + sp.g * d.b)
 }
 /** The scene's plain-dunes override is on (no biomes, no rim): the original sand colour. */
 const TERRAIN_DUNES = (): boolean => SCENE?.terrain?.biome === 'dunes'
 
+/** Q681 slice 4: what a chunk keeps to re-mesh itself as the dunes drift (src/sim/sandMesh.ts): the parts, the colour split per drawn sample (A rgb, G), the heights buffer and the sand time it shows. */
+interface ChunkCache { sand: ChunkSand; a: Float32Array; g: Float32Array; h: Float64Array; t: number }
+const chunkCache = new WeakMap<HeightMap, ChunkCache>()
 function makeChunk(cx: number, cz: number): HeightMap {
-  const x0 = cx * CHUNK, z0 = cz * CHUNK
-  const grid = heightGrid(SEED, x0, z0, N, CHUNK / (N - 1)).map((row) => row.map((h) => h / MAX_HEIGHT))
-  return new HeightMap(grid, vec2(CHUNK, CHUNK), MAX_HEIGHT, chunkColors(x0, z0), vec3(x0 + CHUNK / 2, 0, z0 + CHUNK / 2), true)
+  const x0 = cx * CHUNK, z0 = cz * CHUNK, step = CHUNK / (N - 1), t = sandTime()
+  const sand = chunkSand(SEED, x0, z0, N, step), m = N + 1, h = sandHeightsInto(sand, t, new Float64Array(m * m))
+  const a = new Float32Array(N * N * 3), g = new Float32Array(N * N)
+  const grid: number[][] = [], colors: Color[][] = []
+  for (let r = 0; r < N; r++) {
+    const row: number[] = [], crow: Color[] = []
+    for (let c = 0; c < N; c++) {
+      const y = h[r * m + c]!, pen = slopePen(h, N, r, c), sp = groundColorSplit(x0 + c * step, z0 + r * step, y, pen, SPLIT), d = duneColor(y, pen), i = r * N + c
+      a[i * 3] = sp.ar; a[i * 3 + 1] = sp.ag; a[i * 3 + 2] = sp.ab; g[i] = sp.g
+      row.push(y / MAX_HEIGHT)
+      crow.push(new Color(sp.ar + sp.g * d.r, sp.ag + sp.g * d.g, sp.ab + sp.g * d.b))
+    }
+    grid.push(row); colors.push(crow)
+  }
+  const hm = new HeightMap(grid, vec2(CHUNK, CHUNK), MAX_HEIGHT, colors, vec3(x0 + CHUNK / 2, 0, z0 + CHUNK / 2), true)
+  hm.castShadow = false // (Pavel 2026-11-25, jagged lines along the dunes: the ground shadowing itself drew a lee face's grazing light as the shadow map's steps, crawling once the dunes moved; the ground still RECEIVES every shadow and its slope still shades it)
+  if (sand.drifts) chunkCache.set(hm, { sand, a, g, h, t })
+  return hm
+}
+/** Q681 slice 4: the chunk's heights and colours at sand time `t`, the mesh built again (the sand trails' texture stays bound). */
+function remeshChunk(hm: HeightMap, c: ChunkCache, t: number): void {
+  const m = N + 1
+  sandHeightsInto(c.sand, t, c.h)
+  for (let r = 0; r < N; r++) {
+    const hr = hm.heights[r]!, cr = hm.colors![r]!
+    for (let k = 0; k < N; k++) {
+      const j = r * m + k
+      if (c.sand.gm[j]! <= 0 && c.sand.gm[j + 1]! <= 0 && c.sand.gm[j + m]! <= 0) continue // (nothing here or next to it moves: height and slope as built)
+      const y = c.h[j]!, i = r * N + k
+      hr[k] = y / MAX_HEIGHT
+      const gi = c.g[i]!
+      if (gi !== 0) { const d = duneColor(y, slopePen(c.h, N, r, k)), col = cr[k]!; col.r = c.a[i * 3]! + gi * d.r; col.g = c.a[i * 3 + 1]! + gi * d.g; col.b = c.a[i * 3 + 2]! + gi * d.b }
+    }
+  }
+  hm.rebuild()
+  c.t = t
+}
+/** Q681 slice 4: re-meshes the drifting chunks that lag the sand time by `TUNING.sand.remeshStep` m of drift or more: the most behind (weighed by nearness) first, `remeshPerFrame` per frame
+ *  (`remeshPerFrameScrub` while the debug scrub runs); after a jump (sleep, catch-up, a load: one lags `remeshJump` steps) every one at once. Returns how many were rebuilt. */
+/** Totals since the page loaded (the `sand` hook): chunks re-meshed, their time (ms) and the most in one frame. */
+const remeshStats = { chunks: 0, ms: 0, most: 0 }
+function remeshDunes(scrubbing: boolean): number {
+  const S = TUNING.sand, t = sandTime(), now = sandDriftAt(t), px = ship ? ship.pos3D.x : sim.x, pz = ship ? ship.pos3D.z : sim.z
+  const due: { hm: HeightMap; c: ChunkCache; w: number }[] = []
+  let jump = false
+  for (const hm of chunks.values()) {
+    const c = chunkCache.get(hm)
+    if (!c) continue
+    const lag = Math.abs(now - sandDriftAt(c.t))
+    if (lag < S.remeshStep) continue
+    if (lag >= S.remeshJump * S.remeshStep && !scrubbing) jump = true // (while the debug scrub runs, its budget only: it would jump every frame; the release catches up at once)
+    due.push({ hm, c, w: lag / (1 + Math.hypot(hm.pos3D.x - px, hm.pos3D.z - pz) / CHUNK) })
+  }
+  if (!due.length) return 0
+  const n = jump ? due.length : Math.min(due.length, scrubbing ? S.remeshPerFrameScrub : S.remeshPerFrame)
+  if (n < due.length) due.sort((p, q) => q.w - p.w)
+  const t0 = performance.now()
+  for (let k = 0; k < n; k++) remeshChunk(due[k]!.hm, due[k]!.c, t)
+  remeshStats.chunks += n; remeshStats.ms += performance.now() - t0; remeshStats.most = Math.max(remeshStats.most, n)
+  return n
 }
 
 function updateChunks(): void {
@@ -4325,6 +4432,7 @@ function loadScene(next: Scene | undefined): void {
   closeRetake(); if (glass.on || glassFly) { freeze.battle = false; lookPose = undefined; fovNow = undefined } const wasGlass = glass.on || !!glassFly; glassFly = undefined; glass = newGlass(); if (wasGlass) hideOwnBoat(false); /* (cleared first: hideOwnBoat keeps the flames out while a glass or flight is on) */ glassPick = undefined; glassLines = [] // (Q677)
   freeze.frozen = false; freeze.village = false; villageExtra = 0; photoFlash = -1
   dayTime = next ? sceneTime(next) : resume!.dayTime
+  setSandTime(next ? 0 : savedUsable?.sand ?? 0) // (Q681: a scene's dunes as made; free sailing as the run left them, a new game's as made)
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
   hitState.lastT = -1
   crunchState.lastT = -1
@@ -4806,7 +4914,7 @@ async function gameInit(): Promise<void> {
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
     /** Q681: the sand time (s) and how far (m) the dunes have drifted; setSand moves the dunes to a sand time and remeshes every chunk. */
-    sand: () => ({ t: sandTime(), drift: sandDriftAt(sandTime()) }),
+    sand: () => ({ t: sandTime(), drift: sandDriftAt(sandTime()), remesh: { ...remeshStats } }),
     setSand: (t: number) => {
       setSandTime(Math.max(0, t))
       for (const [key, hm] of chunks) { const [x, z] = key.split(',').map(Number) as [number, number]; trailView?.detach(x, z); hm.destroy() }
@@ -5041,7 +5149,7 @@ function applyQualityMode(mode: QualityMode): void {
   notify(`Quality: ${qualityLabel(mode, perf.level).toLowerCase()}`, 2.5)
 }
 /** One reused sample and context (no per-frame allocation): filled by perfFrame at the end of every drawn frame. */
-const perfCtx: FrameCtx = { key: '', chunks: 0, propTiles: 0, chars: 0, lights: 0, torches: 0, particles: 0, ships: 0, draws: 0 }
+const perfCtx: FrameCtx = { key: '', chunks: 0, propTiles: 0, chars: 0, lights: 0, torches: 0, particles: 0, ships: 0, draws: 0, remesh: 0 }
 const perfSample: FrameSample = { t: 0, dt: 0, cpu: 0, phases: probe.phases, ctx: perfCtx, measured: false }
 let perfFrames = 0
 let perfSkip = true // the first frame after a start or a tab switch is not fed (its dt spans the gap)
@@ -5209,7 +5317,7 @@ function gameUpdateBody(): void {
   else { if (stormKeyT > 0 && !stormKeyFired) { if (stormsOn) { spawnStormComing(storms, sim, windNow()); notify(stormText('debugComing'), 2) } else notify(stormText('debugOff'), 2) } stormKeyT = 0; stormKeyFired = false } // a press: one coming
   if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; notify(dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`, 2) } // D-pad down / H in debug mode (Q235)
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`).
-  if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); if (!SCENE) dayTime = Math.max(0, dayTime) }
+  if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); advanceSand(Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); /* (Q681: a forward scrub drifts the dunes; backward leaves them) */ if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false, localDust(), camDistNow())
   if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; setStormWall(stormWallPuffs(storms, c.x, c.z, heightAt(SEED, sim.x, sim.z), Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs), daylight.fog, 1 - stormHere) } else setStormWall(stormPuffs, daylight.fog, 0) // Q439: the storm seen from outside
@@ -5327,7 +5435,7 @@ function gameUpdateBody(): void {
   const wdt = worldDt(freeze, 1 / 60) // 0 while the time is frozen
   stepFireworks(fireworks, 1 / 60) // (Q347: real seconds, also while the world clock is frozen: a show is never left hanging)
   feelT += 1 / 60
-  if (!SCENE) { dayTime += wdt; stepWeather(weather, wdt) } // the day and the dust weather run in free sailing (both stand still while frozen)
+  if (!SCENE) { dayTime += wdt; advanceSand(wdt); stepWeather(weather, wdt) } // (Q681: the sand time too) the day and the dust weather run in free sailing (both stand still while frozen)
   const padStick = gamepadConnected() ? gamepadStick(0) : keyDirection()
   const stick = { x: mergeControls({ throttle: 0, brake: 0, steerX: padStick.x }, { throttle: 0, brake: 0, steer: touchOut.steer + (settings.tiltSteering && touchWidgets() ? tiltSteer(tilt, TUNING.touch.tiltDead, TUNING.touch.tiltMax, TUNING.touch.tiltSign) : 0) }).steerX, y: padStick.y } // + the touch stick
   const brake = act.brake
@@ -5600,6 +5708,8 @@ function gameUpdateBody(): void {
   lapSkip() // (camera, haptics and panel work above belongs to no phase)
   updateChunks()
   lap('chunks')
+  perfCtx.remesh = remeshDunes(act.scrub > 0); rideSand(act.scrub > 0) // (Q681 slice 4: the dunes drift)
+  lap('sand')
   updateVillageSets()
   updatePropSets()
   if (vig) stepVig(act.skipCinematic) // (Q347 slice 2: the action scene)
@@ -6086,6 +6196,7 @@ function debugLines(): string[] {
   const lines = [
     `chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship, ${lighthouseLightOn()}/${LIGHT_SLOTS_LIGHTHOUSE} lighthouse, ${trainLightOn()}/1 train (${lighthouseBeams()} beams)   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
+    `sand ${sandTime().toFixed(0)} s   drift ${sandDriftAt(sandTime()).toFixed(1)} m   remesh ${perfCtx.remesh}   riders ${riders.size} tiles`, // (Q681)
     `dust ${currentDust().toFixed(2)}${dustOverride !== undefined ? ' (debug override)' : SCENE ? ' (scene)' : ` -> ${weather.target.toFixed(2)} (hold ${weather.hold.toFixed(0)} s)`}   fog ${daylight.fogStart.toFixed(0)}-${daylight.fogEnd.toFixed(0)} m   sky r ${daylight.skyRadius.toFixed(0)}   motes ${dustMoteCount()}   storm ${stormHere.toFixed(2)}`,
     `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
     perfDebug,

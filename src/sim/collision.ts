@@ -109,6 +109,32 @@ export function nearby(h: ColliderHash, x: number, z: number, r: number): Collid
 export const buried = (o: Collider, groundOf: ((x: number, z: number) => number) | undefined, x: number, z: number): boolean =>
   groundOf !== undefined && o.top !== undefined && groundOf(x, z) > o.top + TUNING.collision.buriedMargin
 
+/**
+ * Q681 slice 4: a collider that comes out of the drifting sand under a hull must not shove it out by up to a rock's radius in one tick. `mem.overBuried` holds the colliders a hull overlapped while they
+ * were buried; they stay ignored while it still overlaps them and count again once it is clear (`pruneOverBuried`). True = ignore `o` now. Keyed by place and size (a collider list rebuilt each tick, the
+ * pirates' wrecks, keeps its memory).
+ */
+export interface BuriedMemory { overBuried?: Map<string, Collider> }
+const buriedKey = (o: Collider): string => `${o.x},${o.z},${o.r}`
+export function ignoreBuried(mem: BuriedMemory, o: Collider, isBuried: boolean, overlapping: boolean): boolean {
+  if (isBuried) {
+    if (overlapping) { const m = (mem.overBuried ??= new Map()); m.set(buriedKey(o), o); if (m.size > 32) m.delete(m.keys().next().value!) } // (a cap: an NPC's memory is only ever pruned when it meets the collider again)
+    return true
+  }
+  if (!mem.overBuried?.size) return false
+  const k = buriedKey(o)
+  if (!mem.overBuried.has(k)) return false
+  if (overlapping) return true
+  mem.overBuried.delete(k)
+  return false
+}
+/** Forgets the remembered colliders no circle (x, z, r) overlaps any more. */
+export function pruneOverBuried(mem: BuriedMemory, circles: readonly (readonly [number, number])[], r: number): void {
+  if (!mem.overBuried?.size) return
+  for (const [k, o] of mem.overBuried) if (!circles.some(([x, z]) => Math.hypot(x - o.x, z - o.z) < r + o.r)) mem.overBuried.delete(k)
+}
+export const isOverBuried = (mem: BuriedMemory, o: Collider): boolean => !!mem.overBuried?.size && mem.overBuried.has(buriedKey(o))
+
 /** The player's hull circles (offsets along the heading, radius): the sand ship's three (TUNING.collision), the dinghy's one (Q374, TUNING.dinghy) or the sailboat's two (Q403, TUNING.sailboat). */
 export const hullOf = (s: { dinghy?: boolean; sailboat?: boolean; tier?: 'shipSmall' | 'shipLarge' }): { radius: number; offs: readonly number[] } => {
   if (s.dinghy) return { radius: TUNING.dinghy.radius, offs: [0] }
@@ -156,7 +182,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
         const dx = cx - o.x, dz = cz - o.z
         const d = Math.hypot(dx, dz), reach = H.radius + o.r
         if (d >= reach) continue
-        if (buried(o, groundOf, cx, cz)) continue // a dune covers the rock where the hull is
+        if (ignoreBuried(s, o, buried(o, groundOf, cx, cz), true)) continue // a dune covers the rock where the hull is (Q681: or covered it when the hull came over it, and the hull is still on it)
         if (o.kind === 'palm' && breaks) { // a fast ship tears the palm down: no push-out, a little speed lost, once per palm
           if (!broken.includes(o)) {
             broken.push(o)
@@ -169,7 +195,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
         if (o.group !== undefined) { // one rock's circles: the normal is the penetration-weighted blend of every circle of the group the hull overlaps, the push-out the deepest
           let bx = 0, bz = 0, deep = 0
           for (const q of near) {
-            if (q.group !== o.group || buried(q, groundOf, cx, cz)) continue // (Q681: a rock's mound circles have their own, lower tops: one buried under the sand here must not push)
+            if (q.group !== o.group || buried(q, groundOf, cx, cz) || isOverBuried(s, q)) continue // (Q681: a rock's mound circles have their own, lower tops: one buried under the sand here must not push)
             const qx = cx - q.x, qz = cz - q.z, qd = Math.hypot(qx, qz), qp = H.radius + q.r - qd
             if (qp <= 0 || qd < 1e-6) continue
             bx += qx / qd * qp; bz += qz / qd * qp
@@ -220,6 +246,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
     s.shipCool = Math.max(s.shipCool ?? 0, C.shipHitGap)
   } else if (s.shipCool) impact = 0
   s.scrape = scrape
+  pruneOverBuried(s, hullCentres(s), H.radius)
   if (C.molassesRange > 0) molasses(h, s, dt, groundOf)
   return impact
 }
@@ -235,7 +262,7 @@ function molasses(h: ColliderHash, s: ShipState, dt: number, groundOf?: (x: numb
       if (o.kind !== 'rock') continue
       const dx = cx - o.x, dz = cz - o.z, d = Math.hypot(dx, dz)
       const gap = d - H.radius - o.r
-      if (gap >= C.molassesRange || d < 1e-6 || buried(o, groundOf, cx, cz)) continue
+      if (gap >= C.molassesRange || d < 1e-6 || buried(o, groundOf, cx, cz) || isOverBuried(s, o)) continue
       const t = 1 - Math.max(0, gap) / C.molassesRange
       if (t > tBest) { tBest = t; nx = dx / d; nz = dz / d }
     }

@@ -9,7 +9,7 @@ const P0 = { ...TUNING.perf }
 afterEach(() => { Object.assign(TUNING.perf, P0) })
 
 const BUDGET = 16.7
-const ctx = (o: Partial<FrameCtx> = {}): FrameCtx => ({ key: 'dunes/day', chunks: 49, propTiles: 30, chars: 10, lights: 4, torches: 4, particles: 100, ships: 5, draws: 500, ...o })
+const ctx = (o: Partial<FrameCtx> = {}): FrameCtx => ({ key: 'dunes/day', chunks: 49, propTiles: 30, chars: 10, lights: 4, torches: 4, particles: 100, ships: 5, draws: 500, remesh: 0, ...o })
 interface Spec { dt: number; cpu: number; gpu?: number; ctx?: Partial<FrameCtx>; phases?: Partial<Record<Phase, number>>; measured?: boolean }
 interface Ev { t: number; ev: PerfEvent }
 const mk = (mode: 'auto' | 'high' | 'medium' | 'low' = 'auto', level = 0, budget = BUDGET, failed: Record<number, number> = {}): PerfState => newPerf({ budgetMs: budget, mode, level, failed })

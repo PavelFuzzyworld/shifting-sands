@@ -41,8 +41,8 @@ describe('Q681: layout code never reads the live ground', () => {
     let live = 0
     vi.doMock('../src/sim/terrain.ts', async (orig) => {
       const real = await orig<typeof import('../src/sim/terrain.ts')>()
-      // (props.ts poses its light props (palms, grass, patches, decoration) on the live surface when a tile is built: those reads are poses, not layout; its rocks read the floor)
-      return { ...real, heightAt: (...a: Parameters<typeof real.heightAt>) => { if (!/sim\/props\.ts/.test(new Error().stack?.split('\n')[2] ?? '')) live++; return real.heightAt(...a) } }
+      // (Q681 slice 4: props.ts lays its light props out on the ground at rest too; the view lifts them onto the live sand)
+      return { ...real, heightAt: (...a: Parameters<typeof real.heightAt>) => { live++; return real.heightAt(...a) } }
     })
     try {
       const { strandedSites } = await import('../src/sim/stranded.ts')

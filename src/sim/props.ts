@@ -22,7 +22,7 @@ import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { strandedSites } from './stranded.ts'
 import { applyFelled } from './trees.ts'
 import { hashString, stream } from './rng.ts'
-import { groundFloorAt, heightAt, heightAtRest, plainDunes } from './terrain.ts'
+import { groundFloorAt, heightAtRest, plainDunes } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 
@@ -176,8 +176,9 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     const bury = model.startsWith('nature-') ? TUNING.islands.kitBury * k : 0 // every kit model has a 0.05 base plate below y = 0
     // Model +X points to world (cos yaw, -sin yaw); a palm's trunk foot is at `ox` along it.
     const fx = solid ? x + solid.ox * Math.cos(yaw) * k : x, fz = solid ? z - solid.ox * Math.sin(yaw) * k : z
-    const low = (cx: number, cz: number, q: number): number => Math.min(heightAt(seed, cx, cz), heightAt(seed, cx + q, cz), heightAt(seed, cx - q, cz), heightAt(seed, cx, cz + q), heightAt(seed, cx, cz - q))
-    // Q681 (Pavel 2026-11-25: "rocks only" get buried): rocks stand on the ground's FLOOR, the lowest the drifting dunes ever leave it, so a passing crest buries them and a trough uncovers them; everything else (palms, grass, patches, decoration) lies on the live surface.
+    const rest = (cx: number, cz: number): number => heightAtRest(seed, cx, cz) // (Q681 slice 4: the light props are laid out on the ground at rest; the view lifts them onto the live sand, main.ts rideSand)
+    const low = (cx: number, cz: number, q: number): number => Math.min(rest(cx, cz), rest(cx + q, cz), rest(cx - q, cz), rest(cx, cz + q), rest(cx, cz - q))
+    // Q681 (Pavel 2026-11-25: "rocks only" get buried): rocks stand on the ground's FLOOR, the lowest the drifting dunes ever leave it, so a passing crest buries them and a trough uncovers them; everything else (palms, grass, patches, decoration) is laid out on the ground at rest (slice 4) and rides the live surface: the view lifts it by the sand's change there (main.ts rideSand).
     const floor = (cx: number, cz: number): number => groundFloorAt(seed, cx, cz)
     const lowFloor = (cx: number, cz: number, q: number): number => Math.min(floor(cx, cz), floor(cx + q, cz), floor(cx - q, cz), floor(cx, cz + q), floor(cx, cz - q))
     // On the ground (the drawn mesh is the exact height sampled every 2 m and interpolated, so on a crest it lies a little below heightAt):
@@ -186,9 +187,9 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     const tall = MODEL_FOOTPRINTS[model]!.size[1] * k
     const y = ip?.y ?? (kind === 'rocks' || kind === 'rocksSand' ? Math.max(lowFloor(x, z, Math.min(r * 0.6, 6)) - 0.15 * k, floor(x, z) - 0.3 * tall) // big rocks: a bounded probe, and never sunk more than 30 % of their height (into the floor)
       : kind === 'kitRock' || kind === 'kitSolid' ? Math.max(lowFloor(x, z, Math.min(r * 0.6, 6)) - bury, floor(x, z) - 0.3 * tall) // a kit boulder stands bare on the plateau (no mound), its base plate buried
-      : kind === 'kitDecor' ? Math.max(low(x, z, Math.min(1, r * 0.5)) - 0.02 - bury, heightAt(seed, x, z) - 0.4 * tall)
+      : kind === 'kitDecor' ? Math.max(low(x, z, Math.min(1, r * 0.5)) - 0.02 - bury, rest(x, z) - 0.4 * tall)
       : kind === 'palm' ? low(fx, fz, 0.5) - Math.max(0.09, bury) // a kit tree's buried base plate (0.05 x scale) already sinks it more than the crest guard
-      : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), heightAt(seed, x, z) - 0.4 * tall))
+      : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), rest(x, z) - 0.4 * tall))
     const placed: PropPlacement = scale ? { model, x, y, z, yaw, kind, scale } : { model, x, y, z, yaw, kind }
     const sandRock = kind === 'rocks' || kind === 'rocksSand'
     let yb = 0 // the bottom patches' base (world y), set with the mound

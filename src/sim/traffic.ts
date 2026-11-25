@@ -8,7 +8,7 @@
 // sail the liner route between anchorages (Q240). The hull is picked at the spawn by one extra draw taken after the ones that place the ship.
 // The height, pitch and roll of a drawn ship follow the ground under the hull (`placementAt`); the renderer and the collision hash only read poses.
 import { forward, right } from './axes.ts'
-import { buried, nearby, type Collider, type ColliderHash } from './collision.ts'
+import { buried, ignoreBuried, nearby, type BuriedMemory, type Collider, type ColliderHash } from './collision.ts'
 import { HULLS, type Hull, type HullKind } from './hulls.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { stream } from './rng.ts'
@@ -34,7 +34,7 @@ export interface ShipPose {
   vz: number
 }
 
-export interface Trader extends ShipPose {
+export interface Trader extends ShipPose, BuriedMemory {
   id: number
   /** What kind of vessel it is (an entry of HULLS). */
   hull: HullKind
@@ -390,7 +390,7 @@ export const patienceShare = (t: Trader): number => clamp((t.patienceT - TUNING.
 function decide(t: Trader, ctx: TrafficCtx, ships: readonly Trader[], desired: number, full: boolean, r: Route): void {
   const T = TUNING.traffic, hull = hullOf(t), own = hull.circles, myReach = reachOf(hull), ground = (x: number, z: number): number => heightAt(ctx.seed, x, z)
   const v = Math.max(Math.abs(t.speed), 3), R = 30 + v * 4.5
-  t.near = full && ctx.hash ? nearby(ctx.hash, t.x, t.z, R).filter((c) => c.kind !== 'ship' && !buried(c, ground, c.x, c.z)) : [] // (a rock under a high dune is not solid, like for the player)
+  t.near = full && ctx.hash ? nearby(ctx.hash, t.x, t.z, R).filter((c) => c.kind !== 'ship' && !ignoreBuried(t, c, buried(c, ground, c.x, c.z), Math.hypot(c.x - t.x, c.z - t.z) < c.r + myReach)) : [] // (a rock under a high dune is not solid, like for the player; Q681: nor one coming out of the sand under the hull)
   const threats: Threat[] = []
   if (ctx.player && full && Math.hypot(ctx.player.x - t.x, ctx.player.z - t.z) < R + 5 + myReach) { const o = ctx.player
     if (o.heading !== undefined && o.circles) { const [pfx, pfz] = forward(o.heading); for (const c of o.circles) threats.push({ x: o.x + pfx * c.off, z: o.z + pfz * c.off, vx: o.vx, vz: o.vz, r: c.r, id: PLAYER_ID }) } // (Q443: the real hull, when the caller gives it)

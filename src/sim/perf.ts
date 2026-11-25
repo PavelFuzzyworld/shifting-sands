@@ -7,14 +7,14 @@ import { LADDER } from './quality.ts'
 import type { QualityMode } from './quality.ts'
 import { TUNING } from './tuning.ts'
 
-export type Phase = 'traffic' | 'agents' | 'ship' | 'chars' | 'fx' | 'trails' | 'chunks' | 'props' | 'lights' | 'draw3d' | 'hud' | 'post'
-export const PHASES: readonly Phase[] = ['traffic', 'agents', 'ship', 'chars', 'fx', 'trails', 'chunks', 'props', 'lights', 'draw3d', 'hud', 'post']
+export type Phase = 'traffic' | 'agents' | 'ship' | 'chars' | 'fx' | 'trails' | 'chunks' | 'sand' | 'props' | 'lights' | 'draw3d' | 'hud' | 'post'
+export const PHASES: readonly Phase[] = ['traffic', 'agents', 'ship', 'chars', 'fx', 'trails', 'chunks', 'sand', 'props', 'lights', 'draw3d', 'hud', 'post'] // ('sand', Q681: the drifting dunes' re-mesh and the light things riding them)
 /** The per-frame counters (numeric part of FrameCtx), correlated with the frame time over 1 s buckets. */
-export const CTX_FIELDS = ['chunks', 'propTiles', 'chars', 'lights', 'torches', 'particles', 'ships', 'draws'] as const
+export const CTX_FIELDS = ['chunks', 'propTiles', 'chars', 'lights', 'torches', 'particles', 'ships', 'draws', 'remesh'] as const
 export type CtxField = typeof CTX_FIELDS[number]
-const CTX_LABEL: Record<CtxField, string> = { chunks: 'terrain chunks', propTiles: 'prop tiles', chars: 'characters', lights: 'lights', torches: 'torches', particles: 'particles', ships: 'ships', draws: 'draw calls' }
+const CTX_LABEL: Record<CtxField, string> = { chunks: 'terrain chunks', propTiles: 'prop tiles', chars: 'characters', lights: 'lights', torches: 'torches', particles: 'particles', ships: 'ships', draws: 'draw calls', remesh: 'dune re-meshes' }
 
-export interface FrameCtx { key: string; chunks: number; propTiles: number; chars: number; lights: number; torches: number; particles: number; ships: number; draws: number }
+export interface FrameCtx { key: string; chunks: number; propTiles: number; chars: number; lights: number; torches: number; particles: number; ships: number; draws: number; /** Q681: drifting chunks re-meshed this frame. */ remesh: number }
 export interface FrameSample {
   /** Seconds (any origin, must not go backwards). */
   t: number

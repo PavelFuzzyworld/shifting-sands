@@ -153,9 +153,9 @@ export function loadRun(seed: number, limit: number): RunState | undefined {
   }
 }
 
-export function saveRun(seed: number, ship: ShipState, dayTime: number, camera?: CameraSave, hull?: number, ride?: RideSave): boolean {
+export function saveRun(seed: number, ship: ShipState, dayTime: number, camera?: CameraSave, hull?: number, ride?: RideSave, sand?: number): boolean {
   try {
-    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime, camera, hull, ride))
+    localStorage.setItem(runKey(seed), encodeRun(ship, dayTime, camera, hull, ride, sand))
     return true
   } catch {
     return false

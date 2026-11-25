@@ -47,9 +47,17 @@ const tt = <K extends keyof TerrainTuning>(k: K): number => (override?.[k] ?? TU
 /** The dunes' sawtooth at a phase (crests at windwardShare, troughs at whole numbers): 0..duneHeight. Q681: the part of the
  *  ground that drifts. Gentle windward side, steeper lee (which faces +v, downwind). */
 export function duneProfile(phase: number): number {
-  const f = phase - Math.floor(phase), ws = tt('windwardShare')
-  const saw = f < ws ? f / ws : (1 - f) / (1 - ws)
-  return Math.pow(saw, tt('duneSharpness')) * tt('duneHeight')
+  const ws = tt('windwardShare'), k = tt('duneRound')
+  if (!(k > 0)) { const f = phase - Math.floor(phase); return Math.pow(f < ws ? f / ws : (1 - f) / (1 - ws), tt('duneSharpness')) * tt('duneHeight') }
+  // (Pavel 2026-11-25: jagged lines along the seams once the dunes moved: the crest and the trough are sharp corners, which the 2 m terrain grid draws as a crawling staircase.) Both corners are
+  // rounded by a quadratic fillet `duneRound` wide (in the sawtooth's own units), then shifted and scaled so the trough is still exactly 0 at whole phases and the crest exactly 1 (the burial's
+  // profileMin relies on that): with a = up slope 1/ws, b = down slope 1/(1-ws), p = (a - b) / 2, q = a + b, the fillets' extremes sit -2pk/q^2 off the corners (the phase is shifted by that) and k/4 - kp^2/q^2 inside them.
+  const a = 1 / ws, b = 1 / (1 - ws), p = (a - b) / 2, q = a + b, off = -2 * p * k / (q * q), lo = k / 4 - k * p * p / (q * q), hi = 1 - lo
+  const g = phase + off, f = g - Math.floor(g)
+  const smin = (u: number, v: number): number => { const h = Math.max(k - Math.abs(u - v), 0) / k; return Math.min(u, v) - h * h * k / 4 }
+  const smax = (u: number, v: number): number => { const h = Math.max(k - Math.abs(u - v), 0) / k; return Math.max(u, v) + h * h * k / 4 }
+  const raw = smax(smax(smin(f * a, (1 - f) * b), -f * b), (f - 1) * a)
+  return Math.pow(Math.min(1, Math.max(0, (raw - lo) / (hi - lo))), tt('duneSharpness')) * tt('duneHeight')
 }
 
 /** The original wind-aligned dunes, split (Q681): the sawtooth's phase at rest goes to `out.phase0`, the static undulation is returned. */

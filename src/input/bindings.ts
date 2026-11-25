@@ -251,7 +251,7 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'south', label: 'Freeze / unfreeze time (press)', works: true },
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
-  { slot: 'east', label: 'Time of day forward (hold)', works: true },
+  { slot: 'east', label: 'Time of day forward (hold; drifts the dunes too)', works: true },
   { slot: 'dpad', label: 'Scene (left / right), perf burn (up), dust (down)', works: true },
   { slot: 'share', label: 'Send a picture to Claude', works: true }, // (Q614: was the debug info text)
   { slot: 'r1', label: 'Build the next dock nearby', works: true },
@@ -329,7 +329,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_b'], label: 'Freeze / unfreeze time (press)', works: true },
   { glyphs: ['key_l'], label: 'Ludicrous speed (hold)', works: true },
   { glyphs: ['key_bracket_open', 'key_bracket_close'], label: 'Previous / next test scene', works: true },
-  { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold)', works: true },
+  { glyphs: ['key_comma', 'key_period'], label: 'Time of day back / forward (hold; forward drifts the dunes too)', works: true },
   { glyphs: [], label: 'U: perf test burn (cycles)', works: true },
   { glyphs: [], label: 'H: dust live / clear / half / thick (cycles)', works: true },
   { glyphs: [], label: 'K: build the next dock nearby', works: true },

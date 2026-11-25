@@ -66,7 +66,7 @@ Every control in the current build, for the DualSense, the keyboard and touch, w
 | Debug: previous / next test scene (free sailing is first) | L1 + D-pad left / right | `` ` `` + `[` / `]` | - |
 | Debug: performance test burn 0 / 8 / 16 / 32 ms a frame (cycles; unlocks the report row) | L1 + D-pad up | `` ` `` + `U` | - |
 | Debug: dust live / 0 / 0.5 / 1 (cycles; an override that is not saved; the D-pad does not zoom in debug mode) | L1 + D-pad down | `` ` `` + `H` | - (planned: stage 3) |
-| Debug: time of day back / forward (hold) | L1 + Square / Circle | `` ` `` + `,` / `.` | - |
+| Debug: time of day back / forward (hold; forward also drifts the dunes, Q681) | L1 + Square / Circle | `` ` `` + `,` / `.` | - |
 | Debug: the maps FULLY REVEALED / AS DISCOVERED (Q565, Pavel 2026-11-21; in play or on the map screen; the world map and the minimap then show every cell, village, route, camp, train, lighthouse and forest post, and the map's header counts them all; display only: what you have really explored and found is unchanged; a toast says which; kept across reloads, localStorage `shift.dev.mapReveal`; Xbox / Nintendo pads have no touchpad: use the keyboard) | L1 + touchpad | `` ` `` + `M` | - |
 | Debug: build the next dock of the nearest village (Q338 dev route until tasks build docks; the world is rebuilt round the ship) | L1 + R1 | `` ` `` + `K` | - |
 | Debug: perfect world on / off (every dock of every village built; the story counts are kept) | L1 + R3 | `` ` `` + `J` | - |

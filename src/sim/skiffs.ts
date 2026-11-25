@@ -7,7 +7,7 @@
 // (`isOpen`, routes.ts) holds every 8 m along the straight line from where the skiff is to where it is going. Count: up to TUNING.skiffs.count within `bubble` metres of
 // the player; one that gets beyond `despawn` metres is removed; new ones appear only 200-500 m from the player.
 import { forward, right } from './axes.ts'
-import { buried, nearby, type Collider, type ColliderHash } from './collision.ts'
+import { buried, ignoreBuried, nearby, type BuriedMemory, type Collider, type ColliderHash } from './collision.ts'
 import { HULLS, type HullKind } from './hulls.ts'
 import { islandKeepOut, islandReach, type Island } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
@@ -27,7 +27,7 @@ export type SkiffTarget =
   | { kind: 'shore'; x: number; z: number; heading: number }
   | { kind: 'sea'; x: number; z: number }
 
-export interface Skiff extends ShipPose {
+export interface Skiff extends ShipPose, BuriedMemory {
   /** The serial it was spawned with (unique for the life of the `Skiffs` state; the key of its random stream). */
   id: number
   hull: SkiffHull
@@ -276,7 +276,7 @@ export function fillSkiffs(seed: number, ctx: SkiffCtx): Skiffs {
 /** Looks 4 s ahead on nine headings round `desired` and keeps the best one: nearest the desired heading that predicts no overlap (the hull's circles against rocks, props, the player, the other skiffs and the big ships, the middle against the open-water grid). Samples beyond the target are ignored (a skiff nosing into a mooring). */
 function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: number, ignoreShip: number): void {
   const own = HULLS[s.hull].circles, v = Math.max(Math.abs(s.speed), 3), R = 20 + v * 4, reach = reachOf(s.hull)
-  s.near = ctx.hash ? nearby(ctx.hash, s.x, s.z, R).filter((c) => c.kind !== 'ship' && !buried(c, (x, z) => heightAt(ctx.seed, x, z), c.x, c.z)) : []
+  s.near = ctx.hash ? nearby(ctx.hash, s.x, s.z, R).filter((c) => c.kind !== 'ship' && !ignoreBuried(s, c, buried(c, (x, z) => heightAt(ctx.seed, x, z), c.x, c.z), Math.hypot(c.x - s.x, c.z - s.z) < c.r + reach)) : [] // (Q681: nor one coming out of the sand under the hull)
   const threats: { x: number; z: number; vx: number; vz: number; r: number }[] = []
   const pl = ctx.player
   if (Math.hypot(pl.x - s.x, pl.z - s.z) < R + 5 + reach) threats.push({ x: pl.x, z: pl.z, vx: pl.vx, vz: pl.vz, r: 5 })
