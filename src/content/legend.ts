@@ -22,6 +22,7 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   forestPost: 'Forest post',
   herd: 'Herd: cows or deer',
   cat: 'Big cats',
+  housecat: 'House cats',
   ghost: 'Ghost ship, at night (minimap rim when far)',
   waypoint: 'Your waypoint (minimap rim arrow when far)',
   cursor: 'Map cursor (map)',

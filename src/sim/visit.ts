@@ -81,6 +81,8 @@ export function storeChoices(t: NonNullable<VillageInfo['trade']>): VisitRow[] {
   if (t.back.n > 0) out.push(t.open ? choice('sellBack', tradeText('sellBack'), tradeText('descSellBack', { n: t.back.n }), true, tradeText('sellBackNote', { capital: t.back.capital })) : choice('sellBack', tradeText('sellBack'), closedDesc, false, closed))
   return out
 }
+/** Q660 S2: Harold's rows at the end of the Store screen: his favour before he has asked ('Harold'), 'Show Harold' once Chubs is photographed; nothing in between (the Logbook has the quest) and nothing after. */
+export const haroldChoices = (h: VillageInfo['harold']): VisitRow[] => (h?.stage === 0 ? [choice('haroldAsk', characterText('haroldRow'), characterText('haroldRowDesc'))] : h?.stage === 2 ? [choice('haroldShow', characterText('haroldShowRow'), characterText('haroldShowDesc'))] : [])
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
 export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (screen === 'top') {
@@ -103,7 +105,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'ships') return i.ships ? shipChoices(i.ships) : []
   if (screen === 'hire') return i.hire ? hireChoices(i.hire) : []
-  if (screen === 'store') return i.trade ? storeChoices(i.trade) : []
+  if (screen === 'store') return i.trade ? [...storeChoices(i.trade), ...haroldChoices(i.harold)] : []
   if (screen === 'logo') return i.logo && !i.dinghy ? [{ ...choice('logoIcon', logoText('icon', i.logo), logoText('descIcon')), value: { text: logoText('icon', i.logo) } }, { ...choice('logoColour', logoText('colour', i.logo), logoText('descColour')), value: { text: logoText('colour', i.logo) } }] : [] // (Q366 / Q591: cheap and freely changed, so instant value rows)
   if (screen === 'harbour') {
     const out: VisitRow[] = []

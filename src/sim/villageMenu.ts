@@ -16,7 +16,7 @@ import { TUNING } from './tuning.ts'
 import type { BuyQuote } from './goods.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | HireRowId | ShipRowId
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | 'haroldAsk' | 'haroldShow' | HireRowId | ShipRowId
 /** Q657 S3: the Inn's hire screen's candidate rows (`hire:0` .. in the order shown). */
 export type HireRowId = `hire:${number}`
 export const hireRowIndex = (id: string): number => { const m = /^hire:(\d+)$/.exec(id); return m ? Number(m[1]) : -1 }
@@ -59,8 +59,10 @@ export interface VillageInfo {
   /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the village list shows the Ships screen (Q584: its title and status lines). */
   ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
   /** Q657 S3 (Q406): the Inn's hire crew screen: the villagers who can be hired now (at most TUNING.skills.hireShown: name, trait names, skills, the cut they ask in %), the Mate spots still free (0 = every row greyed: nobody is pushed out), `missing` = this village's lost people not home yet (Pavel 2026-11-24: "hiring only unlocks once the lost are back home": > 0 greys every row), `editing` = the village list shows that screen. */
-  hire?: { offers: readonly { name: string; /** Q660: a character's title and what they give ('Photographer'; src/sim/characters.ts). */ title?: string; perk?: string; traits: readonly string[]; skills: SkillSet; cut: number }[]; free: number; missing?: number; editing: boolean }
+  hire?: { offers: readonly { name: string; /** Q660: a character's title and what they give (src/sim/characters.ts). */ title?: string; perk?: string; traits: readonly string[]; skills: SkillSet; cut: number }[]; free: number; missing?: number; editing: boolean }
   /** Q662: the Inn's Store (a real dock only: never the shout form or the dinghy). `open` = this village trades (all its lost home and a built dock: src/sim/goods.ts canTradeAt), `missing` = its lost not home yet; `buy` = what the purse and the free hold pay for, `sale` = what selling here brings (supplies bought ELSEWHERE: the gross = capital + profit before the crew's cut, `pct` = the profit as a percentage of the capital), `back` = the supplies bought HERE, sold back at cost; `aboard` supplies, the hold `used` of `cap`; `editing` = the village list shows the Store screen. */
+  /** Q660 S2: this village is Harold's (the Store's face): his stage, 0 not asked ... 3 paid (src/sim/characters.ts); the Store screen offers his favour (0) and 'Show Harold' (2). */
+  harold?: { stage: 0 | 1 | 2 | 3 }
   trade?: { open: boolean; missing: number; buy: BuyQuote; /** Q669: the most that can be bought (the quantity row's top; the arrows show above 1). */ buyMax?: number; sale: { n: number; gross: number; profit: number; pct: number }; back: { n: number; capital: number }; aboard: number; used: number; cap: number; editing: boolean }
 }
 

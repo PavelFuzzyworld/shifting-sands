@@ -209,22 +209,37 @@ describe('the scattered travellers (Q395; Q608: no fixed crew to find any more)'
   })
 })
 
-describe('a character\'s quest rows (Q660 S1b)', () => {
-  const photoRow = (key: string) => ({ id: `photo:photographer:${key}`, kind: 'photo' as const, label: 'Photograph A lighthouse for Marcy', enabled: true, target: { x: 50, z: 60 } })
-  it('the photo job is listed after the pick-ups and before the rescues, with its own key and the waypoint at the subject', () => {
-    const q = base({ extra: [photoRow('lh:2')], tasks: [1], timber: 1, rescue: [undefined, { lost: 2, home: 0, aboard: 1 }], scattered: { waiting: [{ key: 't1', name: 'Ada', vi: 0 }] } })
-    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'photo', 'rescueBring', 'close'])
-    const row = allQuests(q).find((r) => r.kind === 'photo')!
-    expect(questKey(row)).toBe('photo:photographer:lh:2|photo'); expect(row.target).toEqual({ x: 50, z: 60 })
+describe('a character\'s quest rows (Q660 S2: Harold)', () => {
+  const photoRow = (key: string) => ({ id: `harold:${key}`, kind: 'harold' as const, label: 'Photograph Chubs for Harold', enabled: true, target: { x: 50, z: 60 } })
+  it('Harold\'s quest is listed after the pick-ups and before the rescues, with its own key and the waypoint at the subject', () => {
+    const q = base({ extra: [photoRow('chubs')], tasks: [1], timber: 1, rescue: [undefined, { lost: 2, home: 0, aboard: 1 }], scattered: { waiting: [{ key: 't1', name: 'Ada', vi: 0 }] } })
+    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'harold', 'rescueBring', 'close'])
+    const row = allQuests(q).find((r) => r.kind === 'harold')!
+    expect(questKey(row)).toBe('harold:chubs|harold'); expect(row.target).toEqual({ x: 50, z: 60 })
   })
-  it('a waypoint set from it is marked, and clears itself once that job is done (another job is another key)', () => {
-    const q = base({ extra: [photoRow('lh:2')] }), key = questKey(photoRow('lh:2'))
+  it('a waypoint set from it is marked, and clears itself once that step is done (the next step is another key)', () => {
+    const q = base({ extra: [photoRow('chubs')] }), key = questKey(photoRow('chubs'))
     expect(questStepOpen(q, key)).toBe(true)
-    expect(questRows({ ...q, waypoint: { x: 50, z: 60, quest: key } }).rows.find((r) => r.kind === 'photo')!.note).toMatch(/waypoint set/)
-    expect(questStepOpen(base({ extra: [photoRow('v:1')] }), key)).toBe(false); expect(questStepOpen(base(), key)).toBe(false)
+    expect(questRows({ ...q, waypoint: { x: 50, z: 60, quest: key } }).rows.find((r) => r.kind === 'harold')!.note).toMatch(/waypoint set/)
+    expect(questStepOpen(base({ extra: [photoRow('show')] }), key)).toBe(false); expect(questStepOpen(base(), key)).toBe(false)
   })
   it('the cap counts it among the quests left out', () => {
-    const q = base({ extra: [photoRow('lh:2')], tasks: [1, 2], timber: 1 })
+    const q = base({ extra: [photoRow('chubs')], tasks: [1, 2], timber: 1 })
     const r = questRows(q, 2); expect(r.rows.map((x) => x.kind)).toEqual(['timberBring', 'timberBring', 'close']); expect(r.more).toBe(1)
+  })
+})
+
+describe('Harold\'s waypoint chain and the removed Photographer\'s (Q660 S2)', () => {
+  const row = (id: string) => ({ id, kind: 'harold' as const, label: id, enabled: true, target: { x: 7, z: 8 }, village: 'Saltwick' })
+  it('the done photo step moves its waypoint on to Show Harold (his village), the last step clears', () => {
+    const q = base({ extra: [row('harold:show')] })
+    expect(questNextStep(q, 'harold:chubs|harold')).toMatchObject({ id: 'harold:show', target: { x: 7, z: 8 }, village: 'Saltwick' })
+    expect(questNextStep(base({ extra: [row('harold:chubs')] }), 'harold:chubs|harold')).toBeUndefined() // (not done yet: no show row)
+    expect(questNextStep(q, 'harold:show|harold')).toBeUndefined()
+    expect(questStepOpen(q, 'harold:chubs|harold')).toBe(false); expect(questStepOpen(q, 'harold:show|harold')).toBe(true)
+  })
+  it('a saved waypoint of the removed Photographer\'s jobs is dropped silently, like the removed crew\'s', () => {
+    for (const k of ['photo:photographer:lh:2|photo', 'photo:photographer:v:1|photo']) expect(removedQuestKey(k)).toBe(true)
+    for (const k of ['harold:chubs|harold', 'timber:1|timberCut', undefined]) expect(removedQuestKey(k)).toBe(false)
   })
 })

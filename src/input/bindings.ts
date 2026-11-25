@@ -118,13 +118,13 @@ const GLASS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   north: { slot: 'north', label: 'Spyglass: not used', works: true },
   share: { slot: 'share', label: 'Spyglass: not used', works: true },
 }
-/** The spyglass's pad rows (Q678): Square takes a photo ONLY with a camera aboard (a Photographer working a Mate spot); without one it is 'not used' like the other idle slots. */
+/** The spyglass's pad rows (Q678): Square takes a photo ONLY with a camera (Harold's gift, Q660 S2); without one it is 'not used' like the other idle slots. */
 export const padGlassControls = (camera: boolean): readonly PadControl[] => PAD_CONTROLS.map((c) => (c.slot === 'west' && camera ? { slot: 'west', label: 'Spyglass: take a photo of what is centred', works: true } : GLASS_ROWS[c.slot] ?? c))
 export const PAD_GLASS_CONTROLS: readonly PadControl[] = padGlassControls(false)
-/** The pad glyph footer of the spyglass: the photo button only with a camera aboard. */
+/** The pad glyph footer of the spyglass: the photo button only with a camera. */
 export const glassFooterItems = (camera: boolean): [PadSlot, string][] => [['rstick', 'aim'], ['dpad', 'zoom'], ...(camera ? [['west', 'photo'] as [PadSlot, string]] : []), ['east', 'close']]
-/** The keyboard control list; with a camera aboard the spyglass row names the photo key (Q678). */
-export const keyControls = (camera: boolean): readonly KeyControl[] => (camera ? KEY_CONTROLS.map((k) => (k.glyphs.includes('key_y') ? { ...k, label: `${k.label}; F takes a photo (a camera is aboard)` } : k)) : KEY_CONTROLS)
+/** The keyboard control list; with a camera the spyglass row names the photo key (Q678). */
+export const keyControls = (camera: boolean): readonly KeyControl[] => (camera ? KEY_CONTROLS.map((k) => (k.glyphs.includes('key_y') ? { ...k, label: `${k.label}; F takes a photo (you have a camera)` } : k)) : KEY_CONTROLS)
 /** The spyglass's hint line on the keyboard (a pad shows glyphs, touch has its Back button and drags). */
 export const KEY_GLASS_CONTROLS: readonly (MapControl & { camera?: boolean })[] = [
   { keys: 'arrows / W A S D / drag', label: 'aim' },
@@ -133,7 +133,7 @@ export const KEY_GLASS_CONTROLS: readonly (MapControl & { camera?: boolean })[] 
   { keys: 'Y / Esc / Backspace', label: 'close' },
   { keys: 'P', label: 'pause' },
 ]
-/** The spyglass's key footer; the photo hint only with a camera aboard (Q678: no Square or Photo anything without one). */
+/** The spyglass's key footer; the photo hint only with a camera (Q678: no Square or Photo anything without one). */
 export const glassFooter = (camera = false): string => KEY_GLASS_CONTROLS.filter((c) => camera || !c.camera).map((c) => `${c.keys}: ${c.label}`).join('   ')
 /** The targeting panel's hint line on the keyboard (touch: tap a label or an entry, press and hold a row to do it). */
 export const KEY_BATTLE_CONTROLS: readonly MapControl[] = [
@@ -316,7 +316,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
-  { glyphs: ['key_y'], label: 'Spyglass (time stands still): arrows / W A S D or mouse drag aim, - / = or wheel zoom, Y / Esc / Backspace close', works: true }, // (keyControls adds the photo key with a camera aboard)
+  { glyphs: ['key_y'], label: 'Spyglass (time stands still): arrows / W A S D or mouse drag aim, - / = or wheel zoom, Y / Esc / Backspace close', works: true }, // (keyControls adds the photo key with a camera)
   { glyphs: [], label: 'Horn / flare (planned)', works: false },
   ...(DEBUG_LOCAL ? [{ glyphs: [], label: 'F8: send a picture + the game state to Claude, with a note (local runs, every screen)', works: true }] : []), // (Q609)
 ]
@@ -352,7 +352,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Defence, Interact, Back to the helm) to choose it, tap an arrow on a row to switch its choice (Cannons: round shot / chain shot; Defence: Brace / Patch; Interact: Hail / Yield; round and round), and press and HOLD a row until its ring is full to do it (Interact with Yield chosen asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment. (Photos are taken in the spyglass.)', short: 'Aim', target: 'aim', works: true },
   { action: 'openGlass', gesture: 'GLASS button left of the AIM button (play mode)', label: 'Spyglass: the world stands still; it shows the name of what is in the middle, and a pirate ship\'s crew', short: 'Spyglass', target: 'glass', works: true },
-  { action: 'glass', gesture: 'drag to aim, two fingers pinch to zoom, the PHOTO button (only with a camera aboard) takes a photo, the Back button closes it', label: 'Spyglass: drag to turn it, pinch to zoom in and out, Photo (with a camera aboard: a Photographer working a Mate spot) photographs what is centred, Back closes it', short: '', works: true },
+  { action: 'glass', gesture: 'drag to aim, two fingers pinch to zoom, the PHOTO button (only with a camera) takes a photo, the Back button closes it', label: 'Spyglass: drag to turn it, pinch to zoom in and out, Photo (once Harold has given you a camera) photographs what is centred, Back closes it', short: '', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'no button on touch (key R; the pad has none since Q677)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },
   { action: 'cycleLanterns', gesture: 'Pause menu, Display tab, Ship lanterns row', label: 'Ship lanterns auto / on / off (the pause menu\'s Display tab; there is no button on the play screen)', short: '', works: true },

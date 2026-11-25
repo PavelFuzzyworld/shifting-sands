@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, writeFileSync, existsSync, readFileSync } from
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { decodePng, encodePng } from './pngRgba.mjs'
 
 const KENNEY = process.env.KENNEY_DIR ?? join(homedir(), 'code/kenney')
 const PIRATE = join(KENNEY, 'kenney_pirate-kit')
@@ -89,7 +90,9 @@ const ARENA_MODELS = ['block', 'stairs', 'stairs-corner', 'stairs-corner-inner',
 const FOREST_MODELS = ['tree', 'tree-high', 'rocks-high', 'rocks-low', 'rocks-ramp', 'stones', 'patch-grass', 'plant', 'platform', 'building-platform', 'building-roof', 'ladder', 'bridge', 'flag', 'fence']
 
 // Cube Pets 1.0 (Q261: the animals, src/sim/animals.ts): copied as animals/<name>.glb with their OWN animals/Textures/colormap.png. Not skinned: node hierarchies with node animations (static, idle, walk, run, eat, dance, gesture-positive, gesture-negative).
-const ANIMAL_MODELS = ['animal-cow', 'animal-deer', 'animal-lion', 'animal-tiger', 'animal-fish']
+const ANIMAL_MODELS = ['animal-cow', 'animal-deer', 'animal-lion', 'animal-tiger', 'animal-fish', 'animal-cat']
+// Q660 S2: CHUBS (Harold's cat, orange and white) = the same cat glb with its OWN recoloured colormap (animals/Textures/colormap-chubs.png): the colormap is vertical gradient strips 32 px wide; the cat uses strip 13 (x 416-447, rows 384+: its grey-purple body), strip 15 (x 480-511, rows 384+: the dark parts) and strip 1 (x 32-63, rows 256-383: the light parts); the eyes (strip 15, rows 256-350) stay. A derived work of a CC0 asset.
+const CHUBS_GLB = 'animal-cat-chubs'
 
 const CHARS = ['character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-worker', 'character-knight', 'weapon-sword', 'weapon-spear', 'shield-round']
 
@@ -154,6 +157,32 @@ for (const m of ANIMAL_MODELS) {
   copyFileSync(from, `public/assets/models/animals/${m}.glb`)
 }
 copyFileSync(join(PETS, 'Models/GLB format/Textures/colormap.png'), 'public/assets/models/animals/Textures/colormap.png')
+{ // Chubs: the cat's glb pointing at the recoloured colormap (and with white socks: the four legs' UVs sit on the light strip), and the colormap
+  const g = readFileSync(join(PETS, 'Models/GLB format/animal-cat.glb')), jl = g.readUInt32LE(12), j = JSON.parse(g.subarray(20, 20 + jl).toString('utf8')), binOff = 20 + jl + 8, bin = Buffer.from(g.subarray(binOff))
+  j.images[0].uri = 'Textures/colormap-chubs.png'
+  const uvOf = (mi) => j.meshes[mi].primitives.map((pr) => pr.attributes.TEXCOORD_0)
+  const legs = new Set(), others = new Set()
+  j.nodes.forEach((n) => { if (n.mesh !== undefined) for (const a of uvOf(n.mesh)) (n.name.startsWith('leg') ? legs : others).add(a) })
+  for (const a of legs) {
+    if (others.has(a)) throw new Error('Chubs: a leg shares its UVs with another part')
+    const acc = j.accessors[a], bv = j.bufferViews[acc.bufferView], off = (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0), stride = bv.byteStride ?? 8
+    for (let i = 0; i < acc.count; i++) { bin.writeFloatLE(48.5 / 512, off + i * stride); bin.writeFloatLE(340.5 / 512, off + i * stride + 4) } // (a light cell of strip 1: white after the recolour below)
+    acc.min = [48.5 / 512, 340.5 / 512]; acc.max = [48.5 / 512, 340.5 / 512]
+  }
+  let json = JSON.stringify(j)
+  while (Buffer.byteLength(json) % 4) json += ' '
+  const jb = Buffer.from(json), head = Buffer.alloc(20)
+  head.write('glTF', 0, 'latin1'); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + jb.length + 8 + bin.length, 8); head.writeUInt32LE(jb.length, 12); head.write('JSON', 16, 'latin1')
+  const binHead = Buffer.alloc(8); binHead.writeUInt32LE(bin.length, 0); binHead.write('BIN\0', 4, 'latin1')
+  writeFileSync(`public/assets/models/animals/${CHUBS_GLB}.glb`, Buffer.concat([head, jb, binHead, bin]))
+  const img = decodePng(readFileSync(join(PETS, 'Models/GLB format/Textures/colormap.png')))
+  const tint = (x0, x1, y0, y1, f) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * img.w + x) * 4, l = (img.px[i] + img.px[i + 1] + img.px[i + 2]) / 3, [r, gr, b] = f(l); img.px[i] = r; img.px[i + 1] = gr; img.px[i + 2] = b } }
+  const k = (l, lo, hi, a, b) => Math.max(lo, Math.min(hi, (l - a) / b))
+  tint(416, 448, 384, 512, (l) => { const m = 0.55 + 0.6 * k(l, 0, 1, 90, 45); return [Math.min(255, 240 * m), Math.min(255, 140 * m), Math.min(255, 50 * m)] }) // the body: orange, shaded like the original
+  tint(480, 512, 384, 512, (l) => { const m = 0.6 + 0.5 * k(l, 0, 1, 55, 30); return [Math.min(255, 150 * m), Math.min(255, 78 * m), Math.min(255, 32 * m)] }) // the dark parts: brown
+  tint(32, 64, 256, 384, (l) => { const m = 0.86 + 0.14 * k(l, 0, 1, 120, 70); return [250 * m, 248 * m, 246 * m] }) // the light parts: white
+  writeFileSync('public/assets/models/animals/Textures/colormap-chubs.png', encodePng(img))
+}
 copyFileSync(join(PETS, 'License.txt'), 'public/assets/licenses/kenney-cube-pets.txt')
 mkdirSync('public/assets/models/Textures', { recursive: true })
 // The .glb files reference Textures/colormap.png beside them.
@@ -287,9 +316,9 @@ ${FOREST_MODELS.map((m) => `- forest/${m}.glb`).join('\n')}
 
 ## Kenney Cube Pets 1.0 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-cube-pets.txt\`.
-Source: \`kenney_cube-pets_1.0/Models/GLB format/\`, each copied as \`animals/<name>.glb\` beside its own \`animals/Textures/colormap.png\`. The animals (Q261, \`src/sim/animals.ts\`, \`src/sim/sandfish.ts\`): cows and deer graze, lions and tigers hunt and fight, the fish are the sand fish. Not skinned: node hierarchies with node animations. Files used (${ANIMAL_MODELS.length}), in \`public/assets/models/animals/\`:
+Source: \`kenney_cube-pets_1.0/Models/GLB format/\`, each copied as \`animals/<name>.glb\` beside its own \`animals/Textures/colormap.png\`. The animals (Q261, \`src/sim/animals.ts\`, \`src/sim/sandfish.ts\`): cows and deer graze, lions and tigers hunt and fight, the fish are the sand fish; the cat is the HOUSE CAT of the villages (Q660 S2, \`src/sim/pets.ts\`). Not skinned: node hierarchies with node animations. **Chubs** (Harold's cat): \`animals/animal-cat-chubs.glb\` is a DERIVED copy of \`animal-cat.glb\` (CC0 allows it) that points at its own recoloured colormap \`animals/Textures/colormap-chubs.png\` (the body strip orange, the light parts white, the dark parts brown, the four legs white socks; made by \`tools/copy-assets.mjs\` with \`tools/pngRgba.mjs\`). Files used (${ANIMAL_MODELS.length + 1}), in \`public/assets/models/animals/\`:
 
-${ANIMAL_MODELS.map((m) => `- animals/${m}.glb`).join('\n')}
+${[...ANIMAL_MODELS, CHUBS_GLB].map((m) => `- animals/${m}.glb`).join('\n')}
 
 ## Kenney UI Pack - RPG Expansion (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-ui-pack-rpg-expansion.txt\`.

@@ -6,7 +6,7 @@ export type GlassTextId = 'touchGlass' | 'touchBack' | 'touchPhoto' | 'zoom' | '
 export const GLASS_TEXT: Record<GlassTextId, string> = {
   touchGlass: 'Glass', // the touch button that opens the spyglass
   touchBack: 'Back', // ... and the same button while it is open
-  touchPhoto: 'Photo', // the touch button that takes the photo (Q678; only with a camera aboard)
+  touchPhoto: 'Photo', // the touch button that takes the photo (Q678; only with Harold's camera)
   zoom: '{n}x', // the magnification, at the circle's lower right
   subjPirate: 'a pirate ship',
   nameLine: '{what} · {n} m', // the name of what is in the middle, and how far away it is

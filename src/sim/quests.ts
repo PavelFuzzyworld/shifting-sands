@@ -11,6 +11,7 @@
 // after Cut timber it moves on to the village that asked (questNextStep); the 'waypoint set' note follows that key. Rows without a target are disabled with a note saying why. The last row is
 // Close (the event log is the ship's book's News tab since Q384: src/sim/eventLog.ts eventRows).
 // At most QUEST_ROWS_MAX quest rows are listed (timber first, in the order asked, then rescue by distance from the ship); the status says how many more.
+import { characterText } from '../content/characters.ts'
 import { questText } from '../content/quests.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { villageMenuLayout } from './villageMenu.ts'
@@ -31,21 +32,28 @@ export interface QuestWorld {
   camps: readonly { x: number; z: number; home: number }[]
   /** Q395, travellers a lost fight scattered or who stepped off: those waiting at a village (`key` = 't12' for traveller 12) to be picked up by docking there. (Q608: the fixed crew, who could be missing in the desert too, were removed.) */
   scattered?: { waiting: readonly { key: string; name: string; vi: number }[] }
-  /** Q660: the characters' own quests (src/sim/characters.ts: the Photographer's photo job), after the crew pick-ups and before the rescues. Built by the game with the subject's position as of now. */
+  /** Q660: the characters' own quests (src/sim/characters.ts: Harold's 'Photograph Chubs' and 'Show Harold the photo', Q660 S2), after the crew pick-ups and before the rescues. */
   extra?: readonly QuestRow[]
   ship: { x: number; z: number }
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'photo'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
   /** The village the quest is about (the toast names it). */
   village?: string
-  /** Q660: what a character's job is about, as it reads mid-sentence ('a lighthouse'): the toast names it. */
+  /** Q660: what a character's quest is about ('Chubs', a village's name): the toast names it. */
   what?: string
   kind?: QuestKind | 'none' | 'close'
+}
+
+/** Q660 S2: Harold's quest rows by his stage (src/sim/characters.ts HaroldStage): 1 = 'Photograph Chubs for Harold' (waypoint: the cats' home `cats`, else his village), 2 = 'Show Harold the photo' (waypoint: his village `village`), none before or after. `button` = what opens the spyglass on this device. */
+export function haroldRows(stage: number, village: { name: string; x: number; z: number }, cats: { x: number; z: number } | undefined, button: string): QuestRow[] {
+  if (stage === 1) return [{ id: 'harold:chubs', kind: 'harold', label: characterText('questChubs'), note: characterText('questChubsNote', { button }), enabled: true, target: { x: cats?.x ?? village.x, z: cats?.z ?? village.z }, village: village.name, what: characterText('subjChubs') }]
+  if (stage === 2) return [{ id: 'harold:show', kind: 'harold', label: characterText('questShow'), note: characterText('questShowNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
+  return []
 }
 
 /** The most quest rows the menu lists (desktop: 7 rows of 48 px with Close fit a 720 px screen; touch makes two columns). */
@@ -93,12 +101,12 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
-  const crew = all.filter((r) => r.kind === 'crewPick'), photo = all.filter((r) => r.kind === 'photo')
-  const listed = [...timber, ...crew, ...photo, ...rescue].slice(0, Math.max(1, max))
+  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold')
+  const listed = [...timber, ...crew, ...harold, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
   rows.push({ id: 'close', kind: 'close', label: questText('close'), enabled: true })
-  return { rows, more: Math.max(0, timber.length + crew.length + photo.length + rescue.length - listed.length) }
+  return { rows, more: Math.max(0, timber.length + crew.length + harold.length + rescue.length - listed.length) }
 }
 
 /** How many quests the menu lists on this screen: QUEST_ROWS_MAX, fewer on a small touch screen where the rows (+ `extra` rows: Close, or Close + Older + Newer on the News tab) would not fit below the buttons (`safe` = touch.ts menuSafe). */
@@ -112,13 +120,14 @@ export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?:
 export const questKey = (r: Pick<QuestRow, 'id' | 'kind'>): string => `${r.id}|${r.kind ?? ''}`
 /** Q353: is the quest step `key` still open (some current quest has that key)? A waypoint set for a step that is done clears itself. */
 export const questStepOpen = (q: QuestWorld, key: string): boolean => allQuests(q).some((r) => questKey(r) === key)
-/** Q608: a saved waypoint's quest key from the removed fixed crew ('Find your crew', 'Pick up <crew member>' = 'crew:pick:c<n>'): the game drops such a waypoint silently on load (no 'quest done' toast). */
-export const removedQuestKey = (key: string | undefined): boolean => !!key && (key.startsWith('crew:find') || key.startsWith('crew:pick:c'))
+/** Q608: a saved waypoint's quest key from the removed fixed crew ('Find your crew', 'Pick up <crew member>' = 'crew:pick:c<n>'), and (Q660 S2) from the removed Photographer's jobs ('photo:photographer:<subject>'): the game drops such a waypoint silently on load (no 'quest done' toast). */
+export const removedQuestKey = (key: string | undefined): boolean => !!key && (key.startsWith('crew:find') || key.startsWith('crew:pick:c') || key.startsWith('photo:'))
 
 /** Q353 (Pavel, 2026-11-16: "after timber is loaded, the quest waypoint should move on to the village that needs it"): the step a done step's waypoint moves on to.
- *  Only the timber job does this: 'Cut timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard). Any other done step: undefined (the waypoint clears). */
+ *  The timber job does this: 'Cut timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard), and (Q660 S2) Harold's 'Photograph Chubs' -> 'Show Harold the photo'. Any other done step: undefined (the waypoint clears). */
 export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined {
   const [id, kind] = key.split('|')
+  if (id === 'harold:chubs' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:show' && r.target) // (Q660 S2: the photo is taken: on to his village)
   if (kind !== 'timberCut') return undefined
   return allQuests(q).find((r) => r.id === id && r.kind === 'timberBring' && r.target)
 }

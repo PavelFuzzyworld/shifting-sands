@@ -985,7 +985,7 @@ describe('Q678 the glass-mode PHOTO button', () => {
       expect(overlap(b, l.glassBack), `${w}x${h} / Back`).toBe(false); expect(overlap(b, l.buttons.pause), `${w}x${h} / Pause`).toBe(false)
     }
   })
-  it('only takes taps with a camera aboard (photoOn), then sends the Square control', () => {
+  it('only takes taps with a camera (photoOn), then sends the Square control', () => {
     const l = touchLayout(844, 390, NONE, 1), c = [l.glassPhoto.x + l.glassPhoto.w / 2, l.glassPhoto.y + l.glassPhoto.h / 2] as const
     const on = newTouch(); setTouchMode(on, 'glass'); on.photoOn = true
     pointerDown(on, 1, ...c, l); pointerUp(on, 1, ...c, l)

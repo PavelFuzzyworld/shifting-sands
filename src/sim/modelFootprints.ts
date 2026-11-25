@@ -18,6 +18,8 @@ export interface ModelFootprint {
 }
 
 export const MODEL_FOOTPRINTS: Readonly<Record<string, ModelFootprint>> = {
+  'animals/animal-cat': {min:[-0.625,0,-1.104],max:[0.625,1.71,0.702],size:[1.25,1.71,1.806],nodes:[{name:'animal-cat'},{name:'root'},{name:'body',mesh:'body',t:[0,0.181,0]},{name:'Group',mesh:'Group',t:[0.181,0.428,0.635]},{name:'tail',mesh:'tail',t:[0,0.638,-0.548]},{name:'leg-back-left',mesh:'leg-back-left',t:[0.25,0.3,-0.25]},{name:'leg-back-right',mesh:'leg-back-right',t:[-0.25,0.3,-0.25]},{name:'leg-front-left',mesh:'leg-front-left',t:[0.25,0.3,0.25]},{name:'leg-front-right',mesh:'leg-front-right',t:[-0.25,0.3,0.25]}]},
+  'animals/animal-cat-chubs': {min:[-0.625,0,-1.104],max:[0.625,1.71,0.702],size:[1.25,1.71,1.806],nodes:[{name:'animal-cat'},{name:'root'},{name:'body',mesh:'body',t:[0,0.181,0]},{name:'Group',mesh:'Group',t:[0.181,0.428,0.635]},{name:'tail',mesh:'tail',t:[0,0.638,-0.548]},{name:'leg-back-left',mesh:'leg-back-left',t:[0.25,0.3,-0.25]},{name:'leg-back-right',mesh:'leg-back-right',t:[-0.25,0.3,-0.25]},{name:'leg-front-left',mesh:'leg-front-left',t:[0.25,0.3,0.25]},{name:'leg-front-right',mesh:'leg-front-right',t:[-0.25,0.3,0.25]}]},
   'animals/animal-cow': {min:[-0.77,0,-0.625],max:[0.77,1.612,0.835],size:[1.539,1.612,1.46],nodes:[{name:'animal-cow'},{name:'root'},{name:'leg-front-right',mesh:'leg-front-right',t:[-0.25,0.3,0.25]},{name:'leg-front-left',mesh:'leg-front-left',t:[0.25,0.3,0.25]},{name:'leg-back-right',mesh:'leg-back-right',t:[-0.25,0.3,-0.25]},{name:'leg-back-left',mesh:'leg-back-left',t:[0.25,0.3,-0.25]},{name:'body',mesh:'body',t:[0,0.181,0]},{name:'Group',mesh:'Group',t:[0,0.578,0.625],r:[0.707,0,0,0.707],s:[1.271,0.892,1.271]}]},
   'animals/animal-deer': {min:[-0.77,0,-0.625],max:[0.77,1.993,0.935],size:[1.539,1.993,1.56],nodes:[{name:'animal-deer'},{name:'root'},{name:'leg-back-left',mesh:'leg-back-left',t:[0.25,0.3,-0.25]},{name:'body',mesh:'body',t:[0,0.181,0]},{name:'leg-back-right',mesh:'leg-back-right',t:[-0.25,0.3,-0.25]},{name:'leg-front-left',mesh:'leg-front-left',t:[0.25,0.3,0.25]},{name:'leg-front-right',mesh:'leg-front-right',t:[-0.25,0.3,0.25]}]},
   'animals/animal-fish': {min:[-0.942,0.104,-0.625],max:[0.942,1.732,0.635],size:[1.883,1.628,1.26],nodes:[{name:'animal-fish'},{name:'root'},{name:'body',mesh:'body',t:[0,0.181,0]},{name:'wing-right',mesh:'wing-right',t:[-0.625,0.413,0.213]},{name:'wing-left',mesh:'wing-left',t:[0.625,0.413,0.213]}]},
@@ -239,6 +241,8 @@ export const MODEL_HULLS: Readonly<Record<string, readonly (readonly [number, nu
 
 /** Triangles per model (every mesh of every node counted once): the budget tests' load estimate (props instances x tris). */
 export const MODEL_TRIS: Readonly<Record<string, number>> = {
+  'animals/animal-cat': 684,
+  'animals/animal-cat-chubs': 684,
   'animals/animal-cow': 578,
   'animals/animal-deer': 760,
   'animals/animal-fish': 422,

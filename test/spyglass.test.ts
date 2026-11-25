@@ -157,7 +157,6 @@ describe('Q677 the wiring in main.ts (source pins, like Q630)', () => {
     expect(src).toMatch(/r\.fresh\.length && \(glass\.on \|\| sight/)
     expect(src).toMatch(/const free = !glass\.on && !sight/)
     expect(src).toMatch(/tourWant !== undefined && !glass\.on && !anyCine/)
-    expect(src).toMatch(/const idle = !glass\.on && photoGate\(\)/)
     expect(src).toMatch(/function clearMessagesKeepNotice[^]*?almanacPending = \[\.\.\.almanacPending, almanacNotice\.id\]/)
   })
 })

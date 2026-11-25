@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
 import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, repairQuote, sellTrade, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { COIN } from '../src/content/money.ts'
+import { COIN, moneyText } from '../src/content/money.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
 import { screenChoices } from '../src/sim/visit.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
@@ -97,7 +97,7 @@ describe('the save', () => {
     for (const bad of [null, undefined, '', 'x', '{', '[]', '{"v":2,"coins":5}', 'null']) expect(decodePurse(bad as string | null), String(bad)).toEqual(emptyPurse())
     expect(decodePurse('{"v":1,"coins":-3}').coins).toBe(0)
     expect(decodePurse('{"v":1,"coins":2.5}').coins).toBe(0)
-    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[10,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}')
+    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[11,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}')
     expect(p.coins).toBe(7)
     expect(p.hires).toEqual([]) // (any hires an old purse key held are ignored: none was ever saved by a released build)
     expect(p.ledger).toEqual([{ kind: 'bounty', gross: 40, kept: 30, v: 1 }, { kind: 'robbed', gross: 5, kept: -5, v: -1 }])
@@ -114,7 +114,7 @@ describe('trade goods (Q662)', () => {
     const text = encodePurse(sold.purse)
     expect(JSON.parse(text).ledger).toEqual([[7, 30, -30, 2], [8, 38, 38, 3]])
     expect(decodePurse(text).ledger).toEqual(sold.purse.ledger)
-    expect(decodePurse('{"v":1,"coins":1,"ledger":[[10,1,1,1],[8,1,1,1]]}').ledger).toEqual([{ kind: 'trade', gross: 1, kept: 1, v: 1 }])
+    expect(decodePurse('{"v":1,"coins":1,"ledger":[[11,1,1,1],[8,1,1,1]]}').ledger).toEqual([{ kind: 'trade', gross: 1, kept: 1, v: 1 }])
   })
 })
 
@@ -179,5 +179,15 @@ describe('the photo job income (Q660 S1b)', () => {
     const r = earn({ ...emptyPurse(), hires: [{ vi: 0, idx: 1, spot: 0, cut: 20, earned: 0 }] }, 'photo', 15, 0, 1, [])
     expect(r.gross).toBe(15); expect(r.kept).toBe(12); expect(r.purse.ledger.at(-1)!.kind).toBe('photo')
     expect(decodePurse(encodePurse(r.purse)).ledger.at(-1)).toMatchObject({ kind: 'photo', gross: 15, kept: 12 })
+  })
+})
+
+describe("Harold's favour income (Q660 S2)", () => {
+  it("'harold' is a new ledger kind appended at the END: it pays through earn, round-trips, the old 'photo' line still decodes, and the old indices are unchanged", () => {
+    const r = earn(emptyPurse(), 'harold', 25, 0, 1, [])
+    expect(r.purse.ledger.at(-1)!.kind).toBe('harold'); expect(decodePurse(encodePurse(r.purse)).ledger.at(-1)).toMatchObject({ kind: 'harold', gross: 25, kept: 25 })
+    const old = decodePurse(JSON.stringify({ v: 1, coins: 15, hires: [], ledger: [[9, 15, 15, -1]] })) // (index 9 was 'photo' and still is)
+    expect(old.ledger[0]!.kind).toBe('photo'); expect(moneyText('photo')).toBe('A photo job'); expect(moneyText('harold')).toBe("Harold's favour")
+    expect(decodePurse(JSON.stringify({ v: 1, coins: 1, hires: [], ledger: [[10, 25, 25, -1]] })).ledger[0]!.kind).toBe('harold')
   })
 })

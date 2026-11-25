@@ -8,7 +8,7 @@ import { wrapText, type MenuRow, type Rect } from './uiKit.ts'
 
 export type { AlmanacId }
 /** The entries in the order the list shows them. */
-export const ALMANAC_ORDER: readonly AlmanacId[] = ['villages', 'pirates', 'pirateLine', 'trains', 'traders', 'liners', 'skiffs', 'ghost', 'cats', 'herds', 'sandfish', 'storms', 'finds']
+export const ALMANAC_ORDER: readonly AlmanacId[] = ['villages', 'pirates', 'pirateLine', 'trains', 'traders', 'liners', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'sandfish', 'storms', 'finds']
 const KNOWN = new Set<string>(ALMANAC_ORDER)
 
 export interface AlmanacState { unlocked: AlmanacId[]; unread: AlmanacId[] }

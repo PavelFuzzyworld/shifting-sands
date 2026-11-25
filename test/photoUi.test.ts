@@ -19,9 +19,10 @@ describe('what a shot is (Q678: photos are taken in the spyglass)', () => {
     expect(decidePhoto(undefined, R)).toEqual({ kind: 'free' })
     expect(decidePhoto({ key: 'pirate:3', dist: 20 }, R)).toEqual({ kind: 'free' })
   })
-  it('the Photographer\'s range perk widens it (job credit only within the range now)', () => {
-    expect(decidePhoto({ key: 'lh:0', dist: 200 }, R)).toEqual({ kind: 'free' })
-    expect(decidePhoto({ key: 'lh:0', dist: 200 }, R * 1.5)).toEqual({ kind: 'subject', key: 'lh:0' })
+  it('Chubs and the house cats are subjects like any other, within the range (Q660 S2: no range perk any more)', () => {
+    expect(decidePhoto({ key: 'chubs', dist: 40 }, R)).toEqual({ kind: 'subject', key: 'chubs' })
+    expect(decidePhoto({ key: 'pet:1', dist: R }, R)).toEqual({ kind: 'subject', key: 'pet:1' })
+    expect(decidePhoto({ key: 'chubs', dist: R + 1 }, R)).toEqual({ kind: 'free' })
   })
   it('the flash fades out', () => {
     expect(flashAlpha(0)).toBe(1); expect(flashAlpha(PHOTO_FLASH)).toBe(0); expect(flashAlpha(PHOTO_FLASH / 2)).toBeCloseTo(0.5)
@@ -78,29 +79,28 @@ describe('the wiring in main.ts (source pins)', () => {
     for (const w of ['function openPhoto(', 'function stepPhoto(', 'function closePhoto(', 'drawPhoto({', 'photoReadyNow', 'hintPhoto', 'photoAvailable']) expect(src, w).not.toContain(w)
     expect(src).toMatch(/if \(act\.openAim && !glass\.on && !fight\?\.aim && !fight\?\.show\) \{ if \(aimNow\) openAim\(aimNow\); else uiPlay\('back'\) \}/)
   })
-  it('the shutter needs a camera aboard, decides subject or free from the centred thing within photoRangeNow, and a subject photo credits the job through takePhoto', () => {
-    expect(src).toMatch(/function takeGlassPhoto\(\): void \{[^]*?shutterReady\(charPerksNow\(\)\.camera, glass\.on/)
-    expect(src).toMatch(/decidePhoto\(p \? \{ key: p\.cand\.key, dist: p\.dist \} : undefined, range\)/)
+  it('the shutter needs the camera Harold gave, decides subject or free from the centred thing within TUNING.photo.range, and a subject photo of Chubs moves his quest on through takePhoto', () => {
+    expect(src).toMatch(/function takeGlassPhoto\(\): void \{[^]*?shutterReady\(cameraNow\(\), glass\.on/)
+    expect(src).toMatch(/decidePhoto\(p \? \{ key: p\.cand\.key, dist: p\.dist \} : undefined, TUNING\.photo\.range\)/)
     expect(src).toMatch(/if \(shot\.kind === 'subject'\) takePhoto\(shot\.key as SubjectKey\)\s*else takeFreePhoto\(p\?\.cand, eye\)/)
-    expect(src).toMatch(/characterText\('tooFar'/); expect(src).toMatch(/photoText\('notKept'\)/) // (the two outcomes that must not be silent)
-    expect(src).toMatch(/if \(glass\.on\) \{ jobNoticeWait = \{ name, key \}; return \}/) // (the next-job notice waits for the glass to close)
+    expect(src).toMatch(/photoText\('notKept'\)/) // (the outcome that must not be silent)
+    expect(src).not.toMatch(/photographerNow|charPerksNow|photoRangeNow|ensurePhotoJob/) // (the Photographer is gone)
     expect(src).toMatch(/if \(act\.glass\.photo\) takeGlassPhoto\(\)/)
     expect(src).toMatch(/photoStore\.put\(seed, ROLL_NEW, name, blob, short\)/)
-    expect(src).toMatch(/touch\.photoOn = glass\.on && charPerksNow\(\)\.camera/)
+    expect(src).toMatch(/touch\.photoOn = glass\.on && cameraNow\(\)/)
   })
   it('the flash is not drawn over the pause menu or the map, and pausing ends it', () => {
     expect(src).toMatch(/if \(photoFlash >= 0 && !pause\.paused && !pause\.map\) drawFlash/); expect(src).toMatch(/listsOff\(\); photoFlash = -1;/)
   })
-  it('choosing a photo job in the Logbook has its own toast; the quest rows are built once; the subjects are seen through the shared line of sight', () => {
-    expect(src).toMatch(/r\.kind === 'photo' \? characterText\('toastSet', \{ what: r\.what \}\)/)
+  it('choosing the quest of Harold in the Logbook has its own toast; the quest rows are built once; the subjects are seen through the shared line of sight', () => {
+    expect(src).toMatch(/r\.kind === 'harold' \? characterText\('toastSet', \{ what: r\.what \?\? '' \}\)/)
     expect((src.match(/characterQuestRows\(\)/g) ?? []).length).toBe(2)
     expect(src).toMatch(/sightHidden\(SEED, eye\.x, eye\.y, eye\.z, c, colliders/)
-    expect(src).toMatch(/ensureJob\(SEED, st, photoKnownJobs\(\), trainsState \? \[\] : \['train'\]\)/)
-    expect(src).toMatch(/note: characterText\('questNote', \{ button: glassButtonName\(\) \}\)/) // (the job's note points at the spyglass)
+    expect(src).toMatch(/glassButtonName\(\)\) : \[\]/); expect(readFileSync('src/sim/quests.ts', 'utf8')).toMatch(/characterText\('questChubsNote', \{ button \}\)/) // (the quest's note points at the spyglass)
   })
-  it('the shutter calls the capture hook before the flash, pays through earn (kind photo) and saves the characters', () => {
+  it('the shutter calls the capture hook before the flash, Harold pays on the return talk only (through earn, kind photo) and the characters are saved', () => {
     expect(src).toMatch(/function takePhoto\(key: SubjectKey\): void \{\s*onPhotoTaken\(key\)\s*photoFlash = 0/)
-    expect(src).toMatch(/earnCoins\('photo', photoPay\(\)\)/); expect(src).toMatch(/saveCharacters\(world\.seed, charStates\)/)
+    expect(src).toMatch(/function haroldShow\(\): void \{[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.pay\)/); expect(src).not.toMatch(/function takePhoto[^]{0,500}earnCoins/); expect(src).toMatch(/saveCharacters\(world\.seed, charStates\)/)
     expect(src).toMatch(/extra: photoRows0/)
   })
   it('the glass hides the own boat and brings it back on close, exitToTitle (through closeGlass) and loadScene', () => {

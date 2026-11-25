@@ -50,7 +50,7 @@ The main controls. **[docs/controls.md](docs/controls.md)** has every control, i
 | Look around | right stick | drag with the mouse | drag on a free area |
 | Camera back behind the ship | - | R | - |
 | Spyglass (time stands still; names what is in the middle) | R3 | Y | Glass button |
-| Photo (in the spyglass, with a camera aboard) | Square | F | Photo button |
+| Photo (in the spyglass, once Harold has given you a camera) | Square | F | Photo button |
 | Help labels for every control | - | - | ? button |
 | Interact (take aboard, dock, dig, ...) | Cross (hold) | E or Enter (hold) | the button that appears |
 | World map | touchpad press | M | Map button |

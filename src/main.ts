@@ -28,13 +28,13 @@ import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
 import { talkLayout } from './sim/talkLayout.ts'
 import { canShowAll, lineOf, newTalk, nodeOf, replySpec, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
-import { askTalk, choicesTestTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, ownHomeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
+import { askTalk, choicesTestTalk, haroldAskTalk, haroldThanksTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, ownHomeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
 import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
 import { BOOK_GOODS_ROW, BOOK_LETGO_ROW, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_TABS, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
-import { allQuests, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
+import { allQuests, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
 import { OUTCOME_ONGOING, actText, addLanded, groupAddAct, groupAddShot, newGroup, newVolleys, packGroup, reportOfShot, shotText, takeVolleys, unpackGroup, type ActId, type FightGroup } from './sim/shotReport.ts'
@@ -168,7 +168,8 @@ import { shipOffers, switchBlock, wantsLargeBand } from './sim/shipSwitch.ts'
 import { vesselText } from './content/vessel.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, callOut, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
-import { ofKind, standsOf, villagersOf, type Villager } from './sim/villagers.ts'
+import { groundAt, ofKind, standsOf, villagersOf, type Villager } from './sim/villagers.ts'
+import { newPets, petMarks, petPoses, petsValid, stepPets } from './sim/pets.ts'
 import { cropPlacements, stageOf } from './sim/gardens.ts'
 import { DOCK_MODELS, DOCK_SLOTS, nearestDock, nearestPier, type Placed, type Village } from './sim/village.ts'
 import type { SizeClass } from './sim/villageSpec.ts'
@@ -222,7 +223,7 @@ import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, 
 import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pirateTraits, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { CHARACTER_WORDS, characterText } from './content/characters.ts'
-import { afterPhoto, charactersOf, characterNames, characterOfHire, characterPerks, characterSources, CHARACTERS, ensureJob, fullCastOf, newPerks, nextAt, photoPay, type Perk, stateFor, type CharState, type CharacterId, type SubjectKey } from './sim/characters.ts'
+import { charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, hasCamera, haroldOf, haroldStage, haroldStep, nextAt, type Perk, stateFor, withHaroldStage, type CharState, type CharacterId, type HaroldStage, type SubjectKey } from './sim/characters.ts'
 import { PHOTO_FLASH, decidePhoto, flashAlpha, photoNames, shutterReady } from './sim/photoUi.ts'
 import { drawFlash } from './ui/photo.ts'
 import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, groundHit, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
@@ -333,6 +334,10 @@ let characterView: CharacterView | undefined
 let charactersBanned = false
 /** The animals (Q261, src/sim/animals.ts, src/sim/sandfish.ts): on in free sailing and in the scenes that ask for them (`animals`); the herds, big cats and the pastures' grass are `agents.animals` (saved with the agents in free sailing), the view is built per world once the animal models and the catalog are in. The sand fish school is a bubble round the ship (not saved). */
 let animalsOn = false
+/** Q660 S2: the house cats (free sailing, and the scenes that ask for them: `pets`). */
+let petsOn = false
+/** The villages' shapes, in the world's order (the house cats steer by them, src/sim/pets.ts). */
+let villageShapes: readonly Village[] = []
 let animalModels: Map<string, GLTFModel> | undefined
 let animalView: AnimalView | undefined
 let schoolState: SchoolState = newSchoolState(0)
@@ -468,7 +473,6 @@ let playerSkills: SkillSet = BASE_SKILLS
 let charStates: ReadonlyMap<CharacterId, CharState> = new Map()
 /** Q678: the shutter's flash: `photoFlash` = seconds since the shutter (-1: no flash). Photos are taken in the spyglass (src/sim/photoUi.ts decides what a shot is). */
 let photoFlash = -1
-let photoChk = 0
 let photoFlashHold = false // (screenshots: keeps the flash on screen)
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
 let shipGuns: ShipGuns | undefined
@@ -592,7 +596,7 @@ const fleetLogoItems: FleetLogoItem[] = []
 const portrait = newPortrait(0) // the village menu's speaker portrait animation (Q327): idle, with a nod / head shake on a choice
 /** The mayor beside the village menu (Q327): the town person's model, the frame now, the title and the name. */
 const NO_PEOPLE: readonly never[] = [] // (one shared empty list: speakers are cached per people-array identity, a fresh [] each frame would fill that cache)
-const speakerViewNow = (role: SpeakerRole = 'mayor', vi = dock.vi): SpeakerView | undefined => { const sp = world && speakerOf(world.seed, vi, rosterPeople[vi] ?? NO_PEOPLE, role); return sp ? { model: sp.model, frame: portraitFrame(portrait, performance.now() / 1000), title: speakerTitle(sp.role), name: speakerName(sp), color: jobColor(ROLE_JOB[sp.role]), logo: captionLogo(vi) } : undefined } // (Q377: the job colour and the village logo)
+const speakerViewNow = (role: SpeakerRole = 'mayor', vi = dock.vi): SpeakerView | undefined => { const sp = world && speakerOf(world.seed, vi, rosterPeople[vi] ?? NO_PEOPLE, role); return sp ? { model: sp.model, frame: portraitFrame(portrait, performance.now() / 1000), title: speakerTitle(sp.role), name: (world && characterNames(charactersOf(world)).get(sp.key)?.name) || speakerName(sp), color: jobColor(ROLE_JOB[sp.role]), logo: captionLogo(vi) } : undefined } // (Q377: the job colour and the village logo)
 let holdHintT = 0
 const dockFeas = newFeasibility() // is there a docking plan from here? cached (src/sim/dockHint.ts)
 /** The plan for the offered dock from the ship's pose now, or the failure (the hold's start and end, and the availability check). */
@@ -782,6 +786,12 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
     const forced = sc?.animals && sc.animals.kind !== 'fish' ? sceneAnimals(sc.seed, sc.animals.kind) : undefined
     agents.animals = forced ? forced.sim : sc ? newAnimals(world.seed) : agents.animals && animalsValid(agents.animals, world.seed) ? agents.animals : newAnimals(world.seed)
   } else delete agents.animals
+  villageShapes = world ? world.villages.map((w) => w.village) : []
+  petsOn = !!world && (sc ? !!sc.pets : true)
+  if (petsOn && world) { // Q660 S2: the house cats (like the animals: free sailing carries on from the save when it still fits the world, a scene starts them afresh)
+    const hv = haroldOf(world)?.vi
+    agents.pets = !sc && agents.pets && petsValid(agents.pets, world.seed, villageShapes, hv) ? agents.pets : newPets(world.seed, villageShapes, hv)
+  } else delete agents.pets
   schoolState = newSchoolState(world?.seed ?? 0)
   schoolPending = !!sc?.animals && sc.animals.kind === 'fish'
   ensureAnimalViews()
@@ -1350,7 +1360,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStage(charStates) } } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
 }
 /** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
 function switchShip(to: TierVessel): void {
@@ -1511,7 +1521,7 @@ function worldTick(dt: number): void {
   updateTraffic(dt)
   stepDustStorms(dt)
   stepAgents(ghostClock())
-  stepAnimalsNow(ghostClock())
+  stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
   if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, dt) }
   updateGhost(dt)
   watchJumps(dt)
@@ -1603,6 +1613,8 @@ function onDockEvent(e: DockEvent): void {
       if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505); Q591: the sail logo screen (Q366)
       else if (e.row === 'hireCrew') visitScreen = 'hire' // Q657 S3: the Inn's hire screen
       else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Inn's Store
+      else if (e.row === 'haroldAsk') haroldAsk()
+      else if (e.row === 'haroldShow') haroldShow()
       else if (e.row === 'buyGoods') buySupplies()
       else if (e.row === 'sellGoods') sellSupplies(false)
       else if (e.row === 'sellBack') sellSupplies(true)
@@ -1656,6 +1668,24 @@ function w_shoutAt(vi: number, tasks: number[], timber: number): boolean {
   if (!discovery.found.includes(vi)) discovery.found.push(vi)
   startShout(vi); if (vig) endVig()
   return true
+}
+/** Q660 S2: Harold's first row on the Store screen: he asks for a photo of Chubs and hands the player his camera (stage 1, saved at once); his talk follows. */
+function haroldAsk(): void {
+  const h = world ? haroldOf(world) : undefined
+  const r = world && h && h.vi === dock.vi ? haroldStep(haroldStage(charStates), 'ask') : undefined
+  if (!r?.changed) return
+  charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
+  queueTalk(dock.vi, haroldAskTalk(dock.vi, glassButtonName()))
+  activateQuest('harold:chubs|') // (the camera is his gift: the quest's waypoint is set and the Quests hint says so, like a timber job)
+}
+/** Q660 S2: 'Show Harold': the photo of Chubs is taken (stage 2): he pays (the Trader's bonus and the cuts: `earn`), the quest is over (stage 3). Nothing completes by itself at the village (Q546). */
+function haroldShow(): void {
+  const h = world ? haroldOf(world) : undefined
+  const r = world && h && h.vi === dock.vi ? haroldStep(haroldStage(charStates), 'show') : undefined
+  if (!r?.changed) return
+  charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
+  const e = earnCoins('harold', TUNING.characterRoles.harold.pay)
+  queueTalk(dock.vi, haroldThanksTalk(dock.vi, e.kept))
 }
 /** Q343: the timber job's rows: take it on, hand it over (Q546: the Mayor's 'handOver' choice; builds the village's first dock and rebuilds the world round the ship). */
 function timberRow(row: 'task' | 'deliver'): void {
@@ -1805,7 +1835,7 @@ function stepAlmanacNotice(): void {
   const m = msgs.list.find((x) => x.text === text.trim()) // (pushMessage merges the same text: the message is found by its text, not by the counter)
   almanacNotice = m ? { id, msg: m.id } : undefined
 }
-const ALMANAC_POLL: readonly AlmanacId[] = ['liners', 'traders', 'skiffs', 'ghost', 'cats', 'herds', 'trains'] // (trains: the sighting scene unlocks them quietly; the poll covers Utopia, scenes and a world with the tour off, Q544 review)
+const ALMANAC_POLL: readonly AlmanacId[] = ['liners', 'traders', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'trains'] // (trains: the sighting scene unlocks them quietly; the poll covers Utopia, scenes and a world with the tour off, Q544 review)
 /** Q544: every `TUNING.almanac.pollTicks` ticks, the nearest still-locked kind of ship or animal in sight within `sightRange` unlocks (at most one a poll). */
 function pollAlmanac(): void {
   if (!world || (SCENE && !SCENE.almanac) || (almanacPollT = (almanacPollT + 1) % TUNING.almanac.pollTicks) !== 0 || ALMANAC_POLL.every((id) => almanac.unlocked.includes(id))) return
@@ -1815,6 +1845,7 @@ function pollAlmanac(): void {
   if (ghostOn && ghostNow && ghostNow.alpha > 0.25) c.push({ id: 'ghost', x: ghostNow.x, z: ghostNow.z })
   for (const k of agents.animals?.cats ?? []) c.push({ id: 'cats', x: k.x, z: k.z })
   for (const h of agents.animals?.herds ?? []) c.push({ id: 'herds', x: h.x, z: h.z })
+  for (const g of agents.pets?.groups ?? []) c.push({ id: 'housecats', x: g.x, z: g.z })
   if (SCENE || UTOPIA || !TUNING.arrival.tour) for (const t of trainsState?.trains ?? []) c.push({ id: 'trains', x: t.x, z: t.z }) // (otherwise their sighting scene unlocks them)
   const id = firstNewInSight(c, almanac, sim, TUNING.almanac.sightRange, canSeeAt)
   if (id) unlockAlmanac(id, true)
@@ -2150,12 +2181,11 @@ function moveCam(tgt: CamPose, cut: boolean): void {
   cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance
 }
 function cutCamera(p: CamPose): void { cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = p.distance; lift = 0; occlusion.occl = 1; cam.snap() }
-// ---- Q660 S1b: PHOTOGRAPHY (src/sim/photoUi.ts, src/ui/photo.ts; the Photographer's camera and jobs: src/sim/characters.ts)
+// ---- Q660 S1b / S2: PHOTOGRAPHY (src/sim/photoUi.ts; the camera is Harold's gift: src/sim/characters.ts)
 const saveCharsNow = (): void => { if (persistent && world && !UTOPIA) saveCharacters(world.seed, charStates) }
-/** The perks of the characters working a Mate spot of the ship now (a camera, the photo range multiplier). */
-const charPerksNow = (): ReturnType<typeof characterPerks> => (world ? characterPerks(purse.hires, charactersOf(world), charStates, mateSpots(playerVessel)) : { camera: false, photoRange: 1, speedMul: 1 })
-const photoRangeNow = (): number => TUNING.photo.range * charPerksNow().photoRange
-/** Everything that can be photographed now, with a point to aim at: the explored lighthouses (the tower's middle), the found villages, the trains seen, the trade ships and herds in sight. */
+/** Q660 S2 (Pavel 2026-11-24): the player owns a camera once Harold has handed it over (his first quest); no photo, no photo row and no photo button before that. */
+const cameraNow = (): boolean => hasCamera(charStates)
+/** Everything that can be photographed now, with a point to aim at: the explored lighthouses (the tower's middle), the found villages, the trains seen, the trade ships and herds in sight, Chubs and the house cats in sight. */
 function photoCandidates(): { key: SubjectKey; name: string; x: number; y: number; z: number }[] {
   const out: { key: SubjectKey; name: string; x: number; y: number; z: number }[] = []
   if (!world) return out
@@ -2164,50 +2194,20 @@ function photoCandidates(): { key: SubjectKey; name: string; x: number; y: numbe
   if (trainsState) for (const i of seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length)) { const t = trainsState.trains[i]!; out.push({ key: `train:${i}`, name: characterText('subjTrain'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z }) }
   for (const t of traffic.ships) if (!/^(pirate|ghost)/.test(t.hull) && canSeeAt(t.x, t.z)) out.push({ key: `ship:${t.id}`, name: characterText('subjShip'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z })
   for (const h of agents.animals?.herds ?? []) if (canSeeAt(h.x, h.z)) out.push({ key: `herd:${h.id}`, name: characterText('subjHerd'), x: h.x, y: heightAt(SEED, h.x, h.z) + 2, z: h.z })
+  const hv = haroldOf(world)?.vi
+  for (const g of agents.pets?.groups ?? []) { // (Chubs is member 0 of HAROLD's group, at its centre: that group is named by him; the others are 'a house cat')
+    const v = world.villages[g.vi]?.village, isChubs = g.vi === hv
+    if (v && canSeeAt(g.x, g.z)) out.push({ key: isChubs ? 'chubs' : `pet:${g.id}`, name: characterText(isChubs ? 'subjChubs' : 'subjHouseCat'), x: g.x, y: groundAt(v, g.x, g.z) + (isChubs ? 0.4 : 0.2), z: g.z })
+  }
   return out
 }
-const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1) // (the subject names read mid-sentence in the Logbook, 'a lighthouse'; the panel's labels start a line)
-/** The subjects a Photographer can ask for now (known and lasting: lighthouses, villages, trains). */
-const photoKnownJobs = (): SubjectKey[] => photoCandidates().map((c) => c.key).filter((k) => /^(lh|v|train):/.test(k))
-/** The photographer is hired and working a Mate spot of this ship: the character, or undefined. */
-const photographerNow = (): { id: CharacterId; name: string } | undefined => {
-  if (!world) return undefined
-  const chars = charactersOf(world), h = purse.hires.find((x) => chars.get(hireKey(x)) === 'photographer' && x.spot < mateSpots(playerVessel))
-  return h ? { id: 'photographer', name: CHARACTER_WORDS.photographer?.name ?? '' } : undefined
-}
-/** Q660 S1b: the Photographer's job: asked while they work (a new one when none is open), saved when it changes. */
-function ensurePhotoJob(): void {
-  const p = photographerNow()
-  if (!p || !world) return
-  const st = stateFor(charStates, p.id), next = ensureJob(SEED, st, photoKnownJobs(), trainsState ? [] : ['train']) // (a train job is kept while the trains do not exist yet)
-  if (next !== st) {
-    charStates = new Map(charStates).set(p.id, next); saveCharsNow()
-    if (next.active !== undefined && next.active !== st.active) announceJob(p.name, next.active as SubjectKey)
-  }
-}
-/** The Logbook's button on this device (the touch Book button, the pad's R1, the key Q). */
-const logbookButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? 'Book' : devices.last === 'pad' && fam ? padButtonName('r1', fam) : 'Q' }
-/** The button that opens the spyglass on this device (the touch Glass button, the pad's R3, the key Y): a photo job's note points at it (Q678). */
+const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1) // (the subject names read mid-sentence, 'a lighthouse'; the panel's labels start a line)
+/** The button that opens the spyglass on this device (the touch Glass button, the pad's R3, the key Y): Harold's request points at it (Q678). */
 const glassButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? glassText('touchGlass') : devices.last === 'pad' && fam ? padStickClickName(fam) : 'Y' }
-/** A new photo job: one toast, like a new quest's (the job is in the Logbook). */
-/** Q678: a job asked while the spyglass is open is told once it closes (the notice sends you to the Logbook). */
-let jobNoticeWait: { name: string; key: SubjectKey } | undefined
-function announceJob(name: string, key: SubjectKey): void {
-  if (glass.on) { jobNoticeWait = { name, key }; return }
-  const c = photoCandidates().find((x) => x.key === key)
-  if (c) notify(characterText('newJob', { name, what: c.name, button: logbookButtonName() }), 5)
-}
-/** Where the photographer's open job is (its subject's position now), or undefined: the Logbook's quest row and its waypoint. */
-function photoJobTarget(): { key: SubjectKey; name: string; x: number; z: number } | undefined {
-  const p = photographerNow(), key = p ? stateFor(charStates, p.id).active : undefined
-  const c = key ? photoCandidates().find((x) => x.key === key) : undefined
-  return c ? { key: c.key, name: c.name, x: c.x, z: c.z } : undefined
-}
-/** The quest rows the characters add (src/sim/quests.ts QuestWorld.extra): the Photographer's job, a waypoint at the subject as it stands now. */
+/** Harold's quest rows (src/sim/quests.ts QuestWorld.extra): at stage 1 'Photograph Chubs for Harold' (waypoint: the cats' home), at stage 2 'Show Harold the photo' (waypoint: his village). */
 function characterQuestRows(): QuestRow[] {
-  const p = photographerNow(), t = p ? photoJobTarget() : undefined
-  if (!p || !t) return []
-  return [{ id: `photo:${p.id}:${t.key}`, kind: 'photo', label: characterText('questRow', { name: p.name, what: t.name }), note: characterText('questNote', { button: glassButtonName() }), enabled: true, target: { x: t.x, z: t.z }, what: t.name }]
+  const h = world ? haroldOf(world) : undefined, hw = h ? world!.villages[h.vi] : undefined, g = agents.pets?.groups.find((q) => q.vi === h?.vi)
+  return h && hw ? haroldRows(haroldStage(charStates), { name: hw.name, x: hw.village.cx, z: hw.village.cz }, g ? { x: g.hx, z: g.hz } : undefined, glassButtonName()) : []
 }
 /** Q660 review: where the spyglass may open (it was the photo panel's gate): free sailing as `canMeet` has it (no scene, boarding, landing, blackout, menu, dock or train in the way), minus the pirate parts, and not while riding a train. */
 function photoGate(): boolean {
@@ -2222,31 +2222,26 @@ function nearestVillageName(x: number, z: number): string {
 }
 /** What a subject is called in the stored photo and in the spyglass: a village by its name, anything else 'A trade ship near Saltwick'. */
 function subjectTitle(c: { key: string; name: string; x: number; z: number }): string {
-  const nearest = c.key.startsWith('v:') ? '' : nearestVillageName(c.x, c.z)
+  const nearest = c.key.startsWith('v:') || c.key === 'chubs' ? '' : nearestVillageName(c.x, c.z)
   return nearest ? photoText('near', { what: capFirst(c.name), village: nearest }) : capFirst(c.name)
 }
 /** The shutter has just been pressed on `key`: the picture of the 3D canvas (no panel, no labels, no flash: those are the 2D overlay) is taken at the end of this frame and kept, one per subject per world. */
 function onPhotoTaken(key: SubjectKey): void {
   if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
   const seed = world.seed, c = photoCandidates().find((x) => x.key === key)
-  const nearest = c && !key.startsWith('v:') ? nearestVillageName(c.x, c.z) : '' // (the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
+  const nearest = c && !key.startsWith('v:') && key !== 'chubs' ? nearestVillageName(c.x, c.z) : '' // (Chubs is just 'Chubs'; the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
   const name = c ? subjectTitle(c) : key
   const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined // (the half-width rows on a phone)
   requestPhotoCapture((blob) => { if (blob) void photoStore.put(seed, key, name, blob, short) }) // (the 3D picture of this frame's end, no UI: src/photoCapture.ts; kept in IndexedDB, off the frame; no store: not kept)
 }
-/** The shutter: the subject is recorded, a done job pays (the Trader's bonus and the cuts: `earn`), a level-up is said; a flash, no toast of its own. */
+/** The shutter on the subject `key`: the picture is kept (one per subject), a flash, no toast of its own; the one exception is Harold's quest: a photo of Chubs while he waits for it moves the quest on ('Show Harold the photo'). */
 function takePhoto(key: SubjectKey): void {
   onPhotoTaken(key)
   photoFlash = 0
-  const p = photographerNow(), def = CHARACTERS.photographer
-  if (!p || !def) return
-  const r = afterPhoto(def, SEED, stateFor(charStates, p.id), key, photoKnownJobs())
-  charStates = new Map(charStates).set(p.id, r.state); saveCharsNow()
-  if (!r.jobDone) return
-  const e = earnCoins('photo', photoPay())
-  notify(characterText('jobDone', { name: p.name, n: e.kept }), 4)
-  if (r.levelUp) notify(characterText('levelUp', { name: p.name, done: r.state.done, lv: r.levelUp, perk: perkWords(newPerks(def, r.levelUp)) }), 5) // (only what is new at the level)
-  if (r.state.active !== undefined) announceJob(p.name, r.state.active as SubjectKey)
+  const r = key === 'chubs' ? haroldStep(haroldStage(charStates), 'photo') : undefined
+  if (!r?.changed) return
+  charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
+  notify(characterText('toastChubs'), 4)
 }
 /** Q678: a FREE photo (the roll): nothing is centred, or what is centred is out of the photo range or a pirate ship. Stored as the next `roll:<n>` (never replaced; the cap of TUNING.photo.max drops the oldest) named after what is centred, else 'A view near <the village nearest where the crosshair points>'. No job is credited. */
 function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
@@ -2257,20 +2252,19 @@ function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
   const { name, short } = photoNames(c, c ? nearestVillageName(c.x, c.z) : nearestVillageName(at!.x, at!.z))
   requestPhotoCapture((blob) => { if (blob) void photoStore.put(seed, ROLL_NEW, name, blob, short) }) // (the 3D picture only: the glass's mask is a 2D overlay)
 }
-/** Q678: Square / F / the touch PHOTO button in the spyglass. With no camera aboard nothing happens. What is centred, within the photo range (the Photographer's range perk counts), is a SUBJECT photo (a job for it is credited: takePhoto); anything else is a free photo. */
+/** Q678: Square / F / the touch PHOTO button in the spyglass. Without Harold's camera nothing happens. What is centred, within the photo range, is a SUBJECT photo (Harold's quest for Chubs is credited: takePhoto); anything else is a free photo. */
 function takeGlassPhoto(): void {
   const eye = lookPose?.eye
-  if (!eye || !shutterReady(charPerksNow().camera, glass.on, photoFlash >= 0)) return
-  const p = glassPick, range = photoRangeNow(), shot = decidePhoto(p ? { key: p.cand.key, dist: p.dist } : undefined, range), ph = photographerNow()
+  if (!eye || !shutterReady(cameraNow(), glass.on, photoFlash >= 0)) return
+  const p = glassPick, shot = decidePhoto(p ? { key: p.cand.key, dist: p.dist } : undefined, TUNING.photo.range)
   uiPlay('select')
-  if (!SCENE && !UTOPIA && !photoStore.available) notify(photoText('notKept'), 3) // (nothing keeps the picture: say so, the flash and the job go on)
-  if (shot.kind === 'free' && p && ph && p.cand.key === stateFor(charStates, ph.id).active && p.dist > range) notify(characterText('tooFar', { name: ph.name }), 4) // (the job's subject, centred but out of range: the photo is still taken, as a free one)
+  if (!SCENE && !UTOPIA && !photoStore.available) notify(photoText('notKept'), 3) // (nothing keeps the picture: say so, the flash goes on)
   if (shot.kind === 'subject') takePhoto(shot.key as SubjectKey)
   else takeFreePhoto(p?.cand, eye)
 }
-/** The words of a list of perks, joined: 'Pilot +2 and sees 50 % farther'. */
+/** The words of a list of perks, joined: 'Pilot +2 while working'. */
 function perkWords(perks: readonly Perk[]): string {
-  return perks.map((x) => (x.kind === 'skill' ? characterText('perkSkill', { skill: SKILL_NAMES[x.skill], n: x.delta }) : x.kind === 'camera' ? characterText('perkCamera') : x.kind === 'photoRange' ? characterText('perkRange', { pct: Math.round((x.mul - 1) * 100) }) : '')).filter(Boolean).join(' and ')
+  return perks.map((x) => (x.kind === 'skill' ? characterText('perkSkill', { skill: SKILL_NAMES[x.skill], n: x.delta }) : '')).filter(Boolean).join(' and ')
 }
 // ---- Q677: THE SPYGLASS (src/sim/spyglass.ts, src/ui/spyglass.ts; Pavel 2026-11-24): a first person view from the masthead (Q678) with the world standing still (freeze.battle, like a fight: never two at once), the name of what is centred
 let glass = newGlass()
@@ -3083,7 +3077,7 @@ function chooseQuest(r: QuestRow): void {
   const key = questKey(r), mine = waypoint?.quest === key || (!!waypoint && !waypoint.quest && Math.hypot(waypoint.x - r.target.x, waypoint.z - r.target.z) <= WAYPOINT_REMOVE_R) // (this quest's own waypoint, or a map waypoint on its spot: choosing it again removes it; another quest's waypoint at the same place is taken over)
   const wp = mine ? null : setWaypoint(null, r.target.x, r.target.z).wp
   setWaypointNow(wp ? { ...wp, quest: key } : null) // (Q353: the waypoint remembers its quest step and clears itself when the step is done)
-  notify(mine ? questText('toastRemoved') : r.kind === 'photo' ? characterText('toastSet', { what: r.what }) : questText('toastSet', { village: r.village }), 3)
+  notify(mine ? questText('toastRemoved') : r.kind === 'harold' ? characterText('toastSet', { what: r.what ?? '' }) : questText('toastSet', { village: r.village }), 3)
   uiPlay('select')
   closeQuests()
 }
@@ -3500,10 +3494,10 @@ function updateCharacters(_dt: number): void {
 }
 /** Builds the animals' views for this world when they are wanted and the models are in (called when the world is set and when the models finish loading). */
 function ensureAnimalViews(): void {
-  if (!animalsOn || !world || !catalog || !animalModels) return
+  if ((!animalsOn && !petsOn) || !world || !catalog || !animalModels) return
   const seed = world.seed
   animalView ??= buildAnimalView(animalModels, catalog, seed, getPastures(seed), (x, z) => heightAt(seed, x, z))
-  schoolView ??= buildSandFishView(catalog)
+  if (animalsOn) schoolView ??= buildSandFishView(catalog)
 }
 /** Builds the railway's structure and the trains' view for this world when the models are in (called when the world is set; the catalog is loaded before the first world). */
 function ensureTrainViews(): void {
@@ -3523,12 +3517,17 @@ function stepAnimalsNow(now: number): void {
   if (!animalsOn || !agents.animals) return
   stepAnimals(agents.animals, { seed: SEED, ship: { x: sim.x, z: sim.z, speed: speedOf(sim) }, hash: staticColliders }, now)
 }
+/** Q660 S2: steps the house cats to the clock `now` (src/sim/pets.ts: fixed ticks, a group far away steps coarsely). */
+function stepPetsNow(now: number): void {
+  if (!petsOn || !agents.pets) return
+  stepPets(agents.pets, { seed: SEED, villages: villageShapes, ship: { x: sim.x, z: sim.z, speed: speedOf(sim) } }, now)
+}
 /** Draws the animals near the camera: the nearest few animated, the rest instanced, and the pastures' tufts. */
 function updateAnimals(dt = 0): void {
-  if (!animalView || !agents.animals) return
+  if (!animalView) return
   const cam3 = render3D.camera.pos, A = agents.animals
-  animalView.update(animalPoses(A, SEED, A.acc, { x: cam3.x, z: cam3.z, r: TUNING.animals.farRange }), cam3.x, cam3.z, dt)
-  animalView.updatePastures(A.grass, cam3.x, cam3.z)
+  if (A) { animalView.update(animalPoses(A, SEED, A.acc, { x: cam3.x, z: cam3.z, r: TUNING.animals.farRange }), cam3.x, cam3.z, dt); animalView.updatePastures(A.grass, cam3.x, cam3.z) }
+  if (agents.pets) animalView.updatePets(petPoses(agents.pets, villageShapes, world ? haroldOf(world)?.vi : undefined, agents.pets.acc, { x: cam3.x, z: cam3.z, r: TUNING.pets.range }), cam3.x, cam3.z, dt)
 }
 /** The sand fish (Q261): `dt` = seconds of world time (0 while frozen: they hold still). */
 /** Is (x, z) inside a rock, mesa, wall or other static collider (the sand fish keep out of them)? */
@@ -3559,7 +3558,7 @@ function paintAnimals(): boolean {
   return paintAnimalTrails(trails, trailAnimals, sim.x, sim.z, animalTrailOk, n)
 }
 /** The herds and cat groups whose fog cell has been explored, for the minimap dots (the world map does not show them: they move). */
-const animalDots = (): { kind: 'herd' | 'cat'; x: number; z: number }[] => (animalsOn && agents.animals ? animalMarks(agents.animals).filter((m) => mapEx().bits[cellIndex(explored, m.x, m.z)] === 1) : [])
+const animalDots = (): { kind: 'herd' | 'cat' | 'housecat'; x: number; z: number }[] => [...(animalsOn && agents.animals ? animalMarks(agents.animals).filter((m) => mapEx().bits[cellIndex(explored, m.x, m.z)] === 1) : []), ...(petsOn && agents.pets ? petMarks(agents.pets).filter((m) => mapEx().bits[cellIndex(explored, m.x, m.z)] === 1).map((m) => ({ kind: 'housecat' as const, ...m })) : [])]
 /** The ghost as placed at the last update (the minimap marks it). */
 let ghostNow: Ghost | undefined
 /** Steps the villages near the player to the clock `now` (src/sim/agents.ts: fixed ticks, catch-up after an absence, a village first seen is settled at `now`); the others wait and catch up when the player is back. */
@@ -4407,15 +4406,15 @@ async function gameInit(): Promise<void> {
     photos: async () => ({ shelf: photosShelf ? { loaded: photosShelf.loaded, keys: photosShelf.recs.map((r) => r.key), names: photosShelf.recs.map((r) => r.name), orders: photosShelf.recs.map((r) => r.order), thumbs: photosShelf.thumbs.size } : undefined, view: photosView ? { key: photosView.key, decoded: !!photosView.img, failed: !!photosView.failed } : undefined, stored: world ? (await photoStore.list(world.seed)).map((r) => ({ key: r.key, name: r.name, order: r.order, bytes: r.blob.size, type: r.blob.type })) : [] }),
     /** The stored photo `key` of this world as a data URL (a screenshot check that it shows the world, no UI). */
     photoData: async (key: string): Promise<string | undefined> => { const r = world ? (await photoStore.list(world.seed)).find((x) => x.key === key) : undefined; return r ? await new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.readAsDataURL(r.blob) }) : undefined },
-    /** Q660 S1b, for screenshots and tests: the Photographer joins the crew at the lowest free Mate spot at once (how many hires after). */
-    hirePhotographer: () => { if (!world) return 0; const e = [...charactersOf(world)].find(([, id]) => id === 'photographer'); if (!e) return 0; const [vi, idx] = e[0].slice(1).split(':').map(Number) as [number, number]; purse = { ...purse, hires: addHire(purse.hires, { vi, idx }, mateSpots(playerVessel), mates, 5) }; savePurseNow(); refreshAgentPeople(); return purse.hires.length },
-    /** Q660 S1b / Q678: the camera / job state and the flash. */
-    photo: () => ({ flash: photoFlash, camera: charPerksNow().camera, range: photoRangeNow(), job: photoJobTarget(), state: [...charStates].map(([id, s]) => ({ id, ...s })), frozen: freeze.battle }),
+    /** Q660 S2, for screenshots and tests: Harold's stage is `stage` (0 not asked, 1 camera given, 2 Chubs photographed, 3 paid): the camera belongs to the player from stage 1. Returns the stage. */
+    setHaroldStage: (stage: number) => { charStates = withHaroldStage(charStates, Math.max(0, Math.min(3, Math.floor(stage))) as HaroldStage); saveCharsNow(); return haroldStage(charStates) },
+    /** Q660 S2: the house cats now (every group: village, home, centre, mode, members) and where Harold is. */
+    pets: () => ({ harold: world ? haroldOf(world) : undefined, groups: (agents.pets?.groups ?? []).map((g) => ({ id: g.id, vi: g.vi, hx: Math.round(g.hx), hz: Math.round(g.hz), x: Math.round(g.x * 10) / 10, z: Math.round(g.z * 10) / 10, mode: g.mode, count: g.count })), drawn: animalView?.petsAlive?.() ?? 0 }),
+    /** Q660 S1b / Q678 / S2: the camera, Harold's stage and the flash. */
+    photo: () => ({ flash: photoFlash, camera: cameraNow(), stage: haroldStage(charStates), range: TUNING.photo.range, state: [...charStates].map(([id, st]) => ({ id, ...st })), frozen: freeze.battle }),
     camDistance: () => cam.distance, // (the spyglass must not touch the orbit camera)
-    /** Q678, for screenshots: the Photographer's open job is `key` (a known subject, e.g. 'lh:0'). */
-    setPhotoJob: (key: string) => { const p = photographerNow(); if (!p) return false; charStates = new Map(charStates).set(p.id, { ...stateFor(charStates, p.id), active: key as SubjectKey }); return true },
-    /** Q678: Square in the open spyglass (what the key F / the touch PHOTO button do); false when it is not open or no camera is aboard. */
-    takeGlassPhotoNow: () => { if (!glass.on || !charPerksNow().camera) return false; takeGlassPhoto(); return true },
+    /** Q678: Square in the open spyglass (what the key F / the touch PHOTO button do); false when it is not open or the player has no camera yet. */
+    takeGlassPhotoNow: () => { if (!glass.on || !cameraNow()) return false; takeGlassPhoto(); return true },
     holdPhotoFlash: (on: boolean) => { photoFlashHold = on },
     /** Q677, for screenshots and tests: the spyglass now (state, field of view, eye, whether the world is frozen, what is in the middle and the lines that name it). */
     glass: () => ({ heading: sim.heading, on: glass.on, yaw: glass.yaw, pitch: glass.pitch, zoom: glass.zoom, fov: glass.fov, eye: lookPose?.eye, frozen: freeze.battle, focus: glassPick?.cand.key, lines: glassLines, cands: glassCands.map((c) => ({ key: c.key, name: c.name, x: c.x, y: c.y, z: c.z })), available: glassGate(), hidden: lookPose ? glassCands.filter((c) => glassHidden(c, lookPose!.eye)).map((c) => c.key) : [] }),
@@ -4619,7 +4618,7 @@ async function gameInit(): Promise<void> {
     storms: () => ({ on: stormsOn, here: stormHere, region: !!storms.region, puffs: stormPuffs.length, puff0: stormPuffs[0] ? { ...stormPuffs[0] } : null, strengthAt: (x: number, z: number) => stormStrengthAt(storms, x, z), list: storms.list.map((t) => ({ ...t })), next: storms.next }),
     spawnStorm: (kind: 'coming' | 'top') => { if (!stormsOn) return false; if (kind === 'top') spawnStormOnTop(storms, sim.x, sim.z, windNow()); else spawnStormComing(storms, sim, windNow()); return true },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
     /** For screenshots and checks (Q261): the animals now (groups with their mode and position, the pastures' grass, the school) and a way to hold the sim for `s` seconds (without rendering). */
     animals: () => agents.animals ? { herds: agents.animals.herds.map((h) => ({ id: h.id, species: h.species, mode: h.mode, count: h.count, x: Math.round(h.x), z: Math.round(h.z), pasture: h.pasture })), cats: agents.animals.cats.map((c) => ({ id: c.id, species: c.species, mode: c.mode, count: c.count, hunger: Math.round(c.hunger * 100) / 100, cool: Math.round(c.cool), x: Math.round(c.x), z: Math.round(c.z) })), grass: agents.animals.grass.map((g) => Math.round(g * 100) / 100), pastures: getPastures(SEED), drawn: animalView?.alive(), fish: schoolState.school?.fish.map((f) => ({ x: Math.round(f.x), z: Math.round(f.z), leap: f.leap })) } : undefined,
     /** For screenshots: the first n travellers are aboard at once (in memory; nothing saved). */
@@ -4935,7 +4934,7 @@ function readControls(): Frame {
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
   touch.glassOn = !glass.on && glassGate() // Q677: the GLASS button (left of AIM) whenever the spyglass may open
-  touch.photoOn = glass.on && charPerksNow().camera // Q678: the PHOTO button of the spyglass, only with a camera aboard
+  touch.photoOn = glass.on && cameraNow() // Q678: the PHOTO button of the spyglass, only with Harold's camera (Q660 S2)
   touch.aimOn = !!aimNow && !glass.on && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
   setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : glass.on ? 'glass' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
@@ -5135,10 +5134,7 @@ function gameUpdateBody(): void {
   let input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
   lapSkip() // (the toast, menu, settings and map handling above belongs to no phase)
   aimNow = canFight() ? (fight ? fight.pirate : aimTarget(pirates, sim)) : undefined // Q497: the pirate Square aims at (in sight within 120 m)
-  { // Q660 S1b: the camera aboard: the job is asked (Q678: photos are taken in the spyglass); the shutter's flash runs down
-    const idle = !glass.on && photoGate() && !UTOPIA
-    if (idle && (photoChk = (photoChk + 1) % 6) === 0) ensurePhotoJob()
-    if (!glass.on && jobNoticeWait) { const w = jobNoticeWait; jobNoticeWait = undefined; if (photoGate()) announceJob(w.name, w.key) } // (Q678: the job asked in the glass)
+  { // the shutter's flash runs down (Q678: photos are taken in the spyglass)
     if (photoFlash >= 0 && !photoFlashHold && (photoFlash += 1 / 60) > PHOTO_FLASH) photoFlash = -1
   }
   if (act.openGlass) openGlass() // Q677 (R3 / Y / the GLASS button)
@@ -5155,7 +5151,7 @@ function gameUpdateBody(): void {
   if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir }), 5); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
-  stepAnimalsNow(ghostClock())
+  stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
   if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
   lap('agents')
   updateGhost(wdt)
@@ -5785,14 +5781,14 @@ function gameRenderPostBody(): void {
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene || !!fight?.show || lookShown()) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
   const controlsPanelNow = (): void => {
-    if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), glass.on ? 'glass' : lookS.on ? 'look' : undefined, false, undefined, charPerksNow().camera) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
+    if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), glass.on ? 'glass' : lookS.on ? 'look' : undefined, false, undefined, cameraNow()) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
   }
   if (!glass.on) controlsPanelNow() // (with the glass up it is drawn after the glass: the barrel would hide it)
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
   if (pause.paused && !pause.map && !touchWidgets() && menu.tab === CONTROLS_TAB) { // Q606: the Controls tab's diagram inside the panel, under its rows (it used to lie behind the panel at the bottom of the screen)
     const items = pauseItems(false), l = menuLay(false)
     const box = menuSpareRect(l, W, items.length)
-    if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', undefined, DEBUG_OK, box) // (a window too short for the room: no picture)
+    if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', undefined, DEBUG_OK, box, cameraNow()) // (a window too short for the room: no picture)
   }
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
@@ -5826,7 +5822,7 @@ function gameRenderPostBody(): void {
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !glass.on && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
 
-  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), camera: charPerksNow().camera, family }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
+  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), camera: cameraNow(), family }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
   if (glass.on) controlsPanelNow()
   if (photoFlash >= 0 && !pause.paused && !pause.map) drawFlash(mainCanvasSize.x, mainCanvasSize.y, flashAlpha(photoFlash)) // (Q660: the shutter's white flash, over everything)
   if (!cine) touchUi()

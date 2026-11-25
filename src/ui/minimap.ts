@@ -62,7 +62,7 @@ export interface MinimapArgs {
   /** The explored forest posts (Q289 slice C): a small green flag, only inside the disc. */
   forestPosts?: readonly { x: number; z: number }[]
   /** The herds (light brown dots) and big cat groups (orange-red dots) whose fog cell has been explored (Q261), only inside the disc; they move; the world map draws the same marks (2026-11-15). */
-  animals?: readonly { kind: 'herd' | 'cat'; x: number; z: number }[]
+  animals?: readonly { kind: 'herd' | 'cat' | 'housecat'; x: number; z: number }[]
 }
 
 const FOG_RGB = [Math.round(FOG_UNIT[0] * 255), Math.round(FOG_UNIT[1] * 255), Math.round(FOG_UNIT[2] * 255)] as const
@@ -103,7 +103,7 @@ const CSS = {
   wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
   trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
   outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp),
-  flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat),
+  flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat), housecat: rgbHex(MARK_RGB.housecat),
 }
 /** A Kenney arrow icon (Q433) centred at (x, y) pointing along the screen direction (dirX, dirY), `len` px from the centre to the tip, in `fill` with a dark outline. */
 const arrow = (ctx: CanvasRenderingContext2D, x: number, y: number, dirX: number, dirY: number, len: number, fill: string, id: IconId = 'pointer'): void =>
@@ -291,10 +291,10 @@ export function outcropMark(ctx: CanvasRenderingContext2D, x: number, y: number)
   drawIcon('castle', x, y - 1, 14, CSS.outBase, { outline: '#2a1a14', ctx })
 }
 
-/** A herd (light brown) or a big cat group (orange-red) as a small dot with a dark outline (Q261). */
-export function animalDot(ctx: CanvasRenderingContext2D, x: number, y: number, kind: 'herd' | 'cat'): void {
-  ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2)
-  ctx.fillStyle = kind === 'herd' ? CSS.herd : CSS.cat; ctx.fill()
+/** A herd (light brown), a big cat group (orange-red) or a group of house cats (cream, a little smaller) as a small dot with a dark outline (Q261). */
+export function animalDot(ctx: CanvasRenderingContext2D, x: number, y: number, kind: 'herd' | 'cat' | 'housecat'): void {
+  ctx.beginPath(); ctx.arc(x, y, kind === 'housecat' ? 2.4 : 3, 0, Math.PI * 2)
+  ctx.fillStyle = kind === 'herd' ? CSS.herd : kind === 'housecat' ? CSS.housecat : CSS.cat; ctx.fill()
   ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(30,20,10,0.8)'; ctx.stroke()
 }
 /** A lighthouse (Q268): the Kenney tower icon (Q433), lamp yellow with a dark outline. */

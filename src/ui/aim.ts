@@ -235,7 +235,7 @@ export interface HudDraw {
   family: PadFamily | null
   /** Square (F) works now: show the small Aim hint (desktop; touch has the AIM button). */
   aimHint: boolean
-  /** Q660: the hint chip's words when it is not the Aim hint ('Photograph': Square with a camera aboard). */
+  /** Q660: the hint chip's words when it is not the Aim hint ('Photograph': Square with a camera). */
   hintText?: string
   /** The block's bottom edge and the free span (left / right edges) it may stand in. */
   bottom: number; left: number; right: number

@@ -17,7 +17,7 @@ export const hireKey = (h: Pick<Hire, 'vi' | 'idx'>): string => `v${h.vi}:${h.id
 export const hireSkills = (seed: number, h: Pick<Hire, 'vi' | 'idx'>, cast?: Cast): SkillSet => cast?.get(hireKey(h)) ?? personSkills(seed, hireKey(h))
 
 /** A villager who can be hired: who, their model, skills, traits. The cut is for the crew that hires (`hireCut`). */
-export interface HireCandidate { vi: number; idx: number; key: string; model: string; name: string; skills: SkillSet; traits: Trait[]; /** Q660: a character's title ('Photographer'; their name above is already theirs). */ title?: string }
+export interface HireCandidate { vi: number; idx: number; key: string; model: string; name: string; skills: SkillSet; traits: Trait[]; /** Q660: a character's title (their name above is already theirs). */ title?: string }
 
 /** Everyone of village `vi` who can be hired, in the fixed order drawn from the seed and the village (not cut to the Inn's few): the BASE roster (the people who came home later, `v<vi>:r<id>`, are not villagers to hire) less the speakers (mayor, storekeeper, mechanic) and less the ones already hired. `roster` = the village's FULL roster (villagersOf, hired people included: the speakers are chosen from all of it). */
 export function hireOrder(seed: number, vi: number, roster: readonly Villager[], hired: readonly Pick<Hire, 'vi' | 'idx'>[]): Villager[] {

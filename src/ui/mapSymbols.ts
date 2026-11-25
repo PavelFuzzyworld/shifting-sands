@@ -81,7 +81,7 @@ function mini(x: number, y: number, k: number, draw: (ctx: CanvasRenderingContex
 }
 
 /** A herd or big cat group: the minimap's small dot (the world map draws the very same one). */
-export function drawAnimalMark(sx: number, sy: number, kind: 'herd' | 'cat', k = 1): void { mini(sx, sy, k, (c) => animalDot(c, 0, 0, kind)) }
+export function drawAnimalMark(sx: number, sy: number, kind: 'herd' | 'cat' | 'housecat', k = 1): void { mini(sx, sy, k, (c) => animalDot(c, 0, 0, kind)) }
 /** A trade ship: the orange arrow along its heading (north up: forward = (-sin, -cos)). */
 export function drawTraderMark(sx: number, sy: number, heading: number, k = 1): void { mini(sx, sy, k, (c) => tradeArrow(c, 0, 0, -Math.sin(heading), -Math.cos(heading), 5.5, rgbHex(MARK_RGB.trader))) }
 /** A pirate ship in sight: a red arrow along its heading, `alpha` 0..1 (it fades out after it is lost from sight). */
@@ -131,6 +131,7 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'forestPost': drawForestPostMark(x, y + 2 * k, k); break
     case 'herd': drawAnimalMark(x, y, 'herd', k); break
     case 'cat': drawAnimalMark(x, y, 'cat', k); break
+    case 'housecat': drawAnimalMark(x, y, 'housecat', k); break
     case 'ghost': drawGhostMark(x, y, now, 1, k); break
     case 'waypoint': drawWaypointMark(x, y + 12 * k, k); break
     case 'cursor': drawCursorMark(x, y, k * 0.45); break // (Pavel 2026-11-20: the cursor and North overlapped their neighbours: each symbol fits its row, about 1.26 x the text size)

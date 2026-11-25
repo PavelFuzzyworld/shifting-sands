@@ -1,5 +1,6 @@
 // The conversations the game has (Q469 / Q470): each builds a Talk (src/sim/conversation.ts) from the words in src/content/talk.ts. PURE. Later phases add the intro, the reward
 // conversations, the Mayor's news and the shout here; they all reuse the same engine.
+import { characterText } from '../content/characters.ts'
 import { talkText } from '../content/talk.ts'
 import { villageText } from '../content/village.ts'
 import { sailTipsText } from '../content/sailTips.ts'
@@ -69,4 +70,15 @@ export function sailTipsButtons(device: { pad?: 'playstation' | 'xbox' | 'ninten
 export function sailTipsTalk(vi: number, buttons: { controls: string; logbook: string; map: string }, pointsLeft: number = TUNING.skills.playerPoints): Talk {
   const lines = [sailTipsText('intro'), sailTipsText('controls', buttons), sailTipsText('logbook', buttons), pointsLeft > 0 ? sailTipsText('skills', { points: pointsLeft }) : sailTipsText('skillsDone'), sailTipsText('map', buttons), sailTipsText('pirates')] // (Q657: the skills line follows the Logbook's)
   return { start: 'sailTips', nodes: { sailTips: { id: 'sailTips', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'sail', label: sailTipsText('reply'), act: 'sailTips' }], message: true } } }
+}
+
+/** Q660 S2: Harold (the shopkeeper of the village nearest home, src/sim/characters.ts) asks for a photo of Chubs and hands the player his camera; `button` = what opens the spyglass on this device. The camera is already the player's when this plays. */
+export function haroldAskTalk(vi: number, button: string): Talk {
+  const lines = [characterText('haroldAsk1'), characterText('haroldAsk2', { button }), characterText('haroldAsk3')]
+  return { start: 'haroldAsk', nodes: { haroldAsk: { id: 'haroldAsk', speaker: { role: 'shopkeeper', vi }, lines, choices: [{ id: 'ok', label: characterText('haroldAskReply') }] } } }
+}
+/** Q660 S2: Harold sees the photo of Chubs and pays (`coins` = what the player kept). */
+export function haroldThanksTalk(vi: number, coins: number): Talk {
+  const lines = [characterText('haroldThanks1'), characterText('haroldThanks2', { n: coins })]
+  return { start: 'haroldThanks', nodes: { haroldThanks: { id: 'haroldThanks', speaker: { role: 'shopkeeper', vi }, lines, choices: [{ id: 'ok', label: characterText('haroldThanksReply') }] } } }
 }

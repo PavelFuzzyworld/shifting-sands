@@ -252,13 +252,15 @@ Source: `kenney_mini-forest_1.0/Models/GLB format/`, each copied as `forest/<nam
 
 ## Kenney Cube Pets 1.0 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-cube-pets.txt`.
-Source: `kenney_cube-pets_1.0/Models/GLB format/`, each copied as `animals/<name>.glb` beside its own `animals/Textures/colormap.png`. The animals (Q261, `src/sim/animals.ts`, `src/sim/sandfish.ts`): cows and deer graze, lions and tigers hunt and fight, the fish are the sand fish. Not skinned: node hierarchies with node animations. Files used (5), in `public/assets/models/animals/`:
+Source: `kenney_cube-pets_1.0/Models/GLB format/`, each copied as `animals/<name>.glb` beside its own `animals/Textures/colormap.png`. The animals (Q261, `src/sim/animals.ts`, `src/sim/sandfish.ts`): cows and deer graze, lions and tigers hunt and fight, the fish are the sand fish; the cat is the HOUSE CAT of the villages (Q660 S2, `src/sim/pets.ts`). Not skinned: node hierarchies with node animations. **Chubs** (Harold's cat): `animals/animal-cat-chubs.glb` is a DERIVED copy of `animal-cat.glb` (CC0 allows it) that points at its own recoloured colormap `animals/Textures/colormap-chubs.png` (the body strip orange, the light parts white, the dark parts brown, the four legs white socks; made by `tools/copy-assets.mjs` with `tools/pngRgba.mjs`). Files used (7), in `public/assets/models/animals/`:
 
 - animals/animal-cow.glb
 - animals/animal-deer.glb
 - animals/animal-lion.glb
 - animals/animal-tiger.glb
 - animals/animal-fish.glb
+- animals/animal-cat.glb
+- animals/animal-cat-chubs.glb
 
 ## Kenney UI Pack - RPG Expansion (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-ui-pack-rpg-expansion.txt`.
@@ -342,7 +344,7 @@ Copied to `public/assets/ui-icons/` (Q433, `src/ui/icons.ts`): from `kenney_cros
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-cursor-pack.txt`. Copied to `public/assets/ui-icons/` (`src/ui/icons.ts`): from `kenney_cursor-pack/PNG/Basic/Double/`: steps (the speed bar's thumb, Pavel 2026-11-20).
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
-License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (88), in `public/assets/ui/`:
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (89), in `public/assets/ui/`:
 
 - playstation_trigger_l1.png
 - playstation_trigger_l2.png

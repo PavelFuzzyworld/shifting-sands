@@ -222,8 +222,8 @@ describe('Q677 the spyglass rows', () => {
     expect(GLYPH_IDS).toContain('key_y')
     expect(KEY_GLASS_CONTROLS.every((k) => k.keys && k.label)).toBe(true)
     expect(glassFooter()).toMatch(/aim.*zoom.*close.*pause/)
-    expect(glassFooter()).not.toMatch(/photo/i); expect(glassFooter(true)).toMatch(/F: photo/) // (Q678: the photo hint only with a camera aboard)
-    expect(row('west').label).toMatch(/not used/i) // (no camera aboard: no Square row)
+    expect(glassFooter()).not.toMatch(/photo/i); expect(glassFooter(true)).toMatch(/F: photo/) // (Q678: the photo hint only with a camera)
+    expect(row('west').label).toMatch(/not used/i) // (no camera: no Square row)
     expect(PAD_CONTROLS.find((c) => c.slot === 'rstick')!.label).toMatch(/R3.*spyglass/i)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openGlass')!.target).toBe('glass')
     expect(TOUCH_CONTROLS.find((c) => c.action === 'glass')!.label).toMatch(/pinch/i)
@@ -231,7 +231,7 @@ describe('Q677 the spyglass rows', () => {
   })
 })
 
-describe('Q678 the photo shows only with a camera aboard', () => {
+describe('Q678 the photo shows only with a camera', () => {
   it('the pad rows: Square is a photo row only with a camera, else Spyglass: not used; the glyph footer likewise', () => {
     const west = (cam: boolean) => padGlassControls(cam).find((c) => c.slot === 'west')!.label
     expect(west(false)).toBe('Spyglass: not used'); expect(west(true)).toMatch(/photo/i)
@@ -240,7 +240,7 @@ describe('Q678 the photo shows only with a camera aboard', () => {
     expect(glassFooterItems(true).map((i) => i[0])).toEqual(['rstick', 'dpad', 'west', 'east'])
     expect(PAD_CONTROLS.find((c) => c.slot === 'west')!.label).not.toMatch(/photo/i)
   })
-  it('the key rows: F and the spyglass row name the photo only with a camera aboard', () => {
+  it('the key rows: F and the spyglass row name the photo only with a camera', () => {
     const text = (cam: boolean) => keyControls(cam).filter((k) => k.glyphs.includes('key_y') || k.glyphs.includes('key_f')).map((k) => k.label).join(' | ')
     expect(text(false)).not.toMatch(/photo/i); expect(text(true)).toMatch(/F takes a photo/)
     expect(glassFooter(false)).not.toMatch(/photo/i); expect(glassFooter(true)).toMatch(/F: photo/)

@@ -9,7 +9,7 @@
 //   map tap  : a single finger that lands and lifts on the map without moving (tapSlop) is a TAP (TouchOut.mapTap): the game moves the map cursor there (a second tap on the cursor sets the waypoint).
 //   aim      : the AIM button (Q497), one button size left of the interact button; only while a pirate is in reach (TouchState.aimOn). A tap = Ctl 'aim'.
 //   interact : the ABOARD / DOCK / HOME / TRAIN button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302; hold to come alongside a train, Q312).
-//   glass    : the GLASS button (Q677), one button size left of the AIM button, in play while the spyglass may open (TouchState.glassOn); a tap = Ctl 'glass'. In glass mode Pause, Back (glassBack, bottom right) and, with a camera aboard (photoOn), PHOTO (glassPhoto, above Back; Ctl 'aim', Q678) keep their buttons; a free finger drags the view (lookDx / lookDy) and two fingers pinch-zoom it (src/main.ts).
+//   glass    : the GLASS button (Q677), one button size left of the AIM button, in play while the spyglass may open (TouchState.glassOn); a tap = Ctl 'glass'. In glass mode Pause, Back (glassBack, bottom right) and, with a camera (photoOn), PHOTO (glassPhoto, above Back; Ctl 'aim', Q678) keep their buttons; a free finger drags the view (lookDx / lookDy) and two fingers pinch-zoom it (src/main.ts).
 //   look     : looking around while the boat rides a train (Q630; TouchState.viewOn shows the VIEW button where AIM sits, tap = Ctl 'lookToggle'): in look mode the VIEW button (now 'Back') stays, `<` (viewPrev) left of it and `>` (viewNext, where ABOARD / LEAVE sat) step the views, Pause / Map / Quests keep their buttons, a free finger drags the view (lookDx / lookDy), pinch does nothing there (src/main.ts).
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
 //   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the sail logo screen) or a PRESS AND HOLD on the village list or the train menu (TouchOut.menuHold, Q471 / Q583 / Q584: the game finds the row under the finger, focuses it and counts 0.6 s while its ring fills).
@@ -62,7 +62,7 @@ export interface TouchLayout {
   glass: Rect
   /** The spyglass's Back button (Ctl 'glass'): in glass mode, at the bottom of the lever's column (the lever is not used there), clear of the glass circle on every phone. Not in `buttons`. */
   glassBack: Rect
-  /** The spyglass's PHOTO button (Ctl 'aim', Q678): in glass mode, above Back, only with a camera aboard (TouchState.photoOn). Not in `buttons`. */
+  /** The spyglass's PHOTO button (Ctl 'aim', Q678): in glass mode, above Back, only with a camera (TouchState.photoOn). Not in `buttons`. */
   glassPhoto: Rect
   /** Look mode: the `<` button (previous view), one button size left of VIEW. Not in `buttons`. */
   viewPrev: Rect

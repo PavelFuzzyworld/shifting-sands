@@ -66,7 +66,7 @@ export interface MapArgs {
   /** The explored forest posts (Q289 slice C): a green pennant. */
   forestPosts?: readonly { x: number; z: number }[]
   /** The herds and big cat groups whose fog cell is explored: the minimap's small dots (both maps show the same marks, 2026-11-15). */
-  animals?: readonly { kind: 'herd' | 'cat'; x: number; z: number }[]
+  animals?: readonly { kind: 'herd' | 'cat' | 'housecat'; x: number; z: number }[]
   /** Trade ships whose route is known (both villages found): an orange arrow along the heading. */
   traders?: readonly { x: number; z: number; heading: number }[]
   /** Pirate ships in sight now or just lost from sight (Q376 slice 2): red arrows, fading out. */

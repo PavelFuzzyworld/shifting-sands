@@ -20,6 +20,7 @@ import { type GhostState, newGhostState } from './ghost.ts'
 import { decodeOutcropSims, encodeOutcropSims, type OutcropSim } from './inhabitants.ts'
 import { decodeForestSims, encodeForestSims, type ForestSim } from './forestFolk.ts'
 import { decodeAnimals, encodeAnimals, type AnimalSim } from './animals.ts'
+import { decodePets, encodePets, type PetSim } from './pets.ts'
 import { hashString } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
@@ -63,8 +64,8 @@ export interface VillageSim {
 
 /** `outcrops` (Q286 slice C, src/sim/inhabitants.ts): the rock villages' people, by outcrop index; absent in saves from before, which then settle them afresh (the version stays 2: an append-only addition). */
 /** `forests` (Q289 slice C, src/sim/forestFolk.ts): the people on the forests' posts, by forest index; absent in older saves, which then settle them afresh (append-only, like `outcrops`). */
-/** `animals` (Q261, src/sim/animals.ts): the herds, the big cats and the pastures' grass; absent in older saves, which then start the animals afresh (append-only). */
-export interface WorldAgents { v: 2; villages: (VillageSim | undefined)[]; ghost: GhostState; outcrops?: (OutcropSim | undefined)[]; forests?: (ForestSim | undefined)[]; animals?: AnimalSim }
+/** `animals` (Q261, src/sim/animals.ts): the herds, the big cats and the pastures' grass; absent in older saves, which then start the animals afresh (append-only). `pets` (Q660 S2, src/sim/pets.ts): the house cats; absent in older saves, which then start them afresh. */
+export interface WorldAgents { v: 2; villages: (VillageSim | undefined)[]; ghost: GhostState; outcrops?: (OutcropSim | undefined)[]; forests?: (ForestSim | undefined)[]; animals?: AnimalSim; pets?: PetSim }
 export const newWorldAgents = (villageCount: number): WorldAgents => ({ v: 2, villages: new Array<VillageSim | undefined>(villageCount).fill(undefined), ghost: newGhostState() })
 
 /** What the agents need of the world at a step. `night(t)` is the darkness (daylight.night) at clock time t; `alarm`: everybody goes to the gate (no UI trigger yet: the hook for Q281); `berthed`: a trade ship lies at the village's berth (the docker then loads the garden's goods onto it, but only while `trading`: the village has all its lost people home again, Q280; absent means true). */
@@ -387,6 +388,7 @@ export function encodeAgents(w: WorldAgents, layoutKey: string): string {
     ...(w.outcrops ? { outcrops: encodeOutcropSims(w.outcrops) } : {}),
     ...(w.forests ? { forests: encodeForestSims(w.forests) } : {}),
     ...(w.animals ? { animals: encodeAnimals(w.animals) } : {}),
+    ...(w.pets ? { pets: encodePets(w.pets) } : {}),
   })
 }
 
@@ -396,7 +398,7 @@ const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinit
 export function decodeAgents(text: string | null, layoutKey: string): WorldAgents | undefined {
   if (!text) return undefined
   try {
-    const d = JSON.parse(text) as { v?: unknown; key?: unknown; villages?: unknown; ghost?: unknown; outcrops?: unknown; forests?: unknown; animals?: unknown }
+    const d = JSON.parse(text) as { v?: unknown; key?: unknown; villages?: unknown; ghost?: unknown; outcrops?: unknown; forests?: unknown; animals?: unknown; pets?: unknown }
     if (d.v !== 2 || d.key !== layoutKey || !Array.isArray(d.villages)) return undefined
     const gh = d.ghost as Record<string, unknown> | null
     if (!gh || !num(gh.n) || typeof gh.active !== 'boolean' || !num(gh.s) || !num(gh.t) || typeof gh.banished !== 'boolean' || gh.n < 0) return undefined
@@ -427,7 +429,8 @@ export function decodeAgents(text: string | null, layoutKey: string): WorldAgent
     const outcrops = decodeOutcropSims(d.outcrops) // (a missing or unreadable part only resets the rock villages' people)
     const forests = decodeForestSims(d.forests) // (likewise: only the forests' people)
     const animals = d.animals === undefined ? undefined : decodeAnimals(d.animals) // (likewise: only the animals start afresh)
-    return { v: 2, villages, ghost: { n: gh.n, active: gh.active, s: gh.s, t: gh.t, banished: gh.banished }, ...(outcrops ? { outcrops } : {}), ...(forests ? { forests } : {}), ...(animals ? { animals } : {}) }
+    const pets = d.pets === undefined ? undefined : decodePets(d.pets) // (likewise: only the house cats start afresh)
+    return { v: 2, villages, ghost: { n: gh.n, active: gh.active, s: gh.s, t: gh.t, banished: gh.banished }, ...(outcrops ? { outcrops } : {}), ...(forests ? { forests } : {}), ...(animals ? { animals } : {}), ...(pets ? { pets } : {}) }
   } catch {
     return undefined
   }
