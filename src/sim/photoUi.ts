@@ -1,7 +1,8 @@
 // Q678 (Pavel 2026-11-24): photos are taken ONLY through the spyglass (src/sim/spyglass.ts); the Q660 S1b photo panel (labels, rows, parchment) is gone. What is left here is PURE (no engine, no DOM): the shutter's flash and the
-// decision of what a shot is: the thing centred under the crosshair when it is a known subject within the photo range (a SUBJECT photo: Harold's quest for Chubs is credited; a subject already on the shelf asks which picture to keep, Q674 `decideShutter`), else a FREE photo of the roll (never replaced).
+// decision of what a shot is: the thing centred under the crosshair when it is a known subject within the photo range (a SUBJECT photo: Harold's quests for Chubs and Edith are credited; a subject already on the shelf asks which picture to keep, Q674 `decideShutter`), else a FREE photo of the roll (never replaced).
 import { PHOTO_SHORT, photoText } from '../content/photos.ts'
 import { rollFull } from './photoShelf.ts'
+import { characterText } from '../content/characters.ts'
 
 export const PHOTO_FLASH = 0.35
 /** The white flash after a shot: its alpha `t` seconds after the shutter (1 at once, gone after `PHOTO_FLASH` s). */
@@ -25,9 +26,11 @@ export function decideShutter(shot: PhotoShot, have: readonly { key: string }[],
   return have.some((p) => p.key === shot.key) ? 'choose' : 'take'
 }
 const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
-/** The stored name of a photo and its short form (a half-width row on a phone): of the centred thing `c` (its key and mid-sentence name) with `village` = the village nearest IT ('' for none), or, with nothing centred (`c` undefined), 'A view near <village>' with `village` = the village nearest where the crosshair meets the ground. A village is named by itself, and so is Chubs. */
+/** Is the subject called by its own name (no 'near <village>')? A village, Chubs, and Edith once Harold has named her (before that she is 'a statue': Q715). */
+export const ownNamed = (c: { key: string; name: string }): boolean => c.key.startsWith('v:') || c.key === 'chubs' || (c.key === 'edith' && c.name === characterText('subjEdith'))
+/** The stored name of a photo and its short form (a half-width row on a phone): of the centred thing `c` (its key and mid-sentence name) with `village` = the village nearest IT ('' for none), or, with nothing centred (`c` undefined), 'A view near <village>' with `village` = the village nearest where the crosshair meets the ground. A village is named by itself, and so are Chubs and Edith (`ownNamed`). */
 export function photoNames(c: { key: string; name: string } | undefined, village: string): { name: string; short?: string } {
   if (!c) return village ? { name: photoText('view', { village }), short: photoText('shortView', { village }) } : { name: photoText('viewNone') }
-  const near = c.key.startsWith('v:') || c.key === 'chubs' ? '' : village
+  const near = ownNamed(c) ? '' : village
   return near ? { name: photoText('near', { what: capFirst(c.name), village: near }), short: photoText('shortNear', { what: PHOTO_SHORT[c.key.split(':')[0]!] ?? capFirst(c.name), village: near }) } : { name: capFirst(c.name) }
 }

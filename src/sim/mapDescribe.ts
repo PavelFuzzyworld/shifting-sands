@@ -23,6 +23,8 @@ export interface DescribeCtx {
   outcrops?: readonly Spot[]
   forestPosts?: readonly Spot[]
   finds?: readonly Spot[]
+  /** Q715: Edith's place, once marked. */
+  statue?: Spot
   stranded?: readonly Spot[]
   traders?: readonly Spot[]
   pirates?: readonly Spot[]
@@ -66,6 +68,7 @@ export function describeAt(x: number, z: number, c: DescribeCtx): { id: Describe
   if (near(c.outcrops, 45)) return { id: 'rockVillage' }
   if (near(c.forestPosts, 25)) return { id: 'forestPost' }
   if (near(c.finds, 15)) return { id: 'find' }
+  if (c.statue && near([c.statue], 20)) return { id: 'statue' }
   if (near(c.stranded, 15)) return { id: 'stranded' }
   if (near(c.pirates, 20)) return { id: 'pirate' }
   if (near(c.traders, 20)) return { id: 'trader' }

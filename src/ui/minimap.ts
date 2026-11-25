@@ -41,6 +41,8 @@ export interface MinimapArgs {
   storms?: readonly { x: number; z: number; dx: number; dz: number; pts: readonly number[] }[]
   /** Q440: the finds in the sand the player has SEEN (and not taken yet). */
   finds?: readonly { x: number; z: number }[]
+  /** Q715: Edith's place once Harold has told her story. */
+  statue?: { x: number; z: number }
   /** The world wind (m/s vector) when wind is on, else undefined. */
   wind?: { dx: number; dz: number }
   /** The ghost ship (Q267) while it haunts the night: an eerie white glow, and at the rim a pointer when it is beyond the range (so it can be found). */
@@ -101,7 +103,7 @@ function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
 // The mark colours as CSS strings, built once (the same MARK_RGB the world map draws with; Q299).
 const CSS = {
   wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
-  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
+  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), statue: rgbHex(MARK_RGB.statue), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
   outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp),
   flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat), housecat: rgbHex(MARK_RGB.housecat),
 }
@@ -221,6 +223,10 @@ export function drawMinimap(a: MinimapArgs): void {
   for (const p of a.finds ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) drawIcon('gem', cx + mx, cy + my, 11, CSS.find, { outline: '#2a2418', ctx })
+  }
+  if (a.statue) {
+    const [mx, my] = worldToMini(a.statue.x, a.statue.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) drawIcon('person', cx + mx, cy + my, 11, CSS.statue, { outline: '#2a2418', ctx })
   }
   for (const p of a.lighthouses ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)

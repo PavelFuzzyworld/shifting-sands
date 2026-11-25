@@ -57,6 +57,8 @@ const STATES: { tag?: string; info: VillageInfo }[] = [
   { tag: 'lumber asked + aboard', info: { ...base, timber: { aboard: 4, asked: true } } },
   { tag: 'lumber asked, none aboard', info: { ...base, timber: { aboard: 0, asked: true } } },
   { tag: "Harold: photo taken", info: { ...base, harold: { stage: 2 } } },
+  { tag: "Harold: Chubs paid (Edith's story)", info: { ...base, harold: { stage: 3 } } },
+  { tag: 'Harold: Edith photographed', info: { ...base, harold: { stage: 6 } } },
 ]
 const SHOUT: VillageInfo = { ...base, shout: true, slot: -1 }
 const LEADS: Record<string, string> = { mayor: 'visit:mayor', harbour: 'visit:harbour', inn: 'visit:inn', logo: 'visit:logo', ships: 'visit:ships', hireCrew: 'visit:hire', store: 'visit:store', news: 'talk:news', task: 'talk:ask', haroldAsk: 'talk:haroldAsk', haroldShow: 'talk:haroldThanks', undock: '(sails off)' }

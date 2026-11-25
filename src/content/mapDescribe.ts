@@ -9,6 +9,7 @@ export const DESCRIBE_TEXT = {
   lighthouse: 'A lighthouse',
   forestPost: 'A forest post',
   find: 'Something half buried in the sand',
+  statue: 'Edith, a statue under the sand',
   stranded: 'A stranded traveller',
   trader: 'A trade ship',
   pirate: 'A pirate ship',

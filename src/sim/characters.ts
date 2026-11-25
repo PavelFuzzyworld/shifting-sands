@@ -1,7 +1,7 @@
 // Q660 (Pavel 2026-11-24; plan: characters): a CHARACTER is a villager with a ROLE. Two kinds: a CREW character is hired through the usual Inn pipeline (src/sim/hiring.ts: the cut, the Mate spot, let go, home after a lost fight, the Crew tab) with a FIXED skill profile,
 // a name and a title (src/content/characters.ts) and PERKS that grow with their level (jobs done against `upgradeAt`); a LOCAL character (Harold) stays in his village and is met at the Inn's Store. Only a crew character who is HIRED and WORKING a Mate spot counts (Q657).
 // Q660 S2 (Pavel 2026-11-24): the Photographer is GONE (no crew character today; `CHARACTER_IDS` keeps her slot, so a save never mislabels an id: her saved row is dropped on load and a hire of her village person is an ordinary hire). HAROLD, the shopkeeper of the village nearest home
-// other than home, gives the player a CAMERA (permanent, saved) with the first photo quest, 'Photograph Chubs': his progress is `stage` 0..3 (not asked / asked and the camera handed over / Chubs photographed / delivered and paid), kept in the saved `done` count.
+// other than home, gives the player a CAMERA (permanent, saved) with the first photo quest, 'Photograph Chubs': his progress is `stage` 0..7 (not asked / asked and the camera handed over / Chubs photographed / delivered and paid; Q715 Edith: told / head seen / photographed / paid), kept in the saved `done` count.
 // Pure, no clock, deterministic from the seed. The cast (src/sim/cast.ts) is NOT touched: `fullCastOf` is the cast plus the characters' skills, `castOf` stays exactly what it was for every seed.
 import { CHARACTER_WORDS } from '../content/characters.ts'
 import { castOf, haroldVillageIndex, type Cast, type CastWorld } from './cast.ts'
@@ -145,22 +145,29 @@ export function decodeCharacters(text: string | null | undefined): Map<Character
 }
 
 // ---- Photo subjects (Q660 S1b, Q677) and Harold (S2) ----
-/** What can be photographed: `lh:<i>` an explored lighthouse, `v:<vi>` a found village, `train:<i>`, `ship:<id>` a trade ship, `herd:<id>`, `pet:<group>` a group of house cats, and `chubs` (Harold's cat). */
-export type SubjectKey = `${'lh' | 'v' | 'train' | 'ship' | 'herd' | 'pet'}:${string}` | 'chubs'
+/** What can be photographed: `lh:<i>` an explored lighthouse, `v:<vi>` a found village, `train:<i>`, `ship:<id>` a trade ship, `herd:<id>`, `pet:<group>` a group of house cats, `chubs` (Harold's cat) and `edith` (Q715, the statue while half of her shows). */
+export type SubjectKey = `${'lh' | 'v' | 'train' | 'ship' | 'herd' | 'pet'}:${string}` | 'chubs' | 'edith'
 
-/** Harold's stage: 0 not asked, 1 asked (the camera is handed over, the quest is 'Photograph Chubs'), 2 Chubs photographed ('Show Harold the photo'), 3 delivered and paid. Kept in his saved `done`. */
-export type HaroldStage = 0 | 1 | 2 | 3
-export const HAROLD_LAST: HaroldStage = 3
+/** Harold's stage: 0 not asked, 1 asked (the camera is handed over, the quest is 'Photograph Chubs'), 2 Chubs photographed ('Show Harold the photo'), 3 delivered and paid;
+ *  then Edith (Q715): 4 he has told her story (her place on the map, 'Photograph Edith'), 5 her head has been seen (the Logbook's clue), 6 she is photographed ('Show Harold the photo of Edith'), 7 shown and paid. Kept in his saved `done`. */
+export type HaroldStage = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
+export const HAROLD_LAST: HaroldStage = 7
 export const haroldStage = (states: CharStates): HaroldStage => Math.max(0, Math.min(HAROLD_LAST, Math.floor(states.get('harold')?.done ?? 0))) as HaroldStage
 /** The states with Harold at `stage`. */
 export const withHaroldStage = (states: CharStates, stage: HaroldStage): Map<CharacterId, CharState> => new Map(states).set('harold', stateOf(CHARACTERS.harold!, stage))
 /** Does the player own the camera? Harold hands it over with the first photo quest (stage 1) and it is kept for good: no photo anywhere before that. */
 export const hasCamera = (states: CharStates): boolean => haroldStage(states) >= 1
-/** What can happen to Harold's quest: the player asks him ('ask': the Store's Harold row), a photo of Chubs is taken ('photo'), the player shows him ('show': the Store's Show Harold row). */
-export type HaroldEvent = 'ask' | 'photo' | 'show'
-/** The one step function of Harold's quest: an event moves the stage on ONLY from the stage it belongs to (ask 0 -> 1, photo 1 -> 2, show 2 -> 3), any other event changes nothing, so no stage is skipped and nothing is paid twice. `pay` = the coins are due now (only the show that takes 2 to 3). */
+/** What can happen to Harold's quests: the player asks him ('ask': the Store's Harold row), a photo of Chubs is taken ('photo'), the player shows him ('show': the Store's Show Harold row);
+ *  Q715: he tells Edith's story ('askEdith': the Store's Harold row again), her head is seen out of the sand ('peek'), a photo of her is taken ('photoEdith'), the player shows him ('showEdith'). */
+export type HaroldEvent = 'ask' | 'photo' | 'show' | 'askEdith' | 'peek' | 'photoEdith' | 'showEdith'
+/** The stages each event moves on from, and where it takes them. A photo of Edith counts whether or not her head was seen first (4 or 5). */
+const HAROLD_STEPS: Record<HaroldEvent, { from: readonly HaroldStage[]; to: HaroldStage }> = {
+  ask: { from: [0], to: 1 }, photo: { from: [1], to: 2 }, show: { from: [2], to: 3 },
+  askEdith: { from: [3], to: 4 }, peek: { from: [4], to: 5 }, photoEdith: { from: [4, 5], to: 6 }, showEdith: { from: [6], to: 7 },
+}
+/** The one step function of Harold's quests: an event moves the stage on ONLY from the stages it belongs to (HAROLD_STEPS), any other event changes nothing, so no stage is skipped and nothing is paid twice. `pay` = the coins are due now (only a show: 2 -> 3, 6 -> 7). */
 export function haroldStep(stage: HaroldStage, event: HaroldEvent): { stage: HaroldStage; changed: boolean; pay: boolean } {
-  const from = event === 'ask' ? 0 : event === 'photo' ? 1 : 2
-  if (stage !== from) return { stage, changed: false, pay: false }
-  return { stage: (from + 1) as HaroldStage, changed: true, pay: event === 'show' }
+  const s = HAROLD_STEPS[event]
+  if (!s.from.includes(stage)) return { stage, changed: false, pay: false }
+  return { stage: s.to, changed: true, pay: event === 'show' || event === 'showEdith' }
 }

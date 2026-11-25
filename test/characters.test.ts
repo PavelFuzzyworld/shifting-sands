@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { bookInfoRows, type BookInfo } from '../src/sim/book.ts'
 import { haroldRows } from '../src/sim/quests.ts'
-import { haroldChoices, hireChoices, screenChoices } from '../src/sim/visit.ts'
+import { VISIT_HOLD, haroldChoices, hireChoices, screenChoices } from '../src/sim/visit.ts'
 import { buildCast, castOf } from '../src/sim/cast.ts'
 import { CHARACTERS, CHARACTER_IDS, buildCharacters, characterNames, characterPerks, characterSources, charactersKey, charactersOf, decodeCharacters, encodeCharacters, fullCastOf, hasCamera, haroldOf, haroldStage, haroldStep, levelOf, nextAt, stateOf, withHaroldStage } from '../src/sim/characters.ts'
 import { CHARACTER_WORDS, characterText } from '../src/content/characters.ts'
@@ -13,6 +13,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 import { villagersOf } from '../src/sim/villagers.ts'
 import { getWorld } from '../src/sim/world.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
+import type { HaroldStage } from '../src/sim/characters.ts'
 
 describe('Harold is placed (Q660 S2)', () => {
   it('seeds 1-30: the shopkeeper of the village nearest home other than home, the only character, never on the Inn list, the cast unchanged', () => {
@@ -57,30 +58,33 @@ describe('Harold is placed (Q660 S2)', () => {
 })
 
 describe("Harold's stage, the camera and the save (Q660 S2)", () => {
-  it('the stages 0..3: the camera is the player\'s from stage 1 on and stays; only a photo of Chubs at stage 1 counts', () => {
+  it('the stages 0..7: the camera is the player\'s from stage 1 on and stays', () => {
     const none = new Map<never, never>()
     expect(haroldStage(none)).toBe(0); expect(hasCamera(none)).toBe(false)
-    for (const st of [0, 1, 2, 3] as const) {
+    for (const st of [0, 1, 2, 3, 4, 5, 6, 7] as const) {
       const m = withHaroldStage(none, st)
       expect(haroldStage(m)).toBe(st); expect(hasCamera(m)).toBe(st >= 1)
     }
-    expect(haroldStage(new Map([['harold' as const, { level: 1, done: 99, photos: [] }]]))).toBe(3); expect(haroldStage(new Map([['harold' as const, { level: 1, done: -4, photos: [] }]]))).toBe(0)
+    expect(haroldStage(new Map([['harold' as const, { level: 1, done: 99, photos: [] }]]))).toBe(7); expect(haroldStage(new Map([['harold' as const, { level: 1, done: -4, photos: [] }]]))).toBe(0)
   })
   it('haroldStep: each event moves the quest on only from its own stage, so nothing is skipped and nothing is paid twice', () => {
-    const events = ['ask', 'photo', 'show'] as const
-    for (const st of [0, 1, 2, 3] as const) for (const [i, e] of events.entries()) {
+    // event -> the stages it moves on from, and where to (Q715: Edith after Chubs; her photo counts with or without the head seen first)
+    const steps = { ask: [[0], 1], photo: [[1], 2], show: [[2], 3], askEdith: [[3], 4], peek: [[4], 5], photoEdith: [[4, 5], 6], showEdith: [[6], 7] } as const
+    for (const st of [0, 1, 2, 3, 4, 5, 6, 7] as const) for (const [e, [from, to]] of Object.entries(steps) as [keyof typeof steps, readonly [readonly number[], number]][]) {
       const r = haroldStep(st, e)
-      if (st === i) expect(r).toEqual({ stage: st + 1, changed: true, pay: e === 'show' })
+      if (from.includes(st)) expect(r).toEqual({ stage: to, changed: true, pay: e === 'show' || e === 'showEdith' })
       else expect(r).toEqual({ stage: st, changed: false, pay: false }) // (a skip, a repeat, a late photo: nothing)
     }
-    let st: 0 | 1 | 2 | 3 = 0, paid = 0
+    let st: HaroldStage = 0, paid = 0
     for (const e of ['show', 'photo', 'ask', 'ask', 'show', 'photo', 'photo', 'show', 'show', 'ask', 'photo', 'show'] as const) { const r = haroldStep(st, e); st = r.stage; if (r.pay) paid++ }
     expect(st).toBe(3); expect(paid).toBe(1) // (the whole mess pays once; a second show after stage 3 pays nothing)
     expect(haroldStep(3, 'show').pay).toBe(false)
+    for (const e of ['showEdith', 'photoEdith', 'askEdith', 'showEdith', 'askEdith', 'photoEdith', 'peek', 'photoEdith', 'showEdith', 'showEdith', 'photoEdith'] as const) { const r = haroldStep(st, e); st = r.stage; if (r.pay) paid++ }
+    expect(st).toBe(7); expect(paid).toBe(2) // (Edith pays once too; the peek after her photo is too late to matter)
   })
   it('is its own key per seed and round-trips (the camera flag with it)', () => {
     expect(charactersKey(1)).not.toBe(charactersKey(2)); expect(charactersKey(1)).toContain('characters:v1:seed1')
-    for (const st of [0, 1, 2, 3] as const) {
+    for (const st of [0, 1, 2, 3, 4, 5, 6, 7] as const) {
       const s = withHaroldStage(new Map(), st), back = decodeCharacters(encodeCharacters(s))
       expect(back).toEqual(s); expect(hasCamera(back)).toBe(st >= 1)
     }
@@ -99,11 +103,15 @@ describe("Harold's stage, the camera and the save (Q660 S2)", () => {
 })
 
 describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
-  const info = (stage: 0 | 1 | 2 | 3): Pick<VillageInfo, 'harold'> => ({ harold: { stage } })
-  it('the Store offers his favour at stage 0 and Show Harold at stage 2, nothing in between, nothing for another village', () => {
+  const info = (stage: HaroldStage): Pick<VillageInfo, 'harold'> => ({ harold: { stage } })
+  it('the Store offers his favour at stage 0, Show Harold at stage 2, Edith\'s story at 3 and Show Harold again at 6; nothing in between, nothing for another village', () => {
     expect(haroldChoices(info(0).harold).map((r) => [r.id, r.label])).toEqual([['haroldAsk', 'Harold']])
     expect(haroldChoices(info(2).harold).map((r) => [r.id, r.label])).toEqual([['haroldShow', 'Show Harold']])
-    expect(haroldChoices(info(1).harold)).toEqual([]); expect(haroldChoices(info(3).harold)).toEqual([]); expect(haroldChoices(undefined)).toEqual([])
+    expect(haroldChoices(info(3).harold).map((r) => [r.id, r.label, r.desc])).toEqual([['haroldEdith', 'Harold', 'Harold has a story to tell']])
+    expect(haroldChoices(info(6).harold).map((r) => [r.id, r.label, r.desc])).toEqual([['haroldShowEdith', 'Show Harold', 'Show Harold the photo of Edith']])
+    for (const st of [1, 4, 5, 7] as const) expect(haroldChoices(info(st).harold)).toEqual([])
+    expect(haroldChoices(undefined)).toEqual([])
+    expect(VISIT_HOLD.has('haroldEdith')).toBe(true); expect(VISIT_HOLD.has('haroldShowEdith')).toBe(false) // (taking on a quest is held, showing a photo is a press, as for Chubs)
     expect(haroldChoices(info(0).harold).every((r) => r.enabled)).toBe(true)
   })
   it('the Store screen carries them after the trade rows, held like the rest, and Back stays last', () => {
@@ -112,14 +120,20 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
     const ids = (h: VillageInfo['harold']) => screenChoices('store', { ...base, harold: h }).map((r) => r.id)
     expect(ids({ stage: 0 })).toEqual(['buyGoods', 'haroldAsk', 'back']); expect(ids({ stage: 2 })).toEqual(['buyGoods', 'haroldShow', 'back']); expect(ids(undefined)).toEqual(['buyGoods', 'back'])
   })
-  it('the quest rows by stage 0..3: Photograph Chubs (waypoint at the cats\' home), then Show Harold the photo (waypoint at his village), then nothing', () => {
+  it('the quest rows by stage 0..7: Photograph Chubs (waypoint at the cats\' home), then Show Harold the photo (waypoint at his village), then nothing', () => {
     const v = { name: 'Saltwick', x: 100, z: 200 }, cats = { x: 90, z: 210 }
-    expect(haroldRows(0, v, cats, 'Y')).toEqual([]); expect(haroldRows(3, v, cats, 'Y')).toEqual([])
+    expect(haroldRows(0, v, cats, 'Y')).toEqual([]); expect(haroldRows(3, v, cats, 'Y')).toEqual([]); expect(haroldRows(7, v, cats, 'Y', { x: 5, z: 6 })).toEqual([])
     const one = haroldRows(1, v, cats, 'Y')
     expect(one.map((r) => [r.id, r.kind, r.label, r.target])).toEqual([['harold:chubs', 'harold', 'Photograph Chubs for Harold', cats]]); expect(one[0]!.note).toContain('(Y)')
     expect(haroldRows(1, v, undefined, 'Y')[0]!.target).toEqual({ x: 100, z: 200 }) // (no cats yet: his village)
     const two = haroldRows(2, v, cats, 'Y')
     expect(two.map((r) => [r.id, r.label, r.target])).toEqual([['harold:show', 'Show Harold the photo', { x: 100, z: 200 }]]); expect(two[0]!.what).toBe('Saltwick')
+    // Q715: Edith (waypoint at her place; the clue once her head was seen), then Show Harold the photo of Edith (his village)
+    const edith = { x: 300, z: -60 }, four = haroldRows(4, v, cats, 'Y', edith), five = haroldRows(5, v, cats, 'Y', edith)
+    expect(four.map((r) => [r.id, r.kind, r.label, r.target, r.what])).toEqual([['harold:edith', 'harold', 'Photograph Edith for Harold', edith, 'Edith']])
+    expect(five.map((r) => r.id)).toEqual(['harold:edith']); expect(five[0]!.note).not.toBe(four[0]!.note); expect(five[0]!.note).toMatch(/one trough in three/)
+    expect(haroldRows(4, v, cats, 'Y')).toEqual([]) // (no Edith on this world: no row)
+    expect(haroldRows(6, v, cats, 'Y', edith).map((r) => [r.id, r.label, r.target])).toEqual([['harold:showEdith', 'Show Harold the photo of Edith', { x: 100, z: 200 }]])
   })
   it('the words: his talk hands over the camera and names the spyglass button; the subjects read right', () => {
     expect(characterText('haroldAsk2', { button: 'Y' })).toMatch(/take my camera.*\(Y\)/)
@@ -128,11 +142,20 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
   })
   it('main.ts: the camera comes with the ask (stage 1), Chubs advances it (stage 2), the money is paid ONLY on Show Harold (stage 3), the rows exist per stage, and nothing is paid by itself', () => {
     const src = readFileSync('src/main.ts', 'utf8'), tuning = TUNING.characterRoles.harold
-    expect(tuning.pay).toBe(25)
+    expect(tuning.pay).toBe(25); expect(tuning.edithPay).toBe(60)
     expect(src).toMatch(/function haroldAsk\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'ask'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)[^]*?haroldAskTalk\([^]*?activateQuest\('harold:chubs\|'\)/)
     expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'photo'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)/)
     expect(src).toMatch(/function haroldShow\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'show'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.pay\)[^]*?haroldThanksTalk\(/)
-    expect((src.match(/earnCoins\('harold'/g) ?? []).length).toBe(1); expect(src).not.toMatch(/earnCoins\('photo'/) // (the only payment; kind 'harold', not the old 'photo')
+    expect(src).toMatch(/function haroldTellEdith\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'askEdith'\)[^]*?withHaroldStage\(charStates, r\.stage\)[^]*?haroldEdithTalk\([^]*?activateQuest\('harold:edith\|'\)/)
+    expect(src).toMatch(/function haroldShowEdith\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'showEdith'\)[^]*?withHaroldStage\(charStates, r\.stage\)[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.edithPay\)[^]*?haroldEdithThanksTalk\(/)
+    expect(src).toMatch(/key === 'edith' \? haroldStep\(haroldStage\(charStates\), 'photoEdith'\)/); expect(src).toMatch(/function seeEdith\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'peek'\)/)
+    expect(src).toMatch(/const haroldStoreStage = \(\): HaroldStage => \{ const st = haroldStage\(charStates\); return st === 3 && !edithNow\(\) \? HAROLD_LAST : st \}/); expect(src).toMatch(/\{ harold: \{ stage: haroldStoreStage\(\) \} \}/) // (no Edith: no story row)
+    expect(src).toMatch(/const edithMark = \(\)[^\n]*haroldStage\(charStates\) >= 4 \? edithNow\(\)/) // (her map mark from stage 4)
+    expect(src).toMatch(/if \(shown >= TUNING\.edith\.photoShow && canSeeAt\(e\.x, e\.z\)\) out\.push\(\{ key: 'edith', name: characterText\(haroldStage\(charStates\) >= 4 \? 'subjEdith' : 'subjStatue'\)/) // (a subject while half of her shows; named once Harold has)
+    expect(src).toMatch(/const e = haroldStage\(charStates\) === 4 \? edithNow\(\) : undefined\n  if \(!e \|\| Math\.hypot\(e\.x - sim\.x, e\.z - sim\.z\) > findSightRange\(localDust\(\)\)\) return/); expect(src).toMatch(/shown < TUNING\.edith\.peekShow \|\| !lineOfSight\(/) // (the peek: stage 4 only, in sight range, a clear line)
+    expect(src).toMatch(/waypointReached\(waypoint, sim\.x, sim\.z\) && !waypoint\?\.quest\?\.startsWith\('harold:edith\|'\)/) // (her waypoint is not 'reached': the player waits there)
+    expect(src).toMatch(/e\.row === 'haroldEdith'\) haroldTellEdith\(\)/); expect(src).toMatch(/e\.row === 'haroldShowEdith'\) haroldShowEdith\(\)/)
+    expect((src.match(/earnCoins\('harold'/g) ?? []).length).toBe(2); expect(src).not.toMatch(/earnCoins\('photo'/) // (the only payment; kind 'harold', not the old 'photo')
     expect(src).toMatch(/haroldRows\(haroldStage\(charStates\), /)
     expect(src).toMatch(/e\.row === 'haroldAsk'\) haroldAsk\(\)/); expect(src).toMatch(/e\.row === 'haroldShow'\) haroldShow\(\)/)
     expect(src).toMatch(/const cameraNow = \(\): boolean => hasCamera\(charStates\)/)

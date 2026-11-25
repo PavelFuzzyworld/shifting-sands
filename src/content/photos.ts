@@ -29,5 +29,5 @@ export const PHOTO_TEXT: Record<PhotoTextId, string> = {
   near: '{what} near {village}', // the stored name of a photo of a thing (not a village): what tells two of a kind apart in the list
 }
 /** The kinds of thing as they read in a short label ('Lighthouse · Saltwick'), by the subject key's prefix. */
-export const PHOTO_SHORT: Record<string, string> = { pirate: 'Pirate ship', lh: 'Lighthouse', train: 'Train', ship: 'Trade ship', herd: 'Herd', pet: 'House cat' }
+export const PHOTO_SHORT: Record<string, string> = { pirate: 'Pirate ship', lh: 'Lighthouse', train: 'Train', ship: 'Trade ship', herd: 'Herd', pet: 'House cat', edith: 'Statue' }
 export const photoText = (id: PhotoTextId, v: { n?: number; what?: string; village?: string } = {}): string => PHOTO_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{what}', v.what ?? '').replace('{village}', v.village ?? '')

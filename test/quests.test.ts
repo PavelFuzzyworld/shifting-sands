@@ -238,6 +238,12 @@ describe('Harold\'s waypoint chain and the removed Photographer\'s (Q660 S2)', (
     expect(questNextStep(q, 'harold:show|harold')).toBeUndefined()
     expect(questStepOpen(q, 'harold:chubs|harold')).toBe(false); expect(questStepOpen(q, 'harold:show|harold')).toBe(true)
   })
+  it('Q715: the done Edith photo step moves its waypoint on to Show Harold the photo of Edith (his village); the peek keeps the same step (same id: the waypoint stays on her)', () => {
+    const q = base({ extra: [row('harold:showEdith')] })
+    expect(questNextStep(q, 'harold:edith|harold')).toMatchObject({ id: 'harold:showEdith', target: { x: 7, z: 8 } })
+    expect(questNextStep(base({ extra: [row('harold:edith')] }), 'harold:edith|harold')).toBeUndefined()
+    expect(questNextStep(q, 'harold:showEdith|harold')).toBeUndefined()
+  })
   it('a saved waypoint of the removed Photographer\'s jobs is dropped silently, like the removed crew\'s', () => {
     for (const k of ['photo:photographer:lh:2|photo', 'photo:photographer:v:1|photo']) expect(removedQuestKey(k)).toBe(true)
     for (const k of ['harold:chubs|harold', 'timber:1|timberCut', undefined]) expect(removedQuestKey(k)).toBe(false)

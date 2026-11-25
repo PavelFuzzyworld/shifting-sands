@@ -22,6 +22,11 @@ describe('the map cursor names what it points at (Pavel, 2026-11-18)', () => {
     expect(groundKind(1, edge, 0)).toBe('rim')
     for (let i = 0; i < 40; i++) { const id = groundKind(1, (i * 37) % 1200 - 600, (i * 53) % 1200 - 600); expect(DESCRIBE_TEXT[id]).toBeTruthy() }
   })
+  it('Q715: Edith\'s mark is named once it is on the map', () => {
+    expect(describeAt(305, 10, { seed: 1, explored: all, statue: { x: 300, z: 0 } }).id).toBe('statue')
+    expect(describeAt(305, 10, { seed: 1, explored: all }).id).not.toBe('statue')
+    expect(describeText('statue')).toMatch(/Edith/)
+  })
   it('a mark reaches further when the map is zoomed out', () => {
     const c = { seed: 1, explored: all, lighthouses: [{ x: 0, z: 0 }] }
     expect(describeAt(60, 0, c).id).not.toBe('lighthouse')

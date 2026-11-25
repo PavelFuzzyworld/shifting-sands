@@ -143,7 +143,8 @@ describe('Q715 Edith: the swell', () => {
         expect(Math.abs((big[k]!.a + big[k]!.b) / 2 - (big[k - 1]!.a + big[k - 1]!.b) / 2 - P), `seed ${seed}`).toBeLessThanOrEqual(4)
         const between = all.filter((r) => r.a > big[k - 1]!.b && r.b < big[k]!.a)
         expect(between.length, `seed ${seed} gap ${k}`).toBe(2)
-        for (const r of between) { expect(r.max).toBeLessThan(0.5); expect(r.max).toBeGreaterThan(0.05) }
+        for (const r of between) { expect(r.max).toBeLessThan(0.5); expect(r.max).toBeGreaterThan(E.peekShow) }
+        for (const r of between) { let above = 0; for (let t = r.a; t <= r.b; t++) if (edithShown(s, heightAtTime(seed, s.x, s.z, t)) >= E.peekShow) above++; expect(above, `seed ${seed} peek`).toBeGreaterThanOrEqual(30) } // (Q715 S2: a head peek stays above peekShow long enough for the twice-a-second check to see it)
       }
       for (let t = 0; t < t0 + 2 * P; t += 7) expect(heightAtTime(seed, s.x, s.z, t)).toBeGreaterThanOrEqual(s.base + 1 - 1e-6)
     }

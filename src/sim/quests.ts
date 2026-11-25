@@ -49,10 +49,13 @@ export interface QuestRow extends MenuRow {
   kind?: QuestKind | 'none'
 }
 
-/** Q660 S2: Harold's quest rows by his stage (src/sim/characters.ts HaroldStage): 1 = 'Photograph Chubs for Harold' (waypoint: the cats' home `cats`, else his village), 2 = 'Show Harold the photo' (waypoint: his village `village`), none before or after. `button` = what opens the spyglass on this device. */
-export function haroldRows(stage: number, village: { name: string; x: number; z: number }, cats: { x: number; z: number } | undefined, button: string): QuestRow[] {
+/** Q660 S2: Harold's quest rows by his stage (src/sim/characters.ts HaroldStage): 1 = 'Photograph Chubs for Harold' (waypoint: the cats' home `cats`, else his village), 2 = 'Show Harold the photo' (waypoint: his village `village`);
+ *  Q715: 4 and 5 = 'Photograph Edith for Harold' (waypoint: her place `edith`; at 5, her head seen, the note is the clue), 6 = 'Show Harold the photo of Edith' (his village); none at 0, 3 and 7. `button` = what opens the spyglass on this device. */
+export function haroldRows(stage: number, village: { name: string; x: number; z: number }, cats: { x: number; z: number } | undefined, button: string, edith?: { x: number; z: number }): QuestRow[] {
   if (stage === 1) return [{ id: 'harold:chubs', kind: 'harold', label: characterText('questChubs'), note: characterText('questChubsNote', { button }), enabled: true, target: { x: cats?.x ?? village.x, z: cats?.z ?? village.z }, village: village.name, what: characterText('subjChubs') }]
   if (stage === 2) return [{ id: 'harold:show', kind: 'harold', label: characterText('questShow'), note: characterText('questShowNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
+  if ((stage === 4 || stage === 5) && edith) return [{ id: 'harold:edith', kind: 'harold', label: characterText('questEdith'), note: characterText(stage === 5 ? 'questEdithNote2' : 'questEdithNote'), enabled: true, target: { x: edith.x, z: edith.z }, village: village.name, what: characterText('subjEdith') }]
+  if (stage === 6) return [{ id: 'harold:showEdith', kind: 'harold', label: characterText('questShowEdith'), note: characterText('questShowNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
   return []
 }
 
@@ -123,10 +126,11 @@ export const questStepOpen = (q: QuestWorld, key: string): boolean => allQuests(
 export const removedQuestKey = (key: string | undefined): boolean => !!key && (key.startsWith('crew:find') || key.startsWith('crew:pick:c') || key.startsWith('photo:'))
 
 /** Q353 (Pavel, 2026-11-16: "after timber is loaded, the quest waypoint should move on to the village that needs it"): the step a done step's waypoint moves on to.
- *  The timber job does this: 'Cut timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard), and (Q660 S2) Harold's 'Photograph Chubs' -> 'Show Harold the photo'. Any other done step: undefined (the waypoint clears). */
+ *  The timber job does this: 'Cut timber for V' -> 'Bring timber to V' (the same quest id, now with timber aboard), and (Q660 S2) Harold's 'Photograph Chubs' -> 'Show Harold the photo' (Q715: 'Photograph Edith' -> 'Show Harold the photo of Edith'). Any other done step: undefined (the waypoint clears). */
 export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined {
   const [id, kind] = key.split('|')
   if (id === 'harold:chubs' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:show' && r.target) // (Q660 S2: the photo is taken: on to his village)
+  if (id === 'harold:edith' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:showEdith' && r.target) // (Q715: Edith is photographed: on to his village)
   if (kind !== 'timberCut') return undefined
   return allQuests(q).find((r) => r.id === id && r.kind === 'timberBring' && r.target)
 }

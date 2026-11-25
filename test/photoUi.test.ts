@@ -40,6 +40,8 @@ describe('Q678 the shutter and the free photo\'s names', () => {
     expect(photoNames({ key: 'pirate:1', name: 'a pirate ship' }, 'Saltwick')).toEqual({ name: 'A pirate ship near Saltwick', short: 'Pirate ship · Saltwick' })
     expect(photoNames({ key: 'v:2', name: 'Saltwick' }, 'Sunken Keel')).toEqual({ name: 'Saltwick' })
     expect(photoNames({ key: 'lh:0', name: 'a lighthouse' }, '')).toEqual({ name: 'A lighthouse' })
+    expect(photoNames({ key: 'edith', name: 'a statue' }, 'Saltwick')).toEqual({ name: 'A statue near Saltwick', short: 'Statue · Saltwick' }) // (Q715: before Harold names her)
+    expect(photoNames({ key: 'edith', name: 'Edith' }, 'Saltwick')).toEqual({ name: 'Edith' }) // (after: her own name)
     expect(photoNames(undefined, 'Sunken Keel')).toEqual({ name: 'A view near Sunken Keel', short: 'View · Sunken Keel' })
     expect(photoNames(undefined, '')).toEqual({ name: 'A view' })
   })
@@ -97,7 +99,7 @@ describe('the wiring in main.ts (source pins)', () => {
     expect(src).toMatch(/r\.kind === 'harold' \? characterText\('toastSet', \{ what: r\.what \?\? '' \}\)/)
     expect((src.match(/characterQuestRows\(\)/g) ?? []).length).toBe(2)
     expect(src).toMatch(/sightHidden\(SEED, eye\.x, eye\.y, eye\.z, c, colliders/)
-    expect(src).toMatch(/glassButtonName\(\)\) : \[\]/); expect(readFileSync('src/sim/quests.ts', 'utf8')).toMatch(/characterText\('questChubsNote', \{ button \}\)/) // (the quest's note points at the spyglass)
+    expect(src).toMatch(/glassButtonName\(\), edithNow\(\)\) : \[\]/); expect(readFileSync('src/sim/quests.ts', 'utf8')).toMatch(/characterText\('questChubsNote', \{ button \}\)/) // (the quest's note points at the spyglass)
   })
   it('the shutter calls the capture hook before the flash, Harold pays on the return talk only (through earn, kind photo) and the characters are saved', () => {
     expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false\): void \{\s*onPhotoTaken\(key, choose\)\s*photoFlash = 0/)

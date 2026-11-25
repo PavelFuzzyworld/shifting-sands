@@ -30,7 +30,7 @@ import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
 import { talkLayout } from './sim/talkLayout.ts'
 import { canShowAll, lineOf, newTalk, nodeOf, replySpec, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
-import { askTalk, choicesTestTalk, haroldAskTalk, haroldThanksTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, ownHomeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
+import { askTalk, choicesTestTalk, haroldAskTalk, haroldEdithTalk, haroldEdithThanksTalk, haroldThanksTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, ownHomeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
 import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
@@ -228,8 +228,8 @@ import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, 
 import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pirateTraits, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet } from './sim/skills.ts'
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { CHARACTER_WORDS, characterText } from './content/characters.ts'
-import { charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, hasCamera, haroldOf, haroldStage, haroldStep, nextAt, type Perk, stateFor, withHaroldStage, type CharState, type CharacterId, type HaroldStage, type SubjectKey } from './sim/characters.ts'
-import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady } from './sim/photoUi.ts'
+import { charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, hasCamera, haroldOf, HAROLD_LAST, haroldStage, haroldStep, nextAt, type Perk, stateFor, withHaroldStage, type CharState, type CharacterId, type HaroldStage, type SubjectKey } from './sim/characters.ts'
+import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, ownNamed, photoNames, shutterReady } from './sim/photoUi.ts'
 import { drawFlash, drawRetakeLabel } from './ui/photo.ts'
 import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, groundHit, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
 import { drawSpyglass } from './ui/spyglass.ts'
@@ -550,6 +550,27 @@ const edithCollider = (): Collider | undefined => {
   if (!e) return undefined
   if (edithCol?.site !== e) edithCol = { site: e, c: { x: e.x, z: e.z, r: TUNING.edith.collider, kind: 'rock', top: e.top } }
   return edithCol.c
+}
+/** Q715: Harold's stage as his Store rows see it: with Chubs paid but no Edith on this world (none placed, or a scene's plain dunes) his story row never shows (as if all were done). */
+const haroldStoreStage = (): HaroldStage => { const st = haroldStage(charStates); return st === 3 && !edithNow() ? HAROLD_LAST : st }
+/** Q715: Edith's mark on the maps, once Harold has told her story (stage 4 on; it stays after). */
+const edithMark = (): { x: number; z: number } | undefined => { const e = haroldStage(charStates) >= 4 ? edithNow() : undefined; return e ? { x: e.x, z: e.z } : undefined }
+/** Q715: how much of Edith stands out of the sand now (0..1), and the ground under her. */
+const edithShowing = (e: EdithSite): { shown: number; ground: number } => { const ground = heightAt(SEED, e.x, e.z); return { shown: edithShown(e, ground), ground } }
+let edithSeenT = 0
+/** Q715: twice a second while Harold waits for her photo and her head has not been seen yet (stage 4): her head out of the sand (at least `peekShow` of her), within the finds' sight range, with a clear line
+ *  to it over the ground = seen: the quest's Logbook note becomes the clue (stage 5) and a notice says so. */
+function seeEdith(): void {
+  if ((edithSeenT -= 1 / 60) > 0) return
+  edithSeenT = 0.5
+  const e = haroldStage(charStates) === 4 ? edithNow() : undefined
+  if (!e || Math.hypot(e.x - sim.x, e.z - sim.z) > findSightRange(localDust())) return
+  const { shown } = edithShowing(e)
+  if (shown < TUNING.edith.peekShow || !lineOfSight(groundHere, sim.x, sim.z, groundHere(sim.x, sim.z) + 6, e.x, e.z, e.top - 0.1)) return
+  const r = haroldStep(haroldStage(charStates), 'peek')
+  if (!r.changed) return
+  charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
+  notify(characterText('toastEdithPeek'), 4)
 }
 let dockLife = 0
 // Q436 camera cuts (src/sim/dockCamera.ts dockShot): `camCut` = the next dock / train camera update CUTS to its target (no glide: a scene's start, a scene cut short); `ownCut` = the next free-sailing
@@ -1447,7 +1468,7 @@ function villageInfoNow(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStage(charStates) } } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: isShipTier(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow() } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStoreStage() } } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
 }
 /** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
 function switchShip(to: TierVessel): void {
@@ -1702,6 +1723,8 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Inn's Store
       else if (e.row === 'haroldAsk') haroldAsk()
       else if (e.row === 'haroldShow') haroldShow()
+      else if (e.row === 'haroldEdith') haroldTellEdith()
+      else if (e.row === 'haroldShowEdith') haroldShowEdith()
       else if (e.row === 'buyGoods') buySupplies()
       else if (e.row === 'sellGoods') sellSupplies(false)
       else if (e.row === 'sellBack') sellSupplies(true)
@@ -1773,6 +1796,24 @@ function haroldShow(): void {
   charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
   const e = earnCoins('harold', TUNING.characterRoles.harold.pay)
   queueTalk(dock.vi, haroldThanksTalk(dock.vi, e.kept))
+}
+/** Q715: Harold's row once Chubs is paid (stage 3): he tells Edith's story; her place goes on the maps and the quest's waypoint is set (stage 4, saved at once). */
+function haroldTellEdith(): void {
+  const h = world ? haroldOf(world) : undefined
+  const r = world && h && h.vi === dock.vi && edithNow() ? haroldStep(haroldStage(charStates), 'askEdith') : undefined
+  if (!r?.changed) return
+  charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
+  queueTalk(dock.vi, haroldEdithTalk(dock.vi, TUNING.characterRoles.harold.edithPay))
+  activateQuest('harold:edith|')
+}
+/** Q715: 'Show Harold' with Edith photographed (stage 6): he pays (`earn`, as for Chubs), the quest is over (stage 7). */
+function haroldShowEdith(): void {
+  const h = world ? haroldOf(world) : undefined
+  const r = world && h && h.vi === dock.vi ? haroldStep(haroldStage(charStates), 'showEdith') : undefined
+  if (!r?.changed) return
+  charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
+  const e = earnCoins('harold', TUNING.characterRoles.harold.edithPay)
+  queueTalk(dock.vi, haroldEdithThanksTalk(dock.vi, e.kept))
 }
 /** Q343: the timber job's rows: take it on, hand it over (Q546: the Mayor's 'handOver' choice; builds the village's first dock and rebuilds the world round the ship). */
 function timberRow(row: 'task' | 'deliver'): void {
@@ -2288,15 +2329,17 @@ function photoCandidates(): { key: SubjectKey; name: string; x: number; y: numbe
     const v = world.villages[g.vi]?.village, isChubs = g.vi === hv
     if (v && canSeeAt(g.x, g.z)) out.push({ key: isChubs ? 'chubs' : `pet:${g.id}`, name: characterText(isChubs ? 'subjChubs' : 'subjHouseCat'), x: g.x, y: groundAt(v, g.x, g.z) + (isChubs ? 0.4 : 0.2), z: g.z })
   }
+  const e = edithNow() // Q715: Edith, while half of her or more stands out of the sand ('a statue' until Harold has told her story)
+  if (e) { const { shown, ground } = edithShowing(e); if (shown >= TUNING.edith.photoShow && canSeeAt(e.x, e.z)) out.push({ key: 'edith', name: characterText(haroldStage(charStates) >= 4 ? 'subjEdith' : 'subjStatue'), x: e.x, y: (ground + e.top) / 2, z: e.z }) }
   return out
 }
 const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1) // (the subject names read mid-sentence, 'a lighthouse'; the panel's labels start a line)
 /** The button that opens the spyglass on this device (the touch Glass button, the pad's R3, the key Y): Harold's request points at it (Q678). */
 const glassButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? glassText('touchGlass') : devices.last === 'pad' && fam ? padStickClickName(fam) : 'Y' }
-/** Harold's quest rows (src/sim/quests.ts QuestWorld.extra): at stage 1 'Photograph Chubs for Harold' (waypoint: the cats' home), at stage 2 'Show Harold the photo' (waypoint: his village). */
+/** Harold's quest rows (src/sim/quests.ts QuestWorld.extra): at stage 1 'Photograph Chubs for Harold' (waypoint: the cats' home), at stage 2 'Show Harold the photo' (waypoint: his village); Q715: at 4 / 5 'Photograph Edith for Harold' (waypoint: her place), at 6 'Show Harold the photo of Edith'. */
 function characterQuestRows(): QuestRow[] {
   const h = world ? haroldOf(world) : undefined, hw = h ? world!.villages[h.vi] : undefined, g = agents.pets?.groups.find((q) => q.vi === h?.vi)
-  return h && hw ? haroldRows(haroldStage(charStates), { name: hw.name, x: hw.village.cx, z: hw.village.cz }, g ? { x: g.hx, z: g.hz } : undefined, glassButtonName()) : []
+  return h && hw ? haroldRows(haroldStage(charStates), { name: hw.name, x: hw.village.cx, z: hw.village.cz }, g ? { x: g.hx, z: g.hz } : undefined, glassButtonName(), edithNow()) : []
 }
 /** Q660 review: where the spyglass may open (it was the photo panel's gate): free sailing as `canMeet` has it (no scene, boarding, landing, blackout, menu, dock or train in the way), minus the pirate parts, and not while riding a train. */
 function photoGate(): boolean {
@@ -2311,7 +2354,7 @@ function nearestVillageName(x: number, z: number): string {
 }
 /** What a subject is called in the stored photo and in the spyglass: a village by its name, anything else 'A trade ship near Saltwick'. */
 function subjectTitle(c: { key: string; name: string; x: number; z: number }): string {
-  const nearest = c.key.startsWith('v:') || c.key === 'chubs' ? '' : nearestVillageName(c.x, c.z)
+  const nearest = ownNamed(c) ? '' : nearestVillageName(c.x, c.z)
   return nearest ? photoText('near', { what: capFirst(c.name), village: nearest }) : capFirst(c.name)
 }
 /** Q676: the world's shelf as the game knows it without waiting for IndexedDB (names, keys and counters only): the shutter refuses a free photo on a full roll AT ONCE, and a second photo of a subject opens the retake choice. Refreshed when the spyglass opens, after every put / delete, and when the Photos tab loads; changed at once by what the shutter / the Delete does. Empty where nothing is kept (a test scene, Utopia, no store). */
@@ -2337,7 +2380,7 @@ function keepPhoto(seed: number, key: string, name: string, blob: Blob, short?: 
 /** What a subject photo of `key` is stored as: its name and the short label (the half-width rows on a phone). */
 function photoNameOf(key: SubjectKey): { name: string; short?: string } {
   const c = photoCandidates().find((x) => x.key === key)
-  const nearest = c && !key.startsWith('v:') && key !== 'chubs' ? nearestVillageName(c.x, c.z) : '' // (Chubs is just 'Chubs'; the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
+  const nearest = c && !ownNamed(c) ? nearestVillageName(c.x, c.z) : '' // (Chubs is just 'Chubs', Edith 'Edith' once named; the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
   const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined
   return { name: c ? subjectTitle(c) : key, ...(short ? { short } : {}) }
 }
@@ -2378,14 +2421,14 @@ function onPhotoTaken(key: SubjectKey, choose: boolean): void {
     keepPhoto(seed, key, name, blob, short)
   })
 }
-/** The shutter on the subject `key`: the picture is kept (one per subject; a second one asks which to keep: `choose`), a flash, no toast of its own; the one exception is Harold's quest: a photo of Chubs while he waits for it moves the quest on ('Show Harold the photo'). */
+/** The shutter on the subject `key`: the picture is kept (one per subject; a second one asks which to keep: `choose`), a flash, no toast of its own; the exceptions are Harold's quests: a photo of Chubs (Q715: of Edith) while he waits for it moves the quest on ('Show Harold the photo'). */
 function takePhoto(key: SubjectKey, choose = false): void {
   onPhotoTaken(key, choose)
   photoFlash = 0
-  const r = key === 'chubs' ? haroldStep(haroldStage(charStates), 'photo') : undefined
+  const r = key === 'chubs' ? haroldStep(haroldStage(charStates), 'photo') : key === 'edith' ? haroldStep(haroldStage(charStates), 'photoEdith') : undefined
   if (!r?.changed) return
   charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
-  notify(characterText('toastChubs'), 4)
+  notify(characterText(key === 'edith' ? 'toastEdith' : 'toastChubs'), 4)
 }
 /** Q678: a FREE photo (the roll): nothing is centred, or what is centred is out of the photo range or a pirate ship. Stored as the next `roll:<n>` (never replaced, never dropped: Q676 a full roll refuses the shutter before this) named after what is centred, else 'A view near <the village nearest where the crosshair points>'. No job is credited. */
 function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
@@ -3920,7 +3963,7 @@ function cursorDescription(): string {
   const d = describeAt(mapCursor.x, mapCursor.z, {
     seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: (x, z) => isExplored(mapEx(), Math.floor((x + half) / cell), Math.floor((z + half) / cell)),
     ship: sim, waypoint, villages: world ? world.villages.map((v, i) => ({ name: v.name, x: v.village.cx, z: v.village.cz, known: mapKnown(i) })) : [],
-    lighthouses: lighthouseMarks(), outcrops: outcropMarks(), forestPosts: forestMarks(), finds: findsOn ? findMarks : [], stranded: strandedMarks(), traders: minimapTraders(), pirates: piratePoints(),
+    lighthouses: lighthouseMarks(), outcrops: outcropMarks(), forestPosts: forestMarks(), finds: findsOn ? findMarks : [], statue: edithMark(), stranded: strandedMarks(), traders: minimapTraders(), pirates: piratePoints(),
     storm: stormsOn && stormPoints().length ? (() => { const seen = stormsInSight(storms, sim.x, sim.z, currentDust()); return (x: number, z: number) => stormStrengthAt(seen, x, z) })() : undefined, // (storms IN SIGHT only)
     mPerPx: 1 / scaleOf(mapView, lay.map.w, lay.map.h),
   })
@@ -4710,8 +4753,8 @@ async function gameInit(): Promise<void> {
     photos: async () => ({ shelf: photosShelf ? { loaded: photosShelf.loaded, keys: photosShelf.recs.map((r) => r.key), names: photosShelf.recs.map((r) => r.name), orders: photosShelf.recs.map((r) => r.order), thumbs: photosShelf.thumbs.size } : undefined, view: photosView ? { key: photosView.key, decoded: !!photosView.img, failed: !!photosView.failed } : undefined, stored: world ? (await photoStore.list(world.seed)).map((r) => ({ key: r.key, name: r.name, order: r.order, bytes: r.blob.size, type: r.blob.type })) : [] }),
     /** The stored photo `key` of this world as a data URL (a screenshot check that it shows the world, no UI). */
     photoData: async (key: string): Promise<string | undefined> => { const r = world ? (await photoStore.list(world.seed)).find((x) => x.key === key) : undefined; return r ? await new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.readAsDataURL(r.blob) }) : undefined },
-    /** Q660 S2, for screenshots and tests: Harold's stage is `stage` (0 not asked, 1 camera given, 2 Chubs photographed, 3 paid): the camera belongs to the player from stage 1. Returns the stage. */
-    setHaroldStage: (stage: number) => { charStates = withHaroldStage(charStates, Math.max(0, Math.min(3, Math.floor(stage))) as HaroldStage); saveCharsNow(); return haroldStage(charStates) },
+    /** Q660 S2 / Q715, for screenshots and tests: Harold's stage is `stage` (0 not asked, 1 camera given, 2 Chubs photographed, 3 paid; 4 Edith told, 5 her head seen, 6 photographed, 7 paid): the camera belongs to the player from stage 1. Returns the stage. */
+    setHaroldStage: (stage: number) => { charStates = withHaroldStage(charStates, Math.max(0, Math.min(HAROLD_LAST, Math.floor(stage))) as HaroldStage); saveCharsNow(); return haroldStage(charStates) },
     /** Q660 S2: the house cats now (every group: village, home, centre, mode, members) and where Harold is. */
     pets: () => ({ harold: world ? haroldOf(world) : undefined, groups: (agents.pets?.groups ?? []).map((g) => ({ id: g.id, vi: g.vi, hx: Math.round(g.hx), hz: Math.round(g.hz), x: Math.round(g.x * 10) / 10, z: Math.round(g.z * 10) / 10, mode: g.mode, count: g.count })), drawn: animalView?.petsAlive?.() ?? 0 }),
     /** Q660 S1b / Q678 / S2: the camera, Harold's stage and the flash. */
@@ -5449,7 +5492,7 @@ function gameUpdateBody(): void {
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
-  if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
+  if (waypointReached(waypoint, sim.x, sim.z) && !waypoint?.quest?.startsWith('harold:edith|')) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it (Q715: not Edith's: the player waits there for her, and her photo moves it on to Harold's village)
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
   villageExtra = freeze.village && !blackout?.sleep ? villageExtra + 1 / 60 : 0
@@ -5480,7 +5523,7 @@ function gameUpdateBody(): void {
   if (blackout && !blackout.loss) { blackout.t += 1 / 60; if (!blackout.done && blackout.t >= fadeSwitchAt()) { if (blackout.sleep) { sleepNow(); if (!blackout.done) blackout.t = fadeSwitchAt() } else wakeUp() } if (blackout && blackout.t >= fadeLength()) blackout = undefined } // (the loss: the world changes under the black)
   updateTraffic(wdt)
   stepDustStorms(wdt)
-  stepFindLies(); seeFinds()
+  stepFindLies(); seeFinds(); seeEdith()
   if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir }), 5); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
@@ -6118,7 +6161,7 @@ function gameRenderPostBody(): void {
       routes: routeLines().filter((r) => mapKnown(r.from) && mapKnown(r.to)),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(), family,
       cursor: mapCursor, readout: { coord: cursorDescription(), fromShip: '', village: '', waypoint: '', travel: mapTravelNow() }, waypoint, // (Pavel, 2026-11-18: no position: what the cursor points at)
-      stranded: strandedMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
+      stranded: strandedMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
       legend: { page: legendNow(), part: legendPart, wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan, scale: touchWidgets() && touchDom ? touchDom.layout().scale : 1 },
     })
   }
@@ -6142,7 +6185,7 @@ function gameRenderPostBody(): void {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)

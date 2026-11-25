@@ -14,7 +14,7 @@ const PALE = col(BIOME_RGB[1]!) // the dots are dark: drawn on a pale ground pat
 const MAP_INK = new Color(0.3, 0.18, 0.08)
 const C = {
   wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
-  outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp), find: col(MARK_RGB.find),
+  outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp), find: col(MARK_RGB.find), statue: col(MARK_RGB.statue),
   flag: col(MARK_RGB.forestFlag), passenger: col(MARK_RGB.trainPassenger), cargo: col(MARK_RGB.trainCargo), railDot: col(MARK_RGB.railDot, 0.7),
   ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), route: new Color(1, 1, 1, 0.7), warn: new Color(MARK_RGB.pirate[0], MARK_RGB.pirate[1], MARK_RGB.pirate[2], 0.34), warnMark: col(MARK_RGB.pirate), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
 }
@@ -91,6 +91,8 @@ export function drawWarnBand(x0: number, y0: number, x1: number, y1: number, k =
 export function drawWarnMark(sx: number, sy: number, k = 1): void { drawIcon('warning', sx, sy, 24 * k, C.warnMark, { outline: '#000' }) } // (Q433: the Kenney warning icon)
 /** A find in the sand, once seen (Q440): the Kenney diamond icon in gold with a dark outline. */
 export function drawFindMark(sx: number, sy: number, k = 1): void { drawIcon('gem', sx, sy, 22 * k, C.find, { outline: '#000' }) }
+/** Edith's place (Q715), once Harold has told her story: the Kenney pawn icon in pale stone with a dark outline. */
+export function drawStatueMark(sx: number, sy: number, k = 1): void { drawIcon('person', sx, sy, 22 * k, C.statue, { outline: '#000' }) }
 /** A dust storm (legend sample): a small tan blob with a dashed outline and an arrow along its heading (+x). */
 export function drawStormSymbol(sx: number, sy: number, k = 1): void {
   mini(sx, sy, k, (c) => {
@@ -123,6 +125,7 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'pirateRoute': drawWarnBand(x - 14 * k, y, x + 14 * k, y, k); drawRouteSample(x - 14 * k, y, x - 3 * k, y, k); drawRouteSample(x + 3 * k, y, x + 14 * k, y, k); drawWarnMark(x, y - 1 * k, k * 0.8); break
     case 'storm': drawStormSymbol(x, y, k); break
     case 'find': drawFindMark(x, y, k); break
+    case 'statue': drawStatueMark(x, y, k); break
     case 'trainPassenger': drawTrainMark(x, y, 0, 'passenger', k); break
     case 'trainCargo': drawTrainMark(x, y, 0, 'cargo', k); break
     case 'railPlan': drawRect(vec2(x, y), vec2(40 * k, 18 * k), PALE, 0, false, true); for (const dx of [-12, 0, 12]) drawRailDot(x + dx * k, y, k); break

@@ -13,6 +13,9 @@ export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNo
   | 'haroldRow' | 'haroldRowDesc' | 'haroldShowRow' | 'haroldShowDesc'
   | 'haroldAsk1' | 'haroldAsk2' | 'haroldAsk3' | 'haroldAskReply' | 'haroldThanks1' | 'haroldThanks2' | 'haroldThanksReply'
   | 'questChubs' | 'questChubsNote' | 'questShow' | 'questShowNote' | 'toastChubs' | 'toastSet'
+  | 'subjEdith' | 'subjStatue' | 'haroldEdithRow' | 'haroldEdithRowDesc' | 'haroldShowEdithRow' | 'haroldShowEdithDesc'
+  | 'haroldEdith1' | 'haroldEdith2' | 'haroldEdith3' | 'haroldEdithReply' | 'haroldEdithThanks1' | 'haroldEdithThanks2' | 'haroldEdithThanksReply'
+  | 'questEdith' | 'questEdithNote' | 'questEdithNote2' | 'questShowEdith' | 'toastEdithPeek' | 'toastEdith'
 const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   hireLabel: '{name} · {title}', // the Inn's hire row (the title stands where the first trait does for everybody else)
   crewNote: '{name} · {title} · Lv {lv} · {done}/{next} jobs · {cut} %', // the Crew tab's hired spot ({cut} = the cut they were hired for)
@@ -50,6 +53,26 @@ const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   questShowNote: "at the Inn's Store",
   toastChubs: 'Got Chubs! Show Harold the photo.',
   toastSet: '{what} is marked on your map', // choosing Harold's quest in the Logbook
+  // Q715 Edith (Harold's second quest, after Chubs): a statue the drifting dunes nearly always bury
+  subjEdith: 'Edith', // her own name once Harold has told her story: no village after it
+  subjStatue: 'a statue', // before that ('A statue near Saltwick')
+  haroldEdithRow: 'Harold',
+  haroldEdithRowDesc: 'Harold has a story to tell',
+  haroldShowEdithRow: 'Show Harold',
+  haroldShowEdithDesc: 'Show Harold the photo of Edith',
+  haroldEdith1: 'That picture of Chubs got me thinking. Have you ever heard of Edith? A stone lady on a plinth, taller than two men.',
+  haroldEdith2: 'She stood out in the open dunes before the sand took her. I have marked her place on your map.',
+  haroldEdith3: 'They say she comes up for air now and then. Only now and then. Bring me a picture of her and there are {n} {coin} in it for you.',
+  haroldEdithReply: 'I will watch for her',
+  haroldEdithThanks1: 'Edith! I never thought I would see her face again. Standing tall in the sand, just as I remember.',
+  haroldEdithThanks2: 'As promised: {n} {coin}. Thank you, sailor.',
+  haroldEdithThanksReply: 'She is a fine lady',
+  questEdith: 'Photograph Edith for Harold',
+  questEdithNote: 'a statue buried in the dunes; she only shows now and then',
+  questEdithNote2: 'her head came up as a dune trough passed; at about one trough in three, more of her shows',
+  questShowEdith: 'Show Harold the photo of Edith',
+  toastEdithPeek: 'A stone head in the sand: Edith! The Logbook has a note.',
+  toastEdith: 'Got Edith! Show Harold the photo.',
 }
 export const characterText = (id: CharacterTextId, v: { name?: string; title?: string; lv?: number; done?: number; next?: number; n?: number | string; cut?: number; skill?: string; perk?: string; what?: string; button?: string } = {}): string =>
   CHARACTER_TEXT[id].replace('{name}', v.name ?? '').replace('{title}', v.title ?? '').replace('{lv}', String(v.lv ?? 1)).replace('{done}', String(v.done ?? 0)).replace('{next}', String(v.next ?? 0)).replace('{n}', String(v.n ?? 0)).replace('{cut}', String(v.cut ?? 0)).replace('{skill}', v.skill ?? '').replace('{perk}', v.perk ?? '').replace('{what}', v.what ?? '').replace('{button}', v.button ?? '').replaceAll('{coin}', '')

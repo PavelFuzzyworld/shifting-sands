@@ -49,7 +49,7 @@ export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (sc
 export const VISIT_CHOOSE = { choose: 'press', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
 /** Q679: the village rows that COMMIT to something (accept a quest, give something away, take people on, spend or earn coins, change the ship or the crew): chosen by HOLDING Cross. Everything else
  *  (going to a screen, Back, Set sail, the news, showing Harold the photo) is a single press; the sail logo's value rows were always instant. */
-export const VISIT_HOLD: ReadonlySet<string> = new Set(['task', 'handOver', 'haroldAsk', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack', 'sleep']) // (Q695, Pavel 2026-11-24: Sleep until morning is held too)
+export const VISIT_HOLD: ReadonlySet<string> = new Set(['task', 'handOver', 'haroldAsk', 'haroldEdith', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack', 'sleep']) // (Q695, Pavel 2026-11-24: Sleep until morning is held too)
 /** Q679: whether a village row is held (VISIT_HOLD, a ship tier, a person to hire). */
 export const visitHeld = (id: string): boolean => VISIT_HOLD.has(id) || /^shipT\d$/.test(id) || /^hire:\d+$/.test(id)
 /** Q591: one screen of the village list as a menu (src/sim/menuList.ts): its rows, the Back row marked. `limit` = the rows on screen at once (default MENU_ROWS_MAX = 6, Pavel's answer 1; more scroll; no screen has more yet). */
@@ -87,8 +87,17 @@ export function storeChoices(t: NonNullable<VillageInfo['trade']>): VisitRow[] {
   if (t.back.n > 0) out.push(t.open ? choice('sellBack', tradeText('sellBack'), tradeText('descSellBack', { n: t.back.n }), true, tradeText('sellBackNote', { capital: t.back.capital })) : choice('sellBack', tradeText('sellBack'), closedDesc, false, closed))
   return out
 }
-/** Q660 S2: Harold's rows at the end of the Store screen: his favour before he has asked ('Harold'), 'Show Harold' once Chubs is photographed; nothing in between (the Logbook has the quest) and nothing after. */
-export const haroldChoices = (h: VillageInfo['harold']): VisitRow[] => (h?.stage === 0 ? [choice('haroldAsk', characterText('haroldRow'), characterText('haroldRowDesc'))] : h?.stage === 2 ? [choice('haroldShow', characterText('haroldShowRow'), characterText('haroldShowDesc'))] : [])
+/** Q660 S2: Harold's rows at the end of the Store screen: his favour before he has asked ('Harold'), 'Show Harold' once Chubs is photographed; Q715: 'Harold' again once Chubs is paid (Edith's story),
+ *  'Show Harold' once Edith is photographed; nothing in between (the Logbook has the quest) and nothing after. */
+export function haroldChoices(h: VillageInfo['harold']): VisitRow[] {
+  switch (h?.stage) {
+    case 0: return [choice('haroldAsk', characterText('haroldRow'), characterText('haroldRowDesc'))]
+    case 2: return [choice('haroldShow', characterText('haroldShowRow'), characterText('haroldShowDesc'))]
+    case 3: return [choice('haroldEdith', characterText('haroldEdithRow'), characterText('haroldEdithRowDesc'))]
+    case 6: return [choice('haroldShowEdith', characterText('haroldShowEdithRow'), characterText('haroldShowEdithDesc'))]
+    default: return []
+  }
+}
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
 export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (screen === 'top') {

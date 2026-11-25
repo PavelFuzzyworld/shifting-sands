@@ -9,7 +9,7 @@ import type { MapLayout, Rect } from '../sim/mapLayout.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
 import { LEGEND_HEADING } from '../content/legend.ts'
 import { MARK_RGB, rgbHex, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
-import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
+import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
 import { tradeArrow } from './minimap.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
@@ -75,6 +75,8 @@ export interface MapArgs {
   storms?: readonly { x: number; z: number; dx: number; dz: number; pts: readonly number[] }[]
   /** Q440: the finds in the sand the player has SEEN (and not taken yet): a gold diamond. */
   finds?: readonly { x: number; z: number }[]
+  /** Q715: Edith's place once Harold has told her story (stage 4 on): a pale stone pawn. */
+  statue?: { x: number; z: number }
   /** The ghost ship (Q267) while it haunts the night: the minimap's white glow (no rim pointer here: the map shows the whole world). */
   ghost?: { x: number; z: number; alpha: number }
   /** The world wind (m/s vector) when wind is on, else undefined: a small blue arrow left of the north arrow. */
@@ -171,6 +173,10 @@ export function drawWorldMap(a: MapArgs): void {
     const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > mw + 30 || sy > mh + 30) continue
     drawFindMark(sx, sy)
+  }
+  if (a.statue) { // Q715: Edith's place
+    const [sx, sy] = worldToMap(view, mw, mh, a.statue.x, a.statue.z)
+    if (sx >= -30 && sy >= -30 && sx <= mw + 30 && sy <= mh + 30) drawStatueMark(sx, sy)
   }
   // Lighthouses (explored): the Kenney tower icon (Q433), lamp yellow with a dark outline.
   for (const p of a.lighthouses ?? []) {

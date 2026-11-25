@@ -19,6 +19,7 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   outcrop: 'Rock village',
   lighthouse: 'Lighthouse',
   find: 'Find in the sand (once seen)',
+  statue: "Edith, Harold's statue (once he has told you of her)",
   forestPost: 'Forest post',
   herd: 'Herd: cows or deer',
   cat: 'Big cats',
