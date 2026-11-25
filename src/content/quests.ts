@@ -1,7 +1,7 @@
 // PLACEHOLDER TEXT (Q304): the words of the Quests menu (Q346). Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{village}`, `{n}`, `{home}`, `{lost}` and `{cap}` are filled by `questText`.
 export type QuestTextId =
-  | 'title' | 'close' | 'none' | 'noneNote'
+  | 'title' | 'none' | 'noneNote'
   | 'timberBring' | 'timberCut' | 'timberCutAt' | 'timberNoForest'
   | 'crewPick' | 'travellerPickNote'
   | 'rescueBring' | 'rescueNoDock' | 'rescueFind' | 'rescueCount' | 'rescueUnseen'
@@ -10,7 +10,6 @@ export type QuestTextId =
 
 export const QUEST_TEXT: Record<QuestTextId, string> = {
   title: 'Quests',
-  close: 'Close',
   none: 'No quests yet',
   noneNote: 'shout to a village with no dock',
   timberBring: 'Bring lumber to {village}',

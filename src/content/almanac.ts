@@ -20,7 +20,7 @@ export const ALMANAC_TEXT: Record<AlmanacId, { title: string; text: string }> = 
   finds: { title: 'Finds in the sand', text: 'Chests, crates and old wrecks lie half buried in the open sand. Sail close and they show on your map.\nSlow down beside one and hold the button to dig it out. Whatever is inside is yours, and coins go in your purse.' },
 }
 
-export type AlmanacPageTextId = 'title' | 'status' | 'statusEntry' | 'more' | 'back' | 'new' | 'notice' | 'noticeTouch'
+export type AlmanacPageTextId = 'title' | 'status' | 'statusEntry' | 'more' | 'back' | 'new' | 'empty' | 'notice' | 'noticeTouch'
 
 export const ALMANAC_PAGE_TEXT: Record<AlmanacPageTextId, string> = {
   title: 'Almanac',
@@ -29,6 +29,7 @@ export const ALMANAC_PAGE_TEXT: Record<AlmanacPageTextId, string> = {
   more: 'More ({n}/{of})',
   back: 'Back to the Almanac',
   new: 'new',
+  empty: 'Nothing found yet',
   notice: 'Almanac: new entry: {title}. Open with {button}',
   noticeTouch: 'New in the Almanac: {title}', // (touch: shorter, the Book button is on screen; Pavel 2026-11-21)
 }

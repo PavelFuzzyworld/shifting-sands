@@ -8,7 +8,7 @@ import { TUNING } from '../src/sim/tuning.ts'
 
 describe('the lumber row is HELD in the Logbook (Q591 slice 7, Pavel\'s answer 2)', () => {
   // The book's tab as main.ts bookSpecNow builds it: press rows, the lumber row `choose: 'hold'` (BOOK_HOLD_ROWS).
-  const spec: MenuSpec = { id: 'book:inventory', choose: 'press', circle: 'back', rows: [{ id: 'timber', label: 'Lumber x3', enabled: true, choose: BOOK_HOLD_ROWS.has('timber') ? 'hold' : undefined }, { id: 'close', label: 'Close', enabled: true }] }
+  const spec: MenuSpec = { id: 'book:inventory', choose: 'press', circle: 'back', rows: [{ id: 'timber', label: 'Lumber x3', enabled: true, choose: BOOK_HOLD_ROWS.has('timber') ? 'hold' : undefined }, { id: 'other', label: 'Other lot', enabled: true }] } // (Q696: no Close row; a second row keeps the fixture a list)
   const DT = 1 / 60
   it('a short press does nothing; holding Cross to the end tosses exactly one load (one long hold tosses once)', () => {
     const s = newMenu(spec), hold = { timber: 3 }, logs: Log[] = []
@@ -34,13 +34,13 @@ describe('the lumber row is HELD in the Logbook (Q591 slice 7, Pavel\'s answer 2
     for (let i = 0; i < 10; i++) stepMenu(s, spec, { move: 0, hold: true }, DT)
     expect(stepMenu(s, spec, { move: 0, hold: true, hover: 1 }, DT).kind).toBe('none') // (the mouse moves onto Close while Cross is held)
     stepMenu(s, spec, { move: 0, hold: false }, DT)
-    expect(stepMenu(s, spec, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'picked', row: { id: 'close' } })
+    expect(stepMenu(s, spec, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'picked', row: { id: 'other' } })
   })
   it('Close (a press row) is chosen the tick Cross goes down', () => {
     const s = newMenu(spec)
     stepMenu(s, spec, { move: 0, hold: false }, DT)
     stepMenu(s, spec, { move: 1, hold: false }, DT) // (the greyed Coins row is skipped)
-    expect(stepMenu(s, spec, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'picked', row: { id: 'close' } })
+    expect(stepMenu(s, spec, { move: 0, hold: true }, DT)).toMatchObject({ kind: 'picked', row: { id: 'other' } })
   })
 })
 

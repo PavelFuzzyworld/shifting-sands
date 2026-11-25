@@ -4,8 +4,8 @@ import { gearForSpeed, newShip, speedOf, stepShip } from '../src/sim/shipPhysics
 import { TUNING } from '../src/sim/tuning.ts'
 import { setTerrainOverride } from '../src/sim/terrain.ts'
 
-const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean; look?: boolean; glass?: boolean } = {}): Frame =>
-  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, look: o.look, glass: o.glass, mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
+const frame = (o: { held?: Ctl[]; pressed?: Ctl[]; map?: boolean; paused?: boolean; throttle?: number; brake?: number; dock?: 'cinematic' | 'menu'; battle?: 'aim' | 'scene' | 'show'; title?: boolean; quests?: boolean; look?: boolean; lookGlass?: boolean; glass?: boolean } = {}): Frame =>
+  ({ dock: o.dock, battle: o.battle, title: o.title, quests: o.quests, look: o.look, lookGlass: o.lookGlass, glass: o.glass, mapOpen: o.map ?? false, paused: o.paused ?? false, held: new Set(o.held ?? []), pressed: new Set(o.pressed ?? []), throttle: o.throttle ?? 0, brake: o.brake ?? 0 })
 
 describe('control modes', () => {
   it('pause screen: Circle and Options resume (there is no rumble switch any more: the strength row stops it)', () => {
@@ -418,6 +418,9 @@ describe('Q630: look around while riding a train', () => {
     expect(decide(frame({ look: true, pressed: ['lookPrev'] })).look.step).toBe(-1)
     expect(decide(frame({ look: true, pressed: ['lookPrev', 'lookNext'] })).look.step).toBe(0)
     expect(decide(frame({ look: true, held: ['lookHold'] })).look.hold).toBe(true)
+    // Q697: in the boat / tug view (lookGlass) R3 / Y open the spyglass and R3 no longer resets the view; trackside: R3 resets, Y does nothing
+    expect(decide(frame({ look: true, lookGlass: true, pressed: ['glass', 'lookReset'] }))).toMatchObject({ mode: 'look', openGlass: true, look: { reset: false } })
+    expect(decide(frame({ look: true, pressed: ['glass', 'lookReset'] }))).toMatchObject({ mode: 'look', openGlass: false, look: { reset: true } })
     expect(decide(frame({ look: true, pressed: ['resetCamera'] })).look.reset).toBe(true)
     expect(decide(frame({ look: true, pressed: ['lookToggle'] })).look.toggle).toBe(true)
     expect(decide(frame({ look: true, pressed: ['pause'] })).togglePause).toBe(true)

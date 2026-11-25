@@ -46,7 +46,7 @@ export interface QuestRow extends MenuRow {
   village?: string
   /** Q660: what a character's quest is about ('Chubs', a village's name): the toast names it. */
   what?: string
-  kind?: QuestKind | 'none' | 'close'
+  kind?: QuestKind | 'none'
 }
 
 /** Q660 S2: Harold's quest rows by his stage (src/sim/characters.ts HaroldStage): 1 = 'Photograph Chubs for Harold' (waypoint: the cats' home `cats`, else his village), 2 = 'Show Harold the photo' (waypoint: his village `village`), none before or after. `button` = what opens the spyglass on this device. */
@@ -56,7 +56,7 @@ export function haroldRows(stage: number, village: { name: string; x: number; z:
   return []
 }
 
-/** The most quest rows the menu lists (desktop: 7 rows of 48 px with Close fit a 720 px screen; touch makes two columns). */
+/** The most quest rows the menu lists (desktop: 7 rows of 48 px fit a 720 px screen; touch makes two columns). */
 export const QUEST_ROWS_MAX = 6
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
@@ -95,7 +95,7 @@ export function allQuests(q: QuestWorld): QuestRow[] {
   return out
 }
 
-/** The menu: the quests (timber first, then rescue nearest first; at most QUEST_ROWS_MAX), the waypoint note on the row it points at, then Close. `more` = quests left out. */
+/** The menu: the quests (timber first, then rescue nearest first; at most QUEST_ROWS_MAX), the waypoint note on the row it points at, (no Close row, Q696). `more` = quests left out. */
 export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow[]; more: number } {
   const all = allQuests(q)
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
@@ -105,11 +105,10 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const listed = [...timber, ...crew, ...harold, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
-  rows.push({ id: 'close', kind: 'close', label: questText('close'), enabled: true })
   return { rows, more: Math.max(0, timber.length + crew.length + harold.length + rescue.length - listed.length) }
 }
 
-/** How many quests the menu lists on this screen: QUEST_ROWS_MAX, fewer on a small touch screen where the rows (+ `extra` rows: Close, or Close + Older + Newer on the News tab) would not fit below the buttons (`safe` = touch.ts menuSafe). */
+/** How many quests the menu lists on this screen: QUEST_ROWS_MAX, fewer on a small touch screen where the rows (+ `extra` rows) would not fit below the buttons (`safe` = touch.ts menuSafe). */
 export function questCap(w: number, h: number, touch: boolean, scale = 1, safe?: Rect, extra = 1, tabs = true): number {
   const bottom = safe ? safe.y + safe.h : h
   for (let n = QUEST_ROWS_MAX; n > 1; n--) { const l = villageMenuLayout(w, h, n + extra, touch, scale, false, safe, tabs); if (l.y + l.h <= bottom + 0.5) return n }
@@ -142,5 +141,5 @@ export function questStatus(q: QuestWorld, more: number): string[] {
   return out
 }
 
-/** The row selected when the menu opens: the first enabled quest (Close when there is none). */
+/** The row selected when the menu opens: the first enabled quest (row 0 when there is none). */
 export const firstQuest = (rows: readonly QuestRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))

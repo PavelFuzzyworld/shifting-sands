@@ -63,6 +63,10 @@ describe('earn and loseCoins', () => {
 })
 
 describe('paying for a hull repair (Pavel 2026-11-20)', () => {
+  it('Q698: an income toast with a crew cut reads like the ledger: "+45 [coin] (-2 for crew)"', () => {
+    expect(moneyText('earnedShared', { kept: 43, gross: 45 })).toBe(`+45 ${COIN} (-2 for crew)`)
+    expect(moneyText('earned', { kept: 45 })).toBe(`+45 ${COIN}`)
+  })
   it('Q692 repairQuote: one PACK of 3 points for 15 (capped at the max, same price), all or nothing; a whole hull mends nothing', () => {
     expect(TUNING.money.repairPack).toBe(3)
     expect(repairQuote(9, 12, 100, 5)).toEqual({ points: 3, cost: 15, ok: true, full: true })
@@ -146,18 +150,18 @@ describe('the book: Inventory coins and the Purse tab', () => {
   it('Inventory has no Coins row (Q635: the count is on the Purse tab)', () => {
     expect(bookInfoRows('inventory', info()).find((r) => r.id === 'coins')).toBeUndefined()
   })
-  it('Purse (Q684: no Coins row): the ledger newest first (the earned amount and the crew cut when a hand took one), then Close', () => {
+  it('Purse (Q684: no Coins row): the ledger newest first (the earned amount and the crew cut when a hand took one)', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))
-    expect(rows.map((r) => r.label)).toEqual(['Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick', 'Close'])
-    expect(rows.map((r) => r.note ?? '')).toEqual([`-20 ${COIN}`, `30 ${COIN}`, `40 ${COIN} (-10 for crew)`, ''])
-    expect(rows.slice(0, -1).every((r) => !r.enabled)).toBe(true)
+    expect(rows.map((r) => r.label)).toEqual(['Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick'])
+    expect(rows.map((r) => r.note ?? '')).toEqual([`-20 ${COIN}`, `30 ${COIN}`, `40 ${COIN} (-10 for crew)`])
+    expect(rows.every((r) => !r.enabled)).toBe(true)
     expect(bookInfoStatus('purse', info())).toEqual([`Your purse: 70 ${COIN}`])
   })
   it('Purse: an empty ledger says so; too many lines end with "and n older"', () => {
-    expect(bookInfoRows('purse', info({ coins: 0 })).map((r) => r.label)).toEqual(['No coins earned yet', 'Close'])
+    expect(bookInfoRows('purse', info({ coins: 0 })).map((r) => r.label)).toEqual(['No coins earned yet'])
     const many = Array.from({ length: 12 }, () => ({ kind: 'loot' as const, gross: 30, kept: 30 }))
     const rows = bookInfoRows('purse', info({ ledger: many }), 5)
-    expect(rows).toHaveLength(6)
+    expect(rows).toHaveLength(5)
     expect(rows[4]!.label).toBe('and 8 older')
   })
 })

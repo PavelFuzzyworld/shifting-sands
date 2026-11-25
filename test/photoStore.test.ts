@@ -119,13 +119,13 @@ describe('the Photos tab (Logbook)', () => {
     const strip = { x: 0, y: 0, w: 640, h: 40 }, r = bookTabRects(strip)
     expect(r.length).toBe(9); expect(bookTabAt(strip, r[3]!.x + 2, 5)).toBe(3)
   })
-  it('rows: a row per photo newest first (id photo:<key>, the subject as its label), then Close; empty: a greyed line and Close; loading says so', () => {
+  it('rows: a row per photo newest first (id photo:<key>, the subject as its label), (no Close row, Q696); empty: a greyed line; loading says so', () => {
     const rows = shelfRows([{ key: 'lh:0', name: 'A lighthouse', order: 0 }, { key: 'v:1', name: "Gale's End", order: 1 }])
-    expect(rows.map((r) => r.id)).toEqual(['photo:v:1', 'photo:lh:0', 'close']); expect(rows.map((r) => r.label).slice(0, 2)).toEqual(["Gale's End", 'A lighthouse'])
+    expect(rows.map((r) => r.id)).toEqual(['photo:v:1', 'photo:lh:0']); expect(rows.map((r) => r.label).slice(0, 2)).toEqual(["Gale's End", 'A lighthouse'])
     expect(rows.every((r) => r.enabled)).toBe(true); expect(rows[0]).toMatchObject({ kind: 'photo', photo: 'v:1' })
     const withShort = [{ key: 'lh:0', name: 'A lighthouse near Saltwick', short: 'Lighthouse · Saltwick', order: 0 }, { key: 'v:1', name: "Gale's End", order: 1 }]
     expect(shelfRows(withShort, true, true).map((r) => r.label).slice(0, 2)).toEqual(["Gale's End", 'Lighthouse · Saltwick']); expect(shelfRows(withShort).map((r) => r.label).slice(0, 2)).toEqual(["Gale's End", 'A lighthouse near Saltwick'])
-    const none = shelfRows([]); expect(none.map((r) => r.id)).toEqual(['none', 'close']); expect(none[0]!.enabled).toBe(false); expect(none[0]!.label).toMatch(/no photos/i)
+    const none = shelfRows([]); expect(none.map((r) => r.id)).toEqual(['none']); expect(none[0]!.enabled).toBe(false); expect(none[0]!.label).toMatch(/no photos/i)
     expect(shelfRows([], false)[0]!.label).not.toBe(none[0]!.label)
   })
 })

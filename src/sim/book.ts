@@ -4,7 +4,6 @@
 // Only what exists is listed (Pavel: "go ahead with the tab framework with what exists, maybe disable/skip the missing parts for now"): the hull's health (Q376 slice 2) is a row of the Ship tab.
 import { BOOK_TAB_NAMES, CAPTAIN_ROLE, DINGHY_ROLE, MATE_ROLE, bookText, type BookTab } from '../content/book.ts'
 import { COLOUR_NAMES, ICON_NAMES } from '../content/logo.ts'
-import { questText } from '../content/quests.ts'
 import { moneyText } from '../content/money.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
@@ -115,9 +114,8 @@ export const BOOK_SKILL_ROW = /^skill:(pilot|fighter|trader|engineer)$/
 /** Q667 (Pavel 2026-11-24): 'Your skills' respec row: HELD, takes every point back to spend again. Labelled buggy (sparks fly off it, src/ui/villageMenu.ts `spark`): a joke for now, to be "fixed eventually". */
 export const BOOK_RESPEC_ROW = 'respec'
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
-const closeRow = (): MenuRow => ({ id: 'close', label: questText('close'), enabled: true })
 
-/** The rows of an information tab (display-only, greyed; then Close). `max` = the most rows the screen has room for besides Close (the Crew tab ignores it: it scrolls, Q636). */
+/** The rows of an information tab (display-only, greyed except the Inventory's lots and the Crew tab's spots; no Close row, Q696: the book closes by its own controls). `max` = the most rows the screen has room for (the Crew tab ignores it: it scrolls, Q636). */
 export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo, max = 6): MenuRow[] {
   if (tab === 'inventory') {
     return [
@@ -125,12 +123,11 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
       // Q635 (Pavel 2026-11-22: "remove 'coins' and 'travellers' entries, no reason to have these"): the status line counts the seats and the hold, the Crew tab names the travellers, the Purse the coins.
       info('timber', bookText('timber', { n: b.timber }), b.timber > 0 ? bookText('eachToss', { size: holdSize('timber') }) : bookText('each', { size: holdSize('timber') }), b.timber > 0),
       ...(b.goods ?? []).map((g, i) => ({ g, i })).filter(({ g }) => g.n > 0).map(({ g, i }) => info(`goods:${i}`, tradeText('inventory', { n: g.n }), tradeText('inventoryToss', { village: g.village }), true)), // (Q662: one row per lot, `i` = its place in the cargo: HELD, one hold tosses the whole lot, slice 3)
-      closeRow(),
     ]
   }
   if (tab === 'personnel') {
     // Q636 (Pavel 2026-11-22: "list the working spots and allow them to be filled with travelers"): the captain (you), one Mate row per working spot (filled: the traveller, chosen = freed; empty: chosen = pick a traveller aboard,
-    // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list with Close pinned (src/main.ts), so `max` does not cut it.
+    // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list (src/main.ts), so `max` does not cut it.
     if (b.skills && b.skillsOpen) { // Q657: 'Your skills': one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
       const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
       return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; const c = b.crew && b.crew[k] > b.skills![k] ? b.crew[k] : 0; const from = (b.crewFrom ?? []).filter((x) => x.skill === k && x.delta !== 0).map((x) => characterText(b.touch ? 'fromSourceTouch' : 'fromSource', { n: x.delta, name: x.source })).join(', '); /* (Q660: '+1 from Marcy'; main.ts keeps only the sources that raise the crew's level) */ return info(`skill:${k}`, SKILL_NAMES[k], skillsText(c ? (add ? 'levelAddCrew' : 'levelCrew') : (add ? 'levelAdd' : 'level'), { v: b.skills![k], max: TUNING.skills.max, c, from: from ? ` · ${from}` : '' }), add) }),
@@ -151,15 +148,15 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     const working = new Set(Array.from({ length: mateSpots(b.vessel) }, (_, k) => mateAt(b.mates, k)))
     const folk = b.travellers.flatMap((t, i) => (t.id !== undefined && working.has(t.id) ? [] : [info(`traveller:${i}`, t.name, bookText(i >= seats ? 'fromInHold' : 'from', { village: t.village }))]))
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
-    return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart, closeRow()]
+    return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart]
   }
   if (tab === 'purse') { // Q405: what came in lately (newest first; as many lines as fit, then 'and n more')
     const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' || e.kind === 'goods' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
     let rows = lines.length ? lines : [info('empty', moneyText('purseEmpty'))] // (Q684, Pavel 2026-11-24: no 'Coins' row: the status line above says 'Your purse: N')
     if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMoreLines', { n: rows.length - keep }))] }
-    return [...rows, closeRow()]
+    return rows
   }
-  // Q608: Seats and Hold share one Room row. Short of room (a phone holds 2 rows and Close), rows go in this order: the logo (the header's disc shows it), the vessel (the header's status line names it), the top speed, the working spots; Room and the Hull stay. Only if even they do not fit, the last give way to 'and n more', so Close is always on screen.
+  // Q608: Seats and Hold share one Room row. Short of room (a phone holds 2 rows), rows go in this order: the logo (the header's disc shows it), the vessel (the header's status line names it), the top speed, the working spots; Room and the Hull stay. Only if even they do not fit, the last give way to 'and n more', so the list always fits.
   let rows = [
     info('vessel', bookText('vessel'), bookText(b.vessel === 'ship' ? 'vesselShip' : b.vessel === 'shipSmall' ? 'vesselShipSmall' : b.vessel === 'shipLarge' ? 'vesselShipLarge' : b.vessel === 'sailboat' ? 'vesselSailboat' : 'vesselDinghy')),
     info('logo', bookText('logo'), bookText('logoNote', { emblem: ICON_NAMES[b.logo.icon] ?? b.logo.icon, colour: COLOUR_NAMES[b.logo.colour] ?? b.logo.colour })),
@@ -170,7 +167,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
   ]
   for (const id of ['logo', 'vessel', 'speed', 'work']) if (rows.length > max) rows = rows.filter((r) => r.id !== id)
   if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMoreRows', { n: rows.length - keep }))] }
-  return [...rows, closeRow()]
+  return rows
 }
 
 /** Q666: a skill's description lines (`short`: the one touch line) with the numbers from TUNING, all per level above 1. */
@@ -207,7 +204,7 @@ export function bookTabAt(strip: Rect | undefined, x: number, y: number, n = BOO
   return bookTabRects(strip, n).findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
 }
 
-/** The selection after a switch of tabs: Quests and News start on their first enabled row (Close when none), the information tabs on Close (their rows are display-only), except the Inventory's timber row (Q474: choosable while there is timber to toss; held, `BOOK_HOLD_ROWS`). */
+/** The selection after a switch of tabs: Quests and News start on their first enabled row (row 0 when none), the information tabs on their first choosable row (row 0 when none are), except the Inventory's timber row (Q474: choosable while there is timber to toss; held, `BOOK_HOLD_ROWS`). */
 export const firstRowOf = (rows: readonly MenuRow[]): number => Math.max(0, rows.findIndex((r) => r.enabled))
 /** Q591 slice 7 (Pavel's answer 2: tossing lumber is a costly in-world choice, so it is HELD): the book's rows chosen by holding Cross (the ring fills); every other row is chosen as Cross goes down. */
 export const BOOK_HOLD_ROWS: ReadonlySet<string> = new Set(['timber'])
@@ -216,9 +213,9 @@ export const BOOK_GOODS_ROW = /^goods:\d+$/
 /** An Inventory row chosen by holding Cross: the lumber row or a lot of Supplies. */
 export const isBookHoldRow = (id: string): boolean => BOOK_HOLD_ROWS.has(id) || BOOK_GOODS_ROW.test(id)
 
-/** The Villages tab's rows (Q655, Pavel 2026-11-23: fast travel "from the logbook"): every found village in the order found (`travelRows`, src/sim/fastTravel.ts), then Close. A village you can travel to is a HOLD row (BOOK_TRAVEL_ROW; the note says so); a greyed one says why (you are here, no dock yet, a fight, a scene). */
+/** The Villages tab's rows (Q655, Pavel 2026-11-23: fast travel "from the logbook"): every found village in the order found (`travelRows`, src/sim/fastTravel.ts), (Q696: no Close row). A village you can travel to is a HOLD row (BOOK_TRAVEL_ROW; the note says so); a greyed one says why (you are here, no dock yet, a fight, a scene). */
 export const BOOK_TRAVEL_ROW = /^village:\d+$/
 export function villagesRows(rows: readonly TravelRow[], name: (vi: number) => string): MenuRow[] {
   const list = rows.map((r) => info(`village:${r.vi}`, name(r.vi), r.why ? TRAVEL_TEXT[r.why] : TRAVEL_TEXT.hold, !r.why))
-  return [...(list.length ? list : [info('empty', TRAVEL_TEXT.empty)]), closeRow()]
+  return list.length ? list : [info('empty', TRAVEL_TEXT.empty)]
 }

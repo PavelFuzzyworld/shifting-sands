@@ -1985,3 +1985,22 @@ Pavel: the note "Repair the hull 9/12: 15 [coin]" was cryptic: "+3 Hull / 15 Coi
 - `repairQuote` (src/sim/purse.ts): points = min(pack, gap), cost = pack x the point price (the Engineer's discount still applies per point), `ok` only when the purse pays it all. `TUNING.money.repairPack` = 3.
 - Note `+{pts} {hull} / {cost} {coin}`; `{hull}` = U+E001, drawn by src/ui/kit.ts as the `shield` icon in the text's colour. The village and train Repair rows share it.
 
+
+### Q696: no Close row in the Logbook (Pavel, 2026-11-24)
+Pavel: "remove the 'close' button from all logbook sections". Every tab's list used to end in a Close row (and the scrolling Log / Almanac / Photos / Crew / Villages lists pinned it to the last slot, Q627). Now no tab has one.
+- The book closes by its own controls: Q / Esc / Backspace / Circle (`act.quests.back`; inside an Almanac entry, a photo, the Crew picker or 'Your skills' the same key goes back one step first), the QUEST / Logbook button on touch, Options (closes and pauses). R1 / L1 only switch tabs. The footers already said so.
+- `bookSpecNow` no longer sets `pin` (a pinned list would pin a content row); the menu core's `pin` stays for other menus. The in-view Back / More rows (Almanac entry, photo, Crew picker, skills, 'Let them go') are not Close and stay.
+- A tab with nothing to list keeps one greyed line (Quests 'none', Log 'empty', Photos 'none' / 'loading', Villages 'empty', Purse 'empty'); the Almanac got a new `almanacText('empty')` row ('Nothing found yet') so no tab has zero rows. Information tabs with no choosable row start on row 0. The `close` content keys (`questText`, `photoText`) are gone.
+
+### Q695: Sleep until morning is held (Pavel, 2026-11-24)
+Amends Q679's list: 'sleep' joins `VISIT_HOLD` (src/sim/visit.ts).
+
+### Q697: the spyglass while riding a train (Pavel, 2026-11-24)
+Pavel: "when attached to the train and viewing from the back of the boat, R3 should pause the world and behave as spyglass normally works. same for view from the front, but not trackview".
+- In look-around's BOAT and TUG views (`Frame.lookGlass`), R3 / Y open the spyglass (`rideGlassGate` in src/main.ts); R3 is no longer the view's reset there (it still is in trackside, and the key R resets everywhere).
+- The glass looks from that view's eye (the boat's deck, the tug) and starts at the view's yaw / pitch; the world stands still (freeze.battle) and the own boat is hidden as usual; closing returns to the same view. The look-around's turning and bars pause while it is open.
+- Touch: the Glass button is not offered in look mode yet (Pavel named R3).
+
+### Q698: income toasts show the crew's cut like the ledger (Pavel, 2026-11-24)
+"you dug out a chest, 45 coins (43 earned)" should read "45 coins (-2 for crew)": `earnedShared` = '+{gross} {coin} (-{cut} for crew)', the same shape as Q684's ledger note.
+

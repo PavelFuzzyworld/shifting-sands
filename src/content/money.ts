@@ -8,7 +8,7 @@ export type MoneyTextId =
 export const MONEY_TEXT: Record<MoneyTextId, string> = {
   coins: '+{kept} {coin}',
   earned: '+{kept} {coin}',
-  earnedShared: '+{kept} {coin} ({gross} earned)',
+  earnedShared: '+{gross} {coin} (-{cut} for crew)', // (Q698, Pavel 2026-11-24: like the Purse tab's ledger: the earned amount, then the crew's cut; was '+{kept} ({gross} earned)')
   purseStatus: 'Your purse: {n} {coin}',
   purseEmpty: 'No coins earned yet',
   coinsNote: '{n}\u00a0{coin}', // (a no-break space: the number and the coin icon never wrap apart, Q549)

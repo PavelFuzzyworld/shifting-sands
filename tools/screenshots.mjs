@@ -630,7 +630,7 @@ if (names.includes('book')) { // Q384 / Q405: the ship's book (the Quests menu's
   }
   console.log('book', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('book-crew')) { // Q636: the Crew tab's working spots on the large ship (3 Mates) with 4 travellers aboard, desktop 1280x720 and touch 667x375: the list (spots empty), the picker (Down onto the first spot, Enter), the list again (Enter on a traveller: the spot filled), then Down x3 (onto Close: a phone's list scrolls there): screenshots/book-crew-<size>-<list|pick|filled|end>.png only (not in the default list)
+if (names.includes('book-crew')) { // Q636: the Crew tab's working spots on the large ship (3 Mates) with 4 travellers aboard, desktop 1280x720 and touch 667x375: the list (spots empty), the picker (Down onto the first spot, Enter), the list again (Enter on a traveller: the spot filled), then Down x3 (to the end: a phone's list scrolls there; no Close row since Q696): screenshots/book-crew-<size>-<list|pick|filled|end>.png only (not in the default list)
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
@@ -1004,7 +1004,7 @@ if (names.includes('store')) { // Q662: the Store under the Inn, desktop 1280x72
   }
   console.log('store', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('book-scroll')) { // Q627 / Q633 / Q634: the Logbook's Log (40 events) and Almanac (all 13 entries) as ONE scrolled list with Close pinned and the up / down markers at the right, desktop 1280x720 and touch 800x330 / 667x375 / 844x390: the top of each list, then scrolled (desktop: ArrowDown x12; touch: a tap on the down marker): screenshots/book-scroll-<size>-<log|almanac>-<top|scrolled>.png only (not in the default list)
+if (names.includes('book-scroll')) { // Q627 / Q633 / Q634: the Logbook's Log (40 events) and Almanac (all 13 entries) as ONE scrolled list (no Close row since Q696) and the up / down markers at the right, desktop 1280x720 and touch 800x330 / 667x375 / 844x390: the top of each list, then scrolled (desktop: ArrowDown x12; touch: a tap on the down marker): screenshots/book-scroll-<size>-<log|almanac>-<top|scrolled>.png only (not in the default list)
   const errors = [], kinds = ['found', 'boarded', 'timberLoaded', 'home', 'dockBuilt', 'routeOpen', 'restored', 'pirateSighted']
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47'], ['touch-844x390', { width: 844, height: 390 }, '&touch&insets=0,47,21,47']]) {
     const touch = query.includes('touch'), ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 }), page = await ctx.newPage()

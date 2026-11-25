@@ -4,7 +4,6 @@
 // NO timestamps (Pavel: no quest is time-limited, so time is irrelevant and is not stored): the entries are just in order, the newest last.
 // An entry stores village INDICES, never names: the text is made when the log is shown (src/content/events.ts), so a renamed village (Q304) reads right in old saves.
 import { eventPageText, eventText } from '../content/events.ts'
-import { questText } from '../content/quests.ts'
 import { shotWords, type BattleTextId } from '../content/battle.ts'
 import { OUTCOME_ONGOING, groupItemLine, groupSummaryLines, unpackGroup } from './shotReport.ts'
 
@@ -101,10 +100,10 @@ export function groupLines(e: LogEvent): string[] {
   return g ? [...groupSummaryLines(g), ...g.items.map(groupItemLine)] : []
 }
 
-/** A row of the log in the ship's book: an entry (choosing it does nothing), a battle group and its lines, Close. */
-export interface EventRow { id: string; label: string; enabled: boolean; note?: string; kind: 'entry' | 'group' | 'child' | 'close' | 'empty'; /** group: the entry's index in the log (the id to open it by). */ index?: number }
+/** A row of the log in the ship's book: an entry (choosing it does nothing), a battle group and its lines. */
+export interface EventRow { id: string; label: string; enabled: boolean; note?: string; kind: 'entry' | 'group' | 'child' | 'empty'; /** group: the entry's index in the log (the id to open it by). */ index?: number }
 
-/** The log as ONE scrolled list (Q633, Pavel 2026-11-22: "can the events be listed on one scrolled page?"; was pages with Older / Newer rows): every entry newest first (a battle group is one row, '+' collapsed; the open one, `open` = its index in the log, is followed by its lines), or the single `empty` row, then Close (pinned to the last slot by the menu, Q627). */
+/** The log as ONE scrolled list (Q633, Pavel 2026-11-22: "can the events be listed on one scrolled page?"; was pages with Older / Newer rows): every entry newest first (a battle group is one row, '+' collapsed; the open one, `open` = its index in the log, is followed by its lines), or the single `empty` row. No Close row (Q696). */
 export function eventRows(log: readonly LogEvent[], names: readonly string[], open?: number): { rows: EventRow[] } {
   const rows: EventRow[] = []
   for (let i = log.length - 1; i >= 0; i--) {
@@ -115,7 +114,6 @@ export function eventRows(log: readonly LogEvent[], names: readonly string[], op
     if (isOpen) groupLines(e).forEach((l, j) => rows.push({ id: `child:${i}:${j}`, label: `    ${l}`, enabled: true, kind: 'child', index: i }))
   }
   if (!rows.length) rows.push({ id: 'empty', label: eventPageText('empty'), enabled: false, kind: 'empty' })
-  rows.push({ id: 'close', label: questText('close'), enabled: true, kind: 'close' })
   return { rows }
 }
 

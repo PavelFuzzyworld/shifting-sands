@@ -48,8 +48,8 @@ export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (sc
  *  Q679 (Pavel 2026-11-24: in a conversation "hold-to-choose doesn't make a lot of sense"; only commitments stay held): a PRESS list; the rows in `VISIT_HOLD` stay HELD. */
 export const VISIT_CHOOSE = { choose: 'press', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
 /** Q679: the village rows that COMMIT to something (accept a quest, give something away, take people on, spend or earn coins, change the ship or the crew): chosen by HOLDING Cross. Everything else
- *  (going to a screen, Back, Set sail, the news, sleep, showing Harold the photo) is a single press; the sail logo's value rows were always instant. */
-export const VISIT_HOLD: ReadonlySet<string> = new Set(['task', 'handOver', 'haroldAsk', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack'])
+ *  (going to a screen, Back, Set sail, the news, showing Harold the photo) is a single press; the sail logo's value rows were always instant. */
+export const VISIT_HOLD: ReadonlySet<string> = new Set(['task', 'handOver', 'haroldAsk', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack', 'sleep']) // (Q695, Pavel 2026-11-24: Sleep until morning is held too)
 /** Q679: whether a village row is held (VISIT_HOLD, a ship tier, a person to hire). */
 export const visitHeld = (id: string): boolean => VISIT_HOLD.has(id) || /^shipT\d$/.test(id) || /^hire:\d+$/.test(id)
 /** Q591: one screen of the village list as a menu (src/sim/menuList.ts): its rows, the Back row marked. `limit` = the rows on screen at once (default MENU_ROWS_MAX = 6, Pavel's answer 1; more scroll; no screen has more yet). */

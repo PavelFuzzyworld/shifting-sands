@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The docking scene's caption no longer names the dock (Q699; Pavel, 2026-11-24): "Docking at Saltwick" (Q683 had missed it).
+- Income messages say the crew's cut the way the Purse tab does (Q698; Pavel, 2026-11-24): "+45 [coin] (-2 for crew)" instead of "+43 [coin] (45 earned)".
+- Riding a train, the spyglass works from the boat and the tug views (Q697; Pavel, 2026-11-24): R3 (Y) opens it there and the world stands still, as when sailing; not in the trackside view, where R3 still turns the view back.
+- Sleep until morning is a hold of Cross again (Q695; Pavel, 2026-11-24).
+- The Logbook has no Close row any more (Q696; Pavel, 2026-11-24): every tab's list is just its content, and an empty tab shows its one greyed line (the Almanac says "Nothing found yet"). Close it with Q, Esc or Circle (an open Almanac entry, photo or Crew screen goes back first), or the Book button on a touch screen; R1 opens it and switches tabs.
 - Clearer repairs (Q692; Pavel, 2026-11-24): a repair mends 3 hull points for 15 coins, shown as "+3 [hull] / 15 [coin]" with the same shield as the hull bar; there are no part repairs.
 - Village menus are quicker (Q679; Pavel, 2026-11-24): talking to the Mayor, the Harbour master and the Inn takes a single press of Cross; only choices that commit you (accepting a quest, handing over lumber, taking travellers, repairs, buying and selling, ships, hiring) still need a hold. The train menu works the same way (Repair is held).
 - Default sound settings (Q689; Pavel, 2026-11-24): sound and music on, sound at 30 %, music at 70 %.

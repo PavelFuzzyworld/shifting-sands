@@ -73,11 +73,11 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   it('every screen is a valid list (unique ids, named) and the player sees <= 4 rows (3 choices and Back) in every situation', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) { expect(rowsProblems(screenChoices(s, info), Infinity), `${s}`).toEqual([]); expect(shownRows(visitSpec(s, info)).length, `${s}`).toBeLessThanOrEqual(VISIT_ROWS_BASE) }
   })
-  it('Q679: rows that commit are HELD, the rest a single press (going to a screen, Back, Set sail, news, sleep, showing Harold); the logo value rows stay instant', () => {
+  it('Q679: rows that commit are HELD, the rest a single press (going to a screen, Back, Set sail, news, showing Harold); Q695: Sleep held; the logo value rows stay instant', () => {
     const fullH = { ...full, ships: { ...ships, offers: [{ id: 'ship' as const }] }, hire: { offers: [{ name: 'Ann', traits: ['Steady'], skills: { pilot: 1, fighter: 1, trader: 1, engineer: 1 }, cut: 10 }], free: 1, editing: false } }
     const way: Record<string, string> = {}
     for (const info of [fullH, { ...fullH, timber: { aboard: 2, asked: true } }, { ...fullH, slot: -1, shout: true }]) for (const s of [...SCREENS, 'hire' as const]) for (const r of visitSpec(s, info).rows) way[r.id] = r.value ? `value:${r.choose ?? 'press'}` : r.choose!
-    expect(way).toMatchObject({ mayor: 'press', harbour: 'press', inn: 'press', back: 'press', undock: 'press', news: 'press', logo: 'press', ships: 'press', hireCrew: 'press', sleep: 'press',
+    expect(way).toMatchObject({ mayor: 'press', harbour: 'press', inn: 'press', back: 'press', undock: 'press', news: 'press', logo: 'press', ships: 'press', hireCrew: 'press', sleep: 'hold',
       task: 'hold', handOver: 'hold', pickUp: 'hold', repair: 'hold', shipT3: 'hold', 'hire:0': 'hold', logoIcon: 'value:press', logoColour: 'value:press' })
     expect(visitHeld('haroldAsk')).toBe(true); expect(visitHeld('haroldShow')).toBe(false); expect(['buyGoods', 'sellGoods', 'sellBack'].every(visitHeld)).toBe(true); expect(visitHeld('store')).toBe(false)
   })

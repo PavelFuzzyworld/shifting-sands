@@ -31,17 +31,17 @@ describe('the event log (Q354)', () => {
     expect(eventLine({ kind: 'home', v: 1, n: 2, of: 3 }, names)).toMatch(/Sandhaven.*2\/3/)
     expect(eventLine({ kind: 'routeOpen', v: 1, to: 2 }, names)).toMatch(/Sandhaven.*Dry Wells/)
   })
-  it('Q633: one list, newest first: every entry, then Close (nothing to turn); an empty log says so', () => {
+  it('Q633: one list, newest first: every entry (no Close row, Q696); an empty log says so', () => {
     const log = Array.from({ length: 7 }, (_, i): LogEvent => ({ kind: 'timberLoaded', v: 0, n: i }))
     const all = eventRows(log, names)
-    expect(all.rows.map((r) => r.kind)).toEqual([...Array<string>(7).fill('entry'), 'close'])
+    expect(all.rows.map((r) => r.kind)).toEqual([...Array<string>(7).fill('entry')])
     expect(all.rows.slice(0, 7).map((r) => r.id)).toEqual(['entry:6', 'entry:5', 'entry:4', 'entry:3', 'entry:2', 'entry:1', 'entry:0'])
     expect(all.rows.some((r) => ['older', 'newer'].includes(r.kind))).toBe(false)
     const empty = eventRows([], names)
-    expect(empty.rows.map((r) => r.kind)).toEqual(['empty', 'close'])
+    expect(empty.rows.map((r) => r.kind)).toEqual(['empty'])
     expect(empty.rows[0]!.enabled).toBe(false)
     expect(eventStatus(log)).toEqual(['Newest first']); expect(eventStatus([])[0]).toMatch(/listed here/)
-    expect(eventRows(Array.from({ length: 300 }, (): LogEvent => ({ kind: 'found', v: 0 })), names).rows).toHaveLength(301)
+    expect(eventRows(Array.from({ length: 300 }, (): LogEvent => ({ kind: 'found', v: 0 })), names).rows).toHaveLength(300)
   })
 })
 

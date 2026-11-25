@@ -94,27 +94,26 @@ describe('the pause menu\'s Travel row', () => {
 describe('the Logbook\'s Villages tab', () => {
   const name = (vi: number): string => `V${vi}`
   it('is the last tab', () => { expect(BOOK_TABS.at(-1)).toBe('villages') })
-  it('a row per found village (found order) and Close; the ones you can travel to are enabled and say hold, the others are greyed with a reason', () => {
+  it('a row per found village (found order), no Close row (Q696); the ones you can travel to are enabled and say hold, the others are greyed with a reason', () => {
     const rows = villagesRows(travelRows(world({ here: 3 })), name)
-    expect(rows.map((r) => r.id)).toEqual(['village:2', 'village:0', 'village:3', 'village:1', 'close'])
-    expect(rows.map((r) => r.enabled)).toEqual([true, true, false, false, true])
-    expect(rows.map((r) => r.note)).toEqual([TRAVEL_TEXT.hold, TRAVEL_TEXT.hold, TRAVEL_TEXT.here, TRAVEL_TEXT.noDock, undefined])
+    expect(rows.map((r) => r.id)).toEqual(['village:2', 'village:0', 'village:3', 'village:1'])
+    expect(rows.map((r) => r.enabled)).toEqual([true, true, false, false])
+    expect(rows.map((r) => r.note)).toEqual([TRAVEL_TEXT.hold, TRAVEL_TEXT.hold, TRAVEL_TEXT.here, TRAVEL_TEXT.noDock])
     expect(rows[0]!.label).toBe('V2')
   })
-  it('while blocked every village is greyed with the reason; Close stays', () => {
+  it('while blocked every village is greyed with the reason', () => {
     const rows = villagesRows(travelRows(world({ blocked: 'fight' })), name)
-    expect(rows.slice(0, -1).every((r) => !r.enabled && r.note === TRAVEL_TEXT.fight)).toBe(true)
-    expect(rows.at(-1)!.enabled).toBe(true)
-    expect(firstRowOf(rows)).toBe(rows.length - 1) // (the selection starts on Close)
+    expect(rows.every((r) => !r.enabled && r.note === TRAVEL_TEXT.fight)).toBe(true)
+    expect(firstRowOf(rows)).toBe(0) // (nothing to choose: the selection stays on row 0)
   })
-  it('nothing found yet: one line and Close', () => {
-    expect(villagesRows([], name).map((r) => r.id)).toEqual(['empty', 'close'])
+  it('nothing found yet: one line', () => {
+    expect(villagesRows([], name).map((r) => r.id)).toEqual(['empty'])
   })
   it('the village rows are matched by BOOK_TRAVEL_ROW and are not the lumber hold row', () => {
-    expect(BOOK_TRAVEL_ROW.test('village:12')).toBe(true); expect(BOOK_TRAVEL_ROW.test('close')).toBe(false); expect(BOOK_TRAVEL_ROW.test('village:x')).toBe(false)
+    expect(BOOK_TRAVEL_ROW.test('village:12')).toBe(true); expect(BOOK_TRAVEL_ROW.test('village:x')).toBe(false)
     expect(BOOK_HOLD_ROWS.has('village:1')).toBe(false)
   })
-  it('as a menu on the shared core: held rows pick only after the hold time; Close is a press row', () => {
+  it('as a menu on the shared core: held rows pick only after the hold time', () => {
     const rows = villagesRows(travelRows(world()), name).map((r) => (BOOK_TRAVEL_ROW.test(r.id) ? { ...r, choose: 'hold' as const } : r))
     const spec = { id: 'book:villages', rows, choose: 'press' as const, circle: 'back' as const, limit: rows.length }
     expect(menuProblems(spec)).toEqual([])

@@ -20,12 +20,12 @@ const base = (o: Partial<QuestWorld> = {}): QuestWorld => ({
 })
 
 describe('quest rows (Q346)', () => {
-  it('nothing to do: one disabled row that says how to get a quest, then Close (selected)', () => {
+  it('nothing to do: one disabled row that says how to get a quest (no Close row, Q696)', () => {
     const { rows, more } = questRows(base())
-    expect(rows.map((r) => r.kind)).toEqual(['none', 'close'])
+    expect(rows.map((r) => r.kind)).toEqual(['none'])
     expect(rows[0]!.enabled).toBe(false)
     expect(more).toBe(0)
-    expect(firstQuest(rows)).toBe(1)
+    expect(firstQuest(rows)).toBe(0) // (nothing to choose: row 0)
   })
   it('Q473 timber without timber aboard: cut it, the waypoint at the NEAREST forest edge or dropped log; with timber aboard: bring it to the village', () => {
     const spots = [{ x: 5000, z: 0 }, { x: 700, z: 40 }, { x: -2000, z: 0 }]
@@ -53,9 +53,9 @@ describe('quest rows (Q346)', () => {
     const rescue = villages.map((_, i) => (i > 0 ? { lost: 1, home: 0, aboard: i === 11 ? 1 : 0 } : undefined))
     const camps = villages.map((v, i) => ({ x: v.x, z: 50, home: i }))
     const { rows, more } = questRows(base({ villages, rescue, camps, tasks: [5], ship: { x: 1000, z: 0 } }))
-    expect(rows.length).toBe(QUEST_ROWS_MAX + 1)
+    expect(rows.length).toBe(QUEST_ROWS_MAX)
     expect(rows.map((r) => r.id).slice(0, 4)).toEqual(['timber:5', 'rescue:11', 'rescue:10', 'rescue:9'])
-    expect(rows.at(-1)!.kind).toBe('close')
+    expect(rows.some((r) => (r.kind as string) === 'close')).toBe(false)
     expect(more).toBe(1 + 11 - QUEST_ROWS_MAX)
     expect(questStatus(base({ villages, rescue, camps, tasks: [5] }), more).join(' ')).toMatch(new RegExp(`${more} more`))
   })
@@ -73,7 +73,7 @@ describe('quest rows (Q346)', () => {
   })
   it('a tap on a row of the menu picks it (the same layout the drawing uses)', () => {
     const rows = questRows(base({ tasks: [1] })).rows, lay = villageMenuLayout(1280, 720, rows.length, false)
-    expect(villageMenuPick(lay, lay.x + lay.w / 2, lay.top + lay.rowH * 1.5, rows.length)).toBe(1)
+    expect(villageMenuPick(lay, lay.x + lay.w / 2, lay.top + lay.rowH * 0.5, rows.length)).toBe(0)
   })
 })
 
@@ -137,10 +137,10 @@ describe('Quests menu fits (Q346)', () => {
       for (const b of menuButtons(t)) if (b.y < TOUCH_TOP_BAND * t.scale) expect(b.x + b.w <= g.x0 || b.x >= g.x1, `${w}x${h}`).toBe(true)
     }
   })
-  it('Q384: the Event log row is gone (the News tab replaced it): the last row is Close', () => {
+  it('Q384: the Event log row is gone (the News tab replaced it): there is no Close row (Q696)', () => {
     const rows = questRows(base()).rows
     expect(rows.some((r) => (r.kind as string) === 'log')).toBe(false)
-    expect(rows[rows.length - 1]!.kind).toBe('close')
+    expect(rows.some((r) => (r.kind as string) === 'close')).toBe(false)
   })
   it('the controls panel rows while it is open: the face buttons and R1 say what they do, nothing else claims to work', () => {
     const row = (slot: string) => PAD_QUESTS_CONTROLS.find((c) => c.slot === slot)!
@@ -205,7 +205,7 @@ describe('the scattered travellers (Q395; Q608: no fixed crew to find any more)'
   })
   it('they are listed after the timber jobs and before the rescues', () => {
     const q = base({ tasks: [1], scattered: sc({ waiting: [{ key: 't3', name: 'Ada Moss', vi: 1 }] }), rescue: [undefined, { lost: 2, home: 0, aboard: 1 }], timber: 1 })
-    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'rescueBring', 'close'])
+    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'rescueBring'])
   })
 })
 
@@ -213,7 +213,7 @@ describe('a character\'s quest rows (Q660 S2: Harold)', () => {
   const photoRow = (key: string) => ({ id: `harold:${key}`, kind: 'harold' as const, label: 'Photograph Chubs for Harold', enabled: true, target: { x: 50, z: 60 } })
   it('Harold\'s quest is listed after the pick-ups and before the rescues, with its own key and the waypoint at the subject', () => {
     const q = base({ extra: [photoRow('chubs')], tasks: [1], timber: 1, rescue: [undefined, { lost: 2, home: 0, aboard: 1 }], scattered: { waiting: [{ key: 't1', name: 'Ada', vi: 0 }] } })
-    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'harold', 'rescueBring', 'close'])
+    expect(questRows(q).rows.map((r) => r.kind)).toEqual(['timberBring', 'crewPick', 'harold', 'rescueBring'])
     const row = allQuests(q).find((r) => r.kind === 'harold')!
     expect(questKey(row)).toBe('harold:chubs|harold'); expect(row.target).toEqual({ x: 50, z: 60 })
   })
@@ -225,7 +225,7 @@ describe('a character\'s quest rows (Q660 S2: Harold)', () => {
   })
   it('the cap counts it among the quests left out', () => {
     const q = base({ extra: [photoRow('chubs')], tasks: [1, 2], timber: 1 })
-    const r = questRows(q, 2); expect(r.rows.map((x) => x.kind)).toEqual(['timberBring', 'timberBring', 'close']); expect(r.more).toBe(1)
+    const r = questRows(q, 2); expect(r.rows.map((x) => x.kind)).toEqual(['timberBring', 'timberBring']); expect(r.more).toBe(1)
   })
 })
 

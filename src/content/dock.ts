@@ -1,6 +1,6 @@
 // PLACEHOLDER TEXT (Q304): every player-facing dock hint, in one id -> text map. Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{village}` and `{count}` are filled by `dockText` (src/content/dock.ts); the ids are chosen by the pure `dockHint` (src/sim/dockHint.ts).
-export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'hail' | 'lineGiveUp'
+export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'hail' | 'lineGiveUp' | 'docking' | 'leaving'
 
 export const DOCK_TEXT: Record<DockTextId, string> = {
   hold: 'Hold to dock at {village}', // (Q683, Pavel 2026-11-24: no dock number: which dock does not matter, only the village)
@@ -18,6 +18,9 @@ export const DOCK_TEXT: Record<DockTextId, string> = {
   lineMakeWay: 'Making way for the ship leaving {village}', // (Q443: the boat moves aside for a ship that cannot leave past it)
   hail: 'The ship leaving {village} asks you to make way', // (Q455: a parked boat holds a leaving ship in its lane: the ship hails once; nothing moves the boat)
   lineGiveUp: 'The dock is still in use: try again later',
+  // the docking scene's caption (Q347; Q699, Pavel 2026-11-24: no dock number, as Q683 asked: it said 'Docking at Saltwick, dock 2')
+  docking: 'Docking at {village}',
+  leaving: 'Leaving {village}',
 }
 
 /** The text of `id` with `{village}` / `{count}` filled (a missing village drops " at {village}"). */
@@ -31,4 +34,5 @@ export function dockText(id: DockTextId, v: { village?: string; count?: number }
   return DOCK_TEXT[id]
     .replace(' at {village}', v.village ? ` at ${v.village}` : '')
     .replace('{count}', String(v.count ?? 0))
+    .replace('{village}', v.village ?? '')
 }

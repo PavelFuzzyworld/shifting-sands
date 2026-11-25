@@ -201,7 +201,7 @@ describe('review fixes (Q497 1T)', () => {
   })
   it('Q608 / Q636: the Crew tab lists the captain (you) and one Mate row per working spot (1 on the small ship, 3 on the large); the sailboat has 1, the dinghy none', () => {
     const b = (vessel: BookInfo['vessel']): BookInfo => ({ vessel, timber: 0, holdCap: 10, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 17 })
-    const rows = (v: BookInfo['vessel']) => bookInfoRows('personnel', b(v)).filter((r) => r.id !== 'close')
+    const rows = (v: BookInfo['vessel']) => bookInfoRows('personnel', b(v))
     expect(rows('shipSmall').map((r) => [r.id, r.label, r.note])).toEqual([['crew:0', 'Captain', 'you'], ['spot:0', 'Mate', 'empty']])
     expect(rows('shipLarge').map((r) => r.note)).toEqual(['you', 'empty', 'empty', 'empty'])
     expect(rows('sailboat').map((r) => r.note)).toEqual(['you', 'empty'])

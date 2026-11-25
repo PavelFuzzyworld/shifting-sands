@@ -1,11 +1,10 @@
 // PLACEHOLDER TEXT (Q304, Q660 S1c): the Logbook's Photos tab (the pictures Harold's camera took). Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{n}` = how many photos. Keep the lines short: a 667 px wide phone shows two columns of rows.
-export type PhotoTextId = 'title' | 'none' | 'loading' | 'close' | 'back' | 'statusNone' | 'statusCount' | 'statusOne' | 'statusNoStore' | 'noPicture' | 'near' | 'shortNear' | 'view' | 'viewNone' | 'shortView' | 'notKept'
+export type PhotoTextId = 'title' | 'none' | 'loading' | 'back' | 'statusNone' | 'statusCount' | 'statusOne' | 'statusNoStore' | 'noPicture' | 'near' | 'shortNear' | 'view' | 'viewNone' | 'shortView' | 'notKept'
 export const PHOTO_TEXT: Record<PhotoTextId, string> = {
   title: 'Photos',
   none: 'No photos yet',
   loading: 'Looking through the photos...',
-  close: 'Close',
   back: 'Back to the photos',
   statusNone: 'Photos you take through the spyglass appear here.',
   statusCount: '{n} photos, the newest first',

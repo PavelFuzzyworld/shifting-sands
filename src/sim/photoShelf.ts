@@ -26,12 +26,11 @@ export function nextRollKey(have: readonly ShelfPhoto[]): string {
 }
 
 /** A row of the Photos tab. */
-export type ShelfRow = MenuRow & { kind: 'photo' | 'close' | 'none'; /** A photo row's subject key. */ photo?: string }
+export type ShelfRow = MenuRow & { kind: 'photo' | 'none'; /** A photo row's subject key. */ photo?: string }
 export const shelfRowId = (key: string): string => `photo:${key}`
-/** The Photos tab's rows: a row per photo, newest first, then Close; `touch`: the short labels (a half-width row); with none a greyed row that says so (`loaded` false: while the shelf is being read nothing is said yet). */
+/** The Photos tab's rows: a row per photo, newest first (no Close row, Q696); `touch`: the short labels (a half-width row); with none a greyed row that says so (`loaded` false: while the shelf is being read nothing is said yet). */
 export function shelfRows(photos: readonly ShelfPhoto[], loaded = true, touch = false): ShelfRow[] {
   const rows: ShelfRow[] = newestFirst(photos).map((p) => ({ id: shelfRowId(p.key), kind: 'photo', label: touch && p.short ? p.short : p.name, enabled: true, photo: p.key }))
   if (!rows.length) rows.push({ id: 'none', kind: 'none', label: photoText(loaded ? 'none' : 'loading'), enabled: false })
-  rows.push({ id: 'close', kind: 'close', label: photoText('close'), enabled: true })
   return rows
 }

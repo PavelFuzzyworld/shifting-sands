@@ -99,6 +99,8 @@ export interface Frame {
   look?: boolean
   /** Q677: the spyglass is up (the world stands still): it owns the controls (mode 'glass') after the fight panel, before the scenes. Optional, default false. */
   glass?: boolean
+  /** Q697 (Pavel 2026-11-24): look-around while riding a train, in the BOAT or the TUG view (not trackside): R3 / Y open the spyglass there (and R3 is no longer the view's reset). */
+  lookGlass?: boolean
   held: ReadonlySet<Ctl>
   pressed: ReadonlySet<Ctl>
   /** Analog 0..1: R2 / Up arrow / W, and L2 / Down arrow / S / Space. */
@@ -303,7 +305,7 @@ export function decide(f: Frame): Actions {
   if (f.dock === 'cinematic') return { ...off, mode: 'cinematic', skipCinematic: p('skip'), togglePause: p('pause') || p('escape') } // the docking / leaving scene: Pause and Skip only (togglePause is already in `off`)
   if (f.dock === 'menu' && f.talk) return { ...off, mode: 'talk', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), togglePause: p('pause') || p('escape'), toggleControls: p('controls'), talk: { confirm: p('menuSelect') || p('interact'), skip: p('circle') || p('mapClose') || p('skip'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, hold: h('doHold') } } // a conversation (Q469; Q591 slice 8: move / hold run its 2..4-reply hold list)
   if (f.dock === 'menu') return { ...off, mode: 'dock', openMap: p('map') || (!debug && p('mapAlt')), openQuests: !debug && p('quests'), dockMenu: { hold: h('doHold'), move: ((p('menuDown') ? 1 : 0) - (p('menuUp') ? 1 : 0)) as -1 | 0 | 1, adjust: ((p('menuRight') ? 1 : 0) - (p('menuLeft') ? 1 : 0)) as -1 | 0 | 1 } }
-  if (f.look) return { ...off, mode: 'look', cycleLanterns: p('lanterns'), nextMusic: p('music'), musicHeld: h('musicHold'), togglePause: p('pause') || p('escape'), openMap: p('map') || p('mapAlt'), openQuests: p('quests'), toggleControls: p('controls'), look: { hold: h('lookHold'), step: ((p('lookNext') ? 1 : 0) - (p('lookPrev') ? 1 : 0)) as -1 | 0 | 1, reset: p('resetCamera') || p('lookReset'), toggle: p('lookToggle') } } // Q630: look around while riding a train: the views, the turn, the way back; the menus still open; nothing else (no Cross, steering, zoom, L1; the lanterns and music work as in play)
+  if (f.look) return { ...off, mode: 'look', cycleLanterns: p('lanterns'), nextMusic: p('music'), musicHeld: h('musicHold'), togglePause: p('pause') || p('escape'), openMap: p('map') || p('mapAlt'), openQuests: p('quests'), toggleControls: p('controls'), look: { hold: h('lookHold'), step: ((p('lookNext') ? 1 : 0) - (p('lookPrev') ? 1 : 0)) as -1 | 0 | 1, reset: p('resetCamera') || (!f.lookGlass && p('lookReset')), toggle: p('lookToggle') }, openGlass: !!f.lookGlass && p('glass') } // Q630: look around while riding a train: the views, the turn, the way back; the menus still open; nothing else (no Cross, steering, zoom, L1; the lanterns and music work as in play)
   return {
     mode: debug ? 'debug' : 'play',
     openQuests: !debug && p('quests'),

@@ -527,7 +527,7 @@ const lookEnv: ShotEnv = {
   prepare: (x, z) => { if (trainCtx) solidsNear(trainCtx, x, z, 60) }, // (builds the prop tiles round the foot: a rock spire the renderer draws must be a solid the line of sight sees)
   los: (a, b) => groundLos(lookEnv.ground, a, b) && (!trainCtx || (freeFraction(trainCtx.world.hash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999 && freeFraction(trainCtx.tileHash, a.x, a.y, a.z, b.x, b.y, b.z, 2, 0.5) >= 0.999)),
 }
-const lookShown = (): boolean => lookS.on && !pause.paused && !pause.map && !questsOpen
+const lookShown = (): boolean => lookS.on && !glass.on && !pause.paused && !pause.map && !questsOpen // (Q697: the spyglass opened while riding hides the view's bars and hint)
 function startLook(): void {
   if (lookS.on) return
   lookRel = cam.yaw - sim.heading // (the orbit camera's angle to the boat, kept while looking around: the boat turns with the train, the orbit comes back at the same angle TO THE BOAT)
@@ -1966,8 +1966,8 @@ const dormantRoutesNow = (): boolean[] => { const routes = world?.routes ?? [], 
 /** Q347: the docking scene's caption: the place first, then the mayor's welcome (second half); leaving: the place, then the farewell. */
 function dockCaption(name: string): string {
   if (dock.phase === 'waiting') return dockText(dock.makingWay ? 'lineMakeWay' : 'lineCaption', { village: name }) // Q365
-  if (dock.phase === 'undocking') return `Leaving ${name}` // (Q542: no mayor's farewell line)
-  return `Docking at ${name}, dock ${dock.slot + 1}` // (Q470: the mayor's welcome is a conversation after the scene, no longer a caption)
+  if (dock.phase === 'undocking') return dockText('leaving', { village: name }) // (Q542: no mayor's farewell line)
+  return dockText('docking', { village: name }) // (Q470: the mayor's welcome is a conversation after the scene; Q699: no dock number)
 }
 /** A placement's identity across a world rebuild (Q347: the pieces a new dock added). */
 const pieceKey = (p: Placed): string => `${p.model}|${p.x.toFixed(2)}|${p.z.toFixed(2)}`
@@ -2277,8 +2277,10 @@ const glassSight = new Map<string, boolean>(), glassTitles = new Map<string, str
 /** What is in the middle now and the lines that name it (empty: nothing named). */
 let glassPick: { cand: GlassCand; dist: number } | undefined
 let glassLines: string[] = []
-/** Where the spyglass may open: free sailing as `photoGate` has it, not while look-around is up, not in Utopia. */
-const glassGate = (): boolean => photoGate() && !UTOPIA && !lookS.on
+/** Where the spyglass may open: free sailing as `photoGate` has it, not while look-around is up, not in Utopia; Q697: or riding a train, looking around from the boat or the tug (not trackside). */
+const glassGate = (): boolean => !UTOPIA && ((photoGate() && !lookS.on) || rideGlassGate())
+/** Q697 (Pavel 2026-11-24: "when attached to the train and viewing from the back of the boat, R3 should pause the world and behave as spyglass normally works. same for view from the front, but not trackview"). */
+const rideGlassGate = (): boolean => !!world && lookS.on && lookS.view !== 'trackside' && trainRiding(trainDock) && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !fight && !anyCine()
 const glassEyeNow = (): EyePose => glassEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel, (x, z) => heightAt(SEED, x, z))
 const glassLayoutNow = (): ReturnType<typeof glassLayout> => glassLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), touchWidgets() && touchDom ? touchDom.layout().safe : undefined)
 /** The things the glass names: the photo list's subjects (what is known and in sight) and the pirate ships in sight, each with its size by the key's prefix. */
@@ -2295,7 +2297,8 @@ function hideOwnBoat(on: boolean): void {
 function openGlass(): void {
   if (glass.on) return
   if (!glassGate()) { uiPlay('back'); return }
-  startGlass(glass, wrapAngle(cam.yaw - sim.heading)) // (the way the orbit camera looked, from the masthead)
+  startGlass(glass, lookS.on ? lookS.yaw : wrapAngle(cam.yaw - sim.heading)) // (the way the orbit camera looked, from the masthead; Q697: riding, the way the look-around view looks, from its eye)
+  if (lookS.on) glass.pitch = lookS.pitch
   freeze.battle = true
   hideOwnBoat(true)
   clearMessagesKeepNotice(); stopRumble()
@@ -2344,7 +2347,7 @@ function stepGlassView(act: Actions): void {
   if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx += touchOut.lookDx * TUNING.touch.look / z; ty -= touchOut.lookDy * TUNING.touch.look / z }
   if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw / z; ty += t.pitch / z }
   if (tx !== 0 || ty !== 0) turnGlass(glass, tx, ty, TUNING.camera.invertY)
-  const fov = easeFov(glass, dt), eye = glassEyeNow()
+  const fov = easeFov(glass, dt), eye = lookS.on && lookPose ? lookPose.eye : glassEyeNow() // (Q697: riding, the look-around view's eye (the boat's deck or the tug), worked out just before)
   lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
   glassPick = centredSubject(eye, viewDir(eye, glass.yaw, glass.pitch), glassCands, pickCone(fov, glassLayoutNow().reticle, mainCanvasSize.y), K.range, (c) => glassHidden(c, eye))
   glassLines = glassPick ? glassLinesOf(glassPick) : []
@@ -2894,7 +2897,7 @@ function openQuests(): void {
   questsOpen = true
   for (const id of almanac.unlocked) preloadAlmanacPicture(id) // (review fix: the pictures load before an entry opens, so its text does not wrap full width first and re-wrap a moment later)
   bookTab = 0; logOpen = undefined; almanacView = undefined; crewPick = undefined; skillsOpen = false
-  Object.assign(bookList, newMenuList(bookSpecNow(q))); Object.assign(bookPointer, newPointer()) // (latched: a Cross still held does nothing until released; the focus on the first quest, else Close)
+  Object.assign(bookList, newMenuList(bookSpecNow(q))); Object.assign(bookPointer, newPointer()) // (latched: a Cross still held does nothing until released; the focus on the first quest, else row 0)
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg) && almanac.unlocked.includes(almanacNotice.id)) { // Q547: the notice is up: the book opens on its entry (R1, Q and the touch Book button all come here)
     const n = almanacNotice
     bookTab = bookTabsNow().indexOf('almanac')
@@ -2911,10 +2914,10 @@ let crewPick: number | undefined
 /** Q657: the Crew tab shows 'Your skills' (the Captain row opened it): a skill row is HELD to add a point, Back / Circle returns. */
 let skillsOpen = false
 /** Q591 slice 7: the open tab as a menu (src/sim/menuList.ts): rows chosen as Cross goes down (a click, a finger down), the Inventory's lumber row HELD (Pavel's answer 2: tossing is a costly in-world choice; `BOOK_HOLD_ROWS`). Circle closes the book (an open Almanac entry: back to the list).
- *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen with Close pinned in the last slot (Q627). */
+ *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen (Q627). No row closes the book (Q696): R1 / Q / Esc / Circle do, and the touch Book button. */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
   const rows = q ? questMenuRows(q) : [], tab = curBookTab(), inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || (tab === 'almanac' && !almanacView) || (tab === 'photos' && !photosView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
-  return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length), ...(scrolls ? { pin: true } : {}) }
+  return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
 const crewHoldLabel = (): string | undefined => (curBookTab() !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
@@ -2923,10 +2926,10 @@ function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
 /** The touch layout and the safe area the book is laid out in (undefined on a desktop). */
 const bookScreen = (): { t: boolean; l: ReturnType<NonNullable<typeof touchDom>['layout']> | undefined } => { const t = touchWidgets(); return { t, l: t && touchDom ? touchDom.layout() : undefined } }
 /** The quest list for this screen (fewer rows on a small touch screen, src/sim/quests.ts questCap). */
-const questRowsNow = (q: QuestWorld): ReturnType<typeof questRows> => { const { t, l } = bookScreen(); return questRows(q, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 1)) } // (1 extra row: Close)
-/** Q633 / Q634: the row slots of the Log's and the Almanac's list (and of an opened Almanac entry, so its panel keeps its size): the entries a Quests-style screen holds plus the 3 slots of the old Older / Newer / Close; a longer list scrolls inside them with Close pinned (Q627). */
+const questRowsNow = (q: QuestWorld): ReturnType<typeof questRows> => { const { t, l } = bookScreen(); return questRows(q, questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 0)) } // (no extra row since Q696: no Close)
+/** Q633 / Q634: the row slots of the Log's and the Almanac's list (and of an opened Almanac entry, so its panel keeps its size): the entries a Quests-style screen holds plus the 3 slots of the old Older / Newer / Close (the panel keeps its size); a longer list scrolls inside them (Q627). */
 const bookListSlots = (): number => { const { t, l } = bookScreen(); return questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 3) + 3 }
-/** Q354 / Q633: the Log's rows: every entry newest first and Close. Up to 300 rows, so built once per change (the log is replaced, never changed in place). */
+/** Q354 / Q633: the Log's rows: every entry newest first. Up to 300 rows, so built once per change (the log is replaced, never changed in place). */
 let logMemo: { log: LogEvent[]; open: number | undefined; world: typeof world; rows: ReturnType<typeof eventRows> } | undefined
 const logRowsNow = (): ReturnType<typeof eventRows> => {
   if (!logMemo || logMemo.log !== eventLog || logMemo.open !== logOpen || logMemo.world !== world) logMemo = { log: eventLog, open: logOpen, world, rows: eventRows(eventLog, world?.villages.map((v) => v.name) ?? [], logOpen) }
@@ -3017,10 +3020,9 @@ function photosBack(): void {
   openMenu(bookList, bookSpecNow(), key ? shelfRowIdOf(key) : undefined)
 }
 const shelfRowIdOf = (key: string): string => `photo:${key}`
-/** A row of the Photos tab chosen: a photo opens (its big picture, Back), Close closes the book; an opened photo's Back returns to the list on its row. */
+/** A row of the Photos tab chosen: a photo opens (its big picture, Back); an opened photo's Back returns to the list on its row. */
 function choosePhotos(r: { id: string; kind?: string; photo?: string }): void {
   if (photosView) { photosBack(); uiPlay('back'); return }
-  if (r.kind === 'close') { closeQuests(); uiPlay('back'); return }
   if (r.kind === 'photo' && r.photo) { openPhotoEntry(r.photo); uiPlay('select') }
 }
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
@@ -3038,11 +3040,11 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
   if (tab === 'photos') return photosView ? photosViewRows() : shelfRows(photosShelf?.recs ?? [], !!photosShelf?.loaded, touchWidgets())
   if (tab === 'villages') return villagesRows(travelRows(travelWorldNow()), (vi) => world?.villages[vi]?.name ?? '') // (Q655)
   const { t, l } = bookScreen()
-  return bookInfoRows(tab, bookInfoNow(), questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 1))
+  return bookInfoRows(tab, bookInfoNow(), questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 0))
 }
 /** Where the book sits this frame (the same call for drawing, taps and hover). */
 const questsLayout = (rows: number) => { const { t, l } = bookScreen(); return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined, true) }
-/** Q384: open tab `i` (the selection goes to its first enabled row: Close on the information tabs). */
+/** Q384: open tab `i` (the selection goes to its first enabled row, else row 0). */
 function openBookTab(q: QuestWorld, i: number): void {
   bookTab = Math.max(0, Math.min(i, bookTabsNow().length - 1)); logOpen = undefined; almanacView = undefined; crewPick = undefined; skillsOpen = false; bookList.first = 0
   if (bookTabsNow()[bookTab] === 'photos') loadPhotos(); else releasePhotos()
@@ -3060,7 +3062,7 @@ function checkQuestWaypoint(key: string): void {
   const nm = msgs.list[msgs.list.length - 1]
   if (nm && nm.age < nm.hold - 0.3) msgs = extendNewest(msgs, `${nm.text}${tail}`, Infinity); else notify(own, 3) // (joined to the event message showing now)
 }
-/** A quest row chosen: Close closes; a quest sets the waypoint on its target (again on the same one: removes it, src/sim/waypoint.ts) and closes the menu. */
+/** A quest row chosen: a quest sets the waypoint on its target (again on the same one: removes it, src/sim/waypoint.ts) and closes the menu. */
 /** Q381 (Pavel, 2026-11-17: "when a quest is taken on, and it provides a destination ... mark that quest as active (thereby adding the marker to the board) and pop-up a little hint to tell the player that their next quest comes with a destination, and they can see quest info by pressing BUTTON"):
  *  the quest whose key starts with `prefix` becomes the active one: its waypoint is set (as choosing it in the Quests menu does) unless the player already follows another quest's waypoint, and a hint names the Quests button. */
 function activateQuest(prefix: string, before = '', silent = false): void {
@@ -3076,7 +3078,7 @@ function activateQuest(prefix: string, before = '', silent = false): void {
   else notify(text, 7)
 }
 function chooseQuest(r: QuestRow): void {
-  if (r.kind === 'close' || !r.target) { closeQuests(); uiPlay('back'); return }
+  if (!r.target) { uiPlay('back'); return } // (a greyed 'no quests' row is never chosen; no Close row since Q696)
   const key = questKey(r), mine = waypoint?.quest === key || (!!waypoint && !waypoint.quest && Math.hypot(waypoint.x - r.target.x, waypoint.z - r.target.z) <= WAYPOINT_REMOVE_R) // (this quest's own waypoint, or a map waypoint on its spot: choosing it again removes it; another quest's waypoint at the same place is taken over)
   const wp = mine ? null : setWaypoint(null, r.target.x, r.target.z).wp
   setWaypointNow(wp ? { ...wp, quest: key } : null) // (Q353: the waypoint remembers its quest step and clears itself when the step is done)
@@ -3093,9 +3095,9 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else if (tab === 'photos') choosePhotos(rows[i] as ShelfRow)
   else if (tab === 'inventory' && rows[i]!.id === 'timber') tossTimber() // Q474 / Q591 slice 7: held to the end, one load goes (the row greys out when that was the last load: the menu core moves the focus on)
   else if (tab === 'inventory' && BOOK_GOODS_ROW.test(rows[i]!.id)) tossGoods(Number(rows[i]!.id.slice(6))) // Q662 slice 3: held to the end, the whole lot goes
-  else if (tab === 'personnel' && rows[i]!.id !== 'close') chooseCrew(rows[i]!.id)
+  else if (tab === 'personnel') chooseCrew(rows[i]!.id)
   else if (tab === 'villages' && BOOK_TRAVEL_ROW.test(rows[i]!.id)) uiPlay(fastTravel(Number(rows[i]!.id.slice(8))) ? 'select' : 'back') // Q655: held to the end, the boat is docked at that village (the book closes)
-  else { closeQuests(); uiPlay('back') } // (the other information rows are never enabled: only Close is)
+  // (the other rows are display-only: never enabled, so never chosen; the book closes by its own controls, Q696)
 }
 /** Q636 (Pavel 2026-11-23: choosing an empty spot = pick a traveller aboard, a filled one = free it; instant, like the sail logo: cheap and undone the same way): a Crew row chosen. A Mate's spot: filled = freed (they go back to the travellers' list), empty = the picker (the travellers aboard not working, and Back);
  *  in the picker a traveller takes the spot, Back (or Circle) returns to the list on that spot's row. A Mate works for the crew's skills and takes a cut (Q657 S2); a HIRED spot (Q657 S3) opens 'Let them go' (held) instead. */
@@ -3131,13 +3133,12 @@ function chooseCrew(id: string): void {
 function skillsBack(): void { skillsOpen = false; openMenu(bookList, bookSpecNow(), 'crew:0') }
 /** Q636: from the picker back to the Crew list, focused on spot k's row. */
 function crewBack(k: number): void { crewPick = undefined; openMenu(bookList, bookSpecNow(), `spot:${k}`) }
-/** Q544: a row of the Almanac tab chosen. The list (one scrolled list, Q634): an entry opens (its text, a More button and Back); Close closes the book. An opened entry: More shows the next page of its text (round to the first), Back returns to the list. */
+/** Q544: a row of the Almanac tab chosen. The list (one scrolled list, Q634): an entry opens (its text, a More button and Back). An opened entry: More shows the next page of its text (round to the first), Back returns to the list. */
 function chooseAlmanac(r: { id: string; kind?: string; entry?: AlmanacId }): void {
   if (almanacView) {
     if (r.id === 'more') { almanacView = { ...almanacView, page: (almanacPageNow(almanacView.id, almanacView.page).page + 1) % almanacPageNow(almanacView.id, almanacView.page).pages.length }; uiPlay('select') } else { almanacBack(); uiPlay('back') }
     return
   }
-  if (r.kind === 'close') { closeQuests(); uiPlay('back'); return }
   if (r.kind === 'entry' && r.entry) { openAlmanacEntry(r.entry); uiPlay('select') }
 }
 /** Q627: where the open list's rows (the ones ON SCREEN) and its scroll markers are: while the list scrolls (the Log, the Almanac's list) the rows give up a column at the right for the markers. */
@@ -3170,9 +3171,8 @@ function stepQuests(act: Actions): void {
   const i = rows.findIndex((x) => x.id === r.row.id)
   if (i >= 0) chooseBookRow(q, rows, i)
 }
-/** Q354 / Q633: a row of the Log chosen: a battle group opens or closes (the selection stays on its row; opened near the bottom, the list scrolls so its lines show while the group's own row stays on screen, Pavel's answer 7), Close closes the book; an entry does nothing. */
+/** Q354 / Q633: a row of the Log chosen: a battle group opens or closes (the selection stays on its row; opened near the bottom, the list scrolls so its lines show while the group's own row stays on screen, Pavel's answer 7); an entry does nothing. */
 function chooseLog(r: ReturnType<typeof eventRows>['rows'][number]): void {
-  if (r.kind === 'close') { closeQuests(); uiPlay('back'); return }
   if (r.kind !== 'group') return
   logOpen = logOpen === r.index ? undefined : r.index
   const rows = logRowsNow().rows, at = rows.findIndex((o) => o.id === r.id)
@@ -4949,7 +4949,7 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, glass: glass.on, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, lookGlass: lookS.on && lookS.view !== 'trackside', glass: glass.on, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let claudeMode = 'play' // Q609: the last tick's control mode (for a "send to Claude" drop's state)
 /** Q614 (local runs): the pause menu's and the Logbook's tab when L1 was last pressed. L1 + Share sends a picture, but that L1 press already moved to the previous tab
@@ -5334,10 +5334,10 @@ function gameUpdateBody(): void {
     if (act.look.step !== 0) stepView(lookS, act.look.step)
     if (act.look.reset) resetLook(lookS)
     let tx = 0, ty = 0 // right / up positive, rad
-    const st = gamepadStick(1)
+    const st = glass.on ? { x: 0, y: 0 } : gamepadStick(1) // (Q697: the spyglass opened from here turns itself; the view waits under it)
     if (Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone) { tx += st.x * K.turn * dt; ty += st.y * K.turn * dt }
-    if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx += touchOut.lookDx * TUNING.touch.look; ty -= touchOut.lookDy * TUNING.touch.look }
-    if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw; ty += t.pitch }
+    if (!glass.on && (touchOut.lookDx !== 0 || touchOut.lookDy !== 0)) { tx += touchOut.lookDx * TUNING.touch.look; ty -= touchOut.lookDy * TUNING.touch.look }
+    if (!glass.on && !touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw; ty += t.pitch }
     if (tx !== 0 || ty !== 0) turnLook(lookS, tx, ty, lookS.view, TUNING.camera.invertY) // (Q652: trackside with no ground shot shows the aerial camera, with the trackside clamp, spring back and field of view)
     else if (lookS.view === 'trackside') relaxLook(lookS, dt) // (trackside: the turn springs back to the shot's own aim)
     lookS.cutT += dt

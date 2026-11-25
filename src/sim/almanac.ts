@@ -1,8 +1,7 @@
 // The Almanac (Q544, Q547): the Logbook's tab of things the player has come across. Each kind of thing (villages, pirates, trains, ...) is an ENTRY that unlocks the first time it is seen
 // (src/main.ts decides when) and is kept per world seed. Pure: no engine, no DOM. The words are src/content/almanac.ts. Locked entries are hidden; an entry unlocked and not yet opened is
-// 'new' in the list. The list is ONE scrolled list (Q634, Pavel 2026-11-22: like the Log, Q633; the pinned Close, src/sim/menuList.ts); an opened entry is a few lines of text over a More / Back strip (`almanacPageRects`).
+// 'new' in the list. The list is ONE scrolled list (Q634, Pavel 2026-11-22: like the Log, Q633; src/sim/menuList.ts); an opened entry is a few lines of text over a More / Back strip (`almanacPageRects`).
 import { ALMANAC_TEXT, almanacText, type AlmanacId } from '../content/almanac.ts'
-import { questText } from '../content/quests.ts'
 import type { MenuLayout } from './villageMenu.ts'
 import { wrapText, type MenuRow, type Rect } from './uiKit.ts'
 
@@ -45,12 +44,12 @@ export function decodeAlmanac(text: string | null | undefined): AlmanacState | u
   }
 }
 
-export interface AlmanacRow extends MenuRow { kind: 'entry' | 'close'; entry?: AlmanacId }
+export interface AlmanacRow extends MenuRow { kind: 'entry' | 'none'; entry?: AlmanacId }
 
-/** The list (Q634: one scrolled list, no pages): the unlocked entries in ALMANAC_ORDER ('new' as the note of an unread one), then Close (pinned in the last slot by the menu). */
+/** The list (Q634: one scrolled list, no pages): the unlocked entries in ALMANAC_ORDER ('new' as the note of an unread one), or one greyed 'nothing yet' row (no Close row, Q696). */
 export function almanacRows(s: AlmanacState): { rows: AlmanacRow[] } {
   const rows: AlmanacRow[] = ALMANAC_ORDER.filter((id) => s.unlocked.includes(id)).map((id) => ({ id: `entry:${id}`, label: ALMANAC_TEXT[id].title, enabled: true, kind: 'entry' as const, entry: id, ...(s.unread.includes(id) ? { note: almanacText('new') } : {}) }))
-  rows.push({ id: 'close', label: questText('close'), enabled: true, kind: 'close' })
+  if (!rows.length) rows.push({ id: 'empty', label: almanacText('empty'), enabled: false, kind: 'none' })
   return { rows }
 }
 export const almanacStatus = (s: AlmanacState): string => almanacText('status', { n: s.unlocked.length, of: ALMANAC_ORDER.length })
