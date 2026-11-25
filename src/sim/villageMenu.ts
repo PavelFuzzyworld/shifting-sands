@@ -12,6 +12,7 @@ import type { TierVessel } from './vessel.ts'
 import { MENU_ROWS_MAX } from './menuList.ts'
 import { ringOf } from './holdList.ts'
 import { tradeText } from '../content/trade.ts'
+import { moneyText } from '../content/money.ts'
 import { TUNING } from './tuning.ts'
 import type { BuyQuote } from './goods.ts'
 
@@ -63,12 +64,12 @@ export interface VillageInfo {
   /** Q662: the Inn's Store (a real dock only: never the shout form or the dinghy). `open` = this village trades (all its lost home and a built dock: src/sim/goods.ts canTradeAt), `missing` = its lost not home yet; `buy` = what the purse and the free hold pay for, `sale` = what selling here brings (supplies bought ELSEWHERE: the gross = capital + profit before the crew's cut, `pct` = the profit as a percentage of the capital), `back` = the supplies bought HERE, sold back at cost; `aboard` supplies, the hold `used` of `cap`; `editing` = the village list shows the Store screen. */
   /** Q660 S2: this village is Harold's (the Store's face): his stage, 0 not asked ... 3 paid (src/sim/characters.ts); the Store screen offers his favour (0) and 'Show Harold' (2). */
   harold?: { stage: 0 | 1 | 2 | 3 }
-  trade?: { open: boolean; missing: number; buy: BuyQuote; /** Q669: the most that can be bought (the quantity row's top; the arrows show above 1). */ buyMax?: number; sale: { n: number; gross: number; profit: number; pct: number }; back: { n: number; capital: number }; aboard: number; used: number; cap: number; editing: boolean }
+  trade?: { open: boolean; missing: number; buy: BuyQuote; /** Q669: the most that can be bought (the quantity row's top; the arrows show above 1). */ buyMax?: number; /** Q686: the purse, shown first on the Store's status lines. */ coins?: number; sale: { n: number; gross: number; profit: number; pct: number }; back: { n: number; capital: number }; aboard: number; used: number; cap: number; editing: boolean }
 }
 
 export function statusLines(i: VillageInfo): string[] {
   if (i.ships?.editing && !i.shout) { const c = i.ships.current; return [vesselText('shipsDeal'), vesselText('shipsYours', { name: c === 'dinghy' ? 'Dinghy' : TIER_NAMES[c] }), vesselText('shipsAboard', { n: i.ships.travellers, used: i.ships.used, cap: i.ships.cap }), vesselText('shipsRule')] }
-  if (i.trade?.editing && !i.shout) { const t = i.trade; return [...(t.open ? [] : [tradeText('statusClosed', { n: t.missing })]), tradeText('statusAboard', { n: t.aboard, used: t.used, cap: t.cap }), tradeText('statusPrice', { price: TUNING.trade.price }), tradeText('statusRule')] }
+  if (i.trade?.editing && !i.shout) { const t = i.trade; return [...(t.coins !== undefined ? [moneyText('purseStatus', { n: t.coins })] : []), ...(t.open ? [] : [tradeText('statusClosed', { n: t.missing })]), tradeText('statusAboard', { n: t.aboard, used: t.used, cap: t.cap }), tradeText('statusPrice', { price: TUNING.trade.price }), tradeText('statusRule')] }
   if (i.hire?.editing && !i.shout) return [skillsText('hireStatus', { village: i.name }), skillsText('hireStatusSpots', { n: i.hire.free }), skillsText('hireStatusRule')]
   if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
   if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber?.asked ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])] // (Q538: lumber only where this village asked for it)

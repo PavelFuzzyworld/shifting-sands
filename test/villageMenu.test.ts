@@ -14,6 +14,15 @@ describe('village status lines', () => {
       expect(statusLines({ ...i, timber: { aboard: 3, asked: true } }).some((l) => l.includes('Lumber aboard: 3')), `shout ${shout} asked`).toBe(true)
     }
   })
+  it('Q686 (Pavel 2026-11-24: "in a store there is no indication of how many coins I have"): the Store status starts with the purse', () => {
+    const trade = { open: true, missing: 0, buy: { n: 0, cost: 0 } as never, coins: 150, sale: { n: 0, gross: 0, profit: 0, pct: 0 }, back: { n: 0, capital: 0 }, aboard: 8, used: 8, cap: 8, editing: true }
+    const lines = statusLines({ ...base, trade })
+    expect(lines[0]).toMatch(/^Your purse: 150 /)
+    expect(lines[1]).toMatch(/^Aboard: 8 supplies/)
+    const closed = statusLines({ ...base, trade: { ...trade, open: false, missing: 2 } })
+    expect(closed).toHaveLength(5) // (desktop shows exactly 5 status lines: STATUS_LINES_DESKTOP)
+    expect(closed[0]).toMatch(/^Your purse/); expect(closed[1]).toMatch(/^Not trading yet/); expect(closed[2]).toMatch(/^Aboard/)
+  })
   it('people, lost / home, trading, goods (Q683: no dock slot line)', () => {
     expect(statusLines(base)).toEqual(['People: 12', 'Home again: 1 of 2 lost', 'No trade until everyone is home'])
     expect(statusLines({ ...base, lost: 0, trading: true, goods: 4, shipped: 9 })).toEqual(['People: 12', 'Nobody from here is lost', 'Trading', 'Goods in store: 4 (shipped 9)'])

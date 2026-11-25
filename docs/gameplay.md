@@ -305,12 +305,14 @@ With the debug text on (desktop) the minimap moves top right and the clock to th
 
 (Pavel 2026-11-23/24: "buy goods at village A and sell at most any other village for more; it uses cargo space; a good trading mate raises the rate"; "maybe 10 coins per slot? scale with levels, and yes, both villages need repaired docks". `src/sim/goods.ts`, `TUNING.trade`, `src/sim/purse.ts` `sellTrade`; the Store's rows `src/sim/visit.ts` `storeChoices`, words in `src/content/trade.ts` (placeholders); details and the economy sim in decisions.md "Q662".)
 
-The Inn's list has a **Store** row at a real dock (never in the shout form or the dinghy), with the shopkeeper's portrait. Its screen has up to three HELD rows (like the rest of the village list: hold Cross / Enter / the mouse button / a finger; Circle does nothing; the Back row goes up to the Inn):
+The Inn's list has a **Store** row at a real dock (never in the shout form or the dinghy), with the shopkeeper's portrait. Its screen has up to four HELD rows (Harold's at his village) (like the rest of the village list: hold Cross / Enter / the mouse button / a finger; Circle does nothing; the Back row goes up to the Inn):
 
 - **Buy supplies** (Q669, Pavel 2026-11-24: buy less than the full amount): a held VALUE row. The quantity STARTS at the most (as many as fit in the free hold and the purse pays) and Left / Right (arrows, the D-pad, the row's < > arrows on touch) step it from 1 to that most, wrapping round like the sail logo's rows; HOLD Cross buys that many. It resets to the new most after a buy and whenever the most changes (coins, room); it is not saved. 10 coins each (`TUNING.trade.price`, flat) and one hold slot each (`TUNING.hold.size.goods`). The note says the chosen number for how much; greyed with the reason when the village does not trade yet ("Not trading yet", with how many of its lost are not home), the hold is full ("Hold full") or the purse is short ("Not enough coins"). Money first, then the cargo is saved (a crash can lose the goods, never duplicate them).
 - **Sell supplies** (while Supplies bought at ANOTHER village are aboard): sells all of them here for what was paid plus a profit; the note shows the gross, the description the profit and its percentage "before your crew's cut".
 - **Sell back** (while Supplies bought HERE are aboard): returns exactly what was paid, no profit, no cuts. It is just a choice; nothing forces it.
 - **Harold** (Q660 S2; only at Harold's village, the storekeeper there: the one nearest home other than home): a held row at the end of the Store's rows, *Harold*, before he has asked and until the camera is his; later *Show Harold* once the photo of Chubs is taken (see Characters). Not a trade: it shows even while the village does not trade.
+
+The Store's status lines start with "Your purse: N [coin]" (Q686, Pavel 2026-11-24; on a phone, the one status line shown).
 
 **Both villages must trade**: a village trades when ALL its lost people are home (`tradesAt`, the village's "trading" status) AND it has at least one built dock (`canTradeAt`). Buying and selling are both closed at a village that does not (its rows are greyed).
 
