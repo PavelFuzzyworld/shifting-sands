@@ -28,7 +28,7 @@ const touchOf = (t: (typeof TOUCH)[number]): { l: HudLayout; tl: ReturnType<type
 /** Every real player-facing text that can land in the prompt / toast slot, with the longest plausible names filled in. */
 const NAME = 'Wanderingsands Harbor'
 const REAL_STRINGS: string[] = [
-  ...(Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]).map((id) => dockText(id, { village: NAME, n: 3, count: 12 })),
+  ...(Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]).map((id) => dockText(id, { village: NAME, count: 12 })),
   ...(Object.keys(SHOUT_TEXT) as (keyof typeof SHOUT_TEXT)[]).map((id) => shoutText(id, { village: NAME, n: 3, speaker: 'Mayor Elizabeth Montgomery' })),
   ...(Object.keys(TRAIN_TEXT) as (keyof typeof TRAIN_TEXT)[]).map((id) => trainText(id, { train: 'the freight train', n: 3, m: 4 })),
   ...(Object.keys(QUEST_TEXT) as (keyof typeof QUEST_TEXT)[]).filter((id) => id.startsWith('toast')).map((id) => questText(id, { village: NAME, n: 3, home: 2, lost: 5, cap: 6 })),

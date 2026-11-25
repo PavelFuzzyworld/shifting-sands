@@ -113,6 +113,10 @@ function drawPiece(id: string, p: SliceRect, color: Color): void {
 }
 
 /** A whole sprite centred at (cx, cy), `w` by `h` (omit h for its aspect ratio). */
+/** Q685 (Pavel 2026-11-24): the Left / Right value arrows on a menu row. Focused: a soft mid brown (the dark ink was too heavy); not focused: mostly faded out, so they stay quiet (the row's light ink on the brown rpg rows; the brown on the kit theme's light rows). */
+const ARROW_FOCUS = new Color(0.56, 0.37, 0.18)
+export const arrowColor = (theme: UiTheme, focus: boolean): Color => (focus ? ARROW_FOCUS : theme === THEMES.kit ? ARROW_FOCUS.scale(1, 0.45) : theme.ink.scale(1, 0.3)) // (the kit theme's rows (the pause menu) are light sand: its white ink would vanish, so its idle arrows are the brown faded)
+
 export function drawSprite(id: string, cx: number, cy: number, w: number, h?: number, color: Color = WHITE): void {
   const sp = SPRITES[id]
   if (!sp) return

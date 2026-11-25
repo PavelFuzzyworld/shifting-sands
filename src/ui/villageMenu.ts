@@ -17,7 +17,7 @@ import { bookTabRects } from '../sim/book.ts'
 import { ringOf } from '../sim/holdList.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
 import { crossGlyph, drawHoldList, drawRowRing, drawScrollMarks, type HoldListView } from './holdList.ts'
-import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawTitleText, drawUiText, listTextSize, measure, measureTitle, rowTextFit, THEMES } from './kit.ts'
+import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, arrowColor, drawSprite, drawTextFooter, drawTitleText, drawUiText, listTextSize, measure, measureTitle, rowTextFit, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
 export interface HubMenuView {
@@ -183,7 +183,7 @@ export function drawHubMenu(v: HubMenuView): void {
       return
     }
     drawRow(rect, r.label, r.note, !r.enabled ? 'disabled' : i === v.sel ? 'focus' : 'normal', theme, s, v.reserve?.get(r.id) ?? 0, stack, one)
-    if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = i === v.sel ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
+    if (r.adjust && r.enabled) { const ar = adjustArrows(slot), col = arrowColor(theme, i === v.sel); for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) } // (Q380: left / right change it)
     })
     const k = v.spark === undefined ? -1 : v.rows.findIndex((r) => r.id === v.spark) // (Q667: after every row, so no later row covers the falling sparks)
     if (k >= 0 && slots[k]) drawSparks(inner(slots[k]!), s, k === v.sel)

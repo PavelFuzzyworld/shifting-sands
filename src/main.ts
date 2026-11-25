@@ -5706,7 +5706,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
   if (touchWidgets()) return
   if (io.kind === 'dock') {
     const o = dockOfferNow, name = o && world ? world.villages[o.vi]?.name : undefined, aboard = o ? aboardFor(strandedList, rescued, o.vi).length : 0
-    const text = dockText('hold', { village: name, n: o ? o.slot + 1 : undefined }), g = group(text)
+    const text = dockText('hold', { village: name }), g = group(text)
     drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
     if (dock.phase === 'holding') drawHoldRing(g.gx, y, 32 * k, dock.hold / TUNING.dock.holdSeconds)
     drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')

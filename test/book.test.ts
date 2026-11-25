@@ -267,7 +267,7 @@ describe('Supplies in the book (Q662)', () => {
   it('the Purse shows the supplies bought (a payment) and sold (shared like a job)', () => {
     const rows = bookInfoRows('purse', info({ coins: 50, ledger: [{ kind: 'goods', gross: 80, kept: -80, village: 'Saltwick' }, { kind: 'trade', gross: 92, kept: 90, village: 'Dunmere' }] }))
     const lines = rows.filter((r) => r.id.startsWith('ledger'))
-    expect(lines[0]!.label).toContain('sold'); expect(lines[0]!.note).toContain('90'); expect(lines[0]!.note).toContain('92')
+    expect(lines[0]!.label).toContain('sold'); expect(lines[0]!.note).toContain('92'); expect(lines[0]!.note).toContain('-2 for crew') // (Q684)
     expect(lines[1]!.label).toContain('bought'); expect(lines[1]!.note).toContain('-80')
   })
 })

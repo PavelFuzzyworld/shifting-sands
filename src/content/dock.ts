@@ -1,9 +1,9 @@
 // PLACEHOLDER TEXT (Q304): every player-facing dock hint, in one id -> text map. Pavel rewrites ALL of this before launch; keep the ids, change the words.
-// `{village}` and `{n}` are filled by `dockText` (src/content/dock.ts); the ids are chosen by the pure `dockHint` (src/sim/dockHint.ts).
+// `{village}` and `{count}` are filled by `dockText` (src/content/dock.ts); the ids are chosen by the pure `dockHint` (src/sim/dockHint.ts).
 export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'hail' | 'lineGiveUp'
 
 export const DOCK_TEXT: Record<DockTextId, string> = {
-  hold: 'Hold to dock at {village} (dock {n})',
+  hold: 'Hold to dock at {village}', // (Q683, Pavel 2026-11-24: no dock number: which dock does not matter, only the village)
   tooFast: 'Slow down to dock',
   noPath: 'No clear way to the dock from here: sail out in front of the harbor',
   noPathClose: 'Too close to the dock to turn: sail clear into open water first',
@@ -20,16 +20,15 @@ export const DOCK_TEXT: Record<DockTextId, string> = {
   lineGiveUp: 'The dock is still in use: try again later',
 }
 
-/** The text of `id` with `{village}` / `{n}` / `{count}` filled (a missing village drops " at {village}"). */
+/** The text of `id` with `{village}` / `{count}` filled (a missing village drops " at {village}"). */
 /** The words on the touch interact button (one button, six labels (SHOUT: Q343; LINE: Q365); Q304 placeholders like the rest): by what Interact would do. */
 export const TOUCH_LABEL = { board: 'Aboard', dock: 'Dock', land: 'Home', train: 'Train', shout: 'Shout', line: 'Line', leave: 'Leave', wreck: 'Salvage', dig: 'Dig', search: 'Search', view: 'View', lookBack: 'Back', catch: 'Catch' } as const
 /** Pavel, 2026-11-18: the out-sailing actions take a 1 s hold: their HUD prompt reads "Hold to <action>". */
 export const holdTo = (action: string): string => `Hold to ${action.charAt(0).toLowerCase()}${action.slice(1)}`
 export const touchLabel = (kind: keyof typeof TOUCH_LABEL | undefined): string => TOUCH_LABEL[kind ?? 'board']
 
-export function dockText(id: DockTextId, v: { village?: string; n?: number; count?: number } = {}): string {
+export function dockText(id: DockTextId, v: { village?: string; count?: number } = {}): string {
   return DOCK_TEXT[id]
     .replace(' at {village}', v.village ? ` at ${v.village}` : '')
-    .replace(' (dock {n})', v.n !== undefined ? ` (dock ${v.n})` : '')
     .replace('{count}', String(v.count ?? 0))
 }

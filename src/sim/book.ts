@@ -151,9 +151,9 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
     return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart, closeRow()]
   }
-  if (tab === 'purse') { // Q405: the coins, then what came in lately (newest first; as many lines as fit, then 'and n more')
+  if (tab === 'purse') { // Q405: what came in lately (newest first; as many lines as fit, then 'and n more')
     const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' || e.kind === 'goods' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
-    let rows = [info('coins', bookText('coins'), moneyText('coinsNote', { n: b.coins ?? 0 })), ...(lines.length ? lines : [info('empty', moneyText('purseEmpty'))])]
+    let rows = lines.length ? lines : [info('empty', moneyText('purseEmpty'))] // (Q684, Pavel 2026-11-24: no 'Coins' row: the status line above says 'Your purse: N')
     if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMoreLines', { n: rows.length - keep }))] }
     return [...rows, closeRow()]
   }

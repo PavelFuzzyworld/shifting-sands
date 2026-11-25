@@ -12,7 +12,7 @@ export type VillageTextId =
   // Q583: the description box under the list: what the focused row does (short: two lines in the box)
   | 'back' | 'descBack' | 'descBackHarbour' | 'setSail' | 'sailOn' | 'descSetSail' | 'descSailOn' | 'descMayor' | 'descHarbour' | 'descInn' | 'descAsk' | 'descAskWaiting' | 'descHandOver' | 'descNews' | 'descShoutAsk' | 'descRepair' | 'descLogo' | 'descShips' | 'descSleep' | 'descPickUp'
   // status lines
-  | 'statusDock' | 'statusPeople' | 'statusNoLost' | 'statusHome' | 'statusTrading' | 'statusNoTrade' | 'statusGoods'
+  | 'statusPeople' | 'statusNoLost' | 'statusHome' | 'statusTrading' | 'statusNoTrade' | 'statusGoods'
   // the conversations
   | 'homeBack' | 'homeBackMany' | 'homeBackWhole' | 'homeBackReply' | 'ownHome' | 'ownHomeMany' | 'stepOff' | 'stepOffMany' | 'timberThanks' | 'timberReward' | 'timberReply' | 'askAccepted' | 'askAcceptedMore' | 'askReply' | 'newsReply'
   | 'newsIntro'
@@ -54,7 +54,6 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   footChoose: 'choose',
   footSelectChange: 'select / change',
   footNothing: 'nothing here yet',
-  statusDock: 'Dock {slot} of {slots}',
   statusPeople: 'People: {n}',
   statusNoLost: 'Nobody from here is lost',
   statusHome: 'Home again: {n} of {lost} lost',

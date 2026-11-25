@@ -14,7 +14,7 @@ import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
 import { updateReady, updateSummary } from '../dev/updateNotice.ts'
 import type { Settings } from '../settings.ts'
 import { qualityLabel } from '../sim/quality.ts'
-import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawTextLines, drawUiText, measure, measureTitle, THEMES } from './kit.ts'
+import { drawNine, drawPadFooter, drawPanel, drawPieces, arrowColor, drawSprite, drawTextFooter, drawTextLines, drawUiText, measure, measureTitle, THEMES } from './kit.ts'
 import { titleFont } from './fonts.ts'
 import { fracOfStep, handleSliderParts, sliderFrac, sliderGrab, wrapText } from '../sim/uiKit.ts'
 /** This copy of the game (Q371): stable, upcoming (-next) or a dev build, from the build's base path. */
@@ -27,7 +27,6 @@ const PANEL_TINT = new Color(0.62, 0.45, 0.28)
 /** A row or an idle tab: the white input box tinted sand; the slider track and the unticked box tinted a little darker. */
 const SAND = new Color(1, 0.93, 0.76), TRACK_TINT = new Color(1, 0.88, 0.66)
 const FOOT_THEME = { ...kit, inkPanel: new Color(1, 1, 1) }
-const ARROW_IDLE = new Color(0.55, 0.4, 0.22)
 const WHITE = new Color(1, 1, 1)
 const HANDLE_SELECTED = new Color(0.5, 0.3, 0.14)
 /** Q646: the About text's section headings, and the frame round the text while it is focused. */
@@ -245,7 +244,7 @@ export function drawPauseMenu(v: MenuView): void {
     drawUiText(menuLabel(item, compact), rect.x + parts.label.x, cy, parts.label.size, ink, 'left', outline, kit.outline)
     if (parts.value) drawUiText(val, rect.x + parts.value.x, cy, parts.value.size, ink, parts.value.right ? 'right' : 'center', outline, kit.outline)
     const at = (r: { x: number; y: number; w: number; h: number }) => ({ x: rect.x + r.x, y: rect.y + r.y - (deep ? rect.h * kit.shadow * 0.5 : 0), w: r.w, h: r.h })
-    const arrowCol = sel ? kit.inkFocus : ARROW_IDLE
+    const arrowCol = arrowColor(kit, sel)
     if (parts.arrowL && parts.arrowR) {
       for (const [id, a] of [['kit.arrowW', parts.arrowL], ['kit.arrowE', parts.arrowR]] as const) { const r = at(a); drawSprite(id, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, arrowCol) }
     }

@@ -72,7 +72,7 @@ export function statusLines(i: VillageInfo): string[] {
   if (i.hire?.editing && !i.shout) return [skillsText('hireStatus', { village: i.name }), skillsText('hireStatusSpots', { n: i.hire.free }), skillsText('hireStatusRule')]
   if (i.logo?.editing && !i.shout) return [logoText('status'), logoText('statusIcon', i.logo), logoText('statusColour', i.logo), logoText('statusRule')]
   if (i.shout) return [shoutText('status'), villageText('statusPeople', { n: i.people }), ...(i.timber?.asked ? [shoutText('timberAboard', { n: i.timber.aboard })] : [])] // (Q538: lumber only where this village asked for it)
-  const out = [villageText('statusDock', { slot: i.slot + 1, slots: i.slots }), villageText('statusPeople', { n: i.people }), i.lost === 0 ? villageText('statusNoLost') : villageText('statusHome', { n: i.home, lost: i.lost }), i.trading ? villageText('statusTrading') : villageText('statusNoTrade')]
+  const out = [villageText('statusPeople', { n: i.people }), i.lost === 0 ? villageText('statusNoLost') : villageText('statusHome', { n: i.home, lost: i.lost }), i.trading ? villageText('statusTrading') : villageText('statusNoTrade')]
   if (i.goods !== undefined) out.push(villageText('statusGoods', { n: i.goods, shipped: i.shipped ?? 0 }))
   if (i.timber?.asked && i.timber.aboard > 0) out.push(shoutText('timberAboard', { n: i.timber.aboard })) // (Q538, Pavel 2026-11-21: 'Lumber aboard' at a village that never asked for lumber read like a task; the ship's book Inventory tab always shows it)
   return out

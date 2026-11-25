@@ -7,7 +7,7 @@ import type { Rect } from '../sim/uiKit.ts'
 import { wrapText } from '../sim/uiKit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
-import { PARCH_INK, drawInset, drawParchment, drawRow, drawSprite, drawTextLines, measure, rowTextFit, THEMES } from './kit.ts'
+import { PARCH_INK, drawInset, drawParchment, drawRow, arrowColor, drawSprite, drawTextLines, measure, rowTextFit, THEMES } from './kit.ts'
 import { adjustArrows, heldValueInset } from '../sim/villageMenu.ts'
 
 const GOLD_BRIGHT = new Color(1, 0.8, 0.3, 1)
@@ -65,7 +65,7 @@ export function drawHoldRows(v: Pick<HoldListView, 'rows' | 'focus' | 'progress'
     if (row.value) { // (Q591: a value row (the sail logo's Emblem / Colour): instant, so no ring; its arrows at the right end say Left / Right change it, as Q380's did)
       const held = (row as { choose?: string }).choose === 'hold', ar = adjustArrows(slot, held ? heldValueInset(slot, s, v.touch) : 0) // (Q669: a held value row also has its ring)
       drawRow(r, row.label, row.note, !row.enabled ? 'disabled' : focus ? 'focus' : 'normal', theme, s, r.x + r.w - ar.l.x + 6 * s)
-      if (row.enabled) { const col = focus ? theme.inkFocus : theme.ink; for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) }
+      if (row.enabled) { const col = arrowColor(theme, focus); for (const [id, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(id, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, col) }
       if (held && row.enabled) { if (v.touch) { if (focus && v.progress > 0) drawRowRing(q, true, v.progress, undefined, s, 1) } else if (focus) drawRowRing(q, true, v.progress, crossGlyph(v.family), s, 1) }
       return
     }

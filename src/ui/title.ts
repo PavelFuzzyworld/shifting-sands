@@ -8,7 +8,7 @@ import { adjustArrows, menuRowRects } from '../sim/villageMenu.ts'
 import { titleLayout, type TitleRowId } from '../sim/titleMenu.ts'
 import type { MenuState } from '../sim/menuList.ts'
 import type { Rect } from '../sim/uiKit.ts'
-import { drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawTitleText, drawUiText, measureTitle, THEMES } from './kit.ts'
+import { drawPadFooter, drawPanel, drawRow, arrowColor, drawSprite, drawTextFooter, drawTitleText, drawUiText, measureTitle, THEMES } from './kit.ts'
 
 export interface TitleView {
   rows: readonly TitleRowId[]
@@ -42,7 +42,7 @@ export function drawTitle(v: TitleView): void {
     if ((id === 'ride' && v.ride?.several) || (id === 'resume' && v.resume?.several)) { // (Q640: a value row whose Cross chooses: the arrows at the right end say Left / Right pick the train, as the sail Emblem's)
       const ar = adjustArrows(slot)
       drawRow(rect, label, undefined, focus ? 'focus' : 'normal', theme, s, rect.x + rect.w - ar.l.x + 16 * s)
-      for (const [sp, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(sp, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, focus ? theme.inkFocus : theme.ink)
+      for (const [sp, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(sp, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, arrowColor(theme, focus))
       return
     }
     drawRow(rect, label, undefined, focus ? 'focus' : 'normal', theme, s)

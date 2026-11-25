@@ -32,10 +32,10 @@ describe('the dock hint (Pavel 2026-11-15: say why, never a false hold to dock)'
     expect(canHoldDock(okOffer)).toBe(true); expect(canHoldDock(undefined)).toBe(false)
   })
   it('the texts live in src/content/dock.ts and fill their placeholders', () => {
-    expect(dockText('hold', { village: "Gale's End", n: 2 })).toBe("Hold to dock at Gale's End (dock 2)")
+    expect(dockText('hold', { village: "Gale's End" })).toBe("Hold to dock at Gale's End") // (Q683: no dock number)
     expect(dockText('hold')).toBe('Hold to dock')
     expect(dockText('peopleAboard', { count: 3 })).toBe('3 of their people aboard: bring them home inside')
-    for (const id of Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]) expect(dockText(id, { village: 'X', n: 1, count: 1 }).length).toBeGreaterThan(5)
+    for (const id of Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]) expect(dockText(id, { village: 'X', count: 1 }).length).toBeGreaterThan(5)
     expect(dockText('tooFast')).toBe('Slow down to dock')
   })
   it('availability: busy beats the path, tooFast stays, a missing path becomes noPath (for a taken dock too: Q365, getting in line needs a way in)', () => {

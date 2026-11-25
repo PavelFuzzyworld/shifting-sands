@@ -14,9 +14,9 @@ describe('village status lines', () => {
       expect(statusLines({ ...i, timber: { aboard: 3, asked: true } }).some((l) => l.includes('Lumber aboard: 3')), `shout ${shout} asked`).toBe(true)
     }
   })
-  it('slot, people, lost / home, trading, goods', () => {
-    expect(statusLines(base)).toEqual(['Dock 2 of 3', 'People: 12', 'Home again: 1 of 2 lost', 'No trade until everyone is home'])
-    expect(statusLines({ ...base, lost: 0, trading: true, goods: 4, shipped: 9 })).toEqual(['Dock 2 of 3', 'People: 12', 'Nobody from here is lost', 'Trading', 'Goods in store: 4 (shipped 9)'])
+  it('people, lost / home, trading, goods (Q683: no dock slot line)', () => {
+    expect(statusLines(base)).toEqual(['People: 12', 'Home again: 1 of 2 lost', 'No trade until everyone is home'])
+    expect(statusLines({ ...base, lost: 0, trading: true, goods: 4, shipped: 9 })).toEqual(['People: 12', 'Nobody from here is lost', 'Trading', 'Goods in store: 4 (shipped 9)'])
   })
 })
 

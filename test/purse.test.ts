@@ -145,19 +145,19 @@ describe('the book: Inventory coins and the Purse tab', () => {
   it('Inventory has no Coins row (Q635: the count is on the Purse tab)', () => {
     expect(bookInfoRows('inventory', info()).find((r) => r.id === 'coins')).toBeUndefined()
   })
-  it('Purse: the coins, then the ledger newest first (the share when a hand took a cut), then Close', () => {
+  it('Purse (Q684: no Coins row): the ledger newest first (the earned amount and the crew cut when a hand took one), then Close', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))
-    expect(rows.map((r) => r.label)).toEqual(['Coins', 'Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick', 'Close'])
-    expect(rows.map((r) => r.note ?? '')).toEqual([`70\u00a0${COIN}`, `-20 ${COIN}`, `30 ${COIN}`, `30 ${COIN} of 40`, ''])
+    expect(rows.map((r) => r.label)).toEqual(['Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick', 'Close'])
+    expect(rows.map((r) => r.note ?? '')).toEqual([`-20 ${COIN}`, `30 ${COIN}`, `40 ${COIN} (-10 for crew)`, ''])
     expect(rows.slice(0, -1).every((r) => !r.enabled)).toBe(true)
     expect(bookInfoStatus('purse', info())).toEqual([`Your purse: 70 ${COIN}`])
   })
   it('Purse: an empty ledger says so; too many lines end with "and n older"', () => {
-    expect(bookInfoRows('purse', info({ coins: 0 })).map((r) => r.label)).toEqual(['Coins', 'No coins earned yet', 'Close'])
+    expect(bookInfoRows('purse', info({ coins: 0 })).map((r) => r.label)).toEqual(['No coins earned yet', 'Close'])
     const many = Array.from({ length: 12 }, () => ({ kind: 'loot' as const, gross: 30, kept: 30 }))
     const rows = bookInfoRows('purse', info({ ledger: many }), 5)
     expect(rows).toHaveLength(6)
-    expect(rows[4]!.label).toBe('and 9 older')
+    expect(rows[4]!.label).toBe('and 8 older')
   })
 })
 
