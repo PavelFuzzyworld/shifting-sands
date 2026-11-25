@@ -5167,7 +5167,7 @@ function gameUpdateBody(): void {
   updateLanterns(lampsNow(), lanternVillages, sim.x, sim.z, daylight.night)
   setNightLevel(lanternLevel(daylight.night)) // the fleet's lit windows
   vesselLights?.update(lightVessels(), sim.x, sim.z, daylight.night)
-  updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60) // the waypoint's light column (constant glow; its shimmer runs on its own timer)
+  updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60, SEED, colliders) // the waypoint's light column (its far beacon hides behind the ground, walls and rocks: a line of sight on the colliders, as the lighthouses do) (constant glow; its shimmer runs on its own timer)
   updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, worldShown ? worldDt(freeze, 1 / 60) : 0, SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
   if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.text.startsWith(ARRIVED))) msgs = { ...msgs, list: msgs.list.filter((m) => !m.text.startsWith(ARRIVED)) } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)

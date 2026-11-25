@@ -312,14 +312,14 @@ function rayHitsBelow(seed: number, o: Collider, sx: number, sy: number, sz: num
  * Is the lamp hidden from the camera? A line of sight from (cx, cy, cz) to the lamp, marched every `losStep` m against the ground (`heightAt`, which includes the mesas' and rock villages' plateaus), against a mesa's
  * body (a `mesaBulk` m high cylinder of half the plateau's radius over every mesa island except the one the lamp stands on: its cliff tiers are props, not in `heightAt`) and, where the colliders are known (the world's
  * villages and the ship's 400 m of prop tiles), against the big rocks' and cliffs' colliders and the villages' walls, houses and towers (`colliderBlocks`: only while the line passes below their top; nothing within
- * 15 m of the lamp). Pure.
+ * 15 m of the lamp), and against the OTHER lighthouses' towers (a cylinder round the base's corners up to the roof). Pure.
  */
 export function lampHidden(seed: number, cx: number, cy: number, cz: number, l: Lighthouse, hash?: ColliderHash): boolean {
   return sightHidden(seed, cx, cy, cz, lampPos(l), hash, l.source === 'mesa' ? l.ref : -1)
 }
 /**
  * Is the point `to` hidden from (cx, cy, cz)? The line of sight `lampHidden` uses for every subject (Q660: the photo panel asks it for villages, trains, ships and herds too): marched every `losStep` m against the ground, against every mesa's body
- * (except the island `ownMesa`, which `to` stands on) and, with a `hash`, against the colliders (`colliderBlocks`); nothing within 15 m of `to` counts. Pure.
+ * (except the island `ownMesa`, which `to` stands on), against every lighthouse tower whose lamp is not within 15 m of `to` (unless the eye stands inside it) and, with a `hash`, against the colliders (`colliderBlocks`); nothing within 15 m of `to` counts. Pure.
  */
 export function sightHidden(seed: number, cx: number, cy: number, cz: number, to: { x: number; y: number; z: number }, hash?: ColliderHash, ownMesa = -1): boolean {
   const K = TUNING.lighthouses, dx = to.x - cx, dy = to.y - cy, dz = to.z - cz, len = Math.hypot(dx, dy, dz)
@@ -332,6 +332,14 @@ export function sightHidden(seed: number, cx: number, cy: number, cz: number, to
     let top = heightAt(seed, x, z) + 0.5
     for (const m of mesas) if (ownMesa !== m.index && Math.hypot(x - m.x, z - m.z) < m.radius * 0.5) top = Math.max(top, m.height + K.mesaBulk)
     if (y < top) return true
+  }
+  // the lighthouse towers (Pavel 2026-11-25: the waypoint's beam showed in front of one, a few metres off the line behind it): a cylinder round the square base's corners up to the roof's top, every
+  // lighthouse but the target's own (its lamp within OWN_RADIUS of the target), and none the eye stands inside (a camera passing through a tower sees out of it)
+  const R = towerHalf() * Math.SQRT2, a = dx * dx + dz * dz
+  if (a > 1e-9) for (const l of getLighthouses(seed)) {
+    const p = lampPos(l)
+    if (Math.hypot(p.x - to.x, p.z - to.z) < OWN_RADIUS || (cx - p.x) ** 2 + (cz - p.z) ** 2 < R * R) continue
+    if (rayHitsBelow(seed, { x: p.x, z: p.z, r: R, kind: 'tower', top: l.baseY + towerHeight() }, cx, cy, cz, dx, dy, dz, a)) return true
   }
   return !!hash && colliderBlocks(seed, hash, cx, cy, cz, to)
 }

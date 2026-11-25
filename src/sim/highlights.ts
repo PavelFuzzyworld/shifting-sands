@@ -2,6 +2,8 @@
 // light (src/render/highlights.ts). A highlight is {id, x, z, kind, colour}; the KIND decides the look (height, width, strength). Later users: villages, rock formations, ships. The column is
 // NOT time dependent (a constant glow; any animation uses the renderer's private timer, never the day clock). Pure: no engine, no DOM.
 import type { Waypoint } from './waypoint.ts'
+import type { ColliderHash } from './collision.ts'
+import { sightHidden } from './lighthouses.ts'
 
 /** What is highlighted. Only 'waypoint' has a user so far; the others have a look ready (Q297). */
 export type HighlightKind = 'waypoint' | 'village' | 'rock' | 'ship'
@@ -50,3 +52,22 @@ export const farFade = (distance: number): number => Math.max(0, Math.min(1, (FA
 
 /** Dust dims the far beacon like the lighthouse beacons (`dim` = TUNING.dust.beaconDim, `dust` 0..1). */
 export const dustDim = (dust: number, dim: number): number => 1 - dim * Math.max(0, Math.min(1, dust))
+
+/** How many halvings the far beacon's line of sight makes between a hidden and a seen height (200 m / 2^7: about 1.6 m). */
+export const SIGHT_HALVINGS = 7
+/** The foot is tried this far up (m): a ray ending on the sand grazes the ground's 0.5 m band. */
+export const SIGHT_FOOT = 2
+/**
+ * The far beacon is drawn on the sky sphere, which depth cannot hide, so a line of sight decides (Pavel 2026-11-25: the waypoint showed through a village between it and the ship; the lighthouses' technique).
+ * Returns the lowest share (0..1) of the column's height seen from the camera, or undefined when even the top is hidden. What hides a beam (the ground, walls, rocks; `sightHidden`: the ground, mesas and,
+ * with `hash`, village walls, houses, towers and big rocks) only ever hides it from the bottom up, so: the foot seen = all of it (one march, the usual case); the top hidden = none; else halve the gap
+ * SIGHT_HALVINGS times. Everything drawn counts, however far: past the fog's end a mesa is still drawn as a flat fog-coloured shape against the sky. Pure.
+ */
+export function beamVisibleFrom(seed: number, cx: number, cy: number, cz: number, h: { x: number; z: number }, foot: number, height: number, hash?: ColliderHash): number | undefined {
+  const hidden = (y: number): boolean => sightHidden(seed, cx, cy, cz, { x: h.x, y: foot + y, z: h.z }, hash)
+  if (!hidden(SIGHT_FOOT)) return 0
+  if (hidden(height)) return undefined
+  let lo = SIGHT_FOOT, hi = height // lo hidden, hi seen
+  for (let i = 0; i < SIGHT_HALVINGS; i++) { const mid = (lo + hi) / 2; if (hidden(mid)) lo = mid; else hi = mid }
+  return hi / height
+}

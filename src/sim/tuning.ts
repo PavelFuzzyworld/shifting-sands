@@ -556,6 +556,7 @@ export const TUNING = {
     fadeStart: 300,
     farScale: 0.35,
     fade: 0.5,
+    // (losEvery and fade also drive the waypoint's far beacon, src/render/highlights.ts: Pavel 2026-11-25)
     losEvery: 0.2,
     losStep: 8,
     mesaBulk: 12,

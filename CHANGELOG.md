@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix (Pavel, 2026-11-25): a far waypoint's light no longer shows through what stands between it and you (a village, a rock, a hill): only the part of the column above them is seen, and a fully hidden one fades out. Lighthouse towers hide it too.
 - Rocks stand on the hard ground under the dunes (Q681, the shifting dunes, part 2; Pavel, 2026-11-25): a big rock on a dune crest now stands partly buried in it instead of on top of the sand, ready for the dunes that will drift over and past it. The ship still stops where a rock's sand mound stands clear of the sand, as before; the rock itself always stops it.
 - Fix (Q670; 2026-11-25): on a short desktop window the store's Buy arrows take the click where they are drawn (the click areas sat a few pixels left of them).
 - A full roll stops the shutter (Q676; Pavel, 2026-11-25): the roll holds 30 free photos; with 30 on it the spyglass refuses the next free photo (no flash, a short notice, the soft "back" sound) until you delete one. In the Logbook's Photos tab an opened photo has a held "Delete this photo" button (hold Cross / Enter, the mouse or a finger on it); the list comes back focused on the next photo. Photos of a subject are separate: free photos never push them out.

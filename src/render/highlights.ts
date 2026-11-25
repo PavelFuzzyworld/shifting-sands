@@ -7,20 +7,28 @@ import { Color, render3D, vec2, vec3, type Vector3 } from 'littlejsengine'
 import { TUNING } from '../sim/tuning.ts'
 import { CAPS } from '../sim/quality.ts'
 import { currentDaylight, currentDustLevel, glowTexture } from './sky.ts'
-import { HIGHLIGHT_STYLE, dustDim, farFade, highlightBlend, type Highlight } from '../sim/highlights.ts'
+import { HIGHLIGHT_STYLE, beamVisibleFrom, dustDim, farFade, highlightBlend, type Highlight } from '../sim/highlights.ts'
+import { easeVisibility } from '../sim/lighthouses.ts'
+import type { ColliderHash } from '../sim/collision.ts'
 
 let list: readonly Highlight[] = []
 let ground: (x: number, z: number) => number = () => 0
 let clock = 0 // the private shimmer timer (s of real frames): never the day clock
 let drawn = 0
+let seedNow = 1, hashNow: ColliderHash | undefined, frameDt = 0
+/** Per far beacon (by highlight id): how visible it is (eased 0..1), the share of the column seen (`from`: the lowest visible height / the column's height, eased toward `fromTarget`) and the time to the next line-of-sight check. */
+const seen = new Map<string, { x: number; z: number; vis: number; target: number; from: number; fromTarget: number; wait: number }>()
 const posTmp = vec3(), a0 = vec3(), a1 = vec3(), a2 = vec3(), pts = [a0, a1, a2], widths = [1, 1, 1], glowSize = vec2(1)
 const head = new Color(1, 1, 1, 1), mid = new Color(1, 1, 1, 1), tail = new Color(1, 1, 1, 0), cols = [head, mid, tail], glowCol = new Color(1, 1, 1, 1)
 
 /** Call every frame: what is highlighted now, the ground height under a point and the frame time. */
-export function updateHighlights(all: readonly Highlight[], groundY: (x: number, z: number) => number, dt: number): void {
+export function updateHighlights(all: readonly Highlight[], groundY: (x: number, z: number) => number, dt: number, seed = 1, hash?: ColliderHash): void {
   list = all
   ground = groundY
   clock += dt
+  frameDt = dt
+  seedNow = seed; hashNow = hash
+  for (const id of seen.keys()) if (!all.some((h) => h.id === id)) seen.delete(id)
 }
 
 /** Draws the columns and far beacons (call from render3D.onRenderTransparent, after drawSky). */
@@ -45,19 +53,33 @@ export function drawHighlights(): void {
         glowCol.set(r, g, b, 0.85 * st.strength * dim)
         render3D.drawBillboard(posTmp.set(h.x, gy + w * 0.8, h.z), glowSize, tex, glowCol)
       }
-      if (blend.far > 0) { // the far beacon: the same column on the sky sphere (radius skyRadius, inside the fog start), so fog cannot hide it
-        const fade = farFade(d) * blend.far
-        if (fade <= 0) continue
+      if (blend.far > 0) { // the far beacon: the same column on the sky sphere (radius skyRadius, inside the fog start), so fog cannot hide it, and neither can depth: a line of sight decides (the ground, walls and rocks between hide it from the bottom up; Pavel 2026-11-25)
+        let sf = seen.get(h.id)
+        const fresh = !sf || sf.x !== h.x || sf.z !== h.z // (a moved waypoint keeps its id: its sight starts afresh)
+        if (!sf || fresh) { sf = { x: h.x, z: h.z, vis: 0, target: 0, from: 0, fromTarget: 0, wait: 0 }; seen.set(h.id, sf) }
+        sf.wait -= frameDt
+        if (sf.wait <= 0) {
+          sf.wait = TUNING.lighthouses.losEvery
+          const lo = beamVisibleFrom(seedNow, cam.x, cam.y, cam.z, h, gy, st.height, hashNow)
+          sf.target = lo === undefined ? 0 : 1
+          if (lo !== undefined) { sf.fromTarget = lo; if (sf.vis <= 0) sf.from = lo } // (a beacon coming into view starts at its own visible height)
+          if (fresh) sf.vis = sf.target // (the column hands over to the far beacon: no fade-in from nothing)
+        }
+        sf.vis = easeVisibility(sf.vis, sf.target, frameDt)
+        sf.from += (sf.fromTarget - sf.from) * Math.min(1, frameDt / Math.max(1e-3, TUNING.lighthouses.fade))
+        const fade = farFade(d) * blend.far * sf.vis
+        if (fade <= 0.005) continue
         const R = dl.skyRadius, k = R / D.skyRadius, dim = dustDim(currentDustLevel(), TUNING.dust.beaconDim)
         const at = (out: Vector3, y: number): Vector3 => { const dx = h.x - cam.x, dy = gy + y - cam.y, dz = h.z - cam.z, len = Math.hypot(dx, dy, dz) || 1; return out.set(cam.x + dx / len * R, cam.y + dy / len * R, cam.z + dz / len * R) }
-        at(a0, 0); at(a1, st.height * 0.5); at(a2, st.height)
+        const y0 = st.height * Math.min(0.95, sf.from) // (from the lowest visible height up)
+        at(a0, y0); at(a1, (y0 + st.height) * 0.5); at(a2, st.height)
         const w = Math.max(0.5 * k, st.width * (R / Math.max(d, 1))) * 1.4 * shimmer // the column's width as it appears on the sphere, never thinner than a few pixels
         ribbonPasses(low, r, g, b, st.strength * fade * dim, w, 1, 0.55, 0.3)
         render3D.additive = true
         glowSize.set(w * 5, w * 5)
-        glowCol.set(r, g, b, 0.8 * st.strength * fade * dim)
+        glowCol.set(r, g, b, 0.8 * st.strength * fade * dim * Math.max(0, 1 - sf.from * st.height / 4)) // (the foot's glow only while the foot itself is seen: gone once 4 m of the column are hidden)
         render3D.drawBillboard(posTmp.set(a0.x, a0.y, a0.z), glowSize, tex, glowCol)
-      }
+      } else seen.delete(h.id) // near: the real column; the next far view checks its sight afresh
       drawn++
     }
   } finally {

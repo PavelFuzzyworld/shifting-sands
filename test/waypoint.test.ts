@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CURSOR_EDGE, CURSOR_SPEED, CURSOR_VILLAGE_R, clampCursor, cursorAt, cursorOnShip, cursorReadout, followCursor, moveCursor, onCursor } from '../src/sim/mapCursor.ts'
 import { openView, scaleOf, worldToMap } from '../src/sim/mapView.ts'
 import { WAYPOINT_ARRIVE_R, WAYPOINT_REMOVE_R, compass8, decodeWaypoint, encodeWaypoint, formatDistance, setWaypoint, waypointHint, waypointKey, waypointReached } from '../src/sim/waypoint.ts'
-import { FAR_FULL, FAR_NONE, HIGHLIGHT_STYLE, buildHighlights, dustDim, farFade, highlightBlend } from '../src/sim/highlights.ts'
+import { FAR_FULL, FAR_NONE, HIGHLIGHT_STYLE, SIGHT_FOOT, beamVisibleFrom, buildHighlights, dustDim, farFade, highlightBlend } from '../src/sim/highlights.ts'
+import { buildHash } from '../src/sim/collision.ts'
+import { heightAt, setTerrainOverride } from '../src/sim/terrain.ts'
+import { getLighthouses, lampPos, sightHidden, towerHeight } from '../src/sim/lighthouses.ts'
+import { mulberry32 } from '../src/sim/rng.ts'
 import { clearWaypoint, loadWaypoint, saveWaypoint } from '../src/mapStore.ts'
 import { consumeTouch, newTouch, pointerDown, pointerMove, pointerUp, setTouchMode, touchLayout } from '../src/input/touch.ts'
 import { SCENES, sceneByName, sceneStart } from '../src/sim/testScenes.ts'
@@ -188,3 +192,66 @@ describe('waypoint scenes', () => {
     expect(SCENES.filter((s) => s.waypoint).map((s) => s.name)).toEqual(['waypoint', 'waypoint-night', 'waypoint-far'])
   })
 })
+
+describe('the far beacon hides behind what stands between (Pavel 2026-11-25: the waypoint showed through a village)', () => {
+  // flat ground; the camera 10 m up at the origin; the beam 600 m north (+z), HIGHLIGHT_STYLE.waypoint.height (200 m) tall
+  const H = HIGHLIGHT_STYLE.waypoint.height, beam = { x: 0, z: 600 }
+  const flat = (): void => setTerrainOverride({ biome: 'dunes', duneHeight: 0, undulationHeight: 0 })
+  afterEach(() => setTerrainOverride(undefined))
+  it('open ground: the whole column is seen (from its foot)', () => {
+    flat()
+    expect(beamVisibleFrom(1, 0, 10, 0, beam, 0, H, buildHash([]))).toBe(0)
+  })
+  it('a village wall halfway: the foot is hidden, the column is seen from above the wall line', () => {
+    flat()
+    const wall = buildHash([{ x: 0, z: 450, r: 8, kind: 'wall' }] as never) // a wall's occluder is 6 m high (OCCLUDER_HEIGHT); the ray meets its circle at z = 442
+    const lo = beamVisibleFrom(1, 0, 10, 0, beam, 0, H, wall)
+    expect(lo).toBeDefined()
+    expect(lo!).toBeGreaterThan(0) // the foot is behind the wall
+    expect(lo!).toBeLessThan(1)
+    // a height y on the beam is hidden while the line from the 10 m eye passes at or below 6 m at z = 442: y <= 10 - 4 x 600 / 442 (4.57 m); the halving finds it to within 2 m, never below it
+    const cut = 10 - 4 * 600 / 442
+    expect(lo! * H).toBeGreaterThan(cut)
+    expect(lo! * H - cut).toBeLessThan(2)
+  })
+  it('a tall rock in front hides the whole column', () => {
+    flat()
+    const rock = buildHash([{ x: 0, z: 300, r: 20, kind: 'rock', top: 200 }] as never)
+    expect(beamVisibleFrom(1, 0, 10, 0, beam, 0, H, rock)).toBeUndefined()
+  })
+  it('without the colliders only the ground can hide it', () => {
+    flat()
+    expect(beamVisibleFrom(1, 0, 10, 0, beam, 0, H, buildHash([{ x: 0, z: 300, r: 20, kind: 'rock', top: 200 }] as never))).toBeUndefined()
+    expect(beamVisibleFrom(1, 0, 10, 0, beam, 0, H)).toBe(0) // (the same rock, not passed)
+  })
+  it('a lighthouse tower between hides the beam behind it (Pavel 2026-11-25: it showed in front of one)', () => {
+    const l = getLighthouses(1)[0]!, p = lampPos(l)
+    // an eye 300 m from the lamp, level with its foot; the beam 300 m beyond it on the same line
+    const ux = 0.6, uz = 0.8, ex = p.x - ux * 300, ez = p.z - uz * 300, bx = p.x + ux * 300, bz = p.z + uz * 300
+    const y = p.y - 3 // through the tower's upper part, above its mesa's body (which hides on its own): only the tower is in the way
+    expect(y).toBeGreaterThan(p.y - towerHeight())
+    expect(sightHidden(1, ex, y, ez, { x: bx, y, z: bz })).toBe(true) // straight through the tower
+    expect(sightHidden(1, ex, p.y + 30, ez, { x: bx, y: p.y + 30, z: bz })).toBe(false) // well over its top
+    expect(sightHidden(1, ex, y, ez, { x: p.x, y: p.y, z: p.z })).toBe(false) // its own lamp is never hidden by its own tower
+  })
+  it('behind the dunes: the lowest seen height is found to within 2 m (a brute-force scan every 0.25 m agrees)', () => {
+    const rng = mulberry32(11)
+    let cut = 0
+    for (let k = 0; k < 40; k++) {
+      const cx = (rng() * 2 - 1) * 500, cz = (rng() * 2 - 1) * 500, a = rng() * Math.PI * 2, d = 500 + rng() * 600
+      const bx = cx + Math.cos(a) * d, bz = cz + Math.sin(a) * d, eye = 4 + rng() * 8
+      if (Math.max(Math.abs(bx), Math.abs(bz)) > 700) continue
+      const cy = heightAt(1, cx, cz) + eye, gy = heightAt(1, bx, bz)
+      const lo = beamVisibleFrom(1, cx, cy, cz, { x: bx, z: bz }, gy, H)
+      let exact: number | undefined // the lowest height (from SIGHT_FOOT up) seen
+      for (let y = H; y >= SIGHT_FOOT; y -= 0.25) { if (sightHidden(1, cx, cy, cz, { x: bx, y: gy + y, z: bz })) break; exact = y }
+      if (exact === undefined) { expect(lo).toBeUndefined(); continue }
+      expect(lo).toBeDefined()
+      if (exact <= SIGHT_FOOT) { expect(lo).toBe(0); continue }
+      cut++
+      expect(Math.abs(lo! * H - exact), `view ${k}`).toBeLessThan(2)
+    }
+    expect(cut, 'some views have the foot behind a dune').toBeGreaterThan(3)
+  })
+})
+
