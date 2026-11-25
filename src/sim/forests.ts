@@ -13,7 +13,7 @@ import { getRifts, riftNear } from './rifts.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { hashString, mulberry32, stream } from './rng.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
-import { heightAt, heightAtRest } from './terrain.ts'
+import { heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 
@@ -155,7 +155,7 @@ function postsOf(f: Forest): ForestPost[] {
     const a = base + (i * TAU) / n + (rng() - 0.5) * 0.5, depth = K.postDepthMin + rng() * (K.postDepthMax - K.postDepthMin)
     const r = edgeRadius(f, a) - depth, x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r
     const kind = POST_ORDER[(first + i) % POST_ORDER.length]!
-    out.push({ id: i, kind, x, y: heightAt(f.seed, x, z) + DECK[kind], z, face: Math.atan2(Math.cos(a), Math.sin(a)) })
+    out.push({ id: i, kind, x, y: heightAtRest(f.seed, x, z) + DECK[kind], z, face: Math.atan2(Math.cos(a), Math.sin(a)) })
   }
   return out
 }
@@ -233,7 +233,7 @@ const PIECE = 2
 export function forestProps(f: Forest, keep = TUNING.forests.interiorKeep): IslandProp[] {
   const K = TUNING.forests, out: IslandProp[] = []
   const rng = stream(f.propSeed, 'forest-props')
-  const ground = (x: number, z: number): number => heightAt(f.seed, x, z)
+  const ground = (x: number, z: number): number => heightAtRest(f.seed, x, z) // (Q681: forests never stand on drifting ground, test/sandDrift.test.ts, so the rest ground is also the floor and the live ground there)
   const low = (x: number, z: number, q: number): number => Math.min(ground(x, z), ground(x + q, z), ground(x - q, z), ground(x, z + q), ground(x, z - q))
   const put = (model: string, x: number, z: number, y: number, yaw: number, scale: number): IslandProp => {
     const p: IslandProp = { model, kind: 'forest', x, z, yaw, scale, y }

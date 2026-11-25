@@ -108,6 +108,12 @@ let depth = 0
 /** Lazily found stranded camps per seed (a still zone each), read at rest so finding them never recurses into the drift. */
 let camps: { seed: number; key: string; at: readonly { x: number; z: number }[] } | undefined
 let campChecks = 0
+let findingCamps = false
+let campReentries = 0, campFinds = 0
+/** How many still-zone reads came while the stranded camps were being found (they then skip the camps): must stay 0 (a test checks it). */
+export const campReentryCount = (): number => campReentries
+/** How many times the stranded camps were looked up (tests: proves the lookup ran). */
+export const campFindCount = (): number => campFinds
 
 /** Still weight from a distance past a feature's edge: 1 up to the edge, easing to 0 over TUNING.sand.stillRamp. */
 const stillPast = (d: number): number => (d <= 0 ? 1 : d >= TUNING.sand.stillRamp ? 0 : 1 - smoothstep(d / TUNING.sand.stillRamp))
@@ -140,10 +146,14 @@ function fill(W: Work, seed: number, x: number, z: number, windAngle: number, wa
     if (still && W.still < 1) {
       if (!camps || camps.seed !== seed || (++campChecks & 1023) === 0) { // (the key is a JSON.stringify: checked once in a while, as the islands do)
         const key = JSON.stringify([TUNING.stranded, TUNING.world.size])
-        if (!camps || camps.seed !== seed || camps.key !== key) camps = { seed, key, at: withSandTime(0, () => strandedSites(seed)) }
+        if ((!camps || camps.seed !== seed || camps.key !== key) && findingCamps) campReentries++
+        else if (!camps || camps.seed !== seed || camps.key !== key) {
+          findingCamps = true // (placing the camps builds the world: any still-zone read from inside it would come back here. Layout code reads heightAtRest, which needs no still zones, so nothing should; this guard only stops a loop)
+          try { campFinds++; camps = { seed, key, at: withSandTime(0, () => strandedSites(seed)) } } finally { findingCamps = false }
+        }
       }
       const R = TUNING.sand.campStill + TUNING.sand.stillRamp
-      for (const c of camps.at) { const dx = x - c.x, dz = z - c.z, d2 = dx * dx + dz * dz; if (d2 < R * R) W.still = Math.max(W.still, stillPast(Math.sqrt(d2) - TUNING.sand.campStill)) }
+      if (camps?.seed === seed) for (const c of camps.at) { const dx = x - c.x, dz = z - c.z, d2 = dx * dx + dz * dz; if (d2 < R * R) W.still = Math.max(W.still, stillPast(Math.sqrt(d2) - TUNING.sand.campStill)) }
     }
   }
   const V = TUNING.village, still = wantStill && W.gain > 0, reach = still ? TUNING.sand.stillRamp : 0

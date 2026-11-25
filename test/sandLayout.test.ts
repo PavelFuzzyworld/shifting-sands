@@ -41,8 +41,8 @@ describe('Q681: layout code never reads the live ground', () => {
     let live = 0
     vi.doMock('../src/sim/terrain.ts', async (orig) => {
       const real = await orig<typeof import('../src/sim/terrain.ts')>()
-      // (props.ts, and forests.ts's post and tree heights (lines 158, 236), pose things on the ground: slice 2 moves those reads to the floor / the live surface, so they are not counted yet)
-      return { ...real, heightAt: (...a: Parameters<typeof real.heightAt>) => { if (!/sim\/props\.ts|sim\/forests\.ts:(158|236):/.test(new Error().stack?.split('\n')[2] ?? '')) live++; return real.heightAt(...a) } }
+      // (props.ts poses its light props (palms, grass, patches, decoration) on the live surface when a tile is built: those reads are poses, not layout; its rocks read the floor)
+      return { ...real, heightAt: (...a: Parameters<typeof real.heightAt>) => { if (!/sim\/props\.ts/.test(new Error().stack?.split('\n')[2] ?? '')) live++; return real.heightAt(...a) } }
     })
     try {
       const { strandedSites } = await import('../src/sim/stranded.ts')
@@ -53,6 +53,10 @@ describe('Q681: layout code never reads the live ground', () => {
       const { getRoutes } = await import('../src/sim/routes.ts')
       for (const seed of [5, 42]) { getRoutes(seed); getOutcrops(seed); getForests(seed); getPastures(seed); scatterFinds(seed); strandedSites(seed) }
       expect(live).toBe(0)
+      const { campFindCount, campReentryCount, groundFloorAt } = await import('../src/sim/terrain.ts')
+      groundFloorAt(5, 0, 0) // (a still-zone read on dune ground: looks the camps up if the layouts above have not)
+      expect(campFindCount(), 'the camps were looked up').toBeGreaterThan(0)
+      expect(campReentryCount(), 'no still-zone read while the stranded camps were being found').toBe(0)
     } finally { vi.doUnmock('../src/sim/terrain.ts') }
   }, 120_000)
 })

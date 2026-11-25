@@ -173,11 +173,15 @@ describe('trains: nothing pops or jumps in view', () => {
   }, ciTime(120000))
   it('Pavel 2026-11-15 (a train stopped and sank in view): a head close to a big rock and aimed at it, with the player watching, never stops: it keeps moving at cruise along an arc, never sinks, and does not hit the rock', () => {
     const ctx = ctxOf(1), world = getWorld(1), centres = world.villages.map((v) => v.village), K = TUNING.trains
-    let rock: { x: number; z: number; r: number } | undefined
-    for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++) for (const c of layoutTile(1, tx, tz, centres).colliders) if (c.kind === 'rock' && (!rock || c.r > rock.r) && world.villages.every((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) > 250) && isOpen(1, c.x, c.z)) rock = { x: c.x, z: c.z, r: c.r }
+    // the big rocks (each one's biggest circle), biggest first, with more than 3 clear starts (Q681: the rocks' circles changed and the biggest moved)
+    const byRock = new Map<unknown, { x: number; z: number; r: number }>()
+    for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++) { const t = layoutTile(1, tx, tz, centres); t.colliders.forEach((c, i) => { const was = byRock.get(t.solidProps[i]); if (c.kind === 'rock' && (!was || c.r > was.r) && world.villages.every((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) > 250) && isOpen(1, c.x, c.z)) byRock.set(t.solidProps[i], { x: c.x, z: c.z, r: c.r }) }) }
+    const starts = (rock: { x: number; z: number; r: number }): number => { let n = 0; for (const gap of [20, 22, 24]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, dist = rock.r + gap, sx = rock.x + Math.cos(a) * dist, sz = rock.z + Math.sin(a) * dist; if (!blockedAt(ctx, sx, sz, 2.8) && tailClear(ctx, sx, sz, Math.atan2(Math.cos(a), Math.sin(a)))) n++ } return n }
+    const rocks = [...byRock.values()].sort((a, b) => b.r - a.r).filter((r) => starts(r) > 3).slice(0, 2) // (two rocks: every check holds round both, and the drive-on tiers must be needed round at least one)
+    expect(rocks).toHaveLength(2)
     resetTrainCounters()
     let tested = 0, worstStep = 1e9
-    for (const gap of [20, 22, 24]) for (let k = 0; k < 12; k++) {
+    for (const rock of rocks) for (const gap of [20, 22, 24]) for (let k = 0; k < 12; k++) {
       const st = newTrains(ctx), t = st.trains[0]!, a = k * Math.PI / 6, dist = rock!.r + gap
       const sx = rock!.x + Math.cos(a) * dist, sz = rock!.z + Math.sin(a) * dist, h = Math.atan2(Math.cos(a), Math.sin(a))
       if (blockedAt(ctx, sx, sz, 2.8) || !tailClear(ctx, sx, sz, h)) continue

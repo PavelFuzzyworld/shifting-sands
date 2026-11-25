@@ -22,7 +22,7 @@ import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { strandedSites } from './stranded.ts'
 import { applyFelled } from './trees.ts'
 import { hashString, stream } from './rng.ts'
-import { heightAt, plainDunes } from './terrain.ts'
+import { groundFloorAt, heightAt, heightAtRest, plainDunes } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 
@@ -122,12 +122,12 @@ export function densityAt(seed: number, x: number, z: number, kind: PropKind): n
   return sum
 }
 
-/** The lowest ground under a mound whose bottom patch reaches `F` metres from (x, z): the middle, 8 points at 0.5 F, 12 at 0.75 F and 16 at 0.97 F (the outline is irregular, between 0.6 F and F; probing past a short side only buries the patch more). */
+/** The lowest ground FLOOR (Q681: the lowest the drifting dunes ever leave it, `groundFloorAt`) under a mound whose bottom patch reaches `F` metres from (x, z): the middle, 8 points at 0.5 F, 12 at 0.75 F and 16 at 0.97 F (the outline is irregular, between 0.6 F and F; probing past a short side only buries the patch more). */
 export function moundGround(seed: number, x: number, z: number, F: number): number {
-  let g = heightAt(seed, x, z)
-  for (let a = 0; a < 8; a++) g = Math.min(g, heightAt(seed, x + Math.cos(a * Math.PI / 4) * 0.5 * F, z + Math.sin(a * Math.PI / 4) * 0.5 * F))
-  for (let a = 0; a < 12; a++) g = Math.min(g, heightAt(seed, x + Math.cos(a * Math.PI / 6) * 0.75 * F, z + Math.sin(a * Math.PI / 6) * 0.75 * F))
-  for (let a = 0; a < 16; a++) g = Math.min(g, heightAt(seed, x + Math.cos(a * Math.PI / 8) * 0.97 * F, z + Math.sin(a * Math.PI / 8) * 0.97 * F))
+  let g = groundFloorAt(seed, x, z)
+  for (let a = 0; a < 8; a++) g = Math.min(g, groundFloorAt(seed, x + Math.cos(a * Math.PI / 4) * 0.5 * F, z + Math.sin(a * Math.PI / 4) * 0.5 * F))
+  for (let a = 0; a < 12; a++) g = Math.min(g, groundFloorAt(seed, x + Math.cos(a * Math.PI / 6) * 0.75 * F, z + Math.sin(a * Math.PI / 6) * 0.75 * F))
+  for (let a = 0; a < 16; a++) g = Math.min(g, groundFloorAt(seed, x + Math.cos(a * Math.PI / 8) * 0.97 * F, z + Math.sin(a * Math.PI / 8) * 0.97 * F))
   return g
 }
 
@@ -177,12 +177,15 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     // Model +X points to world (cos yaw, -sin yaw); a palm's trunk foot is at `ox` along it.
     const fx = solid ? x + solid.ox * Math.cos(yaw) * k : x, fz = solid ? z - solid.ox * Math.sin(yaw) * k : z
     const low = (cx: number, cz: number, q: number): number => Math.min(heightAt(seed, cx, cz), heightAt(seed, cx + q, cz), heightAt(seed, cx - q, cz), heightAt(seed, cx, cz + q), heightAt(seed, cx, cz - q))
+    // Q681 (Pavel 2026-11-25: "rocks only" get buried): rocks stand on the ground's FLOOR, the lowest the drifting dunes ever leave it, so a passing crest buries them and a trough uncovers them; everything else (palms, grass, patches, decoration) lies on the live surface.
+    const floor = (cx: number, cz: number): number => groundFloorAt(seed, cx, cz)
+    const lowFloor = (cx: number, cz: number, q: number): number => Math.min(floor(cx, cz), floor(cx + q, cz), floor(cx - q, cz), floor(cx, cz + q), floor(cx, cz - q))
     // On the ground (the drawn mesh is the exact height sampled every 2 m and interpolated, so on a crest it lies a little below heightAt):
     // rocks sink into the lowest point of their footprint, a palm's foot into the lowest point within half a metre of the trunk (-9 cm), grass
     // and patches into the lowest point within their own footprint (at most a metre) but never more than 40 % of their height below the ground under their middle (a sunk-in tuft would vanish; a patch on a slope hangs over its downhill side instead).
     const tall = MODEL_FOOTPRINTS[model]!.size[1] * k
-    const y = ip?.y ?? (kind === 'rocks' || kind === 'rocksSand' ? Math.max(low(x, z, Math.min(r * 0.6, 6)) - 0.15 * k, heightAt(seed, x, z) - 0.3 * tall) // big rocks: a bounded probe, and never sunk more than 30 % of their height
-      : kind === 'kitRock' || kind === 'kitSolid' ? Math.max(low(x, z, Math.min(r * 0.6, 6)) - bury, heightAt(seed, x, z) - 0.3 * tall) // a kit boulder stands bare on the plateau (no mound), its base plate buried
+    const y = ip?.y ?? (kind === 'rocks' || kind === 'rocksSand' ? Math.max(lowFloor(x, z, Math.min(r * 0.6, 6)) - 0.15 * k, floor(x, z) - 0.3 * tall) // big rocks: a bounded probe, and never sunk more than 30 % of their height (into the floor)
+      : kind === 'kitRock' || kind === 'kitSolid' ? Math.max(lowFloor(x, z, Math.min(r * 0.6, 6)) - bury, floor(x, z) - 0.3 * tall) // a kit boulder stands bare on the plateau (no mound), its base plate buried
       : kind === 'kitDecor' ? Math.max(low(x, z, Math.min(1, r * 0.5)) - 0.02 - bury, heightAt(seed, x, z) - 0.4 * tall)
       : kind === 'palm' ? low(fx, fz, 0.5) - Math.max(0.09, bury) // a kit tree's buried base plate (0.05 x scale) already sinks it more than the crest guard
       : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), heightAt(seed, x, z) - 0.4 * tall))
@@ -210,7 +213,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     } else if (solid) {
       const group = hashString(`${model},${x},${z}`)
       if (scale && sandRock) // a big rock: the circles that hug its mound's outline (mounds.ts), all as high as the rock's top
-        for (const c of moundOf(model, scale).circlesFor(yaw, ip ? undefined : { base: yb, ground: (dx, dz) => heightAt(seed, x + dx, z + dz), margin: TUNING.props.moundVisible, key: `${x},${z},${TUNING.props.moundVisible}` })) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
+        // Q681: the mound's circles are fitted against the REST ground (the mound standing moundVisible above the sand as the world was made: Pavel 2026-11-14, "a mound sunk in a dune stops nothing"), and a circle over the mound alone has the mound's own top there (`MoundCircle.top`), so sand drifting over that mound lets the ship over it (`buried`) while the rock's circles (as high as the rock) always stop it. Mound a trough uncovers that was under the sand at rest has no circle: the ship slides over those low patches.
+        for (const c of moundOf(model, scale).circlesFor(yaw, ip ? undefined : { base: yb, ground: (dx, dz) => heightAtRest(seed, x + dx, z + dz), margin: TUNING.props.moundVisible, key: `${x},${z},${TUNING.props.moundVisible}` })) { solidProps.push(placed); colliders.push({ x: x + c.x, z: z + c.z, r: c.r, kind: 'rock', top: c.top !== undefined ? Math.min(yb + c.top, placed.y + tall) : placed.y + tall, group }) }
       else if (kind === 'kitRock' || kind === 'kitSolid') { // a bare kit boulder / spire or the camp's tent: the circles fitted to its mesh (Q265), all as high as its top, one group
         for (const c of footprintCircles(model, x, z, yaw, k) ?? [{ x: fx, z: fz, r: solid.r }]) { solidProps.push(placed); colliders.push({ x: c.x, z: c.z, r: c.r, kind: 'rock', top: placed.y + tall, group }) }
       } else {

@@ -5,7 +5,7 @@ import { MODEL_FOOTPRINTS, MODEL_HULLS } from '../src/sim/modelFootprints.ts'
 import { PATCH_RADII } from '../src/sim/modelFootprints.ts'
 import { FIT_SLACK, MOUND_CIRCLES, MOUND_MODELS, PATCH_HEIGHT, PATCH_OUTLINE, PATCH_RMAX, moundBigRadius, moundExtent, moundLayers, moundOf } from '../src/sim/mounds.ts'
 import { PROP_MODELS, layoutTile, moundGround } from '../src/sim/props.ts'
-import { heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
+import { groundFloorAt, heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -107,7 +107,7 @@ describe('rock mounds (Q228): in the tiles', () => {
             expect(MOUND_MODELS as readonly string[]).toContain(l.model)
           })
           const bottom = mine[0]!
-          expect(bottom.y).toBeLessThanOrEqual(heightAt(seed, p.x, p.z) - TUNING.props.moundBury * PATCH_HEIGHT * bottom.scale! + 1e-9)
+          expect(bottom.y).toBeLessThanOrEqual(groundFloorAt(seed, p.x, p.z) - TUNING.props.moundBury * PATCH_HEIGHT * bottom.scale! + 1e-9) // (Q681: on the floor, the lowest the dunes leave the ground)
           expect(bottom.y).toBeGreaterThanOrEqual(heightAt(seed, p.x, p.z) - 25) // not buried absurdly deep on a dune
           expect(p.moundTop!).toBeCloseTo(bottom.y + m.height, 9)
           expect(p.y).toBeGreaterThanOrEqual(p.moundTop! - 0.5 * m.lastStep - 1e-9)
@@ -115,10 +115,17 @@ describe('rock mounds (Q228): in the tiles', () => {
           expect(cols.length).toBeGreaterThanOrEqual(1) // a scattered rock's tight fit (Pavel 2026-11-14): as many circles as its outline needs (about 20-90), not MOUND_CIRCLES
           expect(cols.length).toBeLessThanOrEqual(150)
           const tall = MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale!
+          let rockTops = 0
           for (const c of cols) {
-            expect(c.top!).toBeCloseTo(p.y + tall, 9) // the camera's top: the rock's y (which includes the mound) + its height
-            expect(c.top!).toBeGreaterThanOrEqual(p.moundTop! + tall - 0.5 * m.lastStep - 1e-9)
+            // a circle that holds part of the rock is as high as the rock (the camera's top: the rock's y, which includes the mound, + its height);
+            // Q681: a circle over the mound alone has the mound's own top there (between the bottom patches and the platform), so sand piled over it buries it
+            if (Math.abs(c.top! - (p.y + tall)) < 1e-9) { rockTops++; expect(c.top!).toBeGreaterThanOrEqual(p.moundTop! + tall - 0.5 * m.lastStep - 1e-9); continue }
+            const lower = TUNING.props.moundVisible + TUNING.collision.buriedMargin // (a mound-only circle's top: its highest patch top less these, so it is buried where the mound shows less than moundVisible)
+            expect(c.top!).toBeLessThan(p.y + tall)
+            expect(c.top!).toBeGreaterThan(bottom.y - lower)
+            expect(c.top!).toBeLessThanOrEqual(p.moundTop! - m.height + Math.max(...m.layers.map((l) => l.dy + PATCH_HEIGHT * l.scale)) - lower + 1e-9) // (the highest patch's top surface)
           }
+          expect(rockTops).toBeGreaterThanOrEqual(1)
           rocks++
         }
         expect(total).toBe(layoutTile(seed, tx, tz, cs).mounds.length)

@@ -289,7 +289,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', animals: { kind: 'fish' }, gear: 2, speed: 12, time: { at: 'noon' }, script: (t) => (t > 15 ? { steer: 0, gearDelta: 0, brake: 1 } : none), seconds: 40 },
   { name: 'train-runner', description: 'Q260: noon, 45 m from the place where a village runner (a small fast ship) meets a train, facing it, gear 0. Trains have NO fixed route: an express (a tug pulling houseboats with ferries between them, Q317) and a freight (cargo ships) wander the map on a whim at a constant 14 m/s, never stopping, steering round everything solid, riding the dunes, and they broadcast where they will be for the next three game hours (60 s) so that boats can meet them. Here the home village\'s runner has read the express\'s schedule: it sails out, chases the train, runs alongside it for 7 s while people hop between the runner and the train (a villager hops onto the train, the person aboard bound for this village hops onto the runner), peels away and sails back to the pier. About 10 s in the runner closes on the train; the transfer runs from about 12 s. Steer the camera round.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'runner' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
-  { name: 'train-obstacle', description: 'Q260: noon, 60 m beside the biggest scattered rock formation near the world\'s middle (a scaled-up rock: solid, with a mound), facing it, gear 0. The express starts 260 m away heading straight at it with its whim on the far side: it looks ahead along its path (the whole body width) against every solid thing, steers round the rock early at its limited turn rate, and carries on, the cars following the head\'s trail round the bend. Trains are not solid for the ship (keep clear).',
+  { name: 'train-obstacle', description: 'Q260: noon, 60 m beside the biggest scattered rock formation near the world\'s middle that has a clear start for the express (Q681) (a scaled-up rock: solid, with a mound), facing it, gear 0. The express starts 260 m away heading straight at it with its whim on the far side: it looks ahead along its path (the whole body width) against every solid thing, steers round the rock early at its limited turn rate, and carries on, the cars following the head\'s trail round the bend. Trains are not solid for the ship (keep clear).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'obstacle' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 40 },
   { name: 'train-bump', description: 'Q260: noon, your ship is parked (gear 0) in a clear stretch of desert facing an express that comes straight at it from 150 m away at 14 m/s. The trains are SOLID for the ship now (a few circles per car, like the traders\' hulls) but they never slow, stop or yield: when it arrives you get the usual hit (rumble, thump) and are shoved aside and slid along the cars, never trapped or crushed. Steer out of the way, or let it come. The two trains also steer clear of each other.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'trains', trains: { at: 'bump' }, gear: 0, speed: 0, time: { at: 'noon' }, script: () => none, seconds: 30 },
@@ -441,15 +441,18 @@ interface TrainSceneInfo { state: TrainsState; /** The ship's own heading when i
 const trainInfoCache = new Map<string, TrainSceneInfo>()
 
 /** The biggest solid prop circle of the tiles round the world's middle (seed's scattered rocks, up to 10x): a place for the express to steer round. */
-function bigRock(scene: Scene): { x: number; z: number; r: number } | undefined {
+function bigRocks(scene: Scene): { x: number; z: number; r: number }[] {
   const world = getWorld(scene.seed), centres = world.villages.map((v) => v.village);
-  let best: { x: number; z: number; r: number } | undefined
-  for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++)
-    for (const c of layoutTile(scene.seed, tx, tz, centres).colliders) {
-      if (c.kind !== 'rock' || !isOpen(scene.seed, c.x, c.z) || world.villages.some((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) < 250)) continue
-      if (!best || c.r > best.r) best = { x: c.x, z: c.z, r: c.r }
-    }
-  return best
+  const best = new Map<unknown, { x: number; z: number; r: number }>() // the biggest circle of each rock
+  for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++) {
+    const t = layoutTile(scene.seed, tx, tz, centres)
+    t.colliders.forEach((c, k) => {
+      if (c.kind !== 'rock' || !isOpen(scene.seed, c.x, c.z) || world.villages.some((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) < 250)) return
+      const p = t.solidProps[k], was = best.get(p)
+      if (!was || c.r > was.r) best.set(p, { x: c.x, z: c.z, r: c.r })
+    })
+  }
+  return [...best.values()].sort((a, b) => b.r - a.r)
 }
 
 /** How far to the side of the village's harbour axis the express's start is tried (m, in this order: the first with a clear tail behind it; the Q317 consists are 80-90 m long, so the first one is not always clear). */
@@ -495,9 +498,7 @@ function trainSceneInfo(scene: Scene): TrainSceneInfo | undefined {
       if (Math.hypot(gx - info.focus.x, gz - info.focus.z) > 520 && roadClear(ctx, gx, gz, h)) placeTrain(ctx, other, gx, gz, h, 700)
     }
   } else if (scene.trains.at === 'obstacle') {
-    const rock = bigRock(scene)
-    if (!rock) return undefined
-    for (let k = 0; k < 12 && !info; k++) {
+    for (const rock of bigRocks(scene)) for (let k = 0; k < 12 && !info; k++) { // the biggest rock with a clear start 260 m off (Q681: one near the rim has none)
       const a = k * Math.PI / 6, dx = Math.cos(a), dz = Math.sin(a), sx = rock.x + dx * 260, sz = rock.z + dz * 260, h = Math.atan2(dx, dz)
       if (blockedAt(ctx, sx, sz, R) || !tailClear(ctx, sx, sz, h)) continue
       placeTrain(ctx, ex, sx, sz, h, 560)

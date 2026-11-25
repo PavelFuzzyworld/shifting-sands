@@ -12,7 +12,7 @@ import { getIslands, islandProps, spacing, type Island, type IslandProp } from '
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { getOutcrops, outcropGround, type Outcrop } from './outcrops.ts'
 import { stream } from './rng.ts'
-import { heightAt } from './terrain.ts'
+import { heightAt, heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 
 export interface Lighthouse {
@@ -50,8 +50,8 @@ export const towerHalf = (): number => MODEL_FOOTPRINTS['tower-base']!.size[0] /
 /** The world height of a kit spire's top (what `layoutTile` makes of it: the bare-boulder branch of `commit` in props.ts, replayed here so this file does not import props.ts; the test compares them). */
 export function spireTop(seed: number, p: IslandProp): number {
   const k = p.scale ?? 1, f = MODEL_FOOTPRINTS[p.model]!, r = spacing(p.model) * k, q = Math.min(r * 0.6, 6)
-  const low = Math.min(heightAt(seed, p.x, p.z), heightAt(seed, p.x + q, p.z), heightAt(seed, p.x - q, p.z), heightAt(seed, p.x, p.z + q), heightAt(seed, p.x, p.z - q))
-  const y = Math.max(low - TUNING.islands.kitBury * k, heightAt(seed, p.x, p.z) - 0.3 * f.size[1] * k)
+  const low = Math.min(heightAtRest(seed, p.x, p.z), heightAtRest(seed, p.x + q, p.z), heightAtRest(seed, p.x - q, p.z), heightAtRest(seed, p.x, p.z + q), heightAtRest(seed, p.x, p.z - q)) // (Q681: props.ts stands kit rocks on the floor; a spire is on an island, a still zone, where the floor is the rest ground, and this runs while the world is placed)
+  const y = Math.max(low - TUNING.islands.kitBury * k, heightAtRest(seed, p.x, p.z) - 0.3 * f.size[1] * k)
   return y + f.max[1] * k
 }
 

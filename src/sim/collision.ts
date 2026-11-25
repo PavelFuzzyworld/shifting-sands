@@ -169,7 +169,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
         if (o.group !== undefined) { // one rock's circles: the normal is the penetration-weighted blend of every circle of the group the hull overlaps, the push-out the deepest
           let bx = 0, bz = 0, deep = 0
           for (const q of near) {
-            if (q.group !== o.group) continue
+            if (q.group !== o.group || buried(q, groundOf, cx, cz)) continue // (Q681: a rock's mound circles have their own, lower tops: one buried under the sand here must not push)
             const qx = cx - q.x, qz = cz - q.z, qd = Math.hypot(qx, qz), qp = H.radius + q.r - qd
             if (qp <= 0 || qd < 1e-6) continue
             bx += qx / qd * qp; bz += qz / qd * qp

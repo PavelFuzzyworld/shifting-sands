@@ -63,7 +63,8 @@ export interface MoundLayer {
   /** Which tier (0 = bottom, which has three patches). */
   tier: number
 }
-export interface MoundCircle { x: number; z: number; r: number }
+/** A solid circle relative to the rock's centre. `top` (Q681; the tight fit only): a circle over the mound alone has the highest mound patch top under it less `margin` + TUNING.collision.buriedMargin (m above the mound's base), so `buried()` lets the ship over it wherever that mound shows less than `margin` above the live sand; without `top` it holds part of the rock (as high as the rock). */
+export interface MoundCircle { x: number; z: number; r: number; top?: number }
 /** Where the mound really shows above the ground (Pavel 2026-11-14: circles 15-30 m out in open sand): a patch counts as solid only where its top stands at least `margin` m above `ground` (rock-relative x, z). `base` is the world height of the bottom patches' base (`yb` in props.ts), `key` names the site so the fit can be cached. */
 export interface MoundVisibility { base: number; ground: (x: number, z: number) => number; margin: number; key: string }
 export interface Mound {
@@ -191,16 +192,19 @@ function fitMoundTight(layers: readonly MoundLayer[], bound: number, solid: numb
   const ls = layers.map((l) => ({ l, top: vis.base + l.dy + PATCH_HEIGHT * l.scale }))
   const cy = Math.cos(yaw), sy = Math.sin(yaw)
   const hv = (hull ?? []).map(([x, z]) => ({ x: (x * cy + z * sy) * scale, z: (-x * sy + z * cy) * scale }))
-  const hullM = new Uint8Array(n * n), mound = new Uint8Array(n * n)
+  const hullM = new Uint8Array(n * n), mound = new Uint8Array(n * n), topAt = new Float64Array(n * n).fill(-Infinity) // (topAt: the highest patch top over a cell, world y; +Infinity on the rock)
   for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
     const x = (ix + 0.5 - n / 2) * cell, z = (iz + 0.5 - n / 2) * cell
     let hit = !hv.length && x * x + z * z <= solid * solid // (a rock without a fitted outline: its solid disc)
     if (hv.length) { hit = true; for (let k = 0; k < hv.length && hit; k++) { const a = hv[k]!, b = hv[(k + 1) % hv.length]!; if ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x) < 0) hit = false } }
-    if (hit) { hullM[iz * n + ix] = 1; continue }
+    if (hit) { hullM[iz * n + ix] = 1; topAt[iz * n + ix] = Infinity; continue }
     const g = vis.ground(x, z)
     for (let k = 0; k < ls.length; k++) {
       const { l, top } = ls[k]!, px = x - l.dx, pz = z - l.dz
-      if (px * px + pz * pz <= (outlineAt(Math.atan2(pz, px) + l.yaw) * l.scale) ** 2 && top - g >= vis.margin) { mound[iz * n + ix] = 1; break }
+      if (px * px + pz * pz <= (outlineAt(Math.atan2(pz, px) + l.yaw) * l.scale) ** 2) {
+        topAt[iz * n + ix] = Math.max(topAt[iz * n + ix]!, top)
+        if (top - g >= vis.margin) mound[iz * n + ix] = 1
+      }
     }
   }
   // Opening (erode, then grow back): a ledge of sand narrower than 2 x moundLedge is no wall worth a ring of tiny circles.
@@ -224,8 +228,22 @@ function fitMoundTight(layers: readonly MoundLayer[], bound: number, solid: numb
     if (!ls.some((o) => o.l !== l && (x - o.l.dx) ** 2 + (z - o.l.dz) ** 2 < (0.99 * outlineAt(Math.atan2(z - o.l.dz, x - o.l.dx) + o.l.yaw) * o.l.scale) ** 2)) points.push({ x, z })
   }
   for (const v of hv) points.push(v) // the rock's corners stay inside a circle
-  const circles = fitCircles(mask, n, cell, { k: TIGHT_MAX, maxOver: P.moundOver, core: P.moundCore, maxRadius: 0.62 * bound, step: 2, points, pad: 0.5 * cell, reach: bound, tol: FIT_TOLERANCE * bound, limit: (x, z) => bound - Math.hypot(x, z) })
-  for (const c of circles) c.r = Math.min(c.r, bound - Math.hypot(c.x, c.z))
+  const circles: MoundCircle[] = fitCircles(mask, n, cell, { k: TIGHT_MAX, maxOver: P.moundOver, core: P.moundCore, maxRadius: 0.62 * bound, step: 2, points, pad: 0.5 * cell, reach: bound, tol: FIT_TOLERANCE * bound, limit: (x, z) => bound - Math.hypot(x, z) })
+  for (const c of circles) {
+    c.r = Math.min(c.r, bound - Math.hypot(c.x, c.z))
+    // Q681: the highest thing under the circle (its solid cells): the rock (no `top`) or the highest mound patch (`top`, above the base)
+    let hi = -Infinity
+    const i0 = Math.max(0, Math.floor((c.x - c.r) / cell + n / 2)), i1 = Math.min(n - 1, Math.floor((c.x + c.r) / cell + n / 2))
+    const j0 = Math.max(0, Math.floor((c.z - c.r) / cell + n / 2)), j1 = Math.min(n - 1, Math.floor((c.z + c.r) / cell + n / 2))
+    for (let iz = j0; iz <= j1 && hi < Infinity; iz++) for (let ix = i0; ix <= i1; ix++) {
+      const x = (ix + 0.5 - n / 2) * cell, z = (iz + 0.5 - n / 2) * cell
+      if (!mask[iz * n + ix] || (x - c.x) ** 2 + (z - c.z) ** 2 > c.r * c.r) continue
+      hi = Math.max(hi, topAt[iz * n + ix]!)
+      if (hi === Infinity) break
+    }
+    // (lowered by the visibility margin and the collision's buried margin, so `buried()` drops the circle exactly where the mound shows less than `margin` above the live sand: Pavel 2026-11-14, "a mound sunk in a dune stops nothing")
+    if (hi > -Infinity && hi < Infinity) c.top = hi - vis.base - vis.margin - TUNING.collision.buriedMargin
+  }
   return circles
 }
 

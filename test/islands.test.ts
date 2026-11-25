@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
 import { addColliders, buildHash, freeFraction, layered } from '../src/sim/collision.ts'
 import { CAMP_MODELS, HULL_WIDTH, KIT_TREE_MODELS, MESA_MODELS, getIslands, islandAt, islandKeepOut, islandProps, islandPropsInTile, islandReach, placeIslands, rockFootRadius, rockSolidRadius } from '../src/sim/islands.ts'
-import { MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
+import { MOUND_CIRCLES, PATCH_HEIGHT, moundOf } from '../src/sim/mounds.ts'
 import { PROP_MODELS, clearPropStream, layoutTile, newPropStream, solidPart, spacingRadius, updatePropStream } from '../src/sim/props.ts'
 import { cellColors } from '../src/sim/mapView.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
@@ -651,7 +651,9 @@ describe('camera occlusion (freeFraction)', () => {
           const c = t.colliders[k]!
           expect(Math.hypot(c.x - p.x, c.z - p.z) + c.r).toBeLessThanOrEqual(rockFootRadius(p.model, p.scale) + 1e-9) // each circle lies inside the rock's foot disc
           expect(rockFootRadius(p.model, p.scale)).toBeGreaterThanOrEqual(rockSolidRadius(p.model, p.scale))
-          expect(c.top!).toBeCloseTo(p.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale, 9)
+          const rockTop = p.y + MODEL_FOOTPRINTS[p.model]!.size[1] * p.scale
+          expect(c.top!).toBeLessThanOrEqual(rockTop + 1e-9)
+          if (c.top! < rockTop - 1e-9) { const m = moundOf(p.model, p.scale); expect(c.top!).toBeLessThanOrEqual(p.moundTop! - m.height + Math.max(...m.layers.map((l) => l.dy + PATCH_HEIGHT * l.scale)) + 1e-9); return } // (its camera occlusion is the mound's, below the rock's: covered by the rock's own circles here) // (Q681: a circle over the mound alone is only as high as the mound: the camera is not pulled in by it above that)
           const hash = buildHash([c])
           if (c.r >= TUNING.camera.occlusionMinRadius) { expect(freeFraction(hash, c.x - c.r - 30, c.top! - 1, c.z, c.x, c.top! - 1, c.z, TUNING.camera.occlusionMinRadius, 2)).toBeLessThan(1); seen++ }
         })
