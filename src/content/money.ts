@@ -30,7 +30,9 @@ export const MONEY_TEXT: Record<MoneyTextId, string> = {
 /** Q412: the coin icon's place in a text: a private-use character that src/ui/kit.ts draws as the coin picture (Kenney New Platformer Pack `hud_coin`, CC0) and measures as one. */
 export const COIN = '\uE000'
 /** `{coin}` in a text becomes the coin icon. */
-export const withCoin = (s: string): string => s.replaceAll('{coin}', COIN)
+/** Q692 (Pavel 2026-11-24: "Hull should use the same icon that is shown on the screen" (the HUD's hull bar, the battle panel's hull line: the Kenney shield)): `{hull}` in a text is this character, drawn as that shield by src/ui/kit.ts. */
+export const HULL = '\uE001'
+export const withCoin = (s: string): string => s.replaceAll('{coin}', COIN).replaceAll('{hull}', HULL)
 
 export const moneyText = (id: MoneyTextId, v: { n?: number; kept?: number; gross?: number; village?: string } = {}): string =>
   withCoin(MONEY_TEXT[id]).replace('{n}', String(v.n ?? 0)).replace('{kept}', String(v.kept ?? 0)).replace('{gross}', String(v.gross ?? 0)).replace('{cut}', String((v.gross ?? 0) - (v.kept ?? 0))).replace('{village}', v.village ?? 'a village')

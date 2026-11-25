@@ -84,11 +84,10 @@ for (const [name, w, h, q] of runs.filter(([n]) => !only || n.includes(only))) {
     await shot(page, 'train')
     if (!touch) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(300); await page.keyboard.press('Backspace'); await page.waitForTimeout(300); console.log(name, 'train after Up + Backspace (must stay locked)', JSON.stringify(await tdock(page))); await shot(page, 'train-greyed-focus') }
     await holdRow(page, touch, 'undock', async () => { const t = await tdock(page); return t.list.rows[t.list.focus]?.id }, async (id) => { const t = await tdock(page); return page.evaluate((k) => window.__spike.trainRowRect(k), t.list.rows.findIndex((r) => r.id === id)) })
-    await page.waitForFunction(() => window.__spike && window.__spike.trainDock().list.progress >= 0.4, null, { timeout: 120000, polling: 20 })
-    await shot(page, 'train-ring-half')
+    // (Q679: Undock is a PRESS row: chosen as Cross goes down, no ring; only Repair is held on the train menu)
     await page.waitForFunction(() => window.__spike && window.__spike.trainDock().phase !== 'locked', null, { timeout: 120000, polling: 50 })
     await release(page, touch)
-    console.log(name, 'train after hold', JSON.stringify(await tdock(page)))
+    console.log(name, 'train after press', JSON.stringify(await tdock(page)))
     await page.waitForTimeout(800)
     await shot(page, 'train-undocking')
     await ctx.close()

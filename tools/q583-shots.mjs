@@ -33,16 +33,25 @@ for (const [name, w, h, q] of runs.filter(([n]) => !only || n.includes(only))) {
     await page.waitForTimeout(touch ? 1800 : 1200)
     console.log(name, 'top', JSON.stringify(await visit(page)))
     await shot(page, 'top')
-    // the ring half filled on Harbour master: keyboard / pad: ArrowDown to it, Enter down; touch: a finger down on its row
-    if (touch) { const i = (await visit(page)).choices.findIndex((c) => c.id === 'harbour'), r = await page.evaluate((k) => window.__spike.visitRowRect(k), i); await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down() }
-    else { for (let k = 0; k < 6 && (await visit(page)).focus !== 'harbour'; k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150) } await shot(page, 'focus-harbour'); await page.keyboard.down('Enter') }
-    await page.waitForFunction(() => window.__spike && (window.__spike?.visit().progress ?? 0) >= 0.4, null, { timeout: 120000, polling: 20 })
-    await shot(page, 'ring-half'); console.log(name, 'ring', JSON.stringify(await visit(page)))
+    // Harbour master is a PRESS row (Q679): keyboard / pad: ArrowDown to it, Enter down; touch: a finger down on its row; the screen changes at once
+    const down = async (id) => {
+      if (touch) { const i = (await visit(page)).choices.findIndex((c) => c.id === id), r = await page.evaluate((k) => window.__spike.visitRowRect(k), i); await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down() }
+      else { for (let k = 0; k < 6 && (await visit(page)).focus !== id; k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150) } if (id === 'harbour') await shot(page, 'focus-harbour'); await page.keyboard.down('Enter') }
+    }
+    const up = () => touch ? page.mouse.up() : page.keyboard.up('Enter')
+    await down('harbour')
     await page.waitForFunction(() => window.__spike && window.__spike?.visit().screen === 'harbour', null, { timeout: 120000, polling: 50 })
-    if (touch) await page.mouse.up(); else await page.keyboard.up('Enter')
+    await up()
     await page.waitForTimeout(1000)
     console.log(name, 'harbour', JSON.stringify(await visit(page)))
     await shot(page, 'harbour')
+    // the ring half filled on Repair (still HELD, Q679): a damaged hull and some coins first
+    await page.evaluate(() => { window.__spike.setHull(5); window.__spike.earn('bounty', 100) }); await page.waitForTimeout(300)
+    await down('repair')
+    await page.waitForFunction(() => window.__spike && (window.__spike?.visit().progress ?? 0) >= 0.4, null, { timeout: 120000, polling: 20 })
+    await shot(page, 'ring-half'); console.log(name, 'ring', JSON.stringify(await visit(page)))
+    await up() // (early release: nothing is repaired)
+    await page.waitForTimeout(500)
     await ctx.close()
   }
   {

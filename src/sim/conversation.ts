@@ -4,8 +4,8 @@
 // A Talk is a graph of nodes. A node = who speaks (a role of the village's people), their lines (each a string, typed out one after another) and up to FOUR player choices. A choice either goes
 // to another node (`to`) or ends the talk, optionally with an `act`: a word the game turns into something that happens (a coin reward, a quest step, a village menu category). Later phases
 // reuse exactly this: several nodes, 2..4 choices, `act` results.
-// Q591 slice 8: ONE reply is a press (Cross picks it); 2..4 replies are a HOLD LIST in the panel (`replySpec`: the shared menu core, src/sim/menuList.ts, run by src/main.ts: the D-pad steps, Cross held
-// 0.6 s chooses, a greyed reply is refused), which answers with `pick`.
+// Q591 slice 8: ONE reply is a press (Cross picks it); 2..4 replies are a LIST in the panel (`replySpec`: the shared menu core, src/sim/menuList.ts, run by src/main.ts: the D-pad steps, Cross chooses, a greyed
+// reply is refused), which answers with `pick`. Q679 (Pavel 2026-11-24): a reply is a single press; only one marked `hold` (a commitment) is held 0.6 s.
 //
 // Controls: `confirm` (Cross / Enter / click / tap) finishes the line being typed, else goes to the next line, after the last line to the reply; with ONE choice it picks it.
 // `skip` (Circle / Backspace / the SKIP button) shows the rest of this talk's text at once: lines then appear whole, but never go by on their own and never answer for the player.
@@ -27,6 +27,8 @@ export interface TalkChoice {
   enabled?: boolean
   /** The small note beside a greyed choice. */
   note?: string
+  /** Q679: a reply that COMMITS to something (accepts a quest, spends coins) is HELD in a 2..4 reply list; every other reply is a press. */
+  hold?: boolean
 }
 export interface TalkNode {
   id: string
@@ -70,7 +72,7 @@ export const shownText = (s: TalkState): string => lineOf(s).slice(0, Math.floor
 export function replySpec(s: TalkState): MenuSpec | undefined {
   const n = nodeOf(s)
   if (s.phase !== 'choose' || n.choices.length < 2) return undefined
-  return { id: `talk:${n.id}`, rows: n.choices.map((c) => ({ id: c.id, label: c.label, enabled: c.enabled !== false, ...(c.note !== undefined ? { note: c.note } : {}) })), choose: 'hold', circle: 'none', limit: MAX_CHOICES }
+  return { id: `talk:${n.id}`, rows: n.choices.map((c) => ({ id: c.id, label: c.label, enabled: c.enabled !== false, ...(c.note !== undefined ? { note: c.note } : {}), choose: c.hold ? ('hold' as const) : ('press' as const) })), choose: 'press', circle: 'none', limit: MAX_CHOICES }
 }
 
 export function newTalk(talk: Talk): TalkState {

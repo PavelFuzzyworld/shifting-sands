@@ -42,7 +42,7 @@ export const VILLAGE_TEXT: Record<VillageTextId, string> = {
   descHandOver: 'Give the lumber to the mayor, and the dock gets built.',
   descNews: 'Hear what is new in {village}.',
   descShoutAsk: 'Shout to the village that you can bring lumber for a new dock.',
-  descRepair: 'Mend the hull of your ship. Each point costs coins.',
+  descRepair: 'Mend 3 points of your hull, for coins.', // (Q692: one repair = a pack of 3; placeholder words)
   descLogo: 'Choose the emblem and colour on your sails.',
   descShips: 'Switch to another ship. It is free.',
   descSleep: 'Sleep until morning.',

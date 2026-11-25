@@ -59,12 +59,12 @@ export function drawTalk(v: TalkView): TalkLayout {
     drawRow(lay.reply, c.label, c.note, c.enabled === false ? 'disabled' : 'focus', theme, s)
     if (v.family) drawGlyph(padGlyphId(v.family, 'south'), lay.reply.x - 22 * s, lay.reply.y + lay.reply.h / 2, 32 * s, 1)
   }
-  const spec = replySpec(st), many = !!spec // (Q591 slice 8: 2..4 replies = a hold list, the village list's rows and ring)
+  const spec = replySpec(st), many = !!spec // (Q591 slice 8: 2..4 replies = the village list's rows; Q679: a press, the ring only on a `hold` reply)
   if (spec) drawHoldRows({ rows: spec.rows, focus: v.menu?.focus ?? -1, progress: v.menu?.progress ?? 0, family: v.family, touch: v.touch, scale: s, rects: { rows: lay.replies } })
   if (lay.footer && !v.touch) {
     const f = lay.footer
     const all = canShowAll(st) // (Q488: 'show all' only while it would change something)
-    if (many) { const m = menuFooter({ choose: 'hold', circle: 'none' }); if (v.family) drawPadFooter(m.pad, v.family, f.cx, f.y, s, theme, f.room); else drawTextFooter(m.keys, f.cx, f.y, s, theme, f.room) }
+    if (many) { const m = menuFooter({ choose: spec.rows[v.menu?.focus ?? 0]?.choose === 'hold' ? 'hold' : 'press', circle: 'none' }); if (v.family) drawPadFooter(m.pad, v.family, f.cx, f.y, s, theme, f.room); else drawTextFooter(m.keys, f.cx, f.y, s, theme, f.room) }
     else if (v.family) drawPadFooter([['south', st.phase === 'typing' ? talkText('finish') : st.phase === 'choose' ? talkText('reply') : talkText('next')], ...(all ? [['east', talkText('showAll')] as [PadSlot, string]] : []), ['options', talkText('pause')]], v.family, f.cx, f.y, s, theme, f.room)
     else drawTextFooter(talkFooter(all), f.cx, f.y, s, theme, f.room)
   }

@@ -1,7 +1,7 @@
 // Q591 (Pavel 2026-11-22: "STANDARDIZE THE MENUS across the whole game ... rewrite every interface on the same underlying classes so they can be reused across the project"): the ONE row model and
 // step every menu runs on (plan: docs/menu-plan.md). PURE: no engine, no DOM, no text. Built on the hold list (src/sim/holdList.ts): a column of rows, one focused, the D-pad / arrow keys step it.
 // A row is chosen one of four ways:
-//   - HOLD (in-world choices that cost something: the village list, the train menu, the battle): Cross held for TUNING.holdList.hold s while a ring fills.
+//   - HOLD (in-world choices that commit to something; Q679: the village list's and the train menu's commit rows only, a talk reply marked `hold`, the battle): Cross held for TUNING.holdList.hold s while a ring fills.
 //   - PRESS (system menus, cheap choices): Cross goes down = chosen.
 //   - VALUE (a value with Left / Right arrows, e.g. the sail Emblem / Colour): Left / Right step it, Cross steps it forward (Pavel's answer 5); always instant.
 //   - CONFIRM (Version, New game: the one press-twice pattern, Pavel's answer 3): the first press ARMS the row, a second press on it chooses; moving away disarms.

@@ -71,6 +71,7 @@ export function drawHoldRows(v: Pick<HoldListView, 'rows' | 'focus' | 'progress'
     }
     drawRow(r, row.label, row.note, !row.enabled ? 'disabled' : focus ? 'focus' : 'normal', theme, s, q.w + 14 * s, stack) // (the note stands left of the ring's place)
     if (!row.enabled) return
+    if ((row as { choose?: string }).choose === 'press') { if (focus && !v.touch) drawGlyph(crossGlyph(v.family), q.x + q.w / 2, q.y + q.h / 2, q.w * 0.62, 1); return } // (Q679: a PRESS row has no ring, only the Cross / Enter glyph on the focused row; touch: a tap)
     if (v.touch) { if (focus && v.progress > 0) drawRowRing(q, true, v.progress, undefined, s, 1) } // (no Cross button on a touch screen: the ring shows while a finger holds)
     else if (focus) drawRowRing(q, true, v.progress, crossGlyph(v.family), s, 1) // (Pavel 2026-11-21: the Cross shows only on the focused row)
   })

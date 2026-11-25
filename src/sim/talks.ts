@@ -55,7 +55,7 @@ export function introTalk(vi: number, village: string): Talk {
 export function choicesTestTalk(vi: number): Talk {
   const speaker = { role: 'mayor' as const, vi }
   return { start: 'ask', nodes: {
-    ask: { id: 'ask', speaker, lines: [talkText('testAsk')], choices: [{ id: 'more', label: talkText('testMoreReply'), to: 'more' }, { id: 'pay', label: talkText('testPay'), enabled: false, note: talkText('testPayNote') }, { id: 'bye', label: talkText('testBye') }] },
+    ask: { id: 'ask', speaker, lines: [talkText('testAsk')], choices: [{ id: 'more', label: talkText('testMoreReply'), to: 'more' }, { id: 'pay', label: talkText('testPay'), enabled: false, note: talkText('testPayNote'), hold: true }, { id: 'bye', label: talkText('testBye') }] },
     more: { id: 'more', speaker, lines: [talkText('testMore')], choices: [{ id: 'again', label: talkText('testAgain'), to: 'ask' }, { id: 'bye', label: talkText('testBye') }] },
   } }
 }

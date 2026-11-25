@@ -75,9 +75,12 @@ export function menuFooter(m: { choose: 'hold' | 'press'; circle: 'back' | 'none
   return { pad: pad as unknown as Parameters<typeof drawPadFooter>[0], keys: listKeyFooter(m) }
 }
 
+/** Q679: how the FOCUSED row of a mixed list is chosen ('hold' / 'press'; a row without its own way: `dflt`), for the footer's Cross line. */
+export const focusedChoose = (rows: readonly { choose?: 'hold' | 'press' }[], focus: number, dflt: 'hold' | 'press'): 'hold' | 'press' => rows[focus]?.choose ?? dflt
+
 export function drawVillageMenu(v: VillageMenuView): void {
   const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366 / Q591: the sail logo screen and Q505 / Q584: the Ships screen, village-list screens with their own titles)
-  const listFoot = v.list ? { footer: menuFooter({ ...VISIT_CHOOSE, values: v.list.rows.some((r) => 'value' in r && !!r.value) }) } : {} // (Q591: no Circle / Back on any screen: the held Back row goes up a level; a screen with value rows says Left / Right change them)
+  const listFoot = v.list ? { footer: menuFooter({ ...VISIT_CHOOSE, choose: focusedChoose(v.list.rows as readonly { choose?: 'hold' | 'press' }[], v.list.focus, VISIT_CHOOSE.choose), values: v.list.rows.some((r) => 'value' in r && !!r.value) }) } : {} // (Q591: no Circle / Back on any screen: the Back row goes up a level; a screen with value rows says Left / Right change them; Q679: the Cross line says hold only on a held row)
   drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot })
 }
 

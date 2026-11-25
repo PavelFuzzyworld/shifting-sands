@@ -118,11 +118,10 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
 
 /** Pavel 2026-11-20: repairing costs coins. PLACEHOLDER words; `{coin}` is the coin icon, `{n}` the hull now, `{max}` the whole hull, `{cost}` the coins, `{pts}` the points mended, `{gap}` the points missing, `{per}` the price of one point (src/sim/encounter.ts `repairOffer`, src/main.ts `repairHull`). */
 export const REPAIR_TEXT = {
-  price: '{n}/{max}: {cost} {coin}',
-  partPrice: '{pts} of {gap} for {cost} {coin}',
-  poor: 'Not enough: {per} {coin} a point', // (short: the village list's row keeps room for the ring; the row is greyed, which says why)
+  price: '+{pts} {hull} / {cost} {coin}', // Q692 (Pavel 2026-11-24: "+3 Hull / 15 Coin", both as the screen's icons: the HUD's hull shield and the coin): one repair = a pack of points
+  poor: 'Not enough: {cost} {coin}', // (short: the village list's row keeps room for the ring; the row is greyed, which says why)
   mended: 'The hull is mended: -{cost} {coin}',
-  partlyMended: 'Partly mended (+{pts}): -{cost} {coin}',
+  partlyMended: 'Hull mended +{pts} {hull}: -{cost} {coin}',
 } as const
 export const repairText = (id: keyof typeof REPAIR_TEXT, v: { n?: number; max?: number; cost?: number; pts?: number; gap?: number; per?: number } = {}): string =>
   withCoin(REPAIR_TEXT[id]).replaceAll('{n}', String(v.n ?? '')).replaceAll('{max}', String(v.max ?? '')).replaceAll('{cost}', String(v.cost ?? '')).replaceAll('{pts}', String(v.pts ?? '')).replaceAll('{gap}', String(v.gap ?? '')).replaceAll('{per}', String(v.per ?? ''))

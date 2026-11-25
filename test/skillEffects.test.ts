@@ -100,7 +100,7 @@ describe('Engineer', () => {
     const per = (e: number) => repairPointPrice(TUNING.money.repairPoint, S(1, 1, 1, e))
     expect([1, 2, 3, 4, 5].map(per)).toEqual([5, 4, 4, 3, 3])
     expect(repairPointPrice(1, S(1, 1, 1, 5))).toBe(1)
-    expect(repairQuote(5, 12, 20, per(5)).cost).toBe(18); expect(repairQuote(5, 12, 20, per(5)).points).toBe(6)
+    expect(repairQuote(5, 12, 20, per(5)).cost).toBe(9); expect(repairQuote(5, 12, 20, per(5)).points).toBe(3) // (Q692: a pack of 3 at 3 a point)
     expect(repairOffer(5, 12, 100, per(5)).enabled).toBe(true)
   })
 })

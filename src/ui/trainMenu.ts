@@ -4,7 +4,7 @@
 import type { PadFamily } from '../input/padLayouts.ts'
 import { TRAIN_CHOOSE, TRAIN_LIST_ROWS, trainStatus, trainTitle, type TrainInfo, type TrainRow } from '../sim/trainMenu.ts'
 import type { Rect } from '../sim/uiKit.ts'
-import { drawHubMenu, menuFooter } from './villageMenu.ts'
+import { drawHubMenu, focusedChoose, menuFooter } from './villageMenu.ts'
 
 export interface TrainMenuView {
   info: TrainInfo
@@ -30,5 +30,5 @@ export interface TrainMenuView {
 export const drawTrainMenu = (v: TrainMenuView): void => drawHubMenu({
   ...v, sel: v.focus, title: trainTitle(v.info), lines: trainStatus(v.info),
   list: { rows: v.rows, focus: v.focus, progress: v.progress, slots: TRAIN_LIST_ROWS, ...(v.scroll ? { scroll: v.scroll } : {}), ...(v.hideCard ? { hideCard: true } : {}) },
-  footer: menuFooter(TRAIN_CHOOSE), // (no Back: Undock is a row, the only way off)
+  footer: menuFooter({ ...TRAIN_CHOOSE, choose: focusedChoose(v.rows, v.focus, TRAIN_CHOOSE.choose) }), // (no Back: Undock is a row, the only way off; Q679: hold only on Repair)
 })

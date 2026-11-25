@@ -132,7 +132,7 @@ describe('the Inn\'s screen', () => {
       expect(r.desc).toContain(compactSkills(o.skills)); expect(r.desc).toContain(`${o.cut} %`)
       for (const t of o.traits) expect(r.desc).toContain(t)
     })
-    const spec = visitSpec('hire', i); expect(spec.choose).toBe('hold'); expect(spec.circle).toBe('none'); expect(spec.rows.at(-1)!.back).toBe(true)
+    const spec = visitSpec('hire', i); expect(spec.rows.filter((r) => !r.back).every((r) => r.choose === 'hold')).toBe(true); expect(spec.rows.at(-1)!.choose).toBe('press'); /* (Q679: hiring held, Back a press) */ expect(spec.circle).toBe('none'); expect(spec.rows.at(-1)!.back).toBe(true)
     expect(rowsProblems(spec.rows, MENU_ROWS_MAX)).toEqual([])
   })
   it('no free working spot: every candidate row is greyed with the reason (the Inn row stays open to look)', () => {

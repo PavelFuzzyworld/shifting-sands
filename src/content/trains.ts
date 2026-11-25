@@ -56,7 +56,7 @@ export const TRAIN_TEXT: Record<TrainTextId, string> = {
   descTalk: 'Talk with the people aboard. Coming soon.',
   descPassengers: 'Take on or drop off passengers. Coming soon.',
   descCargo: 'Load or unload freight. Coming soon.',
-  descRepair: 'The train crew mend your hull. Each point costs coins.',
+  descRepair: 'The train crew mend 3 points of your hull, for coins.', // (Q692: one repair = a pack of 3)
   descSmuggle: 'Strike a quiet deal with the crew. Coming soon.',
   descUndock: 'Pull away from the train and sail on.',
 }

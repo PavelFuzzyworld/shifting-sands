@@ -63,12 +63,13 @@ describe('earn and loseCoins', () => {
 })
 
 describe('paying for a hull repair (Pavel 2026-11-20)', () => {
-  it('repairQuote: all of it, only what the coins pay for, nothing, and an already whole hull', () => {
-    expect(repairQuote(9, 12, 100, 5)).toEqual({ points: 3, cost: 15, full: true })
-    expect(repairQuote(5, 12, 12, 5)).toEqual({ points: 2, cost: 10, full: false })
-    expect(repairQuote(5, 12, 0, 5)).toEqual({ points: 0, cost: 0, full: false })
-    expect(repairQuote(5, 12, 4, 5)).toEqual({ points: 0, cost: 0, full: false })
-    expect(repairQuote(12, 12, 50, 5)).toEqual({ points: 0, cost: 0, full: true })
+  it('Q692 repairQuote: one PACK of 3 points for 15 (capped at the max, same price), all or nothing; a whole hull mends nothing', () => {
+    expect(TUNING.money.repairPack).toBe(3)
+    expect(repairQuote(9, 12, 100, 5)).toEqual({ points: 3, cost: 15, ok: true, full: true })
+    expect(repairQuote(5, 12, 100, 5)).toEqual({ points: 3, cost: 15, ok: true, full: false }) // (7 missing: a pack at a time)
+    expect(repairQuote(11, 12, 15, 5)).toEqual({ points: 1, cost: 15, ok: true, full: true }) // (capped at the max; the price is not)
+    expect(repairQuote(5, 12, 14, 5)).toEqual({ points: 3, cost: 15, ok: false, full: false }) // (one coin short: no part pack)
+    expect(repairQuote(12, 12, 50, 5)).toEqual({ points: 0, cost: 15, ok: false, full: true })
     expect(TUNING.money.repairPoint).toBe(5)
   })
   it('spend takes the coins, never more than the purse holds, and writes a ledger line that survives a save', () => {

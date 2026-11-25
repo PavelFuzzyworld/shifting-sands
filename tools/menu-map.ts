@@ -149,7 +149,7 @@ const system: Group = { title: 'System menus', intro: 'Out-of-game and system me
 const GROUPS = [village, talks, battle, system]
 
 // ---- the page ----
-const esc = (s: string): string => s.replace(/[\uE000-\uF8FF]/g, '🪙').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const esc = (s: string): string => s.replace(/\uE000/g, '🪙').replace(/\uE001/g, '🛡').replace(/[\uE010-\uE01F]/g, '[button]').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const WAY_LABEL: Record<Way, string> = { press: 'press', hold: 'hold', value: '◀ ▶', 'value-pick': '◀ ▶ + press', 'value-hold': '◀ ▶ hold', twice: 'press ×2', back: 'back', tab: 'L1 / R1' }
 const count = (w: Way[]): number => GROUPS.flatMap((g) => g.cards.flatMap((c) => c.rows)).filter((r) => w.includes(r.way)).length
 const rowHtml = (r: Row): string => `<li class="row${r.enabled ? '' : ' off'}"${r.desc ? ` title="${esc(r.desc)}"` : ''}>

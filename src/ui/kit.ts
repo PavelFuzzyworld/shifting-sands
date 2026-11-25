@@ -2,7 +2,8 @@
 // is in src/sim/uiKit.ts; the sprites are listed in src/ui/uiSprites.ts. Two themes: `rpg` (Kenney UI Pack RPG Expansion: brown panel, beige inset, wooden buttons)
 // and `kit` (Kenney UI Pack: flat rounded blue / yellow / red buttons). All coordinates are canvas pixels; `s` = canvas pixels per CSS pixel.
 import { Color, TileInfo, drawContext, drawTextScreen, mainContext, textureInfos, vec2 } from 'littlejsengine'
-import { COIN } from '../content/money.ts'
+import { COIN, HULL } from '../content/money.ts'
+import { drawIcon } from './icons.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { nineSliceRects, threeSliceRects, wrapText, type Rect, type SliceRect } from '../sim/uiKit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
@@ -17,7 +18,7 @@ const GLYPH_W = 1.5 // (Q545: a pad button picture inside a line, as wide as 1.5
 /** Q545: the pad family whose button pictures inline glyphs show (null: none is connected; the glyph's slot is then left blank). Set by the game before drawing. */
 let inlineFamily: PadFamily | null = null
 export const setInlinePadFamily = (f: PadFamily | null): void => { inlineFamily = f }
-const iconW = (p: string, size: number): number => (p === COIN ? size * COIN_W : glyphSlotOf(p) ? size * GLYPH_W : -1)
+const iconW = (p: string, size: number): number => (p === COIN || p === HULL ? size * COIN_W : glyphSlotOf(p) ? size * GLYPH_W : -1)
 
 const BLACK = new Color(0, 0, 0)
 const WHITE = new Color(1, 1, 1)
@@ -188,6 +189,7 @@ export function drawUiText(text: string, x: number, y: number, size: number, col
     for (const p of splitIcons(text)) {
       const slot = glyphSlotOf(p)
       if (p === COIN) { drawSprite('icon.coin', cx + (size * COIN_W) / 2, y, size * 1.35, undefined, tint); cx += size * COIN_W } // (the picture has a clear margin: drawn larger than its slot)
+      else if (p === HULL) { drawIcon('shield', cx + (size * COIN_W) / 2, y, size * 1.05, color); cx += size * COIN_W } // (Q692: the HUD's hull shield, in the text's colour)
       else if (slot) { if (inlineFamily) drawGlyph(padGlyphId(inlineFamily, slot), cx + (size * GLYPH_W) / 2, y, size * 1.45, color.a); cx += size * GLYPH_W }
       else { drawTextScreen(p, vec2(cx, y), size, color, outline, outlineColor, 'left', font, style); cx += measure(p, size, font) }
     }

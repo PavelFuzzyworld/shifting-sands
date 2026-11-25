@@ -233,7 +233,7 @@ import { glassCrewLine, glassText } from './content/spyglass.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, loseCoins, yieldCoins, repairQuote, sellTrade, spend, type IncomeKind, type Purse } from './sim/purse.ts'
-import { COIN, moneyText } from './content/money.ts'
+import { COIN, HULL, moneyText } from './content/money.ts'
 import { addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, emptyCargo, goodsCount, saleQuote, stepBuyQty, tossLot, type Cargo } from './sim/goods.ts'
 import { tradeText } from './content/trade.ts'
 import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
@@ -2627,11 +2627,11 @@ function sleepNow(): void {
   notify(sleepText('woke', { village: world?.villages[dock.vi]?.name }), 4)
   saveRunNow()
 }
-/** At any dock, for coins (Pavel 2026-11-20: "repairing the hull at a village should cost money"; TUNING.money.repairPoint per point): mends as many points as the purse pays for. Scenes and Utopia use the same in-memory purse as `earnCoins` (they just never save it), so a scene starts with 0 coins and the row is greyed there until the `earn` test hook adds some. A lost fight destroys the ship instead (wakeUp, not this). */
+/** At any dock, for coins (Pavel 2026-11-20: "repairing the hull at a village should cost money"): Q692: one PACK of TUNING.money.repairPack points (capped at the max) for pack x the point price (TUNING.money.repairPoint, less with an Engineer), all or nothing. Scenes and Utopia use the same in-memory purse as `earnCoins` (they just never save it), so a scene starts with 0 coins and the row is greyed there until the `earn` test hook adds some. A lost fight destroys the ship instead (wakeUp, not this). */
 function repairHull(): void {
   if (!needsRepair(playerHull, playerVessel)) return
   const q = repairQuote(playerHull, hullMax(playerVessel), purse.coins, repairPointNow())
-  if (q.points === 0) return // (the row is greyed with its reason; a stray call does nothing)
+  if (!q.ok) return // (the row is greyed with its reason; a stray call does nothing)
   purse = spend(purse, 'repair', q.cost, dock.vi).purse
   playerHull += q.points
   savePurseNow()
@@ -5188,7 +5188,7 @@ function gameUpdateBody(): void {
     if (talk && (dock.phase !== 'docked' || (!nodeOf(talk).message && !speakerViewNow(nodeOf(talk).speaker.role, nodeOf(talk).speaker.vi)))) dropTalk() // (no speaker to show: no conversation; a MESSAGE needs none, Q549 review)
     if (talk && act.mode === 'talk') { // Q469: the conversation has the controls (the menu's input is off in this mode); a click or a tap anywhere = Cross
       const spec = syncTalkList()
-      if (spec) { // (Q591 slice 8: 2..4 replies = a hold list on the shared core: the D-pad steps, Cross / the mouse / a finger HELD on a reply chooses it, a greyed one is refused; Circle does nothing here)
+      if (spec) { // (Q591 slice 8: 2..4 replies = a list on the shared core: the D-pad steps, Cross / the mouse / a finger chooses (Q679: a press; HELD only for a `hold` reply), a greyed one is refused; Circle does nothing here)
         const r = runMenu(talkList, spec, { rows: talkLayoutNow(talk).replies }, { move: act.talk.move ?? 0, hold: !!act.talk.hold }, { pointer: talkPointer })
         if (r.kind === 'picked' || r.kind === 'refused') { if (r.kind === 'picked' && touchWidgets()) spendMenuFingers(touch); stepTalkNow({ confirm: false, skip: false, pick: spec.rows.findIndex((x) => x.id === r.row.id) }) }
       } else {
@@ -5198,7 +5198,7 @@ function gameUpdateBody(): void {
         syncTalkList() // (the reply just came up: the list is opened now, so this frame draws it fresh)
       }
     } else holdOff(talkList) // (the reply list off screen (pause, map, Logbook): a Cross held into it again does nothing; the focus stays)
-    if (listMode) { // Q471 / Q472 / Q583: the village list: the D-pad / arrow keys step the focus, HOLDING Cross / Enter / Space (or the mouse button, a finger, on a row) for TUNING.holdList.hold s chooses it; Circle / Backspace / Esc do nothing (Q591: the held Back row goes up a level; Set sail is a row)
+    if (listMode) { // Q471 / Q472 / Q583: the village list: the D-pad / arrow keys step the focus, Cross / Enter / Space (or the mouse button, a finger, on a row) chooses it (Q679: a press; the commit rows `VISIT_HOLD` are HELD for TUNING.holdList.hold s); Circle / Backspace / Esc do nothing (Q591: the Back row goes up a level, a press since Q679; Set sail is a row)
       const spec = visitSpecNow()
       if (listScreen !== visitScreen) { openMenu(visitList, spec, listScreen); listScreen = visitScreen } // (a new screen: the first row that can be chosen; back up to the top: the category just left)
       const r = runMenu(visitList, spec, visitRectsNow(hasSpeaker), act.dockMenu)
@@ -5206,7 +5206,7 @@ function gameUpdateBody(): void {
       else if (r.kind === 'adjust') adjustDockRow(r.row.id as VillageRowId, r.dir) // (Q591: the sail logo's Emblem / Colour value rows, at once: Left / Right, Cross, or a row's arrow)
       else if ((r.kind === 'picked' || r.kind === 'back') && r.row) { uiPlay(r.kind === 'back' ? 'back' : 'select'); if (touchWidgets()) spendMenuFingers(touch); onDockEvent({ type: 'row', row: r.row.id as VillageRowId }) } // (the finger that picked is spent: its lift must not tap the list the pick opened; Q591: Circle / Backspace / Esc do nothing here, the held Back row goes up a level)
       { const info = villageInfoNow(); if (info && categoryEmpty(visitScreen, info)) { visitScreen = parentScreen(visitScreen) ?? 'top'; holdOff(visitList) } } // (the last row of a category was used up: back up a level)
-    } else if (act.mode === 'dock' && trainMenu && !blackout) { // Q584: the train menu is a hold list too (Pavel 2026-11-21: expensive choices are held): the same controls; the last row Undock is the ONLY way off (Circle / Backspace / Esc do nothing, like the village's Set sail)
+    } else if (act.mode === 'dock' && trainMenu && !blackout) { // Q584: the train menu is a list too (Pavel 2026-11-21: expensive choices are held; Q679: a press list, only Repair is held): the same controls; the last row Undock is the ONLY way off (Circle / Backspace / Esc do nothing, like the village's Set sail)
       const spec = trainSpec(trainRowsNow())
       if (!trainListOpen) { openMenu(trainList, spec); trainListOpen = true }
       const r = runMenu(trainList, spec, trainListRectsNow(), act.dockMenu)
@@ -5748,10 +5748,10 @@ function drawToast(W: number, H: number): void {
     drawMsgLines(f.text, cx, bottom - h / 2, f.size, m.alpha)
   }
 }
-/** Q412: fitText with the coin icon counted as two characters (it is drawn about that wide; Q547: a pad glyph too). */
+/** Q412: fitText with the coin icon counted as two characters (it is drawn about that wide; Q547: a pad glyph too; Q692: the hull shield too). The padding is U+E00F, a private-use character no icon uses (U+E001 is the hull since Q692). */
 function fitMsg(text: string, w: number, h: number, max: number, lines: number): { text: string; size: number; lines: number } {
-  const r = fitText(Array.from(text.replaceAll(COIN, `${COIN}\uE001`)).map((ch) => (glyphSlotOf(ch) ? `${ch}\uE001` : ch)).join(''), w, h, max, lines) // (Q547: a pad button's picture counts as two characters too)
-  return { text: r.text.replaceAll('\uE001', ''), size: r.size, lines: r.lines }
+  const r = fitText(Array.from(text).map((ch) => (ch === COIN || ch === HULL || glyphSlotOf(ch) ? `${ch}\uE00F` : ch)).join(''), w, h, max, lines) // (Q547: a pad button's picture counts as two characters too)
+  return { text: r.text.replaceAll('\uE00F', ''), size: r.size, lines: r.lines }
 }
 /** Fitted text line by line, centred on (cx, cy) (one drawUiText per line: the coin icon is placed within its own line). */
 function drawMsgLines(text: string, cx: number, cy: number, size: number, alpha: number): void {

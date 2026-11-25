@@ -224,14 +224,14 @@ describe('the conversation controls', () => {
 })
 
 describe('Q591 slice 8: several replies are a hold list', () => {
-  it('replySpec: only at the reply of a node with 2..4 choices; rows = the choices in order, greyed ones disabled with their note; held, Circle does nothing', () => {
+  it('replySpec: only at the reply of a node with 2..4 choices; rows = the choices in order, greyed ones disabled with their note; Q679: a press, a `hold` reply held; Circle does nothing', () => {
     const s = newTalk(two)
     expect(replySpec(s)).toBeUndefined() // (typing)
     s.fast = true; until(s, 'choose'); expect(s.node).toBe('a'); expect(replySpec(s)).toBeUndefined() // (one reply: a press)
     stepTalk(s, { confirm: true, skip: false }, 1 / 60); until(s, 'choose')
     const spec = replySpec(s)!
-    expect(spec).toMatchObject({ choose: 'hold', circle: 'none' })
-    expect(spec.rows).toEqual([{ id: 'x', label: 'X', enabled: true }, { id: 'y', label: 'Y', enabled: false, note: 'no' }, { id: 'z', label: 'Z' , enabled: true }])
+    expect(spec).toMatchObject({ choose: 'press', circle: 'none' })
+    expect(spec.rows).toEqual([{ id: 'x', label: 'X', enabled: true, choose: 'press' }, { id: 'y', label: 'Y', enabled: false, note: 'no', choose: 'press' }, { id: 'z', label: 'Z' , enabled: true, choose: 'press' }])
     expect(menuProblems(spec)).toEqual([])
   })
   it('the hold list steps and chooses; the pick it answers ends the talk (or is refused)', () => {
@@ -244,6 +244,19 @@ describe('Q591 slice 8: several replies are a hold list', () => {
     for (let i = 0; i < 60 && r.kind === 'none'; i++) r = stepMenu(m, spec, { move: 0, hold: true }, 1 / 60)
     expect(r).toMatchObject({ kind: 'picked', row: { id: 'z' } })
     expect(stepTalk(s, { ...no, pick: spec.rows.findIndex((x) => x.id === 'z') }, 1 / 60).done).toMatchObject({ choice: { id: 'z' } })
+  })
+  it('Q679: a reply is chosen the tick Cross goes down; a `hold` reply (a commitment) only after the full hold', () => {
+    const held: Talk = { start: 'q', nodes: { q: { id: 'q', speaker, lines: [], choices: [{ id: 'chat', label: 'Chat' }, { id: 'accept', label: 'Accept', hold: true }] } } }
+    const s = newTalk(held), spec = replySpec(s)!, m = newMenu(spec)
+    expect(spec.rows.map((r) => r.choose)).toEqual(['press', 'hold'])
+    stepMenu(m, spec, { move: 0, hold: false }, 1 / 60)
+    expect(stepMenu(m, spec, { move: 0, hold: true }, 1 / 60)).toMatchObject({ kind: 'picked', row: { id: 'chat' } }) // (one tick: a press)
+    stepMenu(m, spec, { move: 1, hold: false }, 1 / 60); expect(m.focus).toBe(1)
+    expect(stepMenu(m, spec, { move: 0, hold: true }, 1 / 60).kind).toBe('none') // (held: the ring starts filling)
+    let r = stepMenu(m, spec, { move: 0, hold: true }, 1 / 60), n = 2
+    for (; n < 120 && r.kind === 'none'; n++) r = stepMenu(m, spec, { move: 0, hold: true }, 1 / 60)
+    expect(r).toMatchObject({ kind: 'picked', row: { id: 'accept' } }); expect(n / 60).toBeGreaterThanOrEqual(TUNING.holdList.hold - 0.02)
+    expect(choicesTestTalk(1).nodes.ask!.choices.find((c) => c.id === 'pay')!.hold).toBe(true) // (the dev talk shows a held, greyed reply)
   })
   it('the dev test talk: valid, three replies (one greyed) then two', () => {
     const t = choicesTestTalk(1)

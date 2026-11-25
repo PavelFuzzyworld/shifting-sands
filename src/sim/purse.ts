@@ -52,11 +52,13 @@ export function spend(p: Purse, kind: 'repair' | 'goods', n: number, v = -1): { 
   return { purse: { ...p, coins: p.coins - paid, ledger: [...p.ledger, { kind, gross: paid, kept: -paid, v }].slice(-TUNING.money.ledger) }, paid }
 }
 
-/** A hull repair at a dock (the hull is `now` of `max`, the purse holds `coins`, a point costs `perPoint`): how many points the coins mend (up to the whole hull), what they cost, and whether that makes the hull whole. */
-export function repairQuote(now: number, max: number, coins: number, perPoint: number): { points: number; cost: number; full: boolean } {
-  const gap = Math.max(0, Math.floor(max) - Math.floor(now)), per = Math.max(1, Math.floor(perPoint))
-  const points = Math.min(gap, Math.floor(Math.max(0, coins) / per))
-  return { points, cost: points * per, full: points === gap }
+/** A hull repair at a dock (the hull is `now` of `max`, the purse holds `coins`, a point costs `perPoint`). Q692 (Pavel 2026-11-24: "it won't be possible to heal just 1-2 points, it's always 3 (up to vessel
+ *  max), for 15 coins"): one repair is a PACK of `pack` points (TUNING.money.repairPack) for pack x perPoint coins, the points capped at the hull's gap (the price is not). `points` = what it mends (0 = the hull
+ *  is whole), `cost` = its price, `ok` = the purse pays it, `full` = it makes the hull whole. */
+export function repairQuote(now: number, max: number, coins: number, perPoint: number, pack: number = TUNING.money.repairPack): { points: number; cost: number; ok: boolean; full: boolean } {
+  const gap = Math.max(0, Math.floor(max) - Math.floor(now)), per = Math.max(1, Math.floor(perPoint)), n = Math.max(1, Math.floor(pack))
+  const points = Math.min(gap, n), cost = n * per
+  return { points, cost, ok: points > 0 && Math.max(0, coins) >= cost, full: points === gap }
 }
 
 /** What the pirates take of the coins on a yield: floor(coins x TUNING.money.yieldShare x the hand-over discount of the player's Fighter level, Q657 S2: 10 % less per level above 1). */

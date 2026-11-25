@@ -8,7 +8,7 @@ A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**). B
 
 **▶ Play it in the browser: [apps.fuzzyworld.net/shifting-sands](https://apps.fuzzyworld.net/shifting-sands/)**
 
-Version **0.7.0** (2026-11-23).
+Version **0.7.0** (2026-11-23). The `main` branch has more since then (skills and hiring, ferrying supplies, the spyglass and photos, new fonts): see the Unreleased part of the [CHANGELOG](CHANGELOG.md).
 
 📓 **[Developer diary](https://apps.fuzzyworld.net/shifting-sands/releases/)**: every release, with pictures of what changed and why. The full list of changes: [CHANGELOG.md](CHANGELOG.md).
 
@@ -17,8 +17,10 @@ Version **0.7.0** (2026-11-23).
 - 🏠 **A new start.** You wake docked at the home village with no memory of the storm that brought you; the mayor talks to you and gives you a sailboat to find some answers.
 - ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, lighthouses, and a day that turns into night every 8 minutes.
 - 🧍 **Bring people home.** Stranded travellers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
-- 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go.
+- 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go. Talking in a village takes a single press; only choices that commit you (a quest, a purchase, a hire) need a hold.
 - 📦 **Ferry supplies.** Buy supplies at the Inn's Store in one village and sell them in another that trades, for a profit that grows with the distance and your crew's Trader skill.
+- 🧭 **Hire a crew.** Spend points on four skills (Pilot, Fighter, Trader, Engineer) and hire villagers at the Inn, each with their own skills and traits. Pirate crews have skills too.
+- 🔭 **Look through the spyglass.** Time stands still while you look; it names what is in the middle. Once Harold lends you his camera, take photos for your Logbook.
 - 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a fight in real time: both ships keep sailing and shooting, and you press Square to pause and aim at its sails, crew, guns or hull (the cannons only reach where they point: you see the zones on the sand).
 - 🗺️ **Explore.** Dig up finds half-buried in the sand, ride out dust storms, and mark the map with a waypoint.
 - 📖 **Fill the Almanac.** Everything you meet, from big cats to the ghost ship, gets an entry with a picture in your Logbook.
@@ -30,13 +32,15 @@ Version **0.7.0** (2026-11-23).
 | ![The home village at noon, with trade ships at the dock](docs/images/harbor-noon.jpg) | ![A village at night, lit by lanterns](docs/images/village-night.jpg) |
 | A busy harbour at noon | Villages light up at night |
 | ![The targeting panel of a real-time fight against a pirate ship](docs/images/fight.jpg) | ![The village menu while docked](docs/images/village-menu.jpg) |
-| Aiming at a pirate ship: the parchment panel, the part labels, and the cannon zones on the sand | Docked: the village menu |
+| Aiming at a pirate ship: the parchment panel, the part labels, and the cannon zones on the sand | Docked: the village menu (a press to choose; held only for choices that commit you) |
 | ![A lighthouse sweeping its beam at night](docs/images/lighthouse.jpg) | ![The first view of a newly found village](docs/images/village-tour.jpg) |
 | A lighthouse at night | Finding a new village |
 | ![The world map, drawn on parchment, with its legend](docs/images/world-map.jpg) | ![The mayor's opening conversation at the home village](docs/images/new-game.jpg) |
 | The world map | The start: the mayor's intro |
-| ![The Almanac in the Logbook, open at the big cats entry with its picture](docs/images/almanac.jpg) | ![The game on a phone: the minimap, four buttons and the throttle lever](docs/images/phone.jpg) |
+| ![The Almanac in the Logbook, open at the big cats entry with its picture](docs/images/almanac.jpg) | ![The game on a phone: the minimap, four buttons, the spyglass button and the throttle lever](docs/images/phone.jpg) |
 | The Almanac: an entry for everything you meet | On a phone: a clean screen, help on the ? button |
+
+The README pictures are made by `npm run readme:images` (from the Steam shots, `npm run steam:shots`, plus three of its own).
 
 ## Controls
 

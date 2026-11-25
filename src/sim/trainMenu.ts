@@ -1,6 +1,6 @@
 // The train menu (Q312, Q329): what a train offers while the ship lies locked alongside it, as plain data. Pure: no engine, no DOM. A train is ONE entity (Q329, Pavel 2026-11-15): one menu per
 // train, whichever car the ship physically lies at (that car is the lock-on's business, never shown). The Express: Talk / Passengers / Trade / Repair / Smuggle; the Freight: Trade / Cargo / Talk /
-// Repair / Smuggle; every row says 'soon' (Q296 phases 2 and 4 bring the real talk and trade) except Undock. src/ui/trainMenu.ts draws it with the village menu's panel. Q584 (Pavel 2026-11-21: expensive choices are HELD): a HOLD LIST like the village's (src/sim/holdList.ts, run by src/main.ts): the D-pad focuses, holding Cross chooses; the last row Undock is the only way off.
+// Repair / Smuggle; every row says 'soon' (Q296 phases 2 and 4 bring the real talk and trade) except Undock. src/ui/trainMenu.ts draws it with the village menu's panel. Q584 (Pavel 2026-11-21: expensive choices are HELD; Q679: a PRESS list now, only Repair is held): a list like the village's (src/sim/holdList.ts, run by src/main.ts): the D-pad focuses, Cross chooses; the last row Undock is the only way off.
 import { battleText } from '../content/battle.ts'
 import { TRAIN_TEXT, trainName, trainText, type TrainTextId } from '../content/trains.ts'
 import { repairOffer } from './encounter.ts'
@@ -10,7 +10,7 @@ import type { TrainKind } from './trains.ts'
 
 export type TrainRowId = 'ride' | 'trade' | 'talk' | 'passengers' | 'cargo' | 'repair' | 'smuggle' | 'undock'
 /** A train menu row: a hold-list row (Q584: chosen by HOLDING Cross, src/sim/holdList.ts) with its description. */
-export type TrainRow = MenuRow<TrainRowId> & { desc: string }
+export type TrainRow = MenuRow<TrainRowId> & { desc: string; /** Q679: how the row is chosen (set by `trainSpec`). */ choose?: 'hold' | 'press' }
 export interface TrainInfo {
   kind: TrainKind
   /** People aboard the train now. */
@@ -36,10 +36,10 @@ export function trainRows(i: Pick<TrainInfo, 'kind'> & { hull?: TrainHull }): Tr
   return [...rows, { id: 'undock', label: T.rowUndock, enabled: true, desc: desc('undock') }] // (Undock is the last row and the ONLY way off the train, Q584: Circle does nothing, like the village's Set sail)
 }
 
-/** Q591: how the train menu chooses: HELD rows; Circle does nothing (Undock is the last row and the only way off). */
-export const TRAIN_CHOOSE = { choose: 'hold', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
+/** Q591: how the train menu chooses; Circle does nothing (Undock is the last row and the only way off). Q679 (Pavel 2026-11-24: only commitments stay held): a PRESS list, Repair (it costs coins) HELD. */
+export const TRAIN_CHOOSE = { choose: 'press', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
 /** Q591: the train menu as a menu (src/sim/menuList.ts). */
-export const trainSpec = (rows: readonly TrainRow[]): MenuSpec & { rows: readonly TrainRow[] } => ({ id: 'train', ...TRAIN_CHOOSE, limit: TRAIN_LIST_ROWS, pin: true, rows })
+export const trainSpec = (rows: readonly TrainRow[]): MenuSpec & { rows: readonly TrainRow[] } => ({ id: 'train', ...TRAIN_CHOOSE, limit: TRAIN_LIST_ROWS, pin: true, rows: rows.map((r) => ({ ...r, choose: r.id === 'repair' ? ('hold' as const) : ('press' as const) })) })
 
 /** The panel's title. */
 export const trainTitle = (i: Pick<TrainInfo, 'kind'>): string => trainName(i.kind)

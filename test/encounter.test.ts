@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { newDuel, shipOf } from '../src/sim/fight.ts'
 import { hullsAfter } from '../src/sim/fightSave.ts'
+import { COIN, HULL } from '../src/content/money.ts'
 import { clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, wakeSlot, wakeVillage, lossWakeVillage, LOSS_VESSEL, repairOffer } from '../src/sim/encounter.ts'
 import { loadTimber, newDockProgress } from '../src/sim/dockProgress.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -153,20 +154,17 @@ describe('a lost fight acts like a restart for the player (Pavel 2026-11-20)', (
 
 describe('the Repair row\'s offer (Pavel 2026-11-20: repairing costs coins)', () => {
   const per = TUNING.money.repairPoint
-  it('the whole price when the coins cover every missing point (the boundary: exactly enough)', () => {
-    const o = repairOffer(9, 12, 3 * per)
+  const pack = TUNING.money.repairPack * per
+  it('Q692: "+3 [hull] / 15 [coin]" when the purse pays the pack (the boundary: exactly enough)', () => {
+    const o = repairOffer(9, 12, pack)
     expect(o.enabled).toBe(true)
-    expect(o.note).toContain('9/12'); expect(o.note).toContain(`${3 * per}`); expect(o.note).not.toMatch(/ of /)
-    expect(repairOffer(9, 12, 3 * per + 99).note).toBe(o.note) // (more coins: the same price)
+    expect(o.note).toBe(`+3 ${HULL} / ${pack} ${COIN}`)
+    expect(repairOffer(9, 12, pack + 99).note).toBe(o.note) // (more coins: the same price)
+    expect(repairOffer(11, 12, pack).note).toBe(`+1 ${HULL} / ${pack} ${COIN}`) // (capped at the max)
   })
-  it('a partial price one coin short of the whole: the points the coins cover, of the gap', () => {
-    const o = repairOffer(9, 12, 3 * per - 1)
-    expect(o.enabled).toBe(true)
-    expect(o.note).toContain('2 of 3'); expect(o.note).toContain(`${2 * per}`)
-  })
-  it('not enough for one point: disabled, says the price of a point', () => {
-    const o = repairOffer(9, 12, per - 1)
-    expect(o.enabled).toBe(false); expect(o.note).toContain(`${per}`)
+  it('Q692: one coin short of the pack: disabled, says the price (no part repair)', () => {
+    const o = repairOffer(9, 12, pack - 1)
+    expect(o.enabled).toBe(false); expect(o.note).toContain(`${pack}`)
   })
 })
 

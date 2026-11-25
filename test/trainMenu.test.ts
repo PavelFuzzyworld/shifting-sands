@@ -15,7 +15,8 @@ describe('train menu rows', () => {
       expect(rowsProblems(rows, TRAIN_LIST_ROWS)).toEqual([])
       for (const r of rows) { expect(r.desc.trim().length, r.id).toBeGreaterThan(5); expect(r.desc.length, `${r.id} (placeholder text: at most 70 characters)`).toBeLessThanOrEqual(70) }
       expect(rows.at(-1)!.id).toBe('undock')
-      expect(menuProblems(trainSpec(rows), TRAIN_LIST_ROWS)).toEqual([]); expect(trainSpec(rows)).toMatchObject({ choose: 'hold', circle: 'none', pin: true }) // (Q591: Undock is not a Back row: Circle does nothing)
+      expect(menuProblems(trainSpec(rows), TRAIN_LIST_ROWS)).toEqual([]); expect(trainSpec(rows)).toMatchObject({ choose: 'press', circle: 'none', pin: true }) // (Q591: Undock is not a Back row: Circle does nothing)
+      expect(trainSpec(rows).rows.map((r) => `${r.id}:${r.choose}`)).toEqual(rows.map((r) => `${r.id}:${r.id === 'repair' ? 'hold' : 'press'}`)) // (Q679: only Repair, which costs coins, is held)
     }
   })
   it('Q584: the six row places fit the screen, desktop (with the description box under them) and phone (two columns, the card in the top band)', () => {
@@ -88,9 +89,9 @@ describe('the train menu\'s Repair row (Q376 slice 2)', () => {
   it('works on the ship\'s hull when it is given: enabled while damaged (hull in the note), disabled when whole; without a hull it still says soon', () => {
     const rep = (hull?: { now: number; max: number; coins: number }): ReturnType<typeof trainRows>[number] => trainRows({ kind: 'cargo', hull }).find((r) => r.id === 'repair')!
     expect(rep()).toMatchObject({ enabled: false, note: TRAIN_TEXT.noteSoon })
-    expect(rep({ now: 5, max: 12, coins: 100 })).toMatchObject({ enabled: true, note: expect.stringContaining('5/12: 35') })
-    expect(rep({ now: 5, max: 12, coins: 12 })).toMatchObject({ enabled: true, note: expect.stringContaining('2 of 7 for 10') })
-    expect(rep({ now: 5, max: 12, coins: 3 })).toMatchObject({ enabled: false, note: expect.stringContaining('Not enough: 5') }) // (Pavel 2026-11-20: repairs cost coins)
+    expect(rep({ now: 5, max: 12, coins: 100 })).toMatchObject({ enabled: true, note: expect.stringContaining('+3') }); expect(rep({ now: 5, max: 12, coins: 100 }).note).toContain('15') // (Q692: a pack of 3 for 15)
+    expect(rep({ now: 5, max: 12, coins: 12 })).toMatchObject({ enabled: false, note: expect.stringContaining('15') }) // (Q692: no part pack)
+    expect(rep({ now: 5, max: 12, coins: 3 })).toMatchObject({ enabled: false, note: expect.stringContaining('Not enough: 15') }) // (Pavel 2026-11-20: repairs cost coins)
     expect(rep({ now: 12, max: 12, coins: 100 }).enabled).toBe(false)
     expect(trainFirstEnabled(trainRows({ kind: 'passenger', hull: { now: 5, max: 12, coins: 100 } }))).toBe(0) // (Q597: Ride along comes first)
   })

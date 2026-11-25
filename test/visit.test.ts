@@ -5,7 +5,7 @@ import { MENU_ROWS_MAX, menuProblems, shownRows } from '../src/sim/menuList.ts'
 import { shipOffers, TIER_ORDER } from '../src/sim/shipSwitch.ts'
 import { stepOffMessageTalk, homeMessageTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
-import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitSpec, type Screen } from '../src/sim/visit.ts'
+import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitHeld, visitSpec, type Screen } from '../src/sim/visit.ts'
 import { statusLines, VISIT_ROWS_BASE, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
@@ -28,9 +28,9 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   })
   it('the Harbour master: repair (ship, damaged) up, sail logo left, Ships right (Q505)', () => {
     expect(pairs(screenChoices('harbour', fullS))).toEqual([['repair', true], ['logo', true], ['ships', true]])
-    expect(screenChoices('harbour', full)[0]).toMatchObject({ note: expect.stringContaining('9/12: 15') }) // (3 points x 5 coins, all affordable)
-    expect(screenChoices('harbour', { ...full, hull: { now: 5, max: 12, coins: 12 } })[0]).toMatchObject({ enabled: true, note: expect.stringContaining('2 of 7 for 10') }) // (only 2 points pay)
-    expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 4 } })[0]).toMatchObject({ id: 'repair', enabled: false, note: expect.stringContaining('Not enough: 5') }) // (less than one point: greyed, with the reason)
+    expect(screenChoices('harbour', full)[0]).toMatchObject({ note: expect.stringContaining('/ 15') }) // (Q692: a pack of 3 points for 15 coins)
+    expect(screenChoices('harbour', { ...full, hull: { now: 5, max: 12, coins: 12 } })[0]).toMatchObject({ enabled: false, note: expect.stringContaining('15') }) // (Q692: 12 coins do not pay the pack of 15: no part repair)
+    expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 4 } })[0]).toMatchObject({ id: 'repair', enabled: false, note: expect.stringContaining('Not enough: 15') }) // (less than one point: greyed, with the reason)
     expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 0 } })[0]).toMatchObject({ enabled: false })
     expect(screenChoices('harbour', { ...fullS, hull: { now: 12, max: 12, coins: 100 } }).map((c) => c.id)).toEqual(['logo', 'ships', 'back'])
     expect(screenChoices('harbour', { ...full, hull: undefined }).some((c) => c.id === 'repair')).toBe(false)
@@ -73,10 +73,18 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   it('every screen is a valid list (unique ids, named) and the player sees <= 4 rows (3 choices and Back) in every situation', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) { expect(rowsProblems(screenChoices(s, info), Infinity), `${s}`).toEqual([]); expect(shownRows(visitSpec(s, info)).length, `${s}`).toBeLessThanOrEqual(VISIT_ROWS_BASE) }
   })
-  it('Q591: every screen is a valid menu (held, Circle does nothing, Back last and marked; the top screen has none)', () => {
+  it('Q679: rows that commit are HELD, the rest a single press (going to a screen, Back, Set sail, news, sleep, showing Harold); the logo value rows stay instant', () => {
+    const fullH = { ...full, ships: { ...ships, offers: [{ id: 'ship' as const }] }, hire: { offers: [{ name: 'Ann', traits: ['Steady'], skills: { pilot: 1, fighter: 1, trader: 1, engineer: 1 }, cut: 10 }], free: 1, editing: false } }
+    const way: Record<string, string> = {}
+    for (const info of [fullH, { ...fullH, timber: { aboard: 2, asked: true } }, { ...fullH, slot: -1, shout: true }]) for (const s of [...SCREENS, 'hire' as const]) for (const r of visitSpec(s, info).rows) way[r.id] = r.value ? `value:${r.choose ?? 'press'}` : r.choose!
+    expect(way).toMatchObject({ mayor: 'press', harbour: 'press', inn: 'press', back: 'press', undock: 'press', news: 'press', logo: 'press', ships: 'press', hireCrew: 'press', sleep: 'press',
+      task: 'hold', handOver: 'hold', pickUp: 'hold', repair: 'hold', shipT3: 'hold', 'hire:0': 'hold', logoIcon: 'value:press', logoColour: 'value:press' })
+    expect(visitHeld('haroldAsk')).toBe(true); expect(visitHeld('haroldShow')).toBe(false); expect(['buyGoods', 'sellGoods', 'sellBack'].every(visitHeld)).toBe(true); expect(visitHeld('store')).toBe(false)
+  })
+  it('Q591: every screen is a valid menu (Q679: press, Circle does nothing, Back last and marked; the top screen has none)', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }]) for (const s of SCREENS) {
       const m = visitSpec(s, info)
-      expect(menuProblems(m), s).toEqual([]); expect(m).toMatchObject({ choose: 'hold', circle: 'none', limit: MENU_ROWS_MAX, pin: true }) // (Q591 slice 4: six on screen, more would scroll)
+      expect(menuProblems(m), s).toEqual([]); expect(m).toMatchObject({ choose: 'press', circle: 'none', limit: MENU_ROWS_MAX, pin: true }) // (Q591 slice 4: six on screen, more would scroll)
       expect(m.rows.filter((r) => r.back).map((r) => r.id), s).toEqual(s === 'top' ? [] : ['back'])
     }
   })
@@ -213,9 +221,9 @@ describe('the Store under the Inn (Q662)', () => {
     const rows = screenChoices('store', withTrade({ open: false, missing: 1, sale: { n: 5, gross: 62, profit: 12, pct: 24 }, back: { n: 3, capital: 30 } }))
     expect(rows.filter((c) => c.id !== 'back').every((c) => !c.enabled && c.note === 'Not trading yet')).toBe(true)
   })
-  it('the Store is a HELD, well-formed menu: Back is the last row, Circle does nothing', () => {
+  it('the Store is a well-formed menu: its trade rows HELD (Q679), Back a press and the last row, Circle does nothing', () => {
     const spec = visitSpec('store', withTrade({ sale: { n: 5, gross: 62, profit: 12, pct: 24 }, back: { n: 3, capital: 30 } }))
-    expect(spec.choose).toBe('hold'); expect(spec.circle).toBe('none'); expect(spec.rows.at(-1)).toMatchObject({ id: 'back', back: true })
+    expect(spec.rows.filter((r) => r.id !== 'back').every((r) => r.choose === 'hold')).toBe(true); expect(spec.rows.at(-1)!.choose).toBe('press'); expect(spec.circle).toBe('none'); expect(spec.rows.at(-1)).toMatchObject({ id: 'back', back: true })
     expect(menuProblems(spec)).toEqual([]); expect(rowsProblems(spec.rows, Infinity)).toEqual([])
   })
   it('the status lines count what is aboard and the hold, with the closed reason first', () => {

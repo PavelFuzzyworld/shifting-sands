@@ -14,11 +14,10 @@ export const clampHull = (h: number | undefined, vessel: Vessel = 'ship'): numbe
 /** Is the hull damaged? */
 export const needsRepair = (h: number, vessel: Vessel = 'ship'): boolean => h < hullMax(vessel)
 
-/** The Repair row's offer at a dock (Pavel 2026-11-20: "repairing the hull at a village should cost money"; TUNING.money.repairPoint, a placeholder number): the hull is `now` of `max`, the purse holds `coins`. Enabled when the coins pay for at least one point; the note says the price (all of it, or the part the coins cover), or why not (the greyed reason). */
+/** The Repair row's offer at a dock (Pavel 2026-11-20: "repairing the hull at a village should cost money"; TUNING.money.repairPoint, a placeholder number): the hull is `now` of `max`, the purse holds `coins`. Q692: enabled when the purse pays the whole pack (+3, all or nothing), the note '+3 [hull] / 15 [coin]'; greyed 'Not enough: 15 [coin]' otherwise. (Before Q692: enabled when the coins paid for one point; the note said the price, all of it or the part the coins cover), or why not (the greyed reason). */
 export function repairOffer(now: number, max: number, coins: number, perPoint?: number): { enabled: boolean; note: string } {
   const per = perPoint ?? TUNING.money.repairPoint, q = repairQuote(now, max, coins, per)
-  if (q.points === 0) return { enabled: false, note: repairText('poor', { per }) }
-  return { enabled: true, note: q.full ? repairText('price', { n: now, max, cost: q.cost }) : repairText('partPrice', { pts: q.points, gap: max - now, cost: q.cost }) }
+  return q.ok ? { enabled: true, note: repairText('price', { pts: q.points, cost: q.cost }) } : { enabled: false, note: repairText('poor', { cost: q.cost }) } // (Q692: '+3 Hull / 15 [coin]'; greyed with the price when the purse is short)
 }
 
 // ---------- the ends ----------

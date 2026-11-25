@@ -1,4 +1,4 @@
-// Repairs cost coins (Pavel 2026-11-20): the Harbour master's Repair row with too few coins (greyed, the reason), with coins for part of it, with coins for all of it, then after paying; plus the touch layout.
+// Repairs cost coins (Pavel 2026-11-20): the Harbour master's Repair row with too few coins (greyed, the reason), with 12 coins (still short of the pack of 15: greyed, Q692), with enough, then after paying (+3); plus the touch layout.
 // Writes screenshots/repair/*.png. Run: CHROME_PATH=<chrome-headless-shell> node tools/repair-shots.mjs
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
@@ -26,7 +26,7 @@ for (const [label, viewport, touch] of [['desktop', { width: 1280, height: 720 }
   await shot('1-no-coins')
   await page.evaluate(() => window.__spike.earn('find', 12))
   await page.waitForTimeout(600)
-  await shot('2-part')
+  await shot('2-short') // (Q692: no part repair)
   await page.evaluate(() => window.__spike.earn('find', 100))
   await page.waitForTimeout(600)
   await shot('3-all')

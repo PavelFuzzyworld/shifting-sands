@@ -1374,7 +1374,7 @@ if (names.includes('talk')) { // Q469 / Q470: the conversation (the mayor's welc
   }
   console.log('talk', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('talk-choices')) { // Q591 slice 8: a conversation with several replies (the dev test talk): the reply hold list, a hold with the ring filling, the next node's two replies, then Goodbye ends it; desktop (keys), pad (PlayStation glyphs) and touch 800x330 (press and hold): screenshots/talk-choices-<ask|holding|more>-<label>.png
+if (names.includes('talk-choices')) { // Q591 slice 8: a conversation with several replies (the dev test talk): the reply list (Q679: replies are a press), the next node's two replies, then Goodbye ends it; desktop (keys), pad (PlayStation glyphs) and touch 800x330 (a tap): screenshots/talk-choices-<ask|more>-<label>.png
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
     const touch = label === 'touch'
@@ -1389,18 +1389,16 @@ if (names.includes('talk-choices')) { // Q591 slice 8: a conversation with sever
     await page.waitForTimeout(500)
     await page.screenshot({ path: shotPath(`screenshots/talk-choices-ask-${label}.png`) })
     console.log('choices ask', label, JSON.stringify(await talk()))
-    // hold the first reply (Tell me more): keys = Enter held, touch = a finger held on it
+    // press the first reply (Tell me more; Q679: a PRESS reply, chosen at once, no ring): keys = Enter down, touch = a finger down on it. (The greyed hold:true 'pay' reply never fills, so there is no ring shot.)
     const r0 = await page.evaluate(() => window.__spike.talkReplyRect(0))
     if (touch) { await page.mouse.move(r0.x + r0.w / 2, r0.y + r0.h / 2); await page.mouse.down() } else await page.keyboard.down('Enter')
-    await page.waitForFunction(() => (window.__spike.talk()?.progress ?? 0) > 0.4, null, { timeout: 20000 })
-    await page.screenshot({ path: shotPath(`screenshots/talk-choices-holding-${label}.png`) })
     await page.waitForFunction(() => window.__spike.talk()?.node === 'more', null, { timeout: 20000 })
     if (touch) await page.mouse.up(); else await page.keyboard.up('Enter')
     for (let i = 0; i < 10 && (await talk())?.phase !== 'choose'; i++) await confirm()
     await page.waitForTimeout(500)
     await page.screenshot({ path: shotPath(`screenshots/talk-choices-more-${label}.png`) })
     console.log('choices more', label, JSON.stringify(await talk()))
-    // Goodbye (the second reply): Down, then hold it
+    // Goodbye (the second reply; a press): Down, then press it
     const r1 = await page.evaluate(() => window.__spike.talkReplyRect(1))
     if (touch) { await page.mouse.move(r1.x + r1.w / 2, r1.y + r1.h / 2); await page.mouse.down() } else { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); await page.keyboard.down('Enter') }
     await page.waitForFunction(() => window.__spike.talk() === null, null, { timeout: 20000 })
@@ -1410,7 +1408,7 @@ if (names.includes('talk-choices')) { // Q591 slice 8: a conversation with sever
   }
   console.log('talk-choices', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('dial')) { // Q471 / Q472 / Q583: the village list (top, held with the ring filling, the Harbour master, the Mayor's news), the shout list and the homecoming at the dock (welcome, landing, reward conversation); desktop (keyboard), pad (PlayStation glyphs, the same keys) and touch 800x330 (press and hold): screenshots/dial-*.png
+if (names.includes('dial')) { // Q471 / Q472 / Q583 / Q679: the village list (top, Harbour master by a press, Repair held with the ring filling, the Harbour master, the Mayor's news), the shout list and the homecoming at the dock (welcome, landing, reward conversation); desktop (keyboard), pad (PlayStation glyphs, the same keys) and touch 800x330 (press and hold): screenshots/dial-*.png
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['pad', { width: 1280, height: 720 }, '&pad=playstation'], ['touch', { width: 800, height: 330 }, '&touch']]) {
     const touch = label === 'touch'
@@ -1438,18 +1436,18 @@ if (names.includes('dial')) { // Q471 / Q472 / Q583: the village list (top, held
     let page = await open('village-harbour')
     await page.screenshot({ path: shotPath(`screenshots/dial-top-${label}.png`) })
     console.log('dial top', label, JSON.stringify(await visit(page)))
-    await press(page, 'harbour'); await page.waitForFunction(() => window.__spike.visit().progress >= 0.35, null, { timeout: 120000, polling: 30 })
-    await page.screenshot({ path: shotPath(`screenshots/dial-hold-${label}.png`) })
-    console.log('dial hold', label, JSON.stringify(await visit(page)))
-    await page.waitForFunction(() => window.__spike.visit().screen === 'harbour', null, { timeout: 120000, polling: 50 })
+    await press(page, 'harbour'); await page.waitForFunction(() => window.__spike.visit().screen === 'harbour', null, { timeout: 120000, polling: 50 }) // (Q679: a PRESS row: chosen as Cross goes down)
     await lift(page); await page.waitForTimeout(800)
     console.log('dial harbour', label, JSON.stringify(await visit(page)))
     await page.screenshot({ path: shotPath(`screenshots/dial-harbour-${label}.png`) })
-    await holdUntil(page, 'repair', () => window.__spike.visit().progress >= 0.1) // (early release: the Repair choice is not picked)
+    await page.evaluate(() => { window.__spike.setHull(5); window.__spike.earn('bounty', 100) }); await page.waitForTimeout(300) // (a damaged hull, so Repair can be held)
+    await press(page, 'repair'); await page.waitForFunction(() => window.__spike.visit().progress >= 0.35, null, { timeout: 120000, polling: 30 }) // (Repair costs coins: still HELD, the ring fills)
+    await page.screenshot({ path: shotPath(`screenshots/dial-hold-${label}.png`) })
+    console.log('dial hold', label, JSON.stringify(await visit(page)))
+    await lift(page) // (early release: the Repair choice is not picked)
     await page.waitForTimeout(500)
     console.log('dial early release', label, JSON.stringify(await page.evaluate(() => { const v = window.__spike.visit(); return { screen: v.screen, hull: window.__spike.dock().phase } })))
-    if (!touch) { await page.keyboard.press('Backspace'); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // Circle goes back
-    else { await page.evaluate(() => window.__spike.dockRow('back')); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }) } // (touch has no Circle: the round Back button in the top row; 2026-11-20: the village list has no Back row)
+    await press(page, 'back'); await page.waitForFunction(() => window.__spike.visit().screen === 'top', null, { timeout: 60000 }); await lift(page) // (Q591: Circle does nothing; Q679: Back is a press row)
     await page.waitForTimeout(400)
     if (label !== 'pad') {
       await press(page, 'mayor'); await page.waitForFunction(() => window.__spike.visit().screen === 'mayor', null, { timeout: 120000, polling: 50 }); await lift(page); await page.waitForTimeout(800)
