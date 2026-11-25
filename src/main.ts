@@ -208,12 +208,12 @@ import { drawAim, drawFightHud, fightHudRect } from './ui/aim.ts'
 import { buildShipGuns, type ShipGuns } from './render/shipGuns.ts'
 import { buildWreckView, type WreckView } from './render/wrecks.ts'
 import { isLineBand } from './sim/pirateLine.ts'
-import { WRECK_R, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
+import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormStrengthAt, stormToWarn, stormWallPuffs, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { stormText } from './content/storms.ts'
 import { describeAt } from './sim/mapDescribe.ts'
 import { describeText } from './content/mapDescribe.ts'
-import { findSightRange, markSeen, allFinds, findAction, findColliders, findNear, sceneFinds, takeFind, uncoverAfterStorm, emptyFinds, type Find, type FindsState } from './sim/finds.ts'
+import { findSightRange, markSeen, allFinds, findAction, findColliders, findLie, findNear, findSink, type Lie, sceneFinds, takeFind, uncoverAfterStorm, emptyFinds, type Find, type FindsState } from './sim/finds.ts'
 import { digFindPose, digWalkerPose, newDig, stepDig, type DigRun } from './sim/digScene.ts'
 import { buildFindView, type FindView } from './render/finds.ts'
 import { findText } from './content/finds.ts'
@@ -438,7 +438,26 @@ let findSeenT = 0
 let actHoldT = 0, actHoldKind = '', actDone = false, actLatch = false
 /** Q440: the seen finds' places for the maps (rebuilt with the list or when one is seen). */
 let findMarks: { x: number; z: number }[] = []
-const rebuildFindMarks = (): void => { findMarks = findList.filter((f) => finds.seen.includes(f.id)).map((f) => ({ x: f.x, z: f.z })) }
+/** Q681 slice 3: how each listed find lies in the drifting sand (src/sim/finds.ts findLie), worked out with the list and again when the sand time has moved (checked once a second: `stepFindLies`). A buried
+ *  chest or wreck is not offered, not seen and off the maps (Pavel 2026-11-25) and its colliders' tops let a ship cross it. */
+const findLies = new Map<number, Lie>()
+let findLieSand = -1, findLieT = 0
+const lieOfFind = (f: Find): Lie => findLies.get(f.id) ?? findLie(SEED, f)
+const findExposed = (f: Find): boolean => lieOfFind(f).exposed
+const rebuildFindMarks = (): void => { findMarks = findList.filter((f) => finds.seen.includes(f.id) && findExposed(f)).map((f) => ({ x: f.x, z: f.z })) }
+/** The lies, the colliders' tops (findCols are in findList's order: a wreck has two) and the marks for the sand time now; the view re-poses on the version bump. */
+function relieFinds(): void {
+  findLies.clear(); findLieSand = sandTime()
+  let i = 0
+  for (const f of findList) { const l = findLie(SEED, f); findLies.set(f.id, l); for (let k = f.kind === 'wreck' ? 2 : 1; k > 0; k--) { const c = findCols[i++]; if (c) { if (l.exposed) delete c.top; else c.top = l.top } } } // (as finds.ts colTop: no top while exposed)
+  rebuildFindMarks()
+  findsVersion++
+}
+function stepFindLies(): void {
+  if (!findsOn || (findLieT -= 1 / 60) > 0) return
+  findLieT = 1
+  if (sandTime() !== findLieSand) relieFinds()
+}
 /** Q440: twice a second, finds within sight (a short range: they are half buried; shorter in dust) with a clear line over the ground are SEEN: on the maps until taken. */
 function seeFinds(): void {
   if (!findsOn || (findSeenT -= 1 / 60) > 0) return
@@ -446,7 +465,7 @@ function seeFinds(): void {
   const R = findSightRange(localDust()), eye = groundHere(sim.x, sim.z) + 6
   let any = false
   for (const f of findList) {
-    if (finds.seen.includes(f.id) || Math.hypot(f.x - sim.x, f.z - sim.z) > R) continue
+    if (finds.seen.includes(f.id) || Math.hypot(f.x - sim.x, f.z - sim.z) > R || !findExposed(f)) continue // (Q681: a buried one is not seen)
     if (lineOfSight(groundHere, sim.x, sim.z, eye, f.x, f.z, groundHere(f.x, f.z) + (f.kind === 'wreck' ? 3 : 0.5)) && markSeen(finds, f.id)) any = true
   }
   if (any) { rebuildFindMarks(); saveFindsNow(); unlockAlmanac('finds', true) }
@@ -966,7 +985,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   })
   if (skiffsOn) near.push(...skiffColliders(skiffs, sim.x, sim.z, dt > 0))
   if (findsOn) for (const c of findCols) if (Math.hypot(c.x - sim.x, c.z - sim.z) < T.collideRange) near.push(c) // Q440: a half-buried wreck or chest is solid
-  if (piratesOn) near.push(...pirateColliders(pirates, sim.x, sim.z, dt > 0)) // (the pirates are solid: a wreck too)
+  if (piratesOn) near.push(...pirateColliders(pirates, sim.x, sim.z, dt > 0, undefined, SEED)) // (the pirates are solid: a wreck too)
   if (trainsState) trainColliders(trainsState, sim.x, sim.z, near, dt > 0) // the trains are solid for the ship (moving circles per car; they never yield)
   const runners = runnersNow
   if (trainCtx) { // (Q368: the runners steer round the vessels within the full-step range of the player, and the player's own hull)
@@ -982,8 +1001,8 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
   if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
   if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && !(fight && fight.pirate === q)) fleetItems.push({ id: `p${q.id}`, hull: q.hull, loaded: false, p: placementAt(SEED, q, q.hull) }) // (a pirate in a fight is the battle view's own object; a wreck is drawn by the wreck view)
-  findView?.sync(findList, findsVersion, sim.x, sim.z, groundHere) // Q440
-  wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (x, z) => heightAt(SEED, x, z))
+  findView?.sync(findList, findsVersion, sim.x, sim.z, lieOfFind) // Q440 (Q681: settled into the sand, hidden under it)
+  wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (q) => wreckLie(SEED, q))
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
   const drawn = !isShipTier(playerVessel) && !ownBoatHidden() ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull; Q678: not while the spyglass is open)
@@ -1501,8 +1520,7 @@ function onStormDied(s: Storm): void {
 function refreshFinds(): void {
   findList = findsOn && world ? allFinds(world.seed, finds) : []
   findCols = findColliders(findList, 0, 0, Infinity)
-  rebuildFindMarks()
-  findsVersion++
+  relieFinds() // (the lies, the tops, the marks, the version)
 }
 const saveFindsNow = (): void => { if (persistent && world && findsOn) saveFinds(world.seed, finds) }
 /** Q440: Interact at a find: the reward now (saved at once, so a Skip never loses it), then the crew climb down to dig it out / search the wreck. */
@@ -1965,7 +1983,7 @@ function stepVig(skip: boolean): void {
   v.bars = stepBars(v.bars, true, 1 / 60)
   const early = skip && v.t < v.length - 1 / 60, done = stepVignette(v, 1 / 60, skip).done
   frameShot(skip ? sceneShotNow : sceneShot(v.t, v.length), v.focus, v.away, v.distance, v.pitch, vignetteBack(v), v.swing)
-  if (digRun) { if (skip) stepDig(digRun, digRun.length); else stepDig(digRun, 1 / 60); const p = digFindPose(digRun, shipPoseNow(), (x, z) => heightAt(SEED, x, z)); findView?.pose(digRun.find.id, p.x, p.y, p.z, p.yaw, p.scale) } // Q440
+  if (digRun) { if (skip) stepDig(digRun, digRun.length); else stepDig(digRun, 1 / 60); const f = digRun.find, p = digFindPose(digRun, shipPoseNow(), (x, z) => x === f.x && z === f.z ? findLie(SEED, f).base + findSink(f.kind) : heightAt(SEED, x, z)); findView?.pose(digRun.find.id, p.x, p.y, p.z, p.yaw, p.scale) } // Q440
   if (done) endVig(false, early)
 }
 /** Q347: fireworks over village `vi` (a big show for a trade route or a village whole again). */
@@ -4624,7 +4642,7 @@ async function gameInit(): Promise<void> {
     camDist: () => { const c = render3D.camera.pos, p = ship.pos3D; return Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) },
     setControls: (v: boolean) => { showControls = v },
     ghostNow: () => (ghostNow ? { x: ghostNow.x, z: ghostNow.z, alpha: ghostNow.alpha } : null),
-    findsNow: () => findList.map((f) => ({ id: f.id, kind: f.kind, x: f.x, z: f.z })),
+    findsNow: () => findList.map((f) => { const l = lieOfFind(f); return { id: f.id, kind: f.kind, x: f.x, z: f.z, cover: l.cover, exposed: l.exposed, hidden: l.hidden, marked: findMarks.some((m) => m.x === f.x && m.z === f.z) } }), // (Q681: how each lies in the sand, and whether its map mark shows)
     /** For screenshots: the minimap's mode and north-up setting, and a wider explored area with every village found (so the routes and the traders show). */
     setMinimap: (mode: 'off' | 'near' | 'mid' | 'far', northUp = false) => setSettings({ ...settings, minimap: mode, minimapNorthUp: northUp }),
     exploreAll: (r: number) => { reveal(explored, sim.x, sim.z, r); fogVersion++; world?.villages.forEach((_, i) => { if (!discovery.found.includes(i)) discovery.found.push(i) }) },
@@ -5333,7 +5351,7 @@ function gameUpdateBody(): void {
   if (blackout && !blackout.loss) { blackout.t += 1 / 60; if (!blackout.done && blackout.t >= fadeSwitchAt()) { if (blackout.sleep) { sleepNow(); if (!blackout.done) blackout.t = fadeSwitchAt() } else wakeUp() } if (blackout && blackout.t >= fadeLength()) blackout = undefined } // (the loss: the world changes under the black)
   updateTraffic(wdt)
   stepDustStorms(wdt)
-  seeFinds()
+  stepFindLies(); seeFinds()
   if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir }), 5); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
@@ -5361,8 +5379,8 @@ function gameUpdateBody(): void {
     const trainFree = !fighting && !kinematic(dock) && !!world && !pause.map && !boardHint && !!trainsState && trainDock.cooldown <= 0 && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') // (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer)
     const trainCand = trainFree ? trainOffer(trainsState!, sim, freeze.frozen) : undefined
     const fightOk = canFight() // (a wreck within reach can be salvaged)
-    wreckOfferNow = fightOk ? wreckNear(pirates, sim.x, sim.z, 18) : undefined
-    { const n = findsOn && !shipKin() && !fighting && !vig ? findNear(findList, sim.x, sim.z) : undefined; findOfferNow = n ? { find: n.find, state: speedOf(sim) > TUNING.finds.offerSpeed ? 'tooFast' : 'ok' } : undefined } // Q440
+    wreckOfferNow = fightOk ? wreckNear(pirates, sim.x, sim.z, 18, SEED) : undefined // (Q681: not one under the sand)
+    { const n = findsOn && !shipKin() && !fighting && !vig ? findNear(findList, sim.x, sim.z, findExposed) : undefined; findOfferNow = n ? { find: n.find, state: speedOf(sim) > TUNING.finds.offerSpeed ? 'tooFast' : 'ok' } : undefined } // Q440
     interactNow = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, undockLock >= 0 && homecomingVillage() === undockLock ? undefined : landHint, trainCand, shoutOfferNow, { wreck: !!wreckOfferNow }, findOfferNow ? { kind: findAction(findOfferNow.find.kind), state: findOfferNow.state } : undefined)
     const trainWants = interactNow?.kind === 'train', trainMenu = trainDock.phase === 'locked'
     const listMode = act.mode === 'dock' && visitListUp() && !trainMenu // Q471: the village list (not the train menu)

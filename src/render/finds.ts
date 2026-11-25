@@ -3,13 +3,13 @@
 import type { EngineObject3D as EngineObject3DType } from 'littlejsengine'
 import { EngineObject3D, vec3 } from 'littlejsengine'
 import type { Find, FindKind } from '../sim/finds.ts'
-import { findSink } from '../sim/finds.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { Catalog } from './modelCatalog.ts'
 
 export interface FindView {
-  /** Shows `list` (objects made for new finds within viewRange of (camX, camZ), removed for those gone or out of range). Cheap when nothing changed: call it every frame, with `version` bumped when `list` changes. `groundAt` gives the ground height. */
-  sync(list: readonly Find[], version: number, camX: number, camZ: number, groundAt: (x: number, z: number) => number): void
+  /** Shows `list` (objects made for new finds within viewRange of (camX, camZ), removed for those gone or out of range). Cheap when nothing changed: call it every frame, with `version` bumped when `list`
+   *  changes or the sand moved. `lieOf` says where a find's model base is and whether the sand hides it (Q681: src/sim/finds.ts findLie). */
+  sync(list: readonly Find[], version: number, camX: number, camZ: number, lieOf: (f: Find) => { base: number; hidden: boolean }): void
   /** Poses find `id` by hand (y = the world height of the model's base, scale = a multiplier); it stays posed (sync leaves it alone) until `clearPose`. A scale of 0 hides it. */
   pose(id: number, x: number, y: number, z: number, yaw: number, scale: number): void
   clearPose(id?: number): void
@@ -36,7 +36,7 @@ export function buildFindView(catalog: Catalog): FindView {
     o.scale3D = vec3(s, s, s)
   }
   return {
-    sync(list, version, camX, camZ, groundAt) {
+    sync(list, version, camX, camZ, lieOf) {
       const moved = Math.hypot(camX - lastX, camZ - lastZ) > 8
       if (version === seen && !moved) return
       seen = version; lastX = camX; lastZ = camZ
@@ -48,7 +48,8 @@ export function buildFindView(catalog: Catalog): FindView {
         if (!live.has(f.id)) continue
         let e = objs.get(f.id)
         if (!e) { e = { o: make(f), f }; objs.set(f.id, e) } else if (posed.has(f.id)) continue
-        place(e.o, f, f.x, groundAt(f.x, f.z) - findSink(f.kind), f.z, f.face, 1)
+        const lie = lieOf(f)
+        place(e.o, f, f.x, lie.base, f.z, f.face, lie.hidden ? 0 : 1)
       }
     },
     pose(id, x, y, z, yaw, scale) {

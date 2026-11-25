@@ -6,14 +6,14 @@
 import type { Collider } from './collision.ts'
 import { getRoutes, inLane, isOpen, laneSegments } from './routes.ts'
 import { stream } from './rng.ts'
-import { heightAtRest } from './terrain.ts'
+import { heightAtRest, heightAtTime, sandTime, settledGround } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
 
 export type FindKind = 'chest' | 'crate' | 'wreck'
 export type FindSource = 'scatter' | 'storm'
 /** `face`: the yaw (rad) of a wreck's long axis (the axis runs along (sin face, cos face)); the others only turn by it. Storm finds have ids from STORM_FIND_BASE up, scatter finds from 0. */
-export interface Find { id: number; kind: FindKind; source: FindSource; x: number; z: number; face: number; coins: number; timber: number }
+export interface Find { id: number; kind: FindKind; source: FindSource; x: number; z: number; face: number; coins: number; timber: number; /** Q681: the sand time (s) it was dropped at (a storm find: when its storm died); absent = 0 (the scatter, and storm finds saved before slice 3, all dropped at sand time 0). */ t0?: number }
 /** `taken` = the scatter finds' ids already dug up; storm finds are removed from `storm` when taken. */
 /** taken = scatter ids; storm = the uncovered finds still waiting; uncovered = the ids of storms whose finds were already uncovered (a storm that comes back alive after a crash, saved before its death, never uncovers twice). */
 export interface FindsState { taken: number[]; storm: Find[]; uncovered: number[]; /** Q440: finds the player has SEEN (they show on the maps until taken). */ seen: number[] }
@@ -21,13 +21,35 @@ export interface FindsState { taken: number[]; storm: Find[]; uncovered: number[
 export const STORM_FIND_BASE = 100000
 export const emptyFinds = (): FindsState => ({ taken: [], storm: [], uncovered: [], seen: [] })
 
-/** Model heights (m, unscaled; src/sim/modelFootprints.ts) and the wreck's half length, used for the sinking and the wreck's walk. */
-const CHEST_H = 1.147, CRATE_H = 0.77, WRECK_HALF = 5.3
+/** Model heights (m, unscaled; src/sim/modelFootprints.ts) and the wreck's half length, used for the sinking and the wreck's walk. WRECK_H includes the mast; WRECK_DECK = the hull's top above the model's base
+ *  (the solid part: a ship crosses a wreck whose hull lies under the sand, the mast may still stick out). */
+const CHEST_H = 1.147, CRATE_H = 0.77, WRECK_HALF = 5.3, WRECK_H = 9.964, WRECK_DECK = 3
 
 /** How deep (m) a find sits below the ground: a chest or crate sinks `chestSink` of its own height, a wreck `wreckSink` m. */
 export function findSink(kind: FindKind): number {
   const T = TUNING.finds
   return kind === 'chest' ? T.chestSink * CHEST_H * T.chestScale : kind === 'crate' ? T.chestSink * CRATE_H * T.crateScale : T.wreckSink
+}
+
+/**
+ * Q681 slice 3 (Pavel 2026-11-25): how a heavy item lies in the drifting dunes. It rests on the lowest the sand has been under it since it was dropped at sand time `t0` (terrain.ts settledGround), so a
+ * passing crest buries it and the next trough uncovers it. `base` = the model's base (y), `cover` = the sand over its resting ground (m), `exposed` = it can be dug / searched / salvaged / seen / shown on the
+ * maps (cover under TUNING.sand.exposeCover), `hidden` = the sand is over the model's top (`height` m above the base), `top` = the y of its solid part (`solid` m above the base), the colliders' top while it is buried (`colTop`).
+ */
+export interface Lie { base: number; cover: number; exposed: boolean; hidden: boolean; top: number }
+export function heavyLie(seed: number, x: number, z: number, t0: number, sink: number, height: number, solid: number, t = sandTime()): Lie {
+  const g = settledGround(seed, x, z, t0, t), cover = Math.max(0, heightAtTime(seed, x, z, t) - g), base = g - sink
+  return { base, cover, exposed: cover < TUNING.sand.exposeCover, hidden: cover > height - sink, top: base + solid }
+}
+/** A collider's `top` for an item lying so: none while it is exposed (always solid, as before the drift: `buried()` reads the ground under the HULL, which may stand higher than the item's own), its solid
+ *  part's top once buried (a ship crosses it where the sand under the hull is over that). */
+export const colTop = (l: Lie): { top?: number } => (l.exposed ? {} : { top: l.top })
+/** How find `f` lies now: chests and wrecks settle and get buried (heavyLie); a crate rides the live surface, always exposed (Pavel's answer 3). */
+export function findLie(seed: number, f: Find, t = sandTime()): Lie {
+  const T = TUNING.finds, sink = findSink(f.kind)
+  if (f.kind === 'crate') { const base = heightAtTime(seed, f.x, f.z, t) - sink; return { base, cover: 0, exposed: true, hidden: false, top: base + CRATE_H * T.crateScale } }
+  const h = f.kind === 'chest' ? CHEST_H * T.chestScale : WRECK_H * T.wreckScale
+  return heavyLie(seed, f.x, f.z, f.t0 ?? 0, sink, h, f.kind === 'chest' ? h : WRECK_DECK * T.wreckScale, t)
 }
 
 /** The scene a find starts: a chest or crate is dug out, a wreck is searched. */
@@ -88,11 +110,12 @@ export function allFinds(seed: number, st: FindsState): Find[] {
   return [...scatterFinds(seed).filter((f) => !taken.has(f.id)), ...st.storm]
 }
 
-/** The nearest find within reach of (x, z) (a wreck's reach is `wreckReach`, the rest `reach`), with its distance. */
-export function findNear(list: readonly Find[], x: number, z: number): { find: Find; dist: number } | undefined {
+/** The nearest find within reach of (x, z) (a wreck's reach is `wreckReach`, the rest `reach`), with its distance; `ok` skips the others (Q681: the buried ones). */
+export function findNear(list: readonly Find[], x: number, z: number, ok?: (f: Find) => boolean): { find: Find; dist: number } | undefined {
   const T = TUNING.finds
   let best: { find: Find; dist: number } | undefined
   for (const f of list) {
+    if (ok && !ok(f)) continue
     const d = Math.hypot(f.x - x, f.z - z)
     if (d > (f.kind === 'wreck' ? T.wreckReach : T.reach)) continue
     if (!best || d < best.dist) best = { find: f, dist: d }
@@ -143,7 +166,7 @@ export function uncoverAfterStorm(seed: number, st: FindsState, s: { id: number;
     const near = (f: Find): boolean => Math.hypot(f.x - x, f.z - z) < T.spacing / 3
     if (scatter.some(near) || st.storm.some(near) || out.some(near)) continue
     if (!goodGround(seed, segs, x, z)) continue
-    const f: Find = { id: STORM_FIND_BASE + s.id * 100 + out.length, kind, source: 'storm', x, z, face, ...rw }
+    const t0 = sandTime(), f: Find = { id: STORM_FIND_BASE + s.id * 100 + out.length, kind, source: 'storm', x, z, face, ...rw, ...(t0 > 0 ? { t0 } : {}) } // (Q681: dropped on the sand as it is now)
     out.push(f); st.storm.push(f)
   }
   return out
@@ -158,15 +181,17 @@ export function sceneFinds(seed: number, kind: 'after' | 'chest' | 'wreck', star
   return { taken: [], storm, uncovered: [], seen: [] }
 }
 
-/** The solid circles of the finds within `range` m of (x, z): a wreck has two (r 2.6, +-2.6 m along its axis), a chest or crate one (r 0.7). Allocates: call it when the set changes, not every frame. */
-export function findColliders(list: readonly Find[], x: number, z: number, range: number): Collider[] {
+/** The solid circles of the finds within `range` m of (x, z): a wreck has two (r 2.6, +-2.6 m along its axis), a chest or crate one (r 0.7). With `seed` each gets the `top` of how its find lies now (Q681:
+ *  collision.ts buried() lets a ship cross a buried one; main.ts refreshes the tops as the sand moves). Allocates: call it when the set changes, not every frame. */
+export function findColliders(list: readonly Find[], x: number, z: number, range: number, seed?: number): Collider[] {
   const out: Collider[] = []
   for (const f of list) {
     if (Math.hypot(f.x - x, f.z - z) > range) continue
+    const top = seed === undefined ? {} : colTop(findLie(seed, f))
     if (f.kind === 'wreck') {
       const ax = Math.sin(f.face), az = Math.cos(f.face)
-      for (const s of [-1, 1]) out.push({ x: f.x + ax * 2.6 * s, z: f.z + az * 2.6 * s, r: 2.6, kind: 'rock' })
-    } else out.push({ x: f.x, z: f.z, r: 0.7, kind: 'rock' })
+      for (const s of [-1, 1]) out.push({ x: f.x + ax * 2.6 * s, z: f.z + az * 2.6 * s, r: 2.6, kind: 'rock', ...top })
+    } else out.push({ x: f.x, z: f.z, r: 0.7, kind: 'rock', ...top })
   }
   return out
 }
@@ -178,7 +203,7 @@ export const findsKey = (seed: number): string => `shifting-sands:finds:v1:seed$
 
 const r1 = (n: number): number => Math.round(n * 10) / 10
 const KINDS: readonly FindKind[] = ['chest', 'crate', 'wreck']
-export const encodeFinds = (st: FindsState): string => JSON.stringify({ v: 1, taken: st.taken, uncovered: st.uncovered, seen: st.seen, storm: st.storm.map((f) => [f.id, KINDS.indexOf(f.kind), r1(f.x), r1(f.z), Math.round(f.face * 100) / 100, f.coins, f.timber]) })
+export const encodeFinds = (st: FindsState): string => JSON.stringify({ v: 1, taken: st.taken, uncovered: st.uncovered, seen: st.seen, storm: st.storm.map((f) => [f.id, KINDS.indexOf(f.kind), r1(f.x), r1(f.z), Math.round(f.face * 100) / 100, f.coins, f.timber, ...(f.t0 ? [r1(f.t0)] : [])]) }) // (Q681: an 8th number = the sand time it was dropped at, when not 0)
 
 /** A saved state; an empty one for anything missing, malformed or of another version (bad lines are dropped one by one). */
 export function decodeFinds(text: string | null | undefined): FindsState {
@@ -192,10 +217,10 @@ export function decodeFinds(text: string | null | undefined): FindsState {
     if (Array.isArray(o.seen)) for (const t of o.seen) if (num(t) && Number.isInteger(t) && t >= 0 && !st.seen.includes(t)) st.seen.push(t)
     if (Array.isArray(o.uncovered)) for (const t of o.uncovered) if (num(t) && Number.isInteger(t) && t >= 0 && !st.uncovered.includes(t)) st.uncovered.push(t) // (optional: saves before 2026-11-18 evening lack it)
     if (Array.isArray(o.storm)) for (const r of o.storm) {
-      if (!Array.isArray(r) || r.length !== 7 || !r.every(num)) continue
-      const [id, k, x, z, face, coins, timber] = r as number[]
+      if (!Array.isArray(r) || (r.length !== 7 && r.length !== 8) || !r.every(num)) continue
+      const [id, k, x, z, face, coins, timber, t0 = 0] = r as number[]
       if (!Number.isInteger(id!) || id! < STORM_FIND_BASE || !Number.isInteger(k!) || k! < 0 || k! > 2 || st.storm.some((f) => f.id === id)) continue
-      st.storm.push({ id: id!, kind: KINDS[k!]!, source: 'storm', x: x!, z: z!, face: face!, coins: Math.max(0, Math.floor(coins!)), timber: Math.max(0, Math.floor(timber!)) })
+      st.storm.push({ id: id!, kind: KINDS[k!]!, source: 'storm', x: x!, z: z!, face: face!, coins: Math.max(0, Math.floor(coins!)), timber: Math.max(0, Math.floor(timber!)), ...(t0 > 0 ? { t0 } : {}) })
     }
     return st
   } catch { return emptyFinds() }

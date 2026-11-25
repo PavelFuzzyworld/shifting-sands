@@ -193,6 +193,8 @@ export const TUNING = {
     stillRamp: 40,
     /** A stranded camp's still radius (m) round its site. */
     campStill: 25,
+    /** A buried chest or wreck (find or pirate wreck) is EXPOSED (dug, searched, salvaged, seen, on the maps) while less than this many metres of sand lie over its resting ground (src/sim/finds.ts heavyLie). */
+    exposeCover: 0.3,
   },
   village: {
     /** Height (m) of the flat pad a village stands on, how far the pad reaches (m) and how far beyond that it blends into the dunes (m). */

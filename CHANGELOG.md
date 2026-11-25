@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Chests and wrecks in the drifting dunes (Q681, the shifting dunes, part 3; Pavel, 2026-11-25): a chest or a wreck (a find, or a sunk pirate's wreck) sinks onto the hard ground as the sand under it blows away, a dune drifting over it buries it and the next trough uncovers it again. A buried one cannot be dug up, searched or salvaged, is not spotted, and leaves the map and the minimap until it is uncovered; a ship sails over one that lies under the sand. Crates ride on top of the sand. The dunes do not move yet in the game (part 4), so nothing changes in play today.
 - Fix (Pavel, 2026-11-25): on an opened photo (and an opened Almanac entry) in the Logbook, D-pad right / the right arrow now moves to the button beside Back ("Delete this photo") instead of switching to the next tab; L1 / R1 still switch tabs there.
 - The spyglass flies (Pavel, 2026-11-25): opening it, the camera flies up to the top of the mast and turns to look out before the scope comes up; closing it, the camera flies back down to its usual place behind the boat.
 - Fix (Pavel, 2026-11-25): a far waypoint's light no longer shows through what stands between it and you (a village, a rock, a hill): only the part of the column above them is seen, and a fully hidden one fades out. Lighthouse towers hide it too.

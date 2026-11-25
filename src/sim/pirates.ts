@@ -11,7 +11,8 @@ import { HULLS, type Hull } from './hulls.ts'
 import { stream, hashString } from './rng.ts'
 import { directionAt, isOpen as isOpenPlain, isOpenBoat, pointAt, type Leg, type Route } from './routes.ts'
 import { LINE_BAND_BASE, LINE_GEN, cutOffRegion, inRegion, lineK, lineShips } from './pirateLine.ts'
-import { heightAt } from './terrain.ts'
+import { heightAt, sandTime } from './terrain.ts'
+import { colTop, heavyLie, type Lie } from './finds.ts'
 import { hullColliders, nearestAlong, type ShipPose } from './traffic.ts'
 import { TUNING } from './tuning.ts'
 import { noteRelocation } from './relocations.ts'
@@ -54,6 +55,8 @@ export interface Pirate extends ShipPose {
   lastHeading: number
   /** A wreck (state 'beaten'): its timber has been salvaged. */
   salvaged: boolean
+  /** Q681: a wreck's sand time (s) when it went down: it settles into the drifting dunes from there (`wreckLie`). Saved (older saves: 0). */
+  sunkSand: number
   /** Q525: a stripped hulk (state 'beaten' with its cargo and stores TAKEN): nothing left to salvage; a fresh ship takes the band again (non-line: `respawnHulk`, after `TUNING.pirates.hulkRespawn` s in `timer`; a line ship's wreck follows `respawnLine`). */
   hulk: boolean
   /** Stuck detection (seconds without moving on, failed tries). Not saved. */
@@ -103,7 +106,7 @@ export const battleSeedOf = (seed: number, p: Pick<Pirate, 'id' | 'fights'>): nu
 
 const blank = (id: number, hull: PirateHull, route: number, dir: 1 | -1, along: number, leg: Leg): Pirate => {
   const [x, z] = pointAt(leg, along), [dx, dz] = directionAt(leg, along), h = headingOf(dx * dir, dz * dir)
-  return { id, hull, route, dir, along, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, state: 'patrol', timer: 0, hold: 0, fights: 0, cargo: true, sighted: false, seenT: Infinity, lastX: x, lastZ: z, lastHeading: h, salvaged: false, hulk: false, stuckT: 0, tries: 0, near: [] }
+  return { id, hull, route, dir, along, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, state: 'patrol', timer: 0, hold: 0, fights: 0, cargo: true, sighted: false, seenT: Infinity, lastX: x, lastZ: z, lastHeading: h, salvaged: false, sunkSand: 0, hulk: false, stuckT: 0, tries: 0, near: [] }
 }
 
 /** The pirates of a world: up to `TUNING.pirates.bands`, each on a different trade route (when there are enough) long enough to hold a patrol, placed by the seed. A world with no usable route has none. */
@@ -230,7 +233,7 @@ export function endEngage(p: Pirate, how: 'sunk' | 'robbed' | 'spared' | 'drawn'
   p.stuckT = 0
   if (how === 'escaped') { p.state = 'patrol'; p.hold = K.escapedHold; return } // (Q497: the player sailed away: it keeps its speed and hunts again after `escapedHold` s)
   p.speed = 0; p.vx = p.vz = 0; p.yawRate = 0
-  if (how === 'sunk' || (p.leg && (how === 'robbed' || how === 'spared'))) { p.state = 'beaten'; p.salvaged = false; p.timer = p.leg ? K.lineRespawn : 0; return } // (Q518: a line ship that strikes its colours is a wreck like a sunk one; its `timer` counts down to the fresh ship that takes its beat, `respawnLine`)
+  if (how === 'sunk' || (p.leg && (how === 'robbed' || how === 'spared'))) { p.state = 'beaten'; p.salvaged = false; p.sunkSand = sandTime(); p.timer = p.leg ? K.lineRespawn : 0; return } // (Q518: a line ship that strikes its colours is a wreck like a sunk one; its `timer` counts down to the fresh ship that takes its beat, `respawnLine`)
   if (p.leg && how === 'drawn') { p.state = 'patrol'; p.hold = K.holdOff; return } // (a line ship keeps its beat: it never runs off the line)
   if (how === 'robbed') p.cargo = false
   if (how === 'won') { p.state = 'patrol'; p.hold = K.holdOff; return }
@@ -241,6 +244,7 @@ export function endEngage(p: Pirate, how: 'sunk' | 'robbed' | 'spared' | 'drawn'
  * A band of a trade route waits `TUNING.pirates.hulkRespawn` s of live time (its `timer`) for a fresh ship (`respawnHulk`); a line ship keeps the wreck's own `lineRespawn` timer (`endEngage` set it).
  */
 export function stripHulk(p: Pirate): void {
+  if (p.state !== 'beaten') p.sunkSand = sandTime()
   p.state = 'beaten'; p.hulk = true; p.salvaged = true; p.cargo = false
   if (!p.leg) p.timer = T().hulkRespawn
 }
@@ -252,10 +256,10 @@ export function repairedHull(hull: number, max: number, points: number): { hull:
 }
 /** The wreck's timber is taken (once): true when there was some. */
 export function salvageWreck(p: Pirate): boolean { if (p.state !== 'beaten' || p.salvaged) return false; p.salvaged = true; return true }
-/** The wreck the player can salvage: the nearest unsalvaged one within `range` m. */
-export function wreckNear(st: Pirates, x: number, z: number, range: number): Pirate | undefined {
+/** The wreck the player can salvage: the nearest unsalvaged one within `range` m; with `seed`, only an exposed one (Q681: not under the sand). */
+export function wreckNear(st: Pirates, x: number, z: number, range: number, seed?: number): Pirate | undefined {
   let best: Pirate | undefined, bd = range
-  for (const p of st.ships) if (p.state === 'beaten' && !p.salvaged) { const d = Math.hypot(p.x - x, p.z - z); if (d <= bd) { best = p; bd = d } }
+  for (const p of st.ships) if (p.state === 'beaten' && !p.salvaged && (seed === undefined || wreckLie(seed, p).exposed)) { const d = Math.hypot(p.x - x, p.z - z); if (d <= bd) { best = p; bd = d } }
   return best
 }
 
@@ -277,6 +281,9 @@ function solidsFor(p: Pirate, st: Pirates, ctx: PirateCtx, reach: number): Solid
 }
 /** The wreck's solid circle (m). */
 export const WRECK_R = 3.6
+/** Q681: how a pirate wreck lies in the drifting dunes (finds.ts heavyLie): its model (ship-wreck.glb, unscaled, 9.96 m with the mast) sits WRECK_SINK m into the ground it settled on; its hull (WRECK_DECK m) is the solid part. */
+const WRECK_SINK = 0.5, WRECK_H = 9.964, WRECK_DECK = 3
+export const wreckLie = (seed: number, p: Pirate, t = sandTime()): Lie => heavyLie(seed, p.x, p.z, p.sunkSand, WRECK_SINK, WRECK_H, WRECK_DECK, t)
 
 function staticsNear(p: Pirate, ctx: PirateCtx, reach: number): Collider[] {
   return ctx.hash ? nearby(ctx.hash, p.x, p.z, reach).filter((c) => c.kind !== 'ship' && !buried(c, (x, z) => heightAt(ctx.seed, x, z), c.x, c.z)) : []
@@ -430,12 +437,13 @@ export function respawnHulk(st: Pirates, ctx: Pick<PirateCtx, 'routes' | 'player
   return n
 }
 
-/** The pirates' hull circles as colliders for the collision hash (kind 'ship', with their velocity unless `moving` is false: frozen time), and a wreck as one still circle; only those within `range` of (px, pz). */
-export function pirateColliders(st: Pirates, px: number, pz: number, moving = true, range = TUNING.traffic.collideRange): Collider[] {
+/** The pirates' hull circles as colliders for the collision hash (kind 'ship', with their velocity unless `moving` is false: frozen time), and a wreck as one still circle (with `seed`: with the `top` of its hull as it
+ *  lies in the sand, Q681, so a ship crosses a buried one); only those within `range` of (px, pz). */
+export function pirateColliders(st: Pirates, px: number, pz: number, moving = true, range = TUNING.traffic.collideRange, seed?: number): Collider[] {
   const out: Collider[] = []
   for (const p of st.ships) {
     if (Math.hypot(p.x - px, p.z - pz) >= range) continue
-    if (p.state === 'beaten') out.push({ x: p.x, z: p.z, r: WRECK_R, kind: 'rock' })
+    if (p.state === 'beaten') out.push({ x: p.x, z: p.z, r: WRECK_R, kind: 'rock', ...(seed === undefined ? {} : colTop(wreckLie(seed, p))) })
     else out.push(...hullColliders(p, p.hull, moving))
   }
   return out
@@ -446,9 +454,9 @@ export function pirateColliders(st: Pirates, px: number, pz: number, moving = tr
 export const piratesKey = (seed: number): string => `shifting-sands:pirates:v1:seed${seed}`
 const r2 = (v: number): number => Math.round(v * 100) / 100
 
-/** The save: [1, warned routes, [id, hull (0 medium, 1 small), route, dir (0 back, 1 out), along, x, z, heading, state index, timer, hold, fights, cargo (0/1), sighted (0/1), salvaged (0/1), hulk (0/1; older saves have 15 numbers: no hulk)] ...]. A fight in progress saves as a patrol: the fight's own save (battle:v2, src/sim/fightSave.ts) says the rest. */
+/** The save: [1, warned routes, [id, hull (0 medium, 1 small), route, dir (0 back, 1 out), along, x, z, heading, state index, timer, hold, fights, cargo (0/1), sighted (0/1), salvaged (0/1), hulk (0/1; older saves have 15 numbers: no hulk), sunk sand time (Q681; only when not 0, older saves have 16: 0)] ...]. A fight in progress saves as a patrol: the fight's own save (battle:v2, src/sim/fightSave.ts) says the rest. */
 export function encodePirates(st: Pirates): string {
-  return JSON.stringify([1, st.warned, ...st.ships.map((p) => [p.id, PIRATE_HULLS.indexOf(p.hull), p.route, p.dir > 0 ? 1 : 0, r2(p.along), r2(p.x), r2(p.z), r2(p.heading), PIRATE_STATES.indexOf(p.state), r2(p.timer), r2(p.hold), p.fights, p.cargo ? 1 : 0, p.sighted ? 1 : 0, p.salvaged ? 1 : 0, p.hulk ? 1 : 0])])
+  return JSON.stringify([1, st.warned, ...st.ships.map((p) => [p.id, PIRATE_HULLS.indexOf(p.hull), p.route, p.dir > 0 ? 1 : 0, r2(p.along), r2(p.x), r2(p.z), r2(p.heading), PIRATE_STATES.indexOf(p.state), r2(p.timer), r2(p.hold), p.fights, p.cargo ? 1 : 0, p.sighted ? 1 : 0, p.salvaged ? 1 : 0, p.hulk ? 1 : 0, ...(p.sunkSand > 0 ? [Math.round(p.sunkSand * 10) / 10] : [])])]) // (sunk sand only when not 0: the stable copy, 0.7.0, reads 15 or 16 numbers: the Version row shares the saves)
 }
 
 /** A saved world's pirates for `routes`; undefined for anything missing, malformed or of another layout (a route that is not there, a position outside the world: the caller spawns fresh ones). `limit` = the world's half size. */
@@ -460,14 +468,14 @@ export function decodePirates(text: string | null | undefined, routes: readonly 
     const warned = (a[1] as unknown[]).filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < routes.length)
     const ships: Pirate[] = []
     for (const row of a.slice(2)) {
-      if (!Array.isArray(row) || (row.length !== 15 && row.length !== 16) || !row.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
-      const [id, hi, route, dir, along, x, z, heading, si, timer, hold, fights, cargo, sighted, salvaged, hulk = 0] = row as number[]
+      if (!Array.isArray(row) || (row.length < 15 || row.length > 17) || !row.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined
+      const [id, hi, route, dir, along, x, z, heading, si, timer, hold, fights, cargo, sighted, salvaged, hulk = 0, sunk = 0] = row as number[]
       const line = route! < 0 ? lineShips(seed ?? -1)[-1 - route!] : undefined, hull = PIRATE_HULLS[hi!], state = PIRATE_STATES[si!], rt = line ? { out: line.leg } : routes[route!]
       if (!hull || !state || !rt || !Number.isInteger(id) || id! < 0 || !Number.isInteger(fights) || fights! < 0 || Math.abs(x!) > limit || Math.abs(z!) > limit || along! < 0 || along! > rt.out.length + 1 || timer! < 0 || hold! < 0) return undefined
       if (!!line !== (id! >= LINE_BAND_BASE) || (line && lineK(id!) !== line.k)) return undefined
       const p = blank(id!, hull, route!, dir! > 0 ? 1 : -1, along!, rt.out)
       if (line) p.leg = line.leg
-      p.x = x!; p.z = z!; p.heading = heading!; p.state = state === 'engage' ? 'patrol' : state; p.timer = timer!; p.hold = hold!; p.fights = fights!; p.cargo = cargo === 1; p.sighted = sighted === 1; p.salvaged = salvaged === 1; p.hulk = hulk === 1 && state === 'beaten'
+      p.x = x!; p.z = z!; p.heading = heading!; p.state = state === 'engage' ? 'patrol' : state; p.timer = timer!; p.hold = hold!; p.fights = fights!; p.cargo = cargo === 1; p.sighted = sighted === 1; p.salvaged = salvaged === 1; p.hulk = hulk === 1 && state === 'beaten'; p.sunkSand = state === 'beaten' ? Math.max(0, sunk!) : 0
       p.lastX = x!; p.lastZ = z!; p.lastHeading = heading!
       ships.push(p)
     }
