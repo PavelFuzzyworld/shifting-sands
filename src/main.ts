@@ -80,7 +80,7 @@ import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Way
 import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
 import { beamAngle, exploredLighthouses, getLighthouses, lampPos, sightHidden, type Lighthouse } from './sim/lighthouses.ts'
-import { drawShipLanterns, resetShipLanterns, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
+import { drawShipLanterns, resetShipLanterns, setShipFlamesOut, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { sandDriftAt, sandTime, setPads, setSandTime, setTerrainOverride } from './sim/terrain.ts'
@@ -2364,7 +2364,8 @@ function glassCandidates(): GlassCand[] {
 /** Q678: the player's own boat is hidden while the spyglass is open (the eye is at the masthead, the boat would be all you see): the sand ship's model and its sails, logo and damage marks, the dinghy / sailboat hull and its sail logo, the cannons, the lantern posts and glows (the lights stay) and every crew member and character on the deck (updateCharacters drops the `player:` ones while it is open). `on` false brings everything back. */
 function hideOwnBoat(on: boolean): void {
   if (isShipTier(playerVessel)) showDeep(ship, !on)
-  setShipLanternsHidden(on || glass.on || !!glassFly) // (Pavel 2026-11-25: the lantern's flame is the first thing to go out as the flight up starts and the last to come back as the flight down ends)
+  setShipLanternsHidden(on) // (the posts go with the hull)
+  setShipFlamesOut(on || glass.on || !!glassFly) // (Pavel 2026-11-25: the lantern's FLAME alone is the first thing to go out as the flight up starts and the last to come back as the flight down ends; the post stays with the hull)
 }
 function openGlass(): void {
   if (glass.on) return
@@ -2372,7 +2373,7 @@ function openGlass(): void {
   startGlass(glass, lookS.on ? lookS.yaw : wrapAngle(cam.yaw - sim.heading)) // (the way the orbit camera looked, from the masthead; Q697: riding, the way the look-around view looks, from its eye)
   if (lookS.on) glass.pitch = lookS.pitch
   freeze.battle = true
-  if (camPoseNow) { glassFly = startFly('in', camPoseNow, glassFly); setShipLanternsHidden(true) } // (the camera flies up to the masthead; the lantern's flame goes out first, the boat hides near the top, the scope and its controls come on arrival)
+  if (camPoseNow) { glassFly = startFly('in', camPoseNow, glassFly); setShipFlamesOut(true) } // (the camera flies up to the masthead; the lantern's flame goes out first, the boat hides near the top, the scope and its controls come on arrival)
   else hideOwnBoat(true)
   clearMessagesKeepNotice(); stopRumble()
   fovNow = undefined
@@ -4303,7 +4304,7 @@ function loadScene(next: Scene | undefined): void {
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
-  closeRetake(); if (glass.on || glassFly) { freeze.battle = false; lookPose = undefined; fovNow = undefined } const wasGlass = glass.on || !!glassFly; glassFly = undefined; glass = newGlass(); if (wasGlass) hideOwnBoat(false); /* (cleared first: hideOwnBoat keeps the lanterns out while a glass or flight is on) */ glassPick = undefined; glassLines = [] // (Q677)
+  closeRetake(); if (glass.on || glassFly) { freeze.battle = false; lookPose = undefined; fovNow = undefined } const wasGlass = glass.on || !!glassFly; glassFly = undefined; glass = newGlass(); if (wasGlass) hideOwnBoat(false); /* (cleared first: hideOwnBoat keeps the flames out while a glass or flight is on) */ glassPick = undefined; glassLines = [] // (Q677)
   freeze.frozen = false; freeze.village = false; villageExtra = 0; photoFlash = -1
   dayTime = next ? sceneTime(next) : resume!.dayTime
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())

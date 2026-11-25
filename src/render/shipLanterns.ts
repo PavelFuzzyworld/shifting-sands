@@ -14,6 +14,7 @@ let posts: EngineObject3D[] = []
 let level = 0
 let snapNext = false
 let hidden = false // Q678: the own boat is hidden (the spyglass): the posts are parked; the lights and (not drawn by the caller) the glows are the game's to keep or not
+let flameOut = false // (Pavel 2026-11-25: the flames alone go out for the spyglass's whole flight, the posts stay with the hull)
 let simClock = 0 // seconds the flicker has run
 let flames: LanternMount[] = []
 const posTmp = vec3(), colTmp = new Color(1, 0.62, 0.28, 1) // scratch, reused every frame
@@ -42,12 +43,14 @@ export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: num
     posts[i]!.rotation3D = vec3(-pose.pitch, pose.heading + Math.PI, pose.roll)
     if (hidden) posts[i]!.pos3D = vec3(0, -1000, 0)
   })
-  submitTorches('ship', flames, hidden ? 0 : level, 0.1) // (Q678: the own boat is hidden: no flame at the masthead eye either)
+  submitTorches('ship', flames, hidden || flameOut ? 0 : level, 0.1) // (Q678: the own boat is hidden: no flame at the masthead eye either; or the flame alone is out)
   simClock += dt
 }
 
 /** Q678: hides (or brings back) the lantern posts, with the rest of the player's own boat while the spyglass is open. Takes effect at the next update. */
 export const setShipLanternsHidden = (on: boolean): void => { hidden = on }
+/** Pavel 2026-11-25: puts the lanterns' FLAMES out (or lights them again) while the posts stay: the first thing off as the spyglass's flight up starts, the last on as its flight down ends. Takes effect at the next update. */
+export const setShipFlamesOut = (on: boolean): void => { flameOut = on }
 
 /** A scene change: the next update takes the new target at once instead of fading from the old scene. */
 export const resetShipLanterns = (): void => { snapNext = true }

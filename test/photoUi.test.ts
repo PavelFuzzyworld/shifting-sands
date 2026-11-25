@@ -104,8 +104,8 @@ describe('the wiring in main.ts (source pins)', () => {
     expect(src).toMatch(/extra: photoRows0/)
   })
   it('the glass hides the own boat and brings it back on close, exitToTitle (through closeGlass) and loadScene', () => {
-    expect(src).toMatch(/function hideOwnBoat\(on: boolean\): void \{\s*if \(isShipTier\(playerVessel\)\) showDeep\(ship, !on\)\s*setShipLanternsHidden\(on \|\| glass\.on \|\| !!glassFly\)/) // (the lantern stays out while a glass or its flight is on: off first, on last)
-    expect(src).toMatch(/startGlass\(glass[^]*?freeze\.battle = true\s*if \(camPoseNow\) \{ glassFly = startFly\('in', camPoseNow, glassFly\); setShipLanternsHidden\(true\) \}[^\n]*\n\s*else hideOwnBoat\(true\)/) // (the flight up; without a camera pose yet: at once)
+    expect(src).toMatch(/function hideOwnBoat\(on: boolean\): void \{\s*if \(isShipTier\(playerVessel\)\) showDeep\(ship, !on\)\s*setShipLanternsHidden\(on\)[^\n]*\n\s*setShipFlamesOut\(on \|\| glass\.on \|\| !!glassFly\)/) // (the post goes with the hull; the flame stays out while a glass or its flight is on: off first, on last)
+    expect(src).toMatch(/startGlass\(glass[^]*?freeze\.battle = true\s*if \(camPoseNow\) \{ glassFly = startFly\('in', camPoseNow, glassFly\); setShipFlamesOut\(true\) \}[^\n]*\n\s*else hideOwnBoat\(true\)/) // (the flight up; without a camera pose yet: at once)
     expect(src).toMatch(/function closeGlass\([^)]*\): void \{\s*closeRetake\(\)[^\n]*\s*endGlass\(glass\)\s*if \(!silent && camPoseNow\) glassFly = startFly\('out', camPoseNow, glassFly\)[^\n]*\n\s*else \{ glassFly = undefined; hideOwnBoat\(false\) \}/)
     expect(src).toMatch(/if \(flyDone\(glassFly\)\) \{ const d = glassFly\.dir; glassFly = undefined; hideOwnBoat\(d === 'in'\) \}/) // (the flight's end shows or hides the boat for good)
     expect(src).toMatch(/glassFly = undefined; glass = newGlass\(\); if \(wasGlass\) hideOwnBoat\(false\)/) // loadScene
@@ -114,6 +114,7 @@ describe('the wiring in main.ts (source pins)', () => {
     expect(src).toMatch(/if \(playerVessel === 'sailboat' && !ownBoatHidden\(\)\) add\('player'/) // its sail logo
     expect(src).toMatch(/isShipTier\(playerVessel\) && !fight && !ownBoatHidden\(\), playerVessel\)/) // the cannons
     expect(src).toMatch(/if \(!glass\.on && !glassFly\) drawShipLanterns\(/) // the lantern glows
+    expect(readFileSync(new URL('../src/render/shipLanterns.ts', import.meta.url), 'utf8')).toMatch(/submitTorches\('ship', flames, hidden \|\| flameOut \? 0 : level/) // (Pavel 2026-11-25: the flame alone goes out for the flight)
     expect(src).toMatch(/characterView\.update\(ownBoatHidden\(\) \? reqs\.filter\(\(r\) => !r\.key\.startsWith\('player:'\)\) : reqs/) // the crew and characters on deck
   })
 })
