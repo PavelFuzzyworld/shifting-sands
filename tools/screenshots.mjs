@@ -14,6 +14,18 @@ const base = `http://localhost:${server.httpServer.address().port}${server.confi
 // Q673 (Pavel 2026-11-24): on macOS the WebGL runs on the Mac's GPU (ANGLE over Metal): SwiftShader (software WebGL) took ~8 cores. SHOT_GL=swiftshader forces software rendering (the default off macOS, e.g. CI without a GPU).
 const gl = process.env.SHOT_GL ?? (process.platform === 'darwin' ? 'metal' : 'swiftshader')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', `--use-angle=${gl}`, ...(gl === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : []), '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })
+// Q682: the body font (Fraunces) and the title font (Special Elite) load as web fonts: before any picture, wait until both are in (canvas text does not wait for them), then a moment for the next frame to re-measure.
+{
+  const newPage0 = browser.newPage.bind(browser)
+  browser.newPage = async (...a) => {
+    const page = await newPage0(...a), shot = page.screenshot.bind(page)
+    page.screenshot = async (o) => {
+      await page.waitForFunction(() => ['Special Elite', 'Fraunces'].every((n) => [...document.fonts].some((f) => f.family.replaceAll('"', '') === n && f.status === 'loaded')), null, { timeout: 15000 }).then(() => page.waitForTimeout(250)).catch(() => {})
+      return shot(o)
+    }
+    return page
+  }
+}
 if (!names.includes('intro')) { // Q475: a new world starts docked with the mayor's intro: every other group expects to land in play, so its pages carry ?nointro
   const newPage = browser.newPage.bind(browser)
   browser.newPage = async (...a) => { const page = await newPage(...a), goto = page.goto.bind(page); page.goto = (url, o) => goto(typeof url === 'string' && url.startsWith(base) ? `${url}${url.includes('?') ? '&' : '?'}nointro` : url, o); return page }

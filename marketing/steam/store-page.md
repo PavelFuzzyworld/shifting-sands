@@ -24,7 +24,7 @@ by about Nov 28 if the paperwork is quick. The paperwork is the risk; nothing in
 One Steam app, two editions from one codebase:
 
 - **Free edition = the Steam Demo** of this app (and the same game on itch.io, the Game Off 2026 entry). Built from the public MIT repo
-  with the CC0 / public-domain / attribution-only assets. A Steam Demo costs no extra fee, lives on this page and sends players to the
+  with the CC0 / public-domain / attribution-only assets (and, for the fonts, the SIL Open Font License: Fraunces). A Steam Demo costs no extra fee, lives on this page and sends players to the
   Wishlist button.
 - **Full edition = the paid game** on this page. Built from a PRIVATE repo that pulls in the public one and adds the paid and
   proprietary-licensed content and the extra features: better performance, HD models, and later licensed music, paid art, translations, more writers' pirate stories,

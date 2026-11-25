@@ -7,7 +7,7 @@ import type { PadFamily } from '../input/padLayouts.ts'
 import { nineSliceRects, threeSliceRects, wrapText, type Rect, type SliceRect } from '../sim/uiKit.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
-import { uiFont } from './fonts.ts'
+import { fontEpoch, titleFont, uiFont } from './fonts.ts'
 import { glyphSlotOf, hasIcons, splitIcons } from '../sim/inlineGlyphs.ts'
 import { SPRITES, uiTexture } from './uiSprites.ts'
 import type { PadSlot } from '../input/bindings.ts'
@@ -148,47 +148,56 @@ export function drawBar(id: string, r: Rect): void {
 
 // ---- Text -------------------------------------------------------------------------------------------------------
 
-const widths = new Map<string, Map<string, number>>() // font|size -> text -> width (a new font name is a new key, so a font loading never reuses fallback widths)
+const widths = new Map<string, Map<string, number>>() // font|size|epoch -> text -> width (a new font name or load epoch is a new key, so a font loading never reuses fallback widths)
 
-/** Width in canvas pixels of `text` at `size` in the menu font. */
-export function measure(text: string, size: number): number {
-  if (hasIcons(text)) return splitIcons(text).reduce((w, p) => { const iw = iconW(p, size); return w + (iw >= 0 ? iw : measure(p, size)) }, 0) // (Q412: each coin icon is COIN_W of the size wide; Q545: a pad glyph GLYPH_W)
-  const font = uiFont()
+/** Width in canvas pixels of `text` at `size` in the body font (Fraunces; or `font`, e.g. `titleFont()`: the cache key is style|font|size|epoch, so a font change or a web font arriving never reuses old widths; `style` = e.g. 'bold', as drawUiText's). */
+export function measure(text: string, size: number, font: string = uiFont(), style = ''): number {
+  if (hasIcons(text)) return splitIcons(text).reduce((w, p) => { const iw = iconW(p, size); return w + (iw >= 0 ? iw : measure(p, size, font, style)) }, 0) // (Q412: each coin icon is COIN_W of the size wide; Q545: a pad glyph GLYPH_W)
+  const ep = fontEpoch()
   let m: Map<string, number>
-  if (font === lastFont && size === lastSize && lastMap) m = lastMap // (the same font and size as the last call: no key string)
+  const fk = style ? `${style} ${font}` : font
+  if (fk === lastFont && size === lastSize && ep === lastEpoch && lastMap) m = lastMap // (the same font and size as the last call: no key string)
   else {
-    const key = `${font}|${size.toFixed(2)}`
+    const key = `${fk}|${size.toFixed(2)}|${ep}`
     let got = widths.get(key)
     if (!got) { if (widths.size >= 40) widths.clear(); got = new Map(); widths.set(key, got) }
     m = got // (bounded: sizes change with the screen, so old ones go)
-    lastFont = font; lastSize = size; lastMap = m
+    lastFont = fk; lastSize = size; lastEpoch = ep; lastMap = m
   }
   let w = m.get(text)
   if (w === undefined) {
     if (m.size > 400) m.clear()
-    mainContext.font = `${size}px ${font}`
+    mainContext.font = `${style ? style + ' ' : ''}${size}px ${font}`
     w = mainContext.measureText(text).width
     m.set(text, w)
   }
   return w
 }
-let lastFont = '', lastSize = NaN, lastMap: Map<string, number> | undefined
+let lastFont = '', lastSize = NaN, lastEpoch = -1, lastMap: Map<string, number> | undefined
 
-/** Menu text: the menu font (the device's UI font, src/ui/fonts.ts), an outline for light text on dark (lineWidth 0 for none). */
-export function drawUiText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK, style = ''): void {
-  if (hasIcons(text)) { // Q412: the text around each coin icon, left to right, with the coin picture between; Q545: pad button pictures the same way
-    const total = measure(text, size), tint = new Color(1, 1, 1, color.a)
+/** Menu text: the body font (Fraunces, src/ui/fonts.ts; `font` = another family, e.g. `titleFont()` for a big title, Q682), an outline for light text on dark (lineWidth 0 for none). */
+export function drawUiText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK, style = '', font: string = uiFont()): void {
+  if (hasIcons(text)) {
+    // Q412: the text around each coin icon, left to right, with the coin picture between; Q545: pad button pictures the same way
+    const total = measure(text, size, font), tint = new Color(1, 1, 1, color.a)
     let cx = align === 'left' ? x : align === 'right' ? x - total : x - total / 2
     for (const p of splitIcons(text)) {
       const slot = glyphSlotOf(p)
       if (p === COIN) { drawSprite('icon.coin', cx + (size * COIN_W) / 2, y, size * 1.35, undefined, tint); cx += size * COIN_W } // (the picture has a clear margin: drawn larger than its slot)
       else if (slot) { if (inlineFamily) drawGlyph(padGlyphId(inlineFamily, slot), cx + (size * GLYPH_W) / 2, y, size * 1.45, color.a); cx += size * GLYPH_W }
-      else { drawTextScreen(p, vec2(cx, y), size, color, outline, outlineColor, 'left', uiFont(), style); cx += measure(p, size) }
+      else { drawTextScreen(p, vec2(cx, y), size, color, outline, outlineColor, 'left', font, style); cx += measure(p, size, font) }
     }
     return
   }
-  drawTextScreen(text, vec2(x, y), size, color, outline, outlineColor, align, uiFont(), style)
+  drawTextScreen(text, vec2(x, y), size, color, outline, outlineColor, align, font, style)
 }
+
+/** Q682: a big title in the title font (Special Elite), the same drawing as `drawUiText`. */
+export function drawTitleText(text: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK): void {
+  drawUiText(text, x, y, size, color, align, outline, outlineColor, '', titleFont())
+}
+/** Q682: the width of `text` at `size` in the title font. */
+export const measureTitle = (text: string, size: number): number => measure(text, size, titleFont())
 
 /** Several lines, `lineH` apart, the first centred on y. */
 export function drawTextLines(lines: readonly string[], x: number, y: number, size: number, lineH: number, color: Color, align: 'left' | 'center' | 'right' = 'left', outline = 0, outlineColor: Color = BLACK): void {

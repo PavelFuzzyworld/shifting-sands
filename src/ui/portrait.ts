@@ -53,9 +53,10 @@ export function drawSpeaker(v: SpeakerView, lay: PortraitLayout, s: number, touc
   const tile = tileOf(v.model, v.frame)
   if (tile) drawTile(vec2(Math.round(i.x + i.w / 2), Math.round(i.y + i.h / 2)), vec2(Math.round(i.w), Math.round(i.h)), tile, WHITE, 0, false, undefined, false, true)
   const p = lay.plate, room = p.w - 4 * s, ts = (touch ? 11 : 13) * s, ns = (touch ? 13 : 16) * s
-  const fit = (text: string, size: number): number => { const w = measure(text, size); return w > room ? size * room / w : size }
+  const st = v.color ? 'bold' : '' // (the names are drawn bold when job-coloured: measured so)
+  const fit = (text: string, size: number): number => { const w = measure(text, size, undefined, st); return w > room ? size * room / w : size }
   const tf = fit(v.title, ts), ty = p.y + p.h * 0.28, lg = v.logo ? tf * 1.15 : 0
-  if (v.logo) drawTile(vec2(Math.round(p.x + p.w / 2 - measure(v.title, tf) / 2 - lg * 0.55), Math.round(ty)), vec2(lg, lg), v.logo.tile, v.logo.color, 0, false, undefined, false, true) // (Q377: the village's logo before the title)
+  if (v.logo) drawTile(vec2(Math.round(p.x + p.w / 2 - measure(v.title, tf, undefined, st) / 2 - lg * 0.55), Math.round(ty)), vec2(lg, lg), v.logo.tile, v.logo.color, 0, false, undefined, false, true) // (Q377: the village's logo before the title)
   drawUiText(v.title, p.x + p.w / 2 + lg * 0.1, ty, tf, v.color ?? theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline, v.color ? 'bold' : '')
   drawUiText(v.name, p.x + p.w / 2, p.y + p.h * 0.72, fit(v.name, ns), v.color ?? theme.inkPanel, 'center', Math.max(2, 2 * s), theme.outline, v.color ? 'bold' : '')
 }

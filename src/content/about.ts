@@ -34,13 +34,16 @@ export const ABOUT_TEXT = {
   credits: [
     'Made by Pavel Safronov, with Claude Code (Anthropic).',
     'Music: Debussy, Rêverie; Beethoven, Sonata No. 17 and "Pathétique" Sonata, slow movements; Pejačević, Gondellied; Schubert, Impromptu D 899 No. 3. Public domain; Mutopia Project scores by Stelios Samelis, Chris Sawer, Stjepan Brbot and Ph. Raynaud.',
-    '3D models, button glyphs, menu art, icons, the menu font and menu sounds: Kenney (kenney.nl), CC0.',
+    '3D models, button glyphs, menu art, icons, and menu sounds: Kenney (kenney.nl), CC0.',
     'Controller drawings: "Controller style 1, 3 and 5" by xUMR (OpenGameArt), CC BY 4.0.',
     'Engine: LittleJS by Frank Force (MIT).',
     // (Q574: the music credit was split in two (index 5) when the About tab had pages; Q646 shows them as one section)
     'Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano: FreePats Upright Piano KW soundfont (CC0).',
     // (Q596: more music)
     'More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin, Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud).',
+    // (Q682: the fonts, indexes 7 and 8: the OFL and the Apache licence each ask for the copyright notice to be kept; the About tab's own section, 'Credits: fonts')
+    'Text: Fraunces, Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces), SIL Open Font License 1.1.',
+    'Titles: Special Elite, Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Apache License 2.0 (via Fontsource / Google Fonts).',
   ],
   source: 'Source code',
   /** Q574: the row that opens this version's page of the developer diary (what changed, with screenshots). */
@@ -56,6 +59,7 @@ export const ABOUT_SECTIONS: readonly { title: string; lines: readonly string[] 
   { title: ABOUT_TEXT.creditsHeading, lines: [ABOUT_TEXT.credits[0], ABOUT_TEXT.credits[4]] },
   { title: `${ABOUT_TEXT.creditsHeading}: music`, lines: [ABOUT_TEXT.credits[1], ABOUT_TEXT.credits[5], ABOUT_TEXT.credits[6]] },
   { title: `${ABOUT_TEXT.creditsHeading}: art and sound`, lines: [ABOUT_TEXT.credits[2], ABOUT_TEXT.credits[3]] },
+  { title: `${ABOUT_TEXT.creditsHeading}: fonts`, lines: [ABOUT_TEXT.credits[7], ABOUT_TEXT.credits[8]] },
 ]
 
 export const fillAbout = (t: string, vars: Record<string, string>): string => t.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)

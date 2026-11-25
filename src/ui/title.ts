@@ -8,7 +8,7 @@ import { adjustArrows, menuRowRects } from '../sim/villageMenu.ts'
 import { titleLayout, type TitleRowId } from '../sim/titleMenu.ts'
 import type { MenuState } from '../sim/menuList.ts'
 import type { Rect } from '../sim/uiKit.ts'
-import { drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, measure, THEMES } from './kit.ts'
+import { drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawTitleText, drawUiText, measureTitle, THEMES } from './kit.ts'
 
 export interface TitleView {
   rows: readonly TitleRowId[]
@@ -33,8 +33,8 @@ const SHADE = new Color(0, 0, 0, 0.28), SAND = new Color(1, 0.93, 0.72), SAND_ED
 export function drawTitle(v: TitleView): void {
   const s = v.scale ?? 1, tl = titleLayout(v.w, v.h, v.rows.length, v.touch, s, v.safe), lay = tl.lay, theme = THEMES.rpg, cx = lay.x + lay.w / 2
   drawRect(vec2(v.w / 2, v.h / 2), vec2(v.w, v.h), SHADE, 0, false, true) // a light veil: the title reads over bright sand
-  const room = (v.touch && v.safe ? v.safe.w : v.w) - 40 * s, tw = measure(TITLE_TEXT.title, tl.titleSize), size = tw > room ? tl.titleSize * room / tw : tl.titleSize
-  drawUiText(TITLE_TEXT.title, v.w / 2, tl.titleY, size, SAND, 'center', Math.max(3, size * 0.07), SAND_EDGE)
+  const room = (v.touch && v.safe ? v.safe.w : v.w) - 40 * s, tw = measureTitle(TITLE_TEXT.title, tl.titleSize), size = tw > room ? tl.titleSize * room / tw : tl.titleSize
+  drawTitleText(TITLE_TEXT.title, v.w / 2, tl.titleY, size, SAND, 'center', Math.max(3, size * 0.07), SAND_EDGE)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
   menuRowRects(lay, v.rows.length).forEach((slot, i) => {
     const gap = (v.touch ? 1 : 2) * s, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }

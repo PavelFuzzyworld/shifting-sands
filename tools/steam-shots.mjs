@@ -59,19 +59,24 @@ const CAPS = [
   ['library-hero', 3840, 1240, 0, 'none', 'art-harbor'],
   ['library-logo', 1280, 720, 0.28, 'logo', null],
 ]
+const FONT = `data:font/woff2;base64,${readFileSync('public/assets/fonts/special-elite-latin-400-normal.woff2').toString('base64')}` // (Q682: the capsules' font, embedded: the page has no address to load it from)
 const img = (n) => `data:image/png;base64,${readFileSync(`${OUT}/art/${n}.png`).toString('base64')}`
 for (const [file, w, h, k, where, bg] of CAPS) {
   if (only.length && !only.includes(file)) continue
   const page = await browser.newPage({ viewport: { width: w, height: h } })
+  // Q682 (Pavel 2026-11-24): the name is set in Special Elite (one weight, 400), 1.05 x the old size, but never wider than 90 % of the picture: its letters are about 0.62 em wide (14 letters in a line, 8 in a two-line capsule).
+  const px = Math.round(Math.min(h * k * 1.05, (w * 0.9) / (where === 'low2' ? 5 : 8.7)))
   const title = where === 'none' ? '' : `<div class="t ${where === 'low2' ? 'low' : where}">${where === 'low2' ? 'Shifting<br>Sands' : 'Shifting Sands'}</div>` // (tall capsules: two lines, bigger)
   await page.setContent(`<!doctype html><html><head><style>
+    @font-face{font-family:"Special Elite";font-weight:400;src:url(${FONT}) format("woff2")}
     html,body{margin:0;width:${w}px;height:${h}px;overflow:hidden;background:${bg ? '#1b1308' : 'transparent'}}
     .bg{position:absolute;inset:0;background:url(${bg ? img(bg) : ''}) center/cover no-repeat}
     .shade{position:absolute;inset:0;background:linear-gradient(to top, rgba(20,12,4,.65), rgba(20,12,4,0) 55%)}
-    .t{position:absolute;left:0;right:0;text-align:center;font:800 ${Math.round(h * k)}px "Trebuchet MS", "Avenir Next", system-ui, sans-serif;color:#fff3d6;letter-spacing:.02em;
-       text-shadow:0 ${Math.max(2, h * k * 0.06)}px ${Math.max(4, h * k * 0.18)}px rgba(0,0,0,.75), 0 0 ${Math.max(2, h * k * 0.04)}px #3a2410}
+    .t{position:absolute;left:0;right:0;text-align:center;font:400 ${px}px "Special Elite", Georgia, serif;color:#fff3d6;letter-spacing:.02em;
+       text-shadow:0 ${Math.max(2, px * 0.06)}px ${Math.max(4, px * 0.18)}px rgba(0,0,0,.75), 0 0 ${Math.max(2, px * 0.05)}px #3a2410, 0 0 ${Math.max(3, px * 0.09)}px rgba(58,36,16,.8)}
     .center{top:50%;transform:translateY(-50%)} .low{bottom:${Math.round(h * 0.08)}px} .logo{top:50%;transform:translateY(-50%)}
   </style></head><body>${bg ? '<div class="bg"></div>' : ''}${bg && where !== 'none' ? '<div class="shade"></div>' : ''}${title}</body></html>`)
+  await page.evaluate(() => document.fonts.ready) // (Q682: the font is a data URI; wait for it)
   await page.waitForTimeout(200)
   await page.screenshot({ path: `${OUT}/capsules/${file}.png`, omitBackground: !bg })
   console.log('capsule', file, `${w}x${h}`)

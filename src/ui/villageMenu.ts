@@ -17,7 +17,7 @@ import { bookTabRects } from '../sim/book.ts'
 import { ringOf } from '../sim/holdList.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
 import { crossGlyph, drawHoldList, drawRowRing, drawScrollMarks, type HoldListView } from './holdList.ts'
-import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawUiText, listTextSize, measure, rowTextFit, THEMES } from './kit.ts'
+import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, drawSprite, drawTextFooter, drawTitleText, drawUiText, listTextSize, measure, measureTitle, rowTextFit, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
 export interface HubMenuView {
@@ -134,9 +134,9 @@ export function drawHubMenu(v: HubMenuView): void {
   if (v.tabs && lay.tabs) drawTabs(v.tabs, lay, v.family, v.touch, s, theme)
   else {
     let tsize = lay.titleSize
-    const room = lay.w - 2 * lay.pad - 20 * s, tw = measure(v.title, tsize)
+    const room = lay.w - 2 * lay.pad - 20 * s, tw = measureTitle(v.title, tsize)
     if (tw > room) tsize *= room / tw
-    drawUiText(v.title, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
+    drawTitleText(v.title, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
   }
   const lines = v.touch ? v.lines.slice(0, 1) : v.lines
   if (v.touch) lines.forEach((t) => drawUiText(t, cx, lay.status.y + lay.status.h / 2, Math.min(15 * s, 15 * s * (lay.w - 2 * lay.pad - 20 * s) / Math.max(1, measure(t, 15 * s))), theme.inkPanel, 'center', 2 * s, theme.outline))

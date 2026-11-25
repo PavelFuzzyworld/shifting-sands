@@ -18,7 +18,7 @@ import { KEY_MAP_CONTROLS, PAD_MAP_CONTROLS, TOUCH_MAP_FOOTER, type MapGlyphCont
 import type { PadFamily } from '../input/padLayouts.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { dpadGlyphId, padGlyphId } from './glyphs.ts'
-import { PAPER, PARCH_INK, drawParchment as drawParchmentRect, drawUiText, measure } from './kit.ts'
+import { PAPER, PARCH_INK, drawParchment as drawParchmentRect, drawTitleText, drawUiText, measure, measureTitle } from './kit.ts'
 import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
 import type { Waypoint } from '../sim/waypoint.ts'
 
@@ -152,7 +152,7 @@ export function drawWorldMap(a: MapArgs): void {
     if (sx < -100 || sy < -40 || sx > mw + 100 || sy > mh + 40) continue
     drawVillageIcon(sx, sy, icon)
     if (v.logo) { const d = icon * 1.7, lx = sx - icon / 2 - d / 2 - 6; drawCircle(vec2(lx, sy), d, LOGO_DISC, 2, BLACK, false, true); drawTile(vec2(lx, sy), vec2(d * 0.85, d * 0.85), v.logo.tile, v.logo.color, 0, false, undefined, false, true) }
-    drawTextScreen(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, vec2(sx, sy + icon + 14), 18, WHITE, 3, BLACK, 'center')
+    mapText(v.rescue && v.rescue.lost > 0 ? `${v.name} ${v.rescue.home}/${v.rescue.lost}` : v.name, sx, sy + icon + 14, 18, WHITE, 'center', 3, BLACK)
     if (v.rescue?.aboard) drawAboardMark(sx + icon + 10, sy - 2) // one of theirs is on your deck: the Kenney pawn icon beside the house
   }
   // Stranded sailors: an orange dot with a white outline.
@@ -228,7 +228,7 @@ export function drawWorldMap(a: MapArgs): void {
   if (a.wind) drawWindMark(nxp - 56, nyp - 20, a.wind.dx, a.wind.dz) // (only when wind is on)
   if (bar < mw - 130) {
     drawLine(vec2(mw - 30 - bar, mh - 38), vec2(mw - 30, mh - 38), 6, INK, vec2(), 0, false, true)
-    drawTextScreen('200 m', vec2(mw - 30 - bar / 2, mh - 18), 18, INK, 4, PAPER, 'center')
+    mapText('200 m', mw - 30 - bar / 2, mh - 18, 18, INK, 'center', 4, PAPER)
   }
   // The waypoint: the Kenney flag icon in cyan (drawn over the other marks), then the cursor on top of everything.
   if (a.waypoint) {
@@ -241,7 +241,7 @@ export function drawWorldMap(a: MapArgs): void {
     if (a.readout?.travel && a.readout.travel.share > 0) drawHoldRing(cx, cy, a.readout.travel.share) // Q655: fast travel: the hold on a village with a dock fills this ring
   }
   const lines = a.readout ? [a.readout.coord, a.readout.fromShip, a.readout.travel?.text ?? a.readout.village, a.readout.waypoint].filter(Boolean) : []
-  if (lay.touch) lines.forEach((t, i) => drawTextScreen(t, vec2(8, 14 + i * 18), i === 0 ? 17 : 14, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 3, BLACK, 'left')) // (touch: the readout over the map's corner, there is no room for a strip)
+  if (lay.touch) lines.forEach((t, i) => mapText(t, 8, 14 + i * 18, i === 0 ? 17 : 14, i === 3 ? new Color(0.45, 1, 0.85) : WHITE, 'left', 3, BLACK)) // (touch: the readout over the map's corner, there is no room for a strip)
   mainContext.restore()
   // The parchment's writing, all dark ink: the title and stats, the readout strip, the controls, the legend.
   const found = a.villages.filter((v) => v.known).length
@@ -252,8 +252,8 @@ export function drawWorldMap(a: MapArgs): void {
     shown.forEach((x, i) => drawFit(x, t.x + 2, t.y + lh * (2.05 + i * 1.05), lh * 0.78, t.w - 4, INK, false))
   } else {
     const t = lay.title, ts = 32 * Math.min(1, lay.s + 0.15), my = t.y + t.h / 2
-    drawUiText('World map', t.x + 4, my, ts, INK, 'left', 0)
-    const sx = t.x + 4 + measure('World map', ts) + 36 * lay.s
+    drawTitleText('World map', t.x + 4, my, ts, INK, 'left', 0)
+    const sx = t.x + 4 + measureTitle('World map', ts) + 36 * lay.s
     drawFit(`${pct}% explored   villages found ${found} / ${a.villages.length}`, sx, my, 17 * lay.s + 2, t.x + t.w - sx, INK, false)
     const r = lay.readout!
     const l1 = [a.readout?.coord, a.readout?.fromShip].filter(Boolean).join('    '), l2 = [a.readout?.travel?.text ?? a.readout?.village, a.readout?.waypoint].filter(Boolean).join('    ')
@@ -280,8 +280,13 @@ function drawHoldRing(cx: number, cy: number, share: number): void {
 /** Fits one line of text into `room` px (the size shrinks when it would be wider); `title` = the book's Future font, else the plain one. */
 function drawFit(t: string, x: number, y: number, size: number, room: number, color: Color, title: boolean): void {
   if (!t || room <= 0) return
-  if (title) drawUiText(t, x, y, Math.min(size, size * room / Math.max(1, measure(t, size))), color, 'left', 0)
-  else drawTextScreen(t, vec2(x, y), size, color, 0, PAPER, 'left', undefined, undefined, room)
+  if (title) drawTitleText(t, x, y, Math.min(size, size * room / Math.max(1, measureTitle(t, size))), color, 'left', 0) // (Q682: the headings are Special Elite)
+  else mapText(t, x, y, size, color, 'left', 0, PAPER, room)
+}
+/** A map label or readout in the body font, shrunk to fit `room` px when given (the old drawTextScreen squeezed it with maxWidth instead). */
+function mapText(t: string, x: number, y: number, size: number, color: Color, align: 'left' | 'center' | 'right', outline: number, outlineColor: Color, room = Infinity): void {
+  const w = measure(t, size)
+  drawUiText(t, x, y, w > room ? size * room / w * 0.97 : size, color, align, outline, outlineColor)
 }
 
 /** Q449: the parchment (moved to src/ui/kit.ts for the targeting panel, Q497). */
@@ -306,7 +311,7 @@ function drawLegend(a: MapArgs, P: LegendPanel): void {
     if (e.page === 'ground' && e.rgb) drawGroundSwatch(e.rgb, x + sym / 2, y, sl.g ? k * 0.8 : k)
     else drawMarkSymbol(e.id as Parameters<typeof drawMarkSymbol>[0], x + sym / 2, y, k, now)
     const lines = wrapLabel(label, ts, sl.w - sym - 10), sz = lines.length > 1 ? ts * 0.84 : ts
-    lines.forEach((t, j) => drawTextScreen(t, vec2(x + sym + 4, y + (j - (lines.length - 1) / 2) * sz * 1.05), sz, INK, 0, PAPER, 'left', undefined, undefined, sl.w - sym - 6))
+    lines.forEach((t, j) => mapText(t, x + sym + 4, y + (j - (lines.length - 1) / 2) * sz * 1.05, sz, INK, 'left', 0, PAPER, sl.w - sym - 6))
   }
 }
 

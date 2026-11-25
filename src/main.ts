@@ -114,6 +114,7 @@ import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { drawIcon } from './ui/icons.ts'
 import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
 import { drawUiText, measure, setInlinePadFamily } from './ui/kit.ts'
+import { titleFont } from './ui/fonts.ts'
 import { extendNewest, messageLines, newMessageLog, noticeShowing, pushMessage, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
 import { ALMANAC_ORDER, almanacLinesFit, almanacPictureLayout, almanacPagePick, almanacPageRects, almanacPages, almanacRows, almanacStatus, almanacTextMetrics, backfill, emptyAlmanac, firstNewInSight, markRead, unlock, type AlmanacId, type AlmanacState } from './sim/almanac.ts'
 import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
@@ -5845,10 +5846,11 @@ function gameRenderPostBody(): void {
     if (!(trainBars && trainDock.phase === 'locked')) drawCaption(captionKept, W, H, bars, captionLogo) // (Q639 review: the train menu is up: the closing bars' last words are gone)
     const title = tour ? sightTitle('village', tour.name) : sight?.title, sc = (tour ?? sight)?.show
     if (title && sc) { // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name
-      const a = introTitleAlpha(sc), size = Math.min(W * 0.8 / Math.max(4, title.name.length * 0.55), H * 0.14, 110), head = Math.min(size * 0.42, W * 0.9 / Math.max(8, title.head.length * 0.55)), top = barHeight(H, bars) + H * 0.03
+      const a = introTitleAlpha(sc), em = (t: string): number => measure(t, 100, titleFont()) / 100, size = Math.min(W * 0.8 / Math.max(2.2, em(title.name)), H * 0.14, 110), head = Math.min(size * 0.42, W * 0.9 / Math.max(4.4, em(title.head))), // (Q682: Special Elite, measured, not the old 0.55 em a letter of the device font)
+         top = barHeight(H, bars) + H * 0.03
       if (a > 0) {
-        drawTextScreen(title.head, vec2(W / 2, top + head * 0.75), head, new Color(1, 1, 1, a), head * 0.07, new Color(0, 0, 0, 0.55 * a), 'center')
-        drawTextScreen(title.name, vec2(W / 2, top + head * 1.5 + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center')
+        drawTextScreen(title.head, vec2(W / 2, top + head * 0.75), head, new Color(1, 1, 1, a), head * 0.07, new Color(0, 0, 0, 0.55 * a), 'center', titleFont())
+        drawTextScreen(title.name, vec2(W / 2, top + head * 1.5 + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center', titleFont())
       }
     }
     if (!touchWidgets() && (anyCine() || fight?.show)) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase; Q620 review: not while the bars only fade out after a scene)

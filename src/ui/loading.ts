@@ -3,8 +3,10 @@
 import { fontDefault, mainCanvasSize, mainContext } from 'littlejsengine'
 import { LOADING_TEXT } from '../content/menu.ts'
 import { drawIcon, preloadIcons } from './icons.ts'
+import { loadFonts, titleFont } from './fonts.ts'
 import { LOAD_STEPS, enterStep, loadFraction, newLoadState, shownFraction, stepId, stepPart } from '../sim/loadProgress.ts'
 
+loadFonts(import.meta.env.BASE_URL) // (Q682: Fraunces for the body, Special Elite for the titles; also makes Fraunces the engine's default font: started here so they are in before the first menu)
 preloadIcons(import.meta.env.BASE_URL) // the UI icons (Q433): the loading screen's pennant is the first one drawn
 const state = newLoadState()
 let shown = 0, last = performance.now(), stepAt = performance.now(), started = performance.now()
@@ -66,7 +68,7 @@ export function drawLoading(): void {
   x.textAlign = 'center'
   x.textBaseline = 'bottom'
   x.fillStyle = '#f3e2c0'
-  x.font = `bold ${fs}px ${fontDefault}`
+  x.font = `${fs}px ${titleFont()}` // (Q682: the game's name in Special Elite; one weight, so not bold)
   const barW = Math.min(w * 0.6, 460), barH = Math.max(8, Math.min(14, h / 40)), left = (w - barW) / 2, top = h * 0.48
   x.fillText(LOADING_TEXT.title, w / 2, top - fs * 0.9)
   // The bar: a dark track, the fill, a light band sweeping along the fill (always moving), and a small sail riding the fill's end.

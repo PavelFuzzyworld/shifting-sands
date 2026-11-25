@@ -14,7 +14,8 @@ import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
 import { updateReady, updateSummary } from '../dev/updateNotice.ts'
 import type { Settings } from '../settings.ts'
 import { qualityLabel } from '../sim/quality.ts'
-import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawTextLines, drawUiText, measure, THEMES } from './kit.ts'
+import { drawNine, drawPadFooter, drawPanel, drawPieces, drawSprite, drawTextFooter, drawTextLines, drawUiText, measure, measureTitle, THEMES } from './kit.ts'
+import { titleFont } from './fonts.ts'
 import { fracOfStep, handleSliderParts, sliderFrac, sliderGrab, wrapText } from '../sim/uiKit.ts'
 /** This copy of the game (Q371): stable, upcoming (-next) or a dev build, from the build's base path. */
 export const THIS_CHANNEL: Channel = channelOf(import.meta.env.BASE_URL)
@@ -181,7 +182,7 @@ function aboutLines(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: bool
   const lines: { t: string; head: boolean }[] = []
   ABOUT_SECTIONS.forEach((sec, k) => {
     if (k > 0) lines.push({ t: '', head: false })
-    for (const t of wrapText(sec.title, room, (q) => measure(q, headSize))) lines.push({ t, head: true })
+    for (const t of wrapText(sec.title, room, (q) => measureTitle(q, headSize))) lines.push({ t, head: true })
     for (const l of sec.lines) for (const t of wrapText(fillAbout(l, vars), room, (q) => measure(q, size))) lines.push({ t, head: false })
   })
   const view = Math.max(1, Math.floor(height / lineH))
@@ -198,7 +199,7 @@ function drawAboutText(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: b
   const a = aboutLines(v, lay, touch), box = a.box, s = lay.s
   if (focused) { const t = Math.max(2, 3 * s), c = ABOUT_FRAME; for (const [x, y, w, h] of [[box.x, box.y, box.w, t], [box.x, box.y + box.h - t, box.w, t], [box.x, box.y, t, box.h], [box.x + box.w - t, box.y, t, box.h]] as const) drawRect(vec2(x + w / 2, y + h / 2), vec2(w, h), c, 0, false, true) }
   const top = Math.max(0, Math.min(v.menu.aboutTop, a.max)), ol = Math.max(2, 2.5 * s)
-  a.lines.slice(top, top + a.view).forEach((l, k) => { if (l.t) drawUiText(l.t, a.x0, a.y0 + (k + 0.5) * a.lineH, l.head ? a.headSize : a.size, l.head ? ABOUT_HEAD : FOOT_THEME.inkPanel, 'left', ol, kit.outline) })
+  a.lines.slice(top, top + a.view).forEach((l, k) => { if (l.t) drawUiText(l.t, a.x0, a.y0 + (k + 0.5) * a.lineH, l.head ? a.headSize : a.size, l.head ? ABOUT_HEAD : FOOT_THEME.inkPanel, 'left', ol, kit.outline, '', l.head ? titleFont() : undefined) })
   if (a.max > 0) {
     const x = box.x + box.w - 9 * s, y0 = box.y + 6 * s, hh = box.h - 12 * s, n = a.lines.length
     const t0 = y0 + (hh * top) / n, th = (hh * a.view) / n
