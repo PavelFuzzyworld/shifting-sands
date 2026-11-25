@@ -182,8 +182,8 @@ export const TUNING = {
     /** Sharpness of the profile: > 1 gives broader troughs and sharper crests. */
     duneSharpness: 1.0,
     /** Q681 (Pavel 2026-11-25, jagged lines along the drifting dunes' seams): how much the crest and trough corners are rounded (the fillet's width in the sawtooth's units, 0 = sharp corners; 0.25 = about
-     *  7 m across each corner, the crest about 0.5 m lower). The 2 m terrain grid draws a sharp corner across it as a staircase. */
-    duneRound: 0,
+     *  7 m across each corner, the crest about 0.9 m lower, no face steeper). The 2 m terrain grid draws a sharp corner across it as a staircase. */
+    duneRound: 0.25,
     /** Slow rolling swell under the dunes: height (m) and size (m). */
     undulationHeight: 3,
     undulationScale: 70,

@@ -20,7 +20,7 @@ import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import type { Vessel } from './vessel.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
-import { canSee, pirateAt, withLine, type PirateHull, type PirateState, type Pirates } from './pirates.ts'
+import { canSee, lineOfSight, pirateAt, sightRange, withLine, type PirateHull, type PirateState, type Pirates } from './pirates.ts'
 import { cutOffRegion, inRegion, lineShips } from './pirateLine.ts'
 import { heightAt } from './terrain.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
@@ -335,7 +335,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', pirates: { route: 0, ahead: 220, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, script: () => none, seconds: 60 },
   { name: 'battle-approach', description: 'Q497: noon in the real world, you parked on a trade lane facing a pirate ship 150 m ahead that is already stalking you (it sees you: sight, not radar). It closes at its speed and at 70 m the fight starts by itself, in real time, WITHOUT a freeze: you keep sailing; Square / F (the AIM button) opens the targeting panel (the world freezes while it is open). Sail 160 m away and you escape. The pirate shows on the minimap while it is in sight.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, pirates: { route: 0, ahead: 150, hull: 'pirateMedium', state: 'stalk', sight: 'clear' }, script: () => none, seconds: 60 },
-  { name: 'pirate-sight', description: 'Q376 slice 2, the sight rule: you stand on a trade lane where a pirate ship over 100 m ahead is HIDDEN by the ground (a dune) and by the dust (a thick storm cuts the sight range to about 115 m: the sight range shrinks with dust). It is not on the minimap and does not notice you. Sail ahead a little (or teleport 40 m on) and it comes into sight: its mark appears, and after you lose it the mark fades out.',
+  { name: 'pirate-sight', description: 'Q376 slice 2, the sight rule: you stand on (or just beside, since the rounded dunes of 2026-11-25) a trade lane where a pirate ship over 100 m ahead is HIDDEN by the ground (a dune) and by the dust (a thick storm cuts the sight range to about 115 m: the sight range shrinks with dust). It is not on the minimap and does not notice you. Sail ahead a little (or teleport 40 m on) and it comes into sight: its mark appears, and after you lose it the mark fades out.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, dust: 1, pirates: { route: 0, ahead: 130, hull: 'pirateSmall', state: 'patrol', sight: 'hidden' }, script: () => none, seconds: 60 },
   { name: 'storm-coming', description: 'Q439: noon, clear air, a dust storm aimed at you: after a few seconds the warning ("A dust storm is coming from the ...", the game clock runs 2 game hours ahead of it), then its outline appears on the minimap and maps once it is in sight, then it arrives (fog, tint, fast motes). Debug L3 / G press makes another one.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, storm: { at: 'coming' }, script: () => none, seconds: 60 },
@@ -361,19 +361,24 @@ export function sceneFight(scene: Scene, vessel: Vessel | undefined = scene.vess
   return f
 }
 
-/** Q376 slice 2: where a `pirates` scene puts the player: the first spot along a route's `out` leg (every 6 m along the whole leg; the scene's own route first, then the others) from which the pirate `ahead` m further on (or, failing that, up to 100 m further, in steps of 20) is in 'clear' sight or 'hidden' by the ground (src/sim/pirates.ts canSee, at no dust); facing along the leg. Returns the route and the distance used. */
+/** Q376 slice 2: where a `pirates` scene puts the player: the first spot along a route's `out` leg (every 6 m along the whole leg; the scene's own route first, then the others) from which the pirate `ahead` m further on (or, failing that, up to 120 m further, in steps of 20; each distance on every route before a farther one) is in 'clear' sight or 'hidden' by the ground (src/sim/pirates.ts canSee, at no dust); facing along the leg. Returns the route and the distance used. */
 export function pirateSpot(scene: Scene): { x: number; z: number; heading: number; along: number; route: number; ahead: number } {
   const p = scene.pirates!, routes = getWorld(scene.seed).routes, order = [p.route, ...routes.map((r) => r.index).filter((i) => i !== p.route)].filter((i) => routes[i]?.kind === 'trade')
   const ground = (x: number, z: number): number => heightAt(scene.seed, x, z), m = 40 // (the whole leg is searched: a scene is not a patrol)
   const want = p.sight === 'clear'
   const robust = (x: number, z: number): number => ground(x, z) + (want ? 1.5 : -1.5) // (a spot that holds with the hills 1.5 m taller (clear) or lower (hidden): a ship that settles a few metres, or a pirate that moves on, must not flip it)
-  for (const ri of order) {
+  // (hidden = BY THE GROUND: within the clear-air sight range and the line blocked; out of range would hide it by distance alone. Each distance is tried on every route before a farther one: since the
+  // rounded dune corners, 2026-11-25, the crests stand lower and route 0 alone has no hiding dune within reach.)
+  const K = TUNING.pirates, ok = (a: { x: number; z: number }, b: { x: number; z: number }): boolean => want ? canSee(robust, a, b, 0)
+    : Math.hypot(b.x - a.x, b.z - a.z) <= sightRange(0) && !lineOfSight(robust, a.x, a.z, robust(a.x, a.z) + K.eye, b.x, b.z, robust(b.x, b.z) + K.mast)
+  for (const extra of want ? [0] : [0, 20, 40, 60, 80, 100, 120]) for (const ri of order) {
     const leg = routes[ri]!.out
-    for (const extra of want ? [0] : [0, 20, 40, 60, 80, 100]) {
+    {
       const ahead = p.ahead + extra
-      for (let s = m; s + ahead <= leg.length - m; s += 6) {
-        const [ax, az] = pointAt(leg, s), [bx, bz] = pointAt(leg, s + ahead)
-        if (canSee(robust, { x: ax, z: az }, { x: bx, z: bz }, 0) === want) { const [dx, dz] = directionAt(leg, s); return { x: ax, z: az, heading: Math.atan2(-dx, -dz), along: s, route: ri, ahead } }
+      for (let s = m; s + ahead <= leg.length - m; s += 6) for (const side of want ? [0] : [0, 15, -15, 30, -30, 45, -45, 60, -60]) {
+        const [lx, lz] = pointAt(leg, s), [bx, bz] = pointAt(leg, s + ahead), [tx, tz] = directionAt(leg, s), ax = lx - tz * side, az = lz + tx * side // (hidden: the player may stand up to 60 m beside the lane, on open sand: since the rounded dune corners the lanes themselves have no hiding dune within sight range)
+        if (side !== 0 && !isOpen(scene.seed, ax, az, -1, -1, 0)) continue
+        if (ok({ x: ax, z: az }, { x: bx, z: bz })) { const [dx, dz] = directionAt(leg, s); return { x: ax, z: az, heading: Math.atan2(-dx, -dz), along: s, route: ri, ahead } }
       }
     }
   }

@@ -291,11 +291,11 @@ describe('trains: they change nothing else', () => {
     // Item 4 (the lighthouses' positions) was re-baselined on purpose when the lighthouses moved onto the mesas (Q268); items 0-3 and 7 are still the originals.
     const captured: Record<number, number[]> = { // captured before src/sim/trains.ts existed
       1: [218124751, 3279944638, 3429523806, 1181106560, 2131967753, 3607003589, 3870986357, 2721181577],
-      2: [4173455015, 1009669361, 3709408945, 3806762927, 2738637386, 1276056739, 2488912222, 1501844785],
+      2: [4173455015, 1009669361, 3709408945, 3806762927, 2247988137, 1276056739, 2488912222, 1501844785], // (item 4 re-pinned 2026-11-25: the rounded dune corners, TUNING.terrain.duneRound, moved a lighthouse of seed 2)
       3: [2718523716, 1905976060, 1995995690, 331151556, 3975726458, 3617409030, 2195769579, 1216850239],
     }
-    const Q300: Record<number, [number, number]> = { 1: [2170564961, 1181106560], 2: [3485162583, 2176732744], 3: [935370869, 331151556] } // seed 3 routes re-pinned for Q338 (dock rework): a village's pad grows to hold every dock's lane (padExtraOf with the size class's docks), which moved one village's own area and so seed 3's route planning; the villages, islands, camps and rifts did not move
-    // [routes, stranded camps] (the route hashes re-baselined again 2026-11-15, Q303: the one-of-each-size classes moved the villages' own areas; the camps did not change)
+    const Q300: Record<number, [number, number]> = { 1: [3224496200, 1181106560], 2: [3485162583, 2176732744], 3: [935370869, 3149527346] } // seed 3 routes re-pinned for Q338 (dock rework): a village's pad grows to hold every dock's lane (padExtraOf with the size class's docks), which moved one village's own area and so seed 3's route planning; the villages, islands, camps and rifts did not move
+    // [routes, stranded camps] (re-pinned 2026-11-25 for the rounded dune corners, Q681 duneRound: seed 1's routes and seed 3's camps; the route hashes re-baselined again 2026-11-15, Q303: the one-of-each-size classes moved the villages' own areas; the camps did not change)
     for (const seed of [1, 2, 3]) {
       const ctx = ctxOf(seed), st = newTrains(ctx)
       run(st, ctx, 20)

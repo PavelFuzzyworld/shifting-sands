@@ -44,20 +44,20 @@ const W4: number[] = [0, 0, 0, 0]
 /** The terrain tuning in force (a scene's override over TUNING.terrain). */
 const tt = <K extends keyof TerrainTuning>(k: K): number => (override?.[k] ?? TUNING.terrain[k]) as number
 
-/** The dunes' sawtooth at a phase (crests at windwardShare, troughs at whole numbers): 0..duneHeight. Q681: the part of the
+/** The dunes' sawtooth at a phase (troughs at whole numbers; the crest at windwardShare, or a little upwind of it with `duneRound`): 0..duneHeight. Q681: the part of the
  *  ground that drifts. Gentle windward side, steeper lee (which faces +v, downwind). */
 export function duneProfile(phase: number): number {
   const ws = tt('windwardShare'), k = tt('duneRound')
   if (!(k > 0)) { const f = phase - Math.floor(phase); return Math.pow(f < ws ? f / ws : (1 - f) / (1 - ws), tt('duneSharpness')) * tt('duneHeight') }
   // (Pavel 2026-11-25: jagged lines along the seams once the dunes moved: the crest and the trough are sharp corners, which the 2 m terrain grid draws as a crawling staircase.) Both corners are
-  // rounded by a quadratic fillet `duneRound` wide (in the sawtooth's own units), then shifted and scaled so the trough is still exactly 0 at whole phases and the crest exactly 1 (the burial's
-  // profileMin relies on that): with a = up slope 1/ws, b = down slope 1/(1-ws), p = (a - b) / 2, q = a + b, the fillets' extremes sit -2pk/q^2 off the corners (the phase is shifted by that) and k/4 - kp^2/q^2 inside them.
-  const a = 1 / ws, b = 1 / (1 - ws), p = (a - b) / 2, q = a + b, off = -2 * p * k / (q * q), lo = k / 4 - k * p * p / (q * q), hi = 1 - lo
+  // rounded by a quadratic fillet `duneRound` wide (in the sawtooth's own units), then shifted so the trough is still exactly 0 at whole phases (the burial's
+  // profileMin relies on that): with a = up slope 1/ws, b = down slope 1/(1-ws), p = (a - b) / 2, q = a + b, the trough fillet's lowest point sits -2pk/q^2 off its corner (the phase is shifted by that, so it lands on whole phases) and the crest fillet's highest +2pk/q^2 off its corner (about 1.3 m upwind of windwardShare); both lie `lo` inside the sharp corners, and the faces drop by off x slope -/+ lo (windward about 0.3 m, lee about 0.7 m at 0.25) and k/4 - kp^2/q^2 inside them.
+  const a = 1 / ws, b = 1 / (1 - ws), p = (a - b) / 2, q = a + b, off = -2 * p * k / (q * q), lo = k / 4 - k * p * p / (q * q)
   const g = phase + off, f = g - Math.floor(g)
   const smin = (u: number, v: number): number => { const h = Math.max(k - Math.abs(u - v), 0) / k; return Math.min(u, v) - h * h * k / 4 }
   const smax = (u: number, v: number): number => { const h = Math.max(k - Math.abs(u - v), 0) / k; return Math.max(u, v) + h * h * k / 4 }
   const raw = smax(smax(smin(f * a, (1 - f) * b), -f * b), (f - 1) * a)
-  return Math.pow(Math.min(1, Math.max(0, (raw - lo) / (hi - lo))), tt('duneSharpness')) * tt('duneHeight')
+  return Math.pow(Math.min(1, Math.max(0, raw - lo)), tt('duneSharpness')) * tt('duneHeight') // (shifted, never stretched: no face gets steeper than the sharp profile's; the crest comes out 2 lo lower)
 }
 
 /** The original wind-aligned dunes, split (Q681): the sawtooth's phase at rest goes to `out.phase0`, the static undulation is returned. */

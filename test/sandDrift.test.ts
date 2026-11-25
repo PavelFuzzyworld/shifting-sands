@@ -66,7 +66,7 @@ describe('Q681 shifting dunes: the height function', () => {
   })
 
   it('crests move downwind (+v) by the drift', () => {
-    setTerrainOverride({ biome: 'dunes' })
+    setTerrainOverride({ biome: 'dunes', duneRound: 0 }) // (sharp crests: a rounded top is flat over a few metres, so the swell under it moves its highest point about; the phase drifts the same either way)
     try {
       const a = 0.5, s = Math.sin(a), c = Math.cos(a), u = 37
       const crestNear = (t: number, v0: number): number => { // the highest point on the line u = const, v in v0 +- 20 m
@@ -82,6 +82,22 @@ describe('Q681 shifting dunes: the height function', () => {
       expect(moved).toBeGreaterThan(sandDriftAt(t) * 0.85)
       expect(moved).toBeLessThan(sandDriftAt(t) * 1.15)
     } finally { setTerrainOverride(undefined) }
+  })
+
+  it('the rounded profile (duneRound): 0 at whole phases and never below, one crest per period, no face steeper than the sharp profile\'s', () => {
+    const T = TUNING.terrain, H = T.duneHeight, ws = T.windwardShare, steep = H / (1 - ws) // (the sharp lee slope, per unit phase)
+    expect(T.duneRound).toBeGreaterThan(0)
+    for (const n of [-3, 0, 1, 7, 1e5]) expect(duneProfile(n)).toBeLessThan(1e-9)
+    let ups = 0, prev = duneProfile(0), rising = true, top = 0
+    for (let i = 1; i <= 20000; i++) {
+      const f = i / 20000, d = duneProfile(f)
+      expect(d).toBeGreaterThanOrEqual(-1e-12)
+      expect(Math.abs(d - prev) * 20000).toBeLessThanOrEqual(steep * (1 + 1e-6))
+      if (rising && d < prev - 1e-12) { rising = false; ups++ } else if (!rising && d > prev + 1e-12) { rising = true; ups++ }
+      top = Math.max(top, d); prev = d
+    }
+    expect(ups).toBe(1) // (up to the crest, then down: one turn)
+    expect(top).toBeLessThan(H) // (lower than the sharp crest, never stretched)
   })
 
   it('one wavelength of drift brings the dunes back to their rest shape', () => {

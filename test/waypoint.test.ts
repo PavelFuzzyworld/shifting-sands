@@ -237,7 +237,7 @@ describe('the far beacon hides behind what stands between (Pavel 2026-11-25: the
   it('behind the dunes: the lowest seen height is found to within 2 m (a brute-force scan every 0.25 m agrees)', () => {
     const rng = mulberry32(11)
     let cut = 0
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < 120; k++) { // (120 views, was 40: the rounded dune corners, 2026-11-25, left the crests lower and fewer views with a foot behind one)
       const cx = (rng() * 2 - 1) * 500, cz = (rng() * 2 - 1) * 500, a = rng() * Math.PI * 2, d = 500 + rng() * 600
       const bx = cx + Math.cos(a) * d, bz = cz + Math.sin(a) * d, eye = 4 + rng() * 8
       if (Math.max(Math.abs(bx), Math.abs(bz)) > 700) continue

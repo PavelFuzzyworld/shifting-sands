@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MENU_SCENES, MENU_SCENE_NAMES, SCENES, findSlope, pirateSpot, runScene, sceneByName, scenePirates, sceneStart, sceneWind } from '../src/sim/testScenes.ts'
-import { canSee, inSight, sightRange } from '../src/sim/pirates.ts'
+import { canSee, inSight, lineOfSight, sightRange } from '../src/sim/pirates.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { forward, gradientAt, speedOf } from '../src/sim/shipPhysics.ts'
@@ -32,9 +32,9 @@ describe('test scenes', () => {
     // Pinned before M2 slice 1: [final x, final z, final heading, max speed, progress].
     const pinned: Record<string, number[]> = {
       'drive-flat': [0, -201.7713, 0, 7.5345, 201.7713],
-      'drive-dunes': [-0.4679, -368.1808, 0, 10.0559, 368.1808],
-      'gear-hill-low': [29.775, -17.7895, -0.4782, 3.7859, 65.0089],
-      'gear-hill-high': [23.3119, -5.4641, -0.4782, 8.6919, 51.0919],
+      'drive-dunes': [-0.4179, -369.7289, 0, 10.056, 369.7289], // (re-pinned 2026-11-25: the rounded dune corners, Q681 TUNING.terrain.duneRound, lower the crests: the run gets 1.5 m further)
+      'gear-hill-low': [29.8391, -17.9131, -0.4782, 3.7858, 65.1481], // (re-pinned 2026-11-25 with drive-dunes: the rounded dune corners)
+      'gear-hill-high': [24.4492, -7.6804, -0.4782, 8.5988, 53.5829], // (likewise)
       'drift': [13.2736, -31.2899, -5.037, 10.8194, 31.2899],
     }
     for (const [name, want] of Object.entries(pinned)) {
@@ -42,11 +42,11 @@ describe('test scenes', () => {
       const got = [r.final.x, r.final.z, r.final.heading, r.maxSpeed, r.progress].map((v) => Number(v.toFixed(4)))
       expect(got, name).toEqual(want)
     }
-    // The plain dunes (`biome: 'dunes'`, what the scenes run on) are the pre-biome ground bit for bit.
+    // The plain dunes (`biome: 'dunes'`, what the scenes run on) are the pre-biome ground bit for bit (with the dune corners rounded since 2026-11-25).
     setTerrainOverride({ biome: 'dunes' })
     try {
       const h = [[1, 0, 0], [1, 40, 40], [1, 123, -77], [1, 300, 300], [2, 10, 500]].map(([a, b, c]) => Number(heightAt(a!, b!, c!).toFixed(4)))
-      expect(h).toEqual([2.2977, 7.1539, 2.8621, 4.3664, 2.2437])
+      expect(h).toEqual([1.9977, 6.8539, 2.1871, 4.0664, 1.9437]) // (re-pinned 2026-11-25: the pre-biome ground with the dunes' corners rounded, Q681 TUNING.terrain.duneRound; with duneRound 0 the old values hold)
     } finally {
       setTerrainOverride(undefined)
     }
@@ -97,6 +97,7 @@ describe('the pirate scenes (Q376 slice 2)', () => {
     const sc = scene('pirate-sight'), routes = getWorld(sc.seed).routes, p = scenePirates(sc, routes).ships[0]!, me = sceneStart(sc)
     expect(Math.hypot(p.x - me.x, p.z - me.z)).toBeGreaterThan(100)
     expect(canSee(ground(sc.seed), me, p, 0)).toBe(false)
+    expect(lineOfSight(ground(sc.seed), me.x, me.z, ground(sc.seed)(me.x, me.z) + TUNING.pirates.eye, p.x, p.z, ground(sc.seed)(p.x, p.z) + TUNING.pirates.mast)).toBe(false) // (hidden by the GROUND, not by distance: the reviewer caught a spot past the sight range, 2026-11-25)
     expect(sc.dust).toBe(1) // (dust too: even a ship that settles a few metres cannot see it from the start)
     expect(sightRange(1)).toBeLessThan(Math.hypot(p.x - me.x, p.z - me.z))
     const d0 = Math.hypot(p.x - me.x, p.z - me.z), clear = [10, 20, 30, 40, 50, 60, 70, 80, 90, 110].some((d) => { const q = { x: me.x + (p.x - me.x) * (d / d0), z: me.z + (p.z - me.z) * (d / d0) }; return canSee(ground(sc.seed), q, p, 0) })
