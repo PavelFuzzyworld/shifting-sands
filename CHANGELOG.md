@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Riding a train: coupling (Ride along) needs a hold of Cross (Q702; Pavel, 2026-11-24), and the look-around bar lists every control of the view: the views, the right stick to look, R3 for the spyglass (trackside: R3 turns back) and the hold to go back (Q701).
 - The docking scene's caption no longer names the dock (Q699; Pavel, 2026-11-24): "Docking at Saltwick" (Q683 had missed it).
 - Income messages say the crew's cut the way the Purse tab does (Q698; Pavel, 2026-11-24): "+45 [coin] (-2 for crew)" instead of "+43 [coin] (45 earned)".
 - Riding a train, the spyglass works from the boat and the tug views (Q697; Pavel, 2026-11-24): R3 (Y) opens it there and the world stands still, as when sailing; not in the trackside view, where R3 still turns the view back.

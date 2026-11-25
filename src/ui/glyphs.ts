@@ -45,7 +45,11 @@ const DPAD_PREFIX: Record<PadFamily, string> = { playstation: 'playstation', xbo
 export type DpadDir = 'up' | 'down' | 'left' | 'right'
 /** The d-pad picture with one arm lit red (the plain one, `${family}:dpad`, is all white). */
 export const dpadGlyphId = (family: PadFamily, dir: DpadDir): string => `${family}:dpad_${dir}`
+/** Q701 (Pavel 2026-11-24: an icon, not the text 'R3'): the right stick PRESSED (R3 / RS / R stick click), `${family}:rstickPress`. */
+const STICK_PRESS: Record<PadFamily, string> = { playstation: 'playstation_stick_r_press.png', xbox: 'xbox_stick_r_press.png', nintendo: 'switch_stick_r_press.png' }
+export const rstickPressGlyphId = (family: PadFamily): string => `${family}:rstickPress`
 const ENTRIES: [string, string][] = [
+  ...FAMILIES.map((f): [string, string] => [`${f}:rstickPress`, `ui/${STICK_PRESS[f]}`]),
   ...FAMILIES.flatMap((f) => Object.entries(FILES[f]).map(([slot, file]): [string, string] => [`${f}:${slot}`, `ui/${file}`])),
   ...FAMILIES.flatMap((f) => (['up', 'down', 'left', 'right'] as const).map((d): [string, string] => [`${f}:dpad_${d}`, `ui/${DPAD_PREFIX[f]}_dpad_${d}.png`])),
   ...Object.entries(KEYS).map(([id, file]): [string, string] => [id, `ui/${file}`]),

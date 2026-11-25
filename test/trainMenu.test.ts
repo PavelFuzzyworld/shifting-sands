@@ -16,7 +16,7 @@ describe('train menu rows', () => {
       for (const r of rows) { expect(r.desc.trim().length, r.id).toBeGreaterThan(5); expect(r.desc.length, `${r.id} (placeholder text: at most 70 characters)`).toBeLessThanOrEqual(70) }
       expect(rows.at(-1)!.id).toBe('undock')
       expect(menuProblems(trainSpec(rows), TRAIN_LIST_ROWS)).toEqual([]); expect(trainSpec(rows)).toMatchObject({ choose: 'press', circle: 'none', pin: true }) // (Q591: Undock is not a Back row: Circle does nothing)
-      expect(trainSpec(rows).rows.map((r) => `${r.id}:${r.choose}`)).toEqual(rows.map((r) => `${r.id}:${r.id === 'repair' ? 'hold' : 'press'}`)) // (Q679: only Repair, which costs coins, is held)
+      expect(trainSpec(rows).rows.map((r) => `${r.id}:${r.choose}`)).toEqual(rows.map((r) => `${r.id}:${r.id === 'repair' || r.id === 'ride' ? 'hold' : 'press'}`)) // (Q679: Repair, which costs coins, is held; Q702: Ride along (coupling) too)
     }
   })
   it('Q584: the six row places fit the screen, desktop (with the description box under them) and phone (two columns, the card in the top band)', () => {

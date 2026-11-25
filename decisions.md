@@ -2004,3 +2004,7 @@ Pavel: "when attached to the train and viewing from the back of the boat, R3 sho
 ### Q698: income toasts show the crew's cut like the ledger (Pavel, 2026-11-24)
 "you dug out a chest, 45 coins (43 earned)" should read "45 coins (-2 for crew)": `earnedShared` = '+{gross} {coin} (-{cut} for crew)', the same shape as Q684's ledger note.
 
+### Q701-Q702: the ride's hint bar lists every control; coupling is held (Pavel, 2026-11-24)
+- Q701: "when on the train and viewing from the boat, please add the other available controls to the display, including right stick and R3": `drawLookHint` (src/ui/cinematic.ts) shows view (D-pad up / down), look (right stick / mouse drag), R3 / Y spyglass (boat, tug) or R3 / R turn back (trackside), Circle / Backspace hold: back.
+- Q702: "coupling to a train should definitely be a hold-cross action": the train menu's Ride along row is held (with Repair); Undock and the 'soon' rows stay a press.
+

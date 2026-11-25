@@ -9,7 +9,7 @@ export type TrainTextId =
   // Q597: riding a train (the Ride row, the coupling / leaving captions, the hold to leave, the ride ended by the train)
   | 'rowRide' | 'descRide' | 'captionCouple' | 'captionUncouple' | 'holdLeave' | 'rideEnded'
   // Q630: look around while riding (the hold hint, the views' names, the hint line in the bottom bar)
-  | 'holdLook' | 'viewBoat' | 'viewTug' | 'viewTrackside' | 'lookView' | 'lookBack'
+  | 'holdLook' | 'viewBoat' | 'viewTug' | 'viewTrackside' | 'lookView' | 'lookBack' | 'lookTurn' | 'lookGlass' | 'lookReset'
   | 'rowTrade' | 'rowTalk' | 'rowPassengers' | 'rowCargo' | 'rowRepair' | 'rowSmuggle' | 'rowUndock' | 'noteSoon'
   | 'statusAboard'
   | 'descTrade' | 'descTalk' | 'descPassengers' | 'descCargo' | 'descRepair' | 'descSmuggle' | 'descUndock'
@@ -42,6 +42,9 @@ export const TRAIN_TEXT: Record<TrainTextId, string> = {
   viewTrackside: 'Trackside',
   lookView: 'view',
   lookBack: 'hold: back',
+  lookTurn: 'look', // Q701 (Pavel 2026-11-24: show every control of the view): the right stick / a mouse drag
+  lookGlass: 'spyglass', // R3 / Y in the boat and tug views (Q697)
+  lookReset: 'turn back', // R3 / R in the trackside view
   rowTrade: 'Trade',
   rowTalk: 'Talk',
   rowPassengers: 'Passengers',

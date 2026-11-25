@@ -5859,7 +5859,7 @@ function gameRenderPostBody(): void {
   }
   if (barsNow() <= 0.001 && lookBars > 0.001 && !pause.map && !pause.paused && !questsOpen) { // Q630: look-around's thin letterbox (not part of barsNow: the scenes' captions and Skip hint read that); its hint in the bottom bar
     drawLetterbox(W, H, lookBars, TUNING.lookAround.bars)
-    if (lookS.on && !touchWidgets()) drawLookHint(family, W, H, lookBars, TUNING.lookAround.bars, lookViewName(lookS.view), lookS.cutT, lookHoldShare(lookH), trainText('lookView'), trainText('lookBack'))
+    if (lookS.on && !touchWidgets()) drawLookHint(family, W, H, lookBars, TUNING.lookAround.bars, lookViewName(lookS.view), lookS.cutT, lookHoldShare(lookH), trainText('lookView'), trainText('lookBack'), { turn: trainText('lookTurn'), r3: trainText(lookS.view === 'trackside' ? 'lookReset' : 'lookGlass'), glass: lookS.view !== 'trackside' })
   }
   if (cine) touchUi() // (Pause and SKIP over the top bar)
   drawToast(W, H) // (after the letterbox: a toast in a docking scene sits in the top bar)

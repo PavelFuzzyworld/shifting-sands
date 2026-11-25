@@ -344,7 +344,7 @@ Copied to `public/assets/ui-icons/` (Q433, `src/ui/icons.ts`): from `kenney_cros
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-cursor-pack.txt`. Copied to `public/assets/ui-icons/` (`src/ui/icons.ts`): from `kenney_cursor-pack/PNG/Basic/Double/`: steps (the speed bar's thumb, Pavel 2026-11-20).
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
-License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (89), in `public/assets/ui/`:
+License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (92), in `public/assets/ui/`:
 
 - playstation_trigger_l1.png
 - playstation_trigger_l2.png
@@ -423,6 +423,9 @@ License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation
 - keyboard_s.png
 - keyboard_d.png
 - keyboard_arrows.png
+- playstation_stick_r_press.png
+- xbox_stick_r_press.png
+- switch_stick_r_press.png
 - playstation_dpad_up.png
 - playstation_dpad_down.png
 - playstation_dpad_left.png

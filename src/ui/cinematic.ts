@@ -5,7 +5,7 @@ import { JOB_COLOR, parseCaption, type Job } from '../sim/speakerTag.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { drawGlyph } from './controlsOverlay.ts'
-import { dpadGlyphId, padGlyphId } from './glyphs.ts'
+import { dpadGlyphId, padGlyphId, rstickPressGlyphId } from './glyphs.ts'
 
 const BLACK = new Color(0, 0, 0)
 export const smooth = (u: number): number => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k) }
@@ -77,18 +77,25 @@ export function drawHoldRing(cx: number, cy: number, radius: number, progress: n
 
 /** Q630: look-around's hint in the thin bottom bar (`bars` = the look bars 0..1, `share` their height share): the view's name for TUNING.lookAround.nameSeconds after a cut (fading over the last half second),
  *  then the way to step the views and the hold that goes back, with the hold's ring (`ring` 0..1) round the Circle glyph. Pad: the D-pad up / down (Pavel 2026-11-23: up / down change the camera, right stays the music) and east glyphs; keys: the Up / Down arrows and Backspace glyphs; touch has its own buttons (not drawn). */
-export function drawLookHint(family: PadFamily | null, W: number, H: number, bars: number, share: number, name: string, cutT: number, ring: number, viewWord: string, backWord: string): void {
+export function drawLookHint(family: PadFamily | null, W: number, H: number, bars: number, share: number, name: string, cutT: number, ring: number, viewWord: string, backWord: string, more?: { turn: string; r3: string; glass: boolean }): void {
   const h = barHeight(H, bars, share), k = smooth(bars)
   if (h < 8) return
   const y = H - h / 2, fs = Math.min(22, h * 0.45), gs = Math.min(34, h * 0.8), N = TUNING.lookAround.nameSeconds
   if (cutT < N && ring <= 0) { drawTextScreen(name, vec2(W / 2, y), fs * 1.15, new Color(1, 1, 1, k * Math.min(1, (N - cutT) / 0.5)), 0, BLACK, 'center'); return }
-  const col = new Color(1, 1, 1, 0.85 * k), wv = fs * 0.55 * viewWord.length, wb = fs * 0.55 * backWord.length, gap = gs * 1.6
-  const gv = gs * 2 * 0.9, total = gv + 6 + wv + gap + gs + 6 + wb, x0 = W / 2 - total / 2 // (two glyphs for the views: up and down)
-  drawGlyph(family ? dpadGlyphId(family, 'up') : 'key_arrow_up', x0 + gs * 0.45, y, gs * 0.9, k)
-  drawGlyph(family ? dpadGlyphId(family, 'down') : 'key_arrow_down', x0 + gs * 1.35, y, gs * 0.9, k)
-  drawTextScreen(viewWord, vec2(x0 + gv + 6, y), fs, col, 0, BLACK, 'left')
-  const x1 = x0 + gv + 6 + wv + gap
-  drawGlyph(family ? padGlyphId(family, 'east') : 'key_backspace', x1 + gs / 2, y, gs, k)
-  if (ring > 0) drawHoldRing(x1 + gs / 2, y, gs * 0.65, ring)
-  drawTextScreen(backWord, vec2(x1 + gs + 6, y), fs, col, 0, BLACK, 'left')
+  // Q701 (Pavel 2026-11-24: "add the other available controls to the display, including right stick and R3"): each item = its glyphs and a word, in one centred row
+  type Item = { glyphs: string[]; word: string; ring?: boolean }
+  const items: Item[] = [{ glyphs: family ? [dpadGlyphId(family, 'up'), dpadGlyphId(family, 'down')] : ['key_arrow_up', 'key_arrow_down'], word: viewWord }]
+  if (more) {
+    items.push({ glyphs: [family ? padGlyphId(family, 'rstick') : 'mouse_drag'], word: more.turn })
+    items.push({ glyphs: [family ? rstickPressGlyphId(family) : more.glass ? 'key_y' : 'key_r'], word: more.r3 }) // (Q701: the pressed-stick picture, not the text 'R3')
+  }
+  items.push({ glyphs: [family ? padGlyphId(family, 'east') : 'key_backspace'], word: backWord, ring: true })
+  const widthAt = (f: number, g: number): number => items.reduce((s, it) => s + it.glyphs.length * g * 0.9 + 6 + f * 0.55 * it.word.length, 0) + g * 1.2 * (items.length - 1)
+  const fit = Math.min(1, (W * 0.94) / widthAt(fs, gs)), f2 = fs * fit, g2 = gs * fit // (a narrow window: the whole row shrinks to fit)
+  const col = new Color(1, 1, 1, 0.85 * k), gap = g2 * 1.2, gw = g2 * 0.9, tw = (t: string): number => f2 * 0.55 * t.length
+  let x = W / 2 - widthAt(f2, g2) / 2
+  for (const it of items) {
+    for (const g of it.glyphs) { drawGlyph(g, x + gw / 2, y, gw, k); if (it.ring && ring > 0) drawHoldRing(x + gw / 2, y, g2 * 0.6, ring); x += gw }
+    drawTextScreen(it.word, vec2(x + 6, y), f2, col, 0, BLACK, 'left'); x += 6 + tw(it.word) + gap
+  }
 }
