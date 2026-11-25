@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady } from '../src/sim/photoUi.ts'
 import { decide, type Frame } from '../src/input/controlMode.ts'
+import { retakeFooter } from '../src/input/bindings.ts'
 import { getIslands } from '../src/sim/islands.ts'
 import { getLighthouses, lampHidden, lampPos, sightHidden } from '../src/sim/lighthouses.ts'
 import { heightAt } from '../src/sim/terrain.ts'
@@ -159,8 +160,9 @@ describe('Q674 / Q676: the wiring in main.ts, controls and touch (source pins)',
     expect(src).toMatch(/function deleteOpenPhoto\(\): void \{[^]*?focusAfterDelete\(shelf\.recs, key\)[^]*?photoStore\.del\(seed, key\)/)
     expect(src).toMatch(/shelfNow = undefined; closeRetake\(\)/) // (New game forgets the cached shelf)
   })
-  it('the glass reports the retake choice\'s input: D-pad / arrows move, Cross / Enter hold; off elsewhere', () => {
-    const a = decide(frame({ pressed: new Set(['menuDown']), held: new Set(['doHold']) })); expect(a.mode).toBe('glass'); expect(a.glass.choice).toEqual({ move: 1, hold: true })
-    expect(decide(frame({ pressed: new Set(['menuUp']) })).glass.choice.move).toBe(-1); expect(decide(frame({ glass: false })).glass.choice).toEqual({ move: 0, hold: false })
+  it('the glass reports the retake choice\'s input: D-pad / arrows Left / Right move (the buttons sit side by side, Q713), Cross / Enter hold; off elsewhere', () => {
+    const a = decide(frame({ pressed: new Set(['menuRight']), held: new Set(['doHold']) })); expect(a.mode).toBe('glass'); expect(a.glass.choice).toEqual({ move: 1, hold: true })
+    expect(decide(frame({ pressed: new Set(['menuLeft']) })).glass.choice.move).toBe(-1); expect(decide(frame({ pressed: new Set(['menuUp', 'menuDown']) })).glass.choice.move).toBe(0); expect(decide(frame({ glass: false })).glass.choice).toEqual({ move: 0, hold: false })
+    expect(retakeFooter('back')).toMatch(/^Left \/ Right: select/)
   })
 })

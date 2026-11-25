@@ -2477,7 +2477,7 @@ function retakePageNow(): { lay: ReturnType<typeof villageMenuLayout>; slots: nu
   const w = Math.max(1, Math.min((room.w - gap) / 2, room.h * 16 / 9)), h = w * 9 / 16, x0 = room.x + (room.w - (2 * w + gap)) / 2, y0 = room.y + (room.h - h) / 2
   return { lay, slots, rects, old: { x: x0, y: y0, w, h }, nw: { x: x0 + w + gap, y: y0, w, h }, m }
 }
-/** Q674: one tick of the retake choice: the rows on the shared menu core (Up / Down move, a press chooses: Cross / Enter / a click / a tap), nothing while the pictures are being decoded. Circle / Esc / Backspace / Y / the touch Back are `act.glass.close`, handled where the glass closes. */
+/** Q674: one tick of the retake choice: the rows on the shared menu core (Left / Right move: the two buttons sit side by side, Pavel 2026-11-25, Q713; a press chooses: Cross / Enter / a click / a tap), nothing while the pictures are being decoded. Circle / Esc / Backspace / Y / the touch Back are `act.glass.close`, handled where the glass closes. */
 function stepRetake(act: Actions): void {
   const r = retake
   if (!r?.ready) return

@@ -105,7 +105,7 @@ export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 /** Q677: the spyglass (src/sim/spyglass.ts): it owns the right stick, the D-pad and Circle; the world stands still. */
 const GLASS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   rstick: { slot: 'rstick', label: 'Spyglass: aim (R3 closes it)', works: true },
-  dpad: { slot: 'dpad', label: 'Spyglass: zoom in / out (up / down; on the retake choice, up / down pick a row)', works: true },
+  dpad: { slot: 'dpad', label: 'Spyglass: zoom in / out (up / down; on the retake choice, left / right pick a button)', works: true },
   east: { slot: 'east', label: 'Spyglass: close (on the retake choice: keep the old photo)', works: true },
   options: { slot: 'options', label: 'Pause menu (the spyglass stays up after)', works: true },
   lstick: { slot: 'lstick', label: 'Spyglass: steering is off (time stands still)', works: true },
@@ -241,7 +241,7 @@ export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
 /** `sideBySide` (Pavel 2026-11-25): an opened photo or Almanac entry with two buttons side by side: the arrows all select there, only Tab switches tabs. */
 export const questsFooter = (villages = false, hold?: string, sideBySide = false): string => KEY_QUESTS_CONTROLS.map((c) => `${sideBySide && c.keys === 'Up / Down' ? 'Arrows' : sideBySide && c.keys === 'Left / Right / Tab' ? 'Tab' : c.keys}: ${villages && c.keys === 'Enter' ? TRAVEL_TEXT.hold : hold && c.keys === 'Enter' ? `hold: ${hold}` : c.label}`).join('   ')
 /** Q674: the keyboard footer of the spyglass's retake panel (`back` = the word for Esc / Backspace). */
-export const retakeFooter = (back: string): string => `Up / Down: select   Enter: choose   Esc: ${back}`
+export const retakeFooter = (back: string): string => `Left / Right: select   Enter: choose   Esc: ${back}`
 export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 export const dockFooter = (): string => KEY_DOCK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
