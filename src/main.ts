@@ -231,6 +231,7 @@ import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutte
 import { drawFlash, drawRetakeLabel } from './ui/photo.ts'
 import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, groundHit, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
 import { drawSpyglass } from './ui/spyglass.ts'
+import { blendPose, boatHidden, flyDone, flyK, startFly, type CamPose as FlyPose, type GlassFly } from './sim/glassFly.ts'
 import { glassCrewLine, glassText } from './content/spyglass.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
@@ -521,6 +522,12 @@ let lookH = newLookHold()
 let lookBars = 0
 let lookRel = 0 // the orbit camera's yaw relative to the boat's heading when look-around began
 let lookPose: { eye: EyePose; at: { x: number; y: number; z: number } } | undefined
+/** Pavel 2026-11-25: the spyglass's camera flight up to the masthead and back (src/sim/glassFly.ts); `camPoseNow` = the camera's pose as last placed (a flight starts from it). */
+let glassFly: GlassFly | undefined
+let camPoseNow: FlyPose | undefined
+let fovShownNow: number | undefined // the field of view drawn (deg): fovNow, or during a flight the blend toward it (never fed back into fovNow's low-pass)
+/** Is the player's own boat (its hull, crew, guns) hidden now? While the spyglass is up (Q678), and during its flight only near the masthead. */
+const ownBoatHidden = (): boolean => (glassFly ? boatHidden(glassFly) : glass.on)
 /** Can look-around be on now? The boat rides a train and nothing else owns the screen (a fight, a scene, a village, a conversation, the sleep fade). The pause menu, the map and the Logbook are NOT here: look-around stays on behind them and resumes in the same view when they close (Pavel, answer 4). */
 const lookAllowed = (): boolean => trainRiding(trainDock) && !fight && !outScene && !anyCine() && !anyMenu() && !talk && !blackout && !tour && !sight && !titleUp
 /** Is the look-around picture up (on, and no menu over it)? */
@@ -979,7 +986,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (x, z) => heightAt(SEED, x, z))
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
-  const drawn = !isShipTier(playerVessel) && !glass.on ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull; Q678: not while the spyglass is open)
+  const drawn = !isShipTier(playerVessel) && !ownBoatHidden() ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull; Q678: not while the spyglass is open)
   // Q416: every sail boat's sails swing to the wind and flap in irons or lying still (src/render/sailRig.ts); the logos ride on them.
   for (const it of drawn) if (it && SAIL_RIGS[HULLS[it.hull].model]) sailRigs.step(it.id, it.p.heading, sceneWindFixed ?? windField(SEED, it.p.x, it.p.z, simTime), Math.hypot(it.p.vx, it.p.vz) > 0.5, simTime, dt)
   sailRigs.sweep()
@@ -1039,7 +1046,7 @@ function updateFleetLogos(): void {
   const add = (id: string | number, p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo, sail: sailRigs.angle(id) }) }
   if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(`s${k.id}`, placementAt(SEED, k, 'sail'), villageLogoList[v]) }
   if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(l.id, placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
-  if (playerVessel === 'sailboat' && !glass.on) add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
+  if (playerVessel === 'sailboat' && !ownBoatHidden()) add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
   if (!fleetLogos && fleetLogoItems.length) fleetLogos = buildFleetLogos(logoAtlas, TUNING.skiffs.count + 8, TUNING.world.size * Math.SQRT1_2 + 30)
   fleetLogos?.update(fleetLogoItems)
 }
@@ -2357,7 +2364,7 @@ function glassCandidates(): GlassCand[] {
 /** Q678: the player's own boat is hidden while the spyglass is open (the eye is at the masthead, the boat would be all you see): the sand ship's model and its sails, logo and damage marks, the dinghy / sailboat hull and its sail logo, the cannons, the lantern posts and glows (the lights stay) and every crew member and character on the deck (updateCharacters drops the `player:` ones while it is open). `on` false brings everything back. */
 function hideOwnBoat(on: boolean): void {
   if (isShipTier(playerVessel)) showDeep(ship, !on)
-  setShipLanternsHidden(on)
+  setShipLanternsHidden(on || glass.on || !!glassFly) // (Pavel 2026-11-25: the lantern's flame is the first thing to go out as the flight up starts and the last to come back as the flight down ends)
 }
 function openGlass(): void {
   if (glass.on) return
@@ -2365,7 +2372,8 @@ function openGlass(): void {
   startGlass(glass, lookS.on ? lookS.yaw : wrapAngle(cam.yaw - sim.heading)) // (the way the orbit camera looked, from the masthead; Q697: riding, the way the look-around view looks, from its eye)
   if (lookS.on) glass.pitch = lookS.pitch
   freeze.battle = true
-  hideOwnBoat(true)
+  if (camPoseNow) { glassFly = startFly('in', camPoseNow, glassFly); setShipLanternsHidden(true) } // (the camera flies up to the masthead; the lantern's flame goes out first, the boat hides near the top, the scope and its controls come on arrival)
+  else hideOwnBoat(true)
   clearMessagesKeepNotice(); stopRumble()
   fovNow = undefined
   glassCands = glassCandidates(); glassSight.clear(); glassTitles.clear(); glassPick = undefined; glassLines = []
@@ -2375,7 +2383,8 @@ function openGlass(): void {
 function closeGlass(silent = false): void {
   closeRetake() // (Q674: a retake choice pending when the glass closes keeps the old photo)
   endGlass(glass)
-  hideOwnBoat(false)
+  if (!silent && camPoseNow) glassFly = startFly('out', camPoseNow, glassFly) // (the camera flies back down from where it is (closed while flying up: it turns back); the boat shows again 40 % of the way down)
+  else { glassFly = undefined; hideOwnBoat(false) }
   freeze.battle = !!(fight?.aim || fight?.show) // (never unfreezes a fight's panel that opened meanwhile)
   lookPose = undefined; fovNow = undefined
   glassPick = undefined; glassLines = []
@@ -2429,6 +2438,13 @@ function stepGlassView(act: Actions): void {
     stepRetake(act); return
   }
   const K = TUNING.spyglass, dt = 1 / 60
+  if (glassFly?.dir === 'in') { // (flying up to the masthead: the view it will open on, no aim, zoom or shutter yet)
+    easeFov(glass, dt)
+    const eye = lookS.on && lookPose ? lookPose.eye : glassEyeNow()
+    lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
+    glassPick = undefined; glassLines = []
+    return
+  }
   if (act.glass.zoom !== 0) stepZoom(glass, act.glass.zoom)
   if (mouseWheel !== 0) pinchZoom(glass, Math.exp(-mouseWheel * K.wheel))
   if (touchOut.zoom !== 1) pinchZoom(glass, touchOut.zoom)
@@ -3436,6 +3452,7 @@ function rideTrainFromTitle(train: number): boolean {
 function exitToTitle(): void {
   endLook() // (Q630: look-around ends with the run on screen: the title's own orbit camera must not stay frozen in first person)
   if (glass.on) closeGlass(true) // (Q677: the spyglass ends with the run: its field of view and camera must not stay on the title's backdrop)
+  if (glassFly) { glassFly = undefined; hideOwnBoat(false) } // (nor its flight down: frozen under the title, it would hold the camera mid-air)
   if (SCENE || UTOPIA) { const u = new URL(location.href), keep = new URLSearchParams(); for (const k of ['touch', 'pad']) { const v = u.searchParams.get(k); if (v !== null) keep.set(k, v) } keep.set('title', ''); u.search = `?${keep.toString()}`; saveUi(undefined); location.assign(u.toString()); return } // (the open-screen record must not reopen this pause menu over the real world; ?touch / ?pad previews stay)
   saveMap()
   stopRumble()
@@ -3616,7 +3633,7 @@ function updateCharacters(_dt: number): void {
     if (Math.hypot(q.x - cam3.x, q.z - cam3.z) > range + 30) continue
     reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: q.rotX, rotY: q.rotY, rotZ: q.rotZ, clip: q.clip })
   }
-  characterView.update(glass.on ? reqs.filter((r) => !r.key.startsWith('player:')) : reqs, cam3.x, cam3.z) // (Q678: the own boat's crew and characters are hidden with it while the spyglass is open)
+  characterView.update(ownBoatHidden() ? reqs.filter((r) => !r.key.startsWith('player:')) : reqs, cam3.x, cam3.z) // (Q678: the own boat's crew and characters are hidden with it while the spyglass is open)
   for (const q of guardPicks) if (characterView.drawn(q.key)) guardFlames.push(q.flame) // (a guard the view left out, past its cap or range, burns no torch)
 }
 /** Builds the animals' views for this world when they are wanted and the models are in (called when the world is set and when the models finish loading). */
@@ -4282,7 +4299,7 @@ function loadScene(next: Scene | undefined): void {
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
-  closeRetake(); if (glass.on) { freeze.battle = false; lookPose = undefined; fovNow = undefined; hideOwnBoat(false) } glass = newGlass(); glassPick = undefined; glassLines = [] // (Q677)
+  closeRetake(); if (glass.on || glassFly) { freeze.battle = false; lookPose = undefined; fovNow = undefined } const wasGlass = glass.on || !!glassFly; glassFly = undefined; glass = newGlass(); if (wasGlass) hideOwnBoat(false); /* (cleared first: hideOwnBoat keeps the lanterns out while a glass or flight is on) */ glassPick = undefined; glassLines = [] // (Q677)
   freeze.frozen = false; freeze.village = false; villageExtra = 0; photoFlash = -1
   dayTime = next ? sceneTime(next) : resume!.dayTime
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
@@ -4328,7 +4345,7 @@ async function gameInit(): Promise<void> {
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawStormWall(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawStormWall(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias
@@ -4382,11 +4399,15 @@ async function gameInit(): Promise<void> {
   // off. The ground is handled here instead: the camera is lifted above it, and the lift is released slowly so it never snaps back.
   cam.collideWalls = false
   cam.placeCamera = () => {
+    const fovUsed = fovShownNow ?? fovNow ?? TUNING.spyglass.fovBase
     if (lookPose && !titleUp) { // Q630: look-around: the eye and the point it looks at (the orbit camera's state is untouched)
-      const e = lookPose.eye, a = lookPose.at, p = vec3(e.x, e.y, e.z)
+      const e = lookPose.eye, a = lookPose.at
+      const q = glassFly ? blendPose(glassFly.from, { x: e.x, y: e.y, z: e.z, ax: a.x, ay: a.y, az: a.z, fov: fovUsed }, flyK(glassFly)) : { x: e.x, y: e.y, z: e.z, ax: a.x, ay: a.y, az: a.z, fov: fovUsed } // (the spyglass's flight up to the masthead, or down into the look-around view while riding: from where the camera was)
+      const p = vec3(q.x, q.y, q.z)
       render3D.camera.pos = p
-      render3D.camera.lookAt(vec3(a.x, a.y, a.z))
+      render3D.camera.lookAt(vec3(q.ax, q.ay, q.az))
       cam.pos3D = p.copy()
+      camPoseNow = q
       return
     }
     place()
@@ -4400,6 +4421,14 @@ async function gameInit(): Promise<void> {
       render3D.camera.lookAt(cam.pivot) // lifted: keep looking at the ship instead of staying level
       cam.pos3D = p.copy()
     }
+    const cp = render3D.camera.pos, pv = cam.pivot
+    const orbit: FlyPose = { x: cp.x, y: cp.y, z: cp.z, ax: pv.x, ay: pv.y, az: pv.z, fov: fovUsed }
+    if (glassFly?.dir === 'out') { // the spyglass's flight down (Pavel 2026-11-25): from the masthead to the orbit camera, which keeps its own state underneath
+      const q = blendPose(glassFly.from, orbit, flyK(glassFly))
+      render3D.camera.pos = vec3(q.x, q.y, q.z)
+      render3D.camera.lookAt(vec3(q.ax, q.ay, q.az))
+      camPoseNow = q
+    } else camPoseNow = orbit
   }
   cam.swingDelay = TUNING.camera.swingDelay
   cam.swingSmoothing = TUNING.camera.swingSmoothing
@@ -4557,6 +4586,9 @@ async function gameInit(): Promise<void> {
     /** Q677, for screenshots and tests: the spyglass now (state, field of view, eye, whether the world is frozen, what is in the middle and the lines that name it). */
     glass: () => ({ heading: sim.heading, on: glass.on, yaw: glass.yaw, pitch: glass.pitch, zoom: glass.zoom, fov: glass.fov, eye: lookPose?.eye, frozen: freeze.battle, focus: glassPick?.cand.key, lines: glassLines, cands: glassCands.map((c) => ({ key: c.key, name: c.name, x: c.x, y: c.y, z: c.z })), available: glassGate(), hidden: lookPose ? glassCands.filter((c) => glassHidden(c, lookPose!.eye)).map((c) => c.key) : [] }),
     openGlassNow: () => { openGlass(); return glass.on },
+    /** The spyglass's camera flight now (Pavel 2026-11-25): which way and how far (0..1), or null. */
+    glassFlyNow: () => (glassFly ? { dir: glassFly.dir, k: flyK(glassFly), hidden: ownBoatHidden(), fov: fovShownNow } : null),
+    fovNow: () => ({ shown: fovShownNow, target: fovNow }),
     closeGlassNow: () => { if (glass.on) closeGlass(); return !glass.on },
     /** Turns the open glass to look at (x, y, z). */
     aimGlassAt: (x: number, y: number, z: number) => { if (glass.on) aimAt(glass, glassEyeNow(), { x, y, z }) },
@@ -5264,7 +5296,7 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
-  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !glass.on, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
@@ -5405,7 +5437,7 @@ function gameUpdateBody(): void {
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z)
   if (fight && battleView) { const k = battleView.sinkOf('you:0'); ship.pos3D = vec3(sim.x, ship.pos3D.y - k.drop, sim.z); ship.rotation3D = vec3(-sim.pitch + k.pitch, sim.heading + Math.PI, sim.roll + k.roll) } // (a sinking ship drops and tips)
   updateShipLanternsNow(1 / 60)
-  shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !glass.on, playerVessel) // (Q376: the sand ship's cannons stand on its deck always; a fight mounts its own)
+  shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel) // (Q376: the sand ship's cannons stand on its deck always; a fight mounts its own)
   // Pavel, 2026-11-18: every out-sailing action that a tap used to do (take aboard, bring home, salvage, dig / search) now needs Interact HELD TUNING.dock.actionHold s (the ring fills); one action per hold (release to do the next). Fights are not affected.
   { const k = interactNow?.kind, ok = (k === 'board' || k === 'land') ? interactNow?.state === 'ok' : k === 'wreck' ? !!wreckOfferNow : (k === 'dig' || k === 'search') ? findOfferNow?.state === 'ok' : false
     if (ok && act.dockHold && !actLatch && !pause.paused && !shipKin()) { if (actHoldKind !== k) { actHoldKind = k ?? ''; actHoldT = 0 } actHoldT += 1 / 60 } else { actHoldT = 0; actHoldKind = '' }
@@ -5501,7 +5533,15 @@ function gameUpdateBody(): void {
   if (glass.on) stepGlassView(act) // Q677: the spyglass's view (after look-around's: never both)
   const fovTarget = glass.on ? glass.fov! : lookS.on ? TUNING.lookAround.fov[lookS.view] : fight?.aim || fight?.show ? TUNING.battle.cam.fov : kin ? TUNING.camera.fovMin : fovForSpeed(speedOf(sim))
   fovNow = glass.on || lookS.on || fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
-  render3D.camera.fov = fovNow * Math.PI / 180
+  let fovShown = fovNow
+  if (glassFly) { // the spyglass's flight (Pavel 2026-11-25): the field of view drawn between the two (fovNow itself keeps its own low-pass); the boat hides near the masthead; on arrival the flight ends
+    fovShown = glassFly.from.fov + (fovNow - glassFly.from.fov) * flyK(glassFly)
+    hideOwnBoat(boatHidden(glassFly))
+    glassFly.t += 1 / 60
+    if (flyDone(glassFly)) { const d = glassFly.dir; glassFly = undefined; hideOwnBoat(d === 'in') } // (the flight cleared first: flying down, the lantern comes back on last, now)
+  }
+  fovShownNow = fovShown
+  render3D.camera.fov = fovShown * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
   const dpadZoom = act.mode !== 'debug' && !glass.on // in debug mode the D-pad up / down are the burn and dust cycles, not zoom (the spyglass zooms itself)
   const zoomOut = ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadDown)) || keyIsDown('Minus') ? 1 : 0) - ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadUp)) || keyIsDown('Equal') ? 1 : 0)
@@ -5971,7 +6011,7 @@ function gameRenderPostBody(): void {
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !glass.on && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
 
-  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), camera: cameraNow(), family, choosing: !!retake?.ready }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
+  if (glass.on && !glassFly && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), camera: cameraNow(), family, choosing: !!retake?.ready }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
   if (glass.on && retake?.ready && !pause.paused && !pause.map) drawRetake(family) // (Q674)
   if (glass.on) controlsPanelNow() // (after the retake panel: the L1 overlay stays on top)
   if (photoFlash >= 0 && !pause.paused && !pause.map) drawFlash(mainCanvasSize.x, mainCanvasSize.y, flashAlpha(photoFlash)) // (Q660: the shutter's white flash, over everything)

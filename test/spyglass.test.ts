@@ -139,7 +139,7 @@ describe('Q677 the wiring in main.ts (source pins, like Q630)', () => {
   it('closing restores the panels\' freeze, auto-closes on the gate, resets with a scene, and the title closes it', () => {
     expect(src).toMatch(/function closeGlass\([^)]*\): void \{[^]*?freeze\.battle = !!\(fight\?\.aim \|\| fight\?\.show\)/)
     expect(src).toMatch(/if \(glass\.on && \(act\.glass\.close \|\| \(!pause\.paused && !pause\.map && !glassGate\(\)\)\)\) closeGlass\(\)/)
-    expect(src).toMatch(/if \(glass\.on\) \{ freeze\.battle = false; lookPose = undefined; fovNow = undefined; hideOwnBoat\(false\) \} glass = newGlass\(\)/)
+    expect(src).toMatch(/if \(glass\.on \|\| glassFly\) \{ freeze\.battle = false; lookPose = undefined; fovNow = undefined \} const wasGlass = glass\.on \|\| !!glassFly; glassFly = undefined; glass = newGlass\(\); if \(wasGlass\) hideOwnBoat\(false\)/) // (the flight cleared before the boat is shown: hideOwnBoat keeps the lanterns out while a glass or flight is on)
     expect(src).toMatch(/function exitToTitle\(\): void \{\n\s*endLook\(\)[^\n]*\n\s*if \(glass\.on\) closeGlass\(true\)/)
   })
   it('every orbit / zoom input is gated by glass.on, so the orbit camera never drifts', () => {
