@@ -22,7 +22,7 @@ import { wrapText } from '../sim/uiKit.ts'
 import type { EntryId } from '../sim/weapons.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { drawZoneMap } from './zoneMap.ts'
-import { crossGlyph, drawHoldRows, drawRowRing } from './holdList.ts'
+import { crossGlyph, drawBorderFill, drawHoldRows, drawRowRing, holdByPointer, holdLabel } from './holdList.ts'
 import { padGlyphId } from './glyphs.ts'
 import { drawIcon, type IconId } from './icons.ts'
 import { PARCH_INK, THEMES, drawBar, drawInset, drawParchment, drawTextLines, drawUiText, measure } from './kit.ts'
@@ -110,7 +110,7 @@ function entry(r: Rect, e: StripId, p: AimDraw): void {
   const colour = state === 'disabled' ? T.inkOff : state === 'focus' || id === T.rowFocus ? T.inkFocus : T.ink, ol = state === 'focus' || state === 'normal' && id === T.row ? Math.max(1.5, 2 * k) : 0
   const cy = r.y + r.h * 0.46, pad = 8 * k, size = Math.min(r.h * 0.42, 22 * k), rq = ringOf(r, k, L.touch), ringing = on && (!L.touch || p.doDown)
   const right = L.touch ? r.x + r.w - pad : rq.x - 6 * k // (touch: the small cells keep the ring's room for the text; the ring covers the note while a finger holds the row)
-  const name = entryName(e), noteSize = size * 0.7, left = r.x + pad
+  const name = holdLabel(entryName(e), L.touch, live), noteSize = size * 0.7, left = r.x + pad // (Q680: every strip row is held: "(hold)" on touch)
   const w = waiting(f, ui, e, ctx)
   const A = L.values.find((v) => v.id === e)
   if (A && isValueRow(e)) { // a value row (Cannons, Defence, Interact; Q637): name, then [left arrow] the choice (or the reason while it cannot be done) [right arrow]; both arrows always work (they wrap)
@@ -125,7 +125,7 @@ function entry(r: Rect, e: StripId, p: AimDraw): void {
     drawUiText(name, left, cy, size * z, colour, 'left', ol, T.outline)
     if (note && !(L.touch && ringing)) drawUiText(note, right, cy, noteSize * z, colour, 'right', ol, T.outline)
   }
-  if (ringing) ring(r, p, ok, holdShare(ui))
+  if (ringing) { if (L.touch || holdByPointer()) { drawBorderFill(r, ok ? holdShare(ui) : 0, k); if (!L.touch) ring(r, p, ok, 0) } else ring(r, p, ok, holdShare(ui)) } // (Q680: a finger / the mouse holding the row fills its border, white -> blue; Cross / Enter the ring round the glyph)
   if (w !== undefined) { const bh = Math.max(3, 4 * k), by = r.y + r.h * 0.8; rect({ x: r.x + pad, y: by, w: right - r.x - pad, h: bh }, new Color(0, 0, 0, 0.35)); rect({ x: r.x + pad, y: by, w: (right - r.x - pad) * w, h: bh }, GOLD_BRIGHT) }
 }
 

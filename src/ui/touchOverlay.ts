@@ -1,6 +1,8 @@
 // The touch widgets (Q251 stage 1), drawn in LittleJS screen space over the game: Pause, Map (or the X on the map screen), the steer stick while a finger
 // is on it, and the throttle / brake lever. Geometry from src/input/touch.ts (the same rects the finger hit-tests use). Drawn only while the last input was a touch.
-import { Color, drawCircle, drawLine, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { drawBorderFill } from './holdList.ts'
+import { Color, drawCircle, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { HOLD_MARK } from '../content/menu.ts'
 import type { ButtonId, Rect, TouchLayout, TouchMode, TouchView } from '../input/touch.ts'
 import { TOUCH } from '../input/touch.ts'
 import { touchCallouts } from '../input/touchCallouts.ts'
@@ -13,6 +15,7 @@ const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode). */
 export interface TouchState2 { tilt: boolean; /** Q677: the spyglass may open: draw the GLASS button. Optional, default false. */ glassOn?: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** A pirate is in reach: draw the AIM button (TouchState.aimOn, Q497). Optional, default false. */ aimOn?: boolean; /** Q678: a camera is aboard: draw the PHOTO button in glass mode. Optional, default false. */ photoOn?: boolean; /** The boat rides a train: draw the VIEW button where AIM sits (TouchState.viewOn, Q630). Optional, default false. */ viewOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean; /** Look-around is on (Q630): the VIEW button says Back. Optional, default false. */ lookOn?: boolean; /** The fight HUD's block (Q529): the help's gesture labels keep clear of it. Optional. */ avoid?: Rect }
+
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -27,7 +30,7 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'legend') label('Legend', 0.2)
   else if (id === 'quests') label('Book', 0.24) // (Q548: short; the caption under it says Logbook)
   else if (id === 'help') label('?', 0.5)
-  else if (id === 'interact') label(st.interactLabel ?? 'Aboard', 0.2)
+  else if (id === 'interact') { label(st.interactLabel ?? 'Aboard', 0.2, -0.08 * r.w); label(HOLD_MARK, 0.16, 0.15 * r.w) } // (Q680: every Interact action is a hold; the finger covers the button, so it says so)
   else if (id === 'aim') label('Aim', 0.26)
   else if (id === 'photo') label(glassText('touchPhoto'), 0.22) // (Q678: in the spyglass)
   else if (id === 'skip') label('Skip', 0.26)
@@ -56,11 +59,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (st.interactOn) {
     button(l.interact, 'interact', v.down.has('interact'), k, st)
     const hp = st.holdProgress ?? 0
-    if (hp > 0) { // the dock hold's ring (a polygon line, like the HUD's ring: src/ui/cinematic.ts)
-      const [cx, cy] = ctr(l.interact), R = l.interact.w * 0.62, n = 32, pts: ReturnType<typeof vec2>[] = []
-      for (let i = 0; i <= Math.round(n * Math.min(1, hp)); i++) { const a = -Math.PI / 2 + (i / n) * 2 * Math.PI; pts.push(vec2(cx + Math.cos(a) * R, cy + Math.sin(a) * R)) }
-      for (let i = 1; i < pts.length; i++) drawLine(pts[i - 1]!, pts[i]!, 5 * k, new Color(1, 0.85, 0.25, 0.95), vec2(), 0, false, true)
-    }
+    if (hp > 0) drawBorderFill(l.interact, hp, k, true) // (Q680, Pavel 2026-11-24: the hold fills a ring round the WHOLE button, clockwise, white -> blue, the action at 360°)
   }
   // Lever: a track, the notch (throttle above, brake below), the thumb where the level is.
   const L = l.lever, notch = l.notchY

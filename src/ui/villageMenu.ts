@@ -16,7 +16,7 @@ import { padGlyphId } from './glyphs.ts'
 import { bookTabRects } from '../sim/book.ts'
 import { ringOf } from '../sim/holdList.ts'
 import { drawSpeaker, type SpeakerView } from './portrait.ts'
-import { crossGlyph, drawHoldList, drawRowRing, drawScrollMarks, type HoldListView } from './holdList.ts'
+import { crossGlyph, drawBorderFill, drawHoldList, drawRowRing, drawScrollMarks, holdByPointer, type HoldListView } from './holdList.ts'
 import { drawBar, drawInset, drawNine, drawPadFooter, drawPanel, drawRow, arrowColor, drawSprite, drawTextFooter, drawTitleText, drawUiText, listTextSize, measure, measureTitle, rowTextFit, THEMES } from './kit.ts'
 
 /** A hub menu (Q312: the village menu and the train menu share the drawing): the title, the status lines, the rows and the selection. */
@@ -180,8 +180,8 @@ export function drawHubMenu(v: HubMenuView): void {
     const r = v.rows[i]!, rect = inner(slot)
     if (v.held?.id === r.id && r.enabled) { // (Q591 slice 7: a held row in a press menu: the hold list's ring at its right end, the note left of it)
       const q = ringOf(rect, s, v.touch), focus = i === v.sel
-      drawRow(rect, r.label, r.note, focus ? 'focus' : 'normal', theme, s, q.w + 14 * s, stack, one)
-      if (v.touch) { if (focus && v.held.progress > 0) drawRowRing(q, true, v.held.progress, undefined, s, 1) }
+      drawRow(rect, r.label, r.note, focus ? 'focus' : 'normal', theme, s, q.w + 14 * s, stack, one) // (Q680: no "(hold)" here: the Logbook's held rows say 'hold to ...' in their notes)
+      if (v.touch || holdByPointer()) { if (focus && v.held.progress > 0) drawBorderFill(rect, v.held.progress, s); if (!v.touch && focus) drawRowRing(q, true, 0, crossGlyph(v.family), s, 1) } // (Q680: a finger / the mouse: the border fills)
       else if (focus) drawRowRing(q, true, v.held.progress, crossGlyph(v.family), s, 1)
       return
     }

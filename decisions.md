@@ -2008,3 +2008,10 @@ Pavel: "when attached to the train and viewing from the back of the boat, R3 sho
 - Q701: "when on the train and viewing from the boat, please add the other available controls to the display, including right stick and R3": `drawLookHint` (src/ui/cinematic.ts) shows view (D-pad up / down), look (right stick / mouse drag), R3 / Y spyglass (boat, tug) or R3 / R turn back (trackside), Circle / Backspace hold: back.
 - Q702: "coupling to a train should definitely be a hold-cross action": the train menu's Ride along row is held (with Repair); Undock and the 'soon' rows stay a press.
 
+### Q680: hold visuals per input (Pavel, 2026-11-24)
+Pavel: gamepad / keyboard = "a circle around the button glyph (Cross, Enter...) that completes = the convention, keep/use it"; touch / mouse (pressing an on-screen button) = "the BORDER FILL around the whole button (clockwise, white -> blue, 360° = fires)" + "(hold)" on the label (the fingers covered the text).
+- `drawBorderFill` / `setPointerHold` / `holdLabel` in src/ui/holdList.ts; src/main.ts sets the pointer flag each frame from runMenu's and stepAim's pointer (a held row under a finger or the mouse).
+- Used by the hold lists (village, train, talk replies), the Logbook's held rows, the battle strip and its Yield / outcome rows, and the touch Interact button (round). On a desktop the mouse hold leaves the glyph in its empty ring.
+- "(hold)" goes on the hold lists' held rows (enabled ones), the battle strip's live rows and the Interact button; NOT on the Logbook's held rows, whose notes already say 'hold to ...' (no redundant text). The border is drawn inside the row's edge.
+- "(hold)" (`HOLD_MARK`, src/content/menu.ts): after a held row's label on touch, under the Interact button's word.
+

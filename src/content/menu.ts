@@ -40,3 +40,6 @@ export const TITLE_TEXT = {
  *  `row` / `rowCompact` = the pause menu's Game-tab row (a value row: the village's name between arrows); `mapHint` = the map's readout while the cursor is on a village with a dock ({village}); `here` / `noDock` / `fight` / `scene` = the Logbook's Villages tab
  *  notes on a greyed row (the village you are docked at; a found village with no dock built; a fight is on or waiting; something else is going on); `hold` = the note on a village you can travel to; `status` = the tab's line while there is one; `empty` = nothing found yet. */
 export const TRAVEL_TEXT = { row: 'Travel to', rowCompact: 'Travel', mapHint: 'Hold: travel to {village}', hold: 'hold to travel', status: 'Hold a village to travel there, free', here: 'you are here', noDock: 'no dock yet', fight: 'not during a fight', scene: 'not right now', empty: 'No villages found yet' } as const
+
+/** Q680 (Pavel 2026-11-24): on touch a held button / row says so (the finger covers it): after a held row's label, under the Interact button's word. Placeholder (Q304). */
+export const HOLD_MARK = '(hold)'

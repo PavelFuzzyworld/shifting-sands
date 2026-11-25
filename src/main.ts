@@ -24,6 +24,7 @@ import { LOOK_VIEWS, aerialEye, boatEye, clearShot, holdShare as lookHoldShare, 
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawLookHint, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
+import { setPointerHold } from './ui/holdList.ts'
 import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
 import { talkLayout } from './sim/talkLayout.ts'
@@ -1385,6 +1386,7 @@ function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Re
   const at = opt.at ?? ((x: number, y: number) => villageListAt(rects, Math.min(windowOf(list, spec).count, rects.rows.length), x, y)) // (the rows ON SCREEN: a hidden row has no place, a long list shows a window)
   const o = pointerStep(opt.pointer ?? listPointer, touchOn ? { touch: true, down: !!held, over: held ? at(held.x, held.y) : -1 } : { touch: false, down: mouseIsDown(0), pressed: mouseWasPressed(0), moved: mouseMoved(), over: at(mousePosScreen.x, mousePosScreen.y) })
   if (o.swallow) mouseSwallow = true // (the click is on a row: the camera must not orbit)
+  if (o.pointerRow !== undefined && o.pointerRow >= 0) setPointerHold(true) // (Q680: the hold is the pointer's: the drawers fill the row's border)
   const rows = shownRows(spec), w = windowOf(list, spec), first = w.first // (the rows as stepMenu sees them, and the window clamped as it will be: Q592's dev view may add rows)
   const sm = scrollMarks(list, spec), inRect = (r: Rect | undefined, x: number, y: number): boolean => !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y < r.y + r.h
   let scroll: -1 | 1 | undefined // (Q627, Pavel 2026-11-23: a tap / click on a marker scrolls ONE PAGE; only the shown markers, only the direction with more rows)
@@ -2686,6 +2688,7 @@ function stepAim(act: Actions): void {
       cursorWant = h ? 'pointer' : ''
     }
   }
+  if (pointerRow >= 0) setPointerHold(true) // (Q680)
   const before = `${A.ui.target.ship}|${A.ui.target.part}|${A.ui.entry}|${A.ui.ammo}|${A.ui.defence}|${A.ui.interact}|${A.ui.confirm}|${A.ui.ask.focus}`
   const move = ((): -1 | 0 | 1 => { const d = act.battle.act ?? act.battle.target; return d === 'up' || d === 'left' ? -1 : d === 'down' || d === 'right' ? 1 : 0 })()
   if (A.mode === 'outcome') {
@@ -4974,7 +4977,7 @@ function updateShipLanternsNow(dt: number): void {
 }
 
 /** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
-function gameUpdate(): void { updateBegin(); cursorWant = ''; gameUpdateBody(); setCursor(cursorWant); uiSync(); updateEnd() }
+function gameUpdate(): void { updateBegin(); cursorWant = ''; setPointerHold(false) /* (Q680: set again by a menu whose row a finger / the mouse holds) */; gameUpdateBody(); setCursor(cursorWant); uiSync(); updateEnd() }
 function gameUpdateBody(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   uiRestore()
