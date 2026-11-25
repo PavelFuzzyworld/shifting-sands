@@ -38,8 +38,8 @@ for (const [label, phone] of [['desktop', false], ['phone', true]]) {
   await shutter(); await page.waitForTimeout(2500)
   out[`${label}Retake`] = await sp(page, () => window.__spike.retake())
   await page.screenshot({ path: shotPath(`screenshots/q674-retake-${label}.png`) })
-  // the rows: Down moves to 'Keep the old one' (a real key / a tap on the row), the world still stands
-  if (!phone) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); out.desktopFocusAfterDown = (await sp(page, () => window.__spike.retake())).focus; await page.screenshot({ path: shotPath('screenshots/q674-retake-desktop-old-focused.png') }) }
+  // the buttons: Right moves to 'Keep the old one' (Q713) (a real key / a tap on the row), the world still stands
+  if (!phone) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(400); out.desktopFocusAfterDown = (await sp(page, () => window.__spike.retake())).focus; await page.screenshot({ path: shotPath('screenshots/q674-retake-desktop-old-focused.png') }) }
   // Circle / Esc = keep the old one: the panel goes, the glass stays
   if (!phone) { await page.keyboard.press('Escape'); await page.waitForTimeout(500) } else { const r = await sp(page, async () => { const { touchLayout } = await import('/src/input/touch.ts'); const c = document.querySelector('canvas'); const k = c.width / c.clientWidth; const l = touchLayout(c.width, c.height, { top: 0, right: 0, bottom: 0, left: 0 }, k); const g = l.glassBack; return { x: (g.x + g.w / 2) / k, y: (g.y + g.h / 2) / k } }); await tap(r.x, r.y); await page.waitForTimeout(500) }
   out[`${label}AfterBack`] = { retake: await sp(page, () => window.__spike.retake()), glassOn: (await sp(page, () => window.__spike.glass())).on }

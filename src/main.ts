@@ -2325,7 +2325,7 @@ function photoNameOf(key: SubjectKey): { name: string; short?: string } {
   const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined
   return { name: c ? subjectTitle(c) : key, ...(short ? { short } : {}) }
 }
-/** Q674 (Pavel 2026-11-25, "Two rows, press"): a second photo of a subject that already has one. The world is still frozen in the spyglass: the OLD picture and the NEW shot side by side and two rows, 'Keep the new one' (focused first) and 'Keep the old one'; a single press chooses. Circle / Esc / Backspace / Y / the touch Back = keep the old one. `ready` = both pictures are decoded and the rows work; the glass does not aim, zoom or shoot while this is up. */
+/** Q674 (Pavel 2026-11-25, "Two rows, press"): a second photo of a subject that already has one. The world is still frozen in the spyglass: the NEW shot and the OLD picture side by side and two rows, 'Keep the new one' (focused first) and 'Keep the old one'; a single press chooses. Circle / Esc / Backspace / Y / the touch Back = keep the old one. `ready` = both pictures are decoded and the rows work; the glass does not aim, zoom or shoot while this is up. */
 interface Retake { seed: number; key: SubjectKey; name: string; short?: string; ready: boolean; blob?: Blob; oldImg?: ImageBitmap; newImg?: ImageBitmap; list: MenuListState; pointer: ReturnType<typeof newPointer> }
 let retake: Retake | undefined
 const RETAKE_SPEC: MenuSpec = { id: 'retake', rows: [{ id: 'new', label: photoText('keepNew'), enabled: true }, { id: 'old', label: photoText('keepOld'), enabled: true }], choose: 'press', circle: 'none', limit: 2 }
@@ -2467,7 +2467,7 @@ function glassLinesOf(p: { cand: GlassCand; dist: number }): string[] {
   }
   return out
 }
-/** Q674: the retake panel laid out like an opened photo of the Logbook (src/sim/almanac.ts page: the text box over the last row slots, two buttons under it), without the tab strip: the OLD and the NEW picture side by side in the text box, each with its caption above. */
+/** Q674: the retake panel laid out like an opened photo of the Logbook (src/sim/almanac.ts page: the text box over the last row slots, two buttons under it), without the tab strip: the NEW and the OLD picture side by side (each over its button) in the text box, each with its caption above. */
 /** Q674: on a phone the panel keeps clear of the spyglass's Back button (the lever column's bottom right): the safe area less its width at the right. */
 const retakeSafe = (l: ReturnType<NonNullable<typeof touchDom>['layout']> | undefined): Rect | undefined => { if (!l) return undefined; const s = menuSafe(l); return { ...s, w: Math.max(1, l.glassBack.x - 8 * l.scale - s.x) } }
 function retakePageNow(): { lay: ReturnType<typeof villageMenuLayout>; slots: number; rects: ReturnType<typeof almanacPageRects>; old: Rect; nw: Rect; m: ReturnType<typeof almanacTextMetrics> } {
@@ -2475,7 +2475,7 @@ function retakePageNow(): { lay: ReturnType<typeof villageMenuLayout>; slots: nu
   const sc = (l?.scale ?? 1) * (lay.fit ?? 1), m = almanacTextMetrics(t, sc), rects = almanacPageRects(lay, slots, 2), text = rects.text, gap = 14 * sc
   const room: Rect = { x: text.x + m.padX, y: text.y + m.padY + m.lineH, w: Math.max(1, text.w - 2 * m.padX), h: Math.max(1, text.h - 2 * m.padY - m.lineH) } // (the captions' line over the pictures)
   const w = Math.max(1, Math.min((room.w - gap) / 2, room.h * 16 / 9)), h = w * 9 / 16, x0 = room.x + (room.w - (2 * w + gap)) / 2, y0 = room.y + (room.h - h) / 2
-  return { lay, slots, rects, old: { x: x0, y: y0, w, h }, nw: { x: x0 + w + gap, y: y0, w, h }, m }
+  return { lay, slots, rects, nw: { x: x0, y: y0, w, h }, old: { x: x0 + w + gap, y: y0, w, h }, m } // (Pavel 2026-11-25: each picture over its own button: the NEW one left over 'Keep the new one', the OLD one right)
 }
 /** Q674: one tick of the retake choice: the rows on the shared menu core (Left / Right move: the two buttons sit side by side, Pavel 2026-11-25, Q713; a press chooses: Cross / Enter / a click / a tap), nothing while the pictures are being decoded. Circle / Esc / Backspace / Y / the touch Back are `act.glass.close`, handled where the glass closes. */
 function stepRetake(act: Actions): void {

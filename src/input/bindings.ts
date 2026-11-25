@@ -319,7 +319,7 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, Y: the spyglass from the boat and tug views, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
-  { glyphs: ['key_y'], label: 'Spyglass (time stands still): arrows / W A S D or mouse drag aim, - / = or wheel zoom, Y / Esc / Backspace close (on the retake choice: Up / Down pick, Enter chooses Keep the new / old one, Esc keeps the old one)', works: true }, // (keyControls adds the photo key with a camera)
+  { glyphs: ['key_y'], label: 'Spyglass (time stands still): arrows / W A S D or mouse drag aim, - / = or wheel zoom, Y / Esc / Backspace close (on the retake choice: Left / Right pick, Enter chooses Keep the new / old one, Esc keeps the old one)', works: true }, // (keyControls adds the photo key with a camera)
   { glyphs: [], label: 'Horn / flare (planned)', works: false },
   ...(DEBUG_LOCAL ? [{ glyphs: [], label: 'F8: send a picture + the game state to Claude, with a note (local runs, every screen)', works: true }] : []), // (Q609)
 ]

@@ -7,7 +7,7 @@ export function drawFlash(w: number, h: number, alpha: number): void {
   if (alpha > 0.01) drawRect(vec2(w / 2, h / 2), vec2(w, h), new Color(1, 1, 1, Math.min(1, alpha)), 0, false, true)
 }
 
-/** Q674: the retake panel's two captions ('Old' / 'New') centred over each picture's frame (`r` = the picture, `size` = the text size), in the inset's ink. */
+/** Q674: the retake panel's two captions ('New' / 'Old') centred over each picture's frame (`r` = the picture, `size` = the text size), in the inset's ink. */
 export function drawRetakeLabel(text: string, r: { x: number; y: number; w: number }, size: number): void {
   drawUiText(text, r.x + r.w / 2, r.y - size * 0.8, size, THEMES.rpg.inkInset, 'center')
 }
