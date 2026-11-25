@@ -8,8 +8,7 @@ export const CHARACTER_WORDS: Partial<Record<CharacterId, { name: string; title:
 }
 
 export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNoteTouch' | 'crewNoteMaxTouch' | 'fromSource' | 'fromSourceTouch' | 'perkSkill' | 'perkCamera' | 'perkJobs' | 'perkRange' | 'perkNew' | 'descPerk'
-  | 'photoTitle' | 'rowTake' | 'rowLeave' | 'descWanted' | 'descPlain' | 'descPlainLost' | 'descLeave' | 'subjectLine' | 'hidden' | 'noSubjects' | 'hintPhoto' | 'touchPhoto'
-  | 'subjLighthouse' | 'subjTrain' | 'subjShip' | 'subjHerd' | 'jobDone' | 'levelUp' | 'newJob' | 'questRow' | 'questNote' | 'toastSet'
+  | 'subjLighthouse' | 'subjTrain' | 'subjShip' | 'subjHerd' | 'jobDone' | 'levelUp' | 'newJob' | 'questRow' | 'questNote' | 'toastSet' | 'tooFar'
 const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   hireLabel: '{name} · {title}', // the Inn's hire row (the title stands where the first trait does for everybody else)
   crewNote: '{name} · {title} · Lv {lv} · {done}/{next} jobs · {cut} %', // the Crew tab's hired spot ({cut} = the cut they were hired for)
@@ -24,20 +23,7 @@ const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   perkRange: 'sees {pct} % farther', // the photo range perk's words
   perkNew: '{perk}', // the level-up line: what is NEW at the level, joined with ' and '
   descPerk: '{perk}. ', // ... in front of the traits, skills and cut
-  // Q660 S1b: the photo panel (Square with a camera aboard and something in sight). The label on the subject says what and how far; the description box says what is new: the job, or why not.
-  photoTitle: 'Photo',
-  rowTake: 'Take photo',
-  rowLeave: 'Back to the helm',
-  descWanted: 'Wanted by {name}: {n} {coin} for this photo.', // the focused subject is the open job
-  descPlain: 'No one asked for this one. The photo goes in the Photos tab.', // ... it is not (the Logbook's Photos tab keeps it: src/photoStore.ts)
-  descPlainLost: 'No one asked for this one. This browser cannot keep photos.', // ... and the browser has no IndexedDB
-  descLeave: 'Time runs on again.',
-  subjectLine: '{what} · {n} m', // the label on a subject
-  hidden: 'Something is in the way.', // the reason Take photo is greyed
-  noSubjects: 'Nothing to photograph in sight.',
-  hintPhoto: 'Photograph', // Square's hint chip with a camera aboard
-  touchPhoto: 'Photo', // the touch button's label (it reads Aim when a pirate is the target)
-  subjLighthouse: 'a lighthouse', // the names read mid-sentence ('Photograph a lighthouse for Marcy'); the panel capitalises them
+  subjLighthouse: 'a lighthouse', // the names read mid-sentence ('Photograph a lighthouse for Marcy'); the spyglass capitalises them
   subjTrain: 'a train',
   subjShip: 'a trade ship',
   subjHerd: 'a herd',
@@ -45,7 +31,8 @@ const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   levelUp: '{name}: That is {done} jobs. Level {lv}: {perk}!', // {perk} = what is new at the level (perkNew words)
   newJob: '{name}: Next I want {what}. It is in the Logbook ({button}).',
   questRow: 'Photograph {what} for {name}',
-  questNote: 'with the camera: {button} near it', // {button} = the Aim button on this device
+  questNote: 'through the spyglass ({button}), then take the photo', // {button} = the button that opens the spyglass on this device
+  tooFar: '{name}: That is too far for the job.', // the job's subject is centred but beyond the photo range (the photo is still kept, as a free one)
   toastSet: 'Photo job: {what} is marked on your map', // choosing the job in the Logbook
 }
 export const characterText = (id: CharacterTextId, v: { name?: string; title?: string; lv?: number; done?: number; next?: number; n?: number; cut?: number; skill?: string; perk?: string; what?: string; pct?: number; button?: string } = {}): string =>

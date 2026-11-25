@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, PAD_GLASS_CONTROLS, KEY_GLASS_CONTROLS, glassFooter, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, PAD_GLASS_CONTROLS, KEY_GLASS_CONTROLS, glassFooter, padGlassControls, glassFooterItems, keyControls, padStickClickName, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -222,9 +222,30 @@ describe('Q677 the spyglass rows', () => {
     expect(GLYPH_IDS).toContain('key_y')
     expect(KEY_GLASS_CONTROLS.every((k) => k.keys && k.label)).toBe(true)
     expect(glassFooter()).toMatch(/aim.*zoom.*close.*pause/)
+    expect(glassFooter()).not.toMatch(/photo/i); expect(glassFooter(true)).toMatch(/F: photo/) // (Q678: the photo hint only with a camera aboard)
+    expect(row('west').label).toMatch(/not used/i) // (no camera aboard: no Square row)
     expect(PAD_CONTROLS.find((c) => c.slot === 'rstick')!.label).toMatch(/R3.*spyglass/i)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openGlass')!.target).toBe('glass')
     expect(TOUCH_CONTROLS.find((c) => c.action === 'glass')!.label).toMatch(/pinch/i)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'resetCamera')!.gesture).toMatch(/key R/)
+  })
+})
+
+describe('Q678 the photo shows only with a camera aboard', () => {
+  it('the pad rows: Square is a photo row only with a camera, else Spyglass: not used; the glyph footer likewise', () => {
+    const west = (cam: boolean) => padGlassControls(cam).find((c) => c.slot === 'west')!.label
+    expect(west(false)).toBe('Spyglass: not used'); expect(west(true)).toMatch(/photo/i)
+    expect(padGlassControls(true).map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
+    expect(glassFooterItems(false).map((i) => i[0])).toEqual(['rstick', 'dpad', 'east'])
+    expect(glassFooterItems(true).map((i) => i[0])).toEqual(['rstick', 'dpad', 'west', 'east'])
+    expect(PAD_CONTROLS.find((c) => c.slot === 'west')!.label).not.toMatch(/photo/i)
+  })
+  it('the key rows: F and the spyglass row name the photo only with a camera aboard', () => {
+    const text = (cam: boolean) => keyControls(cam).filter((k) => k.glyphs.includes('key_y') || k.glyphs.includes('key_f')).map((k) => k.label).join(' | ')
+    expect(text(false)).not.toMatch(/photo/i); expect(text(true)).toMatch(/F takes a photo/)
+    expect(glassFooter(false)).not.toMatch(/photo/i); expect(glassFooter(true)).toMatch(/F: photo/)
+  })
+  it('the spyglass button reads by pad family', () => {
+    expect(padStickClickName('playstation')).toBe('R3'); expect(padStickClickName('xbox')).toBe('RS'); expect(padStickClickName('nintendo')).toBe('R stick')
   })
 })

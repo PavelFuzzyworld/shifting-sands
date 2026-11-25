@@ -1,4 +1,4 @@
-// Q677 THE SPYGLASS (Pavel 2026-11-24, docs/gameplay.md): a first person view from the bow through a round glass, with the world standing still (it reuses the photo panel's freeze.battle). PURE: no engine, no DOM, no input (src/main.ts feeds it the stick, the keys, a drag
+// Q677 THE SPYGLASS (Pavel 2026-11-24, docs/gameplay.md): a first person view from the masthead through a round glass (Q678: the own boat is hidden; Square takes a photo), with the world standing still (it reuses the fights' freeze.battle). PURE: no engine, no DOM, no input (src/main.ts feeds it the stick, the keys, a drag
 // or a pinch and places the camera; src/ui/spyglass.ts draws the glass). The view is the boat's: `yaw` is the turn from the boat's heading (sim convention, forward = (-sin, -cos)), `pitch` up positive (rad); the orbit camera (cam.yaw / pitch / distance) is never touched.
 // S2: what is in the middle of the glass (`centredSubject`): the things the photo list knows plus the pirates in sight, each a point with a size; the one nearest the axis within the picking circle is named (src/main.ts glassCandidates).
 import { TUNING } from './tuning.ts'
@@ -39,11 +39,16 @@ export function turnGlass(s: GlassState, dx: number, dy: number, invertY: boolea
   s.yaw = wrapAngle(s.yaw - dx)
   s.pitch = Math.max(K.pitchMin, Math.min(K.pitchMax, s.pitch - (invertY ? 1 : -1) * dy))
 }
-/** The eye: `p` (the boat's pose: x, z, the pivot's y, heading) moved `bow` m FORWARD along the heading and `up` m up (the vessel's row of TUNING.spyglass.eye), at least eyeFloor over the ground under itself. */
+/** The eye: `p` (the boat's pose: x, z, the pivot's y, heading) moved `bow` m FORWARD along the heading and `up` m up (the vessel's row of TUNING.spyglass.eye: the masthead, Q678), at least eyeFloor over the ground under itself. */
 export function glassEye(p: { x: number; y: number; z: number; heading: number }, vessel: Vessel, ground?: (x: number, z: number) => number): EyePose {
   const e = TUNING.spyglass.eye[vessel], x = p.x - Math.sin(p.heading) * e.bow, z = p.z - Math.cos(p.heading) * e.bow
   const y = ground ? Math.max(p.y + e.up, ground(x, z) + TUNING.lookAround.eyeFloor) : p.y + e.up
   return { x, y, z, yaw: p.heading, pitch: 0 }
+}
+/** Where the ray from `eye` along `dir` first meets the ground (stepped every `step` m up to `maxDist`), or undefined when it never does (looking above the horizon, or the ground is lower than that far). The crosshair's ground point: a free photo is named by the village nearest it. */
+export function groundHit(eye: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, ground: (x: number, z: number) => number, maxDist = 600, step = 8): { x: number; z: number } | undefined {
+  for (let t = step; t <= maxDist; t += step) { const x = eye.x + dir.x * t, y = eye.y + dir.y * t, z = eye.z + dir.z * t; if (y <= ground(x, z)) return { x, z } }
+  return undefined
 }
 /** The unit vector the view looks along (eye `e`, the glass turned `yaw` / `pitch` from it). */
 export function viewDir(e: EyePose, yaw: number, pitch: number): { x: number; y: number; z: number } {

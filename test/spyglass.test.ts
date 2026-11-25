@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassFov, glassLayout, glassTurn, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from '../src/sim/spyglass.ts'
+import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassFov, glassLayout, groundHit, glassTurn, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from '../src/sim/spyglass.ts'
 import { readFileSync } from 'node:fs'
 import { glassCrewLine, glassText } from '../src/content/spyglass.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -86,6 +86,21 @@ describe('Q677 the spyglass view', () => {
   })
 })
 
+describe('Q678 the masthead eye and the crosshair\'s ground point', () => {
+  it('every vessel with a mast looks from its top (over 9 m: the models are 9.5 to 10 m tall), the dinghy from a standing eye; the eye is higher than any foredeck', () => {
+    for (const v of ['sailboat', 'shipSmall', 'ship', 'shipLarge'] as const) { expect(K.eye[v].up, v).toBeGreaterThan(9); expect(K.eye[v].up, v).toBeLessThanOrEqual(9.964) }
+    expect(K.eye.dinghy.up).toBeLessThan(3)
+    expect(K.eye.sailboat.bow).toBeCloseTo(0.95) // (the sailboat's mast stands 0.95 m ahead of the origin: shipLantern.lantern)
+  })
+  it('groundHit: a level ray down meets the flat ground at the right distance, a ray above the horizon never does', () => {
+    const flat = (): number => 0, eye = { x: 0, y: 10, z: 0 }
+    const d = { x: 0, y: -Math.sin(Math.atan(10 / 100)), z: -Math.cos(Math.atan(10 / 100)) } // (100 m ahead on the ground)
+    const h = groundHit(eye, d, flat, 600, 1)!
+    expect(h.z).toBeCloseTo(-100, -1); expect(h.x).toBe(0)
+    expect(groundHit(eye, { x: 0, y: 0.2, z: -0.98 }, flat)).toBeUndefined()
+  })
+})
+
 describe('Q677 what is centred', () => {
   const eye = { x: 0, y: 3, z: 0 }, ahead = { x: 0, y: 0, z: -1 }
   const cand = (key: string, x: number, z: number, r = 5, y = 3): GlassCand => ({ key, name: key, x, y, z, r })
@@ -122,9 +137,9 @@ describe('Q677 what is centred', () => {
 describe('Q677 the wiring in main.ts (source pins, like Q630)', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('closing restores the panels\' freeze, auto-closes on the gate, resets with a scene, and the title closes it', () => {
-    expect(src).toMatch(/function closeGlass\([^)]*\): void \{[^]*?freeze\.battle = !!\(fight\?\.aim \|\| fight\?\.show \|\| photo\)/)
+    expect(src).toMatch(/function closeGlass\([^)]*\): void \{[^]*?freeze\.battle = !!\(fight\?\.aim \|\| fight\?\.show\)/)
     expect(src).toMatch(/if \(glass\.on && \(act\.glass\.close \|\| \(!pause\.paused && !pause\.map && !glassGate\(\)\)\)\) closeGlass\(\)/)
-    expect(src).toMatch(/if \(glass\.on\) \{ freeze\.battle = false; lookPose = undefined; fovNow = undefined \} glass = newGlass\(\)/)
+    expect(src).toMatch(/if \(glass\.on\) \{ freeze\.battle = false; lookPose = undefined; fovNow = undefined; hideOwnBoat\(false\) \} glass = newGlass\(\)/)
     expect(src).toMatch(/function exitToTitle\(\): void \{\n\s*endLook\(\)[^\n]*\n\s*if \(glass\.on\) closeGlass\(true\)/)
   })
   it('every orbit / zoom input is gated by glass.on, so the orbit camera never drifts', () => {
@@ -132,17 +147,17 @@ describe('Q677 the wiring in main.ts (source pins, like Q630)', () => {
     expect(src).toMatch(/\(touchOut\.lookDx !== 0 \|\| touchOut\.lookDy !== 0\) && !glass\.on\) cam\.turn/) // touch drag
     expect(src).toMatch(/\(mouseDeltaScreen\.x !== 0 \|\| mouseDeltaScreen\.y !== 0\) && !glass\.on\) \{ const t = mouseLookTurn/) // mouse drag
     expect(src).toMatch(/cam\.autoSwing = !kin && !lookS\.on && !glass\.on/)
-    expect(src).toMatch(/dpadZoom = act\.mode !== 'debug' && !photo && !glass\.on/)
+    expect(src).toMatch(/dpadZoom = act\.mode !== 'debug' && !glass\.on/)
     expect(src).toMatch(/else if \(!lookS\.on && !glass\.on\) cam\.distance =/)
     expect(src).toMatch(/!trainKinematic\(trainDock\) && !glass\.on && !fight\?\.aim/) // the ship stands still
   })
-  it('notices wait while the glass or the photo panel is up, and an Almanac notice on screen is re-queued, not lost', () => {
-    expect(src).toMatch(/function stepAlmanacNotice\(\): void \{\n  if \(!almanacPending\.length \|\| !world \|\| glass\.on \|\| photo/)
-    expect(src).toMatch(/function skillsTipPoll[^]*?glass\.on \|\| photo \|\|/)
-    expect(src).toMatch(/r\.fresh\.length && \(glass\.on \|\| photo/)
-    expect(src).toMatch(/const free = !glass\.on && !photo/)
-    expect(src).toMatch(/tourWant !== undefined && !glass\.on && !photo/)
-    expect(src).toMatch(/const idle = !photo && !glass\.on && photoGate\(\)/)
+  it('notices wait while the glass is up, and an Almanac notice on screen is re-queued, not lost', () => {
+    expect(src).toMatch(/function stepAlmanacNotice\(\): void \{\n  if \(!almanacPending\.length \|\| !world \|\| glass\.on \|\| sight/)
+    expect(src).toMatch(/function skillsTipPoll[^]*?glass\.on \|\| sight/)
+    expect(src).toMatch(/r\.fresh\.length && \(glass\.on \|\| sight/)
+    expect(src).toMatch(/const free = !glass\.on && !sight/)
+    expect(src).toMatch(/tourWant !== undefined && !glass\.on && !anyCine/)
+    expect(src).toMatch(/const idle = !glass\.on && photoGate\(\)/)
     expect(src).toMatch(/function clearMessagesKeepNotice[^]*?almanacPending = \[\.\.\.almanacPending, almanacNotice\.id\]/)
   })
 })

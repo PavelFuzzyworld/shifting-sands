@@ -2,10 +2,11 @@
 // `{n}` = a number (the zoom, or the distance in metres), `{what}` = the name of the thing in the middle.
 import { SKILL_NAMES } from './skills.ts'
 
-export type GlassTextId = 'touchGlass' | 'touchBack' | 'zoom' | 'subjPirate' | 'nameLine'
+export type GlassTextId = 'touchGlass' | 'touchBack' | 'touchPhoto' | 'zoom' | 'subjPirate' | 'nameLine'
 export const GLASS_TEXT: Record<GlassTextId, string> = {
   touchGlass: 'Glass', // the touch button that opens the spyglass
   touchBack: 'Back', // ... and the same button while it is open
+  touchPhoto: 'Photo', // the touch button that takes the photo (Q678; only with a camera aboard)
   zoom: '{n}x', // the magnification, at the circle's lower right
   subjPirate: 'a pirate ship',
   nameLine: '{what} · {n} m', // the name of what is in the middle, and how far away it is

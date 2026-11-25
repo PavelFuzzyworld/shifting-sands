@@ -78,7 +78,7 @@ import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Way
 import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
 import { beamAngle, exploredLighthouses, getLighthouses, lampPos, sightHidden, type Lighthouse } from './sim/lighthouses.ts'
-import { drawShipLanterns, resetShipLanterns, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
+import { drawShipLanterns, resetShipLanterns, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { setPads, setTerrainOverride } from './sim/terrain.ts'
@@ -118,7 +118,7 @@ import { extendNewest, messageLines, newMessageLog, noticeShowing, pushMessage, 
 import { ALMANAC_ORDER, almanacLinesFit, almanacPictureLayout, almanacPagePick, almanacPageRects, almanacPages, almanacRows, almanacStatus, almanacTextMetrics, backfill, emptyAlmanac, firstNewInSight, markRead, unlock, type AlmanacId, type AlmanacState } from './sim/almanac.ts'
 import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
 import { PHOTO_SHORT, photoText } from './content/photos.ts'
-import { shelfRows, type ShelfRow } from './sim/photoShelf.ts'
+import { ROLL_NEW, shelfRows, type ShelfRow } from './sim/photoShelf.ts'
 import { photoStore, type PhotoRec } from './photoStore.ts'
 import { installPhotoCapture, requestPhotoCapture } from './photoCapture.ts'
 import type { Rect } from './sim/uiKit.ts'
@@ -223,9 +223,9 @@ import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effecti
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { CHARACTER_WORDS, characterText } from './content/characters.ts'
 import { afterPhoto, charactersOf, characterNames, characterOfHire, characterPerks, characterSources, CHARACTERS, ensureJob, fullCastOf, newPerks, nextAt, photoPay, type Perk, stateFor, type CharState, type CharacterId, type SubjectKey } from './sim/characters.ts'
-import { PHOTO_FLASH, flashAlpha, type PhotoRoom, labelAt, photoLabels, photoLayout, photoSide, photoRows, photoSpec, refusalOf, stepLabel, subjectsInSight, type PhotoLabel, type PhotoRow, type PhotoSubject } from './sim/photoUi.ts'
-import { drawFlash, drawPhoto } from './ui/photo.ts'
-import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
+import { PHOTO_FLASH, decidePhoto, flashAlpha, photoNames, shutterReady } from './sim/photoUi.ts'
+import { drawFlash } from './ui/photo.ts'
+import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, groundHit, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
 import { drawSpyglass } from './ui/spyglass.ts'
 import { glassCrewLine, glassText } from './content/spyglass.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
@@ -251,7 +251,7 @@ import { menuSound, newUiSoundState, uiGain, uiSoundFor, type UiSound } from './
 import { audioMix, crunchFor, masterGain, musicGain, quietShip, quietWorld, stepQuiet, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
-import { padButtonName, questsFooter, type PadSlot } from './input/bindings.ts'
+import { padButtonName, padStickClickName, questsFooter, type PadSlot } from './input/bindings.ts'
 import { PAD_BUTTON, PHYSICAL, decide, menuRepeat, newMenuRepeat, triggerValue, type Actions, type Ctl, type Frame } from './input/controlMode.ts'
 import { glyphUrls, padGlyphId } from './ui/glyphs.ts'
 import { uiSpriteUrls } from './ui/uiSprites.ts'
@@ -466,11 +466,8 @@ function buyQtyNow(): number { const m = buyMaxNow(); if (m !== buyQty.max) buyQ
 let playerSkills: SkillSet = BASE_SKILLS
 /** Q660: the characters' progress (src/sim/characters.ts; saved under its own key; S1a only reads it: the jobs that raise it are S1b). */
 let charStates: ReadonlyMap<CharacterId, CharState> = new Map()
-/** Q660 S1b: the photo panel (src/sim/photoUi.ts; Square with a camera aboard and a subject in sight): the labels, the rows, the focused subject. `photoFlash` = seconds since the shutter (-1: no flash); `photoReadyNow` = Square would open it (the touch button says Photo). */
-let photo: { side: 'left' | 'right'; focus?: SubjectKey; labels: PhotoLabel[]; names: Map<SubjectKey, string>; rows: PhotoRow[]; rects: ReturnType<typeof photoRectsNow> } | undefined
-const photoList: MenuListState = newMenuList()
+/** Q678: the shutter's flash: `photoFlash` = seconds since the shutter (-1: no flash). Photos are taken in the spyglass (src/sim/photoUi.ts decides what a shot is). */
 let photoFlash = -1
-let photoReadyNow = false
 let photoChk = 0
 let photoFlashHold = false // (screenshots: keeps the flash on screen)
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
@@ -571,7 +568,7 @@ let listScreen: Screen | undefined
 /** Q591: the mouse / finger on the hub's hold lists (the village list, the train menu; one is on screen at a time): the row a held mouse button / finger started on and whether a finger is down (src/sim/menuPointer.ts). */
 const listPointer = newPointer()
 /** The hub's hold lists are not on screen (paused, the map, a scene, a talk): both latched (a Cross still held does nothing until released), the pointer's press forgotten. One place, so a new list cannot be missed (it was a hand-kept fan-out, Q585 review). */
-function listsOff(): void { holdOff(visitList); holdOff(trainList); holdOff(photoList); Object.assign(listPointer, newPointer()) }
+function listsOff(): void { holdOff(visitList); holdOff(trainList); Object.assign(listPointer, newPointer()) }
 /** The list is not (or no longer) up for this visit: latches the hold (a Cross still held from the docking, a talk or the last screen does nothing until released) and forgets the focus and the press. */
 function resetVisitList(): void { holdOff(visitList); listScreen = undefined; Object.assign(listPointer, newPointer()) }
 /** Q584: the train menu's hold list (focus and hold), and whether its focus was set for the lock now up (a new lock focuses the first row that can be chosen: Undock, or Repair while the hull is damaged). */
@@ -966,7 +963,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (x, z) => heightAt(SEED, x, z))
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
-  const drawn = !isShipTier(playerVessel) ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull)
+  const drawn = !isShipTier(playerVessel) && !glass.on ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull; Q678: not while the spyglass is open)
   // Q416: every sail boat's sails swing to the wind and flap in irons or lying still (src/render/sailRig.ts); the logos ride on them.
   for (const it of drawn) if (it && SAIL_RIGS[HULLS[it.hull].model]) sailRigs.step(it.id, it.p.heading, sceneWindFixed ?? windField(SEED, it.p.x, it.p.z, simTime), Math.hypot(it.p.vx, it.p.vz) > 0.5, simTime, dt)
   sailRigs.sweep()
@@ -1026,7 +1023,7 @@ function updateFleetLogos(): void {
   const add = (id: string | number, p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo, sail: sailRigs.angle(id) }) }
   if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(`s${k.id}`, placementAt(SEED, k, 'sail'), villageLogoList[v]) }
   if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(l.id, placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
-  if (playerVessel === 'sailboat') add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
+  if (playerVessel === 'sailboat' && !glass.on) add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
   if (!fleetLogos && fleetLogoItems.length) fleetLogos = buildFleetLogos(logoAtlas, TUNING.skiffs.count + 8, TUNING.world.size * Math.SQRT1_2 + 30)
   fleetLogos?.update(fleetLogoItems)
 }
@@ -1798,7 +1795,7 @@ function unlockAlmanac(id: AlmanacId, notice = false): void {
 }
 /** Q547: when nothing else is up (no cinematic, scene, fight, menu but the village / train menu, conversation), ONE message for the newest unlock waiting ("Almanac: new entry: ..."); the older ones wait in the list as 'new'. Opening the Logbook while it shows opens that entry (openQuests). */
 function stepAlmanacNotice(): void {
-  if (!almanacPending.length || !world || glass.on || photo || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || introPending || anyMenu()) return // (Q544 review: not over the village list or the train menu either: e.g. skiffs seen during the intro would pop up over the dial; it waits until you sail)
+  if (!almanacPending.length || !world || glass.on || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || introPending || anyMenu()) return // (Q544 review: not over the village list or the train menu either: e.g. skiffs seen during the intro would pop up over the dial; it waits until you sail)
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) return // (one notice at a time: the next waits for this one to go)
   const id = almanacPending.filter((x) => almanac.unread.includes(x)).pop() // (the newest still unread: one opened from the list already needs no notice, and must not swallow the others)
   almanacPending = []
@@ -1825,7 +1822,7 @@ function pollAlmanac(): void {
 /** Q657: a game that was already past the first-sail tips never heard where the skills are: once, while points are unspent, a toast says so (then the flag is saved). */
 function skillsTipPoll(): void {
   if (!world || !persistent || SCENE || UTOPIA || introPending || !storyFlags.sailTips || storyFlags.skillsTip || pointsLeft(playerSkills) <= 0) return
-  if (glass.on || photo || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || anyMenu()) return // (review: the same quiet moment as the Almanac notice, stepAlmanacNotice: not over the village list, a cinematic or a blackout)
+  if (glass.on || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || anyMenu()) return // (review: the same quiet moment as the Almanac notice, stepAlmanacNotice: not over the village list, a cinematic or a blackout)
   storyFlags = { ...storyFlags, skillsTip: true }; saveStoryNow()
   notify(skillsText('toast', { n: pointsLeft(playerSkills) }), 7)
 }
@@ -1836,7 +1833,7 @@ function tradeStartsPoll(): void {
   if ((tradePollT -= 1 / 60) > 0) return; tradePollT = 0.5 // (twice a second is plenty)
   const w = world, r = tradeStarts(storyFlags, w.villages.map((v, vi) => canTradeAt(tradesAt(strandedList, w.seed, vi, { home: homeList }), v.village.docks.length)))
   if (r.flags === storyFlags) return
-  if (r.fresh.length && (glass.on || photo || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing)) return // (not in the middle of something: the next quiet frame; review: a dock menu is fine, so the toast comes as the dock is built / the last lost person lands, not on undocking)
+  if (r.fresh.length && (glass.on || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing)) return // (not in the middle of something: the next quiet frame; review: a dock menu is fine, so the toast comes as the dock is built / the last lost person lands, not on undocking)
   storyFlags = r.flags; saveStoryNow()
   for (const vi of r.fresh) notify(tradeText('starts', { village: w.villages[vi]?.name ?? '' }), 5)
 }
@@ -1869,7 +1866,7 @@ function stepSight_(skip: boolean): void {
 /** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
 function updateSights(): void {
   if (SCENE || UTOPIA || !TUNING.arrival.tour || !world || introPending) return
-  const free = !glass.on && !photo && !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
+  const free = !glass.on && !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
   if (sightWant && (fight || sightWant.age > SIGHT_WANT_MAX || !sightTarget(sightWant.kind, sightWant.id) || (sightWant.kind === 'pirate' && storyFlags.pirate))) { // (a fight introduces the pirate itself; a want that waited too long or whose target left is dropped: the pirate's held-back toast is shown now, the flag stays unset)
     if (sightWant.toast && !storyFlags.pirate) notify(sightedToast = sightWant.toast, 4)
     sightWant = undefined
@@ -2172,24 +2169,6 @@ function photoCandidates(): { key: SubjectKey; name: string; x: number; y: numbe
 const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1) // (the subject names read mid-sentence in the Logbook, 'a lighthouse'; the panel's labels start a line)
 /** The subjects a Photographer can ask for now (known and lasting: lighthouses, villages, trains). */
 const photoKnownJobs = (): SubjectKey[] => photoCandidates().map((c) => c.key).filter((k) => /^(lh|v|train):/.test(k))
-/** The things in range with their screen points and whether the ground (or a collider) hides them from the ship's deck. */
-function photoSubjectsNow(): PhotoSubject[] {
-  const eye = { x: sim.x, y: ship.pos3D.y + 3, z: sim.z }, range = photoRangeNow(), out: PhotoSubject[] = []
-  for (const c of photoCandidates()) {
-    const dist = Math.hypot(c.x - sim.x, c.z - sim.z)
-    if (dist > range) continue
-    const sp = render3D.worldToScreen(vec3(c.x, c.y, c.z)), l = c.key.startsWith('lh:') ? lighthouseList[Number(c.key.slice(3))] : undefined
-    out.push({ ...c, name: capFirst(c.name), dist, ...(sp ? { scr: { x: sp.x, y: sp.y } } : {}), blocked: sightHidden(SEED, eye.x, eye.y, eye.z, c, colliders, l && l.source === 'mesa' ? l.ref : -1) }) // (Q660 review: the ground, every mesa's body and the colliders hide every kind of subject, as they hide a lamp)
-  }
-  return out
-}
-/** What the touch screen keeps free for the panel: the insets' safe rectangle and the Pause button (the only top button in this mode). Desktop: nothing. */
-const photoRoomNow = (): PhotoRoom => { const l = touchWidgets() && touchDom ? touchDom.layout() : undefined; return l ? { safe: l.safe, keep: [l.buttons.pause] } : {} }
-/** The photo panel's places (src/sim/photoUi.ts photoLayout: a parchment at one side, the rest of the screen is the view and the stage the labels stand in). */
-function photoRectsNow(side: 'left' | 'right' = 'left') {
-  const k = battleScale(), room = photoRoomNow(), L = photoLayout(mainCanvasSize.x, mainCanvasSize.y, k, touchWidgets(), side, room)
-  return { L, list: { rows: L.rows }, view: L.view, stage: L.stage, avoid: [...(room.keep ?? [])] as Rect[], k, room }
-}
 /** The photographer is hired and working a Mate spot of this ship: the character, or undefined. */
 const photographerNow = (): { id: CharacterId; name: string } | undefined => {
   if (!world) return undefined
@@ -2208,10 +2187,13 @@ function ensurePhotoJob(): void {
 }
 /** The Logbook's button on this device (the touch Book button, the pad's R1, the key Q). */
 const logbookButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? 'Book' : devices.last === 'pad' && fam ? padButtonName('r1', fam) : 'Q' }
-/** The button that opens the photo panel on this device (the touch Photo button, the pad's Square, the key F). */
-const aimButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? characterText('touchPhoto') : devices.last === 'pad' && fam ? padButtonName('west', fam) : 'F' }
+/** The button that opens the spyglass on this device (the touch Glass button, the pad's R3, the key Y): a photo job's note points at it (Q678). */
+const glassButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? glassText('touchGlass') : devices.last === 'pad' && fam ? padStickClickName(fam) : 'Y' }
 /** A new photo job: one toast, like a new quest's (the job is in the Logbook). */
+/** Q678: a job asked while the spyglass is open is told once it closes (the notice sends you to the Logbook). */
+let jobNoticeWait: { name: string; key: SubjectKey } | undefined
 function announceJob(name: string, key: SubjectKey): void {
+  if (glass.on) { jobNoticeWait = { name, key }; return }
   const c = photoCandidates().find((x) => x.key === key)
   if (c) notify(characterText('newJob', { name, what: c.name, button: logbookButtonName() }), 5)
 }
@@ -2225,15 +2207,9 @@ function photoJobTarget(): { key: SubjectKey; name: string; x: number; z: number
 function characterQuestRows(): QuestRow[] {
   const p = photographerNow(), t = p ? photoJobTarget() : undefined
   if (!p || !t) return []
-  return [{ id: `photo:${p.id}:${t.key}`, kind: 'photo', label: characterText('questRow', { name: p.name, what: t.name }), note: characterText('questNote', { button: aimButtonName() }), enabled: true, target: { x: t.x, z: t.z }, what: t.name }]
+  return [{ id: `photo:${p.id}:${t.key}`, kind: 'photo', label: characterText('questRow', { name: p.name, what: t.name }), note: characterText('questNote', { button: glassButtonName() }), enabled: true, target: { x: t.x, z: t.z }, what: t.name }]
 }
-/** Is Square's photo panel available: a camera aboard (the Photographer working) and at least one subject in range and on screen? */
-function photoAvailable(): boolean {
-  if (!photoGate() || !charPerksNow().camera) return false
-  const all = photoSubjectsNow(), side = photoSide(all, mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), photoRoomNow()), r = photoRectsNow(side)
-  return subjectsInSight(all, photoRangeNow(), r.view, r.avoid).length > 0
-}
-/** Q660 review: where the panel may open: free sailing as `canMeet` has it (no scene, boarding, landing, blackout, menu, dock or train in the way), minus the pirate parts, and not while riding a train. */
+/** Q660 review: where the spyglass may open (it was the photo panel's gate): free sailing as `canMeet` has it (no scene, boarding, landing, blackout, menu, dock or train in the way), minus the pirate parts, and not while riding a train. */
 function photoGate(): boolean {
   return !!world && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu() && !fight
     && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') && !trainRiding(trainDock)
@@ -2258,30 +2234,6 @@ function onPhotoTaken(key: SubjectKey): void {
   const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined // (the half-width rows on a phone)
   requestPhotoCapture((blob) => { if (blob) void photoStore.put(seed, key, name, blob, short) }) // (the 3D picture of this frame's end, no UI: src/photoCapture.ts; kept in IndexedDB, off the frame; no store: not kept)
 }
-function openPhoto(): void {
-  if (photo || fight?.aim || fight?.show) return
-  freeze.battle = true
-  clearMessagesKeepNotice(); stopRumble()
-  const side = photoSide(photoSubjectsNow(), mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), photoRoomNow())
-  photo = { side, labels: [], names: new Map(), rows: [], rects: photoRectsNow(side) }
-  refreshPhoto()
-  openMenu(photoList, photoSpec(photo.rows)) // (opened on the rows as they are: Take photo is the first usable one when there is a subject to take)
-  uiPlay('select')
-}
-function closePhoto(): void { photo = undefined; freeze.battle = false; holdOff(photoList) }
-/** The labels, rows and description of the open panel from the picture now (the camera may orbit while it is open). */
-function refreshPhoto(): void {
-  const P = photo
-  if (!P) return
-  const r = photoRectsNow(P.side), k = r.k, range = photoRangeNow(), touch = touchWidgets()
-  const seen = subjectsInSight(photoSubjectsNow(), range, r.view, r.avoid).map((s) => { const why = refusalOf(s, range, r.view, r.avoid); return why ? { ...s, why } : s })
-  P.rects = r
-  P.labels = photoLabels(seen, r.stage, r.L.chip, 8 * k, k, touch ? TOUCH.minTarget * k : 0, r.avoid)
-  P.names = new Map(seen.map((s) => [s.key, characterText('subjectLine', { what: s.name, n: Math.round(s.dist) })]))
-  if (!P.labels.some((l) => l.key === P.focus)) P.focus = P.labels[0]?.key
-  const f = seen.find((s) => s.key === P.focus) as (PhotoSubject & { why?: ReturnType<typeof refusalOf> }) | undefined, ph = photographerNow()
-  P.rows = photoRows(f ? { kept: photoStore.available, ...(f.why ? { why: f.why } : {}), ...(ph && stateFor(charStates, ph.id).active === f.key ? { wantedBy: ph.name, pay: photoPay() } : {}) } : undefined)
-}
 /** The shutter: the subject is recorded, a done job pays (the Trader's bonus and the cuts: `earn`), a level-up is said; a flash, no toast of its own. */
 function takePhoto(key: SubjectKey): void {
   onPhotoTaken(key)
@@ -2296,30 +2248,31 @@ function takePhoto(key: SubjectKey): void {
   if (r.levelUp) notify(characterText('levelUp', { name: p.name, done: r.state.done, lv: r.levelUp, perk: perkWords(newPerks(def, r.levelUp)) }), 5) // (only what is new at the level)
   if (r.state.active !== undefined) announceJob(p.name, r.state.active as SubjectKey)
 }
+/** Q678: a FREE photo (the roll): nothing is centred, or what is centred is out of the photo range or a pirate ship. Stored as the next `roll:<n>` (never replaced; the cap of TUNING.photo.max drops the oldest) named after what is centred, else 'A view near <the village nearest where the crosshair points>'. No job is credited. */
+function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
+  photoFlash = 0
+  if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
+  const seed = world.seed
+  const at = c ? undefined : groundHit(eye, viewDir(eye, glass.yaw, glass.pitch), (x, z) => heightAt(SEED, x, z)) ?? { x: sim.x, z: sim.z }
+  const { name, short } = photoNames(c, c ? nearestVillageName(c.x, c.z) : nearestVillageName(at!.x, at!.z))
+  requestPhotoCapture((blob) => { if (blob) void photoStore.put(seed, ROLL_NEW, name, blob, short) }) // (the 3D picture only: the glass's mask is a 2D overlay)
+}
+/** Q678: Square / F / the touch PHOTO button in the spyglass. With no camera aboard nothing happens. What is centred, within the photo range (the Photographer's range perk counts), is a SUBJECT photo (a job for it is credited: takePhoto); anything else is a free photo. */
+function takeGlassPhoto(): void {
+  const eye = lookPose?.eye
+  if (!eye || !shutterReady(charPerksNow().camera, glass.on, photoFlash >= 0)) return
+  const p = glassPick, range = photoRangeNow(), shot = decidePhoto(p ? { key: p.cand.key, dist: p.dist } : undefined, range), ph = photographerNow()
+  uiPlay('select')
+  if (!SCENE && !UTOPIA && !photoStore.available) notify(photoText('notKept'), 3) // (nothing keeps the picture: say so, the flash and the job go on)
+  if (shot.kind === 'free' && p && ph && p.cand.key === stateFor(charStates, ph.id).active && p.dist > range) notify(characterText('tooFar', { name: ph.name }), 4) // (the job's subject, centred but out of range: the photo is still taken, as a free one)
+  if (shot.kind === 'subject') takePhoto(shot.key as SubjectKey)
+  else takeFreePhoto(p?.cand, eye)
+}
 /** The words of a list of perks, joined: 'Pilot +2 and sees 50 % farther'. */
 function perkWords(perks: readonly Perk[]): string {
   return perks.map((x) => (x.kind === 'skill' ? characterText('perkSkill', { skill: SKILL_NAMES[x.skill], n: x.delta }) : x.kind === 'camera' ? characterText('perkCamera') : x.kind === 'photoRange' ? characterText('perkRange', { pct: Math.round((x.mul - 1) * 100) }) : '')).filter(Boolean).join(' and ')
 }
-/** One tick of the open panel: the left stick / W A S D and the D-pad's left / right move over the labels, the D-pad's up / down step the two rows, Cross held chooses; a click or tap on a label focuses it. */
-function stepPhoto(act: Actions): void {
-  const P = photo
-  if (!P) return
-  refreshPhoto()
-  const before = P.focus, t = act.battle.target, a = act.battle.act
-  if (t) P.focus = stepLabel(P.labels, P.focus, t)
-  else if (a === 'left' || a === 'right') P.focus = stepLabel(P.labels, P.focus, a)
-  const tap = touchWidgets() ? touchOut.menuTap : mouseWasPressed(0) ? { x: mousePosScreen.x, y: mousePosScreen.y } : null
-  const hit = tap ? labelAt(P.labels, tap.x, tap.y) : undefined
-  if (hit) { P.focus = hit; if (!touchWidgets()) mouseSwallow = true }
-  if (P.focus !== before) { uiPlay('move'); refreshPhoto() }
-  const spec = photoSpec(P.rows), r = runMenu(photoList, spec, P.rects.list, { move: a === 'up' ? -1 : a === 'down' ? 1 : 0, hold: act.battle.hold })
-  if (r.kind === 'refused') uiPlay('back')
-  else if (r.kind === 'picked') {
-    if (touchWidgets()) spendMenuFingers(touch)
-    if (r.row.id === 'leave') { uiPlay('back'); closePhoto() } else if (P.focus) takePhoto(P.focus)
-  }
-}
-// ---- Q677: THE SPYGLASS (src/sim/spyglass.ts, src/ui/spyglass.ts; Pavel 2026-11-24): a first person view from the bow with the world standing still (freeze.battle, like the photo panel and a fight: never two at once), the name of what is centred
+// ---- Q677: THE SPYGLASS (src/sim/spyglass.ts, src/ui/spyglass.ts; Pavel 2026-11-24): a first person view from the masthead (Q678) with the world standing still (freeze.battle, like a fight: never two at once), the name of what is centred
 let glass = newGlass()
 /** What the glass can name, built when it opens (the world stands still): the photo list's subjects and the pirates in sight; whether each is hidden is worked out when it first comes under the reticle and kept. */
 let glassCands: GlassCand[] = []
@@ -2327,8 +2280,8 @@ const glassSight = new Map<string, boolean>(), glassTitles = new Map<string, str
 /** What is in the middle now and the lines that name it (empty: nothing named). */
 let glassPick: { cand: GlassCand; dist: number } | undefined
 let glassLines: string[] = []
-/** Where the spyglass may open: free sailing as the photo panel has it, not while it or look-around is up, not in Utopia. */
-const glassGate = (): boolean => photoGate() && !photo && !UTOPIA && !lookS.on
+/** Where the spyglass may open: free sailing as `photoGate` has it, not while look-around is up, not in Utopia. */
+const glassGate = (): boolean => photoGate() && !UTOPIA && !lookS.on
 const glassEyeNow = (): EyePose => glassEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel, (x, z) => heightAt(SEED, x, z))
 const glassLayoutNow = (): ReturnType<typeof glassLayout> => glassLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), touchWidgets() && touchDom ? touchDom.layout().safe : undefined)
 /** The things the glass names: the photo list's subjects (what is known and in sight) and the pirate ships in sight, each with its size by the key's prefix. */
@@ -2337,11 +2290,17 @@ function glassCandidates(): GlassCand[] {
   if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && canSeeAt(q.x, q.z)) out.push({ key: `pirate:${q.id}`, name: glassText('subjPirate'), x: q.x, y: heightAt(SEED, q.x, q.z) + 3, z: q.z, r: R.pirate ?? 6, crew: pirateSkills(SEED, q.id, q.hull) })
   return out
 }
+/** Q678: the player's own boat is hidden while the spyglass is open (the eye is at the masthead, the boat would be all you see): the sand ship's model and its sails, logo and damage marks, the dinghy / sailboat hull and its sail logo, the cannons, the lantern posts and glows (the lights stay) and every crew member and character on the deck (updateCharacters drops the `player:` ones while it is open). `on` false brings everything back. */
+function hideOwnBoat(on: boolean): void {
+  if (isShipTier(playerVessel)) showDeep(ship, !on)
+  setShipLanternsHidden(on)
+}
 function openGlass(): void {
   if (glass.on) return
   if (!glassGate()) { uiPlay('back'); return }
-  startGlass(glass, wrapAngle(cam.yaw - sim.heading)) // (the way the orbit camera looked, from the bow)
+  startGlass(glass, wrapAngle(cam.yaw - sim.heading)) // (the way the orbit camera looked, from the masthead)
   freeze.battle = true
+  hideOwnBoat(true)
   clearMessagesKeepNotice(); stopRumble()
   fovNow = undefined
   glassCands = glassCandidates(); glassSight.clear(); glassTitles.clear(); glassPick = undefined; glassLines = []
@@ -2349,7 +2308,8 @@ function openGlass(): void {
 }
 function closeGlass(silent = false): void {
   endGlass(glass)
-  freeze.battle = !!(fight?.aim || fight?.show || photo) // (never unfreezes a panel that opened meanwhile)
+  hideOwnBoat(false)
+  freeze.battle = !!(fight?.aim || fight?.show) // (never unfreezes a fight's panel that opened meanwhile)
   lookPose = undefined; fovNow = undefined
   glassPick = undefined; glassLines = []
   if (!silent) uiPlay('back')
@@ -2373,7 +2333,7 @@ function glassLinesOf(p: { cand: GlassCand; dist: number }): string[] {
   }
   return out
 }
-/** One tick of the open glass: zoom (D-pad / - = / wheel / pinch), turn (right stick, arrows / W A S D, mouse drag, finger drag: slower the more it magnifies), the eye on the bow and the field of view; then what is in the middle. */
+/** One tick of the open glass: zoom (D-pad / - = / wheel / pinch), turn (right stick, arrows / W A S D, mouse drag, finger drag: slower the more it magnifies), the eye on the masthead and the field of view; then what is in the middle. */
 function stepGlassView(act: Actions): void {
   const K = TUNING.spyglass, dt = 1 / 60
   if (act.glass.zoom !== 0) stepZoom(glass, act.glass.zoom)
@@ -2391,6 +2351,7 @@ function stepGlassView(act: Actions): void {
   lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
   glassPick = centredSubject(eye, viewDir(eye, glass.yaw, glass.pitch), glassCands, pickCone(fov, glassLayoutNow().reticle, mainCanvasSize.y), K.range, (c) => glassHidden(c, eye))
   glassLines = glassPick ? glassLinesOf(glassPick) : []
+  if (act.glass.photo) takeGlassPhoto()
 }
 /** Q497, the targeting panel: the UI scale and layout (src/sim/aimLayout.ts), the ship's pose for the view, the fight's poses, start and end. */
 const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout().scale : Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)))
@@ -3534,7 +3495,7 @@ function updateCharacters(_dt: number): void {
     if (Math.hypot(q.x - cam3.x, q.z - cam3.z) > range + 30) continue
     reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: q.rotX, rotY: q.rotY, rotZ: q.rotZ, clip: q.clip })
   }
-  characterView.update(reqs, cam3.x, cam3.z)
+  characterView.update(glass.on ? reqs.filter((r) => !r.key.startsWith('player:')) : reqs, cam3.x, cam3.z) // (Q678: the own boat's crew and characters are hidden with it while the spyglass is open)
   for (const q of guardPicks) if (characterView.drawn(q.key)) guardFlames.push(q.flame) // (a guard the view left out, past its cap or range, burns no torch)
 }
 /** Builds the animals' views for this world when they are wanted and the models are in (called when the world is set and when the models finish loading). */
@@ -4085,7 +4046,7 @@ function updateChunks(): void {
 let msgs: MessageLog = newMessageLog()
 /** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
 function notify(text: string, seconds = 0): void { msgs = pushMessage(msgs, text, seconds) }
-/** The photo panel and the spyglass clear the toasts like a fight panel does, but an Almanac notice still on screen goes back in the queue (its pending list was already emptied): it shows again after, so the Logbook shortcut it carries is not lost. */
+/** The spyglass clears the toasts like a fight panel does, but an Almanac notice still on screen goes back in the queue (its pending list was already emptied): it shows again after, so the Logbook shortcut it carries is not lost. */
 function clearMessagesKeepNotice(): void {
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) { almanacPending = [...almanacPending, almanacNotice.id]; almanacNotice = undefined }
   clearMessages()
@@ -4195,8 +4156,8 @@ function loadScene(next: Scene | undefined): void {
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
-  if (glass.on) { freeze.battle = false; lookPose = undefined; fovNow = undefined } glass = newGlass(); glassPick = undefined; glassLines = [] // (Q677)
-  if (photo) freeze.battle = false; freeze.frozen = false; freeze.village = false; villageExtra = 0; photo = undefined; photoFlash = -1; photoReadyNow = false
+  if (glass.on) { freeze.battle = false; lookPose = undefined; fovNow = undefined; hideOwnBoat(false) } glass = newGlass(); glassPick = undefined; glassLines = [] // (Q677)
+  freeze.frozen = false; freeze.village = false; villageExtra = 0; photoFlash = -1
   dayTime = next ? sceneTime(next) : resume!.dayTime
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
   hitState.lastT = -1
@@ -4241,7 +4202,7 @@ async function gameInit(): Promise<void> {
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawStormWall(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawStormWall(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias
@@ -4448,13 +4409,14 @@ async function gameInit(): Promise<void> {
     photoData: async (key: string): Promise<string | undefined> => { const r = world ? (await photoStore.list(world.seed)).find((x) => x.key === key) : undefined; return r ? await new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.readAsDataURL(r.blob) }) : undefined },
     /** Q660 S1b, for screenshots and tests: the Photographer joins the crew at the lowest free Mate spot at once (how many hires after). */
     hirePhotographer: () => { if (!world) return 0; const e = [...charactersOf(world)].find(([, id]) => id === 'photographer'); if (!e) return 0; const [vi, idx] = e[0].slice(1).split(':').map(Number) as [number, number]; purse = { ...purse, hires: addHire(purse.hires, { vi, idx }, mateSpots(playerVessel), mates, 5) }; savePurseNow(); refreshAgentPeople(); return purse.hires.length },
-    /** Q660 S1b: the photo panel now (open, focus, labels, rows, flash), the camera / job state and what Square would do. */
-    photo: () => ({ open: !!photo, focus: photo?.focus, labels: photo?.labels.map((l) => ({ key: l.key, why: l.why, rect: l.rect })) ?? [], rows: photo?.rows.map((r) => ({ id: r.id, enabled: r.enabled, note: r.note, desc: r.desc })) ?? [], flash: photoFlash, ready: photoReadyNow, available: photoAvailable(), camera: charPerksNow().camera, range: photoRangeNow(), job: photoJobTarget(), state: [...charStates].map(([id, s]) => ({ id, ...s })), frozen: freeze.battle }),
-    camDistance: () => cam.distance, // (Q671: the photo panel must not zoom)
-    openPhotoNow: () => { if (!photoAvailable()) return false; openPhoto(); return !!photo },
-    takePhotoNow: () => { const f = photo?.focus; if (f) takePhoto(f); return !!f },
+    /** Q660 S1b / Q678: the camera / job state and the flash. */
+    photo: () => ({ flash: photoFlash, camera: charPerksNow().camera, range: photoRangeNow(), job: photoJobTarget(), state: [...charStates].map(([id, s]) => ({ id, ...s })), frozen: freeze.battle }),
+    camDistance: () => cam.distance, // (the spyglass must not touch the orbit camera)
+    /** Q678, for screenshots: the Photographer's open job is `key` (a known subject, e.g. 'lh:0'). */
+    setPhotoJob: (key: string) => { const p = photographerNow(); if (!p) return false; charStates = new Map(charStates).set(p.id, { ...stateFor(charStates, p.id), active: key as SubjectKey }); return true },
+    /** Q678: Square in the open spyglass (what the key F / the touch PHOTO button do); false when it is not open or no camera is aboard. */
+    takeGlassPhotoNow: () => { if (!glass.on || !charPerksNow().camera) return false; takeGlassPhoto(); return true },
     holdPhotoFlash: (on: boolean) => { photoFlashHold = on },
-    closePhotoNow: () => { closePhoto(); return !photo },
     /** Q677, for screenshots and tests: the spyglass now (state, field of view, eye, whether the world is frozen, what is in the middle and the lines that name it). */
     glass: () => ({ heading: sim.heading, on: glass.on, yaw: glass.yaw, pitch: glass.pitch, zoom: glass.zoom, fov: glass.fov, eye: lookPose?.eye, frozen: freeze.battle, focus: glassPick?.cand.key, lines: glassLines, cands: glassCands.map((c) => ({ key: c.key, name: c.name, x: c.x, y: c.y, z: c.z })), available: glassGate(), hidden: lookPose ? glassCands.filter((c) => glassHidden(c, lookPose!.eye)).map((c) => c.key) : [] }),
     openGlassNow: () => { openGlass(); return glass.on },
@@ -4464,8 +4426,6 @@ async function gameInit(): Promise<void> {
     glassZoomTo: (z: number) => { if (glass.on) glass.zoom = z },
     /** Sets the eye of a vessel (bow m forward, up m) for tuning from a screenshot run. */
     glassTune: (vessel: keyof typeof TUNING.spyglass.eye, v: { bow?: number; up?: number }) => { Object.assign(TUNING.spyglass.eye[vessel], v); glassSight.clear() },
-    /** Q660 S1c, for screenshots: stores `n` made-up photos of this world (coloured frames, varied names) so the Photos tab can be seen scrolling. */
-    seedPhotos: async (n: number): Promise<number> => { if (!world) return 0; let ok = 0; for (let i = 0; i < n; i++) { const c = document.createElement('canvas'); c.width = 480; c.height = 270; const g = c.getContext('2d')!; const grad = g.createLinearGradient(0, 0, 480, 270); grad.addColorStop(0, `hsl(${(i * 47) % 360}, 60%, 70%)`); grad.addColorStop(1, `hsl(${(i * 47 + 90) % 360}, 50%, 35%)`); g.fillStyle = grad; g.fillRect(0, 0, 480, 270); g.fillStyle = '#fff'; g.font = '80px sans-serif'; g.fillText(String(i + 1), 30, 150); const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.8)); if (blob && await photoStore.put(world.seed, `lh:${100 + i}`, `${capFirst(characterText('subjLighthouse'))} near ${world.villages[i % world.villages.length]?.name ?? ''}`, blob, `${PHOTO_SHORT.lh} · ${world.villages[i % world.villages.length]?.name ?? ''}`)) ok++ } return ok },
     setTimberJobs: (tasks: number[], timber: number) => { dockProg.tasks = [...tasks]; dockProg.timber = timber },
     showMap: () => openMap(),
     setCursor: (x: number, z: number) => { mapCursor = clampCursor({ x, z }); followCursor(mapView, mapLayoutNow().map.w, mapLayoutNow().map.h, mapCursor) },
@@ -4959,9 +4919,9 @@ function readControls(): Frame {
   for (const [name, src] of Object.entries(PHYSICAL.pressed) as [Ctl, { pad?: keyof typeof PAD_BUTTON; keys: string[] }][])
     if ((src.pad !== undefined && gamepadWasPressed(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyWasPressed(k))) pressed.add(name)
   if ((pause.paused || questsOpen) && keyWasPressed('Tab')) { pressed.delete('tabNext'); pressed.add(keyIsDown('ShiftLeft') || keyIsDown('ShiftRight') ? 'tabPrev' : 'tabNext') } // Q362: Tab = next tab, Shift+Tab = previous (L1 / R1 / Q / E are in PHYSICAL)
-  if ((fight?.aim || photo) && !titleUp && !pause.paused && pad && gp) { const st = gamepadStick(0), d = Math.abs(st.x) > Math.abs(st.y) ? (st.x > 0.6 ? 'r' : st.x < -0.6 ? 'l' : '') : (st.y > 0.6 ? 'u' : st.y < -0.6 ? 'd' : ''); if (d !== '' && d !== aimStickDir) pressed.add(d === 'u' ? 'aimUp' : d === 'd' ? 'aimDown' : d === 'l' ? 'aimLeft' : 'aimRight'); aimStickDir = d } else aimStickDir = '' // Q388 / Q497: the left stick moves over the panel's labels, one step per push
+  if ((fight?.aim) && !titleUp && !pause.paused && pad && gp) { const st = gamepadStick(0), d = Math.abs(st.x) > Math.abs(st.y) ? (st.x > 0.6 ? 'r' : st.x < -0.6 ? 'l' : '') : (st.y > 0.6 ? 'u' : st.y < -0.6 ? 'd' : ''); if (d !== '' && d !== aimStickDir) pressed.add(d === 'u' ? 'aimUp' : d === 'd' ? 'aimDown' : d === 'l' ? 'aimLeft' : 'aimRight'); aimStickDir = d } else aimStickDir = '' // Q388 / Q497: the left stick moves over the panel's labels, one step per push
   if (titleUp && pad && gp) { const y = gamepadStick(0).y, d: -1 | 0 | 1 = y > 0.6 ? -1 : y < -0.6 ? 1 : 0; if (d !== 0 && d !== titleStick) pressed.add(d < 0 ? 'menuUp' : 'menuDown'); titleStick = d } // Q373: the left stick moves the main menu's selection like the D-pad (one step per push; y is up-positive)
-  if (titleUp || (anyMenu() || questsOpen || (pause.paused && !pause.map)) && !fight?.aim && !photo) { // Q627 (Pavel 2026-11-23: "holding D-pad / arrow keys up / down REPEATS the step in EVERY menu"): the held direction re-presses after 0.35 s, then every 0.07 s (the first press is the normal one)
+  if (titleUp || (anyMenu() || questsOpen || (pause.paused && !pause.map)) && !fight?.aim) { // Q627 (Pavel 2026-11-23: "holding D-pad / arrow keys up / down REPEATS the step in EVERY menu"): the held direction re-presses after 0.35 s, then every 0.07 s (the first press is the normal one)
     const heldDir = (c: Ctl): boolean => { const src = PHYSICAL.pressed[c]; return !!src && ((src.pad !== undefined && gamepadIsDown(PAD_BUTTON[src.pad])) || src.keys.some((k) => keyIsDown(k))) }
     const up = heldDir('menuUp'), down = heldDir('menuDown')
     if (menuRepeat(menuRep, up === down ? 0 : up ? -1 : 1, 1 / 60, pressed.has(up ? 'menuUp' : 'menuDown')) && !pressed.has('menuUp') && !pressed.has('menuDown')) pressed.add(up ? 'menuUp' : 'menuDown')
@@ -4975,9 +4935,10 @@ function readControls(): Frame {
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
   touch.glassOn = !glass.on && glassGate() // Q677: the GLASS button (left of AIM) whenever the spyglass may open
-  touch.aimOn = (!!aimNow || photoReadyNow) && !photo && !glass.on && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
+  touch.photoOn = glass.on && charPerksNow().camera // Q678: the PHOTO button of the spyglass, only with a camera aboard
+  touch.aimOn = !!aimNow && !glass.on && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
-  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene || photo) ? 'battle' : glass.on ? 'glass' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
+  setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : glass.on ? 'glass' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
   for (const c of touchOut.held) held.add(c) // the DOCK button held down (Q302)
@@ -4986,7 +4947,7 @@ function readControls(): Frame {
   const kd = keyDirection() // arrows / WASD, y up-positive
   const trig = (i: number): number => triggerValue(gp?.buttons[i]?.value ?? 0) // analog triggers, with a dead zone
   const m = mergeControls({ throttle: Math.max(pad ? trig(PAD_BUTTON.r2) : 0, kd.y > 0 ? 1 : 0), brake: Math.max(pad ? trig(PAD_BUTTON.l2) : 0, kd.y < 0 || keyIsDown('Space') ? 1 : 0), steerX: 0 }, touchOut) // R2 / Up, W + the touch lever; L2 / Down, S, Space + the lever below its notch
-  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : photo ? 'photo' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, glass: glass.on, held, pressed, throttle: m.throttle, brake: m.brake }
+  return { title: titleUp, mapOpen: pause.map, paused: pause.paused, quests: questsOpen && !pause.paused, battle: outScene ? 'scene' : fight?.show ? 'show' : fight?.aim ? 'aim' : undefined, dock: anyCine() ? 'cinematic' : anyMenu() ? 'menu' : undefined, talk: talkUp(), look: lookS.on, glass: glass.on, held, pressed, throttle: m.throttle, brake: m.brake }
 }
 let claudeMode = 'play' // Q609: the last tick's control mode (for a "send to Claude" drop's state)
 /** Q614 (local runs): the pause menu's and the Logbook's tab when L1 was last pressed. L1 + Share sends a picture, but that L1 press already moved to the previous tab
@@ -5156,7 +5117,7 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
-  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !glass.on, playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
@@ -5174,15 +5135,15 @@ function gameUpdateBody(): void {
   let input = scripted ? SCENE!.script(simTime) : { steer: stick.x, gearDelta: 0, brake, boost: act.boost, throttle: act.throttle } // the gears are removed for now: R2 is the throttle (decisions.md)
   lapSkip() // (the toast, menu, settings and map handling above belongs to no phase)
   aimNow = canFight() ? (fight ? fight.pirate : aimTarget(pirates, sim)) : undefined // Q497: the pirate Square aims at (in sight within 120 m)
-  { // Q660 S1b: the camera aboard: the job is asked, and Square opens the photo panel when no pirate is in reach (a pirate always wins the button)
-    const idle = !photo && !glass.on && photoGate() && !UTOPIA
-    if (idle && (photoChk = (photoChk + 1) % 6) === 0) { ensurePhotoJob(); photoReadyNow = !aimNow && photoAvailable() } else if (!idle || aimNow) photoReadyNow = false
+  { // Q660 S1b: the camera aboard: the job is asked (Q678: photos are taken in the spyglass); the shutter's flash runs down
+    const idle = !glass.on && photoGate() && !UTOPIA
+    if (idle && (photoChk = (photoChk + 1) % 6) === 0) ensurePhotoJob()
+    if (!glass.on && jobNoticeWait) { const w = jobNoticeWait; jobNoticeWait = undefined; if (photoGate()) announceJob(w.name, w.key) } // (Q678: the job asked in the glass)
     if (photoFlash >= 0 && !photoFlashHold && (photoFlash += 1 / 60) > PHOTO_FLASH) photoFlash = -1
   }
   if (act.openGlass) openGlass() // Q677 (R3 / Y / the GLASS button)
   if (glass.on && (act.glass.close || (!pause.paused && !pause.map && !glassGate()))) closeGlass() // (closed by its own key, or by something the glass must not stay open over: a fight, a scene, a blackout)
-  if (act.openAim && !glass.on && !fight?.aim && !fight?.show && !photo) { if (aimNow) openAim(aimNow); else if (photoAvailable()) openPhoto(); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
-  if (photo) stepPhoto(act)
+  if (act.openAim && !glass.on && !fight?.aim && !fight?.show) { if (aimNow) openAim(aimNow); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
   if (fight?.aim) stepAim(act)
   else if (fight?.show) stepFightShow(act)
   else if (fight) stepFightLive(wdt)
@@ -5257,7 +5218,7 @@ function gameUpdateBody(): void {
         else onTrainEvent({ type: 'row', row: r.row.id as TrainRow['id'] })
       }
       holdOff(visitList)
-    } else if (photo) { holdOff(visitList); holdOff(trainList) } else listsOff() // (review: a Cross held through the map or a scene must not resume filling a train row) (Q671: NOT the photo panel's own list and pointer: reset every tick, its hold never filled)
+    } else listsOff() // (review: a Cross held through the map or a scene must not resume filling a train row) 
     if (!trainMenu) { holdOff(trainList); trainListOpen = false } // (the next lock opens on its first usable row, with a Cross still held from the approach latched)
     const skipNow = act.skipCinematic || takeSkip()
     const dr = stepDock(dock, {
@@ -5276,7 +5237,7 @@ function gameUpdateBody(): void {
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, lapse: trainLapse, steer: leaveSteerNow(padStick.x) }) // (Q584: the train menu is run as a hold list above)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
-    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !photo && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -5299,7 +5260,7 @@ function gameUpdateBody(): void {
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z)
   if (fight && battleView) { const k = battleView.sinkOf('you:0'); ship.pos3D = vec3(sim.x, ship.pos3D.y - k.drop, sim.z); ship.rotation3D = vec3(-sim.pitch + k.pitch, sim.heading + Math.PI, sim.roll + k.roll) } // (a sinking ship drops and tips)
   updateShipLanternsNow(1 / 60)
-  shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight, playerVessel) // (Q376: the sand ship's cannons stand on its deck always; a fight mounts its own)
+  shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !glass.on, playerVessel) // (Q376: the sand ship's cannons stand on its deck always; a fight mounts its own)
   // Pavel, 2026-11-18: every out-sailing action that a tap used to do (take aboard, bring home, salvage, dig / search) now needs Interact HELD TUNING.dock.actionHold s (the ring fills); one action per hold (release to do the next). Fights are not affected.
   { const k = interactNow?.kind, ok = (k === 'board' || k === 'land') ? interactNow?.state === 'ok' : k === 'wreck' ? !!wreckOfferNow : (k === 'dig' || k === 'search') ? findOfferNow?.state === 'ok' : false
     if (ok && act.dockHold && !actLatch && !pause.paused && !shipKin()) { if (actHoldKind !== k) { actHoldKind = k ?? ''; actHoldT = 0 } actHoldT += 1 / 60 } else { actHoldT = 0; actHoldKind = '' }
@@ -5397,7 +5358,7 @@ function gameUpdateBody(): void {
   fovNow = glass.on || lookS.on || fovNow === undefined ? fovTarget : smoothFov(fovNow, fovTarget, 1 / 60) // low-passed: a sudden speed change (a felled palm) must not jerk the view
   render3D.camera.fov = fovNow * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
-  const dpadZoom = act.mode !== 'debug' && !photo && !glass.on // in debug mode the D-pad up / down are the burn and dust cycles, not zoom; Q671: in the photo panel they step its rows (the camera is not cut there, so it must not zoom too)
+  const dpadZoom = act.mode !== 'debug' && !glass.on // in debug mode the D-pad up / down are the burn and dust cycles, not zoom (the spyglass zooms itself)
   const zoomOut = ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadDown)) || keyIsDown('Minus') ? 1 : 0) - ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadUp)) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer (the spyglass zooms itself: its own pinch and wheel)
   if (ownCut) { ownCut = false; if (!kin) cutCamera({ yaw: sim.heading, pitch: cam.pitch, distance: cam.distance }) } // (Q436: an undocking cut short: straight behind the ship)
@@ -5437,7 +5398,7 @@ function gameUpdateBody(): void {
   introBars = stepBars(introBars, !!tour || !!sight, 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
-  else if (tourWant !== undefined && !glass.on && !photo && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
+  else if (tourWant !== undefined && !glass.on && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
   if (!tour && !sight) updateSights()
   pollAlmanac()
   skillsTipPoll()
@@ -5824,7 +5785,7 @@ function gameRenderPostBody(): void {
   }
   const questsUp = questsOpen && !pause.paused && !pause.map, cine = (anyCine() || !!outScene || !!fight?.show || lookShown()) && !pause.paused, docked = (anyMenu() && !pause.paused && !vig && !outScene) || questsUp
   const controlsPanelNow = (): void => {
-    if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), glass.on ? 'glass' : lookS.on ? 'look' : undefined, false) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
+    if (!pause.map && !touchWidgets() && !pause.paused && ((debugHold && !claudeShotWanted()) || padOverlay) && !titleUp) drawControlsPanel(family, padPressed, dpadDirection, debugHold && !claudeShotWanted(), glass.on ? 'glass' : lookS.on ? 'look' : undefined, false, undefined, charPerksNow().camera) // (no 'Regular / Debug controls' heading over the sailing overlay: Pavel 2026-11-18) // Pavel, 2026-11-18: holding L1 (`) shows the pad picture (or the key list) with the debug buttons
   }
   if (!glass.on) controlsPanelNow() // (with the glass up it is drawn after the glass: the barrel would hide it)
   if (pause.paused && !pause.map) drawPauseMenu({ ...pauseView(), family, w: W, h: H }) // after the controls panel: the menu panel and its footer are opaque and cover the part of that panel they overlap (desktop: the footer sits at its top edge)
@@ -5837,17 +5798,17 @@ function gameRenderPostBody(): void {
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused && !cine && !fight?.aim && !photo && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
-  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && !glass.on && settings.minimap !== 'off') {
+  if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
+  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
       data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
-  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !photo && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
+  if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, glassOn: touch.glassOn, aimOn: touch.aimOn, photoLabel: !aimNow && photoReadyNow, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, glassOn: touch.glassOn, aimOn: touch.aimOn, photoOn: touch.photoOn, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) { const tv = menuView(trainList, trainSpec(trainRowsNow())); drawTrainMenu({ info, rows: tv.rows, focus: tv.focus, ...(tv.marks ? { scroll: tv.marks } : {}), progress: holdShare(trainList, TUNING.holdList.hold), hideCard: msgs.list.length > 0, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) } }
@@ -5864,12 +5825,8 @@ function gameRenderPostBody(): void {
       drawAim({ f: F.f, ui: A.ui, ctx: { f: F.f, poses: fightPoses(F), grid: A.grid, fightOn: F.on, coins: purse.coins }, layout: A.layout, mode: A.mode, ending: A.ending, family, mouse: touchWidgets() ? null : { x: mousePosScreen.x, y: mousePosScreen.y }, doDown: A.doDown || A.ui.hold > 0 })
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !glass.on && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
-  else if (photoReadyNow && !photo && !glass.on && !touchWidgets() && !pause.paused && !pause.map && !outScene && !questsUp && !docked && !cine) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, hintText: characterText('hintPhoto'), ...fightHudBox() }) // (Q660: Square with a camera aboard)
-  if (photo && !pause.paused && !pause.map) { // Q660 S1b: the photo panel (src/ui/photo.ts)
-    const P = photo, tv = menuView(photoList, photoSpec(P.rows))
-    drawPhoto({ layout: P.rects.L, labels: P.labels, texts: P.names, ...(P.focus ? { focus: P.focus } : {}), rows: tv.rows as PhotoRow[], rowFocus: tv.focus, progress: holdShare(photoList, TUNING.holdList.hold), family })
-  }
-  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), family }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
+
+  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), camera: charPerksNow().camera, family }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
   if (glass.on) controlsPanelNow()
   if (photoFlash >= 0 && !pause.paused && !pause.map) drawFlash(mainCanvasSize.x, mainCanvasSize.y, flashAlpha(photoFlash)) // (Q660: the shutter's white flash, over everything)
   if (!cine) touchUi()

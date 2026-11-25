@@ -13,6 +13,7 @@ let lights: Light3D[] = []
 let posts: EngineObject3D[] = []
 let level = 0
 let snapNext = false
+let hidden = false // Q678: the own boat is hidden (the spyglass): the posts are parked; the lights and (not drawn by the caller) the glows are the game's to keep or not
 let simClock = 0 // seconds the flicker has run
 let flames: LanternMount[] = []
 const posTmp = vec3(), colTmp = new Color(1, 0.62, 0.28, 1) // scratch, reused every frame
@@ -39,10 +40,14 @@ export function updateShipLanterns(pose: ShipPose, mode: LanternMode, night: num
     const c = shipPoint(pose, mounts[i]!.bow, 0, mounts[i]!.deck + L.post / 2)
     posts[i]!.pos3D = vec3(c.x, c.y, c.z)
     posts[i]!.rotation3D = vec3(-pose.pitch, pose.heading + Math.PI, pose.roll)
+    if (hidden) posts[i]!.pos3D = vec3(0, -1000, 0)
   })
-  submitTorches('ship', flames, level, 0.1)
+  submitTorches('ship', flames, hidden ? 0 : level, 0.1) // (Q678: the own boat is hidden: no flame at the masthead eye either)
   simClock += dt
 }
+
+/** Q678: hides (or brings back) the lantern posts, with the rest of the player's own boat while the spyglass is open. Takes effect at the next update. */
+export const setShipLanternsHidden = (on: boolean): void => { hidden = on }
 
 /** A scene change: the next update takes the new target at once instead of fading from the old scene. */
 export const resetShipLanterns = (): void => { snapNext = true }

@@ -1,8 +1,7 @@
 // The spyglass's screen (Q677, src/sim/spyglass.ts): the frozen world seen through a round glass: near-black outside the circle with a soft inner rim, a thin brass ring, a crosshair with a gap in the middle and a reticle ring, the magnification at the lower right and, under the middle, the name of what is
 // centred (its distance, for a pirate ship its crew's skills and traits). A 2D overlay only: it is never in the 3D picture of a photo (src/photoCapture.ts takes the WebGL canvas). On a desktop a footer names the keys (or the pad's buttons) at the bottom edge.
 import { Color, mainContext } from 'littlejsengine'
-import { glassFooter } from '../input/bindings.ts'
-import type { PadSlot } from '../input/bindings.ts'
+import { glassFooter, glassFooterItems } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import type { GlassLayout } from '../sim/spyglass.ts'
 import { drawGlyph } from './controlsOverlay.ts'
@@ -20,6 +19,8 @@ export interface GlassView {
   /** What is in the middle: the name and distance, then (a pirate ship) the crew's skills and its traits. Empty = nothing is named. */
   lines: readonly string[]
   touch: boolean
+  /** A camera is aboard (Q678): the footer names the photo button. */
+  camera: boolean
   family: PadFamily | null
 }
 
@@ -54,9 +55,9 @@ export function drawSpyglass(v: GlassView): void {
 function footer(v: GlassView): void {
   const k = v.k, y = v.H - 11 * k, size = Math.max(11, 13 * k)
   if (v.family) {
-    const its: [PadSlot, string][] = [['rstick', 'aim'], ['dpad', 'zoom'], ['east', 'close']], gs = 22 * k, gap = 4 * k, sp = 12 * k
+    const its = glassFooterItems(v.camera), gs = 22 * k, gap = 4 * k, sp = 12 * k
     const ws = its.map(([, t]) => gs + gap + measure(t, size)), total = ws.reduce((a, b) => a + b, 0) + sp * (its.length - 1)
     let x = v.W / 2 - total / 2
     its.forEach(([slot, t], i) => { drawGlyph(padGlyphId(v.family!, slot), x + gs / 2, y, gs, 1); drawUiText(t, x + gs + gap, y, size, FOOT, 'left', 2); x += ws[i]! + sp })
-  } else drawUiText(glassFooter().replace(/ {3,}/g, '  |  '), v.W / 2, y, size, FOOT, 'center', 2)
+  } else drawUiText(glassFooter(v.camera).replace(/ {3,}/g, '  |  '), v.W / 2, y, size, FOOT, 'center', 2)
 }

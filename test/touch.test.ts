@@ -973,3 +973,25 @@ describe('Q677 the glass-mode Back button is outside the circle', () => {
     }
   })
 })
+
+describe('Q678 the glass-mode PHOTO button', () => {
+  it('is inside the safe area, clear of the circle, Back and Pause, at the phone sizes', () => {
+    for (const [w, h, ins] of [[568, 320, NONE], [667, 375, { top: 0, right: 47, bottom: 21, left: 47 }], [844, 390, NONE], [800, 330, NONE]] as [number, number, Insets][]) {
+      const l = touchLayout(w, h, ins, 1), L = glassLayout(w, h, 1, true, l.safe), b = l.glassPhoto
+      expect(within(b, l.safe), `${w}x${h}`).toBe(true)
+      expect(b.w).toBeGreaterThanOrEqual(44)
+      const nx = Math.max(b.x, Math.min(L.cx, b.x + b.w)), ny = Math.max(b.y, Math.min(L.cy, b.y + b.h))
+      expect(Math.hypot(nx - L.cx, ny - L.cy), `${w}x${h} clear of the circle`).toBeGreaterThan(L.r)
+      expect(overlap(b, l.glassBack), `${w}x${h} / Back`).toBe(false); expect(overlap(b, l.buttons.pause), `${w}x${h} / Pause`).toBe(false)
+    }
+  })
+  it('only takes taps with a camera aboard (photoOn), then sends the Square control', () => {
+    const l = touchLayout(844, 390, NONE, 1), c = [l.glassPhoto.x + l.glassPhoto.w / 2, l.glassPhoto.y + l.glassPhoto.h / 2] as const
+    const on = newTouch(); setTouchMode(on, 'glass'); on.photoOn = true
+    pointerDown(on, 1, ...c, l); pointerUp(on, 1, ...c, l)
+    expect(consumeTouch(on).pressed).toEqual(['aim'])
+    const off = newTouch(); setTouchMode(off, 'glass') // (no camera: a finger there is a drag)
+    pointerDown(off, 1, ...c, l); pointerUp(off, 1, ...c, l)
+    expect(consumeTouch(off).pressed).toEqual([])
+  })
+})

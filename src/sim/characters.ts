@@ -1,6 +1,6 @@
 // Q660 (Pavel 2026-11-24; plan: characters): a CHARACTER is a villager with a ROLE: hired through the usual Inn pipeline (src/sim/hiring.ts: the cut, the Mate spot, let go, home after a lost fight, the Crew tab), but with a FIXED skill
 // profile, a name and a title (src/content/characters.ts), PERKS that grow with their level, and a line of jobs. Level = jobs done against `TUNING.characterRoles.<id>.upgradeAt`. Only a character who is HIRED and WORKING a Mate spot counts (Q657).
-// Slice S1a: the model, the Photographer placed at village 0, his Pilot source and the save; the photo panel and the jobs are S1b. Pure, no clock, deterministic from the seed. The cast (src/sim/cast.ts) is NOT touched: `fullCastOf` is the cast
+// Slice S1a: the model, the Photographer placed at village 0, his Pilot source and the save; the jobs and photography are S1b (Q678: photos are taken in the spyglass). Pure, no clock, deterministic from the seed. The cast (src/sim/cast.ts) is NOT touched: `fullCastOf` is the cast
 // plus the characters' skills (what the Inn, the Crew tab and the crew's skills read), `castOf` stays exactly what it was for every seed.
 import { CHARACTER_WORDS } from '../content/characters.ts'
 import { castOf, type Cast, type CastWorld } from './cast.ts'

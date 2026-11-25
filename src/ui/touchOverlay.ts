@@ -6,14 +6,13 @@ import { TOUCH } from '../input/touch.ts'
 import { touchCallouts } from '../input/touchCallouts.ts'
 import { drawIcon } from './icons.ts'
 import { TOUCH_LABEL } from '../content/dock.ts'
-import { characterText } from '../content/characters.ts'
 import { glassText } from '../content/spyglass.ts'
 
 const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
 
 /** What the button faces show (the lantern mode). */
-export interface TouchState2 { tilt: boolean; /** Q677: the spyglass may open: draw the GLASS button. Optional, default false. */ glassOn?: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** A pirate is in reach: draw the AIM button (TouchState.aimOn, Q497). Optional, default false. */ aimOn?: boolean; /** Q660: the button's target is a photo, not a pirate: it says Photo. Optional, default false. */ photoLabel?: boolean; /** The boat rides a train: draw the VIEW button where AIM sits (TouchState.viewOn, Q630). Optional, default false. */ viewOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean; /** Look-around is on (Q630): the VIEW button says Back. Optional, default false. */ lookOn?: boolean; /** The fight HUD's block (Q529): the help's gesture labels keep clear of it. Optional. */ avoid?: Rect }
+export interface TouchState2 { tilt: boolean; /** Q677: the spyglass may open: draw the GLASS button. Optional, default false. */ glassOn?: boolean; minimapOn: boolean; /** Someone is in reach: draw the ABOARD button (TouchState.interactOn). Optional, default false. */ interactOn?: boolean; /** A pirate is in reach: draw the AIM button (TouchState.aimOn, Q497). Optional, default false. */ aimOn?: boolean; /** Q678: a camera is aboard: draw the PHOTO button in glass mode. Optional, default false. */ photoOn?: boolean; /** The boat rides a train: draw the VIEW button where AIM sits (TouchState.viewOn, Q630). Optional, default false. */ viewOn?: boolean; /** What the interact button says (default ABOARD): DOCK = hold to dock, HOME = bring a traveller home, TRAIN = hold to come alongside a train (Q312). */ interactLabel?: string; /** 0..1: the dock hold's progress: a ring round the button. Optional, default 0. */ holdProgress?: number; /** A conversation: draw its SKIP (show all) button. Optional, default true; false while show all would change nothing (Q488). */ talkSkip?: boolean; /** Look-around is on (Q630): the VIEW button says Back. Optional, default false. */ lookOn?: boolean; /** The fight HUD's block (Q529): the help's gesture labels keep clear of it. Optional. */ avoid?: Rect }
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
@@ -29,7 +28,8 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   else if (id === 'quests') label('Book', 0.24) // (Q548: short; the caption under it says Logbook)
   else if (id === 'help') label('?', 0.5)
   else if (id === 'interact') label(st.interactLabel ?? 'Aboard', 0.2)
-  else if (id === 'aim') label(st.photoLabel ? characterText('touchPhoto') : 'Aim', 0.26)
+  else if (id === 'aim') label('Aim', 0.26)
+  else if (id === 'photo') label(glassText('touchPhoto'), 0.22) // (Q678: in the spyglass)
   else if (id === 'skip') label('Skip', 0.26)
   else if (id === 'view') label(st.lookOn ? TOUCH_LABEL.lookBack : TOUCH_LABEL.view, 0.24) // (Q630: look-around)
   else if (id === 'glass') label(glassText('touchGlass'), 0.22) // (Q677: the spyglass)
@@ -43,7 +43,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   if (mode === 'menu') return // the pause menu is tapped directly
   if (mode === 'cinematic') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.buttons.map, 'skip', v.down.has('skip'), k, st); return } // docking / leaving: Pause and Skip only
   if (mode === 'look') { for (const id of ['pause', 'map', 'quests', 'view', 'viewPrev', 'viewNext'] as const) button(id === 'view' || id === 'viewPrev' || id === 'viewNext' ? l[id] : l.buttons[id], id, v.down.has(id), k, { ...st, lookOn: true }); return } // Q630: looking around: the menus' buttons and the views' three; a drag turns the view
-  if (mode === 'glass') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.glassBack, 'glassBack', v.down.has('glassBack'), k, st); return } // Q677: the spyglass: Pause and Back; a drag aims, a pinch zooms
+  if (mode === 'glass') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); button(l.glassBack, 'glassBack', v.down.has('glassBack'), k, st); if (st.photoOn) button(l.glassPhoto, 'photo', v.down.has('photo'), k, st); return } // Q677: the spyglass: Pause and Back; a drag aims, a pinch zooms
   if (mode === 'battle') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); return } // the targeting panel (Q497): Pause only; the labels and the strip's rows are tapped directly (a hold on a row does its action)
   if (mode === 'quests') { for (const id of ['pause', 'quests'] as const) button(l.buttons[id], id, v.down.has(id), k, st); return } // the Quests menu is tapped directly (Q346)
   if (mode === 'talk') { button(l.buttons.pause, 'pause', v.down.has('pause'), k, st); if (st.talkSkip !== false) button(l.buttons.map, 'skip', v.down.has('skip'), k, st); button(l.buttons.help, 'help', v.down.has('help'), k, st); return } // a conversation: Pause, Skip (show all the text) and Help; the talk itself is tapped directly (Q469)

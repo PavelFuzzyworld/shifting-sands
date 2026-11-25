@@ -1,6 +1,6 @@
-// Q660 slice S1c: the kept photos in IndexedDB (browser code, like src/mapStore.ts), keyed per world seed. ONE photo per subject (a retake replaces it), at most `TUNING.photo.max` per world (the oldest is dropped), stored as {seed, key, name, order, blob}: `order` is a counter, NOT a time.
+// Q660 slice S1c: the kept photos in IndexedDB (browser code, like src/mapStore.ts), keyed per world seed. ONE photo per subject (a retake replaces it; free `roll:` photos are never replaced, Q678), at most `TUNING.photo.max` per world (the oldest is dropped), stored as {seed, key, name, order, blob}: `order` is a counter, NOT a time.
 // The logic (src/sim/photoShelf.ts) is pure; the IndexedDB calls sit behind the thin `PhotoDb` adapter so a test can use a fake. EVERYTHING is wrapped: with no IndexedDB (a private window, blocked storage) the game works and the photo is just not kept.
-import { newestFirst, planPut, type ShelfPhoto } from './sim/photoShelf.ts'
+import { ROLL_NEW, newestFirst, nextRollKey, planPut, type ShelfPhoto } from './sim/photoShelf.ts'
 
 export interface PhotoRec extends ShelfPhoto { seed: number; blob: Blob }
 /** The store behind the logic: every call may reject (the logic swallows it). */
@@ -13,7 +13,7 @@ export interface PhotoDb {
 export interface PhotoStore {
   /** False without a database, or once opening it has failed (nothing is kept). */
   readonly available: boolean
-  /** Stores a photo: a retake replaces the old one, the oldest past the cap go. False when it could not be kept. */
+  /** Stores a photo: a retake replaces the old one, the oldest past the cap go. `key` ROLL_NEW stores a FREE photo under the next `roll:<n>` (Q678: never a replacement). False when it could not be kept. */
   put(seed: number, key: string, name: string, blob: Blob, short?: string): Promise<boolean>
   /** The photos of a world, newest first (with their pictures); none on any failure. */
   list(seed: number): Promise<PhotoRec[]>
@@ -30,9 +30,9 @@ export function makeStore(db: PhotoDb | undefined): PhotoStore {
     put: (seed, key, name, blob, short) => serial(async () => {
       if (!db) return false
       try {
-        const plan = planPut(await db.all(seed), key)
-        await db.put({ seed, key, name, order: plan.order, blob, ...(short ? { short } : {}) })
-        const drop = plan.drop.filter((k) => k !== key) // (the replaced photo's record is overwritten by the put: same key)
+        const have = await db.all(seed), at = key === ROLL_NEW ? nextRollKey(have) : key, plan = planPut(have, at)
+        await db.put({ seed, key: at, name, order: plan.order, blob, ...(short ? { short } : {}) })
+        const drop = plan.drop.filter((k) => k !== at) // (the replaced photo's record is overwritten by the put: same key)
         if (drop.length) await db.del(seed, drop)
         failed = false; return true
       } catch { failed = true; return false }

@@ -9,7 +9,7 @@
 //   map tap  : a single finger that lands and lifts on the map without moving (tapSlop) is a TAP (TouchOut.mapTap): the game moves the map cursor there (a second tap on the cursor sets the waypoint).
 //   aim      : the AIM button (Q497), one button size left of the interact button; only while a pirate is in reach (TouchState.aimOn). A tap = Ctl 'aim'.
 //   interact : the ABOARD / DOCK / HOME / TRAIN button (TouchState.interactLabel), one button size directly above the lever, right-aligned with it; only while someone or a dock is in reach (TouchState.interactOn). A tap = Ctl 'interact'; while a finger is DOWN on it the frame also holds Ctl 'interactHold' (hold to dock, Q302; hold to come alongside a train, Q312).
-//   glass    : the GLASS button (Q677), one button size left of the AIM button, in play while the spyglass may open (TouchState.glassOn); a tap = Ctl 'glass'. In glass mode Pause and Back (glassBack, bottom right) keep their buttons; a free finger drags the view (lookDx / lookDy) and two fingers pinch-zoom it (src/main.ts).
+//   glass    : the GLASS button (Q677), one button size left of the AIM button, in play while the spyglass may open (TouchState.glassOn); a tap = Ctl 'glass'. In glass mode Pause, Back (glassBack, bottom right) and, with a camera aboard (photoOn), PHOTO (glassPhoto, above Back; Ctl 'aim', Q678) keep their buttons; a free finger drags the view (lookDx / lookDy) and two fingers pinch-zoom it (src/main.ts).
 //   look     : looking around while the boat rides a train (Q630; TouchState.viewOn shows the VIEW button where AIM sits, tap = Ctl 'lookToggle'): in look mode the VIEW button (now 'Back') stays, `<` (viewPrev) left of it and `>` (viewNext, where ABOARD / LEAVE sat) step the views, Pause / Map / Quests keep their buttons, a free finger drags the view (lookDx / lookDy), pinch does nothing there (src/main.ts).
 //   cinematic: while the ship docks or leaves (Q302) only Pause and SKIP (where Map is) take fingers; everything else is ignored.
 //   dock     : while the ship lies at a dock: Pause, Map, Quests and Help keep their buttons, any other finger is a tap on a list menu (TouchOut.menuTap: the sail logo screen) or a PRESS AND HOLD on the village list or the train menu (TouchOut.menuHold, Q471 / Q583 / Q584: the game finds the row under the finger, focuses it and counts 0.6 s while its ring fills).
@@ -25,9 +25,9 @@ import { hudLayout } from '../sim/hudLayout.ts'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export type TouchMode = 'play' | 'map' | 'menu' | 'cinematic' | 'dock' | 'quests' | 'battle' | 'talk' | 'look' | 'glass'
-export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'view' | 'viewPrev' | 'viewNext' | 'glass' | 'glassBack'
+export type ButtonId = 'pause' | 'map' | 'mapClose' | 'waypoint' | 'legend' | 'quests' | 'help' | 'minimap' | 'interact' | 'aim' | 'skip' | 'view' | 'viewPrev' | 'viewNext' | 'glass' | 'glassBack' | 'photo'
 /** The buttons of the top-right row (`TouchLayout.buttons`): all but the ones with a rect of their own. */
-export type RowButton = Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip' | 'view' | 'viewPrev' | 'viewNext' | 'glass' | 'glassBack'>
+export type RowButton = Exclude<ButtonId, 'mapClose' | 'waypoint' | 'legend' | 'minimap' | 'interact' | 'aim' | 'skip' | 'view' | 'viewPrev' | 'viewNext' | 'glass' | 'glassBack' | 'photo'>
 /** The top-right buttons, rightmost first: Pause in the corner (2026-11-21), then Map, Book, ? (Q626: the village screen's round Back button had a fifth slot here until Q591 slice 3 stopped showing it; no slot is reserved for a hidden button). */
 export const TOP_ROW: readonly ButtonId[] = ['pause', 'map', 'quests', 'help']
 
@@ -62,6 +62,8 @@ export interface TouchLayout {
   glass: Rect
   /** The spyglass's Back button (Ctl 'glass'): in glass mode, at the bottom of the lever's column (the lever is not used there), clear of the glass circle on every phone. Not in `buttons`. */
   glassBack: Rect
+  /** The spyglass's PHOTO button (Ctl 'aim', Q678): in glass mode, above Back, only with a camera aboard (TouchState.photoOn). Not in `buttons`. */
+  glassPhoto: Rect
   /** Look mode: the `<` button (previous view), one button size left of VIEW. Not in `buttons`. */
   viewPrev: Rect
   /** Look mode: the `>` button (next view), where the ABOARD / LEAVE button sits. Not in `buttons`. */
@@ -106,6 +108,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
   const aim: Rect = { x: interact.x - B - 6 * scale, y: interact.y, w: B, h: B }
   const glass: Rect = { x: aim.x - B - 6 * scale, y: aim.y, w: B, h: B }
   const glassBack: Rect = { x: lever.x + lever.w - B, y: lever.y + lever.h - B, w: B, h: B }
+  const glassPhoto: Rect = { x: glassBack.x, y: glassBack.y - B - 6 * scale, w: B, h: B }
   const btn = {} as TouchLayout['buttons']
   TOP_ROW.forEach((id, i) => { btn[id as RowButton] = rects[i]! })
   // The minimap (Q328: top left; since 2026-11-21 the corner is its alone): left of the centre of the screen (x 0.3 of the safe width; side 140, at most 36 % of the safe height).
@@ -115,7 +118,7 @@ export function touchLayout(w: number, h: number, insets: Insets, scale = 1): To
     w, h, scale, safe,
     steerZone: { x: safe.x, y: safe.y + TOUCH.steerTop * safe.h, w: TOUCH.steerZone * safe.w, h: (1 - TOUCH.steerTop) * safe.h },
     lever, notchY: lever.y + lever.h * TOUCH.notch,
-    pause: btn.pause, map: btn.map, mapClose: btn.pause, waypoint: { x: btn.pause.x - B - 8 * scale, y: btn.pause.y, w: B, h: B }, legend: { x: btn.pause.x - 2 * (B + 8 * scale), y: btn.pause.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, aim, glass, glassBack, view: aim, viewPrev: { x: aim.x - B - 6 * scale, y: aim.y, w: B, h: B }, viewNext: interact, buttons: btn, rows, buttonSize: size,
+    pause: btn.pause, map: btn.map, mapClose: btn.pause, waypoint: { x: btn.pause.x - B - 8 * scale, y: btn.pause.y, w: B, h: B }, legend: { x: btn.pause.x - 2 * (B + 8 * scale), y: btn.pause.y, w: B, h: B }, minimap: { x: mx, y: my, w: D, h: D }, interact, aim, glass, glassBack, glassPhoto, view: aim, viewPrev: { x: aim.x - B - 6 * scale, y: aim.y, w: B, h: B }, viewNext: interact, buttons: btn, rows, buttonSize: size,
   }
 }
 
@@ -167,6 +170,8 @@ export interface TouchState {
   viewOn: boolean
   /** The spyglass may open (the game sets it every frame): only then is the GLASS button drawn and does it take taps (Q677). */
   glassOn: boolean
+  /** Q678: a camera is aboard (the game sets it every frame): in glass mode only then is the PHOTO button drawn and does it take taps. */
+  photoOn: boolean
   /** A pirate is in reach of Square (the game sets it every frame): only then is the AIM button drawn and does it take taps (Q497). */
   aimOn: boolean
   /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else). The game sets it every frame. */
@@ -177,17 +182,17 @@ export interface TouchState {
   holdProgress: number
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, glassOn: false, viewOn: false, skipOn: true, interactLabel: 'ABOARD', holdProgress: 0 })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, glassOn: false, photoOn: false, viewOn: false, skipOn: true, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
-const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', view: 'lookToggle', viewPrev: 'lookPrev', viewNext: 'lookNext', glass: 'glass', glassBack: 'glass' }
+const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', view: 'lookToggle', viewPrev: 'lookPrev', viewNext: 'lookNext', glass: 'glass', glassBack: 'glass', photo: 'aim' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
   if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
   if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['help', l.buttons.help]]
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]
   if (s.mode === 'battle') return [['pause', l.buttons.pause]]
-  if (s.mode === 'glass') return [['pause', l.buttons.pause], ['glassBack', l.glassBack]] // (Q677: Back sits low at the right, outside the circle; the rest of the screen is a drag that aims and a pinch that zooms)
+  if (s.mode === 'glass') return [...(s.photoOn ? [['photo', l.glassPhoto] as [ButtonId, Rect]] : []), ['pause', l.buttons.pause], ['glassBack', l.glassBack]] // (Q677: Back sits low at the right, outside the circle; the rest of the screen is a drag that aims and a pinch that zooms)
   if (s.mode === 'map') return [['mapClose', l.mapClose], ['waypoint', l.waypoint], ['legend', l.legend]]
   if (s.mode === 'look') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['view', l.view], ['viewPrev', l.viewPrev], ['viewNext', l.viewNext]] // (Q630: the HUD is hidden: the menus' buttons stay, the views' three; the rest of the screen is a drag that turns the view)
   const out = TOP_ROW.map((id) => [id, l.buttons[id as RowButton]] as [ButtonId, Rect])

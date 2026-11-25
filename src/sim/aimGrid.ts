@@ -86,7 +86,7 @@ export function buildGrid(ships: readonly GridShip[], stage: Rect, chip: { w: nu
 
 const centre = (s: { rect: Rect }): Pt => ({ x: s.rect.x + s.rect.w / 2, y: s.rect.y + s.rect.h / 2 })
 /**
- * The item the pad lands on when it presses `dir` from `here`, GENERIC over what is on screen (Q660: the photo panel's subject labels use it too): of `items` (not `skip`ped) strictly further in that direction on screen, the one with the smallest
+ * The item the pad lands on when it presses `dir` from `here`, GENERIC over what is on screen (Q660's photo panel's subject labels used it too; the panel is gone, Q678): of `items` (not `skip`ped) strictly further in that direction on screen, the one with the smallest
  * `along + 2 x |across|`; a tie goes to the one `tie(candidate, best)` prefers. Nothing further: `here` (no wrap).
  */
 export function nearestInDir<T extends { rect: Rect }>(items: readonly T[], here: T, dir: Dir, skip: (s: T) => boolean = () => false, tie: (cand: T, best: T) => boolean = () => false): T {

@@ -17,6 +17,14 @@ export function planPut(have: readonly ShelfPhoto[], key: string, max: number = 
   return { order, drop: [...(have.some((p) => p.key === key) ? [key] : []), ...keep.slice(room).map((p) => p.key)] }
 }
 
+/** Q678: a FREE photo (nothing, or something out of range, centred; the roll) is stored under a key `roll:<n>` that is never replaced: `ROLL_NEW` asks the store for the next one (its counter is one past the highest roll number on the shelf). */
+export const ROLL_NEW = 'roll:'
+export const isRollKey = (key: string): boolean => /^roll:\d+$/.test(key)
+export function nextRollKey(have: readonly ShelfPhoto[]): string {
+  const n = have.reduce((m, p) => (isRollKey(p.key) ? Math.max(m, Number(p.key.slice(5))) : m), 0)
+  return `roll:${n + 1}`
+}
+
 /** A row of the Photos tab. */
 export type ShelfRow = MenuRow & { kind: 'photo' | 'close' | 'none'; /** A photo row's subject key. */ photo?: string }
 export const shelfRowId = (key: string): string => `photo:${key}`

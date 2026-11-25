@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { makeStore, type PhotoDb, type PhotoRec } from '../src/photoStore.ts'
 import { captureSeam, cropTo169, requestPhotoCapture, takeIfWanted } from '../src/photoCapture.ts'
-import { newestFirst, planPut, shelfRows } from '../src/sim/photoShelf.ts'
+import { ROLL_NEW, isRollKey, newestFirst, nextRollKey, planPut, shelfRows } from '../src/sim/photoShelf.ts'
 import { BOOK_TABS, bookTabName, bookTabAt, bookTabRects, stepBookTab } from '../src/sim/book.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -158,5 +158,31 @@ describe('capture and wiring', () => {
   it('the capture reads the WebGL canvas only (no UI) at the end of the frame, and encodes off the frame', () => {
     const cap = readFileSync('src/photoCapture.ts', 'utf8')
     expect(cap).toMatch(/engineAddPlugin\(undefined, takeIfWanted\)/); expect(cap).toMatch(/drawImage\(glCanvas/); expect(cap).not.toMatch(/combineCanvases|mainCanvas\b/); expect(cap).toMatch(/toBlob\(/); expect(cap).toMatch(/'image\/jpeg'/)
+  })
+})
+
+describe('Q678 the roll: free photos', () => {
+  it('roll keys count up from the highest on the shelf and are told from subject keys', () => {
+    expect(nextRollKey([])).toBe('roll:1')
+    expect(nextRollKey([{ key: 'lh:0', name: 'L', order: 0 }, { key: 'roll:3', name: 'R', order: 1 }, { key: 'roll:2', name: 'R', order: 2 }])).toBe('roll:4')
+    expect(isRollKey('roll:12')).toBe(true); expect(isRollKey('roll:')).toBe(false); expect(isRollKey('lh:roll:1')).toBe(false)
+  })
+  it('the store keeps every free photo (never replaced), next to subject photos (replaced), newest first', async () => {
+    const db = fake(), store = makeStore(db)
+    await store.put(1, ROLL_NEW, 'A view near Saltwick', blob('a'))
+    await store.put(1, 'lh:0', 'A lighthouse', blob('b'))
+    await store.put(1, ROLL_NEW, 'A view', blob('c'))
+    await store.put(1, 'lh:0', 'A lighthouse', blob('d')) // (a retake of a subject replaces it)
+    expect(keys(db)).toEqual(['lh:0', 'roll:2', 'roll:1'])
+    expect(db.rows.get('1|roll:1')!.name).toBe('A view near Saltwick')
+  })
+  it('free photos share the cap of 40 with the others: the oldest goes first, a roll photo too', async () => {
+    const db = fake(), store = makeStore(db)
+    for (let i = 0; i < 40; i++) await store.put(1, ROLL_NEW, `v${i}`, blob(`${i}`))
+    await store.put(1, 'lh:0', 'L', blob('x'))
+    const ks = keys(db)
+    expect(ks.length).toBe(40); expect(ks[0]).toBe('lh:0'); expect(ks).not.toContain('roll:1'); expect(ks).toContain('roll:40')
+    await store.put(1, ROLL_NEW, 'next', blob('y')) // (the counter goes on past the dropped ones)
+    expect(keys(db)[0]).toBe('roll:41')
   })
 })
